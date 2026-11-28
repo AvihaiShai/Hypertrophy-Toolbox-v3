@@ -357,3 +357,21 @@ While writing the row-parity tests, QA saved a synthetic profile with male sex, 
 | Product risk | Preserve the reading the user sees when saving. Existing entries at exact rounding boundaries can change by 0.1 percentage point or 0.1 kg on page load. Document this display change and preserve the measurements. |
 
 All three voted to align the four numeric cells in server-rendered history with the live browser formatting. The Summary routes already pass `utils.volume_classifier.format_volume_value` to their HTML templates for the same purpose. It formats the binary floating-point input with decimal half-up rounding. The Body page can use it without changing any raw result, calculation, API response or trend point. [Formatter](../../utils/volume_classifier.py) · [Existing template context](../../routes/weekly_summary.py)
+
+## Backup implementation evidence
+
+- The isolated Backup Chromium suite passed all 73 cases without retries, including U1–U14,
+  exact write ownership, real restore effects and the refusal timer. This run included a
+  temporary header-clipping diagnostic which was removed before handoff. Route Stylelint,
+  JavaScript syntax and diff checks passed. [Backup results](../../artifacts/design-736/step4-body-backup/backup-candidate-uwo6ps4u/result.txt) · [Scratch identity](../../artifacts/design-736/step4-body-backup/backup-candidate-uwo6ps4u/identity.json)
+- The Backup frame on the retained shared CSS passed C1–C5 and 328 of 336 recorded checks.
+  The preview fits its full pane and the painted row boundary measures 3.164:1 in light and
+  5.097:1 in dark. The populated, empty and interactive Restore scans recorded zero axe
+  violations. The eight remaining assertions misclassify the fully clipped native header
+  boxes at app scale 8 as painted. The boxes exceed one viewport pixel before clipping and
+  the current visibility helper reads the unclipped geometry. [Final frame metrics](../../artifacts/frame-check/backup/candidate-x0e3sq8_/metrics.json) · [390 px scale-8 capture](../../artifacts/frame-check/backup/candidate-x0e3sq8_/populated-390-8-light.png)
+- Backup now invalidates stale detail actions, supports keyboard retry, preserves newer browse
+  context during writes and uses the authoritative library order to resolve dates within the
+  same second. The overview explains legacy Auto records, Save First describes its manual
+  plan-only snapshot and an empty restore explains that the plan and log were cleared.
+  [Backup flow](../product/APP_FLOW.md#backup-center--backup)

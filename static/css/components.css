@@ -1,5 +1,5 @@
 /* The Analyze routes pair their largest readouts with an equally large phone title. */
-.ui-page-title--analysis { font-size: 24px; line-height: 32px; color: var(--ink-1); }
+.ui-page-title--analysis, .ui-page-title--large { font-size: 24px; line-height: 32px; color: var(--ink-1); }
 .ui-select {
   min-height: 40px;
   min-width: 0;
@@ -4301,8 +4301,17 @@ h1, h2, h3 {
 .ui-btn--primary { color: white; background: var(--ui-primary); border-color: var(--ui-primary); }
 .ui-btn--ghost { color: var(--ink-2); background: transparent; border-color: transparent; }
 .ui-btn--danger { color: var(--ui-danger); }
+.ui-btn--danger-outline { color: var(--ui-danger); border-color: currentcolor; }
+.ui-btn--icon { min-width: 40px; }
 .ui-btn--small, .ui-field { min-height: 32px; padding-inline: 6px; }
 .ui-field { width: 100%; text-align: right; font-variant-numeric: tabular-nums; background: var(--ui-field-surface); }
+.ui-controls .ui-btn[hidden] { display: none; }
+.ui-controls .ui-btn:is(:disabled, [aria-disabled="true"]) {
+  background: var(--surface-1);
+  border-color: var(--ink-3);
+  color: var(--ink-2);
+  cursor: default;
+}
 .ui-field:focus-visible, .ui-btn:focus-visible, .log-sort:focus-visible {
   outline: 2px solid var(--ink-2);
   outline-offset: 1px;
@@ -4336,6 +4345,21 @@ h1, h2, h3 {
     border: 1px solid var(--ui-hairline);
     border-radius: var(--ui-panel-radius);
   }
+}
+
+.ui-field.ui-field--text {
+  display: block;
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 10px;
+  text-align: start;
+  font: 400 14px/20px Inter, sans-serif;
+}
+
+@media (max-width: 767.98px) {
+  /* A fractional zoom can round an exact 44 px border box down. */
+  .ui-controls .ui-btn { min-width: 45px; min-height: 45px; }
+  .ui-field.ui-field--text { min-height: 44px; font-size: 16px; line-height: 24px; }
 }
 
 .ui-btn[aria-pressed="true"] {

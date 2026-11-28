@@ -355,10 +355,25 @@ and an associated hint while the table overflows. The shared `--ink-3` edge defi
 card outlines and table dividers. Pending and achieved badges display “In Progress” and
 “Completed”.
 
-The Backup save form uses the shared primary text color in dark mode. The Volume Splitter
-paints its recommended interval on the native slider track in both themes. The input keeps
-its larger pointer target and native keyboard controls. Template icons must have a glyph in
-the bundled Font Awesome Free 5 solid font.
+The Volume Splitter paints its recommended interval on the native slider track in both
+themes. The input keeps its larger pointer target and native keyboard controls. Template
+icons must have a glyph in the bundled Font Awesome Free 5 solid font.
+
+### Backup Center
+
+The shared page frame pairs a 24 / 32 px title with four statistics in one panel above
+the Save form and library.
+The details sit below the library records and use its full available width. Save and
+Confirm Restore use the indigo primary button. Restore, Cancel and Save current plan first
+use the secondary treatment. Delete uses the danger outline and Confirm Delete uses the
+filled danger treatment.
+
+The exercise preview uses the same shared table as Progression and Summary. Below 768 px
+the native headers are visually clipped and the labelled cards show all eight values.
+From 768 px it shows eight native headers
+and the numeric values align to the right. The shared `--ink-3` edge marks the card
+boundary and separates adjacent table rows. Loading, failed details and an empty snapshot
+have visible feedback independent of the table.
 
 ### Shared controls and overlays
 
@@ -376,6 +391,8 @@ surface and backdrop.
 | Component | Style |
 |---|---|
 | Pressed button and neutral badge | The pressed button uses `--ink-1` text and an `--ink-3` border on `--surface-1`. The neutral badge uses `--ink-2` on `--surface-1`. |
+| Text field | The opt-in `ui-field--text` variant uses start alignment, 14 / 20 px regular text and a 40 px minimum height. Below 768 px it uses 16 / 24 px text and a 44 px minimum height. |
+| Button states and variants | The `ui-controls` group gives its buttons a 45 px minimum size on phones to retain a 44 px target after rounding at app scale 8. It honors the hidden attribute and displays disabled controls in `--ink-2` on `--surface-1`. An icon button has a minimum width of 40 px. A danger outline uses the danger ink for its border as well as its label. |
 | Filter chip | A 32 px pill button with 12 / 16 px type and an `--ink-3` border. Its minimum height is 44 px below 768 px. |
 | Routine tabs | Tabs wrap. Each tab has an 8 px radius, 14 / 20 px type and a minimum height of 40 px, increasing to 44 px below 768 px. The selected tab uses `--ink-1` text and an `--ink-3` border on `--surface-1`. |
 | Menu | The popover aligns with the right edge of the actions row. It uses a `--surface-2` fill, a 12 px radius, a hairline and `--shadow-elev-2`. It is at least 200 px wide when space permits. Items have a minimum height of 40 px, increasing to 44 px below 768 px. The destructive item uses `--ui-danger`. |
@@ -386,12 +403,6 @@ surface and backdrop.
 Modal and drawer close buttons measure 40 × 40 px, increasing to 44 × 44 px below 768 px.
 
 ### Intentional exceptions
-
-**The Backup Center's tables are outside the theme-token system.** Measured on `/backup`, dark
-mode: table `rgb(33,37,41)`, header `rgb(52,58,64)`, body cell `rgb(42,42,42)` — Bootstrap's
-neutral greys, not `--surface-*`. In light mode the header text is `rgb(80,80,80)` and body text
-is pure `rgb(0,0,0)`, neither of which is `--ink-1` or `--ink-2`. Every other page's tables track
-the tokens. Recorded as an observed divergence.
 
 **Semantic colors do not invert.** Already noted above and repeated here because it is the most
 likely thing for someone to "fix": success, warning, danger, and accent are deliberately identical

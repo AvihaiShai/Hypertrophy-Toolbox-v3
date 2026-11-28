@@ -690,15 +690,24 @@ the column nullability encodes.
 |---|---|---|
 | Name + note, Save | API | `POST /api/backups`. A blank name is blocked client-side with a warning toast, and independently by the route as `VALIDATION_ERROR` 400. Saving with an empty plan warns once before proceeding. The name is trimmed, required and at most 100 characters; the note is optional, trimmed and at most 500 (a blank note is stored as `NULL`); either limit exceeded is `VALIDATION_ERROR` 400. Duplicate names are allowed. Every backup this route creates is `backup_type` `manual` |
 | Backup list | API | `GET /api/backups` |
-| Search / type filter / sort | Presentation | Filters (All / Manual / Auto) and orders the loaded list client-side. The page header counts the current program's rows and the saved, manual and auto snapshots. No route or startup path creates an `auto` backup, so the Auto filter and count show only rows already marked `auto` in the database |
-| Open a backup | API | `GET /api/backups/<id>` → `NOT_FOUND` 404 for an unknown id — verified live |
+| Search / type filter / sort | Presentation | Searches names and notes, filters by All, Manual or Auto, and stores the selected sort across reloads. The overview groups counts for the active plan, saved snapshots, manual backups and legacy Auto records. The Auto filter and count describe library records already marked `auto` |
+| Open a backup | API | `GET /api/backups/<id>` → `NOT_FOUND` 404 for an unknown ID. Search, filtering and the list remain available during loading. If details fail to load, Retry details reloads the currently selected record |
 | Detail pane "Schema" stat | Presentation | Displays `schema_version` from the detail payload, defaulting to `1` when absent. Informational only — nothing branches on it and restore ignores it ([ADR-008](../DECISIONS.md)). Reads `2` for a backup saved since the execution fields were added to backups and `1` for an earlier one |
 | Rename / edit note | API | `PATCH /api/backups/<id>`. At least one of `name` / `note` is required (`VALIDATION_ERROR` 400 otherwise); the same limits as Save apply; an unknown id is `NOT_FOUND` 404 |
 | **Restore** | Presentation → API | Confirmation, then `POST /api/backups/<id>/restore`. The confirmation text states plainly that the current plan and all logged sessions will be cleared. A backup holding an execution style or timing value restore cannot interpret is refused as `VALIDATION_ERROR` 400 with `error.reason` `RESTORE_REFUSED`, and nothing is changed: an error toast carries the server's message for 30 seconds, no result panel is shown, and the confirmation stays open |
-| Save current plan first | API | Offered inside the restore confirmation only; snapshots the present state before restoring, as an ordinary manual backup named `Pre-restore snapshot (<timestamp>)` |
+| Save current plan first | API | Offered inside the current Restore confirmation. Creates a manual, plan-only snapshot named `Pre-restore snapshot (<timestamp>)`. On success the still-current confirmation announces its warning again, marks the plan saved and focuses Cancel while the confirmation still owns focus |
 | Delete | Presentation → API | Confirmation, then `DELETE /api/backups/<id>` |
 
-On `/workout_plan`, More → Backup Center opens `/backup?intent=browse`.
+On `/workout_plan`, More → Backup Center opens `/backup?intent=browse` and focuses library
+search. Opening `/backup?intent=save` focuses Program name. A blank name also returns
+focus to that field.
+
+Restore, Delete and metadata editing require the current record's loaded details. A new
+selection, search, filter or sort closes the old confirmation and discards its editor.
+Restore and Delete send the ID in the named confirmation. Cancel returns focus to its
+launcher. If another record is selected while an operation is pending, its later result
+leaves the new selection, confirmation and focus in place. Every successful Restore
+updates the plan count and signals the plan change to volume consumers.
 
 ### What restore actually does
 
@@ -725,9 +734,10 @@ When rows are skipped, the API message, Backup Center panel and toast state the 
 rows and the counts by reason. A missing exercise used in two routines counts as two skipped
 rows and appears once in the details list. The panel lists invalid rows with their reasons.
 When zero rows are restored, the panel uses warning styling and the toast reports the outcome
-as a warning. Restore still replaces the active program in that case. When rows were skipped
-and none restored, the message ends with "Your current plan and workout log were cleared."
-Restored sets and rep bounds are stored as the whole numbers validation parsed.
+as a warning. An all-skipped snapshot includes its reasons and the server message explains
+that the plan and workout log were cleared. A truly empty snapshot keeps the server's
+"Restored 0 exercises" message and the panel explicitly says the plan and workout log
+were cleared. Restored sets and rep bounds are stored as the whole numbers validation parsed.
 
 #### Execution settings, and when a restore is refused
 
