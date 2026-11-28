@@ -394,3 +394,7 @@ Fresh automation QA corrected the paint measurement to intersect the box with it
   JavaScript syntax and diff checks passed. Route Stylelint reports the five retained ACE
   colors as warnings, down from 31 warnings on the original route stylesheet.
   [Pytest results](../../artifacts/design-736/step4-body-backup/body-pytest-f52bb8367f3141aa9b1b6444de7df6bb/result.txt)
+
+### Whole-document accessibility register
+
+On application revision `9b5b187b52dbef13549baba3bf280d5f89a56b45`, independent QA ran both routes in both themes on the ordinary functional fixture. Each light route cleared its two registered contrast findings. The existing zero dark counts held. A second fresh run passed with all four register entries empty. The 105 mapped Python cases and TypeScript compilation passed. [Measured change](../../artifacts/design-736/step4-body-backup/axe-route-before-register-ue3dscyl/result.txt) · [Fresh verification](../../artifacts/design-736/step4-body-backup/axe-route-after-register-3q0_q5uf/result.txt) · [X7 exception history](../testing_phase2/A11Y_EXCEPTIONS.md#axe-register)
