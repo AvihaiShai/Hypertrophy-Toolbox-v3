@@ -296,14 +296,16 @@ guardedTest.describe('Progression real suggestion layout and ownership', () => {
         expect(options).toContainEqual({ label: `${longOption.routine} - ${longOption.exercise}`, ...longOption });
         expect(options).toEqual([...options].sort((a, b) =>
           a.routine!.localeCompare(b.routine!, 'en') || a.exercise.localeCompare(b.exercise, 'en')));
-        const selectBox = await select.evaluate(element => ({
+        const selectBox = await select.evaluate((element, minHeight) => ({
           width: parseFloat(getComputedStyle(element).width),
-          height: element.getBoundingClientRect().height / element.currentCSSZoom,
+          height: element.getBoundingClientRect().height,
+          // Chromium lays out viewport coordinates on a 1/64 px grid.
+          minimumHeight: Math.floor(minHeight * element.currentCSSZoom * 64) / 64,
           left: element.getBoundingClientRect().left,
           headingLeft: document.getElementById('exerciseSelectLabel')!.getBoundingClientRect().left,
-        }));
+        }), width < 768 ? 44 : 40);
         expect.soft(selectBox.width, 'bounded select at enlarged scale').toBeLessThanOrEqual(481);
-        expect.soft(selectBox.height, 'named select has a usable target').toBeGreaterThanOrEqual(width < 768 ? 44 : 40);
+        expect.soft(selectBox.height, 'named select has a usable target').toBeGreaterThanOrEqual(selectBox.minimumHeight);
         expect.soft(Math.abs(selectBox.left - selectBox.headingLeft), 'select aligns with its heading').toBeLessThanOrEqual(1);
 
         const longResponse = await selectExercise(page, LONG_EXERCISE);
@@ -1350,11 +1352,35 @@ guardedTest.describe('Progression goals table responsive contract (#716)', () =>
       await expect(region).toBeFocused();
       const ring = await region.evaluate((el) => {
         const cs = getComputedStyle(el);
-        return { focusVisible: el.matches(':focus-visible'), style: cs.outlineStyle, width: parseFloat(cs.outlineWidth) };
+        const zoom = el.currentCSSZoom;
+        const width = parseFloat(cs.outlineWidth) * zoom;
+        const extension = Math.max(0, width + parseFloat(cs.outlineOffset) * zoom);
+        const box = el.getBoundingClientRect();
+        const clearsClip = (clip: { left: number; right: number; top: number }, x: boolean, y: boolean) =>
+          (!x || (box.left - extension >= clip.left - 0.5 && box.right + extension <= clip.right + 0.5)) &&
+          (!y || box.top - extension >= clip.top - 0.5);
+        let unclipped = clearsClip({ left: 0, right: document.documentElement.clientWidth, top: 0 }, true, true);
+        for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+          const style = getComputedStyle(parent);
+          unclipped &&= style.clipPath === 'none' &&
+            clearsClip(parent.getBoundingClientRect(), style.overflowX !== 'visible', style.overflowY !== 'visible');
+        }
+        return {
+          focusVisible: el.matches(':focus-visible'),
+          visible: el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+            cs.clipPath === 'none' && !/[,/]\s*0(?:\.0+)?\s*\)$/.test(cs.outlineColor),
+          style: cs.outlineStyle,
+          // At DPR 1 the authored 2px outline at 120% zoom paints two
+          // viewport pixels, returned by CSSOM as 1.66667 unzoomed pixels.
+          width: Math.round(width),
+          unclipped,
+        };
       });
       expect(ring.focusVisible).toBe(true);
-      expect(ring.style).not.toBe('none');
+      expect(ring.visible).toBe(true);
+      expect(ring.style).not.toMatch(/^(none|hidden)$/);
       expect(ring.width).toBe(2);
+      expect(ring.unclipped).toBe(true);
 
       // Arrow keys scroll the focused region.
       expect(await region.evaluate((el) => el.scrollLeft)).toBe(0);
@@ -1442,7 +1468,24 @@ guardedTest.describe('Progression goals table responsive contract (#716)', () =>
   for (const width of [320, 360, 390]) {
     for (const theme of ['light', 'dark'] as const) {
       guardedTest(`phone goal actions have real targets and unclipped keyboard focus: ${width}px ${theme}`, async ({ page, baseURL }) => {
+        const longId = await addGoal(page.request, { ...CONTROL_GOALS[0], exercise: LONG_EXERCISE, goal_date: '2026-04-20' });
+        goalIds.push(longId);
         await openGoalsAt(page, baseURL, { width, height: 844 }, theme, 8);
+        const name = goalRow(page, longId).locator('[data-label="Exercise"] > span');
+        await expect(name).toBeVisible();
+        await expect(name).toHaveText(LONG_EXERCISE);
+        const wrapped = await name.evaluate(element => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          const lines = [...range.getClientRects()];
+          const card = element.closest('tr')!.getBoundingClientRect();
+          const cell = element.closest('td')!.getBoundingClientRect();
+          return new Set(lines.map(line => line.top)).size > 1 && getComputedStyle(element).textOverflow !== 'ellipsis' &&
+            lines.every(line => line.left >= Math.max(card.left, cell.left, 0) - 0.5 &&
+              line.right <= Math.min(card.right, cell.right, document.documentElement.clientWidth) + 0.5 &&
+              line.top >= cell.top - 0.5 && line.bottom <= cell.bottom + 0.5);
+        });
+        expect(wrapped, 'every line of the long exercise name stays visible inside the card').toBe(true);
         for (const id of goalIds) {
           const row = goalRow(page, id);
           const complete = row.getByRole('button', { name: 'Complete' });
@@ -1457,13 +1500,13 @@ guardedTest.describe('Progression goals table responsive contract (#716)', () =>
               const bounds = button.getBoundingClientRect();
               const card = button.closest('tr')!.getBoundingClientRect();
               const style = getComputedStyle(button);
-              const outline = parseFloat(style.outlineWidth);
-              const extension = Math.max(0, outline + parseFloat(style.outlineOffset)) * button.currentCSSZoom;
+              const outline = parseFloat(style.outlineWidth) * button.currentCSSZoom;
+              const extension = Math.max(0, outline + parseFloat(style.outlineOffset) * button.currentCSSZoom);
               const hit = document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
               return {
                 target: [bounds.width, bounds.height],
                 hit: button.contains(hit),
-                outline: [style.outlineStyle, style.outlineColor, outline],
+                outline: [style.outlineStyle, style.outlineColor, Math.round(outline)],
                 focusVisible: button.matches(':focus-visible'),
                 ringFits: bounds.left - extension >= Math.max(card.left, 0) - 0.5 &&
                   bounds.right + extension <= Math.min(card.right, document.documentElement.clientWidth) + 0.5 &&
@@ -1476,7 +1519,7 @@ guardedTest.describe('Progression goals table responsive contract (#716)', () =>
             expect(measured.hit, 'pointer reaches the actual button').toBe(true);
             expect(measured.focusVisible).toBe(true);
             expect(measured.outline[0]).not.toMatch(/^(none|hidden)$/);
-            expect(measured.outline[1]).not.toBe('rgba(0, 0, 0, 0)');
+            expect(measured.outline[1]).not.toMatch(/[,/]\s*0(?:\.0+)?\s*\)$/);
             expect(measured.outline[2]).toBeGreaterThanOrEqual(2);
             expect(measured.ringFits, 'keyboard outline stays inside the visible card').toBe(true);
           }
@@ -1558,17 +1601,36 @@ async function expectActionLabel(button: Locator, name: string) {
     .toHaveAccessibleName(name, { timeout: 500 });
 }
 
-async function openDelete(page: Page, id: number, subject: string[]) {
+async function expectDeleteSubject(page: Page, dialog: Locator, id: number) {
+  const row = goalRow(page, id);
+  const [exercise, type, current, target, date] = await Promise.all(GOAL_HEADERS.slice(0, 5).map(async label => {
+    const cell = row.locator(`[data-label="${label}"]`);
+    await expect(cell).toBeVisible();
+    return (await cell.innerText()).trim();
+  }));
+  const question = 'Are you sure you want to delete this goal?';
+  const subject = dialog.locator('#deleteGoalSubject');
+  const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pairedValue = (label: string, value: string) =>
+    new RegExp(`\\b${label}(?: Value)?\\s*[:=]?\\s*${escape(value)}(?![\\d.])`, 'i');
+  await expect(dialog.getByText(question, { exact: true })).toBeVisible();
+  await expect(subject).toBeVisible();
+  for (const field of [exercise, type, date]) await expect(subject).toContainText(field);
+  if (type !== 'technique') {
+    await expect(subject).toContainText(pairedValue('Current', current));
+    await expect(subject).toContainText(pairedValue('Target', target));
+  }
+  await expect(dialog).toHaveAccessibleDescription(`${question} ${(await subject.innerText()).trim()}`);
+}
+
+async function openDelete(page: Page, id: number) {
   const remove = removeButton(page, id);
   await expectActionLabel(remove, 'Remove');
   await remove.click();
   const dialog = page.locator(DELETE_DIALOG);
   await expect(dialog).toBeVisible();
   await expect.soft(dialog).toHaveAccessibleName('Delete Goal', { timeout: 500 });
-  for (const part of ['Are you sure you want to delete this goal?', ...subject]) {
-    const escaped = part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    await expect.soft(dialog).toHaveAccessibleDescription(new RegExp(escaped, 'i'), { timeout: 500 });
-  }
+  await expectDeleteSubject(page, dialog, id);
   await expect(page.locator('.modal-backdrop.show')).toHaveCount(1);
   return dialog;
 }
@@ -1590,6 +1652,12 @@ function trackDeletes(page: Page) {
   return ids;
 }
 
+async function expectDisplayedGoalIds(page: Page, expected: number[]) {
+  const ids = goalRows(page).locator('.delete-goal');
+  await expect.poll(() => ids.evaluateAll(buttons => buttons.map(button =>
+    Number(button.getAttribute('data-goal-id'))).sort((a, b) => a - b))).toEqual([...expected].sort((a, b) => a - b));
+}
+
 async function repeatActivation(page: Page, button: Locator, target: NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>) {
   if (await button.evaluate(element => document.activeElement === element)) {
     await page.keyboard.press('Enter');
@@ -1599,6 +1667,25 @@ async function repeatActivation(page: Page, button: Locator, target: NonNullable
 }
 
 guardedTest.describe('Progression delete subject, focus and concurrency', () => {
+  goalOperationTest('a delayed Complete preserves focus moved to the exercise chooser', async ({ page, ownedGoalIds: ids }, testInfo) => {
+    boundGoalOperation(page, testInfo);
+    const id = await addGoal(page.request, CONTROL_GOALS[0]);
+    ids.push(id);
+    await page.goto(ROUTES.PROGRESSION);
+    const row = goalRow(page, id);
+    const complete = row.getByRole('button', { name: 'Complete', exact: true });
+    const pending = await holdResponse(page, '/complete_progression_goal/' + id);
+    await complete.click();
+    expect((await pending.arrived).method()).toBe('POST');
+    await chooser(page).focus();
+    await expect(chooser(page)).toBeFocused();
+    expect((await pending.release()).status()).toBe(200);
+    await expect(row.getByText('Completed', { exact: true })).toBeVisible();
+    await expect(chooser(page)).toBeFocused();
+    await page.reload();
+    await expect(row).toHaveCount(0);
+  });
+
   goalOperationTest('repeat activation of Delete while pending sends one request and preserves the survivor', async ({ page, ownedGoalIds: ids }, testInfo) => {
     boundGoalOperation(page, testInfo);
     for (const goal of CONTROL_GOALS.slice(0, 2)) ids.push(await addGoal(page.request, goal));
@@ -1631,42 +1718,44 @@ guardedTest.describe('Progression delete subject, focus and concurrency', () => 
     expect(submitted, 'only the first activation submits the exact DELETE').toEqual([removed]);
   });
 
-  goalOperationTest('a delayed real DELETE removes only its submitted row and preserves the newer confirmation', async ({ page, ownedGoalIds: ids }, testInfo) => {
-    boundGoalOperation(page, testInfo);
-    for (const goal of CONTROL_GOALS.slice(0, 3)) ids.push(await addGoal(page.request, goal));
-    const [a, b, c] = ids;
-    await page.goto(ROUTES.PROGRESSION);
-    const submitted = trackDeletes(page);
-    const first = await openDelete(page, a, [BENCH, 'weight', '02-03-2026', '60.0', '70.0']);
-    const confirmA = first.getByRole('button', { name: 'Delete', exact: true });
-    const pending = await holdResponse(page, DELETE_GOAL + a);
-    await confirmA.click();
-    expect((await pending.arrived).method()).toBe('DELETE');
-    expect(submitted).toEqual([a]);
-    await page.keyboard.press('Escape');
-    await expect(first).toBeHidden();
-    await expect.soft(removeButton(page, a)).toBeFocused({ timeout: 500 });
+  for (const action of ['Cancel', 'Delete'] as const) {
+    goalOperationTest(`a delayed real DELETE removes only its submitted row and preserves ${action} in the newer confirmation`, async ({ page, ownedGoalIds: ids }, testInfo) => {
+      boundGoalOperation(page, testInfo);
+      for (const goal of CONTROL_GOALS.slice(0, 3)) ids.push(await addGoal(page.request, goal));
+      const [a, b, c] = ids;
+      await page.goto(ROUTES.PROGRESSION);
+      const submitted = trackDeletes(page);
+      await expectDisplayedGoalIds(page, [a, b, c]);
+      const first = await openDelete(page, a);
+      const pending = await holdResponse(page, DELETE_GOAL + a);
+      await first.getByRole('button', { name: 'Delete', exact: true }).click();
+      expect((await pending.arrived).method()).toBe('DELETE');
+      expect(submitted).toEqual([a]);
+      await page.keyboard.press('Escape');
+      await expect(first).toBeHidden();
+      await expect(removeButton(page, a)).toBeFocused();
 
-    const second = await openDelete(page, b, ['Barbell Squat', 'weight', '16-03-2026', '100.0', '120.0']);
-    expect((await pending.release()).status()).toBe(200);
-    await expect.soft(goalRow(page, a), 'A leaves the live list after its own DELETE').toHaveCount(0, { timeout: 500 });
-    await expect.soft(goalRow(page, b), 'A’s response leaves B in the live list').toBeVisible({ timeout: 500 });
-    await expect(goalRow(page, c)).toBeVisible();
-    await expect.soft(second, 'A’s response leaves B’s confirmation open').toBeVisible({ timeout: 500 });
-    expect.soft(await second.evaluate(element => element.contains(document.activeElement)), 'focus stays in B’s confirmation').toBe(true);
-    if (await second.isVisible()) {
-      await expect(second).toHaveAccessibleDescription(/Barbell Squat/i);
-      await expect(second.getByRole('button', { name: 'Delete', exact: true })).toBeEnabled();
-      await second.getByRole('button', { name: 'Cancel' }).click();
+      const second = await openDelete(page, b);
+      expect((await pending.release()).status()).toBe(200);
+      await expectDisplayedGoalIds(page, [b, c]);
+      await expect(second, 'A’s response leaves B’s confirmation open').toBeVisible();
+      expect(await second.evaluate(element => element.contains(document.activeElement)), 'focus stays in B’s confirmation').toBe(true);
+      await expectDeleteSubject(page, second, b);
+      const survivors = action === 'Cancel' ? [b, c] : [c];
+      if (action === 'Cancel') {
+        await second.getByRole('button', { name: 'Cancel', exact: true }).click();
+        expect(submitted).toEqual([a]);
+      } else {
+        expect((await confirmDelete(page, second, b)).status()).toBe(200);
+        expect(submitted).toEqual([a, b]);
+      }
       await expect(second).toBeHidden();
-      await expect(removeButton(page, b)).toBeFocused();
-    }
-    expect(submitted).toEqual([a]);
-    await page.reload();
-    await expect(goalRow(page, a)).toHaveCount(0);
-    await expect(goalRow(page, b)).toBeVisible();
-    await expect(goalRow(page, c)).toBeVisible();
-  });
+      await expect(removeButton(page, survivors[0])).toBeFocused();
+      await expectDisplayedGoalIds(page, survivors);
+      await page.reload();
+      await expectDisplayedGoalIds(page, survivors);
+    });
+  }
 
   guardedTest('different numeric targets identify two same-date goals and focus follows the surviving rows', async ({ page }) => {
     const ids: number[] = [];
@@ -1684,10 +1773,11 @@ guardedTest.describe('Progression delete subject, focus and concurrency', () => 
         const targetOf = (id: number) => (4 + ids.indexOf(id)).toFixed(1);
         const submitted = trackDeletes(page);
         for (const id of [a, b, c]) {
-          await expect(goalRow(page, id).locator('[data-label="Target Value"]')).toContainText(targetOf(id));
+          await expect(goalRow(page, id).locator('[data-label="Current Value"]')).toHaveText('3.0');
+          await expect(goalRow(page, id).locator('[data-label="Target Value"]')).toHaveText(targetOf(id));
         }
 
-        let dialog = await openDelete(page, b, [BENCH, 'sets', '02-03-2026', '3.0', targetOf(b)]);
+        let dialog = await openDelete(page, b);
         await expect(dialog).not.toHaveAccessibleDescription(new RegExp(`\\b${targetOf(a).replace('.', '\\.')}\\b`));
         const headerClose = dialog.locator('.modal-header').getByRole('button', { name: 'Close' });
         const confirm = dialog.getByRole('button', { name: 'Delete', exact: true });
@@ -1700,24 +1790,24 @@ guardedTest.describe('Progression delete subject, focus and concurrency', () => 
         await expect(dialog).toBeHidden();
         await expect(removeButton(page, b)).toBeFocused();
 
-        dialog = await openDelete(page, a, [BENCH, 'sets', '02-03-2026', '3.0', targetOf(a)]);
+        dialog = await openDelete(page, a);
         await expect(dialog).not.toHaveAccessibleDescription(new RegExp(`\\b${targetOf(b).replace('.', '\\.')}\\b`));
         await page.mouse.click(5, 5); // Outside the actual, backdrop-enabled Delete dialog.
         await expect(dialog).toBeHidden();
         await expect(removeButton(page, a)).toBeFocused();
         expect(submitted).toEqual([]);
 
-        dialog = await openDelete(page, a, [BENCH, targetOf(a)]);
+        dialog = await openDelete(page, a);
         expect((await confirmDelete(page, dialog, a)).status()).toBe(200);
         await expect(goalRow(page, a)).toHaveCount(0);
         await expect(removeButton(page, b)).toBeFocused();
-        dialog = await openDelete(page, c, [BENCH, targetOf(c)]);
+        dialog = await openDelete(page, c);
         expect((await confirmDelete(page, dialog, c)).status()).toBe(200);
         await expect(goalRow(page, c)).toHaveCount(0);
         await expect(removeButton(page, b)).toBeFocused();
         await expect(goalsPanel(page).getByText(EMPTY_GOALS, { exact: true })).toBeHidden();
 
-        dialog = await openDelete(page, b, [BENCH, targetOf(b)]);
+        dialog = await openDelete(page, b);
         expect((await confirmDelete(page, dialog, b)).status()).toBe(200);
         const empty = goalsPanel(page).getByText(EMPTY_GOALS, { exact: true });
         await expect(empty).toHaveCount(1);
@@ -1749,13 +1839,13 @@ guardedTest.describe('Progression confirmed deletion failure recovery', () => {
     const submitted = trackDeletes(page);
     const failures = track503s(page);
     await page.goto(ROUTES.PROGRESSION);
-    let dialog = await openDelete(page, a, [BENCH, '02-03-2026']);
+    let dialog = await openDelete(page, a);
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).toBeHidden();
     await expect.soft(removeButton(page, a)).toBeFocused({ timeout: 500 });
     expect(submitted).toEqual([]);
 
-    dialog = await openDelete(page, b, [BENCH, '16-03-2026']);
+    dialog = await openDelete(page, b);
     await expect(dialog).not.toHaveAccessibleDescription(/02-03-2026/);
     await page.route('**' + DELETE_GOAL + b, unavailable, { times: 1 });
     expect((await confirmDelete(page, dialog, b)).status()).toBe(503);
@@ -1767,7 +1857,7 @@ guardedTest.describe('Progression confirmed deletion failure recovery', () => {
     await page.reload();
     await expect(goalRow(page, a)).toBeVisible();
     await expect(goalRow(page, b)).toBeVisible();
-    dialog = await openDelete(page, b, [BENCH, '16-03-2026']);
+    dialog = await openDelete(page, b);
     expect((await confirmDelete(page, dialog, b)).status()).toBe(200);
     await expect(goalRow(page, b)).toHaveCount(0);
     expect(submitted).toEqual([b, b]);
@@ -1892,6 +1982,79 @@ guardedTest.describe('Progression Plan date picker', () => {
   guardedTest.beforeEach(async ({ page }) => {
     await page.clock.setFixedTime(FIXED_CLOCK);
   });
+
+  goalOperationTest('a signed decimal resistance goal survives the save and reload', async ({ page, ownedGoalIds: ids }, testInfo) => {
+    boundGoalOperation(page, testInfo);
+    await withScoredBench(page.request, async () => {
+      await page.goto(ROUTES.PROGRESSION);
+      await selectExercise(page, BENCH);
+      const { dialog } = await openSuggestion(page, 'weight');
+      await dialog.getByRole('spinbutton', { name: 'Current Value' }).fill('-2.5');
+      await dialog.getByRole('spinbutton', { name: 'Target Value' }).fill('2.5');
+      const row = await saveAndReadGoal(page, dialog.getByRole('button', { name: 'Save Goal' }), ids, response => {
+        const values = goalWireValues(response);
+        expect(values).toMatchObject({ exercise: BENCH, goal_type: 'weight', goal_date: '2026-03-02' });
+        expect(Number(values.current_value)).toBe(-2.5);
+        expect(Number(values.target_value)).toBe(2.5);
+      });
+      await expect(row.locator('[data-label="Current Value"]')).toHaveText('-2.5');
+      await expect(row.locator('[data-label="Target Value"]')).toHaveText('2.5');
+    });
+  });
+
+  for (const typed of ['17-03-2026', '01-02-2026']) {
+    goalOperationTest.describe(`typed date ${typed}`, () => {
+      if (typed === '01-02-2026') {
+        goalOperationTest.use({ consoleAllowlist: { expected: [{
+          match: /^Error saving goal: Error: Please fill in all required fields\n +at HTMLFormElement\.<anonymous> \(http:\/\/127\.0\.0\.1:\d+\/static\/js\/modules\/progression-plan\.js:\d+:\d+\)$/,
+          reason: 'Progression reports its missing date when Save intentionally follows a date before the minimum',
+        }] } });
+      }
+      goalOperationTest('still governs Save after ArrowDown enters the calendar', async ({ page, ownedGoalIds: ids }, testInfo) => {
+        boundGoalOperation(page, testInfo);
+        await withScoredBench(page.request, async () => {
+          await page.goto(ROUTES.PROGRESSION);
+          await selectExercise(page, BENCH);
+          const { dialog } = await openSuggestion(page, 'weight');
+          const date = dialog.getByRole('textbox', { name: 'Goal Date' });
+          const save = dialog.getByRole('button', { name: 'Save Goal' });
+          await expect(date).toHaveValue(DEFAULT_GOAL_DATE);
+          await date.fill(typed);
+          await date.press('ArrowDown');
+          const calendar = page.locator(CALENDAR);
+          await expect(calendar).toBeVisible();
+          await expect(calendar.locator('.flatpickr-day:focus')).toBeFocused();
+          const picker = await date.evaluate(element => {
+            const input = element as HTMLInputElement & { _flatpickr?: { selectedDates: Date[] } };
+            const selected = input._flatpickr?.selectedDates[0];
+            return { displayed: input.value, selected: selected && [selected.getFullYear(), selected.getMonth() + 1, selected.getDate()] };
+          });
+          await testInfo.attach('date before Save', { body: JSON.stringify(picker), contentType: 'application/json' });
+          await save.scrollIntoViewIfNeeded();
+          await expectCentreHit(save);
+
+          if (typed === '01-02-2026') {
+            const attempted: unknown[] = [];
+            await page.route('**' + SAVE_GOAL, async route => {
+              attempted.push(route.request().postDataJSON());
+              await route.abort();
+            }, { times: 1 });
+            await save.click();
+            await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+            expect(attempted).toEqual([]);
+            await expect(dialog).toBeVisible();
+            await expect(date).toBeEditable();
+            await expect(goalRows(page)).toHaveCount(0);
+          } else {
+            const row = await saveAndReadGoal(page, save, ids, response => {
+              expect(goalWireValues(response).goal_date).toBe('2026-03-17');
+            });
+            await expect(row.locator('[data-label="Goal Date"]')).toHaveText(typed);
+          }
+        });
+      });
+    });
+  }
 
   goalOperationTest('repeat activation of Save Goal while pending submits one POST and reloads one goal', async ({ page, ownedGoalIds: ids }, testInfo) => {
     boundGoalOperation(page, testInfo);

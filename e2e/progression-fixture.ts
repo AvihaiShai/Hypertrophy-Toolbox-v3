@@ -93,15 +93,26 @@ export async function withScoredBench<T>(
   longOption?: { routine: string; exercise: string },
 ): Promise<T> {
   const routine = 'Progression acceptance workout ' + randomUUID().slice(0, 8);
-  const originalLogIds = new Set((await logRows(request)).map(row => row.id));
+  const originalPlanIds = new Set((await planData(request)).map(row => row.id));
+  let exportedLogs: LogRow[] = [];
   try {
     await addPlanRow(request, routine, BENCH, { min_rep_range: 8, max_rep_range: 12, weight: 60 });
     await addPlanRow(request, routine, ROW, { min_rep_range: 8, max_rep_range: 12, weight: 70 });
     if (longOption) await addPlanRow(request, longOption.routine, longOption.exercise);
-    const bench = (await planData(request)).find(row => row.routine === routine && row.exercise === BENCH);
+    const plan = await planData(request);
+    const bench = plan.find(row => row.routine === routine && row.exercise === BENCH);
     expect(bench, 'real Bench Press plan entry').toBeDefined();
-    await planPost(request, '/export_to_workout_log');
-    const benchLog = (await logRows(request)).find(row => row.workout_plan_id === bench!.id);
+    const exportedPlanIds = new Set(plan.map(row => row.id));
+    const originalLogIds = new Set((await logRows(request)).map(row => row.id));
+    // The export has no routine filter. Capture its concrete writes before running
+    // the test so cleanup is bounded to this export and cannot pick up later rows.
+    try {
+      await planPost(request, '/export_to_workout_log');
+    } finally {
+      exportedLogs = (await logRows(request)).filter(row =>
+        exportedPlanIds.has(row.workout_plan_id) && !originalLogIds.has(row.id));
+    }
+    const benchLog = exportedLogs.find(row => row.workout_plan_id === bench!.id);
     expect(benchLog, 'real Bench Press log entry').toBeDefined();
     await planPost(request, '/update_workout_log', {
       id: benchLog!.id,
@@ -109,12 +120,16 @@ export async function withScoredBench<T>(
     });
     return await run();
   } finally {
-    for (const { id } of (await logRows(request)).filter(row => !originalLogIds.has(row.id))) {
-      await planPost(request, '/delete_workout_log', { id });
-    }
-    for (const row of await planData(request)) {
-      if (row.routine === routine || row.routine === longOption?.routine) {
-        await planPost(request, '/remove_exercise', { id: row.id });
+    try {
+      for (const { id } of exportedLogs) {
+        await planPost(request, '/delete_workout_log', { id });
+      }
+    } finally {
+      for (const row of await planData(request)) {
+        const addedLongOption = longOption && row.routine === longOption.routine && row.exercise === longOption.exercise;
+        if (!originalPlanIds.has(row.id) && (row.routine === routine || addedLongOption)) {
+          await planPost(request, '/remove_exercise', { id: row.id });
+        }
       }
     }
   }
