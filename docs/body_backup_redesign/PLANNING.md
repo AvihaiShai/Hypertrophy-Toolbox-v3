@@ -317,6 +317,7 @@ The implementation covers the two child templates and route bundles, existing pa
 - [x] Gate 0 is recorded above.
 - [x] Three independent reviewers gave initial findings. All 16 findings have a disposition.
 - [x] The same product-manager, reviewer IDs and response matrix are recorded, and Plan v2 addresses the findings for closure review.
-- [ ] The original reviewers confirmed closure of all blocking findings.
-- [ ] Gate 1 approved by Astra under the owner’s delegation of 2026-11-27.
-- [ ] Ready to implement.
+- [x] All three original reviewers confirmed closure on `0ce185ea1808c01c4eecf92734942a3b36469c66`. The architecture reviewer closed A1–A4, the test strategist closed T1–T7, and the product reviewer closed P1–P5.
+- [x] Gate 1 approved by Astra under the owner's delegation of 2026-11-27.
+- [x] Independent automation QA can write the acceptance suite and measure the control.
+- [ ] Production implementation follows the independent acceptance tests.
