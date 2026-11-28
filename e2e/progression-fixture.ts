@@ -60,7 +60,7 @@ export async function addGoal(request: APIRequestContext, goal: Goal): Promise<n
 
 export async function removeGoals(request: APIRequestContext, ids: number[]) {
   for (const id of ids) {
-    const response = await request.delete(DELETE_GOAL + id);
+    const response = await request.delete(DELETE_GOAL + id, { timeout: 5_000 });
     expect([200, 404], await response.text()).toContain(response.status());
   }
 }

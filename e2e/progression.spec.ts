@@ -7,7 +7,7 @@
  * - Goals table
  * - Delete confirmation modal
  */
-import type { Locator, Page, Response, Route } from '@playwright/test';
+import type { Locator, Page, Response, Route, TestInfo } from '@playwright/test';
 import { test, expect, ROUTES, SELECTORS, waitForPageReady } from './fixtures';
 import { test as dataSafetyTest, test as guardedTest } from './console-guard';
 import {
@@ -35,6 +35,20 @@ const DELETE_DIALOG = '#deleteGoalModal';
 const EMPTY_GOALS = 'No current goals.';
 const UNAVAILABLE = 'Progression acceptance service unavailable';
 const RESOURCE_503 = 'Failed to load resource: the server responded with a status of 503 (Service Unavailable)';
+
+const goalOperationTest = guardedTest.extend<{ ownedGoalIds: number[] }>({
+  ownedGoalIds: [async ({ request }, use) => {
+    const ids: number[] = [];
+    await use(ids);
+    await removeGoals(request, ids);
+  }, { timeout: 20_000 }],
+});
+
+function boundGoalOperation(page: Page, testInfo: TestInfo) {
+  testInfo.setTimeout(45_000);
+  page.setDefaultTimeout(6_000);
+  page.setDefaultNavigationTimeout(10_000);
+}
 
 function expectedFailure(endpoint: string, method: string, handler?: string) {
   const requestId = '\\[req_[0-9a-z_]+\\]';
@@ -116,19 +130,20 @@ function deferred<T>() {
 
 /** Hold exactly one reply. Observe its browser response before reading stale UI. */
 async function holdResponse(page: Page, endpoint: string, reply?: (route: Route) => Promise<void>) {
-  const arrived = deferred<Route>();
   const release = deferred<void>();
   await page.route('**' + endpoint, async route => {
-    arrived.resolve(route);
     await release.promise;
     if (reply) await reply(route);
     else await route.continue();
   }, { times: 1 });
+  const arrived = page.waitForRequest(request => new URL(request.url()).pathname === endpoint);
+  // An earlier action assertion may throw before the caller reaches this waiter.
+  void arrived.catch(() => {});
   return {
-    arrived: arrived.promise,
+    arrived,
     async release({ waitForPaint = true } = {}) {
-      const route = await arrived.promise;
-      const received = page.waitForResponse(response => response.request() === route.request());
+      const request = await arrived;
+      const received = page.waitForResponse(response => response.request() === request);
       release.resolve();
       const response = await received;
       await response.finished();
@@ -151,10 +166,9 @@ async function openSuggestion(page: Page, type: string, exercise = BENCH) {
 }
 
 async function saveAndReadGoal(page: Page, save: Locator, ids: number[], inspect: (response: Response) => void) {
-  const received = responseFor(page, SAVE_GOAL);
   const reload = page.waitForEvent('framenavigated', frame => frame === page.mainFrame());
-  await save.click();
-  const response = await received;
+  void reload.catch(() => {});
+  const [response] = await Promise.all([responseFor(page, SAVE_GOAL), save.click()]);
   expect(response.status()).toBe(200);
   const body = await response.json();
   expect(body.ok).toBe(true);
@@ -163,6 +177,8 @@ async function saveAndReadGoal(page: Page, save: Locator, ids: number[], inspect
   ids.push(id);
   inspect(response);
   await reload;
+  // The new HTML arrives before Progression attaches the row action handlers.
+  await page.waitForLoadState('domcontentloaded');
   await expect(goalRow(page, id)).toBeVisible();
   return goalRow(page, id);
 }
@@ -354,7 +370,7 @@ guardedTest.describe('Progression suggestion request ordering', () => {
           json: { ok: true, data: [staleSuggestion], fatigue_context: { headline: 'Old Bench press advisory' } },
         }));
         await chooser(page).selectOption(BENCH);
-        expect((await old.arrived).request().postDataJSON()).toEqual({ exercise: BENCH });
+        expect((await old.arrived).postDataJSON()).toEqual({ exercise: BENCH });
         await expect.soft(suggestionCards(page).first(), 'previous actions retire while the new request waits').toBeHidden({ timeout: 500 });
         await expect.soft(page.getByText('Previous Row advisory'), 'previous advice retires on change').toBeHidden({ timeout: 500 });
 
@@ -410,7 +426,7 @@ guardedTest.describe('Progression suggestion request ordering', () => {
         await selectExercise(page, BENCH);
         const old = await holdResponse(page, CURRENT_VALUE);
         await page.getByRole('button', { name: staleSuggestion.action }).click();
-        expect((await old.arrived).request().postDataJSON()).toEqual({ exercise: BENCH, goal_type: 'weight' });
+        expect((await old.arrived).postDataJSON()).toEqual({ exercise: BENCH, goal_type: 'weight' });
         let latest = supplied;
         if (next === 'clear') await chooser(page).selectOption('');
         else if (next === 'another exercise') {
@@ -778,35 +794,36 @@ test.describe('Progression Goal Management', () => {
 });
 
 guardedTest.describe('Progression Goal Lifecycle Smoke', () => {
-  guardedTest('goal can be saved and completed through the progression page', async ({ page }) => {
-    const ids: number[] = [];
-    try {
-      await withScoredBench(page.request, async () => {
-        await page.goto(ROUTES.PROGRESSION);
-        await selectExercise(page, BENCH);
-        const { dialog } = await openSuggestion(page, 'weight');
-        const row = await saveAndReadGoal(page, dialog.getByRole('button', { name: 'Save Goal' }), ids, response => {
-          expect(goalWireValues(response)).toMatchObject({ exercise: BENCH, goal_type: 'weight' });
-        });
-        await expect(row).toContainText(BENCH);
-        const complete = row.getByRole('button', { name: 'Complete' });
-        const saved = responseFor(page, '/complete_progression_goal/' + ids[0]);
-        await complete.press('Enter');
-        expect((await saved).status()).toBe(200);
-        await expect(row.getByText('Completed', { exact: true })).toBeVisible();
-        await expect(complete).toHaveCount(0);
-        await expect(row.getByRole('button', { name: 'Remove' })).toBeFocused();
-        await expect(goalsPanel(page).getByText(EMPTY_GOALS, { exact: true })).toBeHidden();
-
-        await page.reload();
-        await expect(row).toHaveCount(0);
-        const empty = goalsPanel(page).getByText(EMPTY_GOALS, { exact: true });
-        await expect(empty).toHaveCount(1);
-        await expect(empty).toBeVisible();
+  goalOperationTest('goal can be saved and completed through the progression page', async ({ page, ownedGoalIds }, testInfo) => {
+    boundGoalOperation(page, testInfo);
+    await withScoredBench(page.request, async () => {
+      await page.goto(ROUTES.PROGRESSION);
+      await selectExercise(page, BENCH);
+      const { dialog } = await openSuggestion(page, 'weight');
+      const row = await saveAndReadGoal(page, dialog.getByRole('button', { name: 'Save Goal' }), ownedGoalIds, response => {
+        expect(goalWireValues(response)).toMatchObject({ exercise: BENCH, goal_type: 'weight' });
       });
-    } finally {
-      await removeGoals(page.request, ids);
-    }
+      await expect(row).toContainText(BENCH);
+      const complete = row.locator('button.complete-goal');
+      const remove = removeButton(page, ownedGoalIds[0]);
+      await expectActionLabel(complete, 'Complete');
+      await expectActionLabel(remove, 'Remove');
+      const [completed] = await Promise.all([
+        responseFor(page, '/complete_progression_goal/' + ownedGoalIds[0]),
+        complete.press('Enter'),
+      ]);
+      expect(completed.status()).toBe(200);
+      await expect(row.getByText('Completed', { exact: true })).toBeVisible();
+      await expect(complete).toHaveCount(0);
+      await expect.soft(remove, 'completion returns focus to Remove in the same row').toBeFocused({ timeout: 500 });
+      await expect(goalsPanel(page).getByText(EMPTY_GOALS, { exact: true })).toBeHidden();
+
+      await page.reload();
+      await expect(row).toHaveCount(0);
+      const empty = goalsPanel(page).getByText(EMPTY_GOALS, { exact: true });
+      await expect.soft(empty).toHaveCount(1, { timeout: 500 });
+      await expect.soft(empty).toBeVisible({ timeout: 500 });
+    });
   });
 });
 
@@ -1533,11 +1550,18 @@ const FIXED_CLOCK = new Date('2026-02-02T20:00:00Z');
 const DEFAULT_GOAL_DATE = '02-03-2026';
 
 function removeButton(page: Page, id: number) {
-  return goalRow(page, id).getByRole('button', { name: 'Remove', exact: true });
+  return goalRow(page, id).locator('button.delete-goal');
+}
+
+async function expectActionLabel(button: Locator, name: string) {
+  await expect.soft(button, 'decorative glyph is excluded from the button name')
+    .toHaveAccessibleName(name, { timeout: 500 });
 }
 
 async function openDelete(page: Page, id: number, subject: string[]) {
-  await removeButton(page, id).click();
+  const remove = removeButton(page, id);
+  await expectActionLabel(remove, 'Remove');
+  await remove.click();
   const dialog = page.locator(DELETE_DIALOG);
   await expect(dialog).toBeVisible();
   await expect.soft(dialog).toHaveAccessibleName('Delete Goal', { timeout: 500 });
@@ -1550,9 +1574,11 @@ async function openDelete(page: Page, id: number, subject: string[]) {
 }
 
 async function confirmDelete(page: Page, dialog: Locator, id: number) {
-  const received = responseFor(page, DELETE_GOAL + id, 'DELETE');
-  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
-  return received;
+  const [response] = await Promise.all([
+    responseFor(page, DELETE_GOAL + id, 'DELETE'),
+    dialog.getByRole('button', { name: 'Delete', exact: true }).click(),
+  ]);
+  return response;
 }
 
 function trackDeletes(page: Page) {
@@ -1573,81 +1599,73 @@ async function repeatActivation(page: Page, button: Locator, target: NonNullable
 }
 
 guardedTest.describe('Progression delete subject, focus and concurrency', () => {
-  guardedTest('repeat activation of Delete while pending sends one request and preserves the survivor', async ({ page }) => {
-    const ids: number[] = [];
-    try {
-      for (const goal of CONTROL_GOALS.slice(0, 2)) ids.push(await addGoal(page.request, goal));
-      const [removed, survivor] = ids;
-      const endpoint = DELETE_GOAL + removed;
-      await page.goto(ROUTES.PROGRESSION);
-      await expect(goalRows(page)).toHaveCount(2);
-      const submitted = trackDeletes(page);
-      // A duplicate still reaches the browser request listener. Keep it from
-      // changing the fixture while the first request proves the full round trip.
-      await page.route('**' + endpoint, () => {});
-      const pending = await holdResponse(page, endpoint);
-      await removeButton(page, removed).click();
-      const dialog = page.locator(DELETE_DIALOG);
-      const confirm = dialog.getByRole('button', { name: 'Delete', exact: true });
-      await expect(confirm).toBeVisible();
-      const target = (await confirm.boundingBox())!;
-      await confirm.click();
-      expect((await pending.arrived).request().method()).toBe('DELETE');
-      await repeatActivation(page, confirm, target);
-      expect((await pending.release()).status()).toBe(200);
-      await expect(dialog).toBeHidden();
-      await expect(goalRow(page, removed)).toHaveCount(0);
-      await expect(goalRow(page, survivor)).toBeVisible();
-      await expect(goalRows(page)).toHaveCount(1);
-      await page.reload();
-      await expect(goalRow(page, removed)).toHaveCount(0);
-      await expect(goalRow(page, survivor)).toBeVisible();
-      await expect(goalRows(page)).toHaveCount(1);
-      expect(submitted).toEqual([removed]);
-    } finally {
-      await removeGoals(page.request, ids);
-    }
+  goalOperationTest('repeat activation of Delete while pending sends one request and preserves the survivor', async ({ page, ownedGoalIds: ids }, testInfo) => {
+    boundGoalOperation(page, testInfo);
+    for (const goal of CONTROL_GOALS.slice(0, 2)) ids.push(await addGoal(page.request, goal));
+    const [removed, survivor] = ids;
+    const endpoint = DELETE_GOAL + removed;
+    await page.goto(ROUTES.PROGRESSION);
+    await expect(goalRows(page)).toHaveCount(2);
+    const submitted = trackDeletes(page);
+    // A duplicate still reaches the browser request listener. Keep it from
+    // changing the fixture while the first request proves the full round trip.
+    await removeButton(page, removed).click();
+    const dialog = page.locator(DELETE_DIALOG);
+    const confirm = dialog.getByRole('button', { name: 'Delete', exact: true });
+    await expect(confirm).toBeVisible();
+    const target = (await confirm.boundingBox())!;
+    await page.route('**' + endpoint, () => {});
+    const pending = await holdResponse(page, endpoint);
+    await confirm.click();
+    expect((await pending.arrived).method()).toBe('DELETE');
+    await repeatActivation(page, confirm, target);
+    expect((await pending.release()).status()).toBe(200);
+    await expect(dialog).toBeHidden();
+    await expect(goalRow(page, removed)).toHaveCount(0);
+    await expect(goalRow(page, survivor)).toBeVisible();
+    await expect(goalRows(page)).toHaveCount(1);
+    await page.reload();
+    await expect(goalRow(page, removed)).toHaveCount(0);
+    await expect(goalRow(page, survivor)).toBeVisible();
+    await expect(goalRows(page)).toHaveCount(1);
+    expect(submitted, 'only the first activation submits the exact DELETE').toEqual([removed]);
   });
 
-  guardedTest('a delayed real DELETE removes only its submitted row and preserves the newer confirmation', async ({ page }) => {
-    const ids: number[] = [];
-    try {
-      for (const goal of CONTROL_GOALS.slice(0, 3)) ids.push(await addGoal(page.request, goal));
-      const [a, b, c] = ids;
-      await page.goto(ROUTES.PROGRESSION);
-      const submitted = trackDeletes(page);
-      const pending = await holdResponse(page, DELETE_GOAL + a);
-      const first = await openDelete(page, a, [BENCH, 'weight', '02-03-2026', '60.0', '70.0']);
-      const confirmA = first.getByRole('button', { name: 'Delete', exact: true });
-      await confirmA.click();
-      expect((await pending.arrived).request().method()).toBe('DELETE');
-      expect(submitted).toEqual([a]);
-      await page.keyboard.press('Escape');
-      await expect(first).toBeHidden();
-      await expect.soft(removeButton(page, a)).toBeFocused({ timeout: 500 });
+  goalOperationTest('a delayed real DELETE removes only its submitted row and preserves the newer confirmation', async ({ page, ownedGoalIds: ids }, testInfo) => {
+    boundGoalOperation(page, testInfo);
+    for (const goal of CONTROL_GOALS.slice(0, 3)) ids.push(await addGoal(page.request, goal));
+    const [a, b, c] = ids;
+    await page.goto(ROUTES.PROGRESSION);
+    const submitted = trackDeletes(page);
+    const first = await openDelete(page, a, [BENCH, 'weight', '02-03-2026', '60.0', '70.0']);
+    const confirmA = first.getByRole('button', { name: 'Delete', exact: true });
+    const pending = await holdResponse(page, DELETE_GOAL + a);
+    await confirmA.click();
+    expect((await pending.arrived).method()).toBe('DELETE');
+    expect(submitted).toEqual([a]);
+    await page.keyboard.press('Escape');
+    await expect(first).toBeHidden();
+    await expect.soft(removeButton(page, a)).toBeFocused({ timeout: 500 });
 
-      const second = await openDelete(page, b, ['Barbell Squat', 'weight', '16-03-2026', '100.0', '120.0']);
-      expect((await pending.release()).status()).toBe(200);
-      await expect.soft(goalRow(page, a)).toHaveCount(0, { timeout: 500 });
-      await expect.soft(goalRow(page, b)).toBeVisible({ timeout: 500 });
-      await expect(goalRow(page, c)).toBeVisible();
-      await expect.soft(second).toBeVisible({ timeout: 500 });
-      expect.soft(await second.evaluate(element => element.contains(document.activeElement))).toBe(true);
-      if (await second.isVisible()) {
-        await expect(second).toHaveAccessibleDescription(/Barbell Squat/i);
-        await expect(second.getByRole('button', { name: 'Delete', exact: true })).toBeEnabled();
-        await second.getByRole('button', { name: 'Cancel' }).click();
-        await expect(second).toBeHidden();
-        await expect(removeButton(page, b)).toBeFocused();
-      }
-      expect(submitted).toEqual([a]);
-      await page.reload();
-      await expect(goalRow(page, a)).toHaveCount(0);
-      await expect(goalRow(page, b)).toBeVisible();
-      await expect(goalRow(page, c)).toBeVisible();
-    } finally {
-      await removeGoals(page.request, ids);
+    const second = await openDelete(page, b, ['Barbell Squat', 'weight', '16-03-2026', '100.0', '120.0']);
+    expect((await pending.release()).status()).toBe(200);
+    await expect.soft(goalRow(page, a), 'A leaves the live list after its own DELETE').toHaveCount(0, { timeout: 500 });
+    await expect.soft(goalRow(page, b), 'A’s response leaves B in the live list').toBeVisible({ timeout: 500 });
+    await expect(goalRow(page, c)).toBeVisible();
+    await expect.soft(second, 'A’s response leaves B’s confirmation open').toBeVisible({ timeout: 500 });
+    expect.soft(await second.evaluate(element => element.contains(document.activeElement)), 'focus stays in B’s confirmation').toBe(true);
+    if (await second.isVisible()) {
+      await expect(second).toHaveAccessibleDescription(/Barbell Squat/i);
+      await expect(second.getByRole('button', { name: 'Delete', exact: true })).toBeEnabled();
+      await second.getByRole('button', { name: 'Cancel' }).click();
+      await expect(second).toBeHidden();
+      await expect(removeButton(page, b)).toBeFocused();
     }
+    expect(submitted).toEqual([a]);
+    await page.reload();
+    await expect(goalRow(page, a)).toHaveCount(0);
+    await expect(goalRow(page, b)).toBeVisible();
+    await expect(goalRow(page, c)).toBeVisible();
   });
 
   guardedTest('different numeric targets identify two same-date goals and focus follows the surviving rows', async ({ page }) => {
@@ -1722,44 +1740,40 @@ guardedTest.describe('Progression confirmed deletion failure recovery', () => {
     consoleAllowlist: expectedFailure(DELETE_GOAL + '\\d+', 'DELETE', 'Error deleting goal'),
   });
 
-  guardedTest('cancel sends no DELETE and a failed request retries only the new dated subject', async ({ page }) => {
-    const ids: number[] = [];
-    try {
-      for (const date of ['2026-03-02', '2026-03-16']) {
-        ids.push(await addGoal(page.request, { ...CONTROL_GOALS[0], goal_date: date }));
-      }
-      const [a, b] = ids;
-      const submitted = trackDeletes(page);
-      const failures = track503s(page);
-      await page.goto(ROUTES.PROGRESSION);
-      let dialog = await openDelete(page, a, [BENCH, '02-03-2026']);
-      await dialog.getByRole('button', { name: 'Cancel' }).click();
-      await expect(dialog).toBeHidden();
-      await expect.soft(removeButton(page, a)).toBeFocused({ timeout: 500 });
-      expect(submitted).toEqual([]);
-
-      dialog = await openDelete(page, b, [BENCH, '16-03-2026']);
-      await expect(dialog).not.toHaveAccessibleDescription(/02-03-2026/);
-      await page.route('**' + DELETE_GOAL + b, unavailable, { times: 1 });
-      expect((await confirmDelete(page, dialog, b)).status()).toBe(503);
-      await expect(page.locator('#toast-body')).toContainText(`Failed to delete goal: ${UNAVAILABLE}`);
-      expect(failures).toEqual([DELETE_GOAL + b]);
-      expect(submitted).toEqual([b]);
-      await expect(goalRow(page, a)).toBeVisible();
-      await expect(goalRow(page, b)).toBeVisible();
-      await page.reload();
-      await expect(goalRow(page, a)).toBeVisible();
-      await expect(goalRow(page, b)).toBeVisible();
-      dialog = await openDelete(page, b, [BENCH, '16-03-2026']);
-      expect((await confirmDelete(page, dialog, b)).status()).toBe(200);
-      await expect(goalRow(page, b)).toHaveCount(0);
-      expect(submitted).toEqual([b, b]);
-      await page.reload();
-      await expect(goalRow(page, a)).toBeVisible();
-      await expect(goalRow(page, b)).toHaveCount(0);
-    } finally {
-      await removeGoals(page.request, ids);
+  goalOperationTest('cancel sends no DELETE and a failed request retries only the new dated subject', async ({ page, ownedGoalIds: ids }, testInfo) => {
+    boundGoalOperation(page, testInfo);
+    for (const date of ['2026-03-02', '2026-03-16']) {
+      ids.push(await addGoal(page.request, { ...CONTROL_GOALS[0], goal_date: date }));
     }
+    const [a, b] = ids;
+    const submitted = trackDeletes(page);
+    const failures = track503s(page);
+    await page.goto(ROUTES.PROGRESSION);
+    let dialog = await openDelete(page, a, [BENCH, '02-03-2026']);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect.soft(removeButton(page, a)).toBeFocused({ timeout: 500 });
+    expect(submitted).toEqual([]);
+
+    dialog = await openDelete(page, b, [BENCH, '16-03-2026']);
+    await expect(dialog).not.toHaveAccessibleDescription(/02-03-2026/);
+    await page.route('**' + DELETE_GOAL + b, unavailable, { times: 1 });
+    expect((await confirmDelete(page, dialog, b)).status()).toBe(503);
+    await expect(page.locator('#toast-body')).toContainText(`Failed to delete goal: ${UNAVAILABLE}`);
+    expect(failures).toEqual([DELETE_GOAL + b]);
+    expect(submitted).toEqual([b]);
+    await expect(goalRow(page, a)).toBeVisible();
+    await expect(goalRow(page, b)).toBeVisible();
+    await page.reload();
+    await expect(goalRow(page, a)).toBeVisible();
+    await expect(goalRow(page, b)).toBeVisible();
+    dialog = await openDelete(page, b, [BENCH, '16-03-2026']);
+    expect((await confirmDelete(page, dialog, b)).status()).toBe(200);
+    await expect(goalRow(page, b)).toHaveCount(0);
+    expect(submitted).toEqual([b, b]);
+    await page.reload();
+    await expect(goalRow(page, a)).toBeVisible();
+    await expect(goalRow(page, b)).toHaveCount(0);
   });
 });
 
@@ -1879,49 +1893,46 @@ guardedTest.describe('Progression Plan date picker', () => {
     await page.clock.setFixedTime(FIXED_CLOCK);
   });
 
-  guardedTest('repeat activation of Save Goal while pending submits one POST and reloads one goal', async ({ page }) => {
-    const ids: number[] = [];
-    try {
-      await withScoredBench(page.request, async () => {
-        await page.goto(ROUTES.PROGRESSION);
-        await expect(goalRows(page)).toHaveCount(0);
-        await selectExercise(page, BENCH);
-        const { dialog } = await openSuggestion(page, 'weight');
-        const save = dialog.getByRole('button', { name: 'Save Goal' });
-        await expect(save).toBeVisible();
-        const target = (await save.boundingBox())!;
-        const submitted: Array<ReturnType<typeof goalWireValues>> = [];
-        page.on('request', request => {
-          if (request.method() === 'POST' && new URL(request.url()).pathname === SAVE_GOAL) {
-            submitted.push(request.postDataJSON());
-          }
-        });
-        // Park extra browser requests so no extra row is written even on the control.
-        await page.route('**' + SAVE_GOAL, () => {});
-        const pending = await holdResponse(page, SAVE_GOAL, async route => {
-          const result = await route.fetch();
-          const body = await result.json();
-          if (result.ok() && body.ok) ids.push(body.data.goal_id);
-          await route.fulfill({ response: result });
-        });
-        const reloaded = page.waitForEvent('framenavigated', frame => frame === page.mainFrame());
-        await save.click();
-        expect((await pending.arrived).request().method()).toBe('POST');
-        await repeatActivation(page, save, target);
-        expect((await pending.release({ waitForPaint: false })).status()).toBe(200);
-        await reloaded;
-        expect(ids).toHaveLength(1);
-        const saved = goalRow(page, ids[0]);
-        await expect(saved).toBeVisible();
-        await expect(saved.locator('[data-label="Exercise"]')).toContainText(BENCH);
-        await expect(saved.locator('[data-label="Goal Date"]')).toContainText(DEFAULT_GOAL_DATE);
-        await expect(goalRows(page)).toHaveCount(1);
-        expect(submitted).toHaveLength(1);
-        expect(submitted[0]).toMatchObject({ exercise: BENCH, goal_type: 'weight', goal_date: '2026-03-02' });
+  goalOperationTest('repeat activation of Save Goal while pending submits one POST and reloads one goal', async ({ page, ownedGoalIds: ids }, testInfo) => {
+    boundGoalOperation(page, testInfo);
+    await withScoredBench(page.request, async () => {
+      await page.goto(ROUTES.PROGRESSION);
+      await expect(goalRows(page)).toHaveCount(0);
+      await selectExercise(page, BENCH);
+      const { dialog } = await openSuggestion(page, 'weight');
+      const save = dialog.getByRole('button', { name: 'Save Goal' });
+      await expect(save).toBeVisible();
+      const target = (await save.boundingBox())!;
+      const submitted: Array<ReturnType<typeof goalWireValues>> = [];
+      page.on('request', request => {
+        if (request.method() === 'POST' && new URL(request.url()).pathname === SAVE_GOAL) {
+          submitted.push(request.postDataJSON());
+        }
       });
-    } finally {
-      await removeGoals(page.request, ids);
-    }
+      // Park extra browser requests so no extra row is written even on the control.
+      await page.route('**' + SAVE_GOAL, () => {});
+      const pending = await holdResponse(page, SAVE_GOAL, async route => {
+        const result = await route.fetch({ timeout: 6_000 });
+        const body = await result.json();
+        if (result.ok() && body.ok) ids.push(body.data.goal_id);
+        await route.fulfill({ response: result });
+      });
+      const reloaded = page.waitForEvent('framenavigated', frame => frame === page.mainFrame());
+      void reloaded.catch(() => {});
+      await save.click();
+      expect((await pending.arrived).method()).toBe('POST');
+      await repeatActivation(page, save, target);
+      expect((await pending.release({ waitForPaint: false })).status()).toBe(200);
+      await reloaded;
+      expect(ids).toHaveLength(1);
+      const saved = goalRow(page, ids[0]);
+      await expect(saved).toBeVisible();
+      await expect(saved.locator('[data-label="Exercise"]')).toContainText(BENCH);
+      await expect(saved.locator('[data-label="Goal Date"]')).toContainText(DEFAULT_GOAL_DATE);
+      await expect(goalRows(page)).toHaveCount(1);
+      expect(submitted).toHaveLength(1);
+      expect(submitted[0]).toMatchObject({ exercise: BENCH, goal_type: 'weight', goal_date: '2026-03-02' });
+    });
   });
 
   guardedTest('flatpickr loads locally, binds the date field and paints the weekdays with its bundled stylesheet', async ({ page }) => {
