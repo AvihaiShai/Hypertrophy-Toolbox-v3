@@ -1,0 +1,153 @@
+"""Shape a freshly API-minted Backup Center acceptance fixture in a disposable DB."""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import sys
+from pathlib import Path
+from uuid import UUID
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+ARTIFACTS = REPO_ROOT / "artifacts"
+DEFAULT_DB = ARTIFACTS / "e2e" / "database.e2e.db"
+ROUTINE = "GYM - Full Body - Workout A"
+SOURCE_EXERCISE = "Bench Press"
+RETIRED_EXERCISE = "Acceptance fixture retired exercise"
+FIXTURE_PREFIX = "Backup acceptance fixture "
+
+
+def scratch_database() -> Path:
+    if os.environ.get("PW_REUSE_SERVER") == "1":
+        raise ValueError("Backup fixture requires a newly started Playwright server")
+    configured = os.environ.get("PW_DB_PATH")
+    candidate = Path(os.path.abspath(configured)) if configured else DEFAULT_DB
+    db_override = os.environ.get("DB_FILE")
+    if db_override and Path(db_override).resolve(strict=True) != candidate:
+        raise ValueError("DB_FILE and PW_DB_PATH must identify the same scratch database")
+    if candidate.parent != DEFAULT_DB.parent or candidate.suffix.casefold() != ".db":
+        run_root = Path(os.environ["TEST_ARTIFACTS_DIR"])
+        runtime = Path(os.environ["HT_RUNTIME_DIR"])
+        if not run_root.is_absolute() or not runtime.is_absolute() or runtime != run_root / "runtime":
+            raise ValueError("Backup fixture needs the run's absolute disposable artifact and runtime roots")
+        if candidate not in {run_root / "database.db", runtime / "data" / "database.db"}:
+            raise ValueError("Only the database allocated to this disposable run can be edited")
+    if (
+        ARTIFACTS.resolve(strict=True) != ARTIFACTS
+        or candidate.resolve(strict=True) != candidate
+        or not candidate.is_relative_to(ARTIFACTS)
+        or not candidate.is_file()
+        or candidate.stat().st_nlink != 1
+    ):
+        raise ValueError("Backup fixture requires a canonical, disposable Playwright database")
+    return candidate
+
+
+def fixture_header(
+    connection: sqlite3.Connection, args: dict[str, str | int],
+) -> tuple[int, str, tuple]:
+    fixture_id = int(args["id"])
+    fixture_token = str(UUID(str(args["token"])))
+    if fixture_id <= 0:
+        raise ValueError("Expected a newly minted backup ID")
+    note = f"{FIXTURE_PREFIX}{fixture_token}"
+    header = connection.execute(
+        "SELECT id, name, note, backup_type, schema_version, item_count, created_at "
+        "FROM program_backups WHERE name = ? AND note = ?",
+        (str(args["name"]), note),
+    ).fetchall()
+    if len(header) != 1 or header[0][0] != fixture_id:
+        raise ValueError("The fresh Backup API sentinel was absent or ambiguous in the scratch DB")
+    return fixture_id, note, header[0]
+
+
+def seed(connection: sqlite3.Connection, args: dict[str, str | int]) -> None:
+    case = args["case"]
+    if case not in {"partial", "all-skipped", "refused", "legacy-auto"}:
+        raise ValueError("Unrecognized acceptance fixture case")
+    fixture_id, note, header = fixture_header(connection, args)
+    if header[3] != "manual" or header[5] != 1:
+        raise ValueError("The fresh Backup API sentinel must be a single-item manual record")
+    rows = connection.execute(
+        "SELECT routine, exercise, sets, weight, execution_style FROM program_backup_items WHERE backup_id = ?",
+        (fixture_id,),
+    ).fetchall()
+    if rows != [(ROUTINE, SOURCE_EXERCISE, 3, 71, "standard")]:
+        raise ValueError("The fresh Backup API sentinel did not have its expected single plan item")
+
+    if case == "legacy-auto":
+        changed = connection.execute(
+            "UPDATE program_backups SET backup_type = 'auto' WHERE id = ? AND note = ?",
+            (fixture_id, note),
+        )
+        if changed.rowcount != 1:
+            raise ValueError("Expected one tagged legacy Auto record")
+        return
+
+    if case == "refused":
+        changed = connection.execute(
+            "UPDATE program_backup_items SET execution_style = 'tabata' WHERE backup_id = ?",
+            (fixture_id,),
+        )
+        if changed.rowcount != 1:
+            raise ValueError("Expected one invalid legacy execution style")
+        return
+
+    if connection.execute(
+        "SELECT 1 FROM exercises WHERE exercise_name = ? COLLATE NOCASE", (RETIRED_EXERCISE,)
+    ).fetchone():
+        raise ValueError("The synthetic retired exercise unexpectedly exists in the catalog")
+    if case == "all-skipped":
+        changed = connection.execute(
+            "UPDATE program_backup_items SET sets = 0 WHERE backup_id = ?", (fixture_id,)
+        )
+        if changed.rowcount != 1:
+            raise ValueError("Expected one legacy row with an invalid set count")
+    connection.execute(
+        """INSERT INTO program_backup_items
+           (backup_id, routine, exercise, sets, min_rep_range, max_rep_range, weight, exercise_order)
+           VALUES (?, ?, ?, 3, 6, 8, 63, 2)""",
+        (fixture_id, ROUTINE, RETIRED_EXERCISE),
+    )
+    item_count = 2
+    if case == "partial":
+        connection.execute(
+            """INSERT INTO program_backup_items
+               (backup_id, routine, exercise, sets, min_rep_range, max_rep_range, weight, exercise_order)
+               VALUES (?, ?, 'Dumbbell Bench Press', 0, 6, 8, 56, 3)""",
+            (fixture_id, ROUTINE),
+        )
+        item_count += 1
+    changed = connection.execute(
+        "UPDATE program_backups SET item_count = ? WHERE id = ? AND note = ?",
+        (item_count, fixture_id, note),
+    )
+    if changed.rowcount != 1:
+        raise ValueError("Expected one backup count update")
+
+
+def main() -> None:
+    args = json.load(sys.stdin)
+    database = scratch_database()
+    if args["case"] == "inspect":
+        with sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True) as connection:
+            connection.execute("BEGIN")
+            fixture_id, _, header = fixture_header(connection, args)
+            connection.row_factory = sqlite3.Row
+            items = connection.execute(
+                "SELECT * FROM program_backup_items WHERE backup_id = ? ORDER BY id", (fixture_id,)
+            )
+            print(json.dumps({"header": header, "items": [dict(item) for item in items]}))
+        return
+
+    # mode=rw requires an existing file. The identity check and edits share a transaction.
+    with sqlite3.connect(f"{database.as_uri()}?mode=rw", uri=True) as connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("BEGIN IMMEDIATE")
+        seed(connection, args)
+
+
+if __name__ == "__main__":
+    main()

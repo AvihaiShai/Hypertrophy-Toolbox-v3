@@ -321,3 +321,19 @@ The implementation covers the two child templates and route bundles, existing pa
 - [x] Gate 1 approved by Astra under the owner's delegation of 2026-11-27.
 - [x] Independent automation QA can write the acceptance suite and measure the control.
 - [ ] Production implementation follows the independent acceptance tests.
+
+## Acceptance tests before implementation
+
+### Backup operations
+
+Independent automation QA added 34 Chromium cases to the isolated Backup spec. All 37 existing cases remain, including U1–U14. U7 and U8 now use actual pointer clicks for changing selection and canceling a pending Save First. U9 removes its own synthetic record and holds the real authoritative library response. The test suite checks the API record IDs even when names match. The only direct fixture edits target a newly created disposable backup, verified by its random note, ID and expected source row.
+
+Control runs used application revision `39531bb32b9a085417be5967cde2740a00c930fd` on planning head `87bd85693eb7caed06ac20646098b698062fd130`. Every run used its own loopback port, scratch database and runtime. The recorded HTTP identity matched all three local paths. The initial 67-case draft ran 37 green and 30 red. Some failures came from test expectations. QA corrected them against the real responses, collected all 71 final cases and repeated the affected checks with zero retries.
+
+| Observed control | Outcome |
+|---|---|
+| Same-name selection and destructive request ownership | When B was selected with its details held, the unmodified application submitted a real Restore and a real Delete against A in separate tests. The final negative probes record any attempted request before it can mutate another fixture. A superseded B cannot overwrite loaded C, but it can repopulate details after a no-match search. The final nine ownership/focus controls all reproduced defects. |
+| Real restoration effects | Full, partial and all-skipped restored the expected rows, cleared the old log and emitted one notification. A truly empty snapshot also cleared both datasets. Its success panel omitted that effect. A real 400 refusal preserved the exact plan, scored log and source snapshot without an additional notification. The 29.7-second and 31-second toast checks passed, but the previous success result remained visible. |
+| Preserved safeguards | Seven controls passed on the original application for exact-ID detail rendering, authoritative target disappearance and preservation of the saved manual snapshot and disabled marker after refusal. TypeScript passed. |
+
+The [acceptance spec](../../e2e/program-backup.spec.ts), [browser helpers](../../e2e/program-backup-acceptance.ts) and [legacy fixture](../../e2e/scripts/seed_backup_acceptance_rows.py) carry the reproducible criteria. The local runs are [first full draft](../../artifacts/design-736/step4-body-backup/backup-qa-red-ml5viqz7/result.txt), [corrected selection and recovery cases](../../artifacts/design-736/step4-body-backup/backup-qa-final-red-3ylkxj77/result.txt), [rendering and refusal](../../artifacts/design-736/step4-body-backup/backup-qa-render-controls-fpn4pl6n/result.txt) and [final ownership controls](../../artifacts/design-736/step4-body-backup/backup-qa-ownership-controls-z8plfgqz/result.txt).

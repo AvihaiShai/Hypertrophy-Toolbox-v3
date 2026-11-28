@@ -12,7 +12,7 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **862** |
+| Playwright tests (chromium) | **896** |
 | Playwright spec files | **33** |
 | Required functional gate — `E2E Functional (Chromium)` | **712** tests across 25 specs |
 | pytest collected nodes (deterministic subset) | **4851** across 146 files |
@@ -42,7 +42,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `learned-calibration.spec.ts` | 8 | yes |
 | `listener-cleanup.spec.ts` | 3 | — |
 | `nav-dropdown.spec.ts` | 30 | yes |
-| `program-backup.spec.ts` | 37 | — |
+| `program-backup.spec.ts` | 71 | — |
 | `progression.spec.ts` | 84 | yes |
 | `replace-exercise-errors.spec.ts` | 3 | yes |
 | `smoke-navigation.spec.ts` | 20 | yes |
