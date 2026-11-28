@@ -81,7 +81,7 @@ is how reduced-motion overrides and dark theming win over page-specific rules wi
 | `tokens.css` | 514 | Design tokens and responsive bands |
 | `base.css` | 79 | Body background and base typography |
 | `layout.css` | 1,800 | Containers, grids, page scaffolding |
-| `components.css` | 4,677 | Buttons, cards, tables, badges, fields and overlays |
+| `components.css` | 4,680 | Buttons, cards, tables, badges, fields and overlays |
 | `navbar.css` | 248 | Navigation, its panels and utilities |
 | `a11y.css` | 551 | Focus, scale capability, contrast and screen-reader affordances |
 | `motion.css` | 91 | Transitions and the reduced-motion override |

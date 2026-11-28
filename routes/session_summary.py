@@ -1,10 +1,12 @@
 from flask import Blueprint, render_template, request, jsonify
 from utils.session_summary import calculate_session_summary
 from utils.weekly_summary import (
+    UNASSIGNED_ROUTINE,
     calculate_exercise_categories,
     calculate_isolated_muscles_stats
 )
 from utils.volume_classifier import (
+    format_volume_value,
     get_volume_class,
     get_volume_label,
     get_volume_tooltip,
@@ -118,8 +120,8 @@ def session_summary():
             else:
                 heaviest_routine, fatigue_session = compute_heaviest_session_fatigue()
                 has_plan = heaviest_routine is not None
-                if heaviest_routine:
-                    fatigue_period_label = f"Heaviest planned routine: {heaviest_routine}"
+                if has_plan:
+                    fatigue_period_label = f"Heaviest planned routine: {heaviest_routine or UNASSIGNED_ROUTINE}"
                 else:
                     fatigue_period_label = "No planned routines"
             fatigue_score = fatigue_session.score
@@ -141,6 +143,7 @@ def session_summary():
             fatigue_state=fatigue_state,
             fatigue_band=fatigue_band,
             fatigue_period_label=fatigue_period_label,
+            format_volume_value=format_volume_value,
             get_volume_class=get_volume_class,
             get_volume_label=get_volume_label,
             get_volume_tooltip=get_volume_tooltip,

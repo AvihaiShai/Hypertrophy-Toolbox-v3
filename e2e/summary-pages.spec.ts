@@ -9,7 +9,7 @@
  */
 import type { Page } from '@playwright/test';
 import { addPlanRow, BENCH, planPost } from './workout-plan-fixture';
-import { summaryResponse } from './summary-records';
+import { summaryData, summaryResponse } from './summary-records';
 import { test as guardedTest } from './console-guard';
 import { test, expect, ROUTES, SELECTORS, waitForPageReady } from './fixtures';
 
@@ -455,6 +455,36 @@ test.describe('Pattern Coverage Analysis (v1.5.0)', () => {
 });
 
 
+guardedTest('Weekly and Session keep fractional volume readings from initial HTML through refresh', async ({ page }) => {
+  await planPost(page.request, '/clear_workout_plan');
+  try {
+    await addPlanRow(page.request, 'Quarter set', BENCH, { sets: 1, min_rep_range: 10, max_rep_range: 10, weight: 1, rir: 1 });
+    for (const route of [ROUTES.WEEKLY_SUMMARY, ROUTES.SESSION_SUMMARY]) {
+      const refresh = summaryResponse(page, route, 'total');
+      const navigation = await page.goto(route);
+      const initialHtml = await navigation!.text();
+      const data = await summaryData(await refresh);
+      const rows = data.weekly_summary ?? data.session_summary!;
+      const fractional = rows.find(row => row.raw_sets === 0.25);
+      expect(fractional).toMatchObject({ effective_sets: 0.25, raw_sets: 0.25, total_volume: 2.5 });
+      const table = route === ROUTES.WEEKLY_SUMMARY ? '#weekly-summary-table' : '#session-summary-table';
+      await expect(page.locator(table)).toHaveAttribute('aria-busy', 'false');
+      const readings = await page.evaluate(({ initialHtml, muscle, table }) => {
+        function values(doc: Document) {
+          const row = Array.from(doc.querySelectorAll(table + ' tr')).find(tr =>
+            tr.querySelector('[data-label="Muscle Group"]')?.getAttribute('data-raw-value') === muscle);
+          return ['Effective Sets', 'Raw Sets', 'Total Volume'].map(label =>
+            row?.querySelector('[data-label="' + label + '"]')?.textContent?.trim());
+        }
+        return [values(new DOMParser().parseFromString(initialHtml, 'text/html')), values(document)];
+      }, { initialHtml, muscle: fractional!.muscle_group, table });
+      expect.soft(readings, route).toEqual([['0.3', '0.3', '3'], ['0.3', '0.3', '3']]);
+    }
+  } finally {
+    await planPost(page.request, '/clear_workout_plan');
+  }
+});
+
 guardedTest('Session keeps the routine and date window through initial, Direct and naming refreshes', async ({page}) => {
   const request = page.request;
   await page.setViewportSize({width:1440,height:900});
@@ -503,6 +533,10 @@ guardedTest('Session keeps the routine and date window through initial, Direct a
         await expect(row).toContainText(warning);
         await expect(row).toContainText('Medium Volume');
         await expect(row.locator('td').last().getByText(warning,{exact:true})).toBeVisible();
+        if (warning === 'No Sessions') {
+          await row.getByText(warning, {exact:true}).hover();
+          await expect(page.getByRole('tooltip')).toHaveText('No logged sessions for this routine and muscle in the selected date range');
+        }
         await expect(row).not.toHaveClass(/table-(warning|danger)/);
         if (action === 'direct') {
           const surfaces = await row.evaluate(el => [el,...el.querySelectorAll('td')].map(cell => {

@@ -28,13 +28,13 @@ describe('getSessionWarningBadge', () => {
         const result = getSessionWarningBadge('no_data', 5);
         expect(result.class).toBe('bg-secondary');
         expect(result.label).toBe('No Sessions');
-        expect(result.tooltip).toBe('No logged sessions — export your plan to the workout log first');
+        expect(result.tooltip).toBe('No logged sessions for this routine and muscle in the selected date range');
     });
 
     it('falls back to the no-data badge when effectivePerSession is null', () => {
         const result = getSessionWarningBadge('ok', null);
         expect(result.label).toBe('No Sessions');
-        expect(result.tooltip).toBe('No logged sessions — export your plan to the workout log first');
+        expect(result.tooltip).toBe('No logged sessions for this routine and muscle in the selected date range');
     });
 
     it('falls back to the no-data badge when effectivePerSession is undefined', () => {
@@ -47,6 +47,6 @@ describe('getSessionWarningBadge', () => {
         // Unknown level resolves to no_data, and appends the per-session load.
         expect(result.class).toBe('bg-secondary');
         expect(result.label).toBe('No Sessions');
-        expect(result.tooltip).toBe('No logged sessions — export your plan to the workout log first (9.0 effective sets/session)');
+        expect(result.tooltip).toBe('No logged sessions for this routine and muscle in the selected date range (9.0 effective sets/session)');
     });
 });

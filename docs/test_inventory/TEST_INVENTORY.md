@@ -12,10 +12,10 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **814** |
+| Playwright tests (chromium) | **815** |
 | Playwright spec files | **33** |
-| Required functional gate — `E2E Functional (Chromium)` | **664** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **4833** across 146 files |
+| Required functional gate — `E2E Functional (Chromium)` | **665** tests across 25 specs |
+| pytest collected nodes (deterministic subset) | **4834** across 146 files |
 | pytest test files (all) | **147** |
 | JS unit cases (Vitest) | **271** across 15 files |
 | Hard waits (lines containing waitForTimeout) | **77** across 14 files |
@@ -46,7 +46,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `progression.spec.ts` | 42 | yes |
 | `replace-exercise-errors.spec.ts` | 3 | yes |
 | `smoke-navigation.spec.ts` | 20 | yes |
-| `summary-pages.spec.ts` | 35 | yes |
+| `summary-pages.spec.ts` | 36 | yes |
 | `superset-edge-cases.spec.ts` | 17 | yes |
 | `ui-hardening.spec.ts` | 37 | yes |
 | `user-profile.spec.ts` | 24 | yes |
@@ -180,7 +180,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_static_cache_policy.py` | 12 |
 | `tests/test_static_replay_contracts.py` | 105 |
 | `tests/test_strength_calibration.py` | 36 |
-| `tests/test_summary_projection_states.py` | 3 |
+| `tests/test_summary_projection_states.py` | 4 |
 | `tests/test_superset.py` | 14 |
 | `tests/test_superset_service.py` | 18 |
 | `tests/test_template_landmarks.py` | 3 |

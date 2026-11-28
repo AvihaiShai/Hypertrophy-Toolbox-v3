@@ -6,7 +6,9 @@ import { openFramePass, THEMES } from './frame-check';
 
 type Reading = {
   sfr: string[];
-  bars: [string, string, string, string | null, string, string | null][];
+  bars: [muscle: string, percent: string,
+    planned: string, plannedFill: string | null, plannedBand: string | null,
+    logged: string, loggedFill: string | null, loggedBand: string | null][];
   regions: Record<string, Record<string, [string, string]>>;
 };
 const reference: { palette: Record<string, Record<string, string[]>>; periods: Record<string, Reading> } =
@@ -38,24 +40,30 @@ export async function compareFatiguePeriods(page: Page, baseURL: string) {
             fill: fill ? 100 * fill.getBoundingClientRect().width / meter.clientWidth : null,
             fillPaint: fill ? getComputedStyle(fill).backgroundColor : null,
             band: [...bar.classList].find(k => k.startsWith('fatigue-') && !k.startsWith('fatigue-bar'))?.slice(8),
+            bandText: bar.querySelector('.fatigue-bar__band')?.textContent?.trim(),
             marker: marker.display !== 'none' && marker.content !== 'none' && marker.content !== 'normal' &&
               parseFloat(marker.width) > 0 && !['transparent','rgba(0, 0, 0, 0)'].includes(marker.backgroundColor),
             position: parseFloat(marker.left) / meter.clientWidth,
           };
         })};
       }));
-      for (const [i, [muscle,percent,planned,plannedFill,logged,loggedFill]] of expected.bars.entries()) {
+      for (const [i, [muscle,percent,planned,plannedFill,plannedBand,logged,loggedFill,loggedBand]] of expected.bars.entries()) {
         const row = observed[i];
         expect([row.muscle,row.percent], 'ranked order and displayed percent').toEqual([muscle,percent]);
         expect(row.meters).toHaveLength(2);
-        for (const [j, [channel,score,fill]] of [['Planned',planned,plannedFill],['Logged',logged,loggedFill]].entries()) {
+        const channels = [['Planned', planned, plannedFill, plannedBand], ['Logged', logged, loggedFill, loggedBand]] as const;
+        for (const [j, [channel,score,fill,band]] of channels.entries()) {
           const meter = row.meters[j];
+          const bandClass = band?.replaceAll('_', '-') ?? 'unranked';
+          const bandText = band ? band[0].toUpperCase() + band.slice(1).replaceAll('_', ' ') : fill ? 'No range' : 'No reading';
+          expect(meter.band, [period,theme,muscle,channel].join('/')).toBe(bandClass);
+          if (!process.env.FRAME_CONTROL) expect(meter.bandText).toBe(bandText);
           expect([meter.name,meter.score,meter.shown]).toEqual([channel + ' fatigue for ' + muscle,score,fill ? score : '—']);
           expect(meter.marker).toBe(percent !== '—');
           if (meter.marker) expect(meter.position).toBeCloseTo(2/3, 2);
           if (fill) {
             expect(meter.fill).toBeCloseTo(parseFloat(fill), 0);
-            expect(meter.fillPaint).toBe(reference.palette[theme][meter.band!][0]);
+            expect(meter.fillPaint).toBe(reference.palette[theme][bandClass][0]);
           } else expect(meter.fill).toBeNull();
         }
       }

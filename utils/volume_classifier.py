@@ -1,5 +1,7 @@
 """Volume classification utilities for both raw and effective sets."""
 
+from decimal import Decimal, ROUND_HALF_UP, localcontext
+
 from utils.effective_sets import (
     get_weekly_volume_class as get_effective_volume_class,
     get_session_volume_warning,
@@ -49,6 +51,13 @@ def get_effective_volume_label(effective_sets):
     return labels.get(vol_class, 'Low Volume')
 
 
+def format_volume_value(value: float, digits: int) -> str:
+    """Match Number.toFixed on the same binary value when rendering Summary HTML."""
+    with localcontext() as context:
+        context.rounding = ROUND_HALF_UP
+        return format(Decimal.from_float(float(value)), f".{digits}f")
+
+
 def get_volume_tooltip(volume_label, total_sets):
     """Return tooltip text for volume classification."""
     ranges = {
@@ -57,7 +66,7 @@ def get_volume_tooltip(volume_label, total_sets):
         'High Volume': '20 to below 30 sets',
         'Excessive Volume': '30+ sets',
     }
-    return f"{volume_label}: {ranges.get(volume_label, 'Unknown')} (Current: {total_sets:.1f} sets)"
+    return f"{volume_label}: {ranges.get(volume_label, 'Unknown')} (Current: {format_volume_value(total_sets, 1)} sets)"
 
 
 def get_session_warning_tooltip(effective_per_session):

@@ -15,7 +15,7 @@ export function getSessionWarningBadge(warningLevel, effectivePerSession) {
         'ok': { class: 'bg-success', label: 'OK', tooltip: 'Session volume within productive limits' },
         'borderline': { class: 'bg-warning text-dark', label: 'Borderline', tooltip: 'Approaching productive limits' },
         'excessive': { class: 'bg-danger', label: 'Excessive', tooltip: 'May exceed productive stimulus' },
-        'no_data': { class: 'bg-secondary', label: 'No Sessions', tooltip: 'No logged sessions — export your plan to the workout log first' }
+        'no_data': { class: 'bg-secondary', label: 'No Sessions', tooltip: 'No logged sessions for this routine and muscle in the selected date range' }
     };
     const warning = warnings[warningLevel] || warnings['no_data'];
     if (warningLevel === 'no_data' || effectivePerSession == null) {

@@ -64,10 +64,10 @@
                     <tr role="row">
                         {% if not weekly %}<td role="cell" data-label="Routine">{{ row.routine }}</td>{% endif %}
                         <td role="cell" data-label="Muscle Group" data-raw-value="{{ row.muscle_group }}">{{ row.muscle_group }}</td>
-                        <td role="cell" class="is-num" data-label="Effective Sets">{{ '%.1f' | format(row.effective_sets) }}</td>
-                        <td role="cell" class="is-num" data-label="Raw Sets">{{ '%.1f' | format(row.raw_sets) }}</td>
+                        <td role="cell" class="is-num" data-label="Effective Sets">{{ format_volume_value(row.effective_sets, 1) }}</td>
+                        <td role="cell" class="is-num" data-label="Raw Sets">{{ format_volume_value(row.raw_sets, 1) }}</td>
                         {% if weekly %}<td role="cell" class="is-num" data-label="Routines">{{ row.frequency }}</td>{% endif %}
-                        <td role="cell" class="is-num" data-label="Total Volume">{{ '%.0f' | format(row.total_volume) }}</td>
+                        <td role="cell" class="is-num" data-label="Total Volume">{{ format_volume_value(row.total_volume, 0) }}</td>
                         <td role="cell" data-label="{{ fields[-1] }}"><div class="summary-status">{{ classification(row.effective_sets) }}
                             {% if not weekly %}<span class="session-warning" data-warning="{{ row.warning_level }}">{{ {'ok':'OK', 'borderline':'Borderline', 'excessive':'Excessive'}.get(row.warning_level, 'No Sessions') }}</span>{% endif %}
                         </div></td>

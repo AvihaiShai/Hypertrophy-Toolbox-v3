@@ -8,6 +8,7 @@ from utils.weekly_summary import (
     calculate_pattern_coverage,
 )
 from utils.volume_classifier import (
+    format_volume_value,
     get_volume_class,
     get_volume_label,
     get_volume_tooltip,
@@ -121,6 +122,7 @@ def weekly_summary():
             fatigue_state=fatigue_state,
             fatigue_band=fatigue_band,
             fatigue_period_label=fatigue_period_label,
+            format_volume_value=format_volume_value,
             get_volume_class=get_volume_class,
             get_volume_label=get_volume_label,
             get_volume_tooltip=get_volume_tooltip,

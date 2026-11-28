@@ -102,6 +102,7 @@ def test_prepare_sets_both_scratch_overrides_before_copying_or_editing_the_seed(
     database, runtime = run / "database.db", run / "runtime"
     calls: list[str] = []
     monkeypatch.setenv("DB_FILE", str(checkout / "other.db"))
+    monkeypatch.setenv("PW_DB_PATH", str(checkout / "other-playwright.db"))
     monkeypatch.setenv("HT_RUNTIME_DIR", str(checkout / "other-runtime"))
 
     def copy(command: list[str], **options: object) -> None:
