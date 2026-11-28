@@ -90,6 +90,10 @@ function responseFor(page: Page, endpoint: string, method = 'POST') {
     response.request().method() === method);
 }
 
+function escapeRegExp(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 async function expectOwnedDialog(page: Page, exercise: string, suggestion: Suggestion) {
   const type = BASE_GOAL_TYPES[suggestion.type];
   const dialog = page.getByRole('dialog', { name: GOAL_TITLES[type], exact: true });
@@ -1610,9 +1614,8 @@ async function expectDeleteSubject(page: Page, dialog: Locator, id: number) {
   }));
   const question = 'Are you sure you want to delete this goal?';
   const subject = dialog.locator('#deleteGoalSubject');
-  const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const pairedValue = (label: string, value: string) =>
-    new RegExp(`\\b${label}(?: Value)?\\s*[:=]?\\s*${escape(value)}(?![\\d.])`, 'i');
+    new RegExp(`\\b${label}(?: Value)?\\s*[:=]?\\s*${escapeRegExp(value)}(?![\\d.])`, 'i');
   await expect(dialog.getByText(question, { exact: true })).toBeVisible();
   await expect(subject).toBeVisible();
   for (const field of [exercise, type, date]) await expect(subject).toContainText(field);
@@ -2005,10 +2008,16 @@ guardedTest.describe('Progression Plan date picker', () => {
   for (const typed of ['17-03-2026', '01-02-2026']) {
     goalOperationTest.describe(`typed date ${typed}`, () => {
       if (typed === '01-02-2026') {
-        goalOperationTest.use({ consoleAllowlist: { expected: [{
-          match: /^Error saving goal: Error: Please fill in all required fields\n +at HTMLFormElement\.<anonymous> \(http:\/\/127\.0\.0\.1:\d+\/static\/js\/modules\/progression-plan\.js:\d+:\d+\)$/,
-          reason: 'Progression reports its missing date when Save intentionally follows a date before the minimum',
-        }] } });
+        goalOperationTest.use({
+          consoleAllowlist: async ({ baseURL }, use) => {
+            const source = escapeRegExp(new URL('/static/js/modules/progression-plan.js', baseURL).href);
+            await use({ expected: [{
+              match: new RegExp('^Error saving goal: Error: Please fill in all required fields\\n +' +
+                `at HTMLFormElement\\.<anonymous> \\(${source}:\\d+:\\d+\\)$`),
+              reason: 'Progression reports its missing date when Save intentionally follows a date before the minimum',
+            }] });
+          },
+        });
       }
       goalOperationTest('still governs Save after ArrowDown enters the calendar', async ({ page, ownedGoalIds: ids }, testInfo) => {
         boundGoalOperation(page, testInfo);
