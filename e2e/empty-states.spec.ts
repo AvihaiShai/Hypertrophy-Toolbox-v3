@@ -12,6 +12,7 @@ import { test, expect, ROUTES, SELECTORS, waitForPageReady, resetWorkoutPlan } f
 import { test as guardedTest } from './console-guard';
 import { loadPlan, planRows, routineTab } from './workout-plan-fixture';
 import { addPanel, moreButton, planPanel } from './workout-plan-redesign';
+import { chooser, goalRows, goalsPanel } from './progression-fixture';
 
 /**
  * Helper to select a complete routine
@@ -247,42 +248,23 @@ test.describe('Empty Summary Pages', () => {
   });
 });
 
-test.describe('Empty Progression Plan', () => {
-  test.beforeEach(async ({ page, consoleErrors }) => {
-    consoleErrors.startCollecting();
+guardedTest.describe('Empty Progression Plan', () => {
+  guardedTest.beforeEach(async ({ page }) => {
     await page.goto(ROUTES.PROGRESSION);
     await waitForPageReady(page);
   });
 
-  test.afterEach(async ({ consoleErrors }) => {
-    consoleErrors.assertNoErrors();
+  guardedTest('progression page with no goals displays one factual empty panel', async ({ page }) => {
+    await expect(chooser(page)).toBeVisible();
+    await expect(goalRows(page)).toHaveCount(0);
+    const empty = goalsPanel(page).getByText('No current goals.', { exact: true });
+    await expect(empty).toHaveCount(1);
+    await expect(empty).toBeVisible();
   });
 
-  test('progression page with no exercises shows empty state', async ({ page }) => {
-    const exerciseSelector = page.locator('#exerciseSelect');
-    
-    if (await exerciseSelector.isVisible()) {
-      const options = await exerciseSelector.locator('option').count();
-      
-      // May have just placeholder
-      if (options <= 1) {
-        // Look for empty state message
-        const emptyMessage = page.locator('.empty-state, .no-exercises, .alert-info');
-        const messageVisible = await emptyMessage.isVisible().catch(() => false);
-        
-        // Should show helpful message or just placeholder
-        expect(messageVisible || options <= 1).toBeTruthy();
-      }
-    }
-  });
-
-  test('suggestions stay hidden when no exercise can be selected', async ({ page }) => {
-    const exerciseSelector = page.locator('#exerciseSelect');
-    
-    if (await exerciseSelector.isVisible()) {
-      await expect(exerciseSelector.locator('option')).toHaveCount(1);
-      await expect(page.locator('#suggestionsContainer')).toBeHidden();
-    }
+  guardedTest('suggestions stay hidden when no exercise is selected', async ({ page }) => {
+    await expect(chooser(page)).toHaveValue('');
+    await expect(page.locator('#suggestionsContainer')).toBeHidden();
   });
 });
 

@@ -87,6 +87,9 @@ def test_border_preserve_hook_is_inert_and_used_only_by_the_visual_helper():
     total = sum(occurrences.values())
     assert total == 1, f"expected exactly one hook, found {total}: {occurrences}"
     assert occurrences["progression_plan.html"] == 1
+    progression = jinja_comment.sub("", read("templates/progression_plan.html"))
+    table = re.search(r"<table\b[^>]*\bdata-visual-preserve-border\b[^>]*>", progression)
+    assert table is not None and re.search(r"\bdata-visual-surface\b", table[0])
 
     # Inert: no production CSS or JS may reference it.
     for directory, pattern in (("static/css", "*.css"), ("static/js", "*.js")):

@@ -13,12 +13,12 @@ const MIGRATED = [
   { route: ROUTES.WORKOUT_PLAN, id: 'clearPlanModal', width: 480, fill: '--ui-danger-fill' },
   { route: ROUTES.WORKOUT_PLAN, id: 'exerciseVideoModal', width: 800, fill: null },
   { route: ROUTES.WORKOUT_LOG, id: 'clearLogModal', width: 480, fill: '--ui-danger-fill' },
+  { route: ROUTES.PROGRESSION, id: 'goalSettingModal', width: 800, fill: null },
+  { route: ROUTES.PROGRESSION, id: 'deleteGoalModal', width: 480, fill: '--ui-danger-fill' },
 ] as const;
 
 const UNMIGRATED = [
   { route: ROUTES.HOME, id: 'eraseDataModal' },
-  { route: ROUTES.PROGRESSION, id: 'deleteGoalModal' },
-  { route: ROUTES.PROGRESSION, id: 'goalSettingModal' },
   { route: ROUTES.VOLUME_SPLITTER, id: 'deleteVolumePlanModal' },
 ] as const;
 
@@ -111,6 +111,14 @@ function modalProblems(style: ModalStyle, spec: typeof MIGRATED[number], width: 
   must(filled.length === (spec.fill ? 1 : 0) &&
     (!spec.fill || (filled[0]?.fill === expectedFill && filled[0]?.image === 'none')),
   'footer confirm is the only filled primary or danger action');
+  if (spec.id === 'goalSettingModal' || spec.id === 'deleteGoalModal') {
+    const footer = style.controls.filter(button => button.footer);
+    const names = spec.id === 'goalSettingModal' ? ['Close', 'Save Goal'] : ['Cancel', 'Delete'];
+    must(footer.length === names.length && footer.every((button, index) =>
+      button.text === names[index] && button.image === 'none' &&
+      (button.text === 'Delete' ? button.fill === style.expected.danger : [transparent, style.expected.surface].includes(button.fill))),
+    'Progression footer keeps the neutral actions and fills only Delete');
+  }
   const gutterWidth = gutter(width);
   must(style.dialog.left >= gutterWidth - 0.5 && style.dialog.right <= width - gutterWidth + 0.5 &&
     style.dialog.width <= spec.width + 0.5, 'dialog width and side gutters');
@@ -324,7 +332,7 @@ async function drawerStyle(page: Page, width: number) {
   return { measured, problems };
 }
 
-test('measure migrated overlays and compare the four legacy modals to the control', async ({ page, baseURL }) => {
+test('measure migrated overlays and compare the two legacy modals to the control', async ({ page, baseURL }) => {
   const frame = await expectFrameRun(page, baseURL);
   await editVisualPlanFixture(page.request);
   await installFrameSettings(page);

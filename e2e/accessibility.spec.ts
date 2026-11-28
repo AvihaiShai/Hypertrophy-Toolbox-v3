@@ -22,6 +22,10 @@ import {
   waitForWorkoutPlanReady,
 } from './fixtures';
 import type { Page } from '@playwright/test';
+import {
+  addGoal, chooser, CONTROL_GOALS, goalRow, goalRows, goalsPanel, removeGoals,
+  selectExercise, SIX_SUGGESTION_TYPES, suggestionCards, withScoredBench,
+} from './progression-fixture';
 import { addPlanRow, BENCH, loadPlan, planPost, planRows, ROUTINE_A, ROW, SQUAT } from './workout-plan-fixture';
 import { summaryResponse } from './summary-records';
 import { moreButton, planHeader } from './workout-plan-redesign';
@@ -1076,6 +1080,77 @@ test.describe('Axe — WCAG scan', () => {
         await setThemeAndSettle(page, theme);
         await expectRegisteredAxeViolations(page, `${key}:${theme}`);
       }
+    });
+  }
+});
+
+test.describe('Progression production accessibility', () => {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`axe: Progression selected, both goal dialogs and empty (${theme})`, async ({ page }) => {
+      test.setTimeout(60_000);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.addInitScript(() => localStorage.setItem('ui-scale-level', '6'));
+
+      async function scan(state: string) {
+        const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+        expect(results.testEngine.version).toMatch(/^4\.14\./);
+        expect(results.passes.length).toBeGreaterThan(0);
+        expect.soft(results.violations.map(rule => ({
+          id: rule.id, nodes: rule.nodes.map(node => node.target),
+        })), `whole document: Progression ${state} ${theme}`).toEqual([]);
+      }
+
+      await withScoredBench(page.request, async () => {
+        const ids: number[] = [];
+        try {
+          for (const goal of CONTROL_GOALS) ids.push(await addGoal(page.request, goal));
+          await page.goto(ROUTES.PROGRESSION);
+          await waitForPageReady(page);
+          await setThemeAndSettle(page, theme);
+          await expect(page.locator('html')).toHaveAttribute('data-scale', '6');
+          await expect.soft(chooser(page)).toHaveAccessibleName('Select Exercise to Progress', { timeout: 500 });
+          const response = await selectExercise(page, BENCH);
+          expect(response.data.map(suggestion => suggestion.type)).toEqual(SIX_SUGGESTION_TYPES);
+          await expect(suggestionCards(page)).toHaveCount(6);
+          await expect(goalRows(page)).toHaveCount(5);
+          await expect(goalsPanel(page).getByText('In Progress', { exact: true })).toHaveCount(5);
+          expect.soft(await page.locator('main').getByRole('heading', { level: 1 }).allTextContents()).toEqual(['Progression Plan']);
+          expect.soft(await page.locator('main').getByRole('heading', { level: 2 }).allTextContents()).toEqual([
+            'Select Exercise to Progress', 'Progression Suggestions', 'Current Goals',
+          ]);
+          await scan('selected');
+
+          const weight = suggestionCards(page).nth(3).getByRole('button');
+          await weight.click();
+          const setDialog = page.locator('#goalSettingModal');
+          await expect(setDialog).toBeVisible();
+          await expect.soft(setDialog).toHaveAccessibleName('Set Weight Goal', { timeout: 500 });
+          await expect(page.locator('.modal-backdrop')).toHaveCount(0);
+          await expect(weight).toBeVisible();
+          await scan('weight dialog');
+          await setDialog.locator('#closeGoalModal').click();
+          await expect(setDialog).toBeHidden();
+
+          await goalRow(page, ids[0]).getByRole('button', { name: 'Remove' }).click();
+          const deleteDialog = page.locator('#deleteGoalModal');
+          await expect(deleteDialog).toBeVisible();
+          await expect.soft(deleteDialog).toHaveAccessibleName('Delete Goal', { timeout: 500 });
+          await expect(page.locator('.modal-backdrop.show')).toHaveCount(1);
+          await scan('delete dialog');
+          await deleteDialog.getByRole('button', { name: 'Cancel' }).click();
+          await expect(deleteDialog).toBeHidden();
+
+          await removeGoals(page.request, ids);
+          await page.reload();
+          await waitForPageReady(page);
+          await setThemeAndSettle(page, theme);
+          await expect(goalRows(page)).toHaveCount(0);
+          await expect.soft(goalsPanel(page).getByText('No current goals.', { exact: true })).toBeVisible({ timeout: 500 });
+          await scan('empty');
+        } finally {
+          await removeGoals(page.request, ids);
+        }
+      });
     });
   }
 });
