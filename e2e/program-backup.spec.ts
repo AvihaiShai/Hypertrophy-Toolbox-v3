@@ -16,6 +16,8 @@ import {
   setPlan, setPlanAndLog, shapeLegacySnapshot, simultaneousFixture, sort, waitForBackupResponse,
 } from './program-backup-acceptance';
 import { moreButton } from './workout-plan-redesign';
+import { BACKUP_FIELDS, readSmallTable } from './body-backup-table';
+import { LONG_EXERCISE } from './workout-plan-fixture';
 
 test.describe('Backup Center Entry Points', () => {
   test.beforeEach(async ({ page, consoleErrors }) => {
@@ -1170,6 +1172,7 @@ guardedTest.describe('Backup acceptance · failed details', () => {
 
   for (const activate of ['keyboard', 'pointer'] as const) {
     guardedTest(`a sole failed record stays inert and retries by ${activate}`, async ({ page, request }) => {
+      await page.setViewportSize({ width: activate === 'keyboard' ? 767 : 768, height: 920 });
       const { a, b, name } = await simultaneousFixture(request);
       await openLibrary(page, name);
       await selectBackup(page, a);
@@ -1237,6 +1240,65 @@ guardedTest.describe('Backup acceptance · failed details', () => {
     } finally {
       held.release();
     }
+  });
+});
+
+guardedTest.describe('Backup acceptance · preview and Save entry', () => {
+  guardedTest('real preview keeps both adjacent rows and every field at 767, 768 and 1440px', async ({ page, request }) => {
+    await setPlan(request, [
+      { ...backupRow(LONG_EXERCISE, 0), rir: 0, rpe: null },
+      { ...backupRow('Bench Press', 62.5), rpe: 8.5 },
+    ]);
+    const snapshot = await makeSnapshot(request, 'Long name for geometry ' + randomUUID(), 'A note about the next block');
+    expect(snapshot.items).toHaveLength(2);
+    await openLibrary(page, snapshot.name);
+    await selectBackup(page, snapshot);
+    const table = page.locator('.backup-detail-table');
+    const rows = page.locator('#backup-detail-items-body tr:has(td[data-label="Exercise"])');
+    await expect(rows).toHaveCount(2);
+    for (const width of [767, 768, 1440]) {
+      await page.setViewportSize({ width, height: 920 });
+      const read = await readSmallTable(table, BACKUP_FIELDS, 2, width < 768, [2, 4, 5, 6]);
+      const detail = width + 'px viewport, measured pane ' + read.paneWidth + 'px';
+      expect.soft(read.orderedHeaders, detail).toBe(true);
+      expect.soft(read.orderedFields, detail).toBe(true);
+      expect.soft(read.tableWidth, detail).toBeLessThanOrEqual(read.paneWidth + 1);
+      expect.soft(read.separator, detail).toBeGreaterThanOrEqual(3);
+      const longRow = read.values.find(values => values[1] === LONG_EXERCISE);
+      expect(longRow?.slice(4, 6), detail).toEqual(['0', '0']);
+      expect(longRow?.[6], detail).toMatch(/^[—–-]$/);
+    }
+  });
+
+  guardedTest('save intent focuses the name and accepts duplicate 100-character names with optional notes', async ({ page, request }) => {
+    await setPlan(request, [backupRow('Bench Press', 71)]);
+    await page.goto('/backup?intent=save');
+    const name = page.locator('#backup-center-name');
+    const note = page.locator('#backup-center-note');
+    const save = page.locator('#backup-center-save-submit');
+    await expect(name).toBeFocused();
+    await expect(name).toBeInViewport();
+    await expect(name).toHaveAttribute('maxlength', '100');
+    await expect(note).toHaveAttribute('maxlength', '500');
+    await save.click();
+    await expectToast(page, /enter a name/i);
+    await expect(name).toBeFocused();
+    const title = randomUUID().padEnd(100, 'x');
+    const fullNote = 'a'.repeat(500);
+    const ids: number[] = [];
+    for (const content of [fullNote, '']) {
+      await name.fill(title);
+      await note.fill(content);
+      const committed = waitForBackupResponse(page, 'POST', backupApi);
+      await save.click();
+      const response = await committed;
+      expect(response.status()).toBe(200);
+      const { data } = await response.json();
+      ids.push(data.id);
+      expect(await detail(request, data.id)).toMatchObject({ name: title, note: content || null });
+    }
+    expect(new Set(ids).size).toBe(2);
+    await expect(page.getByText(/Workout Plan page's save button/i)).toHaveCount(0);
   });
 });
 

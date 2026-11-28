@@ -320,7 +320,7 @@ The implementation covers the two child templates and route bundles, existing pa
 - [x] All three original reviewers confirmed closure on `0ce185ea1808c01c4eecf92734942a3b36469c66`. The architecture reviewer closed A1–A4, the test strategist closed T1–T7, and the product reviewer closed P1–P5.
 - [x] Gate 1 approved by Astra under the owner's delegation of 2026-11-27.
 - [x] Independent automation QA can write the acceptance suite and measure the control.
-- [ ] Production implementation follows the independent acceptance tests.
+- [x] Two independent QA lanes wrote and measured the control before either route’s production changes.
 
 ## Acceptance tests before implementation
 
@@ -337,3 +337,23 @@ Control runs used application revision `39531bb32b9a085417be5967cde2740a00c930fd
 | Preserved safeguards | Seven controls passed on the original application for exact-ID detail rendering, authoritative target disappearance and preservation of the saved manual snapshot and disabled marker after refusal. TypeScript passed. |
 
 The [acceptance spec](../../e2e/program-backup.spec.ts), [browser helpers](../../e2e/program-backup-acceptance.ts) and [legacy fixture](../../e2e/scripts/seed_backup_acceptance_rows.py) carry the reproducible criteria. The local runs are [first full draft](../../artifacts/design-736/step4-body-backup/backup-qa-red-ml5viqz7/result.txt), [corrected selection and recovery cases](../../artifacts/design-736/step4-body-backup/backup-qa-final-red-3ylkxj77/result.txt), [rendering and refusal](../../artifacts/design-736/step4-body-backup/backup-qa-render-controls-fpn4pl6n/result.txt) and [final ownership controls](../../artifacts/design-736/step4-body-backup/backup-qa-ownership-controls-z8plfgqz/result.txt).
+
+### Body history and both responsive layouts
+
+Independent automation QA measured both routes before changing production. The full Body browser control ran 13 green and six red cases. The red cases cover the repeated percent sign, one-decimal mismatch on reload, obsolete success and error responses, focus after deleting a selected row, and a committed deletion followed by a failed chart read. A separate last-row case showed that a late success could hide the history-empty message after deletion. The real mixed Navy/BMI points and missing-age history checks exercised the existing calculation contracts. [Body control](../../artifacts/design-736/step4-body-backup/body-tests-control-bs73_6bw/result.txt) · [Last-row control](../../artifacts/design-736/step4-body-backup/body-last-row-control-snbotpvi/result.txt)
+
+Both dated frame controls reproduced C1–C4 and passed C5. In the light theme at scale 6, a 664 px Backup preview pane at a 768 px viewport painted just Routine and Exercise. At 1440 px the 884 px pane painted all eight fields. At 390 px the loading and empty-preview feedback disappeared in both themes. The controls use real data rows and exercise hidden label/header sensitivity. Six measured Body separator cases passed. The twelve existing Windows images passed with explicit terminal checks for a populated Body trend and Backup’s actual selected record and two preview rows. [Body frame](../../artifacts/frame-check/body_composition/control-v1h8of06/metrics.json) · [Backup frame](../../artifacts/frame-check/backup/control-3cxz4raa/metrics.json) · [Backup layout and retry controls](../../artifacts/design-736/step4-body-backup/backup-layout-control-dzua4516/result.txt) · [Unchanged native comparisons](../../artifacts/design-736/step4-body-backup/native-body-backup-control-6axfa328/result.txt)
+
+Targeted pytest ran 304 green checks and the two expected pre-migration CSS checks failed. The revised source checks preserve asset order and JavaScript mount contracts, guard route scoping and require the shared frame. Rendered tests check gutters, painted data and dividers, font sizes, contrast and focus. The test inventory includes 908 Chromium cases, with 73 in isolated Backup. The CSS evidence register was regenerated for the changed test anchors and declarations. The named PNGs and their manifest digests were untouched at this stage.
+
+## Follow-up decision on decimal display
+
+While writing the row-parity tests, QA saved a synthetic profile with male sex, age 20, height 200 cm and weight 89.5 kg. With no tape measurements, the raw BMI-method result is exactly 15.25. JavaScript displays 15.3% in both the calculator and newly saved row. The previous server template formats the reloaded row as 15.2%.
+
+| Independent reviewer | Vote and reason |
+|---|---|
+| Architecture and contracts | Preserve the live and inserted text. Round the same binary value in the server template, including ties on either side of zero. Keep percentages, kilogram suffixes and missing-value dashes. |
+| Test strategy | Preserve the existing browser value. Check the raw 15.25 and the literal 15.3% in the live estimate, newly inserted row and server-delivered row for the same ID. Test values immediately below an exact tie where relevant. |
+| Product risk | Preserve the reading the user sees when saving. Existing entries at exact rounding boundaries can change by 0.1 percentage point or 0.1 kg on page load. Document this display change and preserve the measurements. |
+
+All three voted to align the four numeric cells in server-rendered history with the live browser formatting. The Summary routes already pass `utils.volume_classifier.format_volume_value` to their HTML templates for the same purpose. It formats the binary floating-point input with decimal half-up rounding. The Body page can use it without changing any raw result, calculation, API response or trend point. [Formatter](../../utils/volume_classifier.py) · [Existing template context](../../routes/weekly_summary.py)
