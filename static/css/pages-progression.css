@@ -52,10 +52,6 @@
     margin: 0;
 }
 
-.current-goals .ui-summary-table {
-    overflow-wrap: anywhere;
-}
-
 .current-goals .current-goals__scroll-hint {
     margin: 0 0 8px;
     color: var(--ink-2);
@@ -159,14 +155,6 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .current-goals .ui-summary-table {
-        min-width: 640px;
-    }
-
-    .current-goals .ui-summary-table .is-num {
-        overflow-wrap: normal;
-    }
-
     .current-goals td[data-label="Goal Type"],
     .current-goals td[data-label="Goal Date"] {
         white-space: nowrap;
@@ -180,6 +168,10 @@
 }
 
 @media (max-width: 767.98px) {
+    .current-goals .ui-summary-table {
+        overflow-wrap: anywhere;
+    }
+
     .current-goals .summary-table-region {
         overflow: visible;
     }
