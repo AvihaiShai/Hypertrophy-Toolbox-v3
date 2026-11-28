@@ -117,6 +117,8 @@ export function initializeProgressionPlan() {
     const goalModal = new bootstrap.Modal(goalModalElement, { keyboard: true, backdrop: false, focus: true });
     const goalForm = document.getElementById('goalForm');
     const saveButton = document.getElementById('saveGoal');
+    const exerciseNameInput = document.getElementById('exerciseName');
+    const goalTypeInput = document.getElementById('goalType');
     const currentValueInput = document.getElementById('currentValue');
     const targetValueInput = document.getElementById('targetValue');
     const goalDateInput = document.getElementById('goalDate');
@@ -147,20 +149,20 @@ export function initializeProgressionPlan() {
 
     let selectionVersion = 0;
     let goalVersion = 0;
-    let goalOwner = null;
+    let goalInvoker = null;
     let savingGoal = false;
 
     const dismissGoal = bindDialogControls(goalModalElement, goalModal);
     goalModalElement.addEventListener('hide.bs.modal', () => goalDatePicker?.close());
     goalModalElement.addEventListener('hidden.bs.modal', () => {
-        const invoker = goalOwner?.button;
-        goalOwner = null;
+        const invoker = goalInvoker;
+        goalInvoker = null;
         goalForm.reset();
         goalDatePicker?.clear();
         if (invoker?.isConnected) invoker.focus();
     });
     goalModalElement.addEventListener('shown.bs.modal', () => {
-        if (!goalOwner || !goalModalElement.classList.contains('show')) return;
+        if (!goalInvoker || !goalModalElement.classList.contains('show')) return;
         (currentValueInput.disabled ? goalDateInput : currentValueInput).focus();
     });
 
@@ -229,12 +231,12 @@ export function initializeProgressionPlan() {
             }
         }
 
-        goalOwner = { button, exercise, goalType };
+        goalInvoker = button;
         document.getElementById('goalSettingModalLabel').textContent = Object.hasOwn(GOAL_TITLES, goalType)
             ? GOAL_TITLES[goalType] : 'Set Progression Goal';
         document.getElementById('goalSettingExercise').textContent = exercise;
-        document.getElementById('goalType').value = goalType;
-        document.getElementById('exerciseName').value = exercise;
+        goalTypeInput.value = goalType;
+        exerciseNameInput.value = exercise;
         currentValueInput.value = currentValue ?? '';
         targetValueInput.value = targetValue ?? '';
         currentValueInput.disabled = technique;
@@ -257,9 +259,10 @@ export function initializeProgressionPlan() {
 
     goalForm.addEventListener('submit', async event => {
         event.preventDefault();
-        if (!goalOwner || savingGoal) return;
+        if (!goalInvoker || savingGoal) return;
 
-        const { exercise, goalType } = goalOwner;
+        const exercise = exerciseNameInput.value;
+        const goalType = goalTypeInput.value;
         const date = goalDatePicker?.selectedDates[0];
         const formData = {
             exercise,
@@ -365,11 +368,18 @@ export function initializeProgressionPlan() {
     const deletingIds = new Set();
     let deleteOwner = null;
 
+    function restoreDeleteFocus({ focusRows }) {
+        // A pending DELETE can remove a candidate before the modal finishes hiding.
+        const row = focusRows.find(candidate => candidate.parentElement === goalRows);
+        const target = row?.querySelector('.delete-goal') ?? goalsHeading;
+        target.focus();
+    }
+
     const dismissDelete = bindDialogControls(deleteModalElement, deleteModal, true);
     deleteModalElement.addEventListener('hidden.bs.modal', () => {
-        const focusTarget = deleteOwner?.focusTarget;
+        const owner = deleteOwner;
         deleteOwner = null;
-        if (!goalOwner && focusTarget?.isConnected) focusTarget.focus();
+        if (owner && !goalInvoker) restoreDeleteFocus(owner);
     });
 
     goalRows.addEventListener('click', event => {
@@ -380,7 +390,10 @@ export function initializeProgressionPlan() {
         const [exercise, type, current, target, date] = Array.from(row.cells, cell => cell.textContent.trim());
         const prescription = type === 'technique' ? '' : ` · Current ${current} · Target ${target}`;
         deleteSubject.textContent = `${exercise} · ${type} · ${date}${prescription}`;
-        deleteOwner = { id: button.dataset.goalId, row, button, focusTarget: button };
+        const rows = [...goalRows.rows];
+        const index = row.sectionRowIndex;
+        const focusRows = [...rows.slice(index), ...rows.slice(0, index).reverse()];
+        deleteOwner = { id: button.dataset.goalId, row, button, focusRows };
         confirmDelete.disabled = false;
         deleteModal.show();
     });
@@ -397,18 +410,15 @@ export function initializeProgressionPlan() {
             const response = await api.delete(`/delete_progression_goal/${id}`, { showErrorToast: false });
             showGoalSuccess(response, 'Goal deleted successfully');
 
-            const neighbor = row.nextElementSibling ?? row.previousElementSibling;
-            const focusTarget = neighbor?.querySelector('.delete-goal') ?? goalsHeading;
             const hadFocus = document.activeElement === button;
             row.remove();
             goalsRegion.hidden = goalRows.rows.length === 0;
             goalsEmpty.hidden = !goalsRegion.hidden;
 
             if (deleteOwner === submitted) {
-                submitted.focusTarget = focusTarget;
                 dismissDelete();
-            } else if (!deleteOwner && !goalOwner && hadFocus) {
-                focusTarget.focus();
+            } else if (!deleteOwner && !goalInvoker && hadFocus) {
+                restoreDeleteFocus(submitted);
             }
         } catch (error) {
             console.error('Error deleting goal:', error);
@@ -437,7 +447,7 @@ export function initializeProgressionPlan() {
             badge.classList.replace('ui-badge--pending', 'ui-badge--achieved');
             badge.textContent = 'Completed';
             button.remove();
-            if (ownsFocus && !deleteOwner && !goalOwner && row.isConnected) {
+            if (ownsFocus && !deleteOwner && !goalInvoker && row.isConnected) {
                 row.querySelector('.delete-goal').focus();
             }
         } catch (error) {
