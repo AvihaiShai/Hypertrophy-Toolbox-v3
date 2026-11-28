@@ -1214,6 +1214,29 @@ async function measureGoalsTable(page: Page) {
   }, { regionSelector: GOALS_REGION, hintSelector: SCROLL_HINT });
 }
 
+function brokenTableWords(region: Locator) {
+  return region.evaluate(element => {
+    const content = element.querySelectorAll('thead th, tbody [data-label="Exercise"], tbody .goal-actions button');
+    const problems = new Set<string>();
+    const range = document.createRange();
+    for (const field of content) {
+      const walker = document.createTreeWalker(field, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const parent = node.parentElement;
+        if (!parent?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ||
+            parent.closest('[aria-hidden="true"], .visually-hidden')) continue;
+        for (const word of (node.textContent ?? '').matchAll(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu)) {
+          range.setStart(node, word.index);
+          range.setEnd(node, word.index + word[0].length);
+          const lines = new Set([...range.getClientRects()].filter(box => box.width > 0).map(box => box.top));
+          if (lines.size !== 1) problems.add((field.textContent ?? '').trim() + ': ' + word[0]);
+        }
+      }
+    }
+    return [...problems];
+  });
+}
+
 guardedTest.describe('Progression goals table responsive contract (#716)', () => {
   let goalIds: number[] = [];
 
@@ -1342,9 +1365,22 @@ guardedTest.describe('Progression goals table responsive contract (#716)', () =>
 
   for (const theme of ['light', 'dark'] as const) {
     guardedTest(`goals table scroll region is focusable and keyboard operable at tablet width: ${theme}`, async ({ page, baseURL }) => {
-      goalIds.push(await addGoal(page.request, { ...CONTROL_GOALS[0], exercise: LONG_EXERCISE, goal_date: '2026-04-20' }));
-      await openGoalsAt(page, baseURL, { width: 768, height: 1024 }, theme, 8);
       const region = page.getByRole('region', { name: 'Current progression goals table' });
+      const additionalIds: number[] = [];
+      let regularWords: string[];
+      try {
+        for (const goal of CONTROL_GOALS.slice(3)) additionalIds.push(await addGoal(page.request, goal));
+        await openGoalsAt(page, baseURL, { width: 768, height: 1024 }, theme, 8);
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        await expect(page.locator(SCROLL_HINT)).toBeVisible();
+        regularWords = await brokenTableWords(region);
+      } finally {
+        await removeGoals(page.request, additionalIds);
+      }
+
+      goalIds.push(await addGoal(page.request, { ...CONTROL_GOALS[0], exercise: LONG_EXERCISE, goal_date: '2026-04-20' }));
+      await page.reload();
+      await waitForPageReady(page);
       const dimensions = await measureGoalsTable(page);
       expect(dimensions.region.scrollWidth).toBeGreaterThan(dimensions.region.clientWidth + 1);
       expect(dimensions.documentScrollWidth).toBeLessThanOrEqual(dimensions.viewport);
@@ -1433,6 +1469,9 @@ guardedTest.describe('Progression goals table responsive contract (#716)', () =>
       await expect(page.locator(SCROLL_HINT)).toBeVisible();
       await expect(region).toHaveAttribute('aria-describedby', 'currentGoalsScrollHint');
       await expect(region).toHaveAccessibleDescription('Scroll sideways to see all goal columns.');
+
+      expect({ regular: regularWords, longExercise: await brokenTableWords(region) },
+        'table headings, exercise names and action labels wrap only between words').toEqual({ regular: [], longExercise: [] });
     });
   }
 
