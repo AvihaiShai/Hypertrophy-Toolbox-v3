@@ -377,3 +377,20 @@ All three voted to align the four numeric cells in server-rendered history with 
   [Backup flow](../product/APP_FLOW.md#backup-center--backup)
 
 Fresh automation QA corrected the paint measurement to intersect the box with its ancestor clips and verify the phone column names separately in the accessibility tree. The unchanged application control still shows only two painted Backup headings at 768 px and misses both phone messages. The Backup implementation passed C1–C5 and all 348 frame checks at this stage. Across its 12 phone configurations all eight native header names remained accessible, and all 16 table configurations painted all eight headings. Six scoped axe scans returned zero violations. Hiding a required card label or clipping the desktop heading row failed the corresponding check. [Corrected control](../../artifacts/frame-check/backup/control-305kkpki/metrics.json) · [Retained production styles](../../artifacts/frame-check/backup/candidate-ftqrcn2q/metrics.json)
+
+## Body Composition implementation evidence
+
+- The focused Chromium suite passed all 20 cases with zero retries on a verified scratch
+  server. The keyboard probe at 390 and 768 px tabbed from Save to the first Delete, moved
+  back to Save while a Delete was held, and retained that newer focus. A focused Delete
+  moved focus to the next row and the final Delete moved it to the history heading.
+  [Browser results](../../artifacts/design-736/step4-body-backup/body-final-xu39pgey/result.txt) · [Scratch identity](../../artifacts/design-736/step4-body-backup/body-final-xu39pgey/identity.json) · [Keyboard readings](../../artifacts/design-736/step4-body-backup/body-final-xu39pgey/keyboard.json)
+- The ordinary Body frame passed C1–C5 and all 388 checks with zero retries. Six fields
+  painted on every row, all six table headings painted from 768 px, and the calculator
+  split at 1360 px. Card and row edges measured 3.164:1 in light and 5.097:1 in dark.
+  Six scoped axe scans returned zero violations.
+  [Frame readings](../../artifacts/frame-check/body_composition/candidate-x5kucx8r/metrics.json)
+- Targeted route, body-fat, readiness, CSS and selector pytest checks passed 137 of 137.
+  JavaScript syntax and diff checks passed. Route Stylelint reports the five retained ACE
+  colors as warnings, down from 31 warnings on the original route stylesheet.
+  [Pytest results](../../artifacts/design-736/step4-body-backup/body-pytest-f52bb8367f3141aa9b1b6444de7df6bb/result.txt)

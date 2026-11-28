@@ -359,6 +359,18 @@ The Volume Splitter paints its recommended interval on the native slider track i
 themes. The input keeps its larger pointer target and native keyboard controls. Template
 icons must have a glyph in the bundled Font Awesome Free 5 solid font.
 
+### Body Composition
+
+The calculator and history use full-width shared panels. The calculator places its form and
+results side by side from 1360 px. The estimate uses 24 / 32 px type at weight 600 and shows
+the percent unit once. The ACE band retains its five colors, position tick and named category.
+The active category appears in a pill with its band color.
+
+Snapshot History uses the shared table with six labelled fields per card below 768 px and six
+native columns at wider widths. The four numeric columns are right-aligned. The shared
+`--ink-3` edge draws card borders and table dividers. A loaded trend appears above the history
+table. The panel shows a single empty state or separate feedback when the trend is unavailable.
+
 ### Backup Center
 
 The shared page frame pairs a 24 / 32 px title with four statistics in one panel above

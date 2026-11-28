@@ -670,15 +670,17 @@ the explicit Promote action.
 | Control | Action type | Endpoint / behavior |
 |---|---|---|
 | Neck / waist / hip / notes | Presentation | Local inputs. Height, weight, age, and gender come from Profile |
-| Save snapshot | API | `POST /api/body_composition/snapshot` → `VALIDATION_ERROR` 400 on invalid input |
-| History list | API | `GET /api/body_composition/snapshots` |
-| Delete snapshot | API | `DELETE /api/body_composition/snapshots/<id>` → `NOT_FOUND` 404 for an unknown id |
+| Save snapshot | API | Adds the returned snapshot to the history. Incomplete Profile demographics block the write while keeping existing history visible. `POST /api/body_composition/snapshot` returns `VALIDATION_ERROR` 400 on invalid input |
+| History list | API | Starts with the newest saved snapshots, using descending IDs for equal dates. `GET /api/body_composition/snapshots` loads or refreshes the chronological trend using Navy estimates and BMI fallback. If the trend cannot be refreshed after a write, the saved rows still reflect the change |
+| Delete snapshot | API | One click removes only the chosen snapshot after a successful `DELETE /api/body_composition/snapshots/<id>`. The route returns `NOT_FOUND` 404 for an unknown ID. When the focused Delete control disappears, focus moves to an adjacent Delete control or the history heading |
 | Method explainer | Presentation | `<details>` block |
 | Link to Profile | Navigation | → `/user_profile` |
 
-Two estimates are stored per snapshot. The BMI-based figure is always present; the Navy-formula
-figure requires the circumference measurements and is null without them — which is exactly what
-the column nullability encodes.
+Each snapshot stores a BMI-based estimate and, when the required circumference measurements
+were supplied, a Navy estimate. The calculator and the history use the same one-decimal display
+format for percentages and masses. A previously saved value on an exact rounding boundary can
+display 0.1 percentage point or 0.1 kg differently on reload. The saved measurements retain
+their original precision.
 
 ---
 
