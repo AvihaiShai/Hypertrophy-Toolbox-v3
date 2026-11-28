@@ -7,6 +7,7 @@
  * - Volume legend display
  * - Table rendering
  */
+import fs from 'fs';
 import type { Page } from '@playwright/test';
 import { addPlanRow, BENCH, planPost } from './workout-plan-fixture';
 import { summaryData, summaryResponse } from './summary-records';
@@ -629,14 +630,35 @@ for (const route of [ROUTES.WEEKLY_SUMMARY, ROUTES.SESSION_SUMMARY]) {
       }
       await page.keyboard.press('Enter');
       await expect(disclosure.locator('#volume-formula-text')).toBeHidden();
-      const exported: string[] = [];
-      page.on('request',req => { if (new URL(req.url()).pathname.includes('export')) exported.push(req.url()); });
-      const button = page.getByRole('button',{name:/^Export workout data/i});
-      await expect(button).toHaveText(/Export workout data/i);
+      const button = page.getByRole('button',{name:'Export workout data',exact:true});
+      await expect(button).toHaveText('Export workout data');
+      const excel = page.waitForResponse(r => new URL(r.url()).pathname === '/export_to_excel', {timeout:10_000});
+      const downloaded = page.waitForEvent('download', {timeout:10_000});
       await button.click();
-      await expect(page.locator(SELECTORS.TOAST_BODY)).toContainText(/No exercises to export/i);
-      expect(exported, 'existing #754 early return').toEqual([]);
+      const [exported, workbook] = await Promise.all([excel, downloaded]);
+      expect(exported.status()).toBe(200);
+      expect(exported.headers()['content-type']).toContain('spreadsheetml');
+      expect(exported.headers()['content-disposition']).toMatch(/^attachment;/);
+      expect(workbook.suggestedFilename()).toMatch(/\.xlsx$/);
+      expect(await workbook.failure()).toBeNull();
+      const bytes = fs.readFileSync(await workbook.path());
+      expect(bytes.subarray(0, 2).toString('latin1'), 'xlsx is a ZIP container').toBe('PK');
+      await expect(page.locator(SELECTORS.TOAST_BODY)).toContainText('Successfully exported to Excel');
     } finally { await planPost(page.request,'/clear_workout_plan'); }
+  });
+
+  guardedTest('empty plan stops the workbook action before any export request on ' + route, async ({page}) => {
+    await planPost(page.request,'/clear_workout_plan');
+    const exported: string[] = [];
+    page.on('request',req => { if (new URL(req.url()).pathname === '/export_to_excel') exported.push(req.url()); });
+    let downloads = 0;
+    page.on('download',() => { downloads += 1; });
+    await page.goto(route);
+    await page.getByRole('button',{name:'Export workout data',exact:true}).click();
+    await expect(page.locator(SELECTORS.TOAST_BODY))
+      .toContainText('No exercises to export. Add exercises to your workout plan first.');
+    expect(exported).toEqual([]);
+    expect(downloads).toBe(0);
   });
 }
 
