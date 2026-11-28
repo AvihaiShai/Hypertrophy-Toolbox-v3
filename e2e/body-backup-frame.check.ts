@@ -59,10 +59,11 @@ async function paints(locator: Locator) {
   });
 }
 
-async function withHidden(locator: Locator, inspect: () => Promise<boolean>) {
+async function withStyle(locator: Locator, property: string, value: string, inspect: () => Promise<boolean>) {
   const old = await locator.getAttribute('style');
   try {
-    await locator.evaluate(el => (el as HTMLElement).style.setProperty('display', 'none', 'important'));
+    await locator.evaluate((el, { property, value }) =>
+      (el as HTMLElement).style.setProperty(property, value, 'important'), { property, value });
     return await inspect();
   } finally {
     await locator.evaluate((el, style) => style === null ? el.removeAttribute('style') : el.setAttribute('style', style), old);
@@ -103,7 +104,7 @@ test('ordinary Body Composition and Backup Center frame contract', async ({ page
   const restore = root.locator('#backup-detail-restore');
   const confirm = root.locator('#backup-action-confirm-btn');
   const warning = root.locator(body ? '[data-section="missing-demographics"]' : '#backup-action-confirm');
-  const seconds = root.locator('[data-bc-band-tick]');
+  const aceTick = root.locator('[data-bc-band-tick]');
 
   if (body) {
     await saveProfile(page.request, { gender: 'F', age: 42, height_cm: 165, weight_kg: 60 });
@@ -148,6 +149,11 @@ test('ordinary Body Composition and Backup Center frame contract', async ({ page
       evidence.push({ ...pass, state, geometry, frame });
       record('all data rows and painted fields', geometry.rows === counts && geometry.orderedFields);
       record('all ordered native headings and matching representation', geometry.orderedHeaders);
+      if (cards) {
+        const counts = await Promise.all(fields.map(name =>
+          table.getByRole('columnheader', { name, exact: true }).count()));
+        record('all native column headings are accessible by name', counts.every(count => count === 1));
+      }
       record('separator contrasts at least 3:1', geometry.separator >= 3);
       record('actual pane fits the full table', geometry.paneWidth > 0 && geometry.tableWidth <= geometry.paneWidth + 1);
       if (body) {
@@ -167,7 +173,7 @@ test('ordinary Body Composition and Backup Center frame contract', async ({ page
         record('calculator groups fit and stay stacked before 1360px', calculator.groupsFit &&
           (calculator.stacked || pass.width >= 1360 && calculator.sideBySide));
         record('loaded three-point trend', (await trend(page).getAttribute('points'))?.split(' ').length === 3);
-        record('visible ACE tick', await seconds.isVisible());
+        record('visible ACE tick', await aceTick.isVisible());
       } else {
         record('preview includes long names, numeric zero and absent values',
           geometry.values[0]?.[1] === LONG_EXERCISE && geometry.values[0]?.[4] === '0' &&
@@ -179,19 +185,22 @@ test('ordinary Body Composition and Backup Center frame contract', async ({ page
         evidence.push({ ...pass, state, violations });
         record('populated route axe', !violations.length);
       }
-      if (pass.scale === 6 && pass.theme === 'light') {
-        if (pass.width === 1440 && geometry.orderedHeaders) {
-          expect(await withHidden(table.locator('th').last(), async () =>
+      if (pass.theme === 'light') {
+        if (pass.width === 1440 && pass.scale === 6 && geometry.orderedHeaders) {
+          expect(await withStyle(table.locator('thead'), 'clip-path', 'inset(50%)', async () =>
             (await readSmallTable(table, fields, counts, cards, numeric)).orderedHeaders)).toBe(false);
         }
-        if (pass.width === 390 && geometry.orderedFields) {
+        if (pass.width === 390 && pass.scale === 8 && geometry.orderedFields) {
           const cell = table.locator('tbody td').first();
           const label = cell.getByText(fields[0], { exact: true });
           const reread = async () => (await readSmallTable(table, fields, counts, cards, numeric)).orderedFields;
           if (await label.count()) {
-            expect(await withHidden(label, reread)).toBe(false);
+            expect(await withStyle(label, 'display', 'none', reread)).toBe(false);
           } else {
-            const style = await page.addStyleTag({ content: 'tbody tr:first-child td:first-child::before { content: none !important; }' });
+            const preview = body ? '.bc-table' : '.backup-detail-table';
+            const style = await page.addStyleTag({
+              content: preview + ' tbody tr:first-child td:first-child::before { content: none !important; }',
+            });
             try {
               expect(await reread()).toBe(false);
             } finally {
@@ -291,7 +300,7 @@ test('ordinary Body Composition and Backup Center frame contract', async ({ page
         const painted = await paints(loading);
         record('loading feedback paints', painted);
         await screenshot(page, run.run, 'loading', pass);
-        if (painted) expect(await withHidden(loading, () => paints(loading))).toBe(false);
+        if (painted) expect(await withStyle(loading, 'display', 'none', () => paints(loading))).toBe(false);
       } finally {
         release();
       }
@@ -323,8 +332,15 @@ test('ordinary Body Composition and Backup Center frame contract', async ({ page
   if (run.control) {
     expect(common.C1, 'legacy gutters are detectable').toBe(false);
     if (!body) {
-      expect(checks.filter(check => !check.passed && check.label.includes('all ordered native headings')).length).toBeGreaterThan(0);
-      expect(checks.filter(check => !check.passed && check.label.startsWith('loading feedback paints')).length).toBeGreaterThan(0);
+      for (const theme of THEMES) {
+        expect(checks).toContainEqual({
+          label: ['populated', 768, 6, theme, 'all ordered native headings and matching representation'].join(' / '),
+          passed: false,
+        });
+        for (const message of ['loading feedback paints', 'empty preview feedback paints']) {
+          expect(checks).toContainEqual({ label: [message, 390, theme].join(' / '), passed: false });
+        }
+      }
     }
   } else {
     expect(common).toEqual({ C1: true, C2: true, C3: true, C4: true, C5: true });

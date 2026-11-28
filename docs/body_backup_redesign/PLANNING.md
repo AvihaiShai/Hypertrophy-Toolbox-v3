@@ -375,3 +375,5 @@ All three voted to align the four numeric cells in server-rendered history with 
   same second. The overview explains legacy Auto records, Save First describes its manual
   plan-only snapshot and an empty restore explains that the plan and log were cleared.
   [Backup flow](../product/APP_FLOW.md#backup-center--backup)
+
+Fresh automation QA corrected the paint measurement to intersect the box with its ancestor clips and verify the phone column names separately in the accessibility tree. The unchanged application control still shows only two painted Backup headings at 768 px and misses both phone messages. The Backup implementation passed C1–C5 and all 348 frame checks at this stage. Across its 12 phone configurations all eight native header names remained accessible, and all 16 table configurations painted all eight headings. Six scoped axe scans returned zero violations. Hiding a required card label or clipping the desktop heading row failed the corresponding check. [Corrected control](../../artifacts/frame-check/backup/control-305kkpki/metrics.json) · [Retained production styles](../../artifacts/frame-check/backup/candidate-ftqrcn2q/metrics.json)

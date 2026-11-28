@@ -6,9 +6,27 @@ export const BACKUP_FIELDS = ['Routine', 'Exercise', 'Sets', 'Rep Range', 'Weigh
 export function readSmallTable(table: Locator, fields: string[], expectedRows: number, cards: boolean, numeric: number[]) {
   return table.evaluate((node, { fields, expectedRows, cards, numeric }) => {
     const table = node as HTMLTableElement;
-    const visible = (el: Element) => {
-      const box = el.getBoundingClientRect();
-      return box.width > 1 && box.height > 1 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    const painted = (el: Element) => {
+      if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+      let { top, right, bottom, left } = el.getBoundingClientRect();
+      // The responsive table clips its native headings to an empty inset rectangle.
+      // Bounding boxes and checkVisibility() still report the original, zoomed box.
+      for (let current: Element | null = el; current; current = current.parentElement) {
+        const style = getComputedStyle(current);
+        const inset = /^inset\(([-.\d%px ]+)(?: round .+)?\)$/.exec(style.clipPath);
+        if (!inset) continue;
+        const [topInset, rightInset = topInset, bottomInset = topInset, leftInset = rightInset] =
+          inset[1].trim().split(/\s+/);
+        const box = current.getBoundingClientRect();
+        const zoom = current.currentCSSZoom;
+        const length = (offset: string, size: number) => offset.endsWith('%') ?
+          parseFloat(offset) * size / 100 : parseFloat(offset) * zoom;
+        top = Math.max(top, box.top + length(topInset, box.height));
+        right = Math.min(right, box.right - length(rightInset, box.width));
+        bottom = Math.min(bottom, box.bottom - length(bottomInset, box.height));
+        left = Math.max(left, box.left + length(leftInset, box.width));
+      }
+      return right > left && bottom > top;
     };
     const fits = (inner: DOMRect, outer: DOMRect) => inner.left >= outer.left - 1 && inner.right <= outer.right + 1;
     const clip = table.parentElement!;
@@ -23,7 +41,7 @@ export function readSmallTable(table: Locator, fields: string[], expectedRows: n
     }));
     const paintedLabels = (cell: HTMLTableCellElement, index: number) => {
       const label = fields[index];
-      const explicit = Array.from(cell.children).find(child => child.textContent?.trim() === label && visible(child));
+      const explicit = Array.from(cell.children).find(child => child.textContent?.trim() === label && painted(child));
       if (explicit) return getComputedStyle(explicit).fontSize === '12px' && fits(explicit.getBoundingClientRect(), cell.getBoundingClientRect());
       const pseudo = getComputedStyle(cell, '::before');
       return pseudo.content.replace(/^["'](.*)["']$/, '$1') === label &&
@@ -31,11 +49,11 @@ export function readSmallTable(table: Locator, fields: string[], expectedRows: n
         parseFloat(pseudo.opacity) > 0 && pseudo.color !== 'rgba(0, 0, 0, 0)';
     };
     const orderedFields = rows.length === expectedRows && rows.every(row =>
-      visible(row) && row.cells.length === fields.length && Array.from(row.cells).every((cell, index) => {
+      painted(row) && row.cells.length === fields.length && Array.from(row.cells).every((cell, index) => {
         const style = getComputedStyle(cell);
         const box = cell.getBoundingClientRect();
         const header = headers[index]?.getBoundingClientRect();
-        return visible(cell) && cell.dataset.label === fields[index] && style.fontSize === '14px' &&
+        return painted(cell) && cell.dataset.label === fields[index] && style.fontSize === '14px' &&
           fits(box, clip.getBoundingClientRect()) && cell.scrollWidth <= cell.clientWidth + 1 &&
           (cards ? paintedLabels(cell, index) : !!header &&
             Math.abs(box.left - header.left) <= 1 && Math.abs(box.right - header.right) <= 1 &&
@@ -44,7 +62,7 @@ export function readSmallTable(table: Locator, fields: string[], expectedRows: n
       }));
     const orderedHeaders = headers.length === fields.length && headers.every((header, index) =>
       header.scope === 'col' && header.textContent?.trim() === fields[index] &&
-      (cards ? !visible(header) : visible(header) && getComputedStyle(header).fontSize === '12px'));
+      (cards ? !painted(header) : painted(header) && getComputedStyle(header).fontSize === '12px'));
 
     const parse = (color: string) => color.match(/[\d.]+/g)?.map(Number) ?? [];
     const compose = (color: number[], bg: number[]) => {
@@ -71,7 +89,7 @@ export function readSmallTable(table: Locator, fields: string[], expectedRows: n
       return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     };
     let separator = 0;
-    if (rows.length >= 2 && rows[0].nextElementSibling === rows[1] && rows.slice(0, 2).every(visible)) {
+    if (rows.length >= 2 && rows[0].nextElementSibling === rows[1] && rows.slice(0, 2).every(painted)) {
       const edge = cards ? rows[0] : rows[0].cells[0];
       const style = getComputedStyle(edge);
       const width = parseFloat(cards ? style.borderTopWidth : style.borderBottomWidth);
@@ -84,8 +102,8 @@ export function readSmallTable(table: Locator, fields: string[], expectedRows: n
     }
     return {
       rows: rows.length, values, orderedFields, orderedHeaders, separator: Math.floor(separator * 1000) / 1000,
-      paintedHeaders: headers.filter(visible).map(header => header.textContent?.trim()),
-      paintedFieldCounts: rows.map(row => Array.from(row.cells).filter(visible).length),
+      paintedHeaders: headers.filter(painted).map(header => header.textContent?.trim()),
+      paintedFieldCounts: rows.map(row => Array.from(row.cells).filter(painted).length),
       tableWidth: Math.round(table.getBoundingClientRect().width),
       paneWidth: Math.round(clip.getBoundingClientRect().width),
     };
