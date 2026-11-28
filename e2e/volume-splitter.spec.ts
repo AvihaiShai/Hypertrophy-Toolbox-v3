@@ -9,7 +9,7 @@
  * - Calculate and reset buttons
  * - Export to Excel
  */
-import type { Page, Response } from '@playwright/test';
+import type { Page, Response, Route } from '@playwright/test';
 import { test as dataSafetyTest } from './console-guard';
 import { distribution, expectDistributionKeyboardScroll, expectRangeTarget, rangeHitTarget, renderVolume, VOLUME_INPUT } from './volume-layout';
 import {
@@ -2638,41 +2638,98 @@ volumeBehaviorTest.describe('Volume ownership · Calculate', () => {
   volumeBehaviorTest('invalidates the old calculation as soon as Load starts a held detail request', async ({ page, plans }) => {
     const id = await plans.create({ training_days: 4, volumes: { Chest: 28 } });
     await openVolume(page);
+    const detailPath = planPath(id);
+    const matchesDetail = (url: URL) => url.pathname === detailPath;
+    const timeline: string[] = [];
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname;
+      if (path === CALCULATE_PATH || path.startsWith('/api/volume_plan/')) {
+        timeline.push(`request ${request.method()} ${path}`);
+      }
+    });
+    page.on('response', response => {
+      const path = new URL(response.url()).pathname;
+      if (path === CALCULATE_PATH || path.startsWith('/api/volume_plan/')) {
+        timeline.push(`response ${response.status()} ${path}`);
+      }
+    });
+
     const oldStarted = gate();
     const releaseOld = gate();
-    await page.route(CALCULATE_ROUTE, async route => {
-      const snapshot = await route.fetch();
-      expect((await snapshot.json()).data.results.Chest.weekly_sets).toBe(16);
-      oldStarted.release();
-      await releaseOld.wait;
-      await route.fulfill({ response: snapshot });
-    }, { times: 1 });
+    const oldFinished = gate();
+    let oldIntercepted = false;
+    const holdOld = async (route: Route) => {
+      if (oldIntercepted) {
+        await route.continue();
+        return;
+      }
+      oldIntercepted = true;
+      try {
+        oldStarted.release();
+        await releaseOld.wait;
+        await route.continue();
+      } finally {
+        oldFinished.release();
+      }
+    };
     const loadStarted = gate();
     const releaseLoad = gate();
-    await page.route(`**${planPath(id)}`, async route => {
-      expect(route.request().method()).toBe('GET');
-      loadStarted.release();
-      await releaseLoad.wait;
-      await route.continue();
-    }, { times: 1 });
+    const loadFinished = gate();
+    let loadIntercepted = false;
+    const holdLoad = async (route: Route) => {
+      loadIntercepted = true;
+      try {
+        loadStarted.release();
+        await releaseLoad.wait;
+        await route.continue();
+      } finally {
+        loadFinished.release();
+      }
+    };
+    // Keep both registrations through settlement. If both expire on entry,
+    // Playwright can disable interception when the first request finishes.
+    await page.route(CALCULATE_ROUTE, holdOld);
+    await page.route(matchesDetail, holdLoad);
 
     try {
       await dispatchSliderEvents(page, 'Chest', 16, ['change']);
       await oldStarted.wait;
       await historyRow(page, id).getByRole('button', { name: /^Load\b/ }).click();
       await loadStarted.wait;
+      const oldCalculation = responseFor(page, 'POST', CALCULATE_PATH);
       const staleSettled = wrapperSettled(page, CALCULATE_PATH, 'success');
       releaseOld.release();
-      await staleSettled;
-      await expect.soft(chestResult(page)).toHaveCount(0, { timeout: 1500 });
+      const [old] = await Promise.all([oldCalculation, staleSettled]);
+      expect(old.request().postDataJSON()).toMatchObject({ training_days: 3, volumes: { Chest: 16 } });
+      expect((await old.json()).data.results.Chest.weekly_sets).toBe(16);
+      await expect.soft(chestResult(page), 'old calculation must not render while Load is held').toHaveCount(0, { timeout: 1500 });
 
+      const oldTimeline = [
+        `request POST ${CALCULATE_PATH}`, `request GET ${detailPath}`, `response 200 ${CALCULATE_PATH}`,
+      ];
+      expect(timeline, 'no detail response or loaded calculation before releasing Load').toEqual(oldTimeline);
+      await expect(page.locator(SELECTORS.TRAINING_DAYS)).toHaveValue('3');
+      await expect(page.getByRole('slider', { name: 'Chest', exact: true })).toHaveValue('16');
+
+      const loadedDetail = responseFor(page, 'GET', detailPath);
       const loadedCalculation = responseFor(page, 'POST', CALCULATE_PATH);
       releaseLoad.release();
-      expect((await loadedCalculation).request().postDataJSON()).toMatchObject({ training_days: 4, volumes: { Chest: 28 } });
+      const [detail, calculated] = await Promise.all([loadedDetail, loadedCalculation]);
+      expect((await detail.json()).data).toMatchObject({ training_days: 4, volumes: { Chest: { weekly_sets: 28 } } });
+      expect(calculated.request().postDataJSON()).toMatchObject({ training_days: 4, volumes: { Chest: 28 } });
+      expect((await calculated.json()).data.results.Chest.weekly_sets).toBe(28);
       await expect(chestResult(page).getByText('28', { exact: true })).toBeVisible();
+      await expect(chestResult(page).getByText('16', { exact: true })).toHaveCount(0);
+      expect(timeline).toEqual([
+        ...oldTimeline, `response 200 ${detailPath}`, `request POST ${CALCULATE_PATH}`, `response 200 ${CALCULATE_PATH}`,
+      ]);
     } finally {
       releaseLoad.release();
       releaseOld.release();
+      if (oldIntercepted) await oldFinished.wait;
+      if (loadIntercepted) await loadFinished.wait;
+      await page.unroute(CALCULATE_ROUTE, holdOld);
+      await page.unroute(matchesDetail, holdLoad);
     }
   });
 });

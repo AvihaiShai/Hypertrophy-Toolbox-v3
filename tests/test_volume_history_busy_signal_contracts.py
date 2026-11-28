@@ -73,7 +73,7 @@ def test_initializer_uses_the_initial_wrapper_not_the_action_loader() -> None:
 
 def test_user_action_history_refreshes_do_not_toggle_readiness() -> None:
     source = read(VOLUME_SPLITTER)
-    body = function_body(source, "function loadVolumeHistory()")
+    body = function_body(source, "async function loadVolumeHistory({ announceFailure = true } = {})")
     assert "VOLUME_HISTORY_BUSY_ATTR" not in body
 
 
@@ -107,14 +107,10 @@ def test_generic_waiter_remains_for_unconverted_pages() -> None:
 def test_volume_splitter_spec_is_exactly_converted() -> None:
     spec = read(SPEC)
     assert "waitForVolumeSplitterReady" in spec
-    # One readiness entry per block (beforeEach, or each parametrized case).
-    # 3 originally; 4 after U1 added
-    # its calculation-failure block; 5 after U3b added the KI-011 toast action
-    # continuity block; 6 with the CodeQL literal-muscle regression block;
-    # 7 with the volume Excel download-contract block.
-    # The literal is the point of the assertion -- it is what
-    # makes a new block prove it adopted the deterministic waiter rather than
-    # reintroducing networkidle -- so it is BUMPED with each block, never relaxed.
-    assert spec.count("await waitForVolumeSplitterReady(page);") == 7
+    # The original three entries were joined by calculation failure, KI-011
+    # toast continuity, literal muscle lookup, and Excel download coverage.
+    # The redesign adds one shared opener and four explicit reload waits.
+    # Keep the count exact so new coverage uses the deterministic waiter.
+    assert spec.count("await waitForVolumeSplitterReady(page);") == 12
     assert "waitForPageReady" not in spec
     assert "networkidle" not in spec
