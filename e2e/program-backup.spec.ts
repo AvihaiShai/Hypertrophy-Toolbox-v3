@@ -1658,6 +1658,48 @@ guardedTest.describe('Backup acceptance · review races', () => {
     }
   });
 
+  guardedTest('typing in the submitting editor keeps the newer draft for a second Save', async ({ page, request }) => {
+    const { a, b, name } = await simultaneousFixture(request);
+    await openLibrary(page, name);
+    await selectBackup(page, a);
+    const writes = observeWrites(page);
+    const update = await holdBackupResponse(page, 'PATCH', backupPath(a.id), route => route.continue());
+    const submitted = 'Note submitted with the first Save';
+    const draft = 'Newer note typed while the first Save was pending';
+    const note = page.locator('#backup-detail-note-input');
+    const save = page.locator('#backup-detail-note-save');
+    const patch = (note: string) => ({ method: 'PATCH', path: backupPath(a.id), body: { note } });
+    try {
+      await page.locator('#backup-detail-edit-note').click();
+      await note.fill(submitted);
+      await save.click();
+      await update.waitUntilHeld();
+      await note.fill(draft);
+      await expect(note).toBeFocused();
+      expect(await detail(request, a.id)).toEqual(a);
+      expect(writes).toEqual([patch(submitted)]);
+
+      expect((await update.settle()).ok()).toBe(true);
+      await awaitBackupUi(page);
+      expect(await detail(request, a.id)).toEqual({ ...a, note: submitted });
+      expect(writes).toEqual([patch(submitted)]);
+      await expectDetail(page, { ...a, note: submitted });
+      await expect(note).toHaveValue(draft, { timeout: 2000 });
+      await expect(note).toBeFocused();
+      await expect(save).toBeEnabled();
+
+      const committed = waitForBackupResponse(page, 'PATCH', backupPath(a.id));
+      await save.click();
+      expect((await committed).ok()).toBe(true);
+      await expectDetail(page, { ...a, note: draft });
+      expect(await detail(request, a.id)).toEqual({ ...a, note: draft });
+      expect(await detail(request, b.id)).toEqual(b);
+      expect(writes).toEqual([patch(submitted), patch(draft)]);
+    } finally {
+      update.release();
+    }
+  });
+
   guardedTest('saving before the initial library GET settles retains all saved snapshots and current browsing', async ({ page, request }) => {
     const { a, b, c, name } = await simultaneousFixture(request);
     const previous = await library(request);
@@ -1710,6 +1752,51 @@ guardedTest.describe('Backup acceptance · review races', () => {
     } finally {
       initial.release();
     }
+  });
+});
+
+guardedTest.describe('Backup acceptance · unavailable initial library', () => {
+  const unavailable = 'Backup acceptance library temporarily unavailable';
+  guardedTest.use({ consoleAllowlist: backupFailureDiagnostics('GET', backupApi, 503, 'Error fetching backups', unavailable) });
+
+  guardedTest('ordinary Save recovers the existing inventory after initial library failure', async ({ page, request }) => {
+    const { a, name } = await simultaneousFixture(request);
+    const previous = await library(request);
+    let initialOutage = true;
+    // The initial logical fetch retries automatically. Let later reads reach the real server once the UI reports failure.
+    await page.route(url => url.pathname === backupApi, route =>
+      initialOutage && route.request().method() === 'GET' ? failureResponse(route, unavailable) : route.fallback());
+    await page.goto(ROUTES.BACKUP);
+    await expect(page.locator('#backup-center-list')).toHaveText(`Failed to load backups: ${unavailable}`);
+    initialOutage = false;
+
+    const newName = `${name} after initial failure`;
+    const note = 'Created on the page that showed the initial library error';
+    const writes = observeWrites(page);
+    const committed = waitForBackupResponse(page, 'POST', backupApi);
+    await page.locator('#backup-center-name').fill(newName);
+    await page.locator('#backup-center-note').fill(note);
+    await page.locator('#backup-center-save-submit').click();
+    const response = await committed;
+    expect(response.ok()).toBe(true);
+    const { data: created } = await response.json();
+    const saved = await detail(request, created.id);
+    await expectDetail(page, saved);
+    expect(saved).toMatchObject({ name: newName, note, backup_type: 'manual', item_count: 1 });
+    expect(writes).toEqual([{ method: 'POST', path: backupApi, body: { name: newName, note } }]);
+    const persisted = await library(request);
+    expect(persisted.filter(snapshot => snapshot.id !== saved.id)).toEqual(previous);
+
+    const visibleIds = () => records(page).evaluateAll(nodes => nodes.map(node => Number(node.getAttribute('data-backup-id'))));
+    await expect.soft.poll(visibleIds, { timeout: 3000 }).toEqual(persisted.map(snapshot => snapshot.id));
+    const autoCount = persisted.filter(snapshot => snapshot.backup_type === 'auto').length;
+    await expect(page.locator('.backup-summary-value')).toHaveText(['1', String(persisted.length), String(persisted.length - autoCount), String(autoCount)]);
+    await expectDetail(page, saved);
+
+    await search(page).fill(a.note!);
+    await expect(records(page)).toHaveCount(1, { timeout: 3000 });
+    await expectDetail(page, a);
+    await expect(search(page)).toBeFocused();
   });
 });
 
