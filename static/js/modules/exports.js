@@ -21,12 +21,22 @@ function hasExercisesInPlan() {
     return false;
 }
 
+// Read the saved plan, so Summary pages without the plan table can export too.
+async function savedPlanHasExercises() {
+    const response = await api.get('/get_workout_plan', {
+        showLoading: false,
+        showErrorToast: false,
+        retries: 0,
+    });
+    return response.data.length > 0;
+}
+
 export async function exportToExcel() {
     try {
         console.log('=== Starting export to Excel ===');
         
         // Check for empty plan before export
-        if (!hasExercisesInPlan()) {
+        if (!(await savedPlanHasExercises())) {
             showToast('warning', 'No exercises to export. Add exercises to your workout plan first.');
             return;
         }
