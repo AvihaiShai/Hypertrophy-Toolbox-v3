@@ -63,6 +63,9 @@ DONOR_GROUP_REDUCED_MOTION = f":is({ID_DONOR}, {LOG_BRANCH})"
 # Thirteen rules; R1 carries two selector lines, so fourteen lines in total.
 I_OWNED_SELECTOR_LINES = 14
 
+# The Body Composition and Backup control variants follow the old line anchors.
+BODY_BACKUP_CONTROL_LINES = 24
+
 
 def _css() -> str:
     return COMPONENTS.read_text(encoding="utf-8")
@@ -100,10 +103,10 @@ def _is_groups(css: str) -> list[str]:
 
 
 def test_the_repair_added_no_lines() -> None:
-    """Keep the repaired 4,576-line source and the new Summary prefix accounted for."""
+    """Account for the repaired source, Summary prefix and Body/Backup control variants."""
     prefix, marker, repaired = _css().partition("/* Button Base Styles - Glass Effect Enhancement */")
     assert marker and prefix.count("\n") == 104
-    assert repaired.count("\n") == 4576
+    assert repaired.count("\n") == 4576 + BODY_BACKUP_CONTROL_LINES
 
 
 def test_all_thirteen_rules_carry_the_progression_split() -> None:
@@ -206,7 +209,7 @@ def test_the_family_token_counts_match_the_approved_delta() -> None:
     occurrence is asserted here rather than left as an unstated offset.
     """
     css = _css()
-    assert css.count(":is(") == 14
+    assert css.count(":is(") == I_OWNED_SELECTOR_LINES + 1  # Scoped Body/Backup disabled buttons.
     assert css.count(":where(") == 65 + 5  # Five low-specificity Summary selectors.
     assert css.count(":hover") == 80
     commented_hovers = sum(

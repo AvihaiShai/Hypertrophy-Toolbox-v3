@@ -49,6 +49,18 @@ SUMMARY_PREFIX_LINES = 104
 LEGACY_START = "/* Button Base Styles - Glass Effect Enhancement */"
 SUMMARY_FAMILY_COUNTS = {r":where\(": 5, r":focus": 3, r"::[\w-]+": 3, r"@media": 2}
 
+# The Body Composition and Backup control variants follow the old line anchors.
+BODY_BACKUP_CONTROL_LINES = 24
+BODY_BACKUP_FAMILY_COUNTS = {r":is\(": 1, r"@media": 1}
+BODY_BACKUP_DISABLED_BUTTON_HEAD = (
+    '.ui-controls .ui-btn:is(:disabled, [aria-disabled="true"]) {'
+)
+BODY_BACKUP_MOBILE_CONTROLS = re.compile(
+    r"@media \(max-width: 767\.98px\) \{\s*"
+    r"\.ui-controls \.ui-btn \{[^{}]+\}\s*"
+    r"\.ui-field\.ui-field--text \{[^{}]+\}\s*\}"
+)
+
 
 def _css() -> str:
     return COMPONENTS.read_text(encoding="utf-8")
@@ -353,9 +365,12 @@ def test_excluded_families_are_numerically_frozen() -> None:
     assert marker and prefix.count("\n") == SUMMARY_PREFIX_LINES
     summary_css = _strip_comments(prefix)
     legacy_css = _strip_comments(legacy)
+    assert len(BODY_BACKUP_MOBILE_CONTROLS.findall(legacy_css)) == 1
     for pattern, expected in FROZEN_FAMILY_COUNTS.items():
         flags = re.M if pattern.startswith("^") else 0
-        assert len(re.findall(pattern, legacy_css, flags)) == expected, pattern
+        assert len(re.findall(pattern, legacy_css, flags)) == (
+            expected + BODY_BACKUP_FAMILY_COUNTS.get(pattern, 0)
+        ), pattern
         assert len(re.findall(pattern, summary_css, flags)) == SUMMARY_FAMILY_COUNTS.get(pattern, 0), pattern
 
 
@@ -427,7 +442,9 @@ def test_where_and_hover_are_frozen_outside_the_i_owned_family() -> None:
                 assert properties == ["transform"]
     assert rest.count(":where(") == WHERE_OUTSIDE_FAMILY + SUMMARY_FAMILY_COUNTS[r":where\("]
     assert rest.count(":hover") == HOVER_OUTSIDE_FAMILY
-    assert ":is(" not in rest
+    # Only the disabled-button selector adds an :is() outside the donor family.
+    assert BODY_BACKUP_DISABLED_BUTTON_HEAD in outside_heads
+    assert rest.count(":is(") == BODY_BACKUP_FAMILY_COUNTS[r":is\("]
 
 
 def test_the_i_owned_family_carries_only_the_approved_progression_splits() -> None:
@@ -475,7 +492,7 @@ def test_the_packet_stayed_above_the_frozen_layer_span() -> None:
 def test_the_deletion_was_pure_removal() -> None:
     """Pin the original h deletion and the current post-migration totals."""
     raw = _css()
-    assert raw.count("\n") == 4576 + SUMMARY_PREFIX_LINES
+    assert raw.count("\n") == 4576 + SUMMARY_PREFIX_LINES + BODY_BACKUP_CONTROL_LINES
     assert len(re.findall(r"!important", _strip_comments(raw))) == 539
     assert BEFORE_IMPORTANT - AFTER_IMPORTANT == 20
     assert BEFORE_LINES - AFTER_LINES == 138
