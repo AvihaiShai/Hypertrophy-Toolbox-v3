@@ -1799,6 +1799,70 @@ guardedTest.describe('Progression delete subject, focus and concurrency', () => 
     });
   }
 
+  goalOperationTest('overlapping DELETE replies return focus to Current Goals after the last row leaves during dismissal', async ({ page, ownedGoalIds: ids }, testInfo) => {
+    boundGoalOperation(page, testInfo);
+    for (const goal of CONTROL_GOALS.slice(0, 2)) ids.push(await addGoal(page.request, goal));
+    const [a, b] = ids;
+    await page.clock.install();
+    await page.goto(ROUTES.PROGRESSION);
+    await expectDisplayedGoalIds(page, [a, b]);
+    const submitted = trackDeletes(page);
+    // Keep Chromium interception active while both one-shot holds are pending.
+    await page.route(url => [DELETE_GOAL + a, DELETE_GOAL + b].includes(url.pathname), route => route.fallback());
+
+    const dialog = await openDelete(page, a);
+    const confirm = dialog.getByRole('button', { name: 'Delete', exact: true });
+    const first = await holdResponse(page, DELETE_GOAL + a);
+    await confirm.click();
+    expect((await first.arrived).method()).toBe('DELETE');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(removeButton(page, a)).toBeFocused();
+
+    await dialog.evaluate(element => element.addEventListener('shown.bs.modal', () => {
+      element.setAttribute('data-test-shown', '');
+    }, { once: true }));
+    await openDelete(page, b);
+    await expect(dialog).toHaveAttribute('data-test-shown', '');
+    const second = await holdResponse(page, DELETE_GOAL + b);
+    await confirm.click();
+    expect((await second.arrived).method()).toBe('DELETE');
+    expect(submitted).toEqual([a, b]);
+
+    // Pause before Bootstrap schedules its hide callback, then let it emit its own hidden event.
+    await page.clock.pauseAt(new Date(Date.now() + 1_000));
+    await dialog.evaluate(element => element.addEventListener('hidden.bs.modal', () => {
+      element.setAttribute('data-test-focus-on-hidden', document.activeElement?.id || document.activeElement?.tagName || '');
+    }, { once: true }));
+    expect((await second.release({ waitForPaint: false })).status()).toBe(200);
+    await expectDisplayedGoalIds(page, [a]);
+    const closing = page.locator(`${DELETE_DIALOG}[aria-modal="true"]:not(.show)`);
+    await expect(closing).toBeVisible();
+    expect((await first.release({ waitForPaint: false })).status()).toBe(200);
+    await expectDisplayedGoalIds(page, []);
+    await expect(closing).toBeVisible();
+    await expect(dialog).not.toHaveAttribute('data-test-focus-on-hidden');
+    await page.clock.runFor(500);
+
+    const empty = goalsPanel(page).getByText(EMPTY_GOALS, { exact: true });
+    const heading = goalsPanel(page).getByRole('heading', { name: 'Current Goals', level: 2 });
+    await expect(dialog).toBeHidden();
+    await expect(empty).toBeVisible();
+    await expect(dialog).toHaveAttribute('data-test-focus-on-hidden', /.+/);
+    expect.soft({
+      atHidden: await dialog.getAttribute('data-test-focus-on-hidden'),
+      afterHidden: await page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName),
+    }, 'focus when and after Bootstrap emits hidden.bs.modal').toEqual({
+      atHidden: await heading.getAttribute('id'),
+      afterHidden: await heading.getAttribute('id'),
+    });
+    await page.clock.resume();
+    await page.reload();
+    await expectDisplayedGoalIds(page, []);
+    await expect(empty).toBeVisible();
+    expect(submitted).toEqual([a, b]);
+  });
+
   guardedTest('different numeric targets identify two same-date goals and focus follows the surviving rows', async ({ page }) => {
     const ids: number[] = [];
     try {

@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 711
+      "tests": 712
     },
     "specs": [
       {
@@ -159,7 +159,7 @@
       {
         "in_required_functional_set": true,
         "spec": "progression.spec.ts",
-        "tests": 83
+        "tests": 84
       },
       {
         "in_required_functional_set": true,
@@ -238,7 +238,7 @@
       }
     ],
     "total_spec_files": 33,
-    "total_tests": 861
+    "total_tests": 862
   },
   "pytest": {
     "collected_deterministic": 4851,
