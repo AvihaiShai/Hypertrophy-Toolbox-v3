@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Volume Splitter · Hypertrophy Toolbox</title>
+<link rel="stylesheet" href="../../static/vendor/inter/inter.css">
+<link rel="stylesheet" href="../../static/vendor/fontawesome/css/all.min.css">
+<link rel="stylesheet" href="../../static/css/tokens.css">
+<script>
+  document.documentElement.dataset.theme = new URLSearchParams(location.search).get('theme') === 'dark' ? 'dark' : 'light';
+</script>
+<style>
+  * { box-sizing: border-box; }
+  :root { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+  body { margin: 0; color: var(--ink-1); background: var(--surface-0); font: 14px/1.45 var(--font-sans, system-ui); }
+  button, select, input { font: inherit; }
+  button, select { min-height: 36px; border: 1px solid var(--ink-3); border-radius: var(--ui-control-radius); background: var(--ui-field-surface); color: var(--ink-1); }
+  button { padding: 0 12px; font-weight: 600; cursor: pointer; }
+  button:hover, button:active { background: var(--surface-1); }
+  button:focus-visible, select:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: var(--ui-primary); border-color: var(--ui-primary); color: var(--accent-ink); }
+  button.primary:hover, button.primary:active { background: var(--action-primary-hover); }
+  button.danger { color: var(--ui-danger); border-color: currentColor; }
+  button.confirm { color: white; background: var(--ui-danger-fill); border-color: var(--ui-danger-fill); }
+  button:disabled { opacity: .55; cursor: default; }
+  [hidden] { display: none !important; }
+  .frame { width: min(100%, 1800px); margin-inline: auto; padding-inline: var(--ui-gutter); }
+  .masthead { border-bottom: 1px solid var(--ui-hairline); background: var(--surface-2); }
+  .masthead .frame, nav { display: flex; align-items: center; gap: 8px 20px; flex-wrap: wrap; }
+  .masthead .frame { min-height: 60px; padding-block: 10px; }
+  .brand { font-size: 16px; font-weight: 650; }
+  nav { display: none; }
+  nav span { display: flex; align-items: center; gap: 6px; color: var(--ink-2); padding-block: 9px; border-bottom: 2px solid transparent; }
+  nav [aria-current] { color: var(--accent); border-color: currentColor; font-weight: 650; }
+  .nav-current { margin-left: auto; color: var(--accent); font-weight: 650; }
+  main { padding-block: 24px 40px; }
+  header.page { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: baseline; margin-bottom: 16px; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: var(--ui-title-size); line-height: var(--ui-title-line); font-weight: 650; }
+  h2 { font-size: 16px; font-weight: 650; }
+  .muted { color: var(--ink-2); }
+  .summary { color: var(--ink-2); font-size: 13px; }
+  .panel { background: var(--surface-2); border: 1px solid var(--ui-hairline); border-radius: var(--ui-panel-radius); padding: 16px; min-width: 0; }
+  .setup { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 20px; margin-bottom: 16px; }
+  .setup h2 { width: 100%; }
+  .field { display: grid; gap: 5px; font-weight: 600; }
+  select { padding-inline: 12px; width: 112px; }
+  .segmented { display: inline-flex; border: 1px solid var(--ink-3); border-radius: var(--ui-control-radius); padding: 2px; gap: 2px; }
+  .segmented label { position: relative; cursor: pointer; display: grid; }
+  .segmented input { position: absolute; opacity: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }
+  .segmented span { display: grid; place-items: center; min-height: 30px; padding: 0 10px; border-radius: 5px; }
+  .segmented input:checked + span { color: var(--ink-1); background: color-mix(in srgb, var(--ui-primary) 19%, var(--surface-2)); font-weight: 700; }
+  .segmented input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .setup .actions { margin-inline-start: auto; }
+  .workspace, aside { display: grid; gap: 16px; min-width: 0; align-content: start; }
+  .section-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; justify-content: space-between; margin-bottom: 12px; }
+  .sliders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
+  .slider-row { min-width: 0; border-top: 1px solid var(--ui-hairline); padding: 7px 2px 5px; }
+  .slider-label { display: flex; gap: 6px; align-items: baseline; justify-content: space-between; font-weight: 600; }
+  .slider-label label { overflow-wrap: anywhere; }
+  .value { font-size: 13px; font-variant-numeric: tabular-nums; }
+  input[type="range"] { width: 100%; height: 24px; display: block; margin: 0; appearance: none; cursor: pointer; background: transparent; accent-color: var(--ui-primary); }
+  input[type="range"]::-webkit-slider-runnable-track { height: 5px; border-radius: 4px; background: var(--track); }
+  input[type="range"]::-moz-range-track { height: 5px; border-radius: 4px; background: var(--track); }
+  input[type="range"]::-webkit-slider-thumb { appearance: none; width: 15px; height: 15px; margin-top: -5px; border: 0; border-radius: 50%; background: var(--ui-primary); }
+  input[type="range"]::-moz-range-thumb { width: 15px; height: 15px; border: 0; border-radius: 50%; background: var(--ui-primary); }
+  .slider-row input { --track: linear-gradient(to right, var(--ui-hairline) 20%, var(--ui-primary) 20% 33.333%, var(--ui-hairline) 33.333%); }
+  .table-region { overflow: auto; }
+  #distribution-region { max-height: min(45vh, 320px); margin-bottom: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 8px; text-align: start; border-bottom: 1px solid var(--ink-3); vertical-align: middle; }
+  th { color: var(--ink-2); font-size: 12px; font-weight: 650; background: var(--surface-1); }
+  .number { text-align: end; font-variant-numeric: tabular-nums; }
+  td .actions { flex-wrap: nowrap; }
+  .badge { display: inline-block; border-radius: var(--ui-pill-radius); padding: 2px 8px; font-size: 12px; font-weight: 650; }
+  .optimal { color: var(--ui-achieved); background: var(--ui-achieved-bg); }
+  .low { color: var(--ui-pending); background: var(--ui-pending-bg); }
+  .high, .excessive { color: var(--ui-danger); background: color-mix(in srgb, var(--ui-danger) 10%, var(--surface-2)); }
+  .empty { background: var(--surface-1); border-radius: var(--ui-control-radius); padding: 14px; color: var(--ink-2); }
+  .suggestion-list { padding-left: 17px; margin: 0; color: var(--ink-2); }
+  .suggestion-list li + li { margin-top: 8px; }
+  .notice h2 { color: var(--ui-danger); }
+  .notice p { margin-block: 8px 12px; }
+  dialog { width: min(480px, calc(100% - 32px)); padding: 0; color: var(--ink-1); background: var(--surface-2); border: 1px solid var(--ui-hairline); border-radius: var(--ui-modal-radius); }
+  dialog::backdrop { background: var(--ui-drawer-backdrop); }
+  dialog header, dialog p, dialog footer { padding: 16px; }
+  dialog header, dialog footer { display: flex; align-items: center; gap: 8px; }
+  dialog header { justify-content: space-between; border-bottom: 1px solid var(--ui-hairline); }
+  dialog footer { justify-content: flex-end; border-top: 1px solid var(--ui-hairline); }
+  dialog header button { border-color: transparent; }
+  @media (min-width: 768px) {
+    .sliders { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    #history-region { max-height: 260px; }
+    nav { display: flex; }
+    .nav-current { display: none; }
+  }
+  @media (min-width: 1360px) {
+    .workspace { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: start; }
+    aside { position: sticky; top: 16px; }
+  }
+  @media (max-width: 767px) {
+    .panel { padding: 12px; }
+    .setup .actions { width: 100%; margin-inline-start: 0; }
+    button, select, .segmented span { min-height: 44px; }
+    .sliders { grid-template-columns: 1fr; }
+    input[type="range"] { height: 44px; }
+    table, tbody { display: block; }
+    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    tr { display: grid; gap: 5px; padding: 10px; margin: 0 1px 8px; border: 1px solid var(--ink-3); border-radius: var(--ui-control-radius); }
+    td, td.number { display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: end; padding: 0; border: 0; }
+    td::before { content: attr(data-label); color: var(--ink-2); text-align: start; font-size: 12px; }
+    td:first-child { font-weight: 650; }
+  }
+</style>
+</head>
+<body>
+<div class="masthead">
+  <div class="frame">
+    <span class="brand">Hypertrophy Toolbox</span>
+    <nav aria-label="Preview navigation">
+      <span><i class="fas fa-list" aria-hidden="true"></i> Plan</span>
+      <span><i class="fas fa-book" aria-hidden="true"></i> Log</span>
+      <span><i class="fas fa-chart-line" aria-hidden="true"></i> Analyze</span>
+      <span><i class="fas fa-arrow-up" aria-hidden="true"></i> Progress</span>
+      <span><i class="fas fa-user-alt" aria-hidden="true"></i> Profile</span>
+      <span><i class="fas fa-ruler" aria-hidden="true"></i> Body Composition</span>
+      <span aria-current="page"><i class="fas fa-sliders-h" aria-hidden="true"></i> Distribute</span>
+      <span><i class="fas fa-folder-open" aria-hidden="true"></i> Backup</span>
+    </nav>
+    <span class="nav-current">Distribute</span>
+  </div>
+</div>
+<main class="frame">
+  <header class="page">
+    <h1>Volume Splitter</h1>
+    <p class="summary" id="active-summary" tabindex="-1" aria-live="polite"></p>
+  </header>
+
+  <section class="panel setup" aria-labelledby="setup-heading">
+    <h2 id="setup-heading">Setup</h2>
+    <label class="field">Training Days
+      <select id="days" title="Choose a realistic frequency that you can maintain consistently. More training days allow for better volume distribution.">
+        <option value="1">1 day</option><option value="2">2 days</option><option value="3" selected>3 days</option><option value="4">4 days</option><option value="5">5 days</option><option value="6">6 days</option><option value="7">7 days</option>
+      </select>
+    </label>
+    <div class="field">
+      <span id="detail-heading">Muscle Detail</span>
+      <div class="segmented" role="radiogroup" aria-labelledby="detail-heading">
+        <label><input type="radio" name="mode" value="basic" checked><span>Basic</span></label>
+        <label><input type="radio" name="mode" value="advanced"><span>Advanced</span></label>
+      </div>
+    </div>
+    <div class="actions">
+      <button type="button" class="primary" id="calculate">Calculate</button>
+      <button type="button" id="reset">Reset</button>
+      <button type="button" id="excel">Export to Excel</button>
+    </div>
+  </section>
+
+  <div class="workspace">
+    <section class="panel" aria-labelledby="muscle-heading">
+      <div class="section-heading"><h2 id="muscle-heading">Muscle Volume</h2><p class="muted">Weekly sets per muscle group</p></div>
+      <div class="sliders" id="sliders"></div>
+    </section>
+    <aside aria-label="Volume insights">
+      <section class="panel notice" id="error" aria-labelledby="error-heading" hidden>
+        <h2 id="error-heading">Calculation failed</h2>
+        <p>Volume calculation failed, so no results are shown. Please try again.</p>
+        <button type="button" id="retry" aria-label="Retry volume calculation">Retry</button>
+      </section>
+      <section class="panel" id="results" aria-labelledby="distribution-heading" hidden>
+        <div class="section-heading"><h2 id="distribution-heading">Distribution</h2></div>
+        <div class="table-region" id="distribution-region" role="region" aria-label="Volume distribution table" tabindex="0">
+          <table aria-label="Volume distribution results">
+            <thead><tr><th scope="col">Muscle Group</th><th scope="col" class="number">Weekly Sets</th><th scope="col" class="number">Sets per Session</th><th scope="col">Status</th></tr></thead>
+            <tbody id="distribution-body"></tbody>
+          </table>
+        </div>
+        <div class="actions"><button type="button" id="save">Save Volume Plan</button><button type="button" id="activate">Save &amp; Activate</button></div>
+      </section>
+      <section class="panel" id="suggestions" aria-labelledby="suggestions-heading" hidden>
+        <div class="section-heading"><h2 id="suggestions-heading">Suggestions</h2></div>
+        <ul class="suggestion-list" id="suggestion-list"></ul>
+      </section>
+      <section class="panel" aria-labelledby="history-heading">
+        <div class="section-heading"><h2 id="history-heading">Volume History</h2></div>
+        <p class="empty" id="history-empty">No saved volume plans yet.</p>
+        <div class="table-region" id="history-region" role="region" aria-label="Volume history table" tabindex="0" hidden>
+          <table aria-label="Volume plan history">
+            <thead><tr><th scope="col">Date</th><th scope="col">Active</th><th scope="col" class="number">Training Days</th><th scope="col" class="number">Total Volume</th><th scope="col">Actions</th></tr></thead>
+            <tbody id="history-body"></tbody>
+          </table>
+        </div>
+        <div class="actions"><p id="feedback" class="muted" aria-live="polite"></p><button type="button" id="activate-saved" hidden>Activate for Plan tab</button></div>
+      </section>
+    </aside>
+  </div>
+</main>
+<dialog id="delete-dialog" aria-labelledby="delete-heading">
+  <form method="dialog">
+    <header><h2 id="delete-heading">Delete Volume Plan</h2><button aria-label="Close" value="cancel"><i class="fas fa-times" aria-hidden="true"></i></button></header>
+    <p>Are you sure you want to delete this volume plan?</p>
+    <footer><button value="cancel" autofocus>Cancel</button><button value="delete" class="confirm">Delete</button></footer>
+  </form>
+</dialog>
+<script>
+const $ = id => document.getElementById(id);
+const state = new URLSearchParams(location.search).get('state') || 'initial';
+const muscles = {
+  basic: ['Neck', 'Front-Shoulder', 'Middle-Shoulder', 'Rear-Shoulder', 'Biceps', 'Triceps', 'Chest', 'Forearms', 'Abdominals', 'Quadriceps', 'Hamstrings', 'Calves', 'Latissimus-Dorsi', 'Glutes', 'Hip-Adductors', 'Lower Back', 'Traps', 'Middle-Traps'],
+  advanced: ['anterior-deltoid', 'lateral-deltoid', 'posterior-deltoid', 'upper-trapezius', 'traps-middle', 'lower-trapezius', 'upper-pectoralis', 'mid-lower-pectoralis', 'short-head-biceps', 'long-head-biceps', 'lateral-head-triceps', 'long-head-triceps', 'medial-head-triceps', 'wrist-extensors', 'wrist-flexors', 'upper-abdominals', 'lower-abdominals', 'obliques', 'groin', 'inner-thigh', 'rectus-femoris', 'inner-quadriceps', 'outer-quadriceps', 'soleus', 'tibialis', 'gastrocnemius', 'medial-hamstrings', 'lateral-hamstrings', 'gluteus-maximus', 'gluteus-medius', 'lats', 'lowerback']
+};
+const sampleBasic = { Chest: 18, 'Latissimus-Dorsi': 12, Biceps: 6, Quadriceps: 24, Hamstrings: 33 };
+const sampleAdvanced = { 'upper-pectoralis': 18, 'short-head-biceps': 6, 'medial-hamstrings': 33, 'inner-quadriceps': 24, lats: 12 };
+const groups = {
+  basic: { push: ['Chest', 'Front-Shoulder', 'Triceps'], pull: ['Latissimus-Dorsi', 'Rear-Shoulder', 'Biceps'], legs: ['Quadriceps', 'Hamstrings', 'Calves'] },
+  advanced: {
+    push: ['upper-pectoralis', 'mid-lower-pectoralis', 'anterior-deltoid', 'lateral-deltoid', 'lateral-head-triceps', 'long-head-triceps', 'medial-head-triceps'],
+    pull: ['posterior-deltoid', 'lats', 'upper-trapezius', 'traps-middle', 'lower-trapezius', 'short-head-biceps', 'long-head-biceps', 'wrist-extensors', 'wrist-flexors'],
+    legs: ['rectus-femoris', 'inner-quadriceps', 'outer-quadriceps', 'medial-hamstrings', 'lateral-hamstrings', 'gluteus-maximus', 'gluteus-medius', 'soleus', 'tibialis', 'gastrocnemius', 'groin', 'inner-thigh']
+  }
+};
+let mode = state === 'advanced' ? 'advanced' : 'basic';
+let values = { basic: state === 'initial' ? {} : { ...sampleBasic }, advanced: state === 'advanced' ? { ...sampleAdvanced } : {} };
+let nextId = 19;
+let deleteId = null;
+let returnFocus = null;
+let plans = ['active', 'delete'].includes(state) ? [
+  { id: 18, active: true, date: '11/26/2026', mode: 'basic', days: 3, values: { ...sampleBasic } },
+  { id: 17, active: false, date: '11/24/2026', mode: 'basic', days: 4, values: { Chest: 16, Quadriceps: 16, Hamstrings: 12, 'Latissimus-Dorsi': 16 } }
+] : [];
+
+function renderSliders() {
+  $('sliders').innerHTML = muscles[mode].map((name, index) => {
+    const value = values[mode][name] || 0;
+    return `<div class="slider-row"><div class="slider-label"><label for="slider-${index}">${name}</label><output class="value" for="slider-${index}">${value}</output></div><input id="slider-${index}" type="range" min="0" max="60" step="1" value="${value}" data-muscle="${name}" title="Recommended weekly sets: 12–20"></div>`;
+  }).join('');
+}
+
+const cell = (name, content, numeric = false) => `<td data-label="${name}"${numeric ? ' class="number"' : ''}>${content}</td>`;
+const sum = numbers => numbers.reduce((total, value) => total + value, 0);
+
+function calculate() {
+  $('error').hidden = true;
+  const days = Number($('days').value);
+  const rows = [...muscles[mode]].sort().map(name => {
+    const weekly = values[mode][name] || 0;
+    const session = (weekly / days).toFixed(1);
+    const status = Number(session) > 10 ? 'Excessive' : weekly < 12 ? 'Low' : weekly > 20 ? 'High' : 'Optimal';
+    return { name, weekly, session, status };
+  });
+  $('distribution-body').innerHTML = rows.map(({ name, weekly, session, status }) =>
+    `<tr>${cell('Muscle Group', name)}${cell('Weekly Sets', weekly.toFixed(1), true)}${cell('Sets per Session', session, true)}${cell('Status', `<span class="badge ${status.toLowerCase()}">${status}</span>`)}</tr>`
+  ).join('');
+  $('results').hidden = false;
+  const suggestions = [];
+  if (sum(rows.map(row => row.weekly)) > days * 30) suggestions.push('Total volume may be too high for recovery. Consider reducing volume for some muscle groups.');
+  for (const { name, weekly, session } of rows) {
+    if (Number(session) > 10) suggestions.push(`Volume for ${name} (${session} sets/session) may be too high per session. Consider spreading across more days.`);
+    else if (weekly > 0 && Number(session) < 3) suggestions.push(`Volume for ${name} could be consolidated into fewer sessions for better training effect.`);
+  }
+  for (const [group, names] of Object.entries(groups[mode])) {
+    if (sum(names.map(name => values[mode][name] || 0)) < 30) suggestions.push(`Consider increasing volume for ${group} muscles for balanced development.`);
+  }
+  $('suggestion-list').replaceChildren(...suggestions.map(message => {
+    const item = document.createElement('li');
+    item.textContent = message;
+    return item;
+  }));
+  $('suggestions').hidden = !suggestions.length;
+}
+
+function renderHistory() {
+  const active = plans.find(plan => plan.active);
+  $('active-summary').textContent = active
+    ? `Active plan: #${active.id}, ${active.days}-day ${active.mode} split (${Object.values(active.values).filter(value => value > 0).length} muscles targeted)`
+    : 'No active plan - activate one to drive the Plan tab.';
+  $('history-empty').hidden = plans.length > 0;
+  $('history-region').hidden = !plans.length;
+  $('history-body').innerHTML = plans.map(plan => {
+    const action = plan.active ? 'Deactivate active' : 'Activate';
+    const star = `<button type="button" data-action="active" data-id="${plan.id}" aria-label="${action} volume plan ${plan.id}" title="${action} volume plan ${plan.id}"><i class="${plan.active ? 'fas' : 'far'} fa-star" aria-hidden="true"></i></button>`;
+    const actions = `<span class="actions"><button type="button" data-action="load" data-id="${plan.id}">Load</button><button type="button" class="danger" data-action="delete" data-id="${plan.id}">Delete</button></span>`;
+    return `<tr>${cell('Date', plan.date)}${cell('Active', star)}${cell('Training Days', `${plan.days} days`, true)}${cell('Total Volume', `${sum(Object.values(plan.values))} sets`, true)}${cell('Actions', actions)}</tr>`;
+  }).join('');
+}
+
+function save(activate) {
+  if (activate) plans.forEach(plan => { plan.active = false; });
+  const plan = { id: nextId++, active: activate, date: '11/28/2026', mode, days: Number($('days').value), values: { ...values[mode] } };
+  plans.unshift(plan);
+  renderHistory();
+  $('feedback').textContent = activate ? `Plan #${plan.id} saved and activated.` : `Plan #${plan.id} saved.`;
+  const activation = $('activate-saved');
+  activation.hidden = activate;
+  activation.onclick = () => {
+    if (!plans.includes(plan)) return;
+    plans.forEach(item => { item.active = item === plan; });
+    renderHistory();
+    $('feedback').textContent = `Plan #${plan.id} activated.`;
+    activation.hidden = true;
+    $('active-summary').focus();
+  };
+  if (activate) $('active-summary').focus();
+}
+
+function openDelete(plan, trigger) {
+  deleteId = plan.id;
+  returnFocus = trigger;
+  $('delete-dialog').returnValue = 'cancel';
+  $('delete-dialog').showModal();
+}
+
+$('history-body').addEventListener('click', event => {
+  const button = event.target.closest('button[data-action]');
+  if (!button) return;
+  const plan = plans.find(item => item.id === Number(button.dataset.id));
+  if (button.dataset.action === 'delete') openDelete(plan, button);
+  else if (button.dataset.action === 'active') {
+    const active = !plan.active;
+    plans.forEach(item => { item.active = item.id === plan.id && active; });
+    renderHistory();
+    $('history-body').querySelector(`[data-action="active"][data-id="${plan.id}"]`)?.focus();
+  } else {
+    mode = plan.mode;
+    values[mode] = { ...plan.values };
+    $('days').value = plan.days;
+    document.querySelector(`[name="mode"][value="${mode}"]`).checked = true;
+    renderSliders();
+    calculate();
+  }
+});
+
+$('delete-dialog').addEventListener('close', () => {
+  if ($('delete-dialog').returnValue === 'delete') {
+    plans = plans.filter(plan => plan.id !== deleteId);
+    renderHistory();
+    ($('history-body').querySelector('button') || $('active-summary')).focus();
+  } else returnFocus?.focus();
+});
+
+document.querySelectorAll('[name="mode"]').forEach(radio => radio.addEventListener('change', () => {
+  mode = radio.value;
+  renderSliders();
+  calculate();
+}));
+$('sliders').addEventListener('input', event => {
+  const slider = event.target;
+  if (!slider.matches('input[type="range"]')) return;
+  values[mode][slider.dataset.muscle] = Number(slider.value);
+  slider.previousElementSibling.querySelector('output').textContent = slider.value;
+});
+$('sliders').addEventListener('change', calculate);
+$('calculate').addEventListener('click', calculate);
+$('retry').addEventListener('click', calculate);
+$('reset').addEventListener('click', () => {
+  values[mode] = {};
+  $('results').hidden = true;
+  $('suggestions').hidden = true;
+  $('error').hidden = true;
+  renderSliders();
+});
+$('save').addEventListener('click', () => save(false));
+$('activate').addEventListener('click', () => save(true));
+$('excel').addEventListener('click', () => {
+  $('feedback').textContent = 'The offline preview does not create an Excel file.';
+});
+
+document.querySelector(`[name="mode"][value="${mode}"]`).checked = true;
+renderSliders();
+renderHistory();
+if (['calculated', 'active', 'advanced', 'delete'].includes(state)) calculate();
+if (state === 'error') $('error').hidden = false;
+if (state === 'delete') openDelete(plans[0], $('history-body').querySelector('[data-action="delete"]'));
+</script>
+</body>
+</html>
