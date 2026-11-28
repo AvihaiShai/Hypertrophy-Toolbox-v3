@@ -425,6 +425,10 @@ export function initializeProgressionPlan() {
 
         const row = button.closest('tr');
         const id = button.dataset.goalId;
+        let ownsFocus = document.activeElement === button;
+        // Disabling Complete can move focus to the body. A later focusin belongs to the user.
+        const releaseFocus = () => { ownsFocus = false; };
+        document.addEventListener('focusin', releaseFocus, { once: true });
         button.disabled = true;
         try {
             const response = await api.post(`/complete_progression_goal/${id}`, {}, { showErrorToast: false });
@@ -433,11 +437,15 @@ export function initializeProgressionPlan() {
             badge.classList.replace('ui-badge--pending', 'ui-badge--achieved');
             badge.textContent = 'Completed';
             button.remove();
-            if (!deleteOwner && !goalOwner && row.isConnected) row.querySelector('.delete-goal').focus();
+            if (ownsFocus && !deleteOwner && !goalOwner && row.isConnected) {
+                row.querySelector('.delete-goal').focus();
+            }
         } catch (error) {
             button.disabled = false;
             console.error('Error completing goal:', error);
             showToast('error', 'Failed to complete goal: ' + error.message);
+        } finally {
+            document.removeEventListener('focusin', releaseFocus);
         }
     });
 }

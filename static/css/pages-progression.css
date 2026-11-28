@@ -88,7 +88,7 @@
 .progression-fatigue__headline {
     margin: 4px 0 0;
     color: var(--ink-1);
-    font-weight: 600;
+    font: 600 14px/20px Inter, sans-serif;
 }
 
 .progression-fatigue small {
@@ -161,6 +161,15 @@
 
     .current-goals .ui-summary-table {
         min-width: 640px;
+    }
+
+    .current-goals .ui-summary-table .is-num {
+        overflow-wrap: normal;
+    }
+
+    .current-goals td[data-label="Goal Type"],
+    .current-goals td[data-label="Goal Date"] {
+        white-space: nowrap;
     }
 }
 
