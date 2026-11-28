@@ -334,7 +334,7 @@ function reconcileLibrary() {
 }
 
 function refreshBackupLibrary() {
-    const read = { revision: libraryRevision };
+    const read = { revision: libraryRevision, failed: false };
     libraryRead = read;
     read.ready = readBackupLibrary(read);
     return read.ready;
@@ -353,6 +353,7 @@ async function readBackupLibrary(read) {
     if (read !== libraryRead) return libraryRead.ready;
     if (read.revision !== libraryRevision) return refreshBackupLibrary();
     if (error) {
+        read.failed = true;
         if (initialLibrarySummary) {
             const message = `Failed to load backups: ${error.message}`;
             initialLibrarySummary.message = message;
@@ -627,7 +628,8 @@ function openEdit(field) {
 async function commitBackupEdit(edit, input) {
     if (inlineEdit !== edit || !hasCurrentDetails() || edit.selection !== selection || metadataEdit) return;
     const { field, selection: { id } } = edit;
-    const value = input.value.trim();
+    const submittedDraft = input.value;
+    const value = submittedDraft.trim();
     const name = selectedBackupDetails.name;
     if (field === 'name' && !value) {
         showToast('warning', 'Backup name is required.');
@@ -651,7 +653,7 @@ async function commitBackupEdit(edit, input) {
                 const focused = document.activeElement;
                 let fallback;
                 selectedBackupDetails = { ...selectedBackupDetails, ...changes };
-                if (inlineEdit === edit) {
+                if (inlineEdit === edit && input.value === submittedDraft) {
                     clearInlineEdit();
                     fallback = byId(`backup-detail-edit-${field}`);
                 }
@@ -715,6 +717,7 @@ async function handleSaveSubmit(event) {
         } else {
             void reconcileLibrary();
         }
+        if (initialLibrarySummary && libraryRead.failed) void refreshBackupLibrary();
         showToast('success', `Backup "${backup.name}" created with ${backup.item_count} exercises.`);
     } catch (error) {
         showToast('error', `Failed to create backup: ${error.message}`);
