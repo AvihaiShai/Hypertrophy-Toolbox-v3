@@ -302,7 +302,7 @@ The owner’s 2026-11-27 handover delegates Gates 1 and 2 for Step 4 to Astra. R
 
 - [x] The owner’s Step 4 Gate 0 is on record.
 - [x] All three council reviewers ran. Their 17 findings, dispositions, votes and agent provenance are recorded.
-- [ ] The original reviewers have rechecked the blocking findings against Plan v2, including the richer numeric delete subject and conditional picker placement.
-- [ ] Plan v2 received delegated Gate 1 approval with all blocking findings resolved.
-- [ ] Acceptance-first work and implementation may start after Gate 1.
+- [x] All three original reviewers checked Plan v2 at `69505d9e0f3110b460602fbf818f87622eb008aa`. `/root/progression_arch` closed A1 and A2 and accepted A3–A5. `/root/progression_test` closed T1–T6, including vendor stylesheet application, actual picker and footer interaction, failure recovery and deletion. `/root/progression_product` closed P1–P6, including the distinction between displayed and persisted rows and the working typed-date path. All three confirmed exercise, type, date and the displayed numeric values in the delete description.
+- [x] Gate 1 approved by Astra under the owner's delegation of 2026-11-27. All blocking plan findings are resolved.
+- [x] Independent acceptance tests may now be written and run against the application control. Implementation follows those tests.
 - [ ] The required checks, independent reviews and by-eye baseline comparison passed on the release candidate. Delegated Gate 2 is recorded against the reviewed head.
