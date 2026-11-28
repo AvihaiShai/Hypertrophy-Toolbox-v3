@@ -12,9 +12,9 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **815** |
+| Playwright tests (chromium) | **816** |
 | Playwright spec files | **33** |
-| Required functional gate — `E2E Functional (Chromium)` | **665** tests across 25 specs |
+| Required functional gate — `E2E Functional (Chromium)` | **666** tests across 25 specs |
 | pytest collected nodes (deterministic subset) | **4834** across 146 files |
 | pytest test files (all) | **147** |
 | JS unit cases (Vitest) | **271** across 15 files |
@@ -46,7 +46,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `progression.spec.ts` | 42 | yes |
 | `replace-exercise-errors.spec.ts` | 3 | yes |
 | `smoke-navigation.spec.ts` | 20 | yes |
-| `summary-pages.spec.ts` | 36 | yes |
+| `summary-pages.spec.ts` | 37 | yes |
 | `superset-edge-cases.spec.ts` | 17 | yes |
 | `ui-hardening.spec.ts` | 37 | yes |
 | `user-profile.spec.ts` | 24 | yes |

@@ -485,6 +485,39 @@ guardedTest('Weekly and Session keep fractional volume readings from initial HTM
   }
 });
 
+guardedTest('Direct Summary links keep their selected option and primary-only rows through first refresh', async ({ page }) => {
+  await planPost(page.request, '/clear_workout_plan');
+  try {
+    await addPlanRow(page.request, 'Direct link', BENCH);
+    for (const route of [ROUTES.WEEKLY_SUMMARY, ROUTES.SESSION_SUMMARY]) {
+      const response = page.waitForResponse(result => new URL(result.url()).pathname === route &&
+        result.request().headers()['x-requested-with'] === 'XMLHttpRequest');
+      const initial = await page.goto(route + '?contribution_mode=direct');
+      const refresh = await response;
+      const table = route === ROUTES.WEEKLY_SUMMARY ? '#weekly-summary-table' : '#session-summary-table';
+      const html = await initial!.text();
+      const first = await page.evaluate(({ html, table }) => {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        return {
+          option: doc.querySelector('#contribution-mode option[selected]')?.getAttribute('value'),
+          muscles: [...doc.querySelectorAll(table + ' [data-label="Muscle Group"]')].map(cell => cell.getAttribute('data-raw-value')),
+        };
+      }, { html, table });
+      expect.soft(first, route + ' document').toEqual({ option: 'direct', muscles: ['Chest'] });
+      expect.soft(new URL(refresh.url()).searchParams.get('contribution_mode'), route + ' request').toBe('direct');
+      const records = await summaryData(refresh);
+      expect.soft((records.weekly_summary ?? records.session_summary!).map(row => row.muscle_group)).toEqual(['Chest']);
+      await expect(page.locator(table)).toHaveAttribute('aria-busy', 'false');
+      await expect.soft(page.getByLabel('Muscle Contribution Mode')).toHaveValue('direct');
+      const muscles = await page.locator(table + ' [data-label="Muscle Group"]').evaluateAll(
+        cells => cells.map(cell => cell.getAttribute('data-raw-value')));
+      expect.soft(muscles, route + ' refreshed table').toEqual(['Chest']);
+    }
+  } finally {
+    await planPost(page.request, '/clear_workout_plan');
+  }
+});
+
 guardedTest('Session keeps the routine and date window through initial, Direct and naming refreshes', async ({page}) => {
   const request = page.request;
   await page.setViewportSize({width:1440,height:900});
@@ -533,6 +566,7 @@ guardedTest('Session keeps the routine and date window through initial, Direct a
         await expect(row).toContainText(warning);
         await expect(row).toContainText('Medium Volume');
         await expect(row.locator('td').last().getByText(warning,{exact:true})).toBeVisible();
+        await expect(row.getByText(warning,{exact:true})).toHaveAttribute('data-warning', chest.warning_level);
         if (warning === 'No Sessions') {
           await row.getByText(warning, {exact:true}).hover();
           await expect(page.getByRole('tooltip')).toHaveText('No logged sessions for this routine and muscle in the selected date range');
@@ -763,6 +797,7 @@ guardedTest.describe('Independent Summary request failures', () => {
         await page.getByLabel('Muscle Contribution Mode').selectOption('direct');
         await refreshed;
         await expect(volume).toContainText('Chest');
+        if (fault === 'pattern') await expect(pattern).toContainText('Section recovery');
         await expect(page.locator('main .ui-empty-state:visible')).toHaveCount(0);
       } finally {await planPost(page.request,'/clear_workout_plan');}
     });

@@ -29,7 +29,7 @@
     <section class="ui-panel" aria-labelledby="volume-heading" data-visual-surface>
         <div class="summary-volume-head">
             <h2 id="volume-heading">Muscle group volume</h2>
-            {{ method_selector('updateWeeklySummary' if weekly else 'updateSessionSummary') }}
+            {{ method_selector('updateWeeklySummary' if weekly else 'updateSessionSummary', contribution_mode) }}
         </div>
         <div class="volume-legend">
             <h3>Volume Classification Legend</h3>

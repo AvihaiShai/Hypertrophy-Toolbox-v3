@@ -185,7 +185,7 @@ export function volumeRow(row, weekly, warning = null) {
                 <span class="volume-classification" data-bs-toggle="tooltip" title="${escapeHtml(volume.tooltip)}">
                     <span class="volume-badge ${volume.class}">${volume.label}</span>
                 </span>
-                ${warning ? `<span class="session-warning" data-warning="${escapeHtml(row.warning_level)}"
+                ${warning ? `<span class="session-warning" data-warning="${escapeHtml(warning.level)}"
                     data-bs-toggle="tooltip" title="${escapeHtml(warning.tooltip)}">${escapeHtml(warning.label)}</span>` : ''}
             </div>
         </td>
