@@ -12,12 +12,12 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **913** |
+| Playwright tests (chromium) | **915** |
 | Playwright spec files | **33** |
-| Required functional gate — `E2E Functional (Chromium)` | **722** tests across 25 specs |
+| Required functional gate — `E2E Functional (Chromium)` | **724** tests across 25 specs |
 | pytest collected nodes (deterministic subset) | **4883** across 146 files |
 | pytest test files (all) | **147** |
-| JS unit cases (Vitest) | **271** across 15 files |
+| JS unit cases (Vitest) | **273** across 15 files |
 | Hard waits (lines containing waitForTimeout) | **77** across 14 files |
 
 The required-functional figure is derived from the `e2e-functional-shard` job in `.github/workflows/ci.yml`, not typed in, so it cannot disagree with what CI runs.
@@ -46,7 +46,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `progression.spec.ts` | 84 | yes |
 | `replace-exercise-errors.spec.ts` | 3 | yes |
 | `smoke-navigation.spec.ts` | 20 | yes |
-| `summary-pages.spec.ts` | 37 | yes |
+| `summary-pages.spec.ts` | 39 | yes |
 | `superset-edge-cases.spec.ts` | 17 | yes |
 | `ui-hardening.spec.ts` | 37 | yes |
 | `user-profile.spec.ts` | 24 | yes |
@@ -218,7 +218,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 
 ## Vitest test files
 
-Collected with `vitest list --staticParse=false --json=<path>`, which lists cases without running them. `.skip`, `.todo` and `describe.skip` cases are omitted by the lister entirely, so a disabled case is indistinguishable here from a deleted one and **no status is recorded**: a count of 271 means 271 cases that would run.
+Collected with `vitest list --staticParse=false --json=<path>`, which lists cases without running them. `.skip`, `.todo` and `describe.skip` cases are omitted by the lister entirely, so a disabled case is indistinguishable here from a deleted one and **no status is recorded**: a count of 273 means 273 cases that would run.
 
 The per-case identity list -- what detects a case being renamed rather than removed -- lives in `TEST_INVENTORY.json` under `vitest.cases`, not here.
 
@@ -226,7 +226,7 @@ The per-case identity list -- what detects a case being renamed rather than remo
 |---|---:|
 | `static/js/modules/__tests__/exercise-helpers.test.js` | 15 |
 | `static/js/modules/__tests__/exercises.test.js` | 29 |
-| `static/js/modules/__tests__/exports.test.js` | 2 |
+| `static/js/modules/__tests__/exports.test.js` | 4 |
 | `static/js/modules/__tests__/fatigue-heatmap.test.js` | 15 |
 | `static/js/modules/__tests__/fetch-wrapper.test.js` | 3 |
 | `static/js/modules/__tests__/session-summary-helpers.test.js` | 7 |

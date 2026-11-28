@@ -1,9 +1,10 @@
 """Contracts for the Vitest surface of the generated test inventory.
 
 `Test Inventory Drift` is a required branch-protection context, and after this
-packet it also pins the JS-unit suite: 15 files, 271 cases, and every case's
-identity. (270 until #596 added the stored-count display case to
-workout-plan-seams; 245 before U1-FOLLOWUP-1; 231 until the KI-010 toast fix of 2026-08-27,
+packet it also pins the JS-unit suite: 15 files, 273 cases, and every case's
+identity. (271 until #754 added two export-precheck cases; 270 until #596
+added the stored-count display case to workout-plan-seams; 245 before
+U1-FOLLOWUP-1; 231 until the KI-010 toast fix of 2026-08-27,
 which inverted two characterization cases and added fourteen -- see
 docs/toast_type_word_collision/PLANNING.md.) Two things can quietly unpin it, and `--check` sees neither, because
 `--check` only compares a committed artifact with what the generator produces
@@ -57,12 +58,12 @@ MARKDOWN_PATH = REPO_ROOT / "docs" / "test_inventory" / "TEST_INVENTORY.md"
 # are the point of the file: if the artifact and these disagree, one of them is
 # wrong and a human decides which -- regenerating is only the right repair when
 # the JS suite really did change.
-EXPECTED_TOTAL_CASES = 271
+EXPECTED_TOTAL_CASES = 273
 EXPECTED_TOTAL_FILES = 15
 EXPECTED_PER_FILE = {
     "static/js/modules/__tests__/exercise-helpers.test.js": 15,
     "static/js/modules/__tests__/exercises.test.js": 29,
-    "static/js/modules/__tests__/exports.test.js": 2,
+    "static/js/modules/__tests__/exports.test.js": 4,
     "static/js/modules/__tests__/fatigue-heatmap.test.js": 15,
     "static/js/modules/__tests__/fetch-wrapper.test.js": 3,
     "static/js/modules/__tests__/session-summary-helpers.test.js": 7,

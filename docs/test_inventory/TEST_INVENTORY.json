@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 722
+      "tests": 724
     },
     "specs": [
       {
@@ -174,7 +174,7 @@
       {
         "in_required_functional_set": true,
         "spec": "summary-pages.spec.ts",
-        "tests": 37
+        "tests": 39
       },
       {
         "in_required_functional_set": true,
@@ -238,7 +238,7 @@
       }
     ],
     "total_spec_files": 33,
-    "total_tests": 913
+    "total_tests": 915
   },
   "pytest": {
     "collected_deterministic": 4883,
@@ -1027,6 +1027,14 @@
       {
         "file": "static/js/modules/__tests__/exports.test.js",
         "name": "raw blob export transport > keeps workout-plan export on raw blob transport and the server filename"
+      },
+      {
+        "file": "static/js/modules/__tests__/exports.test.js",
+        "name": "raw blob export transport > reports a failed plan lookup without requesting the workbook"
+      },
+      {
+        "file": "static/js/modules/__tests__/exports.test.js",
+        "name": "raw blob export transport > warns without requesting the workbook when the saved plan is empty"
       },
       {
         "file": "static/js/modules/__tests__/fatigue-heatmap.test.js",
@@ -1940,7 +1948,7 @@
         "file": "static/js/modules/__tests__/exercises.test.js"
       },
       {
-        "cases": 2,
+        "cases": 4,
         "file": "static/js/modules/__tests__/exports.test.js"
       },
       {
@@ -1992,7 +2000,7 @@
         "file": "static/js/modules/__tests__/workout-plan-state.test.js"
       }
     ],
-    "total_cases": 271,
+    "total_cases": 273,
     "total_files": 15
   }
 }

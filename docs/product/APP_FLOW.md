@@ -348,7 +348,7 @@ Backup Center, Generate Starter Plan and Clear Plan.
 |---|---|---|
 | **Generate Starter Plan** | Presentation → API | Modal collects days, environment, experience, goal, volume scale, movement restrictions, equipment whitelist, and up to two priority muscles; submits `POST /generate_starter_plan`. Every dropdown's options are **hardcoded in the template** — `GET /get_generator_options` exists but nothing calls it. Selecting zero equipment is blocked client-side with a warning toast before any request; more than two priority muscles is trimmed to two with a warning |
 | Export to Workout Log | API → Navigation | `POST /export_to_workout_log` validates the full plan before adding log rows or skipping duplicates. Invalid sets or reps return HTTP 400 `VALIDATION_ERROR` with the affected routine, exercise and reason, and no row is imported until that plan row is corrected inline. After a successful import, the browser navigates to `/workout_log` after ~1.5 s |
-| Export All Tables | Download | `GET /export_to_excel?view_mode=…`, response read as a blob and saved via a temporary `<a download>`. The `view_mode` value is read from `localStorage`. If the isolated-muscle statistics read fails, full export returns HTTP 500 with `EXPORT_FAILED`. The Workout Plan shows an error toast and the download does not start. A successful read with no mappings permits a workbook without the Isolated Muscles sheet |
+| Export All Tables | Download | A `GET /get_workout_plan` precheck reads the saved plan; an empty plan shows “No exercises to export” and a failed read shows “Failed to export to Excel”; neither sends an export request. Otherwise `GET /export_to_excel?view_mode=…`, response read as a blob and saved via a temporary `<a download>`. The `view_mode` value is read from `localStorage`. If the isolated-muscle statistics read fails, full export returns HTTP 500 with `EXPORT_FAILED`. The page shows an error toast and the download does not start. A successful read with no mappings permits a workbook without the Isolated Muscles sheet |
 | Backup Center | Navigation | → `/backup?intent=browse` |
 | Clear Plan | Presentation → API | Modal, then `POST /clear_workout_plan` |
 
@@ -426,7 +426,7 @@ Three specifics that are easy to state wrong:
 | Control | Action type | Behavior |
 |---|---|---|
 | Muscle Contribution Mode `<select>` | API | Re-requests `GET /weekly_summary?contribution_mode=total\|direct` with JSON headers. `TOTAL` credits primary 100%, secondary 50%, tertiary 25%; `DIRECT_ONLY` credits primary only. A failed isolated-muscle read returns HTTP 500 with `INTERNAL_ERROR` and the table shows “Failed to load data.” |
-| Export workout data | Download | Uses the existing workbook handler. On a Summary page its Plan-table precheck shows “No exercises to export” before sending a request ([#754](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/754)). |
+| Export workout data | Download | Uses the Plan page's Export All Tables handler, including its saved-plan precheck. A populated plan downloads the workbook; an empty plan shows “No exercises to export” and sends no export request. |
 | Pattern coverage panel | API | `GET /api/pattern_coverage`. A failed read shows a local unavailable message and leaves the volume table usable. |
 | **Projected fatigue badge** | Presentation + Navigation | Shows the planned week’s score and band, confirmed empty state, or unavailable message. The info tooltip and “View per-muscle breakdown” link remain available. |
 | Collapsible explanation | Presentation | `<details>` block |
@@ -479,7 +479,7 @@ per-session averages.
 | Start / end date | API | Same endpoint, `start_date` / `end_date` |
 | Muscle Contribution Mode | API | The initial refresh, contribution changes and navbar muscle-name changes preserve the URL’s routine and either date bound. Categories and isolated muscles remain global. A failed isolated-muscle read returns HTTP 500 with `INTERNAL_ERROR` and the table shows “Failed to load data.” |
 | **Projected fatigue badge** | Presentation + Navigation | Shows the selected planned routine or the heaviest planned routine. The date range limits logs only. The breakdown link stays available if the projection fails. |
-| Export workout data | Download | Uses the same workbook handler and Plan-table precheck as Weekly Summary ([#754](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/754)). |
+| Export workout data | Download | Same handler and saved-plan precheck as Weekly Summary. |
 
 If the isolated-muscle statistics read fails on initial navigation, the page returns HTTP 500
 and shows the shared error page. A successful read with no matches leaves the page available
