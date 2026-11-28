@@ -143,7 +143,7 @@ test('ordinary Body Composition and Backup Center frame contract', async ({ page
     if (state === 'populated') {
       const counts = body ? 3 : 2;
       const fields = body ? BODY_FIELDS : BACKUP_FIELDS;
-      const numeric = body ? [1, 2, 3, 4] : [2, 4, 5, 6];
+      const numeric = body ? [1, 2, 3, 4] : [2, 3, 4, 5, 6];
       const cards = pass.width < 768;
       const geometry = await readSmallTable(table, fields, counts, cards, numeric);
       evidence.push({ ...pass, state, geometry, frame });

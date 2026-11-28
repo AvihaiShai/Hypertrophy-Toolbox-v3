@@ -3,7 +3,7 @@ import { ROUTES } from './fixtures';
 import { addPlanRow, BENCH, planData } from './workout-plan-fixture';
 import { summaryResponse } from './summary-records';
 import { addGoal, CONTROL_GOALS, goalRow, removeGoals } from './progression-fixture';
-import { createBodySnapshot, deleteBodySnapshots, saveProfile } from './body-composition-fixture';
+import { createBodySnapshot, deleteBodySnapshots, requireIsolatedFixtureServer, saveProfile } from './body-composition-fixture';
 
 /**
  * Rendered contrast contract for table separators.
@@ -58,7 +58,8 @@ for (const surface of SURFACES) {
   const widths = isSummary || isProgression ? [...VIEWPORTS, {name:'phone', width:390, height:844}] : VIEWPORTS;
   for (const viewport of widths) {
     for (const theme of THEMES) {
-      test(`separator contrast: ${surface.name} ${viewport.name} ${theme}`, async ({ page }) => {
+      test(`separator contrast: ${surface.name} ${viewport.name} ${theme}`, async ({ page }, { config }) => {
+        if (isBody) requireIsolatedFixtureServer(config);
         await page.setViewportSize({ width: viewport.width, height: viewport.height });
         // Obtain production field markup on the functional lane's empty Log.
         let planId: number | undefined;

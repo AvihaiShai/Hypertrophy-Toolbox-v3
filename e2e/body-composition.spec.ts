@@ -8,11 +8,13 @@ import { test, expect } from './console-guard';
 import { expectToast, ROUTES, SELECTORS, waitForBodyCompositionReady, waitForPageReady } from './fixtures';
 import {
   BODY_FIELDS, type BodySnapshot, SNAPSHOT, SNAPSHOTS, bodyRows, createBodySnapshot,
-  deleteBodySnapshots, listBodySnapshots, mixedBodyHistory, saveProfile, trend,
+  deleteBodySnapshots, listBodySnapshots, mixedBodyHistory, requireIsolatedFixtureServer, saveProfile, trend,
 } from './body-composition-fixture';
 import parityCases from './fixtures/body-fat-parity.json';
 
 const ROUTE = ROUTES.BODY_COMPOSITION;
+
+test.beforeAll(({}, { config }) => requireIsolatedFixtureServer(config));
 
 test.beforeEach(async ({ request }) => {
   await saveProfile(request);
