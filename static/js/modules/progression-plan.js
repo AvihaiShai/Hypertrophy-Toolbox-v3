@@ -2,36 +2,35 @@ import { showToast } from './toast.js';
 import { api } from './fetch-wrapper.js';
 import { escapeHtml } from './exercise-helpers.js';
 
-// Store flatpickr instance
-let goalDatePicker = null;
+const GOAL_TYPES = {
+    double_progression_weight: 'weight',
+    double_progression_reps: 'reps',
+    reduce_weight: 'weight',
+    maintain_progress: 'reps',
+};
+const GOAL_TITLES = {
+    technique: 'Set Technique Goal',
+    reps: 'Set Repetition Goal',
+    weight: 'Set Weight Goal',
+    sets: 'Set Volume Goal',
+};
+// The weight increment matches the server's novice default.
+const GOAL_INCREMENTS = { reps: 2, weight: 2.5, sets: 1 };
+const FALLBACK_TARGETS = { reps: 2, weight: 5, sets: 1 };
 
 function unwrapProgressionResponseData(response) {
-    if (response && typeof response === 'object' && 'data' in response) {
-        return response.data;
-    }
-
-    return response;
+    return response && typeof response === 'object' && 'data' in response ? response.data : response;
 }
 
-function getProgressionSuccessMessage(response, fallbackMessage) {
-    if (response && typeof response === 'object' && typeof response.message === 'string' && response.message.trim()) {
-        return response.message;
-    }
-
-    return fallbackMessage;
+function showGoalSuccess(response, fallback) {
+    const message = typeof response?.message === 'string' && response.message.trim();
+    showToast('success', message || fallback);
 }
 
-// The Current Goals table scrolls inside its region at tablet widths (#716).
-// Whether it actually overflows depends on the goals and on the UI scale, so the
-// hint is shown and announced only while the region really scrolls. Observing
-// the table as well as the region catches rows or buttons being removed.
-function initializeGoalsScrollHint() {
-    const region = document.querySelector('.current-goals .tbl-wrap');
-    const hint = document.getElementById('currentGoalsScrollHint');
-    if (!region || !hint || typeof ResizeObserver === 'undefined') return;
-
+function initializeGoalsScrollHint(region, hint) {
+    // Observe the table as well as the region so changes in content can update the hint.
     const update = () => {
-        const scrolls = ['auto', 'scroll'].includes(getComputedStyle(region).overflowX)
+        const scrolls = !region.hidden && getComputedStyle(region).overflowX === 'auto'
             && region.scrollWidth > region.clientWidth + 1;
         hint.hidden = !scrolls;
         if (scrolls) {
@@ -40,373 +39,303 @@ function initializeGoalsScrollHint() {
             region.removeAttribute('aria-describedby');
         }
     };
-
     const observer = new ResizeObserver(update);
     observer.observe(region);
-    const table = region.querySelector('table');
-    if (table) observer.observe(table);
+    observer.observe(region.querySelector('table'));
     update();
 }
 
+function bindDialogControls(dialog, modal, backdrop = false) {
+    let opening = false;
+    let dismissOnShown = false;
+    const dismiss = () => {
+        if (opening) {
+            dismissOnShown = true;
+        } else {
+            modal.hide();
+        }
+    };
+
+    // Move focus inside as soon as Bootstrap displays the dialog. Its focus
+    // trap activates later, after the entrance transition.
+    const openingObserver = new MutationObserver(() => {
+        if (!dialog.classList.contains('show')) return;
+
+        openingObserver.disconnect();
+        if (!dialog.contains(document.activeElement)) dialog.focus({ preventScroll: true });
+    });
+    dialog.addEventListener('show.bs.modal', () => {
+        opening = true;
+        dismissOnShown = false;
+        openingObserver.observe(dialog, { attributes: true, attributeFilter: ['class'] });
+    });
+    dialog.addEventListener('shown.bs.modal', () => {
+        openingObserver.disconnect();
+        opening = false;
+        if (dismissOnShown) modal.hide();
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || !dialog.classList.contains('show')) return;
+
+        event.preventDefault();
+        event.stopPropagation();
+        dismiss();
+    }, true);
+    // Bootstrap ignores hide() during its entrance transition. Honor a
+    // dismissal from the close controls or backdrop during that interval.
+    dialog.addEventListener('click', event => {
+        if (opening && event.target.closest('[data-bs-dismiss="modal"]')) dismiss();
+    });
+    dialog.addEventListener('mousedown', event => {
+        if (!opening || !backdrop || event.target !== dialog) return;
+
+        dialog.addEventListener('click', click => {
+            if (click.target === dialog) dismiss();
+        }, { once: true });
+    });
+    dialog.addEventListener('keydown', event => {
+        if (event.key !== 'Tab' || event.defaultPrevented) return;
+
+        const controls = [...dialog.querySelectorAll('button:not(:disabled), input:not(:disabled):not([type="hidden"])')]
+            .filter(control => control.getClientRects().length > 0);
+        const first = controls[0];
+        const last = controls.at(-1);
+        const boundary = event.shiftKey ? first : last;
+        if (document.activeElement === boundary) {
+            event.preventDefault();
+            (event.shiftKey ? last : first)?.focus();
+        }
+    });
+    return dismiss;
+}
+
 export function initializeProgressionPlan() {
-    initializeGoalsScrollHint();
     const exerciseSelect = document.getElementById('exerciseSelect');
     const suggestionsContainer = document.getElementById('suggestionsContainer');
     const suggestionsList = document.getElementById('suggestionsList');
     const goalModalElement = document.getElementById('goalSettingModal');
-    const goalModal = new bootstrap.Modal(goalModalElement, {
-        keyboard: true,
-        backdrop: false,
-        focus: true,
-    });
-    
-    // Store the element that had focus before the modal was opened
-    let previousActiveElement;
-    
-    // Handle modal show
-    goalModalElement.addEventListener('show.bs.modal', function () {
-        // Store the current focus
-        previousActiveElement = document.activeElement;
-    });
-    
-    // Reset form when modal is hidden
-    goalModalElement.addEventListener('hidden.bs.modal', function () {
-        document.getElementById('goalForm').reset();
-        const inputs = document.querySelectorAll('#goalForm input:not([type="hidden"])');
-        inputs.forEach(input => {
-            input.disabled = false;
-        });
-        // Clear the flatpickr date
-        if (goalDatePicker) {
-            goalDatePicker.clear();
-        }
-        // Restore focus to the previous element
-        if (previousActiveElement) {
-            previousActiveElement.focus();
-        }
-    });
-    
-    // Enable form inputs when modal is shown
-    goalModalElement.addEventListener('shown.bs.modal', function () {
-        const currentValueInput = document.getElementById('currentValue');
-        const targetValueInput = document.getElementById('targetValue');
-        if (document.getElementById('goalType').value !== 'technique') {
-            currentValueInput.disabled = false;
-            targetValueInput.disabled = false;
-        }
-        // Set focus to the first input field
-        if (!currentValueInput.disabled) {
-            currentValueInput.focus();
-        } else {
-            document.getElementById('goalDate').focus();
-        }
-    });
-    
-    // Add event listener for closing modal
-    document.getElementById('closeGoalModal').addEventListener('click', () => {
-        goalModal.hide();
-    });
-    
-    // Add keyboard event listener for ESC key
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && goalModalElement.classList.contains('show')) {
-            goalModal.hide();
-        }
-    });
-    
-    // Initialize flatpickr for goal date with DD-MM-YYYY format
+    const goalModal = new bootstrap.Modal(goalModalElement, { keyboard: true, backdrop: false, focus: true });
+    const goalForm = document.getElementById('goalForm');
+    const saveButton = document.getElementById('saveGoal');
+    const currentValueInput = document.getElementById('currentValue');
+    const targetValueInput = document.getElementById('targetValue');
     const goalDateInput = document.getElementById('goalDate');
-    if (goalDateInput && typeof flatpickr !== 'undefined') {
-        goalDatePicker = flatpickr(goalDateInput, {
-            dateFormat: 'd-m-Y',
-            minDate: 'today',
-            allowInput: true,
-            clickOpens: true,
-            disableMobile: true // Force desktop picker on all devices
-        });
-    }
-    
-    if (!exerciseSelect) {
-        console.error('exerciseSelect is null!');
-        return;
-    }
-
-    exerciseSelect.addEventListener('change', handleExerciseChange);
-    
-    // Add event listener for goal setting buttons
-    document.addEventListener('click', async function(e) {
-        if (e.target.classList.contains('set-goal-btn')) {
-            const rawGoalType = e.target.dataset.goalType;
-            const exercise = e.target.dataset.exercise;
-            const prefilledCurrentValue = e.target.dataset.currentValue;
-            const prefilledTargetValue = e.target.dataset.targetValue;
-            
-            // Map specialized goal types to base types for storage and API calls
-            const goalTypeMapping = {
-                'double_progression_weight': 'weight',
-                'double_progression_reps': 'reps',
-                'reduce_weight': 'weight',
-                'maintain_progress': 'reps',
-                'weight': 'weight',
-                'reps': 'reps',
-                'sets': 'sets',
-                'technique': 'technique'
-            };
-            const goalType = goalTypeMapping[rawGoalType] || rawGoalType;
-
-            // Pre-fill current values based on goal type
-            const currentValueInput = document.getElementById('currentValue');
-            const targetValueInput = document.getElementById('targetValue');
-            
-            // Default to 4 weeks from now using flatpickr
-            const fourWeeksFromNow = new Date();
-            fourWeeksFromNow.setDate(fourWeeksFromNow.getDate() + 28);
-            if (goalDatePicker) {
-                goalDatePicker.setDate(fourWeeksFromNow, true);
-            }
-            
-            // Use pre-filled values if available, otherwise fetch from API
-            if (goalType !== 'technique') {
-                // Check for valid pre-filled values (not empty, 'null', or undefined)
-                const hasValidCurrentValue = prefilledCurrentValue && prefilledCurrentValue !== '' && prefilledCurrentValue !== 'null';
-                const hasValidTargetValue = prefilledTargetValue && prefilledTargetValue !== '' && prefilledTargetValue !== 'null';
-                
-                if (hasValidCurrentValue && hasValidTargetValue) {
-                    // Use the pre-calculated values from the suggestion
-                    currentValueInput.value = prefilledCurrentValue;
-                    targetValueInput.value = prefilledTargetValue;
-                } else {
-                    // Fallback: Fetch current value from workout history
-                    try {
-                        const response = await api.post('/get_current_value',
-                            { exercise, goal_type: goalType }, 
-                            { showLoading: false, showErrorToast: false }
-                        );
-                        
-                        const data = unwrapProgressionResponseData(response);
-
-                        if (data && typeof data === 'object' && data.error) {
-                            throw new Error(data.error);
-                        }
-                        
-                        // Ensure we're getting a number
-                        const currentValue = parseFloat(data.current_value) || 0;
-                        currentValueInput.value = data.current_value;
-                        
-                        // Update target value based on current value using suggested increments
-                        switch(goalType) {
-                            case 'reps':
-                                // Suggest adding 2 reps
-                                targetValueInput.value = currentValue + 2;
-                                break;
-                            case 'weight':
-                                // Match the server's novice default (is_novice=True): always +2.5kg.
-                                // Increment tiers live in _calculate_weight_increment (utils/progression_plan.py).
-                                targetValueInput.value = currentValue + 2.5;
-                                break;
-                            case 'sets':
-                                // Suggest adding 1 set
-                                targetValueInput.value = currentValue + 1;
-                                break;
-                        }
-                    } catch (error) {
-                        console.error('Error fetching current value:', error);
-                        currentValueInput.value = '0';
-                        targetValueInput.value = goalType === 'reps' ? '2' : 
-                                               goalType === 'weight' ? '5' : 
-                                               goalType === 'sets' ? '1' : '0';
-                    }
-                }
-            }
-            
-            // Customize modal based on goal type
-            const modalTitle = document.querySelector('.modal-title');
-            switch(goalType) {
-                case 'technique':
-                    modalTitle.textContent = 'Set Technique Goal';
-                    currentValueInput.value = 'N/A';
-                    targetValueInput.value = 'N/A';
-                    currentValueInput.disabled = true;
-                    targetValueInput.disabled = true;
-                    break;
-                case 'reps':
-                    modalTitle.textContent = 'Set Repetition Goal';
-                    currentValueInput.disabled = false;
-                    targetValueInput.disabled = false;
-                    // Keep the already calculated target value (current + 2 reps)
-                    break;
-                case 'weight':
-                    modalTitle.textContent = 'Set Weight Goal';
-                    currentValueInput.disabled = false;
-                    targetValueInput.disabled = false;
-                    // Keep the already calculated target value (current + increment)
-                    break;
-                case 'sets':
-                    modalTitle.textContent = 'Set Volume Goal';
-                    currentValueInput.disabled = false;
-                    targetValueInput.disabled = false;
-                    // Keep the already calculated target value (current + 1 set)
-                    break;
-            }
-            
-            document.getElementById('goalType').value = goalType;
-            document.getElementById('exerciseName').value = exercise;
-            
-            goalModal.show();
-        }
+    const goalDatePicker = typeof flatpickr === 'undefined' ? null : flatpickr(goalDateInput, {
+        dateFormat: 'd-m-Y',
+        minDate: 'today',
+        allowInput: true,
+        clickOpens: true,
+        disableMobile: true,
+        static: true,
+        // An outside mousedown would collapse the calendar and move the
+        // dialog buttons before the pointer click completes.
+        ignoredFocusElements: [...goalModalElement.querySelectorAll('.modal-header, .modal-footer')],
     });
-    
-    // Handle goal saving
-    document.getElementById('saveGoal').addEventListener('click', async function(e) {
-        e.preventDefault();
-        try {
-            // Get the date in YYYY-MM-DD format for backend
-            let goalDateValue = '';
-            if (goalDatePicker && goalDatePicker.selectedDates.length > 0) {
-                const selectedDate = goalDatePicker.selectedDates[0];
-                const year = selectedDate.getFullYear();
-                const month = String(selectedDate.getMonth() + 1).padStart(2, '0');
-                const day = String(selectedDate.getDate()).padStart(2, '0');
-                goalDateValue = `${year}-${month}-${day}`;
-            }
-            
-            const formData = {
-                exercise: document.getElementById('exerciseName').value,
-                goal_type: document.getElementById('goalType').value,
-                current_value: document.getElementById('currentValue').value,
-                target_value: document.getElementById('targetValue').value,
-                goal_date: goalDateValue
-            };
-            
-            // Validate form data
-            if (!formData.exercise || !formData.goal_type || !formData.goal_date) {
-                throw new Error('Please fill in all required fields');
-            }
-            
-            if (formData.goal_type !== 'technique' && (!formData.current_value || !formData.target_value)) {
-                throw new Error('Please enter current and target values');
-            }
-            
-            const response = await api.post('/save_progression_goal', formData, { showErrorToast: false });
-            
-            goalModal.hide();
-            showToast('success', getProgressionSuccessMessage(response, 'Goal saved successfully'));
-            setTimeout(() => {
-                location.reload();
-            }, 300);
-        } catch (error) {
-            console.error('Error saving goal:', error);
-            showToast('Failed to save goal: ' + error.message, true);
-        }
-    });
-    
-    async function handleExerciseChange() {
-        const exercise = this.value;
+    goalDateInput.addEventListener('keydown', event => {
+        // With allowInput enabled, Flatpickr handles day navigation only
+        // after focus has entered the calendar.
+        if (event.key !== 'ArrowDown' || !goalDatePicker) return;
 
-        if (!exercise) {
-            suggestionsContainer.style.display = 'none';
-            return;
-        }
-        
+        event.preventDefault();
+        goalDatePicker.open();
+        const days = goalDatePicker.daysContainer;
+        const day = days.querySelector('.selected')
+            ?? days.querySelector('.today:not(.flatpickr-disabled)')
+            ?? days.querySelector('.flatpickr-day:not(.flatpickr-disabled, .hidden)');
+        day?.focus();
+    });
+
+    let selectionVersion = 0;
+    let goalVersion = 0;
+    let goalOwner = null;
+    let savingGoal = false;
+
+    const dismissGoal = bindDialogControls(goalModalElement, goalModal);
+    goalModalElement.addEventListener('hide.bs.modal', () => goalDatePicker?.close());
+    goalModalElement.addEventListener('hidden.bs.modal', () => {
+        const invoker = goalOwner?.button;
+        goalOwner = null;
+        goalForm.reset();
+        goalDatePicker?.clear();
+        if (invoker?.isConnected) invoker.focus();
+    });
+    goalModalElement.addEventListener('shown.bs.modal', () => {
+        if (!goalOwner || !goalModalElement.classList.contains('show')) return;
+        (currentValueInput.disabled ? goalDateInput : currentValueInput).focus();
+    });
+
+    exerciseSelect.addEventListener('change', async () => {
+        const version = ++selectionVersion;
+        const exercise = exerciseSelect.value;
+        suggestionsContainer.hidden = true;
+        suggestionsList.replaceChildren();
+        renderProgressionFatigueContext(null);
+        if (!exercise) return;
+
         try {
-            const response = await api.post('/get_exercise_suggestions',
-                { exercise },
-                { showLoading: false, showErrorToast: false }
-            );
+            const response = await api.post('/get_exercise_suggestions', { exercise },
+                { showLoading: false, showErrorToast: false });
+            if (version !== selectionVersion) return;
 
             const suggestions = unwrapProgressionResponseData(response);
+            if (!Array.isArray(suggestions)) throw new Error('Invalid suggestions data received');
 
-            if (!Array.isArray(suggestions)) {
-                throw new Error('Invalid suggestions data received');
-            }
-
-            // Phase 2D-B: optional additive advisory block, a sibling to
-            // `data` on the response envelope. Absent when the shared
-            // fatigue-context toggle is off.
-            const fatigueContext = (response && typeof response === 'object')
-                ? response.fatigue_context
-                : null;
-
-            displaySuggestions(suggestions, exercise, fatigueContext);
+            displaySuggestions(suggestions, exercise);
+            renderProgressionFatigueContext(response?.fatigue_context);
         } catch (error) {
+            if (version !== selectionVersion) return;
+
             console.error('Error fetching suggestions:', error);
             suggestionsList.innerHTML = `
-                <div class="alert alert-danger">
+                <div class="alert alert-danger progression-suggestion-message">
                     Error loading suggestions: ${escapeHtml(error.message)}
                 </div>
             `;
-            renderProgressionFatigueContext(null);
-            suggestionsContainer.style.display = 'block';
         }
-    }
+        suggestionsContainer.hidden = false;
+    });
 
-    function displaySuggestions(suggestions, exercise, fatigueContext) {
-        suggestionsList.innerHTML = '';
+    suggestionsList.addEventListener('click', async event => {
+        const button = event.target.closest('.set-goal-btn');
+        if (!button || savingGoal) return;
 
-        if (!suggestions || suggestions.length === 0) {
+        const selection = selectionVersion;
+        const version = ++goalVersion;
+        const isCurrent = () => selection === selectionVersion && version === goalVersion;
+        const { exercise, goalType: rawType } = button.dataset;
+        const goalType = Object.hasOwn(GOAL_TYPES, rawType) ? GOAL_TYPES[rawType] : rawType;
+        const technique = goalType === 'technique';
+        let { currentValue, targetValue } = button.dataset;
+
+        if (technique) {
+            currentValue = '';
+            targetValue = '';
+        } else if (!currentValue || !targetValue || currentValue === 'null' || targetValue === 'null') {
+            try {
+                const response = await api.post('/get_current_value', { exercise, goal_type: goalType },
+                    { showLoading: false, showErrorToast: false });
+                if (!isCurrent()) return;
+
+                const data = unwrapProgressionResponseData(response);
+                if (data?.error) throw new Error(data.error);
+                currentValue = data.current_value;
+                targetValue = (parseFloat(currentValue) || 0) + GOAL_INCREMENTS[goalType];
+            } catch (error) {
+                if (!isCurrent()) return;
+
+                console.error('Error fetching current value:', error);
+                currentValue = 0;
+                targetValue = FALLBACK_TARGETS[goalType] ?? 0;
+            }
+        }
+
+        goalOwner = { button, exercise, goalType };
+        document.getElementById('goalSettingModalLabel').textContent = Object.hasOwn(GOAL_TITLES, goalType)
+            ? GOAL_TITLES[goalType] : 'Set Progression Goal';
+        document.getElementById('goalSettingExercise').textContent = exercise;
+        document.getElementById('goalType').value = goalType;
+        document.getElementById('exerciseName').value = exercise;
+        currentValueInput.value = currentValue ?? '';
+        targetValueInput.value = targetValue ?? '';
+        currentValueInput.disabled = technique;
+        targetValueInput.disabled = technique;
+        document.getElementById('currentValueHelp').hidden = technique;
+        document.getElementById('currentValueNotApplicable').hidden = !technique;
+        document.getElementById('targetValueNotApplicable').hidden = !technique;
+        currentValueInput.setAttribute('aria-describedby', technique ? 'currentValueNotApplicable' : 'currentValueHelp');
+        if (technique) {
+            targetValueInput.setAttribute('aria-describedby', 'targetValueNotApplicable');
+        } else {
+            targetValueInput.removeAttribute('aria-describedby');
+        }
+
+        const fourWeeksFromNow = new Date();
+        fourWeeksFromNow.setDate(fourWeeksFromNow.getDate() + 28);
+        goalDatePicker?.setDate(fourWeeksFromNow);
+        goalModal.show();
+    });
+
+    goalForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (!goalOwner || savingGoal) return;
+
+        const { exercise, goalType } = goalOwner;
+        const date = goalDatePicker?.selectedDates[0];
+        const formData = {
+            exercise,
+            goal_type: goalType,
+            current_value: currentValueInput.value,
+            target_value: targetValueInput.value,
+            goal_date: date ? goalDatePicker.formatDate(date, 'Y-m-d') : '',
+        };
+        const missingValues = goalType !== 'technique' && (!formData.current_value || !formData.target_value);
+        const validationError = !exercise || !goalType || !formData.goal_date
+            ? 'Please fill in all required fields'
+            : missingValues ? 'Please enter current and target values' : null;
+        if (validationError) {
+            console.error('Error saving goal:', new Error(validationError));
+            showToast('error', 'Failed to save goal: ' + validationError);
+            return;
+        }
+        if (!goalForm.reportValidity()) return;
+
+        savingGoal = true;
+        saveButton.disabled = true;
+        try {
+            const response = await api.post('/save_progression_goal', formData, { showErrorToast: false });
+            dismissGoal();
+            showGoalSuccess(response, 'Goal saved successfully');
+            setTimeout(() => location.reload(), 300);
+        } catch (error) {
+            savingGoal = false;
+            saveButton.disabled = false;
+            console.error('Error saving goal:', error);
+            showToast('error', 'Failed to save goal: ' + error.message);
+        }
+    });
+
+    function displaySuggestions(suggestions, exercise) {
+        if (!suggestions.length) {
             suggestionsList.innerHTML = `
-                <div class="col-12">
-                    <div class="alert alert-info">
-                        No suggestions available for this exercise yet.
-                    </div>
+                <div class="ui-empty-state progression-suggestion-message">
+                    <p>No suggestions available for this exercise yet.</p>
                 </div>
             `;
-            renderProgressionFatigueContext(fatigueContext);
-            suggestionsContainer.style.display = 'block';
             return;
         }
 
-        suggestions.forEach(suggestion => {
-            const card = document.createElement('div');
-            card.className = 'col-md-6 col-lg-3 d-flex';
-            // Include current_value and suggested_value as data attributes if available
-            // Check for both undefined and null to handle cases where Python None becomes JSON null
-            const currentValue = (suggestion.current_value !== undefined && suggestion.current_value !== null) ? suggestion.current_value : '';
-            const suggestedValue = (suggestion.suggested_value !== undefined && suggestion.suggested_value !== null) ? suggestion.suggested_value : '';
+        for (const suggestion of suggestions) {
+            const card = document.createElement('article');
+            card.className = 'suggestion-card';
+            card.setAttribute('data-visual-surface', '');
+            card.dataset.goalType = suggestion.type;
             card.innerHTML = `
-                <div class="card suggestion-card glass-neumorph-card h-100 w-100" data-visual-surface data-goal-type="${escapeHtml(suggestion.type)}">
-                    <div class="card-body d-flex flex-column">
-                        <h5 class="card-title">${escapeHtml(suggestion.title)}</h5>
-                        <p class="card-text">${escapeHtml(suggestion.description)}</p>
-                        <button class="btn btn-primary btn-calm-primary set-goal-btn mt-auto" 
-                                data-goal-type="${escapeHtml(suggestion.type)}"
-                                data-exercise="${escapeHtml(exercise)}"
-                                data-current-value="${escapeHtml(currentValue)}"
-                                data-target-value="${escapeHtml(suggestedValue)}">
-                            ${escapeHtml(suggestion.action)}
-                        </button>
-                    </div>
-                </div>
+                <h3 class="card-title">${escapeHtml(suggestion.title)}</h3>
+                <p class="card-text">${escapeHtml(suggestion.description)}</p>
+                <button type="button" class="ui-btn ui-btn--secondary set-goal-btn"
+                        data-goal-type="${escapeHtml(suggestion.type)}"
+                        data-exercise="${escapeHtml(exercise)}"
+                        data-current-value="${escapeHtml(suggestion.current_value ?? '')}"
+                        data-target-value="${escapeHtml(suggestion.suggested_value ?? '')}">
+                    ${escapeHtml(suggestion.action)}
+                </button>
             `;
             suggestionsList.appendChild(card);
-        });
-
-        renderProgressionFatigueContext(fatigueContext);
-        suggestionsContainer.style.display = 'block';
+        }
     }
 
-    // Phase 2D-B — advisory fatigue context, rendered as its own distinct
-    // section BELOW the suggestion cards (never merged into them), mirroring
-    // the Workout Controls treatment: a neutral "Fatigue context" chip, the
-    // muscle headline, and the mandatory "does not change your suggestion"
-    // line. Hidden entirely when the response carries no `fatigue_context`
-    // (toggle off / unknown muscle).
     function renderProgressionFatigueContext(fatigue) {
         const host = document.getElementById('suggestionsFatigueContext');
-        if (!host) return;
-        host.innerHTML = '';
-        if (!fatigue) {
-            host.hidden = true;
-            return;
-        }
-        host.hidden = false;
+        host.replaceChildren();
+        host.hidden = !fatigue;
+        if (!fatigue) return;
 
         const section = document.createElement('div');
         section.className = 'progression-fatigue';
         section.setAttribute('data-fatigue-context', '');
 
         const chip = document.createElement('span');
-        chip.className = 'progression-fatigue__chip';
+        chip.className = 'badge ui-badge ui-badge--neutral';
         chip.textContent = 'Fatigue context';
         section.appendChild(chip);
 
@@ -418,103 +347,97 @@ export function initializeProgressionPlan() {
         }
 
         const advisory = document.createElement('small');
-        advisory.className = 'progression-fatigue__advisory';
         advisory.textContent = fatigue.advisory || 'This does not change your suggestion.';
         section.appendChild(advisory);
-
         host.appendChild(section);
     }
 
-    // Handle focus trap in modal
-    goalModalElement.addEventListener('keydown', function(e) {
-        if (e.key === 'Tab') {
-            const focusableElements = goalModalElement.querySelectorAll(
-                'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-            );
-            const firstFocusableElement = focusableElements[0];
-            const lastFocusableElement = focusableElements[focusableElements.length - 1];
+    const goalsRegion = document.querySelector('.current-goals .summary-table-region');
+    const goalsHeading = document.getElementById('currentGoalsHeading');
+    const goalsEmpty = document.getElementById('currentGoalsEmpty');
+    const goalRows = goalsRegion.querySelector('tbody');
+    initializeGoalsScrollHint(goalsRegion, document.getElementById('currentGoalsScrollHint'));
 
-            if (e.shiftKey) { // Shift + Tab
-                if (document.activeElement === firstFocusableElement) {
-                    lastFocusableElement.focus();
-                    e.preventDefault();
-                }
-            } else { // Tab
-                if (document.activeElement === lastFocusableElement) {
-                    firstFocusableElement.focus();
-                    e.preventDefault();
-                }
-            }
-        }
-    });
-    
-    // Delete confirmation modal setup
     const deleteModalElement = document.getElementById('deleteGoalModal');
-    const deleteModal = new bootstrap.Modal(deleteModalElement, {
-        keyboard: true,
-        backdrop: true,
-        focus: true,
-    });
-    let pendingDeleteGoalId = null;
-    let pendingDeleteButton = null;
+    const deleteModal = new bootstrap.Modal(deleteModalElement, { keyboard: true, backdrop: true, focus: true });
+    const deleteSubject = document.getElementById('deleteGoalSubject');
+    const confirmDelete = document.getElementById('confirmDeleteGoal');
+    const deletingIds = new Set();
+    let deleteOwner = null;
 
-    // Handle goal deletion - show modal
-    document.addEventListener('click', function(e) {
-        if (e.target.closest('.delete-goal')) {
-            const button = e.target.closest('.delete-goal');
-            pendingDeleteGoalId = button.dataset.goalId;
-            pendingDeleteButton = button;
-            deleteModal.show();
-        }
+    const dismissDelete = bindDialogControls(deleteModalElement, deleteModal, true);
+    deleteModalElement.addEventListener('hidden.bs.modal', () => {
+        const focusTarget = deleteOwner?.focusTarget;
+        deleteOwner = null;
+        if (!goalOwner && focusTarget?.isConnected) focusTarget.focus();
     });
 
-    // Handle delete confirmation
-    document.getElementById('confirmDeleteGoal').addEventListener('click', async function() {
-        if (!pendingDeleteGoalId) return;
-        
+    goalRows.addEventListener('click', event => {
+        const button = event.target.closest('.delete-goal');
+        if (!button || deletingIds.has(button.dataset.goalId)) return;
+
+        const row = button.closest('tr');
+        const [exercise, type, current, target, date] = Array.from(row.cells, cell => cell.textContent.trim());
+        const prescription = type === 'technique' ? '' : ` · Current ${current} · Target ${target}`;
+        deleteSubject.textContent = `${exercise} · ${type} · ${date}${prescription}`;
+        deleteOwner = { id: button.dataset.goalId, row, button, focusTarget: button };
+        confirmDelete.disabled = false;
+        deleteModal.show();
+    });
+
+    confirmDelete.addEventListener('click', async () => {
+        const submitted = deleteOwner;
+        if (!submitted || deletingIds.has(submitted.id)) return;
+
+        const { id, row, button } = submitted;
+        deletingIds.add(id);
+        confirmDelete.disabled = true;
+        deleteModalElement.focus({ preventScroll: true });
         try {
-            const response = await api.delete(`/delete_progression_goal/${pendingDeleteGoalId}`, { showErrorToast: false });
-            
-            deleteModal.hide();
-            showToast('success', getProgressionSuccessMessage(response, 'Goal deleted successfully'));
-            // Remove the row from the table
-            if (pendingDeleteButton) {
-                pendingDeleteButton.closest('tr').remove();
+            const response = await api.delete(`/delete_progression_goal/${id}`, { showErrorToast: false });
+            showGoalSuccess(response, 'Goal deleted successfully');
+
+            const neighbor = row.nextElementSibling ?? row.previousElementSibling;
+            const focusTarget = neighbor?.querySelector('.delete-goal') ?? goalsHeading;
+            const hadFocus = document.activeElement === button;
+            row.remove();
+            goalsRegion.hidden = goalRows.rows.length === 0;
+            goalsEmpty.hidden = !goalsRegion.hidden;
+
+            if (deleteOwner === submitted) {
+                submitted.focusTarget = focusTarget;
+                dismissDelete();
+            } else if (!deleteOwner && !goalOwner && hadFocus) {
+                focusTarget.focus();
             }
         } catch (error) {
             console.error('Error deleting goal:', error);
-            deleteModal.hide();
-            showToast('Failed to delete goal: ' + error.message, true);
+            if (deleteOwner === submitted) dismissDelete();
+            showToast('error', 'Failed to delete goal: ' + error.message);
         } finally {
-            pendingDeleteGoalId = null;
-            pendingDeleteButton = null;
+            deletingIds.delete(id);
         }
     });
 
-    // Handle goal completion
-    document.addEventListener('click', async function(e) {
-        if (e.target.closest('.complete-goal')) {
-            const button = e.target.closest('.complete-goal');
-            const goalId = button.dataset.goalId;
-            
-            try {
-                const response = await api.post(`/complete_progression_goal/${goalId}`, {}, { showErrorToast: false });
-                
-                showToast('success', getProgressionSuccessMessage(response, 'Goal marked as completed!'));
-                // Update the row to show completed status
-                const row = button.closest('tr');
-                const statusCell = row.querySelector('.badge');
-                if (statusCell) {
-                    statusCell.classList.remove('bg-primary');
-                    statusCell.classList.add('bg-success');
-                    statusCell.textContent = 'Completed';
-                }
-                // Remove the complete button
-                button.remove();
-            } catch (error) {
-                console.error('Error completing goal:', error);
-                showToast('Failed to complete goal: ' + error.message, true);
-            }
+    goalRows.addEventListener('click', async event => {
+        const button = event.target.closest('.complete-goal');
+        if (!button || button.disabled) return;
+
+        const row = button.closest('tr');
+        const id = button.dataset.goalId;
+        button.disabled = true;
+        try {
+            const response = await api.post(`/complete_progression_goal/${id}`, {}, { showErrorToast: false });
+            showGoalSuccess(response, 'Goal marked as completed!');
+            const badge = row.querySelector('.goal-status-badge');
+            badge.classList.replace('ui-badge--pending', 'ui-badge--achieved');
+            badge.textContent = 'Completed';
+            button.remove();
+            if (!deleteOwner && !goalOwner && row.isConnected) row.querySelector('.delete-goal').focus();
+        } catch (error) {
+            button.disabled = false;
+            console.error('Error completing goal:', error);
+            showToast('error', 'Failed to complete goal: ' + error.message);
         }
     });
 }

@@ -344,6 +344,17 @@ The glyph and the control hold their position while hovered. [Navigation checks]
 On phones up to 576 px, each Workout Log label and its value share the full card width.
 Desktop column percentages apply above that breakpoint.
 
+Progression uses the shared page frame and left-aligns its native exercise selector with
+its heading. The selector is up to 480 px wide. Suggestions use one column below 768 px,
+two columns from 768 px and four from 1360 px. Fatigue advice sits below the suggestions.
+
+Current Goals shows labelled cards below 768 px. Complete and Remove use the full width
+of the Actions field and wrap when their 44 px targets need more room. From 768 px, all
+seven columns share a horizontally scrollable region. The region has a 2 px focus outline
+and an associated hint while the table overflows. The shared `--ink-3` edge defines the
+card outlines and table dividers. Pending and achieved badges display “In Progress” and
+“Completed”.
+
 The Backup save form uses the shared primary text color in dark mode. The Volume Splitter
 paints its recommended interval on the native slider track in both themes. The input keeps
 its larger pointer target and native keyboard controls. Template icons must have a glyph in
@@ -352,8 +363,9 @@ the bundled Font Awesome Free 5 solid font.
 ### Shared controls and overlays
 
 The opt-in rules in `components.css` define these values. The starter-plan, execution-style,
-Clear Plan, shared reference-video and Clear Log dialogs use the shared modal styles. The
-Plan's Volume targets drawer uses the shared drawer surface and backdrop.
+Clear Plan, shared reference-video, Clear Log, goal setting and goal deletion dialogs
+use the shared modal styles. The Plan's Volume targets drawer uses the shared drawer
+surface and backdrop.
 
 | Token | Light | Dark | Role | `var()` refs |
 |---|---|---|---|---:|
