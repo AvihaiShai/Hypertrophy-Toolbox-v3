@@ -68,13 +68,14 @@
   input[type="range"]::-webkit-slider-thumb { appearance: none; width: 15px; height: 15px; margin-top: -5px; border: 0; border-radius: 50%; background: var(--ui-primary); }
   input[type="range"]::-moz-range-thumb { width: 15px; height: 15px; border: 0; border-radius: 50%; background: var(--ui-primary); }
   .slider-row input { --track: linear-gradient(to right, var(--ui-hairline) 20%, var(--ui-primary) 20% 33.333%, var(--ui-hairline) 33.333%); }
-  .table-region { overflow: auto; }
   #distribution-region { max-height: min(45vh, 320px); margin-bottom: 12px; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   th, td { padding: 8px; text-align: start; border-bottom: 1px solid var(--ink-3); vertical-align: middle; }
   th { color: var(--ink-2); font-size: 12px; font-weight: 650; background: var(--surface-1); }
   .number { text-align: end; font-variant-numeric: tabular-nums; }
-  td .actions { flex-wrap: nowrap; }
+  td { overflow-wrap: anywhere; }
+  .cell-label { display: none; }
+  .history-note { margin-block: 0 8px; }
   .badge { display: inline-block; border-radius: var(--ui-pill-radius); padding: 2px 8px; font-size: 12px; font-weight: 650; }
   .optimal { color: var(--ui-achieved); background: var(--ui-achieved-bg); }
   .low { color: var(--ui-pending); background: var(--ui-pending-bg); }
@@ -93,7 +94,7 @@
   dialog header button { border-color: transparent; }
   @media (min-width: 768px) {
     .sliders { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    #history-region { max-height: 260px; }
+    #distribution-region { overflow: auto; }
     nav { display: flex; }
     .nav-current { display: none; }
   }
@@ -101,17 +102,19 @@
     .workspace { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: start; }
     aside { position: sticky; top: 16px; }
   }
-  @media (max-width: 767px) {
+  @media (max-width: 767.98px) {
     .panel { padding: 12px; }
     .setup .actions { width: 100%; margin-inline-start: 0; }
     button, select, .segmented span { min-height: 44px; }
     .sliders { grid-template-columns: 1fr; }
     input[type="range"] { height: 44px; }
+    #distribution-region { max-height: none; }
     table, tbody { display: block; }
     thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     tr { display: grid; gap: 5px; padding: 10px; margin: 0 1px 8px; border: 1px solid var(--ink-3); border-radius: var(--ui-control-radius); }
     td, td.number { display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: end; padding: 0; border: 0; }
-    td::before { content: attr(data-label); color: var(--ink-2); text-align: start; font-size: 12px; }
+    .cell-label { display: inline; color: var(--ink-2); text-align: start; font-size: 12px; }
+    td.history-actions { flex-direction: column; align-items: stretch; }
     td:first-child { font-weight: 650; }
   }
 </style>
@@ -173,7 +176,7 @@
       </section>
       <section class="panel" id="results" aria-labelledby="distribution-heading" hidden>
         <div class="section-heading"><h2 id="distribution-heading">Distribution</h2></div>
-        <div class="table-region" id="distribution-region" role="region" aria-label="Volume distribution table" tabindex="0">
+        <div id="distribution-region" role="region" aria-label="Volume distribution table">
           <table aria-label="Volume distribution results">
             <thead><tr><th scope="col">Muscle Group</th><th scope="col" class="number">Weekly Sets</th><th scope="col" class="number">Sets per Session</th><th scope="col">Status</th></tr></thead>
             <tbody id="distribution-body"></tbody>
@@ -186,9 +189,10 @@
         <ul class="suggestion-list" id="suggestion-list"></ul>
       </section>
       <section class="panel" aria-labelledby="history-heading">
-        <div class="section-heading"><h2 id="history-heading">Volume History</h2></div>
+        <div class="section-heading"><h2 id="history-heading" tabindex="-1">Volume History</h2></div>
+        <p class="muted history-note">Total Volume reflects the muscle rows shown in History.</p>
         <p class="empty" id="history-empty">No saved volume plans yet.</p>
-        <div class="table-region" id="history-region" role="region" aria-label="Volume history table" tabindex="0" hidden>
+        <div id="history-region" hidden>
           <table aria-label="Volume plan history">
             <thead><tr><th scope="col">Date</th><th scope="col">Active</th><th scope="col" class="number">Training Days</th><th scope="col" class="number">Total Volume</th><th scope="col">Actions</th></tr></thead>
             <tbody id="history-body"></tbody>
@@ -199,10 +203,10 @@
     </aside>
   </div>
 </main>
-<dialog id="delete-dialog" aria-labelledby="delete-heading">
+<dialog id="delete-dialog" aria-labelledby="delete-heading" aria-describedby="delete-warning">
   <form method="dialog">
     <header><h2 id="delete-heading">Delete Volume Plan</h2><button aria-label="Close" value="cancel"><i class="fas fa-times" aria-hidden="true"></i></button></header>
-    <p>Are you sure you want to delete this volume plan?</p>
+    <p id="delete-warning"></p>
     <footer><button value="cancel" autofocus>Cancel</button><button value="delete" class="confirm">Delete</button></footer>
   </form>
 </dialog>
@@ -227,7 +231,6 @@ let mode = state === 'advanced' ? 'advanced' : 'basic';
 let values = { basic: state === 'initial' ? {} : { ...sampleBasic }, advanced: state === 'advanced' ? { ...sampleAdvanced } : {} };
 let nextId = 19;
 let deleteId = null;
-let returnFocus = null;
 let plans = ['active', 'delete'].includes(state) ? [
   { id: 18, active: true, date: '11/26/2026', mode: 'basic', days: 3, values: { ...sampleBasic } },
   { id: 17, active: false, date: '11/24/2026', mode: 'basic', days: 4, values: { Chest: 16, Quadriceps: 16, Hamstrings: 12, 'Latissimus-Dorsi': 16 } }
@@ -240,8 +243,22 @@ function renderSliders() {
   }).join('');
 }
 
-const cell = (name, content, numeric = false) => `<td data-label="${name}"${numeric ? ' class="number"' : ''}>${content}</td>`;
+const cell = (name, content, className = '') => `<td class="${className}"><span class="cell-label">${name}</span>${content}</td>`;
 const sum = numbers => numbers.reduce((total, value) => total + value, 0);
+
+const desktopTable = matchMedia('(min-width: 768px)');
+const distributionRegion = $('distribution-region');
+
+function syncDistributionTabStop() {
+  if (desktopTable.matches && distributionRegion.scrollHeight > distributionRegion.clientHeight) {
+    distributionRegion.tabIndex = 0;
+  } else {
+    distributionRegion.removeAttribute('tabindex');
+  }
+}
+
+new ResizeObserver(syncDistributionTabStop).observe(distributionRegion);
+desktopTable.addEventListener('change', syncDistributionTabStop);
 
 function calculate() {
   $('error').hidden = true;
@@ -253,9 +270,10 @@ function calculate() {
     return { name, weekly, session, status };
   });
   $('distribution-body').innerHTML = rows.map(({ name, weekly, session, status }) =>
-    `<tr>${cell('Muscle Group', name)}${cell('Weekly Sets', weekly.toFixed(1), true)}${cell('Sets per Session', session, true)}${cell('Status', `<span class="badge ${status.toLowerCase()}">${status}</span>`)}</tr>`
+    `<tr>${cell('Muscle Group', name)}${cell('Weekly Sets', weekly.toFixed(1), 'number')}${cell('Sets per Session', session, 'number')}${cell('Status', `<span class="badge ${status.toLowerCase()}">${status}</span>`)}</tr>`
   ).join('');
   $('results').hidden = false;
+  syncDistributionTabStop();
   const suggestions = [];
   if (sum(rows.map(row => row.weekly)) > days * 30) suggestions.push('Total volume may be too high for recovery. Consider reducing volume for some muscle groups.');
   for (const { name, weekly, session } of rows) {
@@ -277,14 +295,14 @@ function renderHistory() {
   const active = plans.find(plan => plan.active);
   $('active-summary').textContent = active
     ? `Active plan: #${active.id}, ${active.days}-day ${active.mode} split (${Object.values(active.values).filter(value => value > 0).length} muscles targeted)`
-    : 'No active plan - activate one to drive the Plan tab.';
+    : 'No active plan shown in Volume History.';
   $('history-empty').hidden = plans.length > 0;
   $('history-region').hidden = !plans.length;
   $('history-body').innerHTML = plans.map(plan => {
     const action = plan.active ? 'Deactivate active' : 'Activate';
     const star = `<button type="button" data-action="active" data-id="${plan.id}" aria-label="${action} volume plan ${plan.id}" title="${action} volume plan ${plan.id}"><i class="${plan.active ? 'fas' : 'far'} fa-star" aria-hidden="true"></i></button>`;
-    const actions = `<span class="actions"><button type="button" data-action="load" data-id="${plan.id}">Load</button><button type="button" class="danger" data-action="delete" data-id="${plan.id}">Delete</button></span>`;
-    return `<tr>${cell('Date', plan.date)}${cell('Active', star)}${cell('Training Days', `${plan.days} days`, true)}${cell('Total Volume', `${sum(Object.values(plan.values))} sets`, true)}${cell('Actions', actions)}</tr>`;
+    const actions = `<span class="actions"><button type="button" data-action="load" data-id="${plan.id}" aria-label="Load plan #${plan.id}">Load</button><button type="button" class="danger" data-action="delete" data-id="${plan.id}" aria-label="Delete plan #${plan.id}">Delete</button></span>`;
+    return `<tr>${cell('Date', plan.date)}${cell('Active', star)}${cell('Training Days', `${plan.days} days`, 'number')}${cell('Total Volume', `${sum(Object.values(plan.values))} sets`, 'number')}${cell('Actions', actions, 'history-actions')}</tr>`;
   }).join('');
 }
 
@@ -294,22 +312,32 @@ function save(activate) {
   plans.unshift(plan);
   renderHistory();
   $('feedback').textContent = activate ? `Plan #${plan.id} saved and activated.` : `Plan #${plan.id} saved.`;
+  if (activate) {
+    $('active-summary').focus();
+    return;
+  }
   const activation = $('activate-saved');
-  activation.hidden = activate;
+  activation.textContent = `Activate for Plan tab (#${plan.id})`;
+  activation.hidden = false;
   activation.onclick = () => {
-    if (!plans.includes(plan)) return;
+    activation.hidden = true;
+    if (!plans.includes(plan)) {
+      $('feedback').textContent = `Plan #${plan.id} is no longer available.`;
+      return;
+    }
     plans.forEach(item => { item.active = item === plan; });
     renderHistory();
     $('feedback').textContent = `Plan #${plan.id} activated.`;
-    activation.hidden = true;
-    $('active-summary').focus();
   };
-  if (activate) $('active-summary').focus();
 }
 
-function openDelete(plan, trigger) {
+function deleteButton(id) {
+  return $('history-body').querySelector(`[data-action="delete"][data-id="${id}"]`);
+}
+
+function openDelete(plan) {
   deleteId = plan.id;
-  returnFocus = trigger;
+  $('delete-warning').textContent = `Permanently delete volume plan #${plan.id}?${plan.active ? ' This is the active plan. Deleting it removes its volume targets from the Plan tab.' : ''}`;
   $('delete-dialog').returnValue = 'cancel';
   $('delete-dialog').showModal();
 }
@@ -318,7 +346,7 @@ $('history-body').addEventListener('click', event => {
   const button = event.target.closest('button[data-action]');
   if (!button) return;
   const plan = plans.find(item => item.id === Number(button.dataset.id));
-  if (button.dataset.action === 'delete') openDelete(plan, button);
+  if (button.dataset.action === 'delete') openDelete(plan);
   else if (button.dataset.action === 'active') {
     const active = !plan.active;
     plans.forEach(item => { item.active = item.id === plan.id && active; });
@@ -335,11 +363,18 @@ $('history-body').addEventListener('click', event => {
 });
 
 $('delete-dialog').addEventListener('close', () => {
+  const planId = deleteId;
+  deleteId = null;
+  const heading = $('history-heading');
   if ($('delete-dialog').returnValue === 'delete') {
-    plans = plans.filter(plan => plan.id !== deleteId);
+    const index = plans.findIndex(plan => plan.id === planId);
+    const neighbor = plans[index + 1] || plans[index - 1];
+    plans = plans.filter(plan => plan.id !== planId);
     renderHistory();
-    ($('history-body').querySelector('button') || $('active-summary')).focus();
-  } else returnFocus?.focus();
+    (deleteButton(neighbor?.id) || heading).focus();
+  } else {
+    (deleteButton(planId) || heading).focus();
+  }
 });
 
 document.querySelectorAll('[name="mode"]').forEach(radio => radio.addEventListener('change', () => {
@@ -374,7 +409,7 @@ renderSliders();
 renderHistory();
 if (['calculated', 'active', 'advanced', 'delete'].includes(state)) calculate();
 if (state === 'error') $('error').hidden = false;
-if (state === 'delete') openDelete(plans[0], $('history-body').querySelector('[data-action="delete"]'));
+if (state === 'delete') openDelete(plans[0]);
 </script>
 </body>
 </html>
