@@ -76,7 +76,7 @@
 
                 <p id="bc-form-error" class="bc-form-error" role="alert" hidden></p>
 
-                <div class="bc-form-actions">
+                <div>
                     <button type="submit" id="bc-save" class="ui-btn ui-btn--primary">
                         <i class="fas fa-save" aria-hidden="true"></i> Save snapshot
                     </button>
@@ -124,7 +124,7 @@
                     </p>
                 </div>
 
-                <p class="bc-caption bc-citations">
+                <p class="bc-caption">
                     U.S. Navy circumference method (Hodgdon &amp; Beckett, 1984).
                     ACE band: American Council on Exercise &mdash; Body Fat Categorization.
                     Jackson &amp; Pollock ideal: Jackson, A.S. &amp; Pollock, M.L. &mdash; Ideal Body Fat Percentages by Age.
@@ -139,13 +139,13 @@
         <div class="bc-trend" data-bc-trend>
             <svg class="bc-trend-svg" data-bc-trend-svg viewBox="0 0 320 120" preserveAspectRatio="none"
                  role="img" aria-label="Body fat percentage trend over time" hidden>
-                <polyline class="bc-trend-line" data-bc-trend-line fill="none" stroke="currentColor" stroke-width="2"
+                <polyline data-bc-trend-line fill="none" stroke="currentColor" stroke-width="2"
                           vector-effect="non-scaling-stroke" points=""></polyline>
             </svg>
             <p class="bc-trend-status" data-bc-trend-status role="status"></p>
         </div>
 
-        <div class="summary-table-region bc-table-wrap" data-bc-history-table {% if not snapshots %}hidden{% endif %}>
+        <div class="summary-table-region" data-bc-history-table {% if not snapshots %}hidden{% endif %}>
             <table class="ui-summary-table bc-table" data-visual-surface
                    role="table" aria-label="Snapshot history">
                 <thead role="rowgroup">

@@ -121,7 +121,7 @@ function ownsAction(action) {
 }
 
 function getCurrentAction() {
-    return pendingAction && ownsAction(pendingAction) && hasCurrentDetails() ? pendingAction : null;
+    return pendingAction && pendingAction.selection === selection && hasCurrentDetails() ? pendingAction : null;
 }
 
 function focusIfRemoved(focused, fallback) {
@@ -191,7 +191,7 @@ function renderBackupList(visible) {
                         <span>${escapeHtml(backup.item_count)} exercises</span>
                         <span>${escapeHtml(formatDate(backup.created_at))}</span>
                     </span>
-                    ${backup.note ? `<span class="backup-record-note backup-caption">${escapeHtml(backup.note)}</span>` : ''}
+                    ${backup.note ? `<span class="backup-caption">${escapeHtml(backup.note)}</span>` : ''}
                 </button>
             `;
         }).join('');

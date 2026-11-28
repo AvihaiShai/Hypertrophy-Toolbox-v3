@@ -15,24 +15,24 @@
 
     <section class="ui-panel backup-center-overview" aria-label="Backup overview" data-visual-surface>
         <dl>
-            <div class="backup-summary-card">
+            <div>
                 <dt class="backup-summary-label">Current Program</dt>
                 <dd class="backup-summary-value" id="backup-active-count">{{ active_program_count }}</dd>
                 <dd class="backup-caption">Active exercises</dd>
             </div>
-            <div class="backup-summary-card">
+            <div>
                 <dt class="backup-summary-label">Saved Snapshots</dt>
                 <dd class="backup-summary-value" id="backup-total-count">{{ initial_backup_count }}</dd>
                 <dd class="backup-caption">Program snapshots</dd>
             </div>
-            <div class="backup-summary-card">
+            <div>
                 <dt class="backup-summary-label">Manual Backups</dt>
                 <dd class="backup-summary-value" id="backup-manual-count">{{ initial_manual_count }}</dd>
                 <dd class="backup-caption" id="backup-latest-manual">
                     Latest: {{ latest_manual_backup.name if latest_manual_backup else 'none yet' }}
                 </dd>
             </div>
-            <div class="backup-summary-card">
+            <div>
                 <dt class="backup-summary-label">Auto Recovery</dt>
                 <dd class="backup-summary-value" id="backup-auto-count">{{ initial_auto_count }}</dd>
                 <dd class="backup-caption">Legacy Auto snapshots</dd>
@@ -150,7 +150,7 @@
                     </button>
                 </div>
 
-                <div id="backup-action-confirm" class="backup-notice backup-action-confirm" role="alert" hidden>
+                <div id="backup-action-confirm" class="backup-notice" role="alert" hidden>
                     <div class="backup-action-copy">
                         <h4 id="backup-action-title">Confirm action</h4>
                         <p id="backup-action-text"></p>
@@ -171,7 +171,7 @@
                     <ul id="backup-restore-result-list" class="backup-restore-result-list" hidden></ul>
                 </div>
 
-                <p id="backup-preview-empty" class="backup-notice backup-empty-table" role="status" hidden>
+                <p id="backup-preview-empty" class="backup-notice" role="status" hidden>
                     This backup does not contain any exercises.
                 </p>
                 <div class="backup-detail-table-wrap" role="region" aria-label="Backup exercise preview">
