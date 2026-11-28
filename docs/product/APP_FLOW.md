@@ -691,7 +691,7 @@ their original precision.
 | Control | Action type | Endpoint / behavior |
 |---|---|---|
 | Name + note, Save | API | `POST /api/backups`. A blank name is blocked client-side with a warning toast, and independently by the route as `VALIDATION_ERROR` 400. Saving with an empty plan warns once before proceeding. The name is trimmed, required and at most 100 characters; the note is optional, trimmed and at most 500 (a blank note is stored as `NULL`); either limit exceeded is `VALIDATION_ERROR` 400. Duplicate names are allowed. Every backup this route creates is `backup_type` `manual` |
-| Backup list | API | `GET /api/backups` |
+| Backup list | API | `GET /api/backups`. Saving while the library loads keeps the new snapshot visible. The refreshed list includes the earlier snapshots and retains the current search, sort and selection |
 | Search / type filter / sort | Presentation | Searches names and notes, filters by All, Manual or Auto, and stores the selected sort across reloads. The overview groups counts for the active plan, saved snapshots, manual backups and legacy Auto records. The Auto filter and count describe library records already marked `auto` |
 | Open a backup | API | `GET /api/backups/<id>` → `NOT_FOUND` 404 for an unknown ID. Search, filtering and the list remain available during loading. If details fail to load, Retry details reloads the currently selected record |
 | Detail pane "Schema" stat | Presentation | Displays `schema_version` from the detail payload, defaulting to `1` when absent. Informational only — nothing branches on it and restore ignores it ([ADR-008](../DECISIONS.md)). Reads `2` for a backup saved since the execution fields were added to backups and `1` for an earlier one |
@@ -707,7 +707,11 @@ focus to that field.
 Restore, Delete and metadata editing require the current record's loaded details. A new
 selection, search, filter or sort closes the old confirmation and discards its editor.
 Restore and Delete send the ID in the named confirmation. Cancel returns focus to its
-launcher. If another record is selected while an operation is pending, its later result
+launcher. Opening Rename or Edit note closes the previous warning. While a rename is
+pending, the old name cannot authorize Restore, Delete or Save current plan first.
+Only one metadata edit saves at a time. A second editor retains its draft and enables
+Save when the first request finishes. If another record is selected while an operation is
+pending, its later result
 leaves the new selection, confirmation and focus in place. Every successful Restore
 updates the plan count and signals the plan change to volume consumers.
 

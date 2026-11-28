@@ -11,8 +11,9 @@ import { notifyVolumeAffectingPlanChange } from './workout-plan-events.js';
 
 let backupCenterInitialized = false;
 let backupsCache = [];
-let libraryRead = 0;
+let libraryRead = null;
 let libraryRevision = 0;
+let initialLibrarySummary = null;
 
 // Even two visits to the same record have different owners.
 let selection = { id: null };
@@ -30,6 +31,7 @@ const SAVE_FIRST_LABEL = '<i class="fas fa-shield-alt" aria-hidden="true"></i> S
 const SAVE_FIRST_SAVED_LABEL = '<i class="fas fa-check" aria-hidden="true"></i> Current plan saved';
 const WORKING_LABEL = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Working...';
 const SAVING_LABEL = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Saving...';
+const SAVE_METADATA_LABEL = '<i class="fas fa-check" aria-hidden="true"></i> Save';
 const RESTORE_TARGET_GONE_MESSAGE =
     'The backup you were restoring is no longer available. Please choose it again.';
 
@@ -66,12 +68,16 @@ function updateActiveProgramCount(count) {
 function updateSummaryCards() {
     const manual = backupsCache.filter((backup) => backup.backup_type !== 'auto');
     const auto = backupsCache.filter((backup) => backup.backup_type === 'auto');
+    const manualCount = manual.length + (initialLibrarySummary?.manualCount ?? 0);
+    const autoCount = auto.length + (initialLibrarySummary?.autoCount ?? 0);
 
-    byId('backup-total-count').textContent = String(backupsCache.length);
-    byId('backup-manual-count').textContent = String(manual.length);
-    byId('backup-auto-count').textContent = String(auto.length);
-    byId('backup-latest-manual').textContent = `Latest: ${manual[0]?.name ?? 'none yet'}`;
-    byId('backup-latest-auto').textContent = `Latest: ${auto[0]?.name ?? 'none yet'}`;
+    byId('backup-total-count').textContent = String(manualCount + autoCount);
+    byId('backup-manual-count').textContent = String(manualCount);
+    byId('backup-auto-count').textContent = String(autoCount);
+    byId('backup-latest-manual').textContent = manual.length ? `Latest: ${manual[0].name}`
+        : initialLibrarySummary?.latestManual ?? 'Latest: none yet';
+    byId('backup-latest-auto').textContent = auto.length ? `Latest: ${auto[0].name}`
+        : initialLibrarySummary?.latestAuto ?? 'Latest: none yet';
 }
 
 function getVisibleBackups() {
@@ -143,9 +149,12 @@ function applyNavigationIntent() {
 
     const [panelId, fieldId] = destination[intent];
     const panel = byId(panelId);
+    const focused = document.activeElement;
     panel.classList.add('is-targeted');
     panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    window.setTimeout(() => byId(fieldId).focus(), 180);
+    window.setTimeout(() => {
+        if (document.activeElement === focused) byId(fieldId).focus();
+    }, 180);
 }
 
 function renderLibraryState(message) {
@@ -161,7 +170,8 @@ function renderBackupList(visible) {
     const focusedRecordId = list.contains(focused) ? focused.closest('.backup-record')?.dataset.backupId : null;
 
     if (backupsCache.length === 0) {
-        renderLibraryState('No backups yet. Save your current program to create the first snapshot.');
+        renderLibraryState(initialLibrarySummary?.message ??
+            'No backups yet. Save your current program to create the first snapshot.');
     } else if (visible.length === 0) {
         renderLibraryState('No backups match the current search or filter.');
     } else {
@@ -243,7 +253,7 @@ const previewFields = [
     ['Routine', false, (item) => item.routine],
     ['Exercise', false, (item) => item.exercise],
     ['Sets', true, (item) => item.sets],
-    ['Rep Range', false, (item) => {
+    ['Rep Range', true, (item) => {
         const { min_rep_range: min, max_rep_range: max } = item;
         if (min == null && max == null) return null;
         return `${min ?? '—'}-${max ?? '—'}`;
@@ -276,7 +286,7 @@ function renderBackupDetails(backup) {
 
 async function loadBackupDetails(backup, visible) {
     const focused = document.activeElement;
-    const owner = { id: backup ? Number(backup.id) : null };
+    const owner = { id: backup ? Number(backup.id) : null, committedMetadata: {} };
     selection = owner;
     selectedBackupDetails = null;
     clearInlineEdit();
@@ -297,8 +307,8 @@ async function loadBackupDetails(backup, visible) {
         const details = await fetchBackupDetails(owner.id);
         if (!isCurrentSelection(owner)) return;
         if (Number(details.id) !== owner.id) throw new Error('The server returned a different backup.');
-        selectedBackupDetails = details;
-        renderBackupDetails(details);
+        selectedBackupDetails = { ...details, ...owner.committedMetadata };
+        renderBackupDetails(selectedBackupDetails);
     } catch (error) {
         if (isCurrentSelection(owner)) {
             renderDetailState({ message: `Failed to load this backup: ${error.message}`, retry: true });
@@ -323,27 +333,46 @@ function reconcileLibrary() {
     return Promise.resolve();
 }
 
-async function refreshBackupLibrary({ initial = false, restore = null } = {}) {
-    const request = ++libraryRead;
-    const revision = libraryRevision;
+function refreshBackupLibrary() {
+    const read = { revision: libraryRevision };
+    libraryRead = read;
+    read.ready = readBackupLibrary(read);
+    return read.ready;
+}
+
+async function readBackupLibrary(read) {
     let backups;
+    let error;
     try {
         backups = await fetchBackups();
-    } catch (error) {
-        if (initial && request === libraryRead && revision === libraryRevision) {
-            renderLibraryState(`Failed to load backups: ${error.message}`);
-            renderDetailState();
+    } catch (failure) {
+        error = failure;
+    }
+
+    // A newer read may already include the write. Otherwise retry against the server's current order.
+    if (read !== libraryRead) return libraryRead.ready;
+    if (read.revision !== libraryRevision) return refreshBackupLibrary();
+    if (error) {
+        if (initialLibrarySummary) {
+            const message = `Failed to load backups: ${error.message}`;
+            initialLibrarySummary.message = message;
+            if (backupsCache.length > 0) {
+                showToast('error', message);
+            } else {
+                renderBackupList([]);
+                renderDetailState();
+            }
         }
         return;
     }
 
-    if (request !== libraryRead || revision !== libraryRevision) return;
-
+    const restore = saveFirstAction;
     if (restore && ownsAction(restore) && !backups.some((backup) => Number(backup.id) === restore.selection.id)) {
         showToast('warning', RESTORE_TARGET_GONE_MESSAGE);
     }
 
     backupsCache = backups;
+    initialLibrarySummary = null;
     updateSummaryCards();
     await reconcileLibrary();
 }
@@ -362,6 +391,10 @@ function setActiveFilter(active) {
     }
 }
 
+function isRenamePending(id) {
+    return metadataEdit?.field === 'name' && metadataEdit.selection.id === id;
+}
+
 function renderActionButtons() {
     const action = pendingAction;
     if (!action) return;
@@ -369,6 +402,7 @@ function renderActionButtons() {
     const restore = action.type === 'restore';
     const working = destructiveAction === action;
     const saving = saveFirstAction === action;
+    const renaming = isRenamePending(action.selection.id);
     const confirm = byId('backup-action-confirm-btn');
     const saveFirst = byId('backup-restore-save-first');
 
@@ -376,11 +410,11 @@ function renderActionButtons() {
     confirm.innerHTML = working ? WORKING_LABEL : restore
         ? '<i class="fas fa-undo" aria-hidden="true"></i> Confirm Restore'
         : '<i class="fas fa-trash" aria-hidden="true"></i> Confirm Delete';
-    confirm.setAttribute('aria-disabled', String(Boolean(destructiveAction) || saving));
+    confirm.setAttribute('aria-disabled', String(Boolean(destructiveAction) || saving || renaming));
 
     saveFirst.hidden = !restore;
     saveFirst.disabled = savedRestore === action;
-    saveFirst.setAttribute('aria-disabled', String(Boolean(saveFirstAction) || working));
+    saveFirst.setAttribute('aria-disabled', String(Boolean(saveFirstAction) || working || renaming));
     saveFirst.innerHTML = saving ? SAVING_LABEL : saveFirst.disabled ? SAVE_FIRST_SAVED_LABEL : SAVE_FIRST_LABEL;
 }
 
@@ -453,7 +487,8 @@ function renderRestoreGroup(label, itemsHtml) {
 
 async function handleConfirmAction() {
     const action = getCurrentAction();
-    if (!action || byId('backup-action-confirm').hidden || destructiveAction || saveFirstAction === action) return;
+    if (!action || byId('backup-action-confirm').hidden || destructiveAction ||
+        saveFirstAction === action || isRenamePending(action.selection.id)) return;
 
     destructiveAction = action;
     renderActionButtons();
@@ -497,7 +532,8 @@ async function handleConfirmAction() {
 async function handleSaveFirst() {
     const action = getCurrentAction();
     if (action?.type !== 'restore' || byId('backup-action-confirm').hidden ||
-        saveFirstAction || destructiveAction === action || savedRestore === action) return;
+        saveFirstAction || destructiveAction === action || savedRestore === action ||
+        isRenamePending(action.selection.id)) return;
 
     saveFirstAction = action;
     renderActionButtons();
@@ -508,7 +544,7 @@ async function handleSaveFirst() {
         showToast('success', `Current plan saved as "${backup.name}".`);
         addSnapshot(backup);
         await reconcileLibrary();
-        await refreshBackupLibrary({ restore: action });
+        await refreshBackupLibrary();
 
         if (getCurrentAction() === action) {
             const confirmation = byId('backup-action-confirm');
@@ -535,9 +571,18 @@ async function handleSaveFirst() {
     }
 }
 
+function renderMetadataSaveButton() {
+    if (!inlineEdit) return;
+
+    const button = byId(`backup-detail-${inlineEdit.field}-save`);
+    button.setAttribute('aria-disabled', String(Boolean(metadataEdit)));
+    button.innerHTML = metadataEdit === inlineEdit ? SAVING_LABEL : SAVE_METADATA_LABEL;
+}
+
 function openEdit(field) {
     if (!hasCurrentDetails() || inlineEdit) return;
 
+    clearPendingAction();
     const edit = { field, selection };
     inlineEdit = edit;
     const editor = byId(`backup-detail-${field}-editor`);
@@ -549,14 +594,13 @@ function openEdit(field) {
     editor.innerHTML = `
         ${input}
         <div class="backup-detail-inline-actions">
-            <button type="button" id="backup-detail-${field}-save" class="ui-btn ui-btn--primary">
-                <i class="fas fa-check" aria-hidden="true"></i> Save
-            </button>
+            <button type="button" id="backup-detail-${field}-save" class="ui-btn ui-btn--primary"></button>
             <button type="button" id="backup-detail-${field}-cancel" class="ui-btn">Cancel</button>
         </div>
     `;
     const fieldInput = byId(id);
     fieldInput.value = selectedBackupDetails[field] ?? '';
+    renderMetadataSaveButton();
     launcher.hidden = true;
     editor.hidden = false;
     fieldInput.focus();
@@ -591,35 +635,43 @@ async function commitBackupEdit(edit, input) {
         return;
     }
 
-    const button = byId(`backup-detail-${field}-save`);
-    const originalLabel = button.innerHTML;
-    button.setAttribute('aria-disabled', 'true');
-    button.innerHTML = SAVING_LABEL;
     metadataEdit = edit;
+    renderMetadataSaveButton();
     try {
         const updated = await updateBackupMetadata(id, { [field]: value });
+        const changes = { [field]: updated[field] };
         libraryRevision += 1;
-        backupsCache = backupsCache.map((backup) => Number(backup.id) === id ? { ...backup, ...updated } : backup);
+        backupsCache = backupsCache.map((backup) => Number(backup.id) === id ? { ...backup, ...changes } : backup);
         updateSummaryCards();
 
-        if (inlineEdit === edit && selection === edit.selection) {
-            const focused = document.activeElement;
-            selectedBackupDetails = { ...selectedBackupDetails, ...updated };
-            clearInlineEdit();
-            renderDetailMetadata(selectedBackupDetails);
-            focusIfRemoved(focused, byId(`backup-detail-edit-${field}`));
+        if (selection.id === id) {
+            // The current visit may have started its detail read before this write committed.
+            Object.assign(selection.committedMetadata, changes);
+            if (hasCurrentDetails()) {
+                const focused = document.activeElement;
+                let fallback;
+                selectedBackupDetails = { ...selectedBackupDetails, ...changes };
+                if (inlineEdit === edit) {
+                    clearInlineEdit();
+                    fallback = byId(`backup-detail-edit-${field}`);
+                }
+                if (pendingAction && pendingAction.name !== selectedBackupDetails.name) {
+                    fallback = getActionLauncher(pendingAction);
+                    clearPendingAction();
+                }
+                renderDetailMetadata(selectedBackupDetails);
+                focusIfRemoved(focused, fallback);
+            }
         }
-        await reconcileLibrary();
+        void reconcileLibrary();
         const message = field === 'name' ? 'Backup renamed successfully.' : 'Backup note updated successfully.';
         showToast('success', selection === edit.selection ? message : `${message} Backup "${name}".`);
     } catch (error) {
         showToast('error', `Failed to update backup "${name}": ${error.message}`);
     } finally {
         metadataEdit = null;
-        if (inlineEdit === edit) {
-            button.removeAttribute('aria-disabled');
-            button.innerHTML = originalLabel;
-        }
+        renderMetadataSaveButton();
+        if (field === 'name' && pendingAction?.selection.id === id) renderActionButtons();
     }
 }
 
@@ -717,5 +769,13 @@ export function initializeBackupCenter() {
     byId('backup-detail-edit-name').addEventListener('click', () => openEdit('name'));
     byId('backup-detail-edit-note').addEventListener('click', () => openEdit('note'));
 
-    refreshBackupLibrary({ initial: true }).then(applyNavigationIntent);
+    initialLibrarySummary = {
+        manualCount: Number(byId('backup-manual-count').textContent),
+        autoCount: Number(byId('backup-auto-count').textContent),
+        latestManual: byId('backup-latest-manual').textContent.trim(),
+        latestAuto: byId('backup-latest-auto').textContent.trim(),
+        message: byId('backup-center-list').textContent.trim()
+    };
+    void refreshBackupLibrary();
+    applyNavigationIntent();
 }
