@@ -924,7 +924,6 @@ const AXE_REGISTER: Record<string, AxeFinding[]> = {
   'progression:light': [],
   'progression:dark': [],
 
-  // #736 clears the two remaining light contrast findings on body composition.
   'body_composition:light': [],
   'body_composition:dark': [],
 
@@ -932,7 +931,6 @@ const AXE_REGISTER: Record<string, AxeFinding[]> = {
   // The dark success-action ramp clears both former Excel-action findings.
   'volume_splitter:dark': [],
 
-  // #736 clears the two remaining light contrast findings on Backup Center.
   'backup:light': [],
   'backup:dark': [],
 

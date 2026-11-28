@@ -5,7 +5,9 @@
  * persists across page reloads.
  */
 import { test, expect } from './console-guard';
-import { ROUTES, SELECTORS, waitForPageReady, getDarkModeState, getStoredDarkMode } from './fixtures';
+import {
+  ROUTES, SELECTORS, waitForBodyCompositionReady, waitForPageReady, getDarkModeState, getStoredDarkMode,
+} from './fixtures';
 import { Page } from '@playwright/test';
 import { moreButton } from './workout-plan-redesign';
 
@@ -157,12 +159,25 @@ test.describe('Dark Mode Persistence', () => {
     )).toBe('dark');
 
     await page.goto(ROUTES.BODY_COMPOSITION);
-    await waitForPageReady(page);
+    await waitForBodyCompositionReady(page);
     expect(await getDarkModeState(page)).toBe('dark');
-    await expect(page.locator('.body-composition-panel').first()).toHaveCSS('background-color', 'rgb(25, 32, 40)');
-    await expect(page.locator('.frame-title').first()).toHaveCSS('color', 'rgb(243, 246, 250)');
-    await expect(page.locator('.bc-form-help')).toHaveCSS('color', 'rgb(150, 162, 177)');
-    await expect(page.locator('.bc-trend')).toHaveCSS('background-color', 'rgb(38, 49, 61)');
+    const heading = page.getByRole('heading', { level: 1, name: 'Body Composition' });
+    const calculator = page.getByRole('region', { name: 'Body Fat Calculator' });
+    const caption = calculator.locator('#bc-form-help');
+    const history = page.getByRole('region', { name: 'Snapshot History' });
+    const trend = await history.locator('tr[data-bc-snapshot-id]').count() > 0
+      ? history.getByRole('img', { name: 'Body fat percentage trend over time' })
+      : history.locator('[data-bc-trend-empty]');
+    await expect(heading).toBeVisible();
+    await expect(heading).toHaveCSS('color', 'rgb(243, 246, 250)');
+    await expect(calculator).toBeVisible();
+    await expect(calculator).toHaveCSS('background-color', 'rgb(38, 49, 61)');
+    await expect(caption).toBeVisible();
+    await expect(caption).toHaveCSS('color', 'rgb(195, 204, 215)');
+    await expect(history).toBeVisible();
+    await expect(history).toHaveCSS('background-color', 'rgb(38, 49, 61)');
+    await expect(trend).toBeVisible();
+    await expect(trend).toHaveCSS('color', 'rgb(195, 204, 215)');
     await expect.poll(() => page.evaluate(() =>
       (window as typeof window & { __themeOnFirstFrame?: string | null }).__themeOnFirstFrame
     )).toBe('dark');

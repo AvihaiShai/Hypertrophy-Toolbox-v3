@@ -32,17 +32,8 @@ export function readSmallTable(table: Locator, fields: string[], expectedRows: n
     const clip = table.parentElement!;
     const headers = Array.from(table.tHead?.querySelectorAll('th') ?? []);
     const rows = Array.from(table.tBodies[0]?.rows ?? []).filter(row => row.cells.length > 1);
-    const values = rows.map(row => Array.from(row.cells).map(cell => {
-      const clone = cell.cloneNode(true) as HTMLElement;
-      for (const child of clone.children) {
-        if (child.textContent?.trim() === cell.dataset.label) child.remove();
-      }
-      return clone.textContent?.trim() ?? '';
-    }));
-    const paintedLabels = (cell: HTMLTableCellElement, index: number) => {
-      const label = fields[index];
-      const explicit = Array.from(cell.children).find(child => child.textContent?.trim() === label && painted(child));
-      if (explicit) return getComputedStyle(explicit).fontSize === '12px' && fits(explicit.getBoundingClientRect(), cell.getBoundingClientRect());
+    const values = rows.map(row => Array.from(row.cells, cell => cell.textContent?.trim() ?? ''));
+    const paintedLabel = (cell: HTMLTableCellElement, label: string) => {
       const pseudo = getComputedStyle(cell, '::before');
       return pseudo.content.replace(/^["'](.*)["']$/, '$1') === label &&
         pseudo.fontSize === '12px' && pseudo.display !== 'none' && pseudo.visibility === 'visible' &&
@@ -55,7 +46,7 @@ export function readSmallTable(table: Locator, fields: string[], expectedRows: n
         const header = headers[index]?.getBoundingClientRect();
         return painted(cell) && cell.dataset.label === fields[index] && style.fontSize === '14px' &&
           fits(box, clip.getBoundingClientRect()) && cell.scrollWidth <= cell.clientWidth + 1 &&
-          (cards ? paintedLabels(cell, index) : !!header &&
+          (cards ? paintedLabel(cell, fields[index]) : !!header &&
             Math.abs(box.left - header.left) <= 1 && Math.abs(box.right - header.right) <= 1 &&
             (!numeric.includes(index) || ['right', 'end'].includes(style.textAlign) &&
               style.fontVariantNumeric.includes('tabular-nums')));

@@ -99,7 +99,8 @@ test('ordinary Body Composition and Backup Center frame contract', async ({ page
   const frames: Array<FramePass & FrameRead> = [];
   const evidence: object[] = [];
   const checks: { label: string; passed: boolean }[] = [];
-  const table = root.locator(body ? '.bc-table' : '.backup-detail-table');
+  const tableSelector = body ? '.bc-table' : '.backup-detail-table';
+  const table = root.locator(tableSelector);
   const detail = root.locator('[data-testid="backup-center-detail"]');
   const restore = root.locator('#backup-detail-restore');
   const confirm = root.locator('#backup-action-confirm-btn');
@@ -191,21 +192,29 @@ test('ordinary Body Composition and Backup Center frame contract', async ({ page
             (await readSmallTable(table, fields, counts, cards, numeric)).orderedHeaders)).toBe(false);
         }
         if (pass.width === 390 && pass.scale === 8 && geometry.orderedFields) {
-          const cell = table.locator('tbody td').first();
-          const label = cell.getByText(fields[0], { exact: true });
-          const reread = async () => (await readSmallTable(table, fields, counts, cards, numeric)).orderedFields;
-          if (await label.count()) {
-            expect(await withStyle(label, 'display', 'none', reread)).toBe(false);
-          } else {
-            const preview = body ? '.bc-table' : '.backup-detail-table';
+          const value = table.locator('tbody td').first().locator('span');
+          const original = await value.textContent();
+          const reread = () => readSmallTable(table, fields, counts, cards, numeric);
+          try {
+            await value.evaluate((el, text) => { el.textContent = text; }, fields[0]);
+            await expect(value).toBeVisible();
+            const labelled = await reread();
+            expect(labelled.values[0]?.[0], 'cell value matching its heading').toBe(fields[0]);
+            expect(labelled.orderedFields, 'visible card label').toBe(true);
+
             const style = await page.addStyleTag({
-              content: preview + ' tbody tr:first-child td:first-child::before { content: none !important; }',
+              content: `${tableSelector} tbody tr:first-child td:first-child::before { content: none !important; }`,
             });
             try {
-              expect(await reread()).toBe(false);
+              const unlabelled = await reread();
+              expect(unlabelled.orderedFields, 'suppressed card label').toBe(false);
+              expect(unlabelled.values[0]?.[0]).toBe(fields[0]);
+              await expect(value).toBeVisible();
             } finally {
               await style.evaluate(el => (el as Element).remove());
             }
+          } finally {
+            await value.evaluate((el, text) => { el.textContent = text; }, original);
           }
         }
       }
