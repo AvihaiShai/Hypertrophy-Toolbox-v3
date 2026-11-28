@@ -1,148 +1,190 @@
-/* Progression Plan Styles */
-.progression-plan-container {
-    --progression-accent: var(--accent, #4c6ef5);
-    --progression-badge-ink: var(--ink-1, #eef1f6);
-    --progression-badge-surface: var(--surface-1, #161a2d);
-    --progression-copy-muted: var(--ink-2, #4a5170);
-    --progression-copy-muted-dark: var(--ink-2, #b4bad0);
-    --progression-success: var(--success, #16a34a);
-    --progression-success-dark: var(--success, #22c55e);
-
-    padding: 2rem;
-    padding-top: 70px; /* Account for navbar */
-    background: transparent;
-    border-radius: 10px;
-    box-shadow: none;
+.progression-plan-container > .ui-panel + .ui-panel {
+    margin-block-start: 16px;
 }
 
-/* Page header inside progression container */
-.progression-plan-container .page-header {
-    margin-top: -40px;
-    margin-bottom: 1.5rem;
+.progression-plan-container h2 {
+    margin: 0 0 12px;
+    color: var(--ink-1);
+    font: 600 18px/24px Inter, sans-serif;
 }
 
-.exercise-selector {
-    max-width: 600px;
-    margin: 0 auto 2rem;
+.exercise-selector .ui-select {
+    width: min(100%, 480px);
+    text-overflow: ellipsis;
 }
 
-.suggestions-container {
-    margin-top: 2rem;
+.progression-suggestions {
+    display: grid;
+    gap: 12px;
 }
 
 .suggestion-card {
-    min-height: 200px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-control-radius);
+    overflow-wrap: anywhere;
 }
 
-.suggestion-card .card-body {
-    gap: var(--s-3, 12px);
-    padding: 1.5rem;
+.suggestion-card .card-title {
+    margin: 0;
+    color: var(--ink-1);
+    font: 600 16px/24px Inter, sans-serif;
 }
 
 .suggestion-card .card-text {
-    color: var(--progression-copy-muted);
+    margin: 0;
+    color: var(--ink-2);
 }
 
 .set-goal-btn {
-    margin-top: auto;
-    width: 100%;
+    max-width: 100%;
+    margin-block-start: auto;
+    text-align: start;
+}
+
+.progression-suggestion-message {
+    grid-column: 1 / -1;
+    margin: 0;
+}
+
+.current-goals .current-goals__scroll-hint {
+    margin: 0 0 8px;
+    color: var(--ink-2);
+    font: 400 12px/16px Inter, sans-serif;
 }
 
 .current-goals .goal-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: 6px;
 }
 
-.current-goals .goal-actions .btn {
-    margin-right: 0;
+.current-goals .goal-actions button {
+    max-width: 100%;
+    min-width: 44px;
 }
 
-.current-goals .goal-status-badge {
-    border-radius: 999px;
-    font-size: 0.78rem;
-    font-weight: 600;
-    letter-spacing: 0;
-    padding: 0.4rem 0.7rem;
+.current-goals .goal-actions i {
+    flex: none;
 }
 
-.current-goals .goal-status-badge.bg-primary {
-    background: color-mix(in srgb, var(--progression-accent) 18%, transparent) !important;
-    border: 1px solid color-mix(in srgb, var(--progression-accent) 28%, transparent);
-    color: var(--progression-accent) !important;
+/* Keep the advisory distinct from the suggestion grid. */
+.progression-fatigue {
+    margin-block-start: 16px;
+    padding-block-start: 12px;
+    border-block-start: 1px dashed var(--ink-3);
+    color: var(--ink-2);
 }
 
-.current-goals .goal-status-badge.bg-success {
-    background: color-mix(in srgb, var(--progression-success) 18%, transparent) !important;
-    border: 1px solid color-mix(in srgb, var(--progression-success) 26%, transparent);
-    color: color-mix(in srgb, var(--progression-success) 84%, #0f172a 16%) !important;
+.progression-fatigue__headline {
+    margin: 4px 0 0;
+    color: var(--ink-1);
+    font: 600 14px/20px Inter, sans-serif;
 }
 
-[data-theme='dark'] .current-goals .goal-status-badge.bg-primary {
-    background: color-mix(in srgb, var(--progression-accent) 22%, var(--progression-badge-surface) 78%) !important;
-    border-color: color-mix(in srgb, var(--progression-accent) 34%, transparent);
-    color: var(--progression-badge-ink) !important;
+.progression-fatigue small {
+    font: 400 12px/16px Inter, sans-serif;
 }
 
-[data-theme='dark'] .current-goals .goal-status-badge.bg-success {
-    background: color-mix(in srgb, var(--progression-success-dark) 24%, var(--progression-badge-surface) 76%) !important;
-    border-color: color-mix(in srgb, var(--progression-success-dark) 34%, transparent);
-    color: var(--progression-badge-ink) !important;
+#goalForm, #goalSettingExercise, #deleteGoalQuestion, #deleteGoalSubject {
+    font: 400 14px/20px Inter, sans-serif;
+    overflow-wrap: anywhere;
 }
 
-/* Modal Styles - Progression Page Specific */
-/* Custom backdrop REMOVED - causes visual artifacts with CSS zoom scaling */
-/* The shared modal shadow provides visual separation */
-
-#goalSettingModal {
-    z-index: 1060 !important;
+#deleteGoalSubject, #goalSettingExercise {
+    color: var(--ink-2);
+    font-weight: 500;
 }
 
-#goalSettingModal.show {
-    display: block !important;
+#deleteGoalSubject {
+    margin: 0;
 }
 
-#goalSettingModal .modal-dialog {
-    max-width: 500px;
-    margin: 1.75rem auto;
-    pointer-events: auto !important;
+#goalForm, .goal-number-fields, .goal-field {
+    display: grid;
+    gap: 12px;
+}
+
+.goal-number-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.goal-field {
+    min-width: 0;
+    align-content: start;
+    gap: 4px;
+}
+
+.goal-field label {
+    color: var(--ink-1);
+    font-weight: 500;
+}
+
+.goal-field input:disabled {
+    background: var(--surface-1);
+    border-color: var(--ui-hairline);
+}
+
+/* Keep the calendar in the scrollable body so it cannot cover the footer. */
+.goal-field .flatpickr-wrapper {
+    width: 100%;
+}
+
+.goal-field .flatpickr-calendar.static.open {
     position: relative;
-    z-index: 1061 !important;
+    top: auto;
+    left: auto;
+    width: min(100%, 308px);
+    margin-block-start: 4px;
 }
 
-#goalSettingModal .modal-content,
-#goalSettingModal .modal-body,
-#goalSettingModal .modal-header,
-#goalSettingModal .modal-footer,
-#goalSettingModal .modal-body .form-control,
-#goalSettingModal .modal-body .form-label,
-#goalSettingModal .modal-footer .btn {
-    pointer-events: auto !important;
+.goal-field .flatpickr-days,
+.goal-field .dayContainer {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
 }
 
-#goalSettingModal .modal-content {
-    position: relative;
-    z-index: 1062 !important;
+@media (min-width: 768px) {
+    .progression-suggestions {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .current-goals td[data-label="Goal Type"],
+    .current-goals td[data-label="Goal Date"] {
+        white-space: nowrap;
+    }
 }
 
-#goalSettingModal .modal-body .form-control {
-    cursor: text;
-    z-index: 1063 !important;
-    position: relative;
+@media (min-width: 1360px) {
+    .progression-suggestions {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
 }
 
-/* Goal type specific styling */
-.suggestion-card[data-goal-type="weight"] .card-title {
-    color: #0d6efd;  /* Bootstrap primary */
-}
+@media (max-width: 767.98px) {
+    .current-goals .ui-summary-table {
+        overflow-wrap: anywhere;
+    }
 
-.suggestion-card[data-goal-type="reps"] .card-title {
-    color: #198754;  /* Bootstrap success */
-}
+    .current-goals .summary-table-region {
+        overflow: visible;
+    }
 
-/* Flatpickr custom styles */
-.goal-date-input {
-    cursor: pointer !important;
+    .current-goals td[data-label="Actions"] {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+    }
+
+    .current-goals .goal-actions button {
+        flex: 1 1 auto;
+    }
 }
 
 /* Dark mode flatpickr */
@@ -184,7 +226,8 @@
     color: var(--progression-calendar-ink);
 }
 
-[data-theme='dark'] .flatpickr-day:hover {
+[data-theme='dark'] .flatpickr-day:hover,
+[data-theme='dark'] .flatpickr-day:focus {
     background: var(--progression-calendar-border);
     border-color: var(--progression-calendar-border);
 }
@@ -210,148 +253,4 @@
 [data-theme='dark'] .flatpickr-months .flatpickr-prev-month:hover svg,
 [data-theme='dark'] .flatpickr-months .flatpickr-next-month:hover svg {
     fill: var(--progression-calendar-accent);
-}
-
-@media (max-width: 767.98px) {
-    .current-goals .goal-actions .btn {
-        width: 100%;
-    }
-}
-
-/* Current Goals (#716). Between the shared card layout (<=576px) and desktop,
-   the .tbl-wrap--full modifier leaves overflow visible, so the seven-column
-   table spilled past the viewport, where the body clips it. Scroll it inside
-   its labelled, focusable region instead. */
-@media screen and (min-width: 576.02px) and (max-width: 1200px) {
-    .current-goals .tbl-wrap.tbl-wrap--full {
-        overflow-x: auto;
-    }
-}
-
-.current-goals .current-goals__scroll-hint {
-    color: var(--progression-copy-muted);
-    font-size: 0.85rem;
-    margin: 0 0 0.5rem;
-}
-
-/* Hierarchical Dropdown Styles */
-.routine-dropdown {
-    position: relative;
-    background-color: #fdf5e6;
-    border: 1px solid #ced4da;
-    border-radius: 4px;
-}
-
-/* Dropdown Animation */
-.routine-dropdown option {
-    transition: background-color 0.2s ease;
-}
-
-/* Uniform Dropdown Styles */
-.uniform-dropdown {
-    width: 100%;
-    min-width: 200px;
-    max-width: 100%;
-    height: 42px;
-    padding: 8px 12px;
-    font-size: 0.95rem;
-    border-radius: 4px;
-    transition: all 0.2s ease-in-out;
-}
-
-/* Exercise Dropdown Specific */
-.exercise-dropdown {
-    background-color: #f5f5f5;
-    border: 1px solid #ddd;
-}
-
-/* Filter Dropdown Specific */
-.filter-dropdown {
-    background-color: #e3f2fd;
-    border: 1px solid #90caf9;
-}
-
-/* Focus States */
-.uniform-dropdown:focus {
-    outline: none;
-    box-shadow: 0 0 0 0.2rem rgba(0, 123, 255, 0.25);
-    border-color: #80bdff;
-}
-
-/* Dropdown Container */
-.col-lg-3.col-md-4.col-sm-6 {
-    display: flex;
-    flex-direction: column;
-}
-
-/* Label Styling */
-.form-label {
-    margin-bottom: 0.5rem;
-    font-weight: 500;
-}
-
-/* Responsive Adjustments */
-@media (max-width: 768px) {
-    .uniform-dropdown {
-        min-width: 100%;
-        font-size: 0.9rem;
-    }
-}
-
-/* Ensure consistent spacing */
-.dropdown-group select {
-    margin-bottom: 1rem;
-}
-
-/* Ensure proper alignment in the form */
-#filters-form .col-lg-3,
-#filters-form .col-md-4,
-#filters-form .col-sm-6 {
-    padding: 0.5rem;
-}
-
-/* Phase 2D-B — advisory fatigue context (neutral, read-only). Visually
-   distinct from the suggestion cards: a dashed-top separator, an uppercase
-   neutral chip, the muscle headline, and the mandatory advisory line. Never
-   confidence-tinted — it does not imply the suggestion changed. */
-#suggestionsFatigueContext[hidden] {
-    display: none;
-}
-
-.progression-fatigue {
-    border-top: 1px dashed color-mix(in srgb, var(--progression-copy-muted) 22%, transparent);
-    margin-top: 1rem;
-    padding-top: 0.75rem;
-}
-
-.progression-fatigue__chip {
-    align-items: center;
-    background: color-mix(in srgb, var(--progression-copy-muted) 10%, transparent);
-    border: 1px solid color-mix(in srgb, var(--progression-copy-muted) 26%, transparent);
-    border-radius: 999px;
-    color: var(--progression-copy-muted);
-    display: inline-flex;
-    font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    padding: 0.15rem 0.6rem;
-    text-transform: uppercase;
-}
-
-.progression-fatigue__headline {
-    color: var(--ink-1, #22283a);
-    font-size: 0.9rem;
-    font-weight: 600;
-    margin: 0.4rem 0 0.15rem;
-}
-
-.progression-fatigue__advisory {
-    color: var(--progression-copy-muted);
-    display: block;
-    font-size: 0.78rem;
-}
-
-[data-theme='dark'] .progression-fatigue__chip {
-    background: color-mix(in srgb, var(--progression-copy-muted-dark) 14%, transparent);
-    border-color: color-mix(in srgb, var(--progression-copy-muted-dark) 28%, transparent);
 }

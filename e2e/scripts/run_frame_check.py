@@ -114,6 +114,7 @@ def seed_fatigue_periods(run: Path, database: Path, source: Path) -> None:
 
 
 SUMMARY_CONTROL = "5668cfa3c2d7b6ba1a7c180dd2245e56613b1600"
+PROGRESSION_CONTROL = "be40b2af08b3efa96b40c7f195d7066ebc433d80"
 ROUTES: dict[str, Route] = {
     "workout_log": Route("Workout Log", "workout-log-frame.check.ts", "5dc83cef", seed_workout_log),
     "workout_plan": Route("Workout Plan", "workout-plan-frame.check.ts", "8b023d1a"),
@@ -121,6 +122,7 @@ ROUTES: dict[str, Route] = {
     "weekly_summary": Route("Weekly Summary", "summary-fatigue-frame.check.ts", SUMMARY_CONTROL),
     "session_summary": Route("Session Summary", "summary-fatigue-frame.check.ts", SUMMARY_CONTROL),
     "fatigue": Route("Fatigue", "summary-fatigue-frame.check.ts", SUMMARY_CONTROL, seed_fatigue_periods),
+    "progression": Route("Progression", "progression-frame.check.ts", PROGRESSION_CONTROL),
 }
 
 

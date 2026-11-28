@@ -2,6 +2,7 @@ import { test, expect } from './strict-fixtures';
 import { ROUTES } from './fixtures';
 import { addPlanRow, BENCH, planData } from './workout-plan-fixture';
 import { summaryResponse } from './summary-records';
+import { addGoal, CONTROL_GOALS, goalRow, removeGoals } from './progression-fixture';
 
 /**
  * Rendered contrast contract for table separators.
@@ -50,7 +51,9 @@ const THEMES = ['light', 'dark'] as const;
 
 for (const surface of SURFACES) {
   const isSummary = surface.name === 'weekly-summary' || surface.name === 'session-summary';
-  const widths = isSummary ? [...VIEWPORTS, {name:'phone', width:390, height:844}] : VIEWPORTS;
+  const isProgression = surface.name === 'progression';
+  const realRows = isSummary || isProgression;
+  const widths = realRows ? [...VIEWPORTS, {name:'phone', width:390, height:844}] : VIEWPORTS;
   for (const viewport of widths) {
     for (const theme of THEMES) {
       test(`separator contrast: ${surface.name} ${viewport.name} ${theme}`, async ({ page }) => {
@@ -72,7 +75,11 @@ for (const surface of SURFACES) {
           planId = plan.find((row: {routine: string}) => row.routine === routine).id;
           expect((await page.request.post('/export_to_workout_log')).ok()).toBe(true);
         }
+        const goalIds: number[] = [];
         try {
+          if (isProgression) {
+            for (const goal of CONTROL_GOALS.slice(0, 2)) goalIds.push(await addGoal(page.request, goal));
+          }
           const populated = isSummary ? summaryResponse(page,surface.route,'total') : null;
           await page.goto(surface.route);
           if (populated) {
@@ -82,12 +89,13 @@ for (const surface of SURFACES) {
             await expect(page.locator(surface.table).locator('tbody tr:visible')).toHaveCount(records.length);
             await expect(page.locator(surface.table).locator('td[data-raw-value="Chest"]:visible').first()).toBeVisible();
           }
+          for (const id of goalIds) await expect(goalRow(page, id)).toBeVisible();
           await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
           if (surface.name === 'workout-plan') {
             await expect(page.locator('#workout')).toHaveAttribute('data-plan-state', /^(empty|populated)$/);
           }
 
-          const measured = await page.evaluate(({ table, isPlan, isSummary }) => {
+          const measured = await page.evaluate(({ table, isPlan, realRows, goalIds }) => {
             const tbl = document.querySelector(table);
             if (!tbl) return { missing: true as const };
 
@@ -107,9 +115,12 @@ for (const surface of SURFACES) {
             const cols = tbl.querySelectorAll('thead th').length || 3;
             const body = tbl.querySelector('tbody') ?? tbl.appendChild(document.createElement('tbody'));
             const dataRows = () =>
-              Array.from(body.querySelectorAll('tr')).filter((r) => r.querySelectorAll('td').length > 1);
-            if (isSummary && dataRows().length < 2) return {missing: true as const};
-            while (!isSummary && dataRows().length < 2) {
+              Array.from(body.querySelectorAll('tr')).filter(row =>
+                row.cells.length > 1 && (!goalIds.length || goalIds.includes(
+                  Number(row.querySelector('.delete-goal')?.getAttribute('data-goal-id')),
+                )));
+            if (realRows && dataRows().length < 2) return {missing: true as const};
+            while (!realRows && dataRows().length < 2) {
               const row = document.createElement('tr');
               for (let c = 0; c < cols; c++) {
                 const td = document.createElement('td');
@@ -155,6 +166,11 @@ for (const surface of SURFACES) {
             }
             const cs = getComputedStyle(td);
             const trs = getComputedStyle(tr);
+            const next = dataRows()[1];
+            if (goalIds.length && (tr.nextElementSibling !== next ||
+                Array.from([tr, td, next, next.cells[0]]).some(node => !node.getClientRects().length))) {
+              return { missing: true as const };
+            }
             // Compose translucent ancestor surfaces from the canvas forward.
             // Card borders face the parent outside the card. Table dividers
             // face the cells on either side, including Bootstrap's inset stripe.
@@ -180,11 +196,11 @@ for (const surface of SURFACES) {
               tdWidth: cs.borderBottomWidth,
               trColor: trs.borderTopColor,
               trWidth: trs.borderTopWidth,
-              backdrop: isSummary ? painted(td) : backdrop(td),
-              adjacent: isSummary ? painted(dataRows()[1].cells[0]) : undefined,
-              outside: isSummary ? painted(tr.parentElement) : undefined,
+              backdrop: realRows ? painted(td) : backdrop(td),
+              adjacent: realRows ? painted(next.cells[0]) : undefined,
+              outside: realRows ? painted(tr.parentElement) : undefined,
             };
-          }, { table: surface.table, isPlan: surface.name === 'workout-plan', isSummary });
+          }, { table: surface.table, isPlan: surface.name === 'workout-plan', realRows, goalIds });
 
           expect(measured.missing, `no ${surface.table} on ${surface.name}`).toBe(false);
           if (measured.missing) return;
@@ -238,7 +254,7 @@ for (const surface of SURFACES) {
               expect(parseFloat(measured.trWidth), 'cards draw a top border').toBeGreaterThan(0);
             }
           }
-          if (isSummary) {
+          if (realRows) {
             if (viewport.width < 768) {
               expect(parseFloat(measured.trWidth), 'painted phone card outline').toBeGreaterThan(0);
             } else {
@@ -249,6 +265,7 @@ for (const surface of SURFACES) {
           check('field separator (td bottom border)', measured.tdColor, measured.tdWidth);
           if (surface.name !== 'workout-log') check('row-card outline (tr border)', measured.trColor, measured.trWidth,measured.outside);
         } finally {
+          await removeGoals(page.request, goalIds);
           if (planId !== undefined) {
             expect((await page.request.post('/remove_exercise', {data: { id: planId }})).ok()).toBe(true);
           }

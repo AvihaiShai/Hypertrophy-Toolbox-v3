@@ -338,6 +338,16 @@ def test_summary_and_fatigue_share_the_verified_navigation_control(route):
     assert row.seed is (frame.seed_fatigue_periods if route == "fatigue" else None)
 
 
+def test_progression_uses_its_verified_application_control() -> None:
+    row = frame.ROUTES["progression"]
+    assert (row.label, row.check, row.control) == (
+        "Progression",
+        "progression-frame.check.ts",
+        "be40b2af08b3efa96b40c7f195d7066ebc433d80",
+    )
+    assert row.seed is None
+
+
 @pytest.mark.parametrize("route", ROUTE_KEYS)
 def test_registered_check_exists_and_stays_out_of_the_default_run(route: str) -> None:
     check = frame.ROUTES[route].check

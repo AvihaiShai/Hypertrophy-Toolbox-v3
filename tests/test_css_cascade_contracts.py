@@ -256,7 +256,8 @@ def test_relocated_frame_selectors_remain_reachable_from_runtime_hooks() -> None
     for summary in (weekly, session):
         assert "{% block main_class %}ui-page-frame{% endblock %}" in summary
         assert '{% include "partials/_summary_panels.html" %}' in summary
-    assert 'class="progression-plan-container"' in progression
+    assert re.search(r'class="[^"]*\bprogression-plan-container\b', progression)
+    assert "ui-page-frame" in progression
     for route_hook in ('id="workout"', "workout-log-page", "summary-frame"):
         assert route_hook not in progression
 
@@ -387,7 +388,7 @@ def test_body_composition_tokens_keep_page_ownership_and_shared_heading_winner()
     assert "document.querySelector('[data-bc-app]')" in body_composition_js
 
 
-def test_progression_tokens_preserve_route_ownership_and_live_dark_cascade() -> None:
+def test_progression_uses_shared_components_and_preserves_asset_order() -> None:
     base = (ROOT / "templates" / "base.html").read_text(encoding="utf-8")
     template = (ROOT / "templates" / "progression_plan.html").read_text(
         encoding="utf-8"
@@ -395,16 +396,10 @@ def test_progression_tokens_preserve_route_ownership_and_live_dark_cascade() -> 
     css = (ROOT / "static" / "css" / "pages-progression.css").read_text(
         encoding="utf-8"
     )
-    components = (ROOT / "static" / "css" / "components.css").read_text(
-        encoding="utf-8"
-    )
     progression_js = (
         ROOT / "static" / "js" / "modules" / "progression-plan.js"
     ).read_text(encoding="utf-8")
 
-    # Flatpickr loads immediately before the route bundle. The route remains
-    # before the late shared motion/theme boundary, and no document-wide :has()
-    # scope is introduced (it altered Progression mask compositing in WP4.2).
     assert template.index("flatpickr.min.css") < template.index(
         "css/pages-progression.css"
     )
@@ -413,60 +408,26 @@ def test_progression_tokens_preserve_route_ownership_and_live_dark_cascade() -> 
     assert "html:has(" not in css
     assert ":root" not in css
 
-    for token, minimum_consumers in (
-        ("--progression-accent", 5),
-        ("--progression-badge-ink", 2),
-        ("--progression-badge-surface", 2),
-        ("--progression-copy-muted", 6),
-        ("--progression-copy-muted-dark", 2),
-        ("--progression-success", 3),
-        ("--progression-success-dark", 2),
-        ("--progression-calendar-accent", 3),
-        ("--progression-calendar-border", 3),
-        ("--progression-calendar-ink", 5),
-        ("--progression-calendar-surface", 5),
-    ):
-        assert css.count(f"{token}:") == 1
-        assert css.count(f"var({token})") >= minimum_consumers
+    def classes(tag: str) -> set[str]:
+        match = re.search(r'\bclass="([^"]*)"', tag)
+        assert match is not None, tag
+        return set(match[1].split())
 
-    # Shared important component rules own headings, suggestion-card titles,
-    # dark card copy, and table colors. The former route dark card-copy rule
-    # was dead; the remaining fatigue dark rule owns only its live mix changes.
-    assert ".glass-neumorph-card .card-title" in components
-    assert (
-        "[data-theme='dark'] .progression-plan-container "
-        ".glass-neumorph-card .card-text"
-    ) in components
-    assert "[data-theme='dark'] .progression-plan-container .suggestion-card .card-text" not in css
-    assert "[data-theme='dark'] .progression-fatigue__headline" not in css
-    assert "[data-theme='dark'] .progression-fatigue__advisory" not in css
-    dark_chip = re.search(
-        r"\[data-theme='dark'\] \.progression-fatigue__chip\s*\{(?P<body>.*?)\}",
-        css,
-        re.DOTALL,
+    title = re.search(r"<h1\b[^>]*>", template)
+    select = re.search(r'<select\b[^>]*id="exerciseSelect"[^>]*>', template)
+    table = re.search(r"<table\b[^>]*data-visual-preserve-border[^>]*>", template)
+    region = re.search(
+        r'<div\b[^>]*aria-label="Current progression goals table"[^>]*>', template
     )
-    assert dark_chip is not None
-    assert "background:" in dark_chip.group("body")
-    assert "border-color:" in dark_chip.group("body")
-    assert re.search(r"^\s*color\s*:", dark_chip.group("body"), re.MULTILINE) is None
-
-    # Live route-owned behavior and geometry selectors stay intact.
-    for selector in (
-        "#goalSettingModal {",
-        "#goalSettingModal.show {",
-        "[data-theme='dark'] .current-goals .goal-status-badge.bg-primary {",
-        "[data-theme='dark'] .current-goals .goal-status-badge.bg-success {",
-        "[data-theme='dark'] .flatpickr-calendar {",
-        ".progression-fatigue {",
-    ):
-        assert css.count(selector) == 1
-    assert css.count("@media (max-width: 767.98px)") == 1
-    assert css.count("@media (max-width: 768px)") == 1
-
-    assert 'class="progression-plan-container"' in template
-    assert 'id="exerciseSelect"' in template
-    assert 'id="suggestionsFatigueContext" hidden' in template
+    pending = re.search(r'<span\b[^>]*>\s*In Progress\s*</span>', template)
+    assert title is not None and "ui-page-title" in classes(title[0])
+    assert select is not None and "ui-select" in classes(select[0])
+    assert table is not None and "ui-summary-table" in classes(table[0])
+    assert region is not None and "summary-table-region" in classes(region[0])
+    assert pending is not None and {"badge", "ui-badge", "ui-badge--pending"} <= classes(pending[0])
+    assert "ui-badge--achieved" in progression_js
     assert "document.getElementById('exerciseSelect')" in progression_js
+    assert 'id="suggestionsFatigueContext" hidden' in template
     assert "section.className = 'progression-fatigue'" in progression_js
 
 
@@ -1246,7 +1207,7 @@ def test_workout_log_drops_inert_responsive_table_and_frame_families() -> None:
     assert 'col[data-column="routine"]' in css
     assert "grid-template-columns: repeat(2, minmax(0, 1fr))" in css
     shared = (ROOT / "static/css/components.css").read_text(encoding="utf-8")
-    assert ".progression-plan-container .table.table-calm" in shared
+    assert '#workout[data-page="workout-plan"], .workout-log-page, .summary-frame.frame-calm-glass' in shared
 
 
 def test_workout_log_drops_cascade_dead_header_and_cell_glass() -> None:

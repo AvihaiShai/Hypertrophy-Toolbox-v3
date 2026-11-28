@@ -12,10 +12,10 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **816** |
+| Playwright tests (chromium) | **862** |
 | Playwright spec files | **33** |
-| Required functional gate — `E2E Functional (Chromium)` | **666** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **4834** across 146 files |
+| Required functional gate — `E2E Functional (Chromium)` | **712** tests across 25 specs |
+| pytest collected nodes (deterministic subset) | **4851** across 146 files |
 | pytest test files (all) | **147** |
 | JS unit cases (Vitest) | **271** across 15 files |
 | Hard waits (lines containing waitForTimeout) | **77** across 14 files |
@@ -26,7 +26,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 
 | Spec | Tests | In required functional set |
 |---|---:|:---:|
-| `accessibility.spec.ts` | 45 | yes |
+| `accessibility.spec.ts` | 47 | yes |
 | `api-integration.spec.ts` | 57 | yes |
 | `body-composition.spec.ts` | 10 | yes |
 | `browser-navigation-state.spec.ts` | 3 | yes |
@@ -43,7 +43,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `listener-cleanup.spec.ts` | 3 | — |
 | `nav-dropdown.spec.ts` | 30 | yes |
 | `program-backup.spec.ts` | 37 | — |
-| `progression.spec.ts` | 42 | yes |
+| `progression.spec.ts` | 84 | yes |
 | `replace-exercise-errors.spec.ts` | 3 | yes |
 | `smoke-navigation.spec.ts` | 20 | yes |
 | `summary-pages.spec.ts` | 37 | yes |
@@ -52,7 +52,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `user-profile.spec.ts` | 24 | yes |
 | `validation-boundary.spec.ts` | 27 | yes |
 | `visual-baseline-thumbnails.spec.ts` | 18 | — |
-| `visual-field-separator.spec.ts` | 46 | yes |
+| `visual-field-separator.spec.ts` | 48 | yes |
 | `visual.spec.ts` | 66 | — |
 | `volume-progress.spec.ts` | 16 | yes |
 | `volume-splitter.spec.ts` | 64 | yes |
@@ -205,7 +205,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_weekly_summary_unassigned.py` | 20 |
 | `tests/test_workout_controls_busy_signal_contracts.py` | 9 |
 | `tests/test_workout_log_calibration_route.py` | 7 |
-| `tests/test_workout_log_frame_runner.py` | 109 |
+| `tests/test_workout_log_frame_runner.py` | 126 |
 | `tests/test_workout_log_routes.py` | 86 |
 | `tests/test_workout_log_utils.py` | 30 |
 | `tests/test_workout_plan_routes.py` | 139 |

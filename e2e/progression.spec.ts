@@ -7,9 +7,185 @@
  * - Goals table
  * - Delete confirmation modal
  */
-import type { Page } from '@playwright/test';
+import type { Locator, Page, Response, Route, TestInfo } from '@playwright/test';
 import { test, expect, ROUTES, SELECTORS, waitForPageReady } from './fixtures';
 import { test as dataSafetyTest, test as guardedTest } from './console-guard';
+import {
+  addGoal, chooser, CONTROL_GOALS, DELETE_GOAL, FATIGUE_SETTINGS, GOAL_HEADERS, goalRow,
+  goalRows, goalsPanel, removeGoals, SAVE_GOAL, selectExercise, SIX_SUGGESTION_TYPES,
+  suggestionCards, SUGGESTIONS, withScoredBench,
+} from './progression-fixture';
+import type { Suggestion } from './progression-fixture';
+import { BENCH, LONG_EXERCISE, planPost, ROW } from './workout-plan-fixture';
+
+const GOAL_TITLES = {
+  weight: 'Set Weight Goal',
+  reps: 'Set Repetition Goal',
+  sets: 'Set Volume Goal',
+  technique: 'Set Technique Goal',
+};
+const BASE_GOAL_TYPES: Record<string, keyof typeof GOAL_TITLES> = {
+  maintain_progress: 'reps', double_progression_reps: 'reps', double_progression_weight: 'weight',
+  reduce_weight: 'weight', weight: 'weight', reps: 'reps', sets: 'sets', technique: 'technique',
+};
+const CURRENT_VALUE = '/get_current_value';
+const SUGGESTIONS_PANEL = '#suggestionsContainer';
+const SET_DIALOG = '#goalSettingModal';
+const DELETE_DIALOG = '#deleteGoalModal';
+const EMPTY_GOALS = 'No current goals.';
+const UNAVAILABLE = 'Progression acceptance service unavailable';
+const RESOURCE_503 = 'Failed to load resource: the server responded with a status of 503 (Service Unavailable)';
+
+const goalOperationTest = guardedTest.extend<{ ownedGoalIds: number[] }>({
+  ownedGoalIds: [async ({ request }, use) => {
+    const ids: number[] = [];
+    await use(ids);
+    await removeGoals(request, ids);
+  }, { timeout: 20_000 }],
+});
+
+function boundGoalOperation(page: Page, testInfo: TestInfo) {
+  testInfo.setTimeout(45_000);
+  page.setDefaultTimeout(6_000);
+  page.setDefaultNavigationTimeout(10_000);
+}
+
+function expectedFailure(endpoint: string, method: string, handler?: string) {
+  const requestId = '\\[req_[0-9a-z_]+\\]';
+  return { expected: [
+    { match: RESOURCE_503, reason: `Chromium reports the deliberate ${method} ${endpoint} 503` },
+    {
+      match: new RegExp(`^${requestId} API Error: \\{url: ${endpoint}, method: ${method}, status: 503, error: Object\\}$`),
+      reason: 'fetch-wrapper logs the exact deliberately failed operation',
+    },
+    {
+      match: new RegExp(`^${requestId} API Error \\(final\\): \\{url: ${endpoint}, method: ${method}, error: Object\\}$`),
+      reason: 'fetch-wrapper has no retry for this deliberate write or selection failure',
+    },
+    ...(handler ? [{
+      match: new RegExp(`^${handler}: \\{code: INTERNAL_ERROR, message: ${UNAVAILABLE}, requestId: req_[0-9a-z_]+\\}$`),
+      reason: 'the live operation handler reports the fixture message',
+    }] : []),
+  ] };
+}
+
+function unavailable(route: Route) {
+  return route.fulfill({
+    status: 503, json: { ok: false, status: 'error', error: { code: 'INTERNAL_ERROR', message: UNAVAILABLE } },
+  });
+}
+
+function track503s(page: Page) {
+  const endpoints: string[] = [];
+  page.on('console', message => {
+    if (message.type() === 'error' && message.text() === RESOURCE_503) {
+      endpoints.push(new URL(message.location().url, page.url()).pathname);
+    }
+  });
+  return endpoints;
+}
+
+function responseFor(page: Page, endpoint: string, method = 'POST') {
+  return page.waitForResponse(response => new URL(response.url()).pathname === endpoint &&
+    response.request().method() === method);
+}
+
+function escapeRegExp(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+async function expectOwnedDialog(page: Page, exercise: string, suggestion: Suggestion) {
+  const type = BASE_GOAL_TYPES[suggestion.type];
+  const dialog = page.getByRole('dialog', { name: GOAL_TITLES[type], exact: true });
+  await expect(dialog.getByText(exercise, { exact: true })).toBeVisible();
+  await expect(dialog.locator('#goalType')).toHaveValue(type);
+  await expect(dialog.locator('#exerciseName')).toHaveValue(exercise);
+  for (const [name, value] of [
+    ['Current Value', suggestion.current_value], ['Target Value', suggestion.suggested_value],
+  ] as const) {
+    const field = dialog.getByRole('spinbutton', { name });
+    await expect(field).toHaveValue(value == null || type === 'technique' ? '' : String(value));
+    if (type === 'technique') await expect(field).toBeDisabled();
+    else await expect(field).toBeEditable();
+  }
+  return dialog;
+}
+
+async function expectSuggestionCards(page: Page, exercise: string, suggestions: Suggestion[]) {
+  const cards = suggestionCards(page);
+  await expect(cards).toHaveCount(suggestions.length);
+  await expect(cards.locator('.card-title')).toHaveText(suggestions.map(item => item.title));
+  await expect(cards.locator('.card-text')).toHaveText(suggestions.map(item => item.description));
+  await expect(cards.getByRole('button')).toHaveText(suggestions.map(item => item.action));
+  for (const [index, item] of suggestions.entries()) {
+    const action = cards.nth(index).getByRole('button');
+    await expect(action).toHaveAttribute('data-exercise', exercise);
+    await expect(action).toHaveAttribute('data-goal-type', item.type);
+    await expect(action).toHaveAttribute('data-current-value', item.current_value == null ? '' : String(item.current_value));
+    await expect(action).toHaveAttribute('data-target-value', item.suggested_value == null ? '' : String(item.suggested_value));
+  }
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(finish => { resolve = finish; });
+  return { promise, resolve };
+}
+
+/** Hold exactly one reply. Observe its browser response before reading stale UI. */
+async function holdResponse(page: Page, endpoint: string, reply?: (route: Route) => Promise<void>) {
+  const release = deferred<void>();
+  await page.route('**' + endpoint, async route => {
+    await release.promise;
+    if (reply) await reply(route);
+    else await route.continue();
+  }, { times: 1 });
+  const arrived = page.waitForRequest(request => new URL(request.url()).pathname === endpoint);
+  // An earlier action assertion may throw before the caller reaches this waiter.
+  void arrived.catch(() => {});
+  return {
+    arrived,
+    async release({ waitForPaint = true } = {}) {
+      const request = await arrived;
+      const received = page.waitForResponse(response => response.request() === request);
+      release.resolve();
+      const response = await received;
+      await response.finished();
+      // For saves the caller waits for navigation instead of painting in the old document.
+      if (waitForPaint) {
+        await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+      }
+      return response;
+    },
+  };
+}
+
+async function openSuggestion(page: Page, type: string, exercise = BENCH) {
+  const trigger = suggestionCards(page).locator(`button[data-goal-type="${type}"]`).first();
+  await expect(trigger).toHaveAttribute('data-exercise', exercise);
+  await trigger.click();
+  const dialog = page.locator(SET_DIALOG);
+  await expect(dialog).toBeVisible();
+  return { trigger, dialog };
+}
+
+async function saveAndReadGoal(page: Page, save: Locator, ids: number[], inspect: (response: Response) => void) {
+  const reload = page.waitForEvent('framenavigated', frame => frame === page.mainFrame());
+  void reload.catch(() => {});
+  const [response] = await Promise.all([responseFor(page, SAVE_GOAL), save.click()]);
+  expect(response.status()).toBe(200);
+  const body = await response.json();
+  expect(body.ok).toBe(true);
+  const id = body.data.goal_id as number;
+  expect(id).toBeGreaterThan(0);
+  ids.push(id);
+  inspect(response);
+  await reload;
+  // The new HTML arrives before Progression attaches the row action handlers.
+  await page.waitForLoadState('domcontentloaded');
+  await expect(goalRow(page, id)).toBeVisible();
+  return goalRow(page, id);
+}
 
 dataSafetyTest.describe('Progression suggestion data safety', () => {
   dataSafetyTest('renders a suggestion failure message as literal text', async ({ page }) => {
@@ -106,6 +282,261 @@ function unwrapProgressionApiData(payload: unknown) {
   return payload;
 }
 
+guardedTest.describe('Progression real suggestion layout and ownership', () => {
+  for (const [width, columns] of [[767, 1], [768, 2], [1359, 2], [1360, 4]]) {
+    guardedTest(`six server suggestions stay usable in ${columns} columns at ${width}px`, async ({ page, baseURL }) => {
+      guardedTest.setTimeout(60_000);
+      const longOption = {
+        routine: 'ZZ Progression Acceptance - Upper Lower Hypertrophy Split - Workout B Heavy',
+        exercise: LONG_EXERCISE,
+      };
+      await withScoredBench(page.request, async () => {
+        await openGoalsAt(page, baseURL, { width, height: 900 }, 'light', 8);
+        const select = page.getByRole('combobox', { name: 'Select Exercise to Progress' });
+        const options = await select.locator('option').evaluateAll(rows => rows.slice(1).map(option => ({
+          label: option.textContent!.trim(), exercise: (option as HTMLOptionElement).value,
+          routine: (option as HTMLOptionElement).dataset.routine,
+        })));
+        expect(options).toContainEqual({ label: `${longOption.routine} - ${longOption.exercise}`, ...longOption });
+        expect(options).toEqual([...options].sort((a, b) =>
+          a.routine!.localeCompare(b.routine!, 'en') || a.exercise.localeCompare(b.exercise, 'en')));
+        const selectBox = await select.evaluate((element, minHeight) => ({
+          width: parseFloat(getComputedStyle(element).width),
+          height: element.getBoundingClientRect().height,
+          // Chromium lays out viewport coordinates on a 1/64 px grid.
+          minimumHeight: Math.floor(minHeight * element.currentCSSZoom * 64) / 64,
+          left: element.getBoundingClientRect().left,
+          headingLeft: document.getElementById('exerciseSelectLabel')!.getBoundingClientRect().left,
+        }), width < 768 ? 44 : 40);
+        expect.soft(selectBox.width, 'bounded select at enlarged scale').toBeLessThanOrEqual(481);
+        expect.soft(selectBox.height, 'named select has a usable target').toBeGreaterThanOrEqual(selectBox.minimumHeight);
+        expect.soft(Math.abs(selectBox.left - selectBox.headingLeft), 'select aligns with its heading').toBeLessThanOrEqual(1);
+
+        const longResponse = await selectExercise(page, LONG_EXERCISE);
+        await expectSuggestionCards(page, LONG_EXERCISE, longResponse.data);
+        const { data } = await selectExercise(page, BENCH);
+        expect(data.map(item => item.type)).toEqual(SIX_SUGGESTION_TYPES);
+        expect(data[2].action).not.toBe(data[5].action);
+        await expectSuggestionCards(page, BENCH, data);
+        const cards = suggestionCards(page);
+        const geometry = await cards.evaluateAll(elements => elements.map(card => {
+          const box = card.getBoundingClientRect();
+          const action = card.querySelector('button')!;
+          const button = action.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(action);
+          return {
+            left: Math.round(box.left), top: Math.round(box.top),
+            fits: button.width > 0 && button.height > 0 && button.left >= box.left - 0.5 &&
+              button.right <= box.right + 0.5 && button.bottom <= box.bottom + 0.5 &&
+              [...range.getClientRects()].every(line => line.left >= button.left &&
+                line.right <= button.right + 0.5 && line.bottom <= button.bottom + 0.5),
+          };
+        }));
+        expect.soft(new Set(geometry.map(card => card.left)).size).toBe(columns);
+        expect.soft(new Set(geometry.map(card => card.top)).size).toBe(Math.ceil(6 / columns));
+        expect.soft(geometry.map(card => card.fits)).toEqual([true, true, true, true, true, true]);
+
+        for (const [i, suggestion] of data.entries()) {
+          const action = cards.nth(i).getByRole('button');
+          await action.click();
+          const dialog = await expectOwnedDialog(page, BENCH, suggestion);
+          await expect(page.locator('.modal-backdrop')).toHaveCount(0);
+          await page.keyboard.press('Escape');
+          await expect(dialog).toBeHidden();
+          await expect(action).toBeFocused();
+        }
+      }, longOption);
+    });
+  }
+});
+
+const staleSuggestion = {
+  type: 'weight', title: 'Old Bench press suggestion', description: 'Old choice', action: 'Old goal',
+  current_value: 25, suggested_value: 27.5,
+};
+
+guardedTest.describe('Progression suggestion request ordering', () => {
+  for (const next of ['change', 'clear', 'return to same exercise'] as const) {
+    guardedTest(`a delayed suggestion success and advice cannot publish after ${next}`, async ({ page }) => {
+      await withScoredBench(page.request, async () => {
+        await page.goto(ROUTES.PROGRESSION);
+        await waitForPageReady(page);
+        await page.route('**' + SUGGESTIONS, async route => {
+          const response = await route.fetch();
+          const body = await response.json();
+          await route.fulfill({
+            response, json: { ...body, fatigue_context: { headline: 'Previous Row advisory' } },
+          });
+        }, { times: 1 });
+        await selectExercise(page, ROW);
+        await expect(suggestionCards(page).first()).toBeVisible();
+        await expect(page.getByText('Previous Row advisory', { exact: true })).toBeVisible();
+        const old = await holdResponse(page, SUGGESTIONS, route => route.fulfill({
+          json: { ok: true, data: [staleSuggestion], fatigue_context: { headline: 'Old Bench press advisory' } },
+        }));
+        await chooser(page).selectOption(BENCH);
+        expect((await old.arrived).postDataJSON()).toEqual({ exercise: BENCH });
+        await expect.soft(suggestionCards(page).first(), 'previous actions retire while the new request waits').toBeHidden({ timeout: 500 });
+        await expect.soft(page.getByText('Previous Row advisory'), 'previous advice retires on change').toBeHidden({ timeout: 500 });
+
+        const finalExercise = next === 'change' ? ROW : next === 'return to same exercise' ? BENCH : '';
+        let current: Suggestion[] = [];
+        if (next === 'clear') {
+          await chooser(page).selectOption('');
+          await expect(page.locator(SUGGESTIONS_PANEL)).toBeHidden();
+        } else {
+          current = (await selectExercise(page, ROW)).data;
+          if (next === 'return to same exercise') current = (await selectExercise(page, BENCH)).data;
+          await expectSuggestionCards(page, finalExercise, current);
+        }
+        expect((await old.release()).status()).toBe(200);
+        await expect(chooser(page)).toHaveValue(finalExercise);
+        await expect(page.getByText('Old Bench press advisory')).toHaveCount(0);
+        if (!finalExercise) await expect(page.locator(SUGGESTIONS_PANEL)).toBeHidden();
+        else await expectSuggestionCards(page, finalExercise, current);
+
+        if (next === 'change') {
+          const ids: number[] = [];
+          try {
+            const latestWeight = current.find(suggestion => suggestion.type === 'weight')!;
+            const { dialog } = await openSuggestion(page, 'weight', ROW);
+            await expectOwnedDialog(page, ROW, latestWeight);
+            const row = await saveAndReadGoal(page, dialog.getByRole('button', { name: 'Save Goal' }), ids, response => {
+              const values = goalWireValues(response);
+              expect(values.exercise).toBe(ROW);
+              expect(values.goal_type).toBe('weight');
+              expect(Number(values.current_value)).toBe(latestWeight.current_value);
+              expect(Number(values.target_value)).toBe(latestWeight.suggested_value);
+            });
+            await expect(row.locator('[data-label="Exercise"]')).toContainText(ROW);
+          } finally {
+            await removeGoals(page.request, ids);
+          }
+        }
+      });
+    });
+  }
+
+  for (const next of ['clear', 'another action', 'another exercise'] as const) {
+    guardedTest(`a stale exercise goal prefill cannot reopen or replace the dialog after ${next}`, async ({ page }) => {
+      await withScoredBench(page.request, async () => {
+        const supplied: Suggestion = {
+          type: 'sets', title: 'Another set', description: 'Change this goal instead', action: 'Set volume goal',
+          current_value: 3, suggested_value: 4,
+        };
+        await page.route('**' + SUGGESTIONS, route => route.fulfill({
+          json: { ok: true, data: [{ ...staleSuggestion, current_value: null, suggested_value: null }, supplied] },
+        }), { times: 1 });
+        await page.goto(ROUTES.PROGRESSION);
+        await selectExercise(page, BENCH);
+        const old = await holdResponse(page, CURRENT_VALUE);
+        await page.getByRole('button', { name: staleSuggestion.action }).click();
+        expect((await old.arrived).postDataJSON()).toEqual({ exercise: BENCH, goal_type: 'weight' });
+        let latest = supplied;
+        if (next === 'clear') await chooser(page).selectOption('');
+        else if (next === 'another exercise') {
+          const response = await selectExercise(page, ROW);
+          latest = response.data.find(suggestion => suggestion.type === 'weight')!;
+          await openSuggestion(page, 'weight', ROW);
+        } else {
+          await page.getByRole('button', { name: supplied.action }).click();
+          await expect.soft(page.locator(SET_DIALOG).locator('#goalType')).toHaveValue('sets', { timeout: 500 });
+        }
+        expect((await old.release()).status()).toBe(200);
+        if (next === 'clear') {
+          await expect(page.locator(SET_DIALOG)).toBeHidden();
+          await expect(page.locator(SUGGESTIONS_PANEL)).toBeHidden();
+        } else {
+          await expectOwnedDialog(page, next === 'another exercise' ? ROW : BENCH, latest);
+        }
+      });
+    });
+  }
+
+  guardedTest('a current suggestion uses the existing fallback values and traps focus without a backdrop', async ({ page }) => {
+    await withScoredBench(page.request, async () => {
+      await page.route('**' + SUGGESTIONS, route => route.fulfill({
+        json: { ok: true, data: [{ ...staleSuggestion, current_value: null, suggested_value: null }] },
+      }), { times: 1 });
+      await page.goto(ROUTES.PROGRESSION);
+      await selectExercise(page, BENCH);
+      const fallback = responseFor(page, CURRENT_VALUE);
+      const { dialog, trigger } = await openSuggestion(page, 'weight');
+      const response = await fallback;
+      expect(response.request().postDataJSON()).toEqual({ exercise: BENCH, goal_type: 'weight' });
+      expect(response.status()).toBe(200);
+      expect((await response.json()).data.current_value).toBe(60);
+      await expectOwnedDialog(page, BENCH, { ...staleSuggestion, current_value: 60, suggested_value: 62.5 });
+      await expect(page.locator('.modal-backdrop')).toHaveCount(0);
+      const headerClose = dialog.locator('.modal-header').getByRole('button', { name: 'Close' });
+      const save = dialog.getByRole('button', { name: 'Save Goal' });
+      await save.focus();
+      await page.keyboard.press('Tab');
+      await expect(headerClose).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(save).toBeFocused();
+      await page.mouse.click(5, 5);
+      await expect(dialog).toBeVisible();
+      await headerClose.click();
+      await expect(dialog).toBeHidden();
+      await expect(trigger).toBeFocused();
+    });
+  });
+});
+
+guardedTest.describe('Progression suggestion failure recovery', () => {
+  guardedTest.use({ consoleAllowlist: expectedFailure(SUGGESTIONS, 'POST', 'Error fetching suggestions') });
+
+  guardedTest('empty suggestions and a failed lookup have distinct messages and can be retried', async ({ page }) => {
+    const fixture = await addGoal(page.request, CONTROL_GOALS[0]);
+    try {
+      await withScoredBench(page.request, async () => {
+        const failures = track503s(page);
+        await page.goto(ROUTES.PROGRESSION);
+        await page.route('**' + SUGGESTIONS, route => route.fulfill({ json: { ok: true, data: [] } }), { times: 1 });
+        await selectExercise(page, BENCH);
+        await expect(page.getByText('No suggestions available for this exercise yet.', { exact: true })).toBeVisible();
+        await expect(goalRow(page, fixture)).toBeVisible();
+        await page.route('**' + SUGGESTIONS, unavailable, { times: 1 });
+        const failed = responseFor(page, SUGGESTIONS);
+        await chooser(page).selectOption(ROW);
+        expect((await failed).status()).toBe(503);
+        await expect(page.getByText(`Error loading suggestions: ${UNAVAILABLE}`, { exact: true })).toBeVisible();
+        await expect(goalRow(page, fixture)).toBeVisible();
+        expect(failures).toEqual([SUGGESTIONS]);
+        await chooser(page).selectOption('');
+        await expect(page.locator(SUGGESTIONS_PANEL)).toBeHidden();
+        const retried = await selectExercise(page, ROW);
+        await expectSuggestionCards(page, ROW, retried.data);
+        await expect(goalRow(page, fixture)).toBeVisible();
+        await expect(page.getByText(`Error loading suggestions: ${UNAVAILABLE}`, { exact: true })).toHaveCount(0);
+      });
+    } finally {
+      await removeGoals(page.request, [fixture]);
+    }
+  });
+
+  guardedTest('an old 503 after selecting A, B, then A cannot replace the current response', async ({ page }) => {
+    await withScoredBench(page.request, async () => {
+      const failures = track503s(page);
+      await page.goto(ROUTES.PROGRESSION);
+      const old = await holdResponse(page, SUGGESTIONS, unavailable);
+      await chooser(page).selectOption(BENCH);
+      await old.arrived;
+      const other = await selectExercise(page, ROW);
+      await expectSuggestionCards(page, ROW, other.data);
+      const latest = await selectExercise(page, BENCH);
+      await expectSuggestionCards(page, BENCH, latest.data);
+      expect((await old.release()).status()).toBe(503);
+      expect(failures).toEqual([SUGGESTIONS]);
+      await expect(chooser(page)).toHaveValue(BENCH);
+      await expectSuggestionCards(page, BENCH, latest.data);
+      await expect(page.getByText(`Error loading suggestions: ${UNAVAILABLE}`, { exact: true })).toHaveCount(0);
+    });
+  });
+});
+
 test.describe('Progression Plan Page', () => {
   test.beforeEach(async ({ page, consoleErrors }) => {
     consoleErrors.startCollecting();
@@ -128,6 +559,7 @@ test.describe('Progression Plan Page', () => {
   test('exercise selector is present', async ({ page }) => {
     const exerciseSelector = page.locator('#exerciseSelect');
     await expect(exerciseSelector).toBeVisible();
+    await expect(exerciseSelector).toHaveAccessibleName('Select Exercise to Progress');
 
     // Should have default placeholder option
     const defaultOption = exerciseSelector.locator('option').first();
@@ -135,30 +567,22 @@ test.describe('Progression Plan Page', () => {
   });
 
   test('current goals section is present', async ({ page }) => {
-    const goalsSection = page.locator('.current-goals');
-    await expect(goalsSection).toBeVisible();
-
-    // Check heading
-    await expect(goalsSection.locator('h4')).toContainText('Current Goals');
-
-    // Check table exists
-    const table = goalsSection.locator('table');
-    await expect(table).toBeVisible();
+    const goals = goalsPanel(page);
+    await expect(goals.getByRole('heading', { name: 'Current Goals', level: 2 })).toBeVisible();
+    await expect(goals.getByText('No current goals.', { exact: true })).toBeVisible();
+    await expect(goals.getByRole('table')).toBeHidden();
   });
 
   test('goals table has correct structure', async ({ page }) => {
-    const table = page.locator('.current-goals table');
-    const headers = table.locator('thead th');
-    const headerTexts = await headers.allInnerTexts();
-    const headerString = headerTexts.join(' ').toLowerCase();
-
-    expect(headerString).toContain('exercise');
-    expect(headerString).toContain('goal type');
-    expect(headerString).toContain('current');
-    expect(headerString).toContain('target');
-    expect(headerString).toContain('date');
-    expect(headerString).toContain('status');
-    expect(headerString).toContain('actions');
+    const id = await addGoal(page.request, CONTROL_GOALS[0]);
+    try {
+      await page.reload();
+      await expect(goalRow(page, id)).toBeVisible();
+      await expect(goalsPanel(page).getByRole('columnheader')).toHaveText(GOAL_HEADERS);
+      await expect(goalsPanel(page).getByText('No current goals.', { exact: true })).toBeHidden();
+    } finally {
+      await removeGoals(page.request, [id]);
+    }
   });
 
   test('delete goal modal exists', async ({ page }) => {
@@ -375,89 +799,37 @@ test.describe('Progression Goal Management', () => {
   });
 });
 
-test.describe('Progression Goal Lifecycle Smoke', () => {
-  test.beforeEach(async ({ page, consoleErrors }) => {
-    consoleErrors.startCollecting();
-  });
-
-  test.afterEach(async ({ consoleErrors }) => {
-    consoleErrors.assertNoErrors();
-  });
-
-  test('goal can be saved and completed through the progression page', async ({ page }) => {
-    await page.goto(ROUTES.PROGRESSION);
-    await waitForPageReady(page);
-
-    const exerciseSelector = page.locator('#exerciseSelect');
-    let optionCount = await exerciseSelector.locator('option').count();
-
-    if (optionCount <= 1) {
-      await page.goto(ROUTES.WORKOUT_PLAN);
-      await waitForPageReady(page);
-
-      await page.locator(SELECTORS.ROUTINE_ENV).selectOption('GYM');
-      await page.waitForFunction(() => {
-        const select = document.getElementById('routine-program') as HTMLSelectElement;
-        return !!select && select.options.length > 1;
-      });
-      await page.locator(SELECTORS.ROUTINE_PROGRAM).selectOption('Push Pull Legs');
-      await page.waitForFunction(() => {
-        const select = document.getElementById('routine-day') as HTMLSelectElement;
-        return !!select && select.options.length > 1;
-      });
-      await page.locator(SELECTORS.ROUTINE_DAY).selectOption('Push 1');
-      await page.waitForFunction(() => {
-        const select = document.getElementById('exercise') as HTMLSelectElement;
-        return !!select && select.options.length > 1;
-      });
-
-      const exerciseOptions = page.locator(SELECTORS.EXERCISE_SEARCH).locator('option');
-      const firstExerciseValue = await exerciseOptions.nth(1).getAttribute('value');
-      expect(firstExerciseValue).toBeTruthy();
-      await page.locator(SELECTORS.EXERCISE_SEARCH).selectOption(firstExerciseValue!);
-      await page.locator(SELECTORS.ADD_EXERCISE_BTN).click();
-
+guardedTest.describe('Progression Goal Lifecycle Smoke', () => {
+  goalOperationTest('goal can be saved and completed through the progression page', async ({ page, ownedGoalIds }, testInfo) => {
+    boundGoalOperation(page, testInfo);
+    await withScoredBench(page.request, async () => {
       await page.goto(ROUTES.PROGRESSION);
-      await waitForPageReady(page);
-      optionCount = await exerciseSelector.locator('option').count();
-    }
+      await selectExercise(page, BENCH);
+      const { dialog } = await openSuggestion(page, 'weight');
+      const row = await saveAndReadGoal(page, dialog.getByRole('button', { name: 'Save Goal' }), ownedGoalIds, response => {
+        expect(goalWireValues(response)).toMatchObject({ exercise: BENCH, goal_type: 'weight' });
+      });
+      await expect(row).toContainText(BENCH);
+      const complete = row.locator('button.complete-goal');
+      const remove = removeButton(page, ownedGoalIds[0]);
+      await expectActionLabel(complete, 'Complete');
+      await expectActionLabel(remove, 'Remove');
+      const [completed] = await Promise.all([
+        responseFor(page, '/complete_progression_goal/' + ownedGoalIds[0]),
+        complete.press('Enter'),
+      ]);
+      expect(completed.status()).toBe(200);
+      await expect(row.getByText('Completed', { exact: true })).toBeVisible();
+      await expect(complete).toHaveCount(0);
+      await expect.soft(remove, 'completion returns focus to Remove in the same row').toBeFocused({ timeout: 500 });
+      await expect(goalsPanel(page).getByText(EMPTY_GOALS, { exact: true })).toBeHidden();
 
-    expect(optionCount).toBeGreaterThan(1);
-
-    const initialRowCount = await page.locator('.current-goals tbody tr').count();
-    const selectedValue = await exerciseSelector.locator('option').nth(1).getAttribute('value');
-    expect(selectedValue).toBeTruthy();
-    await exerciseSelector.selectOption(selectedValue!);
-
-    await expect(page.locator('#suggestionsContainer')).toBeVisible();
-    await expect(page.locator('.suggestion-card[data-goal-type="weight"]').first()).toBeVisible();
-    await expect(page.locator('.suggestion-card[data-goal-type="reps"]').first()).toBeVisible();
-    await expect(page.locator('.suggestion-card[data-goal-type="sets"]').first()).toBeVisible();
-
-    const weightGoalButton = page.locator('.set-goal-btn[data-goal-type="weight"]').first();
-    await expect(weightGoalButton).toBeVisible();
-    await weightGoalButton.click();
-
-    const goalModal = page.locator('#goalSettingModal');
-    await expect(goalModal).toBeVisible();
-    await expect(page.locator('#currentValue')).toHaveValue(/^[1-9]\d*(\.\d+)?$/);
-    await expect(page.locator('#targetValue')).toHaveValue(/^[1-9]\d*(\.\d+)?$/);
-    await page.locator('#goalDate').fill('31-12-2099');
-    await page.locator('#saveGoal').click();
-
-    await expect.poll(async () => {
-      await page.waitForLoadState('networkidle');
-      return page.locator('.current-goals tbody tr').count();
-    }).toBe(initialRowCount + 1);
-
-    const savedRow = page.locator('.current-goals tbody tr').last();
-    await expect(savedRow).toContainText(selectedValue!);
-    await savedRow.locator('.complete-goal').click();
-    await expect(savedRow.locator('.badge')).toContainText('Completed');
-
-    await page.reload();
-    await waitForPageReady(page);
-    await expect.poll(async () => page.locator('.current-goals tbody tr').count()).toBe(initialRowCount);
+      await page.reload();
+      await expect(row).toHaveCount(0);
+      const empty = goalsPanel(page).getByText(EMPTY_GOALS, { exact: true });
+      await expect.soft(empty).toHaveCount(1, { timeout: 500 });
+      await expect.soft(empty).toBeVisible({ timeout: 500 });
+    });
   });
 });
 
@@ -505,48 +877,56 @@ test.describe('Progression Methodology Display', () => {
   });
 });
 
-test.describe('Progression Status Indicators', () => {
-  test.beforeEach(async ({ page, consoleErrors }) => {
-    consoleErrors.startCollecting();
-    await page.goto(ROUTES.PROGRESSION);
-    await waitForPageReady(page);
-  });
+async function expectStatusBadge(row: Locator, state: 'pending' | 'achieved') {
+  const text = state === 'pending' ? 'In Progress' : 'Completed';
+  const badge = row.getByText(text, { exact: true });
+  await expect(badge).toBeVisible();
+  const paint = await badge.evaluate((element, status) => {
+    const swatch = document.createElement('span');
+    swatch.style.cssText = 'color:var(--ui-' + status + ');background-color:var(--ui-' + status + '-bg)';
+    element.parentElement!.append(swatch);
+    try {
+      const actual = getComputedStyle(element);
+      const expected = getComputedStyle(swatch);
+      return { matches: actual.color === expected.color && actual.backgroundColor === expected.backgroundColor,
+        background: actual.backgroundColor, fontSize: actual.fontSize };
+    } finally {
+      swatch.remove();
+    }
+  }, state);
+  expect(paint.matches).toBe(true);
+  expect(paint.background).not.toBe('rgba(0, 0, 0, 0)');
+  expect(paint.fontSize).toBe('12px');
+}
 
-  test.afterEach(async ({ consoleErrors }) => {
-    consoleErrors.assertNoErrors();
-  });
-
-  test('status column shows goal progress', async ({ page }) => {
-    const goalsTable = page.locator('.current-goals table');
-    
-    if (await goalsTable.isVisible()) {
-      const headers = await goalsTable.locator('thead th').allInnerTexts();
-      const headerString = headers.join(' ').toLowerCase();
-      
-      expect(headerString).toContain('status');
+guardedTest.describe('Progression Status Indicators', () => {
+  guardedTest('status column shows goal progress', async ({ page }) => {
+    const id = await addGoal(page.request, CONTROL_GOALS[0]);
+    try {
+      await page.goto(ROUTES.PROGRESSION);
+      await expect(goalsPanel(page).getByRole('columnheader', { name: 'Status' })).toBeVisible();
+      await expect(goalRow(page, id).locator('[data-label="Status"]')).toContainText('In Progress');
+    } finally {
+      await removeGoals(page.request, [id]);
     }
   });
 
-  test('status uses color coding', async ({ page }) => {
-    const statusCells = page.locator('.status-cell, .goal-status, [class*="status"]');
-    const count = await statusCells.count();
-
-    if (count > 0) {
-      const firstStatus = statusCells.first();
-      
-      // Check for color classes
-      const classes = await firstStatus.getAttribute('class');
-      const hasColorClass = 
-        classes?.includes('success') ||
-        classes?.includes('warning') ||
-        classes?.includes('danger') ||
-        classes?.includes('info') ||
-        classes?.includes('primary');
-      
-      // Color may be applied via inline style too
-      const bgColor = await firstStatus.evaluate(el => getComputedStyle(el).backgroundColor);
-      
-      expect(hasColorClass || bgColor !== 'rgba(0, 0, 0, 0)').toBeTruthy();
+  guardedTest('pending and completed badges display shared status paint only on their own rows', async ({ page }) => {
+    const ids: number[] = [];
+    try {
+      for (const goal of CONTROL_GOALS.slice(0, 2)) ids.push(await addGoal(page.request, goal));
+      await page.goto(ROUTES.PROGRESSION);
+      const [completed, unchanged] = ids.map(id => goalRow(page, id));
+      await expectStatusBadge(completed, 'pending');
+      await expectStatusBadge(unchanged, 'pending');
+      await completed.getByRole('button', { name: 'Complete' }).press('Enter');
+      await expectStatusBadge(completed, 'achieved');
+      await expectStatusBadge(unchanged, 'pending');
+      await expect(completed.getByRole('button', { name: 'Complete' })).toHaveCount(0);
+      await expect(completed.getByRole('button', { name: 'Remove' })).toBeFocused();
+      await expect(unchanged.getByRole('button', { name: 'Complete' })).toBeVisible();
+    } finally {
+      await removeGoals(page.request, ids);
     }
   });
 });
@@ -715,16 +1095,19 @@ test.describe('Progression Mobile Responsive', () => {
   });
 
   test('goals table readable on mobile', async ({ page }) => {
-    const goalsTable = page.locator('.current-goals table');
-    await expect(goalsTable).toBeVisible();
-
-    // The page itself must not overflow sideways (#716). The previous
-    // `isScrollable !== null` check could not fail.
-    const widths = await page.evaluate(() => ({
-      clientWidth: document.documentElement.clientWidth,
-      scrollWidth: document.documentElement.scrollWidth,
-    }));
-    expect(widths.scrollWidth).toBeLessThanOrEqual(widths.clientWidth);
+    const id = await addGoal(page.request, CONTROL_GOALS[0]);
+    try {
+      await page.reload();
+      await expect(goalsPanel(page).getByRole('table')).toBeVisible();
+      await expect(goalRow(page, id)).toBeVisible();
+      const widths = await page.evaluate(() => ({
+        clientWidth: document.documentElement.clientWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+      }));
+      expect(widths.scrollWidth).toBeLessThanOrEqual(widths.clientWidth);
+    } finally {
+      await removeGoals(page.request, [id]);
+    }
   });
 });
 
@@ -737,34 +1120,33 @@ test.describe('Progression Mobile Responsive', () => {
  * has text, and at 768px five headers were hidden while their cells stayed
  * visible, in a 770px page clipped to a 768px viewport.
  */
-const GOAL_FIXTURES = [
-  { exercise: 'Barbell Bench Press', goal_type: 'weight', current_value: 60, target_value: 70, goal_date: '2026-03-02' },
-  { exercise: 'Barbell Squat', goal_type: 'weight', current_value: 100, target_value: 120, goal_date: '2026-03-16' },
-  { exercise: 'Barbell Deadlift', goal_type: 'reps', current_value: 5, target_value: 8, goal_date: '2026-04-06' },
-] as const;
-
-// `scrolls` is the measured outcome for these three goals at UI scale 1: the
-// table's minimum width is about 713px, so it scrolls inside its 638px region
-// at 768px and fits the 894px region at 1024px. Card mode never scrolls.
 const GOAL_BANDS = [
-  { name: 'mobile', width: 375, height: 812, layout: 'cards', scrolls: false },
-  { name: 'tablet', width: 768, height: 1024, layout: 'table', scrolls: true },
-  { name: 'tablet-landscape', width: 1024, height: 768, layout: 'table', scrolls: false },
-  { name: 'desktop', width: 1440, height: 900, layout: 'table', scrolls: false },
+  { name: 'mobile', width: 375, height: 812, layout: 'cards' },
+  { name: 'last card width', width: 767, height: 844, layout: 'cards' },
+  { name: 'tablet', width: 768, height: 1024, layout: 'table' },
+  { name: 'tablet-landscape', width: 1024, height: 768, layout: 'table' },
+  { name: 'desktop', width: 1440, height: 900, layout: 'table' },
 ] as const;
 
-type GoalBand = (typeof GOAL_BANDS)[number];
 type GoalTheme = 'light' | 'dark';
 
-const GOALS_REGION = '.current-goals .tbl-wrap';
+const GOALS_REGION = '.current-goals [role="region"]';
 const SCROLL_HINT = '#currentGoalsScrollHint';
 
-async function openGoalsAt(page: Page, band: GoalBand, theme: GoalTheme) {
+async function openGoalsAt(
+  page: Page, baseURL: string | undefined, band: { width: number; height: number }, theme: GoalTheme, scale = 6,
+) {
   await page.setViewportSize({ width: band.width, height: band.height });
-  await page.addInitScript((dark) => localStorage.setItem('darkMode', dark ? 'true' : 'false'), theme === 'dark');
+  expect(baseURL, 'the scratch test server base URL').toBeTruthy();
+  await page.context().addCookies([{ url: baseURL!, name: 'ui-scale-level', value: String(scale) }]);
+  await page.addInitScript(({ theme, scale }) => {
+    localStorage.setItem('darkMode', String(theme === 'dark'));
+    localStorage.setItem('ui-scale-level', String(scale));
+  }, { theme, scale });
   await page.goto(ROUTES.PROGRESSION);
   await waitForPageReady(page);
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+  await expect(page.locator('html')).toHaveAttribute('data-scale', String(scale));
 }
 
 async function measureGoalsTable(page: Page) {
@@ -802,16 +1184,28 @@ async function measureGoalsTable(page: Page) {
       headers: [...(table.tHead as HTMLTableSectionElement).rows[0].cells].map((th) => ({
         text: (th.textContent ?? '').trim(),
         shown: shown(th),
+        size: getComputedStyle(th).fontSize,
         box: box(th),
       })),
       rows: [...table.tBodies[0].rows].map((tr) => ({
         goalId: tr.querySelector('[data-goal-id]')?.getAttribute('data-goal-id') ?? '',
+        box: box(tr),
         cells: [...tr.cells].map((td) => ({
           label: td.dataset.label ?? '',
           text: td.innerText.trim(),
           shown: shown(td),
-          display: getComputedStyle(td).display,
-          before: getComputedStyle(td, '::before').content,
+          size: getComputedStyle(td).fontSize,
+          align: getComputedStyle(td).textAlign,
+          numberVariant: getComputedStyle(td).fontVariantNumeric,
+          paintedLabel: (() => {
+            const before = getComputedStyle(td, '::before');
+            const explicit = Array.from(td.children).find(child => child.textContent?.trim() === td.dataset.label && shown(child));
+            if (explicit) return { text: explicit.textContent?.trim(), size: getComputedStyle(explicit).fontSize };
+            return {
+              text: before.display !== 'none' && before.visibility === 'visible' ? before.content.replace(/^"(.*)"$/, '$1') : '',
+              size: before.fontSize,
+            };
+          })(),
           box: box(td),
           buttons: [...td.querySelectorAll('button')].map(box),
         })),
@@ -820,33 +1214,45 @@ async function measureGoalsTable(page: Page) {
   }, { regionSelector: GOALS_REGION, hintSelector: SCROLL_HINT });
 }
 
+function brokenTableWords(region: Locator) {
+  return region.evaluate(element => {
+    const content = element.querySelectorAll('thead th, tbody [data-label="Exercise"], tbody .goal-actions button');
+    const problems = new Set<string>();
+    const range = document.createRange();
+    for (const field of content) {
+      const walker = document.createTreeWalker(field, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const parent = node.parentElement;
+        if (!parent?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ||
+            parent.closest('[aria-hidden="true"], .visually-hidden')) continue;
+        for (const word of (node.textContent ?? '').matchAll(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu)) {
+          range.setStart(node, word.index);
+          range.setEnd(node, word.index + word[0].length);
+          const lines = new Set([...range.getClientRects()].filter(box => box.width > 0).map(box => box.top));
+          if (lines.size !== 1) problems.add((field.textContent ?? '').trim() + ': ' + word[0]);
+        }
+      }
+    }
+    return [...problems];
+  });
+}
+
 guardedTest.describe('Progression goals table responsive contract (#716)', () => {
   let goalIds: number[] = [];
 
   guardedTest.beforeEach(async ({ page }) => {
     goalIds = [];
-    for (const goal of GOAL_FIXTURES) {
-      const response = await page.request.post('/save_progression_goal', {
-        data: goal,
-        headers: { 'X-Requested-With': 'XMLHttpRequest' },
-      });
-      expect(response.status(), await response.text()).toBe(200);
-      const body = await response.json();
-      goalIds.push(Number(body.data.goal_id));
-    }
+    for (const goal of CONTROL_GOALS.slice(0, 3)) goalIds.push(await addGoal(page.request, goal));
   });
 
   guardedTest.afterEach(async ({ page }) => {
-    for (const id of goalIds) {
-      const response = await page.request.delete(`/delete_progression_goal/${id}`);
-      expect([200, 404]).toContain(response.status());
-    }
+    await removeGoals(page.request, goalIds);
   });
 
   for (const band of GOAL_BANDS) {
     for (const theme of ['light', 'dark'] as const) {
-      guardedTest(`goals table keeps every value under its own visible label: ${band.name} ${theme}`, async ({ page }) => {
-        await openGoalsAt(page, band, theme);
+      guardedTest(`goals table keeps every value under its own visible label: ${band.name} ${theme}`, async ({ page, baseURL }) => {
+        await openGoalsAt(page, baseURL, band, theme);
         const m = await measureGoalsTable(page);
 
         // The page never overflows sideways; the region stays inside the viewport.
@@ -859,7 +1265,8 @@ guardedTest.describe('Progression goals table responsive contract (#716)', () =>
           expect(m.rows.map((row) => row.goalId)).toContain(String(id));
         }
         const headerTexts = m.headers.map((header) => header.text);
-        expect(headerTexts).toEqual(['Exercise', 'Goal Type', 'Current Value', 'Target Value', 'Goal Date', 'Status', 'Actions']);
+        expect(headerTexts).toEqual(GOAL_HEADERS);
+        await expect(goalsPanel(page).getByRole('columnheader')).toHaveText(GOAL_HEADERS);
         for (const row of m.rows) {
           expect(row.cells.map((cell) => cell.label)).toEqual(headerTexts);
           for (const cell of row.cells) {
@@ -867,46 +1274,60 @@ guardedTest.describe('Progression goals table responsive contract (#716)', () =>
             expect(cell.text, `${cell.label} cell is empty`).not.toBe('');
           }
         }
+        for (const [index, id] of goalIds.entries()) {
+          const { exercise, goal_type, current_value, target_value, goal_date } = CONTROL_GOALS[index];
+          const row = m.rows.find(candidate => candidate.goalId === String(id))!;
+          const expected = [exercise, goal_type, current_value!.toFixed(1), target_value!.toFixed(1),
+            goal_date.split('-').reverse().join('-'), 'In Progress'];
+          expected.forEach((value, i) => expect(row.cells[i].text.toLowerCase()).toContain(value.toLowerCase()));
+          expect(row.cells[6].text).toMatch(/Complete\s+Remove/);
+        }
 
         if (band.layout === 'table') {
           expect(m.theadShown).toBe(true);
           for (const header of m.headers) {
             expect(header.shown, `${header.text} header is not rendered`).toBe(true);
+            expect(header.size, `${header.text} heading type`).toBe('12px');
           }
           for (const row of m.rows) {
             row.cells.forEach((cell, i) => {
               const header = m.headers[i].box;
+              expect(cell.size).toBe('14px');
               expect(Math.abs(cell.box.left - header.left), `${cell.label} left edge`).toBeLessThanOrEqual(1);
               expect(Math.abs(cell.box.right - header.right), `${cell.label} right edge`).toBeLessThanOrEqual(1);
               expect(header.bottom).toBeLessThanOrEqual(cell.box.top + 1);
+              if (i === 2 || i === 3) {
+                expect(['end', 'right']).toContain(cell.align);
+                expect(cell.numberVariant).toContain('tabular-nums');
+              }
             });
           }
         } else {
-          // Card mode: the header row is replaced by a generated label per value.
-          expect(m.theadShown).toBe(false);
           for (const row of m.rows) {
             for (const cell of row.cells) {
-              expect(cell.display).toBe('grid');
-              expect(cell.before).toBe(JSON.stringify(cell.label));
+              expect(cell.paintedLabel).toEqual({ text: cell.label, size: '12px' });
               expect(cell.box.right).toBeLessThanOrEqual(m.viewport + 0.5);
               for (const button of cell.buttons) {
-                expect(button.right).toBeLessThanOrEqual(m.viewport + 0.5);
+                expect(button.left).toBeGreaterThanOrEqual(row.box.left - 0.5);
+                expect(button.right).toBeLessThanOrEqual(row.box.right + 0.5);
+                expect(button.width).toBeGreaterThanOrEqual(44);
+                expect(button.bottom - button.top).toBeGreaterThanOrEqual(44);
               }
             }
           }
         }
 
-        // The region is always a named, focusable landmark. When, and only when,
-        // its content overflows, it scrolls and the visible hint describes it.
         expect(m.region.role).toBe('region');
         expect(m.region.label).toBe('Current progression goals table');
-        expect(m.region.tabIndex).toBe(0);
         const scrolls = m.region.scrollWidth > m.region.clientWidth + 1;
-        expect(scrolls, `region ${m.region.scrollWidth}/${m.region.clientWidth}`).toBe(band.scrolls);
+        if (band.layout === 'cards' || band.name === 'desktop') {
+          expect(scrolls, `region ${m.region.scrollWidth}/${m.region.clientWidth} should fit`).toBe(false);
+        }
         expect(m.hint.present, 'scroll hint element is missing').toBe(true);
         // A ResizeObserver toggles the hint; wait for it to settle, then re-read.
         if (scrolls) {
           expect(['auto', 'scroll']).toContain(m.region.overflowX);
+          expect(m.region.tabIndex).toBe(0);
           await expect(page.locator(SCROLL_HINT)).toBeVisible();
         } else {
           await expect(page.locator(SCROLL_HINT)).toBeHidden();
@@ -942,11 +1363,28 @@ guardedTest.describe('Progression goals table responsive contract (#716)', () =>
     }
   }
 
-  const tablet = GOAL_BANDS.find((band) => band.name === 'tablet') as GoalBand;
   for (const theme of ['light', 'dark'] as const) {
-    guardedTest(`goals table scroll region is focusable and keyboard operable at tablet width: ${theme}`, async ({ page }) => {
-      await openGoalsAt(page, tablet, theme);
-      const region = page.locator(GOALS_REGION);
+    guardedTest(`goals table scroll region is focusable and keyboard operable at tablet width: ${theme}`, async ({ page, baseURL }) => {
+      const region = page.getByRole('region', { name: 'Current progression goals table' });
+      const additionalIds: number[] = [];
+      let regularWords: string[];
+      try {
+        for (const goal of CONTROL_GOALS.slice(3)) additionalIds.push(await addGoal(page.request, goal));
+        await openGoalsAt(page, baseURL, { width: 768, height: 1024 }, theme, 8);
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        await expect(page.locator(SCROLL_HINT)).toBeVisible();
+        regularWords = await brokenTableWords(region);
+      } finally {
+        await removeGoals(page.request, additionalIds);
+      }
+
+      goalIds.push(await addGoal(page.request, { ...CONTROL_GOALS[0], exercise: LONG_EXERCISE, goal_date: '2026-04-20' }));
+      await page.reload();
+      await waitForPageReady(page);
+      const dimensions = await measureGoalsTable(page);
+      expect(dimensions.region.scrollWidth).toBeGreaterThan(dimensions.region.clientWidth + 1);
+      expect(dimensions.documentScrollWidth).toBeLessThanOrEqual(dimensions.viewport);
+      expect(dimensions.bodyScrollWidth).toBeLessThanOrEqual(dimensions.viewport);
 
       // The region is the next tab stop after the exercise selector.
       await page.locator('#exerciseSelect').focus();
@@ -954,16 +1392,52 @@ guardedTest.describe('Progression goals table responsive contract (#716)', () =>
       await expect(region).toBeFocused();
       const ring = await region.evaluate((el) => {
         const cs = getComputedStyle(el);
-        return { focusVisible: el.matches(':focus-visible'), style: cs.outlineStyle, width: parseFloat(cs.outlineWidth) };
+        const zoom = el.currentCSSZoom;
+        const width = parseFloat(cs.outlineWidth) * zoom;
+        const extension = Math.max(0, width + parseFloat(cs.outlineOffset) * zoom);
+        const box = el.getBoundingClientRect();
+        const clearsClip = (clip: { left: number; right: number; top: number }, x: boolean, y: boolean) =>
+          (!x || (box.left - extension >= clip.left - 0.5 && box.right + extension <= clip.right + 0.5)) &&
+          (!y || box.top - extension >= clip.top - 0.5);
+        let unclipped = clearsClip({ left: 0, right: document.documentElement.clientWidth, top: 0 }, true, true);
+        for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+          const style = getComputedStyle(parent);
+          unclipped &&= style.clipPath === 'none' &&
+            clearsClip(parent.getBoundingClientRect(), style.overflowX !== 'visible', style.overflowY !== 'visible');
+        }
+        return {
+          focusVisible: el.matches(':focus-visible'),
+          visible: el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+            cs.clipPath === 'none' && !/[,/]\s*0(?:\.0+)?\s*\)$/.test(cs.outlineColor),
+          style: cs.outlineStyle,
+          // At DPR 1 the authored 2px outline at 120% zoom paints two
+          // viewport pixels, returned by CSSOM as 1.66667 unzoomed pixels.
+          width: Math.round(width),
+          unclipped,
+        };
       });
       expect(ring.focusVisible).toBe(true);
-      expect(ring.style).not.toBe('none');
-      expect(ring.width).toBeGreaterThanOrEqual(2);
+      expect(ring.visible).toBe(true);
+      expect(ring.style).not.toMatch(/^(none|hidden)$/);
+      expect(ring.width).toBe(2);
+      expect(ring.unclipped).toBe(true);
 
       // Arrow keys scroll the focused region.
       expect(await region.evaluate((el) => el.scrollLeft)).toBe(0);
       await page.keyboard.press('ArrowRight');
       await expect.poll(() => region.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+
+      // At the manual end position every row exposes its own final action.
+      await region.evaluate(el => el.scrollTo({ left: el.scrollWidth, behavior: 'instant' }));
+      const end = await measureGoalsTable(page);
+      const lastHeader = end.headers.at(-1)!.box;
+      expect(lastHeader.right).toBeLessThanOrEqual(end.region.box.right + 1);
+      for (const row of end.rows) {
+        for (const button of row.cells.at(-1)!.buttons) {
+          expect(button.left).toBeGreaterThanOrEqual(end.region.box.left - 1);
+          expect(button.right).toBeLessThanOrEqual(end.region.box.right + 1);
+        }
+      }
 
       // Tabbing reaches every action, and no focused action is hidden by the
       // region's clip. Chromium does not scroll a partly visible focus target
@@ -994,12 +1468,16 @@ guardedTest.describe('Progression goals table responsive contract (#716)', () =>
       // The visible hint describes the scrolling region.
       await expect(page.locator(SCROLL_HINT)).toBeVisible();
       await expect(region).toHaveAttribute('aria-describedby', 'currentGoalsScrollHint');
+      await expect(region).toHaveAccessibleDescription('Scroll sideways to see all goal columns.');
+
+      expect({ regular: regularWords, longExercise: await brokenTableWords(region) },
+        'table headings, exercise names and action labels wrap only between words').toEqual({ regular: [], longExercise: [] });
     });
   }
 
-  for (const band of GOAL_BANDS.filter((candidate) => candidate.name !== 'tablet-landscape')) {
-    guardedTest(`goal completion and removal work in the ${band.name} layout`, async ({ page }) => {
-      await openGoalsAt(page, band, 'light');
+  for (const band of GOAL_BANDS.filter(candidate => ['mobile', 'tablet', 'desktop'].includes(candidate.name))) {
+    guardedTest(`goal completion and removal work in the ${band.name} layout`, async ({ page, baseURL }) => {
+      await openGoalsAt(page, baseURL, band, 'light');
       const [completeId, removeId, keepId] = goalIds;
       const rowFor = (id: number) =>
         page.locator('.current-goals tbody tr').filter({ has: page.locator(`.delete-goal[data-goal-id="${id}"]`) });
@@ -1029,122 +1507,851 @@ guardedTest.describe('Progression goals table responsive contract (#716)', () =>
       await expect(rowFor(keepId)).toHaveCount(1);
     });
   }
+
+  for (const width of [320, 360, 390]) {
+    for (const theme of ['light', 'dark'] as const) {
+      guardedTest(`phone goal actions have real targets and unclipped keyboard focus: ${width}px ${theme}`, async ({ page, baseURL }) => {
+        const longId = await addGoal(page.request, { ...CONTROL_GOALS[0], exercise: LONG_EXERCISE, goal_date: '2026-04-20' });
+        goalIds.push(longId);
+        await openGoalsAt(page, baseURL, { width, height: 844 }, theme, 8);
+        const name = goalRow(page, longId).locator('[data-label="Exercise"] > span');
+        await expect(name).toBeVisible();
+        await expect(name).toHaveText(LONG_EXERCISE);
+        const wrapped = await name.evaluate(element => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          const lines = [...range.getClientRects()];
+          const card = element.closest('tr')!.getBoundingClientRect();
+          const cell = element.closest('td')!.getBoundingClientRect();
+          return new Set(lines.map(line => line.top)).size > 1 && getComputedStyle(element).textOverflow !== 'ellipsis' &&
+            lines.every(line => line.left >= Math.max(card.left, cell.left, 0) - 0.5 &&
+              line.right <= Math.min(card.right, cell.right, document.documentElement.clientWidth) + 0.5 &&
+              line.top >= cell.top - 0.5 && line.bottom <= cell.bottom + 0.5);
+        });
+        expect(wrapped, 'every line of the long exercise name stays visible inside the card').toBe(true);
+        for (const id of goalIds) {
+          const row = goalRow(page, id);
+          const complete = row.getByRole('button', { name: 'Complete' });
+          const remove = row.getByRole('button', { name: 'Remove' });
+          await page.keyboard.press('Tab');
+          await complete.focus();
+          for (const [i, action] of [complete, remove].entries()) {
+            if (i === 1) await page.keyboard.press('Tab');
+            await expect(action).toBeFocused();
+            await action.evaluate(button => button.scrollIntoView({ block: 'center', behavior: 'instant' }));
+            const measured = await action.evaluate(button => {
+              const bounds = button.getBoundingClientRect();
+              const card = button.closest('tr')!.getBoundingClientRect();
+              const style = getComputedStyle(button);
+              const outline = parseFloat(style.outlineWidth) * button.currentCSSZoom;
+              const extension = Math.max(0, outline + parseFloat(style.outlineOffset) * button.currentCSSZoom);
+              const hit = document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
+              return {
+                target: [bounds.width, bounds.height],
+                hit: button.contains(hit),
+                outline: [style.outlineStyle, style.outlineColor, Math.round(outline)],
+                focusVisible: button.matches(':focus-visible'),
+                ringFits: bounds.left - extension >= Math.max(card.left, 0) - 0.5 &&
+                  bounds.right + extension <= Math.min(card.right, document.documentElement.clientWidth) + 0.5 &&
+                  bounds.top - extension >= Math.max(card.top, 0) - 0.5 &&
+                  bounds.bottom + extension <= Math.min(card.bottom, innerHeight) + 0.5,
+              };
+            });
+            expect(measured.target[0]).toBeGreaterThanOrEqual(44);
+            expect(measured.target[1]).toBeGreaterThanOrEqual(44);
+            expect(measured.hit, 'pointer reaches the actual button').toBe(true);
+            expect(measured.focusVisible).toBe(true);
+            expect(measured.outline[0]).not.toMatch(/^(none|hidden)$/);
+            expect(measured.outline[1]).not.toMatch(/[,/]\s*0(?:\.0+)?\s*\)$/);
+            expect(measured.outline[2]).toBeGreaterThanOrEqual(2);
+            expect(measured.ringFits, 'keyboard outline stays inside the visible card').toBe(true);
+          }
+        }
+        if (width === 320) {
+          const row = goalRow(page, goalIds[0]);
+          await row.getByRole('button', { name: 'Complete' }).click();
+          await expect(row.getByText('Completed', { exact: true })).toBeVisible();
+          await row.getByRole('button', { name: 'Remove' }).click();
+          const dialog = page.getByRole('dialog', { name: 'Delete Goal' });
+          await expect(dialog).toBeVisible();
+          await dialog.getByRole('button', { name: 'Cancel' }).click();
+          await expect(row).toBeVisible();
+        }
+      });
+    }
+  }
 });
 
-/**
- * Phase 2D-B: advisory fatigue context on the Progression page.
- *
- * Real backend (no mocks): the shared, default-off fatigue-context toggle
- * (also surfaced on Profile) drives whether the additive block is attached to
- * /get_exercise_suggestions. Enabled → a distinct "Fatigue context" section
- * with the mandatory copy renders below the suggestion cards; disabled → it is
- * absent. A plan row is seeded via the real API so the exercise dropdown has a
- * selectable option (the functional seed wipes the plan).
- */
-test.describe('Progression Plan — fatigue context (Phase 2D-B)', () => {
-  const FATIGUE_CONTEXT_SETTINGS = '/api/user_profile/fatigue_context_settings';
-  const PLAN_EXERCISE = {
-    routine: 'GYM - Full Body - Workout A',
-    exercise: 'Barbell Bench Press',
-    sets: 3,
-    min_rep_range: 8,
-    max_rep_range: 12,
-    rir: 2,
-    weight: 60,
-  };
+guardedTest.describe('Progression Plan — fatigue context (Phase 2D-B)', () => {
+  guardedTest('toggle on shows the separate advisory section without changing suggestions or goals', async ({ page }) => {
+    const request = page.request;
+    const original = await request.get(FATIGUE_SETTINGS);
+    expect(original.ok()).toBe(true);
+    const { data: originalSettings } = await original.json();
+    const id = await addGoal(request, CONTROL_GOALS[0]);
+    try {
+      await withScoredBench(request, async () => {
+        await planPost(request, FATIGUE_SETTINGS, { enabled: false });
+        await page.goto(ROUTES.PROGRESSION);
+        const disabled = await selectExercise(page, BENCH);
+        expect(disabled.fatigue_context).toBeUndefined();
+        await expectSuggestionCards(page, BENCH, disabled.data);
+        const advisory = page.locator('#suggestionsFatigueContext [data-fatigue-context]');
+        await expect(advisory).toHaveCount(0);
+        const originalGoal = await goalRow(page, id).innerText();
 
-  test.beforeEach(async ({ page }) => {
-    await page.request.post(FATIGUE_CONTEXT_SETTINGS, { data: { enabled: false } });
-    await page.request.post('/clear_workout_plan');
-    await page.request.post('/add_exercise', { data: PLAN_EXERCISE });
+        await planPost(request, FATIGUE_SETTINGS, { enabled: true, context_source: 'both', context_period: 'this_week' });
+        await chooser(page).selectOption('');
+        const enabled = await selectExercise(page, BENCH);
+        expect(enabled.data).toEqual(disabled.data);
+        expect(enabled.fatigue_context?.headline).toBeTruthy();
+        await expectSuggestionCards(page, BENCH, enabled.data);
+        await expect(advisory).toBeVisible();
+        await expect(advisory).toContainText('Fatigue context');
+        await expect(advisory).toContainText(enabled.fatigue_context!.headline!);
+        await expect(advisory).toContainText('This does not change your suggestion.');
+        expect(await advisory.evaluate(element => {
+          const cards = document.getElementById('suggestionsList')!;
+          return !cards.contains(element) && element.getBoundingClientRect().top >= cards.getBoundingClientRect().bottom - 1;
+        })).toBe(true);
+        expect(await goalRow(page, id).innerText()).toBe(originalGoal);
+
+        await planPost(request, FATIGUE_SETTINGS, { enabled: false });
+        await chooser(page).selectOption('');
+        const after = await selectExercise(page, BENCH);
+        expect(after.fatigue_context).toBeUndefined();
+        await expectSuggestionCards(page, BENCH, disabled.data);
+        await expect(advisory).toHaveCount(0);
+        expect(await goalRow(page, id).innerText()).toBe(originalGoal);
+      });
+    } finally {
+      await planPost(request, FATIGUE_SETTINGS, originalSettings);
+      await removeGoals(request, [id]);
+    }
+  });
+});
+
+const CALENDAR = '.flatpickr-calendar.open';
+const FIXED_CLOCK = new Date('2026-02-02T20:00:00Z');
+const DEFAULT_GOAL_DATE = '02-03-2026';
+
+function removeButton(page: Page, id: number) {
+  return goalRow(page, id).locator('button.delete-goal');
+}
+
+async function expectActionLabel(button: Locator, name: string) {
+  await expect.soft(button, 'decorative glyph is excluded from the button name')
+    .toHaveAccessibleName(name, { timeout: 500 });
+}
+
+async function expectDeleteSubject(page: Page, dialog: Locator, id: number) {
+  const row = goalRow(page, id);
+  const [exercise, type, current, target, date] = await Promise.all(GOAL_HEADERS.slice(0, 5).map(async label => {
+    const cell = row.locator(`[data-label="${label}"]`);
+    await expect(cell).toBeVisible();
+    return (await cell.innerText()).trim();
+  }));
+  const question = 'Are you sure you want to delete this goal?';
+  const subject = dialog.locator('#deleteGoalSubject');
+  const pairedValue = (label: string, value: string) =>
+    new RegExp(`\\b${label}(?: Value)?\\s*[:=]?\\s*${escapeRegExp(value)}(?![\\d.])`, 'i');
+  await expect(dialog.getByText(question, { exact: true })).toBeVisible();
+  await expect(subject).toBeVisible();
+  for (const field of [exercise, type, date]) await expect(subject).toContainText(field);
+  if (type !== 'technique') {
+    await expect(subject).toContainText(pairedValue('Current', current));
+    await expect(subject).toContainText(pairedValue('Target', target));
+  }
+  await expect(dialog).toHaveAccessibleDescription(`${question} ${(await subject.innerText()).trim()}`);
+}
+
+async function openDelete(page: Page, id: number) {
+  const remove = removeButton(page, id);
+  await expectActionLabel(remove, 'Remove');
+  await remove.click();
+  const dialog = page.locator(DELETE_DIALOG);
+  await expect(dialog).toBeVisible();
+  await expect.soft(dialog).toHaveAccessibleName('Delete Goal', { timeout: 500 });
+  await expectDeleteSubject(page, dialog, id);
+  await expect(page.locator('.modal-backdrop.show')).toHaveCount(1);
+  return dialog;
+}
+
+async function confirmDelete(page: Page, dialog: Locator, id: number) {
+  const [response] = await Promise.all([
+    responseFor(page, DELETE_GOAL + id, 'DELETE'),
+    dialog.getByRole('button', { name: 'Delete', exact: true }).click(),
+  ]);
+  return response;
+}
+
+function trackDeletes(page: Page) {
+  const ids: number[] = [];
+  page.on('request', request => {
+    const pathname = new URL(request.url()).pathname;
+    if (request.method() === 'DELETE' && pathname.startsWith(DELETE_GOAL)) ids.push(Number(pathname.slice(DELETE_GOAL.length)));
+  });
+  return ids;
+}
+
+async function expectDisplayedGoalIds(page: Page, expected: number[]) {
+  const ids = goalRows(page).locator('.delete-goal');
+  await expect.poll(() => ids.evaluateAll(buttons => buttons.map(button =>
+    Number(button.getAttribute('data-goal-id'))).sort((a, b) => a - b))).toEqual([...expected].sort((a, b) => a - b));
+}
+
+async function repeatActivation(page: Page, button: Locator, target: NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>) {
+  if (await button.evaluate(element => document.activeElement === element)) {
+    await page.keyboard.press('Enter');
+  } else {
+    await page.mouse.click(target.x + target.width / 2, target.y + target.height / 2);
+  }
+}
+
+guardedTest.describe('Progression delete subject, focus and concurrency', () => {
+  goalOperationTest('a delayed Complete preserves focus moved to the exercise chooser', async ({ page, ownedGoalIds: ids }, testInfo) => {
+    boundGoalOperation(page, testInfo);
+    const id = await addGoal(page.request, CONTROL_GOALS[0]);
+    ids.push(id);
+    await page.goto(ROUTES.PROGRESSION);
+    const row = goalRow(page, id);
+    const complete = row.getByRole('button', { name: 'Complete', exact: true });
+    const pending = await holdResponse(page, '/complete_progression_goal/' + id);
+    await complete.click();
+    expect((await pending.arrived).method()).toBe('POST');
+    await chooser(page).focus();
+    await expect(chooser(page)).toBeFocused();
+    expect((await pending.release()).status()).toBe(200);
+    await expect(row.getByText('Completed', { exact: true })).toBeVisible();
+    await expect(chooser(page)).toBeFocused();
+    await page.reload();
+    await expect(row).toHaveCount(0);
   });
 
-  test.afterEach(async ({ page }) => {
-    await page.request.post(FATIGUE_CONTEXT_SETTINGS, { data: { enabled: false } });
-    await page.request.post('/clear_workout_plan');
+  goalOperationTest('repeat activation of Delete while pending sends one request and preserves the survivor', async ({ page, ownedGoalIds: ids }, testInfo) => {
+    boundGoalOperation(page, testInfo);
+    for (const goal of CONTROL_GOALS.slice(0, 2)) ids.push(await addGoal(page.request, goal));
+    const [removed, survivor] = ids;
+    const endpoint = DELETE_GOAL + removed;
+    await page.goto(ROUTES.PROGRESSION);
+    await expect(goalRows(page)).toHaveCount(2);
+    const submitted = trackDeletes(page);
+    // A duplicate still reaches the browser request listener. Keep it from
+    // changing the fixture while the first request proves the full round trip.
+    await removeButton(page, removed).click();
+    const dialog = page.locator(DELETE_DIALOG);
+    const confirm = dialog.getByRole('button', { name: 'Delete', exact: true });
+    await expect(confirm).toBeVisible();
+    const target = (await confirm.boundingBox())!;
+    await page.route('**' + endpoint, () => {});
+    const pending = await holdResponse(page, endpoint);
+    await confirm.click();
+    expect((await pending.arrived).method()).toBe('DELETE');
+    await repeatActivation(page, confirm, target);
+    expect((await pending.release()).status()).toBe(200);
+    await expect(dialog).toBeHidden();
+    await expect(goalRow(page, removed)).toHaveCount(0);
+    await expect(goalRow(page, survivor)).toBeVisible();
+    await expect(goalRows(page)).toHaveCount(1);
+    await page.reload();
+    await expect(goalRow(page, removed)).toHaveCount(0);
+    await expect(goalRow(page, survivor)).toBeVisible();
+    await expect(goalRows(page)).toHaveCount(1);
+    expect(submitted, 'only the first activation submits the exact DELETE').toEqual([removed]);
   });
 
-  async function selectPlannedExercise(page: import('@playwright/test').Page) {
-    const suggestionsDone = page.waitForResponse((r) =>
-      r.url().includes('/get_exercise_suggestions'),
-    );
-    await page.locator('#exerciseSelect').selectOption(PLAN_EXERCISE.exercise);
-    await suggestionsDone;
+  for (const action of ['Cancel', 'Delete'] as const) {
+    goalOperationTest(`a delayed real DELETE removes only its submitted row and preserves ${action} in the newer confirmation`, async ({ page, ownedGoalIds: ids }, testInfo) => {
+      boundGoalOperation(page, testInfo);
+      for (const goal of CONTROL_GOALS.slice(0, 3)) ids.push(await addGoal(page.request, goal));
+      const [a, b, c] = ids;
+      await page.goto(ROUTES.PROGRESSION);
+      const submitted = trackDeletes(page);
+      await expectDisplayedGoalIds(page, [a, b, c]);
+      const first = await openDelete(page, a);
+      const pending = await holdResponse(page, DELETE_GOAL + a);
+      await first.getByRole('button', { name: 'Delete', exact: true }).click();
+      expect((await pending.arrived).method()).toBe('DELETE');
+      expect(submitted).toEqual([a]);
+      await page.keyboard.press('Escape');
+      await expect(first).toBeHidden();
+      await expect(removeButton(page, a)).toBeFocused();
+
+      const second = await openDelete(page, b);
+      expect((await pending.release()).status()).toBe(200);
+      await expectDisplayedGoalIds(page, [b, c]);
+      await expect(second, 'A’s response leaves B’s confirmation open').toBeVisible();
+      expect(await second.evaluate(element => element.contains(document.activeElement)), 'focus stays in B’s confirmation').toBe(true);
+      await expectDeleteSubject(page, second, b);
+      const survivors = action === 'Cancel' ? [b, c] : [c];
+      if (action === 'Cancel') {
+        await second.getByRole('button', { name: 'Cancel', exact: true }).click();
+        expect(submitted).toEqual([a]);
+      } else {
+        expect((await confirmDelete(page, second, b)).status()).toBe(200);
+        expect(submitted).toEqual([a, b]);
+      }
+      await expect(second).toBeHidden();
+      await expect(removeButton(page, survivors[0])).toBeFocused();
+      await expectDisplayedGoalIds(page, survivors);
+      await page.reload();
+      await expectDisplayedGoalIds(page, survivors);
+    });
   }
 
-  test('toggle on shows the advisory section; toggle off hides it', async ({
-    page,
-    consoleErrors,
-  }) => {
-    consoleErrors.startCollecting();
+  goalOperationTest('overlapping DELETE replies return focus to Current Goals after the last row leaves during dismissal', async ({ page, ownedGoalIds: ids }, testInfo) => {
+    boundGoalOperation(page, testInfo);
+    for (const goal of CONTROL_GOALS.slice(0, 2)) ids.push(await addGoal(page.request, goal));
+    const [a, b] = ids;
+    await page.clock.install();
+    await page.goto(ROUTES.PROGRESSION);
+    await expectDisplayedGoalIds(page, [a, b]);
+    const submitted = trackDeletes(page);
+    // Keep Chromium interception active while both one-shot holds are pending.
+    await page.route(url => [DELETE_GOAL + a, DELETE_GOAL + b].includes(url.pathname), route => route.fallback());
 
-    // Enabled → the advisory section renders with the mandatory copy.
-    await page.request.post(FATIGUE_CONTEXT_SETTINGS, {
-      data: { enabled: true, context_source: 'both', context_period: 'this_week' },
+    const dialog = await openDelete(page, a);
+    const confirm = dialog.getByRole('button', { name: 'Delete', exact: true });
+    const first = await holdResponse(page, DELETE_GOAL + a);
+    await confirm.click();
+    expect((await first.arrived).method()).toBe('DELETE');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(removeButton(page, a)).toBeFocused();
+
+    await dialog.evaluate(element => element.addEventListener('shown.bs.modal', () => {
+      element.setAttribute('data-test-shown', '');
+    }, { once: true }));
+    await openDelete(page, b);
+    await expect(dialog).toHaveAttribute('data-test-shown', '');
+    const second = await holdResponse(page, DELETE_GOAL + b);
+    await confirm.click();
+    expect((await second.arrived).method()).toBe('DELETE');
+    expect(submitted).toEqual([a, b]);
+
+    // Pause before Bootstrap schedules its hide callback, then let it emit its own hidden event.
+    await page.clock.pauseAt(new Date(Date.now() + 1_000));
+    await dialog.evaluate(element => element.addEventListener('hidden.bs.modal', () => {
+      element.setAttribute('data-test-focus-on-hidden', document.activeElement?.id || document.activeElement?.tagName || '');
+    }, { once: true }));
+    expect((await second.release({ waitForPaint: false })).status()).toBe(200);
+    await expectDisplayedGoalIds(page, [a]);
+    const closing = page.locator(`${DELETE_DIALOG}[aria-modal="true"]:not(.show)`);
+    await expect(closing).toBeVisible();
+    expect((await first.release({ waitForPaint: false })).status()).toBe(200);
+    await expectDisplayedGoalIds(page, []);
+    await expect(closing).toBeVisible();
+    await expect(dialog).not.toHaveAttribute('data-test-focus-on-hidden');
+    await page.clock.runFor(500);
+
+    const empty = goalsPanel(page).getByText(EMPTY_GOALS, { exact: true });
+    const heading = goalsPanel(page).getByRole('heading', { name: 'Current Goals', level: 2 });
+    await expect(dialog).toBeHidden();
+    await expect(empty).toBeVisible();
+    await expect(dialog).toHaveAttribute('data-test-focus-on-hidden', /.+/);
+    expect.soft({
+      atHidden: await dialog.getAttribute('data-test-focus-on-hidden'),
+      afterHidden: await page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName),
+    }, 'focus when and after Bootstrap emits hidden.bs.modal').toEqual({
+      atHidden: await heading.getAttribute('id'),
+      afterHidden: await heading.getAttribute('id'),
     });
-    await page.goto(ROUTES.PROGRESSION);
-    await waitForPageReady(page);
-    await selectPlannedExercise(page);
+    await page.clock.resume();
+    await page.reload();
+    await expectDisplayedGoalIds(page, []);
+    await expect(empty).toBeVisible();
+    expect(submitted).toEqual([a, b]);
+  });
 
-    const fatigue = page.locator('#suggestionsFatigueContext [data-fatigue-context]');
-    await expect(fatigue).toBeVisible();
-    await expect(fatigue).toContainText('Fatigue context');
-    await expect(fatigue).toContainText('This does not change your suggestion.');
+  guardedTest('different numeric targets identify two same-date goals and focus follows the surviving rows', async ({ page }) => {
+    const ids: number[] = [];
+    try {
+      for (const target of [4, 5, 6]) ids.push(await addGoal(page.request, {
+        ...CONTROL_GOALS[0], goal_type: 'sets', current_value: 3, target_value: target,
+      }));
+      await withScoredBench(page.request, async () => {
+        await page.goto(ROUTES.PROGRESSION);
+        await selectExercise(page, BENCH);
+        await expect(goalRows(page)).toHaveCount(3);
+        const [a, b, c] = await goalRows(page).locator('.delete-goal').evaluateAll(buttons =>
+          buttons.map(button => Number(button.getAttribute('data-goal-id'))));
+        expect([a, b, c]).toEqual(expect.arrayContaining(ids));
+        const targetOf = (id: number) => (4 + ids.indexOf(id)).toFixed(1);
+        const submitted = trackDeletes(page);
+        for (const id of [a, b, c]) {
+          await expect(goalRow(page, id).locator('[data-label="Current Value"]')).toHaveText('3.0');
+          await expect(goalRow(page, id).locator('[data-label="Target Value"]')).toHaveText(targetOf(id));
+        }
 
-    // The suggestion cards still render alongside it (advisory never replaces
-    // the suggestion).
-    await expect(page.locator('#suggestionsList .suggestion-card').first()).toBeVisible();
+        let dialog = await openDelete(page, b);
+        await expect(dialog).not.toHaveAccessibleDescription(new RegExp(`\\b${targetOf(a).replace('.', '\\.')}\\b`));
+        const headerClose = dialog.locator('.modal-header').getByRole('button', { name: 'Close' });
+        const confirm = dialog.getByRole('button', { name: 'Delete', exact: true });
+        await confirm.focus();
+        await page.keyboard.press('Tab');
+        await expect(headerClose).toBeFocused();
+        await page.keyboard.press('Shift+Tab');
+        await expect(confirm).toBeFocused();
+        await headerClose.click();
+        await expect(dialog).toBeHidden();
+        await expect(removeButton(page, b)).toBeFocused();
 
-    // Disabled → reload + reselect → the section is gone.
-    await page.request.post(FATIGUE_CONTEXT_SETTINGS, { data: { enabled: false } });
-    await page.goto(ROUTES.PROGRESSION);
-    await waitForPageReady(page);
-    await selectPlannedExercise(page);
+        dialog = await openDelete(page, a);
+        await expect(dialog).not.toHaveAccessibleDescription(new RegExp(`\\b${targetOf(b).replace('.', '\\.')}\\b`));
+        await page.mouse.click(5, 5); // Outside the actual, backdrop-enabled Delete dialog.
+        await expect(dialog).toBeHidden();
+        await expect(removeButton(page, a)).toBeFocused();
+        expect(submitted).toEqual([]);
 
-    await expect(
-      page.locator('#suggestionsFatigueContext [data-fatigue-context]'),
-    ).toHaveCount(0);
+        dialog = await openDelete(page, a);
+        expect((await confirmDelete(page, dialog, a)).status()).toBe(200);
+        await expect(goalRow(page, a)).toHaveCount(0);
+        await expect(removeButton(page, b)).toBeFocused();
+        dialog = await openDelete(page, c);
+        expect((await confirmDelete(page, dialog, c)).status()).toBe(200);
+        await expect(goalRow(page, c)).toHaveCount(0);
+        await expect(removeButton(page, b)).toBeFocused();
+        await expect(goalsPanel(page).getByText(EMPTY_GOALS, { exact: true })).toBeHidden();
 
-    consoleErrors.assertNoErrors();
+        dialog = await openDelete(page, b);
+        expect((await confirmDelete(page, dialog, b)).status()).toBe(200);
+        const empty = goalsPanel(page).getByText(EMPTY_GOALS, { exact: true });
+        await expect(empty).toHaveCount(1);
+        await expect(empty).toBeVisible();
+        await expect(goalsPanel(page).getByRole('heading', { name: 'Current Goals', level: 2 })).toBeFocused();
+        await expect(suggestionCards(page)).toHaveCount(6);
+        expect(submitted).toEqual([a, c, b]);
+        await page.reload();
+        await expect(goalRows(page)).toHaveCount(0);
+        await expect(empty).toBeVisible();
+      });
+    } finally {
+      await removeGoals(page.request, ids);
+    }
   });
 });
 
-/**
- * `progression-plan.js` guards its initializer with
- * `typeof flatpickr !== 'undefined'`, and the console collector cannot see a
- * missing global either (see `fixtures.ts`), so a flatpickr that fails to load
- * degrades `#goalDate` to a plain text input with every spec still green.
- *
- * `goal_date` is required and is read back from the picker's own
- * `selectedDates`, so that failure blocks saving a goal, not just picking one.
- */
-test.describe('Progression Plan date picker', () => {
-  test.beforeEach(async ({ page, consoleErrors }) => {
-    consoleErrors.startCollecting();
+guardedTest.describe('Progression confirmed deletion failure recovery', () => {
+  guardedTest.use({
+    consoleAllowlist: expectedFailure(DELETE_GOAL + '\\d+', 'DELETE', 'Error deleting goal'),
+  });
+
+  goalOperationTest('cancel sends no DELETE and a failed request retries only the new dated subject', async ({ page, ownedGoalIds: ids }, testInfo) => {
+    boundGoalOperation(page, testInfo);
+    for (const date of ['2026-03-02', '2026-03-16']) {
+      ids.push(await addGoal(page.request, { ...CONTROL_GOALS[0], goal_date: date }));
+    }
+    const [a, b] = ids;
+    const submitted = trackDeletes(page);
+    const failures = track503s(page);
     await page.goto(ROUTES.PROGRESSION);
-    await waitForPageReady(page);
+    let dialog = await openDelete(page, a);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect.soft(removeButton(page, a)).toBeFocused({ timeout: 500 });
+    expect(submitted).toEqual([]);
+
+    dialog = await openDelete(page, b);
+    await expect(dialog).not.toHaveAccessibleDescription(/02-03-2026/);
+    await page.route('**' + DELETE_GOAL + b, unavailable, { times: 1 });
+    expect((await confirmDelete(page, dialog, b)).status()).toBe(503);
+    await expect(page.locator('#toast-body')).toContainText(`Failed to delete goal: ${UNAVAILABLE}`);
+    expect(failures).toEqual([DELETE_GOAL + b]);
+    expect(submitted).toEqual([b]);
+    await expect(goalRow(page, a)).toBeVisible();
+    await expect(goalRow(page, b)).toBeVisible();
+    await page.reload();
+    await expect(goalRow(page, a)).toBeVisible();
+    await expect(goalRow(page, b)).toBeVisible();
+    dialog = await openDelete(page, b);
+    expect((await confirmDelete(page, dialog, b)).status()).toBe(200);
+    await expect(goalRow(page, b)).toHaveCount(0);
+    expect(submitted).toEqual([b, b]);
+    await page.reload();
+    await expect(goalRow(page, a)).toBeVisible();
+    await expect(goalRow(page, b)).toHaveCount(0);
+  });
+});
+
+async function expectCentreHit(button: Locator) {
+  const hit = await button.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+  });
+  expect(hit, 'the visible button centre is pointer-accessible').toBe(true);
+}
+
+function goalWireValues(response: Response) {
+  return response.request().postDataJSON() as {
+    exercise: string; goal_type: string; goal_date: string;
+    current_value: string | number | null; target_value: string | number | null;
+  };
+}
+
+guardedTest.describe('Progression typed dates', () => {
+  guardedTest.use({ timezoneId: 'America/Los_Angeles' });
+
+  guardedTest('rejects a date before today, then posts and reloads a different eligible typed date', async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_CLOCK);
+    const ids: number[] = [];
+    try {
+      await withScoredBench(page.request, async () => {
+        await page.goto(ROUTES.PROGRESSION);
+        await selectExercise(page, BENCH);
+        const { dialog } = await openSuggestion(page, 'weight');
+        const date = dialog.getByRole('textbox', { name: 'Goal Date' });
+        const save = dialog.getByRole('button', { name: 'Save Goal' });
+        await expect(date).toHaveValue(DEFAULT_GOAL_DATE);
+        const attempts: string[] = [];
+        page.on('request', request => {
+          if (new URL(request.url()).pathname === SAVE_GOAL) attempts.push(request.method());
+        });
+        await page.evaluate(() => {
+          const report = console.error;
+          console.error = (...args: unknown[]) => {
+            if (args[0] === 'Error saving goal:' && args[1] instanceof Error &&
+                args[1].message === 'Please fill in all required fields') return;
+            report.apply(console, args);
+          };
+        });
+        await date.fill('01-02-2026');
+        await date.press('Tab');
+        await expect(date).toHaveValue('');
+        // Use the physical target even if the invalid form disables Save.
+        await save.scrollIntoViewIfNeeded();
+        const invalidSave = (await save.boundingBox())!;
+        await page.mouse.click(invalidSave.x + invalidSave.width / 2, invalidSave.y + invalidSave.height / 2);
+        await expect(dialog).toBeVisible();
+        await expect(date).toBeEditable();
+        await expect(goalRows(page)).toHaveCount(0);
+        expect(attempts).toEqual([]);
+
+        await date.fill('17-03-2026');
+        await date.press('Tab');
+        await expect(date).toHaveValue('17-03-2026');
+        const row = await saveAndReadGoal(page, save, ids, response => {
+          expect(goalWireValues(response)).toMatchObject({ exercise: BENCH, goal_type: 'weight', goal_date: '2026-03-17' });
+        });
+        await expect(row.locator('[data-label="Goal Date"]')).toContainText('17-03-2026');
+        await expect(goalRows(page)).toHaveCount(1);
+        expect(attempts).toEqual(['POST']);
+      });
+    } finally {
+      await removeGoals(page.request, ids);
+    }
+  });
+});
+
+guardedTest.describe('Progression save recovery', () => {
+  guardedTest.use({ timezoneId: 'America/Los_Angeles', consoleAllowlist: expectedFailure(SAVE_GOAL, 'POST', 'Error saving goal') });
+
+  guardedTest('a 503 leaves the zero value editable and one successful retry stores 0.0', async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_CLOCK);
+    const ids: number[] = [];
+    try {
+      await withScoredBench(page.request, async () => {
+        const failures = track503s(page);
+        await page.goto(ROUTES.PROGRESSION);
+        await selectExercise(page, BENCH);
+        const { dialog } = await openSuggestion(page, 'weight');
+        const current = dialog.getByRole('spinbutton', { name: 'Current Value' });
+        const save = dialog.getByRole('button', { name: 'Save Goal' });
+        await current.fill('0');
+        await page.route('**' + SAVE_GOAL, unavailable, { times: 1 });
+        const failed = responseFor(page, SAVE_GOAL);
+        await save.click();
+        const rejected = await failed;
+        expect(rejected.status()).toBe(503);
+        const original = goalWireValues(rejected);
+        expect(original).toMatchObject({ exercise: BENCH, goal_type: 'weight', goal_date: '2026-03-02' });
+        expect(['0', 0]).toContain(original.current_value);
+        await expect(page.locator('#toast-body')).toContainText(`Failed to save goal: ${UNAVAILABLE}`);
+        expect(failures).toEqual([SAVE_GOAL]);
+        await expect(dialog).toBeVisible();
+        await expect(current).toBeEditable();
+        await expect(current).toHaveValue('0');
+        await expect(goalRows(page)).toHaveCount(0);
+        const row = await saveAndReadGoal(page, save, ids, response => {
+          expect(goalWireValues(response)).toEqual(original);
+        });
+        await expect(row.locator('[data-label="Current Value"]')).toContainText('0.0');
+        await expect(goalRows(page)).toHaveCount(1);
+      });
+    } finally {
+      await removeGoals(page.request, ids);
+    }
+  });
+});
+
+guardedTest.describe('Progression Plan date picker', () => {
+  guardedTest.use({ timezoneId: 'America/Los_Angeles' });
+  guardedTest.beforeEach(async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_CLOCK);
   });
 
-  test.afterEach(async ({ consoleErrors }) => {
-    consoleErrors.assertNoErrors();
+  goalOperationTest('a signed decimal resistance goal survives the save and reload', async ({ page, ownedGoalIds: ids }, testInfo) => {
+    boundGoalOperation(page, testInfo);
+    await withScoredBench(page.request, async () => {
+      await page.goto(ROUTES.PROGRESSION);
+      await selectExercise(page, BENCH);
+      const { dialog } = await openSuggestion(page, 'weight');
+      await dialog.getByRole('spinbutton', { name: 'Current Value' }).fill('-2.5');
+      await dialog.getByRole('spinbutton', { name: 'Target Value' }).fill('2.5');
+      const row = await saveAndReadGoal(page, dialog.getByRole('button', { name: 'Save Goal' }), ids, response => {
+        const values = goalWireValues(response);
+        expect(values).toMatchObject({ exercise: BENCH, goal_type: 'weight', goal_date: '2026-03-02' });
+        expect(Number(values.current_value)).toBe(-2.5);
+        expect(Number(values.target_value)).toBe(2.5);
+      });
+      await expect(row.locator('[data-label="Current Value"]')).toHaveText('-2.5');
+      await expect(row.locator('[data-label="Target Value"]')).toHaveText('2.5');
+    });
   });
 
-  test('flatpickr loads locally and binds the goal-date input', async ({ page }) => {
-    // The library evaluated: a wrong path or a corrupt payload fails here.
-    expect(
-      await page.evaluate(() => typeof (window as unknown as Record<string, unknown>).flatpickr),
-    ).toBe('function');
+  for (const typed of ['17-03-2026', '01-02-2026']) {
+    goalOperationTest.describe(`typed date ${typed}`, () => {
+      if (typed === '01-02-2026') {
+        goalOperationTest.use({
+          consoleAllowlist: async ({ baseURL }, use) => {
+            const source = escapeRegExp(new URL('/static/js/modules/progression-plan.js', baseURL).href);
+            await use({ expected: [{
+              match: new RegExp('^Error saving goal: Error: Please fill in all required fields\\n +' +
+                `at HTMLFormElement\\.<anonymous> \\(${source}:\\d+:\\d+\\)$`),
+              reason: 'Progression reports its missing date when Save intentionally follows a date before the minimum',
+            }] });
+          },
+        });
+      }
+      goalOperationTest('still governs Save after ArrowDown enters the calendar', async ({ page, ownedGoalIds: ids }, testInfo) => {
+        boundGoalOperation(page, testInfo);
+        await withScoredBench(page.request, async () => {
+          await page.goto(ROUTES.PROGRESSION);
+          await selectExercise(page, BENCH);
+          const { dialog } = await openSuggestion(page, 'weight');
+          const date = dialog.getByRole('textbox', { name: 'Goal Date' });
+          const save = dialog.getByRole('button', { name: 'Save Goal' });
+          await expect(date).toHaveValue(DEFAULT_GOAL_DATE);
+          await date.fill(typed);
+          await date.press('ArrowDown');
+          const calendar = page.locator(CALENDAR);
+          await expect(calendar).toBeVisible();
+          await expect(calendar.locator('.flatpickr-day:focus')).toBeFocused();
+          const picker = await date.evaluate(element => {
+            const input = element as HTMLInputElement & { _flatpickr?: { selectedDates: Date[] } };
+            const selected = input._flatpickr?.selectedDates[0];
+            return { displayed: input.value, selected: selected && [selected.getFullYear(), selected.getMonth() + 1, selected.getDate()] };
+          });
+          await testInfo.attach('date before Save', { body: JSON.stringify(picker), contentType: 'application/json' });
+          await save.scrollIntoViewIfNeeded();
+          await expectCentreHit(save);
 
-    // …and its initializer actually ran against the real input. flatpickr adds
-    // this class itself; the template does not.
-    await expect(page.locator('#goalDate')).toHaveClass(/flatpickr-input/);
+          if (typed === '01-02-2026') {
+            const attempted: unknown[] = [];
+            await page.route('**' + SAVE_GOAL, async route => {
+              attempted.push(route.request().postDataJSON());
+              await route.abort();
+            }, { times: 1 });
+            await save.click();
+            await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+            expect(attempted).toEqual([]);
+            await expect(dialog).toBeVisible();
+            await expect(date).toBeEditable();
+            await expect(goalRows(page)).toHaveCount(0);
+          } else {
+            const row = await saveAndReadGoal(page, save, ids, response => {
+              expect(goalWireValues(response).goal_date).toBe('2026-03-17');
+            });
+            await expect(row.locator('[data-label="Goal Date"]')).toHaveText(typed);
+          }
+        });
+      });
+    });
+  }
 
-    // The vendored stylesheet is applied, not merely requested: flatpickr's own
-    // CSS is what positions the calendar out of flow.
-    const calendar = page.locator('.flatpickr-calendar');
-    await expect(calendar).toHaveCount(1);
-    expect(
-      await calendar.first().evaluate((element) => getComputedStyle(element).position),
-    ).toBe('absolute');
+  goalOperationTest('repeat activation of Save Goal while pending submits one POST and reloads one goal', async ({ page, ownedGoalIds: ids }, testInfo) => {
+    boundGoalOperation(page, testInfo);
+    await withScoredBench(page.request, async () => {
+      await page.goto(ROUTES.PROGRESSION);
+      await expect(goalRows(page)).toHaveCount(0);
+      await selectExercise(page, BENCH);
+      const { dialog } = await openSuggestion(page, 'weight');
+      const save = dialog.getByRole('button', { name: 'Save Goal' });
+      await expect(save).toBeVisible();
+      const target = (await save.boundingBox())!;
+      const submitted: Array<ReturnType<typeof goalWireValues>> = [];
+      page.on('request', request => {
+        if (request.method() === 'POST' && new URL(request.url()).pathname === SAVE_GOAL) {
+          submitted.push(request.postDataJSON());
+        }
+      });
+      // Park extra browser requests so no extra row is written even on the control.
+      await page.route('**' + SAVE_GOAL, () => {});
+      const pending = await holdResponse(page, SAVE_GOAL, async route => {
+        const result = await route.fetch({ timeout: 6_000 });
+        const body = await result.json();
+        if (result.ok() && body.ok) ids.push(body.data.goal_id);
+        await route.fulfill({ response: result });
+      });
+      const reloaded = page.waitForEvent('framenavigated', frame => frame === page.mainFrame());
+      void reloaded.catch(() => {});
+      await save.click();
+      expect((await pending.arrived).method()).toBe('POST');
+      await repeatActivation(page, save, target);
+      expect((await pending.release({ waitForPaint: false })).status()).toBe(200);
+      await reloaded;
+      expect(ids).toHaveLength(1);
+      const saved = goalRow(page, ids[0]);
+      await expect(saved).toBeVisible();
+      await expect(saved.locator('[data-label="Exercise"]')).toContainText(BENCH);
+      await expect(saved.locator('[data-label="Goal Date"]')).toContainText(DEFAULT_GOAL_DATE);
+      await expect(goalRows(page)).toHaveCount(1);
+      expect(submitted).toHaveLength(1);
+      expect(submitted[0]).toMatchObject({ exercise: BENCH, goal_type: 'weight', goal_date: '2026-03-02' });
+    });
   });
+
+  guardedTest('flatpickr loads locally, binds the date field and paints the weekdays with its bundled stylesheet', async ({ page }) => {
+    await withScoredBench(page.request, async () => {
+      await page.goto(ROUTES.PROGRESSION);
+      await selectExercise(page, BENCH);
+      const { dialog, trigger } = await openSuggestion(page, 'weight');
+      const date = dialog.getByRole('textbox', { name: 'Goal Date' });
+      await expect(date).toHaveClass(/flatpickr-input/);
+      await expect(date).toHaveValue(DEFAULT_GOAL_DATE);
+      expect(await date.evaluate(element => {
+        const input = element as HTMLInputElement & { _flatpickr?: { config: { minDate: Date } } };
+        const localScript = [...document.scripts].some(script => script.src &&
+          new URL(script.src).origin === location.origin && new URL(script.src).pathname === '/static/vendor/flatpickr/flatpickr.min.js');
+        const min = input._flatpickr?.config.minDate;
+        return {
+          localScript, library: typeof (window as unknown as Record<string, unknown>).flatpickr,
+          min: min && [min.getFullYear(), min.getMonth() + 1, min.getDate()],
+        };
+      })).toEqual({ localScript: true, library: 'function', min: [2026, 2, 2] });
+      await date.click();
+      const weekdays = page.locator(CALENDAR).locator('.flatpickr-weekdays');
+      await expect(weekdays).toBeVisible();
+      const measured = await weekdays.evaluate(element => {
+        const sheet = [...document.styleSheets].find(candidate => candidate.href &&
+          new URL(candidate.href).origin === location.origin &&
+          new URL(candidate.href).pathname === '/static/vendor/flatpickr/flatpickr.min.css')!;
+        const ownsWeekdays = [...sheet.cssRules].some(rule => rule instanceof CSSStyleRule &&
+          rule.selectorText === '.flatpickr-weekdays' && rule.style.height === '28px' && rule.style.display === 'flex');
+        const read = () => {
+          const style = getComputedStyle(element);
+          return { height: style.height, display: style.display };
+        };
+        const withVendor = read();
+        sheet.disabled = true;
+        try {
+          return { ownsWeekdays, withVendor, withoutVendor: read() };
+        } finally {
+          sheet.disabled = false;
+        }
+      });
+      expect(measured.ownsWeekdays).toBe(true);
+      expect(measured.withVendor).toEqual({ height: '28px', display: 'flex' });
+      expect(measured.withoutVendor).not.toEqual(measured.withVendor);
+      await page.keyboard.press('Escape');
+      await expect(page.locator(CALENDAR)).toBeHidden();
+      await expect(dialog).toBeHidden();
+      await expect(trigger).toBeFocused();
+    });
+  });
+
+  for (const width of [390, 1440]) {
+    for (const input of ['pointer', 'keyboard'] as const) {
+      guardedTest(`choosing a calendar day by ${input} saves the displayed local date at ${width}px`, async ({ page, baseURL }) => {
+        const ids: number[] = [];
+        try {
+          await withScoredBench(page.request, async () => {
+            await openGoalsAt(page, baseURL, { width, height: 844 }, 'light');
+            const payload = await selectExercise(page, BENCH);
+            const { dialog } = await openSuggestion(page, 'weight');
+            await expectOwnedDialog(page, BENCH, payload.data.find(suggestion => suggestion.type === 'weight')!);
+            const date = dialog.getByRole('textbox', { name: 'Goal Date' });
+            await expect(date).toHaveValue(DEFAULT_GOAL_DATE);
+            await date.click();
+            const calendar = page.locator(CALENDAR);
+            await expect(calendar).toBeVisible();
+            const day = calendar.locator('.flatpickr-day[aria-label="March 3, 2026"]');
+            if (input === 'pointer') {
+              await day.click();
+            } else {
+              await date.press('ArrowDown');
+              await expect(calendar.locator('.flatpickr-day.selected')).toBeFocused();
+              await page.keyboard.press('ArrowRight');
+              await expect(day).toBeFocused();
+              await page.keyboard.press('Enter');
+            }
+            await expect(date).toHaveValue('03-03-2026');
+            await expect(calendar).toBeHidden();
+            const row = await saveAndReadGoal(page, dialog.getByRole('button', { name: 'Save Goal' }), ids, response => {
+              expect(goalWireValues(response)).toMatchObject({ exercise: BENCH, goal_type: 'weight', goal_date: '2026-03-03' });
+            });
+            await expect(row.locator('[data-label="Goal Date"]')).toContainText('03-03-2026');
+            await expect(goalRows(page)).toHaveCount(1);
+          });
+        } finally {
+          await removeGoals(page.request, ids);
+        }
+      });
+    }
+  }
+
+  for (const scale of [6, 8]) {
+    for (const action of ['Close', 'Save Goal'] as const) {
+      guardedTest(`technique picker leaves the ${action} footer reachable on a 390px phone at scale ${scale}`, async ({ page, baseURL }) => {
+        const ids: number[] = [];
+        try {
+          await withScoredBench(page.request, async () => {
+            await openGoalsAt(page, baseURL, { width: 390, height: 844 }, 'light', scale);
+            const payload = await selectExercise(page, BENCH);
+            const { dialog, trigger } = await openSuggestion(page, 'technique');
+            const setting = await expectOwnedDialog(page, BENCH, payload.data.find(suggestion => suggestion.type === 'technique')!);
+            const current = setting.getByRole('spinbutton', { name: 'Current Value' });
+            const target = setting.getByRole('spinbutton', { name: 'Target Value' });
+            await expect(current).toHaveAccessibleDescription(/Not applicable/);
+            await expect(target).toHaveAccessibleDescription(/Not applicable/);
+            await expect(dialog.getByText('Not applicable', { exact: true }).first()).toBeVisible();
+            await expect(dialog.getByText('Enter the current value for this goal')).toBeHidden();
+            const date = dialog.getByRole('textbox', { name: 'Goal Date' });
+            await expect(date).toHaveValue(DEFAULT_GOAL_DATE);
+            // Open it explicitly for either supported calendar placement and
+            // leave it open while hitting the real footer.
+            await date.click();
+            await expect(page.locator(CALENDAR)).toBeVisible();
+            const footer = dialog.locator('.modal-footer').getByRole('button', { name: action, exact: true });
+            await footer.scrollIntoViewIfNeeded();
+            await expect(page.locator(CALENDAR)).toBeVisible();
+            await expectCentreHit(footer);
+            if (action === 'Close') {
+              await footer.click();
+              await expect(dialog).toBeHidden();
+              await expect(trigger).toBeFocused();
+              await expect(goalRows(page)).toHaveCount(0);
+              const weight = await openSuggestion(page, 'weight');
+              await expectOwnedDialog(page, BENCH, payload.data.find(suggestion => suggestion.type === 'weight')!);
+              await expect(weight.dialog.getByText('Enter the current value for this goal')).toBeVisible();
+              await expect(weight.dialog.getByRole('spinbutton', { name: 'Current Value' }))
+                .toHaveAccessibleDescription('Enter the current value for this goal');
+            } else {
+              const row = await saveAndReadGoal(page, footer, ids, response => {
+                const wire = goalWireValues(response);
+                expect(wire).toMatchObject({ exercise: BENCH, goal_type: 'technique', goal_date: '2026-03-02' });
+                expect(['', null]).toContain(wire.current_value);
+                expect(['', null]).toContain(wire.target_value);
+              });
+              await expect(row.locator('[data-label="Current Value"], [data-label="Target Value"]')).toContainText([
+                'Not applicable', 'Not applicable',
+              ]);
+              await expect(goalRows(page)).toHaveCount(1);
+            }
+          });
+        } finally {
+          await removeGoals(page.request, ids);
+        }
+      });
+    }
+  }
 });
