@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 714
+      "tests": 724
     },
     "specs": [
       {
@@ -84,7 +84,7 @@
       {
         "in_required_functional_set": true,
         "spec": "body-composition.spec.ts",
-        "tests": 10
+        "tests": 20
       },
       {
         "in_required_functional_set": true,
@@ -154,7 +154,7 @@
       {
         "in_required_functional_set": false,
         "spec": "program-backup.spec.ts",
-        "tests": 37
+        "tests": 81
       },
       {
         "in_required_functional_set": true,
@@ -238,10 +238,10 @@
       }
     ],
     "total_spec_files": 33,
-    "total_tests": 864
+    "total_tests": 918
   },
   "pytest": {
-    "collected_deterministic": 4851,
+    "collected_deterministic": 4883,
     "deterministic_files": 146,
     "environment_dependent_files": [
       {
@@ -800,7 +800,7 @@
       },
       {
         "file": "tests/test_workout_log_frame_runner.py",
-        "tests": 126
+        "tests": 158
       },
       {
         "file": "tests/test_workout_log_routes.py",

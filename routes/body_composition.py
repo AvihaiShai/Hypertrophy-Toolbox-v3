@@ -23,6 +23,7 @@ from utils.errors import (
     validation_error_response,
 )
 from utils.logger import get_logger
+from utils.volume_classifier import format_volume_value
 
 body_composition_bp = Blueprint("body_composition", __name__)
 logger = get_logger()
@@ -47,6 +48,7 @@ def body_composition():
             profile=profile,
             snapshots=snapshots,
             latest_snapshot=latest,
+            format_snapshot_value=format_volume_value,
         )
     except Exception:
         logger.exception("Error rendering body composition page")

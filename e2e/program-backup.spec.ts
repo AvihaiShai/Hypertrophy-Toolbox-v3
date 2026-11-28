@@ -3,9 +3,24 @@
  *
  * Covers the dedicated backup page plus its entry points from Workout Plan.
  */
-import type { Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import type { Page, Route } from '@playwright/test';
 import { test, expect, ROUTES, SELECTORS, waitForPageReady, expectToast } from './fixtures';
+import { test as guardedTest } from './console-guard';
+import {
+  activeCount, apiData, awaitBackupUi, backupApi, backupPath, backupRow, blockUnexpectedBackupWrites,
+  cancel, captureVolumeEvents, confirm, detail, dispatchIfPresent, expectDetail, expectPlanRows,
+  expectNoAvailableMutation, filter, holdBackupResponse, inspectLegacySnapshot, launchAction, library,
+  makeLegacySnapshot, makeSnapshot, observeWrites, openLibrary, panel, readLog,
+  readPlan, record, records, restorePath, result, routine, saveFirst, search, selectBackup,
+  setPlan, setPlanAndLog, shapeLegacySnapshot, simultaneousFixture, sort, waitForBackupResponse,
+} from './program-backup-acceptance';
+import { requireIsolatedFixtureServer } from './body-composition-fixture';
 import { moreButton } from './workout-plan-redesign';
+import { BACKUP_FIELDS, readSmallTable } from './body-backup-table';
+import { LONG_EXERCISE } from './workout-plan-fixture';
+
+test.beforeAll(({}, { config }) => requireIsolatedFixtureServer(config));
 
 test.describe('Backup Center Entry Points', () => {
   test.beforeEach(async ({ page, consoleErrors }) => {
@@ -164,6 +179,7 @@ test.describe('Backup Center Page', () => {
     await expect(page.locator('#backup-center-list')).toContainText('Pre-restore snapshot');
   });
 
+  // The injected envelopes in these cases exercise the result rendering and reason lists.
   test('restore renders a warning inline result panel when nothing can be restored', async ({ page }) => {
     const backupName = `Restore Result E2E ${Date.now()}`;
     const message = `Nothing was restored from '${backupName}'. Skipped 1 row (1 missing from the catalog). Your current plan and workout log were cleared.`;
@@ -172,11 +188,8 @@ test.describe('Backup Center Page', () => {
     await page.locator('#backup-center-save-submit').click();
     await expectToast(page, backupName);
 
-    await page.locator('#backup-search').fill(backupName);
-    await page.locator('[data-role="backup-record"]').filter({ hasText: backupName }).first().click();
-
-    await page.locator('#backup-detail-restore').click();
-    await page.route('**/api/backups/*/restore', async (route) => {
+    const backupId = await openRestoreFor(page, backupName);
+    await page.route(url => url.pathname === restorePath(backupId), async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -185,10 +198,11 @@ test.describe('Backup Center Page', () => {
           status: 'success',
           message,
           data: {
-            backup_id: 1,
+            backup_id: backupId,
             backup_name: backupName,
             restored_count: 0,
             skipped: ['Missing from catalog'],
+            invalid: [],
           },
         }),
       });
@@ -209,11 +223,8 @@ test.describe('Backup Center Page', () => {
     await page.locator('#backup-center-save-submit').click();
     await expectToast(page, backupName);
 
-    await page.locator('#backup-search').fill(backupName);
-    await page.locator('[data-role="backup-record"]').filter({ hasText: backupName }).first().click();
-
-    await page.locator('#backup-detail-restore').click();
-    await page.route('**/api/backups/*/restore', async (route) => {
+    const backupId = await openRestoreFor(page, backupName);
+    await page.route(url => url.pathname === restorePath(backupId), async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -222,10 +233,11 @@ test.describe('Backup Center Page', () => {
           status: 'success',
           message,
           data: {
-            backup_id: 1,
+            backup_id: backupId,
             backup_name: backupName,
             restored_count: 3,
             skipped: ['Missing Exercise A', 'Missing Exercise B'],
+            invalid: [],
           },
         }),
       });
@@ -248,11 +260,8 @@ test.describe('Backup Center Page', () => {
     await page.locator('#backup-center-save-submit').click();
     await expectToast(page, backupName);
 
-    await page.locator('#backup-search').fill(backupName);
-    await page.locator('[data-role="backup-record"]').filter({ hasText: backupName }).first().click();
-
-    await page.locator('#backup-detail-restore').click();
-    await page.route('**/api/backups/*/restore', async (route) => {
+    const backupId = await openRestoreFor(page, backupName);
+    await page.route(url => url.pathname === restorePath(backupId), async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -261,7 +270,7 @@ test.describe('Backup Center Page', () => {
           status: 'success',
           message,
           data: {
-            backup_id: 1,
+            backup_id: backupId,
             backup_name: backupName,
             restored_count: 2,
             skipped: [],
@@ -306,11 +315,8 @@ test.describe('Backup Center Page', () => {
       await page.locator('#backup-center-save-submit').click();
       await expectToast(page, backupName);
 
-      await page.locator('#backup-search').fill(backupName);
-      await page.locator('[data-role="backup-record"]').filter({ hasText: backupName }).first().click();
-
-      await page.locator('#backup-detail-restore').click();
-      await page.route('**/api/backups/*/restore', async (route) => {
+      const backupId = await openRestoreFor(page, backupName);
+      await page.route(url => url.pathname === restorePath(backupId), async (route) => {
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
@@ -319,7 +325,7 @@ test.describe('Backup Center Page', () => {
             status: 'success',
             message,
             data: {
-              backup_id: 1,
+              backup_id: backupId,
               backup_name: backupName,
               restored_count: restoredCount,
               // Two rows shared this retired exercise name. The API lists it once.
@@ -626,42 +632,6 @@ async function saveFirstAndAwaitReassert(page: Page): Promise<void> {
   await page.waitForFunction(() => (window.__u2?.length ?? 0) >= 2, undefined, { timeout: 15000 });
 }
 
-/**
- * Hold the snapshot `POST /api/backups` open until the returned `release` runs.
- *
- * The POST is the only mid-flight window in which the library list is still on screen:
- * `refreshBackupCenter()` replaces it with a loading state before its own GET, so a
- * record cannot be clicked once that GET is in flight.
- */
-async function holdSnapshotPost(page: Page): Promise<{ release: () => void; isHeld: () => boolean }> {
-  let openGate: () => void = () => {};
-  const gate = new Promise<void>((resolve) => {
-    openGate = resolve;
-  });
-  let held = false;
-
-  await page.route('**/api/backups', async (route) => {
-    if (route.request().method() !== 'POST' || held) {
-      await route.continue();
-      return;
-    }
-    held = true;
-    await gate;
-    await route.continue();
-  });
-
-  return { release: () => openGate(), isHeld: () => held };
-}
-
-/**
- * Block until the save-first handler has run to completion. `waitForLoadState('networkidle')`
- * cannot be used: on an already-loaded page it returns at once and every assertion after it
- * is a false green. Pointer events come back one statement before the re-assert decision.
- */
-async function settleSaveFirstFlight(page: Page): Promise<void> {
-  await expect(page.locator('#backup-center-list')).toHaveCSS('pointer-events', 'auto');
-}
-
 /** Answer every `POST /api/backups/<id>/restore` with a 500 envelope. */
 async function failRestorePost(page: Page): Promise<void> {
   await page.route('**/api/backups/*/restore', async (route) => {
@@ -837,18 +807,21 @@ test.describe('Backup Center save-first confirmation continuity', () => {
     const otherRecord = page.locator('[data-role="backup-record"]').filter({ hasText: other }).first();
     await expect(otherRecord).toBeVisible();
 
-    const hold = await holdSnapshotPost(page);
+    const hold = await holdBackupResponse(page, 'POST', backupApi);
     await installPanelTransitionOracle(page);
-    await page.locator('#backup-restore-save-first').click();
-    await expect.poll(() => hold.isHeld()).toBe(true);
-
-    await expect(page.locator('#backup-center-list')).toHaveCSS('pointer-events', 'none');
-
-    await otherRecord.dispatchEvent('click');
-    hold.release();
-    await settleSaveFirstFlight(page);
+    try {
+      await page.locator('#backup-restore-save-first').click();
+      await hold.waitUntilHeld();
+      await otherRecord.click({ timeout: 4000 });
+      await expect(page.locator('#backup-detail-name')).toHaveText(other);
+      await hold.settle();
+      await awaitBackupUi(page);
+    } finally {
+      hold.release();
+    }
 
     await expect(page.locator('#backup-action-confirm')).toBeHidden();
+    await expect(page.locator('#backup-detail-name')).toHaveText(other);
     await expect.poll(() => page.evaluate(() => window.__u2)).toEqual([true]);
   });
 
@@ -857,18 +830,18 @@ test.describe('Backup Center save-first confirmation continuity', () => {
     await saveBackupFromForm(page, backupName);
     await openRestoreFor(page, backupName);
 
-    const hold = await holdSnapshotPost(page);
+    const hold = await holdBackupResponse(page, 'POST', backupApi);
     await installPanelTransitionOracle(page);
-    await page.locator('#backup-restore-save-first').click();
-    await expect.poll(() => hold.isHeld()).toBe(true);
-
-    await expect(page.locator('#backup-action-cancel')).toBeDisabled();
-
-    await page.locator('#backup-action-cancel').dispatchEvent('click');
-    await expect(page.locator('#backup-action-confirm')).toBeHidden();
-
-    hold.release();
-    await settleSaveFirstFlight(page);
+    try {
+      await page.locator('#backup-restore-save-first').click();
+      await hold.waitUntilHeld();
+      await page.locator('#backup-action-cancel').click({ timeout: 4000 });
+      await expect(page.locator('#backup-action-confirm')).toBeHidden();
+      await hold.settle();
+      await awaitBackupUi(page);
+    } finally {
+      hold.release();
+    }
 
     await expect(page.locator('#backup-action-confirm')).toBeHidden();
     await expect.poll(() => page.evaluate(() => window.__u2)).toEqual([true]);
@@ -883,26 +856,22 @@ test.describe('Backup Center save-first confirmation continuity', () => {
 
     const targetId = await openRestoreFor(page, target);
 
-    await page.route('**/api/backups', async (route) => {
-      if (route.request().method() !== 'GET') {
-        await route.continue();
-        return;
-      }
-      const response = await route.fetch();
-      const payload = await response.json();
-      const rows = Array.isArray(payload.data) ? payload.data : [];
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          ...payload,
-          data: rows.filter((row: { id: number }) => Number(row.id) !== targetId),
-        }),
-      });
-    });
-
-    await page.locator('#backup-restore-save-first').click();
-
+    const post = await holdBackupResponse(page, 'POST', backupApi);
+    let list: Awaited<ReturnType<typeof holdBackupResponse>> | undefined;
+    try {
+      await page.locator('#backup-restore-save-first').click();
+      await post.waitUntilHeld();
+      await apiData(page.request, 'DELETE', backupPath(targetId));
+      expect((await page.request.get(backupPath(targetId))).status()).toBe(404);
+      list = await holdBackupResponse(page, 'GET', backupApi);
+      await post.settle();
+      await list.waitUntilHeld();
+      await expect(page.locator(SELECTORS.TOAST_BODY)).not.toContainText(RESTORE_TARGET_GONE_WARNING);
+      await list.settle();
+    } finally {
+      post.release();
+      list?.release();
+    }
     await expectToast(page, RESTORE_TARGET_GONE_WARNING);
     await expect(page.locator('#backup-action-confirm')).toBeHidden();
     await expect(page.locator('#backup-detail-name')).not.toContainText(target);
@@ -1042,5 +1011,1245 @@ test.describe('Backup Center save-first confirmation continuity', () => {
 
     await expect(toast).toBeVisible();
     await expect(toastBody).toContainText(RESTORE_REFUSED_MESSAGE);
+  });
+});
+
+const backupDetailActions = [
+  '#backup-detail-restore', '#backup-detail-delete', '#backup-detail-edit-name',
+  '#backup-detail-edit-note', '#backup-restore-save-first', '#backup-action-confirm-btn',
+];
+
+function failureResponse(route: Route, message: string) {
+  return route.fulfill({
+    status: 503,
+    json: { ok: false, status: 'error', error: { code: 'SERVER_ERROR', message } },
+  });
+}
+
+guardedTest.describe('Backup acceptance · selection ownership', () => {
+  for (const type of ['restore', 'delete'] as const) {
+    guardedTest(`switching to a held same-name detail invalidates ${type} at open and submit`, async ({ page, request }) => {
+      const { a, b, name } = await simultaneousFixture(request);
+      await openLibrary(page, name);
+      await selectBackup(page, a);
+      const writes = observeWrites(page);
+      await blockUnexpectedBackupWrites(page);
+      await launchAction(page, type, a);
+
+      const bDetail = await holdBackupResponse(page, 'GET', backupPath(b.id));
+      try {
+        await record(page, b.id).click();
+        await bDetail.waitUntilHeld();
+        await expect(page.locator('[data-role="backup-record"].is-selected')).toHaveAttribute('data-backup-id', String(b.id));
+
+        // Exercise the old confirmation's submission and every launcher independently while the new GET is held.
+        await dispatchIfPresent(page, '#backup-action-confirm-btn', `#backup-detail-${type}`, '#backup-action-confirm-btn');
+        await dispatchIfPresent(page, '#backup-detail-edit-name', '#backup-detail-edit-note', '#backup-restore-save-first');
+        expect(writes).toEqual([]);
+        await expect(page.locator('#backup-action-confirm')).toBeHidden();
+        await expect(page.locator('#backup-detail-name-input, #backup-detail-note-input')).toHaveCount(0);
+        await expectNoAvailableMutation(page);
+        expect(await detail(request, a.id)).toEqual(a);
+        expect(await detail(request, b.id)).toEqual(b);
+      } finally {
+        bDetail.release();
+      }
+    });
+  }
+
+  for (const destination of ['C first', 'no search matches', 'no filter matches'] as const) {
+    guardedTest(`a held detail cannot publish after ${destination}`, async ({ page, request }) => {
+      const { a, b, c, name } = await simultaneousFixture(request);
+      await openLibrary(page, name);
+      await selectBackup(page, a);
+      const writes = observeWrites(page);
+      await blockUnexpectedBackupWrites(page);
+      const held = await holdBackupResponse(page, 'GET', backupPath(b.id));
+      try {
+        await record(page, b.id).click();
+        await held.waitUntilHeld();
+        if (destination === 'C first') {
+          await record(page, c.id).click();
+          await expectDetail(page, c);
+          await sort(page).focus();
+        } else if (destination === 'no search matches') {
+          await search(page).fill('No backup matches this acceptance search');
+        } else {
+          await filter(page, 'Auto').click();
+        }
+        if (destination !== 'C first') {
+          await expect(records(page)).toHaveCount(0);
+          await expectNoAvailableMutation(page);
+        }
+
+        await held.settle();
+        await awaitBackupUi(page);
+        if (destination === 'C first') {
+          await expectDetail(page, c);
+          await expect(sort(page)).toBeFocused();
+        } else {
+          await expect(records(page)).toHaveCount(0);
+          await expect(page.locator('#backup-detail-name')).toBeHidden();
+          await expectNoAvailableMutation(page);
+          await expect(destination === 'no search matches' ? search(page) : filter(page, 'Auto')).toBeFocused();
+          await dispatchIfPresent(page, ...backupDetailActions);
+        }
+        expect(writes).toEqual([]);
+      } finally {
+        held.release();
+      }
+    });
+  }
+
+  for (const field of ['name', 'note'] as const) {
+    guardedTest(`the old ${field} editor cannot submit after selection and the current editor persists only its own change`, async ({ page, request }) => {
+      const { a, b, name } = await simultaneousFixture(request);
+      await openLibrary(page, name);
+      await selectBackup(page, a);
+      const writes = observeWrites(page);
+      const allowWrites = await blockUnexpectedBackupWrites(page);
+      await page.locator(`#backup-detail-edit-${field}`).click();
+      const input = page.locator(`#backup-detail-${field}-input`);
+      await expect(input).toBeFocused();
+      await input.fill('Do not persist this discarded edit');
+      const obsoleteSave = await page.locator(`#backup-detail-${field}-save`).elementHandle();
+      const held = await holdBackupResponse(page, 'GET', backupPath(b.id));
+      try {
+        await record(page, b.id).click();
+        await held.waitUntilHeld();
+        expect(obsoleteSave).not.toBeNull();
+        await obsoleteSave!.dispatchEvent('click');
+        expect(writes).toEqual([]);
+        await expect(input).toBeHidden();
+        await held.settle();
+        await expectDetail(page, b);
+      } finally {
+        held.release();
+      }
+
+      allowWrites();
+      await page.locator(`#backup-detail-edit-${field}`).click();
+      await expect(input).toBeFocused();
+      if (field === 'name') {
+        await input.fill('  ');
+        await input.press('Enter');
+        await expectToast(page, /name is required/i);
+        await expect(input).toBeFocused();
+        expect(writes).toEqual([]);
+      }
+      const value = field === 'name' ? `${name} renamed` : 'Line 1\nLine 2';
+      await input.fill(`  ${value}  `);
+      const updated = waitForBackupResponse(page, 'PATCH', backupPath(b.id));
+      if (field === 'name') await input.press('Enter');
+      else await page.locator('#backup-detail-note-save').click();
+      expect((await updated).ok()).toBe(true);
+      await awaitBackupUi(page);
+      expect(writes).toEqual([{ method: 'PATCH', path: backupPath(b.id), body: { [field]: value } }]);
+      expect(await detail(request, a.id)).toEqual(a);
+      expect(await detail(request, b.id)).toEqual({ ...b, [field]: value });
+    });
+  }
+});
+
+function backupFailureDiagnostics(method: string, path: string, status: 400 | 503, handler: string, message: string) {
+  const requestId = '\\[req_[0-9a-z_]+\\]';
+  // Chromium abbreviates long message properties in object previews.
+  const previews = message.length > 100 ? [message, `${message.slice(0, 50)}…${message.slice(-49)}`] : [message];
+  const escapedMessage = previews.map(preview => preview.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  const code = status === 400 ? 'VALIDATION_ERROR' : 'SERVER_ERROR';
+  const reason = 'The app reports the intentionally rejected Backup API operation.';
+  return { expected: [
+    { match: `Failed to load resource: the server responded with a status of ${status} (${status === 400 ? 'BAD REQUEST' : 'Service Unavailable'})`, reason },
+    { match: new RegExp(`^${requestId} API Error: \\{url: ${path}, method: ${method}, status: ${status}, error: Object\\}$`), reason },
+    { match: new RegExp(`^${requestId} API Error \\(final\\): \\{url: ${path}, method: ${method}, error: Object\\}$`), reason },
+    { match: new RegExp(`^${handler}: \\{code: ${code}, message: (?:${escapedMessage}), requestId: req_[0-9a-z_]+(?:, status: ${status})?\\}$`), reason },
+  ] };
+}
+
+const failedDetailMessage = 'Backup acceptance detail unavailable';
+
+guardedTest.describe('Backup acceptance · failed details', () => {
+  guardedTest.use({
+    consoleAllowlist: backupFailureDiagnostics('GET', '/api/backups/[0-9]+', 503, 'Error fetching backup details', failedDetailMessage),
+  });
+
+  for (const activate of ['keyboard', 'pointer'] as const) {
+    guardedTest(`a sole failed record stays inert and retries by ${activate}`, async ({ page, request }) => {
+      await page.setViewportSize({ width: activate === 'keyboard' ? 767 : 768, height: 920 });
+      const { a, b, name } = await simultaneousFixture(request);
+      await openLibrary(page, name);
+      await selectBackup(page, a);
+      let allowRetry = false;
+      await page.route(url => url.pathname === backupPath(b.id), route =>
+        route.request().method() === 'GET' && !allowRetry
+          ? failureResponse(route, failedDetailMessage)
+          : route.fallback());
+      const writes = observeWrites(page);
+      await blockUnexpectedBackupWrites(page);
+      await search(page).fill(b.note!);
+      await expect(records(page)).toHaveCount(1);
+      await expect(record(page, b.id)).toHaveClass(/is-selected/);
+      await expect(page.getByText(new RegExp(failedDetailMessage))).toBeVisible();
+      await expect(search(page)).toBeFocused();
+      await dispatchIfPresent(page, ...backupDetailActions);
+      await expectNoAvailableMutation(page);
+      await expect(panel(page)).toBeHidden();
+      expect(writes).toEqual([]);
+
+      const retry = page.getByRole('button', { name: /retry/i });
+      await expect(retry).toBeVisible();
+      allowRetry = true;
+      const reloaded = waitForBackupResponse(page, 'GET', backupPath(b.id));
+      if (activate === 'keyboard') {
+        for (let step = 0; step < 12; step += 1) {
+          await page.keyboard.press('Tab');
+          if (await retry.evaluate(element => element === document.activeElement)) break;
+        }
+        await expect(retry).toBeFocused();
+        await page.keyboard.press('Enter');
+      } else {
+        await retry.click();
+      }
+      expect((await reloaded).ok()).toBe(true);
+      await expectDetail(page, b);
+      await expect(retry).toBeHidden();
+      const launcher = await launchAction(page, 'restore', b);
+      await expect(launcher).toBeEnabled();
+      expect(writes).toEqual([]);
+    });
+  }
+
+  guardedTest('an older detail failure cannot replace an active editor or move its keyboard focus', async ({ page, request }) => {
+    const { a, b, c, name } = await simultaneousFixture(request);
+    await openLibrary(page, name);
+    await selectBackup(page, a);
+    await page.route(url => url.pathname === backupPath(b.id), route =>
+      route.request().method() === 'GET' ? failureResponse(route, failedDetailMessage) : route.fallback());
+    const held = await holdBackupResponse(page, 'GET', backupPath(b.id), route => failureResponse(route, failedDetailMessage));
+    try {
+      await record(page, b.id).click();
+      await held.waitUntilHeld();
+      await selectBackup(page, c);
+      await page.locator('#backup-detail-edit-note').click();
+      const editor = page.locator('#backup-detail-note-input');
+      await editor.fill('Newer editor draft');
+      await expect(editor).toBeFocused();
+      await held.settle();
+      await awaitBackupUi(page);
+      await expectDetail(page, c);
+      await expect(editor).toBeFocused();
+      await expect(editor).toHaveValue('Newer editor draft');
+      await expect(page.getByText(new RegExp(failedDetailMessage))).toBeHidden();
+    } finally {
+      held.release();
+    }
+  });
+});
+
+guardedTest.describe('Backup acceptance · preview and Save entry', () => {
+  guardedTest('real preview keeps both adjacent rows and every field at 767, 768 and 1440px', async ({ page, request }) => {
+    await setPlan(request, [
+      { ...backupRow(LONG_EXERCISE, 0), rir: 0, rpe: null },
+      { ...backupRow('Bench Press', 62.5), rpe: 8.5 },
+    ]);
+    const snapshot = await makeSnapshot(request, 'Long name for geometry ' + randomUUID(), 'A note about the next block');
+    expect(snapshot.items).toHaveLength(2);
+    await openLibrary(page, snapshot.name);
+    await selectBackup(page, snapshot);
+    const table = page.locator('.backup-detail-table');
+    const rows = page.locator('#backup-detail-items-body tr:has(td[data-label="Exercise"])');
+    await expect(rows).toHaveCount(2);
+    for (const width of [767, 768, 1440]) {
+      await page.setViewportSize({ width, height: 920 });
+      const read = await readSmallTable(table, BACKUP_FIELDS, 2, width < 768, [2, 3, 4, 5, 6]);
+      const detail = width + 'px viewport, measured pane ' + read.paneWidth + 'px';
+      expect.soft(read.orderedHeaders, detail).toBe(true);
+      expect.soft(read.orderedFields, detail).toBe(true);
+      expect.soft(read.tableWidth, detail).toBeLessThanOrEqual(read.paneWidth + 1);
+      expect.soft(read.separator, detail).toBeGreaterThanOrEqual(3);
+      const longRow = read.values.find(values => values[1] === LONG_EXERCISE);
+      expect(longRow?.slice(4, 6), detail).toEqual(['0', '0']);
+      expect(longRow?.[6], detail).toMatch(/^[—–-]$/);
+    }
+  });
+
+  guardedTest('save intent focuses the name and accepts duplicate 100-character names with optional notes', async ({ page, request }) => {
+    await setPlan(request, [backupRow('Bench Press', 71)]);
+    await page.goto('/backup?intent=save');
+    const name = page.locator('#backup-center-name');
+    const note = page.locator('#backup-center-note');
+    const save = page.locator('#backup-center-save-submit');
+    await expect(name).toBeFocused();
+    await expect(name).toBeInViewport();
+    await expect(name).toHaveAttribute('maxlength', '100');
+    await expect(note).toHaveAttribute('maxlength', '500');
+    await save.click();
+    await expectToast(page, /enter a name/i);
+    await expect(name).toBeFocused();
+    const title = randomUUID().padEnd(100, 'x');
+    const fullNote = 'a'.repeat(500);
+    const ids: number[] = [];
+    for (const content of [fullNote, '']) {
+      await name.fill(title);
+      await note.fill(content);
+      const committed = waitForBackupResponse(page, 'POST', backupApi);
+      await save.click();
+      const response = await committed;
+      expect(response.status()).toBe(200);
+      const { data } = await response.json();
+      ids.push(data.id);
+      expect(await detail(request, data.id)).toMatchObject({ name: title, note: content || null });
+    }
+    expect(new Set(ids).size).toBe(2);
+    await expect(page.getByText(/Workout Plan page's save button/i)).toHaveCount(0);
+  });
+});
+
+async function tabToBackupControl(page: Page, id: string) {
+  const stops: string[] = [];
+  for (let step = 0; step < 10; step += 1) {
+    await page.keyboard.press('Tab');
+    const focusedId = await page.evaluate(() => document.activeElement?.id ?? '');
+    stops.push(focusedId);
+    if (focusedId === id) break;
+  }
+  expect(stops.at(-1), `Tab order leading to ${id}: ${stops.join(', ')}`).toBe(id);
+  return stops;
+}
+
+guardedTest.describe('Backup acceptance · keyboard and Save First', () => {
+  for (const width of [767, 768]) {
+    guardedTest(`Delete never exposes or accepts Save First at ${width}px`, async ({ page, request }) => {
+      await page.setViewportSize({ width, height: 980 });
+      const { a, name } = await simultaneousFixture(request);
+      await openLibrary(page, name);
+      await selectBackup(page, a);
+      const writes = observeWrites(page);
+      await blockUnexpectedBackupWrites(page);
+      const before = await library(request);
+      await launchAction(page, 'delete', a);
+      const renderedBox = await saveFirst(page).count() ? await saveFirst(page).boundingBox() : null;
+      const stops = await tabToBackupControl(page, 'backup-action-confirm-btn');
+      await dispatchIfPresent(page, '#backup-restore-save-first');
+      await cancel(page).focus();
+      await page.keyboard.press('Enter');
+      expect(renderedBox).toBeNull();
+      expect(stops).toContain('backup-action-cancel');
+      expect(stops).not.toContain('backup-restore-save-first');
+      expect(writes).toEqual([]);
+      expect(await library(request)).toEqual(before);
+    });
+
+    guardedTest(`Enter creates one manual plan-only Save First snapshot at ${width}px`, async ({ page, request }) => {
+      await page.setViewportSize({ width, height: 980 });
+      await setPlan(request, [backupRow('Bench Press', 71)]);
+      const source = await makeSnapshot(request, `Keyboard restore ${randomUUID()}`, 'Keep this source note');
+      const { plan, log } = await setPlanAndLog(request);
+      await openLibrary(page, source.name);
+      await expectDetail(page, source);
+      const before = await library(request);
+      const writes = observeWrites(page);
+      const launcher = await launchAction(page, 'restore', source);
+      await expect(launcher).toBeFocused();
+      await tabToBackupControl(page, 'backup-restore-save-first');
+      const saved = waitForBackupResponse(page, 'POST', backupApi);
+      await page.keyboard.press('Enter');
+      const response = await saved;
+      expect(response.ok()).toBe(true);
+      const { data } = await response.json();
+      const backup = await detail(request, data.id);
+      await expect(cancel(page)).toBeFocused();
+      await expect(panel(page)).toHaveAttribute('role', 'alert');
+      await expect(panel(page)).toContainText(source.name);
+      await expect(saveFirst(page)).toBeDisabled();
+      await expect(saveFirst(page)).toContainText('Current plan saved');
+      await expect(page.locator('#backup-action-snapshot-note')).toHaveText(SNAPSHOT_COVERAGE_NOTE);
+      expect(writes).toEqual([{ method: 'POST', path: backupApi, body: { name: backup.name, note: backup.note } }]);
+      expect(backup).toMatchObject({ backup_type: 'manual', item_count: plan.length });
+      expect(backup.note).toMatch(/\bmanual\b/i);
+      expect(backup.note).toMatch(/\bplan\b/i);
+      expect(backup.note).not.toMatch(/\bautomatic\b/i);
+      expectPlanRows(plan, backup.items);
+      expect(await detail(request, source.id)).toEqual(source);
+      expect(await readLog(request)).toEqual(log);
+      expect(await library(request)).toHaveLength(before.length + 1);
+    });
+  }
+
+  for (const type of ['restore', 'delete'] as const) {
+    guardedTest(`ordinary ${type} keeps launcher focus and explicit Cancel returns to it without writing`, async ({ page, request }) => {
+      const { a, name } = await simultaneousFixture(request);
+      await openLibrary(page, name);
+      await selectBackup(page, a);
+      const writes = observeWrites(page);
+      const launcher = page.locator(`#backup-detail-${type}`);
+      await launcher.focus();
+      await page.keyboard.press('Enter');
+      await expect(panel(page)).toBeVisible();
+      await expect(panel(page)).toContainText(a.name);
+      await expect(launcher).toBeFocused();
+      const namedWarning = page.locator('[role="alert"], [role="status"], [aria-live="assertive"], [aria-live="polite"]')
+        .filter({ hasText: a.name })
+        .filter({ hasText: new RegExp(type, 'i') })
+        .first();
+      await expect.soft(namedWarning, 'ordinary confirmation announces the named action').toBeVisible();
+      await tabToBackupControl(page, 'backup-action-cancel');
+      await page.keyboard.press('Enter');
+      expect(writes).toEqual([]);
+      await expect(panel(page)).toBeHidden();
+      await expect(launcher).toBeFocused();
+      expect(await detail(request, a.id)).toEqual(a);
+    });
+  }
+
+  for (const intent of ['search', 'sort', 'filter'] as const) {
+    guardedTest(`Save First waits through real POST and library GET while preserving newer ${intent}`, async ({ page, request }) => {
+      const { a, b, c, name } = await simultaneousFixture(request);
+      await openLibrary(page, name);
+      await selectBackup(page, a);
+      const writes = observeWrites(page);
+      const saved = await holdBackupResponse(page, 'POST', backupApi);
+      const refreshed = await holdBackupResponse(page, 'GET', backupApi);
+      try {
+        await launchAction(page, 'restore', a);
+        await saveFirst(page).click();
+        await saved.waitUntilHeld();
+        if (intent === 'search') {
+          await search(page).fill('No backup matches after Save First');
+          await expect(records(page)).toHaveCount(0);
+        } else {
+          await record(page, b.id).click({ timeout: 4000 });
+          await expectDetail(page, b);
+        }
+        const saveResponse = await saved.settle();
+        const { data } = await saveResponse.json();
+        await refreshed.waitUntilHeld();
+        if (intent === 'sort') {
+          await sort(page).selectOption('oldest');
+          await sort(page).focus();
+        } else if (intent === 'filter') {
+          await filter(page, 'Manual').click();
+        }
+        await refreshed.settle();
+        await awaitBackupUi(page);
+        await expect(panel(page)).toBeHidden();
+        if (intent === 'search') {
+          await expect(search(page)).toHaveValue('No backup matches after Save First');
+          await expect(search(page)).toBeFocused();
+          await expect(records(page)).toHaveCount(0);
+          await expect(page.locator('#backup-detail-name')).toBeHidden();
+          await expectNoAvailableMutation(page);
+        } else {
+          await expectDetail(page, b);
+          await expect(records(page)).toHaveCount(3);
+          expect(await records(page).evaluateAll(nodes => nodes.map(node => Number(node.getAttribute('data-backup-id')))))
+            .toEqual(intent === 'sort' ? [a.id, b.id, c.id] : [c.id, b.id, a.id]);
+          if (intent === 'sort') {
+            await expect(sort(page)).toHaveValue('oldest');
+            await expect(sort(page)).toBeFocused();
+          } else {
+            await expect(filter(page, 'Manual')).toHaveAttribute('aria-pressed', 'true');
+            await expect(filter(page, 'Manual')).toBeFocused();
+          }
+        }
+        expect(writes).toEqual([{ method: 'POST', path: backupApi, body: { name: data.name, note: data.note } }]);
+        expect(await detail(request, data.id)).toMatchObject({ backup_type: 'manual', item_count: 1 });
+        expect(await detail(request, a.id)).toEqual(a);
+      } finally {
+        saved.release();
+        refreshed.release();
+      }
+    });
+  }
+});
+
+const failedOperationMessage = 'Backup acceptance operation unavailable';
+
+guardedTest.describe('Backup acceptance · late Save First failure', () => {
+  guardedTest.use({
+    consoleAllowlist: backupFailureDiagnostics('POST', backupApi, 503, 'Error creating backup', failedOperationMessage),
+  });
+
+  guardedTest('keeps a newer no-match filter and focus without saving a snapshot', async ({ page, request }) => {
+    const { a, name } = await simultaneousFixture(request);
+    const before = await library(request);
+    await openLibrary(page, name);
+    await selectBackup(page, a);
+    const writes = observeWrites(page);
+    const held = await holdBackupResponse(page, 'POST', backupApi, route => failureResponse(route, failedOperationMessage));
+    try {
+      await launchAction(page, 'restore', a);
+      await saveFirst(page).click();
+      await held.waitUntilHeld();
+      await filter(page, 'Auto').click();
+      await expect(records(page)).toHaveCount(0);
+      expect((await held.settle()).status()).toBe(503);
+      await awaitBackupUi(page);
+      expect(writes).toHaveLength(1);
+      expect(writes[0]).toMatchObject({ method: 'POST', path: backupApi });
+      expect(await library(request)).toEqual(before);
+      await expect(filter(page, 'Auto')).toHaveAttribute('aria-pressed', 'true');
+      await expect(filter(page, 'Auto')).toBeFocused();
+      await expect(records(page)).toHaveCount(0);
+      await expect(panel(page)).toBeHidden();
+      await expect(page.locator('#backup-detail-name')).toBeHidden();
+      await expectNoAvailableMutation(page);
+    } finally {
+      held.release();
+    }
+  });
+});
+
+for (const status of [200, 503] as const) {
+  guardedTest.describe(`Backup acceptance · pending metadata ${status}`, () => {
+    if (status === 503) {
+      guardedTest.use({ consoleAllowlist: backupFailureDiagnostics(
+        'PATCH', '/api/backups/[0-9]+', status, 'Error updating backup metadata', failedOperationMessage,
+      ) });
+    }
+
+    guardedTest('a newer rename can only save deliberately after the pending note settles', async ({ page, request }) => {
+      const { a, b, name } = await simultaneousFixture(request);
+      const before = await library(request);
+      await openLibrary(page, name);
+      await selectBackup(page, a);
+      const writes = observeWrites(page);
+      const updated = await holdBackupResponse(page, 'PATCH', backupPath(a.id), route =>
+        status === 200 ? route.continue() : failureResponse(route, failedOperationMessage));
+      const note = 'Persisted while browsing another record';
+      const draft = 'Keep this newer rename draft';
+      const firstWrite = { method: 'PATCH', path: backupPath(a.id), body: { note } };
+      try {
+        await page.locator('#backup-detail-edit-note').click();
+        await page.locator('#backup-detail-note-input').fill(note);
+        await page.locator('#backup-detail-note-save').click();
+        await updated.waitUntilHeld();
+        await selectBackup(page, b);
+        await page.locator('#backup-detail-edit-name').click();
+        const rename = page.locator('#backup-detail-name-input');
+        const save = page.locator('#backup-detail-name-save');
+        await rename.fill(draft);
+        await expect(save).toBeVisible();
+        await expect.soft(save).toBeDisabled({ timeout: 2000 });
+        const background = () => save.evaluate(button => getComputedStyle(button).backgroundColor);
+        const blockedBackground = await background();
+        await rename.press('Enter');
+        expect(writes).toEqual([firstWrite]);
+        expect(await detail(request, a.id)).toEqual(a);
+        expect(await detail(request, b.id)).toEqual(b);
+
+        expect((await updated.settle()).status()).toBe(status);
+        await awaitBackupUi(page);
+        await expect(rename).toBeFocused();
+        await expect(rename).toHaveValue(draft);
+        await expect(save).toBeEnabled();
+        await expect.soft.poll(background, { timeout: 2000 }).not.toBe(blockedBackground);
+        expect(writes).toEqual([firstWrite]);
+
+        const committed = waitForBackupResponse(page, 'PATCH', backupPath(b.id));
+        await save.click();
+        expect((await committed).ok()).toBe(true);
+        await expectDetail(page, { ...b, name: draft });
+        await awaitBackupUi(page);
+        expect(writes).toEqual([firstWrite, { method: 'PATCH', path: backupPath(b.id), body: { name: draft } }]);
+        expect(await detail(request, a.id)).toEqual(status === 200 ? { ...a, note } : a);
+        expect(await detail(request, b.id)).toEqual({ ...b, name: draft });
+        expect(await library(request)).toHaveLength(before.length);
+      } finally {
+        updated.release();
+      }
+    });
+  });
+}
+
+guardedTest.describe('Backup acceptance · review races', () => {
+  for (const type of ['restore', 'delete'] as const) {
+    guardedTest(`same-record rename invalidates the old ${type} warning`, async ({ page, request }) => {
+      const { a, b, name } = await simultaneousFixture(request);
+      const renamed = { ...a, name: `${name} renamed A` };
+      const before = await library(request);
+      await openLibrary(page, name);
+      await selectBackup(page, a);
+      const writes = observeWrites(page);
+      await launchAction(page, type, a);
+      await expect(confirm(page)).toBeEnabled();
+
+      await page.locator('#backup-detail-edit-note').click();
+      await expect.soft(panel(page)).toBeHidden({ timeout: 2000 });
+      await expect(page.locator('#backup-detail-note-input')).toBeFocused();
+      await page.locator('#backup-detail-note-cancel').click();
+      await launchAction(page, type, a);
+
+      await page.locator('#backup-detail-edit-name').click();
+      await expect.soft(panel(page)).toBeHidden({ timeout: 2000 });
+      await expect(page.locator('#backup-detail-name-input')).toBeFocused();
+      await page.locator('#backup-detail-name-input').fill(renamed.name);
+      const updated = waitForBackupResponse(page, 'PATCH', backupPath(a.id));
+      await page.locator('#backup-detail-name-save').click();
+      expect((await updated).ok()).toBe(true);
+      await expectDetail(page, renamed);
+      await awaitBackupUi(page);
+      expect(await detail(request, a.id)).toEqual(renamed);
+      expect(await detail(request, b.id)).toEqual(b);
+      expect(writes).toEqual([{ method: 'PATCH', path: backupPath(a.id), body: { name: renamed.name } }]);
+      await expect(panel(page)).toBeHidden({ timeout: 2000 });
+
+      await launchAction(page, type, renamed);
+      const method = type === 'restore' ? 'POST' : 'DELETE';
+      const path = type === 'restore' ? restorePath(a.id) : backupPath(a.id);
+      const committed = waitForBackupResponse(page, method, path);
+      await confirm(page).click();
+      expect((await committed).ok()).toBe(true);
+      await awaitBackupUi(page);
+      expect(writes).toEqual([
+        { method: 'PATCH', path: backupPath(a.id), body: { name: renamed.name } },
+        { method, path, body: type === 'restore' ? {} : null },
+      ]);
+      expect(await library(request)).toHaveLength(before.length - Number(type === 'delete'));
+      expect(await detail(request, b.id)).toEqual(b);
+      if (type === 'restore') expectPlanRows(await readPlan(request), a.items);
+      else expect((await request.get(backupPath(a.id))).status()).toBe(404);
+    });
+  }
+
+  guardedTest('returning to A before its PATCH commits refreshes metadata and preserves the newer draft', async ({ page, request }) => {
+    const { a, b, name } = await simultaneousFixture(request);
+    const renamed = { ...a, name: `${name} committed A` };
+    const before = await library(request);
+    await openLibrary(page, name);
+    await selectBackup(page, a);
+    const writes = observeWrites(page);
+    const update = await holdBackupResponse(page, 'PATCH', backupPath(a.id), route => route.continue());
+    try {
+      await page.locator('#backup-detail-edit-name').click();
+      await page.locator('#backup-detail-name-input').fill(renamed.name);
+      await page.locator('#backup-detail-name-save').click();
+      await update.waitUntilHeld();
+      await selectBackup(page, b);
+      const revisit = waitForBackupResponse(page, 'GET', backupPath(a.id));
+      await selectBackup(page, a);
+      expect((await (await revisit).json()).data).toEqual(a);
+      for (const type of ['restore', 'delete']) {
+        const launcher = page.locator(`#backup-detail-${type}`);
+        if (await launcher.isEnabled()) await launcher.click();
+        if (await panel(page).isVisible()) {
+          await expect.soft(confirm(page)).toBeDisabled({ timeout: 2000 });
+          await cancel(page).click();
+        }
+      }
+      await page.locator('#backup-detail-edit-note').click();
+      const note = page.locator('#backup-detail-note-input');
+      await note.fill('Keep the newer draft on the second visit to A');
+      await expect(note).toBeFocused();
+
+      expect((await update.settle()).ok()).toBe(true);
+      await awaitBackupUi(page);
+      expect(await detail(request, a.id)).toEqual(renamed);
+      expect(await detail(request, b.id)).toEqual(b);
+      expect(await library(request)).toHaveLength(before.length);
+      expect(writes).toEqual([{ method: 'PATCH', path: backupPath(a.id), body: { name: renamed.name } }]);
+      await expect(note).toBeFocused();
+      await expect(note).toHaveValue('Keep the newer draft on the second visit to A');
+      await expectDetail(page, renamed);
+      await launchAction(page, 'restore', renamed);
+      await expect(confirm(page)).toBeEnabled();
+    } finally {
+      update.release();
+    }
+  });
+
+  guardedTest('typing in the submitting editor keeps the newer draft for a second Save', async ({ page, request }) => {
+    const { a, b, name } = await simultaneousFixture(request);
+    await openLibrary(page, name);
+    await selectBackup(page, a);
+    const writes = observeWrites(page);
+    const update = await holdBackupResponse(page, 'PATCH', backupPath(a.id), route => route.continue());
+    const submitted = 'Note submitted with the first Save';
+    const draft = 'Newer note typed while the first Save was pending';
+    const note = page.locator('#backup-detail-note-input');
+    const save = page.locator('#backup-detail-note-save');
+    const patch = (note: string) => ({ method: 'PATCH', path: backupPath(a.id), body: { note } });
+    try {
+      await page.locator('#backup-detail-edit-note').click();
+      await note.fill(submitted);
+      await save.click();
+      await update.waitUntilHeld();
+      await note.fill(draft);
+      await expect(note).toBeFocused();
+      expect(await detail(request, a.id)).toEqual(a);
+      expect(writes).toEqual([patch(submitted)]);
+
+      expect((await update.settle()).ok()).toBe(true);
+      await awaitBackupUi(page);
+      expect(await detail(request, a.id)).toEqual({ ...a, note: submitted });
+      expect(writes).toEqual([patch(submitted)]);
+      await expectDetail(page, { ...a, note: submitted });
+      await expect(note).toHaveValue(draft, { timeout: 2000 });
+      await expect(note).toBeFocused();
+      await expect(save).toBeEnabled();
+
+      const committed = waitForBackupResponse(page, 'PATCH', backupPath(a.id));
+      await save.click();
+      expect((await committed).ok()).toBe(true);
+      await expectDetail(page, { ...a, note: draft });
+      expect(await detail(request, a.id)).toEqual({ ...a, note: draft });
+      expect(await detail(request, b.id)).toEqual(b);
+      expect(writes).toEqual([patch(submitted), patch(draft)]);
+    } finally {
+      update.release();
+    }
+  });
+
+  guardedTest('a draft is recoverable after the committed note removes its backup from search', async ({ page, request }) => {
+    const tag = `Draft recovery ${randomUUID()}`;
+    const token = `search-${randomUUID()}`;
+    await setPlan(request, [backupRow('Bench Press', 71)]);
+    const a = await makeSnapshot(request, `${tag} A`, `Original note with ${token}`);
+    const b = await makeSnapshot(request, `${tag} B`, 'Unrelated note for backup B');
+    await openLibrary(page, token);
+    await expect(records(page)).toHaveCount(1);
+    await selectBackup(page, a);
+    const writes = observeWrites(page);
+    const update = await holdBackupResponse(page, 'PATCH', backupPath(a.id), route => route.continue());
+    const submitted = 'First saved note without the search term';
+    const draft = `  Newer draft with ${token}\nsecond line  `;
+    const editor = page.locator('#backup-detail-edit-note');
+    const note = page.locator('#backup-detail-note-input');
+    const save = page.locator('#backup-detail-note-save');
+    const discard = page.locator('#backup-detail-note-cancel');
+    const firstWrite = { method: 'PATCH', path: backupPath(a.id), body: { note: submitted } };
+    try {
+      await editor.click();
+      await note.fill(submitted);
+      await save.click();
+      await update.waitUntilHeld();
+      await note.fill(draft);
+      await expect(note).toBeFocused();
+      expect(await detail(request, a.id)).toEqual(a);
+
+      expect((await update.settle()).ok()).toBe(true);
+      await awaitBackupUi(page);
+      expect(await detail(request, a.id)).toEqual({ ...a, note: submitted });
+      expect(writes).toEqual([firstWrite]);
+      await expect(search(page)).toHaveValue(token);
+      await expect(search(page)).toBeFocused();
+      await expect(records(page)).toHaveCount(0);
+      await expect(page.getByTestId('backup-center-list')).toHaveText('No backups match the current search or filter.');
+      await expect(panel(page)).toBeHidden();
+      await expectNoAvailableMutation(page);
+
+      await search(page).fill(tag);
+      await selectBackup(page, b);
+      await editor.click();
+      await expect(note).toHaveValue(b.note!);
+      await discard.click();
+      await selectBackup(page, { ...a, note: submitted });
+      await expect(note).toBeHidden();
+      await editor.click();
+      await expect(note).toHaveValue(draft, { timeout: 2000 });
+      await expect(note).toBeFocused();
+
+      const committed = waitForBackupResponse(page, 'PATCH', backupPath(a.id));
+      await save.click();
+      expect((await committed).ok()).toBe(true);
+      await expectDetail(page, { ...a, note: draft.trim() });
+      expect(await detail(request, a.id)).toEqual({ ...a, note: draft.trim() });
+      expect(await detail(request, b.id)).toEqual(b);
+
+      await editor.click();
+      await note.fill('This unsaved edit is explicitly discarded');
+      await discard.click();
+      await editor.click();
+      await expect(note).toHaveValue(draft.trim());
+      expect(writes).toEqual([firstWrite, { method: 'PATCH', path: backupPath(a.id), body: { note: draft.trim() } }]);
+    } finally {
+      update.release();
+    }
+  });
+
+  guardedTest('saving before the initial library GET settles retains all saved snapshots and current browsing', async ({ page, request }) => {
+    const { a, b, c, name } = await simultaneousFixture(request);
+    const previous = await library(request);
+    const newName = `${name} Z new snapshot`;
+    const note = 'Saved while the initial library response was held';
+    const writes = observeWrites(page);
+    const initial = await holdBackupResponse(page, 'GET', backupApi);
+    try {
+      await page.goto(ROUTES.BACKUP);
+      await initial.waitUntilHeld();
+      const committed = waitForBackupResponse(page, 'POST', backupApi);
+      await page.locator('#backup-center-name').fill(newName);
+      await page.locator('#backup-center-note').fill(note);
+      await page.locator('#backup-center-save-submit').click();
+      const response = await committed;
+      expect(response.ok()).toBe(true);
+      const { data: created } = await response.json();
+      const saved = await detail(request, created.id);
+      await expectDetail(page, saved);
+      await sort(page).selectOption('name-asc');
+      await filter(page, 'Manual').click();
+      await search(page).fill(name);
+      await expectDetail(page, saved);
+      await expect(search(page)).toBeFocused();
+
+      const responseBeforeSave = await initial.settle();
+      expect((await responseBeforeSave.json()).data).toEqual(previous);
+      await awaitBackupUi(page);
+      const persisted = await library(request);
+      expect(persisted.map(snapshot => snapshot.id)).toEqual([saved.id, ...previous.map(snapshot => snapshot.id)]);
+      expect(saved).toMatchObject({ name: newName, note, backup_type: 'manual', item_count: 1 });
+      for (const existing of [a, b, c]) expect(await detail(request, existing.id)).toEqual(existing);
+      expect(writes).toEqual([{ method: 'POST', path: backupApi, body: { name: newName, note } }]);
+      await expect(search(page)).toHaveValue(name);
+      await expect(search(page)).toBeFocused();
+      await expect(filter(page, 'Manual')).toHaveAttribute('aria-pressed', 'true');
+      await expect(sort(page)).toHaveValue('name-asc');
+      await expectDetail(page, saved);
+
+      const visibleIds = () => records(page).evaluateAll(nodes => nodes.map(node => Number(node.getAttribute('data-backup-id'))));
+      const autoCount = persisted.filter(snapshot => snapshot.backup_type === 'auto').length;
+      const stats = page.locator('.backup-summary-value');
+      await expect.soft(stats).toHaveText(['1', String(persisted.length), String(persisted.length - autoCount), String(autoCount)], { timeout: 2000 });
+      await expect.soft.poll(visibleIds, { timeout: 2000 }).toEqual([c.id, b.id, a.id, saved.id]);
+      await search(page).clear();
+      await filter(page, 'All').click();
+      const sortedIds = [...persisted].sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity: 'base' })).map(snapshot => snapshot.id);
+      await expect.poll(visibleIds).toEqual(sortedIds);
+      await expectDetail(page, saved);
+    } finally {
+      initial.release();
+    }
+  });
+});
+
+guardedTest.describe('Backup acceptance · unavailable initial library', () => {
+  const unavailable = 'Backup acceptance library temporarily unavailable';
+  guardedTest.use({ consoleAllowlist: backupFailureDiagnostics('GET', backupApi, 503, 'Error fetching backups', unavailable) });
+
+  guardedTest('ordinary Save recovers the existing inventory after initial library failure', async ({ page, request }) => {
+    const { a, name } = await simultaneousFixture(request);
+    const previous = await library(request);
+    let initialOutage = true;
+    // The initial logical fetch retries automatically. Let later reads reach the real server once the UI reports failure.
+    await page.route(url => url.pathname === backupApi, route =>
+      initialOutage && route.request().method() === 'GET' ? failureResponse(route, unavailable) : route.fallback());
+    await page.goto(ROUTES.BACKUP);
+    await expect(page.locator('#backup-center-list')).toHaveText(`Failed to load backups: ${unavailable}`);
+    initialOutage = false;
+
+    const newName = `${name} after initial failure`;
+    const note = 'Created on the page that showed the initial library error';
+    const writes = observeWrites(page);
+    const committed = waitForBackupResponse(page, 'POST', backupApi);
+    await page.locator('#backup-center-name').fill(newName);
+    await page.locator('#backup-center-note').fill(note);
+    await page.locator('#backup-center-save-submit').click();
+    const response = await committed;
+    expect(response.ok()).toBe(true);
+    const { data: created } = await response.json();
+    const saved = await detail(request, created.id);
+    await expectDetail(page, saved);
+    expect(saved).toMatchObject({ name: newName, note, backup_type: 'manual', item_count: 1 });
+    expect(writes).toEqual([{ method: 'POST', path: backupApi, body: { name: newName, note } }]);
+    const persisted = await library(request);
+    expect(persisted.filter(snapshot => snapshot.id !== saved.id)).toEqual(previous);
+
+    const visibleIds = () => records(page).evaluateAll(nodes => nodes.map(node => Number(node.getAttribute('data-backup-id'))));
+    await expect.soft.poll(visibleIds, { timeout: 3000 }).toEqual(persisted.map(snapshot => snapshot.id));
+    const autoCount = persisted.filter(snapshot => snapshot.backup_type === 'auto').length;
+    await expect(page.locator('.backup-summary-value')).toHaveText(['1', String(persisted.length), String(persisted.length - autoCount), String(autoCount)]);
+    await expectDetail(page, saved);
+
+    await search(page).fill(a.note!);
+    await expect(records(page)).toHaveCount(1, { timeout: 3000 });
+    await expectDetail(page, a);
+    await expect(search(page)).toBeFocused();
+  });
+});
+
+for (const type of ['restore', 'delete'] as const) {
+  const method = type === 'restore' ? 'POST' : 'DELETE';
+  const endpoint = type === 'restore' ? restorePath : backupPath;
+  for (const outcome of ['success', 'failure'] as const) {
+    guardedTest.describe(`Backup acceptance · late ${type} ${outcome}`, () => {
+      if (outcome === 'failure') {
+        guardedTest.use({
+          consoleAllowlist: backupFailureDiagnostics(
+            method, type === 'restore' ? '/api/backups/[0-9]+/restore' : '/api/backups/[0-9]+',
+            503, `Error ${type === 'restore' ? 'restoring' : 'deleting'} backup`, failedOperationMessage,
+          ),
+        });
+      }
+
+      guardedTest('settles one owned write while preserving a newer named confirmation and focus', async ({ page, request }) => {
+        const tag = `Late backup operation ${randomUUID()}`;
+        await setPlan(request, [backupRow('Bench Press', 71)]);
+        const a = await makeSnapshot(request, `${tag} A`, 'Write owner A');
+        const b = await makeSnapshot(request, `${tag} B`, 'New active backup B');
+        const before = await setPlanAndLog(request);
+        const notifications = await captureVolumeEvents(page);
+        await openLibrary(page, tag);
+        await selectBackup(page, a);
+        const writes = observeWrites(page);
+        const operation = await holdBackupResponse(
+          page, method, endpoint(a.id),
+          outcome === 'failure' ? route => failureResponse(route, failedOperationMessage) : undefined,
+        );
+        try {
+          await launchAction(page, type, a);
+          await confirm(page).click();
+          await operation.waitUntilHeld();
+          await selectBackup(page, b);
+          const newerType = type === 'restore' ? 'delete' : 'restore';
+          await launchAction(page, newerType, b);
+          await search(page).focus();
+          const response = await operation.settle();
+          expect(response.status()).toBe(outcome === 'success' ? 200 : 503);
+          await awaitBackupUi(page);
+          expect(writes).toEqual([{ method, path: endpoint(a.id), body: type === 'restore' ? {} : null }]);
+          const appliedRestore = type === 'restore' && outcome === 'success';
+          if (appliedRestore) {
+            expectPlanRows(await readPlan(request), a.items);
+            expect(await readLog(request)).toEqual([]);
+          } else {
+            expect(await readPlan(request)).toEqual(before.plan);
+            expect(await readLog(request)).toEqual(before.log);
+          }
+          await expect(activeCount(page)).toHaveText(appliedRestore ? '1' : String(before.plan.length));
+          expect(await notifications()).toEqual(appliedRestore ? ['program-backup-restore'] : []);
+          expect(await detail(request, b.id)).toEqual(b);
+          if (type === 'delete' && outcome === 'success') {
+            expect((await request.get(backupPath(a.id))).status()).toBe(404);
+            await expect(record(page, a.id)).toHaveCount(0);
+          } else {
+            expect(await detail(request, a.id)).toEqual(a);
+          }
+          await expectDetail(page, b);
+          await expect(panel(page)).toBeVisible();
+          await expect(panel(page)).toContainText(b.name);
+          await expect(confirm(page)).toHaveText(new RegExp(`Confirm ${newerType}`, 'i'));
+          await expect(confirm(page)).toBeEnabled();
+          await expect(search(page)).toHaveValue(tag);
+          await expect(search(page)).toBeFocused();
+          await expect(result(page)).toBeHidden();
+          const toast = page.locator(SELECTORS.TOAST);
+          if (await toast.isVisible()) {
+            await expect(page.locator(SELECTORS.TOAST_BODY)).toContainText(a.name);
+            await expect(page.locator(SELECTORS.TOAST_BODY)).toContainText(new RegExp(type, 'i'));
+          }
+        } finally {
+          operation.release();
+        }
+      });
+    });
+  }
+}
+
+guardedTest.describe('Backup acceptance · Delete commit', () => {
+  guardedTest('repeated submits issue one same-name Delete and recover focus when the confirmed row disappears', async ({ page, request }) => {
+    const { a, b, c, name } = await simultaneousFixture(request);
+    const before = await setPlanAndLog(request);
+    await openLibrary(page, name);
+    await selectBackup(page, a);
+    const writes = observeWrites(page);
+    await blockUnexpectedBackupWrites(page);
+    const operation = await holdBackupResponse(page, 'DELETE', backupPath(a.id));
+    try {
+      await launchAction(page, 'delete', a);
+      await tabToBackupControl(page, 'backup-action-confirm-btn');
+      await page.keyboard.press('Enter');
+      await operation.waitUntilHeld();
+      await dispatchIfPresent(page, '#backup-action-confirm-btn', '#backup-action-confirm-btn');
+      const committed = await operation.settle();
+      expect(committed.ok()).toBe(true);
+      await awaitBackupUi(page);
+      expect(writes).toEqual([{ method: 'DELETE', path: backupPath(a.id), body: null }]);
+      await expect(record(page, a.id)).toHaveCount(0);
+      await expect(panel(page)).toBeHidden();
+      await expect(records(page)).toHaveCount(2);
+      const focused = page.locator(':focus');
+      const focusedInLibrary = await focused.evaluate(element =>
+        Boolean(element.closest('#backup-library-panel, [aria-label="Selected backup details"]') &&
+          element.matches('[data-role="backup-record"], input, select, button, section')));
+      expect(focusedInLibrary, 'removal should recover focus to a surviving library record or control').toBe(true);
+      expect((await request.get(backupPath(a.id))).status()).toBe(404);
+      expect(await detail(request, b.id)).toEqual(b);
+      expect(await detail(request, c.id)).toEqual(c);
+      expect(await readPlan(request)).toEqual(before.plan);
+      expect(await readLog(request)).toEqual(before.log);
+    } finally {
+      operation.release();
+    }
+  });
+});
+
+guardedTest.describe('Backup acceptance · one pending destructive commit', () => {
+  guardedTest('does not submit another Restore or Delete until the original Restore settles', async ({ page, request }) => {
+    const { a, b, name } = await simultaneousFixture(request);
+    await openLibrary(page, name);
+    await selectBackup(page, a);
+    const writes = observeWrites(page);
+    await blockUnexpectedBackupWrites(page);
+    const original = await holdBackupResponse(page, 'POST', restorePath(a.id));
+    try {
+      await launchAction(page, 'restore', a);
+      await confirm(page).click();
+      await original.waitUntilHeld();
+      await dispatchIfPresent(page, '#backup-action-confirm-btn');
+      await selectBackup(page, b);
+      await launchAction(page, 'delete', b);
+      await dispatchIfPresent(page, '#backup-action-confirm-btn');
+      expect(writes).toEqual([{ method: 'POST', path: restorePath(a.id), body: {} }]);
+      expect((await original.settle()).ok()).toBe(true);
+      await awaitBackupUi(page);
+      await expect(confirm(page)).toBeEnabled();
+      expect(await detail(request, b.id)).toEqual(b);
+    } finally {
+      original.release();
+    }
+  });
+});
+
+guardedTest.describe('Backup acceptance · actual restore effects', () => {
+  for (const scenario of ['full', 'partial', 'true empty', 'all-skipped'] as const) {
+    guardedTest(`a real ${scenario} restore reports its outcome and replaces plan and log exactly once`, async ({ page, request }) => {
+      const sourcePlan = scenario === 'true empty' ? [] : [backupRow('Bench Press', 71)];
+      if (scenario === 'full') sourcePlan.push(backupRow('Dumbbell Bench Press', 58));
+      await setPlan(request, sourcePlan);
+      const source = scenario === 'partial' || scenario === 'all-skipped'
+        ? await makeLegacySnapshot(request, scenario)
+        : await makeSnapshot(request, `Acceptance ${scenario} ${randomUUID()}`, 'Source snapshot must survive');
+      const expectedStoredCount = { full: 2, partial: 3, 'true empty': 0, 'all-skipped': 2 }[scenario];
+      expect(source.item_count).toBe(expectedStoredCount);
+      expect(source.items).toHaveLength(expectedStoredCount);
+      const before = await setPlanAndLog(request);
+      expect(before.plan.map(row => row.weight)).not.toEqual(source.items.map(row => row.weight));
+      const notifications = await captureVolumeEvents(page);
+      await openLibrary(page, source.name);
+      await expectDetail(page, source);
+      const writes = observeWrites(page);
+      const restored = await holdBackupResponse(page, 'POST', restorePath(source.id));
+      try {
+        await launchAction(page, 'restore', source);
+        await confirm(page).click();
+        await restored.waitUntilHeld();
+        const response = await restored.settle();
+        const body = await response.json();
+        const restoredCount = scenario === 'all-skipped' ? 0 : sourcePlan.length;
+        const hasSkips = scenario === 'partial' || scenario === 'all-skipped';
+        const retiredExercise = 'Acceptance fixture retired exercise';
+        const invalidExercise = scenario === 'partial' ? 'Dumbbell Bench Press' : 'Bench Press';
+        const invalidReason = 'Sets must be at least 1.';
+        const invalid = hasSkips ? [{ routine, exercise: invalidExercise, reason: invalidReason }] : [];
+        const skipped = hasSkips ? [retiredExercise] : [];
+        const skipText = '. Skipped 2 rows (1 missing from the catalog, 1 with invalid values).';
+        const message = scenario === 'partial'
+          ? `Restored 1 exercise from '${source.name}'${skipText}`
+          : scenario === 'all-skipped'
+            ? `Nothing was restored from '${source.name}'${skipText} Your current plan and workout log were cleared.`
+            : `Restored ${restoredCount} exercises from '${source.name}'`;
+        expect(response.ok()).toBe(true);
+        expect(body).toMatchObject({
+          ok: true, status: 'success', message,
+          data: { backup_id: source.id, backup_name: source.name, restored_count: restoredCount, skipped, invalid },
+        });
+        await awaitBackupUi(page);
+        expect(writes).toEqual([{ method: 'POST', path: restorePath(source.id), body: {} }]);
+        expectPlanRows(await readPlan(request), source.items.slice(0, restoredCount));
+        expect(await readLog(request)).toEqual([]);
+        expect(await detail(request, source.id)).toEqual(source);
+        await expect(activeCount(page)).toHaveText(String(restoredCount));
+        expect(await notifications()).toEqual(['program-backup-restore']);
+        await expect(result(page)).toBeVisible();
+        await expect(result(page)).toContainText(message);
+        await expectToast(page, message);
+        await expect(page.locator(SELECTORS.TOAST)).toHaveClass(restoredCount ? /bg-success/ : /bg-warning/);
+        const reasons = page.locator('#backup-restore-result-list');
+        if (hasSkips) {
+          await expect(reasons).toContainText(retiredExercise);
+          await expect(reasons).toContainText(`${invalidExercise} (${routine}) - ${invalidReason}`);
+        } else {
+          await expect(reasons.locator('li')).toHaveCount(0);
+          await expect(result(page)).not.toContainText(/skipped/i);
+        }
+        if (restoredCount === 0) {
+          await expect(result(page)).toContainText(/plan/i);
+          await expect(result(page)).toContainText(/workout log|logged sessions/i);
+          await expect(result(page)).toContainText(/cleared/i);
+        }
+      } finally {
+        restored.release();
+      }
+    });
+  }
+});
+
+guardedTest.describe('Backup acceptance · actual refusal', () => {
+  guardedTest.use({
+    consoleAllowlist: backupFailureDiagnostics('POST', '/api/backups/[0-9]+/restore', 400, 'Error restoring backup', RESTORE_REFUSED_MESSAGE),
+  });
+
+  guardedTest('a real refusal preserves original rows and snapshot, clears an older result, and expires after 30 seconds', async ({ page, request }) => {
+    await setPlan(request, [backupRow('Bench Press', 71)]);
+    const initial = await makeSnapshot(request, 'Refused Program', `Backup acceptance fixture ${randomUUID()}`);
+    const notifications = await captureVolumeEvents(page);
+    await openLibrary(page, initial.name);
+    await selectBackup(page, initial);
+    const writes = observeWrites(page);
+    await launchAction(page, 'restore', initial);
+    const prior = waitForBackupResponse(page, 'POST', restorePath(initial.id));
+    await confirm(page).click();
+    expect((await prior).ok()).toBe(true);
+    await expect(result(page)).toBeVisible();
+    await expect(result(page)).toContainText("Restored 1 exercises from 'Refused Program'");
+    expect(await notifications()).toEqual(['program-backup-restore']);
+    const toast = page.locator(SELECTORS.TOAST);
+    const closeToast = toast.getByRole('button', { name: 'Close' });
+    await closeToast.click();
+    await expect(toast).toBeHidden();
+
+    // Change the same synthetic snapshot's stored execution style between attempts.
+    // A selection change here would hide the old result before refusal is exercised.
+    const before = await setPlanAndLog(request, [backupRow('Dumbbell Bench Press', 45)]);
+    const source = await shapeLegacySnapshot(request, initial, 'refused');
+    expect(source).toEqual(initial);
+    const storedSource = inspectLegacySnapshot(source);
+    expect(storedSource.items).toHaveLength(1);
+    expect(storedSource.items[0]).toMatchObject({ exercise: 'Bench Press', execution_style: 'tabata' });
+    await expect(result(page)).toBeVisible();
+    await launchAction(page, 'restore', source);
+    await page.clock.install();
+    await toast.evaluate(element => element.addEventListener('shown.bs.toast', () => {
+      element.setAttribute('data-acceptance-toast-shown-at', String(Date.now()));
+    }, { once: true }));
+    const refusal = waitForBackupResponse(page, 'POST', restorePath(source.id));
+    await confirm(page).click();
+    await page.mouse.move(1, 1);
+    const response = await refusal;
+    expect(response.status()).toBe(400);
+    expect(await response.json()).toMatchObject({
+      ok: false,
+      status: 'error',
+      error: {
+        code: 'VALIDATION_ERROR',
+        reason: 'RESTORE_REFUSED',
+        message: RESTORE_REFUSED_MESSAGE,
+        rows: [{ routine, exercise: 'Bench Press', field: 'execution_style', value: 'tabata' }],
+      },
+    });
+    await expectToast(page, RESTORE_REFUSED_MESSAGE);
+    await expect(toast).toHaveClass(/bg-danger/);
+    await expect(toast).toHaveAttribute('data-acceptance-toast-shown-at', /^[0-9]+$/);
+    const shownAt = Number(await toast.getAttribute('data-acceptance-toast-shown-at'));
+    await expect(panel(page)).toBeVisible();
+    await expect(panel(page)).toContainText(source.name);
+    await expect(confirm(page)).toBeEnabled();
+    await expect(cancel(page)).toBeEnabled();
+    await expect(activeCount(page)).toHaveText('1');
+    expect(await readPlan(request)).toEqual(before.plan);
+    expect(await readLog(request)).toEqual(before.log);
+    expect(await detail(request, source.id)).toEqual(source);
+    expect(inspectLegacySnapshot(source)).toEqual(storedSource);
+    expect(await notifications()).toEqual(['program-backup-restore']);
+    expect(writes).toEqual([
+      { method: 'POST', path: restorePath(source.id), body: {} },
+      { method: 'POST', path: restorePath(source.id), body: {} },
+    ]);
+
+    const pauseAt = await page.evaluate(() => Date.now()) + 100;
+    await page.clock.pauseAt(new Date(pauseAt));
+    await page.clock.runFor(shownAt + 29_700 - pauseAt);
+    await expect(toast).toBeVisible();
+    await expect(page.locator(SELECTORS.TOAST_BODY)).toContainText(RESTORE_REFUSED_MESSAGE);
+    await page.clock.runFor(1_300);
+    await expect(toast).toBeHidden();
+    await expect(result(page)).toBeHidden();
+  });
+
+  guardedTest('a real refusal keeps the manual Save First snapshot and the saved marker', async ({ page, request }) => {
+    await setPlan(request, [backupRow('Bench Press', 71)]);
+    const fixture = await makeSnapshot(request, 'Refused Program', `Backup acceptance fixture ${randomUUID()}`);
+    const source = await shapeLegacySnapshot(request, fixture, 'refused');
+    const before = await setPlanAndLog(request);
+    const notifications = await captureVolumeEvents(page);
+    await openLibrary(page, source.name);
+    await selectBackup(page, source);
+    const writes = observeWrites(page);
+    await launchAction(page, 'restore', source);
+    const saved = waitForBackupResponse(page, 'POST', backupApi);
+    await saveFirstAndAwaitReassert(page);
+    const response = await saved;
+    expect(response.ok()).toBe(true);
+    const { data } = await response.json();
+    const snapshot = await detail(request, data.id);
+    const refusal = waitForBackupResponse(page, 'POST', restorePath(source.id));
+    await confirm(page).click();
+    expect((await refusal).status()).toBe(400);
+    await expectToast(page, RESTORE_REFUSED_MESSAGE);
+    await expect(panel(page)).toBeVisible();
+    await expect(result(page)).toBeHidden();
+    await expect(saveFirst(page)).toBeDisabled();
+    await expect(saveFirst(page)).toContainText('Current plan saved');
+    await expect(confirm(page)).toBeEnabled();
+    await expect(cancel(page)).toBeEnabled();
+    expect(writes).toEqual([
+      { method: 'POST', path: backupApi, body: { name: snapshot.name, note: snapshot.note } },
+      { method: 'POST', path: restorePath(source.id), body: {} },
+    ]);
+    expect(snapshot.backup_type).toBe('manual');
+    expectPlanRows(before.plan, snapshot.items);
+    expect(await readPlan(request)).toEqual(before.plan);
+    expect(await readLog(request)).toEqual(before.log);
+    expect(await detail(request, source.id)).toEqual(source);
+    expect(await detail(request, snapshot.id)).toEqual(snapshot);
+    expect(await notifications()).toEqual([]);
+  });
+});
+
+guardedTest.describe('Backup acceptance · legacy Auto scope', () => {
+  guardedTest('counts, latest names, and filters retain real Auto records while user saves stay manual', async ({ page, request }) => {
+    await setPlan(request, [backupRow('Bench Press', 71)]);
+    const legacy = await makeLegacySnapshot(request, 'legacy-auto');
+    const manual = await makeSnapshot(request, `Acceptance manual ${randomUUID()}`, 'Existing manual note');
+    expect(legacy.backup_type).toBe('auto');
+    const initial = await library(request);
+    const autoCount = initial.filter(snapshot => snapshot.backup_type === 'auto').length;
+    await openLibrary(page, 'Acceptance');
+    await expect(page.locator('#backup-auto-count')).toHaveText(String(autoCount));
+    await expect(page.locator('#backup-manual-count')).toHaveText(String(initial.length - autoCount));
+    await expect(page.locator('#backup-total-count')).toHaveText(String(initial.length));
+    await expect(page.locator('#backup-latest-auto')).toContainText(legacy.name);
+    await expect(page.locator('#backup-latest-manual')).toContainText(manual.name);
+
+    await search(page).fill(legacy.name);
+    await filter(page, 'Auto').click();
+    await expect(records(page)).toHaveCount(1);
+    await expect(record(page, legacy.id)).toContainText('Auto');
+    await expectDetail(page, legacy);
+    await filter(page, 'Manual').click();
+    await expect(records(page)).toHaveCount(0);
+    await search(page).fill(manual.name);
+    await expect(record(page, manual.id)).toContainText('Manual');
+    await expectDetail(page, manual);
+
+    const name = `Acceptance user save ${randomUUID()}`;
+    const writes = observeWrites(page);
+    const requestDone = waitForBackupResponse(page, 'POST', backupApi);
+    await page.locator('#backup-center-name').fill(`  ${name}  `);
+    await page.locator('#backup-center-note').fill('  Landed session plan  ');
+    await page.locator('#backup-center-save-submit').click();
+    const response = await requestDone;
+    expect(response.ok()).toBe(true);
+    const { data } = await response.json();
+    await expect(page.locator('#backup-latest-manual')).toContainText(name);
+    await expect(page.locator('#backup-auto-count')).toHaveText(String(autoCount));
+    await expect(page.locator('#backup-latest-auto')).toContainText(legacy.name);
+    await expect(page.locator('#backup-manual-count')).toHaveText(String(initial.length - autoCount + 1));
+    await expect(page.locator('#backup-total-count')).toHaveText(String(initial.length + 1));
+    expect(writes).toEqual([{ method: 'POST', path: backupApi, body: { name, note: 'Landed session plan' } }]);
+    expect(await detail(request, data.id)).toMatchObject({ name, note: 'Landed session plan', backup_type: 'manual', item_count: 1 });
+    expect(await detail(request, legacy.id)).toEqual(legacy);
+    expect(await detail(request, manual.id)).toEqual(manual);
+    await expect(page.getByText(/legacy auto snapshots/i)).toBeVisible();
   });
 });

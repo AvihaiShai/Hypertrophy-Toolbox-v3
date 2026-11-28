@@ -113,8 +113,37 @@ def seed_fatigue_periods(run: Path, database: Path, source: Path) -> None:
                 raise ValueError(f"Expected one scored log for {exercise}")
 
 
+def seed_backup_preview(run: Path, database: Path, source: Path) -> None:
+    """Add a deterministic preview and an empty legacy snapshot to the scratch copy."""
+    sys.path.insert(0, str(source))
+    from utils.database import DatabaseHandler
+
+    with DatabaseHandler(str(database)) as db:
+        for values in (
+            (7361, "Long name for a program snapshot with strength and hypertrophy blocks",
+             "Current block with a long note including recovery guidance for the next training week.",
+             "manual", 2, "2026-11-25T08:00:00Z"),
+            (7362, "Frame check empty Auto snapshot", None, "auto", 0, "2026-11-24T08:00:00Z"),
+        ):
+            db.execute_query(
+                """INSERT INTO program_backups (id, name, note, backup_type, item_count, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?)""", values, commit=False,
+            )
+        for row in (
+            (ROUTINE, CABLE, 3, 12, 15, 0, 0, None, None, 1),
+            (ROUTINE, "Barbell Bench Press", 4, 6, 8, 62.5, None, 8.5, "A", 2),
+        ):
+            db.execute_query(
+                """INSERT INTO program_backup_items (
+                       backup_id, routine, exercise, sets, min_rep_range, max_rep_range, weight,
+                       rir, rpe, superset_group, exercise_order)
+                   VALUES (7361, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", row, commit=False,
+            )
+
+
 SUMMARY_CONTROL = "5668cfa3c2d7b6ba1a7c180dd2245e56613b1600"
 PROGRESSION_CONTROL = "be40b2af08b3efa96b40c7f195d7066ebc433d80"
+BODY_BACKUP_CONTROL = "39531bb32b9a085417be5967cde2740a00c930fd"
 ROUTES: dict[str, Route] = {
     "workout_log": Route("Workout Log", "workout-log-frame.check.ts", "5dc83cef", seed_workout_log),
     "workout_plan": Route("Workout Plan", "workout-plan-frame.check.ts", "8b023d1a"),
@@ -123,6 +152,8 @@ ROUTES: dict[str, Route] = {
     "session_summary": Route("Session Summary", "summary-fatigue-frame.check.ts", SUMMARY_CONTROL),
     "fatigue": Route("Fatigue", "summary-fatigue-frame.check.ts", SUMMARY_CONTROL, seed_fatigue_periods),
     "progression": Route("Progression", "progression-frame.check.ts", PROGRESSION_CONTROL),
+    "body_composition": Route("Body Composition", "body-backup-frame.check.ts", BODY_BACKUP_CONTROL),
+    "backup": Route("Backup Center", "body-backup-frame.check.ts", BODY_BACKUP_CONTROL, seed_backup_preview),
 }
 
 

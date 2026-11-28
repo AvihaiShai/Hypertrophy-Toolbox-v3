@@ -924,17 +924,14 @@ const AXE_REGISTER: Record<string, AxeFinding[]> = {
   'progression:light': [],
   'progression:dark': [],
 
-  'body_composition:light': [{ rule: 'color-contrast', nodes: 2 }],
-  // Page-owned dark copy and chart surfaces clear all four prior contrast nodes.
+  'body_composition:light': [],
   'body_composition:dark': [],
 
   'volume_splitter:light': [{ rule: 'color-contrast', nodes: 2 }],
   // The dark success-action ramp clears both former Excel-action findings.
   'volume_splitter:dark': [],
 
-  'backup:light': [{ rule: 'color-contrast', nodes: 2 }],
-  // The dedicated Backup Center dark palette clears both light-surface
-  // contrast findings; light keeps its two page-owned muted-copy findings.
+  'backup:light': [],
   'backup:dark': [],
 
   // The light theme remains the worst surface in the app by a wide margin.

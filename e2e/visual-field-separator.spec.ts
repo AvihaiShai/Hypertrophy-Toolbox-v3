@@ -3,6 +3,7 @@ import { ROUTES } from './fixtures';
 import { addPlanRow, BENCH, planData } from './workout-plan-fixture';
 import { summaryResponse } from './summary-records';
 import { addGoal, CONTROL_GOALS, goalRow, removeGoals } from './progression-fixture';
+import { createBodySnapshot, deleteBodySnapshots, requireIsolatedFixtureServer, saveProfile } from './body-composition-fixture';
 
 /**
  * Rendered contrast contract for table separators.
@@ -52,11 +53,13 @@ const THEMES = ['light', 'dark'] as const;
 for (const surface of SURFACES) {
   const isSummary = surface.name === 'weekly-summary' || surface.name === 'session-summary';
   const isProgression = surface.name === 'progression';
-  const realRows = isSummary || isProgression;
-  const widths = realRows ? [...VIEWPORTS, {name:'phone', width:390, height:844}] : VIEWPORTS;
+  const isBody = surface.name === 'body-composition';
+  const realRows = isSummary || isProgression || isBody;
+  const widths = isSummary || isProgression ? [...VIEWPORTS, {name:'phone', width:390, height:844}] : VIEWPORTS;
   for (const viewport of widths) {
     for (const theme of THEMES) {
-      test(`separator contrast: ${surface.name} ${viewport.name} ${theme}`, async ({ page }) => {
+      test(`separator contrast: ${surface.name} ${viewport.name} ${theme}`, async ({ page }, { config }) => {
+        if (isBody) requireIsolatedFixtureServer(config);
         await page.setViewportSize({ width: viewport.width, height: viewport.height });
         // Obtain production field markup on the functional lane's empty Log.
         let planId: number | undefined;
@@ -76,9 +79,16 @@ for (const surface of SURFACES) {
           expect((await page.request.post('/export_to_workout_log')).ok()).toBe(true);
         }
         const goalIds: number[] = [];
+        const snapshotIds: number[] = [];
         try {
           if (isProgression) {
             for (const goal of CONTROL_GOALS.slice(0, 2)) goalIds.push(await addGoal(page.request, goal));
+          }
+          if (isBody) {
+            await saveProfile(page.request);
+            for (const at of ['2026-01-20T08:00:00Z', '2026-01-21T08:00:00Z']) {
+              snapshotIds.push((await createBodySnapshot(page.request, at)).id);
+            }
           }
           const populated = isSummary ? summaryResponse(page,surface.route,'total') : null;
           await page.goto(surface.route);
@@ -95,7 +105,7 @@ for (const surface of SURFACES) {
             await expect(page.locator('#workout')).toHaveAttribute('data-plan-state', /^(empty|populated)$/);
           }
 
-          const measured = await page.evaluate(({ table, isPlan, realRows, goalIds }) => {
+          const measured = await page.evaluate(({ table, isPlan, realRows, goalIds, snapshotIds }) => {
             const tbl = document.querySelector(table);
             if (!tbl) return { missing: true as const };
 
@@ -118,7 +128,7 @@ for (const surface of SURFACES) {
               Array.from(body.querySelectorAll('tr')).filter(row =>
                 row.cells.length > 1 && (!goalIds.length || goalIds.includes(
                   Number(row.querySelector('.delete-goal')?.getAttribute('data-goal-id')),
-                )));
+                )) && (!snapshotIds.length || snapshotIds.includes(Number(row.dataset.bcSnapshotId))));
             if (realRows && dataRows().length < 2) return {missing: true as const};
             while (!realRows && dataRows().length < 2) {
               const row = document.createElement('tr');
@@ -167,7 +177,7 @@ for (const surface of SURFACES) {
             const cs = getComputedStyle(td);
             const trs = getComputedStyle(tr);
             const next = dataRows()[1];
-            if (goalIds.length && (tr.nextElementSibling !== next ||
+            if ((goalIds.length || snapshotIds.length) && (tr.nextElementSibling !== next ||
                 Array.from([tr, td, next, next.cells[0]]).some(node => !node.getClientRects().length))) {
               return { missing: true as const };
             }
@@ -200,7 +210,7 @@ for (const surface of SURFACES) {
               adjacent: realRows ? painted(next.cells[0]) : undefined,
               outside: realRows ? painted(tr.parentElement) : undefined,
             };
-          }, { table: surface.table, isPlan: surface.name === 'workout-plan', realRows, goalIds });
+          }, { table: surface.table, isPlan: surface.name === 'workout-plan', realRows, goalIds, snapshotIds });
 
           expect(measured.missing, `no ${surface.table} on ${surface.name}`).toBe(false);
           if (measured.missing) return;
@@ -266,6 +276,7 @@ for (const surface of SURFACES) {
           if (surface.name !== 'workout-log') check('row-card outline (tr border)', measured.trColor, measured.trWidth,measured.outside);
         } finally {
           await removeGoals(page.request, goalIds);
+          await deleteBodySnapshots(page.request, snapshotIds);
           if (planId !== undefined) {
             expect((await page.request.post('/remove_exercise', {data: { id: planId }})).ok()).toBe(true);
           }

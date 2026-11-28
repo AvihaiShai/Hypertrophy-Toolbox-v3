@@ -533,6 +533,7 @@ const TERMINAL_MARKERS: Record<string, string> = {
   'user-profile': '[data-section="fatigue context"]',
   progression: '.current-goals table tbody tr',
   'body-composition': '.bc-table tbody tr',
+  backup: '#backup-detail-items-body tr:has(td[data-label="Exercise"]):visible',
   // The heatmap mounts its SVGs client-side, so the page can be laid out before
   // any region is coloured. `data-heatmap-state` is rendered unconditionally and
   // this matches only its two TERMINAL values: `empty` (no data, no panel) and
@@ -582,6 +583,17 @@ export async function waitForVisualReady(
           'freeze incomplete content into a baseline.',
       );
     }
+  }
+  if (name === 'body-composition') {
+    await expect(page.locator('.bc-table tbody tr[data-bc-snapshot-id]:visible')).toHaveCount(3);
+    await expect(page.locator('[data-bc-trend-line]')).toHaveAttribute('points', /^(?:\d+\.\d+,\d+\.\d+ ){2}\d+\.\d+,\d+\.\d+$/);
+  }
+  if (name === 'backup') {
+    await expect(page.locator('#backup-center-list [data-role="backup-record"]:visible')).toHaveCount(4);
+    await expect(page.locator('#backup-detail-name')).toHaveText('Delete Test 1776469272389');
+    await expect(page.locator('#backup-detail-items-body td[data-label="Exercise"]:visible')).toHaveText([
+      'Abdominals Stretch Variation Four', 'Abdominals Stretch Variation One',
+    ]);
   }
 
   const result = await page.evaluate(

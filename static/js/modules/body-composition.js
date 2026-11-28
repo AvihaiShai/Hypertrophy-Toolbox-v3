@@ -8,7 +8,7 @@
  * utils/body_fat.py (and vice versa).
  */
 
-import { api, isHandledApiError } from './fetch-wrapper.js';
+import { api } from './fetch-wrapper.js';
 import { showToast } from './toast.js';
 
 const HISTORY_BUSY_ATTR = 'data-body-composition-history-busy';
@@ -225,16 +225,16 @@ function positionBandTick(track, tick, bfp) {
     tick.hidden = false;
 }
 
-function renderTrend(svgRoot, line, emptyEl, snapshots) {
-    const ordered = [...snapshots].sort((a, b) => (a.captured_at < b.captured_at ? -1 : 1));
+function renderTrend(svgRoot, line, snapshots) {
+    const ordered = [...snapshots].sort((a, b) => {
+        if (a.captured_at === b.captured_at) return 0;
+        return a.captured_at < b.captured_at ? -1 : 1;
+    });
+    svgRoot.toggleAttribute('hidden', !ordered.length);
     if (!ordered.length) {
-        if (emptyEl) emptyEl.hidden = false;
-        if (svgRoot) svgRoot.hidden = true;
-        if (line) line.setAttribute('points', '');
+        line.setAttribute('points', '');
         return;
     }
-    if (emptyEl) emptyEl.hidden = true;
-    if (svgRoot) svgRoot.hidden = false;
 
     const series = ordered.map((s) => (s.bfp_navy ?? s.bfp_bmi));
     const minBfp = Math.min(...series);
@@ -255,7 +255,7 @@ function renderTrend(svgRoot, line, emptyEl, snapshots) {
             return `${x.toFixed(2)},${y.toFixed(2)}`;
         })
         .join(' ');
-    if (line) line.setAttribute('points', points);
+    line.setAttribute('points', points);
 }
 
 function renderResults(root, profile, tape) {
@@ -342,7 +342,11 @@ function renderResults(root, profile, tape) {
     if (bmiEl) bmiEl.textContent = bmiResult.bmi.toFixed(1);
     if (methodEl) methodEl.textContent = bfpNavy !== null ? 'U.S. Navy method' : 'BMI method (fallback)';
 
-    if (bandLabel) bandLabel.textContent = aceCategory(effectiveBfp, profile.gender);
+    if (bandLabel) {
+        const category = aceCategory(effectiveBfp, profile.gender);
+        bandLabel.textContent = category;
+        bandLabel.dataset.bandLabel = category;
+    }
     positionBandTick(bandTrack, bandTick, effectiveBfp);
 
     const ideal = jacksonPollockIdeal(profile.ageYears, profile.gender);
@@ -375,9 +379,13 @@ function bindForm(root) {
 
     const trendSvg = root.querySelector('[data-bc-trend-svg]');
     const trendLine = root.querySelector('[data-bc-trend-line]');
-    const trendEmpty = root.querySelector('[data-bc-trend-empty]');
+    const trendStatus = root.querySelector('[data-bc-trend-status]');
+    const historyTable = root.querySelector('[data-bc-history-table]');
     const historyBody = root.querySelector('[data-bc-history-body]');
+    const historyTitle = root.querySelector('#bc-history-title');
     const emptyState = root.querySelector('[data-bc-empty]');
+    let historyGeneration = 0;
+    const pendingDeletes = new Set();
 
     function refreshResults() {
         renderResults(root, profile, collectTape(form));
@@ -407,16 +415,36 @@ function bindForm(root) {
     }
 
     async function loadHistory() {
+        const generation = ++historyGeneration;
         try {
             const res = await api.get('/api/body_composition/snapshots', { showErrorToast: false });
-            const snapshots = res?.data || [];
-            renderTrend(trendSvg, trendLine, trendEmpty, snapshots);
-            if (emptyState) emptyState.hidden = snapshots.length > 0;
-        } catch (err) {
-            if (!isHandledApiError(err)) {
-                showToast('error', 'Failed to load snapshot history.');
+            if (generation !== historyGeneration) return;
+
+            const rowIds = new Set(Array.from(historyBody.rows, (row) => row.dataset.bcSnapshotId));
+            const snapshots = res.data.filter((snapshot) => rowIds.has(String(snapshot.id)));
+            if (snapshots.length !== rowIds.size) {
+                showTrendUnavailable();
+                return;
             }
+            trendStatus.textContent = '';
+            renderTrend(trendSvg, trendLine, snapshots);
+        } catch {
+            if (generation === historyGeneration) showTrendUnavailable();
         }
+    }
+
+    function showTrendUnavailable() {
+        renderTrend(trendSvg, trendLine, []);
+        if (historyBody.rows.length) trendStatus.textContent = 'Snapshot trend unavailable.';
+    }
+
+    function refreshAfterHistoryWrite() {
+        const hasRows = historyBody.rows.length > 0;
+        historyTable.hidden = !hasRows;
+        emptyState.hidden = hasRows;
+        trendStatus.textContent = '';
+        renderTrend(trendSvg, trendLine, []);
+        return loadHistory();
     }
 
     form.addEventListener('submit', async (event) => {
@@ -436,11 +464,10 @@ function bindForm(root) {
             const res = await api.post('/api/body_composition/snapshot', payload, { showErrorToast: false });
             showToast('success', 'Snapshot saved.');
             const created = res?.data;
-            if (created && historyBody) {
+            if (created) {
                 prependHistoryRow(historyBody, created);
-                if (emptyState) emptyState.hidden = true;
             }
-            await loadHistory();
+            await refreshAfterHistoryWrite();
         } catch (err) {
             const msg = (err && err.message) ? err.message : 'Failed to save snapshot.';
             showToast('error', msg);
@@ -452,16 +479,24 @@ function bindForm(root) {
             const btn = event.target.closest('[data-bc-delete]');
             if (!btn) return;
             const id = btn.getAttribute('data-bc-delete');
-            if (!id) return;
+            if (!id || pendingDeletes.has(id)) return;
+            const row = btn.closest('tr');
+            pendingDeletes.add(id);
             try {
                 await api.delete(`/api/body_composition/snapshots/${id}`, { showErrorToast: false });
-                const row = btn.closest('tr');
-                if (row) row.remove();
-                if (!historyBody.querySelector('tr') && emptyState) emptyState.hidden = false;
-                await loadHistory();
+                const focusTarget = document.activeElement === btn
+                    ? row.nextElementSibling?.querySelector('[data-bc-delete]')
+                        ?? row.previousElementSibling?.querySelector('[data-bc-delete]')
+                        ?? historyTitle
+                    : null;
+                row.remove();
+                focusTarget?.focus();
+                await refreshAfterHistoryWrite();
             } catch (err) {
                 const msg = (err && err.message) ? err.message : 'Failed to delete snapshot.';
                 showToast('error', msg);
+            } finally {
+                pendingDeletes.delete(id);
             }
         });
     }
@@ -471,15 +506,16 @@ function bindForm(root) {
 
 function prependHistoryRow(body, snap) {
     const tr = document.createElement('tr');
+    tr.setAttribute('role', 'row');
     tr.dataset.bcSnapshotId = String(snap.id);
     tr.innerHTML = `
-        <td data-label="Date">${escapeHtml(snap.captured_at)}</td>
-        <td class="is-num" data-label="BFP (Navy)">${snap.bfp_navy !== null ? `${snap.bfp_navy.toFixed(1)} %` : '—'}</td>
-        <td class="is-num" data-label="BFP (BMI)">${snap.bfp_bmi.toFixed(1)} %</td>
-        <td class="is-num" data-label="Lean Mass">${snap.lean_mass_kg !== null ? `${snap.lean_mass_kg.toFixed(1)} kg` : '—'}</td>
-        <td class="is-num" data-label="Fat Mass">${snap.fat_mass_kg !== null ? `${snap.fat_mass_kg.toFixed(1)} kg` : '—'}</td>
-        <td data-label="Actions">
-            <button type="button" class="btn btn-sm btn-outline-danger btn-calm-ghost"
+        <td role="cell" data-label="Date"><span>${escapeHtml(snap.captured_at)}</span></td>
+        <td role="cell" class="is-num" data-label="BFP (Navy)"><span>${formatPct(snap.bfp_navy)}</span></td>
+        <td role="cell" class="is-num" data-label="BFP (BMI)"><span>${formatPct(snap.bfp_bmi)}</span></td>
+        <td role="cell" class="is-num" data-label="Lean Mass"><span>${formatKg(snap.lean_mass_kg)}</span></td>
+        <td role="cell" class="is-num" data-label="Fat Mass"><span>${formatKg(snap.fat_mass_kg)}</span></td>
+        <td role="cell" data-label="Actions">
+            <button type="button" class="ui-btn ui-btn--danger-outline ui-btn--icon"
                     data-bc-delete="${snap.id}"
                     aria-label="Delete snapshot from ${escapeHtml(snap.captured_at)}">
                 <i class="fas fa-trash" aria-hidden="true"></i>
