@@ -1700,6 +1700,73 @@ guardedTest.describe('Backup acceptance · review races', () => {
     }
   });
 
+  guardedTest('a draft is recoverable after the committed note removes its backup from search', async ({ page, request }) => {
+    const tag = `Draft recovery ${randomUUID()}`;
+    const token = `search-${randomUUID()}`;
+    await setPlan(request, [backupRow('Bench Press', 71)]);
+    const a = await makeSnapshot(request, `${tag} A`, `Original note with ${token}`);
+    const b = await makeSnapshot(request, `${tag} B`, 'Unrelated note for backup B');
+    await openLibrary(page, token);
+    await expect(records(page)).toHaveCount(1);
+    await selectBackup(page, a);
+    const writes = observeWrites(page);
+    const update = await holdBackupResponse(page, 'PATCH', backupPath(a.id), route => route.continue());
+    const submitted = 'First saved note without the search term';
+    const draft = `  Newer draft with ${token}\nsecond line  `;
+    const editor = page.locator('#backup-detail-edit-note');
+    const note = page.locator('#backup-detail-note-input');
+    const save = page.locator('#backup-detail-note-save');
+    const discard = page.locator('#backup-detail-note-cancel');
+    const firstWrite = { method: 'PATCH', path: backupPath(a.id), body: { note: submitted } };
+    try {
+      await editor.click();
+      await note.fill(submitted);
+      await save.click();
+      await update.waitUntilHeld();
+      await note.fill(draft);
+      await expect(note).toBeFocused();
+      expect(await detail(request, a.id)).toEqual(a);
+
+      expect((await update.settle()).ok()).toBe(true);
+      await awaitBackupUi(page);
+      expect(await detail(request, a.id)).toEqual({ ...a, note: submitted });
+      expect(writes).toEqual([firstWrite]);
+      await expect(search(page)).toHaveValue(token);
+      await expect(search(page)).toBeFocused();
+      await expect(records(page)).toHaveCount(0);
+      await expect(page.getByTestId('backup-center-list')).toHaveText('No backups match the current search or filter.');
+      await expect(panel(page)).toBeHidden();
+      await expectNoAvailableMutation(page);
+
+      await search(page).fill(tag);
+      await selectBackup(page, b);
+      await editor.click();
+      await expect(note).toHaveValue(b.note!);
+      await discard.click();
+      await selectBackup(page, { ...a, note: submitted });
+      await expect(note).toBeHidden();
+      await editor.click();
+      await expect(note).toHaveValue(draft, { timeout: 2000 });
+      await expect(note).toBeFocused();
+
+      const committed = waitForBackupResponse(page, 'PATCH', backupPath(a.id));
+      await save.click();
+      expect((await committed).ok()).toBe(true);
+      await expectDetail(page, { ...a, note: draft.trim() });
+      expect(await detail(request, a.id)).toEqual({ ...a, note: draft.trim() });
+      expect(await detail(request, b.id)).toEqual(b);
+
+      await editor.click();
+      await note.fill('This unsaved edit is explicitly discarded');
+      await discard.click();
+      await editor.click();
+      await expect(note).toHaveValue(draft.trim());
+      expect(writes).toEqual([firstWrite, { method: 'PATCH', path: backupPath(a.id), body: { note: draft.trim() } }]);
+    } finally {
+      update.release();
+    }
+  });
+
   guardedTest('saving before the initial library GET settles retains all saved snapshots and current browsing', async ({ page, request }) => {
     const { a, b, c, name } = await simultaneousFixture(request);
     const previous = await library(request);
