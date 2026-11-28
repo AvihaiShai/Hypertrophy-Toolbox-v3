@@ -25,6 +25,7 @@ let destructiveAction = null;
 let saveFirstAction = null;
 let metadataEdit = null;
 let emptyWarningShown = false;
+const parkedDrafts = new Map();
 
 const SORT_PREF_KEY = 'backupCenter.sortPreference';
 const SAVE_FIRST_LABEL = '<i class="fas fa-shield-alt" aria-hidden="true"></i> Save current plan first';
@@ -310,6 +311,7 @@ async function loadBackupDetails(backup, visible) {
         selectedBackupDetails = { ...details, ...owner.committedMetadata };
         renderBackupDetails(selectedBackupDetails);
     } catch (error) {
+        if (error.code === 'NOT_FOUND') parkedDrafts.delete(owner.id);
         if (isCurrentSelection(owner)) {
             renderDetailState({ message: `Failed to load this backup: ${error.message}`, retry: true });
         }
@@ -374,6 +376,12 @@ async function readBackupLibrary(read) {
 
     backupsCache = backups;
     initialLibrarySummary = null;
+    if (parkedDrafts.size) {
+        const ids = new Set(backups.map((backup) => Number(backup.id)));
+        for (const id of parkedDrafts.keys()) {
+            if (!ids.has(id)) parkedDrafts.delete(id);
+        }
+    }
     updateSummaryCards();
     await reconcileLibrary();
 }
@@ -513,6 +521,7 @@ async function handleConfirmAction() {
             }
         } else {
             await deleteBackup(id);
+            parkedDrafts.delete(id);
             showToast('success', ownsAction(action) ? 'Backup deleted successfully.' : `Deleted backup "${name}".`);
             libraryRevision += 1;
             backupsCache = backupsCache.filter((backup) => Number(backup.id) !== id);
@@ -521,6 +530,7 @@ async function handleConfirmAction() {
             await refreshBackupLibrary();
         }
     } catch (error) {
+        if (error.code === 'NOT_FOUND') parkedDrafts.delete(id);
         const subject = ownsAction(action) ? 'backup' : `backup "${name}"`;
         const duration = type === 'restore' && error.code === 'VALIDATION_ERROR' ? { duration: 30000 } : {};
         showToast('error', `Failed to ${type} ${subject}: ${error.message}`, duration);
@@ -601,6 +611,13 @@ function openEdit(field) {
     `;
     const fieldInput = byId(id);
     fieldInput.value = selectedBackupDetails[field] ?? '';
+    edit.savedValue = fieldInput.value;
+    const drafts = parkedDrafts.get(selection.id);
+    if (drafts?.[field] !== undefined) {
+        fieldInput.value = drafts[field];
+        delete drafts[field];
+        if (Object.keys(drafts).length === 0) parkedDrafts.delete(selection.id);
+    }
     renderMetadataSaveButton();
     launcher.hidden = true;
     editor.hidden = false;
@@ -625,6 +642,17 @@ function openEdit(field) {
     });
 }
 
+function parkDisplacedDraft(edit, baseline) {
+    const { field, selection: { id } } = edit;
+    const draft = byId(`backup-detail-${field}-input`).value;
+    if (draft === baseline) return null;
+
+    const drafts = parkedDrafts.get(id) ?? {};
+    drafts[field] = draft;
+    parkedDrafts.set(id, drafts);
+    return field;
+}
+
 async function commitBackupEdit(edit, input) {
     if (inlineEdit !== edit || !hasCurrentDetails() || edit.selection !== selection || metadataEdit) return;
     const { field, selection: { id } } = edit;
@@ -641,11 +669,14 @@ async function commitBackupEdit(edit, input) {
     renderMetadataSaveButton();
     try {
         const updated = await updateBackupMetadata(id, { [field]: value });
+        const currentEdit = selection.id === id && inlineEdit?.selection === selection && hasCurrentDetails()
+            ? inlineEdit : null;
         const changes = { [field]: updated[field] };
         libraryRevision += 1;
         backupsCache = backupsCache.map((backup) => Number(backup.id) === id ? { ...backup, ...changes } : backup);
         updateSummaryCards();
 
+        let parkedField;
         if (selection.id === id) {
             // The current visit may have started its detail read before this write committed.
             Object.assign(selection.committedMetadata, changes);
@@ -663,12 +694,25 @@ async function commitBackupEdit(edit, input) {
                 }
                 renderDetailMetadata(selectedBackupDetails);
                 focusIfRemoved(focused, fallback);
+            } else if (currentEdit) {
+                const baseline = currentEdit === edit ? submittedDraft : currentEdit.savedValue;
+                parkedField = parkDisplacedDraft(currentEdit, baseline);
             }
         }
         void reconcileLibrary();
         const message = field === 'name' ? 'Backup renamed successfully.' : 'Backup note updated successfully.';
-        showToast('success', selection === edit.selection ? message : `${message} Backup "${name}".`);
+        if (parkedField) {
+            const editorLabel = byId(`backup-detail-edit-${parkedField}`).getAttribute('aria-label');
+            const updatedName = updated.name ?? name;
+            showToast('success',
+                `${message} Backup "${updatedName}" left the search results. ` +
+                `Find it again and choose ${editorLabel} to resume your draft.`,
+                { duration: 8000 });
+        } else {
+            showToast('success', selection === edit.selection ? message : `${message} Backup "${name}".`);
+        }
     } catch (error) {
+        if (error.code === 'NOT_FOUND') parkedDrafts.delete(id);
         showToast('error', `Failed to update backup "${name}": ${error.message}`);
     } finally {
         metadataEdit = null;

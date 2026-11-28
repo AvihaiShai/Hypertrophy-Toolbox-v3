@@ -710,8 +710,10 @@ Restore and Delete send the ID in the named confirmation. Cancel returns focus t
 launcher. Opening Rename or Edit note closes the previous warning. While a rename is
 pending, the old name cannot authorize Restore, Delete or Save current plan first.
 Only one metadata edit saves at a time. A second editor retains its draft and enables
-Save when the first request finishes. If another record is selected while an operation is
-pending, its later result
+Save when the first request finishes. If a saved edit removes its own record from the
+search results, a notice explains how to recover any newer draft. Find the same backup
+and open the same editor again on this page to resume typing or cancel the draft.
+If another record is selected while an operation is pending, its later result
 leaves the new selection, confirmation and focus in place. Every successful Restore
 updates the plan count and signals the plan change to volume consumers.
 
