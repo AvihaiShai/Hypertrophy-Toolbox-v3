@@ -932,8 +932,7 @@ const AXE_REGISTER: Record<string, AxeFinding[]> = {
   'body_composition:light': [],
   'body_composition:dark': [],
 
-  'volume_splitter:light': [{ rule: 'color-contrast', nodes: 2 }],
-  // The dark success-action ramp clears both former Excel-action findings.
+  'volume_splitter:light': [],
   'volume_splitter:dark': [],
 
   'backup:light': [],
