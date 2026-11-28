@@ -11,6 +11,7 @@
  */
 import type { Page, Response } from '@playwright/test';
 import { test as dataSafetyTest } from './console-guard';
+import { distribution, expectDistributionKeyboardScroll, expectRangeTarget, rangeHitTarget, renderVolume, VOLUME_INPUT } from './volume-layout';
 import {
   test,
   expect,
@@ -632,23 +633,12 @@ test.describe('Volume Splitter Page', () => {
   });
 
   test('results table is scrollable if many rows', async ({ page }) => {
-    // Switch to advanced for more muscle groups
-    await page.locator('label[for="mode-advanced"]').click();
-    await page.waitForTimeout(300);
-
-    await page.locator(SELECTORS.CALCULATE_VOLUME_BTN).click();
-    await page.waitForTimeout(500);
-
-    const resultsSection = page.locator('.results-section');
-    const overflow = await resultsSection.evaluate(el => {
-      const style = getComputedStyle(el);
-      return style.overflow === 'auto' || style.overflowY === 'auto' || 
-             style.overflow === 'scroll' || style.overflowY === 'scroll' ||
-             el.scrollHeight > el.clientHeight;
-    });
-
-    // Should either have scroll or fit content
-    expect(overflow !== null).toBeTruthy();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    for (const mode of ['basic', 'advanced'] as const) {
+      await renderVolume(page, mode);
+      await expect.soft(distribution(page)).toHaveAccessibleName(/Volume distribution/i);
+      await expectDistributionKeyboardScroll(page);
+    }
   });
 });
 
@@ -736,20 +726,10 @@ test.describe('Volume Splitter Mobile Responsive', () => {
   });
 
   test('sliders are touch-friendly on mobile', async ({ page }) => {
-    const sliders = page.locator('#sliders input[type="range"]');
-    await page.waitForTimeout(500);
-    
-    const count = await sliders.count();
-    
-    if (count > 0) {
-      const firstSlider = sliders.first();
-      const box = await firstSlider.boundingBox();
-      
-      if (box) {
-        // Slider should have reasonable touch target height
-        expect(box.height).toBeGreaterThanOrEqual(20);
-      }
-    }
+    const sliders = page.locator(VOLUME_INPUT);
+    await expect(sliders).toHaveCount(18);
+    expectRangeTarget(await rangeHitTarget(sliders.first(), 44));
+    expectRangeTarget(await rangeHitTarget(sliders.last(), 44));
   });
 
   test('results table readable on mobile', async ({ page }) => {
