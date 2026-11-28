@@ -304,6 +304,67 @@ def test_save_volume_plan_returns_500_when_export_fails(client, monkeypatch):
     assert_error_payload(response.get_json(), "INTERNAL_ERROR", "Failed to save plan")
 
 
+def test_save_and_activate_failure_leaves_the_new_plan_saved_but_inactive(client, clean_db, monkeypatch):
+    original = client.post(
+        "/api/save_volume_plan", json={"activate": True, "volumes": {"Chest": 12}}
+    )
+    assert original.status_code == 200
+    active_id = assert_success_payload(original.get_json())["plan_id"]
+
+    def fail_activation(plan_id):
+        # The activation boundary sees the committed export through a separate connection.
+        with DatabaseHandler() as db:
+            assert db.fetch_one(
+                "SELECT weekly_sets FROM muscle_volumes WHERE plan_id = ? AND muscle_group = ?",
+                (plan_id, "Chest"),
+            ) == {"weekly_sets": 24}
+        return False
+
+    activation = Mock(side_effect=fail_activation)
+    monkeypatch.setattr(volume_splitter_routes, "activate_volume_plan", activation)
+    response = client.post(
+        "/api/save_volume_plan", json={"activate": True, "training_days": 4, "volumes": {"Chest": 24}}
+    )
+
+    assert response.status_code == 500
+    payload = response.get_json()
+    assert_error_payload(payload, "INTERNAL_ERROR", "Failed to activate saved plan")
+    assert "data" not in payload
+    activation.assert_called_once()
+    saved_id = activation.call_args.args[0]
+    assert saved_id != active_id
+    history = assert_success_payload(client.get("/api/volume_history").get_json())
+    assert set(history) == {str(active_id), str(saved_id)}
+    assert history[str(saved_id)]["is_active"] is False
+    assert history[str(saved_id)]["muscles"]["Chest"]["weekly_sets"] == 24
+    progress = assert_success_payload(client.get("/api/volume_progress").get_json())
+    assert progress["active_plan"]["id"] == active_id
+
+
+def test_history_grouping_can_hide_a_full_join_window(client, clean_db):
+    older = export_volume_plan({"training_days": 3, "volumes": {"Biceps": 12}})
+    legacy = export_volume_plan({"training_days": 3, "volumes": {"Chest": 15}})
+    assert older is not None and legacy is not None
+    with DatabaseHandler() as db:
+        db.executemany(
+            "UPDATE volume_plans SET created_at = ? WHERE id = ?",
+            [("2026-01-01 08:00:00", older), ("2026-01-02 08:00:00", legacy)],
+        )
+        db.executemany(
+            """INSERT INTO muscle_volumes (plan_id, muscle_group, weekly_sets, sets_per_session, status)
+            VALUES (?, ?, ?, ?, ?)""",
+            [(legacy, "Chest", 15, 5.0, "optimal")] * 99,
+        )
+
+    response = client.get("/api/volume_history")
+    assert response.status_code == 200
+    history = assert_success_payload(response.get_json())
+    assert set(history) == {str(legacy)}
+    assert set(history[str(legacy)]["muscles"]) == {"Chest"}
+    detail = assert_success_payload(client.get(f"/api/volume_plan/{older}").get_json())
+    assert detail["volumes"]["Biceps"]["weekly_sets"] == 12
+
+
 def test_get_volume_history_returns_grouped_plan_history(client, clean_db):
     older_plan_id = export_volume_plan(
         {

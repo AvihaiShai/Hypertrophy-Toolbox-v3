@@ -9,7 +9,7 @@
  * - Calculate and reset buttons
  * - Export to Excel
  */
-import type { Page } from '@playwright/test';
+import type { Page, Response } from '@playwright/test';
 import { test as dataSafetyTest } from './console-guard';
 import {
   test,
@@ -54,10 +54,12 @@ dataSafetyTest.describe('Volume muscle lookup data safety', () => {
       });
       await expect(targetRow.locator('.current-value')).toHaveText('17');
       await expect(otherRow.locator('.current-value')).toHaveText(otherValue!);
-      await expect(targetRow).toHaveClass(/status-high/);
-      await expect(targetRow.locator('.current-value')).toHaveClass(/volume-value-pill--high/);
-      await expect(otherRow).not.toHaveClass(/status-high/);
-      await expect(page.locator('#results-body tr').first().locator('td').first()).toHaveText(muscle);
+      const result = page.locator('#results-body tr').filter({ has: page.getByText(muscle, { exact: true }) });
+      await expect(result).toHaveCount(1);
+      await expect(result.getByText('High', { exact: true })).toBeVisible();
+      await expect(page.locator('#results-body tr').getByText('High', { exact: true })).toHaveCount(1);
+      await expect.poll(() => slider.evaluate(element => (element as HTMLElement).style.getPropertyValue('--volume-range-start'))).toBe('15%');
+      await expect(targetRow.locator('.current-value')).not.toHaveClass(/volume-value-pill--high/);
     });
   }
 });
@@ -176,10 +178,9 @@ test.describe('Volume Splitter Page', () => {
     const trainingDays = page.locator(SELECTORS.TRAINING_DAYS);
     await expect(trainingDays).toBeVisible();
 
-    // Should have options 1-7 days
     const options = trainingDays.locator('option');
-    const count = await options.count();
-    expect(count).toBe(7);
+    expect(await options.evaluateAll(elements => elements.map(option => (option as HTMLOptionElement).value)))
+      .toEqual(['1', '2', '3', '4', '5', '6', '7']);
 
     // Default should be 3 days
     await expect(trainingDays).toHaveValue('3');
@@ -514,31 +515,28 @@ test.describe('Volume Splitter Page', () => {
     const row = page.locator('#sliders .muscle-row').first();
     const slider = row.getByRole('slider');
     await expect(slider).toBeVisible();
+    const muscle = await row.locator('.muscle-name').innerText();
+    await expect(slider).toHaveAccessibleName(muscle);
     await slider.focus();
+    await slider.press('End');
+    await expect(slider).toHaveValue('60');
+    await slider.press('ArrowLeft');
+    await expect(slider).toHaveValue('59');
     await slider.press('Home');
+    await expect(slider).toHaveValue('0');
     await slider.press('ArrowRight');
     await expect(slider).toHaveValue('1');
     await expect(row.locator('.current-value')).toHaveText('1');
+    await expect(slider).toHaveAccessibleName(muscle);
     expect((await slider.boundingBox())!.height).toBeGreaterThanOrEqual(24);
   });
 
   test('advanced mode shows more muscle groups', async ({ page }) => {
-    // Get basic mode slider count
-    await page.waitForTimeout(500);
-    const basicSliders = page.locator('#sliders input[type="range"]');
-    const basicCount = await basicSliders.count();
-
-    // Switch to advanced mode
-    const advancedLabel = page.locator('label[for="mode-advanced"]');
-    await advancedLabel.click();
-    await page.waitForTimeout(500);
-
-    // Get advanced mode slider count
-    const advancedSliders = page.locator('#sliders input[type="range"]');
-    const advancedCount = await advancedSliders.count();
-
-    // Advanced should have same or more
-    expect(advancedCount).toBeGreaterThanOrEqual(basicCount);
+    const sliders = page.locator('#sliders input[type="range"][min="0"][max="60"][step="1"]');
+    await expect(sliders).toHaveCount(18);
+    await page.locator('label[for="mode-advanced"]').click();
+    await expect(sliders).toHaveCount(32);
+    await expect(page.locator('#sliders').getByRole('slider', { name: /\S/ })).toHaveCount(32);
   });
 
   test('slider labels show muscle group names', async ({ page }) => {
@@ -654,10 +652,8 @@ test.describe('Volume Splitter Page', () => {
   });
 });
 
-test.describe('Volume Splitter initial readiness', () => {
-  test('exposes the initial history fetch until it has rendered', async ({ page, consoleErrors }) => {
-    consoleErrors.startCollecting();
-
+dataSafetyTest.describe('Volume Splitter initial readiness', () => {
+  dataSafetyTest('exposes the initial history fetch until it has rendered', async ({ page }) => {
     let markRequestStarted!: () => void;
     const requestStarted = new Promise<void>((resolve) => {
       markRequestStarted = resolve;
@@ -678,6 +674,12 @@ test.describe('Volume Splitter initial readiness', () => {
 
     const root = page.locator('html');
     await expect(root).toHaveAttribute('data-volume-history-busy', '1');
+    const summary = page.locator(ACTIVE_SUMMARY);
+    const originalSummary = await summary.elementHandle();
+    await expect.soft(summary).toHaveText(/loading|unknown|checking/i, { timeout: 1000 });
+    await expect.soft(summary).toHaveAttribute('tabindex', '-1', { timeout: 1000 });
+    await expect.soft(summary).toHaveAttribute('aria-live', 'polite', { timeout: 1000 });
+    await expect.soft(summary.and(page.getByRole('button'))).toHaveCount(0, { timeout: 1000 });
 
     // Deliberately NOT `expect.poll(() => readySettled).toBe(false)`. `poll`
     // succeeds on its first satisfying observation, so it passes the instant it
@@ -708,7 +710,8 @@ test.describe('Volume Splitter initial readiness', () => {
     const renderedHistoryRows = await page.locator('#history-body tr').count();
     expect(busyAfter, 'the marker must be removed, not set to another value').toBeNull();
     expect(renderedHistoryRows).toBeGreaterThan(0);
-    consoleErrors.assertNoErrors();
+    expect(await originalSummary?.evaluate(element => element === document.querySelector('#volume-active-summary'))).toBe(true);
+    await originalSummary?.dispose();
   });
 });
 
@@ -1132,14 +1135,23 @@ test.describe('Volume Splitter calculation failure feedback', () => {
     const regionByTestId = page.locator(CALCULATE_ERROR_TESTID);
     await expect(regionByTestId).toHaveCount(0);
 
-    await calculateSuccessfully(page);
+    const calculated = responseFor(page, 'POST', '/api/calculate_volume');
+    await dispatchSliderEvents(page, 'Hamstrings', 33, ['input']);
+    const response = await calculated;
+    expect(response.request().postDataJSON()).toMatchObject({
+      mode: 'basic', training_days: 3, volumes: { Hamstrings: 33 }, ranges: { Hamstrings: { min: expect.any(Number), max: expect.any(Number) } },
+    });
 
     // Absence from the DOM, not a hidden shell.
     await expect(regionByTestId).toHaveCount(0);
     await expect(page.locator('.results-section')).not.toHaveClass(/d-none/);
     await expect(page.locator('#results-body tr')).not.toHaveCount(0);
-    await expect(page.locator('.muscle-row[class*="status-"]')).not.toHaveCount(0);
-    await expect(page.locator('.current-value[class*="volume-value-pill--"]')).not.toHaveCount(0);
+    const hamstrings = page.locator('#results-body tr').filter({ has: page.getByText('Hamstrings', { exact: true }) });
+    await expect(hamstrings.getByText('33', { exact: true })).toBeVisible();
+    await expect(hamstrings.getByText(/^11(?:\.0)?$/)).toBeVisible();
+    await expect(hamstrings.getByText('Excessive', { exact: true })).toBeVisible();
+    await expect(page.locator('.current-value[data-muscle="Hamstrings"]')).toHaveText('33');
+    await expect(page.locator('.current-value[class*="volume-value-pill--"]')).toHaveCount(0);
   });
 
   test('s2 removes the failure region on the next success', async ({ page }) => {
@@ -1679,5 +1691,1008 @@ test.describe('KI-011 toast action continuity', () => {
     await expect(page.locator(TOAST_ACTIONS)).toHaveCount(1);
 
     expect(uncaught, 'a mid-transition replacement must not throw inside Bootstrap').toEqual([]);
+  });
+});
+
+const SAVE_PLAN_PATH = '/api/save_volume_plan';
+const HISTORY_PATH = '/api/volume_history';
+const PROGRESS_PATH = '/api/volume_progress';
+const ACTIVE_SUMMARY = '#volume-active-summary';
+const DELETE_DIALOG = '#deleteVolumePlanModal';
+
+type MuscleVolumes = Record<string, { weekly_sets: number; sets_per_session: number; status: string }>;
+type HistoryEntry = {
+  created_at: string;
+  training_days: number;
+  mode: 'basic' | 'advanced';
+  is_active: boolean;
+  muscles: MuscleVolumes;
+};
+type HistoryPayload = Record<string, HistoryEntry>;
+type SavedPlan = { plan_id: number; activated: boolean };
+
+function planPath(id: number) {
+  return `/api/volume_plan/${id}`;
+}
+
+function historyRow(page: Page, id: number) {
+  return page.locator('#history-body tr').filter({ has: page.locator(`.delete-plan[data-plan-id="${id}"]`) });
+}
+
+function historyHeading(page: Page) {
+  return page.getByRole('heading', { name: 'Volume History', exact: true });
+}
+
+function historyStar(page: Page, id: number, active = false) {
+  return historyRow(page, id).getByRole('button', {
+    name: `${active ? 'Deactivate active' : 'Activate'} volume plan ${id}`,
+    exact: true,
+  });
+}
+
+function rowDelete(page: Page, id: number) {
+  return historyRow(page, id).getByRole('button', { name: /^Delete\b/ });
+}
+
+function responseFor(page: Page, method: string, path: string, status = 200) {
+  return page.waitForResponse((response: Response) =>
+    response.request().method() === method && new URL(response.url()).pathname === path && response.status() === status,
+  );
+}
+
+function observeVolumeRequests(page: Page) {
+  const requests: string[] = [];
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (path === SAVE_PLAN_PATH || path === HISTORY_PATH || path === PROGRESS_PATH || path.startsWith('/api/volume_plan/')) {
+      requests.push(`${request.method()} ${path}`);
+    }
+  });
+  return requests;
+}
+
+function gate() {
+  let release!: () => void;
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  return { wait, release };
+}
+
+async function wrapperSettled(page: Page, path: string, outcome: 'success' | 'error') {
+  const marker = outcome === 'success' ? 'API Success:' : 'API Error (final):';
+  await page.waitForEvent('console', { predicate: async message => {
+    if (!message.text().includes(marker)) return false;
+    const request = await message.args()[1]?.jsonValue();
+    return request?.url === path;
+  } });
+  await page.evaluate(() => undefined);
+}
+
+async function openVolume(page: Page) {
+  await page.goto(ROUTES.VOLUME_SPLITTER);
+  await waitForVolumeSplitterReady(page);
+}
+
+async function readHistory(page: Page): Promise<HistoryPayload> {
+  const response = await page.request.get(HISTORY_PATH);
+  expect(response.ok()).toBeTruthy();
+  return (await response.json()).data;
+}
+
+async function readPlan(page: Page, id: number): Promise<Omit<HistoryEntry, 'muscles'> & { volumes: MuscleVolumes }> {
+  const response = await page.request.get(planPath(id));
+  expect(response.ok(), `plan #${id} is persisted`).toBeTruthy();
+  return (await response.json()).data;
+}
+
+async function readPlanProgress(page: Page): Promise<{
+  active_plan_exists: boolean;
+  active_plan: null | { id: number; targeted_count: number; summary: string };
+}> {
+  const response = await page.request.get(PROGRESS_PATH);
+  expect(response.ok()).toBeTruthy();
+  return (await response.json()).data;
+}
+
+const volumeBehaviorTest = dataSafetyTest.extend<{
+  plans: {
+    create: (options?: { volumes?: Record<string, number>; training_days?: number; mode?: 'basic' | 'advanced'; activate?: boolean }) => Promise<number>;
+    track: (id: number) => number;
+  };
+}>({
+  plans: async ({ page }, use) => {
+    const created = new Set<number>();
+    function track(id: number) {
+      expect(id).toBeGreaterThan(0);
+      created.add(id);
+      return id;
+    }
+    await use({
+      track,
+      create: async (options = {}) => {
+        const response = await page.request.post(SAVE_PLAN_PATH, { data: { volumes: { Chest: 12 }, ...options } });
+        expect(response.ok()).toBeTruthy();
+        return track((await response.json()).data.plan_id);
+      },
+    });
+    for (const id of created) {
+      const response = await page.request.delete(planPath(id));
+      expect([200, 404], `cleanup of temporary plan #${id}`).toContain(response.status());
+    }
+  },
+});
+
+async function modalTransition(page: Page, event: 'shown' | 'hidden') {
+  const dialog = page.locator(DELETE_DIALOG);
+  const count = await dialog.evaluate((element, eventName) => {
+    const key = `data-test-${eventName}-modal-count`;
+    if (!element.hasAttribute(key)) {
+      element.setAttribute(key, '0');
+      element.addEventListener(`${eventName}.bs.modal`, () => {
+        element.setAttribute(key, String(Number(element.getAttribute(key)) + 1));
+      });
+    }
+    return Number(element.getAttribute(key));
+  }, event);
+  return () => expect(dialog).toHaveAttribute(`data-test-${event}-modal-count`, String(count + 1));
+}
+
+async function openDelete(page: Page, id: number) {
+  const shown = await modalTransition(page, 'shown');
+  await rowDelete(page, id).click();
+  await shown();
+  return page.getByRole('dialog', { name: 'Delete Volume Plan', exact: true });
+}
+
+function errorEnvelope(message: string) {
+  return { ok: false, status: 'error', message, error: { code: 'INTERNAL_ERROR', message } };
+}
+
+function expectedRequestError(path: string, method: string, transport = false) {
+  const prefix = '\\[req_\\d+_[a-z0-9]+\\] API Error';
+  const fields = `\\{url: ${path}, method: ${method}`;
+  const final = { match: new RegExp(`^${prefix} \\(final\\): ${fields}, error: Object\\}$`),
+    reason: `The shared wrapper reports the deliberately failed ${method} ${path}` };
+  if (transport) return [final, {
+    match: 'Failed to load resource: net::ERR_FAILED',
+    reason: 'The test aborts the browser response after the real server commit',
+  }];
+  return [final, {
+    match: 'Failed to load resource: the server responded with a status of 500 (Internal Server Error)',
+    reason: 'The intercepted operation deliberately returns HTTP 500',
+  }, {
+    match: new RegExp(`^${prefix}: ${fields}, status: 500, error: Object\\}$`),
+    reason: `The shared wrapper reports the deliberately intercepted HTTP 500 for ${method} ${path}`,
+  }];
+}
+
+volumeBehaviorTest.describe('Volume ownership · Delete', () => {
+  volumeBehaviorTest('confirmation names the exact active and inactive plan and restores Cancel, Close and Escape focus', async ({ page, plans }) => {
+    const inactive = await plans.create();
+    const active = await plans.create({ activate: true });
+    const requests = observeVolumeRequests(page);
+    await openVolume(page);
+
+    for (const [id, dismissal] of [[inactive, 'Cancel'], [active, 'Close'], [inactive, 'Escape']] as const) {
+      const dialog = await openDelete(page, id);
+      await expect(dialog).toContainText(`#${id}`);
+      await expect(dialog).toHaveAccessibleDescription(new RegExp(`#${id}\\b`));
+      if (id === active) {
+        await expect(dialog).toHaveAccessibleDescription(/Plan tab.{0,35}targets|targets.{0,35}Plan tab/i);
+      } else {
+        await expect(dialog).not.toHaveText(/Plan tab/i);
+      }
+      await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+
+      const hidden = await modalTransition(page, 'hidden');
+      if (dismissal === 'Escape') {
+        await page.keyboard.press('Escape');
+      } else {
+        await dialog.getByRole('button', { name: dismissal }).click();
+      }
+      await hidden();
+      await expect(rowDelete(page, id)).toBeFocused();
+    }
+    expect(requests.filter(request => request.startsWith('DELETE '))).toEqual([]);
+    expect((await readPlanProgress(page)).active_plan?.id).toBe(active);
+    await readPlan(page, inactive);
+  });
+
+  volumeBehaviorTest('one held DELETE owns duplicate clicks, dismiss attempts and later confirmation', async ({ page, plans }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const older = await plans.create();
+    const active = await plans.create({ activate: true });
+    const requests = observeVolumeRequests(page);
+    const held = gate();
+    const requested = gate();
+    await page.route(`**${planPath(active)}`, async route => {
+      if (route.request().method() !== 'DELETE') {
+        await route.continue();
+        return;
+      }
+      requested.release();
+      await held.wait;
+      await route.continue();
+    });
+
+    await openVolume(page);
+    const dialog = await openDelete(page, active);
+    const confirm = dialog.getByRole('button', { name: 'Delete', exact: true });
+    const modal = page.locator(DELETE_DIALOG);
+    const cancel = modal.getByText('Cancel', { exact: true });
+    const close = modal.locator('button[aria-label="Close"]');
+    const hidden = await modalTransition(page, 'hidden');
+    await modal.evaluate(element => {
+      element.setAttribute('data-test-accepted-hide-count', '0');
+      element.addEventListener('hide.bs.modal', event => {
+        queueMicrotask(() => {
+          if (!event.defaultPrevented) {
+            const count = Number(element.getAttribute('data-test-accepted-hide-count'));
+            element.setAttribute('data-test-accepted-hide-count', String(count + 1));
+          }
+        });
+      });
+    });
+    try {
+      // Both events arrive in one task, before the first fetch can resolve.
+      await confirm.evaluate(button => {
+        (button as HTMLButtonElement).click();
+        button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      });
+      await requested.wait;
+      await expect.soft(confirm).toBeDisabled({ timeout: 1000 });
+      await expect.soft(cancel).toBeDisabled({ timeout: 1000 });
+      await expect.soft(close).toBeDisabled({ timeout: 1000 });
+      const pending = dialog.locator('[role="status"], [aria-live="polite"]').filter({ hasText: /delet/i });
+      await expect.soft(pending).toBeVisible({ timeout: 1000 });
+      await expect.soft(dialog.locator(':focus').or(page.locator(`${DELETE_DIALOG}:focus`))).toHaveCount(1, { timeout: 1000 });
+
+      const bounds = await modal.locator('#confirmDeleteVolumePlan').boundingBox();
+      expect(bounds).not.toBeNull();
+      await page.mouse.click(bounds!.x + bounds!.width / 2, bounds!.y + bounds!.height / 2);
+      await page.keyboard.press('Enter');
+      await close.dispatchEvent('click');
+      await cancel.dispatchEvent('click');
+      // Bootstrap observes pointer events on the modal surface outside the dialog.
+      await page.mouse.click(3, 3);
+      await page.keyboard.press('Escape');
+      await rowDelete(page, older).dispatchEvent('click');
+      await expect.soft(dialog).toBeVisible({ timeout: 1000 });
+      await expect.soft(dialog).toHaveAccessibleDescription(new RegExp(`#${active}\\b`), { timeout: 1000 });
+      expect.soft(await modal.getAttribute('data-test-accepted-hide-count')).toBe('0');
+
+      const deleted = responseFor(page, 'DELETE', planPath(active));
+      held.release();
+      await deleted;
+      await expect(historyRow(page, active)).toHaveCount(0);
+      await hidden();
+      await expect(rowDelete(page, older)).toBeFocused();
+      expect(requests.filter(request => request.startsWith('DELETE '))).toEqual([`DELETE ${planPath(active)}`]);
+      expect((await readPlanProgress(page)).active_plan_exists).toBe(false);
+
+      const nextDialog = await openDelete(page, older);
+      await expect(nextDialog).toHaveAccessibleDescription(new RegExp(`#${older}\\b`));
+      const nextHidden = await modalTransition(page, 'hidden');
+      await nextDialog.getByRole('button', { name: 'Cancel' }).click();
+      await nextHidden();
+      await page.reload();
+      await waitForVolumeSplitterReady(page);
+      await expect(historyRow(page, active)).toHaveCount(0);
+      await expect(historyRow(page, older)).toHaveCount(1);
+      expect((await page.request.get(planPath(active))).status()).toBe(404);
+      await readPlan(page, older);
+    } finally {
+      held.release();
+    }
+  });
+
+  volumeBehaviorTest('requires working Modal initialization before issuing any DELETE', async ({ page, plans }) => {
+    const id = await plans.create();
+    await page.addInitScript(() => {
+      // Preserve the real bundle, including Toast, while removing its Modal constructor.
+      let components: object | undefined;
+      Object.defineProperty(window, 'bootstrap', {
+        configurable: true,
+        get: () => components,
+        set: (value: object) => {
+          components = { ...value, Modal: undefined };
+        },
+      });
+    });
+    const requests = observeVolumeRequests(page);
+    await openVolume(page);
+    const trigger = rowDelete(page, id);
+    await expect(trigger).toBeVisible();
+    await trigger.click();
+    await expect(page.locator('main').getByText(/delet.{0,45}unavailable|unable to open.{0,30}delet/i)).toBeVisible();
+    await expect(trigger).toBeFocused();
+    await expect(page.locator(DELETE_DIALOG)).toBeHidden();
+    expect(requests.filter(request => request.startsWith('DELETE '))).toEqual([]);
+    await readPlan(page, id);
+  });
+
+  volumeBehaviorTest('Cancel resolves its same-ID trigger after rerender and falls back to History when missing', async ({ page, plans }) => {
+    const triggerId = await plans.create();
+    const starId = await plans.create();
+    const requests = observeVolumeRequests(page);
+    await openVolume(page);
+
+    for (const removeTrigger of [false, true]) {
+      const started = gate();
+      const release = gate();
+      await page.route(HISTORY_ROUTE, async route => {
+        started.release();
+        await release.wait;
+        await route.continue();
+      }, { times: 1 });
+      const isActive = removeTrigger;
+      await historyStar(page, starId, isActive).click();
+      await started.wait;
+      const oldTrigger = await rowDelete(page, triggerId).elementHandle();
+      try {
+        const dialog = await openDelete(page, triggerId);
+        if (removeTrigger) expect((await page.request.delete(planPath(triggerId))).ok()).toBeTruthy();
+        release.release();
+        await expect(historyStar(page, starId, !isActive)).toBeVisible();
+        const destination = removeTrigger ? historyHeading(page) : rowDelete(page, triggerId);
+        if (!removeTrigger) {
+          expect(await oldTrigger?.evaluate(element => element.isConnected), 'History replaced the original trigger').toBe(false);
+        }
+        await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+        const hidden = await modalTransition(page, 'hidden');
+        await dialog.getByRole('button', { name: 'Cancel' }).click();
+        await hidden();
+        await expect(destination).toBeFocused();
+      } finally {
+        release.release();
+        await oldTrigger?.dispose();
+      }
+    }
+    expect(requests.filter(request => request.startsWith('DELETE '))).toEqual([]);
+  });
+
+  volumeBehaviorTest.describe('with one rejected DELETE', () => {
+    volumeBehaviorTest.use({ consoleAllowlist: { expected: [...expectedRequestError('/api/volume_plan/\\d+', 'DELETE'), {
+      match: /^Error deleting plan: \{code: INTERNAL_ERROR, message: Failed to delete plan, requestId: req_\d+_[a-z0-9]+\}$/,
+      reason: 'The Delete retry test deliberately rejects its first write',
+    }] } });
+
+    volumeBehaviorTest('retains the row, restores retry controls, and focuses next, previous and empty History', async ({ page, plans }) => {
+      const ids = [await plans.create(), await plans.create(), await plans.create()];
+      const requests = observeVolumeRequests(page);
+      await openVolume(page);
+      const ordered = await page.locator('#history-body .delete-plan').evaluateAll(buttons =>
+        buttons.map(button => Number(button.getAttribute('data-plan-id'))),
+      );
+      expect(ordered.slice().sort()).toEqual(ids.slice().sort());
+      const [first, middle, last] = ordered;
+      await page.route(`**${planPath(middle)}`, async route => {
+        expect(route.request().method()).toBe('DELETE');
+        await route.fulfill({ status: 500, json: errorEnvelope('Failed to delete plan') });
+      }, { times: 1 });
+
+      const dialog = await openDelete(page, middle);
+      const confirm = dialog.getByRole('button', { name: 'Delete', exact: true });
+      await Promise.all([responseFor(page, 'DELETE', planPath(middle), 500), confirm.click()]);
+      await expect(historyRow(page, middle)).toHaveCount(1);
+      await readPlan(page, middle);
+      await expect(dialog).toBeVisible({ timeout: 1500 });
+      await expect(dialog.getByText(/failed|could not/i)).toBeVisible();
+      await expect(confirm).toBeEnabled();
+      await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+      await expect(dialog.getByRole('button', { name: 'Close' })).toBeEnabled();
+      await expect(dialog.locator('button:focus:enabled')).toHaveCount(1);
+
+      for (const [id, focus] of [[middle, rowDelete(page, last)], [last, rowDelete(page, first)], [first, historyHeading(page)]] as const) {
+        if (id !== middle) await openDelete(page, id);
+        const hidden = await modalTransition(page, 'hidden');
+        await Promise.all([responseFor(page, 'DELETE', planPath(id)), confirm.press('Enter')]);
+        await hidden();
+        await expect(historyRow(page, id)).toHaveCount(0);
+        await expect(focus).toBeFocused();
+      }
+      await expect(page.locator('#history-body')).toContainText('No saved volume plans yet.');
+      expect(requests.filter(request => request.startsWith('DELETE '))).toEqual(
+        [middle, middle, last, first].map(id => `DELETE ${planPath(id)}`),
+      );
+    });
+  });
+});
+
+async function saveFromPage(page: Page, activate: boolean): Promise<SavedPlan> {
+  const action = page.locator(activate ? '#save-activate-volume' : '#export-volume');
+  await expect.soft(action).toHaveAccessibleName(activate ? 'Save & Activate' : 'Save Volume Plan', { timeout: 1000 });
+  const [response] = await Promise.all([responseFor(page, 'POST', SAVE_PLAN_PATH), action.click()]);
+  expect(response.request().postDataJSON().activate).toBe(activate);
+  return (await response.json()).data;
+}
+
+volumeBehaviorTest.describe('Volume ownership · Save', () => {
+  volumeBehaviorTest('keeps the real Save A action attached to A after Save & Activate B and drives Plan', async ({ page, plans }) => {
+    const requests = observeVolumeRequests(page);
+    await openVolume(page);
+    await calculateSuccessfully(page);
+
+    const saved = await saveFromPage(page, false);
+    const idA = plans.track(saved.plan_id);
+    expect(saved.activated).toBe(false);
+    await expect(historyStar(page, idA)).toBeVisible();
+    const actionLabel = `Activate for Plan tab (#${idA})`;
+    const standingAction = page.locator(TOAST_ACTIONS);
+    await expect.soft(standingAction).toHaveText(actionLabel, { timeout: 500 });
+    await expect.soft(standingAction).toHaveAccessibleName(actionLabel, { timeout: 500 });
+    await expect(page.locator(TOAST_MESSAGE)).toHaveText(`Plan #${idA} saved.`);
+
+    await page.locator(SELECTORS.TRAINING_DAYS).selectOption('5');
+    const activated = await saveFromPage(page, true);
+    const idB = plans.track(activated.plan_id);
+    expect(idB).not.toBe(idA);
+    expect(activated.activated).toBe(true);
+    await expect(page.locator(TOAST_MESSAGE)).toHaveText(`Plan #${idB} saved and activated.`);
+    await expect(page.locator(ACTIVE_SUMMARY)).toContainText(`Active plan: #${idB},`);
+    await expect(page.locator(ACTIVE_SUMMARY)).toBeFocused();
+    await expect(standingAction).toBeVisible();
+    await expect.soft(standingAction).toHaveText(actionLabel, { timeout: 500 });
+    await expect.soft(standingAction).toHaveAccessibleName(actionLabel, { timeout: 500 });
+
+    await Promise.all([responseFor(page, 'POST', `${planPath(idA)}/activate`), standingAction.press('Enter')]);
+    await expect(historyStar(page, idA, true)).toBeVisible();
+    await expect(historyStar(page, idB)).toBeVisible();
+    expect(requests.filter(request => request.startsWith('POST '))).toEqual([
+      `POST ${SAVE_PLAN_PATH}`, `POST ${SAVE_PLAN_PATH}`, `POST ${planPath(idA)}/activate`,
+    ]);
+    expect((await readPlanProgress(page)).active_plan?.id).toBe(idA);
+    expect((await readPlan(page, idB)).training_days).toBe(5);
+    const progress = responseFor(page, 'GET', PROGRESS_PATH);
+    await page.goto(ROUTES.WORKOUT_PLAN);
+    const { data } = await (await progress).json();
+    expect(data.active_plan.id).toBe(idA);
+    expect(data.active_plan.training_days).toBe(3);
+    await expect(page.locator('#vpActiveSummary')).toHaveText(data.active_plan.summary);
+  });
+
+  for (const kind of ['explicit activation failure', 'ambiguous response loss'] as const) {
+    volumeBehaviorTest.describe(kind, () => {
+      const explicitFailure = kind === 'explicit activation failure';
+      const diagnostic = explicitFailure ? 'INTERNAL_ERROR, message: Failed to activate saved plan' : 'NETWORK_ERROR, message: Failed to fetch';
+      volumeBehaviorTest.use({ consoleAllowlist: { expected: [
+        ...expectedRequestError(SAVE_PLAN_PATH, 'POST', !explicitFailure), {
+          match: new RegExp(`^Error saving plan: \\{code: ${diagnostic}, requestId: req_\\d+_[a-z0-9]+\\}$`),
+          reason: 'The Save & Activate test deliberately interrupts activation or loses its response',
+        },
+      ] } });
+
+      volumeBehaviorTest('reports the available write outcome, leaves the persisted row recoverable, and avoids retries', async ({ page, plans }) => {
+        const original = await plans.create({ activate: true });
+        const requests = observeVolumeRequests(page);
+        await openVolume(page);
+        await calculateSuccessfully(page);
+        let savedId = 0;
+        await page.route(SAVE_PLAN_ROUTE, async route => {
+          const submitted = route.request().postDataJSON();
+          expect(route.request().method()).toBe('POST');
+          expect(submitted.activate).toBe(true);
+          // The Flask test independently pins the real save-before-activation-failure
+          // envelope. Here the intercepted POST still commits a real row both ways.
+          const persisted = await route.fetch(explicitFailure ? { postData: { ...submitted, activate: false } } : {});
+          expect(persisted.ok()).toBeTruthy();
+          savedId = plans.track((await persisted.json()).data.plan_id);
+          expect(savedId).not.toBe(original);
+          if (explicitFailure) {
+            await route.fulfill({ status: 500, json: errorEnvelope('Failed to activate saved plan') });
+          } else {
+            await route.abort('failed');
+          }
+        });
+
+        const activate = page.getByRole('button', { name: 'Save & Activate', exact: true });
+        await activate.click();
+        const detail = page.locator(TOAST_MESSAGE);
+        await expect.soft(detail).toHaveText(explicitFailure
+          ? /saved.{0,60}activat.{0,25}(?:fail|could not)|saved.{0,60}(?:fail|could not|couldn[’']t).{0,25}activat/i
+          : /(?:could not|couldn’t|couldn't|unable to).{0,30}confirm|save.{0,25}(?:unconfirmed|not confirmed)/i, { timeout: 1500 });
+        await expect(activate).toBeFocused();
+        expect(savedId).toBeGreaterThan(0);
+        expect((await readPlan(page, savedId)).volumes.Chest.weekly_sets).toBe(12);
+        expect((await readPlanProgress(page)).active_plan?.id).toBe(explicitFailure ? original : savedId);
+
+        if (explicitFailure) {
+          await expect(historyStar(page, savedId)).toBeVisible();
+          await expect(historyStar(page, original, true)).toBeVisible();
+          await Promise.all([responseFor(page, 'POST', `${planPath(savedId)}/activate`), historyStar(page, savedId).click()]);
+          await expect(historyStar(page, savedId, true)).toBeVisible();
+        } else {
+          await expect(page.locator('#toast-body')).toContainText(/History/i);
+        }
+        expect(requests.filter(request => request === `POST ${SAVE_PLAN_PATH}`)).toHaveLength(1);
+      });
+    });
+  }
+});
+
+volumeBehaviorTest.describe('Volume ownership · History', () => {
+  for (const outcome of ['success', 'error'] as const) {
+    volumeBehaviorTest.describe(`with a stale History ${outcome}`, () => {
+      if (outcome === 'error') {
+        volumeBehaviorTest.use({ consoleAllowlist: { expected: [...expectedRequestError(HISTORY_PATH, 'GET'), {
+          match: /^Error loading volume history: \{code: INTERNAL_ERROR, message: Failed to load volume history, requestId: req_\d+_[a-z0-9]+\}$/,
+          reason: 'The older History refresh receives the deliberately delayed HTTP 500',
+        }] } });
+      }
+
+      volumeBehaviorTest('keeps the newer successful Delete refresh and summary when the earlier refresh settles', async ({ page, plans }) => {
+        const survivor = await plans.create({ activate: true });
+        const removed = await plans.create();
+        const requests = observeVolumeRequests(page);
+        await openVolume(page);
+
+        const captured = gate();
+        const release = gate();
+        await page.route(HISTORY_ROUTE, async route => {
+          const snapshot = await route.fetch();
+          expect((await snapshot.json()).data[String(removed)].is_active).toBe(true);
+          captured.release();
+          await release.wait;
+          if (outcome === 'success') {
+            await route.fulfill({ response: snapshot });
+          } else {
+            await route.fulfill({ status: 500, json: errorEnvelope('Failed to load volume history') });
+          }
+        }, { times: 1 });
+
+        try {
+          await historyStar(page, removed).press('Enter');
+          await captured.wait;
+          await expect(page.locator('html')).not.toHaveAttribute('data-volume-history-busy', '1');
+          const dialog = await openDelete(page, removed);
+          await Promise.all([
+            responseFor(page, 'DELETE', planPath(removed)),
+            dialog.getByRole('button', { name: 'Delete', exact: true }).click(),
+          ]);
+          await expect(historyRow(page, removed)).toHaveCount(0);
+          await expect(historyStar(page, survivor)).toBeVisible();
+
+          const staleSettled = wrapperSettled(page, HISTORY_PATH, outcome);
+          release.release();
+          await staleSettled;
+          await expect(historyRow(page, removed)).toHaveCount(0);
+          await expect(historyStar(page, survivor)).toBeVisible();
+          await expect(page.locator(ACTIVE_SUMMARY)).toHaveText(/^No active plan shown in Volume History\.?$/);
+          await expect(page.locator(TOAST_MESSAGE)).not.toHaveText(/Failed to load saved volume plans/i);
+          expect((await readPlanProgress(page)).active_plan_exists).toBe(false);
+          expect(requests.filter(request => request === `GET ${HISTORY_PATH}`)).toHaveLength(3);
+          expect(requests).not.toContain(`GET ${PROGRESS_PATH}`);
+        } finally {
+          release.release();
+        }
+      });
+    });
+  }
+
+  volumeBehaviorTest('keeps a surviving star focused through repeated successful refreshes', async ({ page, plans }) => {
+    const id = await plans.create();
+    const requests = observeVolumeRequests(page);
+    await openVolume(page);
+    for (const active of [false, true]) {
+      const endpoint = `${planPath(id)}/${active ? 'deactivate' : 'activate'}`;
+      await Promise.all([responseFor(page, 'POST', endpoint), historyStar(page, id, active).press('Enter')]);
+      await expect(historyStar(page, id, !active)).toBeFocused();
+      expect((await readPlanProgress(page)).active_plan?.id ?? null).toBe(active ? null : id);
+    }
+    expect(requests.filter(request => request.startsWith('POST '))).toEqual([
+      `POST ${planPath(id)}/activate`, `POST ${planPath(id)}/deactivate`,
+    ]);
+  });
+
+  for (const intervening of ['a newer Save & Activate', 'user focus', 'a different active ID'] as const) {
+    volumeBehaviorTest(`limits Save & Activate focus ownership after ${intervening}`, async ({ page, plans }) => {
+      const original = await plans.create({ activate: true });
+      await openVolume(page);
+      await calculateSuccessfully(page);
+      const summary = page.locator(ACTIVE_SUMMARY);
+      await expect(summary).toContainText(`Active plan: #${original},`);
+      const started = gate();
+      const release = gate();
+      await page.route(HISTORY_ROUTE, async route => {
+        const snapshot = intervening === 'a different active ID' ? null : await route.fetch();
+        started.release();
+        await release.wait;
+        if (snapshot) await route.fulfill({ response: snapshot });
+        else await route.continue();
+      }, { times: 1 });
+
+      try {
+        const first = await saveFromPage(page, true);
+        const firstId = plans.track(first.plan_id);
+        await started.wait;
+        await expect(summary).toContainText(`Active plan: #${original},`);
+        const days = page.getByLabel('Training Days', { exact: true });
+        let expectedActive = firstId;
+        if (intervening === 'a newer Save & Activate') {
+          const latest = await saveFromPage(page, true);
+          expectedActive = plans.track(latest.plan_id);
+          await expect(summary).toContainText(`Active plan: #${expectedActive},`);
+          await expect(summary).toBeFocused();
+        } else if (intervening === 'a different active ID') {
+          const activated = await page.request.post(`${planPath(original)}/activate`);
+          expect(activated.ok()).toBeTruthy();
+          expectedActive = original;
+        }
+
+        const expectedFocus = intervening === 'a different active ID'
+          ? page.getByRole('button', { name: 'Save & Activate', exact: true }) : days;
+        if (expectedFocus === days) await days.focus();
+        await expect(expectedFocus).toBeFocused();
+        const settled = wrapperSettled(page, HISTORY_PATH, 'success');
+        release.release();
+        await settled;
+        await expect(historyStar(page, expectedActive, true)).toBeVisible();
+        await expect(summary).toContainText(`Active plan: #${expectedActive},`);
+        await expect(expectedFocus).toBeFocused();
+      } finally {
+        release.release();
+      }
+    });
+  }
+
+  volumeBehaviorTest.describe('with a current History error', () => {
+    volumeBehaviorTest.use({ consoleAllowlist: { expected: [...expectedRequestError(HISTORY_PATH, 'GET'), {
+      match: /^Error loading volume history: \{code: INTERNAL_ERROR, message: Failed to load volume history, requestId: req_\d+_[a-z0-9]+\}$/,
+      reason: 'This case deliberately fails History after a verified real activation',
+    }] } });
+
+    volumeBehaviorTest('reports active status unavailable and leaves initiating focus when a real activation cannot be verified', async ({ page, plans }) => {
+      const original = await plans.create({ activate: true });
+      await openVolume(page);
+      await calculateSuccessfully(page);
+      await expect(page.locator(ACTIVE_SUMMARY)).toContainText(`Active plan: #${original},`);
+      await page.route(HISTORY_ROUTE, route => route.fulfill({
+        status: 500, json: errorEnvelope('Failed to load volume history'),
+      }), { times: 1 });
+      const result = await saveFromPage(page, true);
+      const id = plans.track(result.plan_id);
+      expect(result.activated).toBe(true);
+      await expect(page.locator('#history-body')).toContainText(/Failed to load volume history/i);
+      await expect(page.locator(ACTIVE_SUMMARY)).toHaveText(/^Active plan status unavailable\.?$/);
+      await expect(page.getByRole('button', { name: 'Save & Activate', exact: true })).toBeFocused();
+      expect((await readPlanProgress(page)).active_plan?.id).toBe(id);
+    });
+  });
+});
+
+const HISTORY_NOTE = 'Total Volume reflects the muscle rows shown in History.';
+
+function totalSets(volumes: MuscleVolumes) {
+  return Object.values(volumes).reduce((sum, muscle) => sum + muscle.weekly_sets, 0);
+}
+
+async function shownTotal(page: Page, id: number, total: number, qualified = false) {
+  const totalCell = historyRow(page, id).getByText(`${total} sets${qualified ? ' shown' : ''}`, { exact: true });
+  if (qualified) await expect.soft(totalCell).toBeVisible({ timeout: 1500 });
+  else await expect(totalCell).toBeVisible();
+}
+
+async function nextTimestamp() {
+  // The save endpoint uses SQLite's real seconds-resolution clock. Enter a fresh
+  // second before the next independent group so the cutoff ordering is proven.
+  const second = Math.floor(Date.now() / 1000);
+  await expect.poll(() => Math.floor(Date.now() / 1000), { intervals: [50], timeout: 2500 }).toBeGreaterThan(second);
+}
+
+async function advancedVolumes(page: Page) {
+  const muscles: string[] = JSON.parse((await page.locator('#volume-splitter-app').getAttribute('data-advanced-muscles'))!);
+  expect(muscles).toHaveLength(32);
+  return Object.fromEntries(muscles.map((muscle, index) => [muscle, index + 1]));
+}
+
+volumeBehaviorTest.describe('Volume projection · real History window', () => {
+  volumeBehaviorTest('qualifies the cutoff row, verifies three complete plans, and reports the active plan missing from History', async ({ page, plans }) => {
+    const active = await plans.create({ activate: true });
+    await openVolume(page);
+    const volumes = await advancedVolumes(page);
+    const ids: number[] = [];
+    for (let index = 0; index < 4; index++) {
+      await nextTimestamp();
+      ids.push(await plans.create({ mode: 'advanced', volumes }));
+    }
+    const [oldest, ...complete] = ids;
+    const requests = observeVolumeRequests(page);
+    await page.reload();
+    await waitForVolumeSplitterReady(page);
+    const history = await readHistory(page);
+    expect(Object.keys(history).sort()).toEqual(ids.map(String).sort());
+    expect(new Set(ids.map(id => history[id].created_at)).size).toBe(4);
+    expect(Object.keys(history[oldest].muscles)).toHaveLength(4);
+    expect(Object.values(history).flatMap(plan => Object.keys(plan.muscles))).toHaveLength(100);
+    expect((await readPlanProgress(page)).active_plan?.id).toBe(active);
+    expect((await readPlan(page, active)).is_active).toBe(true);
+
+    const fullOldest = await readPlan(page, oldest);
+    expect(Object.keys(fullOldest.volumes)).toHaveLength(32);
+    expect(totalSets(fullOldest.volumes)).toBe(528);
+    const partial = totalSets(history[oldest].muscles);
+    expect(partial).toBeLessThan(totalSets(fullOldest.volumes));
+    await expect.soft(historyRow(page, active)).toHaveCount(0);
+    await expect.soft(page.locator(ACTIVE_SUMMARY)).toHaveText(/^No active plan shown in Volume History\.?$/, { timeout: 1500 });
+    await expect.soft(page.getByText(HISTORY_NOTE, { exact: true })).toBeVisible({ timeout: 1500 });
+    await shownTotal(page, oldest, partial, true);
+    for (const id of complete) {
+      const detail = await readPlan(page, id);
+      expect(history[id].muscles).toEqual(detail.volumes);
+      await shownTotal(page, id, totalSets(detail.volumes));
+    }
+    expect(requests).not.toContain(`GET ${PROGRESS_PATH}`);
+  });
+
+  volumeBehaviorTest('qualifies every oldest timestamp tie including the active sparse plan', async ({ page, plans }) => {
+    await openVolume(page);
+    const volumes = await advancedVolumes(page);
+    let tied: number[] = [];
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await nextTimestamp();
+      // SQLite stores seconds, so these small sequential writes usually tie.
+      // Confirm that they did instead of contending with concurrent DB writers.
+      tied = [
+        await plans.create({ activate: true, volumes: { Chest: 7, Biceps: 4 } }),
+        await plans.create({ volumes: { Chest: 9, Biceps: 5 } }),
+      ];
+      const [first, second] = await Promise.all(tied.map(id => readPlan(page, id)));
+      if (first.created_at === second.created_at) break;
+      for (const id of tied) expect((await page.request.delete(planPath(id))).ok()).toBeTruthy();
+      tied = [];
+    }
+    expect(tied, 'SQLite saves both oldest plans at the same timestamp').toHaveLength(2);
+    await nextTimestamp();
+    const newer: number[] = [];
+    for (let index = 0; index < 3; index++) newer.push(await plans.create({ mode: 'advanced', volumes }));
+    await page.reload();
+    await waitForVolumeSplitterReady(page);
+
+    const history = await readHistory(page);
+    expect(Object.values(history).flatMap(plan => Object.keys(plan.muscles))).toHaveLength(100);
+    expect(history[tied[0]].created_at).toBe(history[tied[1]].created_at);
+    for (const id of newer) {
+      expect(Date.parse(history[id].created_at)).toBeGreaterThan(Date.parse(history[tied[0]].created_at));
+      await shownTotal(page, id, totalSets((await readPlan(page, id)).volumes));
+    }
+    const actual = (await readPlanProgress(page)).active_plan;
+    expect(actual).toMatchObject({ id: tied[0], targeted_count: 2 });
+    for (const id of tied) {
+      const detail = await readPlan(page, id);
+      expect(Object.keys(detail.volumes)).toHaveLength(2);
+      await shownTotal(page, id, totalSets(history[id].muscles), true);
+    }
+    const summary = page.locator(ACTIVE_SUMMARY);
+    await expect(summary).toContainText(`Active plan: #${tied[0]},`);
+    const summaryText = (await summary.textContent())!;
+    if (/\b(?:\d+\s+muscles?\s+targeted|(?:targeted\s+muscles?|muscles?\s+targeted)[\s:]+\d+)\b/i.test(summaryText)) {
+      expect(summaryText).toMatch(/shown|partial|available|history|at least/i);
+    }
+  });
+
+  volumeBehaviorTest('distinguishes empty and sparse History with a real active zero-muscle plan', async ({ page, plans }) => {
+    const zero = await plans.create({ activate: true, volumes: {} });
+    await openVolume(page);
+    const summary = page.locator(ACTIVE_SUMMARY);
+    expect(await readHistory(page)).toEqual({});
+    expect((await readPlanProgress(page)).active_plan).toMatchObject({ id: zero, targeted_count: 0 });
+    await expect(page.locator('#history-body')).toContainText('No saved volume plans yet.');
+    await expect.soft(summary).toHaveText(/^No active plan shown in Volume History\.?$/, { timeout: 1500 });
+    await expect.soft(page.getByText(HISTORY_NOTE, { exact: true })).toBeVisible({ timeout: 1500 });
+
+    const sparse = await plans.create({ training_days: 4, volumes: { Chest: 13, Biceps: 7 } });
+    await page.reload();
+    await waitForVolumeSplitterReady(page);
+    const history = await readHistory(page);
+    expect(Object.keys(history)).toEqual([String(sparse)]);
+    const detail = await readPlan(page, sparse);
+    expect(history[sparse].muscles).toEqual(detail.volumes);
+    await shownTotal(page, sparse, totalSets(detail.volumes));
+    await expect.soft(summary).toHaveText(/^No active plan shown in Volume History\.?$/, { timeout: 1500 });
+    await expect.soft(page.getByText(HISTORY_NOTE, { exact: true })).toBeVisible({ timeout: 1500 });
+    await historyStar(page, sparse).click();
+    await expect(historyStar(page, sparse, true)).toBeVisible();
+    const active = (await readPlanProgress(page)).active_plan;
+    expect(active).toMatchObject({ id: sparse, targeted_count: 2 });
+    await expect(summary).toContainText(`${active!.targeted_count} muscles targeted`);
+  });
+});
+
+const CALCULATE_PATH = '/api/calculate_volume';
+
+function chestResult(page: Page) {
+  return page.locator('#results-body tr').filter({ has: page.getByText('Chest', { exact: true }) });
+}
+
+volumeBehaviorTest.describe('Volume ownership · Calculate', () => {
+  for (const outcome of ['success', 'error'] as const) {
+    volumeBehaviorTest.describe(`with a stale Calculate ${outcome}`, () => {
+      if (outcome === 'error') {
+        volumeBehaviorTest.use({ consoleAllowlist: { expected: [...expectedRequestError(CALCULATE_PATH, 'POST'), {
+          match: /^Volume calculation: request failed \{code: INTERNAL_ERROR, message: Failed to calculate volume, requestId: req_\d+_[a-z0-9]+\}$/,
+          reason: 'The held Calculate response deliberately returns HTTP 500',
+        }] } });
+      }
+
+      for (const editing of ['debounced slider input', 'Reset'] as const) {
+        volumeBehaviorTest(`invalidates an old result on ${editing}`, async ({ page }) => {
+          await openVolume(page);
+          await page.clock.install();
+          await page.clock.pauseAt(new Date(Date.now() + 1000));
+          await calculateSuccessfully(page);
+          await expect(chestResult(page).getByText('12', { exact: true })).toBeVisible();
+          const posted: number[] = [];
+          const started = gate();
+          const release = gate();
+          await page.route(CALCULATE_ROUTE, async route => {
+            posted.push(route.request().postDataJSON().volumes.Chest);
+            if (posted.length !== 1) {
+              await route.continue();
+              return;
+            }
+            const snapshot = await route.fetch();
+            expect((await snapshot.json()).data.results.Chest.weekly_sets).toBe(16);
+            started.release();
+            await release.wait;
+            if (outcome === 'success') await route.fulfill({ response: snapshot });
+            else await route.fulfill({ status: 500, contentType: 'application/json', body: SERVER_ERROR_BODY });
+          });
+
+          try {
+            await dispatchSliderEvents(page, 'Chest', 16, ['change']);
+            await started.wait;
+            await dispatchSliderEvents(page, 'Chest', 25, ['input']);
+            await expectVolumeSliderValue(page, 'Chest', 25);
+            if (editing === 'Reset') {
+              await page.locator(SELECTORS.RESET_VOLUME_BTN).dispatchEvent('click');
+              await expectVolumeSliderValue(page, 'Chest', 0);
+              await expect(page.locator('.results-section')).toBeHidden();
+            }
+            const staleSettled = wrapperSettled(page, CALCULATE_PATH, outcome);
+            release.release();
+            await staleSettled;
+            expect(posted).toEqual([16]);
+            await expect.soft(chestResult(page).getByText('16', { exact: true })).toHaveCount(0, { timeout: 1000 });
+            await expect.soft(page.locator(CALCULATE_ERROR_REGION)).toHaveCount(0, { timeout: 1000 });
+            await expect.soft(page.locator(TOAST_RETRY)).toHaveCount(0, { timeout: 1000 });
+
+            const latest = editing === 'Reset' ? null : responseFor(page, 'POST', CALCULATE_PATH);
+            await page.clock.runFor(500);
+            await page.evaluate(() => undefined);
+            if (latest) {
+              await latest;
+              await expect(chestResult(page).getByText('25', { exact: true })).toBeVisible();
+              expect(posted).toEqual([16, 25]);
+            } else {
+              await expect(page.locator('.results-section')).toBeHidden();
+              expect(posted).toEqual([16]);
+            }
+          } finally {
+            release.release();
+          }
+        });
+      }
+    });
+  }
+
+  for (const nextIntent of ['Calculate', 'mode'] as const) {
+    volumeBehaviorTest(`cancels queued input work when ${nextIntent} supersedes it`, async ({ page }) => {
+      await openVolume(page);
+      await page.clock.install();
+      await page.clock.pauseAt(new Date(Date.now() + 1000));
+      const posted: { mode: string; training_days: number; volumes: Record<string, number> }[] = [];
+      const started = gate();
+      const release = gate();
+      await page.route(CALCULATE_ROUTE, async route => {
+        posted.push(route.request().postDataJSON());
+        if (posted.length !== 1) {
+          await route.continue();
+          return;
+        }
+        const snapshot = await route.fetch();
+        expect((await snapshot.json()).data.results.Chest.weekly_sets).toBe(16);
+        started.release();
+        await release.wait;
+        await route.fulfill({ response: snapshot });
+      });
+
+      try {
+        await dispatchSliderEvents(page, 'Chest', 16, ['change']);
+        await started.wait;
+        await dispatchSliderEvents(page, 'Chest', 25, ['input']);
+        const immediate = responseFor(page, 'POST', CALCULATE_PATH);
+        if (nextIntent === 'mode') {
+          await page.locator('label[for="mode-advanced"]').dispatchEvent('click');
+        } else {
+          await page.locator(SELECTORS.CALCULATE_VOLUME_BTN).dispatchEvent('click');
+        }
+        const response = await immediate;
+        expect(response.request().postDataJSON()).toMatchObject({
+          mode: nextIntent === 'mode' ? 'advanced' : 'basic', training_days: 3,
+        });
+        const staleSettled = wrapperSettled(page, CALCULATE_PATH, 'success');
+        release.release();
+        await staleSettled;
+        await page.clock.runFor(500);
+        await page.evaluate(() => undefined);
+        if (nextIntent === 'mode') {
+          await expect(page.locator('#mode-advanced')).toBeChecked();
+          await expect(chestResult(page)).toHaveCount(0);
+        } else {
+          await expect(chestResult(page).getByText('25', { exact: true })).toBeVisible();
+        }
+        expect(posted).toHaveLength(2);
+      } finally {
+        release.release();
+      }
+    });
+  }
+
+  volumeBehaviorTest('invalidates a calculation made for the previous number of days', async ({ page }) => {
+    await openVolume(page);
+    const started = gate();
+    const release = gate();
+    await page.route(CALCULATE_ROUTE, async route => {
+      const snapshot = await route.fetch();
+      expect(route.request().postDataJSON().training_days).toBe(3);
+      started.release();
+      await release.wait;
+      await route.fulfill({ response: snapshot });
+    }, { times: 1 });
+    try {
+      await dispatchSliderEvents(page, 'Chest', 18, ['change']);
+      await started.wait;
+      await page.locator(SELECTORS.TRAINING_DAYS).selectOption('6');
+      const staleSettled = wrapperSettled(page, CALCULATE_PATH, 'success');
+      release.release();
+      await staleSettled;
+      await expect.soft(chestResult(page).getByText(/^6(?:\.0)?$/)).toHaveCount(0, { timeout: 1000 });
+      const calculated = responseFor(page, 'POST', CALCULATE_PATH);
+      await page.locator(SELECTORS.CALCULATE_VOLUME_BTN).click();
+      expect((await calculated).request().postDataJSON().training_days).toBe(6);
+      await expect(chestResult(page).getByText(/^3(?:\.0)?$/)).toBeVisible();
+    } finally {
+      release.release();
+    }
+  });
+
+  volumeBehaviorTest('invalidates the old calculation as soon as Load starts a held detail request', async ({ page, plans }) => {
+    const id = await plans.create({ training_days: 4, volumes: { Chest: 28 } });
+    await openVolume(page);
+    const oldStarted = gate();
+    const releaseOld = gate();
+    await page.route(CALCULATE_ROUTE, async route => {
+      const snapshot = await route.fetch();
+      expect((await snapshot.json()).data.results.Chest.weekly_sets).toBe(16);
+      oldStarted.release();
+      await releaseOld.wait;
+      await route.fulfill({ response: snapshot });
+    }, { times: 1 });
+    const loadStarted = gate();
+    const releaseLoad = gate();
+    await page.route(`**${planPath(id)}`, async route => {
+      expect(route.request().method()).toBe('GET');
+      loadStarted.release();
+      await releaseLoad.wait;
+      await route.continue();
+    }, { times: 1 });
+
+    try {
+      await dispatchSliderEvents(page, 'Chest', 16, ['change']);
+      await oldStarted.wait;
+      await historyRow(page, id).getByRole('button', { name: /^Load\b/ }).click();
+      await loadStarted.wait;
+      const staleSettled = wrapperSettled(page, CALCULATE_PATH, 'success');
+      releaseOld.release();
+      await staleSettled;
+      await expect.soft(chestResult(page)).toHaveCount(0, { timeout: 1500 });
+
+      const loadedCalculation = responseFor(page, 'POST', CALCULATE_PATH);
+      releaseLoad.release();
+      expect((await loadedCalculation).request().postDataJSON()).toMatchObject({ training_days: 4, volumes: { Chest: 28 } });
+      await expect(chestResult(page).getByText('28', { exact: true })).toBeVisible();
+    } finally {
+      releaseLoad.release();
+      releaseOld.release();
+    }
   });
 });
