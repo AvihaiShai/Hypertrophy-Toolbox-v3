@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from functools import partial
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -91,6 +92,49 @@ class Route:
     seed: Callable[[Path, Path, Path], None] | None = None
 
 
+def seed_workout_log_ordinary(run: Path, database: Path, source: Path) -> None:
+    """Reuse the seven signed cards and shape the ordinary narrow-phone witnesses."""
+    seed_workout_log(run, database, source)
+    from utils.database import DatabaseHandler
+
+    with DatabaseHandler(str(database)) as db:
+        db.execute_query(
+            "UPDATE workout_log SET routine=? WHERE exercise!=?",
+            ("Secondary - " + ROUTINE, "Barbell Squat"), commit=False,
+        )
+        for (record, planned_rpe, scored_rpe, weight, reps, rir) in (
+            (5, 8, 10, 100, 10, 1),
+            (3, 8, 10, 1000, 100, 10),
+            (4, None, None, 100, 10, 1),
+            (6, None, None, 1000, 100, 10),
+        ):
+            changed = db.execute_query(
+                """UPDATE workout_log SET planned_weight=100, planned_rpe=?, scored_rpe=?,
+                   scored_weight=?, scored_min_reps=?, scored_max_reps=?, scored_rir=? WHERE id=?""",
+                (planned_rpe, scored_rpe, weight, reps, reps, rir, record), commit=False,
+            )
+            if changed != 1:
+                raise ValueError(f"Missing ordinary Workout Log fixture record {record}")
+        db.execute_query("UPDATE workout_log SET planned_weight=100 WHERE id=8", commit=False)
+        columns = ("id", "exercise", "routine", "scored_min_reps", "scored_max_reps",
+                   "scored_weight", "scored_rir", "scored_rpe")
+        fixture = [{key: row[key] for key in columns} for row in
+                   db.fetch_all("SELECT * FROM workout_log ORDER BY routine, exercise")]
+    (run / "fixture.json").write_text(json.dumps(fixture, indent=2), encoding="utf-8")
+
+
+LOG_ORDINARY = Route(
+    "Workout Log ordinary", "workout-log-ordinary.check.ts",
+    "fe6e35de701e6750a07bb2cb8a6be2f4760ffffb", seed_workout_log_ordinary,
+)
+
+
+def selected_route(key: str, ordinary: bool) -> Route | None:
+    if ordinary:
+        return LOG_ORDINARY if key == "workout_log" else None
+    return ROUTES.get(key)
+
+
 def seed_fatigue_periods(run: Path, database: Path, source: Path) -> None:
     """Three scored dates on either side of a Monday, matching the Step 4 control."""
     sys.path.insert(0, str(source))
@@ -167,18 +211,20 @@ def prepare(route: Route, run: Path, database: Path, runtime: Path, source: Path
     validate_paths(run, database, runtime)
     # Set both overrides before the seeder or an application import can resolve them.
     os.environ.update(DB_FILE=str(database), HT_RUNTIME_DIR=str(runtime), PW_DB_PATH=str(database))
+    fixture_source = source if route is LOG_ORDINARY else REPO
     subprocess.run([
-        sys.executable, str(REPO / "e2e/scripts/prepare_visual_db.py"),
-        "--source", str(REPO / "e2e/fixtures/database.visual.seed.db"),
+        sys.executable, str(fixture_source / "e2e/scripts/prepare_visual_db.py"),
+        "--source", str(fixture_source / "e2e/fixtures/database.visual.seed.db"),
         "--output", str(database),
-    ], cwd=REPO, check=True)
+    ], cwd=fixture_source, check=True)
     if route.seed is not None:
         route.seed(run, database, source)
 
 
 def serve() -> None:
     key = os.environ["FRAME_ROUTE"]
-    route = ROUTES.get(key)
+    mode = os.environ.get("FRAME_CHECK") == LOG_ORDINARY.check
+    route = selected_route(key, mode)
     if route is None:
         raise ValueError(f"Unknown frame route: {key}")
     run = Path(os.environ["FRAME_RUN"]).resolve()
@@ -226,6 +272,7 @@ def main(argv: Sequence[str] | None = None, *, fixed_route: str | None = None) -
     if fixed_route is None:
         parser.add_argument("--route", choices=sorted(ROUTES), help="the registered route to measure")
     parser.add_argument("--control-ref", help="measure the route's pinned control commit instead of this checkout")
+    parser.add_argument("--ordinary", action="store_true", help="measure the Workout Log with browser motion enabled")
     parser.add_argument("--serve", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.serve:
@@ -235,9 +282,9 @@ def main(argv: Sequence[str] | None = None, *, fixed_route: str | None = None) -
     key = fixed_route if fixed_route is not None else args.route
     if key is None:
         parser.error("--route is required")
-    if key not in ROUTES:
+    route = selected_route(key, args.ordinary)
+    if route is None:
         parser.error(f"unknown route {key}")
-    route = ROUTES[key]
     if not route.control:
         parser.error(f"route {key} has no control ref, so its check cannot be shown to fail")
     if args.control_ref is not None and args.control_ref != route.control:
@@ -256,6 +303,24 @@ def main(argv: Sequence[str] | None = None, *, fixed_route: str | None = None) -
             files.extractall(source)
         archive.unlink()
     prepare(route, run, database, runtime, source)
+    if args.ordinary:
+        revision = args.control_ref or subprocess.check_output(
+            ["git", "rev-parse", "--verify", "HEAD"], cwd=REPO, text=True,
+        ).strip()
+        paths = (
+            "e2e/fixtures/database.visual.seed.db", "package-lock.json", "templates/workout_log.html",
+            "static/js/modules/workout-log.js", "static/js/modules/ui-handlers.js",
+            "static/css/pages-workout-log.css", "static/css/components.css",
+        )
+        (run / "ordinary-source.json").write_text(json.dumps({
+            "revision": revision, "archived": bool(args.control_ref),
+            "source": str(source),
+            "sourceSha256": {
+                item: hashlib.sha256((source / item).read_bytes()).hexdigest() for item in paths
+            },
+            "fixtureSha256": hashlib.sha256((run / "fixture.json").read_bytes()).hexdigest(),
+            "checkSha256": hashlib.sha256((REPO / "e2e" / route.check).read_bytes()).hexdigest(),
+        }, indent=2), encoding="utf-8")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]

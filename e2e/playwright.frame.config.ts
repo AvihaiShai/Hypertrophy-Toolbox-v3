@@ -16,6 +16,7 @@ export function frameConfig(check: string | undefined) {
   }
   const run = process.env.FRAME_RUN;
   const baseURL = process.env.FRAME_URL;
+  const chromium = defaults.projects?.filter(project => project.name === 'chromium');
   return defineConfig({
     testDir: __dirname,
     testMatch: check ?? NO_CHECK,
@@ -23,7 +24,9 @@ export function frameConfig(check: string | undefined) {
     retries: 0,
     timeout: 180_000,
     reporter: 'list',
-    projects: defaults.projects?.filter(project => project.name === 'chromium'),
+    projects: check === 'workout-log-ordinary.check.ts'
+      ? chromium?.map(project => ({ ...project, use: { ...project.use, launchOptions: { args: [] } } }))
+      : chromium,
     use: { ...defaults.use, baseURL },
     outputDir: run && path.join(run, 'playwright'),
     webServer: run && baseURL ? {

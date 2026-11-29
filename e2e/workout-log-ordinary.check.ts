@@ -1,0 +1,467 @@
+import type { CDPSession, Page, TestInfo } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+import { gzipSync } from 'node:zlib';
+import { expectFrameRun, expectFrameSettings, installFrameSettings } from './frame-check';
+import { expect, ROUTES, test } from './strict-fixtures';
+
+// From the repository root, with the installed Playwright Chromium:
+// .venv/Scripts/python.exe e2e/scripts/run_workout_log_frame.py --ordinary
+// Add --control-ref fe6e35de701e6750a07bb2cb8a6be2f4760ffffb to run the archived Home control.
+// The launcher copies the visual seed, reuses the signed Log seeder, then sets
+// the scored Squat, wide and four-field values in the isolated scratch DB.
+
+// The scratch seeder preserves these IDs from the signed Workout Log fixture.
+const owner = 'tr[data-log-id="5"]';
+const score = (row: string, field: string) => `${row} [data-field="scored_${field}"]`;
+const weight = score(owner, 'weight');
+const rir = score(owner, 'rir');
+const rpe = score(owner, 'rpe');
+const details = `${owner} .log-details`;
+const expectedIds = [5, 3, 4, 7, 6, 8, 9];
+type Edges = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom' | 'width' | 'height'>;
+type Sample = {
+  time: number; mark: string; width: number; overflow: number; card: Edges; fit: string | null;
+  color: string; digits: Edges[]; digitClip: Edges; fields: { field: string; box: Edges }[];
+  openEditor: { input: Edges; details: Edges; focused: boolean; detailsCovered: boolean } | null;
+};
+type Input = {
+  type: string; time: number; key: string | null; x: number; y: number;
+  onTrigger: boolean; onDetails: boolean; onInput: boolean; inDetails: boolean;
+  editor: boolean; expanded: string | null; top: string | null;
+};
+type DocumentProbe = { samples: Sample[]; input: Input[] };
+declare global {
+  interface Window { workoutLogOrdinary: DocumentProbe }
+}
+
+// This is the compact document-start portion of the ordinary Log observer.
+function observe(config: { owner: string; weight: string; rpe: string; details: string }) {
+  if (location.pathname !== '/workout_log') return;
+  const probe: DocumentProbe = { samples: [], input: [] };
+  window.workoutLogOrdinary = probe;
+  performance.mark('ordinary-log-document-start');
+  const edges = ({ left, right, top, bottom, width, height }: DOMRect) =>
+    ({ left, right, top, bottom, width, height });
+  const tick = (time: number) => {
+    const card = document.querySelector(config.owner);
+    const digits = document.querySelector(`${config.weight} .editable-text`);
+    const node = digits?.firstChild;
+    if (card?.getClientRects().length && digits && node instanceof Text && node.textContent === '100.0') {
+      const digitClip = digits.getBoundingClientRect();
+      if (digitClip.width > 0 && digitClip.height > 0) {
+        const range = document.createRange();
+        const chars = Array.from(node.data, (_, i) => {
+          range.setStart(node, i);
+          range.setEnd(node, i + 1);
+          return edges(range.getBoundingClientRect());
+        });
+        const fields = Array.from(card.querySelectorAll('.scored-cell .log-trigger')).flatMap(trigger =>
+          trigger.getClientRects().length ? [{
+            field: trigger.closest('.scored-cell')?.getAttribute('data-field') ?? '',
+            box: edges(trigger.getBoundingClientRect()),
+          }] : [],
+        );
+        if (fields.length === 5) {
+          const mark = `ordinary-log-sample-${probe.samples.length}`;
+          const input = card.querySelector(`${config.rpe} .number-input-wrapper:not([hidden]) input`);
+          const button = input && document.querySelector(config.details);
+          const box = button?.getBoundingClientRect();
+          const top = box && document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          const openEditor = input && box && button ? {
+            input: edges(input.getBoundingClientRect()), details: edges(box),
+            focused: input === document.activeElement, detailsCovered: !button.contains(top ?? null),
+          } : null;
+          probe.samples.push({
+            mark, time, width: innerWidth, overflow: document.documentElement.scrollWidth - innerWidth,
+            card: edges(card.getBoundingClientRect()), fit: card.getAttribute('data-field-rows'),
+            color: getComputedStyle(digits).color, digits: chars, digitClip: edges(digitClip), fields, openEditor,
+          });
+          performance.mark(mark);
+        }
+      }
+    }
+    if (probe.samples.length < 250) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  for (const type of ['pointerdown', 'click', 'keydown']) {
+    document.addEventListener(type, event => {
+      if (!event.isTrusted || !(event.target instanceof Element)) return;
+      const button = document.querySelector(config.details);
+      const box = button?.getBoundingClientRect();
+      const { clientX: x, clientY: y } = event instanceof MouseEvent ? event : { clientX: 0, clientY: 0 };
+      probe.input.push({
+        type, time: event.timeStamp, key: event instanceof KeyboardEvent ? event.key : null, x, y,
+        onTrigger: Boolean(event.target.closest(`${config.rpe} .log-trigger`)),
+        onDetails: Boolean(button?.contains(event.target)),
+        onInput: Boolean(event.target.closest(`${config.rpe} input`)),
+        inDetails: Boolean(box && x >= box.left && x < box.right && y >= box.top && y < box.bottom),
+        editor: Boolean(document.querySelector(`${config.rpe} .number-input-wrapper:not([hidden])`)),
+        expanded: button?.getAttribute('aria-expanded') ?? null,
+        top: document.elementFromPoint(x, y)?.outerHTML.split('>')[0] ?? null,
+      });
+    }, true);
+  }
+}
+
+type TraceEvent = { name: string; ts: number; pid: number; tid: number; args?: { snapshot?: string } };
+
+async function startFilmstrip(page: Page) {
+  const trace = await page.context().newCDPSession(page);
+  await trace.send('Tracing.start', {
+    categories: 'blink.user_timing,loading,devtools.timeline,disabled-by-default-devtools.screenshot',
+    transferMode: 'ReturnAsStream',
+  });
+  return trace;
+}
+
+async function stopFilmstrip(trace: CDPSession) {
+  const complete = new Promise<{ stream?: string; dataLossOccurred?: boolean }>(resolve =>
+    trace.once('Tracing.tracingComplete', resolve));
+  await trace.send('Tracing.end');
+  const { stream, dataLossOccurred } = await complete;
+  expect(dataLossOccurred, 'Chrome reported data loss').not.toBe(true);
+  if (!stream) throw new Error('Chrome returned no filmstrip');
+  const chunks = [];
+  try {
+    let eof = false;
+    while (!eof) {
+      const chunk = await trace.send('IO.read', { handle: stream });
+      chunks.push(Buffer.from(chunk.data, chunk.base64Encoded ? 'base64' : 'utf8'));
+      eof = chunk.eof;
+    }
+  } finally {
+    await trace.send('IO.close', { handle: stream });
+    await trace.detach();
+  }
+  return (JSON.parse(Buffer.concat(chunks).toString()) as { traceEvents: TraceEvent[] }).traceEvents;
+}
+
+async function inspectPaint(page: Page, trace: TraceEvent[], info: TestInfo, label: string) {
+  await info.attach(`${label}-chromium-trace`, {
+    contentType: 'application/gzip', body: gzipSync(JSON.stringify({ traceEvents: trace })),
+  });
+  const { samples } = await page.evaluate(() => window.workoutLogOrdinary);
+  const paint = await page.evaluate(() => performance.getEntriesByType('paint').map(entry => entry.toJSON()));
+  const start = trace.find(event => event.name === 'ordinary-log-document-start');
+  if (!start) throw new Error('Chrome trace missed the document-start marker');
+  const marks = new Map(trace.filter(event => event.pid === start.pid && event.tid === start.tid &&
+    event.name?.startsWith('ordinary-log-sample-')).map(event => [event.name, event.ts]));
+  const signature = (sample: Sample) => JSON.stringify([
+    sample.width, sample.overflow, sample.card, sample.digits, sample.color, sample.digitClip, sample.fields,
+  ]);
+  // A compositor image is bracketed by matching states. Verify the digit ink at
+  // those exact canvas coordinates before using the bracket as paint evidence.
+  const candidates = [];
+  const images = trace.filter(event => event.name === 'Screenshot' && event.args?.snapshot)
+    .sort((a, b) => a.ts - b.ts);
+  for (const frame of images) {
+    const i = samples.findIndex(sample => (marks.get(sample.mark) ?? Infinity) > frame.ts);
+    const before = samples[i - 1];
+    const after = samples[i];
+    if (!before || !after || marks.get(before.mark) === undefined ||
+        after.time - before.time > 50 || signature(before) !== signature(after)) continue;
+    candidates.push({ ts: frame.ts, jpeg: frame.args!.snapshot!, sample: before });
+  }
+  const readings = await page.evaluate(async frames => {
+    const output = [];
+    for (const { ts, jpeg, sample } of frames) {
+      const img = new Image();
+      img.src = 'data:image/jpeg;base64,' + jpeg;
+      await img.decode();
+      // Chromium may show the old surface around a viewport resize.
+      if (img.naturalWidth !== sample.width) continue;
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(img, 0, 0);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      const ink = sample.color.match(/\d+/g)?.slice(0, 3).map(Number);
+      if (ink?.length !== 3) continue;
+      const findInk = (box: Edges, boundary?: number) => {
+        let count = 0;
+        for (let y = Math.max(0, Math.ceil(box.top)); y < Math.min(canvas.height, box.bottom); y++) {
+          for (let x = Math.max(0, Math.ceil(box.left), Math.ceil(boundary ?? 0));
+            x < Math.min(canvas.width, box.right); x++) {
+            const i = 4 * (y * canvas.width + x);
+            const difference = ink.reduce((sum, color, c) => sum + Math.abs(pixels[i + c] - color), 0);
+            if (difference <= 66) count++;
+          }
+        }
+        return count;
+      };
+      const digits = sample.digits.map(box => findInk(box));
+      if (digits[0] < 2) continue;
+      output.push({ ts, sample, digits, outsideInk: sample.digits.reduce(
+        (count, box) => count + findInk(box, sample.card.right + 1), 0) });
+    }
+    return output;
+  }, candidates);
+  await info.attach(`${label}-timeline`, {
+    contentType: 'application/json', body: JSON.stringify({
+      browser: page.context().browser()?.version(), start, paint, samples,
+      filmstrip: candidates.map(({ ts, sample }) => ({ ts, mark: sample.mark })), readings,
+      paintMarkers: trace.filter(event => ['Paint', 'DrawFrame', 'CompositeLayers',
+        'firstPaint', 'firstContentfulPaint'].includes(event.name))
+        .map(({ name, ts, pid, tid }) => ({ name, ts, pid, tid })),
+    }),
+  });
+  for (const image of [readings[0], readings.find(reading => reading.outsideInk > 1 ||
+    reading.digits.some(count => count < 2)), readings.at(-1)]) {
+    if (!image) continue;
+    await info.attach(`${label}-${image.ts}`, {
+      contentType: 'image/jpeg',
+      body: Buffer.from(candidates.find(frame => frame.ts === image.ts)!.jpeg, 'base64'),
+    });
+  }
+  return readings;
+}
+
+async function prepare(page: Page, baseURL: string | undefined, theme: 'light' | 'dark',
+  width = 320, scale = 8, reducedMotion: 'reduce' | 'no-preference' = 'no-preference') {
+  const run = await expectFrameRun(page, baseURL);
+  const fixture = JSON.parse(fs.readFileSync(path.join(run.run, 'fixture.json'), 'utf8')) as { id: number }[];
+  expect(fixture.map(row => row.id)).toEqual(expectedIds);
+  expect(fixture[0]).toMatchObject({
+    id: 5, exercise: 'Barbell Squat', scored_weight: 100, scored_rir: 1, scored_rpe: 10,
+  });
+  const api = await page.request.get('/get_workout_logs');
+  expect(api.ok()).toBe(true);
+  const records = (await api.json()).data;
+  expect(records).toHaveLength(7);
+  expect(records).toEqual(expect.arrayContaining(fixture.map(row => expect.objectContaining(row))));
+  await page.setViewportSize({ width, height: 844 });
+  await page.emulateMedia({ reducedMotion, colorScheme: theme });
+  await page.context().addCookies([
+    { name: 'frame-theme', value: theme, url: run.baseURL },
+    { name: 'ui-scale-level', value: String(scale), url: run.baseURL },
+  ]);
+  await installFrameSettings(page);
+  await page.addInitScript(observe, { owner, weight, rpe, details });
+}
+
+async function open(page: Page, theme: 'light' | 'dark', scale = 8) {
+  const route = await page.goto(ROUTES.WORKOUT_LOG, { waitUntil: 'commit' });
+  expect(route?.ok()).toBe(true);
+  await expectFrameSettings(page, theme, scale);
+  await expect(page.locator('#workout-log-table tr[data-log-id]')).toHaveCount(expectedIds.length);
+  await expect(page.locator(owner).locator('.exercise-name')).toHaveText('Barbell Squat');
+  await expect(page.locator(`${weight} .editable-text`)).toHaveText('100.0');
+  await expect(page.locator(`${rir} .editable-text`)).toHaveText('1');
+  await expect(page.locator(`${rpe} .editable-text`)).toHaveText('10.0');
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+}
+
+async function waitForReadings(page: Page, width: number) {
+  await page.waitForFunction(width => {
+    const tail = window.workoutLogOrdinary.samples.slice(-5);
+    return tail.length === 5 && tail.every(sample => sample.width === width) &&
+      tail.every(sample => JSON.stringify(sample.digits) === JSON.stringify(tail[0].digits));
+  }, width);
+}
+
+test('ordinary cold 320 px Log paint keeps all Squat weight digits in its own card', async ({ page, baseURL }, info) => {
+  await prepare(page, baseURL, 'light');
+  const trace = await startFilmstrip(page);
+  await open(page, 'light');
+  await waitForReadings(page, 320);
+  await info.attach('cold-settled', { body: await page.screenshot({ animations: 'allow' }), contentType: 'image/png' });
+  const readings = await inspectPaint(page, await stopFilmstrip(trace), info, 'cold');
+  expect(readings.length, 'matched compositor weight ink during cold load and settle').toBeGreaterThan(0);
+  expect(readings.map(reading => ({
+    frame: reading.sample.mark, digits: reading.digits, outsideInk: reading.outsideInk,
+    overflow: reading.sample.overflow,
+  })).filter(reading => reading.outsideInk > 1 || reading.digits.some(count => count < 2) ||
+    reading.overflow > 0)).toEqual([]);
+  expect(readings.flatMap(({ sample }) => sample.fields.filter(({ box }) => box.width < 44 || box.height < 44)))
+    .toEqual([]);
+});
+
+test('ordinary refit witness detects clipped ink and recognizes recovered ink', async ({ page, baseURL }, info) => {
+  await prepare(page, baseURL, 'light', 390);
+  const trace = await startFilmstrip(page);
+  await open(page, 'light');
+  await waitForReadings(page, 390);
+  const negative = await page.addStyleTag({ content: `@media (max-width: 320px) {
+    ${owner} { grid-template-columns: repeat(2,minmax(min-content,1fr)) minmax(min-content,1.3fr)
+      repeat(2,minmax(min-content,.9fr)) !important; }
+    ${weight} .editable-text { display: inline-block; max-width: 1.5em; overflow: hidden; white-space: nowrap; }
+  }` });
+  await page.setViewportSize({ width: 320, height: 844 });
+  await waitForReadings(page, 320);
+  await page.screenshot({ animations: 'allow' });
+  await negative.evaluate(tag => tag.parentNode?.removeChild(tag));
+  await waitForReadings(page, 320);
+  await page.screenshot({ animations: 'allow' });
+  const readings = await inspectPaint(page, await stopFilmstrip(trace), info, 'refit-control');
+  expect(readings.some(reading => reading.sample.width === 320 &&
+    reading.digits.some(count => count < 2)), 'negative clip must lose a digit').toBe(true);
+  const recovered = readings.at(-1);
+  expect(recovered?.sample.width).toBe(320);
+  expect(recovered?.digits.every(count => count >= 2), 'removing the clip restores the value').toBe(true);
+});
+
+test('ordinary settled Log keeps the wide, four-field and blank controls usable', async ({ page, baseURL }) => {
+  await prepare(page, baseURL, 'light', 390);
+  await open(page, 'light');
+  for (const width of [390, 360, 320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await waitForReadings(page, width);
+    for (const [id, expectedFields, expectedWeight, expectedRir] of [
+      [3, 5, '1000.0', '10'], [4, 4, '100.0', '1'], [6, 4, '1000.0', '10'], [8, 5, '--', '--'],
+    ] as const) {
+      const row = `tr[data-log-id="${id}"]`;
+      const trigger = page.locator(`${score(row, 'weight')} .log-trigger`);
+      await expect(page.locator(`${row} .scored-cell .log-trigger:visible`)).toHaveCount(expectedFields);
+      await expect(trigger.locator('.editable-text')).toHaveText(expectedWeight);
+      await expect(page.locator(`${score(row, 'rir')} .editable-text`)).toHaveText(expectedRir);
+      if (expectedWeight !== '--') await expect(trigger.locator('.progression-indicator')).toBeVisible();
+      const targets = await page.locator(`${row} .scored-cell .log-trigger:visible`).evaluateAll(elements =>
+        elements.map(element => {
+          const { width, height, left, right } = element.getBoundingClientRect();
+          const card = element.closest('tr')!.getBoundingClientRect();
+          return { width, height, overhang: Math.max(card.left - left, right - card.right) };
+        }));
+      expect.soft(targets.filter(target => target.width < 44 || target.height < 44 || target.overhang > 0.5),
+        `card ${id} targets at ${width}px`).toEqual([]);
+    }
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    expect.soft(overflow, `document overflow at ${width}px`).toBeLessThanOrEqual(0);
+  }
+});
+
+async function clickDetailsAtCenter(page: Page) {
+  const button = page.locator(details);
+  const box = await button.boundingBox();
+  if (!box) throw new Error('The signed Details button disappeared after editor activation');
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  expect(x).toBeGreaterThan(0);
+  expect(x).toBeLessThan(page.viewportSize()!.width);
+  expect(y).toBeGreaterThan(0);
+  expect(y).toBeLessThan(page.viewportSize()!.height);
+  await page.mouse.click(x, y); // page.locator().click() would wait for the interception to end.
+  const events = await page.evaluate(() => window.workoutLogOrdinary.input.slice(-2));
+  expect(events.map(event => event.type)).toEqual(['pointerdown', 'click']);
+  expect(events.every(event => event.inDetails && event.expanded === 'false')).toBe(true);
+  return events;
+}
+
+for (const variant of ['pointer', 'pointer-replay', 'keyboard', 'overlap-control', 'reduced-motion'] as const) {
+  test(`ordinary 320 px Log Details access with ${variant}`, async ({ page, baseURL }, info) => {
+    await prepare(page, baseURL, 'dark', 320, 8, variant === 'reduced-motion' ? 'reduce' : 'no-preference');
+    await open(page, 'dark');
+    await waitForReadings(page, 320);
+    const trigger = page.locator(`${rpe} .log-trigger`);
+    const input = page.locator(`${rpe} input`);
+    const button = page.locator(details);
+    await page.locator(owner).evaluate(card => card.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await expect(button).toHaveAttribute('aria-expanded', 'false');
+    if (variant === 'keyboard') {
+      await page.locator(`${rir} .log-trigger`).focus();
+      await page.keyboard.press('Tab');
+      await expect(trigger).toBeFocused();
+      await page.keyboard.press('Enter');
+    } else {
+      await trigger.click();
+    }
+    // The archived input failures included the first few frames and a fresh
+    // replay at 62–64 ms. Record actual offsets on this host in both arms.
+    if (variant === 'pointer-replay') await new Promise(resolve => setTimeout(resolve, 52));
+    if (variant === 'overlap-control') {
+      await expect(input).toBeFocused();
+      const boxes = await Promise.all([input.boundingBox(), button.boundingBox()]);
+      const [editor, target] = boxes;
+      if (!editor || !target) throw new Error('Overlap control requires the visible editor and Details');
+      const dx = (target.x + target.width / 2 - editor.x - editor.width / 2) / 1.2;
+      const dy = (target.y + target.height / 2 - editor.y - editor.height / 2) / 1.2;
+      const style = await page.addStyleTag({ content: `
+        ${rpe} .number-input-wrapper:not([hidden]) { transform: translate(${dx}px, ${dy}px) !important; z-index: 10; }
+      ` });
+      const blocked = await clickDetailsAtCenter(page);
+      expect(blocked.every(event => event.onInput && !event.onDetails)).toBe(true);
+      await expect(button).toHaveAttribute('aria-expanded', 'false');
+      await info.attach('overlap-negative', { body: await page.screenshot(), contentType: 'image/png' });
+      await style.evaluate(tag => tag.parentNode?.removeChild(tag));
+      // Close the editor before validating the separate settled control.
+      await page.keyboard.press('Escape');
+      await expect(input).toBeHidden();
+    } else {
+      const received = await clickDetailsAtCenter(page);
+      const inputTimeline = await page.evaluate(() => window.workoutLogOrdinary.input);
+      const activation = inputTimeline.find(event => event.onTrigger &&
+        (variant === 'keyboard' ? event.type === 'keydown' && event.key === 'Enter' : event.type === 'click'));
+      expect(activation, 'real RPE editor activation event').toBeDefined();
+      expect(received[0].time).toBeGreaterThanOrEqual(activation!.time);
+      expect(received[0].editor, 'first Details press exercised the open editor').toBe(true);
+      await info.attach('details-trusted-input', { body: JSON.stringify({
+        activation, offsetMs: received[0].time - activation!.time, received,
+        expanded: await button.getAttribute('aria-expanded'),
+        editorFrames: await page.evaluate(() => window.workoutLogOrdinary.samples.filter(frame => frame.openEditor)),
+      }), contentType: 'application/json' });
+      expect.soft(received.every(event => event.onDetails), 'trusted events reached Details').toBe(true);
+      expect.soft(await button.getAttribute('aria-expanded'), 'Details expanded on the first attempt').toBe('true');
+      if (await button.getAttribute('aria-expanded') === 'true') await button.click();
+      if (await input.isVisible()) await page.keyboard.press('Escape');
+    }
+    await button.click();
+    await expect(button).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Enter');
+    await expect(button).toHaveAttribute('aria-expanded', 'false');
+  });
+}
+
+test('ordinary keyboard editor focus paints an input edge and restores after the hidden-focus control',
+  async ({ page, baseURL }, info) => {
+    await prepare(page, baseURL, 'dark', 360);
+    await open(page, 'dark');
+    const trigger = page.locator(`${rpe} .log-trigger`);
+    const input = page.locator(`${rpe} input`);
+    await page.locator(owner).evaluate(card => card.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await page.locator(`${rir} .log-trigger`).focus();
+    await page.keyboard.press('Tab');
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('10.0');
+    const box = await input.boundingBox();
+    if (!box) throw new Error('Expected a focused RPE editor in the frame');
+    expect(await input.evaluate(node => node.matches(':focus-visible'))).toBe(true);
+    const picture = async (label: string) => {
+      const screenshot = await page.screenshot({ animations: 'allow' });
+      await info.attach(label, { body: screenshot, contentType: 'image/png' });
+      return screenshot.toString('base64');
+    };
+    const baseline = await picture('visible-keyboard-focus');
+    const hidden = await page.addStyleTag({ content: `${rpe} input:focus { opacity: 0 !important; }` });
+    await expect(input).toBeFocused();
+    const negative = await picture('hidden-keyboard-focus-control');
+    await hidden.evaluate(tag => tag.parentNode?.removeChild(tag));
+    await expect(input).toBeFocused();
+    const restored = await picture('keyboard-focus-restored');
+    const changedEdge = await page.evaluate(async ({ images, box }) => {
+      const rasters = await Promise.all(images.map(async png => {
+        const img = new Image();
+        img.src = 'data:image/png;base64,' + png;
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(img, 0, 0);
+        // The narrow band covers the input edge. The caret and its blink cycle
+        // are outside this calculation.
+        return ctx.getImageData(Math.ceil(box.x + box.width / 4), Math.round(box.y) - 3,
+          Math.floor(box.width / 2), 8).data;
+      }));
+      const different = (left: Uint8ClampedArray, right: Uint8ClampedArray) =>
+        left.filter((value, i) => i % 4 !== 3 && Math.abs(value - right[i]) >= 30).length;
+      return { hidden: different(rasters[0], rasters[1]), restored: different(rasters[0], rasters[2]) };
+    }, { images: [baseline, negative, restored], box });
+    expect(changedEdge.hidden, 'hiding the still-focused editor removed its painted edge').toBeGreaterThan(20);
+    expect(changedEdge.restored, 'removing the control restored the original edge paint').toBeLessThan(5);
+    await page.keyboard.press('Escape');
+    await expect(input).toBeHidden();
+    await expect(trigger).toBeFocused();
+  });
