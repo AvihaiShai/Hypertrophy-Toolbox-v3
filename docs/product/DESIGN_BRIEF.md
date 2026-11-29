@@ -5,8 +5,9 @@ measured rather than assumed.*
 
 The original Chromium capture at `d1efc93` covered **11 routes × 2 themes × 3 viewports**
 (66 loads, all HTTP 200), plus reduced-motion and keyboard-focus passes. The #736 sections
-describe the source at `46827e602551e4bb83d595439c6f58fa1d8ac2e0` and link to scoped browser
-checks and stage evidence. The counts below come from that revision's source.
+describe the integrated product through `115650d37d3f86b3bcdce87978d3e9a7ef15eb35`.
+The stylesheet line counts, token census and source-reference counts were taken at
+`46827e602551e4bb83d595439c6f58fa1d8ac2e0`. Browser measurements identify their own revisions.
 
 For how the CSS is structured and how to add to it, see
 [`../../.claude/rules/frontend.md`](../../.claude/rules/frontend.md) and
@@ -25,7 +26,10 @@ The record list uses one card column below 768 px and two from 768 px. Logged fi
 wrapped. Once fonts are ready, the script measures which cards can use one row. Four fields
 wrap two and two, and five wrap three and two with RIR and RPE together. The fit updates on
 width and saved-value changes. Opening an editor immediately reserves space below its field
-row so the input and spinner buttons clear Details. From 1360 px, the grouped table has a
+row so the input and spinner buttons clear Details. With a draft active, pressing another
+card's Details keeps the editor focused until release. A completed click saves the edited
+row once and opens the chosen card. Dragging off Details leaves the draft active.
+From 1360 px, the grouped table has a
 1275 px minimum width inside its own scroll region. The Clear Log dialog uses the shared
 confirmation style. [Log styles](../../static/css/pages-workout-log.css) ·
 [Field fitting](../../static/js/modules/workout-log.js#L300) ·
@@ -539,7 +543,8 @@ animation, so a settled page reading covers only its sampled state. [Motion rule
   [Profile contrast evidence](../profile_redesign/PLANNING.md#light-success-announcement)
 - **Warning toasts use dark text and a dark Close glyph on amber.** The dark theme uses
   90% opacity at each gradient stop to keep the message readable over dark page content.
-  The light gradient uses 60%, 55% and 60% opacity. [Warning paint](../../static/css/components.css#L2649) ·
+  The light gradient uses 60%, 55% and 60% opacity. The Log validation message measured
+  6.09:1 in dark and 10.03:1 in light. [Integrated evidence](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/736#issuecomment-7257969773) · [Warning paint](../../static/css/components.css#L2649) ·
   [Light warning and Close](../../static/css/a11y.css#L370)
 
 The historical application matrix used Chromium. The separate Firefox scale validation
@@ -555,6 +560,12 @@ returned **41 / 19 / 29** in two Chromium 149.0.7827.55 captures. The latter pro
 distinct computed non-none shadows, nonzero serialized corner values and button signatures
 across eleven populated desktop light routes. [Frozen control evidence](../ui_redesign_final_review/PLANNING.md#frozen-diagnostic-counts) ·
 [Diagnostic runbook](../ui_redesign_final_review/K62_RUN.md)
+
+Two fresh controls reproduced all 1,008 historical rows. At integrated revision
+`678b2e1f`, the same method captured 812 rows with one shadow, four radii and 57 button
+signatures. The closed Plan drawer supplied the shadow and the 16 px corner. Of the 57
+signatures, 42 came from the 44 actionable Profile SVG regions. The remaining 15 came
+from other controls. [Paired counts and interpretation](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/736#issuecomment-7257617368)
 
 ## Reproducing these measurements
 

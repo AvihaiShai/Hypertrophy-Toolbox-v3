@@ -279,3 +279,66 @@ The following individual filenames qualify for scoped capture on both platforms.
 | 768 dark | `weekly-summary-tablet-dark.png` | `session-summary-tablet-dark.png` |
 | 1440 light | `weekly-summary-desktop-light.png` | `session-summary-desktop-light.png` |
 | 1440 dark | `weekly-summary-desktop-dark.png` | `session-summary-desktop-dark.png` |
+
+### Integrated route, contrast and source evidence
+
+Both the Home control and the integrated candidate completed all 132 ordinary route, theme,
+width and scale combinations, 12 revealed states and seven deliberate defect and restoration
+controls. Independent visual review covered all eleven route contact sheets, 39 original
+images and all 12 reveals on each side. Measured gutters at 390, 768 and 1440 px were
+16/24/32 px at scale 6 and 19/29/38.5 px at scale 8, in both themes. Keyboard navigation
+reached the last two Log columns and Delete Entry using local horizontal scroll with zero
+page scroll. On the phone Backup page the focused Search was 17 px below the fixed header.
+All four supplemental reach cases passed. [Route, capture and source measurements](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/736#issuecomment-7257969773)
+
+Scoped regeneration of the named Summary images completed on Windows and hosted Linux.
+On each platform the twelve named files and 69 protected files retained the committed
+bytes. These are file comparisons under the repository's screenshot tolerance.
+The separate ordinary captures show the wording change. [Scoped Linux run](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/actions/runs/46276033529)
+
+The paired contrast suite at `1a3c8056` met 20/20 incoming and 29/29 candidate expectations.
+The restored failing paints serve as negative controls. The real dark Log warning increased
+from 3.02:1 to 6.09:1, with light stable at 10.03:1. Real Plan Add, Body snapshot and Backup
+creation in both themes measured 6.42:1 or higher. Scope and fixture order mattered:
+running the added Body snapshot before the existing Profile cases changed their state.
+The qualified runs execute the original scenarios first and verify the original Profile
+fixture. [Reproduction commands](../../e2e/scripts/contrast/README.md) · [Results](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/736#issuecomment-7257969773)
+
+Source review covered 377 contextual route branches plus 15 compiled Fatigue matches.
+C8 had zero themed shared-class branches outside the owner. Log went from 242 important
+declarations at its original control to zero, with zero page-owned Clear Log modal rules.
+Plan retains three inherited placement declarations for the narrow execution picker.
+Route Stylelint recorded 138 findings both at Home and at the integrated revision.
+All 12 glyph mappings, their 24 reveal ink witnesses and the hashes of six retained GIFs
+and the Session PNG passed. [Independent source review](../../artifacts/design-736/step5-review/matrix-preparation/run-1axi8a12/SOURCE_OWNERSHIP_REVIEW.md) · [Public checkpoint](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/736#issuecomment-7257969773)
+
+### Log gesture repair and transient dispositions
+
+With Squat's RPE draft active, a held press on Bench Details at `1a3c8056` moved the
+button 56.41 px before release. The click landed on the table body. At `115650d3` the same
+fixed point reached Bench on down, up and click throughout a 207 ms hold. Squat stayed
+focused with zero writes until release. Bench opened and received focus, and exactly one
+Squat-only save was acknowledged and read back. All eight private gesture cases passed,
+including a separately started neutral click and a canceled drag in both motion modes.
+The independent code and maintainability reviewers accepted the product change. Their
+request for a durable cross-card case is covered by the checked-in ordinary test.
+[Tracked acceptance](../../e2e/workout-log-ordinary.check.ts) · [Public gesture results](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/736#issuecomment-7257969773)
+
+The architecture, test and product reviewers each chose the following dispositions:
+
+- **Startup.** Record the fully spelled name breaking inside words, movement of Details and
+  Reference Video, and the staggered appearance of comparison marks. The template supplies
+  the Weight mark, which appears as its face paints. JavaScript initializes the others.
+  All five values appeared inside the card in the six narrow cold captures, and no
+  initialized mark disappeared. The early images establish appearance only. Reopen K64
+  for presented content loss, a misleading or disappearing initialized mark, or an actual
+  lost focus or input. The independent second vendor also accepted a startup caveat.
+- **Direct 390→320 resize.** One stale DOM reading in each theme measured a 339 px document
+  and an RPE text range 33.25 px outside the card. Two strengthened screencasts showed the
+  old 390 px surface and then the correctly wrapped 320 px surface. The intervening paint
+  stays unresolved. A second vendor favored an immediate repair from the DOM reading.
+  The three reviewers applied the signed requirement for a presented frame or a matched
+  loss of access. Repeat this interval on delivered main. A presented spill, actual
+  sideways page scroll or trusted target failure invokes K64 regardless of duration.
+
+[Signed paint criterion](#3-freeze-the-worst-frame-log-acceptance) · [Three votes, second-vendor dissent and measurements](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/736#issuecomment-7257969773)
