@@ -1,6 +1,5 @@
 .user-profile-page {
   --profile-accent: color-mix(in srgb, var(--accent) 72%, var(--ink-1));
-  --focus-ring-color: var(--profile-accent);
 
   overflow-wrap: anywhere;
 }
@@ -13,7 +12,7 @@
   font-weight: 600;
 }
 
-.user-profile-page :where(p, .profile-checkbox-option) {
+.user-profile-page :where(p) {
   font-size: 14px;
 }
 
@@ -35,7 +34,6 @@
 
 .user-profile-page .profile-panel {
   min-width: 0;
-  padding: 0;
 }
 
 .profile-panel-header {
@@ -54,25 +52,6 @@
 
 .profile-panel-header .collapse-toggle {
   flex: none;
-}
-
-.profile-panel-header .collapse-toggle:active {
-  transform: none;
-}
-
-.profile-panel-header .toggle-text,
-.profile-panel-header .toggle-icon {
-  color: var(--profile-accent);
-}
-
-.profile-panel-header .toggle-text {
-  font-size: 14px;
-}
-
-.profile-panel-header .toggle-icon {
-  margin: 0;
-  font-size: 12px;
-  transition: none;
 }
 
 .user-profile-page .profile-panel-content {
@@ -287,52 +266,6 @@
   padding-block-end: 4px;
 }
 
-.preference-group .ui-segmented {
-  display: inline-flex;
-  background: var(--surface-1);
-}
-
-.preference-grid .ui-segmented__label {
-  align-content: center;
-  font-size: 12px;
-  line-height: 16px;
-  white-space: nowrap;
-}
-
-.profile-preset-range {
-  color: var(--ink-2);
-  font-variant-numeric: tabular-nums;
-}
-
-.profile-checkbox-option {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  color: var(--ink-1);
-}
-
-.profile-checkbox-option input {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  accent-color: var(--profile-accent);
-}
-
-.profile-checkbox-option:has(:disabled) {
-  color: var(--ink-2);
-}
-
-.profile-fatigue-context .ui-select:disabled {
-  border-color: var(--ink-3);
-  border-style: dashed;
-  background: var(--surface-1);
-  color: var(--ink-2);
-  opacity: 1;
-  cursor: not-allowed;
-}
-
 /* Insights */
 .profile-insights-band {
   display: flex;
@@ -417,16 +350,6 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-}
-
-.profile-insights-tile {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-  border: 1px solid var(--ui-hairline);
-  border-radius: var(--ui-control-radius);
-  padding: 8px;
 }
 
 .profile-insights-tile-unused-flag {
@@ -521,18 +444,6 @@
 }
 
 /* Coverage Map */
-.profile-bodymap-controls {
-  display: inline-flex;
-  background: var(--surface-1);
-}
-
-.profile-bodymap-controls [aria-pressed="true"] {
-  border-color: var(--profile-accent);
-  background: var(--surface-2);
-  color: var(--profile-accent);
-  font-weight: 600;
-}
-
 .profile-bodymap-stage {
   display: grid;
   align-items: start;
@@ -684,22 +595,9 @@
   color: var(--ink-2);
 }
 
-.profile-calibration-review-status[data-calibration-error] {
-  display: grid;
-  justify-items: start;
-  gap: 6px;
-  border: 1px solid var(--ui-hairline);
-  border-inline-start: 2px solid var(--ui-danger);
-  border-radius: var(--ui-control-radius);
-  padding: 8px;
-}
-
-.profile-calibration-review .profile-calibration-review-empty {
+.profile-calibration-review-empty {
   display: grid;
   gap: 4px;
-  border-style: dashed;
-  padding: 12px;
-  text-align: start;
 }
 
 .profile-calibration-table-scroll {
@@ -794,13 +692,6 @@
     padding: 12px;
   }
 
-  .user-profile-page .collapse-toggle,
-  .profile-bodymap-controls .ui-btn,
-  .profile-autosave-retry {
-    min-width: 45px;
-    min-height: 45px;
-  }
-
   .profile-insights-band {
     align-items: flex-start;
   }
@@ -865,8 +756,7 @@
     grid-column: auto;
   }
 
-  .profile-explainer-summary,
-  .profile-checkbox-option {
+  .profile-explainer-summary {
     min-height: 32px;
   }
 }
@@ -897,13 +787,9 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .preference-grid .ui-segmented {
+  .profile-preset-options {
     display: grid;
     grid-template-columns: repeat(3, minmax(min-content, 1fr));
-  }
-
-  .preference-grid .ui-segmented__label {
-    padding-inline: 3px;
   }
 
   .profile-bodymap-svg svg {

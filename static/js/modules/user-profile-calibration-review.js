@@ -230,7 +230,7 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
         heading: review.querySelector('[data-ignored-heading]'),
     };
     const empty = document.createElement('div');
-    empty.className = 'profile-calibration-review-empty ui-empty-state';
+    empty.className = 'profile-calibration-review-empty ui-empty-state ui-empty-state--compact';
     const tableLayout = window.matchMedia('(min-width: 768px)');
     const pendingActions = new Set();
     let dashboard = null;

@@ -6,11 +6,11 @@
 {% macro disclosure_header(title, content_id, title_id) %}
     <div class="profile-panel-header">
         <h2 class="profile-panel-title" id="{{ title_id }}">{{ title }}</h2>
-        <button class="ui-btn ui-btn--ghost ui-btn--small collapse-toggle" type="button"
+        <button class="ui-btn ui-btn--ghost ui-btn--small ui-btn--disclosure collapse-toggle" type="button"
                 aria-expanded="true" aria-controls="{{ content_id }}"
                 aria-labelledby="{{ content_id }}-toggle-text {{ title_id }}">
             <span class="toggle-text" id="{{ content_id }}-toggle-text">Hide</span>
-            <i class="fas fa-chevron-up toggle-icon" data-visual-icon aria-hidden="true"></i>
+            <i class="fas fa-chevron-up toggle-icon ui-btn__chevron" data-visual-icon aria-hidden="true"></i>
         </button>
     </div>
 {% endmacro %}
@@ -20,13 +20,13 @@
 {% endblock %}
 
 {% block content %}
-<div id="user-profile" class="user-profile-page" data-page="user-profile" data-testid="user-profile-page">
+<div id="user-profile" class="user-profile-page ui-controls ui-controls--accent" data-page="user-profile" data-testid="user-profile-page">
         <header class="ui-page-header" data-visual-surface data-visual-header>
             <h1 class="ui-page-title">User Profile</h1>
             <span hidden data-visual-accent aria-hidden="true"></span>
         </header>
 
-        <section class="profile-panel ui-panel profile-onboarding" data-visual-surface data-section="onboarding" aria-labelledby="profile-onboarding-title">
+        <section class="profile-panel ui-panel ui-panel--flush profile-onboarding" data-visual-surface data-section="onboarding" aria-labelledby="profile-onboarding-title">
             {{ disclosure_header('About this page', 'profile-onboarding-content', 'profile-onboarding-title') }}
             <div class="profile-panel-content" id="profile-onboarding-content">
                 <p class="profile-onboarding-lead">
@@ -55,7 +55,7 @@
         {% set cohort = profile_insights.cohort_ranges %}
         {% set tiles = cohort.tiles %}
         <div class="profile-overview-grid">
-        <section class="profile-panel ui-panel profile-insights" data-visual-surface data-section="profile insights" aria-labelledby="profile-insights-title" data-band="{{ band.band }}">
+        <section class="profile-panel ui-panel ui-panel--flush profile-insights" data-visual-surface data-section="profile insights" aria-labelledby="profile-insights-title" data-band="{{ band.band }}">
             {{ disclosure_header('How the system sees you', 'profile-insights-content', 'profile-insights-title') }}
             <div class="profile-panel-content" id="profile-insights-content" data-profile-insights="true">
                 <div class="profile-insights-band" data-insights-band data-band-key="{{ band.band }}" role="status" aria-live="polite">
@@ -84,7 +84,7 @@
                 <div class="profile-insights-tiles" data-insights-tiles role="group" aria-label="Estimator cohort context">
                     {% for tile_key, tile_label in [('bodyweight','Bodyweight'),('height','Height'),('age','Age'),('experience','Experience')] %}
                     {% set tile = tiles[tile_key] %}
-                    <div class="profile-insights-tile" data-insights-tile="{{ tile_key }}"{% if tile.empty %} data-empty="true"{% endif %}{% if not tile.used %} data-unused="true"{% endif %}>
+                    <div class="profile-insights-tile ui-stat-tile" data-insights-tile="{{ tile_key }}"{% if tile.empty %} data-empty="true"{% endif %}{% if not tile.used %} data-unused="true"{% endif %}>
                         <span class="profile-insights-tile-label">{{ tile_label }}{% if not tile.used %} <span class="profile-insights-tile-unused-flag" title="{{ tile.unused_reason }}">unused</span>{% endif %}</span>
                         {% if tile.empty %}
                         <span class="profile-insights-tile-value" data-tile-value>—</span>
@@ -190,18 +190,18 @@
         </section>
 
         {% set coverage = profile_insights.muscle_coverage %}
-        <section class="profile-panel ui-panel profile-bodymap" data-visual-surface data-section="muscle coverage" aria-labelledby="profile-bodymap-title">
+        <section class="profile-panel ui-panel ui-panel--flush profile-bodymap" data-visual-surface data-section="muscle coverage" aria-labelledby="profile-bodymap-title">
             {{ disclosure_header('Coverage map', 'profile-bodymap-content', 'profile-bodymap-title') }}
             <div class="profile-panel-content" id="profile-bodymap-content">
                 <p class="profile-bodymap-lead">
                     The map shows reference-lift coverage by muscle. Solid regions have measured references, striped regions have a fallback lift, and outlined regions lack a usable reference in the chain.
                     Select a region with a lift target to open its weight field.
                 </p>
-                <div class="profile-bodymap-controls ui-segmented" role="group" aria-label="Body diagram side">
-                    <button type="button" class="ui-btn ui-btn--small ui-btn--ghost profile-bodymap-tab is-active" data-bodymap-side="front" aria-pressed="true">
+                <div class="profile-bodymap-controls ui-segmented ui-segmented--inset" role="group" aria-label="Body diagram side">
+                    <button type="button" class="ui-btn ui-btn--small ui-btn--ghost ui-btn--toggle-outline profile-bodymap-tab is-active" data-bodymap-side="front" aria-pressed="true">
                         Front
                     </button>
-                    <button type="button" class="ui-btn ui-btn--small ui-btn--ghost profile-bodymap-tab" data-bodymap-side="back" aria-pressed="false">
+                    <button type="button" class="ui-btn ui-btn--small ui-btn--ghost ui-btn--toggle-outline profile-bodymap-tab" data-bodymap-side="back" aria-pressed="false">
                         Back
                     </button>
                 </div>
@@ -264,7 +264,7 @@
         </div>{# /.profile-overview-grid #}
 
         <div class="user-profile-layout">
-            <section class="profile-panel ui-panel" data-visual-surface data-section="demographics" aria-labelledby="profile-demographics-title">
+            <section class="profile-panel ui-panel ui-panel--flush" data-visual-surface data-section="demographics" aria-labelledby="profile-demographics-title">
                 {{ disclosure_header('Demographics', 'profile-demographics-content', 'profile-demographics-title') }}
                 <div class="profile-panel-content" id="profile-demographics-content">
                     <form id="profile-demographics-form" class="profile-form profile-grid">
@@ -358,7 +358,7 @@
                         ('anterior',  'Reference Lifts — Anterior',  reference_lift_groups_anterior),
                         ('posterior', 'Reference Lifts — Posterior', reference_lift_groups_posterior)
                     ] %}
-                    <section class="profile-panel ui-panel reference-lifts-card" data-visual-surface data-section="reference lifts {{ side }}" data-side="{{ side }}" aria-labelledby="profile-lifts-title-{{ side }}">
+                    <section class="profile-panel ui-panel ui-panel--flush reference-lifts-card" data-visual-surface data-section="reference lifts {{ side }}" data-side="{{ side }}" aria-labelledby="profile-lifts-title-{{ side }}">
                         {{ disclosure_header(card_label, 'profile-lifts-content-' ~ side, 'profile-lifts-title-' ~ side) }}
                         <div class="profile-panel-content" id="profile-lifts-content-{{ side }}">
                             <div class="reference-lifts-grid">
@@ -406,7 +406,7 @@
                 </div>
             </form>
 
-            <section class="profile-panel ui-panel" data-visual-surface data-section="rep preferences" aria-labelledby="profile-preferences-title">
+            <section class="profile-panel ui-panel ui-panel--flush" data-visual-surface data-section="rep preferences" aria-labelledby="profile-preferences-title">
                 {{ disclosure_header('Rep-Range Preferences', 'profile-preferences-content', 'profile-preferences-title') }}
                 <div class="profile-panel-content" id="profile-preferences-content">
                     <form id="profile-preferences-form" class="profile-form preference-grid">
@@ -415,13 +415,13 @@
                         {% for tier, label in tier_labels.items() %}
                         <fieldset class="preference-group" data-tier="{{ tier }}">
                             <legend>{{ label }}</legend>
-                            <div class="ui-segmented">
+                            <div class="ui-segmented ui-segmented--inset ui-segmented--stacked profile-preset-options">
                                 {% for preset_key, preset_label in preset_labels.items() %}
                                 {% set preset = rep_range_presets[preset_key] %}
                                 <label class="ui-segmented__option segmented-option">
                                     <input class="ui-segmented__input" type="radio" name="{{ tier }}" value="{{ preset_key }}" {% if preferences[tier] == preset_key %}checked{% endif %}>
                                     <span class="ui-segmented__label">
-                                        <span>{{ preset_label }}</span> <span class="profile-preset-range">{{ preset.min_rep }}&ndash;{{ preset.max_rep }}</span>
+                                        <span>{{ preset_label }}</span> <span class="ui-segmented__hint">{{ preset.min_rep }}&ndash;{{ preset.max_rep }}</span>
                                     </span>
                                 </label>
                                 {% endfor %}
@@ -444,7 +444,7 @@
                scored logs over the static Profile estimate. Per-exercise reset
                lives on the Plan page where an exercise context exists. See
                docs/user_profile/LEARNED_CALIBRATION_PLAN.md. #}
-            <section class="profile-panel ui-panel profile-calibration" data-visual-surface data-section="learned calibration" aria-labelledby="profile-calibration-title">
+            <section class="profile-panel ui-panel ui-panel--flush profile-calibration" data-visual-surface data-section="learned calibration" aria-labelledby="profile-calibration-title">
                 {{ disclosure_header('Learned Calibration', 'profile-calibration-content', 'profile-calibration-title') }}
                 <div class="profile-panel-content" id="profile-calibration-content">
                     <p class="profile-calibration-copy">
@@ -454,7 +454,7 @@
                     <form id="profile-calibration-form" class="profile-form" aria-label="Learned calibration mode">
                         <fieldset class="preference-group" data-setting="calibration-mode">
                             <legend>Learned suggestions</legend>
-                            <div class="ui-segmented">
+                            <div class="ui-segmented ui-segmented--inset">
                                 {% for mode, label in [('off', 'Off'), ('suggest', 'Suggest')] %}
                                 <label class="ui-segmented__option segmented-option">
                                     <input class="ui-segmented__input" type="radio" name="calibration_mode" value="{{ mode }}" {% if calibration_mode == mode %}checked{% endif %}>
@@ -465,8 +465,8 @@
                         </fieldset>
                         <fieldset class="preference-group" data-setting="related-calibration">
                             <legend>Related exercise suggestions</legend>
-                            <label class="profile-checkbox-option">
-                                <input type="checkbox" name="allow_related_exercise_learning" {% if calibration_allow_related %}checked{% endif %} {% if calibration_mode != 'suggest' %}disabled{% endif %}>
+                            <label class="profile-checkbox-option ui-checkbox">
+                                <input class="ui-checkbox__input" type="checkbox" name="allow_related_exercise_learning" {% if calibration_allow_related %}checked{% endif %} {% if calibration_mode != 'suggest' %}disabled{% endif %}>
                                 <span>Use related learned lifts when this exercise has no exact log</span>
                             </label>
                         </fieldset>
@@ -482,7 +482,7 @@
                         <p class="profile-calibration-review-status" data-calibration-loading role="status">
                             Loading calibration review…
                         </p>
-                        <div class="profile-calibration-review-status" data-calibration-error
+                        <div class="ui-notice ui-notice--error" data-calibration-error
                              role="group" aria-label="Calibration dashboard error" hidden>
                             <p data-calibration-error-text role="alert"></p>
                             <button type="button" class="ui-btn ui-btn--small" data-calibration-retry
@@ -516,7 +516,7 @@
                Workout Controls shows a read-only fatigue note inside "show the
                math"; it never changes the suggested weight/reps/sets. See
                docs/user_profile/LEARNED_CALIBRATION_PLAN.md §"Phase 2D-A". #}
-            <section class="profile-panel ui-panel profile-fatigue-context" data-visual-surface data-section="fatigue context" aria-labelledby="profile-fatigue-context-title">
+            <section class="profile-panel ui-panel ui-panel--flush profile-fatigue-context" data-visual-surface data-section="fatigue context" aria-labelledby="profile-fatigue-context-title">
                 {{ disclosure_header('Fatigue Context', 'profile-fatigue-context-content', 'profile-fatigue-context-title') }}
                 <div class="profile-panel-content" id="profile-fatigue-context-content">
                     <p class="profile-calibration-copy">
@@ -526,14 +526,14 @@
                     <form id="profile-fatigue-context-form" class="profile-form" aria-label="Fatigue context settings">
                         <fieldset class="preference-group" data-setting="fatigue-context-enabled">
                             <legend>Fatigue context</legend>
-                            <label class="profile-checkbox-option">
-                                <input type="checkbox" name="fatigue_context_enabled" {% if fatigue_context_enabled %}checked{% endif %}>
+                            <label class="profile-checkbox-option ui-checkbox">
+                                <input class="ui-checkbox__input" type="checkbox" name="fatigue_context_enabled" {% if fatigue_context_enabled %}checked{% endif %}>
                                 <span>Show fatigue context in Workout Controls details</span>
                             </label>
                         </fieldset>
                         <fieldset class="preference-group" data-setting="fatigue-context-source">
                             <legend>Fatigue source</legend>
-                            <select name="fatigue_context_source" class="ui-select" aria-label="Fatigue context source" {% if not fatigue_context_enabled %}disabled{% endif %}>
+                            <select name="fatigue_context_source" class="ui-select ui-select--disabled-outline" aria-label="Fatigue context source" {% if not fatigue_context_enabled %}disabled{% endif %}>
                                 <option value="both" {% if fatigue_context_source == 'both' %}selected{% endif %}>Planned and logged</option>
                                 <option value="planned" {% if fatigue_context_source == 'planned' %}selected{% endif %}>Planned only</option>
                                 <option value="logged" {% if fatigue_context_source == 'logged' %}selected{% endif %}>Logged only</option>
@@ -541,7 +541,7 @@
                         </fieldset>
                         <fieldset class="preference-group" data-setting="fatigue-context-period">
                             <legend>Fatigue window</legend>
-                            <select name="fatigue_context_period" class="ui-select" aria-label="Fatigue context window" {% if not fatigue_context_enabled %}disabled{% endif %}>
+                            <select name="fatigue_context_period" class="ui-select ui-select--disabled-outline" aria-label="Fatigue context window" {% if not fatigue_context_enabled %}disabled{% endif %}>
                                 <option value="this_session" {% if fatigue_context_period == 'this_session' %}selected{% endif %}>Most recent session</option>
                                 <option value="this_week" {% if fatigue_context_period == 'this_week' %}selected{% endif %}>This week (Mon&ndash;Sun)</option>
                                 <option value="last_4_weeks" {% if fatigue_context_period == 'last_4_weeks' %}selected{% endif %}>Last 4 weeks</option>
