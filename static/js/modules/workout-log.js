@@ -324,9 +324,20 @@ function initializeRecordLayouts(table) {
         if (document.fonts.status === 'loaded') fitRecordFields(body);
     };
     for (const row of body.rows) {
-        row.querySelector('.log-details').addEventListener('click', event => {
+        const details = row.querySelector('.log-details');
+        details.addEventListener('mousedown', event => {
+            // Blurring the editor on press would move Details before release.
+            if (event.button === 0 && row.querySelector('.number-input-wrapper:focus-within')) {
+                event.preventDefault();
+            }
+        });
+        details.addEventListener('click', event => {
+            // Transfer focus once the native click has reached Details.
+            if (event.detail > 0 && row.querySelector('.number-input-wrapper:focus-within')) {
+                details.focus({ preventScroll: true });
+            }
             const expanded = row.classList.toggle('details-open');
-            event.currentTarget.setAttribute('aria-expanded', String(expanded));
+            details.setAttribute('aria-expanded', String(expanded));
         });
         for (const cell of row.querySelectorAll('.scored-cell')) {
             updateProgressionIndicator(row, cell.dataset.field, cell.querySelector('.editable-text').textContent);
