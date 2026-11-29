@@ -3,8 +3,10 @@ const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { format } = require('node:util');
 const { chromium } = require('@playwright/test');
 const { version: playwright } = require('@playwright/test/package.json');
+const { debug } = require('playwright-core/lib/utilsBundle');
 
 const routes = ['/', '/workout_plan', '/workout_log', '/weekly_summary', '/session_summary',
   '/progression', '/body_composition', '/volume_splitter', '/backup', '/user_profile', '/fatigue'];
@@ -104,8 +106,15 @@ async function summaryReadiness(page, weekly) {
   const contribution = await page.locator('#contribution-mode').inputValue();
   assert.equal(contribution, 'total');
   const categoryRows = await page.locator('#categories-table-body tr:visible').evaluateAll(rows =>
-    rows.filter(row => Number(row.querySelector('[data-label="Total Exercises"]')?.textContent) > 0).length);
-  assert.ok(categoryRows > 0, 'Expected populated exercise category rows');
+    rows.filter(row => row.cells.length === 3).map(row => ({
+      category: row.cells[0].textContent.trim(),
+      subcategory: row.cells[1].textContent.trim(),
+      // The archived refresh renders the same three columns without data-label.
+      exercises: Number((row.querySelector('[data-label="Total Exercises"]') ?? row.cells[2]).textContent),
+    })));
+  assert.ok(categoryRows.length > 0 && categoryRows.every(row =>
+    row.category && row.subcategory && Number.isInteger(row.exercises) && row.exercises > 0),
+  'Expected populated exercise category rows');
   const filters = Object.fromEntries(['routine', 'start_date', 'end_date'].map(key => [key, filter.get(key)]));
   assert.ok(Object.values(filters).every(value => value === null), 'Expected default routine and date filters');
   return { contribution, period, score: Number(score), category_rows: categoryRows, filters };
@@ -195,6 +204,33 @@ async function verifyInter(page, responses, fixtureId, route) {
   return interPath;
 }
 
+async function launchBrowser() {
+  // Capture the binary used by the default launch. executablePath() can identify
+  // the full Chromium install while a headless launch uses the separate shell.
+  const savedLog = debug.log;
+  const savedNamespaces = debug.disable();
+  let executable;
+  debug.log = (...args) => {
+    const match = format(...args).match(/<launching> (.+?) --/);
+    if (match) executable = match[1];
+  };
+  debug.enable('pw:browser');
+  try {
+    const browser = await chromium.launch();
+    try {
+      assert.ok(executable && path.isAbsolute(executable), 'Expected Playwright to report its Chromium executable');
+      const executableHash = createHash('sha256').update(fs.readFileSync(executable)).digest('hex');
+      return { browser, executableHash };
+    } catch (error) {
+      await browser.close();
+      throw error;
+    }
+  } finally {
+    debug.log = savedLog;
+    debug.enable(savedNamespaces);
+  }
+}
+
 async function main() {
   const [baseURL, output] = process.argv.slice(2);
   assert.match(baseURL, /^http:\/\/127\.0\.0\.1:[1-9][0-9]*$/);
@@ -205,17 +241,11 @@ async function main() {
   assert.equal(fixture.status, 200);
   assert.deepEqual(await fixture.json(), provenance);
   assert.equal(playwright, '1.61.0');
-  const browser = await chromium.launch();
+  const { browser, executableHash } = await launchBrowser();
   const report = { node: process.version, settings: { ...options, scale, theme: 'light', zoom: '1' },
-    browser: { chromium: browser.version(), playwright }, routes: {}, readiness: {} };
+    browser: { chromium: browser.version(), playwright, executable_sha256: executableHash }, routes: {}, readiness: {} };
   try {
     assert.equal(report.browser.chromium, chromiumVersion);
-    const session = await browser.newBrowserCDPSession();
-    const { arguments: launchArguments } = await session.send('Browser.getBrowserCommandLine');
-    const executable = launchArguments[0].replace(/^"|"$/g, '');
-    assert.ok(path.isAbsolute(executable), 'Expected an absolute Chromium executable');
-    report.browser.executable_sha256 = createHash('sha256').update(fs.readFileSync(executable)).digest('hex');
-    await session.detach();
     for (const route of routes) {
       const context = await browser.newContext({ baseURL, ...options });
       try {
