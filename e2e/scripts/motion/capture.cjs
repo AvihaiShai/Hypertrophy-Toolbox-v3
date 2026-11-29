@@ -6,9 +6,16 @@ let chromium;
 let expect;
 let settleOrdinary;
 let PNG;
+let jpegjs;
 
 const [base, output, root, expectedHead, expectedTree] = process.argv.slice(2);
 const viewport = { width: 390, height: 844 };
+// Bootstrap's compiled .modal.fade .modal-dialog staging offset. A hidden
+// display:none document box cannot report a pixel transform for this value.
+const modalStagingY = -50;
+const brandFontPath = '/static/vendor/fontawesome/webfonts/fa-brands-400.woff2';
+const traceCategories = ['cc', 'viz', 'benchmark', 'blink.user_timing', 'devtools.timeline',
+  'disabled-by-default-devtools.screenshot', 'disabled-by-default-display.framedisplayed'];
 const logTrigger = '#clear-log-btn';
 const menuTrigger = '#navbar [aria-controls="navbarNav"]';
 const logCard = '#workout-log-table tbody tr[data-log-id]:first-child';
@@ -84,8 +91,9 @@ function armTrace({ name, trigger, target, root, witnesses = [], mutation }) {
     if (!event.isTrusted || !pending || pending.type !== event.type ||
         (pending.key && pending.key !== event.key) ||
         (pending.selector && !event.target.closest?.(pending.selector))) return;
+    const mark = performance.mark('motion-input-' + pending.label);
     markers[pending.label] = {
-      ms: now(), event: event.type, key: event.key, pointerType: event.pointerType,
+      ms: mark.startTime, event: event.type, key: event.key, pointerType: event.pointerType,
       target: event.target.id || event.target.tagName, trusted: event.isTrusted,
     };
     if (name === 'drawer' && pending.label === 'open' && event.type === 'keydown') watchKeyboardActivation = true;
@@ -107,7 +115,7 @@ function armTrace({ name, trigger, target, root, witnesses = [], mutation }) {
     pending = null;
   };
   for (const type of ['click', 'keydown', 'pointerdown', 'pointermove', 'pointerup']) {
-    document.addEventListener(type, stamp, { capture: true, signal: listeners.signal });
+    window.addEventListener(type, stamp, { capture: true, signal: listeners.signal });
   }
   const track = event => {
     if (!nodes.includes(event.target) && !control.contains(event.target)) return;
@@ -176,7 +184,8 @@ function armTrace({ name, trigger, target, root, witnesses = [], mutation }) {
     };
   };
   const record = raf => {
-    frames.push({ ...snapshot(), raf });
+    const mark = performance.mark('motion-raf-' + frames.length);
+    frames.push({ ...snapshot(), ms: mark.startTime, raf });
     if (restorePress) {
       requestAnimationFrame(restorePress);
       restorePress = undefined;
@@ -202,36 +211,75 @@ function armTrace({ name, trigger, target, root, witnesses = [], mutation }) {
 async function openFilmstrip(page) {
   const session = await page.context().newCDPSession(page);
   const frames = [];
+  const events = [];
   const acknowledgements = [];
   const errors = [];
+  const complete = new Promise(resolve => session.once('Tracing.tracingComplete', resolve));
+  session.on('Tracing.dataCollected', batch => {
+    for (const event of batch.value) {
+      if (event.name.startsWith('motion-') || ['AnimationFrame', 'AnimationFrame::Render',
+        'AnimationFrame::Presentation', 'Display::FrameDisplayed', 'Display::DrawAndSwap', 'Screenshot'].includes(event.name)) {
+        events.push(event);
+      }
+    }
+  });
   session.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
     acknowledgements.push(session.send('Page.screencastFrameAck', { sessionId })
       .catch(error => errors.push(String(error))));
     if (Number.isFinite(metadata.timestamp)) frames.push({ data, seconds: metadata.timestamp });
   });
+  await session.send('Tracing.start', { categories: traceCategories.join(','), options: 'record-as-much-as-possible' });
   await session.send('Page.startScreencast', { format: 'png', maxWidth: viewport.width,
     maxHeight: viewport.height, everyNthFrame: 1 });
   return async () => {
     await session.send('Page.stopScreencast');
     await Promise.all(acknowledgements);
+    await session.send('Tracing.end');
+    const result = await complete;
     await session.detach();
     assert.deepEqual(errors, [], 'CDP screencast errors');
-    return frames;
+    assert.notEqual(result.dataLossOccurred, true, 'Chromium trace reported lost data');
+    return { native: frames, events: events.sort((a, b) => a.ts - b.ts) };
   };
 }
 
-function firstInterval(frames, timeline, input) {
+function firstPresentation(frames, timeline, input, label, events) {
   const sample = frames.findIndex(frame => frame.ms >= input);
   const next = frames[sample + 1];
   const previous = frames[sample - 1];
   const cadence = frames.slice(1, 13).map((frame, i) => frame.raf - frames[i].raf).sort((a, b) => a - b)[5];
   const prior = timeline.findLast(frame => frame.ms < input);
-  const exact = timeline.find(frame => frame.sample === sample);
-  const complete = previous && next && cadence > 0
+  const marker = events.find(event => event.name === 'motion-input-' + label &&
+    Math.abs(event.args?.data?.startTime - input) < 0.001);
+  const raf = events.find(event => event.name === 'motion-raf-' + sample);
+  const complete = previous && next && marker && raf && cadence > 0
     && next.ms - frames[sample].ms < cadence * 1.8 && frames[sample].ms - previous.ms < cadence * 1.8;
+  const eligible = marker && raf ? events.filter(event => event.name === 'AnimationFrame::Presentation' &&
+    event.pid === marker.pid && event.ts >= marker.ts && event.args?.begin_frame_id?.source_id > 0 &&
+    event.args.begin_frame_id.sequence_number > 0) : [];
+  const presented = eligible[0];
+  const beforeFirstRaf = presented && presented.ts < raf.ts;
+  const begin = presented && events.find(item => item.name === 'AnimationFrame' && item.pid === presented.pid &&
+    item.ph === 'b' && item.args?.id === presented.args?.id);
+  const frameId = presented?.args?.begin_frame_id;
+  const beginId = begin?.args?.animation_frame_timing_info?.begin_frame_id;
+  const linked = beginId && beginId.source_id === frameId?.source_id && beginId.sequence_number === frameId?.sequence_number;
+  const display = presented && events.find(event => event.name === 'Display::FrameDisplayed' && event.ts === presented.ts);
+  const shots = frameId ? events.filter(event => event.name === 'Screenshot' &&
+    Number.isFinite(event.args?.expected_display_time) && typeof event.args?.snapshot === 'string' &&
+    event.args?.source_id === frameId.source_id && event.args?.frame_sequence === frameId.sequence_number)
+    : [];
+  const shot = shots.length === 1 ? shots[0] : undefined;
+  const estimate = shot && marker ? (shot.args.expected_display_time - marker.ts) / 1000 + input : null;
+  const nativeMatches = estimate === null ? [] : timeline.filter(frame =>
+    Math.abs(frame.ms - estimate) < Math.min(1.8, cadence * 0.44));
+  const exact = nativeMatches.length === 1 ? nativeMatches[0] : undefined;
   return { sample, prior: prior?.index, native: exact?.index, cadence,
-    at: frames[sample]?.ms, until: next?.ms, priorRaf: previous?.ms,
-    status: complete && exact && prior ? 'interval-captured' : 'unresolved' };
+    at: frames[sample]?.ms, until: next?.ms, priorRaf: previous?.ms, traceAt: raf?.ts,
+    presentation: presented ? { ts: presented.ts, display: display?.ts, id: presented.args.id, frameId, beforeFirstRaf,
+      animationStartedAt: begin?.ts, linked, screenshotAt: shot?.ts, estimatedDisplayAt: estimate,
+      nativeMatches: nativeMatches.map(frame => frame.index) } : null,
+    status: complete && !beforeFirstRaf && prior && linked && display && shot && exact ? 'interval-captured' : 'unresolved' };
 }
 
 function causalEvidence(name, label, trace) {
@@ -251,7 +299,7 @@ function causalEvidence(name, label, trace) {
   return { event, ...(name === 'drawer' && label === 'open' ? { click: trace.activations[0] } : {}) };
 }
 
-function saveFilmstrip(name, key, trace, native) {
+function saveFilmstrip(name, key, trace, { native, events }) {
   const { frames, markers, timeOrigin } = trace;
   const timeline = native.map(({ seconds }, index) => {
     const ms = seconds * 1000 - timeOrigin;
@@ -262,10 +310,19 @@ function saveFilmstrip(name, key, trace, native) {
   const first = {};
   const selected = new Set();
   for (const [label, marker] of Object.entries(markers)) {
-    const interval = firstInterval(frames, timeline, marker.ms);
+    const interval = firstPresentation(frames, timeline, marker.ms, label, events);
     const causal = causalEvidence(name, label, trace);
     first[label] = { ...interval, input: marker.ms, causal };
+    if (interval.presentation?.screenshotAt) {
+      const frameId = interval.presentation.frameId;
+      const shot = events.find(event => event.name === 'Screenshot' && event.args?.source_id === frameId.source_id &&
+        event.args?.frame_sequence === frameId.sequence_number && event.ts === interval.presentation.screenshotAt);
+      const file = key + '-' + label + '-trace.jpg';
+      fs.writeFileSync(path.join(output, file), Buffer.from(shot.args.snapshot, 'base64'));
+      first[label].presentation.traceJpeg = file;
+    }
     if (interval.prior !== undefined) selected.add(interval.prior);
+    if (interval.native !== undefined) selected.add(interval.native);
     for (const frame of timeline) {
       if (frame.ms >= marker.ms && frame.ms < marker.ms + 480) selected.add(frame.index);
     }
@@ -275,7 +332,9 @@ function saveFilmstrip(name, key, trace, native) {
     fs.writeFileSync(path.join(output, file), Buffer.from(native[index].data, 'base64'));
     return { ...timeline[index], file };
   });
-  return { first, frames: timeline, saved };
+  const compositor = key + '-compositor.json';
+  write(compositor, { events });
+  return { first, frames: timeline, saved, compositor };
 }
 
 function readPng(file) {
@@ -314,6 +373,44 @@ function pixelMatch(actual, expected, alternative, box) {
     }
   }
   return { distinctive, matches, qualified: distinctive >= 6 && matches / distinctive >= 0.78 };
+}
+
+function pixelStable(actual, expected, box) {
+  const [left, top, width, height] = box;
+  let samples = 0;
+  let matches = 0;
+  for (let y = Math.floor(top); y < top + height; y++) {
+    for (let x = Math.floor(left); x < left + width; x++) {
+      const reference = pixel(expected, x, y);
+      const candidate = pixel(actual, x, y);
+      if (!reference || !candidate) continue;
+      samples++;
+      if (distance(reference, candidate) <= 12) matches++;
+    }
+  }
+  return { samples, matches, qualified: samples >= 6 && matches / samples >= 0.95 };
+}
+
+function compareTracePhoto(file, native, regions) {
+  const shot = jpegjs.decode(fs.readFileSync(path.join(output, file)), { useTArray: true });
+  const image = { width: shot.width, height: shot.height, channels: 4, pixels: shot.data };
+  const patch = Object.entries(regions).map(([name, [left, top, width, height]]) => {
+    let samples = 0;
+    let matches = 0;
+    for (const y of [0.15, 0.32, 0.5, 0.68, 0.85]) {
+      for (const x of [0.12, 0.3, 0.5, 0.7, 0.88]) {
+        const aroundX = left + width * x;
+        const aroundY = top + height * y;
+        const p = pixel(native, aroundX, aroundY);
+        const q = pixel(image, aroundX * image.width / native.width, aroundY * image.height / native.height);
+        if (!p || !q) continue;
+        samples++;
+        if (distance(p, q) <= 72) matches++;
+      }
+    }
+    return { name, samples, matches, qualified: samples >= 6 && matches / samples >= 0.78 };
+  });
+  return { resolution: [image.width, image.height], patches: patch, qualified: patch.every(item => item.qualified) };
 }
 
 function glyphMatch(actual, reference, actualBox, referenceBox) {
@@ -393,7 +490,8 @@ function endpointRegions(name, trace) {
     return {
       'Confirm Clear Log title': inside(open.witnesses[1].rect, -1),
       'dialog content boundary': [left + w * 0.25, top + h - 8, w * 0.5, 5],
-      'modal scrim': [8, viewport.height - 90, 18, 18],
+      [open.backdrop && visible(open.backdrop) ? 'modal scrim' : 'unchanged off-dialog margin']:
+        [8, viewport.height - 90, 18, 18],
     };
   }
   if (name === 'drawer') {
@@ -412,7 +510,8 @@ function endpointRegions(name, trace) {
 
 function compareRegions(regions, actual, expected, alternative) {
   return Object.fromEntries(Object.entries(regions).map(([name, box]) =>
-    [name, { box, ...pixelMatch(actual, expected, alternative, box) }]));
+    [name, { box, ...(name === 'unchanged off-dialog margin' ? pixelStable(actual, expected, box)
+      : pixelMatch(actual, expected, alternative, box)) }]));
 }
 
 function presentEndpoints(name, trace, proof, images) {
@@ -449,8 +548,12 @@ function presentEndpoints(name, trace, proof, images) {
       && Object.values(pixels).every(region => region.qualified);
     const priorPaint = Object.values(before).length === Object.keys(regions).length
       && Object.values(before).every(region => region.qualified);
-    period.paint = { pixels, before, expected, opposite, endpoint, priorPaint };
-    if (period.status === 'interval-captured') period.status = endpoint && priorPaint ? 'observed' : 'wrong-or-unresolved-pixels';
+    const paired = candidate && period.presentation?.traceJpeg
+      ? compareTracePhoto(period.presentation.traceJpeg, candidate, regions) : null;
+    period.paint = { pixels, before, expected, opposite, endpoint, priorPaint, paired };
+    if (period.status === 'interval-captured') {
+      period.status = endpoint && priorPaint && paired?.qualified ? 'observed' : 'wrong-or-unresolved-pixels';
+    }
   }
 }
 
@@ -562,11 +665,13 @@ function validateTrace(name, trace, ordinary, candidate, proof) {
   assert.ok(!start.hit && middle.hit && !end.hit, name + ' effective hit targets');
   const range = name === 'menu' ? f => f.rect[3]
     : name === 'drawer' ? f => f.rect[0] : f => f.translationY;
-  const [closed, opened, final] = [start, middle, end].map(range);
+  const [closed, opened, final] = name === 'modal' ? [start, middle, end].map(f => f.rect[3])
+    : [start, middle, end].map(range);
   assert.ok(Math.abs(opened - closed) > 8 && Math.abs(final - closed) < 2, name + ' distinct stable bounds');
-  const bottom = Math.min(closed, opened);
-  const top = Math.max(closed, opened);
-  check('overlay-no-overshoot', frames.every(f => range(f) >= bottom - 3 && range(f) <= top + 3));
+  const [motionClosed, motionOpened] = name === 'modal' ? [modalStagingY, middle.translationY] : [closed, opened];
+  const bottom = Math.min(motionClosed, motionOpened);
+  const top = Math.max(motionClosed, motionOpened);
+  check('overlay-no-overshoot', frames.every(f => !visible(f) || (range(f) >= bottom - 3 && range(f) <= top + 3)));
   for (const [label, batch, from, to, previous, settled] of phases) {
     const interior = batch.filter(f => range(f) > bottom + 1 && range(f) < top - 1 && visible(f) && f.hit);
     const first = filmstrip.first[label];
@@ -589,10 +694,11 @@ function validateTrace(name, trace, ordinary, candidate, proof) {
         e.surface === 'target' && e.property === property && Math.abs(e.elapsed - 0.24) < 0.025);
       check(`ordinary-${label}-completion`, ended && ended.ms - from >= 160 && ended.ms - from < 500);
       const deadline = ended ? ended.ms - first.cadence * 4 : Infinity;
-      const targetDistance = Math.max(4, Math.abs(range(previous) - range(settled)) * 0.12);
+      const destination = label === 'open' ? motionOpened : motionClosed;
+      const targetDistance = Math.max(4, Math.abs(motionClosed - motionOpened) * 0.12);
       const nearEnd = painted.findLast(f => f.edge.qualified && (name !== 'modal' || f.glyph.qualified) && f.ms >= deadline &&
         f.ms < ended.ms + first.cadence &&
-        Math.abs(range(frames[f.sample]) - range(settled)) <= targetDistance);
+        Math.abs(range(frames[f.sample]) - destination) <= targetDistance);
       const hiddenEarly = label === 'close' && ended && batch.some(f =>
         f.ms < ended.ms - first.cadence * 2 && (f.visibility !== 'visible' || f.display === 'none'));
       presentation[label].nearEndPaint = nearEnd?.file;
@@ -637,7 +743,7 @@ function validateTrace(name, trace, ordinary, candidate, proof) {
     check('menu-lock-through-travel', [...opening, ...closing].every(f => !f.hit ||
       (f.mainInert && f.bodyOverflow === 'hidden')));
   }
-  return Object.assign(result, { closed, opened, final, closedHit: end.hit, openHit: middle.hit });
+  return Object.assign(result, { closed, opened, final, motionClosed, motionOpened, closedHit: end.hit, openHit: middle.hit });
 }
 
 const mutationCSS = {
@@ -977,6 +1083,22 @@ async function captureAction(browser, source, identity, settings, receipt, { nam
     assert.equal(proof.rendered.storedScale, String(scale));
     assert.match(proof.rendered.cookie, /(?:^|; )ui-scale-level=6(?:;|$)/);
 
+    if (name === 'menu') {
+      // The hidden signature's Font Awesome brand face otherwise starts loading
+      // during natural reveal. Resolve that same bundled face before arming.
+      proof.menuBrand = await page.locator('#navbarNav .fab.fa-linkedin').evaluate(async icon => {
+        const style = getComputedStyle(icon, '::before');
+        const glyph = style.content.slice(1, -1);
+        const faces = await document.fonts.load(`${style.fontWeight} 16px ${style.fontFamily}`, glyph);
+        return { family: style.fontFamily, glyph, loaded: faces.length === 1 && faces[0].status === 'loaded' };
+      });
+      assert.match(proof.menuBrand.family, /Font Awesome 5 Brands/);
+      assert.equal(proof.menuBrand.glyph, '\uf08c');
+      assert.ok(proof.menuBrand.loaded, 'The actual menu LinkedIn glyph font must be present before input');
+      const font = proof.responses.filter(response => response.url === base + brandFontPath);
+      assert.deepEqual(font.map(response => [response.method, response.status]), [['GET', 200]],
+        'Expected the bundled Chromium WOFF2 font response during readiness');
+    }
     if (route === '/workout_log') proof.logRows = await logReadiness(page, identity.log_rows);
     network.action((proof.logRows ?? []).map(row => row.thumbnail).filter(Boolean));
     proof.trace = await execute(page, name, key, proof, receipt.planId, mutation);
@@ -1050,7 +1172,7 @@ function compareObservations(receipt, previous, identity, reference) {
 async function main() {
   ({ chromium } = require('@playwright/test'));
   ({ expect, settleOrdinary } = require('../integrated_review/ordinary-browser.cjs'));
-  ({ PNG } = require('playwright-core/lib/utilsBundle'));
+  ({ PNG, jpegjs } = require('playwright-core/lib/utilsBundle'));
   const source = read('source.json');
   const identity = read('identity.json');
   const url = new URL(base);
@@ -1093,7 +1215,8 @@ async function main() {
     context: { viewport, deviceScaleFactor: 1, theme: 'light', scale: 6, colorScheme: 'light',
       locale: 'en-US', timezoneId: 'Asia/Jerusalem', serviceWorkers: 'block' },
     video: { size: viewport, ordinary: ['menu', 'modal', 'drawer', 'press'], equalLoadOnRedAndMutation: true },
-    presentation: { source: 'Chromium CDP screencast', format: 'png', size: viewport, everyNthFrame: 1 },
+    presentation: { source: 'Chromium tracing plus ID-matched CDP screencast', format: 'png', size: viewport,
+      everyNthFrame: 1, traceCategories },
   };
   const receipt = { mode: source.mode, mutation: source.mutation, method: source.method, head: expectedHead,
     tree: expectedTree, planId: saved.plan_id, setup, actions: {}, clips: [],
@@ -1177,11 +1300,35 @@ async function main() {
 function selfCheck() {
   const frames = Array.from({ length: 16 }, (_, i) => ({ ms: i * 16, raf: i * 16 }));
   const prior = { index: 0, sample: 1, ms: 16.5 };
-  const onTime = { index: 1, sample: 2, ms: 33 };
-  const secondOnly = { index: 2, sample: 3, ms: 49 };
-  assert.equal(firstInterval(frames, [prior, secondOnly], 17).status, 'unresolved', 'Missed first rAF interval');
-  assert.equal(firstInterval(frames, [onTime, secondOnly], 17).status, 'unresolved', 'Missing prior swap');
-  assert.equal(firstInterval(frames, [prior, onTime, secondOnly], 17).status, 'interval-captured', 'Exact interval');
+  const onTime = { index: 1, sample: 3, ms: 49.4 };
+  const secondOnly = { index: 2, sample: 4, ms: 65.4 };
+  const begin_frame_id = { source_id: 82, sequence_number: 3 };
+  const draw = { name: 'AnimationFrame::Presentation', ts: 49100, pid: 1, args: { id: 'first', begin_frame_id } };
+  const shot = { name: 'Screenshot', ts: 49500, args: { source_id: 82, frame_sequence: 3,
+    expected_display_time: 48900, snapshot: 'trace-photo' } };
+  const events = [
+    { name: 'AnimationFrame', ts: 16000, ph: 'b', pid: 1,
+      args: { id: 'first', animation_frame_timing_info: { begin_frame_id } } },
+    { name: 'motion-input-open', ts: 17000, pid: 1, args: { data: { startTime: 17 } } },
+    { name: 'motion-raf-2', ts: 32000, pid: 1 },
+    { name: 'AnimationFrame::Presentation', ts: 36000, pid: 1,
+      args: { id: 'no-change', begin_frame_id: { source_id: 0, sequence_number: 0 } } },
+    draw,
+    { name: 'Display::FrameDisplayed', ts: 49100 },
+    shot,
+    { ...draw, ts: 65000, args: { id: 'later', begin_frame_id: { source_id: 82, sequence_number: 4 } } },
+  ];
+  const first = native => firstPresentation(frames, native, 17, 'open', events);
+  assert.equal(first([prior, secondOnly]).status, 'unresolved', 'Missed first renderer submission');
+  assert.equal(first([onTime, secondOnly]).status, 'unresolved', 'Missing prior swap');
+  assert.equal(first([prior, onTime, secondOnly]).status, 'interval-captured', 'Real frame identity binds a later swap');
+  assert.equal(firstPresentation(frames, [prior, onTime, secondOnly], 17, 'open',
+    events.filter(event => event !== shot)).status, 'unresolved', 'Missing first frame screenshot');
+  const beforeRaf = { ...draw, ts: 24000, args: { id: 'pre-raf', begin_frame_id: { source_id: 82, sequence_number: 2 } } };
+  const early = firstPresentation(frames, [prior, onTime, secondOnly], 17, 'open',
+    [...events, beforeRaf].sort((a, b) => a.ts - b.ts));
+  assert.ok(early.presentation.beforeFirstRaf && early.status === 'unresolved',
+    'The first real presentation before the first post-input rAF cannot be bypassed');
   const raster = value => ({ width: 8, height: 8, channels: 3, pixels: Buffer.alloc(8 * 8 * 3, value) });
   const closed = raster(30);
   const opened = raster(150);
