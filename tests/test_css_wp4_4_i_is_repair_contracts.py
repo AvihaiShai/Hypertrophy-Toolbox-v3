@@ -73,7 +73,7 @@ PROFILE_DISABLED_SELECT_LINES = 8
 PROFILE_SHARED_COMPONENT_LINES = 66
 SHARED_TOAST_FOCUS_LINES = 16
 SHARED_TOAST_PHONE_LINES = 9
-MOTION_COMPONENT_LINES_DELTA = -58
+MOTION_COMPONENT_LINES_DELTA = -56
 
 
 def _css() -> str:
@@ -222,7 +222,7 @@ def test_the_family_token_counts_match_the_approved_delta() -> None:
     """
     css = _css()
     assert css.count(":is(") == I_OWNED_SELECTOR_LINES + 2  # Body/Backup disabled buttons and shared press.
-    assert css.count(":where(") == 65 + 5 + 1  # Summary selectors and the static editable pencil.
+    assert css.count(":where(") == 65 + 5 + 1 + 1  # Summary, static pencil and enabled button timing.
     assert css.count(":hover") == 80 - 1 - 2
     commented_hovers = sum(
         block.count(":hover") for block in re.findall(r"/\*.*?\*/", css, re.DOTALL)

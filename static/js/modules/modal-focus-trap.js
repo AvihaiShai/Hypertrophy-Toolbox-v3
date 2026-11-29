@@ -23,6 +23,31 @@
 (function () {
     'use strict';
 
+    var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    var backdropSelector = ':scope > .modal-backdrop';
+
+    document.addEventListener('show.bs.modal', function (event) {
+        var modal = event.target;
+        if (!reducedMotion.matches || !modal.matches?.('.modal.fade')) return;
+        var existing = new Set(document.body.querySelectorAll(backdropSelector));
+
+        queueMicrotask(function () {
+            if (!reducedMotion.matches || event.defaultPrevented || modal.classList.contains('show')) return;
+            var appended = [...document.body.querySelectorAll(backdropSelector + '.show')]
+                .filter(backdrop => !existing.has(backdrop));
+            if (appended.length !== 1) return;
+
+            // Bootstrap adds the backdrop and waits for transitionend. The app hides
+            // that element, so finish its zero-duration wait before the next paint.
+            var backdrop = appended[0];
+            var style = getComputedStyle(backdrop);
+            var times = style.transitionDuration + ',' + style.transitionDelay;
+            if (style.display === 'none' && times.split(',').every(time => parseFloat(time) === 0)) {
+                backdrop.dispatchEvent(new Event('transitionend'));
+            }
+        });
+    }, true);
+
     // Same selector list Bootstrap's SelectorEngine.focusableChildren uses, so "first"
     // and "last" mean the same elements Bootstrap would pick.
     var FOCUSABLE_SELECTOR = [

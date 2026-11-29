@@ -80,7 +80,7 @@ VOLUME_RETIRED_COMPONENT_LINES = 64
 VOLUME_PRESS_OPT_IN_LINES = 1
 VOLUME_RETIRED_IMPORTANT_DECLARATIONS = 24
 VOLUME_RETIRED_HOVERS = 1
-MOTION_COMPONENT_LINES_DELTA = -58
+MOTION_COMPONENT_LINES_DELTA = -56
 MOTION_IMPORTANT_DELTA = -15
 SHARED_PRESS_RULE = re.compile(
     r"^:is\(\.ui-btn, \.ui-menu__item, \.ui-chip, \.ui-tab, \.vp-close, \.ui-modal__close, "
@@ -322,7 +322,7 @@ FROZEN_FAMILY_COUNTS = {
     # The global totals stay in this dict as well. Holding the invariant only as
     # the sum of two separate test functions means deleting either one silently
     # halves the lock, and nothing would red.
-    r":where\(": 65 + 1,  # Static editable pencil positioning.
+    r":where\(": 65 + 1 + 1,  # Static pencil placement and enabled button timing.
     r":hover": 79 - VOLUME_RETIRED_HOVERS - 2,  # Swap rotation and redundant reduced frame arm.
     # M10 / PR#3: reachable only through a JS-applied class.
     r"\.value-changed": 20,
@@ -333,7 +333,7 @@ FROZEN_FAMILY_COUNTS = {
     r"::[\w-]+": 53,
     r"@keyframes": 6,
     # M9: custom properties never enter a dead nomination.
-    r"^\s*--[\w-]+\s*:": 6,
+    r"^\s*--[\w-]+\s*:": 7,  # Includes the pressed danger fill.
     # M11: condition-specific coverage was required, not deletion.
     r"@media": 49,
     r"prefers-reduced-motion": 2,
@@ -375,7 +375,7 @@ PROGRESSION_BRANCH = ".progression-plan-container"
 I_OWNED_SELECTOR_LINES = 14
 
 # The #736 Plan deltas are all outside the 14 lines owned by WP4.4-i.
-WHERE_OUTSIDE_FAMILY = 63 + 1
+WHERE_OUTSIDE_FAMILY = 63 + 1 + 1
 HOVER_OUTSIDE_FAMILY = 75 - VOLUME_RETIRED_HOVERS - 2
 
 # The exact attributable delta. R1's first arm is the only family line carrying

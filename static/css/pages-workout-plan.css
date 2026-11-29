@@ -991,7 +991,6 @@ svg[id^="body-posterior-hypertrophy-advanced"] .muscle-region.partial {
     font-weight: 600;
     gap: 0.35rem;
     padding: 0.15rem 0.65rem;
-    transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
 .workout-estimate-trace-toggle[hidden] {
