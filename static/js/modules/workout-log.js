@@ -295,30 +295,34 @@ function placeRecordCells(row, desktop) {
     }
 }
 
-// A grid cannot count the columns its content needs, so the script measures. A card
-// whose logged fields run past its content box on one row takes the two-row template.
 function fitRecordFields(body) {
     const rows = Array.from(body.querySelectorAll('tr[data-log-id]'));
-    const cards = !window.matchMedia('(min-width: 1360px)').matches;
-    // Every card is measured on one row. The list holds its height meanwhile, so
-    // the page does not shorten under a scroll position near its end.
-    if (cards) body.style.minHeight = getComputedStyle(body).height;
-    for (const row of rows) delete row.dataset.fieldRows;
+    if (window.matchMedia('(min-width: 1360px)').matches) {
+        for (const row of rows) delete row.dataset.fieldRows;
+        return;
+    }
+
+    // Try one row without shortening the list during measurement. Keep the
+    // one-row layout only on cards where the fields fit.
+    body.style.minHeight = getComputedStyle(body).height;
+    for (const row of rows) row.dataset.fieldRows = '1';
     // The exercise cell spans every column. Columns wider than the content box
     // leave it nearer the card's right edge than its left.
-    const crowded = cards ? rows.filter(row => {
+    const crowded = rows.filter(row => {
         const card = row.getBoundingClientRect();
         const span = row.querySelector('[data-key="exercise"]').getBoundingClientRect();
         return card.right - span.right < span.left - card.left - 0.5;
-    }) : [];
-    for (const row of crowded) row.dataset.fieldRows = '2';
+    });
+    for (const row of crowded) delete row.dataset.fieldRows;
     body.style.minHeight = '';
 }
 
 function initializeRecordLayouts(table) {
     const media = window.matchMedia('(min-width: 1360px)');
     const body = table.tBodies[0];
-    const fit = () => fitRecordFields(body);
+    const fit = () => {
+        if (document.fonts.status === 'loaded') fitRecordFields(body);
+    };
     for (const row of body.rows) {
         row.querySelector('.log-details').addEventListener('click', event => {
             const expanded = row.classList.toggle('details-open');
@@ -335,14 +339,16 @@ function initializeRecordLayouts(table) {
     });
     fit();
     document.fonts.ready.then(fit);
-    // A card's width follows the viewport, the app scale and the page scrollbar.
-    // Fitting changes the observed height, so it waits for the next frame.
+    // The legend shares the list's width and its height is independent of the
+    // cards. Observe it so the fit can finish before paint without reacting to
+    // changes in the cards' height.
+    const legend = table.closest('.workout-log-page').querySelector('.progression-legend');
     let width;
     new ResizeObserver(([entry]) => {
         if (entry.contentRect.width === width) return;
         width = entry.contentRect.width;
-        requestAnimationFrame(fit);
-    }).observe(body);
+        fit();
+    }).observe(legend);
 }
 
 function refreshRpePlacement(row) {

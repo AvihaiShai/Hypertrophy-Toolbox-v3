@@ -26,6 +26,13 @@ Import uses an outline and the exercise results take priority. Inter text uses w
 use a pill. Fields have a 1 px `--ink-3` border on `--surface-2` in light and on `--surface-0`
 in dark. Light and dark status colors and surfaces come from the same component tokens.
 
+Below 1360 px, logged fields start in two rows. After the app measures the available
+width against the rendered labels, values and marks, cards that fit use one row. At
+narrower widths, four fields wrap two and two, and five wrap three and two with RIR
+and RPE together. The fit updates when the available width, app scale or saved value
+changes. Opening an editor immediately reserves space below its field row so the input
+and spinner buttons stay clear of Details. From 1360 px the same records use a grouped table.
+
 ## Why this was measured and not grepped
 
 A design token existing in `tokens.css` is **not** evidence that it owns anything on screen. A
@@ -380,9 +387,6 @@ server marks the current link with `aria-current="page"`. A 2 px edge in the cur
 appears below the link on desktop and along its leading edge in the menu. Analyze also has an
 edge when one of its destinations is current. Enabled controls use `--surface-1` on hover.
 The glyph and the control hold their position while hovered. [Navigation checks](../../e2e/nav-dropdown.spec.ts)
-
-On phones up to 576 px, each Workout Log label and its value share the full card width.
-Desktop column percentages apply above that breakpoint.
 
 Progression uses the shared page frame and left-aligns its native exercise selector with
 its heading. The selector is up to 480 px wide. Suggestions use one column below 768 px,
