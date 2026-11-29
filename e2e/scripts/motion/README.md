@@ -1,0 +1,123 @@
+# Motion recorder for #736
+
+This procedure records four ordinary Chromium WebMs and five paired ordinary and reduced action traces. The app comes from the sole clean checkout. The handler, recorder and shared ordinary-settle helper come from one frozen QA commit. Each invocation uses a fresh ignored runtime and the committed synthetic fixture.
+
+## Pin and materialize
+
+Run in PowerShell from the repository root with the project virtual environment, lockfile-matched Node packages and Playwright Chromium plus FFmpeg installed. Use the same host, Node, Chromium installation and Playwright dependencies for the before, red, candidate and delivered runs. Run sequentially. On Windows `pwsh` supplies the repository environment preflight.
+
+After the QA changes are committed and before switching the checkout to #764, record the full QA commit and tree and materialize the executable inputs.
+
+```powershell
+$root = (Resolve-Path -LiteralPath '.').Path
+$python = Join-Path $root '.venv/Scripts/python.exe'
+$qa = (git rev-parse --verify 'HEAD^{commit}').Trim()
+$qaTree = (git rev-parse --verify 'HEAD^{tree}').Trim()
+$tracked = Join-Path $root 'e2e/scripts/motion/launch.py'
+$mirror = & $python -I -B $tracked materialize --repo-root $root --qa $qa
+if ($LASTEXITCODE -ne 0) { throw 'Pinned Motion materialization failed' }
+$launcher = Join-Path $mirror 'e2e/scripts/motion/launch.py'
+Get-Content -Raw -LiteralPath (Join-Path $mirror 'materialized.json')
+```
+
+The launcher resolves each relative source with `git ls-tree` on the full QA commit, reads one verified blob OID with `git cat-file blob`, and writes the bytes under `artifacts/design-736/step5-motion/pinned-motion-<qa>`. Every execution revalidates the mirror against the QA blobs. Checkout text compares after CRLF-to-LF normalization. The synthetic seed uses exact bytes. The QA commit also pins the seeder, lockfile and Windows preflight. The app source comes from the explicitly supplied checkout and must have the expected clean commit and tree. Worktree and fixture identities are checked before and after capture.
+
+The launcher checks canonical paths, ignored scope, reparse points, freshness, runtime, backup and database before allocating a run. It allocates a new directory exclusively and rechecks it before copying the committed seed and starting the application. The private `seed.input.db` copy gives the seeder the same bytes without opening the checkout's fixture in SQLite. The app gets `DB_FILE`, `PW_DB_PATH` and `HT_RUNTIME_DIR` before any app import. The fixture receipt and navigation response carry a per-run nonce and the ephemeral loopback address. Each Log context compares its visible progression badges and exact row IDs and exercise names to the pin-bound seeded query. Initial Log progression updates the badge in the document. The initial scripted `POST /api/save_volume_plan` creates one active synthetic Chest target of 18 sets and the following `GET /api/volume_progress` verifies that plan. During actions the only planned browser GETs are fixture identification and exact lazy thumbnail URLs on verified Log rows. Any unexpected request, non-GET, off-origin request, failed response or page/console error invalidates that action.
+
+The frozen interval and pixel matching rules have a synthetic self-check. Run it from the pinned mirror before starting the server.
+
+```powershell
+node (Join-Path $mirror 'e2e/scripts/motion/capture.cjs') --self-check
+if ($LASTEXITCODE -ne 0) { throw 'Motion oracle model failed' }
+```
+
+## Before and deliberate red
+
+Use the exact #764 checkout for two independent before runs and the red invocation. PowerShell variables from the preceding section remain in scope.
+
+```powershell
+$control = 'c5b7bf67293ad179cb2d0454258eefd7b086ec32'
+$controlTree = '3083b1e5b7609b914cbd5762dab19a8be0f32e10'
+git switch --detach $control
+if ($LASTEXITCODE -ne 0) { throw 'Could not select #764' }
+$controlArgs = @('--repo-root', $root, '--qa', $qa, '--expected-head', $control, '--expected-tree', $controlTree)
+
+$firstBefore = & $python -I -B $launcher before @controlArgs
+if ($LASTEXITCODE -ne 0) { throw 'First Motion observation failed' }
+$reference = Join-Path $firstBefore 'settings.json'
+$secondBefore = & $python -I -B $launcher before @controlArgs --reference $reference
+if ($LASTEXITCODE -ne 0) { throw 'Second Motion observation failed' }
+Get-Content -Raw -LiteralPath (Join-Path $secondBefore 'before-comparison.json')
+$comparison = Join-Path $secondBefore 'before-comparison.json'
+
+$red = & $python -I -B $launcher red @controlArgs --reference $reference --comparison $comparison
+if ($LASTEXITCODE -ne 1) { throw 'Expected the deliberate Motion assertion failure' }
+Get-Content -Raw -LiteralPath (Join-Path $red 'verdict.json')
+```
+
+Before mode records behavior with candidate assertions observed as booleans. Fundamental evidence checks still apply, including seeded readiness, trusted inputs, action completion, focus and hit outcomes, and clean network and console evidence. The comparison checks matched readiness, settings and semantic endpoints and reports observed phase and sampling differences for review. It binds two independently allocated runs by their source, method, run paths and nonces. Review any unresolved baseline interval without treating it as proof of stock behavior. Red, candidate, mutation and delivered invocations require both control receipts. Qualify both before observations after any method, dependency, browser or setting change.
+
+The deliberate red runs the candidate assertions against #764. Freeze these expectations before measurement. Report actual identifiers and evidence alongside these expectations.
+
+| Case on #764 | Expected red or positive control |
+| --- | --- |
+| Ordinary menu | `ordinary-open-travel`, `ordinary-open-240ms`, and the parallel close checks expose the missing authored Collapse height channel. Check the panel handoff separately. |
+| Ordinary modal | `ordinary-open-240ms` exposes the 300 ms Bootstrap dialog channel. `ordinary-close-visible-end` and `ordinary-close-completion` expose truncated exit if the root disappears before travel finishes. |
+| Ordinary drawer | Real Chest target, backdrop, storage and slide remain active. Both `ordinary-*-240ms` checks expose the 220 ms base setting. |
+| Press | Outside release leaves the confirmation closed and seeded Log intact. Explicit keyboard activation opens it and Cancel returns focus. Record actual `press-*` color and bounds results from the base. |
+| Log Details | Expands and collapses the seeded row, preserves focus and turns the actual chevron. This is the known immediate disclosure control. |
+| All reduced actions | Record the first eligible frame and any independent lifecycle delay. An unresolved interval requires another observed run. |
+
+Exit 1 means candidate assertions failed. Exit 2 means the browser execution or its evidence was invalid. A red run with no observed candidate failure exits 3. The red verdict must identify actual expected failures, with unrelated failures and already-passing checks visible.
+
+## Candidate, sensitivity and delivered main
+
+Check out the exact committed candidate in the same checkout, then use its full commit and tree. The after invocation is also used on verified delivered `origin/main`. Carry the original qualified `$reference`, `$comparison` and QA pin forward.
+
+```powershell
+$appHead = (git rev-parse --verify 'HEAD^{commit}').Trim()
+$appTree = (git rev-parse --verify 'HEAD^{tree}').Trim()
+$appArgs = @('--repo-root', $root, '--qa', $qa, '--expected-head', $appHead,
+             '--expected-tree', $appTree, '--reference', $reference, '--comparison', $comparison)
+$after = & $python -I -B $launcher after @appArgs
+if ($LASTEXITCODE -ne 0) { throw 'Motion candidate or delivered capture failed' }
+Get-Content -Raw -LiteralPath (Join-Path $after 'verdict.json')
+```
+
+Run each sensitivity case on the passing committed candidate. Each invocation creates an isolated run, then executes positive, perturbed and restored actions in fresh contexts. The middle arm must trigger the named detector. Both stock arms must pass. The perturbed mechanism ends when its context closes.
+
+```powershell
+$mutations = @('menu-endpoint-jump', 'truncated-modal-exit', 'truncated-drawer-exit',
+              'one-frame-button-lift', 'slow-disclosure-descendant', 'reduced-motion-css')
+foreach ($case in $mutations) {
+    $arm = & $python -I -B $launcher mutation @appArgs --mutation $case
+    if ($LASTEXITCODE -ne 0) { throw "Motion sensitivity case failed - $case" }
+    Get-Content -Raw -LiteralPath (Join-Path $arm 'verdict.json')
+}
+```
+
+| Sensitivity case | Perturbation and required detector |
+| --- | --- |
+| `menu-endpoint-jump` | Set the actual panel's Collapse transition to zero duration. `ordinary-open-travel` rejects missing visible interior travel. |
+| `truncated-modal-exit` | Hide the actual dialog root 145 ms after trusted Cancel. Its native close remains scheduled. `ordinary-close-visible-end` rejects the late loss of dialog boundary and title ink. |
+| `truncated-drawer-exit` | Hide the actual drawer 145 ms after trusted Close. Its transform continues offscreen. `ordinary-close-visible-end` rejects the late loss of the visible drawer edge. |
+| `one-frame-button-lift` | Translate the actual enabled button by four pixels on trusted pointerdown and restore the inline style before the next sampled frame. `press-stable-bounds` rejects displacement, and the mutation requires a native image of the displaced button. |
+| `slow-disclosure-descendant` | Give the actual Log chevron a 300 ms rotation while its parent still opens immediately. `disclosure-open-descendants` rejects the animated subtree. |
+| `reduced-motion-css` | Give the actual drawer its ordinary transform duration in a reduced context. `reduced-open-first-endpoint` rejects the first eligible frame. |
+
+## Inspect the evidence
+
+Both before runs, the candidate and delivered main use 390×844, scale 6, light mode, DPR 1, en-US and Asia/Jerusalem. Each action starts in a fresh Chromium context with loaded Inter. All four ordinary clips use the same dimensions, context configuration and actions. The paired reduced context executes the same actions. Red and mutation arms use the same ordinary recording load for these four cases. Their diagnostic videos stay under `diagnostic-originals/`. Review the four ordinary files in each completed clean run. Check the hold, action and settled endpoints. The encoder's playback timing can omit single compositor frames. Independent playback, launcher's EBML/size/digest receipt and lossless frame verdicts have separate evidence.
+
+| Clip | Trusted action |
+| --- | --- |
+| `menu.webm` | Open the Log hamburger, observe the links and tab containment, then dismiss with Escape. |
+| `modal.webm` | Open Log Clear, observe contained focus, then click Cancel. |
+| `drawer.webm` | Open the Plan Volume targets by keyboard, observe Chest against the synthetic target, then click Close. |
+| `press.webm` | Hold the hovered Log Clear button, move outside and release, then verify separate keyboard activation and Cancel. |
+
+Each clean recording has ten `motions-<preference>-<action>.json` files. They include trusted input timestamps, causal DOM or Bootstrap events, readiness, requests, rAF geometry, paint, transitions, native lifecycle, hit and focus and compositor chronology. For drawer Enter the receipt records its trusted click before the observed ARIA change. The first eligible interval starts at the first rAF sample after input and ends at the next rAF sample. An epoch-stamped Chromium native swap must be present inside that exact interval. The preceding swap must carry the old feature pixels and the first swap must carry the endpoint feature pixels. The next rAF interval cannot supply the evidence. An absent frame, missing causal event, cadence gap, or absent or contradictory feature pixels remains unresolved or fails the relevant predicate. Repeat the exact invocation and retain the original run. A before-mode observation may document an application paint gap. A missed native interval remains an evidence gap.
+
+Lossless PNG comparison uses measured feature regions and references from the same browser action. Menu checks its actual Log icon and low panel, the modal checks title and content boundary plus scrim, and the drawer checks Chest ink, panel edge and exposed backdrop. In ordinary motion the trajectory requires actual edge and content paint at displaced intermediate geometry, the winning named 240 ms channel, and native images near the end of the property lifecycle. An overlay that becomes hidden before the final cadence windows fails the exit check. For press the per-frame bounds are independent of the actual foreground, background and border pixels. The release sequence captures held inside, held outside, released outside and re-hover references. A press action with directly observed stable feature pixels and no paint change may have no new native swap. The reduced press still requires an on-time physical paint change both on onset and during the outside release path. Disclosure checks the actual Log indicator and revealed planned field in addition to the DOM subtree. Native focus and lifecycle completion remain independent. Inspect feature PNGs alongside the receipt when software comparison or playback shows a questionable interval.
+
+Keep `source.json`, `settings.json`, `identity.json`, `motions.json`, action JSON, snapshots, runtime, nonce and raw recordings private. In the PR publish the authorized evidence paths, source and method digests, synthetic settings and summaries. Use the exact repository-relative paths of the four reviewed candidate WebMs. Mutation runs contain separate positive, perturbed and restored receipts. Scope and remaining gates are in the [signed Motion plan](../../../docs/motion_redesign/PLANNING.md).

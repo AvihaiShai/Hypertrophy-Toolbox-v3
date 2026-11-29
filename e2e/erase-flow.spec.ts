@@ -6,6 +6,7 @@ import { addPlanRow, SQUAT } from './workout-plan-fixture';
 import type { Locator, Page, Route, TestInfo } from '@playwright/test';
 import { test, expect } from './console-guard';
 import { ROUTES } from './fixtures';
+import { expectEarlyModalDismissal } from './motion-interactions';
 import {
   cancelErase, clickEraseBackdrop, closeErase, confirmErase, documentBoot, ERASE_MESSAGE, ERASE_REFUSAL, ERASE_UNSENT,
   eraseBanner, eraseError, eraseModal, eraseModalTransition, erasePanel, erasePending, eraseReceipt,
@@ -940,3 +941,100 @@ async function markScratchDatabase(page: Page, baseURL: string | undefined, info
     expect(live, 'live user tables are recreated without the marker and the catalog survives').toEqual({ ...before, marker: [] });
   };
 }
+
+test.describe('Motion acceptance · isolated Home Erase', () => {
+  for (const preference of ['no-preference', 'reduce'] as const) {
+    test('early Close, Cancel and Escape are accepted with zero Erase requests (' + preference + ')',
+      async ({ page, baseURL }) => {
+        await page.emulateMedia({ reducedMotion: preference });
+        const requests = await mockErase(page, baseURL!, route => route.fulfill({ json: eraseSuccess(TEST_SNAPSHOT) }));
+        await loadHome(page, baseURL!, 390, 844, 'light');
+
+        await expectEarlyModalDismissal(page, eraseTrigger(page), eraseModal(page));
+        expect(requests).toHaveLength(0);
+        await expect(eraseReceipt(page)).toHaveCount(0);
+        await expect(eraseTrigger(page)).toBeEnabled();
+      });
+
+    test('a held genuine Erase rejects dismissal and produces one verified completion (' + preference + ')',
+      async ({ page, baseURL }, info) => {
+        await page.emulateMedia({ reducedMotion: preference });
+        const verifyFiles = await markScratchDatabase(page, baseURL, info);
+        const hold = holdGate();
+        const dispatched = holdGate();
+        const sent = await mockErase(page, baseURL!, async route => {
+          dispatched.release();
+          await hold.wait;
+          await route.continue();
+        });
+
+        try {
+          await loadHome(page, baseURL!, 320, 568, 'dark');
+          await openErase(page);
+          const documents = trackDocuments(page);
+          const before = await documentBoot(page);
+          const confirm = confirmErase(page);
+          await confirm.evaluate(node => {
+            node.addEventListener('click', event => {
+              if (event.isTrusted) node.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+            }, { once: true });
+          });
+          await confirm.click();
+          await dispatched.wait;
+          expect(sent).toHaveLength(1);
+          verifyEraseRequest(sent[0]);
+
+          const pending = erasePending(page);
+          const modal = eraseModal(page);
+          const shown = modal.and(page.locator('.show'));
+          await expect(pending).toBeVisible();
+          await expect(pending).toBeFocused();
+          expectDialogTargets(await readDialogGeometry(page));
+          for (const button of [confirm, cancelErase(page), closeErase(page)]) {
+            await expect(button).toBeDisabled();
+            const point = await button.evaluate(node => {
+              const { x, y, width, height } = node.getBoundingClientRect();
+              return { x: x + width / 2, y: y + height / 2 };
+            });
+            await page.mouse.click(point.x, point.y);
+            await expect(shown).toBeVisible();
+            await expect(pending).toBeFocused();
+          }
+          for (const key of ['Enter', 'Space', 'Escape', 'Tab', 'Shift+Tab']) {
+            await page.keyboard.press(key);
+            await expect(shown).toBeVisible();
+            expect(await modal.evaluate(node => node.contains(document.activeElement) &&
+              !document.activeElement?.matches('button:disabled')), key + ' retains valid pending focus').toBe(true);
+          }
+          await clickEraseBackdrop(page);
+          await expect(shown).toBeVisible();
+          expect(await modal.evaluate(node => node.contains(document.activeElement))).toBe(true);
+          expect(sent).toHaveLength(1);
+          expect(documents).toEqual([]);
+
+          const response = page.waitForResponse(result => isEraseEndpoint(new URL(result.url()), baseURL!));
+          const reloaded = nextDocument(page);
+          await eraseModalTransition(page, 'hidden', async () => hold.release());
+          const result = await response;
+          expect(result.status()).toBe(200);
+          verifyEraseRequest(result.request());
+          const payload = await result.json();
+          expect(payload).toMatchObject({ ok: true, status: 'success', message: ERASE_MESSAGE,
+            data: { auto_backup: { filename: expect.stringMatching(SNAPSHOT_FILENAME) } } });
+          const filename: string = payload.data.auto_backup.filename;
+          await expectReceipt(page, filename);
+          const after = await verifyReload(page, before, reloaded);
+          await expectReceipt(page, filename);
+          expect(documents).toHaveLength(1);
+          expect(sent).toHaveLength(1);
+          await verifyFiles(filename);
+          await info.attach('held genuine Erase completion', {
+            body: JSON.stringify({ preference, before, after, documents, filename }),
+            contentType: 'application/json',
+          });
+        } finally {
+          hold.release();
+        }
+      });
+  }
+});

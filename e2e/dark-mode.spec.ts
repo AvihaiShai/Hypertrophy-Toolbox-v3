@@ -4,6 +4,7 @@
  * Tests that dark mode toggle works correctly and
  * persists across page reloads.
  */
+import { armColdMotion, armMotion, noNamedMotion, observed, readMotion, stationaryHover } from './motion-feedback';
 import { test, expect } from './console-guard';
 import {
   ROUTES, SELECTORS, waitForBodyCompositionReady, waitForPageReady, getDarkModeState, getStoredDarkMode,
@@ -271,5 +272,108 @@ test.describe('Dark Mode Persistence', () => {
     // Toggle back to light mode - should show moon icon again
     await clickDarkModeToggle(page);
     await expect(icon).toHaveClass(/fa-moon/);
+  });
+});
+
+
+
+const coldEntrance = /page-enter|fadeIn|slideIn|pulse-glow|float|shimmer|heartbeat|icon-pop/i;
+
+test.describe('Motion acceptance · cold decoration and theme paint', () => {
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    test('cold Home and Log render the real page and navigation without entrances · ' + reducedMotion, async ({ page }, info) => {
+      await page.emulateMedia({ reducedMotion });
+      const common = ['#main-content', '#navbar', '#nav-workout-log .nav-icon'];
+      const home = '[data-page="welcome"]';
+      const hero = '.home-header';
+      const feature = '.home-feature[data-feature="backup"]';
+      const log = '.workout-log-page';
+      await armColdMotion(page, [...common, home, hero, feature, log]);
+      await page.goto(ROUTES.HOME);
+      await expect(page.locator(hero)).toContainText('Hypertrophy Toolbox');
+      const before = await readMotion(page, info, 'cold-home');
+      for (const selector of [...common, home, hero, feature]) {
+        noNamedMotion(observed(before, selector), coldEntrance, selector + ' cold Home animation');
+      }
+      const planning = page.getByRole('link', { name: 'Start Planning', exact: true });
+      await planning.scrollIntoViewIfNeeded();
+      await armMotion(page, [hero + ' .ui-btn--primary', feature]);
+      await planning.hover();
+      await expect(planning).toHaveAttribute('href', ROUTES.WORKOUT_PLAN);
+      stationaryHover(await readMotion(page, info, 'home-hover'), hero + ' .ui-btn--primary');
+
+      await page.goto(ROUTES.WORKOUT_LOG);
+      await expect(page.locator(log)).toBeVisible();
+      const after = await readMotion(page, info, 'cold-log');
+      for (const selector of [...common, log]) {
+        noNamedMotion(observed(after, selector), coldEntrance, selector + ' cold Log animation');
+      }
+    });
+
+    test('native theme toggles expose finalized paint in both directions · ' + reducedMotion, async ({ page }, info) => {
+      await page.setViewportSize({ width: 1600, height: 900 });
+      await page.emulateMedia({ reducedMotion, colorScheme: 'light' });
+      await page.goto(ROUTES.BACKUP);
+      const button = page.locator('#darkModeToggle');
+      const field = '#backup-center-name';
+      await expect(button).toBeVisible();
+      await expect(page.locator(field)).toBeVisible();
+      for (const theme of ['dark', 'light']) {
+        await armMotion(page, ['body', field, '#navbar']);
+        await button.click();
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        await expect(page.locator('html')).not.toHaveClass(/theme-animating/);
+        const frames = await readMotion(page, info, 'theme-to-' + theme);
+        const changed = frames.filter(frame => frame.trustedInput && frame.theme === theme);
+        expect(changed.length, 'real toggle produced observed changed frames').toBeGreaterThan(1);
+        expect(changed[0].themeGuard, 'first changed frame retains the transient theme guard').toBe(true);
+        for (const selector of ['body', field, '#navbar']) {
+          const before = frames[0].rendered[selector];
+          const after = changed.at(-1)!.rendered[selector];
+          const paint = (frame: typeof before) => [frame.background, frame.color];
+          expect(paint(before), selector + ' changes paint with theme').not.toEqual(paint(after));
+          expect(changed.map(frame => paint(frame.rendered[selector])), selector + ' has finalized first-frame theme paint')
+            .toEqual(changed.map(() => paint(after)));
+        }
+      }
+    });
+  }
+});
+
+
+
+test.describe('Motion acceptance · theme guard sensitivity', () => {
+  test('lost-theme-guard · color cross-fade fails at the first changed frame, then recovers', async ({ page }, info) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'light' });
+    for (const arm of ['known-good', 'unprotected', 'restored'] as const) {
+      await page.goto(ROUTES.BACKUP);
+      const button = page.locator('#darkModeToggle');
+      if (await getDarkModeState(page) === 'dark') await button.click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+      await expect(page.locator('html')).not.toHaveClass(/theme-animating/);
+      const baseline = await page.locator('body').evaluate(node => getComputedStyle(node).backgroundColor);
+      const temporary = arm === 'unprotected' ? await page.addStyleTag({
+        // Force the actual background transition to win during the guard. This
+        // reproduces the old channel's first-frame leak on the real toggle.
+        content: 'html.theme-animating body { transition: background-color .3s ease !important; }',
+      }) : null;
+      try {
+        await armMotion(page, ['body']);
+        await button.click();
+        await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+        await expect(page.locator('html')).not.toHaveClass(/theme-animating/);
+        const frames = await readMotion(page, info, 'lost-theme-guard-' + arm);
+        const changed = frames.filter(frame => frame.trustedInput && frame.theme === 'dark');
+        expect(changed.length).toBeGreaterThan(1);
+        const final = changed.at(-1)!.rendered.body.background;
+        expect(final, 'fixture changes body paint under the actual theme toggle').not.toBe(baseline);
+        const verify = () => expect(changed[0].rendered.body.background, 'lost-theme-guard first changed paint').toBe(final);
+        if (arm === 'unprotected') expect(verify).toThrow('lost-theme-guard first changed paint');
+        else verify();
+      } finally {
+        await temporary?.evaluate(style => style.parentNode?.removeChild(style));
+      }
+    }
   });
 });

@@ -3,6 +3,9 @@
  *
  * Covers the dedicated backup page plus its entry points from Workout Plan.
  */
+import {
+  armMotion, armScroll, expectInstantVertical, noNamedMotion, observed, readMotion, readScroll, stationaryHover,
+} from './motion-feedback';
 import { randomUUID } from 'node:crypto';
 import type { Page, Route } from '@playwright/test';
 import { test, expect, ROUTES, SELECTORS, waitForPageReady, expectToast } from './fixtures';
@@ -2251,5 +2254,101 @@ guardedTest.describe('Backup acceptance · legacy Auto scope', () => {
     expect(await detail(request, legacy.id)).toEqual(legacy);
     expect(await detail(request, manual.id)).toEqual(manual);
     await expect(page.getByText(/legacy auto snapshots/i)).toBeVisible();
+  });
+});
+
+
+
+guardedTest.describe('Motion acceptance · Backup intent scrolling', () => {
+  guardedTest.beforeAll(({}, { config }) => requireIsolatedFixtureServer(config));
+
+  for (const [intent, panelId, fieldId] of [
+    ['save', 'backup-save-panel', 'backup-center-name'],
+    ['browse', 'backup-library-panel', 'backup-search'],
+  ] as const) {
+    for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+      guardedTest('offscreen ' + intent + ' intent and focus · ' + reducedMotion, async ({ page }, info) => {
+        await page.emulateMedia({ reducedMotion });
+        const height = intent === 'save' ? 300 : 340;
+        await page.setViewportSize({ width: 390, height });
+        await armScroll(page, '#' + panelId);
+        await page.goto('/backup?intent=' + intent);
+        const field = page.locator('#' + fieldId);
+        await expect(field).toBeFocused();
+        await expect(field).toBeInViewport({ ratio: 1 });
+        const jump = await readScroll(page, info, intent);
+        expect(jump.before.targetTop, 'real destination starts below the viewport').toBeGreaterThan(height);
+        expect(jump.before.focus, 'focus follows the explicit initial jump').not.toBe(fieldId);
+        const endpoint = await field.evaluate(node => ({
+          top: node.getBoundingClientRect().top,
+          navbar: document.querySelector('#navbar')!.getBoundingClientRect().bottom,
+          offset: window.scrollY,
+        }));
+        expect(endpoint.top, 'focused input clears the fixed navbar').toBeGreaterThanOrEqual(endpoint.navbar);
+        expect(Math.abs(endpoint.offset - jump.before.top), 'the destination requires a real jump').toBeGreaterThan(40);
+        if (reducedMotion === 'reduce') expectInstantVertical(jump, 'reduced-motion-scroll-js');
+        // The stock focus callback arrives after the beginning of the screen motion.
+        else expect(jump.frames.some(sample => Math.abs(sample.top - jump.before.top) > 1 &&
+          Math.abs(sample.top - endpoint.offset) > 2), 'ordinary intent has an interior offset').toBe(true);
+      });
+    }
+  }
+
+  guardedTest('reduced-motion-scroll-js · real browse rejects temporary smooth and then recovers', async ({ page }, info) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 390, height: 340 });
+    for (const arm of ['known-good', 'smooth', 'restored'] as const) {
+      // Use a fresh tab per arm. Each wrapper belongs to the tab that owns the
+      // offscreen intent, and closing the tab removes it before the next arm.
+      const tab = await page.context().newPage();
+      const errors: string[] = [];
+      tab.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+      tab.on('pageerror', error => errors.push(error.message));
+      try {
+        await armScroll(tab, '#backup-library-panel', arm === 'smooth');
+        await tab.goto('/backup?intent=browse');
+        await expect(tab.locator('#backup-search')).toBeFocused();
+        const jump = await readScroll(tab, info, 'backup-browse-' + arm);
+        expect(jump.before.targetTop).toBeGreaterThan(340);
+        const verify = () => expectInstantVertical(jump, 'reduced-motion-scroll-js');
+        if (arm === 'smooth') {
+          expect(jump.frames.some(sample => Math.abs(sample.top - jump.before.top) > 1), 'smooth perturbation has rendered movement').toBe(true);
+          expect(verify).toThrow('reduced-motion-scroll-js');
+        } else verify();
+        expect(errors, 'the intentional scroll mutation creates no application errors').toEqual([]);
+      } finally {
+        await tab.close();
+      }
+    }
+  });
+});
+
+
+
+guardedTest.describe('Motion acceptance · Backup alert paint', () => {
+  guardedTest.beforeAll(({}, { config }) => requireIsolatedFixtureServer(config));
+
+  guardedTest('real empty-save alert stays put and preserves the warning and enabled submit', async ({ page, request }, info) => {
+    await setPlan(request, []);
+    await page.goto('/backup');
+    const submit = page.getByRole('button', { name: 'Save Current Program', exact: true });
+    const alert = '#backup-save-empty-warning';
+    await page.locator('#backup-center-name').fill('Motion empty warning fixture');
+    await expect(page.locator(alert)).toBeHidden();
+    await submit.scrollIntoViewIfNeeded();
+    let submitted = false;
+    page.on('request', req => {
+      if (new URL(req.url()).pathname === '/api/backups' && req.method() === 'POST') submitted = true;
+    });
+    await armMotion(page, [alert]);
+    await submit.click();
+    const notice = page.getByRole('alert').and(page.locator(alert));
+    await expect(notice).toContainText('Your active plan is empty');
+    await expect(notice).toContainText('Click Save again to confirm');
+    await expect(submit).toBeEnabled();
+    expect(submitted, 'warning does not save on the first activation').toBe(false);
+    const frames = await readMotion(page, info, 'backup-empty-save-alert');
+    noNamedMotion(observed(frames, alert), /slideIn|fadeIn/i, 'actual notice has no decorative entrance');
+    stationaryHover(frames, alert);
   });
 });

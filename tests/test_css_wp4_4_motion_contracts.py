@@ -2,10 +2,8 @@
 
 Per-packet contract file (owner ruling N1). Owned by packet **c** alone.
 
-WP4.4-c deleted exactly three declarations, all from `.is-success`, all proven
-non-winners on the only element that ever carries that class. Everything else in
-`motion.css` was measured and retained, so this file pins both halves: what went,
-and what may not go with it.
+WP4.4-c deleted three declarations from `.is-success`, all proven non-winners.
+#736 removes the separately measured page entrance and preserves live feedback.
 """
 
 from __future__ import annotations
@@ -64,9 +62,8 @@ def test_reduced_motion_suppression_is_intact() -> None:
 
     Measured winner on **17,194** element-matches for the animation longhands
     and **16,651** for the transition longhands across the 11 rendered routes in
-    both themes. It is also what makes `body > .container-fluid.mt-4` stop
-    animating under `prefers-reduced-motion: reduce` — the M11 capture proved
-    that rule loses to this one, which is the intended behaviour.
+    both themes before #736. The guard continues to suppress functional
+    animations and transitions for the reduced preference.
     """
     assert "@media (prefers-reduced-motion: reduce) {" in MOTION
 
@@ -81,16 +78,11 @@ def test_reduced_motion_suppression_is_intact() -> None:
     assert "*::after" in block.group(1)
 
 
-def test_page_enter_and_skeleton_families_are_retained() -> None:
-    """Everything else in the file was measured live and stays.
-
-    `page-enter` wins on the main wrapper on all 11 routes under
-    `no-preference`. The `.skeleton` families are JS-inserted loading
-    placeholders (M10) and win under that state, including the dark override.
-    """
-    assert "@keyframes page-enter {" in MOTION
-    assert "body > .container-fluid.mt-4 {" in MOTION
-    assert "animation: page-enter var(--dur-slow, 360ms)" in MOTION
+def test_page_enter_is_retired_and_skeleton_families_are_retained() -> None:
+    """D20 removes entry travel and keeps both themes of the loading state."""
+    css = re.sub(r"/\*.*?\*/", "", MOTION, flags=re.DOTALL)
+    assert not re.search(r"@(?:-webkit-)?keyframes\s+page-enter\b", css)
+    assert not re.search(r"animation(?:-name)?\s*:[^;{}]*\bpage-enter\b", css)
 
     assert "@keyframes skeleton-shimmer {" in MOTION
     assert re.search(r"(?m)^\.skeleton \{", MOTION)

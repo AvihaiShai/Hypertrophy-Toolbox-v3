@@ -1,3 +1,4 @@
+import { armScroll, expectImmediateDisclosure, expectInstantVertical, readScroll } from './motion-feedback';
 import type { Page } from '@playwright/test';
 import { test as guardedTest } from './console-guard';
 import { installFrameSettings, openFramePass } from './frame-check';
@@ -2055,4 +2056,38 @@ test.describe('User Profile', () => {
     await expect(leanSubline).toBeVisible();
     await expect(leanSubline).toContainText(/Lean mass: \d+(\.\d+)? kg/);
   });
+});
+
+
+
+test.describe('Motion acceptance · Profile disclosure and body-map focus', () => {
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    test('reference lifts disclosure and offscreen Chest target · ' + reducedMotion, async ({ page }, info) => {
+      await page.setViewportSize({ width: 390, height: 800 });
+      await page.emulateMedia({ reducedMotion });
+      await page.goto(ROUTES.USER_PROFILE);
+      const panel = '#profile-lifts-content-anterior';
+      const indicator = '[aria-controls="profile-lifts-content-anterior"] .toggle-icon';
+      const trigger = page.locator('[aria-controls="profile-lifts-content-anterior"]');
+      await expectImmediateDisclosure(page, trigger, panel, indicator, info, 'profile-disclosure-first');
+      await expectImmediateDisclosure(page, trigger, panel, indicator, info, 'profile-disclosure-second');
+      if (await page.locator(panel).isVisible()) await trigger.click();
+      const polygon = mapPane(page, 'front').locator('[data-canonical-muscles="chest"]').first();
+      await polygon.evaluate(node => node.scrollIntoView({ behavior: 'instant', block: 'center' }));
+      const fieldSelector = '#lift-barbell_bench_press-weight';
+      await expect(page.locator(fieldSelector)).toBeHidden();
+      await armScroll(page, fieldSelector, false, false);
+      await polygon.press('Enter');
+      const field = page.locator(fieldSelector);
+      await expect(field).toBeFocused();
+      await expect(field).toBeInViewport({ ratio: 1 });
+      const jump = await readScroll(page, info, 'profile-chest');
+      expect(jump.before.targetTop, 'the newly revealed lift starts below the viewport').toBeGreaterThan(800);
+      if (reducedMotion === 'reduce') expectInstantVertical(jump, 'Profile reduced body-map jump');
+      else expect(jump.frames.some(frame => frame.top > jump.before.top + 1),
+        'ordinary body-map action moves the document').toBe(true);
+      expect(await field.evaluate(node =>
+        node.getBoundingClientRect().top >= document.querySelector('#navbar')!.getBoundingClientRect().bottom)).toBe(true);
+    });
+  }
 });

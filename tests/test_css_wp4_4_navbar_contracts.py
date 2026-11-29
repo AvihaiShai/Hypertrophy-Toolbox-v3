@@ -271,7 +271,7 @@ def test_compact_motion_uses_a_transition_and_respects_reduced_motion() -> None:
         for decl in rule["decls"] if decl.startswith("transition:")
     ]
     assert transitions == [
-        ((), "transition: min-height 150ms ease"),
+        ((), "transition: min-height var(--dur-fast) var(--ease-out)"),
         (("@media (prefers-reduced-motion: reduce)",), "transition: none"),
     ]
 

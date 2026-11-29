@@ -9,8 +9,11 @@
  *  - Deactivate / delete-active degrades to an empty state.
  *  - Drawer open state persists across reloads.
  */
-import type { Page, Response } from '@playwright/test';
+import type { Page, Response, TestFixture } from '@playwright/test';
 import { test as base, expect, ROUTES, SELECTORS, waitForPageReady, resetWorkoutPlan } from './fixtures';
+
+import { test as strict } from './strict-fixtures';
+import { armMotionTrace, nextMotionFrames, transitionTime } from './motion-interactions';
 
 const VOLUME_PROGRESS_ENDPOINT = '/api/volume_progress';
 const SAVE_VOLUME_ENDPOINT = '/api/save_volume_plan';
@@ -30,13 +33,15 @@ async function clearActivePlans(page: Page) {
     }
 }
 
-const test = base.extend<{
+type VolumePlans = {
     volumePlans: {
         saveAndActivate: (body: Record<string, unknown>) => Promise<number>;
         trackSave: (response: Response) => Promise<number>;
     };
-}>({
-    volumePlans: async ({ page }, use) => {
+};
+
+const volumePlans: TestFixture<VolumePlans['volumePlans'], { page: Page }> =
+    async ({ page }, use) => {
         const ids = new Set<number>();
         const trackSave = async (response: { ok(): boolean; json(): Promise<unknown> }) => {
             expect(response.ok(), `expected ${SAVE_VOLUME_ENDPOINT} to succeed`).toBeTruthy();
@@ -61,8 +66,10 @@ const test = base.extend<{
                 expect([200, 404], `cleanup of temporary volume plan #${id}`).toContain(response.status());
             }
         }
-    },
-});
+    };
+
+const test = base.extend<VolumePlans>({ volumePlans });
+const motionTest = strict.extend<VolumePlans>({ volumePlans });
 
 async function addExerciseToPlan(page: Page, exercise: string, sets: number, routine = 'GYM - Full Body - Workout A') {
     const response = await page.request.post('/add_exercise', {
@@ -527,5 +534,154 @@ test.describe('Plan volume progress drawer', () => {
                 await expectDrawerLayoutStable(page, theme);
             });
         }
+    }
+});
+
+const MOTION_DRAWER_SELECTORS = {
+    drawer: '#vpDrawer',
+    backdrop: '#vpBackdrop',
+    toggle: '#vpToggle',
+    summary: '#vpActiveSummary',
+    close: '#vpDrawer .vp-close',
+    target: '#vpDrawer .vp-row .vp-progress',
+    underlay: '#tab-all',
+    header: '#navbar',
+};
+
+motionTest.describe('Motion acceptance · Plan Volume targets drawer', () => {
+    for (const preference of ['no-preference', 'reduce'] as const) {
+        motionTest('cold restoration exposes the already-settled drawer and real targets (' + preference + ')',
+            async ({ page, volumePlans }, info) => {
+                await page.emulateMedia({ reducedMotion: preference });
+                await page.setViewportSize({ width: 1440, height: 900 });
+                await volumePlans.saveAndActivate({
+                    mode: 'basic', training_days: 3, volumes: { Chest: { weekly_sets: 12, status: 'optimal' } },
+                });
+                await page.goto(ROUTES.WORKOUT_PLAN);
+                await waitForPageReady(page);
+
+                const toggle = page.locator(MOTION_DRAWER_SELECTORS.toggle);
+                await toggle.click();
+                await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+                await expect.poll(() => page.evaluate(() => localStorage.getItem('vpDrawer.open'))).toBe('true');
+
+                const read = await armMotionTrace(page, MOTION_DRAWER_SELECTORS, [], true);
+                await page.reload();
+                await waitForPageReady(page);
+                const drawer = page.getByRole('complementary', { name: 'Volume targets' });
+                await expect(drawer).toBeVisible();
+                await expect(drawer.getByRole('progressbar', { name: 'Chest planned sets' })).toBeVisible();
+                await expect(drawer.locator('.vp-row__sets')).toHaveText(/\d+(?:\.\d)? \/ 12/);
+                await nextMotionFrames(page);
+
+                const trace = await read();
+                await info.attach('drawer cold restoration frames', { body: JSON.stringify(trace), contentType: 'application/json' });
+                const open = trace.frames.filter(frame => frame.targets.drawer?.ariaHidden === 'false');
+                expect(open.length, 'the cold observer was armed before the drawer became open').toBeGreaterThan(1);
+                const first = open[0];
+                expect(first.targets.toggle?.expanded).toBe('true');
+                expect(first.targets.backdrop?.hidden).toBe(false);
+                expect(first.storedDrawerOpen).toBe('true');
+                expect(open.map(frame => Math.abs(frame.targets.drawer!.right - frame.width)).every(error => error <= 1),
+                    'the drawer sits at the open endpoint from the first open frame').toBe(true);
+                const targetFrame = open.find(frame => frame.targets.target && frame.targets.target.width > 0);
+                expect(targetFrame?.targets.target?.hit, 'the real target is exposed on its first rendered frame').toBe(true);
+                expect(open.filter(frame => frame.modalOpen || frame.inert || frame.overflow === 'hidden' ||
+                    frame.focused.includes('drawer')), 'restoration leaves scroll and focus alone').toEqual([]);
+            });
+
+        motionTest('Close, Escape and backdrop preserve non-modal controls and allow reopening (' + preference + ')',
+            async ({ page, volumePlans }, info) => {
+                await page.emulateMedia({ reducedMotion: preference });
+                await page.setViewportSize({ width: 1440, height: 900 });
+                await volumePlans.saveAndActivate({
+                    mode: 'basic', training_days: 3, volumes: { Chest: { weekly_sets: 12, status: 'optimal' } },
+                });
+                await page.goto(ROUTES.WORKOUT_PLAN);
+                await waitForPageReady(page);
+
+                const toggle = page.locator(MOTION_DRAWER_SELECTORS.toggle);
+                const summary = page.locator(MOTION_DRAWER_SELECTORS.summary);
+                const drawer = page.locator(MOTION_DRAWER_SELECTORS.drawer);
+                const close = page.locator(MOTION_DRAWER_SELECTORS.close);
+                const stopped = async (open: boolean) => {
+                    await expect(drawer).toHaveAttribute('aria-hidden', String(!open));
+                    await expect(toggle).toHaveAttribute('aria-expanded', String(open));
+                    await expect.poll(() => page.evaluate(() => localStorage.getItem('vpDrawer.open'))).toBe(String(open));
+                    await expect.poll(() => drawer.evaluate((node, expectedOpen) => {
+                        const rect = node.getBoundingClientRect();
+                        return Math.abs((expectedOpen ? rect.right : rect.left) - innerWidth);
+                    }, open)).toBeLessThanOrEqual(1);
+                };
+
+                await toggle.click();
+                await stopped(true);
+                await expect(drawer.getByRole('progressbar', { name: 'Chest planned sets' })).toBeVisible();
+                await expect(toggle).toBeFocused();
+                const read = await armMotionTrace(page, MOTION_DRAWER_SELECTORS);
+                await nextMotionFrames(page);
+                await close.click();
+                await page.keyboard.press('Tab');
+                await stopped(false);
+                await nextMotionFrames(page);
+
+                const trace = await read();
+                await info.attach('drawer exit and keyboard frames', { body: JSON.stringify(trace), contentType: 'application/json' });
+                const click = trace.events.find(event => event.name === 'click' && event.matches.includes('close'));
+                const tab = trace.events.find(event => event.name === 'keydown' && event.key === 'Tab');
+                expect(click).toMatchObject({ trusted: true });
+                expect(tab).toMatchObject({ trusted: true });
+                const frames = trace.frames.filter(frame => frame.at >= click!.at && frame.targets.drawer?.ariaHidden === 'true');
+                expect(frames.length).toBeGreaterThan(0);
+                expect(frames[0].targets.backdrop?.hidden, 'the backdrop is immediately hidden on Close').toBe(true);
+                expect(frames[0].targets.toggle?.expanded).toBe('false');
+                expect(frames[0].storedDrawerOpen).toBe('false');
+                const moving = frames.filter(frame => {
+                    const panel = frame.targets.drawer!;
+                    return panel.right > frame.width + 1 && panel.left < frame.width - 1 &&
+                        panel.display !== 'none' && panel.visibility === 'visible' && panel.opacity > 0;
+                });
+                if (preference === 'no-preference') {
+                    expect(moving.length, 'ordinary exit retains visible interior frames').toBeGreaterThan(0);
+                    expect(transitionTime(moving[0].targets.drawer!, 'transform')).toBe(240);
+                } else {
+                    expect(moving, 'reduced exit presents the closed endpoint immediately').toEqual([]);
+                    expect(Math.abs(frames[0].targets.drawer!.left - frames[0].width)).toBeLessThanOrEqual(1);
+                }
+                expect(frames.every(frame => !frame.modalOpen && !frame.inert && frame.overflow !== 'hidden')).toBe(true);
+                const eligible = frames.filter(frame => frame.targets.underlay &&
+                    frame.targets.underlay.top > (frame.targets.header?.bottom ?? 0) && frame.targets.underlay.bottom < frame.height &&
+                    frame.targets.underlay.right < frame.targets.drawer!.left);
+                expect(eligible.length, 'a real underlay tab is in the viewport outside the exiting drawer').toBeGreaterThan(0);
+                expect(eligible.every(frame => frame.targets.underlay!.hit),
+                    'the real underlay tab receives pointer hits wherever the panel does not cover it').toBe(true);
+                const afterTab = frames.find(frame => frame.at >= tab!.at);
+                expect(afterTab?.focused.includes('drawer'), 'Tab leaves the closing drawer without a trap').toBe(false);
+                expect(frames.at(-1)?.targets.summary?.hit, 'the active summary is actionable at the closed endpoint').toBe(true);
+
+                await expect(summary).toHaveClass(/\bis-active\b/);
+                await summary.click();
+                await stopped(true);
+                await expect(summary).toBeFocused();
+                await page.keyboard.press('Escape');
+                await stopped(false);
+                await expect(summary).toBeFocused();
+                await toggle.click();
+                await stopped(true);
+                const point = await page.locator(MOTION_DRAWER_SELECTORS.backdrop).evaluate(node => {
+                    for (const x of [8, innerWidth / 4, innerWidth / 2]) {
+                        for (const y of [innerHeight / 2, innerHeight - 8]) {
+                            if (document.elementFromPoint(x, y) === node) return { x, y };
+                        }
+                    }
+                    return null;
+                });
+                expect(point, 'a real backdrop point can dismiss the drawer').not.toBeNull();
+                await page.mouse.click(point!.x, point!.y);
+                await stopped(false);
+                await toggle.click();
+                await stopped(true);
+                await expect(drawer.getByRole('progressbar', { name: 'Chest planned sets' })).toBeVisible();
+            });
     }
 });

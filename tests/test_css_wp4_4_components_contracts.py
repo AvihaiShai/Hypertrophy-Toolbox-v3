@@ -190,31 +190,25 @@ def _body_from(css: str, brace: int) -> str:
     raise AssertionError("unbalanced braces")
 
 
-def _rule_body_at_line(css: str, selector: str, line: int) -> str:
-    """Body of the rule whose head `selector` starts on exactly `line`.
-
-    Anchored by line, not by occurrence index. An earlier draft of this file
-    keyed these assertions by `(selector, nth occurrence)` and every ambiguous
-    selector resolved to the wrong rule: `.frame-title` #0 landed on line 3815,
-    inside `@layer workout` and nowhere near this packet's window, so the
-    assertion passed by checking a rule the packet never touched. Ten of the
-    nineteen keys were wrong that way. Line anchoring is the same convention
-    WP4.4-a already uses for the layer span, and it fails loudly instead of
-    silently drifting onto a different rule.
-    """
-    # These anchors follow the removed Volume block, the select variant in the
-    # shared prefix, and the toast focus rules. The later controls follow them.
-    line += (
-        SUMMARY_PREFIX_LINES + PROFILE_DISABLED_SELECT_LINES
-        - VOLUME_RETIRED_COMPONENT_LINES + SHARED_TOAST_FOCUS_LINES
-    )
-    for match in re.finditer(_head_pattern(selector), css, flags=re.S):
-        if css.count("\n", 0, match.start()) + 1 != line:
-            continue
-        brace = css.find("{", match.end() - 1)
-        assert brace != -1, f"{selector} at line {line} has no body"
-        return _body_from(css, brace)
-    raise AssertionError(f"no rule head {selector!r} starts on line {line}")
+def _rule_body_for_generation(css: str, selector: str, historical_line: int) -> str:
+    """Resolve each deletion by its exact head and generation within the shared frame."""
+    owner = ":where(#workout, .workout-log-page, .summary-frame) {"
+    assert css.count(owner) == 1
+    frame = _body_from(css, css.index(owner) + len(owner) - 1)
+    matches = []
+    start = 0
+    while (brace := frame.find("{", start)) != -1:
+        head = " ".join(frame[start:brace].rsplit(";", 1)[-1].split())
+        body = _body_from(frame, brace)
+        if head == selector:
+            matches.append(body)
+        # Each historical generation is a direct child of the frame. A
+        # conditional rule can reuse its head without becoming that generation.
+        start = brace + len(body) + 2
+    reused_heads = {3473: 0, 3707: 1, 3770: 0, 3955: 1}
+    expected = 2 if historical_line in reused_heads else 1
+    assert len(matches) == expected, f"{selector!r} at historical line {historical_line}: {len(matches)} heads"
+    return matches[reused_heads.get(historical_line, 0)]
 
 
 # ---------------------------------------------------------------------------
@@ -425,7 +419,7 @@ def test_partial_rules_survive_without_their_dead_declarations() -> None:
     """
     css = _strip_comments(_css())
     for (selector, line), properties in PARTIAL_RULE_DELETIONS.items():
-        body = _rule_body_at_line(css, selector, line)
+        body = _rule_body_for_generation(css, selector, line)
         assert body.strip(), f"{selector}:{line} was emptied, not trimmed"
         for prop in properties:
             found = re.search(rf"(?<![\w-]){re.escape(prop)}\s*:", body)
@@ -602,7 +596,7 @@ def test_the_two_withdrawn_declarations_are_still_present() -> None:
     only the absence of a claim — it would not notice their deletion.
     """
     css = _strip_comments(_css())
-    body = _rule_body_at_line(css, ".collapse-toggle", COLLAPSE_TOGGLE_LINE)
+    body = _rule_body_for_generation(css, ".collapse-toggle", COLLAPSE_TOGGLE_LINE)
     for prop, value in WITHDRAWN:
         found = re.search(rf"(?<![\w-]){re.escape(prop)}\s*:\s*{re.escape(value)}", body)
         assert found, f".collapse-toggle lost the withdrawn declaration {prop}: {value}"
