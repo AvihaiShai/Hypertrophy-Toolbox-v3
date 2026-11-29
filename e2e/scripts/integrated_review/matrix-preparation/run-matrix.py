@@ -58,13 +58,16 @@ def exact_commit(value):
 
 def launch(args):
     require(Path.cwd().resolve() == ROOT, "Launch from the workspace root")
-    require(HERE == ROOT / "artifacts/design-736/step5-review/matrix-preparation", "Unexpected scratch location")
+    scratch_name = f"matrix-preparation-{digest(Path(__file__))[:12]}"
+    require(HERE == ROOT / "artifacts/design-736/step5-review" / scratch_name, "Unexpected scratch location")
     require(args.head and args.home_squash and args.role, "Supply --head, --home-squash and --role")
     head, home = exact_commit(args.head), exact_commit(args.home_squash)
     subprocess.run(["git", "merge-base", "--is-ancestor", home, head], cwd=ROOT, check=True)
     require(args.role != "incoming" or head == home, "The draft incoming control is the verified Home squash")
     node = shutil.which("node")
-    require(node and (ROOT / "node_modules/@playwright/test/package.json").is_file(),
+    if node is None:
+        raise RuntimeError("Node is required to launch Playwright")
+    require((ROOT / "node_modules/@playwright/test/package.json").is_file(),
             "Expected the installed lockfile-pinned Playwright environment")
 
     run = Path(tempfile.mkdtemp(prefix="run-", dir=HERE))

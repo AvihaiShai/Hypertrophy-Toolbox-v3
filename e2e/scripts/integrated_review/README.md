@@ -4,7 +4,9 @@ Use a clean checkout with the required source revisions in its local Git history
 
 ## Ordinary matrix and source audit
 
-Copy the seven qualified probes into their expected ignored locations. The copy command verifies the SHA-256 values recorded on both arms, keeps matching files in place and stops on a conflicting file. The tracked sources remain in this directory. Their exact line endings are pinned.
+Copy the seven probes into their expected ignored locations. The copy command verifies each tracked SHA-256, keeps matching files in place and stops on a conflicting file. The working directory uses the first twelve digits of the launcher’s SHA-256. The shared ordinary-browser helper keeps its original location. The tracked probes use pinned LF line endings.
+
+The launchers at `443d833a` and `720539ad` reproduce the original receipts under `matrix-preparation`. The current launcher uses a separate directory and checks for Node explicitly before starting a run. The other six probe hashes and all measurement code match the original paired run. Capture both arms with the current launcher for a new matched receipt.
 
 ```powershell
 $python = '.\.venv\Scripts\python.exe'
@@ -31,7 +33,7 @@ $run = Read-Host 'Paste one matrix run directory'
 & node (Join-Path $matrix 'source-audit.cjs') $run
 ```
 
-Each arm creates its own exact-source archive, loopback server, disposable fixture and outputs under `artifacts/design-736/step5-review/matrix-preparation/run-*`. Keep the archives, database and runtime paths private. The tracked seed, seeder and registry fixture builders reconstruct the inputs. Compare seed and logical fixture receipts, platform and browser, `source.json` probe hashes, loaded local font and control identities. Compare changes in fixture builder files at the called functions. A distinct raw database hash can reflect startup metadata.
+Each arm creates its own exact-source archive, loopback server, disposable fixture and outputs under `artifacts/design-736/step5-review/matrix-preparation-<launcher-sha-prefix>/run-*`. Keep the archives, database and runtime paths private. The tracked seed, seeder and registry fixture builders reconstruct the inputs. Compare seed and logical fixture receipts, platform and browser, `source.json` probe hashes, loaded local font and control identities. Compare changes in fixture builder files at the called functions. A distinct raw database hash can reflect startup metadata.
 
 Start with `summary.json`. Each complete ordinary arm has 66 configurations at scale 6 and 66 at scale 8, 12 supplemental reveals and seven reversible negative triplets. Inspect `ordinary.json`, `supplemental.json`, `negatives.json` and the ordinary PNGs for the actual title, enabled control, keyboard or pointer path as appropriate, local glyph paint, frame geometry and containment. A nonzero exit or incomplete probe needs the raw `runner.log` and named check disposition. Use [the tracked Log and contrast commands](../../../docs/ui_redesign_final_review/PLANNING.md#reproduce-the-ordinary-log-and-shared-contrast-checks) for editor timing, selection and toast journeys.
 
