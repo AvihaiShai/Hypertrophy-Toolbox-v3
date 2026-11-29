@@ -152,11 +152,22 @@ test.describe('Dark Mode Persistence', () => {
     await page.goto(ROUTES.VOLUME_SPLITTER);
     await waitForPageReady(page);
     expect(await getDarkModeState(page)).toBe('dark');
-    await expect(page.locator('#export-to-excel-btn')).toHaveCSS('background-color', 'rgb(63, 111, 94)');
-    await expect(page.locator('#export-to-excel-btn')).toHaveCSS('color', 'rgb(255, 255, 255)');
     await expect.poll(() => page.evaluate(() =>
       (window as typeof window & { __themeOnFirstFrame?: string | null }).__themeOnFirstFrame
     )).toBe('dark');
+    const setup = page.getByRole('region', { name: 'Setup', exact: true });
+    for (const name of ['Reset', 'Export to Excel']) {
+      const control = setup.getByRole('button', { name, exact: true });
+      await expect(control).toBeVisible();
+      await expect(control).toHaveCSS('background-color', 'rgb(38, 49, 61)');
+      await expect(control).toHaveCSS('color', 'rgb(243, 246, 250)');
+      await expect(control).toHaveCSS('border-top-color', 'rgb(150, 162, 177)');
+    }
+    const calculate = setup.getByRole('button', { name: 'Calculate', exact: true });
+    await expect(calculate).toBeVisible();
+    await expect(calculate).toHaveCSS('background-color', 'rgb(82, 100, 173)');
+    await expect(calculate).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(calculate).toHaveCSS('border-top-color', 'rgb(82, 100, 173)');
 
     await page.goto(ROUTES.BODY_COMPOSITION);
     await waitForBodyCompositionReady(page);
