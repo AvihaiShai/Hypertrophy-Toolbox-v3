@@ -1,7 +1,5 @@
 import { api } from './fetch-wrapper.js';
 
-const STORAGE_KEY = 'vpDrawer.open';
-
 function debounce(fn, delay) {
     let timer = null;
     return (...args) => {
@@ -17,66 +15,6 @@ function unwrapPayload(payload) {
 function formatSets(value) {
     const number = Number(value || 0);
     return Number.isInteger(number) ? String(number) : number.toFixed(1);
-}
-
-function setDrawerOpen(open) {
-    const drawer = document.getElementById('vpDrawer');
-    const toggle = document.getElementById('vpToggle');
-    const backdrop = document.getElementById('vpBackdrop');
-    if (!drawer || !toggle || !backdrop) {
-        return;
-    }
-
-    drawer.setAttribute('aria-hidden', open ? 'false' : 'true');
-    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-    backdrop.hidden = !open;
-    try {
-        localStorage.setItem(STORAGE_KEY, open ? 'true' : 'false');
-    } catch {
-        // The drawer remains usable when storage is unavailable.
-    }
-}
-
-function moveOverlayNodesToBody() {
-    const drawer = document.getElementById('vpDrawer');
-    const backdrop = document.getElementById('vpBackdrop');
-    if (backdrop && backdrop.parentElement !== document.body) {
-        document.body.appendChild(backdrop);
-    }
-    if (drawer && drawer.parentElement !== document.body) {
-        document.body.appendChild(drawer);
-    }
-}
-
-function wireDrawer() {
-    const drawer = document.getElementById('vpDrawer');
-    if (!drawer || drawer.dataset.initialized === 'true') {
-        return;
-    }
-    drawer.dataset.initialized = 'true';
-
-    document.getElementById('vpToggle')?.addEventListener('click', () => {
-        setDrawerOpen(drawer.getAttribute('aria-hidden') !== 'false');
-    });
-    document.getElementById('vpActiveSummary')?.addEventListener('click', () => setDrawerOpen(true));
-    drawer.querySelector('.vp-close')?.addEventListener('click', () => setDrawerOpen(false));
-    document.getElementById('vpBackdrop')?.addEventListener('click', () => setDrawerOpen(false));
-    document.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && drawer.getAttribute('aria-hidden') === 'false') {
-            setDrawerOpen(false);
-        }
-    });
-
-    try {
-        setDrawerOpen(localStorage.getItem(STORAGE_KEY) === 'true');
-    } catch {
-        // Retain the markup state and continue loading targets if storage is unavailable.
-    }
-    if (drawer.style.transition === 'none') {
-        // Settle the restored transform after moving to body before re-enabling interactive motion.
-        drawer.getBoundingClientRect();
-        drawer.style.removeProperty('transition');
-    }
 }
 
 function renderLoading(body) {
@@ -251,8 +189,6 @@ export function initializePlanVolumePanel() {
         return;
     }
 
-    moveOverlayNodesToBody();
-    wireDrawer();
     fetchAndRender();
     document.addEventListener(
         'workout-plan:volume-affecting-change',

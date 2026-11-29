@@ -439,13 +439,8 @@
 
 <script>
     (() => {
-        try {
-            if (localStorage.getItem('vpDrawer.open') !== 'true') return;
-        } catch {
-            return;
-        }
-
-        // Restore as the overlay is parsed, before the deferred Plan module and the first styled frame.
+        const storageKey = 'vpDrawer.open';
+        // Wire and restore the drawer together before it can become visible.
         const observer = new MutationObserver(() => {
             const drawer = document.getElementById('vpDrawer');
             const toggle = document.getElementById('vpToggle');
@@ -453,10 +448,41 @@
             if (!drawer || !toggle || !backdrop) return;
 
             observer.disconnect();
-            drawer.style.transition = 'none';
-            drawer.setAttribute('aria-hidden', 'false');
-            toggle.setAttribute('aria-expanded', 'true');
-            backdrop.hidden = false;
+            document.body.append(backdrop, drawer);
+
+            function setDrawerOpen(open) {
+                drawer.setAttribute('aria-hidden', String(!open));
+                toggle.setAttribute('aria-expanded', String(open));
+                backdrop.hidden = !open;
+                try {
+                    localStorage.setItem(storageKey, String(open));
+                } catch {
+                    // The drawer remains usable when storage is unavailable.
+                }
+            }
+
+            const isOpen = () => drawer.getAttribute('aria-hidden') === 'false';
+            toggle.addEventListener('click', () => setDrawerOpen(!isOpen()));
+            document.getElementById('vpActiveSummary')?.addEventListener('click', () => setDrawerOpen(true));
+            drawer.querySelector('.vp-close')?.addEventListener('click', () => setDrawerOpen(false));
+            backdrop.addEventListener('click', () => setDrawerOpen(false));
+            document.addEventListener('keydown', event => {
+                if (event.key === 'Escape' && isOpen()) setDrawerOpen(false);
+            });
+
+            let restoreOpen = false;
+            try {
+                restoreOpen = localStorage.getItem(storageKey) === 'true';
+            } catch {
+                // Use the closed default if storage is unavailable.
+            }
+            if (restoreOpen) drawer.style.transition = 'none';
+            setDrawerOpen(restoreOpen);
+            if (restoreOpen) {
+                // Commit the restored position before the next action can animate.
+                drawer.getBoundingClientRect();
+                drawer.style.removeProperty('transition');
+            }
         });
         observer.observe(document.currentScript.parentElement, { childList: true });
     })();
