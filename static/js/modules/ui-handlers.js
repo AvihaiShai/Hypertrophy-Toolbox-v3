@@ -88,6 +88,7 @@ function addCustomSpinnerButtons(input) {
 
 export function initializeUIHandlers() {
     let activeScoreEditor = null;
+    let detailsPress = null;
 
     function confirmedScore(cell) {
         const displayed = cell.querySelector('.editable-text').textContent.trim();
@@ -205,8 +206,28 @@ export function initializeUIHandlers() {
         });
     });
 
+    document.addEventListener('pointerdown', event => {
+        if (!event.isTrusted || !event.isPrimary || event.button !== 0) return;
+        detailsPress = null;
+        const row = activeScoreEditor?.cell.closest('tr');
+        if (!row || !(event.target instanceof Element)) return;
+        const button = event.target.closest('.log-details');
+        if (button && row.contains(button)) {
+            detailsPress = { button, editor: activeScoreEditor, pointerId: event.pointerId };
+        }
+    }, true);
+    document.addEventListener('pointercancel', event => {
+        if (detailsPress?.pointerId === event.pointerId) detailsPress = null;
+    }, true);
+
     // Handle clicking outside editable fields
     document.addEventListener('click', function(e) {
+        if (detailsPress && e.isTrusted && e.pointerId === detailsPress.pointerId) {
+            const { button, editor } = detailsPress;
+            detailsPress = null;
+            // Releasing away from Details can send the click to a shared ancestor.
+            if (activeScoreEditor === editor && e.target !== button && e.target.contains(button)) return;
+        }
         // Don't hide if clicking on spinner buttons
         if (e.target.classList.contains('number-spinner-btn') || 
             e.target.closest('.number-spinner-btn')) {
