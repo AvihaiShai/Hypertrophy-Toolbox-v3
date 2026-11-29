@@ -21,6 +21,7 @@ import shutil
 import signal
 import subprocess
 import sys
+from collections.abc import Iterator
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from types import ModuleType
@@ -620,6 +621,11 @@ _FLASK_APP_ASSIGNMENT = re.compile(
     r"""FLASK_APP['"\]]*\s*(?::|=(?!=))\s*(?P<value>[^\s,;)\]}]+)"""
     r"""|['"]FLASK_APP['"]\s*,\s*(?P<setenv>['"][^'"]*['"])"""
 )
+_ENV_NAME_ITERATION = re.compile(
+    r"""^\s*for\s+\w+\s+in\s+\(\s*"""
+    r"""(?:['"][A-Z_][A-Z_0-9]*['"]\s*,\s*)+"""
+    r"""(?:(?:['"][A-Z_][A-Z_0-9]*['"]\s*)?\)\s*:|$)"""
+)
 _APP_OPTION = re.compile(r"""--app(?![\w-])(?:\s*=\s*|\s+|['"]\s*,\s*)(?P<value>[^\s,;)\]}]+)""")
 _FLASK_RUN_COMMAND = re.compile(
     r"(?:^|[;&|])\s*(?:&\s+)?"
@@ -637,12 +643,18 @@ def _literal_target(raw: str) -> str | None:
     return value
 
 
+def _flask_app_assignments(line: str) -> Iterator[re.Match[str]]:
+    # Skip the literal names at the start of a Python for-loop iterable.
+    names = _ENV_NAME_ITERATION.match(line)
+    return _FLASK_APP_ASSIGNMENT.finditer(line, names.end() if names else 0)
+
+
 def _bare_flask_run_lines(text: str) -> list[int]:
     """Find executable Flask run commands lacking a factory option or binding."""
     factory_configured = False
     violations = []
     for number, line in enumerate(text.splitlines(), 1):
-        for match in _FLASK_APP_ASSIGNMENT.finditer(line):
+        for match in _flask_app_assignments(line):
             target = _literal_target(match.group("value") or match.group("setenv") or "")
             factory_configured = target == FACTORY_TARGET
         if not _FLASK_RUN_COMMAND.search(line):
@@ -679,6 +691,38 @@ def test_flask_caller_tripwire_accepts_factory_commands_and_prose(text):
     assert _bare_flask_run_lines(text) == []
 
 
+def test_flask_caller_tripwire_distinguishes_cleanup_names_and_assignments():
+    cleanup = (
+        '    for name in ("PYTHONPATH", "PYTHONHOME", "FLASK_APP", '
+        '"FLASK_DEBUG", "TESTING", "HTTP_PROXY",'
+    )
+    assert list(_flask_app_assignments(cleanup)) == []
+
+    for assignment in (
+        "FLASK_APP={target}",
+        "export FLASK_APP={target}",
+        '$env:FLASK_APP = "{target}"',
+        '"FLASK_APP": "{target}"',
+        'os.environ["FLASK_APP"] = "{target}"',
+        'monkeypatch.setenv("FLASK_APP", "{target}")',
+        'os.putenv("FLASK_APP", "{target}")',
+        'os.environ.setdefault("FLASK_APP", "{target}")',
+        '[Environment]::SetEnvironmentVariable("FLASK_APP", "{target}")',
+        'env.__setitem__("FLASK_APP", "{target}")',
+        'env.update([("FLASK_APP", "{target}")])',
+        'for name in ("FLASK_APP", "FLASK_DEBUG"): os.putenv("FLASK_APP", "{target}")',
+    ):
+        factory_assignment = assignment.format(target=FACTORY_TARGET)
+        assert _bare_flask_run_lines(f"{factory_assignment}\nflask run") == [], factory_assignment
+
+        stale_assignment = assignment.format(target="app:app")
+        matches = list(_flask_app_assignments(stale_assignment))
+        assert len(matches) == 1, stale_assignment
+        match = matches[0]
+        assert _literal_target(match.group("value") or match.group("setenv")) == "app:app", stale_assignment
+        assert _bare_flask_run_lines(f"{stale_assignment}\nflask run") == [2], stale_assignment
+
+
 def test_flask_run_callers_use_the_factory():
     """A stale ``FLASK_APP`` serves an uninitialized runtime (PR-1, GA-1).
 
@@ -708,7 +752,7 @@ def test_flask_run_callers_use_the_factory():
         text = data.decode("utf-8", errors="replace")
         violations.extend(f"{name}:{number}: flask run without the factory target" for number in _bare_flask_run_lines(text))
         for number, line in enumerate(text.splitlines(), 1):
-            for match in _FLASK_APP_ASSIGNMENT.finditer(line):
+            for match in _flask_app_assignments(line):
                 target = _literal_target(match.group("value") or match.group("setenv") or "")
                 if target is not None and target != FACTORY_TARGET:
                     violations.append(f"{name}:{number}: FLASK_APP -> {target}")

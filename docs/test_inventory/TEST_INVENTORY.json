@@ -251,7 +251,7 @@
     "total_tests": 1052
   },
   "pytest": {
-    "collected_deterministic": 4947,
+    "collected_deterministic": 4948,
     "deterministic_files": 147,
     "environment_dependent_files": [
       {
@@ -266,7 +266,7 @@
       },
       {
         "file": "tests/test_app_factory.py",
-        "tests": 44
+        "tests": 45
       },
       {
         "file": "tests/test_auto_backup.py",
