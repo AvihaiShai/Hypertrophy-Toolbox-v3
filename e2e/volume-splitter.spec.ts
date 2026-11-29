@@ -11,7 +11,7 @@
  */
 import type { Locator, Page, Response, Route } from '@playwright/test';
 import { test as dataSafetyTest } from './console-guard';
-import { distribution, expectDistributionKeyboardScroll, expectRangeTarget, rangeHitTarget, readVolumeTextContrast, renderVolume, VOLUME_INPUT } from './volume-layout';
+import { calculateVolume, distribution, expectDistributionKeyboardScroll, expectRangeTarget, rangeHitTarget, readVolumeTextContrast, renderVolume, VOLUME_INPUT } from './volume-layout';
 import {
   test,
   expect,
@@ -793,6 +793,95 @@ test.describe('Volume Splitter tooltips', () => {
   });
 });
 
+const CALCULATE_ROUTE = '**/api/calculate_volume';
+
+dataSafetyTest.describe('Volume slider tooltip ownership', () => {
+  for (const [input, theme] of [['same-range move', 'light'], ['fresh hover', 'dark']] as const) {
+    dataSafetyTest(`shows one complete recommendation after ${input}`, async ({ page, baseURL }, info) => {
+      await page.setViewportSize({ width: 320, height: 844 });
+      await page.context().addCookies([{ name: 'ui-scale-level', value: '8', url: baseURL! }]);
+      await page.addInitScript(dark => localStorage.setItem('darkMode', String(dark)), theme === 'dark');
+      await openVolume(page);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await expect(page.locator('html')).toHaveAttribute('data-scale', '8');
+
+      const ranges = { Traps: { min: 11, max: 17 }, 'Middle-Traps': { min: 23, max: 31 } };
+      await page.route(CALCULATE_ROUTE, async route => {
+        const submitted = route.request().postDataJSON();
+        const response = await route.fetch({ postData: { ...submitted, ranges: { ...submitted.ranges, ...ranges } } });
+        await route.fulfill({ response });
+      }, { times: 1 });
+      expect((await calculateVolume(page)).ranges).toMatchObject(ranges);
+
+      const traps = page.getByRole('slider', { name: 'Traps', exact: true });
+      const middle = page.getByRole('slider', { name: 'Middle-Traps', exact: true });
+      const tips = page.locator('[data-tippy-root] .tippy-box[data-state="visible"]').filter({ hasText: 'Recommended weekly sets:' });
+      const measureTips = () => tips.evaluateAll(boxes => boxes.map(box => {
+        const text = document.createRange();
+        text.selectNodeContents(box.querySelector('.tooltip-content')!);
+        const rect = box.getBoundingClientRect().toJSON();
+        const textRects = Array.from(text.getClientRects()).filter(part => part.width > 0 && part.height > 0).map(part => part.toJSON());
+        const fits = [rect, ...textRects].every(part => part.left >= 0 && part.right <= innerWidth &&
+          part.top >= 0 && part.bottom <= innerHeight);
+        return { content: box.textContent!.trim().replace(/\s+/g, ' '), rect, textRects, fits };
+      }));
+      const showRecommendation = async (phase: string, owner: keyof typeof ranges) => {
+        const { min, max } = ranges[owner];
+        const content = `${owner} Recommended weekly sets: ${min}–${max} Adjust slider to match your plan`;
+        await expect.soft.poll(async () => (await measureTips()).map(tip => tip.content), {
+          message: `${phase} shows only ${owner}'s recommendation`, timeout: 1500,
+        }).toEqual([content]);
+        const samples = await measureTips();
+        await info.attach(phase, { body: JSON.stringify(samples), contentType: 'application/json' });
+        const ownerTip = samples.find(tip => tip.content === content);
+        if (ownerTip) {
+          expect.soft(ownerTip.textRects.length, `${phase} lays out the recommendation text`).toBeGreaterThan(0);
+          expect.soft(ownerTip.fits, `${phase} fits the entire popup and its text in the viewport`).toBe(true);
+        }
+      };
+
+      await traps.hover();
+      await showRecommendation('pointer-only', 'Traps');
+      const box = (await traps.boundingBox())!;
+      const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      if (input === 'fresh hover') await page.mouse.move(1, 1);
+      await traps.focus();
+      await page.keyboard.press('Tab');
+      await expect(middle).toBeFocused();
+      await showRecommendation('keyboard', 'Middle-Traps');
+      expect(await traps.evaluate(node => node.matches(':hover'))).toBe(input === 'same-range move');
+      await traps.evaluate(node => {
+        node.setAttribute('data-pointer-entered', 'no');
+        node.addEventListener('pointerenter', () => node.setAttribute('data-pointer-entered', 'yes'), { once: true });
+      });
+      if (input === 'same-range move') await page.mouse.move(point.x + 3, point.y);
+      else await traps.hover();
+      expect(await traps.evaluate(node => node.matches(':hover'))).toBe(true);
+      await expect(traps).toHaveAttribute('data-pointer-entered', input === 'fresh hover' ? 'yes' : 'no');
+      await expect(middle).toBeFocused();
+      await expect(middle).toHaveAccessibleName('Middle-Traps');
+      await expect(middle).toHaveValue('0');
+      await expect(middle).toHaveAccessibleDescription(/Recommended weekly sets: 23–31/);
+      await expect(middle).not.toHaveAccessibleDescription(/11–17/);
+      await showRecommendation('pointer while another slider is focused', 'Traps');
+
+      if (input === 'same-range move') {
+        await page.mouse.move(1, 1);
+        await showRecommendation('pointer exit', 'Middle-Traps');
+        await expect(middle).toHaveValue('0');
+      } else {
+        const calculation = responseFor(page, 'POST', CALCULATE_PATH);
+        await page.keyboard.press('ArrowRight');
+        expect((await (await calculation).json()).data.ranges).toMatchObject(ranges);
+        await expect(middle).toHaveValue('1');
+        await showRecommendation('native range key with pointer parked', 'Middle-Traps');
+      }
+      await expect(middle).toBeFocused();
+      await expect(middle).toHaveAccessibleDescription(/Recommended weekly sets: 23–31/);
+    });
+  }
+});
+
 /**
  * Volume Splitter calculation-failure feedback.
  *
@@ -805,7 +894,6 @@ test.describe('Volume Splitter tooltips', () => {
  * Pacing is `page.waitForResponse`, never a hard wait — a hard wait here would
  * move the inventory's hard-wait-lines-per-file surface for this spec.
  */
-const CALCULATE_ROUTE = '**/api/calculate_volume';
 const CALCULATE_ERROR_REGION = '#volume-calculate-error';
 const CALCULATE_ERROR_TESTID = '[data-testid="volume-calculate-error"]';
 const TOAST_RETRY = '#liveToast button[aria-label="Retry volume calculation"]';
