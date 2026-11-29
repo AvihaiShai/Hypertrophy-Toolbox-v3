@@ -113,18 +113,19 @@ dt { font-weight:600 }
 .steps li { display:flex; flex-direction:column; align-items:flex-start; gap:4px }
 .erase-panel { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 20px }
 .erase-panel p { margin-top:4px; max-width:76ch }
-.erase-receipt { width:100%; padding-top:12px; border-top:1px solid var(--ui-hairline); overflow-wrap:anywhere }
+.erase-receipt { width:100%; padding-top:12px; border-top:1px solid var(--ui-hairline); overflow-wrap:anywhere; scroll-margin-block-start:calc(var(--header-space,64px) + 16px) }
+.erase-receipt[data-positioning] { visibility:hidden }
 .erase-receipt .ui-btn { margin-top:8px }
 .preview-banner { margin-bottom:16px; overflow-wrap:anywhere }
-dialog { width:calc(100% - 2 * var(--ui-gutter)); max-width:480px; max-height:calc(100dvh - 32px); overflow:hidden; padding:0; color:var(--ink-1); background:var(--surface-2); border:1px solid var(--ui-hairline); border-radius:var(--ui-modal-radius); box-shadow:var(--shadow-elev-2) }
+dialog { width:calc(100% - 2 * var(--ui-gutter)); max-width:480px; max-height:var(--dialog-height-limit,calc(100dvh - 32px)); overflow:hidden; padding:0; color:var(--ink-1); background:var(--surface-2); border:1px solid var(--ui-hairline); border-radius:var(--ui-modal-radius); box-shadow:var(--shadow-elev-2) }
 dialog[open] { display:flex; flex-direction:column }
 dialog::backdrop { background:var(--ui-drawer-backdrop) }
 body:has(dialog[open]) { overflow:hidden }
 .ui-modal__header,.ui-modal__footer,.modal-body { padding:16px }
 .ui-modal__header,.ui-modal__footer { flex:none }
-.modal-body { min-height:0; overflow:auto; overscroll-behavior:contain }
+.modal-body { flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:contain }
 .ui-modal__header { display:flex; align-items:center; gap:8px; border-bottom:1px solid var(--ui-hairline) }
-.close { display:grid; place-items:center; width:40px; height:40px; margin-left:auto; border:0; border-radius:var(--ui-control-radius); background:transparent; color:var(--ink-1) }
+.close { display:grid; place-items:center; flex:none; width:40px; height:40px; margin-left:auto; border:0; border-radius:var(--ui-control-radius); background:transparent; color:var(--ink-1) }
 .close:hover { background:var(--surface-1) }
 .modal-body ul { margin-top:8px }
 .modal-body strong,.catalog-note { margin-top:12px }
@@ -290,8 +291,8 @@ body:has(dialog[open]) { overflow:hidden }
   <header class="ui-modal__header"><h2 id="eraseDataModalLabel">Confirm Data Erasure</h2>
     <button type="button" class="close" data-dismiss aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
   </header>
-  <div class="modal-body"><p id="confirm-warning">Are you sure you want to erase all data? Erasing your data cannot be undone in the app. A database backup may be created before erasing. Restoring it requires manually replacing the SQLite file.</p>
-    <strong>This will delete the following data</strong>
+  <div class="modal-body" role="region" aria-labelledby="erase-scope-heading" tabindex="0"><p id="confirm-warning">Are you sure you want to erase all data? Erasing your data cannot be undone in the app. A database backup may be created before erasing. Restoring it requires manually replacing the SQLite file.</p>
+    <strong id="erase-scope-heading">This will delete the following data</strong>
     <ul><li>All workout plans</li><li>All progression goals</li><li>All workout logs</li><li>All volume plans</li><li>All Backup Center snapshots</li><li>Your profile, saved lifts and preferences</li><li>Calibration settings, learned calibrations, exercise transfer ratios and ignored transfers</li><li>Fatigue Context settings</li><li>All body composition measurements</li></ul>
     <p class="catalog-note">The exercise catalog stays available.</p>
   </div>
@@ -332,6 +333,11 @@ function syncHeaderClearance() {
   const height = document.querySelector('.bar').getBoundingClientRect().height;
   root.style.setProperty('--header-space', height / Number(root.style.zoom || 1) + 'px');
 }
+function syncDialogHeight() {
+  // Fixed dialog chrome needs clearance in the rendered viewport after page zoom.
+  const zoom = Number(root.style.zoom || 1);
+  root.style.setProperty('--dialog-height-limit', Math.max(0, (window.innerHeight - 32) / zoom) + 'px');
+}
 function setScale(level) {
   const zoom = [0,.75,.8,.85,.9,.95,1,1.1,1.2][level];
   root.style.zoom = zoom;
@@ -341,6 +347,7 @@ function setScale(level) {
   byId('smaller').disabled = level === 1;
   byId('larger').disabled = level === 8;
   syncHeaderClearance();
+  syncDialogHeight();
 }
 menu.onclick = () => setMenu(!expanded(menu));
 analyze.onclick = () => setAnalyze(!expanded(analyze));
@@ -361,6 +368,18 @@ setAnalyze(params.get('analyze') === 'open');
 setTheme(params.get('theme') === 'dark');
 setScale(/^[1-8]$/.test(params.get('scale')) ? Number(params.get('scale')) : 6);
 new ResizeObserver(syncHeaderClearance).observe(document.querySelector('.bar'));
+window.addEventListener('resize', syncDialogHeight);
+
+const stylesReady = new Promise(resolve => window.addEventListener('load', resolve, { once: true }));
+const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+async function settlePreviewLayout() {
+  await stylesReady;
+  await document.fonts.ready;
+  await nextFrame();
+  syncHeaderClearance();
+  syncDialogHeight();
+  await nextFrame();
+}
 
 const erase = byId('eraseDataModal');
 const trigger = byId('eraseDataBtn');
@@ -380,8 +399,12 @@ function openErase() {
   byId('cancelErase').focus();
 }
 
-function focusReceipt() {
-  receipt.scrollIntoView({ block: 'nearest' });
+async function focusReceipt() {
+  // Render the entire outcome before positioning it, including possible path wrapping.
+  await settlePreviewLayout();
+  if (receipt.hidden || !receipt.hasAttribute('data-positioning')) return;
+  receipt.scrollIntoView({ block: 'center', behavior: 'instant' });
+  receipt.removeAttribute('data-positioning');
   receipt.focus({ preventScroll: true });
 }
 
@@ -412,6 +435,7 @@ function showResult(state) {
   if (hasFilename) welcome.prepend(byId('preview-banner').content.cloneNode(true));
   byId('receipt-file').hidden = !hasFilename;
   byId('reload-preview').hidden = state !== 'reload-fallback';
+  receipt.setAttribute('data-positioning', '');
   receipt.hidden = false;
 
   if (erase.open) erase.close();
@@ -480,17 +504,21 @@ document.addEventListener('click', event => {
   byId('destination-path').textContent = path;
   preview.showModal();
 });
-const previewState = params.get('state');
-if (resultStates.includes(previewState)) {
-  showResult(previewState);
-} else if (params.get('modal') === 'erase' || previewState === 'pending') {
-  trigger.scrollIntoView({ block: 'center' });
-  openErase();
-  if (previewState === 'pending') {
-    showPending();
-    setTimeout(() => showResult('unknown'), 30000);
+async function openInitialState() {
+  const previewState = params.get('state');
+  if (resultStates.includes(previewState)) {
+    showResult(previewState);
+  } else if (params.get('modal') === 'erase' || previewState === 'pending') {
+    await settlePreviewLayout();
+    trigger.scrollIntoView({ block: 'center', behavior: 'instant' });
+    openErase();
+    if (previewState === 'pending') {
+      showPending();
+      setTimeout(() => showResult('unknown'), 30000);
+    }
   }
 }
+openInitialState();
 </script>
 </body>
 </html>
