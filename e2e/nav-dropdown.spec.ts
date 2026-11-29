@@ -766,40 +766,118 @@ test.describe('#733 mobile menu panel', () => {
 
   test('mobile menu lifecycle listeners are registered exactly once per page load', async ({ page }) => {
     await page.addInitScript(() => {
-      const log: Record<string, number> = {};
-      (window as unknown as { __navListenerLog: Record<string, number> }).__navListenerLog = log;
-      const original = EventTarget.prototype.addEventListener;
-      EventTarget.prototype.addEventListener = function (
-        this: EventTarget,
+      const persistent = {
+        'panel:show.bs.collapse': 0,
+        'panel:shown.bs.collapse': 0,
+        'panel:hidden.bs.collapse': 0,
+        'panel:click': 0,
+        'window:click': 0,
+        'window:resize': 0,
+      };
+      type TrapTarget = 'panel' | 'document' | 'window';
+      const active = new Map((['panel', 'document', 'window'] as const).map(target => [
+        target, [new Set<EventListenerOrEventListenerObject>(), new Set<EventListenerOrEventListenerObject>()],
+      ]));
+      let trapAdds = 0;
+      let trapRemoves = 0;
+      let unmatchedTrapRemoves = 0;
+      let persistentRemoves = 0;
+      const scope = window as Window & { readNavListenerAudit?: () => unknown };
+      scope.readNavListenerAudit = () => ({
+        persistent, persistentRemoves, trapAdds, trapRemoves, unmatchedTrapRemoves,
+        active: Object.fromEntries([...active].map(([target, listeners]) =>
+          [target, listeners[0].size + listeners[1].size])),
+      });
+
+      function record(
+        target: EventTarget,
         type: string,
         listener: EventListenerOrEventListenerObject | null,
-        options?: boolean | AddEventListenerOptions,
+        options: boolean | EventListenerOptions | undefined,
+        adding: boolean,
       ) {
-        if (this instanceof Element && this.id === 'navbarNav') {
-          const key = `navbarNav:${type}`;
-          log[key] = (log[key] ?? 0) + 1;
-        } else if (this === window && type === 'resize' && /navbar-enhancements/.test(new Error().stack ?? '')) {
-          log['window:resize(navbar-enhancements)'] = (log['window:resize(navbar-enhancements)'] ?? 0) + 1;
+        const panel = target instanceof Element && target.id === 'navbarNav';
+        const scope: TrapTarget | null = panel ? 'panel' : target === document ? 'document' : target === window ? 'window' : null;
+        if (!scope || !listener) return;
+        const relevantWindow = scope === 'window' && ['click', 'resize', 'keydown'].includes(type);
+        if ((relevantWindow || scope === 'document' && type === 'keydown') &&
+            !/navbar-enhancements\.js/.test(new Error().stack ?? '')) return;
+        const key = scope + ':' + type;
+        if (Object.hasOwn(persistent, key)) {
+          if (adding) persistent[key as keyof typeof persistent] += 1;
+          else persistentRemoves += 1;
         }
-        return original.call(this, type, listener, options);
+        if (type !== 'keydown') return;
+        const capture = typeof options === 'boolean' ? options : Boolean(options?.capture);
+        const listeners = active.get(scope)![Number(capture)];
+        if (adding) {
+          trapAdds += 1;
+          listeners.add(listener);
+        } else {
+          trapRemoves += 1;
+          if (!listeners.delete(listener)) unmatchedTrapRemoves += 1;
+        }
+      }
+
+      const add = EventTarget.prototype.addEventListener;
+      const remove = EventTarget.prototype.removeEventListener;
+      EventTarget.prototype.addEventListener = function (
+        this: EventTarget, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions,
+      ) {
+        record(this, type, listener, options, true);
+        return add.call(this, type, listener, options);
       } as typeof EventTarget.prototype.addEventListener;
+      EventTarget.prototype.removeEventListener = function (
+        this: EventTarget, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | EventListenerOptions,
+      ) {
+        record(this, type, listener, options, false);
+        return remove.call(this, type, listener, options);
+      } as typeof EventTarget.prototype.removeEventListener;
     });
+
+    const audit = () => page.evaluate(() => {
+      const scope = window as Window & { readNavListenerAudit?: () => unknown };
+      if (!scope.readNavListenerAudit) throw new Error('Navbar listener audit did not install');
+      return scope.readNavListenerAudit();
+    });
+    const expectAudit = async (adds: number, removes: number, documentTraps: number) => {
+      expect(await audit()).toEqual({
+        persistent: {
+          'panel:show.bs.collapse': 1,
+          'panel:shown.bs.collapse': 1,
+          'panel:hidden.bs.collapse': 1,
+          'panel:click': 1,
+          'window:click': 1,
+          'window:resize': 1,
+        },
+        persistentRemoves: 0, trapAdds: adds, trapRemoves: removes, unmatchedTrapRemoves: 0,
+        active: { panel: 0, document: documentTraps, window: 0 },
+      });
+    };
 
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto(ROUTES.HOME);
     await waitForPageReady(page);
-    await openAndSettle(page); // the keydown trap is attached on open
+    await expectAudit(0, 0, 0);
+    for (const [index, dismissal] of ['Escape', 'breakpoint', 'Escape'].entries()) {
+      await page.locator(TOGGLER).click();
+      await expectPageHeld(page);
+      await expectAudit(index + 1, index, 1);
+      await waitForPanelSettled(page);
+      const wrapped = await tabFrom(page, '#darkModeToggle');
+      expect(wrapped).toMatchObject({ key: 'Tab', defaultPrevented: true, activeId: 'nav-workout-plan' });
 
-    const log = await page.evaluate(
-      () => (window as unknown as { __navListenerLog: Record<string, number> }).__navListenerLog,
-    );
-    expect({
-      shown: log['navbarNav:shown.bs.collapse'] ?? 0,
-      hidden: log['navbarNav:hidden.bs.collapse'] ?? 0,
-      click: log['navbarNav:click'] ?? 0,
-      keydown: log['navbarNav:keydown'] ?? 0,
-      resize: log['window:resize(navbar-enhancements)'] ?? 0,
-    }).toEqual({ shown: 1, hidden: 1, click: 1, keydown: 1, resize: 1 });
+      if (dismissal === 'Escape') await page.keyboard.press('Escape');
+      else await page.setViewportSize({ width: 1360, height: 812 });
+      await waitForMenuClosed(page);
+      expect(await menuIsReleased(page)).toEqual([]);
+      await expectAudit(index + 1, index + 1, 0);
+      if (dismissal === 'breakpoint') {
+        const desktopTab = await tabFrom(page, '#darkModeToggle');
+        expect(desktopTab).toMatchObject({ key: 'Tab', defaultPrevented: false, insideNavbarNav: false });
+        await page.setViewportSize({ width: 375, height: 812 });
+      }
+    }
   });
 });
 

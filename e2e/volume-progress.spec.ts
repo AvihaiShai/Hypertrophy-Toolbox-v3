@@ -543,7 +543,7 @@ const MOTION_DRAWER_SELECTORS = {
     toggle: '#vpToggle',
     summary: '#vpActiveSummary',
     close: '#vpDrawer .vp-close',
-    target: '#vpDrawer .vp-row .vp-progress',
+    target: '#vpDrawer progress[aria-label="Chest planned sets"]',
     underlay: '#tab-all',
     header: '#navbar',
 };
@@ -671,20 +671,34 @@ motionTest.describe('Motion acceptance · Plan Volume targets drawer', () => {
                     new URL(response.url()).pathname === VOLUME_PROGRESS_ENDPOINT && response.ok());
                 await page.reload();
                 const response = await volumeResponse;
-                expect((await response.json()).data, 'the reload received targets for this active Volume plan').toMatchObject({
+                const { data } = await response.json() as {
+                    data: { rows: Array<{ muscle_group: string; planned: number; target: number }> };
+                };
+                expect(data, 'the reload received targets for this active Volume plan').toMatchObject({
                     active_plan_exists: true,
                     active_plan: { id: planId },
-                    rows: expect.arrayContaining([expect.objectContaining({ muscle_group: 'Chest', target: 12 })]),
+                    rows: expect.arrayContaining([expect.objectContaining({
+                        muscle_group: 'Chest', planned: expect.any(Number), target: 12,
+                    })]),
                 });
+                const chestRows = data.rows.filter(row => row.muscle_group === 'Chest');
+                expect(chestRows, 'the response contains one Chest target').toHaveLength(1);
+                const [{ planned, target }] = chestRows;
+                const setsText = (value: number) => Number.isInteger(value) ? String(value) : value.toFixed(1);
                 await waitForPageReady(page);
                 const drawer = page.getByRole('complementary', { name: 'Volume targets' });
                 await expect(drawer).toBeVisible();
-                await expect(drawer.getByRole('progressbar', { name: 'Chest planned sets' })).toBeVisible();
-                await expect(drawer.locator('.vp-row__sets')).toHaveText(/\d+(?:\.\d)? \/ 12/);
+                const chestProgress = page.getByRole('progressbar', { name: 'Chest planned sets', exact: true });
+                const chestRow = drawer.locator('.vp-row').filter({ has: chestProgress });
+                await expect(chestRow).toHaveCount(1);
+                await expect(chestRow.getByRole('progressbar')).toBeVisible();
+                await expect(chestRow.locator('.vp-row__sets')).toHaveText(setsText(planned) + ' / ' + setsText(target));
                 await nextMotionFrames(page);
 
                 const trace = await read(response.url());
-                await info.attach('drawer cold restoration frames', { body: JSON.stringify(trace), contentType: 'application/json' });
+                await info.attach('drawer cold restoration frames', {
+                    body: JSON.stringify({ ...trace, responseRows: data.rows }), contentType: 'application/json',
+                });
                 expect(trace.navigation).toBe('reload');
                 expect(trace.mark.timeOrigin).not.toBe(oldTimeOrigin);
                 expect(trace.mark).toMatchObject({ readyState: 'loading', drawerAlreadyPresent: false, stored: 'true' });
