@@ -440,6 +440,83 @@ guardedTest.describe('Profile reference lift persistence', () => {
       await expectLift(page, savedLift(BENCH_KEY, 115, 100));
       await expectLift(page, savedLift(SQUAT_KEY, 108, 5));
     });
+
+    for (const [width, theme] of [[320, 'light'], [390, 'dark']] as const) {
+      guardedTest(`keeps the active promotion toast and settled lift draft readable at ${width}px`, async ({ page, request, baseURL }) => {
+        await seedLearnedBench(request, 101);
+        expect(baseURL).toBeTruthy();
+        await installFrameSettings(page);
+        await openFramePass(page, baseURL!, ROUTES.USER_PROFILE, { width, theme, scale: 8 });
+        await expect(promote(page)).toBeVisible();
+        await page.evaluate(() => document.fonts.ready.then(() => {}));
+
+        const promoted = reply(page, PROMOTE, 'POST');
+        await confirmFrom(page, promote(page), true);
+        expect(await readSuccess(await promoted)).toMatchObject(savedLift(BENCH_KEY, 112.5, 101));
+
+        const weight = liftField(page, BENCH_KEY, 'weight');
+        const row = liftForm(page).locator(`[data-lift-key="${BENCH_KEY}"]`);
+        const notice = row.locator('[data-lift-save-note]');
+        const toast = page.locator('#liveToast.bg-success');
+        const value = '112.5 kg × 101';
+        await expect(weight).toHaveValue('112.5');
+        await weight.fill('115');
+        await weight.press('ArrowLeft');
+        await weight.evaluate(field => field.scrollIntoView({ behavior: 'instant', block: 'center' }));
+        await expect(notice).toContainText(/edits to this lift remain unsaved/i);
+        await expect(toast.locator('.toast-message')).toHaveText(`Promoted to Profile reference lift: ${BENCH} ${value}`);
+        await expect(toast.getByRole('button', { name: 'Close', exact: true })).toBeVisible();
+
+        const active = await toast.evaluate(async (surface, valueText) => {
+          await Promise.all(surface.getAnimations().map(animation => animation.finished));
+          const message = surface.querySelector('.toast-message')!;
+          const text = message.firstChild!;
+          const offset = text.textContent!.indexOf(valueText);
+          const glyphs = document.createRange();
+          glyphs.selectNodeContents(message);
+          const value = document.createRange();
+          value.setStart(text, offset);
+          value.setEnd(text, offset + valueText.length);
+          const bounds = surface.getBoundingClientRect();
+          const insideViewport = (rect: DOMRect) => rect.width > 0 && rect.height > 0 &&
+            rect.left >= -0.5 && rect.right <= innerWidth + 0.5 && rect.top >= -0.5 && rect.bottom <= innerHeight + 0.5;
+          const insideSurface = (rect: DOMRect) => insideViewport(rect) &&
+            rect.left >= bounds.left - 0.5 && rect.right <= bounds.right + 0.5;
+          const close = surface.querySelector('button[aria-label="Close"]')!;
+          const button = close.getBoundingClientRect();
+          const target = document.elementFromPoint(button.left + button.width / 2, button.top + button.height / 2);
+          const textFits = (range: Range) => range.getClientRects().length > 0 &&
+            Array.from(range.getClientRects()).every(insideSurface);
+          return {
+            active: surface.classList.contains('show'),
+            noPageOverflow: document.documentElement.scrollWidth <= innerWidth,
+            surfaceFits: insideViewport(bounds),
+            messageFits: textFits(glyphs),
+            valueFits: textFits(value),
+            closeFits: insideSurface(button) && close.contains(target),
+          };
+        }, value);
+        expect.soft(active).toEqual({
+          active: true, noPageOverflow: true, surfaceFits: true,
+          messageFits: true, valueFits: true, closeFits: true,
+        });
+
+        await expect(toast).toBeHidden({ timeout: 7500 });
+        await expect(weight).toBeFocused();
+        await expect(weight).toHaveValue('115');
+        await expect(liftField(page, BENCH_KEY, 'reps')).toHaveValue('101');
+        await expect(liftStatus(page)).toContainText('Other lifts saved');
+        await expect(notice).toBeInViewport({ ratio: 1 });
+        expect(await notice.evaluate(node => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const boxes = Array.from(range.getClientRects());
+          return boxes.length > 0 && boxes.every(box => box.left >= 0 && box.right <= innerWidth &&
+            box.top >= 0 && box.bottom <= innerHeight &&
+            node.contains(document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2)));
+        })).toBe(true);
+      });
+    }
   });
 });
 
