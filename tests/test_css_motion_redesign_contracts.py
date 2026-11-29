@@ -129,6 +129,87 @@ def test_motion_static_and_named_longhand_controls() -> None:
     }) == []
 
 
+LOG_EDITOR = '.scored-cell:has(.number-input-wrapper:not([hidden]))'
+LOG_TIMING = {
+    "property": "background-color",
+    "duration": "var(--dur-fast)",
+    "timing-function": "var(--ease-out)",
+}
+
+
+@pytest.mark.parametrize(
+    ("omitted", "diagnostic"),
+    [
+        ("property", "avoid implicit all"),
+        ("duration", "requires an authored transition-duration"),
+        ("timing-function", "transition-timing-function for background-color must reference --ease-out"),
+    ],
+)
+def test_motion_log_editor_rejects_omitted_longhand(omitted: str, diagnostic: str) -> None:
+    def rule(skip: str = "") -> str:
+        declarations = " ".join(
+            f"transition-{name}: {value};" for name, value in LOG_TIMING.items() if name != skip
+        )
+        return f"@media (max-width: 1359.98px) {{ {LOG_EDITOR} {{ {declarations} }} }}"
+
+    stock = {"tokens.css": TOKENS, "pages-workout-log.css": rule()}
+    assert _check("fixture", sheets=stock) == []
+    broken = {**stock, "pages-workout-log.css": rule(omitted)}
+    errors = _check("fixture", sheets=broken)
+    assert len(errors) == 1 and diagnostic in errors[0] and LOG_EDITOR in errors[0], errors
+    assert _check("fixture", sheets=stock) == []
+
+
+def test_motion_overlay_longhand_durations_follow_the_property_list() -> None:
+    def diagnostic(durations: str) -> list[str]:
+        return _check("fixture", sheets={"tokens.css": TOKENS, "components.css": f"""
+          .modal.fade {{
+            transition-property: opacity, color;
+            transition-duration: {durations};
+            transition-timing-function: var(--ease-out);
+          }}
+        """})
+
+    assert diagnostic("var(--dur-base), var(--dur-fast)") == []
+    errors = diagnostic("var(--dur-fast), var(--dur-base)")
+    assert len(errors) == 2, errors
+    assert any("for opacity must reference --dur-base" in error for error in errors), errors
+    assert any("for color must reference --dur-fast" in error for error in errors), errors
+    repeated = diagnostic("var(--dur-base)")
+    assert len(repeated) == 1 and "for color must reference --dur-fast" in repeated[0], repeated
+    assert diagnostic("var(--dur-base), var(--dur-fast)") == []
+
+
+def test_motion_shorthand_supplies_and_resets_ordered_longhands() -> None:
+    def diagnostic(css: str) -> list[str]:
+        return _check("fixture", sheets={"tokens.css": TOKENS, "components.css": css})
+
+    opacity = ".modal.fade { transition-property: opacity; }"
+    color = ".modal.fade { transition: color var(--dur-fast) var(--ease-out); }"
+    duration = ".modal.fade { transition-duration: var(--dur-fast); }"
+    assert diagnostic(opacity + color + duration) == []
+    errors = diagnostic(color + duration + opacity)
+    assert len(errors) == 1 and "for opacity must reference --dur-base" in errors[0], errors
+    assert diagnostic(color.replace(";", " !important;") + duration + opacity) == []
+
+    covered = f"{LOG_EDITOR} {{ transition: color var(--dur-fast) var(--ease-out); }}"
+    override = f"@media (width < 768px) {{ {LOG_EDITOR} {{ transition-property: background-color; }} }}"
+    assert diagnostic(covered + override) == []
+    wrong_condition = f"@media (width >= 768px) {{ {covered} }}"
+    errors = diagnostic(wrong_condition + override)
+    assert len(errors) == 1 and "requires an authored transition-duration" in errors[0], errors
+
+
+def test_motion_retired_modal_opt_in_cannot_own_travel() -> None:
+    css = ".modal.fade { transition: opacity var(--dur-base) var(--ease-out); }"
+    stock = {"tokens.css": TOKENS, "components.css": css}
+    assert _check("fixture", sheets=stock) == []
+    marker = css.replace(".modal.fade", ".modal.fade.ui-modal-fade")
+    errors = _check("fixture", sheets={**stock, "components.css": css + marker})
+    assert len(errors) == 1 and "retired modal opt-in" in errors[0] and ".ui-modal-fade" in errors[0], errors
+    assert _check("fixture", sheets=stock) == []
+
+
 @pytest.mark.parametrize(
     ("file", "selector"),
     [

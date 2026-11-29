@@ -2593,7 +2593,6 @@ test.describe('Motion acceptance · Execution Style footer held paint', () => {
         let heldTrace;
         try {
           await nextMotionFrames(page);
-          await settlePaint();
           await nextMotionFrames(page);
           heldTrace = await read(false);
           await page.mouse.move(outside!.x, outside!.y);
@@ -2611,12 +2610,16 @@ test.describe('Motion acceptance · Execution Style footer held paint', () => {
         expect(down, action + ' receives trusted native pointerdown').toMatchObject({ trusted: true });
         expect(release, action + ' receives a trusted release outside its bounds').toMatchObject({ trusted: true });
         const before = trace.frames.filter(frame => frame.at < down!.at && frame.targets.button?.hit).at(-1)?.targets.button;
-        const held = heldTrace.frames.filter(frame => frame.at > down!.at && frame.targets.button?.active)
-          .map(frame => frame.targets.button!);
+        const held = heldTrace.frames.filter(frame => frame.at >= down!.at);
         expect(before, action + ' has a settled hovered paint sample').toBeDefined();
         expect(held.length, action + ' has multiple real held frames').toBeGreaterThan(1);
-        expect.soft(targetPaint(held.at(-1)!), theme + ' ' + action + ' held press changes foreground, fill or border')
+        expect(held.every(frame => frame.targets.button?.active && frame.targets.button.hit),
+          action + ' is active and hit-testable on every frame of the native hold').toBe(true);
+        const pressed = targetPaint(held[0].targets.button!);
+        expect.soft(pressed, theme + ' ' + action + ' first held frame changes foreground, fill or border')
           .not.toEqual(targetPaint(before!));
+        expect.soft(held.map(frame => targetPaint(frame.targets.button!)),
+          theme + ' ' + action + ' has stable paint from the first held frame').toEqual(held.map(() => pressed));
         const baseline = targetPosition(before!);
         const displacement = trace.frames.flatMap(frame => frame.targets.button ?
           targetPosition(frame.targets.button).map((edge, index) => Math.abs(edge - baseline[index])) : []);

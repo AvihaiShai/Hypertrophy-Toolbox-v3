@@ -29,7 +29,10 @@ import {
 } from './fixtures';
 import { moreButton } from './workout-plan-redesign';
 import { test as motionTest } from './strict-fixtures';
-import { expectHeldPress, expectModalMotion, heldPress, modalCancel, traceModalAction } from './motion-interactions';
+import {
+  armMotionTrace, expectHeldPress, expectModalMotion, heldPress, modalCancel, nextMotionFrames,
+  targetPaint, targetPosition, traceModalAction,
+} from './motion-interactions';
 
 async function showToastViaModule(
   page: Page,
@@ -1821,7 +1824,7 @@ motionTest.describe('Motion acceptance · desktop and touch press', () => {
 
   motionTest.describe('phone with touchscreen', () => {
     motionTest.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
-    motionTest('opens Log Clear and cancels with real touch taps', async ({ page }) => {
+    motionTest('opens Log Clear and cancels with real touch taps', async ({ page }, info) => {
       await page.goto(ROUTES.WORKOUT_LOG);
       await waitForPageReady(page);
       expect(await page.evaluate(() => matchMedia('(hover: none) and (pointer: coarse)').matches)).toBe(true);
@@ -1829,6 +1832,57 @@ motionTest.describe('Motion acceptance · desktop and touch press', () => {
       const clear = page.locator('#clear-log-btn');
       const dialog = page.getByRole('dialog', { name: 'Confirm Clear Log' });
       const cancel = modalCancel(dialog);
+      await expect(clear).toBeEnabled();
+      await clear.scrollIntoViewIfNeeded();
+      const touchPoint = await clear.evaluate(node => {
+        const box = node.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        const y = box.top + box.height / 2;
+        return node.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+      });
+      expect(touchPoint, 'Clear Log is a genuine touch hit target').not.toBeNull();
+      const session = await page.context().newCDPSession(page);
+      const read = await armMotionTrace(page, { control: '#clear-log-btn' }, ['touchstart', 'touchcancel', 'pointercancel']);
+      try {
+        await nextMotionFrames(page);
+        await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [touchPoint!] });
+        try {
+          for (let pass = 0; pass < 3; pass++) await nextMotionFrames(page);
+        } finally {
+          await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+        }
+        await nextMotionFrames(page);
+      } finally {
+        await session.detach();
+      }
+      const trace = await read();
+      await info.attach('Log Clear native touchscreen hold and cancellation', {
+        body: JSON.stringify(trace), contentType: 'application/json',
+      });
+      const down = trace.events.find(event => event.name === 'pointerdown' && event.matches.includes('control'));
+      const started = trace.events.find(event => event.name === 'touchstart' && event.matches.includes('control'));
+      const cancelled = trace.events.find(event => event.name === 'touchcancel' && event.matches.includes('control'));
+      expect(down).toMatchObject({ trusted: true });
+      expect(started).toMatchObject({ trusted: true });
+      expect(cancelled).toMatchObject({ trusted: true });
+      const rest = trace.frames.filter(frame => frame.at < down!.at).at(-1)?.targets.control;
+      const held = trace.frames.filter(frame => frame.at >= down!.at && frame.at < cancelled!.at);
+      expect(rest?.hit, 'resting Clear Log is exposed before touch').toBe(true);
+      expect(held.length, 'actual touch stays down across several sampled frames').toBeGreaterThan(2);
+      expect(held.every(frame => frame.targets.control?.hit), 'Clear Log remains a hit target throughout held touch').toBe(true);
+      const pressed = targetPaint(held[0].targets.control!);
+      expect.soft(held[0].targets.control?.active, 'first rendered touch frame has the native active state').toBe(true);
+      expect.soft(pressed, 'first rendered touch frame changes real button paint').not.toEqual(targetPaint(rest!));
+      expect.soft(held.map(frame => targetPaint(frame.targets.control!)), 'touch paint is stable through the hold')
+        .toEqual(held.map(() => pressed));
+      const restingBounds = targetPosition(rest!);
+      const movement = held.flatMap(frame =>
+        targetPosition(frame.targets.control!).map((edge, index) => Math.abs(edge - restingBounds[index])));
+      expect(Math.max(...movement), 'touch press keeps all four bounds stable').toBeLessThanOrEqual(0.25);
+      expect(trace.events.filter(event => event.name === 'click' && event.matches.includes('control'))).toEqual([]);
+      await expect(dialog).toBeHidden();
+      expect(writes).toEqual([]);
+
       await clear.evaluate(node => {
         node.addEventListener('pointerdown', event => {
           if (event instanceof PointerEvent && event.isTrusted) node.setAttribute('data-test-motion-pointer', event.pointerType);

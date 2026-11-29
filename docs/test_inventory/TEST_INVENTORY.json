@@ -251,7 +251,7 @@
     "total_tests": 1127
   },
   "pytest": {
-    "collected_deterministic": 4990,
+    "collected_deterministic": 4996,
     "deterministic_files": 148,
     "environment_dependent_files": [
       {
@@ -366,7 +366,7 @@
       },
       {
         "file": "tests/test_css_motion_redesign_contracts.py",
-        "tests": 34
+        "tests": 40
       },
       {
         "file": "tests/test_css_theme_animating_contracts.py",

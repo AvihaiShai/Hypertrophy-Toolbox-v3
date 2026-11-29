@@ -548,13 +548,113 @@ const MOTION_DRAWER_SELECTORS = {
     header: '#navbar',
 };
 
+type ColdDrawerFrame = {
+    at: number;
+    width: number;
+    height: number;
+    stored: string | null;
+    drawer: { position: string; left: number; right: number; top: number; bottom: number;
+        ariaHidden: string | null; visible: boolean };
+    expanded: string | null;
+    backdropHidden: boolean;
+    backdropHit: boolean;
+    closeHit: boolean;
+    activeSummary: string | null;
+    target: { visible: boolean; hit: boolean } | null;
+    focusInside: boolean;
+    locked: boolean;
+};
+
+async function armColdDrawerReload(page: Page) {
+    const mutation = process.env.PW_COLD_DRAWER_ONE_FRAME === '1';
+    await page.addInitScript(hideOneFrame => {
+        const frames: ColdDrawerFrame[] = [];
+        const mark = {
+            at: performance.now(),
+            timeOrigin: performance.timeOrigin,
+            readyState: document.readyState,
+            drawerAlreadyPresent: Boolean(document.getElementById('vpDrawer')),
+            stored: localStorage.getItem('vpDrawer.open'),
+        };
+        const styles = ['/static/css/bootstrap.custom.min.css', '/static/css/components.css',
+            '/static/css/motion.css', '/static/css/pages-workout-plan.css'];
+        let preStyleFrames = 0;
+        let perturbedAt: number | null = null;
+        let raf = requestAnimationFrame(sample);
+        const scope = window as Window & { readColdDrawer?: (url: string) => unknown };
+        scope.readColdDrawer = (url) => {
+            cancelAnimationFrame(raf);
+            const responseEnds = (performance.getEntriesByName(url, 'resource') as PerformanceResourceTiming[])
+                .map(resource => resource.responseEnd);
+            const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming;
+            return { mark, responseEnds, navigation: navigation?.type, preStyleFrames, perturbedAt, frames };
+        };
+
+        function sample() {
+            const drawer = document.getElementById('vpDrawer');
+            const toggle = document.getElementById('vpToggle');
+            const backdrop = document.getElementById('vpBackdrop');
+            const summary = document.getElementById('vpActiveSummary');
+            const close = drawer?.querySelector('.vp-close');
+            const loaded = new Set(Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'))
+                .filter(link => link.sheet).map(link => new URL(link.href).pathname));
+            // Eligibility depends on the document and loaded style inputs. A
+            // closed, hidden or zero-sized drawer still has an eligible frame.
+            if (drawer && toggle && backdrop && close && styles.every(style => loaded.has(style))) {
+                const at = performance.now();
+                if (hideOneFrame && perturbedAt === null) {
+                    const original = drawer.style.visibility;
+                    perturbedAt = at;
+                    drawer.style.visibility = 'hidden';
+                    requestAnimationFrame(() => { drawer.style.visibility = original; });
+                }
+                const rect = drawer.getBoundingClientRect();
+                const style = getComputedStyle(drawer);
+                const target = drawer.querySelector('progress[aria-label="Chest planned sets"]');
+                const hit = (node: Element) => {
+                    const box = node.getBoundingClientRect();
+                    return box.width > 0 && box.height > 0 &&
+                        node.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+                };
+                const visible = (node: Element) => node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+                frames.push({
+                    at, width: innerWidth, height: innerHeight, stored: localStorage.getItem('vpDrawer.open'),
+                    drawer: { position: style.position, left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom,
+                        ariaHidden: drawer.getAttribute('aria-hidden'), visible: visible(drawer) },
+                    expanded: toggle.getAttribute('aria-expanded'),
+                    backdropHidden: backdrop.hasAttribute('hidden'),
+                    backdropHit: document.elementFromPoint(innerWidth / 4, innerHeight / 2) === backdrop,
+                    closeHit: hit(close),
+                    activeSummary: summary?.classList.contains('is-active') ? summary.textContent?.trim() ?? null : null,
+                    target: target ? { visible: visible(target), hit: hit(target) } : null,
+                    focusInside: drawer.contains(document.activeElement),
+                    locked: document.body.classList.contains('modal-open') || document.body.style.overflow === 'hidden' ||
+                        Boolean(document.querySelector('#main-content[inert], #main-content[aria-hidden="true"]')),
+                });
+            } else {
+                preStyleFrames += 1;
+            }
+            raf = requestAnimationFrame(sample);
+        }
+    }, mutation);
+    return (url: string) => page.evaluate((responseURL) => {
+        const scope = window as Window & { readColdDrawer?: (url: string) => unknown };
+        if (!scope.readColdDrawer) throw new Error('Cold drawer observer missing in reload document');
+        return scope.readColdDrawer(responseURL) as {
+            mark: { at: number; timeOrigin: number; readyState: string; drawerAlreadyPresent: boolean; stored: string | null };
+            responseEnds: number[]; navigation: string; preStyleFrames: number; perturbedAt: number | null;
+            frames: ColdDrawerFrame[];
+        };
+    }, url);
+}
+
 motionTest.describe('Motion acceptance · Plan Volume targets drawer', () => {
     for (const preference of ['no-preference', 'reduce'] as const) {
         motionTest('cold restoration exposes the already-settled drawer and real targets (' + preference + ')',
             async ({ page, volumePlans }, info) => {
                 await page.emulateMedia({ reducedMotion: preference });
                 await page.setViewportSize({ width: 1440, height: 900 });
-                await volumePlans.saveAndActivate({
+                const planId = await volumePlans.saveAndActivate({
                     mode: 'basic', training_days: 3, volumes: { Chest: { weekly_sets: 12, status: 'optimal' } },
                 });
                 await page.goto(ROUTES.WORKOUT_PLAN);
@@ -565,8 +665,17 @@ motionTest.describe('Motion acceptance · Plan Volume targets drawer', () => {
                 await expect(toggle).toHaveAttribute('aria-expanded', 'true');
                 await expect.poll(() => page.evaluate(() => localStorage.getItem('vpDrawer.open'))).toBe('true');
 
-                const read = await armMotionTrace(page, MOTION_DRAWER_SELECTORS, [], true);
+                const oldTimeOrigin = await page.evaluate(() => performance.timeOrigin);
+                const read = await armColdDrawerReload(page);
+                const volumeResponse = page.waitForResponse(response => response.request().method() === 'GET' &&
+                    new URL(response.url()).pathname === VOLUME_PROGRESS_ENDPOINT && response.ok());
                 await page.reload();
+                const response = await volumeResponse;
+                expect((await response.json()).data, 'the reload received targets for this active Volume plan').toMatchObject({
+                    active_plan_exists: true,
+                    active_plan: { id: planId },
+                    rows: expect.arrayContaining([expect.objectContaining({ muscle_group: 'Chest', target: 12 })]),
+                });
                 await waitForPageReady(page);
                 const drawer = page.getByRole('complementary', { name: 'Volume targets' });
                 await expect(drawer).toBeVisible();
@@ -574,20 +683,32 @@ motionTest.describe('Motion acceptance · Plan Volume targets drawer', () => {
                 await expect(drawer.locator('.vp-row__sets')).toHaveText(/\d+(?:\.\d)? \/ 12/);
                 await nextMotionFrames(page);
 
-                const trace = await read();
+                const trace = await read(response.url());
                 await info.attach('drawer cold restoration frames', { body: JSON.stringify(trace), contentType: 'application/json' });
-                const open = trace.frames.filter(frame => frame.targets.drawer?.ariaHidden === 'false');
-                expect(open.length, 'the cold observer was armed before the drawer became open').toBeGreaterThan(1);
-                const first = open[0];
-                expect(first.targets.toggle?.expanded).toBe('true');
-                expect(first.targets.backdrop?.hidden).toBe(false);
-                expect(first.storedDrawerOpen).toBe('true');
-                expect(open.map(frame => Math.abs(frame.targets.drawer!.right - frame.width)).every(error => error <= 1),
-                    'the drawer sits at the open endpoint from the first open frame').toBe(true);
-                const targetFrame = open.find(frame => frame.targets.target && frame.targets.target.width > 0);
-                expect(targetFrame?.targets.target?.hit, 'the real target is exposed on its first rendered frame').toBe(true);
-                expect(open.filter(frame => frame.modalOpen || frame.inert || frame.overflow === 'hidden' ||
-                    frame.focused.includes('drawer')), 'restoration leaves scroll and focus alone').toEqual([]);
+                expect(trace.navigation).toBe('reload');
+                expect(trace.mark.timeOrigin).not.toBe(oldTimeOrigin);
+                expect(trace.mark).toMatchObject({ readyState: 'loading', drawerAlreadyPresent: false, stored: 'true' });
+                expect(trace.frames.length, 'observe the first eligible styled frame and subsequent frames').toBeGreaterThan(1);
+                expect(trace.frames[0].at).toBeGreaterThan(trace.mark.at);
+                const badEndpoint = trace.frames.find(frame => {
+                    const rect = frame.drawer;
+                    return frame.stored !== 'true' || rect.ariaHidden !== 'false' || frame.expanded !== 'true' ||
+                        frame.backdropHidden || !frame.backdropHit || !frame.closeHit || !rect.visible || rect.position !== 'fixed' ||
+                        rect.left < 0 || rect.right - rect.left <= 0 || Math.abs(rect.right - frame.width) > 1 ||
+                        Math.abs(rect.top) > 1 || Math.abs(rect.bottom - frame.height) > 1;
+                });
+                expect(badEndpoint, 'drawer, Close and backdrop are fully exposed starting on the first styled frame').toBeUndefined();
+                const responseEnd = trace.responseEnds[0];
+                expect(responseEnd, 'performance timing for the real Volume GET in the reloaded document').toBeGreaterThan(trace.mark.at);
+                const summaryPrefix = 'Active plan: #' + planId + ',';
+                const targetIndex = trace.frames.findIndex(frame => frame.target !== null ||
+                    frame.activeSummary?.startsWith(summaryPrefix));
+                expect(targetIndex, 'observe the rendered response for the actual active plan').toBeGreaterThanOrEqual(0);
+                expect(trace.frames[targetIndex].at).toBeGreaterThanOrEqual(responseEnd);
+                expect(trace.frames.slice(targetIndex).find(frame => !frame.target?.hit || !frame.target.visible),
+                    'the target is usable as soon as its plan summary or target is rendered').toBeUndefined();
+                expect(trace.frames.find(frame => frame.locked || frame.focusInside),
+                    'restoration leaves scroll and focus alone').toBeUndefined();
             });
 
         motionTest('Close, Escape and backdrop preserve non-modal controls and allow reopening (' + preference + ')',

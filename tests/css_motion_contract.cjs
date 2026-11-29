@@ -134,7 +134,7 @@ function overlayProperties(record) {
     return ['height', 'block-size'];
   }
   if (mentions(record, '.modal-dialog') && mentions(record, '.modal', '.fade')) return ['transform'];
-  if (mentions(record, '.modal', '.modal-backdrop') && mentions(record, '.fade', '.ui-modal-fade')) {
+  if (mentions(record, '.modal', '.modal-backdrop') && mentions(record, '.fade')) {
     return ['opacity'];
   }
   if (mentions(record, '.ui-drawer', '.vp-drawer', '#vpDrawer')) return ['transform', 'visibility'];
@@ -154,31 +154,119 @@ function describe(record, issue) {
   return `${record.file}:${line}:${column} [${where}] ${record.prop}: ${record.value}${record.node.important ? ' !important' : ''} — ${issue}`;
 }
 
-function namesTransitionProperties(record) {
-  if (record.prop === 'transition') {
-    return transitionEntries(record.value).every(entry => entry.properties.length === 1 &&
-      word.test(entry.properties[0]) && !/^(all|none|initial|inherit|unset|revert|revert-layer)$/i.test(entry.properties[0]));
+const namedProperty = property => word.test(property) &&
+  !/^(all|none|initial|inherit|unset|revert|revert-layer)$/i.test(property);
+const timingFields = ['property', 'duration', 'timing-function'];
+const timingDeclaration = record => record.prop === 'transition' ||
+  timingFields.some(field => record.prop === `transition-${field}`);
+
+function transitionFields(record) {
+  if (record.prop !== 'transition') return { [record.prop.slice('transition-'.length)]: valueList(record.value).flat() };
+  if (record.value.toLowerCase() === 'none') return { property: ['none'], duration: ['0s'], 'timing-function': ['ease'] };
+  const entries = transitionEntries(record.value);
+  return {
+    property: entries.map(entry => entry.properties[0] ?? 'all'),
+    duration: entries.map(entry => entry.durations[0] ?? '0s'),
+    'timing-function': entries.map(entry => entry.easings[0] ?? 'ease'),
+  };
+}
+
+function localTransitionRules(records) {
+  const bySelector = new Map();
+  for (const record of records) {
+    if (!isScoped(record) || record.inKeyframes || !timingDeclaration(record)) continue;
+    const head = record.head.replace(/\s+/g, ' ').trim();
+    if (!bySelector.has(head)) bySelector.set(head, []);
+    bySelector.get(head).push(record);
   }
-  return record.prop === 'transition-property' && valueList(record.value).every(entry =>
-    entry.length === 1 && word.test(entry[0]) && !/^(all|none|initial|inherit|unset|revert|revert-layer)$/i.test(entry[0]));
+
+  // Resolve the same authored selector, layer and applicable conditions. An
+  // unconditional owner can supply a media override. A sibling query or a
+  // different route cannot. Cross-selector and cross-layer winners remain a
+  // browser concern. This models order and importance within one such owner.
+  const layerPath = record => record.conditions.filter(condition => condition.startsWith('@layer ')).join(' / ');
+  return [...bySelector.values()].flatMap(declarations => {
+    const contexts = new Map();
+    for (const record of declarations) {
+      const route = sharedSheets.includes(record.file) ? null : record.file;
+      contexts.set(JSON.stringify([route, record.conditions]), { record, route });
+    }
+    return [...contexts.values()].map(({ record, route }) => {
+      const fields = {};
+      for (const declaration of declarations) {
+        if (!sharedSheets.includes(declaration.file) && declaration.file !== route) continue;
+        if (layerPath(declaration) !== layerPath(record) ||
+            !declaration.conditions.every(condition => record.conditions.includes(condition))) continue;
+        for (const [field, list] of Object.entries(transitionFields(declaration))) {
+          if (!fields[field]?.declaration.node.important || declaration.node.important) {
+            fields[field] = { declaration, list };
+          }
+        }
+      }
+      return { record, fields };
+    });
+  });
+}
+
+function transitionChannels(fields) {
+  const repeated = (field, index) => fields[field]?.list[index % fields[field].list.length];
+  return (fields.property?.list ?? []).map((property, index) => ({
+    property, duration: repeated('duration', index), easing: repeated('timing-function', index),
+  }));
+}
+
+function checkLocalTiming({ record, fields }, invalid) {
+  if (Object.values(fields).some(field => invalid.has(field.declaration))) return [];
+  if (!Object.values(fields).some(field => field.declaration.prop !== 'transition')) return [];
+  const properties = fields.property?.list;
+  const duration = fields.duration;
+  if (properties?.length === 1 && properties[0].toLowerCase() === 'none') return [];
+  if (!properties?.every(namedProperty)) {
+    return duration?.list.some(value => !zeroTime.test(value)) ? [
+      describe(duration.declaration, 'nonzero transition-duration needs a named transition-property to avoid implicit all'),
+    ] : [];
+  }
+  if (!duration) return [describe(fields.property.declaration, 'named transition-property requires an authored transition-duration')];
+
+  const errors = [];
+  for (const channel of transitionChannels(fields)) {
+    if (zeroTime.test(channel.duration)) continue;
+    const token = overlayProperties(record).includes(channel.property.toLowerCase()) ? '--dur-base' : '--dur-fast';
+    if (!usesToken(channel.duration, token)) {
+      errors.push(describe(duration.declaration, `transition-duration for ${channel.property} must reference ${token}`));
+    }
+    if (!channel.easing || !usesToken(channel.easing, '--ease-out')) {
+      errors.push(describe(fields['timing-function']?.declaration ?? duration.declaration,
+        `transition-timing-function for ${channel.property} must reference --ease-out`));
+    }
+  }
+  return errors;
 }
 
 function checkTransitions(records) {
   const errors = [];
+  const invalid = new Set();
   for (const record of records) {
     if (!isScoped(record) || record.inKeyframes) continue;
     const { prop, value, conditions } = record;
     const lower = value.toLowerCase();
-    const report = issue => errors.push(describe(record, issue));
+    const report = issue => {
+      invalid.add(record);
+      errors.push(describe(record, issue));
+    };
     const reduced = conditions.some(condition => normalized(condition).includes(reducedMotion));
     const allowedBase = overlayProperties(record);
+    if ((prop === 'transition' || prop.startsWith('transition-')) && mentions(record, '.ui-modal-fade')) {
+      report('retired modal opt-in cannot own a transition; use the shared .modal.fade');
+      continue;
+    }
     if (prop === 'transition') {
       if (lower === 'none') continue;
       if (reduced) report('reduced-motion declarations must suppress travel');
       if (discontinuity(record)) report('in-page disclosure must be instant');
       for (const entry of transitionEntries(value)) {
         const [property] = entry.properties;
-        if (entry.properties.length !== 1 || !word.test(property) || /^(all|initial|inherit|unset|revert|revert-layer)$/i.test(property)) {
+        if (entry.properties.length !== 1 || !namedProperty(property)) {
           report('transition requires an explicit named property (implicit or explicit all is broad)');
           continue;
         }
@@ -195,25 +283,15 @@ function checkTransitions(records) {
       }
     } else if (prop === 'transition-property') {
       if (lower === 'none') continue;
-      if (!namesTransitionProperties(record)) {
+      if (valueList(value).some(entry => entry.length !== 1 || !namedProperty(entry[0]))) {
         report('transition-property requires named properties');
       }
       if (discontinuity(record)) report('in-page disclosure must be instant');
     } else if (prop === 'transition-duration') {
-      // The browser pairs these with transition-property. A bare property
-      // override (Log scored cell) can inherit the already normalised timing
-      // via an earlier matching rule. Rendered timing lives in the E2E oracle.
-      const duration = allowedBase.length ? '--dur-base' : '--dur-fast';
       const entries = valueList(value);
       if (entries.some(entry => entry.length !== 1 ||
-        (!zeroTime.test(entry[0]) && (reduced || !usesToken(entry[0], duration))))) {
-        report(`transition-duration must reference ${duration} or be zero when instant`);
-      } else if (entries.some(entry => !zeroTime.test(entry[0])) && !records.some(other =>
-        namesTransitionProperties(other) && (other.node.parent === record.node.parent ||
-          (other.file === record.file && other.head === record.head &&
-            other.conditions.join('/') === record.conditions.join('/') &&
-            other.node.source.start.offset < record.node.source.start.offset)))) {
-        report('nonzero transition-duration needs a named transition-property to avoid implicit all');
+        (!zeroTime.test(entry[0]) && (reduced || !['--dur-fast', '--dur-base'].some(token => usesToken(entry[0], token)))))) {
+        report('transition-duration must reference --dur-fast or --dur-base, or be zero when instant');
       }
     } else if (prop === 'transition-timing-function' && valueList(value).some(entry =>
       entry.length !== 1 || !usesToken(entry[0], '--ease-out'))) {
@@ -225,7 +303,8 @@ function checkTransitions(records) {
       report('use the checked unprefixed transition property');
     }
   }
-  return errors;
+  for (const rule of localTransitionRules(records)) errors.push(...checkLocalTiming(rule, invalid));
+  return [...new Set(errors)];
 }
 
 function checkTokenReassignments(records) {
@@ -324,21 +403,17 @@ function checkReduction(records) {
 
 function checkOverlayChannels(records) {
   const errors = [];
+  const rules = localTransitionRules(records);
   for (const [label, property, matches] of [
     ['phone Collapse', 'height', record => mentions(record, '.collapsing') && mentions(record, '#navbarNav', '.navbar-collapse', '#navbar', '.navbar')],
-    ['Bootstrap modal root', 'opacity', record => mentions(record, '.modal', '.ui-modal-fade') && !mentions(record, '.modal-dialog')],
+    ['Bootstrap modal root', 'opacity', record => mentions(record, '.modal') && mentions(record, '.fade') && !mentions(record, '.modal-dialog', '.ui-modal-fade')],
     ['Bootstrap dialog', 'transform', record => mentions(record, '.modal-dialog')],
     ['Plan Volume drawer', 'transform', record => mentions(record, '#vpDrawer', '.vp-drawer', '.ui-drawer')],
   ]) {
-    const found = records.filter(record => isScoped(record) && !atReducedPreference(record) && matches(record));
-    const shorthand = found.some(record => record.prop === 'transition' && transitionEntries(record.value).some(entry =>
-      entry.properties.includes(property) && entry.durations.some(value => usesToken(value, '--dur-base')) &&
-      entry.easings.some(value => usesToken(value, '--ease-out'))));
-    const longhand = found.some(record => record.prop === 'transition-property' &&
-      valueWords(record.value).includes(property) && ['transition-duration', 'transition-timing-function'].every((prop, index) =>
-        found.some(other => other.node.parent === record.node.parent && other.prop === prop &&
-          valueList(other.value).some(entry => usesToken(entry[0], ['--dur-base', '--ease-out'][index])))));
-    if (!shorthand && !longhand) errors.push(`${label} requires an app-owned ${property} transition using --dur-base and --ease-out`);
+    const found = rules.some(({ record, fields }) => !atReducedPreference(record) && matches(record) &&
+      transitionChannels(fields).some(channel => channel.property === property &&
+        usesToken(channel.duration ?? '', '--dur-base') && usesToken(channel.easing ?? '', '--ease-out')));
+    if (!found) errors.push(`${label} requires an app-owned ${property} transition using --dur-base and --ease-out`);
   }
   return errors;
 }
