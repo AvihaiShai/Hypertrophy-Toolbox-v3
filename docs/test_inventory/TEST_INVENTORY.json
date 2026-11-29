@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 763
+      "tests": 776
     },
     "specs": [
       {
@@ -219,7 +219,7 @@
       {
         "in_required_functional_set": true,
         "spec": "volume-splitter.spec.ts",
-        "tests": 99
+        "tests": 112
       },
       {
         "in_required_functional_set": true,
@@ -238,10 +238,10 @@
       }
     ],
     "total_spec_files": 33,
-    "total_tests": 957
+    "total_tests": 970
   },
   "pytest": {
-    "collected_deterministic": 4901,
+    "collected_deterministic": 4902,
     "deterministic_files": 146,
     "environment_dependent_files": [
       {
@@ -376,7 +376,7 @@
       },
       {
         "file": "tests/test_css_wp4_4_components_contracts.py",
-        "tests": 9
+        "tests": 10
       },
       {
         "file": "tests/test_css_wp4_4_i_is_repair_contracts.py",

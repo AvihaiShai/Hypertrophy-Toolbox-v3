@@ -409,6 +409,7 @@ def test_volume_splitter_tokens_preserve_runtime_ownership_and_dark_winners() ->
     assert base.index("{% block page_css %}") < base.index("css/motion.css")
     assert base.index("css/motion.css") < base.index("css/theme-dark.css")
     assert "html:has(" not in css
+    assert "!important" not in COMMENT_RE.sub("", css)
     assert template.count("filename='css/pages-volume-splitter.css'") == 1
 
     # The shared panel consumes the active theme tokens. The Volume frame,
@@ -432,6 +433,15 @@ def test_volume_splitter_tokens_preserve_runtime_ownership_and_dark_winners() ->
         assert f'id="{element_id}"' in template
     for css_class in ("volume-sliders", "results-section", "ai-suggestions-section", "volume-history-section"):
         assert re.search(rf'class="[^"]*\b{css_class}\b[^"]*"', template)
+    assert ".volume-splitter-container" not in css
+    assert all("volume-splitter-container" not in source for source in (template, volume_js))
+    press_color = "ui-btn--press-color"
+    assert re.search(r'<button\b[^>]*id="calculate-volume"[^>]*class="[^"]*\bui-btn--press-color\b', template)
+    assert template.count(press_color) == 1
+    assert [
+        path.name for path in (ROOT / "templates").rglob("*.html")
+        if press_color in path.read_text(encoding="utf-8")
+    ] == ["volume_splitter.html"]
     assert re.search(r"row\.className = ['\"][^'\"]*\bmuscle-row\b", volume_js)
     assert "card.dataset.type = suggestion.type" in volume_js
     assert "var(--volume-track-bg)" in css

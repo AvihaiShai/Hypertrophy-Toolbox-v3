@@ -12,10 +12,10 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **957** |
+| Playwright tests (chromium) | **970** |
 | Playwright spec files | **33** |
-| Required functional gate — `E2E Functional (Chromium)` | **763** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **4901** across 146 files |
+| Required functional gate — `E2E Functional (Chromium)` | **776** tests across 25 specs |
+| pytest collected nodes (deterministic subset) | **4902** across 146 files |
 | pytest test files (all) | **147** |
 | JS unit cases (Vitest) | **273** across 15 files |
 | Hard waits (lines containing waitForTimeout) | **72** across 14 files |
@@ -55,7 +55,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `visual-field-separator.spec.ts` | 48 | yes |
 | `visual.spec.ts` | 66 | — |
 | `volume-progress.spec.ts` | 16 | yes |
-| `volume-splitter.spec.ts` | 99 | yes |
+| `volume-splitter.spec.ts` | 112 | yes |
 | `workout-log.spec.ts` | 34 | yes |
 | `workout-plan-desktop-contract.spec.ts` | 16 | — |
 | `workout-plan.spec.ts` | 61 | yes |
@@ -99,7 +99,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_css_wp4_4_a11y_contracts.py` | 36 |
 | `tests/test_css_wp4_4_a_baseline_contracts.py` | 33 |
 | `tests/test_css_wp4_4_base_contracts.py` | 8 |
-| `tests/test_css_wp4_4_components_contracts.py` | 9 |
+| `tests/test_css_wp4_4_components_contracts.py` | 10 |
 | `tests/test_css_wp4_4_i_is_repair_contracts.py` | 8 |
 | `tests/test_css_wp4_4_layout_contracts.py` | 20 |
 | `tests/test_css_wp4_4_motion_contracts.py` | 5 |
