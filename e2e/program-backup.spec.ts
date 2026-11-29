@@ -2294,27 +2294,45 @@ guardedTest.describe('Motion acceptance · Backup intent scrolling', () => {
     }
   }
 
-  guardedTest('reduced-motion-scroll-js · real browse rejects temporary smooth and then recovers', async ({ page }, info) => {
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.setViewportSize({ width: 390, height: 340 });
+  guardedTest('reduced-motion-scroll-js · real browse rejects temporary smooth and then recovers', async ({ context }, info) => {
+    const viewport = { width: 390, height: 340 };
+    let knownEndpoint = 0;
     for (const arm of ['known-good', 'smooth', 'restored'] as const) {
-      // Use a fresh tab per arm. Each wrapper belongs to the tab that owns the
-      // offscreen intent, and closing the tab removes it before the next arm.
-      const tab = await page.context().newPage();
+      // A fresh tab starts with the context defaults. Apply the reduced
+      // preference and handset dimensions on the tab that owns this arm.
+      const tab = await context.newPage();
       const errors: string[] = [];
       tab.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
       tab.on('pageerror', error => errors.push(error.message));
       try {
+        await tab.emulateMedia({ reducedMotion: 'reduce' });
+        await tab.setViewportSize(viewport);
         await armScroll(tab, '#backup-library-panel', arm === 'smooth');
-        await tab.goto('/backup?intent=browse');
-        await expect(tab.locator('#backup-search')).toBeFocused();
+        expect((await tab.goto('/backup?intent=browse'))?.ok()).toBe(true);
+        expect(await tab.evaluate(() => ({
+          width: innerWidth, height: innerHeight,
+          reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+        })), arm + ' runs with matching handset and preference').toEqual({ ...viewport, reducedMotion: true });
+        const search = tab.locator('#backup-search');
+        await expect(search).toBeFocused();
+        await expect(search).toBeInViewport({ ratio: 1 });
+        expect(await search.evaluate(input => input.getBoundingClientRect().top >=
+          document.querySelector('#navbar')!.getBoundingClientRect().bottom), 'the focused search clears the fixed navbar')
+          .toBe(true);
         const jump = await readScroll(tab, info, 'backup-browse-' + arm);
-        expect(jump.before.targetTop).toBeGreaterThan(340);
+        expect(jump.before.targetTop, 'Browse starts below the actual viewport').toBeGreaterThan(viewport.height);
         const verify = () => expectInstantVertical(jump, 'reduced-motion-scroll-js');
         if (arm === 'smooth') {
-          expect(jump.frames.some(sample => Math.abs(sample.top - jump.before.top) > 1), 'smooth perturbation has rendered movement').toBe(true);
+          expect(jump.frames.some(sample => sample.focus !== 'backup-search' &&
+            Math.abs(sample.top - jump.before.top) > 1 && Math.abs(sample.top - knownEndpoint) > 1),
+          'smooth perturbation presents an interior scroll offset before focus').toBe(true);
           expect(verify).toThrow('reduced-motion-scroll-js');
-        } else verify();
+        } else {
+          verify();
+          if (arm === 'known-good') knownEndpoint = jump.immediate.top;
+          else expect(Math.abs(jump.immediate.top - knownEndpoint), 'restoration reaches the original instant endpoint')
+            .toBeLessThanOrEqual(1);
+        }
         expect(errors, 'the intentional scroll mutation creates no application errors').toEqual([]);
       } finally {
         await tab.close();
