@@ -710,6 +710,68 @@ async function warningToast(page, base, evidence) {
     assert.equal(Number(logs.find(row => row.id === id).scored_min_reps), 10);
 }
 
+async function planAddToast(page, base, evidence) {
+    await api(base, '/clear_workout_log', {});
+    await api(base, '/clear_workout_plan', {});
+    await navigate(page, '/workout_plan');
+    await page.waitForFunction(() => !document.documentElement.hasAttribute('data-workout-controls-busy'));
+    const routine = 'GYM - Full Body - Workout A';
+    const exercise = 'Barbell Squat';
+    await page.locator('#routine-env').selectOption('GYM');
+    await page.locator('#routine-program').selectOption('Full Body');
+    const catalog = page.waitForResponse(response =>
+        pathname(response.request()).startsWith('/get_routine_exercises/') && response.ok());
+    await Promise.all([catalog, page.locator('#routine-day').selectOption('Workout A')]);
+    await page.locator('#exercise').selectOption(exercise);
+    await page.waitForFunction(() => !document.documentElement.hasAttribute('data-workout-controls-busy'));
+    const acknowledgement = responseFor(page, '/add_exercise');
+    await page.locator('#add_exercise_btn').click();
+    const response = await acknowledgement;
+    await success(response);
+    const sent = response.request().postDataJSON();
+    assert.deepEqual([sent.routine, sent.exercise], [routine, exercise]);
+    await toastPaint(page, page.locator('#liveToast.bg-success'), evidence,
+        { expected: 'Exercise added successfully' });
+    await expect(page.locator('#workout_plan_table_body .exercise-name')).toHaveText(exercise);
+    const rows = await api(base, '/get_workout_plan');
+    assert.deepEqual(rows.map(row => [row.routine, row.exercise]), [[routine, exercise]]);
+}
+
+async function bodySaveToast(page, base, evidence) {
+    await api(base, '/api/user_profile', {
+        gender: 'M', age: 34, height_cm: 180, weight_kg: 80, experience_years: 5,
+    });
+    await navigate(page, '/body_composition');
+    await page.waitForFunction(() => !document.documentElement.hasAttribute('data-body-composition-history-busy'));
+    await page.locator('#bc-neck').fill('38');
+    await page.locator('#bc-waist').fill('85');
+    await expect(page.locator('[data-bc-method-label]')).toHaveText('U.S. Navy method');
+    const acknowledgement = responseFor(page, '/api/body_composition/snapshot');
+    await page.locator('#bc-save').click();
+    const snapshot = await success(await acknowledgement);
+    assert.ok(Number.isInteger(snapshot.id) && snapshot.id > 0);
+    await toastPaint(page, page.locator('#liveToast.bg-success'), evidence,
+        { expected: 'Snapshot saved.' });
+    await expect(page.locator(`[data-bc-history-body] tr[data-bc-snapshot-id="${snapshot.id}"]`)).toBeVisible();
+    const saved = await api(base, '/api/body_composition/snapshots');
+    assert.ok(saved.some(row => row.id === snapshot.id));
+}
+
+async function backupCreateToast(page, base, evidence) {
+    await seedBench(base, 10);
+    await navigate(page, '/backup');
+    const name = `Contrast smoke ${evidence.theme}`;
+    await page.locator('#backup-center-name').fill(name);
+    const acknowledgement = responseFor(page, '/api/backups');
+    await page.locator('#backup-center-save-submit').click();
+    const backup = await success(await acknowledgement);
+    assert.deepEqual([backup.name, backup.item_count], [name, 1]);
+    assert.ok(Number.isInteger(backup.id) && backup.id > 0);
+    await toastPaint(page, page.locator('#liveToast.bg-success'), evidence,
+        { expected: `Backup "${name}" created with 1 exercises.` });
+    await expect(page.locator('[data-role="backup-record"]').filter({ hasText: name })).toBeVisible();
+}
+
 function plannedCases(phase, assertIncoming) {
     const cases = [];
     function add(journey, width, theme, extra = {}) {
@@ -717,7 +779,7 @@ function plannedCases(phase, assertIncoming) {
         const legacy = variant === 'legacy';
         const profileDraft = journey === benchDraft || journey === squatDraft;
         const selection = profileDraft || journey === logSelection || journey === documentSelection;
-        const success = journey === profileToast || journey === volumeToast;
+        const success = [profileToast, volumeToast, planAddToast, bodySaveToast, backupCreateToast].includes(journey);
         const warning = journey === warningToast;
         const historical = phase === 'incoming' && !assertIncoming
             && (((profileDraft || journey === documentSelection) && theme === 'dark')
@@ -741,6 +803,11 @@ function plannedCases(phase, assertIncoming) {
         add(volumeToast, 1440, theme);
     }
     if (phase === 'candidate') {
+        for (const theme of ['light', 'dark']) {
+            add(planAddToast, 1440, theme);
+            add(bodySaveToast, 1440, theme);
+            add(backupCreateToast, 1440, theme);
+        }
         add(profileToast, 320, 'light', { variant: 'legacy' });
         add(profileToast, 320, 'light', { variant: 'legacy', focused: true });
         add(volumeToast, 1440, 'light', { variant: 'legacy' });
