@@ -1,6 +1,19 @@
 {% extends "base.html" %}
 
 {% block title %}User Profile - Hypertrophy Toolbox{% endblock %}
+{% block main_class %}ui-page-frame{% endblock %}
+
+{% macro disclosure_header(title, content_id, title_id) %}
+    <div class="profile-panel-header">
+        <h2 class="profile-panel-title" id="{{ title_id }}">{{ title }}</h2>
+        <button class="ui-btn ui-btn--ghost ui-btn--small collapse-toggle" type="button"
+                aria-expanded="true" aria-controls="{{ content_id }}"
+                aria-labelledby="{{ content_id }}-toggle-text {{ title_id }}">
+            <span class="toggle-text" id="{{ content_id }}-toggle-text">Hide</span>
+            <i class="fas fa-chevron-up toggle-icon" data-visual-icon aria-hidden="true"></i>
+        </button>
+    </div>
+{% endmacro %}
 
 {% block page_css %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/pages-user-profile.css') }}?v={{ app_version }}">
@@ -8,50 +21,31 @@
 
 {% block content %}
 <div id="user-profile" class="user-profile-page" data-page="user-profile" data-testid="user-profile-page">
-    <div class="container-fluid">
-        <header class="table-header text-center" data-visual-surface data-visual-header>
-            <h1>User Profile</h1>
-            <div class="table-header-underline" data-visual-accent aria-hidden="true"></div>
+        <header class="ui-page-header" data-visual-surface data-visual-header>
+            <h1 class="ui-page-title">User Profile</h1>
+            <span hidden data-visual-accent aria-hidden="true"></span>
         </header>
 
-        <section class="collapsible-frame action-frame frame-calm-glass profile-onboarding" data-visual-surface data-section="onboarding" aria-labelledby="profile-onboarding-title">
-            <div class="frame-header frame-header-2025">
-                <div class="frame-header-left">
-                    <span class="frame-title" id="profile-onboarding-title">
-                        <i class="fas fa-info-circle" aria-hidden="true"></i>
-                        About this page
-                    </span>
-                </div>
-                <div class="frame-header-right">
-                    <button class="collapse-toggle" type="button" title="Collapse onboarding" aria-expanded="true" aria-controls="profile-onboarding-content">
-                        <i class="fas fa-chevron-up toggle-icon" data-visual-icon aria-hidden="true"></i>
-                        <span class="toggle-text">Hide</span>
-                    </button>
-                </div>
-            </div>
-            <div class="frame-content" id="profile-onboarding-content">
+        <section class="profile-panel ui-panel profile-onboarding" data-visual-surface data-section="onboarding" aria-labelledby="profile-onboarding-title">
+            {{ disclosure_header('About this page', 'profile-onboarding-content', 'profile-onboarding-title') }}
+            <div class="profile-panel-content" id="profile-onboarding-content">
                 <p class="profile-onboarding-lead">
-                    Filling out this profile <strong>personalises the suggestions</strong> on the
-                    <a href="{{ url_for('workout_plan.workout_plan') }}">Plan page</a> &mdash;
-                    Min Sets, Max Sets, Reps, RIR, RPE, and starting Weight for every exercise you add.
+                    Profile inputs help Workout Controls suggest starting weight, reps and effort for applicable exercises.
+                    You can override suggestions on the <a href="{{ url_for('workout_plan.workout_plan') }}">Plan page</a>.
                 </p>
                 <ul class="profile-onboarding-list">
                     <li>
-                        <strong>Demographics</strong> &rarr; seeds a <strong>cold-start Weight</strong> estimate
-                        (via bodyweight &times; gender / experience ratios) when no Reference Lift covers the muscle.
+                        <strong>Demographics</strong> can provide a cold-start weight when gender and bodyweight are available.
                     </li>
                     <li>
-                        <strong>Reference Lifts</strong> &rarr; seeds the <strong>Weight</strong> suggestion on the Plan page,
-                        via the Epley 1RM formula and tier ratios.
+                        <strong>Reference Lifts</strong> use recent hard sets to estimate working weights.
                     </li>
                     <li>
-                        <strong>Rep-Range Preferences</strong> &rarr; seeds <strong>Min Reps</strong>, <strong>Max Reps</strong>,
-                        <strong>RIR</strong>, and <strong>RPE</strong> on the Plan page,
-                        via Heavy / Moderate / Light presets per tier.
+                        <strong>Rep-Range Preferences</strong> set rep and effort targets for reference-lift estimates using Heavy, Moderate or Light presets.
                     </li>
                 </ul>
                 <p class="profile-onboarding-footer">
-                    Every value is a <em>starting suggestion</em> &mdash; you can override it directly on the Plan page at any time.
+                    Eligible learned or logged sets can take priority. Cold-start estimates use Light.
                 </p>
             </div>
         </section>
@@ -61,22 +55,9 @@
         {% set cohort = profile_insights.cohort_ranges %}
         {% set tiles = cohort.tiles %}
         <div class="profile-overview-grid">
-        <section class="collapsible-frame action-frame frame-calm-glass profile-insights" data-visual-surface data-section="profile insights" aria-labelledby="profile-insights-title" data-band="{{ band.band }}">
-            <div class="frame-header frame-header-2025">
-                <div class="frame-header-left">
-                    <span class="frame-title" id="profile-insights-title">
-                        <i class="fas fa-eye" aria-hidden="true"></i>
-                        How the system sees you
-                    </span>
-                </div>
-                <div class="frame-header-right">
-                    <button class="collapse-toggle" type="button" title="Collapse insights" aria-expanded="true" aria-controls="profile-insights-content">
-                        <i class="fas fa-chevron-up toggle-icon" data-visual-icon aria-hidden="true"></i>
-                        <span class="toggle-text">Hide</span>
-                    </button>
-                </div>
-            </div>
-            <div class="frame-content" id="profile-insights-content" data-profile-insights="true">
+        <section class="profile-panel ui-panel profile-insights" data-visual-surface data-section="profile insights" aria-labelledby="profile-insights-title" data-band="{{ band.band }}">
+            {{ disclosure_header('How the system sees you', 'profile-insights-content', 'profile-insights-title') }}
+            <div class="profile-panel-content" id="profile-insights-content" data-profile-insights="true">
                 <div class="profile-insights-band" data-insights-band data-band-key="{{ band.band }}" role="status" aria-live="polite">
                     <div class="profile-insights-donut" data-insights-donut aria-hidden="true">
                         <svg class="profile-insights-donut-svg" viewBox="0 0 36 36" role="img" aria-label="{{ donut.filled_count }} of {{ donut.total_count }} reference lifts saved">
@@ -85,7 +66,7 @@
                         </svg>
                         <div class="profile-insights-donut-label">
                             <span class="profile-insights-donut-count" data-donut-count>{{ donut.filled_count }}<span class="profile-insights-donut-of">/{{ donut.total_count }}</span></span>
-                            <span class="profile-insights-donut-caption">lifts saved</span>
+                            <span class="profile-insights-donut-caption">usable lifts</span>
                         </div>
                     </div>
                     <div class="profile-insights-band-meter" aria-hidden="true">
@@ -96,7 +77,7 @@
                             {% if band.band == 'fully' %}Fully personalised
                             {% elif band.band == 'mostly' %}Mostly personalised
                             {% elif band.band == 'partial' %}Partially personalised
-                            {% else %}Population estimate only{% endif %}
+                            {% else %}No reference lifts{% endif %}
                         </span>
                         <span class="profile-insights-band-count" data-band-count>{{ band.filled_count }} / {{ band.total_count }} reference lifts</span>
                         <p class="profile-insights-band-copy" data-band-copy>{{ band['copy'] }}</p>
@@ -208,39 +189,21 @@
                     </ul>
                 </div>
 
-                <p class="profile-insights-footer">
-                    All numbers are starting points. Override anything from the Plan page &mdash; your edits stick.
-                </p>
             </div>
         </section>
 
         {% set coverage = profile_insights.muscle_coverage %}
-        <section class="collapsible-frame action-frame frame-calm-glass profile-bodymap" data-visual-surface data-section="muscle coverage" aria-labelledby="profile-bodymap-title">
-            <div class="frame-header frame-header-2025">
-                <div class="frame-header-left">
-                    <span class="frame-title" id="profile-bodymap-title">
-                        <i class="fas fa-user" aria-hidden="true"></i>
-                        Coverage map
-                    </span>
-                </div>
-                <div class="frame-header-right">
-                    <button class="collapse-toggle" type="button" title="Collapse coverage map" aria-expanded="true" aria-controls="profile-bodymap-content">
-                        <i class="fas fa-chevron-up toggle-icon" data-visual-icon aria-hidden="true"></i>
-                        <span class="toggle-text">Hide</span>
-                    </button>
-                </div>
-            </div>
-            <div class="frame-content" id="profile-bodymap-content">
+        <section class="profile-panel ui-panel profile-bodymap" data-visual-surface data-section="muscle coverage" aria-labelledby="profile-bodymap-title">
+            {{ disclosure_header('Coverage map', 'profile-bodymap-content', 'profile-bodymap-title') }}
+            <div class="profile-panel-content" id="profile-bodymap-content">
                 <p class="profile-bodymap-lead">
-                    Each shaded muscle below shows how confident your suggestions are. Solid means a measured reference lift drives them; striped means we're borrowing from a related lift; outlined means we fall back to the population estimate.
+                    The map shows reference-lift coverage by muscle. Solid regions have measured references, striped regions have a fallback lift, and outlined regions lack a usable reference in the chain.
                 </p>
-                <div class="profile-bodymap-controls" role="group" aria-label="Body diagram side">
-                    <button type="button" class="profile-bodymap-tab is-active" data-bodymap-side="front" aria-pressed="true">
-                        <i class="fas fa-user" aria-hidden="true"></i>
+                <div class="profile-bodymap-controls ui-segmented" role="group" aria-label="Body diagram side">
+                    <button type="button" class="ui-btn ui-btn--small ui-btn--ghost profile-bodymap-tab is-active" data-bodymap-side="front" aria-pressed="true">
                         Front
                     </button>
-                    <button type="button" class="profile-bodymap-tab" data-bodymap-side="back" aria-pressed="false">
-                        <i class="fas fa-user" aria-hidden="true"></i>
+                    <button type="button" class="ui-btn ui-btn--small ui-btn--ghost profile-bodymap-tab" data-bodymap-side="back" aria-pressed="false">
                         Back
                     </button>
                 </div>
@@ -248,31 +211,51 @@
                     <div class="profile-bodymap-svg" data-bodymap-svg>
                         <div class="profile-bodymap-loading" data-bodymap-loading>Loading body diagram&hellip;</div>
                     </div>
-                    <div class="profile-bodymap-popover" data-bodymap-popover hidden role="dialog" aria-live="polite">
-                        <div class="profile-bodymap-popover-head">
-                            <strong data-popover-title>Muscle</strong>
-                            <span class="profile-bodymap-popover-state" data-popover-state>Not assessed</span>
+                    <div class="profile-bodymap-details">
+                        <div class="profile-bodymap-popover" data-bodymap-popover hidden role="status">
+                            <div class="profile-bodymap-popover-head">
+                                <strong data-popover-title></strong>
+                                <span class="profile-bodymap-popover-state" data-popover-state></span>
+                            </div>
+                            <div class="profile-bodymap-popover-body" data-popover-body></div>
                         </div>
-                        <div class="profile-bodymap-popover-body" data-popover-body></div>
+                        <section class="profile-bodymap-bodyweight" data-bodymap-bodyweight
+                                 aria-labelledby="profile-bodymap-bodyweight-title"{% if not bodyweight_references %} hidden{% endif %}>
+                            <h3 id="profile-bodymap-bodyweight-title">Bodyweight references</h3>
+                            <ul data-bodymap-bodyweight-list>
+                                {% for lift in bodyweight_references %}
+                                <li><strong>{{ lift.label }}</strong> &middot; {{ '%g' | format(lift.weight_kg) }} kg added &times; {{ lift.reps }} reps</li>
+                                {% endfor %}
+                            </ul>
+                        </section>
                     </div>
                 </div>
                 <ul class="profile-bodymap-legend" aria-label="Coverage states">
                     <li><span class="profile-bodymap-swatch state-measured" aria-hidden="true"></span>Measured</li>
-                    <li><span class="profile-bodymap-swatch state-cross_muscle" aria-hidden="true"></span>Cross-muscle fallback</li>
-                    <li><span class="profile-bodymap-swatch state-cold_start_only" aria-hidden="true"></span>Population estimate</li>
+                    <li>
+                        <svg class="profile-bodymap-swatch state-cross_muscle" viewBox="0 0 12 12" aria-hidden="true">
+                            <defs>
+                                <pattern id="profile-coverage-stripe-legend" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                                    <rect width="4" height="4" class="profile-bodymap-stripe-base"></rect>
+                                    <rect width="2" height="4" class="profile-bodymap-stripe-ink"></rect>
+                                </pattern>
+                            </defs>
+                            <rect width="12" height="12" fill="url(#profile-coverage-stripe-legend)"></rect>
+                        </svg>
+                        Cross-muscle fallback
+                    </li>
+                    <li><span class="profile-bodymap-swatch state-cold_start_only" aria-hidden="true"></span>No usable reference</li>
                     <li><span class="profile-bodymap-swatch state-not_assessed" aria-hidden="true"></span>Not assessed</li>
                 </ul>
-                {# Screen-reader linear summary mirroring the bodymap. AT users
-                   read this list instead of interacting with the SVG. #}
-                <dl class="profile-bodymap-sr-summary" data-bodymap-sr-list aria-label="Coverage by muscle">
+                <dl class="visually-hidden" data-bodymap-sr-list aria-label="Coverage by muscle">
                     {% for muscle_key, entry in coverage.items() %}
                     <div data-sr-muscle="{{ muscle_key }}" data-sr-state="{{ entry.state }}">
                         <dt>{{ muscle_key }}</dt>
                         <dd>
                             {% if entry.state == 'measured' %}Measured ({{ entry.filled | length }} reference lift{{ '' if entry.filled | length == 1 else 's' }} saved)
                             {% elif entry.state == 'cross_muscle' %}Inferred from {{ entry.filled[0].label if entry.filled else 'a related lift' }} (cross-muscle fallback)
-                            {% elif entry.state == 'cold_start_only' %}Population estimate (no reference lift saved)
-                            {% else %}Not assessed{% endif %}
+                            {% elif entry.state == 'cold_start_only' %}No usable reference lift in this muscle's chain. A population estimate may be available.
+                            {% else %}Not assessed by this map{% endif %}
                         </dd>
                     </div>
                     {% endfor %}
@@ -283,23 +266,13 @@
         </div>{# /.profile-overview-grid #}
 
         <div class="user-profile-layout">
-            <section class="collapsible-frame action-frame frame-calm-glass" data-visual-surface data-section="demographics">
-                <div class="frame-header frame-header-2025">
-                    <div class="frame-header-left">
-                        <span class="frame-title">Demographics</span>
-                    </div>
-                    <div class="frame-header-right">
-                        <button class="collapse-toggle" type="button" title="Collapse demographics" aria-expanded="true" aria-controls="profile-demographics-content">
-                            <i class="fas fa-chevron-up toggle-icon" data-visual-icon aria-hidden="true"></i>
-                            <span class="toggle-text">Hide</span>
-                        </button>
-                    </div>
-                </div>
-                <div class="frame-content" id="profile-demographics-content">
+            <section class="profile-panel ui-panel" data-visual-surface data-section="demographics" aria-labelledby="profile-demographics-title">
+                {{ disclosure_header('Demographics', 'profile-demographics-content', 'profile-demographics-title') }}
+                <div class="profile-panel-content" id="profile-demographics-content">
                     <form id="profile-demographics-form" class="profile-form profile-grid">
                         <div class="profile-field">
                             <label for="profile-gender" class="form-label">Gender</label>
-                            <select id="profile-gender" name="gender" class="form-select input-calm-inset">
+                            <select id="profile-gender" name="gender" class="ui-select">
                                 <option value="">Unset</option>
                                 <option value="M" {% if profile.gender == 'M' %}selected{% endif %}>Male</option>
                                 <option value="F" {% if profile.gender == 'F' %}selected{% endif %}>Female</option>
@@ -307,25 +280,25 @@
                         </div>
                         <div class="profile-field">
                             <label for="profile-age" class="form-label">Age</label>
-                            <input id="profile-age" name="age" type="number" min="10" max="100" class="form-control input-calm-inset" value="{{ profile.age or '' }}">
+                            <input id="profile-age" name="age" type="number" min="10" max="100" class="ui-field" value="{{ profile.age or '' }}">
                         </div>
                         <div class="profile-field">
                             <label for="profile-height" class="form-label">Height (cm)</label>
-                            <input id="profile-height" name="height_cm" type="number" min="100" max="250" step="0.1" class="form-control input-calm-inset" value="{{ profile.height_cm or '' }}">
+                            <input id="profile-height" name="height_cm" type="number" min="100" max="250" step="0.1" class="ui-field" value="{{ profile.height_cm or '' }}">
                         </div>
                         <div class="profile-field">
                             <label for="profile-weight" class="form-label">Weight (kg)</label>
-                            <input id="profile-weight" name="weight_kg" type="number" min="30" max="300" step="0.1" class="form-control input-calm-inset" value="{{ profile.weight_kg or '' }}">
+                            <input id="profile-weight" name="weight_kg" type="number" min="30" max="300" step="0.1" class="ui-field" value="{{ profile.weight_kg or '' }}">
                         </div>
                         <div class="profile-field">
                             <label for="profile-experience" class="form-label">Experience (years)</label>
-                            <input id="profile-experience" name="experience_years" type="number" min="0" max="80" step="0.1" class="form-control input-calm-inset" value="{{ profile.experience_years or '' }}">
+                            <input id="profile-experience" name="experience_years" type="number" min="0" max="80" step="0.1" class="ui-field" value="{{ profile.experience_years if profile.get('experience_years') is not none else '' }}">
                         </div>
                         <div class="profile-actions">
                             <div class="profile-autosave-status" data-autosave-status="idle" role="status" aria-live="polite">
                                 <i class="fas fa-save profile-autosave-icon" aria-hidden="true"></i>
                                 <span class="profile-autosave-text" data-autosave-text>Changes save automatically</span>
-                                <button type="button" class="btn btn-link profile-autosave-retry" data-autosave-retry hidden>Retry</button>
+                                <button type="button" class="ui-btn ui-btn--small profile-autosave-retry" data-autosave-retry hidden>Retry</button>
                             </div>
                         </div>
                     </form>
@@ -336,34 +309,34 @@
                mirroring the Coverage map (Issue #19). One <form> spans both
                cards so the existing single autosave pill + bodymap / insights
                JS listeners on `#profile-lifts-form` keep working unchanged. #}
-            <form id="profile-lifts-form" class="profile-form reference-lifts-form-wrap" data-section="reference lifts">
+            <form id="profile-lifts-form" class="profile-form reference-lifts-form-wrap" data-section="reference lifts" aria-label="Reference lifts">
                 {# Numbers below mirror TIER_RATIOS and REP_RANGE_PRESETS in utils/profile_estimator.py.
                    Update both places if those constants change. #}
                 <details class="profile-explainer reference-lifts-explainer">
                     <summary class="profile-explainer-summary">
-                        <i class="fas fa-question-circle" aria-hidden="true"></i>
                         <span>How does this work?</span>
                         <i class="fas fa-chevron-down profile-explainer-chevron" aria-hidden="true"></i>
                     </summary>
                     <div class="profile-explainer-body">
                         <p>
-                            Your reference lifts get converted into a working-weight suggestion in three steps:
+                            Workout Controls estimates a working weight from weighted reference lifts in three steps.
                         </p>
                         <ol class="profile-explainer-steps">
                             <li>
-                                <strong>Estimate your 1RM</strong> from a recent hard set using the Epley formula:
-                                <code>1RM &asymp; weight &times; (1 + reps / 30)</code>.
+                                <strong>Estimate your 1RM</strong> from a recent hard set using the Epley formula.
+                                <code>1RM &asymp; weight &times; (1 + min(reps, 12) / 30)</code>
                             </li>
                             <li>
-                                <strong>Apply a tier ratio</strong> based on the target exercise:
+                                <strong>Apply the target-to-reference tier ratio</strong>, capped at 1.
+                                Multiply by 0.60 when a fallback lift is used. Convert the load to or from per-hand weight when applicable.
                                 <ul class="profile-explainer-sub">
-                                    <li><strong>Complex</strong> (compound barbell lifts) &mdash; &times;1.00</li>
-                                    <li><strong>Accessory</strong> (machines, dumbbell variants) &mdash; &times;0.70</li>
-                                    <li><strong>Isolated</strong> (single-joint isolation) &mdash; &times;0.40</li>
+                                    <li><strong>Complex</strong> &mdash; 1.00</li>
+                                    <li><strong>Accessory</strong> &mdash; 0.70</li>
+                                    <li><strong>Isolated</strong> &mdash; 0.40</li>
                                 </ul>
                             </li>
                             <li>
-                                <strong>Apply your rep-range preset</strong> for that tier:
+                                <strong>Apply your rep-range preset</strong> for the target tier and round the load for the target equipment.
                                 <ul class="profile-explainer-sub">
                                     <li><strong>Heavy</strong> &mdash; 4&ndash;6 reps, RIR 1, RPE 9 &mdash; &times;0.85 of 1RM</li>
                                     <li><strong>Moderate</strong> &mdash; 6&ndash;8 reps, RIR 2, RPE 8 &mdash; &times;0.77 of 1RM</li>
@@ -372,38 +345,27 @@
                             </li>
                         </ol>
                         <p class="profile-explainer-example">
-                            <strong>Example.</strong> Barbell Back Squat @ 100&nbsp;kg &times; 5 reps
-                            &rarr; Epley 1RM &asymp; 117&nbsp;kg
-                            &rarr; Leg Press suggestion (accessory tier &times; moderate preset):
-                            117 &times; 0.70 &times; 0.77 &asymp; <strong>63&nbsp;kg &times; 6&ndash;8 reps</strong>.
+                            With a 100&nbsp;kg &times; 5 Barbell Back Squat, no saved Leg Press and no higher-priority suggestion,
+                            the Moderate Leg Press estimate is <strong>38&nbsp;kg &times; 6&ndash;8 reps</strong>.
+                            The machine load rounds from 116.67 &times; 0.70 &times; 0.60 &times; 0.77 &asymp; 37.73&nbsp;kg.
                         </p>
                         <p class="profile-explainer-note">
-                            Reps and effort targets come from your Rep-Range Preferences below. Override anything you want directly on the Plan page.
+                            Bodyweight references with zero added load use their recorded reps. Cold-start estimates use the Light preset.
                         </p>
                     </div>
                 </details>
 
                 <div class="reference-lifts-cards">
                     {% for side, card_label, groups in [
-                        ('anterior',  'Reference Lifts &mdash; Anterior',  reference_lift_groups_anterior),
-                        ('posterior', 'Reference Lifts &mdash; Posterior', reference_lift_groups_posterior)
+                        ('anterior',  'Reference Lifts — Anterior',  reference_lift_groups_anterior),
+                        ('posterior', 'Reference Lifts — Posterior', reference_lift_groups_posterior)
                     ] %}
-                    <section class="collapsible-frame action-frame frame-calm-glass reference-lifts-card" data-visual-surface data-section="reference lifts {{ side }}" data-side="{{ side }}">
-                        <div class="frame-header frame-header-2025">
-                            <div class="frame-header-left">
-                                <span class="frame-title">{{ card_label | safe }}</span>
-                            </div>
-                            <div class="frame-header-right">
-                                <button class="collapse-toggle" type="button" title="Collapse reference lifts {{ side }}" aria-expanded="true" aria-controls="profile-lifts-content-{{ side }}">
-                                    <i class="fas fa-chevron-up toggle-icon" data-visual-icon aria-hidden="true"></i>
-                                    <span class="toggle-text">Hide</span>
-                                </button>
-                            </div>
-                        </div>
-                        <div class="frame-content" id="profile-lifts-content-{{ side }}">
+                    <section class="profile-panel ui-panel reference-lifts-card" data-visual-surface data-section="reference lifts {{ side }}" data-side="{{ side }}" aria-labelledby="profile-lifts-title-{{ side }}">
+                        {{ disclosure_header(card_label, 'profile-lifts-content-' ~ side, 'profile-lifts-title-' ~ side) }}
+                        <div class="profile-panel-content" id="profile-lifts-content-{{ side }}">
                             <div class="reference-lifts-grid">
                                 {% for group in groups %}
-                                <h4 class="reference-lift-group-title">{{ group.group }}</h4>
+                                <h3 class="reference-lift-group-title">{{ group.group }}</h3>
                                 {% for lift in group.lifts %}
                                 <div class="reference-lift-row{% if lift.is_dumbbell %} reference-lift-row-dumbbell{% endif %}" data-lift-key="{{ lift.lift_key }}" data-side="{{ side }}"{% if lift.is_dumbbell %} data-dumbbell="true"{% endif %}>
                                     <div class="reference-lift-label">
@@ -411,17 +373,22 @@
                                         <img class="reference-lift-icon" src="{{ url_for('static', filename='vendor/free-exercise-db/exercises/' ~ lift.image_path) }}" alt="{{ lift.label }} reference" data-preview-label="{{ lift.label }}" loading="lazy" decoding="async" width="40" height="40" tabindex="0">
                                         {% endif %}
                                         <div class="reference-lift-label-text">
-                                            <span>{{ lift.label }}</span>
-                                            <small>your recent hard set</small>
+                                            <span id="lift-{{ lift.lift_key }}-title">{{ lift.label }}</span>
+                                            <small>Recent hard set</small>
                                         </div>
                                     </div>
                                     <div class="profile-field">
-                                        <label for="lift-{{ lift.lift_key }}-weight" class="form-label">Weight{% if lift.is_dumbbell %}<small id="lift-{{ lift.lift_key }}-hand-hint" class="reference-lift-hand-hint" title="Per hand — one dumbbell"> (per hand)</small>{% endif %}</label>
-                                        <input id="lift-{{ lift.lift_key }}-weight" name="weight_kg" type="number" min="0" max="1000" step="0.1" class="form-control input-calm-inset" value="{{ lift.weight_kg if lift.weight_kg is not none else '' }}"{% if lift.is_dumbbell %} aria-describedby="lift-{{ lift.lift_key }}-hand-hint"{% endif %}>
+                                        <label id="lift-{{ lift.lift_key }}-weight-label" for="lift-{{ lift.lift_key }}-weight" class="form-label">
+                                            {% if lift.lift_key.startswith('bodyweight_') %}Added load (kg){% else %}Weight (kg){% endif -%}
+                                            {% if lift.is_dumbbell %}<small id="lift-{{ lift.lift_key }}-hand-hint" class="reference-lift-hand-hint" title="Per hand — one dumbbell"> (per hand)</small>{% endif %}
+                                        </label>
+                                        <input id="lift-{{ lift.lift_key }}-weight" name="weight_kg" type="number" min="0" max="1000" step="0.1" class="ui-field" value="{{ lift.weight_kg if lift.weight_kg is not none else '' }}"
+                                               aria-labelledby="lift-{{ lift.lift_key }}-title lift-{{ lift.lift_key }}-weight-label"{% if lift.is_dumbbell %} aria-describedby="lift-{{ lift.lift_key }}-hand-hint"{% endif %}>
                                     </div>
                                     <div class="profile-field">
-                                        <label for="lift-{{ lift.lift_key }}-reps" class="form-label">Reps</label>
-                                        <input id="lift-{{ lift.lift_key }}-reps" name="reps" type="number" min="0" max="100" class="form-control input-calm-inset" value="{{ lift.reps if lift.reps is not none else '' }}">
+                                        <label id="lift-{{ lift.lift_key }}-reps-label" for="lift-{{ lift.lift_key }}-reps" class="form-label">Reps</label>
+                                        <input id="lift-{{ lift.lift_key }}-reps" name="reps" type="number" min="0" max="100" class="ui-field" value="{{ lift.reps if lift.reps is not none else '' }}"
+                                               aria-labelledby="lift-{{ lift.lift_key }}-title lift-{{ lift.lift_key }}-reps-label">
                                     </div>
                                 </div>
                                 {% endfor %}
@@ -436,35 +403,25 @@
                     <div class="profile-autosave-status" data-autosave-status="idle" role="status" aria-live="polite">
                         <i class="fas fa-save profile-autosave-icon" aria-hidden="true"></i>
                         <span class="profile-autosave-text" data-autosave-text>Changes save automatically</span>
-                        <button type="button" class="btn btn-link profile-autosave-retry" data-autosave-retry hidden>Retry</button>
+                        <button type="button" class="ui-btn ui-btn--small profile-autosave-retry" data-autosave-retry hidden>Retry</button>
                     </div>
                 </div>
             </form>
 
-            <section class="collapsible-frame action-frame frame-calm-glass" data-visual-surface data-section="rep preferences">
-                <div class="frame-header frame-header-2025">
-                    <div class="frame-header-left">
-                        <span class="frame-title">Rep-Range Preferences</span>
-                    </div>
-                    <div class="frame-header-right">
-                        <button class="collapse-toggle" type="button" title="Collapse rep-range preferences" aria-expanded="true" aria-controls="profile-preferences-content">
-                            <i class="fas fa-chevron-up toggle-icon" data-visual-icon aria-hidden="true"></i>
-                            <span class="toggle-text">Hide</span>
-                        </button>
-                    </div>
-                </div>
-                <div class="frame-content" id="profile-preferences-content">
+            <section class="profile-panel ui-panel" data-visual-surface data-section="rep preferences" aria-labelledby="profile-preferences-title">
+                {{ disclosure_header('Rep-Range Preferences', 'profile-preferences-content', 'profile-preferences-title') }}
+                <div class="profile-panel-content" id="profile-preferences-content">
                     <form id="profile-preferences-form" class="profile-form preference-grid">
                         {% set tier_labels = {'complex': 'Complex', 'accessory': 'Accessory', 'isolated': 'Isolated'} %}
                         {% set preset_labels = {'heavy': '4-6', 'moderate': '6-8', 'light': '10-15'} %}
                         {% for tier, label in tier_labels.items() %}
                         <fieldset class="preference-group" data-tier="{{ tier }}">
                             <legend>{{ label }}</legend>
-                            <div class="segmented-options">
+                            <div class="ui-segmented">
                                 {% for preset_key, preset_label in preset_labels.items() %}
-                                <label class="segmented-option">
-                                    <input type="radio" name="{{ tier }}" value="{{ preset_key }}" {% if preferences[tier] == preset_key %}checked{% endif %}>
-                                    <span>{{ preset_label }}</span>
+                                <label class="ui-segmented__option segmented-option">
+                                    <input class="ui-segmented__input" type="radio" name="{{ tier }}" value="{{ preset_key }}" {% if preferences[tier] == preset_key %}checked{% endif %}>
+                                    <span class="ui-segmented__label">{{ preset_label }}</span>
                                 </label>
                                 {% endfor %}
                             </div>
@@ -474,7 +431,7 @@
                             <div class="profile-autosave-status" data-autosave-status="idle" role="status" aria-live="polite">
                                 <i class="fas fa-save profile-autosave-icon" aria-hidden="true"></i>
                                 <span class="profile-autosave-text" data-autosave-text>Changes save automatically</span>
-                                <button type="button" class="btn btn-link profile-autosave-retry" data-autosave-retry hidden>Retry</button>
+                                <button type="button" class="ui-btn ui-btn--small profile-autosave-retry" data-autosave-retry hidden>Retry</button>
                             </div>
                         </div>
                     </form>
@@ -486,37 +443,23 @@
                scored logs over the static Profile estimate. Per-exercise reset
                lives on the Plan page where an exercise context exists. See
                docs/user_profile/LEARNED_CALIBRATION_PLAN.md. #}
-            <section class="collapsible-frame action-frame frame-calm-glass profile-calibration" data-visual-surface data-section="learned calibration">
-                <div class="frame-header frame-header-2025">
-                    <div class="frame-header-left">
-                        <span class="frame-title">Learned Calibration</span>
-                    </div>
-                    <div class="frame-header-right">
-                        <button class="collapse-toggle" type="button" title="Collapse learned calibration" aria-expanded="true" aria-controls="profile-calibration-content">
-                            <i class="fas fa-chevron-up toggle-icon" data-visual-icon aria-hidden="true"></i>
-                            <span class="toggle-text">Hide</span>
-                        </button>
-                    </div>
-                </div>
-                <div class="frame-content" id="profile-calibration-content">
+            <section class="profile-panel ui-panel profile-calibration" data-visual-surface data-section="learned calibration" aria-labelledby="profile-calibration-title">
+                {{ disclosure_header('Learned Calibration', 'profile-calibration-content', 'profile-calibration-title') }}
+                <div class="profile-panel-content" id="profile-calibration-content">
                     <p class="profile-calibration-copy">
-                        When enabled, Workout Controls learns from your recent scored logs and
-                        suggests weights from what you actually lifted &mdash; not just your saved
-                        reference lifts. Suggestions are explained on the Plan page and never change
-                        your reference lifts or planned rows. You can apply, keep, or reset them.
+                        When enabled, Workout Controls can use your recent scored logs for starting suggestions.
+                        Promote explicitly saves a learned set as a reference lift.
                     </p>
                     <form id="profile-calibration-form" class="profile-form" aria-label="Learned calibration mode">
                         <fieldset class="preference-group" data-setting="calibration-mode">
                             <legend>Learned suggestions</legend>
-                            <div class="segmented-options">
-                                <label class="segmented-option">
-                                    <input type="radio" name="calibration_mode" value="off" {% if calibration_mode != 'suggest' %}checked{% endif %}>
-                                    <span>Off</span>
+                            <div class="ui-segmented">
+                                {% for mode, label in [('off', 'Off'), ('suggest', 'Suggest')] %}
+                                <label class="ui-segmented__option segmented-option">
+                                    <input class="ui-segmented__input" type="radio" name="calibration_mode" value="{{ mode }}" {% if calibration_mode == mode %}checked{% endif %}>
+                                    <span class="ui-segmented__label">{{ label }}</span>
                                 </label>
-                                <label class="segmented-option">
-                                    <input type="radio" name="calibration_mode" value="suggest" {% if calibration_mode == 'suggest' %}checked{% endif %}>
-                                    <span>Suggest</span>
-                                </label>
+                                {% endfor %}
                             </div>
                         </fieldset>
                         <fieldset class="preference-group" data-setting="related-calibration">
@@ -572,24 +515,12 @@
                Workout Controls shows a read-only fatigue note inside "show the
                math"; it never changes the suggested weight/reps/sets. See
                docs/user_profile/LEARNED_CALIBRATION_PLAN.md §"Phase 2D-A". #}
-            <section class="collapsible-frame action-frame frame-calm-glass profile-fatigue-context" data-visual-surface data-section="fatigue context">
-                <div class="frame-header frame-header-2025">
-                    <div class="frame-header-left">
-                        <span class="frame-title">Fatigue Context</span>
-                    </div>
-                    <div class="frame-header-right">
-                        <button class="collapse-toggle" type="button" title="Collapse fatigue context" aria-expanded="true" aria-controls="profile-fatigue-context-content">
-                            <i class="fas fa-chevron-up toggle-icon" data-visual-icon aria-hidden="true"></i>
-                            <span class="toggle-text">Hide</span>
-                        </button>
-                    </div>
-                </div>
-                <div class="frame-content" id="profile-fatigue-context-content">
+            <section class="profile-panel ui-panel profile-fatigue-context" data-visual-surface data-section="fatigue context" aria-labelledby="profile-fatigue-context-title">
+                {{ disclosure_header('Fatigue Context', 'profile-fatigue-context-content', 'profile-fatigue-context-title') }}
+                <div class="profile-panel-content" id="profile-fatigue-context-content">
                     <p class="profile-calibration-copy">
-                        When enabled, Workout Controls adds a read-only fatigue note inside
-                        &ldquo;show the math&rdquo; for the muscle an exercise trains. It is
-                        advisory only &mdash; it never changes your suggested weight, reps, or
-                        sets, and it is separate from Learned Calibration above.
+                        When enabled, Workout Controls adds a read-only fatigue note to the exercise details.
+                        Suggested weight, reps and sets stay the same.
                     </p>
                     <form id="profile-fatigue-context-form" class="profile-form" aria-label="Fatigue context settings">
                         <fieldset class="preference-group" data-setting="fatigue-context-enabled">
@@ -601,7 +532,7 @@
                         </fieldset>
                         <fieldset class="preference-group" data-setting="fatigue-context-source">
                             <legend>Fatigue source</legend>
-                            <select name="fatigue_context_source" class="form-select input-calm-inset" aria-label="Fatigue context source" {% if not fatigue_context_enabled %}disabled{% endif %}>
+                            <select name="fatigue_context_source" class="ui-select" aria-label="Fatigue context source" {% if not fatigue_context_enabled %}disabled{% endif %}>
                                 <option value="both" {% if fatigue_context_source == 'both' %}selected{% endif %}>Planned and logged</option>
                                 <option value="planned" {% if fatigue_context_source == 'planned' %}selected{% endif %}>Planned only</option>
                                 <option value="logged" {% if fatigue_context_source == 'logged' %}selected{% endif %}>Logged only</option>
@@ -609,7 +540,7 @@
                         </fieldset>
                         <fieldset class="preference-group" data-setting="fatigue-context-period">
                             <legend>Fatigue window</legend>
-                            <select name="fatigue_context_period" class="form-select input-calm-inset" aria-label="Fatigue context window" {% if not fatigue_context_enabled %}disabled{% endif %}>
+                            <select name="fatigue_context_period" class="ui-select" aria-label="Fatigue context window" {% if not fatigue_context_enabled %}disabled{% endif %}>
                                 <option value="this_session" {% if fatigue_context_period == 'this_session' %}selected{% endif %}>Most recent session</option>
                                 <option value="this_week" {% if fatigue_context_period == 'this_week' %}selected{% endif %}>This week (Mon&ndash;Sun)</option>
                                 <option value="last_4_weeks" {% if fatigue_context_period == 'last_4_weeks' %}selected{% endif %}>Last 4 weeks</option>
@@ -625,7 +556,6 @@
                 </div>
             </section>
         </div>
-    </div>
 </div>
 {% endblock %}
 

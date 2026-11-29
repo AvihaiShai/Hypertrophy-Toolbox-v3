@@ -126,9 +126,8 @@ function liftRowsFromForm() {
 
 function isLiftFilled(row) {
     if (!row || !row.lift_key) return false;
-    const reps = Number(row.reps);
-    if (!Number.isFinite(reps) || reps <= 0) return false;
-    const weight = Number(row.weight_kg);
+    const { reps, weight_kg: weight } = row;
+    if (!Number.isInteger(reps) || reps <= 0) return false;
     if (!Number.isFinite(weight)) return false;
     if (row.lift_key.startsWith('bodyweight_')) return weight >= 0;
     return weight > 0;
@@ -149,7 +148,7 @@ function coldStart1rm(muscle, classification) {
     return classification.bodyweight * ratio * multiplier;
 }
 
-function computeAccuracyBand(filledKeys, hasDemographics) {
+function computeAccuracyBand(filledKeys) {
     const filledCount = filledKeys.size;
     const totalSlugs = document.querySelectorAll('.reference-lift-row').length;
     let band;
@@ -162,25 +161,21 @@ function computeAccuracyBand(filledKeys, hasDemographics) {
     } else {
         band = 'population_only';
     }
-    const copy = (
-        band === 'fully'
-            ? 'All your suggestions use your measured lifts. Re-enter your reference lifts when you set a new PR to keep them current.'
-            : band === 'mostly'
-                ? 'Most of your suggestions use your real data. Add the lifts below to refine the remaining estimates.'
-                : band === 'partial'
-                    ? 'About a third of your suggestions use your real data. Add the lifts below to lift this further.'
-                    : hasDemographics
-                        ? 'Numbers come from population averages. Add even one reference lift to start personalising.'
-                        : 'No reference lifts or demographics saved yet — fill in either to start personalising your suggestions.'
-    );
-    return { band, filledCount, totalSlugs, copy };
+    return { band, filledCount, totalSlugs, copy: REFERENCE_COVERAGE_COPY[band] };
 }
+
+const REFERENCE_COVERAGE_COPY = {
+    fully: 'All reference lifts have usable values.',
+    mostly: 'Entered reference lifts cover every major muscle group.',
+    partial: 'Some reference lifts have usable values. Add the remaining lifts to expand coverage.',
+    population_only: 'No usable reference lifts yet.',
+};
 
 function bandPillLabel(band) {
     return band === 'fully' ? 'Fully personalised'
         : band === 'mostly' ? 'Mostly personalised'
         : band === 'partial' ? 'Partially personalised'
-        : 'Population estimate only';
+        : 'No reference lifts';
 }
 
 export {

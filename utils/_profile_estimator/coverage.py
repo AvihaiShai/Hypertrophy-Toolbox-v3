@@ -31,10 +31,9 @@ from utils._profile_estimator.core_math import (
 
 
 def _is_lift_filled(lift_row: Optional[dict[str, Any]]) -> TypeGuard[dict[str, Any]]:
-    """A lift counts as filled when the user has saved both a weight (or zero
-    for bodyweight slugs) AND a non-zero rep count. Matches the gate inside
-    `_estimate_from_profile` — a lift with only one half stored can't seed
-    a 1RM, so it shouldn't bump the accuracy band either.
+    """A saved reference counts toward Profile coverage with both a usable
+    weight and a positive rep count. Bodyweight references accept an explicit
+    zero for added load.
 
     Declared as a ``TypeGuard`` so callers that skip on a false result may
     subscript the row afterwards without a further ``None`` check. It is
@@ -80,11 +79,11 @@ def accuracy_band(
     profile_lifts: list[dict[str, Any]],
     demographics: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
-    """Compute the user's overall estimator-accuracy band + copy.
+    """Compute the Profile reference-coverage band and its display copy.
 
     Bands (matching Issue #17 §C):
-    - ``population_only`` — no reference lifts saved (demographics may exist).
-    - ``partial`` — 1–4 reference lifts saved.
+    - ``population_only`` — no usable reference lifts saved.
+    - ``partial`` — some usable reference lifts saved, short of mostly or fully.
     - ``mostly`` — 5+ reference lifts AND every major muscle group has at
       least one saved entry.
     - ``fully`` — all `KEY_LIFTS` slugs saved.
@@ -92,45 +91,21 @@ def accuracy_band(
     filled = filled_lift_keys(profile_lifts)
     filled_count = len(filled)
     total_slugs = len(KEY_LIFTS)
-    has_demographics = bool(
-        demographics
-        and (
-            demographics.get("gender")
-            or demographics.get("weight_kg")
-            or demographics.get("experience_years")
-        )
-    )
-
     if filled_count >= total_slugs:
         band = "fully"
-        copy = (
-            "All your suggestions use your measured lifts. "
-            "Re-enter your reference lifts when you set a new PR to keep them current."
-        )
+        copy = "All reference lifts are saved."
     elif filled_count >= 5 and all(
         any(slug in filled for slug in slugs)
         for _, slugs in ACCURACY_MAJOR_MUSCLE_GROUPS
     ):
         band = "mostly"
-        copy = (
-            "Most of your suggestions use your real data. "
-            "Add the lifts below to refine the remaining estimates."
-        )
+        copy = "Saved reference lifts cover every major muscle group."
     elif filled_count >= 1:
         band = "partial"
-        copy = (
-            "About a third of your suggestions use your real data. "
-            "Add the lifts below to lift this further."
-        )
+        copy = "Some reference lifts are saved. Add the remaining lifts to expand coverage."
     else:
         band = "population_only"
-        copy = (
-            "Numbers come from population averages. "
-            "Add even one reference lift to start personalising."
-            if has_demographics
-            else "No reference lifts or demographics saved yet — "
-            "fill in either to start personalising your suggestions."
-        )
+        copy = "No usable reference lifts saved yet."
 
     return {
         "band": band,

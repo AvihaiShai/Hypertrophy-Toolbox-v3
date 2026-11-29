@@ -204,25 +204,21 @@ function bindReferenceLiftAutosave() {
     };
 }
 
+export function setProfileDisclosureExpanded(button, expanded) {
+    const content = document.getElementById(button.getAttribute('aria-controls'));
+    if (!content) return;
+    content.hidden = !expanded;
+    button.setAttribute('aria-expanded', String(expanded));
+    const icon = button.querySelector('.toggle-icon');
+    icon.classList.toggle('fa-chevron-up', expanded);
+    icon.classList.toggle('fa-chevron-down', !expanded);
+    button.querySelector('.toggle-text').textContent = expanded ? 'Hide' : 'Show';
+}
+
 function initializeCollapseToggles() {
-    const toggleButtons = document.querySelectorAll('.user-profile-page .collapse-toggle');
-    toggleButtons.forEach(button => {
+    document.querySelectorAll('.user-profile-page .collapse-toggle').forEach(button => {
         button.addEventListener('click', () => {
-            const frame = button.closest('.collapsible-frame');
-            if (!frame) return;
-            const wasExpanded = button.getAttribute('aria-expanded') === 'true';
-            const nowExpanded = !wasExpanded;
-            frame.classList.toggle('collapsed', !nowExpanded);
-            button.setAttribute('aria-expanded', String(nowExpanded));
-            const icon = button.querySelector('.toggle-icon');
-            if (icon) {
-                icon.classList.toggle('fa-chevron-up', nowExpanded);
-                icon.classList.toggle('fa-chevron-down', !nowExpanded);
-            }
-            const text = button.querySelector('.toggle-text');
-            if (text) {
-                text.textContent = nowExpanded ? 'Hide' : 'Show';
-            }
+            setProfileDisclosureExpanded(button, button.getAttribute('aria-expanded') !== 'true');
         });
     });
 }

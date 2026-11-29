@@ -108,7 +108,7 @@ function renderTiles(card, classification) {
     } else {
         setTile('experience', {
             value: '—',
-            cohort: 'Pick a level to enable cold-start estimates',
+            cohort: 'Add experience to refine cold-start estimates',
             empty: true,
         });
     }
@@ -132,7 +132,7 @@ function renderCohortSummary(card, classification) {
     const body = `${genderText}, ${ageText}, ${bodyweightText}, ${experienceText}`;
     node.textContent = missing
         ? `Estimator cohort: ${body} — fill these to calibrate.`
-        : `Estimator cohort: ${body}. Suggestions are calibrated to lifters in this bucket.`;
+        : `Estimator cohort: ${body}.`;
 }
 
 function renderCohortBars(card, classification, liftRows) {
@@ -240,7 +240,6 @@ function renderProfileInsights() {
     const classification = classificationFromForm();
     const liftRows = liftRowsFromForm();
     const filledKeys = new Set(liftRows.filter(isLiftFilled).map(r => r.lift_key));
-    const hasDemographics = Boolean(classification.gender || classification.bodyweight || classification.experienceYears !== null);
 
     // Issue #18 — stats tiles + cohort summary + bars.
     renderTiles(card, classification);
@@ -291,7 +290,7 @@ function renderProfileInsights() {
             const strong = document.createElement('strong');
             strong.textContent = anchor.label;
             const span = document.createElement('span');
-            span.textContent = ` (saved ${weight} kg × ${reps} → 1RM ≈ ${oneRm.toFixed(1)} kg)`;
+            span.textContent = ` (entered ${weight} kg × ${reps} → 1RM ≈ ${oneRm.toFixed(1)} kg)`;
             li.appendChild(strong);
             li.appendChild(span);
             replacedList.appendChild(li);
@@ -324,8 +323,8 @@ function renderProfileInsights() {
     }
 
     // Accuracy band pill, copy, count, fill bar + Issue #18 donut.
-    const summary = computeAccuracyBand(filledKeys, hasDemographics);
-    card.dataset.band = summary.band;
+    const summary = computeAccuracyBand(filledKeys);
+    card.closest('.profile-insights').dataset.band = summary.band;
     const bandRoot = card.querySelector('[data-insights-band]');
     if (bandRoot) {
         bandRoot.dataset.bandKey = summary.band;
