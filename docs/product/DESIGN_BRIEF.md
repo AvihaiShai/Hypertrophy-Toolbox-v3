@@ -332,7 +332,9 @@ User Profile uses the shared page frame, opaque panels and indigo controls. The 
 disclosures start open and toggle immediately with Hide or Show and a chevron. The native
 **How does this work?** disclosure starts closed. Reference lift inputs keep their own labels,
 including per-hand weight for dumbbells and added load for bodyweight sets. The shared image
-preview opens on pointer hover or keyboard focus.
+preview opens on pointer hover or keyboard focus. On a wide screen the preview uses a fitting side of the thumbnail. On a phone it can appear below or above it. Short viewports reduce the photograph proportionally to keep its caption and the focused thumbnail visible.
+
+The shared component stylesheet owns the flush panel, text-and-chevron disclosure, compact empty state, rep-range radio labels, pressed map control and outlined disabled select. It also supplies the checkbox, error notice and stat tile. Profile places those elements within its responsive grids. Disabled Fatigue Context selects have a dashed border and readable text in both themes.
 
 | Viewport | Profile layout |
 |---|---|
