@@ -34,7 +34,8 @@ let calculationIntent = 0;
 let historyRequest = 0;
 let saveActivationIntent = 0;
 let focusInteraction = 0;
-let sliderHoverPaused = false;
+let visibleSliderTooltip = null;
+let sliderTooltipFromPointer = false;
 let deleteModal = null;
 let historyActivity = null;
 let activityRevision = 0;
@@ -120,14 +121,8 @@ function initializePageTooltips() {
     }
 
     document.addEventListener('keydown', event => {
-        if (event.key === 'Tab') pauseSliderHover();
+        if (event.key === 'Tab' && sliderTooltipFromPointer) showSliderTooltip();
     }, true);
-    document.addEventListener('pointermove', event => {
-        if (!sliderHoverPaused || event.pointerType === 'touch') return;
-        sliderHoverPaused = false;
-        // A parked pointer can already be over the range, so it need not enter again.
-        event.target.closest?.('.volume-slider')?._tippy?.show();
-    }, { passive: true });
 
     tippy('#training-days', {
         content: 'Choose a realistic frequency that you can maintain consistently. More training days allow for better volume distribution.',
@@ -135,12 +130,14 @@ function initializePageTooltips() {
     });
 }
 
-function pauseSliderHover() {
-    if (sliderHoverPaused) return;
-    sliderHoverPaused = true;
-    document.querySelectorAll('#sliders .volume-slider').forEach(slider => {
-        if (slider !== document.activeElement) slider._tippy?.hide();
-    });
+function showSliderTooltip(slider, fromPointer = false) {
+    const tooltip = slider?.matches('.volume-slider') ? slider._tippy : null;
+    if (visibleSliderTooltip !== tooltip) {
+        visibleSliderTooltip?.unmount();
+        visibleSliderTooltip = tooltip;
+        tooltip?.show();
+    }
+    sliderTooltipFromPointer = fromPointer;
 }
 
 // `forceAnnounce` selects whether to raise a toast even when a failure region
@@ -241,7 +238,7 @@ function captureRetryFocus(target, pointer) {
 }
 
 function revealRetryFocus(target) {
-    pauseSliderHover();
+    showSliderTooltip();
     const center = target.id !== 'calculate-volume' && !matchMedia('(min-width: 1360px)').matches;
     target.scrollIntoView({ block: center ? 'center' : 'nearest', inline: 'nearest', behavior: 'instant' });
 }
@@ -1016,6 +1013,7 @@ function renderSliders(prefillVolumes = {}) {
     }
 
     const muscles = getCurrentMuscles();
+    showSliderTooltip();
     container.querySelectorAll('.volume-slider').forEach(slider => slider._tippy?.destroy());
     container.replaceChildren();
 
@@ -1027,17 +1025,38 @@ function renderSliders(prefillVolumes = {}) {
 
     attachSliderListeners();
     container.querySelectorAll('.volume-slider').forEach(slider => {
-        const range = getRangeForMuscle(slider.dataset.muscle);
-        updateSliderTrack(slider, range);
-        if (typeof tippy === 'function') {
-            tippy(slider, {
-                content: sliderTooltip(slider, range),
-                allowHTML: true,
-                placement: 'top',
-                theme: 'volume-range',
-                maxWidth: 'min(350px, calc(100vw * var(--ui-scale-inverse) - 2 * var(--s-4)))',
-                onShow: instance => !sliderHoverPaused || instance.reference === document.activeElement
-            });
+        if (typeof tippy === 'function') initializeSliderTooltip(slider);
+        updateSliderRange(slider, getRangeForMuscle(slider.dataset.muscle));
+    });
+}
+
+function initializeSliderTooltip(slider) {
+    tippy(slider, {
+        trigger: 'manual',
+        hideOnClick: false,
+        aria: { content: null },
+        allowHTML: true,
+        placement: 'top',
+        theme: 'volume-range',
+        maxWidth: 'min(350px, calc(100vw * var(--ui-scale-inverse) - 2 * var(--s-4)))'
+    });
+
+    // Layout can move a range under a parked pointer without pointer movement.
+    slider.addEventListener('pointermove', event => {
+        if (event.pointerType !== 'touch') showSliderTooltip(slider, true);
+    }, { passive: true });
+    slider.addEventListener('pointerleave', () => {
+        if (visibleSliderTooltip?.reference === slider && sliderTooltipFromPointer) {
+            showSliderTooltip(document.activeElement);
+        }
+    });
+    slider.addEventListener('focus', () => showSliderTooltip(slider));
+    slider.addEventListener('blur', () => {
+        if (visibleSliderTooltip?.reference === slider && !sliderTooltipFromPointer) showSliderTooltip();
+    });
+    slider.addEventListener('keydown', event => {
+        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) {
+            showSliderTooltip(slider);
         }
     });
 }
@@ -1069,7 +1088,8 @@ function createSliderRow(muscle, value, index) {
             <output class="current-value" for="${sliderId}" aria-live="off" data-muscle="${name}">${initialValue}</output>
         </div>
         <input id="${sliderId}" type="range" class="form-range volume-slider" min="0" max="${DEFAULT_SLIDER_MAX}"
-               step="1" value="${initialValue}" data-muscle="${name}">
+               step="1" value="${initialValue}" data-muscle="${name}" aria-describedby="${sliderId}-recommendation">
+        <span id="${sliderId}-recommendation" hidden></span>
     `;
 
     return row;
@@ -1101,10 +1121,7 @@ function getRangeForMuscle(muscle) {
     return Object.hasOwn(state, muscle) ? state[muscle] : toNumericRange();
 }
 
-function updateSliderTrack(slider, range) {
-    if (!slider) {
-        return;
-    }
+function updateSliderRange(slider, range) {
     const sliderMax = Number(slider.max) || DEFAULT_SLIDER_MAX;
     const safeRange = toNumericRange(range);
     const minPercent = Math.max(0, Math.min(100, (safeRange.min / sliderMax) * 100));
@@ -1112,13 +1129,23 @@ function updateSliderTrack(slider, range) {
 
     slider.style.setProperty('--volume-range-start', `${minPercent}%`);
     slider.style.setProperty('--volume-range-end', `${maxPercent}%`);
+
+    const recommendation = `Recommended weekly sets: ${safeRange.min}–${safeRange.max}`;
+    const description = document.getElementById(`${slider.id}-recommendation`);
+    if (description.textContent !== recommendation) description.textContent = recommendation;
+
+    const tooltip = slider._tippy;
+    if (tooltip) {
+        const content = sliderTooltipContent(slider, recommendation);
+        if (tooltip.props.content !== content) tooltip.setContent(content);
+    }
 }
 
-function sliderTooltip(slider, range) {
+function sliderTooltipContent(slider, recommendation) {
     return `<div class="tooltip-content">
         <p class="mb-1">${escapeHtml(slider.dataset.muscle)}</p>
         <ul class="mb-0 ps-3">
-            <li>Recommended weekly sets: ${range.min}–${range.max}</li>
+            <li>${recommendation}</li>
             <li>Adjust slider to match your plan</li>
         </ul>
     </div>`;
@@ -1151,12 +1178,7 @@ function applyServerRanges(rangeMap) {
     modeRangeState[currentMode] = { ...modeRangeState[currentMode], ...rangeMap };
     document.querySelectorAll('.volume-slider').forEach(slider => {
         if (!Object.hasOwn(rangeMap, slider.dataset.muscle)) return;
-        const range = getRangeForMuscle(slider.dataset.muscle);
-        updateSliderTrack(slider, range);
-        if (slider._tippy) {
-            const content = sliderTooltip(slider, range);
-            if (slider._tippy.props.content !== content) slider._tippy.setContent(content);
-        }
+        updateSliderRange(slider, getRangeForMuscle(slider.dataset.muscle));
     });
 }
 
