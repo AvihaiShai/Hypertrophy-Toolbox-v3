@@ -3094,6 +3094,102 @@ volumeBehaviorTest.describe('Volume Retry focus ownership', () => {
       held.deliver.release();
     }
   });
+
+  for (const [width, origin] of [[320, 'toast'], [320, 'inline'], [390, 'inline']] as const) {
+    volumeBehaviorTest(`reveals readable keyboard ${origin} Retry and Distribution at ${width}px scale 8`, async ({ page, baseURL }, info) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.context().addCookies([{ name: 'ui-scale-level', value: '8', url: baseURL! }]);
+      const inline = await revealRetry(page);
+      await expect(page.locator('html')).toHaveAttribute('data-scale', '8');
+      const source = origin === 'toast' ? page.locator(TOAST_RETRY) : inline;
+      for (let step = 0; step < 30 && !await source.evaluate(node => node === document.activeElement); step++) {
+        await page.keyboard.press('Tab');
+      }
+      await expect(source).toBeFocused();
+      const held = await holdNextCalculation(page);
+      const measure = (heading: Locator) => heading.evaluate(async node => {
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        const rect = node.getBoundingClientRect();
+        const ring = getComputedStyle(node);
+        const offset = parseFloat(ring.outlineOffset) + parseFloat(ring.outlineWidth);
+        const center = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+        const first = document.querySelector('#results-body tr:first-child td:first-child span')?.getBoundingClientRect();
+        const overlaps = Array.from(document.querySelectorAll('[data-tippy-root] .tippy-box[data-state="visible"]'))
+          .filter(box => {
+            const tip = box.getBoundingClientRect();
+            return getComputedStyle(box).visibility === 'visible' && tip.left < rect.right && rect.left < tip.right &&
+              tip.top < rect.bottom && rect.top < tip.bottom;
+          }).map(box => box.textContent);
+        return {
+          top: rect.top, bottom: rect.bottom, outlineStyle: ring.outlineStyle, outlineWidth: parseFloat(ring.outlineWidth),
+          outlinePaint: !['transparent', 'rgba(0, 0, 0, 0)'].includes(ring.outlineColor),
+          centerHit: !!center && node.contains(center), ringFits: rect.top - offset >= 0 && rect.bottom + offset <= innerHeight,
+          firstResultTop: first?.top,
+          visibleResultHeight: first ? Math.max(0, Math.min(first.bottom, innerHeight) - Math.max(first.top, 0)) : 0, overlaps,
+        };
+      });
+      try {
+        await page.keyboard.press('Enter');
+        await held.requested.wait;
+        await expect(inline).toBeFocused();
+        const errorHeading = page.getByRole('heading', { name: 'Calculation failed', exact: true });
+        const pending = await measure(errorHeading);
+        const pendingFocus = await measure(inline);
+        expect.soft(pending.overlaps, 'a parked pointer does not cover the failure heading with a slider tooltip').toEqual([]);
+        expect.soft(pendingFocus, 'the entire pending Retry outline fits in the viewport')
+          .toMatchObject({ centerHit: true, ringFits: true, outlineStyle: 'solid', outlinePaint: true });
+        expect.soft(pendingFocus.outlineWidth).toBeGreaterThan(0);
+        held.deliver.release();
+
+        const heading = page.getByRole('heading', { name: 'Distribution', exact: true });
+        await expect(heading).toBeFocused();
+        const first = page.locator('#results-body tr').first();
+        await expect(first.getByText('Abdominals', { exact: true })).toBeVisible();
+        const recovered = await measure(heading);
+        await info.attach('retry reveal geometry', { body: JSON.stringify({ pending, pendingFocus, recovered }), contentType: 'application/json' });
+        expect.soft(recovered).toMatchObject({ centerHit: true, ringFits: true, outlineStyle: 'solid', outlinePaint: true, overlaps: [] });
+        expect.soft(recovered.outlineWidth).toBeGreaterThan(0);
+        expect.soft(recovered.visibleResultHeight, 'the first real result is partly visible with the heading').toBeGreaterThan(12);
+
+        if (origin === 'toast') {
+          const slider = page.getByRole('slider', { name: 'Traps', exact: true });
+          const tooltip = page.locator('[data-tippy-root] .tippy-box[data-state="visible"]')
+            .filter({ has: page.getByText('Traps', { exact: true }) });
+          await slider.hover();
+          await expect(tooltip).toContainText('Traps');
+          await page.mouse.move(1, 1);
+          await expect(tooltip).toHaveCount(0);
+          await page.getByRole('slider', { name: 'Lower Back', exact: true }).focus();
+          await page.keyboard.press('Tab');
+          await expect(slider).toBeFocused();
+          await expect(tooltip).toContainText('Traps');
+          await expect(slider).toHaveAccessibleDescription(/Recommended weekly sets/i);
+        }
+      } finally {
+        held.deliver.release();
+      }
+    });
+  }
+
+  volumeBehaviorTest('pointer activation of the real toast Retry keeps the current scroll', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.context().addCookies([{ name: 'ui-scale-level', value: '8', url: baseURL! }]);
+    const inline = await revealRetry(page);
+    const toast = page.locator(TOAST_RETRY);
+    const held = await holdNextCalculation(page);
+    try {
+      const scroll = await page.evaluate(() => scrollY);
+      await toast.click();
+      await held.requested.wait;
+      expect(await page.evaluate(() => scrollY)).toBe(scroll);
+      held.deliver.release();
+      await expect(inline).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Distribution', exact: true })).toBeVisible();
+      expect(await page.evaluate(() => scrollY)).toBe(scroll);
+    } finally {
+      held.deliver.release();
+    }
+  });
 });
 
 function chestResult(page: Page) {
