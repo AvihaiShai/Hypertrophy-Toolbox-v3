@@ -3,21 +3,16 @@
 *The visual system that actually ships — tokens, theming, typography, motion, and accessibility,
 measured rather than assumed.*
 
-**Derived from:** the CSS bundles at revision `d1efc93`, plus computed styles read from a running
-application across **11 pages × 2 themes × 3 viewports** (66 page loads, all HTTP 200), a
-reduced-motion pass, and a keyboard-focus pass. The Workout Plan and Navigation sections
-reflect #736. The redesign checks cover the page frame, shared overlays and the rendered
-navigation in both themes. [Plan frame](../../e2e/workout-plan-frame.check.ts) ·
-[Home frame](../../e2e/home-frame.check.ts) · [Overlays](../../e2e/overlay-style.check.ts) ·
-[Navigation](../../e2e/nav-dropdown.spec.ts)
-**On conflict, the code wins.**
+The original Chromium capture at `d1efc93` covered **11 routes × 2 themes × 3 viewports**
+(66 loads, all HTTP 200), plus reduced-motion and keyboard-focus passes. The #736 sections
+describe the source at `46827e602551e4bb83d595439c6f58fa1d8ac2e0` and link to scoped browser
+checks and stage evidence. The counts below come from that revision's source.
 
-This document describes what shipped. It introduces no design decision and proposes no change.
 For how the CSS is structured and how to add to it, see
 [`../../.claude/rules/frontend.md`](../../.claude/rules/frontend.md) and
 [`../CSS_OWNERSHIP_MAP.md`](../CSS_OWNERSHIP_MAP.md).
 
-## Workout Log pilot
+## Workout Log
 
 The Workout Log uses a shared page frame with 16 px gutters on phones, 24 px from 768 px,
 and 32 px from 1360 px. The empty state gives Import the indigo fill. Once exercises appear,
@@ -26,75 +21,66 @@ Import uses an outline and the exercise results take priority. Inter text uses w
 use a pill. Fields have a 1 px `--ink-3` border on `--surface-2` in light and on `--surface-0`
 in dark. Light and dark status colors and surfaces come from the same component tokens.
 
-Below 1360 px, logged fields start in two rows. After the app measures the available
-width against the rendered labels, values and marks, cards that fit use one row. At
-narrower widths, four fields wrap two and two, and five wrap three and two with RIR
-and RPE together. The fit updates when the available width, app scale or saved value
-changes. Opening an editor immediately reserves space below its field row so the input
-and spinner buttons stay clear of Details. From 1360 px the same records use a grouped table.
+The record list uses one card column below 768 px and two from 768 px. Logged fields start
+wrapped. Once fonts are ready, the script measures which cards can use one row. Four fields
+wrap two and two, and five wrap three and two with RIR and RPE together. The fit updates on
+width and saved-value changes. Opening an editor immediately reserves space below its field
+row so the input and spinner buttons clear Details. From 1360 px, the grouped table has a
+1275 px minimum width inside its own scroll region. The Clear Log dialog uses the shared
+confirmation style. [Log styles](../../static/css/pages-workout-log.css) ·
+[Field fitting](../../static/js/modules/workout-log.js#L300) ·
+[Frame checks](../../e2e/workout-log-frame.check.ts) ·
+[Ordinary interaction checks](../../e2e/workout-log-ordinary.check.ts)
 
-## Why this was measured and not grepped
+## The shared frame
 
-A design token existing in `tokens.css` is **not** evidence that it owns anything on screen. A
-declaration can exist and lose the cascade, or simply have no consumer at all. Every claim below
-therefore comes from one of two sources: a **consumer census** counting real `var()` references
-across the bundles, or **`getComputedStyle` output** from the running application. Where the two
-disagree with the naive reading of the source, the measurement is reported.
+All eleven tool routes opt into an Inter frame with a maximum width of 1800 px. It uses
+16 px gutters below 768 px, 24 px from 768 px and 32 px from 1360 px. At default app scale,
+the frame reserves 16 px below the regular fixed header on phones and 24 px from 768 px.
+The regular header is 56 px below 1360 px and 64 px from 1360 px. It compacts on scroll.
 
-That distinction found real things. Seventeen tokens are defined and never referenced. The body
-font is not the font token. And one page's tables ignore the theme system entirely.
-
----
-
-## The system in one paragraph
-
-Neutral surfaces and a single indigo accent carry both themes. Navigation, Workout Log, Workout
-Plan and the three Analyze pages use opaque surfaces and thin borders. Older components also use translucent
-panels, blur and soft shadows. The `[data-theme="dark"]` attribute switches the token values.
-Spacing and type adapt across seven viewport bands. Components honor `prefers-reduced-motion`.
+The frame starts at Inter 400 with 14 / 20 px body text. Titles use weight 600 at 20 / 28 px
+below 768 px and 24 / 32 px from 768 px. The three Analyze routes, Body Composition and
+Backup use 24 / 32 px titles at every width. The opt-in frame check allows visible text
+sizes of 12, 14, 16, 18, 20 and 24 px and weights of 400, 500 and 600. Opaque surfaces and
+thin borders define the ordinary panels. Named overlays and legacy components also use
+elevation. [Shared layout](../../static/css/layout.css#L1681) ·
+[Header](../../static/css/navbar.css) · [Title variants](../../static/css/components.css#L1) ·
+[Frame checks](../../e2e/frame-check.ts#L171)
 
 ## Bundle structure and load order
 
-Eighteen application bundles plus the Bootstrap build artifact. Verified from the live document:
+The base template loads eight shared application bundles, the Bootstrap build and local
+vendor sheets. Ten route bundles fill the page slot across the tool routes.
 
 ```
-vendor/inter/inter.css → tokens.css → bootstrap.custom.min.css → vendor/fontawesome/all.min.css
+vendor/inter/inter.css → tokens.css → bootstrap.custom.min.css → vendor/fontawesome/css/all.min.css
   → base.css → layout.css → components.css → navbar.css → a11y.css
   → {% block page_css %}      ← this route's page bundle, if it has one
   → motion.css → theme-dark.css
 ```
 
-Every one of those is served from the application's own origin — the Inter `@font-face` sheet and
-Font Awesome are vendored under `static/vendor/`, not fetched from a font service or a CDN. A page
-load makes **zero** requests to any external host; verified by capturing every request the browser
-issued across four pages, including the two that carry extra vendored libraries.
+The stylesheets are served from the application's origin. The original network capture
+recorded zero external requests across its four page-load cases. The reference-video
+interaction can load YouTube. Progression loads the vendored Flatpickr stylesheet before
+its page bundle. Fatigue has no page bundle. Its heatmap styling comes from
+`scss/_fatigue.scss`, compiled into Bootstrap. The error template leaves the page slot empty.
 
-The `page_css` slot holds whatever that template declares, which is not always just its own
-bundle: `/progression` loads the vendored `flatpickr.min.css` there ahead of
-`pages-progression.css`.
-
-There are **10 page bundles for 11 page routes**: `templates/fatigue.html` declares no `page_css`
-block, so `/fatigue` loads only the global bundles — confirmed by reading the live document's
-stylesheet list. Its page-specific styling, including the body heatmap, lives in `scss/_fatigue.scss`,
-which is `@import`ed into `custom-bootstrap.scss` and therefore compiles into
-`bootstrap.custom.min.css`. The period selector uses the same 8 px control radius as the
-Summary contribution selector.
-
-The tail is load-bearing: **`motion.css` and `theme-dark.css` load after the page bundle**, which
-is how reduced-motion overrides and dark theming win over page-specific rules without needing
-`!important`. `tokens.css` loads first so everything downstream can consume it.
+The cascade depends on the order above. `motion.css` and `theme-dark.css` follow page styles
+and win source-order ties at equal cascade priority and specificity. [Base template](../../templates/base.html#L11) ·
+[Bootstrap imports](../../scss/custom-bootstrap.scss#L90) · [Reference video](APP_FLOW.md#working-with-the-plan-list)
 
 | Bundle | Lines | Role |
 |---|---:|---|
 | `tokens.css` | 516 | Design tokens and responsive bands |
 | `base.css` | 79 | Body background and base typography |
-| `layout.css` | 1,800 | Containers, grids, page scaffolding |
-| `components.css` | 4,680 | Buttons, cards, tables, badges, fields and overlays |
-| `navbar.css` | 248 | Navigation, its panels and utilities |
-| `a11y.css` | 551 | Focus, scale capability, contrast and screen-reader affordances |
+| `layout.css` | 1,704 | Containers, grids, page scaffolding |
+| `components.css` | 4,826 | Buttons, cards, tables, badges, fields and overlays |
+| `navbar.css` | 251 | Navigation, its panels and utilities |
+| `a11y.css` | 553 | Focus, scale capability, contrast and screen-reader affordances |
 | `motion.css` | 91 | Transitions and the reduced-motion override |
-| `theme-dark.css` | 471 | Shared dark-mode overrides |
-| `pages-*.css` (10) | 7,389 total | Route-specific styling. The Plan bundle accounts for 1,999 lines |
+| `theme-dark.css` | 459 | Shared dark-mode overrides |
+| `pages-*.css` (10) | 4,363 total | Route-specific styling. Plan has 1,999 lines and Log has 145 |
 
 ---
 
@@ -106,30 +92,27 @@ application stylesheets and exclude comments and the compiled Bootstrap bundle.
 | Token | Light | Dark | Role | `var()` refs |
 |---|---|---|---|---:|
 | `--surface-0` | `#eef1f6` | `#101419` | Page background / inset dark controls | 12 |
-| `--surface-1` | `#f4f6fa` | `#192028` | Recessed / secondary surface | 74 |
-| `--surface-2` | `#ffffff` | `#26313d` | Raised surface for cards, panels and navigation | 79 |
-| `--ink-1` | `#0f1220` | `#f3f6fa` | Primary text | 150 |
-| `--ink-2` | `#4a5170` | `#c3ccd7` | Secondary text, table headers | 133 |
-| `--ink-3` | `#8a90a8` | `#96a2b1` | Tertiary text, hints | 74 |
-| `--accent` | `#4c6ef5` | `#4c6ef5` | Single accent — indigo | 164 |
-| `--accent-ink` | `#ffffff` | `#ffffff` | Text on accent | 7 |
+| `--surface-1` | `#f4f6fa` | `#192028` | Recessed / secondary surface | 62 |
+| `--surface-2` | `#ffffff` | `#26313d` | Raised surface for cards, panels and navigation | 58 |
+| `--ink-1` | `#0f1220` | `#f3f6fa` | Primary text | 120 |
+| `--ink-2` | `#4a5170` | `#c3ccd7` | Secondary text, table headers | 129 |
+| `--ink-3` | `#8a90a8` | `#96a2b1` | Tertiary text, hints | 43 |
+| `--accent` | `#4c6ef5` | `#4c6ef5` | Single accent — indigo | 74 |
+| `--accent-ink` | `#ffffff` | `#ffffff` | Text on accent | 6 |
 | `--selection-highlight` | `#cfe2ff` | `#cfe2ff` | Opaque highlight for selected text | 6 |
 | `--selection-ink` | `#212529` | `#212529` | Selected text | 6 |
-| `--success` | `#10b981` | `#10b981` | Positive state | 6 |
-| `--warning` | `#f59e0b` | `#f59e0b` | Caution state | 4 |
-| `--danger` | `#ef4444` | `#ef4444` | Destructive / error | 9 |
+| `--success` | `#10b981` | `#10b981` | Positive state | 3 |
+| `--warning` | `#f59e0b` | `#f59e0b` | Caution state | 3 |
+| `--danger` | `#ef4444` | `#ef4444` | Destructive / error | 8 |
 
-The accent and semantic colors keep their values across themes. Surfaces and inks swap to provide
-the contrast each theme needs.
-
-The dark ink ramp is intentionally brighter than the former blue-grey ramp. Tertiary copy remains
-visibly subordinate while clearing the raised graphite surfaces without looking dim.
-
-Dark-mode action buttons use a separate muted indigo/brick/forest ramp (`#5264ad`, `#a84f49`, and
-`#3f6f5e`) rather than the brighter semantic accent colors. Hover colors remain WCAG-readable with
-white text. **Light mode's action palette is unchanged**: light defines the `--action-*` tokens as
-`var(--accent)` / `var(--danger)` and the same greens the Excel action already used, so every light
-action button computes to the value it did before.
+The shared accent and semantic tokens keep their values in both themes. Migrated filled
+primary actions use white on `--ui-primary` (#4263eb light, #5264ad dark). The danger outline
+uses `--ui-danger` (#c0362c light, #f08a80 dark). Filled confirmations use white on
+`--ui-danger-fill` (#c0362c light, #a84f49 dark). Pending and achieved badges have their own
+theme-specific ink and fill tokens, and include text. Fields use `--ui-field-surface`, which
+maps to `--surface-2` in light and `--surface-0` in dark. Legacy actions also use the
+separate `--action-*` palette. [Theme values](../../static/css/tokens.css#L388) ·
+[Shared controls](../../static/css/components.css#L4251)
 
 ### Elevation and glass
 
@@ -137,10 +120,10 @@ action button computes to the value it did before.
 |---|---|---|---:|
 | `--shadow-neu-out` | soft dual shadow, `rgba(167,175,200,.35)` + white highlight | compact black shadow + subtle top edge | 12 |
 | `--shadow-neu-in` | inset variant of the above | compact inset black shadow + inner outline | 6 |
-| `--shadow-elev-1` | `0 1px 2px / 0 2px 8px rgba(15,18,32,.06)` | `0 2px 8px rgba(0,0,0,.28)` | 8 |
-| `--shadow-elev-2` | `0 8px 24px rgba(15,18,32,.10)` | `0 12px 32px rgba(0,0,0,.38)` | 12 |
+| `--shadow-elev-1` | `0 1px 2px / 0 2px 8px rgba(15,18,32,.06)` | `0 2px 8px rgba(0,0,0,.28)` | 7 |
+| `--shadow-elev-2` | `0 8px 24px rgba(15,18,32,.10)` | `0 12px 32px rgba(0,0,0,.38)` | 11 |
 | `--calm-glass-bg` | `rgba(255,255,255,.55)` | `rgba(25,32,40,.94)` | 10 |
-| `--calm-glass-border` | `rgba(255,255,255,.65)` | `rgba(185,203,224,.16)` | 14 |
+| `--calm-glass-border` | `rgba(255,255,255,.65)` | `rgba(185,203,224,.16)` | 13 |
 | `--calm-glass-blur` | `18px` | `18px` | 9 |
 | `--calm-glass-sat` | `180%` | `180%` | 8 |
 
@@ -165,8 +148,8 @@ edge separates the header from the page. The header has zero shadow and backdrop
 page frame and page title. Navbar controls use Inter 500 at 14 / 20 px. The brand uses 16 px
 at weight 600.
 
-Every `var(--font-sans)` reference also carries the full stack as an inline fallback, so the token
-failing to resolve changes nothing.
+The application stylesheets reference `--font-sans` 13 times. Six references supply the
+full fallback stack inline.
 
 Inter is **vendored**, not fetched: `static/vendor/inter/inter.css` declares weights
 400/500/600/700 at `font-display: swap`, pointing at seven `woff2` subsets — latin, latin-ext,
@@ -176,7 +159,7 @@ rather than the normal offline state.
 
 ### Type scale
 
-Seven steps, all viewport-responsive. Measured at three widths:
+Seven legacy type tokens vary by viewport. The original capture recorded these values:
 
 | Token | 390px | 1440px | 1920px |
 |---|---|---|---|
@@ -210,7 +193,7 @@ its sizing tokens inside **seven** width bands:
 | QHD | 1921–2560px | Standard |
 | 4K | ≥ 2561px | Large |
 
-Measured effect on the same page:
+The original capture recorded these property values:
 
 | Token | 390px | 1440px | 1920px |
 |---|---|---|---|
@@ -222,8 +205,7 @@ Measured effect on the same page:
 Two consequences worth knowing before changing anything:
 
 - **There is no mobile band.** The narrowest band is `max-width: 1280px`, so a 390px phone gets
-  the same tokens as a 1280px laptop. Mobile layout is handled by Bootstrap's grid and by
-  component rules, not by the token scale.
+  the same tokens as a 1280px laptop. The tool layout changes at the separate 768 px and 1360 px breakpoints.
 - **A screenshot only ever proves one band.** Any pixel comparison is band-specific; the visual
   suite's viewport choice decides which of the seven is under test.
 
@@ -238,14 +220,15 @@ Firefox validation covers version 160.0.1, tested on 2026-11-18.
 
 Home uses the shared frame, page title, panel and button styles. The feature grid has one
 column below 768 px, two at 768 px and five at 1360 px. Heading and keyboard order stay the
-same across the grid layouts. Start Planning uses the shared primary fill. The Erase trigger
+same across the grid layouts. Workflow steps and Science-Based Training topics use one
+column below 768 px and three from 768 px. Start Planning uses the shared primary fill. The Erase trigger
 uses the danger outline, and the confirmation uses the shared 480 px modal with a scrollable
 body and a filled danger Confirm action. The opaque surface and shadow distinguish the modal
 while the page behind it stays undimmed. Bootstrap still handles outside clicks. Shared
 counter-zoom keeps the dialog text and controls near their default size as the rest of Home
 changes scale. On short screens the warning scrolls inside the dialog while its controls
 remain in view. Status, receipt and toast are placed together in Data Management so the focused
-result remains visible when the toast appears.
+result remains visible when the toast appears. [Home stage evidence](../home_redesign/PLANNING.md#gate-2)
 
 ### Spacing, radius, and container tokens
 
@@ -256,41 +239,29 @@ Two spacing scales coexist, on purpose:
 - **`--layout-space-xs` … `--layout-space-2xl`** — responsive layout spacing. Only `xs`, `sm`,
   `md`, `lg`, and `xl` are actually redefined per band; **`--layout-space-2xl` is declared once at
   `2rem` and never varies**, so despite its name it behaves like a fixed token.
-  A deprecated `--space-*` alias family points at these; the aliases still have 24 live references
-  across five bundles, so they are not dead.
+  The older `--space-*` aliases have nine references across two bundles.
 
-Radius: `--r-sm` 10px, `--r-md` 14px, `--r-lg` 20px, `--r-xl` 28px, `--r-pill` 999px — plus a
-separate `--frame-border-radius` at 8px.
+| Radius token | Value | Role | `var()` refs |
+|---|---:|---|---:|
+| `--ui-control-radius` | 8 px | Controls, thumbnails and compact phone table cards | 32 |
+| `--ui-panel-radius` | 12 px | Panels, Plan and Log cards, and the More menu | 9 |
+| `--ui-pill-radius` | 999 px | Badges and filter chips | 12 |
+| `--ui-modal-radius` | 16 px | Shared overlays and exercise previews | 15 |
 
-The measured radius on almost every surface is **8px**: cards, buttons, inputs, and tables all
-compute to it, and none computes to an `--r-*` value. `--r-pill` (999px) is real and visible on
-nav links.
+The older `--frame-border-radius` at 8 px has one reference. There are also 17 literal
+`border-radius: 8px` declarations. The `--container-max-fhd` (1800 px) and
+`--container-max-qhd` (2200 px) tokens both have consumers. [Tokens](../../static/css/tokens.css#L419)
 
-Note what this does *not* establish. The bundles carry **45 literal `border-radius: 8px`
-declarations against a single `var(--frame-border-radius)` reference** — so the shared radius is
-a convention held by hand, not a token that owns it. Changing that token would move one rule, not
-the system. This is the clearest case in the codebase of a visual constant that looks tokenized
-and is not.
+### Token definitions with no application stylesheet references
 
-Containers: `--container-max-fhd` (1800px) and `--container-max-qhd` (2200px) are consumed; the
-five Bootstrap-mirroring widths `--container-max-sm` through `--container-max-xxl` are not.
+Twenty of the 113 distinct names defined in `tokens.css` have zero `var()` references
+in the application stylesheets. The original `d1efc93` source had 17 of 79 under the same
+counting rule. `--btn-height` remains among the definitions with zero references.
 
----
-
-## Tokens that own nothing
-
-Seventeen of the 79 tokens defined in `tokens.css` have **zero** `var()` references anywhere in
-the bundles. They are inert: changing them changes no pixel.
-
-`--space-xl` · `--space-2xl` · `--container-max-sm` · `--container-max-md` · `--container-max-lg`
-· `--container-max-xl` · `--container-max-xxl` · `--input-height-sm` · `--input-height-lg` ·
-`--input-min-width` · `--btn-padding-y` · `--btn-height` · `--frame-gap` · `--font-size-xs` ·
-`--r-lg` · `--r-xl` · `--s-7`
-
-Recorded, not removed — this document changes nothing. Two are worth flagging specifically because
-they read as authoritative and are not: **`--btn-height` is unreferenced**, so the button height
-you see comes from padding and line-height, not from that token; and the **top two radius steps**
-`--r-lg` / `--r-xl` are unused, so the largest radius actually in play is `--r-md` at 14px.
+`--btn-height`, `--btn-padding-y`, `--container-max-sm` through `--container-max-xxl`,
+`--font-size-xs`, `--frame-gap`, `--input-height-sm`, `--input-height-lg`,
+`--input-min-width`, `--r-sm`, `--r-lg`, `--r-xl`, `--r-pill`, `--s-7`,
+`--space-xs`, `--space-xl`, and `--space-2xl`.
 
 ---
 
@@ -330,7 +301,10 @@ their width. Unranked readings use a short fill and the “No range” label.
 ### Workout Plan redesign
 
 The Plan uses the Workout Log frame and the same 16, 24 and 32 px gutters. The list comes
-first, with the Add exercise panel below it. The page title uses Inter 600 at 20 / 28 px
+first, with the Add exercise panel below it. The first routine opens on each visit with
+All available. Filters start collapsed at every width and each active filter has a named,
+removable chip. Export to Workout Log stays in the header and management actions stay in
+More. The page title uses Inter 600 at 20 / 28 px
 below 768 px and 24 / 32 px from 768 px. Section headings use Inter 600 at 18 / 24 px.
 Panels use opaque `--surface-2` with 12 px corners. Controls and exercise thumbnails use
 8 px corners, and Add exercise uses white text on `--ui-primary` (`#4263eb` light,
@@ -386,7 +360,9 @@ Destinations use bundled Font Awesome Free 5 solid glyphs at `1em`, in the label
 server marks the current link with `aria-current="page"`. A 2 px edge in the current color
 appears below the link on desktop and along its leading edge in the menu. Analyze also has an
 edge when one of its destinations is current. Enabled controls use `--surface-1` on hover.
-The glyph and the control hold their position while hovered. [Navigation checks](../../e2e/nav-dropdown.spec.ts)
+The glyph and the control hold their position while hovered. The six retired GIFs and the
+Session PNG remain packaged. [Navigation checks](../../e2e/nav-dropdown.spec.ts) ·
+[Navigation decisions](../navigation_redesign/PLANNING.md)
 
 Progression uses the shared page frame and left-aligns its native exercise selector with
 its heading. The selector is up to 480 px wide. Suggestions use one column below 768 px,
@@ -397,7 +373,10 @@ of the Actions field and wrap when their 44 px targets need more room. From 768 
 seven columns share a horizontally scrollable region. The region has a 2 px focus outline
 and an associated hint while the table overflows. The shared `--ink-3` edge defines the
 card outlines and table dividers. Pending and achieved badges display “In Progress” and
-“Completed”.
+“Completed”. The date field supports typing and a Flatpickr calendar inside the goal dialog.
+The revealed calendar retains its dedicated dark palette and shadow.
+[Calendar options](../../static/js/modules/progression-plan.js#L125) ·
+[Calendar styling](../../static/css/pages-progression.css#L190)
 
 Template icons must have a glyph in the bundled Font Awesome Free 5 solid font.
 
@@ -422,6 +401,8 @@ Snapshot History uses the shared table with six labelled fields per card below 7
 native columns at wider widths. The four numeric columns are right-aligned. The shared
 `--ink-3` edge draws card borders and table dividers. A loaded trend appears above the history
 table. The panel shows a single empty state or separate feedback when the trend is unavailable.
+Deleting a snapshot uses a single action and returns focus to a nearby Delete control or the
+History heading.
 
 ### Backup Center
 
@@ -430,7 +411,7 @@ the Save form and library.
 The details sit below the library records and use its full available width. Save and
 Confirm Restore use the indigo primary button. Restore, Cancel and Save current plan first
 use the secondary treatment. Delete uses the danger outline and Confirm Delete uses the
-filled danger treatment.
+filled danger treatment. Restore and Delete confirm inline within the named snapshot details.
 
 The exercise preview uses the same shared table as Progression and Summary. Below 768 px
 the native headers are visually clipped and the labelled cards show all eight values.
@@ -442,9 +423,10 @@ have visible feedback independent of the table.
 ### Shared controls and overlays
 
 The opt-in rules in `components.css` define these values. The starter-plan, execution-style,
-Clear Plan, shared reference-video, Clear Log, goal setting and goal deletion dialogs
-use the shared modal styles. The Plan's Volume targets drawer uses the shared drawer
-surface and backdrop.
+Clear Plan, shared reference-video, Clear Log, both Progression goals dialogs, Volume Delete
+and Home Erase use the shared modal styles. Bootstrap modals counter-zoom where CSS zoom
+is available and leave the page undimmed. The Plan’s Volume targets drawer has its own
+translucent backdrop. [Shared modal rules](../../static/css/components.css#L2156)
 
 | Token | Light | Dark | Role | `var()` refs |
 |---|---|---|---|---:|
@@ -464,13 +446,23 @@ surface and backdrop.
 | Modal | An opaque `--surface-2` surface, a 16 px radius, a 1 px hairline and `--shadow-elev-2`. The surface, header and footer use `backdrop-filter: none`. The plain header title uses weight 600 and 18 / 24 px type. The body and footer have 16 px padding, with 8 px between footer actions. Dialogs leave a gutter on either side and cap at 480 px for confirmations, 800 px by default and 1120 px for the wide variant. |
 | Drawer | The right-hand sheet fills the viewport height and is up to 360 px wide. It uses `--surface-2`, `--shadow-elev-2`, a hairline on the left and 16 px radii on the left corners. The body scrolls vertically and has 16 px padding. The transform transition takes 220 ms. |
 
-Modal and drawer close buttons measure 40 × 40 px, increasing to 44 × 44 px below 768 px.
+The close buttons have declared dimensions of 40 × 40 px, increasing to 44 × 44 px below 768 px.
 
-### Intentional exceptions
+### Scoped treatments
 
-**Semantic colors do not invert.** Already noted above and repeated here because it is the most
-likely thing for someone to "fix": success, warning, danger, and accent are deliberately identical
-in both themes.
+- Plan keeps the custom exercise picker, elevated preview and local desktop table scroll.
+  The picker and the closed Volume targets drawer retain the owner-deferred X9, X10 and
+  X15 accessibility findings. [Plan decisions](../workout_plan_redesign/PLANNING.md) ·
+  [Exceptions register](../testing_phase2/A11Y_EXCEPTIONS.md#axe-register)
+- Analyze retains labeled severity colors and Fatigue SVG and meter paint. Body Composition
+  uses color for the five labeled ACE bands and the trend SVG. Profile keeps its Coverage SVG
+  patterns, chart paint and native lift-promotion confirmation. [Analyze decisions](../summary_fatigue_redesign/PLANNING.md) ·
+  [Body and Backup decisions](../body_backup_redesign/PLANNING.md) · [Profile decisions](../profile_redesign/PLANNING.md)
+- Volume Splitter paints the recommendation interval on the native range track. Its gradient
+  belongs to the track pseudo-elements. The wide insights column sticks from 1360 px.
+  Distribution gets a named scroll region when needed. History grows in page flow.
+  [Volume decisions](../volume_splitter_redesign/PLANNING.md) ·
+  [Track paint](../../static/css/pages-volume-splitter.css#L108)
 
 ---
 
@@ -491,15 +483,7 @@ glass tokens under `[data-theme="dark"]`. `theme-dark.css` carries overrides for
 Navigation uses the shared tokens in `navbar.css`. Its current-location marker and keyboard
 focus ring use an accent mixed with the primary ink in each theme.
 
-Because the whole switch is a token swap on one attribute, **any component that hardcodes a color
-instead of consuming a token silently opts out of dark mode.** That is the mechanism behind both
-exceptions above.
-
----
-
 ## Motion
-
-Four tokens, and they are genuinely uniform:
 
 | Token | Value | `var()` refs |
 |---|---|---:|
@@ -508,13 +492,17 @@ Four tokens, and they are genuinely uniform:
 | `--dur-slow` | `360ms` | 1 |
 | `--ease-out` | `cubic-bezier(0.22, 1, 0.36, 1)` | 15 |
 
-Common button and input transitions use `0.15s` with `cubic-bezier(0.22,1,0.36,1)`. The navbar's
-container animates its minimum height for 150 ms when it compacts. Reduced-motion mode removes
-that transition.
+Navbar compacting declares a 150 ms minimum-height transition. Home Erase and Volume
+Delete use the opt-in 150 ms opacity fade, and the Plan drawer and its backdrop declare
+220 ms and 180 ms transitions. Profile's in-page disclosures switch immediately. The
+legacy wrapper, skeleton and Plan Add success state still declare entrance, shimmer and
+pulse animations. The theme toggle temporarily suppresses transitions.
 
-**Reduced motion is honored and total.** With `prefers-reduced-motion: reduce`, measured on the
-Plan page: `transition-duration: 0s`, `animation-duration: 0s`, and `0s` on `body`. Not shortened
-— removed.
+The original reduced-motion capture measured zero transition and animation durations on
+its sampled Plan state. Shared CSS includes a universal reduced-motion reset and a
+navbar-specific override. The short-lived Plan Add success class also declares an important
+animation, so a settled page reading covers only its sampled state. [Motion rules](../../static/css/motion.css) ·
+[Shared overlays](../../static/css/components.css#L4604) · [Plan Add](../../static/js/modules/workout-plan-add-exercise.js#L316)
 
 ---
 
@@ -522,11 +510,14 @@ Plan page: `transition-duration: 0s`, `animation-duration: 0s`, and `0s` on `bod
 
 - **Skip link.** The first tabbable element on every page is a "Skip to main content" link
   targeting `#main-content`, which carries `tabindex="-1"` so it can receive programmatic focus.
-  Verified live: one `Tab` from a fresh page load lands on `.nb-skip-link`.
-- **Keyboard focus uses a 2 px outline.** Navbar controls draw it inside the target with
-  `--nav-current`. Other controls retain the shared focus ring and offset.
+  The original focus pass confirmed that one `Tab` from a fresh load reaches `.nb-skip-link`.
+- **The shared keyboard outline defaults to 2 px.** Navigation insets its
+  `--nav-current` outline by 2 px. Home uses wider Erase focus outlines at selected app
+  scales, and Volume Delete uses the shared accent ring. [Shared focus](../../static/css/a11y.css#L224) ·
+  [Home focus](../../static/css/pages-welcome.css#L186)
 - **Native selection uses dark ink on opaque blue.** The same pair serves document text, number
-  fields and inline editors, keeping selected digits readable on dark fields and white editors.
+  fields and the legacy editable selectors. Both themes declare `#212529` on `#cfe2ff`.
+  [Selection styles](../../static/css/components.css#L1620)
 - **Status is never carried by color alone.** Volume classes, fatigue bands, and warnings all
   render a text label beside the color.
 - **Controls are labelled.** Theme and muscle naming have visible labels alongside their icons.
@@ -538,38 +529,49 @@ Plan page: `transition-duration: 0s`, `animation-duration: 0s`, and `0s` on `bod
   scroll lock and the inert state.
 - **Modals trap focus.** `static/js/modules/modal-focus-trap.js` loads globally from `base.html`.
 - **Toasts announce.** The toast element itself carries `role="alert"`, `aria-live="assertive"`,
-  and `aria-atomic="true"`. At widths up to 480 px its surface fits the available zoomed width and
-  its message can wrap. The Close button has a two-color keyboard focus ring in both themes at all widths.
-- **Success toasts use an opaque green gradient beneath the gloss.** Page content no longer shows
-  through the green surface, giving the white message and Close glyph a consistent backdrop.
-  The carried Volume action uses `--ink-1` on `--surface-2`.
-- `a11y.css` loads after the component bundles and before the page bundle.
+  and `aria-atomic="true"`. At widths up to 480 px the shared layout caps the zoomed toast
+  width and allows wrapping. Close has a two-color keyboard focus ring.
+- **Success toasts use an opaque green gradient beneath the gloss.** The light stops are
+  `#144b38`, `#124331` and `#103b2b`. The dark stops are `#1b654a`, `#18583f` and
+  `#154b37`. Both carry white message text and a white Close glyph. The carried Volume
+  action uses `--ink-1` on `--surface-2`. [Success paint](../../static/css/components.css#L2520) ·
+  [Profile contrast evidence](../profile_redesign/PLANNING.md#light-success-announcement)
 
-The browser matrix is Chromium-only by decision (`../DECISIONS.md` ADR-004), so these behaviors are
-verified on Chromium only.
+The historical application matrix used Chromium. The separate Firefox scale validation
+appears above. [Browser coverage decision](../DECISIONS.md#adr-004-the-browser-matrix-is-chromium-only)
 
 ---
 
+## Historical rendered diagnostics
+
+The issue’s earlier desktop count was **39 shadows, 21 radii and 21 button signatures**
+under a previous collector. The November 27, 2026 control at `9852058a5d5dd9a3fc70d75ba359cd441604adf5`
+returned **41 / 19 / 29** in two Chromium 149.0.7827.55 captures. The latter procedure counts
+distinct computed non-none shadows, nonzero serialized corner values and button signatures
+across eleven populated desktop light routes. [Frozen control evidence](../ui_redesign_final_review/PLANNING.md#frozen-diagnostic-counts) ·
+[Diagnostic runbook](../ui_redesign_final_review/K62_RUN.md)
+
 ## Reproducing these measurements
 
-Token definitions and their live consumers:
+The source census uses the eight global and ten page stylesheets under `static/css`.
+Strip block comments and exclude the compiled Bootstrap artifact and vendor sheets.
+Count unique custom property declarations in `tokens.css` and every `var()` reference,
+including references with fallback values.
 
-```bash
-grep -oE -- "--[A-Za-z0-9-]+\s*:" static/css/tokens.css | sort -u
-grep -roE -- "var\(\s*--[A-Za-z0-9-]+" static/css/*.css | sort | uniq -c | sort -rn
+```powershell
+$files = Get-ChildItem static/css -Filter '*.css' | Where-Object Name -ne 'bootstrap.custom.min.css'
+$css = @{}
+foreach ($file in $files) {
+    $css[$file.Name] = [regex]::Replace((Get-Content -Raw $file.FullName), '(?s)/\*.*?\*/', '')
+}
+$defs = [regex]::Matches($css['tokens.css'], '(?<=[{;])\s*(--[\w-]+)\s*:') |
+    ForEach-Object { $_.Groups[1].Value } | Sort-Object -CaseSensitive -Unique
+$refs = [regex]::Matches(($css.Values -join [char]10), 'var\(\s*(--[\w-]+)(?=\s*[,\)])') |
+    ForEach-Object { $_.Groups[1].Value }
+$refs | Group-Object -CaseSensitive | Sort-Object Name
+$defs | Where-Object { $_ -cnotin $refs }
 ```
 
-Match the `var(` pattern, not `var(--token)`. Most references carry an inline fallback —
-`var(--font-sans, Inter, …)` — so a search for the closed form reports a false zero. That mistake
-is what made `--font-sans` look unused on the first pass.
-
-Computed styles need a running application; the capture used here walked 11 pages × 2 themes ×
-3 viewports plus a reduced-motion and a focus pass, reading `getComputedStyle` for each probe.
-Before trusting any such capture, hash a served bundle against the on-disk file — a relative
-launch inside a worktree has previously served a different checkout's static assets.
-
-**Every computed value in this document therefore has weaker provenance than the token counts**,
-which anyone can reproduce from the two commands above. The raw capture is deliberately not
-committed: a snapshot of rendered styles goes stale the moment a bundle changes, and a stale
-snapshot presented as current is worse than no snapshot. Re-run the capture rather than trusting
-these numbers indefinitely.
+A reference records a source consumer. Computed styles and actual paint depend on the
+cascade, browser and UI state. Bind the served assets to the checked-out revision and
+record the fixture, viewport, scale, theme and interaction with each browser receipt.
