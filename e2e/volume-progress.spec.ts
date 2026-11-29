@@ -806,3 +806,112 @@ motionTest.describe('Motion acceptance · Plan Volume targets drawer', () => {
             });
     }
 });
+
+motionTest.describe('Motion follow-up · persisted drawer before module startup', () => {
+    motionTest('one trusted Close dismisses the exposed drawer while the App module is held across reload',
+        async ({ page, volumePlans }, info) => {
+            await page.setViewportSize({ width: 1440, height: 900 });
+            const planId = await volumePlans.saveAndActivate({
+                mode: 'basic', training_days: 3, volumes: { Chest: { weekly_sets: 12, status: 'optimal' } },
+            });
+            await page.goto(ROUTES.WORKOUT_PLAN);
+            await waitForPageReady(page);
+            const toggle = page.locator('#vpToggle');
+            const drawer = page.locator('#vpDrawer');
+            const close = drawer.getByRole('button', { name: 'Close volume targets' });
+            const target = drawer.getByRole('progressbar', { name: 'Chest planned sets' });
+
+            const state = (open: boolean) => page.evaluate(expectedOpen => {
+                const drawer = document.getElementById('vpDrawer');
+                const close = drawer?.querySelector('.vp-close');
+                const toggle = document.getElementById('vpToggle');
+                const backdrop = document.getElementById('vpBackdrop');
+                if (!drawer || !close || !toggle || !backdrop) return null;
+                const bounds = drawer.getBoundingClientRect();
+                const hitBox = close.getBoundingClientRect();
+                return {
+                    stored: localStorage.getItem('vpDrawer.open'),
+                    hidden: drawer.getAttribute('aria-hidden'),
+                    expanded: toggle.getAttribute('aria-expanded'),
+                    backdropHidden: backdrop.hasAttribute('hidden'),
+                    backdropHit: document.elementFromPoint(innerWidth / 4, innerHeight / 2) === backdrop,
+                    atEndpoint: bounds.width > 0 && Math.abs((expectedOpen ? bounds.right : bounds.left) - innerWidth) <= 1,
+                    closeHit: close.contains(document.elementFromPoint(hitBox.left + hitBox.width / 2, hitBox.top + hitBox.height / 2)),
+                };
+            }, open);
+            const expected = (open: boolean) => ({
+                stored: String(open), hidden: String(!open), expanded: String(open),
+                backdropHidden: !open, backdropHit: open, atEndpoint: true, closeHit: open,
+            });
+
+            await toggle.click();
+            await expect(target).toBeVisible();
+            await expect.poll(() => state(true)).toEqual(expected(true));
+
+            const origin = new URL(page.url()).origin;
+            const appModule = (url: URL) => url.origin === origin && url.pathname === '/static/js/app.js';
+            let release!: () => void;
+            const barrier = new Promise<void>(resolve => { release = resolve; });
+            let heldModule: string | null = null;
+            await page.route(appModule, async route => {
+                heldModule = route.request().url();
+                await barrier;
+                await route.continue();
+            }, { times: 1 });
+            let released = false;
+            const progressPhases: string[] = [];
+            page.on('request', request => {
+                if (request.method() === 'GET' && new URL(request.url()).pathname === VOLUME_PROGRESS_ENDPOINT) {
+                    progressPhases.push(released ? 'after release' : 'while held');
+                }
+            });
+            let volumeReady: Promise<Response> | undefined;
+            let moduleReady: Promise<Response> | undefined;
+            try {
+                await page.reload({ waitUntil: 'commit' });
+                await expect.poll(() => heldModule, { message: 'the versioned App module request is parked before execution' })
+                    .not.toBeNull();
+                await expect.poll(() => state(true)).toEqual(expected(true));
+                expect(progressPhases, 'deferred Plan startup has issued no targets request').toEqual([]);
+
+                const read = await armMotionTrace(page, MOTION_DRAWER_SELECTORS);
+                await nextMotionFrames(page);
+                await close.click();
+                await expect.soft.poll(() => state(false), {
+                    timeout: 1500, message: 'one trusted Close dismisses and persists the closed drawer before App runs',
+                }).toEqual(expected(false));
+                const trace = await read();
+                await info.attach('drawer state before deferred App startup', {
+                    body: JSON.stringify({ heldModule, state: await state(false), progressPhases, trace }),
+                    contentType: 'application/json',
+                });
+                expect(trace.events.filter(event => event.name === 'click' && event.matches.includes('close')))
+                    .toEqual([expect.objectContaining({ trusted: true })]);
+                expect(progressPhases).toEqual([]);
+                moduleReady = page.waitForResponse(response => response.url() === heldModule);
+                volumeReady = progressResponsePromise(page);
+            } finally {
+                released = true;
+                release();
+            }
+
+            expect((await moduleReady!)?.ok(), 'the actual App module request finishes after release').toBe(true);
+            expect((await (await volumeReady!).json()).data).toMatchObject({
+                active_plan_exists: true,
+                active_plan: { id: planId },
+                rows: expect.arrayContaining([expect.objectContaining({ muscle_group: 'Chest', target: 12 })]),
+            });
+            await waitForPageReady(page);
+            expect(progressPhases).toContain('after release');
+            await expect(drawer.locator('progress[aria-label="Chest planned sets"]')).toBeAttached();
+            await expect.poll(() => state(false), {
+                timeout: 1500, message: 'completed module startup leaves the early dismissal intact',
+            }).toEqual(expected(false));
+
+            await toggle.click();
+            await expect.poll(() => state(true)).toEqual(expected(true));
+            await expect(target).toBeVisible();
+            await close.click();
+            await expect.poll(() => state(false)).toEqual(expected(false));
+        });
+});
