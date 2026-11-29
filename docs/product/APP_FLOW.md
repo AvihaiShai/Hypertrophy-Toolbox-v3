@@ -604,7 +604,7 @@ logged sets, and it ignores the Counting Mode toggle.
 | Control | Action type | Endpoint or behavior |
 |---|---|---|
 | Training Days, Muscle Detail and sliders | Presentation | Choose 1–7 days and 0–60 weekly sets per muscle. Basic has 18 sliders and Advanced has 32. Switching modes retains the values entered in each mode. The native track and tooltip identify the recommended interval. |
-| Calculate | API | `POST /api/calculate_volume` with `{mode, training_days, volumes, ranges}`. Distribution shows weekly sets, sets per session and a text status. If calculation fails, Retry uses the current inputs. |
+| Calculate | API | `POST /api/calculate_volume` with `{mode, training_days, volumes, ranges}`. Distribution shows weekly sets, sets per session and a text status. Retry uses the current inputs. A keyboard retry stays on inline Retry through a repeated failure and moves to Distribution on recovery, or to Calculate when the result is empty. A later user interaction keeps its own focus. |
 | Reset | Presentation | Zeroes the current mode's sliders, clears Distribution, Suggestions and calculation feedback, and cancels a queued calculation. |
 | Save Volume Plan | API | `POST /api/save_volume_plan` saves the displayed plan. The six-second toast offers to activate the saved ID for the Plan tab. |
 | Save & Activate | API | The same endpoint with `activate: true` saves the plan and requests activation. If activation alone fails, the saved plan can be activated from History. |

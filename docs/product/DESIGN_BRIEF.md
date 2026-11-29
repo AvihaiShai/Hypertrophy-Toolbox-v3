@@ -365,7 +365,7 @@ Each slider displays a numeric value next to the muscle name. The recommendation
 
 Distribution and Volume History use labelled cards below 768 px and native table headings from 768 px. Numeric columns use tabular figures aligned to the right. The phone History card keeps the star with the Active field and gives Load and Delete a labelled Actions field. History grows with its rows. When Distribution overflows at table widths, Tab enters the named region and Page Down or End reaches the remaining rows.
 
-Delete Volume Plan uses the shared confirmation dialog, starts focus on Cancel and shows a filled danger action for confirmation. The opt-in modal fade animates the ordinary open and close and respects reduced motion.
+Delete Volume Plan uses the shared confirmation dialog, starts focus on Cancel and shows a filled danger action for confirmation. Keyboard focus has an indigo outline on each action. The opt-in modal fade animates the ordinary open and close and respects reduced motion. Recovering from a keyboard Retry places focus on the Distribution heading without adding a Tab stop.
 
 ### Body Composition
 

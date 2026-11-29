@@ -23,6 +23,8 @@ const JSON_REQUEST_HEADERS = {
 };
 
 const CALCULATE_ERROR_ID = 'volume-calculate-error';
+const RETRY_LABEL = 'Retry volume calculation';
+const RETRY_BUTTON = `button[aria-label="${RETRY_LABEL}"]`;
 // States what is on screen now, not what happened to it. Event phrasing such as
 // "your previous results were cleared" is false on the first failure of a page
 // load, where nothing was ever shown.
@@ -134,11 +136,11 @@ function beginCalculationIntent() {
     return ++calculationIntent;
 }
 
-function calculateVolume({ forceAnnounce = true } = {}) {
-    dispatchCalculation(beginCalculationIntent(), { forceAnnounce });
+function calculateVolume({ forceAnnounce = true, retryFocus } = {}) {
+    dispatchCalculation(beginCalculationIntent(), { forceAnnounce, retryFocus });
 }
 
-function dispatchCalculation(intent, { forceAnnounce }) {
+function dispatchCalculation(intent, { forceAnnounce, retryFocus }) {
     if (intent !== calculationIntent) {
         return;
     }
@@ -169,8 +171,9 @@ function dispatchCalculation(intent, { forceAnnounce }) {
             if (intent !== calculationIntent) {
                 return;
             }
+            let hasResults;
             try {
-                handleCalculateResponse(data);
+                hasResults = handleCalculateResponse(data);
             } catch (error) {
                 // Post-2xx response-handling failures never reach the shared
                 // wrapper's error branch, so this is their only handler.
@@ -178,7 +181,17 @@ function dispatchCalculation(intent, { forceAnnounce }) {
                 enterCalculateFailureState({ forceAnnounce });
                 return;
             }
+            let recoveryTarget;
+            if (retryFocus && retryFocus.target === document.activeElement && retryFocus.interaction === focusInteraction) {
+                const destination = hasResults ? 'volume-distribution-heading' : 'calculate-volume';
+                recoveryTarget = document.getElementById(destination);
+                recoveryTarget?.focus({ preventScroll: true });
+            }
             exitCalculateFailureState();
+            // Reveal the keyboard destination after removing the failed layout.
+            if (recoveryTarget && document.activeElement === recoveryTarget && !retryFocus.pointer) {
+                revealRetryFocus(recoveryTarget);
+            }
         })
         .catch(error => {
             if (intent !== calculationIntent) {
@@ -198,14 +211,41 @@ function enterCalculateFailureState({ forceAnnounce }) {
     renderCalculateFailureRegion();
 
     if (forceAnnounce || !standing || !ourMessageStands()) {
-        showToast('error', CALCULATE_ERROR_MESSAGE, {
-            action: {
-                label: 'Retry',
-                ariaLabel: 'Retry volume calculation',
-                onClick: () => calculateVolume()
-            }
-        });
+        showCalculateRetryToast();
     }
+}
+
+function captureRetryFocus(target, pointer) {
+    if (target?.isConnected && target === document.activeElement) {
+        return { target, interaction: focusInteraction, pointer };
+    }
+}
+
+function revealRetryFocus(target) {
+    target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+}
+
+function showCalculateRetryToast() {
+    let retryFocus;
+    showToast('error', CALCULATE_ERROR_MESSAGE, {
+        action: {
+            label: 'Retry',
+            ariaLabel: RETRY_LABEL,
+            onClick: () => calculateVolume({ retryFocus })
+        }
+    });
+
+    const toastRetry = getToastRetry();
+    // Pass focus on while the shared toast action is still connected.
+    toastRetry?.addEventListener('click', event => {
+        if (!toastRetry.isConnected || toastRetry !== document.activeElement) return;
+        const pointer = event.detail > 0;
+        const destination = document.querySelector(`#${CALCULATE_ERROR_ID} ${RETRY_BUTTON}`)
+            ?? document.getElementById('calculate-volume');
+        destination?.focus({ preventScroll: true });
+        retryFocus = captureRetryFocus(destination, pointer);
+        if (retryFocus && !pointer) revealRetryFocus(destination);
+    }, { capture: true, once: true });
 }
 
 function renderCalculateFailureRegion() {
@@ -241,9 +281,11 @@ function renderCalculateFailureRegion() {
     retry.type = 'button';
     retry.className = 'ui-btn';
     retry.dataset.testid = 'volume-calculate-retry';
-    retry.setAttribute('aria-label', 'Retry volume calculation');
+    retry.setAttribute('aria-label', RETRY_LABEL);
     retry.textContent = 'Retry';
-    retry.addEventListener('click', () => calculateVolume());
+    retry.addEventListener('click', event => {
+        calculateVolume({ retryFocus: captureRetryFocus(retry, event.detail > 0) });
+    });
     region.appendChild(retry);
 
     panel.prepend(region);
@@ -259,7 +301,7 @@ function exitCalculateFailureState() {
 function dismissCalculateFailureToast() {
     // A success arriving inside the toast's 3000 ms life would otherwise leave
     // an error toast standing over fresh results.
-    if (!ourToastContentStands()) {
+    if (!getToastRetry()) {
         return;
     }
     // OQ-8, narrowed. KI-011 preserves the action across a message replacement,
@@ -276,12 +318,10 @@ function dismissCalculateFailureToast() {
     }
 }
 
-// The ACTION probe: "our action button still stands inside #liveToast".
-// Scoped to `#liveToast`, never `#toast-body`: the wider scope survives the
-// node relocation a KI-011 fix would require. Deliberately blind to
-// visibility: it returns true for a toast that has already dismissed itself.
-function ourToastContentStands() {
-    return Boolean(document.querySelector('#liveToast button[aria-label="Retry volume calculation"]'));
+// Query the Retry button across the toast host so KI-011 message replacement
+// can move it independently of the message. A hidden toast can still contain it.
+function getToastRetry() {
+    return document.querySelector(`#liveToast ${RETRY_BUTTON}`);
 }
 
 // The MESSAGE probe, added for KI-011 (docs/toast_action_continuity/PLANNING.md
@@ -1100,9 +1140,9 @@ function handleCalculateResponse(data) {
     displayResults(results);
     displaySuggestions(payload.suggestions || []);
 
-    if (!Object.keys(results).length) {
-        clearResults();
-    }
+    const hasResults = Object.keys(results).length > 0;
+    if (!hasResults) clearResults();
+    return hasResults;
 }
 
 function findHistoryAction(action, planId) {

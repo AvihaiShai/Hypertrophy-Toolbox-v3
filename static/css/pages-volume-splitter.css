@@ -173,18 +173,22 @@
     margin-block-start: var(--s-2);
 }
 
-#deleteVolumePlanModal {
+#deleteVolumePlanModal,
+#volume-distribution-heading {
     --focus-ring-color: var(--accent);
 }
 
-#volume-delete-feedback:empty,
 #deleteVolumePlanStatus:empty {
     display: none;
 }
 
-#volume-delete-feedback:not(:empty) {
-    margin: 0 0 var(--s-2);
+#volume-delete-feedback {
+    margin: 0;
     color: var(--ui-danger);
+}
+
+#volume-delete-feedback:not(:empty) {
+    margin-block-end: var(--s-2);
 }
 
 .volume-history-state td {
