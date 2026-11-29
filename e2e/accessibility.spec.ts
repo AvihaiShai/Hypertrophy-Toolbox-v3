@@ -939,11 +939,8 @@ const AXE_REGISTER: Record<string, AxeFinding[]> = {
   'backup:light': [],
   'backup:dark': [],
 
-  // The light theme remains the worst surface in the app by a wide margin.
-  // The shared dark palette clears the repeated insights-tile labels, and
-  // the muted action ramp clears the two reset-action buttons that a draft
-  // of this packet still had failing, so dark is now clean at 0 from 80.
-  'user_profile:light': [{ rule: 'color-contrast', nodes: 84 }],
+  // The Profile redesign clears the 84 light contrast nodes. Dark remains clean.
+  'user_profile:light': [],
   'user_profile:dark': [],
 
   // The merged control had four settled dark contrast nodes on Fatigue.

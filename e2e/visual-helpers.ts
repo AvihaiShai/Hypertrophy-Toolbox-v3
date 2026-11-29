@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, Response } from '@playwright/test';
 
 export type VisualTheme = 'light' | 'dark';
 
@@ -20,6 +20,9 @@ export const MAX_CAPTURE_HEIGHT_PX = 16_384;
  * shifting every boundary and re-diffing the whole page.
  */
 export const CAPTURE_SEGMENT_HEIGHT_PX = 10_000;
+
+const PROFILE_MOBILE_CAPTURE = /^user-profile-mobile-(?:light|dark)\.png$/;
+const PROFILE_SINGLE_CAPTURE = /^user-profile-(?:tablet|desktop)-(?:light|dark)\.png$/;
 
 /** Bound on the media wait. Long enough for a cold cache, short enough to fail. */
 export const IMAGE_SETTLE_TIMEOUT_MS = 15_000;
@@ -421,27 +424,68 @@ export function visualScreenshotOptions(page: Page): {
   };
 }
 
+type CaptureBand = { y: number; height: number };
+
+export function captureBands(name: string, documentHeight: number): CaptureBand[] {
+  if (PROFILE_MOBILE_CAPTURE.test(name)) {
+    if (!Number.isInteger(documentHeight) || documentHeight < 2 || documentHeight > 2 * MAX_CAPTURE_HEIGHT_PX) {
+      throw new Error(`${name}: measured ${documentHeight}px cannot fit the two approved capture segments`);
+    }
+    const defaultSplit = documentHeight > MAX_CAPTURE_HEIGHT_PX && documentHeight <= 2 * CAPTURE_SEGMENT_HEIGHT_PX;
+    const firstHeight = defaultSplit ? CAPTURE_SEGMENT_HEIGHT_PX : Math.floor(documentHeight / 2);
+    return [{ y: 0, height: firstHeight }, { y: firstHeight, height: documentHeight - firstHeight }];
+  }
+
+  if (documentHeight <= MAX_CAPTURE_HEIGHT_PX || PROFILE_SINGLE_CAPTURE.test(name)) {
+    assertCaptureFits(name, documentHeight);
+    return [{ y: 0, height: documentHeight }];
+  }
+  return Array.from({ length: Math.ceil(documentHeight / CAPTURE_SEGMENT_HEIGHT_PX) }, (_, index) => {
+    const y = index * CAPTURE_SEGMENT_HEIGHT_PX;
+    return { y, height: Math.min(CAPTURE_SEGMENT_HEIGHT_PX, documentHeight - y) };
+  });
+}
+
+const PROFILE_FATIGUE_STATUS = '[data-section="fatigue context"] [data-fatigue-context-text]';
+
+async function reportProfileNativeGeometry(
+  page: Page, name: string, documentWidth: number, documentHeight: number, bands: CaptureBand[],
+) {
+  const status = page.locator(PROFILE_FATIGUE_STATUS);
+  await expect(status).toBeVisible();
+  await expect(status).toContainText(/\S/);
+  const terminalTextRect = await status.evaluate(node => {
+    const { left, top, right, bottom } = node.getBoundingClientRect();
+    return [Math.floor(left + scrollX), Math.floor(top + scrollY), Math.ceil(right + scrollX), Math.ceil(bottom + scrollY)];
+  });
+  const [left, top, right, bottom] = terminalTextRect;
+  expect(left, `${name} terminal text left edge`).toBeGreaterThanOrEqual(0);
+  expect(right, `${name} terminal text right edge`).toBeLessThanOrEqual(documentWidth);
+  expect(right, `${name} terminal text width`).toBeGreaterThan(left);
+  expect(top, `${name} terminal text starts in the final band`).toBeGreaterThanOrEqual(bands[1].y);
+  expect(bottom, `${name} terminal text bottom edge`).toBeLessThanOrEqual(documentHeight);
+  expect(bottom, `${name} terminal text height`).toBeGreaterThan(top);
+  console.log('[profile-native-geometry] ' + JSON.stringify({
+    name, documentWidth, documentHeight, bands, terminalTextRect,
+  }));
+}
+
 /**
  * Full-page baseline capture that can never exceed Chromium's capture surface.
  *
- * Pages at or under the limit keep their existing single baseline and their
- * existing name, so this is a no-op for 64 of the 66 `visual.spec.ts` baselines
- * per platform — only `user-profile-mobile-{dark,light}` is taller. A page over
- * the limit is captured as consecutive document-relative bands named
- * `<base>-segment-<n>.png`.
- *
- * The `assertCaptureFits` call is the contract, not an implementation detail:
- * on the unsegmented path it is what turns "silently truncated to a blank tail"
- * into a failing test.
+ * The two Profile mobile cases retain their approved segment names at the
+ * measured height. Profile tablet and desktop each retain a single capture.
+ * Other pages keep the general surface limit and document-relative bands.
  */
 export async function expectFullPageScreenshot(
   page: Page,
   name: string,
   options: ReturnType<typeof visualScreenshotOptions>,
 ): Promise<void> {
-  const { documentHeight, documentWidth } = await page.evaluate(() => ({
+  const { documentHeight, documentWidth, scrollWidth } = await page.evaluate(() => ({
     documentHeight: Math.ceil(document.documentElement.scrollHeight),
     documentWidth: Math.ceil(document.documentElement.clientWidth),
+    scrollWidth: document.documentElement.scrollWidth,
   }));
 
   if (isByteGateExempt(name)) {
@@ -449,22 +493,30 @@ export async function expectFullPageScreenshot(
     return;
   }
 
-  if (documentHeight <= MAX_CAPTURE_HEIGHT_PX) {
-    assertCaptureFits(name, documentHeight);
+  const profileMobile = PROFILE_MOBILE_CAPTURE.test(name);
+  if (profileMobile || PROFILE_SINGLE_CAPTURE.test(name)) {
+    expect(scrollWidth, `${name} document width`).toBe(documentWidth);
+    assertCaptureFits(name, documentWidth);
+  }
+  const bands = captureBands(name, documentHeight);
+  if (bands.length === 1) {
     await expect(page).toHaveScreenshot(name, options);
     return;
   }
 
+  if (profileMobile) {
+    expect(documentWidth, `${name} stock mobile capture width`).toBe(375);
+    await reportProfileNativeGeometry(page, name, documentWidth, documentHeight, bands);
+  }
   const base = name.replace(/\.png$/i, '');
-  const segments = Math.ceil(documentHeight / CAPTURE_SEGMENT_HEIGHT_PX);
+  const segments = bands.length;
   const testInfo = test.info();
   const { updateSnapshots } = testInfo.config;
 
   // Compare the final band before an earlier failure can prevent it from running.
   for (let offset = 0; offset < segments; offset += 1) {
     const index = offset === 0 ? segments - 1 : offset - 1;
-    const y = index * CAPTURE_SEGMENT_HEIGHT_PX;
-    const height = Math.min(CAPTURE_SEGMENT_HEIGHT_PX, documentHeight - y);
+    const { y, height } = bands[index];
     const segmentName = `${base}-segment-${index + 1}.png`;
     const compareExistingFinalSegment = index === segments - 1 &&
       !testInfo.project.ignoreSnapshots &&
@@ -541,6 +593,39 @@ const TERMINAL_MARKERS: Record<string, string> = {
   // deliberately absent - matching it would make the wait a no-op.
   fatigue: '[data-heatmap-state="ready"], [data-heatmap-state="empty"]',
 };
+
+/** Match the loaded stock dashboard before measuring or flattening capture paint. */
+export async function waitForProfileVisualContent(page: Page, response: Response): Promise<void> {
+  expect(response.ok(), 'the seeded Profile dashboard request succeeds').toBe(true);
+  const { ok, data } = await response.json();
+  expect(ok).toBe(true);
+  const learned: { exercise_name: string }[] = data?.learned;
+  const ignored: { source_exercise_name: string; target_exercise_name: string }[] = data?.ignored_transfers;
+  expect(Array.isArray(learned), 'the seeded dashboard contains learned records').toBe(true);
+  expect(Array.isArray(ignored), 'the seeded dashboard contains ignored pairs').toBe(true);
+
+  const review = page.locator('[data-calibration-review]');
+  await expect(review.locator('[data-calibration-loading]')).toBeHidden();
+  await expect(review.locator('[data-calibration-error]')).toBeHidden();
+  const rows = review.locator('[data-learned-cards] > li, [data-learned-rows] > tr');
+  const pairs = review.locator('[data-ignored-list] > li');
+  await expect(rows).toHaveCount(learned.length);
+  await expect(pairs).toHaveCount(ignored.length);
+  if (!learned.length) await expect(review.locator('[data-learned-empty]')).toBeVisible();
+  if (!ignored.length) await expect(review.locator('[data-ignored-empty]')).toBeVisible();
+  for (const [index, row] of learned.entries()) {
+    await expect(rows.nth(index).getByText(row.exercise_name, { exact: true })).toBeVisible();
+  }
+  for (const [index, pair] of ignored.entries()) {
+    const button = pairs.nth(index).locator('[data-unignore-source]');
+    await expect(button).toHaveAttribute('data-unignore-source', pair.source_exercise_name);
+    await expect(button).toHaveAttribute('data-unignore-target', pair.target_exercise_name);
+  }
+  await expect(page.locator('[data-bodymap-pane="front"] svg')).toBeVisible();
+  await expect(page.locator('[data-bodymap-pane="back"] svg')).toHaveCount(1);
+  await expect(page.locator(PROFILE_FATIGUE_STATUS)).toBeVisible();
+  await expect(page.locator(PROFILE_FATIGUE_STATUS)).toContainText(/\S/);
+}
 
 export interface VisualReadyOptions {
   /** Page name from the visual spec's page table. */

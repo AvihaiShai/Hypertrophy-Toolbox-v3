@@ -12,10 +12,10 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **970** |
-| Playwright spec files | **33** |
-| Required functional gate — `E2E Functional (Chromium)` | **776** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **4902** across 146 files |
+| Playwright tests (chromium) | **999** |
+| Playwright spec files | **35** |
+| Required functional gate — `E2E Functional (Chromium)` | **791** tests across 25 specs |
+| pytest collected nodes (deterministic subset) | **4925** across 146 files |
 | pytest test files (all) | **147** |
 | JS unit cases (Vitest) | **273** across 15 files |
 | Hard waits (lines containing waitForTimeout) | **72** across 14 files |
@@ -26,7 +26,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 
 | Spec | Tests | In required functional set |
 |---|---:|:---:|
-| `accessibility.spec.ts` | 51 | yes |
+| `accessibility.spec.ts` | 53 | yes |
 | `api-integration.spec.ts` | 57 | yes |
 | `body-composition.spec.ts` | 20 | yes |
 | `browser-navigation-state.spec.ts` | 3 | yes |
@@ -42,6 +42,8 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `learned-calibration.spec.ts` | 8 | yes |
 | `listener-cleanup.spec.ts` | 3 | — |
 | `nav-dropdown.spec.ts` | 30 | yes |
+| `profile-native-geometry.spec.ts` | 2 | — |
+| `profile-review-state.spec.ts` | 12 | — |
 | `program-backup.spec.ts` | 81 | — |
 | `progression.spec.ts` | 84 | yes |
 | `replace-exercise-errors.spec.ts` | 3 | yes |
@@ -49,7 +51,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `summary-pages.spec.ts` | 39 | yes |
 | `superset-edge-cases.spec.ts` | 17 | yes |
 | `ui-hardening.spec.ts` | 37 | yes |
-| `user-profile.spec.ts` | 24 | yes |
+| `user-profile.spec.ts` | 37 | yes |
 | `validation-boundary.spec.ts` | 27 | yes |
 | `visual-baseline-thumbnails.spec.ts` | 18 | — |
 | `visual-field-separator.spec.ts` | 48 | yes |
@@ -156,7 +158,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_priority0_filters.py` | 16 |
 | `tests/test_priority0_fk_integrity.py` | 8 |
 | `tests/test_priority7_error_handling.py` | 28 |
-| `tests/test_profile_estimator.py` | 104 |
+| `tests/test_profile_estimator.py` | 105 |
 | `tests/test_profile_estimator_contract.py` | 6 |
 | `tests/test_program_backup.py` | 47 |
 | `tests/test_program_backup_execution_fields.py` | 17 |
@@ -178,7 +180,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_session_summary.py` | 37 |
 | `tests/test_session_summary_routes.py` | 39 |
 | `tests/test_static_cache_policy.py` | 12 |
-| `tests/test_static_replay_contracts.py` | 105 |
+| `tests/test_static_replay_contracts.py` | 111 |
 | `tests/test_strength_calibration.py` | 36 |
 | `tests/test_summary_projection_states.py` | 4 |
 | `tests/test_superset.py` | 14 |
@@ -205,7 +207,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_weekly_summary_unassigned.py` | 20 |
 | `tests/test_workout_controls_busy_signal_contracts.py` | 9 |
 | `tests/test_workout_log_calibration_route.py` | 7 |
-| `tests/test_workout_log_frame_runner.py` | 174 |
+| `tests/test_workout_log_frame_runner.py` | 190 |
 | `tests/test_workout_log_routes.py` | 86 |
 | `tests/test_workout_log_utils.py` | 30 |
 | `tests/test_workout_plan_routes.py` | 139 |

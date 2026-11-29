@@ -68,13 +68,13 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 776
+      "tests": 791
     },
     "specs": [
       {
         "in_required_functional_set": true,
         "spec": "accessibility.spec.ts",
-        "tests": 51
+        "tests": 53
       },
       {
         "in_required_functional_set": true,
@@ -153,6 +153,16 @@
       },
       {
         "in_required_functional_set": false,
+        "spec": "profile-native-geometry.spec.ts",
+        "tests": 2
+      },
+      {
+        "in_required_functional_set": false,
+        "spec": "profile-review-state.spec.ts",
+        "tests": 12
+      },
+      {
+        "in_required_functional_set": false,
         "spec": "program-backup.spec.ts",
         "tests": 81
       },
@@ -189,7 +199,7 @@
       {
         "in_required_functional_set": true,
         "spec": "user-profile.spec.ts",
-        "tests": 24
+        "tests": 37
       },
       {
         "in_required_functional_set": true,
@@ -237,11 +247,11 @@
         "tests": 61
       }
     ],
-    "total_spec_files": 33,
-    "total_tests": 970
+    "total_spec_files": 35,
+    "total_tests": 999
   },
   "pytest": {
-    "collected_deterministic": 4902,
+    "collected_deterministic": 4925,
     "deterministic_files": 146,
     "environment_dependent_files": [
       {
@@ -604,7 +614,7 @@
       },
       {
         "file": "tests/test_profile_estimator.py",
-        "tests": 104
+        "tests": 105
       },
       {
         "file": "tests/test_profile_estimator_contract.py",
@@ -692,7 +702,7 @@
       },
       {
         "file": "tests/test_static_replay_contracts.py",
-        "tests": 105
+        "tests": 111
       },
       {
         "file": "tests/test_strength_calibration.py",
@@ -800,7 +810,7 @@
       },
       {
         "file": "tests/test_workout_log_frame_runner.py",
-        "tests": 174
+        "tests": 190
       },
       {
         "file": "tests/test_workout_log_routes.py",
@@ -1506,11 +1516,11 @@
       },
       {
         "file": "static/js/modules/__tests__/user-profile-data.test.js",
-        "name": "user-profile estimator seams > keeps accuracy-band labels stable"
+        "name": "user-profile estimator seams > keeps cold-start estimates tied to gender, bodyweight, and experience"
       },
       {
         "file": "static/js/modules/__tests__/user-profile-data.test.js",
-        "name": "user-profile estimator seams > keeps cold-start estimates tied to gender, bodyweight, and experience"
+        "name": "user-profile estimator seams > names the band from reference-lift coverage"
       },
       {
         "file": "static/js/modules/__tests__/user-profile-data.test.js",

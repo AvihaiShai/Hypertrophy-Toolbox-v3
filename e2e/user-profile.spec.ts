@@ -1,9 +1,11 @@
 import type { Page } from '@playwright/test';
 import { test as guardedTest } from './console-guard';
+import { installFrameSettings, openFramePass } from './frame-check';
 import { test, expect, ROUTES, SELECTORS, waitForPageReady, resetWorkoutPlan } from './strict-fixtures';
 import {
   LONG_EXERCISE, LONG_EXERCISE_READINGS, PROFILE_LEARNED_LABELS, PROFILE_LIFT_SAVE, serveProfileDashboard,
 } from './profile-view-fixture';
+import { addPlanRow, BENCH, loadPlan, ROUTINE_A } from './workout-plan-fixture';
 
 test.beforeEach(async ({ page }) => {
   await resetWorkoutPlan(page);
@@ -64,6 +66,12 @@ guardedTest.describe('Profile coverage while a lift save is rejected', () => {
     consoleAllowlist: { expected: [{
       match: 'Failed to load resource: the server responded with a status of 503 (Service Unavailable)',
       reason: 'The Profile lift save is deliberately rejected with a single HTTP 503.',
+    }, {
+      match: /^\[req_\d+_[a-z0-9]+\] API Error: \{url: \/api\/user_profile\/lifts, method: POST, status: 503, error: Object\}$/,
+      reason: 'The fetch wrapper reports the injected Profile lift save 503.',
+    }, {
+      match: /^\[req_\d+_[a-z0-9]+\] API Error \(final\): \{url: \/api\/user_profile\/lifts, method: POST, error: Object\}$/,
+      reason: 'The fetch wrapper reports the final failure of that injected lift save.',
     }] },
   });
 
@@ -174,6 +182,147 @@ guardedTest.describe('Profile coverage while a lift save is rejected', () => {
 });
 
 test.describe('User Profile presentation', () => {
+  test('Coverage Map explains that a region with a lift can open its reference input', async ({ page }) => {
+    await page.goto(ROUTES.USER_PROFILE);
+    const lead = profileMap(page).locator('.profile-bodymap-lead');
+    await expect(lead).toContainText(
+      /(?:select|choose|activate).*(?:muscle|region).*(?:open|reach|jump|go|take).*(?:lift|field|input)/i,
+    );
+    await expect(lead).toContainText(
+      /actionable (?:muscle|region)|(?:muscle|region).*(?:with (?:a |an )?(?:reference|lift|action|target)|that (?:has|have))/i,
+    );
+  });
+
+  test('each rep-range tier shows the three preset names and values on its native radios', async ({ page }) => {
+    await page.goto(ROUTES.USER_PROFILE);
+    const preferences = page.locator('#profile-preferences-form');
+    const presets = [
+      ['heavy', /Heavy.*4\s*[–-]\s*6/i],
+      ['moderate', /Moderate.*6\s*[–-]\s*8/i],
+      ['light', /Light.*10\s*[–-]\s*15/i],
+    ] as const;
+    for (const tier of ['complex', 'accessory', 'isolated']) {
+      const group = preferences.locator(`[data-tier="${tier}"]`);
+      await expect(group.getByRole('radio')).toHaveCount(3);
+      for (const [preset, label] of presets) {
+        const radio = group.locator(`input[type="radio"][value="${preset}"]`);
+        const visibleLabel = radio.locator('xpath=..').locator('.ui-segmented__label');
+        await expect.soft(visibleLabel).toBeVisible();
+        await expect.soft(visibleLabel).toHaveText(label, { timeout: 750 });
+        await expect.soft(radio).toHaveAccessibleName(label, { timeout: 750 });
+      }
+    }
+    const complex = preferences.locator('[data-tier="complex"]');
+    const heavy = complex.locator('input[value="heavy"]');
+    await expect(heavy).toBeChecked();
+    await heavy.press('ArrowRight');
+    await expect(complex.locator('input[value="moderate"]')).toBeChecked();
+    await expect(preferences.locator('[data-autosave-status]')).toHaveAttribute('data-autosave-status', 'saved');
+  });
+
+  test('Fatigue Context dependent selects show readable disabled paint at scale 8', async ({ page, baseURL }) => {
+    const settings = '/api/user_profile/fatigue_context_settings';
+    const reset = () => page.request.post(settings, { data: { enabled: false } });
+    expect((await reset()).ok()).toBe(true);
+    try {
+      await installFrameSettings(page);
+      await openFramePass(page, baseURL!, ROUTES.USER_PROFILE, { width: 360, scale: 8, theme: 'light' });
+      const form = page.locator('#profile-fatigue-context-form');
+      const selects = form.getByRole('combobox');
+      const enabled = form.getByRole('checkbox');
+      await expect(selects).toHaveCount(2);
+      const paint = () => selects.evaluateAll(nodes => nodes.map(node => {
+        const style = getComputedStyle(node);
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 1;
+        const context = canvas.getContext('2d', { willReadFrequently: true })!;
+        const colors = [];
+        for (let layer: Element | null = node; layer; layer = layer.parentElement) {
+          colors.unshift(getComputedStyle(layer).backgroundColor);
+        }
+        for (const color of colors) {
+          context.fillStyle = color;
+          context.fillRect(0, 0, 1, 1);
+        }
+        const luminance = () => Array.from(context.getImageData(0, 0, 1, 1).data).slice(0, 3)
+          .reduce((sum, channel, index) => {
+            const value = channel / 255;
+            return sum + [0.2126, 0.7152, 0.0722][index] *
+              (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+          }, 0);
+        const backdrop = luminance();
+        context.globalAlpha = Number(style.opacity);
+        context.fillStyle = style.webkitTextFillColor;
+        context.fillRect(0, 0, 1, 1);
+        const ink = luminance();
+        return {
+          shape: [style.backgroundColor, style.borderColor, style.borderStyle, style.backgroundImage, style.appearance],
+          contrast: (Math.max(backdrop, ink) + 0.05) / (Math.min(backdrop, ink) + 0.05),
+        };
+      }));
+      for (const select of await selects.all()) await expect(select).toBeDisabled();
+      const off = await paint();
+      await enabled.check();
+      await expect(form.locator('[data-fatigue-context-text]')).toContainText('On');
+      for (const select of await selects.all()) await expect(select).toBeEnabled();
+      const on = await paint();
+      for (const [index, { shape, contrast }] of off.entries()) {
+        expect.soft(shape, `disabled fatigue select ${index + 1} differs from its enabled chrome`).not.toEqual(on[index].shape);
+        expect.soft(contrast, `disabled fatigue select ${index + 1} retains readable text`).toBeGreaterThanOrEqual(4.5);
+      }
+      await enabled.uncheck();
+      await expect(form.locator('[data-fatigue-context-text]')).toContainText('Off');
+      for (const select of await selects.all()) await expect(select).toBeDisabled();
+      expect(await paint()).toEqual(off);
+    } finally {
+      expect((await reset()).ok()).toBe(true);
+    }
+  });
+
+  test('Learned Calibration keeps Confidence and Last observed table words intact', async ({ page }, info) => {
+    await serveProfileDashboard(page);
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.goto(ROUTES.USER_PROFILE);
+    const table = profileReview(page).getByRole('table');
+    const labels = [
+      table.getByRole('columnheader', { name: 'Confidence', exact: true }),
+      table.getByRole('cell', { name: 'Medium', exact: true }),
+      table.getByRole('columnheader', { name: 'Last observed', exact: true }),
+      table.getByRole('cell', { name: '2026-11-26', exact: true }),
+    ];
+    const readings = [];
+    for (const width of [768, 1440]) {
+      await page.setViewportSize({ width, height: 1024 });
+      await page.evaluate(() => document.fonts.ready);
+      for (const label of labels) {
+        await expect(label).toBeVisible();
+        const words = await label.evaluate(node => {
+          const result = [];
+          const text = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+          for (let part = text.nextNode(); part; part = text.nextNode()) {
+            for (const word of (part.textContent ?? '').matchAll(/\S+/g)) {
+              const range = document.createRange();
+              range.setStart(part, word.index);
+              range.setEnd(part, word.index + word[0].length);
+              const lines = new Set(Array.from(range.getClientRects(), rect => Math.round(rect.top))).size;
+              result.push({ word: word[0], lines });
+            }
+          }
+          return result;
+        });
+        const text = (await label.innerText()).trim();
+        readings.push({ width, text, words });
+        expect(words.map(word => word.word)).toEqual(text.split(/\s+/));
+        for (const { word, lines } of words) {
+          expect.soft(lines, `${word} in ${text} at ${width}px`).toBe(1);
+        }
+      }
+    }
+    await info.attach('profile-learned-table-word-lines', {
+      body: JSON.stringify(readings, null, 2), contentType: 'application/json',
+    });
+  });
+
   test('renders each learned value and action once as a labeled phone card or table row', async ({ page }) => {
     await serveProfileDashboard(page);
     await page.setViewportSize({ width: 767, height: 900 });
@@ -220,7 +369,7 @@ test.describe('User Profile presentation', () => {
     await expect(benchPromotion(page)).toHaveCount(1);
   });
 
-  test('keeps all seven columns local and keyboard reachable at 768 px', async ({ page }) => {
+  test('keeps all seven columns local and keyboard reachable at 768 px', async ({ page }, info) => {
     await serveProfileDashboard(page);
     await page.setViewportSize({ width: 768, height: 1024 });
     await page.goto(ROUTES.USER_PROFILE);
@@ -233,7 +382,8 @@ test.describe('User Profile presentation', () => {
     const tableBox = await table.boundingBox();
     expect(panelBox).not.toBeNull();
     expect(tableBox).not.toBeNull();
-    const scrollRegion = review.getByRole('region').and(review.locator('[tabindex="0"]')).filter({ has: table });
+    const scrollRegion = review.getByRole('region').and(review.locator('[tabindex="0"]'))
+      .filter({ has: page.locator('[data-learned-table]') });
     const localScroll = await scrollRegion.count();
     if (tableBox!.width > panelBox!.width + 1 || localScroll) {
       await expect(scrollRegion).toHaveCount(1, { timeout: 750 });
@@ -267,7 +417,25 @@ test.describe('User Profile presentation', () => {
       await page.setViewportSize({ width: 1800, height: 1024 });
       await expect.poll(() => scroller!.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
       await expect(scrollRegion).toHaveCount(0);
-      await expect(action).toBeFocused();
+      await expect.soft(action).toBeFocused({ timeout: 1000 });
+      const fittedFocus = await page.evaluate(() => ({
+        tag: document.activeElement?.tagName,
+        name: document.activeElement?.getAttribute('aria-label'),
+      }));
+
+      await page.setViewportSize({ width: 768, height: 1024 });
+      await expect(scrollRegion).toHaveCount(1);
+      await scrollRegion.focus();
+      const fatigue = page.locator('[aria-controls="profile-fatigue-context-content"]');
+      await fatigue.focus();
+      await expect(fatigue).toBeFocused();
+      await page.setViewportSize({ width: 1800, height: 1024 });
+      await expect(scrollRegion).toHaveCount(0);
+      await expect(fatigue).toBeFocused();
+      await info.attach('profile-table-fit-focus', {
+        body: JSON.stringify({ fittedFocus, expected: await action.getAttribute('aria-label') }),
+        contentType: 'application/json',
+      });
     }
   });
 
@@ -370,6 +538,117 @@ test.describe('User Profile presentation', () => {
       await expect(popover).toBeHidden();
     });
   }
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`reference lift preview leaves the keyboard focus ring unobscured at 320 px (${theme})`,
+      async ({ page, baseURL }, info) => {
+        await installFrameSettings(page);
+        await openFramePass(page, baseURL!, ROUTES.USER_PROFILE, { width: 320, scale: 8, theme });
+        const icon = page.locator('[data-lift-key="barbell_bench_press"] .reference-lift-icon');
+        await icon.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        await page.locator('[aria-controls="profile-lifts-content-anterior"]').focus();
+        await page.keyboard.press('Tab');
+        await expect(icon).toBeFocused();
+
+        const preview = page.getByRole('tooltip').and(page.locator('.exercise-image-preview'));
+        const caption = preview.locator('.exercise-image-preview__caption');
+        await expect(caption).toHaveText('Barbell Bench Press');
+        await preview.locator('img').evaluate(node => (node as HTMLImageElement).decode());
+        const readGeometry = () => icon.evaluate(async node => {
+          await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+          const tip = document.getElementById('exercise-image-preview')!;
+          const label = tip.querySelector('.exercise-image-preview__caption')!;
+          const photo = tip.querySelector('img')!.getBoundingClientRect();
+          const target = node.getBoundingClientRect();
+          const bubble = tip.getBoundingClientRect();
+          const captionRect = label.getBoundingClientRect();
+          const style = getComputedStyle(node);
+          const clearance = (parseFloat(style.outlineWidth) + Math.max(0, parseFloat(style.outlineOffset))) *
+            node.currentCSSZoom;
+          const ring = {
+            left: target.left - clearance, top: target.top - clearance,
+            right: target.right + clearance, bottom: target.bottom + clearance,
+          };
+          const inside = (box: { left: number; top: number; right: number; bottom: number },
+                          clip: { left: number; top: number; right: number; bottom: number }) =>
+            box.left >= clip.left && box.top >= clip.top && box.right <= clip.right && box.bottom <= clip.bottom;
+          const viewport = {
+            left: 0, top: Math.max(0, document.querySelector('#navbar')!.getBoundingClientRect().bottom),
+            right: innerWidth, bottom: innerHeight,
+          };
+          const centerX = (target.left + target.right) / 2;
+          const centerY = (target.top + target.bottom) / 2;
+          return {
+            thumbnail: target.toJSON(), tooltip: bubble.toJSON(), caption: captionRect.toJSON(),
+            photo: { width: photo.width, height: photo.height },
+            viewport,
+            ring,
+            focusVisible: node.matches(':focus-visible') && style.outlineStyle !== 'none' && clearance > 0,
+            ringInsideViewport: inside(ring, viewport),
+            tooltipInsideViewport: inside(bubble, viewport),
+            captionInsideTooltipAndViewport: inside(captionRect, bubble) && inside(captionRect, viewport),
+            centerCovered: centerX > bubble.left && centerX < bubble.right && centerY > bubble.top && centerY < bubble.bottom,
+            overlapWidth: Math.max(0, Math.min(ring.right, bubble.right) - Math.max(ring.left, bubble.left)),
+            overlapHeight: Math.max(0, Math.min(ring.bottom, bubble.bottom) - Math.max(ring.top, bubble.top)),
+          };
+        });
+        const geometry = await readGeometry();
+        await info.attach('profile-thumbnail-focus-geometry', {
+          body: JSON.stringify(geometry, null, 2), contentType: 'application/json',
+        });
+        expect.soft(geometry.focusVisible && geometry.ringInsideViewport).toBe(true);
+        expect.soft(geometry.captionInsideTooltipAndViewport && geometry.tooltipInsideViewport).toBe(true);
+        expect.soft(Math.abs(geometry.photo.width - geometry.photo.height), 'ordinary mobile keeps the full square photo')
+          .toBeLessThan(1);
+        expect.soft(geometry.photo.width, 'ordinary mobile fills the preview content width')
+          .toBeCloseTo(geometry.caption.width, 0);
+        expect.soft(geometry.centerCovered, 'tooltip leaves the thumbnail center uncovered').toBe(false);
+        expect.soft(geometry.overlapWidth * geometry.overlapHeight, 'tooltip leaves the painted focus outline clear').toBe(0);
+
+        if (theme === 'light') {
+          await page.setViewportSize({ width: 320, height: 400 });
+          await icon.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+          await expect(icon).toBeFocused();
+          const short = await readGeometry();
+          await info.attach('profile-short-thumbnail-focus-geometry', {
+            body: JSON.stringify(short, null, 2), contentType: 'application/json',
+          });
+          expect.soft(short.focusVisible && short.ringInsideViewport).toBe(true);
+          expect.soft(short.captionInsideTooltipAndViewport && short.tooltipInsideViewport).toBe(true);
+          expect.soft(short.overlapWidth * short.overlapHeight, 'short viewport keeps the focus outline clear').toBe(0);
+          expect.soft(short.photo.height, 'short viewport constrains the image').toBeLessThan(geometry.photo.height);
+          expect.soft(short.photo.height).toBeGreaterThan(0);
+        }
+
+        await page.keyboard.press('Escape');
+        await expect(preview).toBeHidden();
+        await expect(icon).toBeFocused();
+        await expect(icon).not.toHaveAttribute('aria-describedby', /exercise-image-preview/);
+      });
+  }
+
+  test('the shared thumbnail retains right-side desktop Plan hover and dismissal', async ({ page }) => {
+    await addPlanRow(page.request, ROUTINE_A, BENCH);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loadPlan(page);
+    const thumbnail = page.getByTestId('exercise-table').locator('img.exercise-thumbnail');
+    await expect(thumbnail).toHaveCount(1);
+    const preview = page.getByRole('tooltip').and(page.locator('.exercise-image-preview'));
+    await thumbnail.hover();
+    await expect(preview).toHaveText(BENCH);
+    await preview.locator('img').evaluate(node => (node as HTMLImageElement).decode());
+    await expect.poll(async () => {
+      const box = await preview.boundingBox();
+      const trigger = await thumbnail.boundingBox();
+      return !!box && !!trigger && box.x >= trigger.x + trigger.width && box.x + box.width <= 1440;
+    }, { message: 'wide Plan uses the fitting right side' }).toBe(true);
+    await page.mouse.move(1, 1);
+    await expect(preview).toBeHidden();
+    await thumbnail.hover();
+    await expect(preview).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(preview).toBeHidden();
+  });
 
   test('reference lift preview shows the actual image and caption and follows focus, scroll and resize', async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 1024 });
@@ -1231,7 +1510,7 @@ test.describe('User Profile', () => {
     // Cohort bars hidden until a canonical compound is filled.
     await expect(card.locator('[data-insights-bars]')).toBeHidden();
 
-    // Fill demographics — tiles populate, summary recalibrates.
+    // Fill demographics so the tiles and cohort summary describe the entered data.
     await page.locator('#profile-gender').selectOption('M');
     await page.locator('#profile-weight').fill('75');
     await page.locator('#profile-experience').fill('3');
@@ -1244,7 +1523,11 @@ test.describe('User Profile', () => {
     await expect(card.locator('[data-insights-tile="experience"] [data-tile-cohort]')).toContainText(/×1.00/);
     await expect(card.locator('[data-insights-tile="height"] [data-tile-value]')).toContainText('178');
     await expect(card.locator('[data-insights-tile="age"] [data-tile-value]')).toContainText('34');
-    await expect(card.locator('[data-cohort-summary]')).toContainText(/Suggestions are calibrated/);
+    const cohort = card.locator('[data-cohort-summary]');
+    await expect(cohort).toHaveText(
+      /^Estimator cohort: male, age 25[–-]45, bodyweight 70[–-]90 kg, intermediate \(3 yrs trained\)\.$/i,
+    );
+    await expect(cohort).not.toContainText(/Suggestions are calibrated|fill these to calibrate/i);
 
     // (b) Saving one canonical compound reveals a cohort bar row.
     const benchRow = page.locator('.reference-lift-row[data-lift-key="barbell_bench_press"]');

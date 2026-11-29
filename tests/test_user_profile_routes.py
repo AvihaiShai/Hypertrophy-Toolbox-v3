@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 
@@ -528,9 +529,13 @@ def test_profile_page_renders_cohort_bar_after_demographics_and_lift(
     # Bars section is unhidden, with a row for the saved bench press.
     assert 'data-insights-bars' in html
     assert 'data-bar-slug="barbell_bench_press"' in html
-    # Cohort summary line resolves into a calibrated copy (no "fill these").
-    assert "fill these to calibrate" not in html
-    assert "Suggestions are calibrated" in html
+    cohort = re.search(r"\bdata-cohort-summary>([^<]+)</p>", html)
+    assert cohort is not None
+    assert re.fullmatch(
+        r"Estimator cohort: male, age 25[–-]45, bodyweight 70[–-]90 kg, intermediate \(3 yrs trained\)\.",
+        cohort[1].strip(),
+        re.IGNORECASE,
+    )
     # Tiles are populated (no longer empty).
     assert "75 kg" in html  # bodyweight tile value
     assert "Intermediate" in html  # experience tile value
