@@ -80,7 +80,7 @@ VOLUME_RETIRED_COMPONENT_LINES = 64
 VOLUME_PRESS_OPT_IN_LINES = 1
 VOLUME_RETIRED_IMPORTANT_DECLARATIONS = 24
 VOLUME_RETIRED_HOVERS = 1
-MOTION_COMPONENT_LINES_DELTA = -56
+MOTION_COMPONENT_LINES_DELTA = -54
 MOTION_IMPORTANT_DELTA = -15
 SHARED_PRESS_RULE = re.compile(
     r"^:is\(\.ui-btn, \.ui-menu__item, \.ui-chip, \.ui-tab, \.vp-close, \.ui-modal__close, "
@@ -333,7 +333,7 @@ FROZEN_FAMILY_COUNTS = {
     r"::[\w-]+": 53,
     r"@keyframes": 6,
     # M9: custom properties never enter a dead nomination.
-    r"^\s*--[\w-]+\s*:": 7,  # Includes the pressed danger fill.
+    r"^\s*--[\w-]+\s*:": 8,  # Includes the danger fill and enabled legacy pressed state.
     # M11: condition-specific coverage was required, not deletion.
     r"@media": 49,
     r"prefers-reduced-motion": 2,
