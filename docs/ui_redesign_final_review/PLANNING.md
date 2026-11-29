@@ -210,12 +210,20 @@ If a merge is refused, record the denial, leave that PR ready and follow the own
 
 ### Sign-off
 
+All three independent reviewers confirmed Plan v2 at `f30ec9a5243ce9a6a2babc1aee610f552afcf638`.
+
+- Architecture (`/root/step5_arch_council`) confirmed A1–A5, including the reproducible K62 procedure from a clean checkout.
+- Test strategy (`/root/step5_test_council`) confirmed T1–T5 and independently checked the promoted mockup hash, the 35-keystroke Tab path and the local scroll reach.
+- Product risk (`/root/step5_product_council`) confirmed P1–P4 after checking the narrow and wider ordinary mockup images, including reachable More, visible Weight and visible keyboard focus.
+
+Gate 1 approved by Astra under the owner's delegation of 2026-11-27.
+
 - [x] Owner Gate 0 (D1–D24).
 - [x] Home squash and exact integration base pinned.
 - [x] Three independent council reviews, dispositions and PM continuity recorded in Plan v2.
 - [x] Independent advisory and ordinary promoted-file evidence recorded.
-- [ ] Final reviewers confirm the Plan v2 dispositions.
-- [ ] Delegated Gate 1 signed and implementation ready.
+- [x] Final reviewers confirm the Plan v2 dispositions.
+- [x] Delegated Gate 1 signed and implementation ready.
 - [ ] Required implementation evidence, reviews and delegated Gate 2 recorded.
 
 ### Decision and closeout ledger
