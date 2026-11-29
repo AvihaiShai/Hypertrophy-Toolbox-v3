@@ -1,32 +1,19 @@
-import type { APIRequestContext, Page, Response, Route } from '@playwright/test';
-import { test, expect, type ConsoleAllowlist } from './console-guard';
+import type { APIRequestContext, Page, Route } from '@playwright/test';
+import { test, expect } from './console-guard';
+import {
+  type Dashboard, type Lift, type Promotion, type Transfer,
+  BENCH, BENCH_KEY, CALIBRATION, DASHBOARD, LIFTS, PROMOTE, RESET, SQUAT_KEY,
+  clearScoredFixture, confirmFrom, dashboard, expectLift, expectedHttpError,
+  liftField, liftForm, liftStatus, observeWrites, openProfile, post, promote,
+  readSavedLift, readSuccess, reloadProfile, reply, review, savedLift, seedLearnedBench, signal,
+} from './profile-state-fixture';
 import { ROUTES, SELECTORS } from './fixtures';
 
-const LIFTS = '/api/user_profile/lifts';
 const PREFERENCES = '/api/user_profile/preferences';
-const CALIBRATION = '/api/user_profile/calibration';
-const DASHBOARD = `${CALIBRATION}/dashboard`;
-const PROMOTE = `${CALIBRATION}/promote`;
 const REMOVE = `${CALIBRATION}/unignore_transfer`;
 const CLEAR = `${CALIBRATION}/clear_ignored_transfers`;
-const RESET = `${CALIBRATION}/reset_all`;
-const BENCH = 'Barbell Bench Press';
-const BENCH_KEY = 'barbell_bench_press';
-const SQUAT_KEY = 'barbell_back_squat';
 const LEARNED_EMPTY = 'No learned calibrations yet — log scored sets to build them.';
 const IGNORED_EMPTY = 'No ignored related transfers.';
-
-type Lift = { lift_key: string; weight_kg: number | null; reps: number | null };
-type Transfer = { source_exercise_name: string; target_exercise_name: string };
-type Learned = {
-  exercise_name: string;
-  existing_reference: Pick<Lift, 'weight_kg' | 'reps'> | null;
-  promotable: boolean;
-  promote_weight_kg: number;
-  promote_reps: number;
-};
-type Dashboard = { learned: Learned[]; ignored_transfers: Transfer[] };
-type Promotion = Lift & { overwrote: boolean; previous: Learned['existing_reference'] };
 
 const exercisePair = (source: string, target: string): Transfer => ({
   source_exercise_name: source,
@@ -40,71 +27,11 @@ const pairPayload = (pair: Transfer) => ({
   source_exercise: pair.source_exercise_name,
   target_exercise: pair.target_exercise_name,
 });
-const savedLift = (key: string, weight: number | null, reps: number | null): Lift => ({
-  lift_key: key, weight_kg: weight, reps,
-});
-const review = (page: Page) => page.locator('[data-calibration-review]');
-const liftForm = (page: Page) => page.locator('#profile-lifts-form');
-const liftStatus = (page: Page) => liftForm(page).locator('[data-autosave-status]');
-const liftField = (page: Page, key: string, field: 'weight' | 'reps') =>
-  liftForm(page).locator(`#lift-${key}-${field}`);
-const promote = (page: Page) => review(page).locator(`[data-promote-exercise="${BENCH}"]`);
 const remove = (page: Page, { source_exercise_name, target_exercise_name }: Transfer) =>
   review(page).locator(
     `[data-unignore-source="${source_exercise_name}"][data-unignore-target="${target_exercise_name}"]`,
   );
 const dashboardRetry = (page: Page) => review(page).getByRole('button', { name: /Retry/i });
-
-function signal() {
-  let release!: () => void;
-  const reached = new Promise<void>((resolve) => { release = resolve; });
-  return { reached, release };
-}
-
-function reply(page: Page, path: string, method: string) {
-  return page.waitForResponse((response) =>
-    new URL(response.url()).pathname === path && response.request().method() === method);
-}
-
-async function readSuccess<T>(response: Pick<Response, 'ok' | 'json' | 'url'>): Promise<T> {
-  const json = await response.json();
-  expect(response.ok(), `${response.url()}: ${JSON.stringify(json)}`).toBe(true);
-  expect(json).toMatchObject({ ok: true, status: 'success' });
-  return json.data;
-}
-
-async function post(request: APIRequestContext, path: string, data: unknown = {}) {
-  return readSuccess(await request.post(path, { data }));
-}
-
-async function dashboard(request: APIRequestContext) {
-  return readSuccess<Dashboard>(await request.get(DASHBOARD));
-}
-
-function expectedHttp503(method: 'GET' | 'POST', ...paths: string[]): ConsoleAllowlist {
-  const requestId = '\\[req_\\d+_[a-z0-9]+\\]';
-  return {
-    expected: [
-      {
-        match: 'Failed to load resource: the server responded with a status of 503 (Service Unavailable)',
-        reason: 'Chromium reports the deliberate Profile HTTP 503 without its request URL',
-      },
-      ...paths.flatMap((path) => {
-        const request = `\\{url: ${path}, method: ${method}`;
-        return [
-          {
-            match: new RegExp(`^${requestId} API Error: ${request}, status: 503, error: Object\\}$`),
-            reason: `fetch-wrapper reports the injected 503 from ${method} ${path}`,
-          },
-          {
-            match: new RegExp(`^${requestId} API Error \\(final\\): ${request}, error: Object\\}$`),
-            reason: `fetch-wrapper reports the final injected failure from ${method} ${path}`,
-          },
-        ];
-      }),
-    ],
-  };
-}
 
 async function fail(route: Route, method: 'GET' | 'POST', message: string) {
   expect(route.request().method()).toBe(method);
@@ -112,45 +39,6 @@ async function fail(route: Route, method: 'GET' | 'POST', message: string) {
     status: 503,
     json: { ok: false, status: 'error', message, error: { code: 'INTERNAL_ERROR', message } },
   });
-}
-
-async function openProfile(page: Page) {
-  const loaded = reply(page, DASHBOARD, 'GET');
-  const response = await page.goto(ROUTES.USER_PROFILE);
-  expect(response?.ok()).toBe(true);
-  await readSuccess<Dashboard>(await loaded);
-}
-
-async function seedLearnedBench(request: APIRequestContext) {
-  await post(request, '/clear_workout_log');
-  await post(request, '/clear_workout_plan');
-  await post(request, RESET);
-  await post(request, '/api/user_profile/calibration_settings', { mode: 'suggest' });
-  await post(request, '/add_exercise', {
-    routine: 'GYM - Full Body - Workout A', exercise: BENCH, sets: 3,
-    min_rep_range: 6, max_rep_range: 8, weight: 100, rir: 2,
-  });
-  await post(request, '/export_to_workout_log');
-  const logs = await readSuccess<{ id: number; exercise: string }[]>(
-    await request.get('/get_workout_logs'),
-  );
-  expect(logs).toHaveLength(1);
-  expect(logs[0].exercise).toBe(BENCH);
-  expect(await post(request, '/update_workout_log', {
-    id: logs[0].id,
-    updates: { scored_weight: 112.5, scored_min_reps: 8, scored_max_reps: 8, scored_rir: 2 },
-  })).toMatchObject({ calibration: { status: 'updated' } });
-  expect((await dashboard(request)).learned).toEqual([
-    expect.objectContaining({
-      exercise_name: BENCH, promotable: true, promote_weight_kg: 112.5, promote_reps: 8,
-    }),
-  ]);
-}
-
-async function clearScoredFixture(request: APIRequestContext) {
-  await post(request, '/clear_workout_log');
-  await post(request, '/clear_workout_plan');
-  await post(request, '/api/user_profile/calibration_settings', { mode: 'off' });
 }
 
 async function cleanReview(request: APIRequestContext) {
@@ -166,45 +54,6 @@ async function seedPairs(request: APIRequestContext, pairs: Transfer[]) {
   expect((await dashboard(request)).ignored_transfers).toEqual(
     expect.arrayContaining(pairs.map((pair) => expect.objectContaining(pair))),
   );
-}
-
-async function expectLift(page: Page, lift: Lift) {
-  const weight = liftField(page, lift.lift_key, 'weight');
-  await expect.poll(async () => {
-    const value = await weight.inputValue();
-    return value === '' ? null : Number(value);
-  }, { message: `weight for ${lift.lift_key}` }).toBe(lift.weight_kg);
-  await expect(liftField(page, lift.lift_key, 'reps')).toHaveValue(String(lift.reps ?? ''));
-}
-
-async function reloadProfile(page: Page) {
-  expect((await page.reload())?.ok()).toBe(true);
-}
-
-async function confirmFrom(page: Page, action: ReturnType<typeof promote>, accept: boolean) {
-  const confirm = page.waitForEvent('dialog');
-  const click = action.press('Enter');
-  const dialog = await confirm;
-  const message = dialog.message();
-  try {
-    expect(dialog.type()).toBe('confirm');
-  } finally {
-    if (accept) await dialog.accept();
-    else await dialog.dismiss();
-  }
-  await click;
-  return message;
-}
-
-function observeWrites(page: Page, paths: string[]) {
-  const writes: { path: string; data: unknown }[] = [];
-  page.on('request', (request) => {
-    const path = new URL(request.url()).pathname;
-    if (request.method() === 'POST' && paths.includes(path)) {
-      writes.push({ path, data: request.postDataJSON() });
-    }
-  });
-  return writes;
 }
 
 test.describe('Profile review state', () => {
@@ -251,7 +100,7 @@ test.describe('Profile review state', () => {
   }
 
   test.describe(() => {
-    test.use({ consoleAllowlist: expectedHttp503('GET', DASHBOARD) });
+    test.use({ consoleAllowlist: { expected: expectedHttpError('GET', 503, DASHBOARD) } });
 
     test('shows loading and load failure before a real empty result returned by Retry', async ({ page }) => {
       const entered = signal();
@@ -291,50 +140,86 @@ test.describe('Profile review state', () => {
       await expect(review(page).locator('.ui-empty-state:visible')).toContainText(IGNORED_EMPTY);
     });
 
-    test('applies an exact pair removal once and retries its failed refresh as a read', async ({ page, request }) => {
+    test('matches SQLite case-insensitive pairs when their confirmed removal refresh fails', async ({ page, request }) => {
       await seedLearnedBench(request);
-      await seedPairs(request, [firstPair, secondPair, thirdPair]);
+      const chosen = exercisePair('Barbell BÉnch Press', 'Machine ChÉst Press');
+      const asciiVariant = exercisePair('barbell bÉnch press', 'MACHINE CHÉST PRESS');
+      const sameSource = exercisePair(chosen.source_exercise_name, 'Incline Dumbbell Bench Press');
+      const sameTarget = exercisePair('Dumbbell Bench Press', chosen.target_exercise_name);
+      const differentUnicodeSource = exercisePair('Barbell Bénch Press', chosen.target_exercise_name);
+      const differentUnicodeTarget = exercisePair(chosen.source_exercise_name, 'Machine Chést Press');
+      const survivors = [differentUnicodeTarget, differentUnicodeSource, sameTarget, sameSource];
+      await seedPairs(request, [sameSource, asciiVariant, chosen, sameTarget, differentUnicodeSource, differentUnicodeTarget]);
       await openProfile(page);
+      await expect(remove(page, chosen)).toHaveAccessibleName(/Remove.*Barbell BÉnch Press.*Machine ChÉst Press/i);
+      await expect(remove(page, asciiVariant)).toBeVisible();
       const writes = observeWrites(page, [REMOVE, RESET, CLEAR, PROMOTE]);
-      await expect.soft(promote(page)).toHaveAccessibleName(/Promote.*Barbell Bench Press/i, { timeout: 1000 });
-      await expect.soft(remove(page, firstPair)).toHaveAccessibleName(
-        /Remove.*Barbell Bench Press.*Incline Dumbbell Bench Press/i, { timeout: 1000 },
-      );
-      await expect.soft(remove(page, secondPair)).toHaveAccessibleName(
-        /Remove.*Barbell Bench Press.*Machine Chest Press/i, { timeout: 1000 },
-      );
 
       let failRefresh = true;
-      await page.route(`**${DASHBOARD}`, async (route) => {
+      await page.route(`**${DASHBOARD}`, async route => {
         expect(route.request().method()).toBe('GET');
         if (failRefresh) await fail(route, 'GET', 'Failed to load calibration dashboard');
         else await route.fallback();
       });
 
       const removed = reply(page, REMOVE, 'POST');
-      await remove(page, secondPair).press('Enter');
-      expect(await readSuccess(await removed)).toEqual(pairPayload(secondPair));
-      const committed = (await dashboard(request)).ignored_transfers;
-      expect(committed).toHaveLength(2);
-      expect(committed).toEqual(expect.arrayContaining([
-        expect.objectContaining(firstPair), expect.objectContaining(thirdPair),
-      ]));
-      await expect.soft(remove(page, secondPair)).toBeHidden({ timeout: 1000 });
-      await expect(remove(page, firstPair)).toBeVisible();
-      await expect(remove(page, thirdPair)).toBeVisible();
+      await remove(page, chosen).press('Enter');
+      expect(await readSuccess(await removed)).toEqual(pairPayload(chosen));
+      expect((await dashboard(request)).ignored_transfers).toEqual(survivors.map(pair => expect.objectContaining(pair)));
+      await expect(remove(page, chosen)).toBeHidden();
+      await expect.soft(remove(page, asciiVariant)).toBeHidden({ timeout: 1500 });
+      for (const pair of survivors) await expect(remove(page, pair)).toBeVisible();
       await expect(promote(page)).toBeVisible();
-      await expect(review(page).getByText(/last (?:successfully )?loaded|last successful|previously loaded/i)).toBeVisible({ timeout: 6000 });
+      await expect(review(page).getByText(/last (?:successfully )?loaded|last successful|previously loaded/i)).toBeVisible();
       await expect(dashboardRetry(page)).toBeVisible();
-      await expect(remove(page, firstPair)).toBeFocused();
+      await expect.soft(remove(page, sameSource)).toBeFocused({ timeout: 1500 });
 
       failRefresh = false;
       const retried = reply(page, DASHBOARD, 'GET');
       await dashboardRetry(page).click();
-      expect((await readSuccess<Dashboard>(await retried)).ignored_transfers).toEqual(committed);
+      expect((await readSuccess<Dashboard>(await retried)).ignored_transfers)
+        .toEqual(survivors.map(pair => expect.objectContaining(pair)));
       await expect(dashboardRetry(page)).toBeHidden();
-      await expect(remove(page, secondPair)).toBeHidden();
-      expect(writes).toEqual([{ path: REMOVE, data: pairPayload(secondPair) }]);
+      expect(writes).toEqual([{ path: REMOVE, data: pairPayload(chosen) }]);
     });
+  });
+
+  test('focuses a newly eligible neighboring action when a refresh replaces the focused action', async ({ page, request }) => {
+    await seedLearnedBench(request);
+    await seedPairs(request, [firstPair]);
+    await openProfile(page);
+    const nextName = 'Barbell Back Squat';
+    const next = review(page).getByRole('button', { name: `Promote to reference lift for ${nextName}`, exact: true });
+    await expect(next).toHaveCount(0);
+    const reading = signal();
+    const finish = signal();
+    await page.route(`**${DASHBOARD}`, async route => {
+      const snapshot = await readSuccess<Dashboard>(await route.fetch());
+      const [bench] = snapshot.learned;
+      expect(bench).toMatchObject({ exercise_name: BENCH, promotable: true });
+      reading.release();
+      await finish.reached;
+      await route.fulfill({ json: { ok: true, status: 'success', data: {
+        ...snapshot,
+        learned: [
+          { ...bench, promotable: false },
+          { ...bench, exercise_name: nextName, lift_label: nextName, lift_key: SQUAT_KEY },
+        ],
+      } } });
+    }, { times: 1 });
+
+    try {
+      await remove(page, firstPair).press('Enter');
+      await reading.reached;
+      await promote(page).focus();
+      await expect(promote(page)).toBeFocused();
+      finish.release();
+      await expect(review(page).getByRole('button', { name: `Promote to reference lift for ${BENCH}`, exact: true }))
+        .toBeDisabled();
+      await expect(next).toBeFocused({ timeout: 1500 });
+    } finally {
+      finish.release();
+    }
   });
 
   test('keeps the newest refresh and leaves deliberately moved focus alone', async ({ page, request }) => {
@@ -405,7 +290,7 @@ test.describe('Profile review state', () => {
   });
 
   test.describe(() => {
-    test.use({ consoleAllowlist: expectedHttp503('POST', REMOVE) });
+    test.use({ consoleAllowlist: { expected: expectedHttpError('POST', 503, REMOVE) } });
 
     test('keeps rejected actions in place and restores focus after the last and bulk removals', async ({ page, request }) => {
       await seedLearnedBench(request);
@@ -466,6 +351,44 @@ test.describe('Profile promotion persistence', () => {
     await clearScoredFixture(request);
     await cleanReview(request);
     await post(request, LIFTS, [savedLift(BENCH_KEY, null, null), savedLift(SQUAT_KEY, null, null)]);
+  });
+
+  test('keeps an incomplete keyboard weight edit during a first promotion', async ({ page }) => {
+    await openProfile(page);
+    const committed = signal();
+    const finish = signal();
+    const writes = observeWrites(page, [PROMOTE, LIFTS]);
+    await page.route(`**${PROMOTE}`, async route => {
+      const response = await route.fetch();
+      expect(await readSuccess(response)).toMatchObject(savedLift(BENCH_KEY, 112.5, 8));
+      committed.release();
+      await finish.reached;
+      await route.fulfill({ response });
+    });
+
+    const weight = liftField(page, BENCH_KEY, 'weight');
+    const reps = liftField(page, BENCH_KEY, 'reps');
+    try {
+      await confirmFrom(page, promote(page), true);
+      await committed.reached;
+      await expect(weight).toHaveValue('');
+      await weight.press('Period');
+      const badInput = () => weight.evaluate((field: HTMLInputElement) => field.validity.badInput);
+      expect(await badInput()).toBe(true);
+      await expect(weight).toHaveValue('');
+      finish.release();
+      await expect(reps).toHaveValue('8');
+      expect.soft(await badInput()).toBe(true);
+      await expect(weight).toBeFocused();
+      const saved = reply(page, LIFTS, 'POST');
+      await page.keyboard.press('5');
+      expect(await readSuccess(await saved)).toContainEqual(savedLift(BENCH_KEY, 0.5, 8));
+      await expect(liftStatus(page)).toHaveAttribute('data-autosave-status', 'saved');
+      expect(await readSavedLift(page, BENCH_KEY)).toEqual(savedLift(BENCH_KEY, 0.5, 8));
+      expect(writes.map(write => write.path)).toEqual([PROMOTE, LIFTS]);
+    } finally {
+      finish.release();
+    }
   });
 
   test('persists the returned first promotion when another lift autosaves and Profile reloads', async ({ page, request }) => {
@@ -600,7 +523,10 @@ test.describe('Profile promotion persistence', () => {
   });
 
   test.describe(() => {
-    test.use({ consoleAllowlist: expectedHttp503('POST', LIFTS, PROMOTE) });
+    test.use({ consoleAllowlist: { expected: [
+      ...expectedHttpError('POST', 503, LIFTS),
+      ...expectedHttpError('POST', 400, PROMOTE),
+    ] } });
 
     test('native cancellation and a rejected promotion preserve a draft that can be saved and promoted again', async ({ page, request }) => {
       await post(request, LIFTS, [savedLift(BENCH_KEY, 90, 5)]);
@@ -624,12 +550,19 @@ test.describe('Profile promotion persistence', () => {
       expect(writes).toEqual([]);
       expect((await dashboard(request)).learned[0].existing_reference).toEqual({ weight_kg: 90, reps: 5 });
 
-      const reject = (route: Route) => fail(route, 'POST', 'Failed to promote calibration');
+      const reject = async (route: Route) => {
+        await post(request, RESET);
+        const response = await route.fetch();
+        expect(response.status()).toBe(400);
+        expect(await response.json()).toMatchObject({ ok: false, error: { code: 'NOT_PROMOTABLE' } });
+        await seedLearnedBench(request);
+        await route.fulfill({ response });
+      };
       await page.route(`**${PROMOTE}`, reject);
       const rejected = reply(page, PROMOTE, 'POST');
       await confirmFrom(page, promote(page), true);
-      expect((await rejected).status()).toBe(503);
-      await expect(page.locator(SELECTORS.TOAST_BODY)).toContainText(/failed to promote|couldn.t promote/i);
+      expect((await rejected).status()).toBe(400);
+      await expect(page.locator(SELECTORS.TOAST_BODY)).toContainText(/could not promote.*can.t be promoted/i);
       await expectLift(page, savedLift(BENCH_KEY, 96, 5));
       expect((await dashboard(request)).learned[0].existing_reference).toEqual({ weight_kg: 90, reps: 5 });
       await page.unroute(`**${PROMOTE}`, reject);

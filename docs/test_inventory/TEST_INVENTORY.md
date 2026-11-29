@@ -12,9 +12,9 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **999** |
+| Playwright tests (chromium) | **1005** |
 | Playwright spec files | **35** |
-| Required functional gate — `E2E Functional (Chromium)` | **791** tests across 25 specs |
+| Required functional gate — `E2E Functional (Chromium)` | **795** tests across 25 specs |
 | pytest collected nodes (deterministic subset) | **4925** across 146 files |
 | pytest test files (all) | **147** |
 | JS unit cases (Vitest) | **273** across 15 files |
@@ -43,7 +43,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `listener-cleanup.spec.ts` | 3 | — |
 | `nav-dropdown.spec.ts` | 30 | yes |
 | `profile-native-geometry.spec.ts` | 2 | — |
-| `profile-review-state.spec.ts` | 12 | — |
+| `profile-review-state.spec.ts` | 14 | — |
 | `program-backup.spec.ts` | 81 | — |
 | `progression.spec.ts` | 84 | yes |
 | `replace-exercise-errors.spec.ts` | 3 | yes |
@@ -51,7 +51,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `summary-pages.spec.ts` | 39 | yes |
 | `superset-edge-cases.spec.ts` | 17 | yes |
 | `ui-hardening.spec.ts` | 37 | yes |
-| `user-profile.spec.ts` | 37 | yes |
+| `user-profile.spec.ts` | 41 | yes |
 | `validation-boundary.spec.ts` | 27 | yes |
 | `visual-baseline-thumbnails.spec.ts` | 18 | — |
 | `visual-field-separator.spec.ts` | 48 | yes |

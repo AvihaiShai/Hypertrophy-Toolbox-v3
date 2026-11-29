@@ -105,7 +105,6 @@ test('Profile follows shared frame and split-panel geometry at each breakpoint',
     { lift_key: 'dumbbell_bench_press', weight_kg: 30, reps: 8 },
   ] })).ok()).toBe(true);
   const entries: Array<FramePass & FrameRead> = [];
-  const evidence = [];
   const failures: string[] = [];
   for (const pass of PASSES) {
     await openFramePass(page, run.baseURL, ROUTES.USER_PROFILE, pass);
@@ -119,7 +118,6 @@ test('Profile follows shared frame and split-panel geometry at each breakpoint',
 
     const reading = await readFrame(page, FRAME, measureProfile);
     entries.push({ ...pass, ...reading });
-    evidence.push({ ...pass, ...reading });
     const record = (condition: boolean, message: string) => {
       if (!condition) failures.push(`${pass.width}/${pass.scale}/${pass.theme} ${message}`);
     };
@@ -155,7 +153,7 @@ test('Profile follows shared frame and split-panel geometry at each breakpoint',
   }
 
   const common = sharedChecks(entries);
-  writeMetrics(run.run, [...evidence, { common, failures }]);
+  writeMetrics(run.run, [...entries, { common, failures }]);
   expectNoThemedUiSelectors(readStylesheets(run.source));
   if (run.control) {
     expect(common.C1, 'the original gutters differ').toBe(false);

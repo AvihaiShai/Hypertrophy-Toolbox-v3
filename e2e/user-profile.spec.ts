@@ -6,6 +6,12 @@ import {
   LONG_EXERCISE, LONG_EXERCISE_READINGS, PROFILE_LEARNED_LABELS, PROFILE_LIFT_SAVE, serveProfileDashboard,
 } from './profile-view-fixture';
 import { addPlanRow, BENCH, loadPlan, ROUTINE_A } from './workout-plan-fixture';
+import {
+  type Promotion, BENCH_KEY, LIFTS, PROMOTE, RESET, SQUAT_KEY,
+  clearScoredFixture, confirmFrom, dashboard, expectLift, expectedHttpError, expectedNetworkFailure,
+  liftField, liftForm, liftStatus, observeWrites, openProfile, post, promote,
+  readSavedLift, readSuccess, reloadProfile, reply, review, savedLift, seedLearnedBench, signal,
+} from './profile-state-fixture';
 
 test.beforeEach(async ({ page }) => {
   await resetWorkoutPlan(page);
@@ -178,6 +184,258 @@ guardedTest.describe('Profile coverage while a lift save is rejected', () => {
     } finally {
       await saveBodyweightFixture(page, null, null);
     }
+  });
+});
+
+const PROFILE_PAGE = '/user_profile';
+const submitLifts = (page: Page) => liftForm(page).evaluate((form: HTMLFormElement) => form.requestSubmit());
+
+guardedTest.describe('Profile reference lift persistence', () => {
+  const benchBefore = savedLift(BENCH_KEY, 90, 5);
+  const promotedBench = savedLift(BENCH_KEY, 112.5, 8);
+  const squatBefore = savedLift(SQUAT_KEY, 95, 5);
+
+  async function loseCommittedPromotion(page: Page, expected: Partial<Promotion>) {
+    const committed = signal();
+    const drop = signal();
+    await page.route(`**${PROMOTE}`, async route => {
+      expect(await readSuccess(await route.fetch())).toMatchObject(expected);
+      committed.release();
+      await drop.reached;
+      await route.abort('failed');
+    });
+    return { committed: committed.reached, drop: drop.release };
+  }
+
+  guardedTest.beforeEach(async ({ request }) => {
+    await post(request, LIFTS, [benchBefore, squatBefore]);
+  });
+
+  guardedTest.afterEach(async ({ request }) => {
+    await clearScoredFixture(request);
+    await post(request, RESET);
+    await post(request, LIFTS, [savedLift(BENCH_KEY, null, null), savedLift(SQUAT_KEY, null, null)]);
+  });
+
+  guardedTest.describe('lost promotion response', () => {
+    guardedTest.use({ consoleAllowlist: { expected: [
+      ...expectedNetworkFailure('POST', PROMOTE),
+      ...expectedHttpError('GET', 503, PROFILE_PAGE),
+    ] } });
+
+    guardedTest('reconciles a committed promotion when its response is lost', async ({ page, request }) => {
+      await seedLearnedBench(request);
+      await openProfile(page);
+      const writes = observeWrites(page, [PROMOTE, LIFTS]);
+      let reads = 0;
+      await page.route(url => url.pathname === PROFILE_PAGE, async route => {
+        expect(route.request().method()).toBe('GET');
+        reads += 1;
+        await route.fallback();
+      });
+      const { committed, drop } = await loseCommittedPromotion(page, { ...promotedBench, overwrote: true });
+
+      try {
+        expect(await confirmFrom(page, promote(page), true)).toMatch(/Current: 90 kg × 5/);
+        await committed;
+        expect(await readSavedLift(page, BENCH_KEY)).toEqual(promotedBench);
+        await liftField(page, SQUAT_KEY, 'weight').fill('104');
+        await submitLifts(page);
+        expect(writes).toEqual([{ path: PROMOTE, data: { exercise: BENCH, overwrite: true } }]);
+
+        const bulk = reply(page, LIFTS, 'POST');
+        drop();
+        await readSuccess(await bulk);
+        await expect(liftStatus(page)).toHaveAttribute('data-autosave-status', 'saved');
+        await expect.soft(liftField(page, BENCH_KEY, 'weight')).toHaveValue('112.5', { timeout: 1500 });
+        await expect.soft(liftField(page, BENCH_KEY, 'reps')).toHaveValue('8', { timeout: 1500 });
+        expect.soft(await readSavedLift(page, BENCH_KEY)).toEqual(promotedBench);
+        expect(await readSavedLift(page, SQUAT_KEY)).toEqual(savedLift(SQUAT_KEY, 104, 5));
+        expect(reads).toBe(1);
+        expect(writes.map(write => write.path)).toEqual([PROMOTE, LIFTS]);
+      } finally {
+        drop();
+      }
+    });
+
+    guardedTest('protects an unverified lift while checking stale, failed and missing saved-lift reads', async ({ page, request }) => {
+      await seedLearnedBench(request);
+      await openProfile(page);
+      const oldProfile = await request.get(PROFILE_PAGE);
+      expect(oldProfile.ok()).toBe(true);
+      const oldHtml = await oldProfile.text();
+      const writes = observeWrites(page, [PROMOTE, LIFTS]);
+      const verificationReads: string[] = [];
+      let verification: 'stale' | 'failed' | 'missing' | 'real' = 'stale';
+      await page.route(url => url.pathname === PROFILE_PAGE, async route => {
+        expect(route.request().method()).toBe('GET');
+        verificationReads.push(verification);
+        if (verification === 'stale') {
+          await route.fulfill({ status: 200, contentType: 'text/html', body: oldHtml });
+        } else if (verification === 'failed') {
+          await route.fulfill({ status: 503, contentType: 'text/html', body: '<h1>Unavailable</h1>' });
+        } else if (verification === 'missing') {
+          const withoutBench = await page.evaluate(html => {
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            doc.querySelector('#profile-lifts-form [data-lift-key="barbell_bench_press"]')?.remove();
+            return doc.documentElement.outerHTML;
+          }, oldHtml);
+          await route.fulfill({ status: 200, contentType: 'text/html', body: withoutBench });
+        } else {
+          await route.fallback();
+        }
+      });
+      const { committed, drop } = await loseCommittedPromotion(page, promotedBench);
+
+      try {
+        await confirmFrom(page, promote(page), true);
+        await committed;
+        expect(await readSavedLift(page, BENCH_KEY)).toEqual(promotedBench);
+        await liftField(page, BENCH_KEY, 'weight').fill('117');
+        await liftField(page, SQUAT_KEY, 'weight').fill('104');
+        await submitLifts(page);
+        const unrelated = reply(page, LIFTS, 'POST');
+        drop();
+        await readSuccess(await unrelated);
+        expect(await readSavedLift(page, SQUAT_KEY)).toEqual(savedLift(SQUAT_KEY, 104, 5));
+        expect.soft(await readSavedLift(page, BENCH_KEY)).toEqual(promotedBench);
+        const check = review(page).getByRole('button', { name: 'Check saved lift', exact: true });
+        await expect(check).toBeVisible({ timeout: 2500 });
+        expect(verificationReads).toEqual(['stale']);
+        expect(writes[1].data).toEqual(expect.arrayContaining([expect.objectContaining({ lift_key: SQUAT_KEY })]));
+        expect(writes[1].data).not.toEqual(expect.arrayContaining([expect.objectContaining({ lift_key: BENCH_KEY })]));
+        await expectLift(page, savedLift(BENCH_KEY, 117, 5));
+
+        for (const outcome of ['failed', 'missing'] as const) {
+          verification = outcome;
+          const reading = reply(page, PROFILE_PAGE, 'GET');
+          await check.click();
+          const response = await reading;
+          expect(response.status()).toBe(outcome === 'failed' ? 503 : 200);
+          await response.finished();
+          await expect(check).toBeEnabled();
+          await expectLift(page, savedLift(BENCH_KEY, 117, 5));
+          expect(await readSavedLift(page, BENCH_KEY)).toEqual(promotedBench);
+          expect(writes.map(write => write.path)).toEqual([PROMOTE, LIFTS]);
+        }
+        expect(verificationReads).toEqual(['stale', 'failed', 'missing']);
+
+        await post(request, RESET);
+        expect((await dashboard(request)).learned).toEqual([]);
+        expect(await readSavedLift(page, BENCH_KEY)).toEqual(promotedBench);
+        verification = 'real';
+        const merged = reply(page, LIFTS, 'POST');
+        await check.click();
+        await readSuccess(await merged);
+        await expect(check).toBeHidden();
+        await expect(liftStatus(page)).toHaveAttribute('data-autosave-status', 'saved');
+        expect(verificationReads).toEqual(['stale', 'failed', 'missing', 'real']);
+        expect(writes.map(write => write.path)).toEqual([PROMOTE, LIFTS, LIFTS]);
+        expect(await readSavedLift(page, BENCH_KEY)).toEqual(savedLift(BENCH_KEY, 117, 8));
+        expect(await readSavedLift(page, SQUAT_KEY)).toEqual(savedLift(SQUAT_KEY, 104, 5));
+      } finally {
+        drop();
+      }
+    });
+
+    guardedTest('keeps a lost promotion unverified when the saved and proposed lift already match', async ({ page, request }) => {
+      await post(request, LIFTS, [promotedBench]);
+      await seedLearnedBench(request);
+      await openProfile(page);
+      const writes = observeWrites(page, [PROMOTE, LIFTS]);
+      let reads = 0;
+      await page.route(url => url.pathname === PROFILE_PAGE, async route => {
+        expect(route.request().method()).toBe('GET');
+        reads += 1;
+        await route.fallback();
+      });
+      const { committed, drop } = await loseCommittedPromotion(page, {
+        ...promotedBench, overwrote: true, previous: { weight_kg: 112.5, reps: 8 },
+      });
+
+      try {
+        const prompt = await confirmFrom(page, promote(page), true);
+        expect(prompt).toMatch(/Current: 112\.5 kg × 8/);
+        expect(prompt).toMatch(/New[^:]*: 112\.5 kg × 8/);
+        await committed;
+        await liftField(page, BENCH_KEY, 'weight').fill('117');
+        await liftField(page, SQUAT_KEY, 'weight').fill('104');
+        await submitLifts(page);
+
+        const unrelated = reply(page, LIFTS, 'POST');
+        drop();
+        await readSuccess(await unrelated);
+        expect(await readSavedLift(page, SQUAT_KEY)).toEqual(savedLift(SQUAT_KEY, 104, 5));
+        expect.soft(await readSavedLift(page, BENCH_KEY)).toEqual(promotedBench);
+        const check = review(page).getByRole('button', { name: 'Check saved lift', exact: true });
+        await expect(check).toBeVisible({ timeout: 2500 });
+        expect(reads).toBe(1);
+
+        const again = reply(page, PROFILE_PAGE, 'GET');
+        await check.click();
+        expect((await again).ok()).toBe(true);
+        await expect(check).toBeEnabled();
+        await expectLift(page, savedLift(BENCH_KEY, 117, 8));
+        expect(await readSavedLift(page, BENCH_KEY)).toEqual(promotedBench);
+        expect(reads).toBe(2);
+        expect(writes.map(write => write.path)).toEqual([PROMOTE, LIFTS]);
+        expect(writes[1].data).not.toEqual(expect.arrayContaining([expect.objectContaining({ lift_key: BENCH_KEY })]));
+      } finally {
+        drop();
+      }
+    });
+  });
+
+  guardedTest.describe('reference lift promoted from a 101-rep scored set', () => {
+    guardedTest.use({ consoleAllowlist: { expected: expectedHttpError('POST', 400, LIFTS) } });
+
+    guardedTest('saves unrelated lifts around promoted 101 reps and accepts a valid correction', async ({ page, request }) => {
+      await seedLearnedBench(request, 101);
+      await openProfile(page);
+      const exceptional = savedLift(BENCH_KEY, 112.5, 101);
+      const promotion = reply(page, PROMOTE, 'POST');
+      expect(await confirmFrom(page, promote(page), true)).toMatch(/112\.5 kg × 101/);
+      expect(await readSuccess(await promotion)).toMatchObject(exceptional);
+      await expectLift(page, exceptional);
+      expect(await readSavedLift(page, BENCH_KEY)).toEqual(exceptional);
+
+      // The actual scored set exceeds the entry limit, on this page and a fresh page.
+      for (const weight of [104, 106]) {
+        const saved = reply(page, LIFTS, 'POST');
+        await liftField(page, SQUAT_KEY, 'weight').fill(String(weight));
+        const response = await saved;
+        expect(response.ok(), await response.text()).toBe(true);
+        await expect(liftStatus(page)).toHaveAttribute('data-autosave-status', 'saved');
+        expect(await readSavedLift(page, BENCH_KEY)).toEqual(exceptional);
+        expect(await readSavedLift(page, SQUAT_KEY)).toEqual(savedLift(SQUAT_KEY, weight, 5));
+        await reloadProfile(page);
+        await expectLift(page, exceptional);
+      }
+
+      // A companion edit stays a draft while a different lift can still save.
+      await liftField(page, BENCH_KEY, 'weight').fill('115');
+      const companion = reply(page, LIFTS, 'POST');
+      await liftField(page, SQUAT_KEY, 'weight').fill('108');
+      await readSuccess(await companion);
+      await expectLift(page, savedLift(BENCH_KEY, 115, 101));
+      expect(await readSavedLift(page, BENCH_KEY)).toEqual(exceptional);
+      expect(await readSavedLift(page, SQUAT_KEY)).toEqual(savedLift(SQUAT_KEY, 108, 5));
+
+      // A newly entered out-of-range value still follows the form's validation.
+      const reps = liftField(page, BENCH_KEY, 'reps');
+      await reps.fill('102');
+      expect(await reps.evaluate((field: HTMLInputElement) => field.validity.rangeOverflow)).toBe(true);
+      await expect(liftStatus(page)).toHaveAttribute('data-autosave-status', 'error');
+      expect(await readSavedLift(page, BENCH_KEY)).toEqual(exceptional);
+
+      const correction = reply(page, LIFTS, 'POST');
+      await reps.fill('100');
+      expect(await readSuccess(await correction)).toContainEqual(savedLift(BENCH_KEY, 115, 100));
+      await expect(liftStatus(page)).toHaveAttribute('data-autosave-status', 'saved');
+      await reloadProfile(page);
+      await expectLift(page, savedLift(BENCH_KEY, 115, 100));
+      await expectLift(page, savedLift(SQUAT_KEY, 108, 5));
+    });
   });
 });
 
