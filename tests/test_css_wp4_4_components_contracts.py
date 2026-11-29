@@ -569,3 +569,12 @@ def test_shared_cascade_premises_inside_components_are_intact() -> None:
     assert len(re.findall(r"^\.frame-header-2025 \{", raw, re.M)) == 1
     assert "html:has(" not in raw
     assert "&[data-theme='dark']" not in raw
+
+    # The signed shared primary style already serves Plan, Body and Backup.
+    # Volume's Calculate press treatment is specific to that route.
+    primary = re.findall(r"^\.ui-btn--primary\s*\{([^{}]+)\}", raw, flags=re.M)
+    assert [body.split() for body in primary] == [[
+        "color:", "white;", "background:", "var(--ui-primary);",
+        "border-color:", "var(--ui-primary);",
+    ]]
+    assert not re.search(r"^\s*\.ui-btn--primary[^\s,{]*:active\b", raw, flags=re.M)
