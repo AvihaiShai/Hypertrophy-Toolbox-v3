@@ -275,18 +275,26 @@ snapshots, body composition measurements, profile information, saved lifts, pref
 calibration data and Fatigue Context settings. The exercise catalog stays available.
 [`BACKEND_SCHEMA.md`](BACKEND_SCHEMA.md#what-an-erase-actually-destroys).
 
-Cancel, Close, Escape and the backdrop dismiss an unconfirmed dialog. After confirmation the
-dialog keeps focus inside, shows “Erasing data…” and gives the client 30 seconds to receive
-a result. A request that never went out, or a verified validation refusal, permits a fresh
-confirmation. A dispatched request may complete after the client stops waiting. An unconfirmed
-result stays visible by Data Management and the current page disables Erase while the user
-checks their data or recovery backups.
+Before confirmation, Cancel, Close, Escape and an outside click dismiss the dialog and return
+focus to Erase All Data. After confirmation the dialog keeps focus inside, shows “Erasing data…”
+and gives the client 30 seconds to receive a result. A request that never went out or a direct
+HTTP 400 with the standard validation error permits a fresh confirmation. A redirect, unexpected
+reply or expired wait after dispatch produces an unconfirmed result. A dispatched erase can
+still complete after the wait ends. The result stays visible by Data Management and Erase stays
+unavailable on that document while the user checks their data or recovery backups.
 
-On confirmed success the receipt shows the exact `data/auto_backup/<filename>` or reports that
-no backup file was returned. Restoring a pre-erase SQLite snapshot requires manually replacing
-the database file. The receipt remains by Data Management after one normal reload roughly two
-seconds later. If the browser cannot carry the receipt across the reload, Home keeps it on
-screen with a **Reload page** action. [Startup snapshot](#startup-snapshot).
+Home confirms completion after a direct HTTP 200 with the standard success response. The receipt
+shows the exact `data/auto_backup/<filename>` or reports that the response supplied no backup
+file. The optional banner at the top of Home also names the snapshot when available. Restoring a
+pre-erase snapshot requires manually replacing the SQLite file. [Startup snapshot](#startup-snapshot).
+
+About two seconds after success, Home normally reloads once. The receipt carries over only when
+that specific reload completes in the same history entry. If the browser cannot transfer the
+receipt, or the automatic reload stops while Home remains open, Home keeps the receipt and offers
+a one-shot **Reload page** action. Back or Forward within the same Home document keeps the outcome
+and the Erase lock, and retires any automatic transfer tied to the abandoned entry. Returning
+after leaving Home clears the completed receipt, including when the browser restores the document
+from its back/forward cache. An uncertain outcome stays locked while that document is active.
 
 ---
 

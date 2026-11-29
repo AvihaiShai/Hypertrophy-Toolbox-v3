@@ -232,9 +232,12 @@ Home uses the shared frame, page title, panel and button styles. The feature gri
 column below 768 px, two at 768 px and five at 1360 px. Heading and keyboard order stay the
 same across the grid layouts. Start Planning uses the shared primary fill. The Erase trigger
 uses the danger outline, and the confirmation uses the shared 480 px modal with a scrollable
-body and a filled danger Confirm action. The confirmation fits the viewport at the current
-application scale. Status, receipt and toast are placed together in Data Management so the
-focused result remains visible when the toast appears.
+body and a filled danger Confirm action. The opaque surface and shadow distinguish the modal
+while the page behind it stays undimmed. Bootstrap still handles outside clicks. Shared
+counter-zoom keeps the dialog text and controls near their default size as the rest of Home
+changes scale. On short screens the warning scrolls inside the dialog while its controls
+remain in view. Status, receipt and toast are placed together in Data Management so the focused
+result remains visible when the toast appears.
 
 ### Spacing, radius, and container tokens
 

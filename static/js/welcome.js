@@ -50,8 +50,10 @@
                     showLoading: false,
                     showErrorToast: false,
                     useDefaultHeaders: false,
+                    redirect: 'error',
                     signal: controller.signal
                 });
+                if (wrapper.apiSuccessResponseStatus(response) !== 200) return { type: 'unknown' };
                 const filename = snapshotFilename(response);
                 return filename === undefined ? { type: 'unknown' } : { type: 'success', filename };
             } catch (error) {
@@ -74,23 +76,38 @@
         return performance.getEntriesByType('navigation')[0]?.type ?? window.navigation?.activation?.navigationType;
     }
 
-    function receiptStores() {
-        // A NavigationHistoryEntry key survives reload and identifies this entry, including its URL.
-        const entryKey = window.navigation?.currentEntry?.key;
-        const entryUrl = window.location.href;
+    function currentScope() {
+        return { key: window.navigation?.currentEntry?.key, url: window.location.href };
+    }
+
+    function inScope(scope) {
+        return scope.key === window.navigation?.currentEntry?.key && scope.url === window.location.href;
+    }
+
+    function replaceReceiptHistory(state) {
+        const browser = window.navigation;
+        const previousState = browser?.currentEntry?.getState();
+        // A classic history replacement clears Navigation API state in Chromium.
+        // Check that this state can be written back before replacing the entry.
+        if (previousState !== undefined) browser.updateCurrentEntry({ state: previousState });
+        history.replaceState(state, '');
+        if (previousState !== undefined) browser.updateCurrentEntry({ state: previousState });
+    }
+
+    function receiptStores(scope) {
         const stores = [];
-        if (entryKey) {
-            const key = RECEIPT_KEY + ':' + entryKey;
+        if (scope.key) {
+            const key = RECEIPT_KEY + ':' + scope.key;
             stores.push({
+                publishOnDeparture: true,
                 write(value) {
-                    if (window.navigation.currentEntry?.key !== entryKey) return false;
-                    if (sessionStorage.getItem(key) !== null) return false;
+                    if (!inScope(scope) || sessionStorage.getItem(key) !== null) return false;
                     sessionStorage.setItem(key, value);
                     return sessionStorage.getItem(key) === value;
                 },
-                take() {
+                take(expected) {
                     const value = sessionStorage.getItem(key);
-                    if (value === null) return undefined;
+                    if (value === null || (expected !== undefined && value !== expected)) return undefined;
                     sessionStorage.removeItem(key);
                     return sessionStorage.getItem(key) === null ? value : undefined;
                 }
@@ -98,54 +115,73 @@
         }
         stores.push({
             write(value) {
-                if (window.location.href !== entryUrl || window.navigation?.currentEntry?.key !== entryKey) return false;
+                if (!inScope(scope)) return false;
                 const state = history.state;
-                // Preserve the type and contents of any state that cannot hold a named property.
                 if (state !== null && Object.getPrototypeOf(state) !== Object.prototype) return false;
                 if (Object.hasOwn(state ?? {}, RECEIPT_KEY)) return false;
-                history.replaceState({ ...state, [RECEIPT_KEY]: { value, wasNull: state === null } }, '');
+                // Mutate a cloned root so cycles and aliases still point into the same graph.
+                const tagged = structuredClone(state ?? {});
+                tagged[RECEIPT_KEY] = { value, wasNull: state === null };
+                replaceReceiptHistory(tagged);
                 return history.state?.[RECEIPT_KEY]?.value === value;
             },
-            take() {
+            take(expected) {
+                if (!inScope(scope)) return undefined;
                 const state = history.state;
                 const entry = state?.[RECEIPT_KEY];
-                if (typeof entry?.value !== 'string' || typeof entry.wasNull !== 'boolean') return undefined;
-                const { [RECEIPT_KEY]: consumed, ...remaining } = state;
-                history.replaceState(consumed.wasNull && !Object.keys(remaining).length ? null : remaining, '');
-                return Object.hasOwn(history.state ?? {}, RECEIPT_KEY) ? undefined : consumed.value;
+                if (typeof entry?.value !== 'string' || typeof entry.wasNull !== 'boolean'
+                    || (expected !== undefined && entry.value !== expected)) return undefined;
+                const restored = structuredClone(state);
+                delete restored[RECEIPT_KEY];
+                replaceReceiptHistory(entry.wasNull && !Object.keys(restored).length ? null : restored);
+                return Object.hasOwn(history.state ?? {}, RECEIPT_KEY) ? undefined : entry.value;
             }
         });
         return stores;
     }
 
-    function prepareTransfer() {
-        if (!navigationType()) return null;
+    function takeStoredReceipt(store, expected) {
+        try {
+            return store.take(expected);
+        } catch {
+            return undefined;
+        }
+    }
 
-        // Prove round-trip storage first. Publish the receipt only in the task that reloads
-        // this document, so opening another tab during the two-second wait copies no receipt.
-        for (const store of receiptStores()) {
+    function prepareTransfer() {
+        const scope = currentScope();
+        const browser = window.navigation;
+        if (!scope.key || typeof browser.reload !== 'function' || !navigationType()) return null;
+
+        // Probe without publishing a receipt.
+        for (const store of receiptStores(scope)) {
+            let written = false;
             try {
-                if (store.write(TRANSFER_PROBE) && store.take() === TRANSFER_PROBE) return store;
+                written = store.write(TRANSFER_PROBE);
             } catch {
                 // Try the next store when a browser or privacy setting prevents access.
             }
+            const probed = takeStoredReceipt(store, TRANSFER_PROBE);
+            if (written && probed === TRANSFER_PROBE) return { scope, store, token: {} };
         }
         return null;
     }
 
     function takeReloadReceipt() {
+        const scope = currentScope();
         const reloaded = navigationType() === 'reload';
-        for (const store of receiptStores()) {
+        let filename;
+        for (const store of receiptStores(scope)) {
+            const stored = takeStoredReceipt(store);
+            if (!reloaded || !scope.key || stored === undefined || stored === TRANSFER_PROBE) continue;
             try {
-                const stored = store.take();
-                if (!reloaded || stored === undefined || stored === TRANSFER_PROBE) continue;
-                const filename = JSON.parse(stored);
-                if (filename === null || validFilename(filename)) return filename;
+                const body = JSON.parse(stored);
+                if (body?.key === scope.key && (body.filename === null || validFilename(body.filename))) filename = body.filename;
             } catch {
-                // Leave the receipt hidden if the transfer cannot be consumed.
+                // Ignore an invalid transfer.
             }
         }
-        return undefined;
+        return filename;
     }
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -170,6 +206,7 @@
         let outcome = null;
         let dismissWhenShown = false;
         let reloadTimer;
+        let receiptTransfer;
 
         function focusResult(target) {
             const top = (byId('navbar')?.getBoundingClientRect().bottom ?? 0) + 12;
@@ -193,7 +230,33 @@
                 ? 'No backup file was reported.'
                 : 'Restoring this backup requires manually replacing the SQLite file.';
             receipt.setAttribute('aria-describedby', filename === null ? 'receipt-details' : 'receipt-details receipt-file');
-            if (filename !== null) window.showAutoBackupBanner({ filename });
+            if (filename !== null) {
+                try {
+                    window.showAutoBackupBanner?.({ filename });
+                } catch {
+                    // The nearby receipt still contains the exact backup path.
+                }
+            }
+        }
+
+        function cancelReceiptTransfer(offerManual) {
+            clearTimeout(reloadTimer);
+            window.removeEventListener('beforeunload', observeReloadDeparture);
+            const transfer = receiptTransfer;
+            receiptTransfer = undefined;
+            if (transfer?.published) takeStoredReceipt(transfer.store, transfer.payload);
+            if (offerManual && !receipt.hidden) {
+                reload.hidden = false;
+                if (document.activeElement === receipt) focusResult(receipt);
+            }
+        }
+
+        function observeReloadDeparture(event) {
+            const transfer = receiptTransfer;
+            if (!event.isTrusted || !transfer?.signal) return;
+            // Chromium can supersede a reload without another NavigateEvent in this document.
+            if (transfer.departureObserved) cancelReceiptTransfer(true);
+            else transfer.departureObserved = true;
         }
 
         function scheduleReload(filename) {
@@ -202,17 +265,31 @@
                 reload.hidden = false;
                 return;
             }
+            receiptTransfer = transfer;
+            transfer.payload = JSON.stringify({ key: transfer.scope.key, filename });
             reloadTimer = setTimeout(() => {
                 try {
-                    if (transfer.write(JSON.stringify(filename))) {
-                        window.location.reload();
+                    if (inScope(transfer.scope)) {
+                        // A classic history write inside pagehide can interrupt the browser's commit.
+                        if (!transfer.store.publishOnDeparture) {
+                            transfer.published = true;
+                            if (!transfer.store.write(transfer.payload)) {
+                                cancelReceiptTransfer(true);
+                                return;
+                            }
+                        }
+                        const { committed, finished } = window.navigation.reload({ info: transfer.token });
+                        committed.catch(() => {
+                            if (receiptTransfer === transfer) cancelReceiptTransfer(true);
+                        });
+                        // A commit can succeed before loading finishes. Only a failed commit disarms this attempt.
+                        finished.catch(() => {});
                         return;
                     }
                 } catch {
-                    // Storage can become unavailable even after the round trip.
+                    // A navigation operation can fail after a successful storage probe.
                 }
-                reload.hidden = false;
-                if (document.activeElement === receipt) focusResult(receipt);
+                cancelReceiptTransfer(true);
             }, RELOAD_DELAY);
         }
 
@@ -231,8 +308,8 @@
         }
 
         function clearTraversedReceipt() {
+            cancelReceiptTransfer(false);
             if (receipt.hidden) return;
-            clearTimeout(reloadTimer);
             const focusedResult = result.contains(document.activeElement);
             bootstrap.Toast.getInstance(successToast)?.hide();
             result.hidden = true;
@@ -344,11 +421,40 @@
             window.location.reload();
         });
 
-        window.addEventListener('pagehide', () => clearTimeout(reloadTimer));
+        window.addEventListener('pagehide', event => {
+            clearTimeout(reloadTimer);
+            window.removeEventListener('beforeunload', observeReloadDeparture);
+            const transfer = receiptTransfer;
+            if (!event.isTrusted || event.persisted || !transfer?.store.publishOnDeparture
+                || !transfer.signal || transfer.signal.aborted
+                || !inScope(transfer.scope)) return;
+            transfer.published = true;
+            try {
+                transfer.store.write(transfer.payload);
+            } catch {
+                // The document is already leaving. Preserve its unrelated history state.
+            }
+        });
         window.addEventListener('pageshow', event => {
             if (event.persisted) clearTraversedReceipt();
         });
-        window.addEventListener('popstate', clearTraversedReceipt);
+        window.navigation?.addEventListener('currententrychange', () => {
+            if (receiptTransfer && !inScope(receiptTransfer.scope)) cancelReceiptTransfer(true);
+        });
+        window.navigation?.addEventListener('navigate', event => {
+            const transfer = receiptTransfer;
+            if (!transfer) return;
+            if (event.info === transfer.token && event.navigationType === 'reload'
+                && event.destination.url === transfer.scope.url) {
+                transfer.signal = event.signal;
+                window.addEventListener('beforeunload', observeReloadDeparture);
+                transfer.signal.addEventListener('abort', () => {
+                    if (receiptTransfer === transfer) cancelReceiptTransfer(true);
+                }, { once: true });
+            } else if (transfer.signal || !event.destination.sameDocument) {
+                cancelReceiptTransfer(true);
+            }
+        });
         restoreResult();
     });
 })();
