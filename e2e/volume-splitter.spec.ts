@@ -1983,8 +1983,23 @@ volumeBehaviorTest.describe('Volume ownership · Delete', () => {
     await openVolume(page);
     const trigger = rowDelete(page, id);
     await expect(trigger).toBeVisible();
+    const feedback = page.locator('#volume-delete-feedback');
+    const feedbackNode = await feedback.elementHandle();
+    const liveStatus = page.getByRole('status').and(feedback);
+    await expect.soft(liveStatus, 'the empty live status is in the accessibility tree before the first action')
+      .toHaveCount(1, { timeout: 1200 });
+    await expect(feedback).toHaveText('');
+    const occupiesSpace = await feedback.evaluate(node => {
+      const style = getComputedStyle(node);
+      const margin = parseFloat(style.marginBlockStart) + parseFloat(style.marginBlockEnd);
+      return !['absolute', 'fixed'].includes(style.position) && node.getClientRects().length > 0 &&
+        node.getBoundingClientRect().height + margin > 0;
+    });
+    expect(occupiesSpace, 'the empty status adds no visible layout space').toBe(false);
     await trigger.click();
-    await expect(page.locator('main').getByText(/delet.{0,45}unavailable|unable to open.{0,30}delet/i)).toBeVisible();
+    await expect(liveStatus).toHaveText(/delet.{0,45}unavailable|unable to open.{0,30}delet/i);
+    await expect(liveStatus).toBeVisible();
+    expect(await feedbackNode?.evaluate(node => node.isConnected)).toBe(true);
     await expect(trigger).toBeFocused();
     await expect(page.locator(DELETE_DIALOG)).toBeHidden();
     expect(requests.filter(request => request.startsWith('DELETE '))).toEqual([]);
@@ -2883,6 +2898,203 @@ volumeBehaviorTest.describe('Volume projection · real History window', () => {
 });
 
 const CALCULATE_PATH = '/api/calculate_volume';
+
+async function revealRetry(page: Page) {
+  await openVolume(page);
+  await page.route(CALCULATE_ROUTE, route => route.fulfill({
+    status: 500, contentType: 'application/json', body: SERVER_ERROR_BODY,
+  }), { times: 1 });
+  await Promise.all([
+    responseFor(page, 'POST', CALCULATE_PATH, 500),
+    page.getByRole('button', { name: 'Calculate', exact: true }).click(),
+  ]);
+  const inline = page.getByTestId('volume-calculate-retry');
+  await expect(inline).toBeVisible();
+  return inline;
+}
+
+async function holdNextCalculation(page: Page, outcome: 'error' | 'rows' | 'empty' = 'rows') {
+  const requested = gate();
+  const deliver = gate();
+  let intercepted = false;
+  await page.route(CALCULATE_ROUTE, async route => {
+    if (intercepted) return route.fallback();
+    intercepted = true;
+    expect(route.request().method()).toBe('POST');
+    requested.release();
+    await deliver.wait;
+    if (outcome === 'error') {
+      await route.fulfill({ status: 500, contentType: 'application/json', body: SERVER_ERROR_BODY });
+    } else if (outcome === 'empty') {
+      // Exercise the real endpoint's sparse request contract to get a genuine
+      // success with no results, independently of the sliders' populated inputs.
+      const response = await route.fetch({ postData: { ...route.request().postDataJSON(), volumes: {} } });
+      expect(response.ok()).toBe(true);
+      expect((await response.json()).data.results).toEqual({});
+      await route.fulfill({ response });
+    } else {
+      await route.continue();
+    }
+  });
+  return { requested, deliver };
+}
+
+async function observeToastRetryFocusExit(toast: Locator) {
+  await toast.evaluate(node => {
+    const attribute = 'data-test-retry-focus-exit';
+    document.documentElement.removeAttribute(attribute);
+    node.addEventListener('focusout', event => {
+      const next = (event as FocusEvent).relatedTarget as HTMLElement | null;
+      document.documentElement.setAttribute(attribute,
+        `${node.isConnected ? 'connected' : 'removed'}:${next?.dataset.testid || next?.id || 'none'}`);
+    }, { once: true });
+  });
+}
+
+volumeBehaviorTest.describe('Volume Retry focus ownership', () => {
+  volumeBehaviorTest.use({ consoleAllowlist: { expected: [...expectedRequestError(CALCULATE_PATH, 'POST'), {
+    match: /^Volume calculation: request failed \{code: INTERNAL_ERROR, message: Failed to calculate volume, requestId: req_\d+_[a-z0-9]+\}$/,
+    reason: 'The initial Calculate, and the targeted repeated Retry, deliberately return HTTP 500',
+  }] } });
+
+  for (const surface of ['inline', 'toast'] as const) {
+    volumeBehaviorTest(`retains keyboard focus through held ${surface} Retry, repeated failure and current recovery`, async ({ page }) => {
+      const inline = await revealRetry(page);
+      const toast = page.locator(TOAST_RETRY);
+      const control = surface === 'inline' ? inline : toast;
+      const original = await inline.elementHandle();
+      const repeated = await holdNextCalculation(page, 'error');
+      let recovery: Awaited<ReturnType<typeof holdNextCalculation>> | undefined;
+      try {
+        await control.focus();
+        await expect(control).toBeFocused();
+        if (surface === 'toast') await observeToastRetryFocusExit(toast);
+        await page.keyboard.press('Enter');
+        await repeated.requested.wait;
+        if (surface === 'toast') {
+          await expect.soft(page.locator('html'), 'focus moves off the toast button before it is removed')
+            .toHaveAttribute('data-test-retry-focus-exit', 'connected:volume-calculate-retry', { timeout: 800 });
+        }
+        await expect.soft(inline, 'focused Retry keeps a live inline focus target while pending').toBeFocused({ timeout: 800 });
+        const failed = wrapperSettled(page, CALCULATE_PATH, 'error');
+        repeated.deliver.release();
+        await failed;
+        await expect(inline).toBeVisible();
+        expect(await original?.evaluate(node => node.isConnected)).toBe(true);
+        await expect.soft(inline, 'repeated failure keeps focus on the live Retry').toBeFocused({ timeout: 800 });
+
+        recovery = await holdNextCalculation(page);
+        await control.focus();
+        await expect(control).toBeFocused();
+        await page.keyboard.press('Enter');
+        await recovery.requested.wait;
+        await expect.soft(inline, 'focus remains usable while the successful retry is held').toBeFocused({ timeout: 800 });
+        recovery.deliver.release();
+
+        await expect(inline).toHaveCount(0);
+        const heading = page.getByRole('heading', { name: 'Distribution', exact: true });
+        await expect(heading).toBeVisible();
+        await expect(page.locator('#results-body tr').first()).toBeVisible();
+        await expect.soft(heading, 'current successful Retry focuses the revealed Distribution heading').toBeFocused({ timeout: 1200 });
+        expect(await heading.evaluate(node => (node as HTMLElement).tabIndex)).toBe(-1);
+      } finally {
+        repeated.deliver.release();
+        recovery?.deliver.release();
+        await original?.dispose();
+      }
+    });
+  }
+
+  for (const intervening of ['moving focus', 'a newer calculation', 'an unfocused pointer Retry'] as const) {
+    volumeBehaviorTest(`preserves intervening focus during Retry recovery: ${intervening}`, async ({ page }) => {
+      const inline = await revealRetry(page);
+      const days = page.getByLabel('Training Days', { exact: true });
+      const calculate = page.getByRole('button', { name: 'Calculate', exact: true });
+      const held = await holdNextCalculation(page);
+      try {
+        if (intervening === 'an unfocused pointer Retry') {
+          const toast = page.locator(TOAST_RETRY);
+          // Pointer activation need not give a button focus on every platform.
+          // Run its real click while preserving the preceding focused control.
+          await toast.evaluate(node => node.addEventListener('mousedown', event => event.preventDefault(), { once: true }));
+          await days.focus();
+          await toast.click();
+        } else {
+          await inline.press('Enter');
+        }
+        await held.requested.wait;
+        const destination = intervening === 'a newer calculation' ? calculate : days;
+        if (intervening === 'a newer calculation') {
+          await page.locator('#sliders input[data-muscle="Chest"]').evaluate(node => { (node as HTMLInputElement).value = '25'; });
+          await Promise.all([responseFor(page, 'POST', CALCULATE_PATH), calculate.press('Enter')]);
+          await expect(chestResult(page).getByText('25', { exact: true })).toBeVisible();
+        } else if (intervening === 'moving focus') {
+          await days.focus();
+        }
+        await expect(destination).toBeFocused();
+        const settled = wrapperSettled(page, CALCULATE_PATH, 'success');
+        held.deliver.release();
+        await settled;
+        await expect(inline).toHaveCount(0);
+        await expect(page.getByRole('heading', { name: 'Distribution', exact: true })).toBeVisible();
+        await expect(destination).toBeFocused();
+        if (intervening === 'a newer calculation') {
+          await expect(chestResult(page).getByText('25', { exact: true })).toBeVisible();
+        }
+      } finally {
+        held.deliver.release();
+      }
+    });
+  }
+
+  volumeBehaviorTest('bridges a carried toast Retry without an inline control and keeps Calculate on empty success', async ({ page }) => {
+    const inline = await revealRetry(page);
+    const calculate = page.getByRole('button', { name: 'Calculate', exact: true });
+    const toast = page.locator(TOAST_RETRY);
+    await showToastViaModule(page, 'success', UNRELATED_MESSAGE, 6000);
+    await Promise.all([responseFor(page, 'POST', CALCULATE_PATH), calculate.click()]);
+    await expect(inline).toHaveCount(0);
+    await expect(page.locator(TOAST_MESSAGE)).toHaveText(UNRELATED_MESSAGE);
+    await expect(toast).toBeVisible();
+    const held = await holdNextCalculation(page, 'empty');
+    try {
+      await toast.focus();
+      await expect(toast).toBeFocused();
+      await observeToastRetryFocusExit(toast);
+      await page.keyboard.press('Enter');
+      await held.requested.wait;
+      await expect.soft(page.locator('html'), 'focus moves to Calculate before the carried action is removed')
+        .toHaveAttribute('data-test-retry-focus-exit', 'connected:calculate-volume', { timeout: 800 });
+      await expect.soft(calculate, 'a consumed toast action bridges focus to the available Calculate control').toBeFocused({ timeout: 800 });
+      const settled = wrapperSettled(page, CALCULATE_PATH, 'success');
+      held.deliver.release();
+      await settled;
+      await expect(page.getByRole('heading', { name: 'Distribution', exact: true })).toBeHidden();
+      await expect(page.locator('#results-body tr')).toHaveCount(0);
+      await expect(inline).toHaveCount(0);
+      await expect.soft(calculate, 'empty successful Retry keeps Calculate focused').toBeFocused({ timeout: 1200 });
+    } finally {
+      held.deliver.release();
+    }
+  });
+
+  volumeBehaviorTest('focuses Calculate when a successful inline Retry has no Distribution rows', async ({ page }) => {
+    const inline = await revealRetry(page);
+    const held = await holdNextCalculation(page, 'empty');
+    try {
+      await inline.press('Enter');
+      await held.requested.wait;
+      await expect(inline).toBeFocused();
+      held.deliver.release();
+      await expect(inline).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Distribution', exact: true })).toBeHidden();
+      await expect(page.locator('#results-body tr')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Calculate', exact: true })).toBeFocused({ timeout: 1200 });
+    } finally {
+      held.deliver.release();
+    }
+  });
+});
 
 function chestResult(page: Page) {
   return page.locator('#results-body tr').filter({ has: page.getByText('Chest', { exact: true }) });
