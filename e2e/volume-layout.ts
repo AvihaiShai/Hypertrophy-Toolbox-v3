@@ -66,13 +66,14 @@ export async function deleteVolumeFixtures(request: APIRequestContext, ids: numb
   for (const id of ids) expect((await request.delete(`/api/volume_plan/${id}`)).status()).toBe(200);
 }
 
-export async function observeVolumeModal(page: Page, action: Locator, event: 'shown' | 'hidden') {
+export async function observeVolumeModal(page: Page, action: Locator, event: 'shown' | 'hidden', input: 'pointer' | 'keyboard' = 'pointer') {
   const modal = volumeModal(page);
   await modal.evaluate((node, event) => {
     node.removeAttribute('data-test-modal-event');
     node.addEventListener(`${event}.bs.modal`, () => node.setAttribute('data-test-modal-event', event), { once: true });
   }, event);
-  await action.click();
+  if (input === 'keyboard') await action.press('Enter');
+  else await action.click();
   await expect(modal).toHaveAttribute('data-test-modal-event', event);
   return modal;
 }

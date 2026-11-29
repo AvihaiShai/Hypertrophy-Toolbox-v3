@@ -382,11 +382,85 @@ test('a genuine short Distribution has no inert tab stop as the viewport changes
   await expect(port).not.toBeFocused();
 });
 
+async function captureModalControl(page: Page, control: Locator) {
+  const button = (await control.boundingBox())!;
+  const viewport = page.viewportSize()!;
+  const x = Math.max(0, Math.floor(button.x) - 6);
+  const y = Math.max(0, Math.floor(button.y) - 6);
+  const clip = { x, y, width: Math.min(viewport.width, Math.ceil(button.x + button.width) + 6) - x,
+    height: Math.min(viewport.height, Math.ceil(button.y + button.height) + 6) - y };
+  const raster = (await page.screenshot({ clip, scale: 'css' })).toString('base64');
+  return { button, clip, raster };
+}
+
+async function readModalFocusPaint(page: Page, control: Locator, pointer: Awaited<ReturnType<typeof captureModalControl>>) {
+  const keyboard = await captureModalControl(page, control);
+  for (const key of ['x', 'y', 'width', 'height'] as const) {
+    expect(Math.abs(keyboard.button[key] - pointer.button[key]), `keyboard focus keeps the control ${key}`)
+      .toBeLessThanOrEqual(1);
+  }
+  return control.evaluate(async (element, { keyboard, pointer }) => {
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d', { willReadFrequently: true })!;
+    const pixels = async (raster: string) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${raster}`;
+      await image.decode();
+      canvas.width = image.width;
+      canvas.height = image.height;
+      context.drawImage(image, 0, 0);
+      return context.getImageData(0, 0, canvas.width, canvas.height).data;
+    };
+    const before = await pixels(pointer.raster);
+    const after = await pixels(keyboard.raster);
+    const token = document.createElement('span');
+    token.style.cssText = 'display: none; color: var(--accent)';
+    element.append(token);
+    context.fillStyle = getComputedStyle(token).color;
+    token.remove();
+    context.clearRect(0, 0, 1, 1);
+    context.fillRect(0, 0, 1, 1);
+    const ink = [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+    const luminance = (rgb: number[]) => rgb.reduce((sum, component, channel) => {
+      const s = component / 255;
+      return sum + [0.2126, 0.7152, 0.0722][channel] * (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4);
+    }, 0);
+    const inkLuminance = luminance(ink);
+    const { x, y, width, height } = keyboard.button;
+    let count = 0;
+    let minimum = Infinity;
+    for (let row = 0; row < canvas.height; row++) {
+      for (let column = 0; column < canvas.width; column++) {
+        const px = keyboard.clip.x + column + 0.5;
+        const py = keyboard.clip.y + row + 0.5;
+        if (px >= x && px <= x + width && py >= y && py <= y + height) continue;
+        const offset = (row * canvas.width + column) * 4;
+        if (!ink.every((channel, index) => Math.abs(channel - after[offset + index]) <= 2)) continue;
+        const priorX = keyboard.clip.x + column - pointer.clip.x;
+        const priorY = keyboard.clip.y + row - pointer.clip.y;
+        if (priorX < 0 || priorX >= pointer.clip.width || priorY < 0 || priorY >= pointer.clip.height) continue;
+        const priorOffset = (priorY * pointer.clip.width + priorX) * 4;
+        const adjacent = [...before.slice(priorOffset, priorOffset + 3)];
+        if (adjacent.every((channel, index) => Math.abs(channel - after[offset + index]) <= 2)) continue;
+        const backdrop = luminance(adjacent);
+        minimum = Math.min(minimum, (Math.max(inkLuminance, backdrop) + 0.05) / (Math.min(inkLuminance, backdrop) + 0.05));
+        count++;
+      }
+    }
+    return { focusVisible: element.matches(':focus-visible'), outline: getComputedStyle(element).outline,
+      pixels: count, minimumContrast: count ? minimum : 0 };
+  }, { keyboard, pointer });
+}
+
 for (const pass of PASSES.filter(({ width, scale }) => [390, 768, 1440].includes(width) || scale === 8)) {
   test(`real Volume row opens shared confirmation (${pass.width}/${pass.scale}/${pass.theme})`, async ({ page, baseURL }, info) => {
     const frame = await expectFrameRun(page, baseURL);
     await installFrameSettings(page);
     const id = await saveVolumeFixture(page.request, VOLUMES.basic, true);
+    const deletes: string[] = [];
+    page.on('request', request => {
+      if (request.method() === 'DELETE') deletes.push(new URL(request.url()).pathname);
+    });
     try {
       await volumePage(page, frame.baseURL, pass);
       const trigger = historyDelete(page, id);
@@ -395,6 +469,7 @@ for (const pass of PASSES.filter(({ width, scale }) => [390, 768, 1440].includes
       await expect(dialog).toHaveAccessibleName('Delete Volume Plan');
       const forPlan = new RegExp(`\\b${id}\\b`);
       await expect.soft(dialog).toHaveAccessibleDescription(forPlan, { timeout: 1000 });
+      await expect(dialog).toHaveAccessibleDescription(/active plan.*Plan tab/i);
       const measurements = await modalStyle(dialog);
       if (pass.scale === 6) {
         expect.soft(modalProblems(measurements, {
@@ -427,8 +502,29 @@ for (const pass of PASSES.filter(({ width, scale }) => [390, 768, 1440].includes
           else node.setAttribute('aria-describedby', previous);
         }, original);
       }
-      await observeVolumeModal(page, dialog.getByRole('button', { name: 'Cancel' }), 'hidden');
+      const focusOrder = ['Cancel', 'Delete', 'Close'];
+      const controls = focusOrder.map(name => dialog.getByRole('button', { name, exact: true }));
+      await page.mouse.move(1, 1);
+      await expect(controls[0]).toBeFocused();
+      expect(await controls[0].evaluate(button => button.matches(':focus-visible'))).toBe(false);
+      const pointer = await Promise.all(controls.map(control => captureModalControl(page, control)));
+      await observeVolumeModal(page, controls[0], 'hidden');
       await expect(dialog).toBeHidden();
+      await expect(trigger).toBeFocused();
+
+      await observeVolumeModal(page, trigger, 'shown', 'keyboard');
+      const keyboard = [];
+      for (const [index, control] of controls.entries()) {
+        if (index) await page.keyboard.press('Tab');
+        await expect(control).toBeFocused();
+        keyboard.push({ name: focusOrder[index], ...await readModalFocusPaint(page, control, pointer[index]) });
+      }
+      await observeVolumeModal(page, controls[2], 'hidden', 'keyboard');
+      await expect(trigger).toBeFocused();
+      expect(deletes).toEqual([]);
+      await attachReading(info, 'keyboard focus paint against pointer', keyboard);
+      expect(keyboard.filter(read => !read.focusVisible || read.pixels < 5 || read.minimumContrast < 3),
+        'all three Delete dialog controls paint a contrasting keyboard indicator').toEqual([]);
     } finally {
       await deleteVolumeFixtures(page.request, [id]);
     }
