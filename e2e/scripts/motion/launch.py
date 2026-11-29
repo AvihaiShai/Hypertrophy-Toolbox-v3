@@ -11,6 +11,7 @@ import stat
 import subprocess
 import sys
 from threading import Thread
+import traceback
 from urllib.request import build_opener, ProxyHandler
 
 
@@ -38,6 +39,23 @@ MUTATIONS = (
 def require(condition, message):
     if not condition:
         raise RuntimeError(message)
+
+
+def validate_browser_verdict(exit_code, verdict, source, nonce):
+    semantic_exits = {
+        "before": {"observation": 0},
+        "red": {"assertions-failed": 1, "unexpected-red-pass": 3},
+        "after": {"qualified": 0, "assertions-failed": 1},
+        "mutation": {"mutation-detected-restored": 0},
+    }
+    require(isinstance(verdict, dict), "Browser verdict is missing or malformed")
+    require(all(verdict.get(key) == source[key] for key in ("mode", "method", "qa", "head", "tree", "mutation"))
+            and verdict.get("nonce") == nonce, "Browser verdict identity mismatch")
+    mode_exits = semantic_exits[source["mode"]]
+    expected = mode_exits.get(verdict.get("status"))
+    require(expected is not None and exit_code == expected and type(verdict.get("exitCode")) is int
+            and verdict["exitCode"] == exit_code and verdict.get("browserClosed") is True,
+            f"Browser exit {exit_code} did not complete {source['mode']} with a matching post-cleanup verdict")
 
 
 def oid(value):
@@ -263,6 +281,8 @@ def record(root, args):
         if args.mode == "before":
             before_motions = json.loads(checked_path(settings.parent / "motions.json").read_text(encoding="utf-8"))
     if args.comparison:
+        if args.reference is None or reference_identity is None:
+            raise RuntimeError("Comparison requires an identified first control reference")
         compared = checked_path(args.comparison)
         require(mirror.parent in compared.parents and compared.name == "before-comparison.json"
                 and compared.parent != args.reference.parent, "Comparison must come from a separate private control")
@@ -373,17 +393,17 @@ def record(root, args):
                     "Run path or fixture changed during capture")
             checked_path(backup)
             verdict = json.loads(checked_path(run / "verdict.json").read_text(encoding="utf-8"))
-            require(verdict["mode"] == args.mode and verdict["method"] == source["method"],
-                    "Browser verdict identity mismatch")
-            write_json(run / "complete.json", {"head": source["head"], "tree": source["tree"],
-                "mode": args.mode, "method": source["method"], "mutation": args.mutation,
-                "verdict": verdict["status"], "review_by_eye": "pending" if args.mode in ("before", "after") else None})
-            return status
+            validate_browser_verdict(status, verdict, source, fixture["nonce"])
         finally:
             server.shutdown()
             worker.join()
     finally:
         server.server_close()
+    write_json(run / "complete.json", {"head": source["head"], "tree": source["tree"],
+        "mode": args.mode, "method": source["method"], "mutation": args.mutation,
+        "verdict": verdict["status"], "node_exit": status,
+        "review_by_eye": "pending" if args.mode in ("before", "after") else None})
+    return status
 
 
 def main():
@@ -408,4 +428,9 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        exit_code = main()
+    except Exception:
+        traceback.print_exc()
+        exit_code = 2
+    sys.exit(exit_code)

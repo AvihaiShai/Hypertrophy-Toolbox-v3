@@ -281,17 +281,31 @@ function firstPresentation(frames, timeline, input, label, events) {
   const beforeFirstRaf = presented && presented.ts < raf.ts;
   const beginId = animation?.begin.args?.animation_frame_timing_info?.begin_frame_id;
   const owned = Boolean(enclosed && linkedEvents.length === 1 && beginId?.source_id === frameId?.source_id);
-  const coalesced = owned && beginId.sequence_number + 1 === frameId.sequence_number && firstFrame.some(event => {
-    if (event.args.id === animation.begin.args.id) return false;
+  const coalescence = (() => {
+    if (!owned || beginId.sequence_number + 1 !== frameId.sequence_number) return null;
     const nextRaf = events.find(item => item.name === 'motion-raf-' + (sample + 1));
-    if (!nextRaf || nextRaf.pid !== raf.pid || nextRaf.tid !== raf.tid || nextRaf.ts >= event.ts) return false;
+    if (!nextRaf || nextRaf.pid !== raf.pid || nextRaf.tid !== raf.tid || nextRaf.ts >= presented.ts) return null;
     const nextAnimation = traceBracket(events, 'AnimationFrame', nextRaf);
     const nextRender = traceBracket(events, 'AnimationFrame::Render', nextRaf);
     const nextId = nextAnimation?.begin.args?.animation_frame_timing_info?.begin_frame_id;
-    return nextAnimation?.begin.args.id === event.args.id && nextId?.source_id === frameId.source_id &&
-      nextId.sequence_number === frameId.sequence_number && nextAnimation.begin.ts > animation.end.ts &&
-      nextRender && nextRender.begin.ts >= nextAnimation.begin.ts && nextRender.end.ts <= nextAnimation.end.ts;
-  });
+    if (!nextId || nextId.source_id !== frameId.source_id || nextId.sequence_number !== frameId.sequence_number ||
+      nextAnimation.begin.ts <= animation.end.ts || !nextRender ||
+      nextRender.begin.ts < nextAnimation.begin.ts || nextRender.end.ts > nextAnimation.end.ts ||
+      nextAnimation.end.ts > presented.ts) return null;
+    const rendererId = nextAnimation.begin.args.id;
+    if (typeof rendererId !== 'string' || rendererId === animation.begin.args.id) return null;
+    const reports = events.filter(event => event.name === 'AnimationFrame::Presentation' &&
+      event.pid === nextRaf.pid && event.tid === nextRaf.tid && event.args?.id === rendererId);
+    if (reports.length !== 1) return null;
+    const report = reports[0];
+    const clearFeedback = report.ts >= nextAnimation.end.ts && report.ts < presented.ts &&
+      report.args.begin_frame_id?.source_id === 0 && report.args.begin_frame_id.sequence_number === 0;
+    const sharedFeedback = firstFrame.includes(report);
+    if (!clearFeedback && !sharedFeedback) return null;
+    return { rendererId, sequence: nextId.sequence_number, at: report.ts,
+      kind: clearFeedback ? 'no-independent-presentation' : 'shared-display' };
+  })();
+  const coalesced = Boolean(coalescence);
   const linked = owned && (beginId.sequence_number === frameId.sequence_number || coalesced);
   // Two consecutive sampled renderer brackets can present together. Treat
   // this as a single first display only when both callback IDs attest it.
@@ -314,7 +328,8 @@ function firstPresentation(frames, timeline, input, label, events) {
   return { sample, prior: prior?.index, native: exact?.index, cadence,
     at: frames[sample]?.ms, until: next?.ms, priorRaf: previous?.ms, traceAt: raf?.ts,
     presentation: presented ? {
-      ts: presented.ts, display: display?.ts, id: presented.args.id, frameId, beforeFirstRaf, linked, ambiguousFrame, coalesced,
+      ts: presented.ts, display: display?.ts, id: presented.args.id, frameId, beforeFirstRaf, linked, ambiguousFrame,
+      coalesced, coalescence,
       animationStart: animation?.begin.ts, animationEnd: animation?.end.ts, renderStart: render?.begin.ts, renderEnd: render?.end.ts,
       screenshotAt: shot?.ts, actualCapture, forecast, tolerance, competingShots,
       nativeMatches: nativeMatches.map(frame => frame.index),
@@ -661,12 +676,7 @@ function motionPixels(name, trace, proof, images) {
     trace.filmstrip.first.close.presentation?.frameId?.source_id;
   const shots = events.filter(event => event.name === 'Screenshot' && event.args.source_id === sourceId);
   const displays = events.filter(event => event.name === 'Display::FrameDisplayed');
-  const clearAtCloseScroll = name === 'modal' && trace.filmstrip.saved.find(native => {
-    const frame = trace.frames[native.sample];
-    return frame && frame.ms >= closeAt && frame.display === 'none' && closeEnough(frame.scroll, closeReference.scroll);
-  });
-  const underlay = clearAtCloseScroll ? images.get(clearAtCloseScroll.file) : null;
-  const samples = { open: [], close: [] };
+  const identified = [];
   for (const native of trace.filmstrip.saved) {
     const candidates = shots.filter(shot => Math.abs(shot.ts / 1000 - clockOrigin - native.ms) < 1.8);
     if (candidates.length !== 1) continue;
@@ -679,7 +689,19 @@ function motionPixels(name, trace, proof, images) {
     const anticipated = shot.args.expected_display_time / 1000 - clockOrigin;
     const sample = trace.frames.findLastIndex(frame => frame.ms <= anticipated);
     const frame = trace.frames[sample];
-    if (!frame || frame.ms < openAt || !visible(frame)) continue;
+    if (frame) identified.push({ native, shot, displayedAt: display[0].ts, sample, frame });
+  }
+  const clearAtScroll = new Map();
+  if (name === 'modal') {
+    for (const { native, frame } of identified) {
+      if (frame.ms < closeAt || frame.display !== 'none' || frame.hit) continue;
+      const offset = frame.scroll.join(',');
+      if (!clearAtScroll.has(offset)) clearAtScroll.set(offset, native);
+    }
+  }
+  const samples = { open: [], close: [] };
+  for (const { native, shot, displayedAt, sample, frame } of identified) {
+    if (frame.ms < openAt || !visible(frame)) continue;
     if (frame.ms >= trapAt && frame.ms < closeAt) continue;
     const image = images.get(native.file);
     const phase = frame.ms < closeAt ? 'open' : 'close';
@@ -687,7 +709,14 @@ function motionPixels(name, trace, proof, images) {
     const opened = images.get(proof.snapshots[phase === 'close' && proof.snapshots['before-close'] ? 'before-close' : 'open']);
     const closed = images.get(proof.snapshots.start);
     const glyphIndex = 1;
-    const background = phase === 'close' && underlay && closeEnough(frame.scroll, closeReference.scroll) ? underlay : null;
+    let underlayFile;
+    if (phase === 'close') {
+      underlayFile = clearAtScroll.get(frame.scroll.join(','))?.file;
+      if (!underlayFile && proof.closeUnderlay && closeEnough(frame.scroll, proof.closeUnderlay.position)) {
+        underlayFile = proof.snapshots['close-underlay'];
+      }
+    }
+    const background = underlayFile ? images.get(underlayFile) : null;
     const glyph = glyphMatch(image, opened, frame.witnesses[glyphIndex].rect, settled.witnesses[glyphIndex].rect,
       background, frame.opacity);
     const stationaryGlyph = glyphMatch(image, opened, settled.witnesses[glyphIndex].rect, settled.witnesses[glyphIndex].rect,
@@ -697,8 +726,8 @@ function motionPixels(name, trace, proof, images) {
       name === 'modal' ? settled.witnesses[0].rect : settled.rect, phase);
     const scrim = pixel(image, 8, viewport.height - 70);
     samples[phase].push({ ...native, deliveredSample: native.sample, sample, edge, glyph, stationaryGlyph, scrim,
-      ...(background ? { underlay: clearAtCloseScroll.file } : {}),
-      frameId: { sequence: shot.args.frame_sequence, source: shot.args.source_id }, displayedAt: display[0].ts,
+      ...(background ? { underlay: underlayFile } : {}),
+      frameId: { sequence: shot.args.frame_sequence, source: shot.args.source_id }, displayedAt,
       witnesses: frame.witnesses.map(item => item.hit) });
   }
   return samples;
@@ -1059,15 +1088,27 @@ async function execute(page, name, key, proof, planId, mutation, reference) {
   await screenshot('end');
   const trace = await page.evaluate(() => window.step5Trace.stop());
   trace.filmstrip = saveFilmstrip(name, key, trace, await stopFilmstrip());
-  if (reference) {
+  if (reference && proof.preference === 'reduce') {
     const first = trace.frames[trace.filmstrip.first.close.sample];
     const end = trace.frames.at(-1);
     if (!closeEnough(first.scroll, end.scroll)) await reference(first.scroll);
   }
   const files = [...Object.values(proof.snapshots), ...trace.filmstrip.saved.map(frame => frame.file)];
   const images = new Map(files.map(file => [file, readPng(file)]));
-  presentEndpoints(name, trace, proof, images);
   proof.motionPixels = motionPixels(name, trace, proof, images);
+  if (reference && proof.preference === 'no-preference') {
+    const late = proof.motionPixels.close.findLast(item => {
+      const pose = trace.frames[item.sample];
+      return pose.opacity >= 0.05 && Math.abs(pose.translationY - modalStagingY) <= 6;
+    });
+    if (late && !late.underlay && !late.glyph.qualified) {
+      await reference(trace.frames[late.sample].scroll);
+      const file = proof.snapshots['close-underlay'];
+      images.set(file, readPng(file));
+      proof.motionPixels = motionPixels(name, trace, proof, images);
+    }
+  }
+  presentEndpoints(name, trace, proof, images);
   if (name === 'press') {
     const before = trace.frames.findLast(f => f.ms < trace.markers.open.ms);
     const rest = images.get(proof.snapshots.start);
@@ -1322,7 +1363,7 @@ async function captureAction(browser, source, identity, settings, receipt, { nam
     }
     if (route === '/workout_log') proof.logRows = await logReadiness(page, identity.log_rows);
     network.action((proof.logRows ?? []).map(row => row.thumbnail).filter(Boolean));
-    const reference = name === 'modal' && !ordinary
+    const reference = name === 'modal'
       ? position => recordClosedLogReference(browser, contextOptions, theme, scale, identity, proof, position)
       : null;
     proof.trace = await execute(page, name, key, proof, receipt.planId, mutation, reference);
@@ -1393,6 +1434,16 @@ function compareObservations(receipt, previous, identity, reference) {
   assert.ok(equivalentEndpoints, 'The two exact #764 controls did not produce equivalent endpoints');
 }
 
+async function finishCapture(browser, measure, publish) {
+  let verdict;
+  try {
+    verdict = await measure();
+  } finally {
+    await browser.close();
+  }
+  publish(verdict);
+}
+
 async function main() {
   ({ chromium } = require('@playwright/test'));
   ({ expect, settleOrdinary } = require('../integrated_review/ordinary-browser.cjs'));
@@ -1445,7 +1496,8 @@ async function main() {
   const receipt = { mode: source.mode, mutation: source.mutation, method: source.method, head: expectedHead,
     tree: expectedTree, planId: saved.plan_id, setup, actions: {}, clips: [],
     installedPaths: { executablePath, ffmpegPath } };
-  try {
+  await finishCapture(browser, async () => {
+    let verdict;
     assert.equal(browser.version(), pinned.chromium.browserVersion);
     if (fs.existsSync(path.join(output, 'settings-reference.json'))) {
       assert.deepEqual(settings, read('settings-reference.json'), 'Capture settings changed since exact #764 before');
@@ -1468,8 +1520,7 @@ async function main() {
         assert.ok(receipt.actions.mutated.pressLift?.qualified, 'No native PNG independently proves the one-frame lift');
       }
       assert.deepEqual(restored, [], 'Restored same-method mutation control');
-      write('verdict.json', { mode: source.mode, method: source.method,
-        status: 'mutation-detected-restored', detector, mutated });
+      verdict = { status: 'mutation-detected-restored', exitCode: 0, detector, mutated };
     } else {
       const captureErrors = [];
       for (const preference of ['no-preference', 'reduce']) {
@@ -1508,20 +1559,24 @@ async function main() {
       const failures = Object.fromEntries(Object.entries(receipt.actions).map(([key, action]) =>
         [key, action.result.failures]).filter(([, ids]) => ids.length));
       const failed = Object.keys(failures).length > 0;
-      write('verdict.json', { mode: source.mode, method: source.method, failures,
+      verdict = {
+        failures,
         status: source.mode === 'before' ? 'observation' : failed ? 'assertions-failed'
-          : source.mode === 'red' ? 'unexpected-red-pass' : 'qualified' });
-      if (failed) process.exitCode = 1;
-      if (source.mode === 'red' && !failed) process.exitCode = 3;
+          : source.mode === 'red' ? 'unexpected-red-pass' : 'qualified',
+        exitCode: failed ? 1 : source.mode === 'red' ? 3 : 0,
+      };
     }
     assert.deepEqual(await localJson(setup, '/__ordinary_fixture'), identity);
     write('motions.json', receipt);
-  } finally {
-    await browser.close();
-  }
+    return verdict;
+  }, verdict => {
+    write('verdict.json', { ...verdict, mode: source.mode, method: source.method, qa: source.qa,
+      head: source.head, tree: source.tree, mutation: source.mutation, nonce: identity.nonce, browserClosed: true });
+    process.exitCode = verdict.exitCode;
+  });
 }
 
-function selfCheck() {
+async function selfCheck() {
   const frames = Array.from({ length: 16 }, (_, i) => ({ ms: i * 16, raf: i * 16 }));
   const prior = { index: 0, sample: 1, ms: 16.5 };
   const onTime = { index: 1, sample: 3, ms: 49.4 };
@@ -1580,11 +1635,28 @@ function selfCheck() {
   thinInk.pixels.fill(0, 0, 3);
   assert.deepEqual(pixelFootprint(thinInk, { width: 4, height: 4 }, 0, 0), [191.25, 191.25, 191.25],
     'The trace photo cell represents its raw PNG footprint');
+  const assertionsFailed = { status: 'assertions-failed', exitCode: 1 };
+  const milestones = [];
+  const publisher = verdict => milestones.push(['publish', verdict]);
+  const browser = { close: async () => { milestones.push('close'); } };
+  await assert.rejects(finishCapture(browser, async () => {
+    milestones.push('late identity failed');
+    throw new Error('late identity failed');
+  }, publisher), /late identity failed/);
+  assert.deepEqual(milestones.splice(0), ['late identity failed', 'close']);
+  await assert.rejects(finishCapture({ close: async () => { throw new Error('cleanup failed'); } },
+    async () => assertionsFailed, publisher), /cleanup failed/);
+  assert.deepEqual(milestones, []);
+  await finishCapture(browser, async () => assertionsFailed, publisher);
+  assert.deepEqual(milestones, ['close', ['publish', assertionsFailed]]);
   console.log('Motion oracle controls passed');
 }
 
 if (base === '--self-check') {
-  selfCheck();
+  selfCheck().catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+  });
 } else {
   main().catch(error => {
     const source = read('source.json');
