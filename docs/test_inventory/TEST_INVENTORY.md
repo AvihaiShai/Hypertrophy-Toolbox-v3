@@ -12,9 +12,9 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1121** |
+| Playwright tests (chromium) | **1127** |
 | Playwright spec files | **35** |
-| Required functional gate — `E2E Functional (Chromium)` | **865** tests across 25 specs |
+| Required functional gate — `E2E Functional (Chromium)` | **871** tests across 25 specs |
 | pytest collected nodes (deterministic subset) | **4990** across 148 files |
 | pytest test files (all) | **149** |
 | JS unit cases (Vitest) | **273** across 15 files |
@@ -41,7 +41,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `fatigue.spec.ts` | 18 | yes |
 | `learned-calibration.spec.ts` | 8 | yes |
 | `listener-cleanup.spec.ts` | 3 | — |
-| `nav-dropdown.spec.ts` | 38 | yes |
+| `nav-dropdown.spec.ts` | 42 | yes |
 | `profile-native-geometry.spec.ts` | 3 | — |
 | `profile-review-state.spec.ts` | 23 | — |
 | `program-backup.spec.ts` | 87 | — |
@@ -60,7 +60,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `volume-splitter.spec.ts` | 120 | yes |
 | `workout-log.spec.ts` | 34 | yes |
 | `workout-plan-desktop-contract.spec.ts` | 16 | — |
-| `workout-plan.spec.ts` | 82 | yes |
+| `workout-plan.spec.ts` | 84 | yes |
 
 ## pytest files
 

@@ -1274,3 +1274,121 @@ async function openAndWaitForMotionMenu(page: Page) {
   await expect(page.locator(MOTION_MENU_SELECTORS.first)).toBeFocused();
   await expectPageHeld(page);
 }
+
+
+test.describe('Motion acceptance · phone trigger burst parity', () => {
+  const selectors = {
+    ...MOTION_MENU_SELECTORS,
+    underlay: '#welcome .home-header a[href="/workout_plan"]',
+  };
+
+  for (const fromOpen of [false, true]) {
+    for (const count of [2, 3]) {
+      const direction = fromOpen ? 'closing' : 'opening';
+      test(direction + ' with ' + count + ' trusted trigger clicks', async ({ page }, info) => {
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await prepareNavigation(page, 390, 'light', 6, 844, ROUTES.HOME);
+        await waitForPageReady(page);
+        const trigger = page.locator(selectors.toggler);
+        const panel = page.locator(selectors.menu);
+        const firstLink = page.locator(selectors.first);
+        const underlay = page.locator(selectors.underlay);
+        if (fromOpen) {
+          await trigger.click();
+          await openAndWaitForMotionMenu(page);
+        } else {
+          await expect(panel).toBeHidden();
+          await expect(underlay).toBeInViewport();
+        }
+        const point = await trigger.evaluate(node => {
+          const { left, top, width, height } = node.getBoundingClientRect();
+          const x = left + width / 2;
+          const y = top + height / 2;
+          return node.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+        });
+        expect(point, 'the fixed real hamburger owns the native pointer point').not.toBeNull();
+        const start = (fromOpen ? 'hide' : 'show') + '.bs.collapse';
+        const firstEnd = (fromOpen ? 'hidden' : 'shown') + '.bs.collapse';
+        const read = await armMotionTrace(page, selectors, COLLAPSE_EVENTS);
+        await nextMotionFrames(page);
+        await page.mouse.click(point!.x, point!.y);
+        // Let the browser present a moving frame, then send subsequent clicks
+        // directly to the fixed trigger without waiting for actionability.
+        await nextMotionFrames(page);
+        for (let index = 1; index < count; index++) await page.mouse.click(point!.x, point!.y);
+        await expect.poll(async () => (await read(false)).events.some(event =>
+          event.target === 'navbarNav' && event.name === firstEnd)).toBe(true);
+        await panel.evaluate(node => new Promise<void>(resolve => {
+          let stable = 0;
+          const settle = () => {
+            stable = node.classList.contains('collapsing') ? 0 : stable + 1;
+            if (stable >= 4) resolve();
+            else requestAnimationFrame(settle);
+          };
+          requestAnimationFrame(settle);
+        }));
+        const trace = await read();
+        await info.attach('trusted burst and native collapse frames', { body: JSON.stringify(trace), contentType: 'application/json' });
+        const clicks = trace.events.filter(event => event.name === 'click' && event.matches.includes('toggler'));
+        expect(clicks, 'every click reaches the same fixed trigger').toHaveLength(count);
+        expect(clicks.every(click => click.trusted), 'every trigger click is trusted').toBe(true);
+        const startedAt = nativeMotionEvent(trace, start, 'navbarNav').at;
+        const firstEndedAt = nativeMotionEvent(trace, firstEnd, 'navbarNav').at;
+        for (const click of clicks.slice(1)) {
+          expect(click.at, 'repeat is sent after native transition begins').toBeGreaterThan(startedAt);
+          expect(click.at, 'repeat arrives before initial native completion').toBeLessThan(firstEndedAt);
+        }
+        const exposed = trace.frames.filter(frame => frame.at > startedAt && frame.targets.menu?.display !== 'none' &&
+          (frame.targets.menu?.height ?? 0) > 1);
+        expect(exposed.some(frame => frame.at < firstEndedAt && frame.targets.menu?.className.includes('collapsing')),
+          'the repeated input overlaps a rendered moving menu').toBe(true);
+        expect(exposed.filter(frame => !frame.inert || frame.overflow !== 'hidden' || frame.targets.underlay?.hit),
+          'exposed frames keep the underlay locked and outside pointer hit testing').toEqual([]);
+
+        const expectedOpen = count % 2 === 0 ? fromOpen : !fromOpen;
+        const landedOpen = await panel.evaluate(node => node.classList.contains('show'));
+        const expectedPhases = [start, firstEnd];
+        if (count % 2 === 0) {
+          expectedPhases.push(...(fromOpen ? ['show.bs.collapse', 'shown.bs.collapse'] :
+            ['hide.bs.collapse', 'hidden.bs.collapse']));
+        }
+        expect.soft(landedOpen, 'rapid phone trigger honors odd/even intent').toBe(expectedOpen);
+        expect.soft(trace.events.filter(event => event.target === 'navbarNav' && COLLAPSE_EVENTS.includes(event.name))
+          .map(event => event.name), 'rapid phone trigger finishes the expected native lifecycle').toEqual(expectedPhases);
+        if (fromOpen && expectedOpen && landedOpen) {
+          expect.soft(trace.frames.filter(frame => frame.at > startedAt && (!frame.inert || frame.overflow !== 'hidden')),
+            'queued reopening never releases the underlay lock').toEqual([]);
+        }
+        if (!fromOpen && !expectedOpen && !landedOpen) {
+          expect.soft(trace.events.filter(event => event.name === 'focusin' && event.matches.includes('first') &&
+            event.at > clicks.at(-1)!.at), 'queued closing avoids focus in the discarded open endpoint').toEqual([]);
+        }
+
+        // Check the actually reached endpoint even when the red control leaves
+        // the opposite route action available.
+        await expect(trigger).toHaveAttribute('aria-expanded', String(landedOpen));
+        const beforeWheel = await page.evaluate(() => scrollY);
+        if (landedOpen) {
+          await expect(firstLink).toBeFocused();
+          await expect(page.locator('#main-content')).toHaveAttribute('inert', '');
+          expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden');
+          await page.mouse.move(200, 350);
+          await page.mouse.wheel(0, 180);
+          await nextMotionFrames(page);
+          expect(await page.evaluate(() => scrollY), 'a real wheel does not scroll the locked page').toBe(beforeWheel);
+          await firstLink.click();
+        } else {
+          await expect(trigger).toBeFocused();
+          await expect(page.locator('#main-content')).not.toHaveAttribute('inert', '');
+          expect(await page.evaluate(() => document.body.style.overflow)).toBe('');
+          await page.mouse.move(200, 350);
+          await page.mouse.wheel(0, 180);
+          await expect.poll(() => page.evaluate(() => scrollY), { message: 'a real wheel scrolls the released page' })
+            .toBeGreaterThan(beforeWheel);
+          await underlay.click();
+        }
+        await expect(page).toHaveURL(/\/workout_plan$/);
+      });
+    }
+  }
+});

@@ -11,6 +11,7 @@ import {
   armColdMotion, armMotion, armScroll, expectImmediateDisclosure, expectInstantVertical, expectKeyboardPaint, holdRequest,
   noNamedMotion, observed, ordinaryWitness, readMotion, readScroll, stationaryHover,
 } from './motion-feedback';
+import { armMotionTrace, nextMotionFrames, targetPaint, targetPosition } from './motion-interactions';
 import type { Locator, Page, Route } from '@playwright/test';
 import { test, expect } from './console-guard';
 import {
@@ -2523,6 +2524,127 @@ test.describe('Motion acceptance · shared control hover and picker scroll', () 
       await expect(page.locator('#exercise')).toHaveValue(value!);
       await expectKeyboardPaint(trigger);
       await expect(list).toBeHidden();
+    });
+  }
+});
+
+
+test.describe('Motion acceptance · Execution Style footer held paint', () => {
+  for (const theme of ['light', 'dark'] as const) {
+    test('Cancel and Apply have held color on settled hover and keyboard focus · ' + theme, async ({ page }, info) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: theme });
+      await page.addInitScript(value => localStorage.setItem('darkMode', String(value === 'dark')), theme);
+      await addPlanRow(page.request, ROUTINE_A, BENCH);
+      const [record] = await planData(page.request);
+      await loadPlan(page);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await setPlanView(page, 'advanced');
+      const badge = planRow(page, record.id).locator('.execution-style-cell .badge');
+      const picker = page.locator('.execution-style-picker');
+      const writes: object[] = [];
+      page.on('request', request => {
+        if (new URL(request.url()).pathname === '/api/execution_style' && request.method() === 'POST') {
+          writes.push(request.postDataJSON());
+        }
+      });
+
+      for (const action of ['Cancel', 'Apply'] as const) {
+        await badge.click();
+        await expect(picker).toBeVisible();
+        const choice = picker.locator('label:has(input[value="amrap"])');
+        await choice.click();
+        await expect(choice.locator('input')).toBeChecked();
+        const field = picker.getByRole('spinbutton');
+        const selector = '.execution-style-picker ' + (action === 'Cancel' ? '.btn-cancel-exec' : '.btn-save-exec');
+        const button = page.locator(selector);
+        await expect(button).toBeEnabled();
+        await field.press('Tab');
+        if (action === 'Apply') await page.keyboard.press('Tab');
+        await expectKeyboardPaint(button);
+        await button.hover();
+        await expectKeyboardPaint(button);
+        expect(await button.evaluate(node => node.matches(':hover')), action + ' is really hovered').toBe(true);
+        const settlePaint = () => button.evaluate(async node => {
+          const finite = node.getAnimations().filter(animation =>
+            Number.isFinite(animation.effect?.getComputedTiming().endTime));
+          await Promise.allSettled(finite.map(animation => animation.finished));
+        });
+        await settlePaint();
+
+        const point = await button.evaluate(node => {
+          const { left, top, width, height } = node.getBoundingClientRect();
+          const x = left + width / 2;
+          const y = top + height / 2;
+          return node.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+        });
+        const outside = await picker.locator('h6').evaluate(node => {
+          const { left, top, width, height } = node.getBoundingClientRect();
+          const x = left + width / 2;
+          const y = top + height / 2;
+          return node.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+        });
+        expect(point, action + ' is a native pointer target').not.toBeNull();
+        expect(outside, 'picker heading is a safe native release target').not.toBeNull();
+        await page.mouse.move(point!.x, point!.y);
+        const read = await armMotionTrace(page, { button: selector, heading: '.execution-style-picker h6' });
+        await nextMotionFrames(page);
+        await page.mouse.down();
+        let heldTrace;
+        try {
+          await nextMotionFrames(page);
+          await settlePaint();
+          await nextMotionFrames(page);
+          heldTrace = await read(false);
+          await page.mouse.move(outside!.x, outside!.y);
+        } finally {
+          await page.mouse.up();
+        }
+        await nextMotionFrames(page);
+
+        const trace = await read();
+        await info.attach(theme + ' ' + action + ' held and outside release', {
+          body: JSON.stringify(trace), contentType: 'application/json',
+        });
+        const down = trace.events.find(event => event.name === 'pointerdown' && event.matches.includes('button'));
+        const release = trace.events.find(event => event.name === 'pointerup' && event.matches.includes('heading'));
+        expect(down, action + ' receives trusted native pointerdown').toMatchObject({ trusted: true });
+        expect(release, action + ' receives a trusted release outside its bounds').toMatchObject({ trusted: true });
+        const before = trace.frames.filter(frame => frame.at < down!.at && frame.targets.button?.hit).at(-1)?.targets.button;
+        const held = heldTrace.frames.filter(frame => frame.at > down!.at && frame.targets.button?.active)
+          .map(frame => frame.targets.button!);
+        expect(before, action + ' has a settled hovered paint sample').toBeDefined();
+        expect(held.length, action + ' has multiple real held frames').toBeGreaterThan(1);
+        expect.soft(targetPaint(held.at(-1)!), theme + ' ' + action + ' held press changes foreground, fill or border')
+          .not.toEqual(targetPaint(before!));
+        const baseline = targetPosition(before!);
+        const displacement = trace.frames.flatMap(frame => frame.targets.button ?
+          targetPosition(frame.targets.button).map((edge, index) => Math.abs(edge - baseline[index])) : []);
+        expect(Math.max(...displacement), action + ' keeps all four bounds stable').toBeLessThanOrEqual(0.25);
+        expect(trace.events.filter(event => event.name === 'click' && event.matches.includes('button')),
+          'a release outside never activates the footer control').toEqual([]);
+        await expect(picker).toBeVisible();
+        await expect(choice.locator('input')).toBeChecked();
+        expect(writes).toEqual([]);
+        expect((await planData(page.request)).find(row => row.id === record.id)?.execution_style).toBe('standard');
+
+        if (action === 'Cancel') {
+          await button.click();
+          await expect(picker).toBeHidden();
+          expect(writes, 'true Cancel makes no persisted change').toEqual([]);
+          expect((await planData(page.request)).find(row => row.id === record.id)?.execution_style).toBe('standard');
+        } else {
+          const saved = motionResponse(page, '/api/execution_style');
+          await button.click();
+          const response = await saved;
+          expect(response.ok()).toBe(true);
+          expect((await response.json()).ok).toBe(true);
+          await expectToast(page, /Execution style set to AMRAP/);
+          await expect(picker).toBeHidden();
+          expect(writes).toEqual([expect.objectContaining({ exercise_id: record.id, execution_style: 'amrap' })]);
+          expect((await planData(page.request)).find(row => row.id === record.id)?.execution_style).toBe('amrap');
+        }
+      }
     });
   }
 });
