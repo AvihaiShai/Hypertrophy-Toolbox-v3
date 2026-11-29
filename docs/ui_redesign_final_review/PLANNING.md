@@ -282,19 +282,19 @@ The following individual filenames qualify for scoped capture on both platforms.
 
 ### Integrated route, contrast and source evidence
 
-Both the Home control and the integrated candidate completed all 132 ordinary route, theme,
+Both the Home control `fe6e35de` and the integrated candidate `b4446c38` completed all 132 ordinary route, theme,
 width and scale combinations, 12 revealed states and seven deliberate defect and restoration
 controls. Independent visual review covered all eleven route contact sheets, 39 original
 images and all 12 reveals on each side. Measured gutters at 390, 768 and 1440 px were
 16/24/32 px at scale 6 and 19/29/38.5 px at scale 8, in both themes. Keyboard navigation
 reached the last two Log columns and Delete Entry using local horizontal scroll with zero
 page scroll. On the phone Backup page the focused Search was 17 px below the fixed header.
-All four supplemental reach cases passed. [Route, capture and source measurements](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/736#issuecomment-7257969773)
+All four supplemental reach cases passed. [Clean-checkout matrix, source and two-pass frame commands](../../e2e/scripts/integrated_review/README.md) · [Route, capture and source measurements](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/736#issuecomment-7257969773)
 
 Scoped regeneration of the named Summary images completed on Windows and hosted Linux.
 On each platform the twelve named files and 69 protected files retained the committed
-bytes. These are file comparisons under the repository's screenshot tolerance.
-The separate ordinary captures show the wording change. [Scoped Linux run](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/actions/runs/46276033529)
+bytes, verified by hash. The native image comparator uses the repository’s configured
+tolerance. The separate ordinary captures show the wording change. [Scoped Linux run](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/actions/runs/46276033529)
 
 The paired contrast suite at `1a3c8056` met 20/20 incoming and 29/29 candidate expectations.
 The restored failing paints serve as negative controls. The real dark Log warning increased
@@ -342,3 +342,15 @@ The architecture, test and product reviewers each chose the following dispositio
   sideways page scroll or trusted target failure invokes K64 regardless of duration.
 
 [Signed paint criterion](#3-freeze-the-worst-frame-log-acceptance) · [Three votes, second-vendor dissent and measurements](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/736#issuecomment-7257969773)
+
+Independent QA completed the full 36-case Log run, three matched early clicks and two
+high-resolution resize captures on `115650d3`, in addition to the eight genuine gestures.
+All 138 score fields passed all five hit points, with a minimum of 46.23 × 52.80 CSS px.
+All three clicks opened Details 64.2, 66.5 and 67.1 ms after the editor opened. Both new
+resize captures retained the disclosed paint gap. The checked-in ordinary suite then ran
+on `c01070ae` and passed 19/19 on the first attempt, including the two Bench/Squat cases.
+The normal hold measured 201.3 ms. [Exact Log observations](../../artifacts/design-736/step5-review/log-preparation/CANDIDATE_115650D3_RECEIPT.md) · [Durable suite](../../artifacts/design-736/step5-review/log-durable-qualification/candidate-c01070ae-20261129T151941Z/RESULT.md)
+
+The two registered frame passes on the Home control `fe6e35de` each completed 35 Chromium
+tests and 497 primary metric rows across 12 registry keys. The recorded metric and
+attachment bytes, case outcomes and PNG inventories matched between passes. [Frame commands](../../e2e/scripts/integrated_review/README.md#two-serial-frame-passes)
