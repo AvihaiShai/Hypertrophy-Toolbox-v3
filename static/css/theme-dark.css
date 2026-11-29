@@ -295,47 +295,35 @@
     background: none !important;
 }
 
-/* Results Body Table Specific Styles */
-
-/* Ensure the parent table has proper background */
-:where([data-theme="dark"] #results-body table) {
-    background-color: var(--bg-primary) !important;
-}
-
-/* Target the specific table and its container */
+/* Legacy Bootstrap tables */
 :where([data-theme="dark"] .table.table-hover) {
     background-color: var(--bg-primary) !important;
     color: var(--text-primary) !important;
 }
 
-:where([data-theme="dark"] .table.table-hover tbody),
-:where([data-theme="dark"] #results-body) {
+:where([data-theme="dark"] .table.table-hover tbody) {
     background-color: var(--bg-primary) !important;
     color: var(--text-primary) !important;
 }
 
-:where([data-theme="dark"] .table.table-hover tr),
-:where([data-theme="dark"] #results-body tr) {
+:where([data-theme="dark"] .table.table-hover tr) {
     background-color: var(--bg-primary) !important;
     color: var(--text-primary) !important;
 }
 
-:where([data-theme="dark"] .table.table-hover td),
-:where([data-theme="dark"] #results-body td) {
+:where([data-theme="dark"] .table.table-hover td) {
     background-color: var(--bg-primary) !important;
     color: var(--text-primary) !important;
     border-color: var(--border-color) !important;
 }
 
 /* Striped rows */
-:where([data-theme="dark"] .table.table-hover tbody tr:nth-of-type(odd)),
-:where([data-theme="dark"] #results-body tr:nth-of-type(odd)) {
+:where([data-theme="dark"] .table.table-hover tbody tr:nth-of-type(odd)) {
     background-color: var(--table-stripe) !important;
 }
 
 /* Hover effect */
-:where([data-theme="dark"] .table.table-hover tbody tr:hover),
-:where([data-theme="dark"] #results-body tr:hover) {
+:where([data-theme="dark"] .table.table-hover tbody tr:hover) {
     background-color: var(--hover-bg) !important;
 }
 

@@ -192,9 +192,12 @@
     margin: 0;
 }
 
-.volume-history-error,
-.volume-calculate-error h2 {
+.volume-history-error {
     color: var(--ui-danger);
+}
+
+.volume-calculate-error h2 {
+    --heading-color: var(--ui-danger);
 }
 
 .volume-calculate-error button {

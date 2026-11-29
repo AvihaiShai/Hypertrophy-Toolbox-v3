@@ -62,12 +62,12 @@ const arg = (name, fallback = null) => {
  * The shared dark bundle's SHA-256 in its **LF-normalized** form.
  * See "What the digests are digests of".
  */
-const EXPECTED_INPUT = '9b4776c78d0bea3ea4f516146585160875abf3b616c12cee6c412d1c32eaf9d7';
+const EXPECTED_INPUT = 'd462df136e0d6ab71f39b984fc313f5ec8747bb9ae04b3b4d3d27a7bfcca18b8';
 const TOKEN = '--bg-primary';
 /**
- * `--bg-primary` proves the instrument is live, but it only surfaces where no
- * later rule overrides it. The original audit measured the legacy Volume Splitter tables. The
- * declarations this packet deleted live in the results-section /
+ * The original audit used the legacy Volume Splitter tables to measure
+ * `--bg-primary` where no later rule overrode it. The declarations that
+ * audit deleted live in the results-section /
  * table-responsive cluster, which `background: none !important` dominates, and a
  * control that never lights up that cluster cannot show the instrument would
  * have seen a regression there. The `shadow-winner` mode re-points that very

@@ -125,7 +125,7 @@ button[type="submit"].btn {
     font-size: var(--btn-font-size, 0.8rem) !important;
     font-weight: 600 !important;
     letter-spacing: 0.3px !important;
-    transition: all 0.3s ease !important;
+    transition: var(--button-transition, all 0.3s ease) !important;
     border: none !important;
     cursor: pointer !important;
     box-shadow: var(--button-shadow, 0 4px 12px rgba(0,0,0,0.08)) !important;
@@ -3431,13 +3431,13 @@ body {
 }
 
 h1, h2, h3 {
-  color: var(--ink-1, #0f1220) !important;
+  color: var(--heading-color, var(--ink-1, #0f1220)) !important;
 }
 
 [data-theme='dark'] h1,
 [data-theme='dark'] h2,
 [data-theme='dark'] h3 {
-  color: var(--ink-1, #eef1f6) !important;
+  color: var(--heading-color, var(--ink-1, #eef1f6)) !important;
 }
 
 /* ===== Workout Log modal ===== */
@@ -4760,5 +4760,31 @@ h1, h2, h3 {
   .ui-drawer .vp-close {
     width: 44px;
     height: 44px;
+  }
+}
+
+/* Volume actions can outlive the toast message and its changing surface. */
+body:has(#volume-splitter-app) .toast-action-slot > .btn {
+  --button-transition: none;
+  color: var(--ink-1);
+  background: var(--surface-2);
+}
+
+@media (max-width: 480px) {
+  body:has(#volume-splitter-app) .toast-container:has(.toast-action-slot > .btn) {
+    left: 0;
+    width: auto;
+  }
+
+  body:has(#volume-splitter-app) .toast-container > .toast:has(.toast-action-slot > .btn) {
+    min-width: 0;
+    max-width: calc(100% - 30px);
+    margin-left: auto;
+  }
+
+  body:has(#volume-splitter-app) .toast-action-slot > .btn {
+    max-width: calc(100% - 12px);
+    min-height: 2lh;
+    overflow-wrap: anywhere;
   }
 }
