@@ -291,10 +291,15 @@ for (const { width, height, theme } of [
         expect(documents).toHaveLength(1);
         await page.reload();
         await expect(eraseReceipt(page), 'a later reload cannot replay a consumed result').toHaveCount(0);
+        const planMuscleRegion = page.locator('#muscle-selector-container #svg-container svg#body-anterior-hypertrophy-advanced')
+          .locator('path[data-canonical-muscles="chest"][d]').first();
+        // Plan fetches the muscle map on boot, even while its generator dialog is closed.
         await page.goto(ROUTES.WORKOUT_PLAN);
+        await expect(planMuscleRegion, 'the Plan muscle map loads before leaving for Home').toBeAttached();
         await page.goto(ROUTES.HOME);
         await expect(eraseReceipt(page), 'a new navigation cannot replay a consumed result').toHaveCount(0);
         await page.goBack();
+        await expect(planMuscleRegion, 'the Plan muscle map is present before the second Back').toBeAttached();
         await page.goBack();
         await expect(eraseReceipt(page), 'history traversal cannot replay a consumed result').toHaveCount(0);
         expect(sent).toHaveLength(1);
@@ -346,21 +351,23 @@ test('a held request blocks duplicate activation, all dismissal paths and keeps 
         body: JSON.stringify({ readyClose, pendingClose }), contentType: 'application/json',
       });
 
+      // Bootstrap removes .show when it admits a hide, before the fade finishes.
+      const shownDialog = eraseModal(page).and(page.locator('.show'));
       for (const button of [confirmErase(page), cancelErase(page), closeErase(page)]) {
         await expect(button).toBeDisabled();
         const bounds = await button.boundingBox();
         expect(bounds).not.toBeNull();
         await page.mouse.click(bounds!.x + bounds!.width / 2, bounds!.y + bounds!.height / 2);
-        await expect(eraseModal(page)).toBeVisible();
+        await expect(shownDialog).toBeVisible();
         await expect(pending).toBeFocused();
       }
       for (const key of ['Enter', 'Space', 'Escape', 'Tab', 'Shift+Tab']) {
         await page.keyboard.press(key);
-        await expect(eraseModal(page)).toBeVisible();
+        await expect(shownDialog).toBeVisible();
         expect(await eraseModal(page).evaluate(dialog => dialog.contains(document.activeElement)), `${key} retains focus within pending`).toBe(true);
       }
       await clickEraseBackdrop(page);
-      await expect(eraseModal(page)).toBeVisible();
+      await expect(shownDialog).toBeVisible();
       expect(sent).toHaveLength(1);
       await eraseModalTransition(page, 'hidden', async () => held.release());
     } finally {
