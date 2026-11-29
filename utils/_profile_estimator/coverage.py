@@ -81,6 +81,8 @@ def accuracy_band(
 ) -> dict[str, Any]:
     """Compute the Profile reference-coverage band and its display copy.
 
+    The ``demographics`` keyword remains available for compatibility with callers.
+
     Bands (matching Issue #17 §C):
     - ``population_only`` — no usable reference lifts saved.
     - ``partial`` — some usable reference lifts saved, short of mostly or fully.

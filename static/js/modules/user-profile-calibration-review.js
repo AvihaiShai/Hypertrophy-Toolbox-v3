@@ -3,6 +3,9 @@ import { showToast } from './toast.js';
 
 const CALIBRATION = '/api/user_profile/calibration';
 const REQUEST_OPTIONS = { showLoading: false, showErrorToast: false };
+const PROMOTION_REJECTIONS = new Set(['NOT_PROMOTABLE', 'REFERENCE_LIFT_EXISTS', 'VALIDATION_ERROR']);
+const PROMOTION_TIMEOUT_MS = 10000;
+const VERIFY_LIFT_TIMEOUT_MS = 3000;
 const CONFIDENCE_LABELS = { high: 'High', medium: 'Medium', low: 'Low', none: 'None' };
 const LEARNED_COLUMNS = ['Exercise', 'Confidence', 'Samples', 'Est. 1RM', 'Suggested', 'Last observed', 'Action'];
 const NUMERIC_COLUMNS = new Set([2, 3, 4]);
@@ -142,6 +145,12 @@ function pairKey(source, target) {
     return JSON.stringify([source, target]);
 }
 
+function ignoredRemovalKey(source, target) {
+    // SQLite NOCASE folds only ASCII, and applies to both ordered names.
+    const foldAscii = name => name.replace(/[A-Z]/g, character => character.toLowerCase());
+    return pairKey(foldAscii(source), foldAscii(target));
+}
+
 function buildIgnoredList(rows) {
     const list = document.createElement('ul');
     list.className = 'profile-calibration-ignored-list';
@@ -177,6 +186,11 @@ function formatLift({ weight_kg: weight, reps }) {
     return `${weight == null ? 'blank weight' : `${weight} kg`} × ${reps ?? 'blank reps'}`;
 }
 
+function sameLiftValues(left, right) {
+    return (left?.weight_kg ?? null) === (right?.weight_kg ?? null)
+        && (left?.reps ?? null) === (right?.reps ?? null);
+}
+
 function promotionPrompt(row, draft) {
     const label = row.lift_label || row.lift_key;
     const proposed = formatLift({ weight_kg: row.promote_weight_kg, reps: row.promote_reps });
@@ -189,7 +203,7 @@ function promotionPrompt(row, draft) {
             'This updates your saved baseline.',
         ]
         : [`Save ${proposed} as your declared Profile reference lift for ${label}?`];
-    if (draft.weight_kg !== (existing?.weight_kg ?? null) || draft.reps !== (existing?.reps ?? null)) {
+    if (!sameLiftValues(draft, existing)) {
         lines.push(`Unsaved: ${formatLift(draft)}. Confirming replaces these draft values for this lift.`);
     }
     return lines.join('\n\n');
@@ -198,6 +212,31 @@ function promotionPrompt(row, draft) {
 function reportActionError(message, error) {
     const detail = error?.message;
     showToast('error', detail ? `${message}. ${detail}` : `${message}.`, { requestId: error?.requestId });
+}
+
+async function readSavedLift(liftKey) {
+    try {
+        const response = await api.get('/user_profile', {
+            ...REQUEST_OPTIONS,
+            retries: 0,
+            cache: 'no-store',
+            signal: AbortSignal.timeout(VERIFY_LIFT_TIMEOUT_MS),
+        });
+        if (response?.ok !== true || typeof response.data !== 'string') return null;
+        const page = new DOMParser().parseFromString(response.data, 'text/html');
+        const row = Array.from(page.querySelectorAll('#profile-lifts-form .reference-lift-row'))
+            .find(entry => entry.dataset.liftKey === liftKey);
+        if (!row) return null;
+
+        const fields = ['weight_kg', 'reps'].map(name => row.querySelector(`input[type="number"][name="${name}"]`));
+        if (fields.some(field => !field?.hasAttribute('value')
+            || (field.getAttribute('value') !== '' && !Number.isFinite(field.valueAsNumber)))) return null;
+        const [weight, reps] = fields.map(field => field.value === '' ? null : field.valueAsNumber);
+        if (reps !== null && !Number.isInteger(reps)) return null;
+        return { lift_key: liftKey, weight_kg: weight, reps };
+    } catch {
+        return null;
+    }
 }
 
 async function postAction(endpoint, body, failure) {
@@ -233,6 +272,7 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
     empty.className = 'profile-calibration-review-empty ui-empty-state ui-empty-state--compact';
     const tableLayout = window.matchMedia('(min-width: 768px)');
     const pendingActions = new Set();
+    const unverifiedPromotions = new Set();
     let dashboard = null;
     let latestRead = null;
     let tableScroll = null;
@@ -268,23 +308,30 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
             const buttons = actionButtons(list);
             const index = buttons.indexOf(element);
             if (index === -1) continue;
-            const candidates = [buttons[index], ...buttons.slice(index + 1), ...buttons.slice(0, index).reverse()];
-            return { element, list, keys: candidates.map(button => button.dataset.reviewKey) };
+            return {
+                element,
+                list,
+                key: element.dataset.reviewKey,
+                precedingKeys: buttons.slice(0, index).reverse().map(button => button.dataset.reviewKey),
+            };
         }
         return null;
     }
 
     function restoreFocus(focus) {
         if (!focus || (document.activeElement !== focus.element && document.activeElement !== document.body)) return;
-        const { element, list, keys, scroll } = focus;
+        const { element, list, key, precedingKeys, scroll } = focus;
         if (scroll) {
             if (tableScroll?.tabIndex === 0) tableScroll.focus();
             else focusFirstLearned();
-        } else if (keys) {
-            const buttons = new Map(actionButtons(list).filter(button => !button.disabled)
-                .map(button => [button.dataset.reviewKey, button]));
-            const next = keys.find(key => buttons.has(key));
-            (buttons.get(next) ?? list.heading).focus();
+        } else if (precedingKeys) {
+            const buttons = actionButtons(list);
+            const positions = new Map(buttons.map((button, index) => [button.dataset.reviewKey, index]));
+            const preceding = precedingKeys.find(previous => positions.has(previous));
+            const start = positions.get(key) ?? ((positions.get(preceding) ?? -1) + 1);
+            const available = button => !button.disabled;
+            const next = buttons.slice(start).find(available) ?? buttons.slice(0, start).findLast(available);
+            (next ?? list.heading).focus();
         } else if (element.hidden || element === retry && errorBox.hidden) {
             list.heading.focus();
         }
@@ -368,6 +415,59 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
         return data;
     }
 
+    function applyConfirmedPromotion(lift, revisions, label, verified = false) {
+        const hasNewerDraft = referenceLifts.applyPromotion(lift, revisions);
+        if (verified && hasNewerDraft) referenceLifts.saveSoon();
+        refreshLiftCoverage();
+        const existing = { weight_kg: lift.weight_kg, reps: lift.reps };
+        dashboard.learned = dashboard.learned.map(entry => entry.lift_key === lift.lift_key
+            ? { ...entry, existing_reference: existing }
+            : entry);
+        showToast('success', `Promoted to Profile reference lift: ${label} ${formatLift(lift)}`);
+        refreshDashboard();
+    }
+
+    function protectPromotion(row, revisions) {
+        const { lift_key: liftKey, existing_reference: baseline } = row;
+        const label = row.lift_label || liftKey;
+        const proposed = { weight_kg: row.promote_weight_kg, reps: row.promote_reps };
+        const notice = document.createElement('div');
+        notice.className = 'ui-notice ui-notice--error';
+        notice.setAttribute('role', 'group');
+        notice.setAttribute('aria-label', `Promotion verification for ${label}`);
+        const status = document.createElement('p');
+        status.setAttribute('role', 'status');
+        const check = actionButton('Check saved lift', 'Check saved lift');
+        notice.append(status, check);
+        learned.heading.parentElement.before(notice);
+
+        async function verify() {
+            if (check.getAttribute('aria-disabled') === 'true') return;
+            check.setAttribute('aria-disabled', 'true');
+            status.textContent = `Checking the saved reference lift for ${label}…`;
+            const observed = await readSavedLift(liftKey);
+            if (observed && sameLiftValues(observed, proposed) && !sameLiftValues(observed, baseline)) {
+                referenceLifts.protect(liftKey, false);
+                unverifiedPromotions.delete(liftKey);
+                if (document.activeElement === check) {
+                    const action = actionButtons(learned).find(button => button.dataset.promoteExercise === row.exercise_name);
+                    (action ?? learned.heading).focus();
+                }
+                notice.remove();
+                applyConfirmedPromotion(observed, revisions, label, true);
+                return;
+            }
+            const saved = observed ? ` The saved value read was ${formatLift(observed)}.` : '';
+            status.textContent = `Unable to verify the promotion for ${label}.${saved} This lift is excluded from automatic saves until verified.`;
+            check.removeAttribute('aria-disabled');
+        }
+
+        check.addEventListener('click', verify);
+        unverifiedPromotions.add(liftKey);
+        referenceLifts.protect(liftKey, true);
+        return verify();
+    }
+
     async function promote(exercise) {
         const reservation = referenceLifts?.reserve();
         if (!reservation) return;
@@ -384,28 +484,38 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
                 reportActionError('Promotion unavailable for this entry');
                 return;
             }
+            if (unverifiedPromotions.has(row.lift_key)) {
+                reportActionError(`Check the saved lift for ${row.lift_label || row.lift_key} before promoting it again`);
+                return;
+            }
 
             const revisions = referenceLifts.captureRevisions();
             if (!window.confirm(promotionPrompt(row, draft))) return;
 
-            const saved = await postAction('promote', {
-                exercise,
-                overwrite: row.existing_reference != null,
-            }, 'Could not promote the learned calibration');
-            if (!saved) return;
+            let response;
+            try {
+                response = await api.post(`${CALIBRATION}/promote`, {
+                    exercise,
+                    overwrite: row.existing_reference != null,
+                }, { ...REQUEST_OPTIONS, signal: AbortSignal.timeout(PROMOTION_TIMEOUT_MS) });
+            } catch (error) {
+                if (PROMOTION_REJECTIONS.has(error?.code)) {
+                    reportActionError('Could not promote the learned calibration', error);
+                    return;
+                }
+            }
 
-            referenceLifts.applyPromotion(saved, revisions);
-            refreshLiftCoverage();
-            const existing = { weight_kg: saved.weight_kg, reps: saved.reps };
-            dashboard.learned = dashboard.learned.map(entry => entry.lift_key === saved.lift_key
-                ? { ...entry, existing_reference: existing }
-                : entry);
-            showToast('success', `Promoted to Profile reference lift: ${saved.lift_label || saved.lift_key} ${formatLift(saved)}`);
+            const saved = response?.data;
+            if (response?.ok === true && response.status === 'success' && saved?.lift_key === row.lift_key
+                && Number.isFinite(saved.weight_kg) && saved.weight_kg >= 0
+                && Number.isInteger(saved.reps) && saved.reps > 0) {
+                applyConfirmedPromotion(saved, revisions, saved.lift_label || row.lift_label || row.lift_key);
+            } else {
+                await protectPromotion(row, revisions);
+            }
         } finally {
             reservation.release();
         }
-
-        refreshDashboard();
     }
 
     async function mutate(kind, body, key = kind) {
@@ -421,9 +531,9 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
             } else if (kind === 'clear') {
                 dashboard.ignored_transfers = [];
             } else {
-                const removed = pairKey(confirmed.source_exercise, confirmed.target_exercise);
+                const removed = ignoredRemovalKey(confirmed.source_exercise, confirmed.target_exercise);
                 dashboard.ignored_transfers = dashboard.ignored_transfers.filter(
-                    row => pairKey(row.source_exercise_name, row.target_exercise_name) !== removed,
+                    row => ignoredRemovalKey(row.source_exercise_name, row.target_exercise_name) !== removed,
                 );
             }
             renderDashboard();
@@ -450,7 +560,7 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
             promote(button.dataset.promoteExercise);
         } else if (button.hasAttribute('data-unignore-source')) {
             const { unignoreSource: source, unignoreTarget: target } = button.dataset;
-            mutate('remove', { source_exercise: source, target_exercise: target }, pairKey(source, target));
+            mutate('remove', { source_exercise: source, target_exercise: target }, ignoredRemovalKey(source, target));
         }
     });
 

@@ -17,14 +17,6 @@ function profilePayload(form) {
     };
 }
 
-function liftPayload(form) {
-    return Array.from(form.querySelectorAll('.reference-lift-row')).map(row => ({
-        lift_key: row.dataset.liftKey,
-        weight_kg: nullableValue(row.querySelector('[name="weight_kg"]')?.value),
-        reps: nullableValue(row.querySelector('[name="reps"]')?.value),
-    }));
-}
-
 function preferencesPayload(form) {
     return Array.from(form.querySelectorAll('.preference-group')).reduce((payload, group) => {
         const checked = group.querySelector('input[type="radio"]:checked');
@@ -58,20 +50,21 @@ function setAutosaveStatus(form, state, options = {}) {
     } else if (state === 'saving') {
         text.textContent = 'Saving…';
     } else if (state === 'saved') {
-        text.textContent = `Saved · ${formatTimeHHMM(options.savedAt || new Date())}`;
+        text.textContent = `${options.message || 'Saved'} · ${formatTimeHHMM(new Date())}`;
     } else if (state === 'error') {
         text.textContent = options.message || 'Save failed';
     }
 }
 
-async function performSave(form, buildPayload, endpoint) {
+async function performSave(form, buildPayload, endpoint, savedMessage) {
     setAutosaveStatus(form, 'saving');
     try {
-        await api.post(endpoint, buildPayload(form), {
+        const payload = buildPayload(form);
+        await api.post(endpoint, payload, {
             showLoading: false,
             showErrorToast: false,
         });
-        setAutosaveStatus(form, 'saved', { savedAt: new Date() });
+        setAutosaveStatus(form, 'saved', { message: savedMessage?.(payload) });
     } catch (error) {
         const message = error?.message || 'Unable to save profile section.';
         setAutosaveStatus(form, 'error', { message: `Save failed — ${message}` });
@@ -79,11 +72,8 @@ async function performSave(form, buildPayload, endpoint) {
     }
 }
 
-function bindAutosaveForm(formId, buildPayload, endpoint, options = {}) {
-    const form = document.getElementById(formId);
-    if (!form) {
-        return;
-    }
+function bindAutosaveForm(form, buildPayload, endpoint, options = {}) {
+    if (!form) return;
 
     const debounceMs = options.debounceMs ?? AUTOSAVE_DEBOUNCE_MS;
     let timer = null;
@@ -98,7 +88,7 @@ function bindAutosaveForm(formId, buildPayload, endpoint, options = {}) {
             return;
         }
         queued = false;
-        inFlight = performSave(form, buildPayload, endpoint)
+        inFlight = performSave(form, buildPayload, endpoint, options.savedMessage)
             .finally(() => {
                 inFlight = null;
                 if (queued || timer !== null) setAutosaveStatus(form, 'pending');
@@ -137,7 +127,9 @@ function bindAutosaveForm(formId, buildPayload, endpoint, options = {}) {
     form.querySelector('[data-autosave-retry]')?.addEventListener('click', saveNow);
 
     return {
-        form,
+        saveSoon() {
+            schedule(0);
+        },
         reserve() {
             if (reserved) return null;
             reserved = true;
@@ -152,54 +144,131 @@ function bindAutosaveForm(formId, buildPayload, endpoint, options = {}) {
     };
 }
 
+function liftFieldNumber(field) {
+    return field.value === '' ? null : field.valueAsNumber;
+}
+
+function invalidLiftField(field) {
+    const { badInput, rangeUnderflow, rangeOverflow } = field.validity;
+    const number = liftFieldNumber(field);
+    return badInput || rangeUnderflow || rangeOverflow
+        || (field.name === 'reps' && number !== null && !Number.isInteger(number));
+}
+
 function bindReferenceLiftAutosave() {
-    const autosave = bindAutosaveForm('profile-lifts-form', liftPayload, '/api/user_profile/lifts');
-    if (!autosave) return null;
+    const form = document.getElementById('profile-lifts-form');
+    if (!form) return null;
 
     const fieldNames = ['weight_kg', 'reps'];
     const rows = new Map();
     const edits = new Map();
-    for (const row of autosave.form.querySelectorAll('.reference-lift-row')) {
+    for (const row of form.querySelectorAll('.reference-lift-row')) {
         const fields = fieldNames.map(name => row.querySelector(`[name="${name}"]`));
-        rows.set(row.dataset.liftKey, fields);
+        rows.set(row.dataset.liftKey, {
+            fields,
+            note: row.querySelector('[data-lift-save-note]'),
+            label: row.querySelector('.reference-lift-label-text span').textContent,
+            protected: false,
+        });
         for (const field of fields) {
-            edits.set(field, { value: field.value, revision: 0 });
+            edits.set(field, {
+                value: field.value,
+                badInput: false,
+                revision: 0,
+                persistedInvalidRevision: invalidLiftField(field) ? 0 : null,
+            });
         }
     }
 
-    const recordEdit = ({ target }) => {
+    function deferredReason(row) {
+        if (row.protected) return 'verification';
+        const invalid = row.fields.filter(invalidLiftField);
+        if (invalid.length && invalid.every(field => {
+            const edit = edits.get(field);
+            return edit.revision === edit.persistedInvalidRevision;
+        })) return 'entry limit';
+        return null;
+    }
+
+    const nativeNoValidate = form.noValidate;
+    function updateRowNotes() {
+        let hasDeferredInvalidField = false;
+        for (const row of rows.values()) {
+            const reason = deferredReason(row);
+            const message = reason === 'verification'
+                ? `${row.label} is excluded from saves while its promotion is unverified. Check the saved lift in Learned Calibration.`
+                : reason === 'entry limit'
+                    ? `${row.label} has a saved value beyond the entry limits. Edits to this lift remain unsaved until both values fit the limits.`
+                    : '';
+            hasDeferredInvalidField ||= Boolean(reason) && row.fields.some(field => !field.validity.valid);
+            if (row.note.textContent !== message) row.note.textContent = message;
+            row.note.hidden = !message;
+        }
+        // Native submission cannot skip a deferred field. The lift payload can.
+        form.noValidate = nativeNoValidate || hasDeferredInvalidField;
+    }
+
+    function liftPayload() {
+        const payload = [];
+        for (const [liftKey, row] of rows) {
+            if (deferredReason(row)) continue;
+            const [weight, reps] = row.fields;
+            if (row.fields.some(field => field.validity.badInput)) {
+                throw new Error(`Enter a complete number for ${row.label}.`);
+            }
+            payload.push({ lift_key: liftKey, weight_kg: nullableValue(weight.value), reps: nullableValue(reps.value) });
+        }
+        return payload;
+    }
+
+    const autosave = bindAutosaveForm(form, liftPayload, '/api/user_profile/lifts', {
+        savedMessage: payload => payload.length < rows.size ? 'Other lifts saved' : 'Saved',
+    });
+    const recordEdit = ({ target, type }) => {
         const edit = edits.get(target);
-        if (edit && edit.value !== target.value) {
+        if (edit && (type === 'input' || edit.value !== target.value || edit.badInput !== target.validity.badInput)) {
             edit.value = target.value;
+            edit.badInput = target.validity.badInput;
             edit.revision += 1;
+            updateRowNotes();
         }
     };
-    autosave.form.addEventListener('input', recordEdit);
-    autosave.form.addEventListener('change', recordEdit);
+    form.addEventListener('input', recordEdit);
+    form.addEventListener('change', recordEdit);
+    updateRowNotes();
 
     return {
         reserve: autosave.reserve,
+        saveSoon: autosave.saveSoon,
         read(liftKey) {
-            const fields = rows.get(liftKey);
-            if (!fields) return null;
-            const [weight, reps] = fields.map(field => nullableValue(field.value));
-            return {
-                weight_kg: weight === null ? null : Number(weight),
-                reps: reps === null ? null : Number(reps),
-            };
+            const row = rows.get(liftKey);
+            if (!row) return null;
+            const [weight, reps] = row.fields.map(liftFieldNumber);
+            return { weight_kg: weight, reps };
         },
         captureRevisions() {
             return new Map(Array.from(edits, ([field, edit]) => [field, edit.revision]));
         },
+        protect(liftKey, protectedValue) {
+            rows.get(liftKey).protected = protectedValue;
+            updateRowNotes();
+        },
         applyPromotion(lift, revisions) {
-            const fields = rows.get(lift.lift_key);
-            fields?.forEach((field, index) => {
+            let hasNewerDraft = false;
+            rows.get(lift.lift_key).fields.forEach((field, index) => {
                 const edit = edits.get(field);
+                const value = lift[fieldNames[index]];
                 if (edit.revision === revisions.get(field)) {
-                    field.value = lift[fieldNames[index]] ?? '';
+                    field.value = value ?? '';
                     edit.value = field.value;
+                    edit.badInput = false;
+                    edit.persistedInvalidRevision = invalidLiftField(field) ? edit.revision : null;
+                } else if (field.validity.badInput || liftFieldNumber(field) !== value) {
+                    hasNewerDraft = true;
                 }
             });
+            updateRowNotes();
+            return hasNewerDraft;
         },
     };
 }
@@ -224,10 +293,10 @@ function initializeCollapseToggles() {
 }
 
 export function initializeProfileForms() {
-    bindAutosaveForm('profile-demographics-form', profilePayload, '/api/user_profile');
+    bindAutosaveForm(document.getElementById('profile-demographics-form'), profilePayload, '/api/user_profile');
     const referenceLifts = bindReferenceLiftAutosave();
     bindAutosaveForm(
-        'profile-preferences-form',
+        document.getElementById('profile-preferences-form'),
         preferencesPayload,
         '/api/user_profile/preferences',
         { changeImmediate: true },

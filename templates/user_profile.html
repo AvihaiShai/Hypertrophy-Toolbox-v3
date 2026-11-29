@@ -388,6 +388,7 @@
                                         <input id="lift-{{ lift.lift_key }}-reps" name="reps" type="number" min="0" max="100" class="ui-field" value="{{ lift.reps if lift.reps is not none else '' }}"
                                                aria-labelledby="lift-{{ lift.lift_key }}-title lift-{{ lift.lift_key }}-reps-label">
                                     </div>
+                                    <p class="ui-notice reference-lift-save-note" data-lift-save-note role="status" hidden></p>
                                 </div>
                                 {% endfor %}
                                 {% endfor %}
