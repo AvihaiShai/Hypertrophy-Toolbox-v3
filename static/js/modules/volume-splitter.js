@@ -1,5 +1,6 @@
 import { showToast, toastMessageText } from './toast.js';
 import { api } from './fetch-wrapper.js';
+import { escapeHtml } from './exercise-helpers.js';
 
 let volumeConfig = null;
 let currentMode = 'basic';
@@ -31,6 +32,11 @@ let calculationIntent = 0;
 let historyRequest = 0;
 let saveActivationIntent = 0;
 let focusInteraction = 0;
+let deleteModal = null;
+let historyActivity = null;
+let activityRevision = 0;
+const activityChanges = new Map();
+const deletedPlanIds = new Set();
 
 const deepClone = (value) => JSON.parse(JSON.stringify(value || {}));
 
@@ -48,14 +54,9 @@ const toNumericRange = (range) => {
 };
 
 const normalizeRangeMap = (ranges) => {
-    const result = {};
-    Object.entries(deepClone(ranges)).forEach(([muscle, range]) => {
-        result[muscle] = toNumericRange(range);
-    });
-    return result;
+    return Object.fromEntries(Object.entries(deepClone(ranges))
+        .map(([muscle, range]) => [muscle, toNumericRange(range)]));
 };
-
-const sanitizeRangePair = (pair) => toNumericRange(pair);
 
 export function initializeVolumeSplitter() {
     const root = document.getElementById('volume-splitter-app');
@@ -100,8 +101,9 @@ export function initializeVolumeSplitter() {
         exportExcelBtn.addEventListener('click', exportToExcel);
     }
 
-    const openDelete = initDeleteModal();
-    document.getElementById('history-body')?.addEventListener('click', event => handleHistoryClick(event, openDelete));
+    deleteModal = initDeleteModal();
+    document.getElementById('history-body')?.addEventListener('click', event => handleHistoryClick(event, deleteModal?.open));
+    observeDistributionOverflow();
 
     renderSliders();
     modeVolumeState[currentMode] = collectVolumes();
@@ -218,10 +220,16 @@ function renderCalculateFailureRegion() {
         return;
     }
 
-    const region = document.createElement('div');
+    const region = document.createElement('section');
     region.id = CALCULATE_ERROR_ID;
-    region.className = 'volume-calculate-error alert alert-danger';
+    region.className = 'ui-panel volume-calculate-error';
     region.dataset.testid = CALCULATE_ERROR_ID;
+    region.dataset.visualSurface = '';
+    const heading = document.createElement('h2');
+    heading.id = 'volume-calculate-error-heading';
+    heading.textContent = 'Calculation failed';
+    region.setAttribute('aria-labelledby', heading.id);
+    region.appendChild(heading);
 
     // Deliberately not a live region: the toast already announces assertively,
     // and a second one would double-announce every failure.
@@ -231,12 +239,7 @@ function renderCalculateFailureRegion() {
 
     const retry = document.createElement('button');
     retry.type = 'button';
-    // Deliberately NOT a `btn btn-*` button. components.css paints `.alert-danger`
-    // as a red gradient, and every Bootstrap button variant resolves to danger-red
-    // text inside it -- measured at 1.58:1 there, which no class swap fixes. The
-    // plain control inherits the UA button surface and measures 18.4:1. Plan v2
-    // (D) specifies no Bootstrap button variant here; the spacing utility stays.
-    retry.className = 'ms-2';
+    retry.className = 'ui-btn';
     retry.dataset.testid = 'volume-calculate-retry';
     retry.setAttribute('aria-label', 'Retry volume calculation');
     retry.textContent = 'Retry';
@@ -302,35 +305,52 @@ function displayResults(results) {
         return;
     }
 
-    tbody.innerHTML = '';
     const entries = Object.entries(results || {});
-
-    if (!entries.length) {
-        const section = document.querySelector('.results-section');
-        section?.classList.add('d-none');
-        return;
-    }
+    const rows = document.createDocumentFragment();
+    const statuses = {
+        low: ['Low', 'ui-badge--pending'],
+        optimal: ['Optimal', 'ui-badge--achieved'],
+        high: ['High', 'ui-badge--danger'],
+        excessive: ['Excessive', 'ui-badge--danger']
+    };
 
     entries.forEach(([muscle, data]) => {
         const row = document.createElement('tr');
-        const statusLabel = (data.status || 'optimal');
+        row.setAttribute('role', 'row');
+        const status = data.status || 'optimal';
+        const [statusLabel, tone] = Object.hasOwn(statuses, status)
+            ? statuses[status]
+            : [status, 'ui-badge--neutral'];
         row.innerHTML = `
-            <td>${muscle}</td>
-            <td>${data.weekly_sets}</td>
-            <td>${data.sets_per_session}</td>
-            <td class="status-${statusLabel}">
-                ${statusLabel.charAt(0).toUpperCase() + statusLabel.slice(1)}
+            <td role="cell" data-label="Muscle Group"><span>${escapeHtml(muscle)}</span></td>
+            <td role="cell" data-label="Weekly Sets" class="is-num"><span>${escapeHtml(data.weekly_sets)}</span></td>
+            <td role="cell" data-label="Sets per Session" class="is-num"><span>${escapeHtml(data.sets_per_session)}</span></td>
+            <td role="cell" data-label="Status">
+                <span class="badge ui-badge ${tone}">${escapeHtml(statusLabel)}</span>
             </td>
         `;
-        tbody.appendChild(row);
+        rows.appendChild(row);
     });
 
-    document.querySelector('.results-section')?.classList.remove('d-none');
+    tbody.replaceChildren(rows);
+    document.querySelector('.results-section')?.classList.toggle('d-none', !entries.length);
+    syncDistributionTabStop();
+}
 
-    const ranges = getCurrentRanges();
-    entries.forEach(([muscle, data]) => {
-        applyStatusToRow(muscle, data, ranges[muscle]);
-    });
+function syncDistributionTabStop() {
+    const region = document.getElementById('volume-distribution-region');
+    if (!region) return;
+    const canScroll = getComputedStyle(region).overflowY === 'auto' && region.scrollHeight > region.clientHeight;
+    if (canScroll) region.tabIndex = 0;
+    else region.removeAttribute('tabindex');
+}
+
+function observeDistributionOverflow() {
+    const region = document.getElementById('volume-distribution-region');
+    if (!region || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(syncDistributionTabStop);
+    observer.observe(region);
+    observer.observe(region.firstElementChild);
 }
 
 function resetValues() {
@@ -402,15 +422,31 @@ function initDeleteModal() {
     const status = document.getElementById('deleteVolumePlanStatus');
     const confirm = document.getElementById('confirmDeleteVolumePlan');
     const cancel = document.getElementById('cancelDeleteVolumePlan');
-    const controls = [...modalElement.querySelectorAll('[data-bs-dismiss="modal"]'), confirm];
+    const close = modalElement.querySelector('.ui-modal__close');
     let intent = null;
 
-    function setDeleteStatus(message, pending = false) {
+    function setDeleteStatus(message, phase = 'ready') {
+        const pending = phase === 'pending';
+        const submitted = pending || phase === 'committed';
+        // Once submitted, the progress message owns the live announcement.
+        warning.setAttribute('aria-live', submitted ? 'off' : 'polite');
         status.textContent = message;
-        status.tabIndex = pending ? 0 : -1;
-        for (const control of controls) {
-            control.disabled = pending;
+        status.tabIndex = submitted ? 0 : -1;
+        close.disabled = pending;
+        cancel.disabled = submitted;
+        confirm.disabled = submitted;
+    }
+
+    function refreshWarning() {
+        if (!intent || intent.deleted || intent.phase === 'closing') return;
+        const active = verifiedPlanActivity(intent.id);
+        let message = `Are you sure you want to delete volume plan #${intent.id}?`;
+        if (active === true) {
+            message += ' Deleting this active plan clears the volume targets in the Plan tab.';
+        } else if (active === undefined) {
+            message += ' If this plan is active, deleting it clears the volume targets in the Plan tab.';
         }
+        if (warning.textContent !== message) warning.textContent = message;
     }
 
     modalElement.addEventListener('show.bs.modal', event => {
@@ -463,7 +499,7 @@ function initDeleteModal() {
         if (confirmed?.phase !== 'ready') return;
 
         confirmed.phase = 'pending';
-        setDeleteStatus(`Deleting volume plan #${confirmed.id}…`, true);
+        setDeleteStatus(`Deleting volume plan #${confirmed.id}…`, 'pending');
         status.focus({ preventScroll: true });
         let response;
         try {
@@ -485,30 +521,30 @@ function initDeleteModal() {
 
         if (intent !== confirmed) return;
         confirmed.deleted = true;
+        confirmed.phase = 'committed';
+        retireDeletedPlan(confirmed.id);
+        warning.hidden = true;
+        modalElement.setAttribute('aria-describedby', status.id);
+        setDeleteStatus(`Volume plan #${confirmed.id} was deleted. Refreshing Volume History…`, 'committed');
         showToast('success', response?.message || 'Volume plan deleted successfully!');
-        await loadVolumeHistory();
-        if (intent !== confirmed) return;
-        confirmed.phase = 'closing';
-        modal.hide();
+        void loadVolumeHistory();
     });
 
-    return trigger => {
-        if (intent) return;
-
+    function open(trigger) {
         const id = trigger.dataset.planId;
+        if (intent || deletedPlanIds.has(id)) return;
+
         const buttons = [...document.querySelectorAll('#history-body .delete-plan')];
         const index = buttons.indexOf(trigger);
         const neighbors = [...buttons.slice(index + 1), ...buttons.slice(0, index).reverse()];
-        const active = trigger.closest('tr').classList.contains('is-active');
         const owner = { id, trigger, neighborIds: neighbors.map(button => button.dataset.planId), phase: 'opening' };
         intent = owner;
         confirm.disabled = true;
 
         document.getElementById('volume-delete-feedback').textContent = '';
-        warning.textContent = `Are you sure you want to delete volume plan #${id}?`;
-        if (active) {
-            warning.textContent += ' Deleting this active plan clears the volume targets in the Plan tab.';
-        }
+        warning.hidden = false;
+        modalElement.setAttribute('aria-describedby', warning.id);
+        refreshWarning();
 
         try {
             modal.show(trigger);
@@ -519,13 +555,53 @@ function initDeleteModal() {
         intent = null;
         confirm.disabled = false;
         showDeleteUnavailable(trigger);
-    };
+    }
+
+    function historySettled() {
+        if (intent?.phase === 'committed') modal.hide();
+        else refreshWarning();
+    }
+
+    return { open, refreshWarning, historySettled };
 }
 
 function showDeleteUnavailable(trigger) {
     const feedback = document.getElementById('volume-delete-feedback');
     if (feedback) feedback.textContent = 'Delete confirmation is unavailable.';
     trigger.focus({ preventScroll: true });
+}
+
+function retireDeletedPlan(id) {
+    deletedPlanIds.add(id);
+    if (historyActivity?.data[id]?.is_active) {
+        setActivePlanSummary('Checking active plan status…');
+    }
+    const row = findHistoryAction('.delete-plan', id)?.closest('tr');
+    if (!row) return;
+    const body = row.parentElement;
+    row.remove();
+    if (!body.rows.length) showHistoryMessage(body, 'Refreshing saved volume plans…');
+}
+
+function beginPlanActivityChange(id = null) {
+    // Activation can deactivate a different plan. Deactivation only affects its target.
+    const change = activityChanges.get(id) ?? { pending: 0, revision: 0 };
+    activityChanges.set(id, change);
+    change.pending += 1;
+    change.revision = ++activityRevision;
+    deleteModal?.refreshWarning();
+    return () => {
+        change.pending -= 1;
+        change.revision = ++activityRevision;
+    };
+}
+
+function verifiedPlanActivity(id) {
+    if (!historyActivity || deletedPlanIds.has(id)) return;
+    const changes = [activityChanges.get(null), activityChanges.get(id)];
+    if (changes.some(change => change && (change.pending || change.revision > historyActivity.revision))) return;
+    const active = historyActivity.data[id]?.is_active;
+    if (typeof active === 'boolean') return active;
 }
 
 async function exportVolumePlan(activate = false, trigger = null) {
@@ -543,6 +619,7 @@ async function exportVolumePlan(activate = false, trigger = null) {
         activate
     };
     
+    const settleActivity = activate ? beginPlanActivityChange() : null;
     let planId;
     try {
         const response = await api.post('/api/save_volume_plan', data, {
@@ -555,10 +632,11 @@ async function exportVolumePlan(activate = false, trigger = null) {
             useDefaultHeaders: false,
             retries: 0
         });
-        planId = response?.data?.plan_id;
-        if (!Number.isSafeInteger(Number(planId)) || Number(planId) < 1) {
+        const savedId = response?.data?.plan_id;
+        if (!Number.isSafeInteger(Number(savedId)) || Number(savedId) < 1) {
             throw new Error('Save response did not identify the saved plan');
         }
+        planId = savedId;
     } catch (error) {
         console.error('Error saving plan:', error);
         const savedWithoutActivation = activate && error.code === 'INTERNAL_ERROR'
@@ -568,6 +646,10 @@ async function exportVolumePlan(activate = false, trigger = null) {
         } else {
             showToast('error', 'Could not confirm the save. Check Volume History before saving again.');
         }
+    } finally {
+        settleActivity?.();
+    }
+    if (planId === undefined) {
         void loadVolumeHistory({ announceFailure: false });
         return;
     }
@@ -585,6 +667,7 @@ async function exportVolumePlan(activate = false, trigger = null) {
     }
     const activeId = await loadVolumeHistory();
     if (activate && activationIntent === saveActivationIntent && activeId === String(planId)
+        && verifiedPlanActivity(activeId) === true
         && startedWithFocus && document.activeElement === trigger && focusInteraction === startingInteraction) {
         document.getElementById('volume-active-summary')?.focus();
     }
@@ -606,12 +689,9 @@ function displaySuggestions(suggestions) {
     }
 
     list.forEach(suggestion => {
-        const card = document.createElement('div');
-        card.className = `suggestion-card suggestion-${suggestion.type}`;
+        const card = document.createElement('li');
         card.dataset.type = suggestion.type;
-        card.innerHTML = `
-            <p class="mb-0">${suggestion.message}</p>
-        `;
+        card.textContent = suggestion.message;
         container.appendChild(card);
     });
 
@@ -638,6 +718,7 @@ async function loadInitialVolumeHistory() {
 
 async function loadVolumeHistory({ announceFailure = true } = {}) {
     const request = ++historyRequest;
+    const revision = activityRevision;
     const tbody = document.getElementById('history-body');
     try {
         const response = await api.get('/api/volume_history', {
@@ -648,19 +729,21 @@ async function loadVolumeHistory({ announceFailure = true } = {}) {
             retries: 0
         });
         if (request !== historyRequest) return;
-        return renderVolumeHistory(tbody, response.data);
+        const activeId = renderVolumeHistory(tbody, response.data);
+        historyActivity = { revision, data: response.data };
+        return activeId;
     } catch (error) {
         if (request !== historyRequest) return;
+        historyActivity = null;
         console.error('Error loading volume history:', error);
         if (tbody) {
-            tbody.innerHTML = `
-                <tr>
-                    <td colspan="5" class="text-center text-danger">Failed to load volume history.</td>
-                </tr>
-            `;
+            showHistoryMessage(tbody, 'Failed to load volume history.', true);
         }
         setActivePlanSummary('Active plan status unavailable.');
         if (announceFailure) showToast('error', 'Failed to load saved volume plans. Please try again.');
+    } finally {
+        // A superseded read can settle late or never settle at all.
+        if (request === historyRequest) deleteModal?.historySettled();
     }
 }
 
@@ -671,61 +754,69 @@ function renderVolumeHistory(tbody, history) {
     const focused = document.activeElement;
     const focusAction = tbody.contains(focused)
         && ['.activate-plan', '.load-plan', '.delete-plan'].find(action => focused.matches(action));
+    // SQLite orders the stored timestamp text. Date formatting does not determine the cutoff.
     const entries = Object.entries(history).map(([id, data]) => ({
         id,
         data,
-        timestamp: Date.parse(data.created_at) || 0,
+        timestamp: data.created_at,
         muscles: Object.values(data.muscles || {})
-    })).sort((a, b) => b.timestamp - a.timestamp);
+    })).sort((a, b) => {
+        if (a.timestamp < b.timestamp) return 1;
+        if (a.timestamp > b.timestamp) return -1;
+        return 0;
+    });
     const returnedKeys = entries.reduce((total, entry) => total + entry.muscles.length, 0);
     const cutoffTimestamp = returnedKeys === VOLUME_HISTORY_KEY_LIMIT ? entries.at(-1).timestamp : null;
+    const visibleEntries = entries.filter(entry => !deletedPlanIds.has(entry.id));
     const rows = document.createDocumentFragment();
 
-    for (const entry of entries) {
+    for (const entry of visibleEntries) {
         const { id, data, muscles, timestamp } = entry;
         const row = document.createElement('tr');
-        row.className = data.is_active ? 'is-active' : '';
+        row.setAttribute('role', 'row');
         const totalVolume = muscles.reduce((sum, muscle) => sum + muscle.weekly_sets, 0);
         const activeLabel = data.is_active
             ? `Deactivate active volume plan ${id}`
             : `Activate volume plan ${id}`;
         const totalLabel = timestamp === cutoffTimestamp ? `${totalVolume} sets shown` : `${totalVolume} sets`;
+        const idAttribute = escapeHtml(id);
+        const daysLabel = `${data.training_days} ${Number(data.training_days) === 1 ? 'day' : 'days'}`;
 
         row.innerHTML = `
-            <td>${new Date(data.created_at).toLocaleDateString()}</td>
-            <td>
-                <button class="btn btn-sm btn-link activate-plan"
+            <td role="cell" data-label="Date"><span>${escapeHtml(new Date(data.created_at).toLocaleDateString())}</span></td>
+            <td role="cell" data-label="Active">
+                <button class="ui-btn ui-btn--icon activate-plan"
                         type="button"
-                        data-plan-id="${id}"
+                        data-plan-id="${idAttribute}"
                         data-active="${data.is_active ? 'true' : 'false'}"
-                        aria-label="${activeLabel}"
-                        title="${activeLabel}">
+                        aria-label="${escapeHtml(activeLabel)}"
+                        title="${escapeHtml(activeLabel)}">
                     <i class="${data.is_active ? 'fas' : 'far'} fa-star" aria-hidden="true"></i>
                 </button>
             </td>
-            <td>${data.training_days} days</td>
-            <td>${totalLabel}</td>
-            <td>
-                <button class="btn btn-sm btn-primary load-plan" type="button"
-                        data-plan-id="${id}">Load</button>
-                <button class="btn btn-sm btn-danger delete-plan ms-1" type="button"
-                        data-plan-id="${id}">Delete</button>
+            <td role="cell" data-label="Training Days" class="is-num"><span>${escapeHtml(daysLabel)}</span></td>
+            <td role="cell" data-label="Total Volume" class="is-num"><span>${escapeHtml(totalLabel)}</span></td>
+            <td role="cell" data-label="Actions" class="volume-history-actions">
+                <div class="volume-actions">
+                    <button class="ui-btn load-plan" type="button" data-plan-id="${idAttribute}"
+                            aria-label="Load volume plan ${idAttribute}">Load</button>
+                    <button class="ui-btn ui-btn--danger-outline delete-plan" type="button" data-plan-id="${idAttribute}"
+                            aria-label="Delete volume plan ${idAttribute}">Delete</button>
+                </div>
             </td>
         `;
         rows.appendChild(row);
     }
-    if (entries.length) {
+    if (visibleEntries.length) {
+        const header = tbody.closest('table')?.tHead;
+        if (header) header.hidden = false;
         tbody.replaceChildren(rows);
     } else {
-        tbody.innerHTML = `
-            <tr>
-                <td colspan="5" class="text-center text-muted">No saved volume plans yet.</td>
-            </tr>
-        `;
+        showHistoryMessage(tbody, 'No saved volume plans yet.');
     }
     if (focusAction) findHistoryAction(focusAction, focused.dataset.planId)?.focus({ preventScroll: true });
 
-    const activeEntry = entries.find(entry => entry.data.is_active);
+    const activeEntry = visibleEntries.find(entry => entry.data.is_active);
     if (!activeEntry) {
         setActivePlanSummary('No active plan shown in Volume History.');
         return;
@@ -735,6 +826,25 @@ function renderVolumeHistory(tbody, history) {
     const countLabel = timestamp === cutoffTimestamp ? '' : ` (${targetedCount} muscles targeted)`;
     setActivePlanSummary(`Active plan: #${id}, ${data.training_days}-day ${data.mode || 'basic'} split${countLabel}`, true);
     return id;
+}
+
+function showHistoryMessage(tbody, message, failed = false) {
+    const header = tbody.closest('table')?.tHead;
+    if (header) header.hidden = true;
+    const row = document.createElement('tr');
+    row.className = 'volume-history-state';
+    row.setAttribute('role', 'row');
+    const cell = row.insertCell();
+    cell.colSpan = 5;
+    cell.setAttribute('role', 'cell');
+    const panel = document.createElement('div');
+    panel.className = failed ? 'volume-history-error' : 'ui-empty-state ui-empty-state--inset';
+    const text = document.createElement('p');
+    text.setAttribute('role', 'status');
+    text.textContent = message;
+    panel.appendChild(text);
+    cell.appendChild(panel);
+    tbody.replaceChildren(row);
 }
 
 function exportToExcel() {
@@ -843,19 +953,23 @@ function renderSliders(prefillVolumes = {}) {
     }
 
     const muscles = getCurrentMuscles();
-    const ranges = getCurrentRanges();
-    container.innerHTML = '';
+    container.querySelectorAll('.volume-slider').forEach(slider => slider._tippy?.destroy());
+    container.replaceChildren();
 
     muscles.forEach((muscle, index) => {
         const value = prefillVolumes[muscle] ?? 0;
-        const range = ranges[muscle] || toNumericRange();
-        const row = createSliderRow(muscle, range, value, index);
+        const row = createSliderRow(muscle, value, index);
         container.appendChild(row);
     });
 
     attachSliderListeners();
-    attachSliderTooltips();
-    updateAllSliderTracks();
+    container.querySelectorAll('.volume-slider').forEach(slider => {
+        const range = getRangeForMuscle(slider.dataset.muscle);
+        updateSliderTrack(slider, range);
+        if (typeof tippy === 'function') {
+            tippy(slider, { content: sliderTooltip(slider, range), allowHTML: true, placement: 'top' });
+        }
+    });
 }
 
 function getCurrentMuscles() {
@@ -866,51 +980,26 @@ function getCurrentRanges() {
     const state = currentMode === 'advanced' ? modeRangeState.advanced : modeRangeState.basic;
     const defaults = currentMode === 'advanced' ? volumeConfig.advancedRanges : volumeConfig.basicRanges;
     const muscles = getCurrentMuscles();
-    const ranges = {};
-    muscles.forEach(muscle => {
-        if (state && state[muscle]) {
-            ranges[muscle] = toNumericRange(state[muscle]);
-        } else if (defaults && defaults[muscle]) {
-            ranges[muscle] = toNumericRange(defaults[muscle]);
-        } else {
-            ranges[muscle] = toNumericRange();
-        }
-    });
-    return ranges;
+    return Object.fromEntries(muscles.map(muscle => [muscle,
+        toNumericRange(Object.hasOwn(state, muscle) ? state[muscle] : defaults[muscle])]));
 }
 
-function createSliderRow(muscle, range, value, index) {
+function createSliderRow(muscle, value, index) {
     const row = document.createElement('div');
-    row.className = 'muscle-row mb-3';
+    row.className = 'muscle-row';
     row.dataset.muscle = muscle;
 
-    const initialValue = Number.isFinite(value) ? Math.max(0, Number(value)) : 0;
-
-    // The slider's accessible name comes from the muscle-name span, not from a
-    // `for=` on the wrapping label: that label also contains the live value
-    // pill below, so associating it would make the name "Neck 12" and mutate it
-    // on every drag. Keyed on the render index rather than a slug of `muscle`
-    // because renderSliders() clears the container before each rebuild, so the
-    // index is unique by construction and needs no escaping.
-    const labelId = `volume-slider-label-${index}`;
+    const sliderId = `volume-slider-${index}`;
+    const name = escapeHtml(muscle);
+    const initialValue = Number.isFinite(value) ? Math.max(0, Math.min(DEFAULT_SLIDER_MAX, value)) : 0;
 
     row.innerHTML = `
-        <label class="form-label d-flex justify-content-between align-items-center">
-            <span class="muscle-name" id="${labelId}">${muscle}</span>
-            <span class="current-value volume-value-pill" data-muscle="${muscle}">${initialValue}</span>
-        </label>
-        <div class="d-flex flex-column flex-md-row gap-3 align-items-stretch align-items-md-center">
-            <div class="slider-stack flex-fill d-flex align-items-center gap-3">
-                <input type="range"
-                       class="form-range volume-slider"
-                       min="0"
-                       max="${DEFAULT_SLIDER_MAX}"
-                       step="1"
-                       value="${initialValue}"
-                       data-muscle="${muscle}"
-                       aria-labelledby="${labelId}" />
-            </div>
+        <div class="volume-slider-label">
+            <label class="muscle-name" for="${sliderId}">${name}</label>
+            <output class="current-value" for="${sliderId}" aria-live="off" data-muscle="${name}">${initialValue}</output>
         </div>
+        <input id="${sliderId}" type="range" class="form-range volume-slider" min="0" max="${DEFAULT_SLIDER_MAX}"
+               step="1" value="${initialValue}" data-muscle="${name}">
     `;
 
     return row;
@@ -925,13 +1014,11 @@ function attachSliderListeners() {
                 modeVolumeState[currentMode] = {};
             }
             modeVolumeState[currentMode][muscle] = parseInt(event.target.value, 10) || 0;
-            updateSliderTrack(event.target, getRangeForMuscle(muscle));
             scheduleCalculate();
         });
 
         slider.addEventListener('change', () => {
             modeVolumeState[currentMode] = { ...collectVolumes() };
-            updateSliderTrack(slider, getRangeForMuscle(slider.dataset.muscle));
             // Not silent: the `|| !standing` fallthrough still announces the
             // first failure. Arrow keys fire `change` on every keypress.
             calculateVolume({ forceAnnounce: false });
@@ -940,8 +1027,8 @@ function attachSliderListeners() {
 }
 
 function getRangeForMuscle(muscle) {
-    const ranges = getCurrentRanges();
-    return ranges[muscle] || toNumericRange();
+    const state = modeRangeState[currentMode];
+    return Object.hasOwn(state, muscle) ? state[muscle] : toNumericRange();
 }
 
 function updateSliderTrack(slider, range) {
@@ -957,52 +1044,25 @@ function updateSliderTrack(slider, range) {
     slider.style.setProperty('--volume-range-end', `${maxPercent}%`);
 }
 
-function updateAllSliderTracks() {
-    document.querySelectorAll('.volume-slider').forEach(slider => {
-        updateSliderTrack(slider, getRangeForMuscle(slider.dataset.muscle));
-    });
-}
-
-function attachSliderTooltips() {
-    if (typeof tippy !== 'function') {
-        return;
-    }
-
-    const ranges = getCurrentRanges();
-    document.querySelectorAll('.volume-slider').forEach(slider => {
-        const muscle = slider.dataset.muscle;
-        const range = ranges[muscle] || { min: 12, max: 20 };
-
-        if (slider._tippy) {
-            slider._tippy.destroy();
-        }
-
-        tippy(slider, {
-            content: `
-                <div class="tooltip-content">
-                    <h6>${muscle}</h6>
-                    <ul class="mb-0 ps-3">
-                        <li>Recommended weekly sets: ${range.min}-${range.max}</li>
-                        <li>Adjust slider to match your plan</li>
-                    </ul>
-                </div>
-            `,
-            allowHTML: true,
-            placement: 'top'
-        });
-    });
+function sliderTooltip(slider, range) {
+    return `<div class="tooltip-content">
+        <p class="mb-1">${escapeHtml(slider.dataset.muscle)}</p>
+        <ul class="mb-0 ps-3">
+            <li>Recommended weekly sets: ${range.min}–${range.max}</li>
+            <li>Adjust slider to match your plan</li>
+        </ul>
+    </div>`;
 }
 
 function updateValueDisplay(slider) {
-    const muscle = slider.dataset.muscle;
-    const valueDisplay = findMuscleElement('.current-value', muscle);
+    const valueDisplay = slider.closest('.muscle-row')?.querySelector('.current-value');
     if (valueDisplay) {
         valueDisplay.textContent = slider.value;
     }
 }
 
 function collectVolumes() {
-    const volumes = {};
+    const volumes = Object.create(null);
     document.querySelectorAll('.volume-slider').forEach(slider => {
         const muscle = slider.dataset.muscle;
         if (!muscle) {
@@ -1018,33 +1078,16 @@ function collectRanges() {
 }
 
 function applyServerRanges(rangeMap) {
-    if (!rangeMap || typeof rangeMap !== 'object') {
-        return;
-    }
-
-    const state = { ...(modeRangeState[currentMode] || {}) };
-    let updatedAny = false;
-
-    Object.entries(rangeMap).forEach(([muscle, rawRange]) => {
-        const range = sanitizeRangePair(rawRange);
-        state[muscle] = range;
-        updatedAny = true;
-
-        const row = findMuscleElement('.muscle-row', muscle);
-        if (!row) {
-            return;
-        }
-
-        const slider = row.querySelector('.volume-slider');
-        if (slider) {
-            updateSliderTrack(slider, range);
+    modeRangeState[currentMode] = { ...modeRangeState[currentMode], ...rangeMap };
+    document.querySelectorAll('.volume-slider').forEach(slider => {
+        if (!Object.hasOwn(rangeMap, slider.dataset.muscle)) return;
+        const range = getRangeForMuscle(slider.dataset.muscle);
+        updateSliderTrack(slider, range);
+        if (slider._tippy) {
+            const content = sliderTooltip(slider, range);
+            if (slider._tippy.props.content !== content) slider._tippy.setContent(content);
         }
     });
-
-    if (updatedAny) {
-        modeRangeState[currentMode] = state;
-        updateAllSliderTracks();
-    }
 }
 
 function handleCalculateResponse(data) {
@@ -1059,38 +1102,6 @@ function handleCalculateResponse(data) {
 
     if (!Object.keys(results).length) {
         clearResults();
-    }
-}
-
-function applyStatusToRow(muscle, result, range) {
-    const row = findMuscleElement('.muscle-row', muscle);
-    if (!row) {
-        return;
-    }
-
-    const status = result?.status || 'optimal';
-    const statusClasses = ['status-low', 'status-optimal', 'status-high', 'status-excessive'];
-    statusClasses.forEach(cls => row.classList.remove(cls));
-    row.classList.add(`status-${status}`);
-
-    const badge = row.querySelector('.current-value');
-    if (badge) {
-        const modifierMap = {
-            low: 'volume-value-pill--low',
-            optimal: 'volume-value-pill--optimal',
-            high: 'volume-value-pill--high',
-            excessive: 'volume-value-pill--excessive'
-        };
-        badge.classList.remove(
-            'volume-value-pill--low',
-            'volume-value-pill--optimal',
-            'volume-value-pill--high',
-            'volume-value-pill--excessive'
-        );
-        const modifier = modifierMap[status];
-        if (modifier) {
-            badge.classList.add(modifier);
-        }
     }
 }
 
@@ -1125,24 +1136,27 @@ function handleHistoryClick(event, openDelete) {
     }
 }
 
-function toggleActivePlan(planId, isActive) {
+async function toggleActivePlan(planId, isActive) {
     const endpoint = `/api/volume_plan/${planId}/${isActive ? 'deactivate' : 'activate'}`;
-    api.post(endpoint, null, {
-        headers: JSON_REQUEST_HEADERS,
-        showLoading: false,
-        showErrorToast: false,
-        useDefaultHeaders: false,
-        retries: 0
-    })
-        .then(response => response.data)
-        .then(() => {
-            showToast('success', isActive ? `Plan #${planId} deactivated.` : `Plan #${planId} activated for Plan tab.`);
-            loadVolumeHistory();
-        })
-        .catch(error => {
-            console.error('Error toggling active plan:', error);
-            showToast('error', isActive ? 'Failed to deactivate plan.' : 'Failed to activate plan.');
+    const settleActivity = beginPlanActivityChange(isActive ? String(planId) : null);
+    let changed = false;
+    try {
+        await api.post(endpoint, null, {
+            headers: JSON_REQUEST_HEADERS,
+            showLoading: false,
+            showErrorToast: false,
+            useDefaultHeaders: false,
+            retries: 0
         });
+        changed = true;
+        showToast('success', isActive ? `Plan #${planId} deactivated.` : `Plan #${planId} activated for Plan tab.`);
+    } catch (error) {
+        console.error('Error toggling active plan:', error);
+        showToast('error', isActive ? 'Failed to deactivate plan.' : 'Failed to activate plan.');
+    } finally {
+        settleActivity();
+    }
+    void loadVolumeHistory({ announceFailure: changed });
 }
 
 function setActivePlanSummary(text, active = false) {
@@ -1181,21 +1195,5 @@ function clearResults() {
         suggestionsContainer.innerHTML = '';
     }
 
-    document.querySelectorAll('.muscle-row').forEach(row => {
-        row.classList.remove('status-low', 'status-optimal', 'status-high', 'status-excessive');
-        const badge = row.querySelector('.current-value');
-        if (badge) {
-            badge.classList.remove(
-                'volume-value-pill--low',
-                'volume-value-pill--optimal',
-                'volume-value-pill--high',
-                'volume-value-pill--excessive'
-            );
-        }
-    });
-}
-
-function findMuscleElement(selector, muscle) {
-    return Array.from(document.querySelectorAll(selector))
-        .find(element => element.getAttribute('data-muscle') === muscle);
+    syncDistributionTabStop();
 }

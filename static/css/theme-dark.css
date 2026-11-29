@@ -242,7 +242,7 @@
 }
 
 /* Tables and Results Section */
-:where([data-theme="dark"] .results-section),
+:where([data-theme="dark"] .results-section:not(.volume-distribution-section)),
 :where([data-theme="dark"] .table-responsive) {
     color: var(--text-primary) !important;
     border: 1px solid var(--border-color);
@@ -290,7 +290,7 @@
 
 /* Remove any white backgrounds that might be overriding */
 :where([data-theme="dark"] .table-responsive),
-:where([data-theme="dark"] .results-section),
+:where([data-theme="dark"] .results-section:not(.volume-distribution-section)),
 :where([data-theme="dark"] .table) {
     background: none !important;
 }
