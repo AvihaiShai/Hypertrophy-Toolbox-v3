@@ -48,8 +48,18 @@ ROOT = Path(__file__).resolve().parents[1]
 COMPONENTS = ROOT / "static" / "css" / "components.css"
 # The existing rules keep their measured line anchors after the opt-in Summary styles.
 SUMMARY_PREFIX_LINES = 104
+PROFILE_DISABLED_SELECT_LINES = 8
+PROFILE_SHARED_COMPONENT_LINES = 66
+SHARED_TOAST_FOCUS_LINES = 16
+SHARED_TOAST_PHONE_LINES = 9
 LEGACY_START = "/* Button Base Styles - Glass Effect Enhancement */"
 SUMMARY_FAMILY_COUNTS = {r":where\(": 5, r":focus": 3, r"::[\w-]+": 3, r"@media": 2}
+PROFILE_DISABLED_SELECT = re.compile(
+    r"^\.ui-select--disabled-outline:disabled\s*\{\s*"
+    r"border-color: var\(--ink-3\);\s*border-style: dashed;\s*"
+    r"background: var\(--surface-1\);\s*color: var\(--ink-2\);\s*"
+    r"opacity: 1;\s*cursor: not-allowed;\s*\}", re.M,
+)
 
 # The Body Composition and Backup control variants follow the old line anchors.
 BODY_BACKUP_CONTROL_LINES = 24
@@ -89,12 +99,38 @@ VOLUME_FAMILY_RULES = (
         r"^body:has\(#volume-splitter-app\) \.toast-action-slot > \.btn\s*\{\s*"
         r"--button-transition: none;\s*color: var\(--ink-1\);\s*background: var\(--surface-2\);\s*\}", re.M,
     ),
+)
+
+# Keep Profile's opt-in variants and the shared Close treatment out of the
+# historical counts only when their full selector and declaration block match.
+PROFILE_COMPONENT_FAMILY_RULES = (
+    re.compile(
+        r"^\.ui-controls--accent\s*\{\s*"
+        r"--ui-control-accent: color-mix\(in srgb, var\(--accent\) 72%, var\(--ink-1\)\);\s*"
+        r"--focus-ring-color: var\(--ui-control-accent\);\s*\}", re.M,
+    ),
+    re.compile(
+        r"^@media \(min-width: 1360px\)\s*\{\s*"
+        r"\.ui-segmented--stacked \.ui-segmented__label\s*\{\s*padding-inline: 3px;\s*\}\s*\}", re.M,
+    ),
+    re.compile(
+        r"^@media \(min-width: 768px\)\s*\{\s*\.ui-checkbox\s*\{\s*min-height: 32px;\s*\}\s*\}", re.M,
+    ),
+)
+SHARED_TOAST_FAMILY_RULES = (
+    re.compile(
+        r"^#liveToast \.btn-close\s*\{\s*position: relative;\s*\}\s*"
+        r"#liveToast \.btn-close:focus-visible::after\s*\{\s*"
+        r'content: "";\s*position: absolute;\s*inset: 0;\s*border-radius: inherit;\s*'
+        r"outline: 2px solid white;\s*outline-offset: 2px;\s*"
+        r"box-shadow: 0 0 0 5px black;\s*pointer-events: none;\s*\}", re.M,
+    ),
     re.compile(
         r"^@media \(max-width: 480px\)\s*\{\s*"
-        r"body:has\(#volume-splitter-app\) \.toast-container:has\(\.toast-action-slot > \.btn\)\s*\{\s*"
-        r"left: 0;\s*width: auto;\s*\}\s*"
-        r"body:has\(#volume-splitter-app\) \.toast-container > \.toast:has\(\.toast-action-slot > \.btn\)\s*\{\s*"
-        r"min-width: 0;\s*max-width: calc\(100% - 30px\);\s*margin-left: auto;\s*\}\s*"
+        r"\.toast-container:has\(> #liveToast\)\s*\{\s*left: 0;\s*width: auto;\s*\}\s*"
+        r"#liveToast\s*\{\s*min-width: 0;\s*max-width: calc\(100% - 30px\);\s*margin-left: auto;\s*\}\s*"
+        r"#liveToast \.toast-body\s*\{\s*min-width: 0;\s*overflow-wrap: anywhere;\s*\}\s*"
+        r"#liveToast \.btn-close\s*\{\s*flex-shrink: 0;\s*\}\s*"
         r"body:has\(#volume-splitter-app\) \.toast-action-slot > \.btn\s*\{\s*"
         r"max-width: calc\(100% - 12px\);\s*min-height: 2lh;\s*overflow-wrap: anywhere;\s*\}\s*\}", re.M,
     ),
@@ -166,8 +202,12 @@ def _rule_body_at_line(css: str, selector: str, line: int) -> str:
     WP4.4-a already uses for the layer span, and it fails loudly instead of
     silently drifting onto a different rule.
     """
-    # All these legacy frame anchors followed the removed Volume-only block.
-    line += SUMMARY_PREFIX_LINES - VOLUME_RETIRED_COMPONENT_LINES
+    # These anchors follow the removed Volume block, the select variant in the
+    # shared prefix, and the toast focus rules. The later controls follow them.
+    line += (
+        SUMMARY_PREFIX_LINES + PROFILE_DISABLED_SELECT_LINES
+        - VOLUME_RETIRED_COMPONENT_LINES + SHARED_TOAST_FOCUS_LINES
+    )
     for match in re.finditer(_head_pattern(selector), css, flags=re.S):
         if css.count("\n", 0, match.start()) + 1 != line:
             continue
@@ -402,11 +442,12 @@ def test_excluded_families_are_numerically_frozen() -> None:
     """
     raw = _css()
     prefix, marker, legacy = raw.partition(LEGACY_START)
-    assert marker and prefix.count("\n") == SUMMARY_PREFIX_LINES
-    summary_css = _strip_comments(prefix)
+    assert marker and prefix.count("\n") == SUMMARY_PREFIX_LINES + PROFILE_DISABLED_SELECT_LINES
+    summary_css, count = PROFILE_DISABLED_SELECT.subn("", _strip_comments(prefix))
+    assert count == 1
     legacy_css = _strip_comments(legacy)
     assert len(BODY_BACKUP_MOBILE_CONTROLS.findall(legacy_css)) == 1
-    for rule in VOLUME_FAMILY_RULES:
+    for rule in (*VOLUME_FAMILY_RULES, *PROFILE_COMPONENT_FAMILY_RULES, *SHARED_TOAST_FAMILY_RULES):
         legacy_css, count = rule.subn("", legacy_css)
         assert count == 1, rule.pattern
     for pattern, expected in FROZEN_FAMILY_COUNTS.items():
@@ -536,7 +577,12 @@ def test_the_deletion_was_pure_removal() -> None:
     """Pin the original h deletion and the current post-migration totals."""
     raw = _css()
     before_volume_retirement = 4576 + SUMMARY_PREFIX_LINES + BODY_BACKUP_CONTROL_LINES + VOLUME_SHARED_COMPONENT_LINES
-    assert raw.count("\n") == before_volume_retirement - VOLUME_RETIRED_COMPONENT_LINES + VOLUME_PRESS_OPT_IN_LINES
+    profile_control_lines = PROFILE_DISABLED_SELECT_LINES + PROFILE_SHARED_COMPONENT_LINES
+    toast_lines = SHARED_TOAST_FOCUS_LINES + SHARED_TOAST_PHONE_LINES
+    assert raw.count("\n") == (
+        before_volume_retirement - VOLUME_RETIRED_COMPONENT_LINES + VOLUME_PRESS_OPT_IN_LINES
+        + profile_control_lines + toast_lines
+    )
     assert len(re.findall(r"!important", _strip_comments(raw))) == 539 - VOLUME_RETIRED_IMPORTANT_DECLARATIONS
     assert BEFORE_IMPORTANT - AFTER_IMPORTANT == 20
     assert BEFORE_LINES - AFTER_LINES == 138

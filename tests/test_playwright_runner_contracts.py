@@ -168,17 +168,17 @@ npx() {
 
 def assert_full_e2e_selector_contract(script: str, root: Path) -> None:
     current = {f"e2e/{path.name}" for path in E2E.glob("*.spec.ts")}
-    assert len(current) == 33
+    assert len(current) == 35
     assert len(EXACT_VISUAL_SEED_SPECS) == 3
     assert EXACT_VISUAL_SEED_SPECS <= current
     expected_current = current - EXACT_VISUAL_SEED_SPECS
-    assert len(expected_current) == 30
+    assert len(expected_current) == 32
 
     result, argv = run_full_e2e_script(script, root / "current", current)
     assert result.returncode == 0, result.stderr.decode()
     assert argv is not None
     assert argv[:3] == ["playwright", "test", "--project=chromium"]
-    assert len(argv[3:]) == 30
+    assert len(argv[3:]) == 32
     assert set(argv[3:]) == expected_current
 
     near_and_punctuated = {

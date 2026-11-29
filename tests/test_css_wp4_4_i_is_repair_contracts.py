@@ -68,6 +68,11 @@ BODY_BACKUP_CONTROL_LINES = 24
 VOLUME_SHARED_COMPONENT_LINES = 86
 # Volume retired a 64-line shared override and added the opt-in press line.
 VOLUME_SHARED_COMPONENT_LINE_DELTA = -63
+# The select variant is in the prefix. The other approved additions follow it.
+PROFILE_DISABLED_SELECT_LINES = 8
+PROFILE_SHARED_COMPONENT_LINES = 66
+SHARED_TOAST_FOCUS_LINES = 16
+SHARED_TOAST_PHONE_LINES = 9
 
 
 def _css() -> str:
@@ -108,10 +113,11 @@ def _is_groups(css: str) -> list[str]:
 def test_the_repair_added_no_lines() -> None:
     """Account for the Summary prefix and later shared control changes."""
     prefix, marker, repaired = _css().partition("/* Button Base Styles - Glass Effect Enhancement */")
-    assert marker and prefix.count("\n") == 104
+    assert marker and prefix.count("\n") == 104 + PROFILE_DISABLED_SELECT_LINES
     assert repaired.count("\n") == (
         4576 + BODY_BACKUP_CONTROL_LINES + VOLUME_SHARED_COMPONENT_LINES
-        + VOLUME_SHARED_COMPONENT_LINE_DELTA
+        + VOLUME_SHARED_COMPONENT_LINE_DELTA + PROFILE_SHARED_COMPONENT_LINES
+        + SHARED_TOAST_FOCUS_LINES + SHARED_TOAST_PHONE_LINES
     )
 
 
