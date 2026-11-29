@@ -129,9 +129,12 @@ test.describe('Global Smoke and Navigation', () => {
     );
   });
 
-  test('Home opens real Weekly movement coverage and leaves Erase on Home', async ({ page }) => {
+  test('Home opens real Weekly movement coverage and leaves Erase on Home', async ({ page }, info) => {
     await page.goto(ROUTES.HOME);
-    await followHomeWeekly(page);
+    const coverage = await followHomeWeekly(page);
+    await info.attach('actual Weekly coverage at the Home destination', {
+      body: JSON.stringify(coverage), contentType: 'application/json',
+    });
     await expect(eraseTrigger(page)).toHaveCount(0);
     await expect(page.locator('#eraseDataModal')).toHaveCount(0);
   });

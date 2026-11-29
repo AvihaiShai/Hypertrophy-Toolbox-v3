@@ -1,6 +1,6 @@
 // Shared Home navigation, Bootstrap Erase and viewport checks.
 import type { Locator, Page, Request, Route } from '@playwright/test';
-import { expect, ROUTES, waitForPageReady } from './strict-fixtures';
+import { API_ENDPOINTS, expect, ROUTES, waitForPageReady } from './strict-fixtures';
 
 export const eraseTrigger = (page: Page) => page.locator('#eraseDataBtn');
 export const eraseModal = (page: Page) => page.locator('#eraseDataModal');
@@ -23,6 +23,45 @@ export const RECOVERY_DIRECTIONS = 'Restoring this backup requires manually repl
 export const ERASE_CONFIRMATION = { confirm: 'ERASE_ALL_DATA' };
 export const ERASE_MESSAGE = 'All data has been erased and tables reinitialized successfully.';
 export const TEST_SNAPSHOT = 'database_20261129_125959.db';
+
+function isMainDocumentRequest(page: Page, request: Request) {
+  // History state writes emit framenavigated without requesting a document.
+  return request.isNavigationRequest() && request.resourceType() === 'document' && request.frame() === page.mainFrame();
+}
+
+export function trackDocuments(page: Page) {
+  const loads: string[] = [];
+  page.on('request', request => { if (isMainDocumentRequest(page, request)) loads.push(request.url()); });
+  return loads;
+}
+
+export const nextDocument = (page: Page, timeout?: number) => page.waitForEvent('request', {
+  predicate: request => isMainDocumentRequest(page, request), timeout,
+});
+
+export function documentBoot(page: Page) {
+  return page.evaluate(() => ({
+    url: location.href,
+    timeOrigin: performance.timeOrigin,
+    type: (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type,
+  }));
+}
+
+export async function verifyReload(page: Page, before: Awaited<ReturnType<typeof documentBoot>>, requested: Promise<Request>) {
+  const request = await requested;
+  expect(request.method()).toBe('GET');
+  expect(request.url()).toBe(before.url);
+  const response = await request.response();
+  expect(response?.ok(), 'the main document reload receives a successful response').toBe(true);
+  await page.waitForFunction(timeOrigin => performance.timeOrigin !== timeOrigin, before.timeOrigin);
+  await page.waitForLoadState('domcontentloaded');
+  const after = await documentBoot(page);
+  expect(after.timeOrigin, 'reload starts a new document boot').not.toBe(before.timeOrigin);
+  expect(after, 'the app can read a genuine document reload from native navigation timing').toMatchObject({
+    url: before.url, type: 'reload',
+  });
+  return after;
+}
 
 export const eraseSuccess = (filename: string | null) => ({
   ok: true,
@@ -226,7 +265,7 @@ export async function followHomeWeekly(page: Page, fixture?: 'empty' | 'populate
   await expect.soft(action).toHaveText('Open Weekly Summary', { timeout: 1000 });
   await expect(action).toHaveAttribute('href', ROUTES.WEEKLY_SUMMARY);
   const received = page.waitForResponse(resp =>
-    new URL(resp.url()).pathname === '/api/pattern_coverage' && resp.request().method() === 'GET');
+    new URL(resp.url()).pathname === API_ENDPOINTS.PATTERN_COVERAGE && resp.request().method() === 'GET');
   await action.click();
   const destination = new URL(page.url());
   expect({ path: destination.pathname, fragment: destination.hash }).toEqual({ path: ROUTES.WEEKLY_SUMMARY, fragment: '' });
@@ -238,17 +277,21 @@ export async function followHomeWeekly(page: Page, fixture?: 'empty' | 'populate
   } });
 
   const routines = Object.entries(result.data.sets_per_routine);
+  const patterns = Object.keys(result.data.total);
   const report = page.locator('#pattern-coverage-container');
-  if (fixture === 'empty') expect(routines).toEqual([]);
+  if (fixture === 'empty') expect({ routines, patterns }).toEqual({ routines: [], patterns: [] });
   if (fixture === 'populated') expect(routines.length).toBeGreaterThan(0);
+  const routineHeading = { name: 'Sets per Routine', exact: true };
   if (routines.length) {
     await expect(report.getByRole('heading', { name: 'Total Sets by Movement Pattern' })).toBeVisible();
-    await expect(report.getByRole('heading', { name: 'Sets per Routine' })).toBeVisible();
-    for (const [name, count] of routines) {
-      const routine = report.getByRole('listitem').filter({ hasText: name }).filter({ hasText: `${count} sets` });
-      await expect(routine).toHaveCount(1);
-    }
+    await expect(report.getByRole('heading', routineHeading)).toBeVisible();
+    const rows = report.locator('section').filter({ has: page.getByRole('heading', routineHeading) }).getByRole('listitem');
+    await expect(rows).toHaveCount(routines.length);
+    expect(await rows.evaluateAll(items => items.map(item => ({ name: item.firstChild?.textContent?.trim(),
+      sets: item.querySelector('b')?.textContent?.trim() }))), 'each rendered routine has its exact reported set count')
+      .toEqual(routines.map(([name, count]) => ({ name, sets: `${count} sets` })));
   } else {
+    expect(patterns).toEqual([]);
     await expect(report).toHaveText('No exercises in your workout plan yet. Add exercises to see pattern coverage analysis.');
   }
 
@@ -259,4 +302,5 @@ export async function followHomeWeekly(page: Page, fixture?: 'empty' | 'populate
     const area = await readViewportArea(heading);
     return area.top >= area.navBottom && area.bottom <= area.viewportHeight && area.unobscured;
   }, { message: 'ordinary scrolling reaches the Weekly report below the fixed navbar' }).toBe(true);
+  return { state: routines.length ? 'populated' : 'empty', routineCount: routines.length, patternCount: patterns.length };
 }

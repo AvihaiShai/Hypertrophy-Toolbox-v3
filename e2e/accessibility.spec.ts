@@ -23,8 +23,8 @@ import {
 } from './fixtures';
 import type { Page } from '@playwright/test';
 import {
-  confirmErase, eraseModal, erasePending, eraseReceipt, eraseSuccess, eraseUnknown, expectDialogTargets,
-  holdGate, loadHome, mockErase, openErase, readDialogGeometry, TEST_SNAPSHOT,
+  confirmErase, documentBoot, eraseModal, erasePending, eraseReceipt, eraseSuccess, eraseUnknown, expectDialogTargets,
+  holdGate, loadHome, mockErase, nextDocument, openErase, readDialogGeometry, TEST_SNAPSHOT, verifyReload,
 } from './home-fixture';
 import {
   addGoal, chooser, CONTROL_GOALS, goalRow, goalRows, goalsPanel, removeGoals,
@@ -1132,10 +1132,20 @@ test.describe('Home revealed Erase accessibility', () => {
             await incoming.wait;
             await expect(erasePending(page)).toBeVisible();
             expectDialogTargets(await readDialogGeometry(page));
-            await scan('pending', '#eraseDataModal');
-            const reloaded = page.waitForEvent('framenavigated', { predicate: frame => frame === page.mainFrame() });
+            const pendingDialog = await eraseModal(page).evaluateHandle(dialog => dialog);
+            try {
+              await scan('pending', '#eraseDataModal');
+              expect(await pendingDialog.evaluate(dialog => dialog === document.getElementById('eraseDataModal')),
+                'the pending scan finishes on the same confirmation element').toBe(true);
+              await expect(eraseModal(page)).toHaveClass(/\bshow\b/);
+              await expect(erasePending(page)).toBeVisible();
+            } finally {
+              await pendingDialog.dispose();
+            }
+            const before = await documentBoot(page);
+            const reloaded = nextDocument(page);
             held.release();
-            await reloaded;
+            await verifyReload(page, before, reloaded);
             await expect(eraseReceipt(page)).toBeVisible();
             await scan('reloaded receipt');
 

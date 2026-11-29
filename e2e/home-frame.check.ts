@@ -285,6 +285,26 @@ test('Erase actual trigger paints the shared confirmation and each safe dismissa
           message: 'native wheel reaches short-dialog warning content', timeout: 1500,
         })
           .toBeGreaterThan(0);
+        const readTail = () => body.evaluate(node => {
+          const viewport = node.getBoundingClientRect();
+          const catalog = node.lastElementChild;
+          const text = catalog?.textContent?.trim();
+          if (text !== 'The exercise catalog stays available.') return { text, fragments: [], visible: false };
+          const range = document.createRange();
+          range.selectNodeContents(catalog!);
+          const fragments = [...range.getClientRects()].filter(box => box.width > 0 && box.height > 0);
+          return { text, fragments: fragments.map(box => [box.left, box.top, box.right, box.bottom]),
+            visible: fragments.length > 0 && fragments.every(box => box.left >= viewport.left - 0.5
+              && box.right <= viewport.right + 0.5 && box.top >= Math.max(0, viewport.top) - 0.5
+              && box.bottom <= Math.min(innerHeight, viewport.bottom) + 0.5
+              && catalog!.contains(document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2))) };
+        });
+        await expect.configure({ soft: true }).poll(async () => (await readTail()).visible, {
+          message: 'native wheel exposes all painted catalog text within the short scrolling body', timeout: 1500,
+        }).toBe(true);
+        await info.attach(`short Erase body catalog tail ${theme}`, {
+          body: JSON.stringify(await readTail()), contentType: 'application/json',
+        });
       }
       const copy = await dialog.innerText();
       expect.soft(copy).toContain('The exercise catalog stays available.');

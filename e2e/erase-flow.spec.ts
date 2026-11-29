@@ -3,15 +3,15 @@ import { realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { addPlanRow, SQUAT } from './workout-plan-fixture';
-import type { Locator, Page, Request, Route, TestInfo } from '@playwright/test';
+import type { Locator, Page, Route, TestInfo } from '@playwright/test';
 import { test, expect } from './console-guard';
 import { ROUTES } from './fixtures';
 import {
-  cancelErase, clickEraseBackdrop, closeErase, confirmErase, ERASE_MESSAGE, ERASE_REFUSAL, ERASE_UNSENT,
+  cancelErase, clickEraseBackdrop, closeErase, confirmErase, documentBoot, ERASE_MESSAGE, ERASE_REFUSAL, ERASE_UNSENT,
   eraseBanner, eraseError, eraseModal, eraseModalTransition, erasePanel, erasePending, eraseReceipt,
   eraseSuccess, eraseTrigger, eraseUnknown, expectDialogTargets, holdGate, isEraseEndpoint, loadHome,
-  mockErase, NO_BACKUP, openErase, readDialogGeometry, readViewportArea, RECOVERY_DIRECTIONS,
-  TEST_SNAPSHOT, verifyEraseRequest,
+  mockErase, nextDocument, NO_BACKUP, openErase, readDialogGeometry, readViewportArea, RECOVERY_DIRECTIONS,
+  TEST_SNAPSHOT, trackDocuments, verifyEraseRequest, verifyReload,
 } from './home-fixture';
 
 test.describe.configure({ retries: 0 });
@@ -34,45 +34,6 @@ function failedEraseConsole(status?: 400 | 500) {
     match: new RegExp(`^${WRAPPER_ERROR}: ${POST_CONTEXT}, status: ${status}, error: Object\\}$`),
     reason: 'The shared wrapper reports the intercepted Erase HTTP status',
   }];
-}
-
-function trackDocuments(page: Page) {
-  const loads: string[] = [];
-  page.on('request', request => { if (isMainDocumentRequest(page, request)) loads.push(request.url()); });
-  return loads;
-}
-
-function isMainDocumentRequest(page: Page, request: Request) {
-  // History state writes emit framenavigated without requesting a document.
-  return request.isNavigationRequest() && request.resourceType() === 'document' && request.frame() === page.mainFrame();
-}
-
-const nextDocument = (page: Page, timeout?: number) => page.waitForEvent('request', {
-  predicate: request => isMainDocumentRequest(page, request), timeout,
-});
-
-function documentBoot(page: Page) {
-  return page.evaluate(() => ({
-    url: location.href,
-    timeOrigin: performance.timeOrigin,
-    type: (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type,
-  }));
-}
-
-async function verifyReload(page: Page, before: Awaited<ReturnType<typeof documentBoot>>, requested: Promise<Request>) {
-  const request = await requested;
-  expect(request.method()).toBe('GET');
-  expect(request.url()).toBe(before.url);
-  const response = await request.response();
-  expect(response?.ok(), 'the main document reload receives a successful response').toBe(true);
-  await page.waitForFunction(timeOrigin => performance.timeOrigin !== timeOrigin, before.timeOrigin);
-  await page.waitForLoadState('domcontentloaded');
-  const after = await documentBoot(page);
-  expect(after.timeOrigin, 'reload starts a new document boot').not.toBe(before.timeOrigin);
-  expect(after, 'the app can read a genuine document reload from native navigation timing').toMatchObject({
-    url: before.url, type: 'reload',
-  });
-  return after;
 }
 
 async function expectNoMoreDocuments(page: Page) {
@@ -110,7 +71,7 @@ function expectNoToastOverlap(toast: Awaited<ReturnType<typeof readViewportArea>
   expect.soft(overlaid, `${label} and the toast do not paint over each other`).toBe(false);
 }
 
-async function expectReceipt(page: Page, filename: string | null) {
+async function expectReceipt(page: Page, filename: string | null, requireBanner = true) {
   const receipt = eraseReceipt(page);
   await expect(receipt).toBeVisible({ timeout: 2500 });
   await expect(receipt).toBeFocused();
@@ -131,8 +92,10 @@ async function expectReceipt(page: Page, filename: string | null) {
     if (toastArea) expectNoToastOverlap(toastArea, area, 'The exact returned filename');
     expect.soft(await file.evaluate(node => getComputedStyle(node).userSelect), 'the exact path can be copied').not.toBe('none');
     expect.soft(area.scrollY, 'the filename is shown at the scrolled Erase position').toBeGreaterThan(0);
-    await expect(eraseBanner(page)).toHaveCount(1);
-    await expect(eraseBanner(page)).toContainText(`data/auto_backup/${filename}`);
+    if (requireBanner || await eraseBanner(page).count()) {
+      await expect(eraseBanner(page)).toHaveCount(1);
+      await expect(eraseBanner(page)).toContainText(`data/auto_backup/${filename}`);
+    }
   } else {
     await expect(receipt.locator('code:visible')).toHaveCount(0);
     await expect(eraseBanner(page)).toHaveCount(0);
@@ -172,6 +135,38 @@ function blockedSessionTransfer(page: Page) {
       if (this === sessionStorage) throw new DOMException('session storage blocked by test', 'SecurityError');
       return store.call(this, key, value);
     };
+  });
+}
+
+async function closePaint(close: Locator) {
+  return close.evaluate(node => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext('2d')!;
+    const rgba = (color: string) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+      return [...ctx.getImageData(0, 0, 1, 1).data];
+    };
+    const surface = rgba(getComputedStyle(node.closest('.modal-content')!).backgroundColor);
+    const button = getComputedStyle(node);
+    const luminance = (rgb: number[]) => [0.2126, 0.7152, 0.0722].reduce((sum, weight, index) => {
+      const value = rgb[index] / 255;
+      return sum + weight * (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+    }, 0);
+    const backdrop = luminance(surface);
+    return ['::before', '::after'].map(pseudo => {
+      const stroke = getComputedStyle(node, pseudo);
+      const color = rgba(stroke.backgroundColor);
+      const opacity = Number(button.opacity) * Number(stroke.opacity) * color[3] / 255;
+      const ink = luminance(surface.slice(0, 3).map((value, index) => value + (color[index] - value) * opacity));
+      return {
+        visible: stroke.content !== 'none' && stroke.display !== 'none' && stroke.visibility === 'visible'
+          && parseFloat(stroke.width) >= 12 && parseFloat(stroke.height) >= 1,
+        contrast: (Math.max(ink, backdrop) + 0.05) / (Math.min(ink, backdrop) + 0.05),
+      };
+    });
   });
 }
 
@@ -324,6 +319,8 @@ test('a held request blocks duplicate activation, all dismissal paths and keeps 
     try {
       await loadHome(page, baseURL!, 320, 568, 'dark');
       await openErase(page);
+      const close = closeErase(page);
+      const readyClose = await closePaint(close);
       await confirmErase(page).evaluate(node => {
         // Dispatch in one task, even if the first handler synchronously disables the button.
         for (let index = 0; index < 3; index++) node.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -336,7 +333,18 @@ test('a held request blocks duplicate activation, all dismissal paths and keeps 
       await expect(pending).toBeFocused({ timeout: 2000 });
       const geometry = await readDialogGeometry(page);
       expectDialogTargets(geometry);
+      await expect(close).toBeDisabled();
+      const pendingClose = await closePaint(close);
+      for (const [index, stroke] of pendingClose.entries()) {
+        expect.soft(stroke.visible, 'the disabled Close retains both painted strokes').toBe(true);
+        expect.soft(stroke.contrast, 'the disabled Close remains identifiable against the dialog').toBeGreaterThanOrEqual(3);
+        expect.soft(readyClose[index].contrast - stroke.contrast, 'the pending Close visibly loses ready-state emphasis')
+          .toBeGreaterThanOrEqual(0.25);
+      }
       await info.attach('short phone pending dialog bounds', { body: JSON.stringify(geometry, null, 2), contentType: 'application/json' });
+      await info.attach('Close deciding and pending paint', {
+        body: JSON.stringify({ readyClose, pendingClose }), contentType: 'application/json',
+      });
 
       for (const button of [confirmErase(page), cancelErase(page), closeErase(page)]) {
         await expect(button).toBeDisabled();
@@ -383,21 +391,27 @@ test.describe('canonical HTTP 400', () => {
   });
 });
 
-const ambiguous: { name: string; status?: 400 | 500; abort?: boolean; syntax?: boolean; send: (route: Route) => Promise<void> }[] = [
+const ambiguous: { name: string; status?: 400 | 500; abort?: boolean; wrapperError?: boolean; send: (route: Route) => Promise<void> }[] = [
   { name: 'the HTTP 500 error envelope', status: 500, send: route => route.fulfill({ status: 500, json: SERVER_ERROR }) },
   { name: 'a validation code with HTTP 500', status: 500, send: route => route.fulfill({ status: 500, json: VALIDATION }) },
   { name: 'noncanonical HTTP 400 validation', status: 400,
     send: route => route.fulfill({ status: 400, json: { ok: false, code: 'VALIDATION_ERROR', message: VALIDATION.message } }) },
   { name: 'a lost network response', abort: true, send: route => route.abort('failed') },
-  { name: 'an invalid JSON response', syntax: true,
+  { name: 'an invalid JSON response', wrapperError: true,
     send: route => route.fulfill({ status: 200, contentType: 'application/json', body: '{' }) },
   { name: 'an unexpected HTML 2xx response',
     send: route => route.fulfill({ status: 200, contentType: 'text/html', body: '<main>Unexpected response</main>' }) },
+  { name: 'a canonical filename body with HTTP 202', wrapperError: true,
+    send: route => route.fulfill({ status: 202, json: eraseSuccess(TEST_SNAPSHOT) }) },
+  { name: 'a canonical null body with HTTP 202', wrapperError: true,
+    send: route => route.fulfill({ status: 202, json: eraseSuccess(null) }) },
+  { name: 'a canonical body claiming HTTP 200 with real HTTP 201', wrapperError: true,
+    send: route => route.fulfill({ status: 201, json: { ...eraseSuccess(TEST_SNAPSHOT), httpStatus: 200 } }) },
 ];
 
 for (const scenario of ambiguous) {
   test.describe(scenario.name, () => {
-    const expected = scenario.status || scenario.abort || scenario.syntax ? failedEraseConsole(scenario.status) : [];
+    const expected = scenario.status || scenario.abort || scenario.wrapperError ? failedEraseConsole(scenario.status) : [];
     if (scenario.abort) expected.push({ match: 'Failed to load resource: net::ERR_FAILED', reason: 'The test aborts the Erase response' });
     test.use({ consoleAllowlist: { expected } });
     test('leaves a persistent unknown result with no repeat or reload', async ({ page, baseURL }) => {
@@ -416,6 +430,109 @@ for (const scenario of ambiguous) {
       verifyEraseRequest(sent[0]);
     });
   });
+}
+
+test('Erase refuses native Fetch redirects while ordinary wrapper callers keep their defaults', async ({ page, baseURL }) => {
+  const probePath = '/__home_wrapper_status_probe';
+  await page.addInitScript(probe => {
+    const fetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const request = new Request(input, init);
+      const pathname = new URL(request.url).pathname;
+      if (pathname === '/erase-data' || pathname === probe) {
+        document.documentElement.setAttribute(pathname === probe ? 'data-test-probe-redirect' : 'data-test-erase-redirect', request.redirect);
+      }
+      return fetch(input, init);
+    };
+  }, probePath);
+  await page.route(new URL(probePath, baseURL!).href, route => route.fulfill({ status: 201, json: { created: true } }));
+  const sent = await mockErase(page, baseURL!, route => route.fulfill({ json: { ok: true, status: 'success', data: {} } }));
+  await loadHome(page, baseURL!, 390, 844, 'light');
+  const result = await page.evaluate(async ({ modulePath, probePath }) => {
+    const { api } = await import(modulePath);
+    return api.post(probePath, {}, { showLoading: false, showErrorToast: false });
+  }, { modulePath: '/static/js/modules/fetch-wrapper.js', probePath });
+  expect(result).toMatchObject({ created: true });
+  await expect(page.locator('html')).toHaveAttribute('data-test-probe-redirect', 'follow');
+
+  const documents = trackDocuments(page);
+  await openErase(page);
+  await eraseModalTransition(page, 'hidden', () => confirmErase(page).click());
+  await expect.soft(page.locator('html'), 'the immutable native Erase Request rejects redirects')
+    .toHaveAttribute('data-test-erase-redirect', 'error', { timeout: 1000 });
+  await expectUnknownResult(page);
+  await eraseTrigger(page).dispatchEvent('click');
+  await confirmErase(page).dispatchEvent('click');
+  await expectNoMoreDocuments(page);
+  expect(documents).toEqual([]);
+  expect(sent).toHaveLength(1);
+  verifyEraseRequest(sent[0]);
+});
+
+function historyEntryKey(page: Page) {
+  return page.evaluate(() => (window as Window & { navigation?: { currentEntry?: { key: string } } }).navigation?.currentEntry?.key);
+}
+
+for (const confirmed of [true, false]) {
+  test(`same-document skip-link Back preserves the ${confirmed ? 'confirmed' : 'unconfirmed'} Erase lock and outcome`,
+    async ({ page, baseURL }, info) => {
+      const sent = await mockErase(page, baseURL!, route => route.fulfill({ json: confirmed
+        ? eraseSuccess(TEST_SNAPSHOT) : { ok: true, status: 'success', data: {} } }));
+      await loadHome(page, baseURL!, 390, 844, 'light');
+      await eraseTrigger(page).scrollIntoViewIfNeeded();
+      const plain = await documentBoot(page);
+      const plainEntry = await historyEntryKey(page);
+      expect(plainEntry).toBeTruthy();
+      const documents = trackDocuments(page);
+      await page.getByRole('link', { name: 'Skip to main content' }).focus();
+      await page.keyboard.press('Enter');
+      await expect(page).toHaveURL(/#main-content$/);
+      const fragment = await documentBoot(page);
+      const fragmentEntry = await historyEntryKey(page);
+      expect(fragment.timeOrigin).toBe(plain.timeOrigin);
+      expect(fragmentEntry).toBeTruthy();
+      expect(fragmentEntry).not.toBe(plainEntry);
+
+      await openErase(page);
+      await eraseModalTransition(page, 'hidden', () => confirmErase(page).click());
+      if (confirmed) await expectReceipt(page, TEST_SNAPSHOT);
+      else await expectUnknownResult(page);
+      await page.evaluate(() => {
+        window.addEventListener('popstate', event => {
+          document.documentElement.setAttribute('data-test-erase-history', String(event.isTrusted));
+        }, { once: true });
+      });
+      await page.goBack();
+      await expect(page.locator('html')).toHaveAttribute('data-test-erase-history', 'true');
+      expect(await documentBoot(page)).toEqual(plain);
+      expect(await historyEntryKey(page)).toBe(plainEntry);
+      expect(documents).toEqual([]);
+      await expect.soft(eraseTrigger(page), 'same-document Back keeps Erase locked').toBeDisabled({ timeout: 1000 });
+      const outcome = confirmed
+        ? eraseReceipt(page).getByText(`data/auto_backup/${TEST_SNAPSHOT}`, { exact: true }) : eraseUnknown(page);
+      await expect.soft(outcome, 'same-document Back preserves the local outcome').toBeVisible({ timeout: 1000 });
+      if (await outcome.isVisible()) await expectUnobscured(outcome, 'the outcome after same-document Back');
+      await expectNoMoreDocuments(page);
+      expect(documents).toEqual([]);
+      // Probe the public actions only while the trigger remains disabled. A broken
+      // lock is already recorded above, and requires no extra destructive intent.
+      if (await eraseTrigger(page).isDisabled()) {
+        await eraseTrigger(page).dispatchEvent('click');
+        await confirmErase(page).dispatchEvent('click');
+        await expect(eraseModal(page)).toBeHidden();
+      }
+      const loaded = nextDocument(page);
+      await page.reload();
+      const after = await verifyReload(page, plain, loaded);
+      await expect(eraseReceipt(page)).toHaveCount(0);
+      await expect(eraseBanner(page)).toHaveCount(0);
+      expect(documents).toEqual([plain.url]);
+      expect(sent).toHaveLength(1);
+      verifyEraseRequest(sent[0]);
+      await info.attach('same-document Back and later ordinary reload', {
+        body: JSON.stringify({ plain, plainEntry, fragment, fragmentEntry, after, documents }), contentType: 'application/json',
+      });
+    });
 }
 
 test.describe('a stalled dispatched request', () => {
@@ -559,6 +676,162 @@ for (const blockHistory of [false, true]) {
         held.release();
       }
     });
+}
+
+function historyGraph(page: Page) {
+  return page.evaluate(() => {
+    const state = history.state;
+    return {
+      keys: Object.keys(state ?? {}).sort(), sentinel: state?.sentinel, value: state?.left?.value,
+      rootCycle: !!state && state.self === state, childAlias: !!state && state.left === state.right,
+    };
+  });
+}
+
+test('history receipt transfer preserves a cyclic and aliased pre-existing graph', async ({ page, baseURL }, info) => {
+  await blockedSessionTransfer(page);
+  const sent = await mockErase(page, baseURL!, route => route.fulfill({ json: eraseSuccess(TEST_SNAPSHOT) }));
+  await loadHome(page, baseURL!, 390, 844, 'dark');
+  await page.evaluate(() => {
+    const child = { value: 736 };
+    const state: { sentinel: string; left: object; right: object; self?: unknown } = { sentinel: 'keep', left: child, right: child };
+    state.self = state;
+    history.replaceState(state, '');
+  });
+  const initial = await historyGraph(page);
+  expect(initial).toEqual({ keys: ['left', 'right', 'self', 'sentinel'], sentinel: 'keep', value: 736, rootCycle: true, childAlias: true });
+  const before = await documentBoot(page);
+  const documents = trackDocuments(page);
+  const requested = nextDocument(page);
+  await openErase(page);
+  await eraseModalTransition(page, 'hidden', () => confirmErase(page).click());
+  const afterProbe = await historyGraph(page);
+  expect.soft(afterProbe, 'the history transfer probe preserves the state graph').toEqual(initial);
+  await expectReceipt(page, TEST_SNAPSHOT);
+  const manual = eraseReceipt(page).getByRole('button', { name: 'Reload page', exact: true });
+  const needsManual = await manual.isVisible();
+  if (needsManual) {
+    await expectNoMoreDocuments(page);
+    expect(documents).toEqual([]);
+    await manual.click();
+  }
+  const after = await verifyReload(page, before, requested);
+  if (needsManual) await expect(eraseReceipt(page)).toHaveCount(0);
+  else await expectReceipt(page, TEST_SNAPSHOT);
+  const afterReload = await historyGraph(page);
+  expect.soft(afterReload, 'receipt consumption preserves the graph and removes its own marker').toEqual(initial);
+  await expectNoMoreDocuments(page);
+  expect(documents).toEqual([before.url]);
+  await page.reload();
+  await expect(eraseReceipt(page)).toHaveCount(0);
+  await expect(eraseBanner(page)).toHaveCount(0);
+  expect(sent).toHaveLength(1);
+  verifyEraseRequest(sent[0]);
+  await info.attach('history graph across transfer and reload', {
+    body: JSON.stringify({ initial, afterProbe, afterReload, before, after, needsManual }), contentType: 'application/json',
+  });
+});
+
+test('an unavailable optional banner helper leaves the filename receipt and reload working', async ({ page, baseURL }) => {
+  await page.addInitScript(() => {
+    // Withhold the shared registration on both document boots while keeping the
+    // ordinary app module, the native Fetch wrapper and Bootstrap functional.
+    Object.defineProperty(window, 'showAutoBackupBanner', { configurable: true, get: () => undefined, set: () => undefined });
+  });
+  const sent = await mockErase(page, baseURL!, route => route.fulfill({ json: eraseSuccess(TEST_SNAPSHOT) }));
+  await loadHome(page, baseURL!, 390, 844, 'light');
+  const bannerAvailable = () => page.evaluate(() => typeof (window as Window & { showAutoBackupBanner?: unknown }).showAutoBackupBanner);
+  expect(await bannerAvailable()).toBe('undefined');
+  const before = await documentBoot(page);
+  const documents = trackDocuments(page);
+  const requested = nextDocument(page);
+  void requested.catch(() => undefined);
+  await openErase(page);
+  await eraseModalTransition(page, 'hidden', () => confirmErase(page).click());
+  await expectReceipt(page, TEST_SNAPSHOT, false);
+  await expectLocalToast(page, 'success');
+  await verifyReload(page, before, requested);
+  expect(await bannerAvailable()).toBe('undefined');
+  await expectReceipt(page, TEST_SNAPSHOT, false);
+  await expectNoMoreDocuments(page);
+  expect(documents).toEqual([before.url]);
+  expect(sent).toHaveLength(1);
+  verifyEraseRequest(sent[0]);
+});
+
+for (const store of ['session', 'history'] as const) {
+  test(`an interrupted automatic ${store} reload cannot replay its receipt on a later reload`, async ({ page, baseURL }, info) => {
+    if (store === 'history') await blockedSessionTransfer(page);
+    const sent = await mockErase(page, baseURL!, route => route.fulfill({ json: eraseSuccess(TEST_SNAPSHOT) }));
+    await loadHome(page, baseURL!, 390, 844, 'light');
+    await page.evaluate(() => history.replaceState({ eraseHarnessSentinel: true }, ''));
+    const before = await documentBoot(page);
+    const entry = await historyEntryKey(page);
+    expect(entry).toBeTruthy();
+    const documents = trackDocuments(page);
+    const cdp = await page.context().newCDPSession(page);
+    const paused = holdGate();
+    const requests = new Map<string, { loader: string; url: string; method: string }>();
+    const failed = new Map<string, { canceled?: boolean; error: string }>();
+    const commits: string[] = [];
+    let interrupted = { networkId: '', status: 0 };
+    cdp.on('Network.requestWillBeSent', event => {
+      if (event.type === 'Document') requests.set(event.requestId, {
+        loader: event.loaderId, url: event.request.url, method: event.request.method,
+      });
+    });
+    cdp.on('Network.loadingFailed', event => failed.set(event.requestId, { canceled: event.canceled, error: event.errorText }));
+    cdp.on('Page.frameNavigated', event => { if (!event.frame.parentId) commits.push(event.frame.loaderId); });
+    cdp.on('Fetch.requestPaused', event => {
+      interrupted = { networkId: event.networkId ?? '', status: event.responseStatusCode ?? 0 };
+      paused.release();
+    });
+    try {
+      await cdp.send('Network.enable');
+      await cdp.send('Page.enable');
+      // Chromium pauses the real Home response before handing it to the new document.
+      await cdp.send('Fetch.enable', { patterns: [{ urlPattern: before.url, resourceType: 'Document', requestStage: 'Response' }] });
+      await openErase(page);
+      await eraseModalTransition(page, 'hidden', () => confirmErase(page).click());
+      await expectReceipt(page, TEST_SNAPSHOT);
+      await paused.wait;
+      expect(interrupted.status, 'the issued reload obtained a real Home response').toBe(200);
+      expect(requests.get(interrupted.networkId)).toMatchObject({ loader: expect.any(String), url: before.url, method: 'GET' });
+      expect(documents).toEqual([before.url]);
+      expect(commits).toEqual([]);
+
+      await cdp.send('Page.stopLoading');
+      await expect.poll(() => {
+        const failure = failed.get(interrupted.networkId);
+        return !!failure && (failure.canceled === true || failure.error.includes('ERR_ABORTED'));
+      }, { message: 'Chromium canceled the same issued reload' }).toBe(true);
+      await cdp.send('Fetch.disable');
+      expect(commits).toEqual([]);
+      expect(await documentBoot(page)).toEqual(before);
+      expect(await historyEntryKey(page)).toBe(entry);
+      await expectReceipt(page, TEST_SNAPSHOT);
+      await expect.soft(eraseReceipt(page).getByRole('button', { name: 'Reload page', exact: true }),
+        'an interrupted automatic reload exposes the one-shot fallback').toBeVisible({ timeout: 1000 });
+
+      const requested = nextDocument(page);
+      await page.reload();
+      const after = await verifyReload(page, before, requested);
+      expect(await historyEntryKey(page)).toBe(entry);
+      expect(await page.evaluate(() => history.state?.eraseHarnessSentinel)).toBe(true);
+      expect(commits).toHaveLength(1);
+      expect(documents).toEqual([before.url, before.url]);
+      expect(sent).toHaveLength(1);
+      verifyEraseRequest(sent[0]);
+      await info.attach('issued reload canceled before document commit', {
+        body: JSON.stringify({ store, before, after, entry, interrupted, requests: [...requests], failed: [...failed], commits, documents }),
+        contentType: 'application/json',
+      });
+      await expect(eraseReceipt(page), 'a later reload cannot consume an interrupted attempt').toHaveCount(0, { timeout: 1000 });
+      await expect(eraseBanner(page)).toHaveCount(0);
+    } finally {
+      await cdp.detach();
+    }
+  });
 }
 
 const SNAPSHOT_FILENAME = /^database_\d{8}_\d{6}\.db$/;

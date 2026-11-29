@@ -12,7 +12,7 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1042** |
+| Playwright tests (chromium) | **1052** |
 | Playwright spec files | **35** |
 | Required functional gate — `E2E Functional (Chromium)` | **806** tests across 25 specs |
 | pytest collected nodes (deterministic subset) | **4942** across 146 files |
@@ -32,7 +32,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `browser-navigation-state.spec.ts` | 3 | yes |
 | `dark-mode.spec.ts` | 7 | yes |
 | `empty-states.spec.ts` | 17 | yes |
-| `erase-flow.spec.ts` | 18 | — |
+| `erase-flow.spec.ts` | 28 | — |
 | `error-handling.spec.ts` | 12 | yes |
 | `exercise-catalog-fetch.spec.ts` | 2 | — |
 | `exercise-interactions.spec.ts` | 26 | yes |
