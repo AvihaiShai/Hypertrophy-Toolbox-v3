@@ -234,7 +234,7 @@ def serve() -> None:
     if not route.control or (control and control != route.control):
         raise ValueError(f"Unexpected frame control ref for {key}: {control}")
     source = Path(os.environ["FRAME_SOURCE"]).resolve()
-    if source != (run / "source" if control else REPO):
+    if source != (run / "source" if control or mode else REPO):
         raise ValueError(f"Unexpected frame source: {source}")
     database, runtime = run / "database.db", run / "runtime"
     configured_database = Path(os.environ["DB_FILE"]).resolve()
@@ -272,7 +272,8 @@ def main(argv: Sequence[str] | None = None, *, fixed_route: str | None = None) -
     if fixed_route is None:
         parser.add_argument("--route", choices=sorted(ROUTES), help="the registered route to measure")
     parser.add_argument("--control-ref", help="measure the route's pinned control commit instead of this checkout")
-    parser.add_argument("--ordinary", action="store_true", help="measure the Workout Log with browser motion enabled")
+    parser.add_argument("--ordinary", action="store_true",
+                        help="measure the archived Workout Log with browser motion enabled")
     parser.add_argument("--serve", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.serve:
@@ -289,37 +290,54 @@ def main(argv: Sequence[str] | None = None, *, fixed_route: str | None = None) -
         parser.error(f"route {key} has no control ref, so its check cannot be shown to fail")
     if args.control_ref is not None and args.control_ref != route.control:
         parser.error(f"--control-ref for {key} accepts only {route.control}")
+    revision = args.control_ref
+    if args.ordinary:
+        revision = subprocess.check_output(
+            ["git", "rev-parse", "--verify", f"{args.control_ref or 'HEAD'}^{{commit}}"],
+            cwd=REPO, text=True,
+        ).strip()
     runs = runs_dir(key)
     runs.mkdir(parents=True, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix="control-" if args.control_ref else "candidate-", dir=runs))
     database, runtime = run / "database.db", run / "runtime"
     validate_paths(run, database, runtime)
     source = REPO
-    if args.control_ref:
+    if revision:
         source = run / "source"
         archive = run / "source.zip"
-        subprocess.run(["git", "archive", "--format=zip", "-o", str(archive), route.control], cwd=REPO, check=True)
+        subprocess.run(["git", "archive", "--format=zip", "-o", str(archive), revision], cwd=REPO, check=True)
         with zipfile.ZipFile(archive) as files:
             files.extractall(source)
         archive.unlink()
+    if args.ordinary:
+        archived_lock = (source / "package-lock.json").read_bytes().replace(b"\r\n", b"\n")
+        checkout_lock = (REPO / "package-lock.json").read_bytes().replace(b"\r\n", b"\n")
+        if archived_lock != checkout_lock:
+            raise ValueError("Ordinary browser harness and archived source have different dependency lockfiles")
     prepare(route, run, database, runtime, source)
     if args.ordinary:
-        revision = args.control_ref or subprocess.check_output(
-            ["git", "rev-parse", "--verify", "HEAD"], cwd=REPO, text=True,
-        ).strip()
         paths = (
-            "e2e/fixtures/database.visual.seed.db", "package-lock.json", "templates/workout_log.html",
-            "static/js/modules/workout-log.js", "static/js/modules/ui-handlers.js",
-            "static/css/pages-workout-log.css", "static/css/components.css",
+            "e2e/fixtures/database.visual.seed.db", "e2e/scripts/prepare_visual_db.py", "package-lock.json",
+            "templates/base.html", "templates/workout_log.html", "static/js/app.js",
+            "static/js/modules/workout-log.js", "static/js/modules/ui-handlers.js", "static/js/accessibility.js",
+            "static/css/pages-workout-log.css", "static/css/components.css", "static/css/tokens.css",
+            "static/css/motion.css", "static/vendor/inter/inter.css", "static/vendor/inter/fonts/inter-latin.woff2",
+            "static/vendor/fontawesome/css/all.min.css", "static/vendor/fontawesome/webfonts/fa-solid-900.woff2",
+        )
+        harness_paths = (
+            route.check, "frame-check.ts", "strict-fixtures.ts", "console-guard.ts", "static-replay.ts",
+            "playwright.frame.config.ts", "scripts/run_frame_check.py", "scripts/build_visual_seed.py",
         )
         (run / "ordinary-source.json").write_text(json.dumps({
-            "revision": revision, "archived": bool(args.control_ref),
+            "revision": revision, "archived": True, "historicalControl": bool(args.control_ref),
             "source": str(source),
             "sourceSha256": {
                 item: hashlib.sha256((source / item).read_bytes()).hexdigest() for item in paths
             },
+            "harnessSha256": {
+                item: hashlib.sha256((REPO / "e2e" / item).read_bytes()).hexdigest() for item in harness_paths
+            },
             "fixtureSha256": hashlib.sha256((run / "fixture.json").read_bytes()).hexdigest(),
-            "checkSha256": hashlib.sha256((REPO / "e2e" / route.check).read_bytes()).hexdigest(),
         }, indent=2), encoding="utf-8")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))

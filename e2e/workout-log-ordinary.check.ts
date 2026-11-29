@@ -23,12 +23,14 @@ type Edges = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom' | 'width' | 'heig
 type Sample = {
   time: number; mark: string; width: number; overflow: number; card: Edges; fit: string | null;
   color: string; digits: Edges[]; digitClip: Edges; fields: { field: string; box: Edges }[];
+  anchors: { box: Edges; color: string }[];
   openEditor: { input: Edges; details: Edges; focused: boolean; detailsCovered: boolean } | null;
 };
 type Input = {
   type: string; time: number; key: string | null; x: number; y: number;
   onTrigger: boolean; onDetails: boolean; onInput: boolean; inDetails: boolean;
   editor: boolean; expanded: string | null; top: string | null;
+  detailsBox: Edges | null;
 };
 type DocumentProbe = { samples: Sample[]; input: Input[]; initializationEventAt: number | null };
 declare global {
@@ -67,7 +69,13 @@ function observe(config: { owner: string; weight: string; rpe: string; details: 
             box: edges(trigger.getBoundingClientRect()),
           }] : [],
         );
-        if (fields.length === 5) {
+        const anchors = ['scored_min_reps', 'scored_rir'].flatMap(field => {
+          const value = card.querySelector(`[data-field="${field}"] .editable-text`);
+          if (!value?.getClientRects().length) return [];
+          range.selectNodeContents(value);
+          return [{ box: edges(range.getBoundingClientRect()), color: getComputedStyle(value).color }];
+        });
+        if (fields.length === 5 && anchors.length === 2) {
           const mark = `ordinary-log-sample-${probe.samples.length}`;
           const input = card.querySelector(`${config.rpe} .number-input-wrapper:not([hidden]) input`);
           const button = input && document.querySelector(config.details);
@@ -80,7 +88,7 @@ function observe(config: { owner: string; weight: string; rpe: string; details: 
           probe.samples.push({
             mark, time, width: innerWidth, overflow: document.documentElement.scrollWidth - innerWidth,
             card: edges(card.getBoundingClientRect()), fit: card.getAttribute('data-field-rows'),
-            color: getComputedStyle(digits).color, digits: chars, digitClip: edges(digitClip), fields, openEditor,
+            color: getComputedStyle(digits).color, digits: chars, digitClip: edges(digitClip), fields, anchors, openEditor,
           });
           performance.mark(mark);
         }
@@ -89,7 +97,7 @@ function observe(config: { owner: string; weight: string; rpe: string; details: 
     if (probe.samples.length < 250) requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
-  for (const type of ['pointerdown', 'click', 'keydown']) {
+  for (const type of ['pointerdown', 'pointerup', 'click', 'keydown']) {
     document.addEventListener(type, event => {
       if (!event.isTrusted || !(event.target instanceof Element)) return;
       const button = document.querySelector(config.details);
@@ -104,6 +112,7 @@ function observe(config: { owner: string; weight: string; rpe: string; details: 
         editor: Boolean(document.querySelector(`${config.rpe} .number-input-wrapper:not([hidden])`)),
         expanded: button?.getAttribute('aria-expanded') ?? null,
         top: document.elementFromPoint(x, y)?.outerHTML.split('>')[0] ?? null,
+        detailsBox: box ? edges(box) : null,
       });
     }, true);
   }
@@ -185,7 +194,7 @@ async function inspectPaint(page: Page, capture: Awaited<ReturnType<typeof stopF
   const marks = new Map(trace.filter(event => event.pid === start.pid && event.tid === start.tid &&
     event.name?.startsWith('ordinary-log-sample-')).map(event => [event.name, event.ts]));
   const signature = (sample: Sample) => JSON.stringify([
-    sample.width, sample.overflow, sample.card, sample.digits, sample.color, sample.digitClip, sample.fields,
+    sample.width, sample.overflow, sample.card, sample.digits, sample.color, sample.digitClip, sample.fields, sample.anchors,
   ]);
   // A compositor image is bracketed by matching states. Verify the digit ink at
   // those exact canvas coordinates before using the bracket as paint evidence.
@@ -221,12 +230,12 @@ async function inspectPaint(page: Page, capture: Awaited<ReturnType<typeof stopF
       const context = canvas.getContext('2d')!;
       context.drawImage(img, 0, 0);
       const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
-      const ink = sample.color.match(/\d+/g)?.slice(0, 3).map(Number);
-      if (ink?.length !== 3) continue;
-      const findInk = (box: Edges, boundary?: number) => {
+      const findInk = (box: Edges, color: string, boundary = 0) => {
+        const ink = color.match(/\d+/g)?.slice(0, 3).map(Number);
+        if (ink?.length !== 3) return 0;
         let count = 0;
         for (let y = Math.max(0, Math.ceil(box.top)); y < Math.min(canvas.height, box.bottom); y++) {
-          for (let x = Math.max(0, Math.ceil(box.left), Math.ceil(boundary ?? 0));
+          for (let x = Math.max(0, Math.ceil(box.left), Math.ceil(boundary));
             x < Math.min(canvas.width, box.right); x++) {
             const i = 4 * (y * canvas.width + x);
             const difference = ink.reduce((sum, color, c) => sum + Math.abs(pixels[i + c] - color), 0);
@@ -235,10 +244,12 @@ async function inspectPaint(page: Page, capture: Awaited<ReturnType<typeof stopF
         }
         return count;
       };
-      const digits = sample.digits.map(box => findInk(box));
-      if (digits[0] < 2) continue;
-      output.push({ time, sample, digits, source, outsideInk: sample.digits.reduce(
-        (count, box) => count + findInk(box, sample.card.right + 1), 0) });
+      // Recognize the row using companion scores so missing weight ink remains a finding.
+      const anchorInk = sample.anchors.map(anchor => findInk(anchor.box, anchor.color));
+      if (anchorInk.some(count => count < 2)) continue;
+      const digits = sample.digits.map(box => findInk(box, sample.color));
+      output.push({ time, sample, digits, source, anchorInk, outsideInk: sample.digits.reduce(
+        (count, box) => count + findInk(box, sample.color, sample.card.right + 1), 0) });
     }
     return output;
   }, candidates);
@@ -250,9 +261,13 @@ async function inspectPaint(page: Page, capture: Awaited<ReturnType<typeof stopF
     matched: initializationEventAt !== null &&
       readings.some(reading => reading.source === 'compositor' && reading.time < initializationEventAt),
   };
+  const startupMarks = samples.slice(0, 3).map(sample => sample.mark);
+  const startupMatched = beforeInitialization.matched ||
+    (!beforeInitialization.expected && readings.some(reading =>
+      reading.source === 'compositor' && startupMarks.includes(reading.sample.mark)));
   await attach(info, `${label}-timeline.json`, 'application/json', JSON.stringify({
       browser: page.context().browser()?.version(), start, paint, samples,
-      beforeInitialization,
+      beforeInitialization, startupMarks, startupMatched,
       native: native.map(({ timestamp }, index) => ({ index, time: timestamp * 1000 - origin })),
       held: held.map(({ before, after }) => ({ before, after })),
       filmstrip: candidates.map(({ time, sample, source }) => ({ time, mark: sample.mark, source })), readings,
@@ -264,7 +279,7 @@ async function inspectPaint(page: Page, capture: Awaited<ReturnType<typeof stopF
     const file = info.outputPath(`${label}-native-${index}.png`);
     fs.writeFileSync(file, Buffer.from(frame.data, 'base64'));
   }
-  return { readings, beforeInitialization };
+  return { readings, beforeInitialization, startupMatched };
 }
 
 async function prepare(page: Page, baseURL: string | undefined, theme: 'light' | 'dark',
@@ -325,9 +340,10 @@ test('ordinary cold 320 px Log paint keeps all Squat weight digits in its own ca
   await open(page, 'light');
   await waitForReadings(page, 320);
   await attach(info, 'cold-settled.png', 'image/png', await page.screenshot({ animations: 'allow' }));
-  const { readings, beforeInitialization } = await inspectPaint(page, await stopFilmstrip(trace), info, 'cold');
-  expect.soft(!beforeInitialization.expected || beforeInitialization.matched,
-    'match native paint when the card was sampled after first contentful paint and before initialization').toBe(true);
+  const { readings, beforeInitialization, startupMatched } =
+    await inspectPaint(page, await stopFilmstrip(trace), info, 'cold');
+  expect.soft(startupMatched, 'incomplete cold coverage: no recognized compositor paint near the first visible card samples')
+    .toBe(true);
   if (!beforeInitialization.matched) {
     info.annotations.push({ type: 'coverage', description: 'Pre-initialization card paint was not established. The measured paint assertions cover the identified compositor frames.' });
   }
@@ -341,7 +357,7 @@ test('ordinary cold 320 px Log paint keeps all Squat weight digits in its own ca
     .toEqual([]);
 });
 
-test('ordinary refit witness detects clipped ink and recognizes recovered ink', async ({ page, baseURL }, info) => {
+test('ordinary refit witness detects clipped and missing first-digit ink and recognizes recovery', async ({ page, baseURL }, info) => {
   await prepare(page, baseURL, 'light', 390);
   const trace = await startFilmstrip(page);
   await open(page, 'light');
@@ -356,12 +372,33 @@ test('ordinary refit witness detects clipped ink and recognizes recovered ink', 
   const clipped = await captureHeldState(page);
   await negative.evaluate(tag => tag.parentNode?.removeChild(tag));
   await waitForReadings(page, 320);
+  const firstDigitEnd = await page.locator(`${weight} .editable-text`).evaluate(value => {
+    const text = value.firstChild!;
+    const glyph = document.createRange();
+    glyph.setStart(text, 0);
+    glyph.setEnd(text, 1);
+    const field = value.getBoundingClientRect();
+    return 100 * (glyph.getBoundingClientRect().right - field.left) / field.width;
+  });
+  expect(firstDigitEnd).toBeGreaterThan(0);
+  expect(firstDigitEnd).toBeLessThan(100);
+  const mask = await page.addStyleTag({ content: `
+    ${weight} .editable-text { mask-image: linear-gradient(to right,
+      transparent 0 ${firstDigitEnd}%, black ${firstDigitEnd}%); }
+  ` });
+  await waitForReadings(page, 320);
+  const firstHidden = await captureHeldState(page);
+  await mask.evaluate(tag => tag.parentNode?.removeChild(tag));
+  await waitForReadings(page, 320);
   const restored = await captureHeldState(page);
-  const { readings } = await inspectPaint(page, await stopFilmstrip(trace), info, 'refit-control', [clipped, restored]);
+  const { readings } = await inspectPaint(page, await stopFilmstrip(trace), info, 'refit-control',
+    [clipped, firstHidden, restored]);
   const controls = readings.filter(reading => reading.source === 'held');
-  expect(controls, 'clip and restore must each have a bracketed ordinary capture').toHaveLength(2);
+  expect(controls, 'clip, first-digit loss and restoration each have a bracketed ordinary capture').toHaveLength(3);
   expect(controls[0].digits.some(count => count < 2), 'negative clip must lose a digit').toBe(true);
-  const recovered = controls[1];
+  expect(controls[1].digits[0], 'mask removed the first digit').toBeLessThan(2);
+  expect(controls[1].digits.slice(1).every(count => count >= 2), 'other characters stayed painted').toBe(true);
+  const recovered = controls[2];
   expect(recovered?.sample.width).toBe(320);
   expect(recovered?.digits.every(count => count >= 2), 'removing the clip restores the value').toBe(true);
 });
@@ -395,7 +432,8 @@ test('ordinary settled Log keeps the wide, four-field and blank controls usable'
   }
 });
 
-async function clickDetailsAtCenter(page: Page) {
+async function clickDetailsAtCenter(page: Page, holdMs = 0) {
+  const start = await page.evaluate(() => window.workoutLogOrdinary.input.length);
   const button = page.locator(details);
   const box = await button.boundingBox();
   if (!box) throw new Error('The signed Details button disappeared after editor activation');
@@ -405,13 +443,25 @@ async function clickDetailsAtCenter(page: Page) {
   expect(x).toBeLessThan(page.viewportSize()!.width);
   expect(y).toBeGreaterThan(0);
   expect(y).toBeLessThan(page.viewportSize()!.height);
-  await page.mouse.click(x, y); // page.locator().click() would wait for the interception to end.
-  return page.evaluate(() => window.workoutLogOrdinary.input.slice(-2));
+  // A locator click would wait for interception to end. Keep the release at the
+  // physical press position even if focusout causes the Details box to move.
+  if (holdMs) {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await new Promise(resolve => setTimeout(resolve, holdMs));
+    await page.mouse.up();
+  } else {
+    await page.mouse.click(x, y);
+  }
+  return page.evaluate(start => window.workoutLogOrdinary.input.slice(start), start);
 }
 
-for (const variant of ['pointer', 'pointer-replay', 'keyboard', 'overlap-control', 'reduced-motion'] as const) {
+for (const variant of ['pointer', 'pointer-replay', 'held', 'keyboard',
+  'overlap-control', 'reduced-motion', 'held-reduced'] as const) {
   test(`ordinary 320 px Log Details access with ${variant}`, async ({ page, baseURL }, info) => {
-    await prepare(page, baseURL, 'dark', 320, 8, variant === 'reduced-motion' ? 'reduce' : 'no-preference');
+    const reduced = variant === 'reduced-motion' || variant === 'held-reduced';
+    const holdMs = variant === 'held' || variant === 'held-reduced' ? 240 : 0;
+    await prepare(page, baseURL, 'dark', 320, 8, reduced ? 'reduce' : 'no-preference');
     await open(page, 'dark');
     await waitForReadings(page, 320);
     const trigger = page.locator(`${rpe} .log-trigger`);
@@ -443,7 +493,7 @@ for (const variant of ['pointer', 'pointer-replay', 'keyboard', 'overlap-control
       const blocked = await clickDetailsAtCenter(page);
       await attach(info, 'overlap-input.json', 'application/json', JSON.stringify(blocked));
       await attach(info, 'overlap-negative.png', 'image/png', await page.screenshot());
-      expect(blocked.map(event => event.type)).toEqual(['pointerdown', 'click']);
+      expect(blocked.map(event => event.type)).toEqual(['pointerdown', 'pointerup', 'click']);
       expect(blocked[0].inDetails).toBe(true);
       expect(blocked.every(event => event.onInput && !event.onDetails)).toBe(true);
       await expect(button).toHaveAttribute('aria-expanded', 'false');
@@ -452,24 +502,32 @@ for (const variant of ['pointer', 'pointer-replay', 'keyboard', 'overlap-control
       await page.keyboard.press('Escape');
       await expect(input).toBeHidden();
     } else {
-      const received = await clickDetailsAtCenter(page);
+      const received = await clickDetailsAtCenter(page, holdMs);
       const inputTimeline = await page.evaluate(() => window.workoutLogOrdinary.input);
       const activation = inputTimeline.find(event => event.onTrigger &&
         (variant === 'keyboard' ? event.type === 'keydown' && event.key === 'Enter' : event.type === 'click'));
       const expanded = await button.getAttribute('aria-expanded');
+      const [press, release] = received;
+      const click = received.find(event => event.type === 'click');
+      const holdObservedMs = press && release ? release.time - press.time : null;
       await attach(info, 'details-trusted-input.json', 'application/json', JSON.stringify({
-        activation, offsetMs: activation && received[0] ? received[0].time - activation.time : null,
+        activation, offsetMs: activation && press ? press.time - activation.time : null,
+        holdRequestedMs: holdMs, holdObservedMs, reduced,
         received, expanded,
         editorFrames: await page.evaluate(() => window.workoutLogOrdinary.samples.filter(frame => frame.openEditor)),
       }));
-      expect(received.map(event => event.type)).toEqual(['pointerdown', 'click']);
+      expect(received.slice(0, 2).map(event => event.type)).toEqual(['pointerdown', 'pointerup']);
       expect(activation, 'real RPE editor activation event').toBeDefined();
-      expect(received[0].time).toBeGreaterThanOrEqual(activation!.time);
+      expect(press.time).toBeGreaterThanOrEqual(activation!.time);
       // Focusout can change the layout between the press and the click. Test
       // the press against its own geometry and the click against its receiver.
-      expect(received[0].inDetails && received[0].expanded === 'false').toBe(true);
-      expect(received[0].editor, 'first Details press exercised the open editor').toBe(true);
-      expect.soft(received.every(event => event.onDetails), 'trusted events reached Details').toBe(true);
+      expect(press.inDetails && press.expanded === 'false').toBe(true);
+      expect(press.editor, 'first Details press exercised the open editor').toBe(true);
+      if (holdMs) {
+        expect(holdObservedMs, 'held native press duration').toBeGreaterThanOrEqual(200);
+        expect(holdObservedMs, 'held native press duration').toBeLessThan(1200);
+      }
+      expect.soft(press.onDetails && !!click?.onDetails, 'trusted press and click reached Details').toBe(true);
       expect.soft(expanded, 'Details expanded on the first attempt').toBe('true');
       if (expanded === 'true') await button.click();
       if (await input.isVisible()) await page.keyboard.press('Escape');
