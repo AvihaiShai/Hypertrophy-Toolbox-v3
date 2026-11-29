@@ -14,10 +14,10 @@ import { bindCalibrationReview } from './user-profile-calibration-review.js';
 initializeExerciseImagePreview();
 
 function initializeUserProfile() {
-    initializeProfileForms();
-    bindInsightsAutoUpdate(renderBodymapCoverage);
+    const referenceLifts = initializeProfileForms();
+    const refreshLiftCoverage = bindInsightsAutoUpdate(renderBodymapCoverage);
     bindCalibrationSettings();
-    bindCalibrationReview();
+    bindCalibrationReview(referenceLifts, refreshLiftCoverage);
     bindFatigueContextSettings();
     initializeBodymap();
 }

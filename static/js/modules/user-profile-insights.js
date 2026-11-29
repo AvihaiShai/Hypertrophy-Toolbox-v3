@@ -367,4 +367,5 @@ export function bindInsightsAutoUpdate(renderCoverage = () => {}) {
     document.getElementById('profile-demographics-form')?.addEventListener('change', refresh);
     document.getElementById('profile-lifts-form')?.addEventListener('input', refresh);
     document.getElementById('profile-lifts-form')?.addEventListener('change', refresh);
+    return refresh;
 }

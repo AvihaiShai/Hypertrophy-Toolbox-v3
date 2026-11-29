@@ -67,17 +67,15 @@ function setAutosaveStatus(form, state, options = {}) {
 async function performSave(form, buildPayload, endpoint) {
     setAutosaveStatus(form, 'saving');
     try {
-        const response = await api.post(endpoint, buildPayload(form), {
+        await api.post(endpoint, buildPayload(form), {
             showLoading: false,
             showErrorToast: false,
         });
         setAutosaveStatus(form, 'saved', { savedAt: new Date() });
-        return response;
     } catch (error) {
         const message = error?.message || 'Unable to save profile section.';
         setAutosaveStatus(form, 'error', { message: `Save failed — ${message}` });
         showToast('error', message, { requestId: error?.requestId });
-        throw error;
     }
 }
 
@@ -90,21 +88,21 @@ function bindAutosaveForm(formId, buildPayload, endpoint, options = {}) {
     const debounceMs = options.debounceMs ?? AUTOSAVE_DEBOUNCE_MS;
     let timer = null;
     let inFlight = null;
-    let pendingAfterFlight = false;
+    let queued = false;
+    let reserved = false;
 
-    const flush = async () => {
-        if (inFlight) {
-            pendingAfterFlight = true;
+    const flush = () => {
+        if (inFlight || reserved) {
+            queued = true;
+            setAutosaveStatus(form, 'pending');
             return;
         }
+        queued = false;
         inFlight = performSave(form, buildPayload, endpoint)
-            .catch(() => {})
             .finally(() => {
                 inFlight = null;
-                if (pendingAfterFlight) {
-                    pendingAfterFlight = false;
-                    schedule(0);
-                }
+                if (queued || timer !== null) setAutosaveStatus(form, 'pending');
+                resumeQueuedSave();
             });
     };
 
@@ -117,26 +115,93 @@ function bindAutosaveForm(formId, buildPayload, endpoint, options = {}) {
         }, delay);
     };
 
+    const resumeQueuedSave = () => {
+        if (queued && !reserved && !inFlight) schedule(0);
+    };
+
+    const saveNow = () => {
+        if (timer !== null) clearTimeout(timer);
+        timer = null;
+        flush();
+    };
+
     form.addEventListener('submit', event => {
         event.preventDefault();
-        if (timer) {
-            clearTimeout(timer);
-            timer = null;
-        }
-        flush();
+        saveNow();
     });
 
     const inputDelay = options.inputImmediate ? 0 : debounceMs;
     form.addEventListener('input', () => schedule(inputDelay));
     form.addEventListener('change', () => schedule(options.changeImmediate ? 0 : inputDelay));
 
-    form.querySelector('[data-autosave-retry]')?.addEventListener('click', () => {
-        if (timer) {
-            clearTimeout(timer);
-            timer = null;
+    form.querySelector('[data-autosave-retry]')?.addEventListener('click', saveNow);
+
+    return {
+        form,
+        reserve() {
+            if (reserved) return null;
+            reserved = true;
+            return {
+                settled: inFlight,
+                release() {
+                    reserved = false;
+                    resumeQueuedSave();
+                },
+            };
+        },
+    };
+}
+
+function bindReferenceLiftAutosave() {
+    const autosave = bindAutosaveForm('profile-lifts-form', liftPayload, '/api/user_profile/lifts');
+    if (!autosave) return null;
+
+    const fieldNames = ['weight_kg', 'reps'];
+    const rows = new Map();
+    const edits = new Map();
+    for (const row of autosave.form.querySelectorAll('.reference-lift-row')) {
+        const fields = fieldNames.map(name => row.querySelector(`[name="${name}"]`));
+        rows.set(row.dataset.liftKey, fields);
+        for (const field of fields) {
+            edits.set(field, { value: field.value, revision: 0 });
         }
-        flush();
-    });
+    }
+
+    const recordEdit = ({ target }) => {
+        const edit = edits.get(target);
+        if (edit && edit.value !== target.value) {
+            edit.value = target.value;
+            edit.revision += 1;
+        }
+    };
+    autosave.form.addEventListener('input', recordEdit);
+    autosave.form.addEventListener('change', recordEdit);
+
+    return {
+        reserve: autosave.reserve,
+        read(liftKey) {
+            const fields = rows.get(liftKey);
+            if (!fields) return null;
+            const [weight, reps] = fields.map(field => nullableValue(field.value));
+            return {
+                weight_kg: weight === null ? null : Number(weight),
+                reps: reps === null ? null : Number(reps),
+            };
+        },
+        captureRevisions() {
+            return new Map(Array.from(edits, ([field, edit]) => [field, edit.revision]));
+        },
+        applyPromotion(lift, revisions) {
+            const fields = rows.get(lift.lift_key);
+            fields?.forEach((field, index) => {
+                const edit = edits.get(field);
+                if (edit.revision === revisions.get(field)) {
+                    field.value = lift[fieldNames[index]] ?? '';
+                    edit.value = field.value;
+                }
+            });
+        },
+    };
 }
 
 function initializeCollapseToggles() {
@@ -164,7 +229,7 @@ function initializeCollapseToggles() {
 
 export function initializeProfileForms() {
     bindAutosaveForm('profile-demographics-form', profilePayload, '/api/user_profile');
-    bindAutosaveForm('profile-lifts-form', liftPayload, '/api/user_profile/lifts');
+    const referenceLifts = bindReferenceLiftAutosave();
     bindAutosaveForm(
         'profile-preferences-form',
         preferencesPayload,
@@ -172,4 +237,5 @@ export function initializeProfileForms() {
         { changeImmediate: true },
     );
     initializeCollapseToggles();
+    return referenceLifts;
 }
