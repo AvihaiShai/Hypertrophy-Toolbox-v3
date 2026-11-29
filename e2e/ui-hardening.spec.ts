@@ -28,6 +28,7 @@ import {
   resetWorkoutPlan,
 } from './fixtures';
 import { moreButton } from './workout-plan-redesign';
+import { withScoredBench } from './progression-fixture';
 import { test as motionTest } from './strict-fixtures';
 import {
   armMotionTrace, expectHeldPress, expectModalMotion, heldPress, modalCancel, nextMotionFrames,
@@ -1783,6 +1784,109 @@ motionTest.describe('Motion acceptance · shared Log and Plan modals', () => {
   }
 });
 
+motionTest('Log Clear ordinary Cancel completes both native CSS channels across frame phases', async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  type CloseEvent = { type: string; surface: string; property: string; elapsed: number; at: number; trusted: boolean };
+  type CloseAudit = { frames: number[]; events: CloseEvent[] };
+  type AuditWindow = Window & { finishLogCloseAudit?: () => CloseAudit };
+
+  await withScoredBench(page.request, async () => {
+    await page.goto(ROUTES.WORKOUT_LOG);
+    await waitForPageReady(page);
+    await expect(page.locator('#workout-log-table tr.ui-record-card').first()).toBeVisible();
+    const trigger = page.locator('#clear-log-btn');
+    const modal = page.locator('#clearLogModal');
+    const cancel = modalCancel(modal);
+    const writes = observeClearLog(page);
+    const phases: number[] = [];
+
+    // Vary when trusted pointer-up arrives within the natural rendering cadence.
+    for (const offset of [0, 0.2, 0.4, 0.6, 0.8, 0.95, 0.95, 0.8, 0.6, 0.4, 0.2, 0]) {
+      await openModalViaTrigger(page, '#clear-log-btn', '#clearLogModal');
+      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Tab');
+      const point = await cancel.evaluate(node => {
+        const { x, y, width, height } = node.getBoundingClientRect();
+        const center = { x: x + width / 2, y: y + height / 2 };
+        return node.contains(document.elementFromPoint(center.x, center.y)) ? center : null;
+      });
+      expect(point, 'Cancel is the real hit target').not.toBeNull();
+
+      await modal.evaluate(root => {
+        const scope = window as AuditWindow;
+        const dialog = root.querySelector('.modal-dialog');
+        const dismiss = root.querySelector('.modal-footer [data-bs-dismiss="modal"]');
+        const frames: number[] = [];
+        const events: CloseEvent[] = [];
+        const controller = new AbortController();
+        let raf = requestAnimationFrame(function sample() {
+          frames.push(performance.now());
+          raf = requestAnimationFrame(sample);
+        });
+        for (const type of ['click', 'hide.bs.modal', 'hidden.bs.modal', 'transitionrun', 'transitionstart', 'transitionend', 'transitioncancel']) {
+          window.addEventListener(type, event => {
+            const target = event.target;
+            const surface = type === 'click' && target instanceof Node && dismiss?.contains(target) ? 'Cancel'
+              : target === root ? 'root' : target === dialog ? 'dialog' : '';
+            if (!surface) return;
+            const transition = event instanceof TransitionEvent ? event : null;
+            events.push({ type, surface, property: transition?.propertyName ?? '', elapsed: transition?.elapsedTime ?? 0,
+              at: performance.now(), trusted: event.isTrusted });
+          }, { capture: true, signal: controller.signal });
+        }
+        scope.finishLogCloseAudit = () => {
+          cancelAnimationFrame(raf);
+          controller.abort();
+          return { frames, events };
+        };
+      });
+
+      await page.mouse.move(point!.x, point!.y);
+      await page.mouse.down();
+      try {
+        await page.evaluate(async fraction => {
+          const frame = () => new Promise<number>(requestAnimationFrame);
+          const start = await frame();
+          const next = await frame();
+          if (fraction) await new Promise<void>(resolve => setTimeout(resolve, (next - start) * fraction));
+        }, offset);
+      } finally {
+        await page.mouse.up();
+      }
+      await expect(modal).toBeHidden({ timeout: 1500 });
+      await expect(page.locator('.modal-backdrop, body.modal-open')).toHaveCount(0, { timeout: 1500 });
+      await expect(trigger).toBeFocused({ timeout: 1500 });
+      await nextMotionFrames(page);
+      const audit = await page.evaluate(() => (window as AuditWindow).finishLogCloseAudit!());
+      const click = audit.events.filter(event => event.type === 'click');
+      const lifecycle = audit.events.filter(event => event.type.endsWith('.bs.modal'));
+      await info.attach('trusted Cancel · offset ' + offset, { body: JSON.stringify(audit), contentType: 'application/json' });
+      expect(click).toEqual([expect.objectContaining({ surface: 'Cancel', trusted: true })]);
+      expect(lifecycle.map(event => event.type)).toEqual(['hide.bs.modal', 'hidden.bs.modal']);
+      const [hide, hidden] = lifecycle;
+      const prior = audit.frames.filter(at => at <= click[0].at).slice(-5);
+      expect(prior.length, 'sample actual frame phase before trusted Cancel').toBeGreaterThanOrEqual(2);
+      const cadence = (prior.at(-1)! - prior[0]) / (prior.length - 1);
+      phases.push((click[0].at - prior.at(-1)!) / cadence);
+      for (const [surface, property] of [['root', 'opacity'], ['dialog', 'transform']] as const) {
+        const channel = audit.events.filter(event => event.surface === surface && event.property === property && event.at >= hide.at);
+        const ends = channel.filter(event => event.type === 'transitionend' && event.trusted);
+        const label = `${surface} ${property}, actual click phase ${phases.at(-1)!.toFixed(2)}`;
+        expect.soft(ends, label + ' completes without a native cancellation').toHaveLength(1);
+        expect.soft(channel.filter(event => event.type === 'transitioncancel'), label + ' stays alive through native travel').toEqual([]);
+        if (ends.length === 1) {
+          expect.soft(ends[0].elapsed, label + ' elapsed CSS seconds').toBeCloseTo(0.24, 5);
+          expect.soft(ends[0].at, label + ' completes before Bootstrap hidden').toBeLessThanOrEqual(hidden.at);
+        }
+      }
+    }
+    expect(Math.max(...phases) - Math.min(...phases), 'trusted clicks covered distinct frame phases').toBeGreaterThan(0.125);
+    expect(writes).toEqual([]);
+  });
+});
+
 motionTest.describe('Motion acceptance · desktop and touch press', () => {
   for (const { theme, preference } of [
     { theme: 'dark', preference: 'no-preference' },
@@ -1922,3 +2026,74 @@ async function showClearLogFromInput(page: Page, trigger: Locator, input: 'keybo
   else await page.keyboard.press('Enter');
   await expect(root).toHaveAttribute('data-test-motion-shown', 'true');
 }
+
+motionTest('Log Clear watchdog finishes a stalled exit and restores the trigger', async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  type Audit = { firstFallback?: number; stillClosing?: boolean; slowed: string[]; hidden: number[] };
+  type ProbeWindow = Window & { readLogWatchdog?: () => Audit };
+
+  await withScoredBench(page.request, async () => {
+    await page.goto(ROUTES.WORKOUT_LOG);
+    await waitForPageReady(page);
+    await expect(page.locator('#workout-log-table tr.ui-record-card').first()).toBeVisible();
+    const trigger = page.locator('#clear-log-btn');
+    const modal = page.locator('#clearLogModal');
+    const writes = observeClearLog(page);
+    await openModalViaTrigger(page, '#clear-log-btn', '#clearLogModal');
+    await modal.evaluate(root => {
+      const dialog = root.querySelector('.modal-dialog')!;
+      const audit: Audit = { slowed: [], hidden: [] };
+      const controller = new AbortController();
+      const options = { capture: true, signal: controller.signal };
+      window.addEventListener('transitionrun', event => {
+        if (root.classList.contains('show')) return;
+        const property = event.target === root ? 'opacity' : event.target === dialog ? 'transform' : null;
+        if (property !== event.propertyName) return;
+        const transition = (event.target as Element).getAnimations().find(animation =>
+          animation instanceof CSSTransition && animation.transitionProperty === property &&
+          animation.effect?.getComputedTiming().duration === 240);
+        if (!transition) return;
+        transition.updatePlaybackRate(0.5);
+        audit.slowed.push(property);
+      }, options);
+      window.addEventListener('transitionend', (event: Event) => {
+        if (event.target !== root || event.isTrusted || event instanceof TransitionEvent || audit.firstFallback !== undefined) return;
+        audit.firstFallback = performance.now();
+        setTimeout(() => {
+          audit.stillClosing = getComputedStyle(root).display === 'block' &&
+            root.getAttribute('aria-modal') === 'true' && document.body.classList.contains('modal-open');
+        }, 0);
+      }, options);
+      root.addEventListener('hidden.bs.modal', () => audit.hidden.push(performance.now()), options);
+      (window as ProbeWindow).readLogWatchdog = () => {
+        controller.abort();
+        return audit;
+      };
+    });
+
+    let audit: Audit;
+    try {
+      await modalCancel(modal).click();
+      await expect(modal).toBeHidden({ timeout: 1500 });
+      await expect(modal).toHaveAttribute('aria-hidden', 'true');
+      await expect(page.locator('.modal-backdrop, body.modal-open')).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+      await openModalViaTrigger(page, '#clear-log-btn', '#clearLogModal');
+      await expect(modal).toHaveAttribute('aria-modal', 'true');
+    } finally {
+      audit = await page.evaluate(() => (window as ProbeWindow).readLogWatchdog!());
+      await info.attach('Stalled Log Clear exit', { body: JSON.stringify(audit), contentType: 'application/json' });
+    }
+
+    expect(audit.slowed.sort()).toEqual(['opacity', 'transform']);
+    expect(audit.stillClosing, 'the first timeout leaves the unfinished modal open and locked').toBe(true);
+    expect(audit.hidden).toHaveLength(1);
+    const grace = audit.hidden[0] - audit.firstFallback!;
+    expect(grace, 'cleanup follows a short grace period while native motion is stalled').toBeGreaterThan(30);
+    expect(grace).toBeLessThan(215);
+    await expectEscapeCloses(page, '#clearLogModal');
+    await expect(trigger).toBeFocused();
+    expect(writes).toEqual([]);
+  });
+});

@@ -25,6 +25,9 @@
 
     var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     var backdropSelector = ':scope > .modal-backdrop';
+    var closingModalSelector = '.modal.fade:not(.show)[aria-modal="true"]';
+    var modalCloseGraceMs = 64;
+    var deferredModalFallbacks = new WeakMap();
 
     document.addEventListener('show.bs.modal', function (event) {
         var modal = event.target;
@@ -46,6 +49,62 @@
                 backdrop.dispatchEvent(new Event('transitionend'));
             }
         });
+    }, true);
+
+    function hasRunningTransition(element, property) {
+        return element?.getAnimations?.().some(function (animation) {
+            return animation.effect?.target === element &&
+                animation.transitionProperty === property &&
+                (animation.pending || animation.playState === 'running');
+        });
+    }
+
+    document.addEventListener('transitionend', function (event) {
+        // Bootstrap's duration + 5 ms fallback is a plain Event on the modal root.
+        if (event.isTrusted || event.constructor !== Event ||
+            event.bubbles || event.cancelable || event.composed) return;
+        var modal = event.target;
+        if (!modal.matches?.(closingModalSelector) || document.hidden || reducedMotion.matches) return;
+
+        var deferred = deferredModalFallbacks.get(modal);
+        if (deferred === event) return;
+        var Modal = window.bootstrap?.Modal;
+        var instance = Modal?.getInstance(modal);
+        if (!instance || !(hasRunningTransition(modal, 'opacity') ||
+            hasRunningTransition(modal.querySelector('.modal-dialog'), 'transform'))) return;
+
+        event.stopPropagation();
+        if (deferred) return;
+        deferredModalFallbacks.set(modal, event);
+
+        // Give the next few frames a chance to deliver native completion.
+        var listeners = new AbortController();
+        var options = { signal: listeners.signal };
+        var timer = setTimeout(finishFallback, modalCloseGraceMs);
+        modal.addEventListener('transitionend', function (nextEvent) {
+            if (nextEvent.target === modal) stopWaiting();
+        }, { capture: true, signal: listeners.signal });
+        document.addEventListener('visibilitychange', finishWithoutMotion, options);
+        reducedMotion.addEventListener('change', finishWithoutMotion, options);
+
+        function finishWithoutMotion() {
+            if (document.hidden || reducedMotion.matches) finishFallback();
+        }
+
+        function finishFallback() {
+            if (Modal.getInstance(modal) === instance && !modal.classList.contains('show') &&
+                modal.getAttribute('aria-modal') === 'true') {
+                // The same bare event can now reach Bootstrap's original listener.
+                modal.dispatchEvent(event);
+            }
+            stopWaiting();
+        }
+
+        function stopWaiting() {
+            clearTimeout(timer);
+            listeners.abort();
+            deferredModalFallbacks.delete(modal);
+        }
     }, true);
 
     // Same selector list Bootstrap's SelectorEngine.focusableChildren uses, so "first"
