@@ -28,6 +28,7 @@ import {
 } from './progression-fixture';
 import { addPlanRow, BENCH, loadPlan, planPost, planRows, ROUTINE_A, ROW, SQUAT } from './workout-plan-fixture';
 import { summaryResponse } from './summary-records';
+import { LONG_EXERCISE, PROFILE_DASHBOARD, serveProfileDashboard } from './profile-view-fixture';
 import { moreButton, planHeader } from './workout-plan-redesign';
 import { requireIsolatedFixtureServer } from './body-composition-fixture';
 import {
@@ -1092,6 +1093,53 @@ async function scanVolumeState(page: Page, state: string, theme: string) {
   expect.soft(result.violations.map(rule => ({ id: rule.id, targets: rule.nodes.map(node => node.target) })),
     `whole document: Volume Splitter ${state} ${theme}`).toEqual([]);
 }
+
+test.describe('Profile revealed accessibility', () => {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`axe: Profile empty, phone cards and tablet table (${theme})`, async ({ page }, info) => {
+      await page.addInitScript(activeTheme => {
+        localStorage.setItem('darkMode', String(activeTheme === 'dark'));
+        localStorage.setItem('ui-scale-level', '6');
+      }, theme);
+      const open = async (width: number, populated: boolean) => {
+        await page.setViewportSize({ width, height: width === 768 ? 1024 : 900 });
+        await page.unroute(`**${PROFILE_DASHBOARD}`);
+        await serveProfileDashboard(page, populated);
+        const loading = page.waitForResponse(`**${PROFILE_DASHBOARD}`);
+        await page.goto(ROUTES.USER_PROFILE);
+        expect((await loading).ok()).toBe(true);
+        const profile = page.getByTestId('user-profile-page');
+        await expect(profile.locator('[data-bodymap-pane="back"] svg')).toHaveCount(1);
+        if (populated) await expect(profile.getByText(LONG_EXERCISE, { exact: true })).toBeVisible();
+        else await expect(profile.locator('[data-learned-empty]')).toBeVisible();
+        await setThemeAndSettle(page, theme);
+        return profile;
+      };
+      const scan = async (state: string) => {
+        const result = await new AxeBuilder({ page }).include('#user-profile').withTags(AXE_TAGS).analyze();
+        expect(result.testEngine.version).toMatch(/^4\.14\./);
+        expect(result.passes.length).toBeGreaterThan(0);
+        await info.attach(`axe-profile-${state}-${theme}`, {
+          body: JSON.stringify(result.violations, null, 2), contentType: 'application/json',
+        });
+        expect.soft(result.violations.map(rule => ({ id: rule.id, nodes: rule.nodes.length })),
+          `Profile ${state} (${theme})`).toEqual([]);
+      };
+
+      await open(1440, false);
+      await scan('hydrated-empty');
+      const phone = await open(390, true);
+      await phone.locator('[data-bodymap-side="back"]').click();
+      await expect(phone.locator('[data-bodymap-pane="back"] svg')).toBeVisible();
+      await scan('phone-populated-back');
+      const tablet = await open(768, true);
+      await tablet.locator('summary').filter({ hasText: 'How does this work?' }).press('Enter');
+      await expect(tablet.locator('details[open]')).toBeVisible();
+      await expect(tablet.getByRole('columnheader', { name: 'Action' })).toBeVisible();
+      await scan('tablet-populated-formulas');
+    });
+  }
+});
 
 test.describe('Volume Splitter production accessibility', () => {
   for (const theme of ['light', 'dark'] as const) {

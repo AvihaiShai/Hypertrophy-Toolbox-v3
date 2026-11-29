@@ -426,8 +426,8 @@ def test_profile_page_context_includes_accuracy_band(client, clean_db):
     response = client.get("/user_profile")
     assert response.status_code == 200
     html = response.get_data(as_text=True)
-    assert "Population estimate only" in html
-    assert "Add even one reference lift" in html or "fill in either" in html
+    assert 'data-band-key="population_only"' in html
+    assert "No reference lifts" in html
     # The card itself renders.
     assert 'data-section="profile insights"' in html
     assert "How the system sees you" in html
@@ -442,7 +442,7 @@ def test_profile_page_context_includes_accuracy_band(client, clean_db):
 
     response = client.get("/user_profile")
     html = response.get_data(as_text=True)
-    assert "Partially personalised" in html
+    assert 'data-band-key="partial"' in html
     # A direct match no longer appears in the next-high-impact list.
     assert ">Barbell Bench Press</li>" not in html
     # But the next-priority slug (Barbell Back Squat) still does.
