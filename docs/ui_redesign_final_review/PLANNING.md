@@ -264,3 +264,18 @@ The ordinary review of archived Home found the closing letters of the selected T
 Architecture and product voted to use the native labels **Total** and **Direct Only** at all widths. Test strategy preferred to retain the full options and reserve a chevron lane with an explicit ellipsis when needed. Its dissent preserves the parenthetical explanations in the opened picker and depends on the native control painting that ellipsis cleanly. The independent Claude consultation supported concise options with persistent help. It suggested “Direct”; the majority chose “Direct Only”, retaining the established mode name. Under the delegated 2–1 decision, people lose the repeated parentheticals from the opened picker, including on desktop. The existing visible and programmatically associated help still explains every contribution role.
 
 Keep the stored/query values, panel placement, scoped refresh, native keyboard and pointer behavior, and complete help text. Require a visible gap between the painted labels and arrow, visible focus, a usable 44 CSS px phone target, intact gutters and zero page overflow. Exercise both native modes and real data updates, including Session filter scope, at narrow and wide control sizes. Application acceptance must demonstrate the changed result in ordinary rendering. [Summary acceptance](../../e2e/summary-pages.spec.ts) · [Incoming report](../../artifacts/design-736/step5-review/matrix-preparation/run-dbpl1cw9/independent-before/REVIEW.md)
+
+### Named Summary snapshot allowance
+
+Independent ordinary reviewer `/root/integrated_visual_judgment` approved the Summary selector on product revision `e03db7e8`. The reviewer inspected 24 matched Home/candidate native-size ordinary viewports, all 16 candidate 320/390 px scale-8 views of Total and Direct Only, and focused selector crops against the signed Summary design and updated 2–1 wording decision. Both modes showed complete, separate label and chevron paint and visible keyboard focus. The complete definitions stayed present alongside the controls. All 28 candidate fixture cases qualified. Their independent native requests changed Biceps effective/raw/volume from 4.3/4.5/2018 to 3.0/3.0/1125 and back, with the Session filters retained. The mode name and available chevron space are the intended visual changes. [Matched measurements](../../artifacts/design-736/step5-review/summary-selector-preparation/run-yepxlm6o/paired.json) · [Decision](#summary-contribution-selector-at-large-app-scale)
+
+The following individual filenames qualify for scoped capture on both platforms. The Windows base is `e2e/__screenshots__/win32/visual.spec.ts-snapshots/`; the Linux base is `e2e/__screenshots__/linux/visual.spec.ts-snapshots/`. Use the local native Windows runner and the hosted Linux generation workflow. Verify protected files against the incoming main and require the native comparison on each release and approval head.
+
+| View | Weekly filename | Session filename |
+| --- | --- | --- |
+| 375 light | `weekly-summary-mobile-light.png` | `session-summary-mobile-light.png` |
+| 375 dark | `weekly-summary-mobile-dark.png` | `session-summary-mobile-dark.png` |
+| 768 light | `weekly-summary-tablet-light.png` | `session-summary-tablet-light.png` |
+| 768 dark | `weekly-summary-tablet-dark.png` | `session-summary-tablet-dark.png` |
+| 1440 light | `weekly-summary-desktop-light.png` | `session-summary-desktop-light.png` |
+| 1440 dark | `weekly-summary-desktop-dark.png` | `session-summary-desktop-dark.png` |
