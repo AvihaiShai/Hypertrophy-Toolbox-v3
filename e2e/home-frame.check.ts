@@ -243,6 +243,36 @@ for (const preference of ['no-preference', 'reduce'] as const) {
   });
 }
 
+async function expectSettledEraseDialog(modal: Locator) {
+  const settled = await modal.evaluate(async root => {
+    const surfaces = [root, root.querySelector('.modal-dialog')!, root.querySelector('.modal-content')!];
+    const body = root.querySelector('.modal-body')!;
+    const boxes = [...surfaces, body, ...root.querySelectorAll('button')];
+    const nextFrame = () => new Promise<number>(resolve => requestAnimationFrame(resolve));
+    const deadline = performance.now() + 1500;
+    let previous = '';
+    let unchanged = 0;
+    // Bootstrap can dispatch shown through its transition fallback.
+    for (let time = await nextFrame(); time < deadline; time = await nextFrame()) {
+      if (!root.classList.contains('show')) return false;
+      const rectangles = boxes.map(node => {
+        const { x, y, width, height } = node.getBoundingClientRect();
+        return [x, y, width, height];
+      });
+      const moving = surfaces.some(node => node.getAnimations().some(animation =>
+        animation instanceof CSSTransition && ['transform', 'opacity'].includes(animation.transitionProperty) &&
+        Number.isFinite(animation.effect?.getComputedTiming().endTime) &&
+        animation.playState !== 'finished' && animation.playState !== 'idle'));
+      const current = moving ? '' : JSON.stringify([scrollX, scrollY, root.scrollTop, body.scrollTop, rectangles]);
+      unchanged = !moving && current === previous ? unchanged + 1 : 0;
+      if (unchanged === 2) return true;
+      previous = current;
+    }
+    return false;
+  });
+  expect(settled, 'shown Erase dialog settles across three consecutive animation frames').toBe(true);
+}
+
 test('Erase actual trigger paints the shared confirmation and each safe dismissal returns focus', async ({ page, baseURL }, info) => {
   test.setTimeout(60_000);
   const frame = await expectFrameRun(page, baseURL);
@@ -259,6 +289,9 @@ test('Erase actual trigger paints the shared confirmation and each safe dismissa
       const dialog = eraseModal(page);
       await expect(page.getByRole('dialog', { name: 'Confirm Data Erasure' })).toHaveCount(0);
       await openErase(page);
+      expect.soft(await cancelErase(page).evaluate(node => node === document.activeElement),
+        'shown.bs.modal focuses the safe Cancel action').toBe(true);
+      await expectSettledEraseDialog(dialog);
       const paint = await modalStyle(dialog);
       const geometry = await readDialogGeometry(page);
       measurements.push({ width, theme, scale, paint, geometry });
@@ -273,8 +306,6 @@ test('Erase actual trigger paints the shared confirmation and each safe dismissa
       expect.soft(paint.controls.filter(control => control.close || control.text === 'Cancel')
         .every(control => [TRANSPARENT, paint.expected.surface].includes(control.fill)), 'neutral Close and Cancel').toBe(true);
       expectDialogTargets(geometry);
-      expect.soft(await cancelErase(page).evaluate(node => node === document.activeElement),
-        'shown.bs.modal focuses the safe Cancel action').toBe(true);
       if (width === 320) {
         expect.soft(geometry.body.overflow, 'short modal body scrolls independently').toMatch(/auto|scroll/);
         expect.soft(geometry.body.scroll, 'short modal body contains overflowing copy').toBeGreaterThan(geometry.body.client);
