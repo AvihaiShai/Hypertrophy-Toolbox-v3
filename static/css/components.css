@@ -125,7 +125,7 @@ button[type="submit"].btn {
     font-size: var(--btn-font-size, 0.8rem) !important;
     font-weight: 600 !important;
     letter-spacing: 0.3px !important;
-    transition: all 0.3s ease !important;
+    transition: var(--button-transition, all 0.3s ease) !important;
     border: none !important;
     cursor: pointer !important;
     box-shadow: var(--button-shadow, 0 4px 12px rgba(0,0,0,0.08)) !important;
@@ -3350,70 +3350,6 @@ body.modal-open > .container-fluid.mt-4 {
   color: var(--ink-1, #eef1f6) !important;
 }
 
-/* ===== Volume Splitter page ===== */
-
-.volume-splitter-container .frequency-section,
-.volume-splitter-container .volume-input-section,
-.volume-splitter-container .results-section,
-.volume-splitter-container .ai-suggestions-section,
-.volume-splitter-container .volume-history-section {
-  background: color-mix(in srgb, var(--surface-2, #ffffff) 72%, transparent) !important;
-  border: 1px solid color-mix(in srgb, var(--accent, #4c6ef5) 12%, transparent) !important;
-  border-radius: 8px !important;
-  padding: var(--s-4, 16px) !important;
-}
-
-.volume-splitter-container .table {
-  color: var(--ink-1, #0f1220) !important;
-  font-family: var(--font-sans, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif) !important;
-}
-
-.volume-splitter-container .table thead th {
-  background: var(--surface-1, #f4f6fa) !important;
-  border-bottom: 1px solid color-mix(in srgb, var(--accent, #4c6ef5) 20%, transparent) !important;
-  color: var(--ink-2, #4a5170) !important;
-  font-weight: 600 !important;
-}
-
-.volume-splitter-container .table tbody tr:hover td {
-  background: color-mix(in srgb, var(--accent, #4c6ef5) 8%, transparent) !important;
-}
-
-.volume-splitter-container .volume-controls {
-  display: flex !important;
-  flex-wrap: wrap !important;
-  gap: var(--s-3, 12px) !important;
-}
-
-.volume-splitter-container .mode-toggle .btn-group .btn-outline-primary.btn-calm-ghost {
-  background: color-mix(in srgb, var(--surface-1, #f4f6fa) 88%, transparent) !important;
-  border: 1px solid color-mix(in srgb, var(--accent, #4c6ef5) 18%, transparent) !important;
-  color: var(--ink-1, #0f1220) !important;
-}
-
-.volume-splitter-container .mode-toggle .btn-group .btn-check:checked + .btn-outline-primary.btn-calm-ghost {
-  background: var(--action-primary, #4c6ef5) !important;
-  border-color: var(--action-primary-border, #7088f7) !important;
-  color: var(--accent-ink, #ffffff) !important;
-}
-
-[data-theme='dark'] .volume-splitter-container .frequency-section,
-[data-theme='dark'] .volume-splitter-container .volume-input-section,
-[data-theme='dark'] .volume-splitter-container .results-section,
-[data-theme='dark'] .volume-splitter-container .ai-suggestions-section,
-[data-theme='dark'] .volume-splitter-container .volume-history-section {
-  background: color-mix(in srgb, var(--surface-2, #1d2238) 74%, transparent) !important;
-}
-
-[data-theme='dark'] .volume-splitter-container .table thead th {
-  background: var(--surface-1, #161a2d) !important;
-  color: var(--ink-2, #b4bad0) !important;
-}
-
-[data-theme='dark'] .volume-splitter-container .table tbody td {
-  color: var(--ink-1, #eef1f6) !important;
-}
-
 /* ===== Welcome page ===== */
 
 #welcome[data-page="welcome"] .welcome-container .modal-content.frame-calm-glass .modal-header:not(.bg-danger),
@@ -3431,13 +3367,13 @@ body {
 }
 
 h1, h2, h3 {
-  color: var(--ink-1, #0f1220) !important;
+  color: var(--heading-color, var(--ink-1, #0f1220)) !important;
 }
 
 [data-theme='dark'] h1,
 [data-theme='dark'] h2,
 [data-theme='dark'] h3 {
-  color: var(--ink-1, #eef1f6) !important;
+  color: var(--heading-color, var(--ink-1, #eef1f6)) !important;
 }
 
 /* ===== Workout Log modal ===== */
@@ -4283,6 +4219,7 @@ h1, h2, h3 {
   border-radius: var(--ui-panel-radius);
 }
 .ui-empty-state { padding-block: 32px; text-align: center; }
+.ui-empty-state--inset { background: var(--surface-1); }
 .ui-empty-state h2 { font-size: 18px; line-height: 24px; font-weight: 600; }
 .ui-empty-state p { margin: 0; font-size: 14px; color: var(--ink-2); }
 .ui-btn, .ui-field {
@@ -4299,6 +4236,11 @@ h1, h2, h3 {
   font: 500 14px/20px Inter, sans-serif;
 }
 .ui-btn--primary { color: white; background: var(--ui-primary); border-color: var(--ui-primary); }
+.ui-btn--press-color { transition: none; }
+.ui-btn--press-color:enabled:active {
+  background: color-mix(in srgb, var(--ui-primary) 80%, var(--surface-0) 20%);
+  border-color: currentcolor;
+}
 .ui-btn--ghost { color: var(--ink-2); background: transparent; border-color: transparent; }
 .ui-btn--danger { color: var(--ui-danger); }
 .ui-btn--danger-outline { color: var(--ui-danger); border-color: currentcolor; }
@@ -4319,6 +4261,10 @@ h1, h2, h3 {
 .badge.ui-badge { padding: 2px 8px; border-radius: var(--ui-pill-radius); font: 500 12px/16px Inter, sans-serif; }
 .ui-badge--achieved { color: var(--ui-achieved); background: var(--ui-achieved-bg); }
 .ui-badge--pending { color: var(--ui-pending); background: var(--ui-pending-bg); }
+.ui-badge--danger {
+  color: var(--ui-danger);
+  background: color-mix(in srgb, var(--ui-danger) 8%, var(--surface-2));
+}
 .ui-data-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
 @media (max-width: 767.98px) {
   .ui-field, .ui-btn { min-height: 44px; }
@@ -4366,6 +4312,53 @@ h1, h2, h3 {
   color: var(--ink-1);
   background: var(--surface-1);
   border-color: var(--ink-3);
+}
+
+.ui-segmented {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--ink-3);
+  border-radius: var(--ui-control-radius);
+}
+
+.ui-segmented__option { position: relative; min-width: 0; }
+
+.ui-segmented__input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ui-segmented__label {
+  display: grid;
+  place-items: center;
+  min-height: 34px;
+  padding-inline: var(--s-2);
+  border-radius: var(--ui-control-radius);
+  color: var(--ink-1);
+  font: 500 14px/20px var(--font-sans);
+  cursor: pointer;
+}
+
+@media (max-width: 767.98px) {
+  .ui-segmented__label { min-height: 44px; min-width: 44px; }
+}
+
+.ui-segmented__input:checked + .ui-segmented__label {
+  background: color-mix(in srgb, var(--ui-primary) 19%, var(--surface-2));
+  font-weight: 600;
+}
+
+.ui-segmented__input:focus-visible + .ui-segmented__label {
+  outline: 2px solid var(--ink-2);
+  outline-offset: 1px;
 }
 
 .ui-btn.ui-btn--danger-fill {
@@ -4516,6 +4509,10 @@ h1, h2, h3 {
     border-bottom: 1px solid var(--ink-3);
   }
 }
+
+/* Bootstrap waits for the modal root on hide. The custom build only transitions the inner dialog. */
+.modal.fade.ui-modal-fade { transition: opacity var(--dur-fast) linear; }
+.modal.fade.ui-modal-fade:not(.show) { opacity: 0; }
 
 .ui-modal-dialog {
   width: calc(100% - 2 * var(--ui-gutter));
@@ -4700,5 +4697,31 @@ h1, h2, h3 {
   .ui-drawer .vp-close {
     width: 44px;
     height: 44px;
+  }
+}
+
+/* Volume actions can outlive the toast message and its changing surface. */
+body:has(#volume-splitter-app) .toast-action-slot > .btn {
+  --button-transition: none;
+  color: var(--ink-1);
+  background: var(--surface-2);
+}
+
+@media (max-width: 480px) {
+  body:has(#volume-splitter-app) .toast-container:has(.toast-action-slot > .btn) {
+    left: 0;
+    width: auto;
+  }
+
+  body:has(#volume-splitter-app) .toast-container > .toast:has(.toast-action-slot > .btn) {
+    min-width: 0;
+    max-width: calc(100% - 30px);
+    margin-left: auto;
+  }
+
+  body:has(#volume-splitter-app) .toast-action-slot > .btn {
+    max-width: calc(100% - 12px);
+    min-height: 2lh;
+    overflow-wrap: anywhere;
   }
 }

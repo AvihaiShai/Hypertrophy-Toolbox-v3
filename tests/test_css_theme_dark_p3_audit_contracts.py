@@ -545,9 +545,9 @@ def test_the_o14_detector_distinguishes_a_sliced_haystack_red_path(
 # 6. Q1 — the `occurrences <= 1` defect, probed rather than argued
 # ---------------------------------------------------------------------------
 
-_RESULTS_BODY_RULE = (
-    ':where([data-theme="dark"] .table.table-hover tbody),\n'
-    ':where([data-theme="dark"] #results-body) {\n'
+_BOOTSTRAP_TABLE_BODY_SELECTOR = ':where([data-theme="dark"] .table.table-hover tbody)'
+_BOOTSTRAP_TABLE_BODY_RULE = (
+    _BOOTSTRAP_TABLE_BODY_SELECTOR + " {\n"
     "    background-color: var(--bg-primary) !important;\n"
     "    color: var(--text-primary) !important;\n"
     "}\n"
@@ -562,12 +562,12 @@ def _check_q1_defect_is_live(css_text: str) -> None:
         f"probe reads {[row['occurrences'] for row in intact]}"
     )
 
-    assert _RESULTS_BODY_RULE in css_text, "the Q1 probe anchor rule is gone"
-    without = p3_ceiling.q1_occurrences(css_text.replace(_RESULTS_BODY_RULE, "", 1))
+    assert _BOOTSTRAP_TABLE_BODY_RULE in css_text, "the Q1 probe anchor rule is gone"
+    without = p3_ceiling.q1_occurrences(css_text.replace(_BOOTSTRAP_TABLE_BODY_RULE, "", 1))
     deleted = [
         row
         for row in without
-        if row["selector"] == ':where([data-theme="dark"] #results-body)'
+        if row["selector"] == _BOOTSTRAP_TABLE_BODY_SELECTOR
     ]
     assert len(deleted) == 1
     assert deleted[0]["occurrences"] == 0
@@ -592,19 +592,30 @@ def test_the_certified_removals_pin_still_passes_at_zero() -> None:
 def test_the_certified_removals_pin_still_passes_at_zero_red_path(
     tmp_path: Path,
 ) -> None:
-    """Duplicate a pinned longhand and the "exactly once today" half must fail."""
+    """A duplicated or omitted Bootstrap declaration must fail the intact check."""
     css = _synthetic_css(
         tmp_path,
         [
             (
-                _RESULTS_BODY_RULE,
-                _RESULTS_BODY_RULE + _RESULTS_BODY_RULE,
+                _BOOTSTRAP_TABLE_BODY_RULE,
+                _BOOTSTRAP_TABLE_BODY_RULE * 2,
                 1,
             )
         ],
     )
     with pytest.raises(AssertionError):
         _check_q1_defect_is_live(_read_css(css))
+
+    intact = _read_css(THEME_DARK)
+    for selector, property_name in p3_ceiling.Q1_PAIRS:
+        declaration = re.compile(
+            rf"({re.escape(selector)}[^{{}}]*\{{[^{{}}]*?)"
+            rf"^\s*{re.escape(property_name)}\s*:[^;\n]+;\n", re.M,
+        )
+        without_property, count = declaration.subn(r"\1", intact, count=1)
+        assert count == 1, (selector, property_name)
+        with pytest.raises(AssertionError, match="pinned pair no longer declares"):
+            _check_q1_defect_is_live(without_property)
 
 
 # ---------------------------------------------------------------------------

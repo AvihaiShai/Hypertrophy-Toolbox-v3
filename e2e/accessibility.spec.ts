@@ -29,6 +29,11 @@ import {
 import { addPlanRow, BENCH, loadPlan, planPost, planRows, ROUTINE_A, ROW, SQUAT } from './workout-plan-fixture';
 import { summaryResponse } from './summary-records';
 import { moreButton, planHeader } from './workout-plan-redesign';
+import { requireIsolatedFixtureServer } from './body-composition-fixture';
+import {
+  CALCULATE_VOLUME, calculateVolume, deleteVolumeFixtures, expectDistributionKeyboardScroll, historyDelete, observeVolumeModal,
+  readVolumeTextContrast, renderVolume, saveVolumeFixture, VOLUMES,
+} from './volume-layout';
 
 /** WCAG 2.1 SC 1.4.3 floor for normal-size body text. */
 const MIN_TEXT_CONTRAST = 4.5;
@@ -927,8 +932,7 @@ const AXE_REGISTER: Record<string, AxeFinding[]> = {
   'body_composition:light': [],
   'body_composition:dark': [],
 
-  'volume_splitter:light': [{ rule: 'color-contrast', nodes: 2 }],
-  // The dark success-action ramp clears both former Excel-action findings.
+  'volume_splitter:light': [],
   'volume_splitter:dark': [],
 
   'backup:light': [],
@@ -1077,6 +1081,117 @@ test.describe('Axe — WCAG scan', () => {
         await setThemeAndSettle(page, theme);
         await expectRegisteredAxeViolations(page, `${key}:${theme}`);
       }
+    });
+  }
+});
+
+async function scanVolumeState(page: Page, state: string, theme: string) {
+  const result = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  expect(result.testEngine.version).toMatch(/^4\.14\./);
+  expect(result.passes.length).toBeGreaterThan(0);
+  expect.soft(result.violations.map(rule => ({ id: rule.id, targets: rule.nodes.map(node => node.target) })),
+    `whole document: Volume Splitter ${state} ${theme}`).toEqual([]);
+}
+
+test.describe('Volume Splitter production accessibility', () => {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`axe: Volume initial, populated, calculated and real confirmation (${theme})`, async ({ page }, { config }) => {
+      requireIsolatedFixtureServer(config);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.addInitScript(() => localStorage.setItem('ui-scale-level', '6'));
+      const open = async () => {
+        await page.goto(ROUTES.VOLUME_SPLITTER);
+        await waitForVolumeSplitterReady(page);
+        await setThemeAndSettle(page, theme);
+      };
+      await open();
+      await scanVolumeState(page, 'initial', theme);
+      const id = await saveVolumeFixture(page.request, VOLUMES.basic, true);
+      try {
+        await open();
+        await expect(historyDelete(page, id)).toBeVisible();
+        await scanVolumeState(page, 'populated History', theme);
+        for (const mode of ['basic', 'advanced'] as const) {
+          await renderVolume(page, mode);
+          await scanVolumeState(page, `calculated ${mode}`, theme);
+          await expectDistributionKeyboardScroll(page);
+        }
+        const modal = await observeVolumeModal(page, historyDelete(page, id), 'shown');
+        await expect(modal).toHaveAccessibleName('Delete Volume Plan');
+        await scanVolumeState(page, 'real confirmation', theme);
+        await observeVolumeModal(page, modal.getByRole('button', { name: 'Cancel' }), 'hidden');
+      } finally {
+        await deleteVolumeFixtures(page.request, [id]);
+      }
+    });
+  }
+});
+
+test.describe('Volume Splitter revealed Retry accessibility', () => {
+  test.use({ consoleAllowlist: { expected: [
+    {
+      match: 'Failed to load resource: the server responded with a status of 500 (Internal Server Error)',
+      reason: 'The test deliberately intercepts one Calculate with an HTTP 500 response',
+    }, {
+      match: /^\[req_\d+_[a-z0-9]+\] API Error: \{url: \/api\/calculate_volume, method: POST, status: 500, error: Object\}$/,
+      reason: 'The shared wrapper reports the test Calculate response',
+    }, {
+      match: /^\[req_\d+_[a-z0-9]+\] API Error \(final\): \{url: \/api\/calculate_volume, method: POST, error: Object\}$/,
+      reason: 'The shared wrapper reports the final intercepted Calculate error',
+    }, {
+      match: /^Volume calculation: request failed \{code: INTERNAL_ERROR, message: Failed to calculate volume, requestId: req_\d+_[a-z0-9]+\}$/,
+      reason: 'The Volume module handles the deliberately failed Calculate',
+    },
+  ] } });
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`axe: Volume inline Retry and recovery (${theme})`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.addInitScript(() => localStorage.setItem('ui-scale-level', '6'));
+      await page.goto(ROUTES.VOLUME_SPLITTER);
+      await waitForVolumeSplitterReady(page);
+      await setThemeAndSettle(page, theme);
+      // Use the genuine initial zero-volume calculation. Slider edits would
+      // leave an automatic calculation that could consume the failure fixture.
+      await calculateVolume(page);
+      await expect(page.locator('.results-section')).toBeVisible();
+      const message = 'Failed to calculate volume';
+      // Fail one Calculate after showing actual results to reveal the real Retry surface.
+      await page.route(`**${CALCULATE_VOLUME}`, route => route.fulfill({ status: 500, json: {
+        ok: false, status: 'error', message, error: { code: 'INTERNAL_ERROR', message },
+      } }), { times: 1 });
+      const failed = page.waitForResponse(response => new URL(response.url()).pathname === CALCULATE_VOLUME && response.status() === 500);
+      await page.locator('#calculate-volume').click();
+      expect((await failed).request().method()).toBe('POST');
+      const retry = page.getByTestId('volume-calculate-retry');
+      await expect(retry).toBeVisible();
+      await expect(retry).toHaveAccessibleName(/Retry/);
+      await expect(page.locator('.results-section')).toBeHidden();
+      const heading = page.getByRole('heading', { name: 'Calculation failed', exact: true });
+      await expect(heading).toBeVisible();
+      const paint = await heading.evaluate(element => {
+        const probe = document.createElement('span');
+        probe.style.cssText = 'display: none; color: var(--ui-danger)';
+        element.append(probe);
+        const colors = { heading: getComputedStyle(element).color, danger: getComputedStyle(probe).color };
+        probe.remove();
+        return colors;
+      });
+      expect.soft(paint.heading, `Calculation failed heading resolves the danger token in ${theme}`).toBe(paint.danger);
+      await page.mouse.move(1, 1);
+      const toast = page.locator('#liveToast');
+      await expect(toast).toHaveClass(/\bshow\b/);
+      const toastRetry = toast.getByRole('button', { name: 'Retry volume calculation', exact: true });
+      for (const [surface, control] of [['inline Retry', retry], ['error toast Retry', toastRetry]] as const) {
+        const contrast = await readVolumeTextContrast(control);
+        expect.soft(contrast.sampleCount, `${surface} paints text in ${theme}`).toBeGreaterThan(0);
+        expect.soft(contrast.minimum, `${surface} contrast in ${theme} (${contrast.foreground})`).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+      }
+      await scanVolumeState(page, 'revealed Retry', theme);
+      await retry.focus();
+      await page.keyboard.press('Enter');
+      await expect(retry).toHaveCount(0);
+      await expect(page.locator('.results-section')).toBeVisible();
     });
   }
 });

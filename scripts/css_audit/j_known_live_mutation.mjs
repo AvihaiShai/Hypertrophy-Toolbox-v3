@@ -59,16 +59,15 @@ const arg = (name, fallback = null) => {
 };
 
 /**
- * The Navigation migration's `theme-dark.css` leaves the header and its
- * dropdown to `navbar.css`. This digest is the SHA-256 of the shared dark
- * bundle's **LF-normalized** text. See "What the digests are digests of".
+ * The shared dark bundle's SHA-256 in its **LF-normalized** form.
+ * See "What the digests are digests of".
  */
-const EXPECTED_INPUT = 'ce3700afc20f5211c5eceec504b6603e93a8c87ab4680adbfa1a322b2df83d14';
+const EXPECTED_INPUT = 'd462df136e0d6ab71f39b984fc313f5ec8747bb9ae04b3b4d3d27a7bfcca18b8';
 const TOKEN = '--bg-primary';
 /**
- * `--bg-primary` proves the instrument is live, but it only surfaces where no
- * later rule overrides it — in practice the volume-splitter tables. The
- * declarations this packet deleted live in the results-section /
+ * The original audit used the legacy Volume Splitter tables to measure
+ * `--bg-primary` where no later rule overrode it. The declarations that
+ * audit deleted live in the results-section /
  * table-responsive cluster, which `background: none !important` dominates, and a
  * control that never lights up that cluster cannot show the instrument would
  * have seen a regression there. The `shadow-winner` mode re-points that very

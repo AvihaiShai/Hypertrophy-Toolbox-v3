@@ -65,6 +65,9 @@ I_OWNED_SELECTOR_LINES = 14
 
 # The Body Composition and Backup control variants follow the old line anchors.
 BODY_BACKUP_CONTROL_LINES = 24
+VOLUME_SHARED_COMPONENT_LINES = 86
+# Volume retired a 64-line shared override and added the opt-in press line.
+VOLUME_SHARED_COMPONENT_LINE_DELTA = -63
 
 
 def _css() -> str:
@@ -103,10 +106,13 @@ def _is_groups(css: str) -> list[str]:
 
 
 def test_the_repair_added_no_lines() -> None:
-    """Account for the repaired source, Summary prefix and Body/Backup control variants."""
+    """Account for the Summary prefix and later shared control changes."""
     prefix, marker, repaired = _css().partition("/* Button Base Styles - Glass Effect Enhancement */")
     assert marker and prefix.count("\n") == 104
-    assert repaired.count("\n") == 4576 + BODY_BACKUP_CONTROL_LINES
+    assert repaired.count("\n") == (
+        4576 + BODY_BACKUP_CONTROL_LINES + VOLUME_SHARED_COMPONENT_LINES
+        + VOLUME_SHARED_COMPONENT_LINE_DELTA
+    )
 
 
 def test_all_thirteen_rules_carry_the_progression_split() -> None:
@@ -204,22 +210,21 @@ def test_the_family_token_counts_match_the_approved_delta() -> None:
     whole-file totals that partition implies, asserted on the raw text so the two
     files would disagree if either drifted.
 
-    The partition is measured on comment-stripped text and implies `:hover` 79;
-    the raw count is 80 because one `:hover` lives inside a comment. That single
-    occurrence is asserted here rather than left as an unstated offset.
+    Volume retired one hover arm. The partition now counts 78 on stripped
+    text and the raw count is 79 because one occurrence lives in a comment.
     """
     css = _css()
     assert css.count(":is(") == I_OWNED_SELECTOR_LINES + 1  # Scoped Body/Backup disabled buttons.
     assert css.count(":where(") == 65 + 5  # Five low-specificity Summary selectors.
-    assert css.count(":hover") == 80
+    assert css.count(":hover") == 80 - 1
     commented_hovers = sum(
         block.count(":hover") for block in re.findall(r"/\*.*?\*/", css, re.DOTALL)
     )
     assert commented_hovers == 1, (
-        "the raw/stripped :hover offset changed; the 80 above and the 79 in "
+        "the raw/stripped :hover offset changed; the 79 above and the 78 in "
         "test_css_wp4_4_components_contracts.py no longer reconcile"
     )
-    assert len(re.findall(r"!important", css)) == 539
+    assert len(re.findall(r"!important", css)) == 539 - 24
 
 
 def test_the_progression_arm_is_id_free_and_the_donor_arm_is_not() -> None:

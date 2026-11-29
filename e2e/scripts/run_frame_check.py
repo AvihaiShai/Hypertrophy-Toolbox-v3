@@ -144,6 +144,7 @@ def seed_backup_preview(run: Path, database: Path, source: Path) -> None:
 SUMMARY_CONTROL = "5668cfa3c2d7b6ba1a7c180dd2245e56613b1600"
 PROGRESSION_CONTROL = "be40b2af08b3efa96b40c7f195d7066ebc433d80"
 BODY_BACKUP_CONTROL = "39531bb32b9a085417be5967cde2740a00c930fd"
+VOLUME_CONTROL = "a5099f579abd9beaf48a7781f2e7a53c50b93cba"
 ROUTES: dict[str, Route] = {
     "workout_log": Route("Workout Log", "workout-log-frame.check.ts", "5dc83cef", seed_workout_log),
     "workout_plan": Route("Workout Plan", "workout-plan-frame.check.ts", "8b023d1a"),
@@ -154,6 +155,7 @@ ROUTES: dict[str, Route] = {
     "progression": Route("Progression", "progression-frame.check.ts", PROGRESSION_CONTROL),
     "body_composition": Route("Body Composition", "body-backup-frame.check.ts", BODY_BACKUP_CONTROL),
     "backup": Route("Backup Center", "body-backup-frame.check.ts", BODY_BACKUP_CONTROL, seed_backup_preview),
+    "volume_splitter": Route("Volume Splitter", "volume-splitter-frame.check.ts", VOLUME_CONTROL),
 }
 
 

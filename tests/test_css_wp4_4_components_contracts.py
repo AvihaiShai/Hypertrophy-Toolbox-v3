@@ -42,6 +42,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENTS = ROOT / "static" / "css" / "components.css"
 # The existing rules keep their measured line anchors after the opt-in Summary styles.
@@ -59,6 +61,43 @@ BODY_BACKUP_MOBILE_CONTROLS = re.compile(
     r"@media \(max-width: 767\.98px\) \{\s*"
     r"\.ui-controls \.ui-btn \{[^{}]+\}\s*"
     r"\.ui-field\.ui-field--text \{[^{}]+\}\s*\}"
+)
+
+# The Volume components also follow the old line anchors. The rules that add
+# an interaction or media token are allowed only in these forms.
+VOLUME_SHARED_COMPONENT_LINES = 86
+VOLUME_RETIRED_COMPONENT_LINES = 64
+VOLUME_PRESS_OPT_IN_LINES = 1
+VOLUME_RETIRED_IMPORTANT_DECLARATIONS = 24
+VOLUME_RETIRED_HOVERS = 1
+VOLUME_PRESS_COLOR_RULE = re.compile(
+    r"^\.ui-btn--press-color:enabled:active\s*\{\s*"
+    r"background: color-mix\(in srgb, var\(--ui-primary\) 80%, var\(--surface-0\) 20%\);\s*"
+    r"border-color: currentcolor;\s*\}", re.M,
+)
+VOLUME_FAMILY_RULES = (
+    VOLUME_PRESS_COLOR_RULE,
+    re.compile(
+        r"^\.ui-segmented__input:focus-visible \+ \.ui-segmented__label\s*\{\s*"
+        r"outline: 2px solid var\(--ink-2\);\s*outline-offset: 1px;\s*\}", re.M,
+    ),
+    re.compile(
+        r"^@media \(max-width: 767\.98px\)\s*\{\s*\.ui-segmented__label\s*\{\s*"
+        r"min-height: 44px;\s*min-width: 44px;\s*\}\s*\}", re.M,
+    ),
+    re.compile(
+        r"^body:has\(#volume-splitter-app\) \.toast-action-slot > \.btn\s*\{\s*"
+        r"--button-transition: none;\s*color: var\(--ink-1\);\s*background: var\(--surface-2\);\s*\}", re.M,
+    ),
+    re.compile(
+        r"^@media \(max-width: 480px\)\s*\{\s*"
+        r"body:has\(#volume-splitter-app\) \.toast-container:has\(\.toast-action-slot > \.btn\)\s*\{\s*"
+        r"left: 0;\s*width: auto;\s*\}\s*"
+        r"body:has\(#volume-splitter-app\) \.toast-container > \.toast:has\(\.toast-action-slot > \.btn\)\s*\{\s*"
+        r"min-width: 0;\s*max-width: calc\(100% - 30px\);\s*margin-left: auto;\s*\}\s*"
+        r"body:has\(#volume-splitter-app\) \.toast-action-slot > \.btn\s*\{\s*"
+        r"max-width: calc\(100% - 12px\);\s*min-height: 2lh;\s*overflow-wrap: anywhere;\s*\}\s*\}", re.M,
+    ),
 )
 
 
@@ -127,7 +166,8 @@ def _rule_body_at_line(css: str, selector: str, line: int) -> str:
     WP4.4-a already uses for the layer span, and it fails loudly instead of
     silently drifting onto a different rule.
     """
-    line += SUMMARY_PREFIX_LINES
+    # All these legacy frame anchors followed the removed Volume-only block.
+    line += SUMMARY_PREFIX_LINES - VOLUME_RETIRED_COMPONENT_LINES
     for match in re.finditer(_head_pattern(selector), css, flags=re.S):
         if css.count("\n", 0, match.start()) + 1 != line:
             continue
@@ -247,7 +287,7 @@ FROZEN_FAMILY_COUNTS = {
     # the sum of two separate test functions means deleting either one silently
     # halves the lock, and nothing would red.
     r":where\(": 65,
-    r":hover": 79,
+    r":hover": 79 - VOLUME_RETIRED_HOVERS,
     # M10 / PR#3: reachable only through a JS-applied class.
     r"\.value-changed": 20,
     # M12 / PR#10: hover, focus and active are out of scope, declared up front.
@@ -300,7 +340,7 @@ I_OWNED_SELECTOR_LINES = 14
 
 # The #736 Plan deltas are all outside the 14 lines owned by WP4.4-i.
 WHERE_OUTSIDE_FAMILY = 63
-HOVER_OUTSIDE_FAMILY = 75
+HOVER_OUTSIDE_FAMILY = 75 - VOLUME_RETIRED_HOVERS
 
 # The exact attributable delta. R1's first arm is the only family line carrying
 # `:where(`; R6 and R12 are the only two carrying `:hover`. Each gains exactly
@@ -366,6 +406,9 @@ def test_excluded_families_are_numerically_frozen() -> None:
     summary_css = _strip_comments(prefix)
     legacy_css = _strip_comments(legacy)
     assert len(BODY_BACKUP_MOBILE_CONTROLS.findall(legacy_css)) == 1
+    for rule in VOLUME_FAMILY_RULES:
+        legacy_css, count = rule.subn("", legacy_css)
+        assert count == 1, rule.pattern
     for pattern, expected in FROZEN_FAMILY_COUNTS.items():
         flags = re.M if pattern.startswith("^") else 0
         assert len(re.findall(pattern, legacy_css, flags)) == (
@@ -492,8 +535,9 @@ def test_the_packet_stayed_above_the_frozen_layer_span() -> None:
 def test_the_deletion_was_pure_removal() -> None:
     """Pin the original h deletion and the current post-migration totals."""
     raw = _css()
-    assert raw.count("\n") == 4576 + SUMMARY_PREFIX_LINES + BODY_BACKUP_CONTROL_LINES
-    assert len(re.findall(r"!important", _strip_comments(raw))) == 539
+    before_volume_retirement = 4576 + SUMMARY_PREFIX_LINES + BODY_BACKUP_CONTROL_LINES + VOLUME_SHARED_COMPONENT_LINES
+    assert raw.count("\n") == before_volume_retirement - VOLUME_RETIRED_COMPONENT_LINES + VOLUME_PRESS_OPT_IN_LINES
+    assert len(re.findall(r"!important", _strip_comments(raw))) == 539 - VOLUME_RETIRED_IMPORTANT_DECLARATIONS
     assert BEFORE_IMPORTANT - AFTER_IMPORTANT == 20
     assert BEFORE_LINES - AFTER_LINES == 138
 
@@ -534,3 +578,35 @@ def test_shared_cascade_premises_inside_components_are_intact() -> None:
     assert len(re.findall(r"^\.frame-header-2025 \{", raw, re.M)) == 1
     assert "html:has(" not in raw
     assert "&[data-theme='dark']" not in raw
+
+
+def _assert_volume_shared_component_scope(css: str) -> None:
+    # The wrapper occurred on 18 arms in ten rules. Keep every legacy arm out.
+    assert not re.search(r"\.volume-splitter-container\b", css), "retired Volume wrapper selector"
+
+    # The signed shared primary style already serves Plan, Body and Backup.
+    primary = re.findall(r"^\.ui-btn--primary\s*\{([^{}]+)\}", css, flags=re.M)
+    assert [body.split() for body in primary] == [[
+        "color:", "white;", "background:", "var(--ui-primary);",
+        "border-color:", "var(--ui-primary);",
+    ]]
+    assert not re.search(r"\.ui-btn--primary\b[^,{}]*:active\b", css), "generic primary press rule"
+    assert len(re.findall(r"\.ui-btn--press-color\b", css)) == 2
+    placement = re.findall(r"^\.ui-btn--press-color\s*\{([^{}]+)\}", css, flags=re.M)
+    assert [body.split() for body in placement] == [["transition:", "none;"]]
+    assert len(VOLUME_PRESS_COLOR_RULE.findall(css)) == 1
+
+
+def test_volume_shared_component_scope_rejects_legacy_and_generic_selectors() -> None:
+    css = _strip_comments(_css())
+    _assert_volume_shared_component_scope(css)
+    # Replace selector heads in place so both total lines and !important stay
+    # unchanged. Those historical budgets cannot detect either regression.
+    retired = css.replace(".ui-btn--press-color {", ".volume-splitter-container .volume-controls {", 1)
+    assert retired != css
+    with pytest.raises(AssertionError, match="retired Volume wrapper selector"):
+        _assert_volume_shared_component_scope(retired)
+    generic = css.replace(".ui-btn--press-color:enabled:active", ".ui-btn--primary:enabled:active", 1)
+    assert generic != css
+    with pytest.raises(AssertionError, match="generic primary press rule"):
+        _assert_volume_shared_component_scope(generic)

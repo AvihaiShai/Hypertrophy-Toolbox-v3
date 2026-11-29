@@ -947,9 +947,9 @@ def parametrized_surface_readers(
 # ---------------------------------------------------------------------------
 
 Q1_PAIRS = (
-    (':where([data-theme="dark"] #results-body)', "background-color"),
-    (':where([data-theme="dark"] #results-body tr)', "background-color"),
-    (':where([data-theme="dark"] #results-body td)', "color"),
+    (':where([data-theme="dark"] .table.table-hover tbody)', "background-color"),
+    (':where([data-theme="dark"] .table.table-hover tr)', "background-color"),
+    (':where([data-theme="dark"] .table.table-hover td)', "color"),
     (':where([data-theme="dark"] .table-responsive .table)', "color"),
 )
 

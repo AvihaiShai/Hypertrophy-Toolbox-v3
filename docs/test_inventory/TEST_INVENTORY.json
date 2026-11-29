@@ -52,7 +52,7 @@
       },
       {
         "file": "e2e/volume-splitter.spec.ts",
-        "lines": 22
+        "lines": 17
       },
       {
         "file": "e2e/workout-log.spec.ts",
@@ -61,20 +61,20 @@
     ],
     "files_with_waits": 14,
     "metric": "lines containing waitForTimeout",
-    "total_lines": 77
+    "total_lines": 72
   },
   "playwright": {
     "project": "chromium",
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 724
+      "tests": 776
     },
     "specs": [
       {
         "in_required_functional_set": true,
         "spec": "accessibility.spec.ts",
-        "tests": 47
+        "tests": 51
       },
       {
         "in_required_functional_set": true,
@@ -219,7 +219,7 @@
       {
         "in_required_functional_set": true,
         "spec": "volume-splitter.spec.ts",
-        "tests": 64
+        "tests": 112
       },
       {
         "in_required_functional_set": true,
@@ -238,10 +238,10 @@
       }
     ],
     "total_spec_files": 33,
-    "total_tests": 918
+    "total_tests": 970
   },
   "pytest": {
-    "collected_deterministic": 4883,
+    "collected_deterministic": 4902,
     "deterministic_files": 146,
     "environment_dependent_files": [
       {
@@ -376,7 +376,7 @@
       },
       {
         "file": "tests/test_css_wp4_4_components_contracts.py",
-        "tests": 9
+        "tests": 10
       },
       {
         "file": "tests/test_css_wp4_4_i_is_repair_contracts.py",
@@ -768,7 +768,7 @@
       },
       {
         "file": "tests/test_volume_splitter_api.py",
-        "tests": 65
+        "tests": 67
       },
       {
         "file": "tests/test_volume_taxonomy.py",
@@ -800,7 +800,7 @@
       },
       {
         "file": "tests/test_workout_log_frame_runner.py",
-        "tests": 158
+        "tests": 174
       },
       {
         "file": "tests/test_workout_log_routes.py",

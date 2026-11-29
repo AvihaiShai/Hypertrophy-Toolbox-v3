@@ -231,7 +231,8 @@ input:focus-visible,
 select:focus-visible,
 button:focus-visible,
 a:focus-visible,
-[tabindex]:focus-visible {
+[tabindex]:focus-visible,
+#deleteVolumePlanModal :focus-visible {
     outline: 2px solid var(--focus-ring-color, rgba(13, 110, 253, 0.5)) !important;
     outline-offset: var(--focus-ring-offset, 2px) !important;
     box-shadow: none !important;

@@ -1,9 +1,11 @@
 import { test, expect } from './strict-fixtures';
-import { ROUTES } from './fixtures';
+import { ROUTES, waitForVolumeSplitterReady } from './fixtures';
 import { addPlanRow, BENCH, planData } from './workout-plan-fixture';
 import { summaryResponse } from './summary-records';
 import { addGoal, CONTROL_GOALS, goalRow, removeGoals } from './progression-fixture';
 import { createBodySnapshot, deleteBodySnapshots, requireIsolatedFixtureServer, saveProfile } from './body-composition-fixture';
+import { renderVolume } from './volume-layout';
+import { expectVolumeBoundary } from './volume-table';
 
 /**
  * Rendered contrast contract for table separators.
@@ -39,7 +41,7 @@ const SURFACES = [
   { name: 'weekly-summary', route: ROUTES.WEEKLY_SUMMARY, table: 'table:has(#weekly-summary-table)' },
   { name: 'workout-log', route: ROUTES.WORKOUT_LOG, table: '#workout-log-table' },
   { name: 'workout-plan', route: ROUTES.WORKOUT_PLAN, table: '[data-testid="exercise-table"]' },
-  { name: 'volume-splitter', route: ROUTES.VOLUME_SPLITTER, table: 'table.tbl--responsive' },
+  { name: 'volume-splitter', route: ROUTES.VOLUME_SPLITTER, table: 'table:has(#results-body)' },
 ] as const;
 
 const VIEWPORTS = [
@@ -61,6 +63,16 @@ for (const surface of SURFACES) {
       test(`separator contrast: ${surface.name} ${viewport.name} ${theme}`, async ({ page }, { config }) => {
         if (isBody) requireIsolatedFixtureServer(config);
         await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        if (surface.name === 'volume-splitter') {
+          await page.addInitScript(dark => localStorage.setItem('darkMode', String(dark)), theme === 'dark');
+          await page.goto(surface.route);
+          await waitForVolumeSplitterReady(page);
+          await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+          await renderVolume(page);
+          const reading = await expectVolumeBoundary(page, page.locator(surface.table), viewport.width < 768);
+          await test.info().attach('Volume separator paint', { body: JSON.stringify(reading), contentType: 'application/json' });
+          return;
+        }
         // Obtain production field markup on the functional lane's empty Log.
         let planId: number | undefined;
         if (isSummary) {

@@ -12,13 +12,13 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **918** |
+| Playwright tests (chromium) | **970** |
 | Playwright spec files | **33** |
-| Required functional gate — `E2E Functional (Chromium)` | **724** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **4883** across 146 files |
+| Required functional gate — `E2E Functional (Chromium)` | **776** tests across 25 specs |
+| pytest collected nodes (deterministic subset) | **4902** across 146 files |
 | pytest test files (all) | **147** |
 | JS unit cases (Vitest) | **273** across 15 files |
-| Hard waits (lines containing waitForTimeout) | **77** across 14 files |
+| Hard waits (lines containing waitForTimeout) | **72** across 14 files |
 
 The required-functional figure is derived from the `e2e-functional-shard` job in `.github/workflows/ci.yml`, not typed in, so it cannot disagree with what CI runs.
 
@@ -26,7 +26,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 
 | Spec | Tests | In required functional set |
 |---|---:|:---:|
-| `accessibility.spec.ts` | 47 | yes |
+| `accessibility.spec.ts` | 51 | yes |
 | `api-integration.spec.ts` | 57 | yes |
 | `body-composition.spec.ts` | 20 | yes |
 | `browser-navigation-state.spec.ts` | 3 | yes |
@@ -55,7 +55,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `visual-field-separator.spec.ts` | 48 | yes |
 | `visual.spec.ts` | 66 | — |
 | `volume-progress.spec.ts` | 16 | yes |
-| `volume-splitter.spec.ts` | 64 | yes |
+| `volume-splitter.spec.ts` | 112 | yes |
 | `workout-log.spec.ts` | 34 | yes |
 | `workout-plan-desktop-contract.spec.ts` | 16 | — |
 | `workout-plan.spec.ts` | 61 | yes |
@@ -99,7 +99,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_css_wp4_4_a11y_contracts.py` | 36 |
 | `tests/test_css_wp4_4_a_baseline_contracts.py` | 33 |
 | `tests/test_css_wp4_4_base_contracts.py` | 8 |
-| `tests/test_css_wp4_4_components_contracts.py` | 9 |
+| `tests/test_css_wp4_4_components_contracts.py` | 10 |
 | `tests/test_css_wp4_4_i_is_repair_contracts.py` | 8 |
 | `tests/test_css_wp4_4_layout_contracts.py` | 20 |
 | `tests/test_css_wp4_4_motion_contracts.py` | 5 |
@@ -197,7 +197,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_volume_classifier.py` | 43 |
 | `tests/test_volume_history_busy_signal_contracts.py` | 9 |
 | `tests/test_volume_progress.py` | 37 |
-| `tests/test_volume_splitter_api.py` | 65 |
+| `tests/test_volume_splitter_api.py` | 67 |
 | `tests/test_volume_taxonomy.py` | 8 |
 | `tests/test_weekly_summary.py` | 7 |
 | `tests/test_weekly_summary_golden.py` | 1 |
@@ -205,7 +205,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_weekly_summary_unassigned.py` | 20 |
 | `tests/test_workout_controls_busy_signal_contracts.py` | 9 |
 | `tests/test_workout_log_calibration_route.py` | 7 |
-| `tests/test_workout_log_frame_runner.py` | 158 |
+| `tests/test_workout_log_frame_runner.py` | 174 |
 | `tests/test_workout_log_routes.py` | 86 |
 | `tests/test_workout_log_utils.py` | 30 |
 | `tests/test_workout_plan_routes.py` | 139 |
@@ -258,5 +258,5 @@ Flake-and-latency debt (blindspot B5). Phase 5 step 16 burns this down worst-fil
 | `e2e/superset-edge-cases.spec.ts` | 8 |
 | `e2e/ui-hardening.spec.ts` | 1 |
 | `e2e/validation-boundary.spec.ts` | 2 |
-| `e2e/volume-splitter.spec.ts` | 22 |
+| `e2e/volume-splitter.spec.ts` | 17 |
 | `e2e/workout-log.spec.ts` | 4 |
