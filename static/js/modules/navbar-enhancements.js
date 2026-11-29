@@ -41,165 +41,124 @@ export function initializeNavbarEnhancements() {
   
   // Mobile menu enhancements
   if (mobileMenuToggle && mobileMenu) {
-    // Track menu state
-    let isMenuOpen = false;
-    let focusTimer = null;
-    let focusableElements = [];
-    let firstFocusableElement = null;
-    let lastFocusableElement = null;
-    
-    // Get focusable elements within mobile menu
-    function updateFocusableElements() {
-      if (!mobileMenu.classList.contains('show')) return;
-      
-      focusableElements = Array.from(
-        mobileMenu.querySelectorAll(
-          'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        )
-      ).filter(el => el.getClientRects().length && getComputedStyle(el).visibility === 'visible');
-      
-      firstFocusableElement = focusableElements[0] || null;
-      lastFocusableElement = focusableElements[focusableElements.length - 1] || null;
+    const desktopLayout = window.matchMedia('(min-width: 1360px)');
+    const mainContent = document.getElementById('main-content');
+    let underlay = null;
+    let dismissAfterOpening = false;
+
+    function getFocusableElements() {
+      return [...mobileMenu.querySelectorAll('a[href], button, [tabindex]')].filter(el =>
+        el.tabIndex >= 0 && !el.matches(':disabled, [aria-disabled="true"]') &&
+        el.getClientRects().length && getComputedStyle(el).visibility === 'visible');
     }
-    
-    // Trap focus within mobile menu
-    function trapFocus(e) {
-      if (!isMenuOpen || e.defaultPrevented) return;
-      
-      if (e.key === 'Tab') {
-        // Submenu visibility and disabled scale buttons can change while open.
-        updateFocusableElements();
-        if (e.shiftKey) {
-          // Shift + Tab (backward)
-          if (document.activeElement === firstFocusableElement) {
-            e.preventDefault();
-            lastFocusableElement?.focus();
-          }
-        } else {
-          // Tab (forward)
-          if (document.activeElement === lastFocusableElement) {
-            e.preventDefault();
-            firstFocusableElement?.focus();
-          }
-        }
-      }
-      
-      // Close on Escape
-      if (e.key === 'Escape' && isMenuOpen) {
-        hideMobileMenu();
-      }
-    }
-    
-    // Body scroll lock
-    function lockBodyScroll() {
-      if (isMenuOpen) {
-        document.body.style.overflow = 'hidden';
-        // Add inert to main content if supported (with fallback)
-        const mainContent = document.getElementById('main-content');
-        if (mainContent) {
-          try {
-            if ('inert' in mainContent) {
-              mainContent.setAttribute('inert', '');
-            }
-          } catch (e) {
-            // Fallback: use aria-hidden instead
-            mainContent.setAttribute('aria-hidden', 'true');
-          }
-        }
-      }
-    }
-    
-    function unlockBodyScroll() {
-      document.body.style.overflow = '';
-      const mainContent = document.getElementById('main-content');
-      if (mainContent) {
-        if (mainContent.hasAttribute('inert')) {
-          mainContent.removeAttribute('inert');
-        }
-        if (mainContent.hasAttribute('aria-hidden')) {
-          mainContent.removeAttribute('aria-hidden');
-        }
-      }
-    }
-    
-    // Open mobile menu
-    function openMobileMenu() {
-      isMenuOpen = true;
-      navbar.setAttribute('aria-expanded', 'true');
-      mobileMenuToggle.setAttribute('aria-expanded', 'true');
-      lockBodyScroll();
-      updateFocusableElements();
-      
-      // Focus first element after a brief delay
-      focusTimer = setTimeout(() => {
-        if (!mobileMenu.contains(document.activeElement)) firstFocusableElement?.focus();
-      }, 100);
-      
-      // Add event listeners
-      mobileMenu.addEventListener('keydown', trapFocus);
-      document.addEventListener('keydown', trapFocus);
-    }
-    
-    // Ask Bootstrap to close; cleanup runs once from hidden.bs.collapse
+
     function hideMobileMenu() {
+      if (!underlay) return;
+      if (mobileMenu.classList.contains('collapsing') && mobileMenuToggle.getAttribute('aria-expanded') === 'true') {
+        dismissAfterOpening = true;
+        return;
+      }
       bootstrap.Collapse.getOrCreateInstance(mobileMenu, { toggle: false }).hide();
     }
 
-    // Release menu state (safe to call repeatedly)
-    function releaseMenuState() {
-      isMenuOpen = false;
-      clearTimeout(focusTimer);
-      navbar.setAttribute('aria-expanded', 'false');
-      mobileMenuToggle.setAttribute('aria-expanded', 'false');
-      unlockBodyScroll();
+    function handleMenuKeydown(event) {
+      if (event.defaultPrevented) return;
+      if (event.key === 'Escape') hideMobileMenu();
+      if (event.key !== 'Tab') return;
 
-      // Remove event listeners
-      mobileMenu.removeEventListener('keydown', trapFocus);
-      document.removeEventListener('keydown', trapFocus);
+      if (mobileMenu.classList.contains('collapsing')) {
+        event.preventDefault();
+        return;
+      }
+
+      const focusable = getFocusableElements();
+      const current = document.activeElement;
+      const boundary = event.shiftKey ? focusable[0] : focusable.at(-1);
+      if (!focusable.includes(current) || current === boundary) {
+        event.preventDefault();
+        const next = event.shiftKey ? focusable.at(-1) : focusable[0];
+        next?.focus();
+      }
     }
 
-    // Leave the hamburger layout: reset by hand without moving focus
+    function holdUnderlay() {
+      if (underlay) return;
+      const attribute = mainContent && 'inert' in mainContent ? 'inert' : 'aria-hidden';
+      underlay = {
+        overflow: document.body.style.overflow,
+        attribute,
+        previousValue: mainContent?.getAttribute(attribute),
+      };
+      document.body.style.overflow = 'hidden';
+      mainContent?.setAttribute(attribute, attribute === 'inert' ? '' : 'true');
+      document.addEventListener('keydown', handleMenuKeydown);
+    }
+
+    function releaseUnderlay() {
+      if (!underlay) return false;
+      const { overflow, attribute, previousValue } = underlay;
+      document.body.style.overflow = overflow;
+      if (previousValue == null) mainContent?.removeAttribute(attribute);
+      else mainContent?.setAttribute(attribute, previousValue);
+      document.removeEventListener('keydown', handleMenuKeydown);
+      underlay = null;
+      dismissAfterOpening = false;
+      return true;
+    }
+
+    // Keep the native Collapse callback in charge of finishing an in-flight transition.
     function leaveHamburgerLayout() {
-      releaseMenuState();
+      releaseUnderlay();
+      // The desktop flex row must release the phone height before Bootstrap's callback.
+      mobileMenu.style.removeProperty('height');
       mobileMenu.classList.remove('show');
       mobileMenuToggle.classList.add('collapsed');
+      mobileMenuToggle.setAttribute('aria-expanded', 'false');
+      navbar.setAttribute('aria-expanded', 'false');
     }
 
-    function isDesktopLayout() {
-      return window.matchMedia('(min-width: 1360px)').matches;
-    }
+    mobileMenu.addEventListener('show.bs.collapse', event => {
+      if (event.target !== mobileMenu || event.defaultPrevented || desktopLayout.matches) return;
+      holdUnderlay();
+      navbar.setAttribute('aria-expanded', 'true');
 
-    // Handle Bootstrap collapse events (since we're using Bootstrap's collapse)
-    mobileMenu.addEventListener('shown.bs.collapse', () => {
-      if (isDesktopLayout()) {
-        leaveHamburgerLayout();
-      } else {
-        openMobileMenu();
-      }
+      // Collapse measures the links. The phone menu fills the entire space below
+      // the bar, so use the same endpoint in both the collapsing and shown states.
+      queueMicrotask(() => {
+        if (event.defaultPrevented) {
+          leaveHamburgerLayout();
+        } else if (!desktopLayout.matches && mobileMenu.classList.contains('collapsing')) {
+          mobileMenu.style.height = 'var(--mobile-menu-height)';
+        }
+      });
     });
 
-    mobileMenu.addEventListener('hidden.bs.collapse', () => {
-      releaseMenuState();
-      if (!isDesktopLayout()) mobileMenuToggle.focus();
+    mobileMenu.addEventListener('shown.bs.collapse', event => {
+      if (event.target !== mobileMenu) return;
+      if (!underlay || desktopLayout.matches) leaveHamburgerLayout();
+      else if (dismissAfterOpening) hideMobileMenu();
+      else if (!mobileMenu.contains(document.activeElement)) getFocusableElements()[0]?.focus({ preventScroll: true });
     });
 
-    // Close when the panel's own empty space is clicked, not a control inside it
-    mobileMenu.addEventListener('click', (e) => {
-      if (e.target === mobileMenu) {
-        hideMobileMenu();
-      }
+    mobileMenu.addEventListener('hidden.bs.collapse', event => {
+      if (event.target !== mobileMenu) return;
+      navbar.setAttribute('aria-expanded', 'false');
+      if (releaseUnderlay() && !desktopLayout.matches) mobileMenuToggle.focus({ preventScroll: true });
     });
 
-    // Close the menu when the viewport leaves the hamburger layout
+    // A click on the panel's own empty space is a dismissal.
+    mobileMenu.addEventListener('click', event => {
+      if (event.target === mobileMenu) hideMobileMenu();
+    });
+
     window.addEventListener('resize', () => {
-      if (isDesktopLayout() && mobileMenu.classList.contains('show')) {
-        leaveHamburgerLayout();
-      }
+      if (desktopLayout.matches) leaveHamburgerLayout();
     }, { passive: true });
 
-    // Initial state check
-    if (mobileMenu.classList.contains('show')) {
-      openMobileMenu();
+    if (!desktopLayout.matches && mobileMenu.classList.contains('show')) {
+      holdUnderlay();
+      navbar.setAttribute('aria-expanded', 'true');
+      mobileMenuToggle.setAttribute('aria-expanded', 'true');
     }
   }
 }

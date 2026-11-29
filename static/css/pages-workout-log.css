@@ -130,6 +130,8 @@
   .scored-cell:has(.number-input-wrapper:not([hidden])) {
     padding-bottom: 48px;
     transition-property: background-color;
+    transition-duration: var(--dur-fast);
+    transition-timing-function: var(--ease-out);
   }
   .ui-record-card .number-input-wrapper {
     position: absolute;

@@ -132,7 +132,6 @@
     -webkit-backdrop-filter: blur(8px) !important;
     border: 1px solid rgba(255, 255, 255, 0.1) !important;
     color: #e8eaf0 !important;
-    transition: all 0.2s ease !important;
 }
 
 :where([data-theme="dark"] .form-control:hover),
@@ -192,15 +191,6 @@
 :where([data-theme="dark"] h6),
 :where([data-theme="dark"] .card-title) {
     color: var(--text-primary) !important;
-}
-
-/* Transitions */
-:where(body),
-:where(.card),
-:where(.table),
-:where(.form-control),
-:where(.btn) {
-    transition: all 0.3s ease-in-out;
 }
 
 /* Volume Indicators in Dark Mode */

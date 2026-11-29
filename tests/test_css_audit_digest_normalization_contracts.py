@@ -102,7 +102,7 @@ def test_the_superseded_pin_was_the_windows_only_digest() -> None:
     lf = _tracked_css_as_lf()
     crlf = lf.replace("\n", "\r\n")
     assert len(crlf.encode("utf-8")) - len(lf.encode("utf-8")) == lf.count("\n")
-    assert _digest(crlf) == "34b28067353820e1a1384cbab91c57d690a502408a284b00c4a91be5ce64978d"
+    assert _digest(crlf) == "b1ed34f947ad598fb1e5c7c96f7c0035a833ac46e4e6411d7f1f7557899a8caa"
     assert _digest(crlf) != _pinned_digest()
 
 

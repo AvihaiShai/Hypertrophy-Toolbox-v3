@@ -35,9 +35,16 @@ def test_is_success_keeps_only_the_declaration_that_wins() -> None:
     they were beaten by `!important` rules at higher specificity. Deleting a
     non-winner cannot change a computed value (M8).
     """
-    body = _rule_body(".is-success")
+    ordinary = re.search(
+        r"(?m)^@media\s*\(prefers-reduced-motion: no-preference\)\s*\{\s*"
+        r"\.is-success\s*\{(?P<body>[^{}]*)\}\s*\}",
+        MOTION,
+    )
+    assert ordinary, "the Add confirmation ring must be scoped to ordinary motion"
+    assert len(re.findall(r"(?m)^\s*\.is-success\s*\{", MOTION)) == 1
+    body = ordinary["body"]
 
-    assert "animation: success-pulse 1s var(--ease-out, ease) !important;" in body
+    assert "animation: success-pulse 1s var(--ease-out);" in body
 
     for deleted in ("background-color", "border-color", "color:"):
         assert deleted not in body, f"{deleted} was proven dead and must stay deleted"

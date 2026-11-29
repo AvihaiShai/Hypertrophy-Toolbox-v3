@@ -293,8 +293,7 @@ async function clearFilters() {
                 }
             });
 
-            // Remove filter-applied class if it exists
-            exerciseDropdown.classList.remove('filter-applied', 'filtered');
+            exerciseDropdown.classList.remove('filtered');
             updateExerciseMatchCount(exerciseDropdown.options.length - 1);
 
             // Trigger rebuild event for enhanced dropdown
@@ -320,7 +319,6 @@ function updateExerciseDropdown(exercises, preserveSelection = false) {
 
     exerciseDropdown.innerHTML = '<option value="">Select Exercise</option>';
     
-    let selectionRestored = false;
     exercises.forEach(exercise => {
         const option = document.createElement("option");
         option.value = exercise;
@@ -329,7 +327,6 @@ function updateExerciseDropdown(exercises, preserveSelection = false) {
         // Restore selection if it exists in the new list
         if (preserveSelection && exercise === currentSelection) {
             option.selected = true;
-            selectionRestored = true;
         }
         
         exerciseDropdown.appendChild(option);
@@ -345,15 +342,6 @@ function updateExerciseDropdown(exercises, preserveSelection = false) {
 
     updateExerciseMatchCount(exercises.length);
 
-    // Add glow effect only if selection was not preserved (meaning filters changed results)
-    if (!selectionRestored || !preserveSelection) {
-        exerciseDropdown.classList.add('filter-applied');
-        
-        // Remove glow effect after 2 seconds
-        setTimeout(() => {
-            exerciseDropdown.classList.remove('filter-applied');
-        }, 2000);
-    }
 }
 
 export function initializeAdvancedFilters() {

@@ -358,11 +358,6 @@ function updateExerciseDropdown(exercises, currentExercise = '') {
         exerciseDropdown.dispatchEvent(new Event('change'));
     }
 
-    // Add visual feedback
-    exerciseDropdown.classList.add('filter-applied');
-    setTimeout(() => {
-        exerciseDropdown.classList.remove('filter-applied');
-    }, 2000);
 }
 
 export function updateWorkoutPlanUI(data) {

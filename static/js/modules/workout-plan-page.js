@@ -203,6 +203,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelector('[data-focus-add]')?.addEventListener('click', () => {
         const environment = document.getElementById('routine-env');
         environment.focus({ preventScroll: true });
-        environment.scrollIntoView({ block: 'center' });
+        const reducesMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        environment.scrollIntoView({ block: 'center', behavior: reducesMotion ? 'instant' : 'auto' });
     });
 });

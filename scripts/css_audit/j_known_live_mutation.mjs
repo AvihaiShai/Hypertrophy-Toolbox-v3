@@ -62,7 +62,7 @@ const arg = (name, fallback = null) => {
  * The shared dark bundle's SHA-256 in its **LF-normalized** form.
  * See "What the digests are digests of".
  */
-const EXPECTED_INPUT = 'd462df136e0d6ab71f39b984fc313f5ec8747bb9ae04b3b4d3d27a7bfcca18b8';
+const EXPECTED_INPUT = '53990821cd2af5607f776e5932c5daa419bfa7db346da360c9b0164bf7f6f0d2';
 const TOKEN = '--bg-primary';
 /**
  * The original audit used the legacy Volume Splitter tables to measure

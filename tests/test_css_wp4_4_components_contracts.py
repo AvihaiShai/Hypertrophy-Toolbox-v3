@@ -80,13 +80,15 @@ VOLUME_RETIRED_COMPONENT_LINES = 64
 VOLUME_PRESS_OPT_IN_LINES = 1
 VOLUME_RETIRED_IMPORTANT_DECLARATIONS = 24
 VOLUME_RETIRED_HOVERS = 1
-VOLUME_PRESS_COLOR_RULE = re.compile(
-    r"^\.ui-btn--press-color:enabled:active\s*\{\s*"
-    r"background: color-mix\(in srgb, var\(--ui-primary\) 80%, var\(--surface-0\) 20%\);\s*"
-    r"border-color: currentcolor;\s*\}", re.M,
+MOTION_COMPONENT_LINES_DELTA = -58
+MOTION_IMPORTANT_DELTA = -15
+SHARED_PRESS_RULE = re.compile(
+    r"^:is\(\.ui-btn, \.ui-menu__item, \.ui-chip, \.ui-tab, \.vp-close, \.ui-modal__close, "
+    r"\.btn-swap, \.btn-close,\s*\.number-spinner-btn\):not\(:disabled, \[aria-disabled=\"true\"\]\):active\s*\{\s*"
+    r"background-color: var\(--ui-pressed-fill, color-mix\(in srgb, var\(--surface-2\) 82%, currentcolor\)\);\s*"
+    r"border-color: currentcolor;\s*transition: none;\s*\}", re.M,
 )
 VOLUME_FAMILY_RULES = (
-    VOLUME_PRESS_COLOR_RULE,
     re.compile(
         r"^\.ui-segmented__input:focus-visible \+ \.ui-segmented__label\s*\{\s*"
         r"outline: 2px solid var\(--ink-2\);\s*outline-offset: 1px;\s*\}", re.M,
@@ -97,7 +99,7 @@ VOLUME_FAMILY_RULES = (
     ),
     re.compile(
         r"^body:has\(#volume-splitter-app\) \.toast-action-slot > \.btn\s*\{\s*"
-        r"--button-transition: none;\s*color: var\(--ink-1\);\s*background: var\(--surface-2\);\s*\}", re.M,
+        r"transition: none;\s*color: var\(--ink-1\);\s*background: var\(--surface-2\);\s*\}", re.M,
     ),
 )
 
@@ -309,7 +311,7 @@ PARTIAL_RULE_DELETIONS: dict[tuple[str, int], tuple[str, ...]] = {
 # Plan-only overrides in #736.
 FROZEN_FAMILY_COUNTS = {
     # A9 / N4: the whole `:is()` family belongs to WP4.4-i.
-    r":is\(": 14,
+    r":is\(": 14 + 1,  # Shared press owner lives outside the donor family.
     # `:where\(` and `:hover` were 58 and 115 here before WP4.4-i. The packet
     # split fourteen family selector lines, which moved 2 and 4 occurrences from
     # outside the family to inside it, so the global totals rose by exactly the
@@ -320,21 +322,21 @@ FROZEN_FAMILY_COUNTS = {
     # The global totals stay in this dict as well. Holding the invariant only as
     # the sum of two separate test functions means deleting either one silently
     # halves the lock, and nothing would red.
-    r":where\(": 65,
-    r":hover": 79 - VOLUME_RETIRED_HOVERS,
+    r":where\(": 65 + 1,  # Static editable pencil positioning.
+    r":hover": 79 - VOLUME_RETIRED_HOVERS - 2,  # Swap rotation and redundant reduced frame arm.
     # M10 / PR#3: reachable only through a JS-applied class.
     r"\.value-changed": 20,
     # M12 / PR#10: hover, focus and active are out of scope, declared up front.
-    r":focus": 163,
-    r":active": 16,
+    r":focus": 160,
+    r":active": 15,
     # An inline sentinel cannot address a pseudo-element, so none was eligible.
-    r"::[\w-]+": 51,
-    r"@keyframes": 9,
+    r"::[\w-]+": 53,
+    r"@keyframes": 6,
     # M9: custom properties never enter a dead nomination.
-    r"^\s*--[\w-]+\s*:": 4,
+    r"^\s*--[\w-]+\s*:": 6,
     # M11: condition-specific coverage was required, not deletion.
-    r"@media": 37,
-    r"prefers-reduced-motion": 3,
+    r"@media": 49,
+    r"prefers-reduced-motion": 2,
     # The retired Plan rules were the only occupants of the workout layer.
     r"@layer": 0,
 }
@@ -373,8 +375,8 @@ PROGRESSION_BRANCH = ".progression-plan-container"
 I_OWNED_SELECTOR_LINES = 14
 
 # The #736 Plan deltas are all outside the 14 lines owned by WP4.4-i.
-WHERE_OUTSIDE_FAMILY = 63
-HOVER_OUTSIDE_FAMILY = 75 - VOLUME_RETIRED_HOVERS
+WHERE_OUTSIDE_FAMILY = 63 + 1
+HOVER_OUTSIDE_FAMILY = 75 - VOLUME_RETIRED_HOVERS - 2
 
 # The exact attributable delta. R1's first arm is the only family line carrying
 # `:where(`; R6 and R12 are the only two carrying `:hover`. Each gains exactly
@@ -484,19 +486,21 @@ def test_where_and_hover_are_frozen_outside_the_i_owned_family() -> None:
     rest = "\n".join(outside)
     assert _rule_heads(rest, ".modal-content:where(:not(.ui-modal))") == 1
     outside_heads = {line.strip() for line in outside}
-    for theme in ("", "[data-theme='dark'] "):
-        pencil = ".editable:where(:not([data-key], .workout-plan-table [data-field])):hover::after"
-        assert f"{theme}{pencil} {{" in outside_heads
+    pencil = ".editable:where(:not([data-key], .workout-plan-table [data-field]))"
+    assert f"{pencil}:hover::after {{ content: '✎'; }}" in outside_heads
+    assert f"[data-theme='dark'] {pencil}:hover::after {{" in outside_heads
+    assert f"{pencil}::after {{" in outside_heads
     # The sole Swap renderer uses the shared ghost paint. Account for every
-    # surviving Swap selector so legacy idle or hover paint cannot return.
+    # surviving Swap selector, including its shared enabled press owner.
+    swap_css, shared_press_count = SHARED_PRESS_RULE.subn("", rest)
+    assert shared_press_count == 1
     swap_rules = [
         (head.strip(), body)
-        for head, body in re.findall(r"([^{}]+)\{([^{}]*)\}", rest)
+        for head, body in re.findall(r"([^{}]+)\{([^{}]*)\}", swap_css)
         if ".btn-swap" in head
     ]
     functional_styles = {
         ".btn-swap": ("width: 24px;", "height: 24px;"),
-        ".btn-swap:hover:not(:disabled) .btn-swap-icon": ("transform: rotate(180deg);",),
         ".btn-swap:focus": ("box-shadow: 0 0 0 2px rgba(79, 140, 255, 0.25);",),
         ".btn-swap:disabled": ("opacity: 0.5;", "cursor: not-allowed;"),
         ".btn-swap.loading": ("background-color: rgba(79, 140, 255, 0.15);",),
@@ -509,7 +513,7 @@ def test_where_and_hover_are_frozen_outside_the_i_owned_family() -> None:
     for head, body in swap_rules:
         for declaration in functional_styles[head]:
             assert declaration in body, head
-        if head == ".btn-swap" or ":hover" in head:
+        if head in (".btn-swap", ".btn-swap .btn-swap-icon"):
             properties = re.findall(r"(?:^|;)\s*([\w-]+)\s*:", body)
             if head == ".btn-swap":
                 assert set(properties) == {
@@ -517,12 +521,12 @@ def test_where_and_hover_are_frozen_outside_the_i_owned_family() -> None:
                     "border-radius", "cursor", "transition", "flex-shrink",
                 }
             else:
-                assert properties == ["transform"]
+                assert "transition" not in properties and "transform" not in properties
     assert rest.count(":where(") == WHERE_OUTSIDE_FAMILY + SUMMARY_FAMILY_COUNTS[r":where\("]
     assert rest.count(":hover") == HOVER_OUTSIDE_FAMILY
-    # Only the disabled-button selector adds an :is() outside the donor family.
+    # The disabled-button selector and shared press own the outside :is() branches.
     assert BODY_BACKUP_DISABLED_BUTTON_HEAD in outside_heads
-    assert rest.count(":is(") == BODY_BACKUP_FAMILY_COUNTS[r":is\("]
+    assert rest.count(":is(") == BODY_BACKUP_FAMILY_COUNTS[r":is\("] + shared_press_count
 
 
 def test_the_i_owned_family_carries_only_the_approved_progression_splits() -> None:
@@ -575,9 +579,11 @@ def test_the_deletion_was_pure_removal() -> None:
     toast_lines = SHARED_TOAST_FOCUS_LINES + SHARED_TOAST_PHONE_LINES
     assert raw.count("\n") == (
         before_volume_retirement - VOLUME_RETIRED_COMPONENT_LINES + VOLUME_PRESS_OPT_IN_LINES
-        + profile_control_lines + toast_lines
+        + profile_control_lines + toast_lines + MOTION_COMPONENT_LINES_DELTA
     )
-    assert len(re.findall(r"!important", _strip_comments(raw))) == 539 - VOLUME_RETIRED_IMPORTANT_DECLARATIONS
+    assert len(re.findall(r"!important", _strip_comments(raw))) == (
+        539 - VOLUME_RETIRED_IMPORTANT_DECLARATIONS + MOTION_IMPORTANT_DELTA
+    )
     assert BEFORE_IMPORTANT - AFTER_IMPORTANT == 20
     assert BEFORE_LINES - AFTER_LINES == 138
 
@@ -627,14 +633,18 @@ def _assert_volume_shared_component_scope(css: str) -> None:
     # The signed shared primary style already serves Plan, Body and Backup.
     primary = re.findall(r"^\.ui-btn--primary\s*\{([^{}]+)\}", css, flags=re.M)
     assert [body.split() for body in primary] == [[
+        "--ui-pressed-fill:", "color-mix(in", "srgb,", "var(--ui-primary)", "88%,", "black);",
         "color:", "white;", "background:", "var(--ui-primary);",
         "border-color:", "var(--ui-primary);",
     ]]
     assert not re.search(r"\.ui-btn--primary\b[^,{}]*:active\b", css), "generic primary press rule"
-    assert len(re.findall(r"\.ui-btn--press-color\b", css)) == 2
+    assert len(re.findall(r"\.ui-btn--press-color\b", css)) == 1
     placement = re.findall(r"^\.ui-btn--press-color\s*\{([^{}]+)\}", css, flags=re.M)
-    assert [body.split() for body in placement] == [["transition:", "none;"]]
-    assert len(VOLUME_PRESS_COLOR_RULE.findall(css)) == 1
+    assert [body.split() for body in placement] == [[
+        "--ui-pressed-fill:", "color-mix(in", "srgb,", "var(--ui-primary)", "80%,", "var(--surface-0));",
+        "transition:", "none;",
+    ]]
+    assert len(SHARED_PRESS_RULE.findall(css)) == 1
 
 
 def test_volume_shared_component_scope_rejects_legacy_and_generic_selectors() -> None:
@@ -646,7 +656,9 @@ def test_volume_shared_component_scope_rejects_legacy_and_generic_selectors() ->
     assert retired != css
     with pytest.raises(AssertionError, match="retired Volume wrapper selector"):
         _assert_volume_shared_component_scope(retired)
-    generic = css.replace(".ui-btn--press-color:enabled:active", ".ui-btn--primary:enabled:active", 1)
+    generic = SHARED_PRESS_RULE.sub(
+        lambda match: ".ui-btn--primary:enabled:active {" + match[0].split("{", 1)[1], css, count=1
+    )
     assert generic != css
     with pytest.raises(AssertionError, match="generic primary press rule"):
         _assert_volume_shared_component_scope(generic)

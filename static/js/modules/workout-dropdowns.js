@@ -577,7 +577,7 @@ function enhanceSelect(select, prefersReducedMotion) {
   
   function scrollToOption(index) {
     if (index >= 0 && options[index]) {
-      options[index].element.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion ? 'auto' : 'smooth' });
+      options[index].element.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion ? 'instant' : 'smooth' });
     }
   }
   

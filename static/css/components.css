@@ -133,7 +133,11 @@ button[type="submit"].btn {
     font-size: var(--btn-font-size, 0.8rem) !important;
     font-weight: 600 !important;
     letter-spacing: 0.3px !important;
-    transition: var(--button-transition, all 0.3s ease) !important;
+    transition:
+        background-color var(--dur-fast) var(--ease-out),
+        border-color var(--dur-fast) var(--ease-out),
+        color var(--dur-fast) var(--ease-out),
+        box-shadow var(--dur-fast) var(--ease-out);
     border: none !important;
     cursor: pointer !important;
     box-shadow: var(--button-shadow, 0 4px 12px rgba(0,0,0,0.08)) !important;
@@ -148,11 +152,12 @@ button[type="submit"].btn {
     border: 1px solid rgba(200, 230, 201, 0.6);
 }
 
-.btn-success:hover {
-    background: linear-gradient(135deg, rgba(200, 230, 201, 0.95), rgba(165, 214, 167, 0.9));
-    border-color: rgba(165, 214, 167, 0.7);
-    transform: translateY(-2px);
-    box-shadow: 0 6px 16px rgba(46, 125, 50, 0.15), inset 0 1px 0 rgba(255,255,255,0.5) !important;
+@media (hover: hover) {
+  .btn-success:hover {
+      background: linear-gradient(135deg, rgba(200, 230, 201, 0.95), rgba(165, 214, 167, 0.9));
+      border-color: rgba(165, 214, 167, 0.7);
+      box-shadow: 0 6px 16px rgba(46, 125, 50, 0.15), inset 0 1px 0 rgba(255,255,255,0.5) !important;
+  }
 }
 
 .btn-primary {
@@ -161,11 +166,12 @@ button[type="submit"].btn {
     border: 1px solid rgba(187, 222, 251, 0.6);
 }
 
-.btn-primary:hover {
-    background: linear-gradient(135deg, rgba(187, 222, 251, 0.95), rgba(144, 202, 249, 0.9));
-    border-color: rgba(144, 202, 249, 0.7);
-    transform: translateY(-2px);
-    box-shadow: 0 6px 16px rgba(25, 118, 210, 0.15), inset 0 1px 0 rgba(255,255,255,0.5) !important;
+@media (hover: hover) {
+  .btn-primary:hover {
+      background: linear-gradient(135deg, rgba(187, 222, 251, 0.95), rgba(144, 202, 249, 0.9));
+      border-color: rgba(144, 202, 249, 0.7);
+      box-shadow: 0 6px 16px rgba(25, 118, 210, 0.15), inset 0 1px 0 rgba(255,255,255,0.5) !important;
+  }
 }
 
 .btn-outline-secondary {
@@ -174,12 +180,13 @@ button[type="submit"].btn {
     border: 1px solid rgba(233, 236, 239, 0.6);
 }
 
-.btn-outline-secondary:hover {
-    background: linear-gradient(135deg, rgba(233, 236, 239, 0.95), rgba(222, 226, 230, 0.9));
-    border-color: rgba(222, 226, 230, 0.7);
-    color: #2c3e50;
-    transform: translateY(-2px);
-    box-shadow: 0 6px 16px rgba(44, 62, 80, 0.1), inset 0 1px 0 rgba(255,255,255,0.5) !important;
+@media (hover: hover) {
+  .btn-outline-secondary:hover {
+      background: linear-gradient(135deg, rgba(233, 236, 239, 0.95), rgba(222, 226, 230, 0.9));
+      border-color: rgba(222, 226, 230, 0.7);
+      color: #2c3e50;
+      box-shadow: 0 6px 16px rgba(44, 62, 80, 0.1), inset 0 1px 0 rgba(255,255,255,0.5) !important;
+  }
 }
 
 /* Export Buttons - Glass */
@@ -189,11 +196,12 @@ button[type="submit"].btn {
     border: 1px solid rgba(248, 187, 208, 0.6) !important;
 }
 
-.btn-export-excel:hover {
-    background: linear-gradient(135deg, rgba(248, 187, 208, 0.95), rgba(244, 143, 177, 0.9)) !important;
-    border-color: rgba(244, 143, 177, 0.7) !important;
-    transform: translateY(-2px);
-    box-shadow: 0 6px 16px rgba(216, 27, 96, 0.15), inset 0 1px 0 rgba(255,255,255,0.5) !important;
+@media (hover: hover) {
+  .btn-export-excel:hover {
+      background: linear-gradient(135deg, rgba(248, 187, 208, 0.95), rgba(244, 143, 177, 0.9)) !important;
+      border-color: rgba(244, 143, 177, 0.7) !important;
+      box-shadow: 0 6px 16px rgba(216, 27, 96, 0.15), inset 0 1px 0 rgba(255,255,255,0.5) !important;
+  }
 }
 
 .btn-export-log {
@@ -202,18 +210,23 @@ button[type="submit"].btn {
     border: 1px solid rgba(212, 198, 247, 0.6) !important;
 }
 
-.btn-export-log:hover {
-    background: linear-gradient(135deg, rgba(212, 198, 247, 0.95), rgba(179, 157, 219, 0.9)) !important;
-    border-color: rgba(179, 157, 219, 0.7) !important;
-    transform: translateY(-2px);
-    box-shadow: 0 6px 16px rgba(103, 58, 183, 0.15), inset 0 1px 0 rgba(255,255,255,0.5) !important;
+@media (hover: hover) {
+  .btn-export-log:hover {
+      background: linear-gradient(135deg, rgba(212, 198, 247, 0.95), rgba(179, 157, 219, 0.9)) !important;
+      border-color: rgba(179, 157, 219, 0.7) !important;
+      box-shadow: 0 6px 16px rgba(103, 58, 183, 0.15), inset 0 1px 0 rgba(255,255,255,0.5) !important;
+  }
 }
 
 /* Active state for all buttons */
-.btn:active {
-    transform: translateY(1px);
-    box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+.btn:not(:disabled, .disabled, [aria-disabled="true"]):active {
+    background: var(--legacy-pressed-fill, color-mix(in srgb, var(--surface-2) 82%, currentcolor)) !important;
+    transition: none;
 }
+
+.btn-danger { --legacy-pressed-fill: color-mix(in srgb, var(--ui-danger-fill) 84%, black); }
+.btn-calm-primary { --legacy-pressed-fill: color-mix(in srgb, var(--action-primary) 84%, black); }
+.btn-calm-danger { --legacy-pressed-fill: color-mix(in srgb, var(--action-danger) 84%, black); }
 
 /* Focus state - only show for keyboard navigation, not mouse clicks */
 .btn:focus,
@@ -289,10 +302,11 @@ button[type="submit"].btn {
     border: 1px solid #bbdefb !important;  /* Light blue border */
 }
 
-#filters-form #apply-filters-btn.btn:hover {
-    background-color: #bbdefb !important;  /* Slightly darker on hover */
-    border-color: #90caf9 !important;
-    transform: translateY(-2px);
+@media (hover: hover) {
+  #filters-form #apply-filters-btn.btn:hover {
+      background-color: #bbdefb !important;  /* Slightly darker on hover */
+      border-color: #90caf9 !important;
+  }
 }
 
 /* Primary Button Style */
@@ -303,11 +317,12 @@ button[type="submit"].btn {
     border: 1px solid #bbdefb !important;  /* Light blue border */
 }
 
-.btn.btn-primary:hover,
-#apply-filters-btn.btn.btn-primary:hover {
-    background-color: #bbdefb !important;  /* Slightly darker on hover */
-    border-color: #90caf9 !important;
-    transform: translateY(-2px);
+@media (hover: hover) {
+  .btn.btn-primary:hover,
+  #apply-filters-btn.btn.btn-primary:hover {
+      background-color: #bbdefb !important;  /* Slightly darker on hover */
+      border-color: #90caf9 !important;
+  }
 }
 
 /* Add Exercise Button - Seafoam color scheme */
@@ -317,14 +332,14 @@ button[type="submit"].btn {
     border: 1px solid #83D1C4 !important;  /* Medium seafoam border */
 }
 
-#add_exercise_btn.btn:hover {
-    background-color: #83D1C4 !important;  /* Slightly darker on hover */
-    border-color: #006D77 !important;
-    transform: translateY(-2px);
+@media (hover: hover) {
+  #add_exercise_btn.btn:hover {
+      background-color: #83D1C4 !important;  /* Slightly darker on hover */
+      border-color: #006D77 !important;
+  }
 }
 
 #add_exercise_btn.btn:active {
-    transform: translateY(1px);
     background-color: #7AC9BC !important;  /* Even darker when clicked */
 }
 
@@ -335,14 +350,14 @@ button[type="submit"].btn {
     border: 1px solid #FFD0D4 !important;  /* Lighter border */
 }
 
-#export-to-log-btn.btn:hover {
-    background-color: #FFD0D4 !important;  /* Slightly darker on hover but still light */
-    border-color: #D94A5A !important;
-    transform: translateY(-2px);
+@media (hover: hover) {
+  #export-to-log-btn.btn:hover {
+      background-color: #FFD0D4 !important;  /* Slightly darker on hover but still light */
+      border-color: #D94A5A !important;
+  }
 }
 
 #export-to-log-btn.btn:active {
-    transform: translateY(1px);
     background-color: #FFC5CA !important;  /* Slightly darker when clicked */
 }
 
@@ -353,14 +368,14 @@ button[type="submit"].btn {
     border: 1px solid var(--action-success-border, #C8E6C9) !important;  /* Medium green border */
 }
 
-#export-to-excel-btn.btn:hover {
-    background-color: var(--action-success-hover, #C8E6C9) !important;  /* Slightly darker on hover */
-    border-color: var(--action-success-hover-border, #2E7D32) !important;
-    transform: translateY(-2px);
+@media (hover: hover) {
+  #export-to-excel-btn.btn:hover {
+      background-color: var(--action-success-hover, #C8E6C9) !important;  /* Slightly darker on hover */
+      border-color: var(--action-success-hover-border, #2E7D32) !important;
+  }
 }
 
 #export-to-excel-btn.btn:active {
-    transform: translateY(1px);
     background-color: var(--action-success-active, #A5D6A7) !important;  /* Even darker when clicked */
 }
 
@@ -617,7 +632,11 @@ textarea:focus-visible,
     font-size: var(--input-font-size, 0.9rem);
     border: 1px solid rgba(255, 255, 255, 0.3);
     border-radius: 12px;
-    transition: all 0.3s ease;
+    transition:
+        background-color var(--dur-fast) var(--ease-out),
+        border-color var(--dur-fast) var(--ease-out),
+        color var(--dur-fast) var(--ease-out),
+        box-shadow var(--dur-fast) var(--ease-out);
     background: rgba(255, 255, 255, 0.7);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
@@ -643,7 +662,10 @@ textarea:focus-visible,
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
     color: #333;
-    transition: all 0.3s ease;
+    transition:
+        background-color var(--dur-fast) var(--ease-out),
+        border-color var(--dur-fast) var(--ease-out),
+        color var(--dur-fast) var(--ease-out);
     border: 1px solid rgba(255, 255, 255, 0.3);
 }
 
@@ -760,17 +782,6 @@ textarea:focus-visible,
 .required::after {
     content: "*";
     color: #dc3545;
-    margin-left: 4px;
-}
-
-/* Dropdown Animation */
-.form-select {
-    transition: all 0.3s ease;
-    transform-origin: top;
-}
-
-.form-select:focus {
-    transform: scale(1.01);
 }
 
 /* Enhanced Dropdown Arrows */
@@ -782,21 +793,6 @@ textarea:focus-visible,
 }
 
 /* Dropdown Open State */
-.form-select:focus option {
-    animation: slideIn 0.2s ease;
-}
-
-@keyframes slideIn {
-    from {
-        opacity: 0;
-        transform: translateY(-10px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
 /* Center text in specific input fields */
 input[placeholder="Weight"],
 input[placeholder="Sets"],
@@ -843,7 +839,11 @@ input[placeholder="Max Rep"] {
     border: 1px solid #ced4da;
     border-radius: 21px !important;
     background-color: #fff;
-    transition: all 0.2s ease-in-out;
+    transition:
+        background-color var(--dur-fast) var(--ease-out),
+        border-color var(--dur-fast) var(--ease-out),
+        color var(--dur-fast) var(--ease-out),
+        box-shadow var(--dur-fast) var(--ease-out);
 }
 
 /* Override any Bootstrap input-group styles that might affect border-radius */
@@ -960,8 +960,9 @@ input[placeholder="Max Rep"] {
     position: relative;
 }
 
-#rpe:hover::after {
-    content: "Rate of Perceived Exertion (1-10)";
+#rpe:hover::after { content: "Rate of Perceived Exertion (1-10)"; }
+
+#rpe::after {
     position: absolute;
     bottom: 100%;
     left: 50%;
@@ -1373,7 +1374,7 @@ input.form-control#sets.value-changed {
 }
 
 .table-workout tbody tr {
-    transition: background 0.2s ease;
+    transition: background-color var(--dur-fast) var(--ease-out);
 }
 
 .table-workout tbody tr:nth-child(odd) {
@@ -1422,7 +1423,7 @@ input.form-control#sets.value-changed {
 
 /* Row Hover Animation */
 .table tbody tr {
-    transition: all 0.2s ease-in-out;
+    transition: background-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
 
 .table tbody tr:hover {
@@ -1587,7 +1588,7 @@ input.form-control#sets.value-changed {
 .editable:where(:not([data-key])) {
     cursor: pointer;
     position: relative;
-    transition: all 0.2s ease-in-out;
+    transition: background-color var(--dur-fast) var(--ease-out);
 }
 
 /* Light Mode Styles */
@@ -1654,8 +1655,9 @@ input.form-control#sets.value-changed {
 }
 
 /* Pencil Icon */
-.editable:where(:not([data-key], .workout-plan-table [data-field])):hover::after {
-    content: '✎';
+.editable:where(:not([data-key], .workout-plan-table [data-field])):hover::after { content: '✎'; }
+
+.editable:where(:not([data-key], .workout-plan-table [data-field]))::after {
     position: absolute;
     right: 5px;
     top: 50%;
@@ -1679,7 +1681,7 @@ input.form-control#sets.value-changed {
 
 .drag-handle i {
     opacity: 0.5;
-    transition: opacity 0.2s ease;
+    transition: opacity var(--dur-fast) var(--ease-out);
 }
 
 .drag-handle:hover i {
@@ -1753,7 +1755,11 @@ tr.sortable-drag {
 /* Add a subtle transition */
 .editable,
 .editable input {
-    transition: all 0.2s ease-in-out;
+    transition:
+        background-color var(--dur-fast) var(--ease-out),
+        border-color var(--dur-fast) var(--ease-out),
+        color var(--dur-fast) var(--ease-out),
+        box-shadow var(--dur-fast) var(--ease-out);
 }
 
 /* ==========================================================================
@@ -1868,13 +1874,8 @@ tr.sortable-drag {
     padding: 0;
     border-radius: 4px;
     cursor: pointer;
-    transition: background-color 0.2s ease, border-color 0.2s ease;
+    transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
     flex-shrink: 0;
-}
-
-/* Rotate only the icon on hover, not the button itself */
-.btn-swap:hover:not(:disabled) .btn-swap-icon {
-    transform: rotate(180deg);
 }
 
 .btn-swap:focus {
@@ -1897,7 +1898,6 @@ tr.sortable-drag {
     justify-content: center;
     width: 14px;
     height: 14px;
-    transition: transform 0.3s ease;
 }
 
 .btn-swap .btn-swap-icon svg {
@@ -2085,12 +2085,14 @@ tr.sortable-drag {
     border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.3));
     box-shadow: var(--glass-shadow, 0 8px 32px rgba(31, 38, 135, 0.15)), var(--glass-inset, inset 0 1px 0 rgba(255, 255, 255, 0.6));
     border-radius: 16px;
-    transition: transform 0.3s ease, box-shadow 0.3s ease, background 0.3s ease;
+    transition: box-shadow var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
 
-.card:hover {
-    background: var(--glass-bg-hover, rgba(255, 255, 255, 0.85));
-    box-shadow: var(--glass-shadow-hover, 0 12px 40px rgba(31, 38, 135, 0.2)), var(--glass-inset);
+@media (hover: hover) {
+  .card:hover {
+      background: var(--glass-bg-hover, rgba(255, 255, 255, 0.85));
+      box-shadow: var(--glass-shadow-hover, 0 12px 40px rgba(31, 38, 135, 0.2)), var(--glass-inset);
+  }
 }
 
 .card-title {
@@ -2168,13 +2170,6 @@ tr.sortable-drag {
     .modal {
         zoom: var(--ui-scale-inverse, 1);
     }
-}
-
-/* The page-enter animation leaves the main wrapper with an identity transform,
-   which traps fixed-position modals inside the scrolled page. */
-body.modal-open > .container-fluid.mt-4 {
-    animation: none !important;
-    transform: none !important;
 }
 
 /* Add subtle shadow to modal content to maintain visual separation */
@@ -2781,23 +2776,6 @@ body.modal-open > .container-fluid.mt-4 {
         inset 0 -1px 0 rgba(0, 0, 0, 0.1);
 }
 
-/* Enhanced Alert Animation */
-.alert {
-    animation: slideInRight 0.5s ease-out;
-    transform-origin: center right;
-}
-
-@keyframes slideInRight {
-    from {
-        transform: translateX(100%) scale(0.5);
-        opacity: 0;
-    }
-    to {
-        transform: translateX(0) scale(1);
-        opacity: 1;
-    }
-}
-
 /* Toast positioning */
 .toast-container {
     position: fixed;
@@ -2810,16 +2788,17 @@ body.modal-open > .container-fluid.mt-4 {
 .toast .btn-close {
     padding: 12px;
     opacity: 0.9;
-    transition: all 0.2s ease;
+    transition: background-color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
     border-radius: 50%;
     background-color: rgba(255, 255, 255, 0.2);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 
-.toast .btn-close:hover {
-    opacity: 1;
-    background-color: rgba(255, 255, 255, 0.35);
-    transform: scale(1.1);
+@media (hover: hover) {
+  .toast .btn-close:hover {
+      opacity: 1;
+      background-color: rgba(255, 255, 255, 0.35);
+  }
 }
 
 /* Warning toast close button needs dark filter */
@@ -2841,22 +2820,6 @@ body.modal-open > .container-fluid.mt-4 {
     outline-offset: 2px;
     box-shadow: 0 0 0 5px black;
     pointer-events: none;
-}
-
-/* Add fade out animation */
-.toast.hide {
-    animation: fadeOut 0.5s ease-out forwards;
-}
-
-@keyframes fadeOut {
-    from {
-        opacity: 1;
-        transform: translateX(0);
-    }
-    to {
-        opacity: 0;
-        transform: translateX(100%);
-    }
 }
 
 /* Calm Glass 2026 component overlays.
@@ -2882,11 +2845,10 @@ body.modal-open > .container-fluid.mt-4 {
   min-height: 40px !important;
   text-decoration: none !important;
   transition:
-    background var(--dur-fast, 150ms) var(--ease-out, ease),
-    border-color var(--dur-fast, 150ms) var(--ease-out, ease),
-    box-shadow var(--dur-fast, 150ms) var(--ease-out, ease),
-    color var(--dur-fast, 150ms) var(--ease-out, ease),
-    transform var(--dur-fast, 150ms) var(--ease-out, ease) !important;
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 }
 
 :where(.btn).btn-calm-primary,
@@ -2907,7 +2869,6 @@ body.modal-open > .container-fluid.mt-4 {
   border-color: var(--action-primary-hover-border, #687ff6) !important;
   box-shadow: var(--shadow-elev-2, 0 8px 24px rgba(15, 18, 32, 0.10)) !important;
   color: var(--accent-ink, #ffffff) !important;
-  transform: translateY(-1px) !important;
 }
 
 :where(.btn).btn-calm-ghost,
@@ -2927,7 +2888,6 @@ body.modal-open > .container-fluid.mt-4 {
   background: color-mix(in srgb, var(--surface-2, #ffffff) 88%, var(--accent, #4c6ef5) 12%) !important;
   border-color: color-mix(in srgb, var(--accent, #4c6ef5) 28%, transparent) !important;
   color: var(--ink-1, #0f1220) !important;
-  transform: translateY(-1px) !important;
 }
 
 :where(.btn).btn-calm-icon,
@@ -2948,7 +2908,6 @@ body.modal-open > .container-fluid.mt-4 {
 .btn.btn-calm-icon:focus-visible {
   background: var(--surface-1, #f4f6fa) !important;
   color: var(--ink-1, #0f1220) !important;
-  transform: translateY(-1px) !important;
 }
 
 :where(.btn).btn-calm-primary:focus-visible,
@@ -2994,16 +2953,15 @@ body.modal-open > .container-fluid.mt-4 {
   box-shadow: var(--shadow-neu-out, 8px 8px 20px rgba(167, 175, 200, 0.35), -8px -8px 20px rgba(255, 255, 255, 0.90)) !important;
   color: var(--ink-1, #0f1220) !important;
   overflow: hidden !important;
-  transition:
-    box-shadow var(--dur-base, 240ms) var(--ease-out, ease),
-    transform var(--dur-base, 240ms) var(--ease-out, ease) !important;
+  transition: box-shadow var(--dur-fast) var(--ease-out);
 }
 
-.glass-neumorph-card:hover {
-  box-shadow:
-    var(--shadow-neu-out, 8px 8px 20px rgba(167, 175, 200, 0.35), -8px -8px 20px rgba(255, 255, 255, 0.90)),
-    var(--shadow-elev-2, 0 8px 24px rgba(15, 18, 32, 0.10)) !important;
-  transform: translateY(-2px) !important;
+@media (hover: hover) {
+  .glass-neumorph-card:hover {
+    box-shadow:
+      var(--shadow-neu-out, 8px 8px 20px rgba(167, 175, 200, 0.35), -8px -8px 20px rgba(255, 255, 255, 0.90)),
+      var(--shadow-elev-2, 0 8px 24px rgba(15, 18, 32, 0.10)) !important;
+  }
 }
 
 .glass-neumorph-card .card-body {
@@ -3031,9 +2989,9 @@ body.modal-open > .container-fluid.mt-4 {
   font-family: var(--font-sans, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif) !important;
   letter-spacing: 0 !important;
   transition:
-    background var(--dur-fast, 150ms) var(--ease-out, ease),
-    border-color var(--dur-fast, 150ms) var(--ease-out, ease),
-    box-shadow var(--dur-fast, 150ms) var(--ease-out, ease) !important;
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
 }
 
 :where(.form-control).input-calm-inset:not(:disabled):hover,
@@ -3108,9 +3066,9 @@ body.modal-open > .container-fluid.mt-4 {
   background: color-mix(in srgb, var(--surface-2, #ffffff) 72%, transparent) !important;
   border-bottom: 1px solid color-mix(in srgb, var(--ink-3, #8a90a8) 16%, transparent) !important;
   transition:
-    background var(--dur-fast, 150ms) var(--ease-out, ease),
-    box-shadow var(--dur-fast, 150ms) var(--ease-out, ease),
-    color var(--dur-fast, 150ms) var(--ease-out, ease) !important;
+    background-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 }
 
 .progression-plan-container .table.table-calm tbody tr:nth-child(even) td, :is(#workout[data-page="workout-plan"], .workout-log-page, .summary-frame.frame-calm-glass) .table.table-calm tbody tr:nth-child(even) td {
@@ -3174,7 +3132,6 @@ body.modal-open > .container-fluid.mt-4 {
   background: var(--action-danger-hover, #d83a3a) !important;
   box-shadow: var(--shadow-elev-2, 0 8px 24px rgba(15, 18, 32, 0.10)) !important;
   color: #ffffff !important;
-  transform: translateY(-1px) !important;
 }
 
 .modal-content.frame-calm-glass {
@@ -3473,7 +3430,7 @@ h1, h2, h3 {
   border: 1px solid color-mix(in srgb, var(--accent, #4c6ef5) 26%, transparent);
   color: var(--accent, #4c6ef5);
   cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease, transform 80ms ease;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
   flex-shrink: 0;
 }
 
@@ -3481,10 +3438,6 @@ h1, h2, h3 {
 .btn.btn-video:focus-visible {
   background: color-mix(in srgb, var(--surface-2, #ffffff) 80%, var(--accent, #4c6ef5) 20%);
   border-color: color-mix(in srgb, var(--accent, #4c6ef5) 40%, transparent);
-}
-
-.btn.btn-video:active {
-  transform: scale(0.96);
 }
 
 .btn.btn-video > i {
@@ -3594,7 +3547,11 @@ h1, h2, h3 {
 .input-frame .form-control {
     background-color: #fff;
     border-color: #ced4da;
-    transition: all 0.2s ease-in-out;
+    transition:
+        background-color var(--dur-fast) var(--ease-out),
+        border-color var(--dur-fast) var(--ease-out),
+        color var(--dur-fast) var(--ease-out),
+        box-shadow var(--dur-fast) var(--ease-out);
     width: clamp(80px, 10vw, 120px);
     height: var(--input-height-md, 36px);
     padding: var(--input-padding-y, 0.25rem) var(--input-padding-x, 0.5rem);
@@ -3643,12 +3600,6 @@ h1, h2, h3 {
     background-image: url("data:image/svg+xml,...");
 }
 
-/* Input Focus Animation */
-.input-frame .form-control:focus {
-    transform: translateY(-1px);
-    transition: transform 0.2s ease;
-}
-
 /* Input Group Hover Effects */
 .input-fields-group .input-group:hover .form-control {
     border-color: #80bdff;
@@ -3656,7 +3607,7 @@ h1, h2, h3 {
 
 /* Input Label Animation */
 .input-fields-group label {
-    transition: color 0.2s ease;
+    transition: color var(--dur-fast) var(--ease-out);
 }
 
 .input-fields-group .form-control:focus + label {
@@ -3677,7 +3628,6 @@ h1, h2, h3 {
     -webkit-backdrop-filter: blur(var(--glass-blur, 16px)) saturate(180%);
     margin-bottom: 1rem;
     overflow: visible;
-    transition: all 0.3s ease-in-out;
     display: flex;
     flex-direction: column;
     max-width: 100%;
@@ -3788,8 +3738,8 @@ h1, h2, h3 {
     color: #495057;
 }
 
-.collapse-toggle:active {
-    transform: translateY(1px);
+.collapse-toggle:not(:disabled, [aria-disabled="true"]):active {
+    background-color: color-mix(in srgb, var(--surface-2) 84%, currentcolor);
 }
 
 /* Icon and text spacing */
@@ -3923,7 +3873,6 @@ h1, h2, h3 {
     margin-top: 0.5rem;
     margin-bottom: 1rem;
     overflow: visible;
-    transition: all 0.3s ease-in-out;
 }
 
 
@@ -4000,7 +3949,7 @@ h1, h2, h3 {
    2025 Icon Rotation Animation
    ========================================================================== */
 
-/* Smooth rotation for chevron */
+/* Chevron orientation follows the disclosure state. */
 .collapse-toggle .toggle-icon {
     display: inline-block;
     transform-origin: center;
@@ -4012,14 +3961,11 @@ h1, h2, h3 {
 }
 
 /* ==========================================================================
-   2025 Content Expand/Collapse Animation
+   Collapsible frame content
    ========================================================================== */
 
-/* Modern height animation using CSS grid technique */
 .frame-content {
     display: grid;
-    transition: grid-template-rows 250ms cubic-bezier(0.4, 0, 0.2, 1),
-                opacity 200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* Expanded state - content visible */
@@ -4029,7 +3975,7 @@ h1, h2, h3 {
     overflow: visible;
 }
 
-/* Collapsed state - content hidden with smooth animation */
+/* Collapsed grid */
 .collapsible-frame.collapsed .frame-content {
     grid-template-rows: 0fr;
     opacity: 0;
@@ -4037,9 +3983,8 @@ h1, h2, h3 {
     overflow: clip;
 }
 
-/* Inner wrapper for grid animation to work properly */
 .frame-content > * {
-    min-height: 0; /* Required for grid animation */
+    min-height: 0;
 }
 
 /* ==========================================================================
@@ -4077,7 +4022,7 @@ h1, h2, h3 {
     min-width: auto !important;
 }
 
-/* Hover state - subtle lift */
+/* Hover paint */
 .frame-header-2025 .collapse-toggle:hover:not(:disabled) {
     background: linear-gradient(135deg, rgba(224, 242, 254, 0.95) 0%, rgba(186, 230, 253, 0.9) 100%) !important;
     border-color: rgba(125, 211, 252, 0.7) !important;
@@ -4085,14 +4030,12 @@ h1, h2, h3 {
         0 4px 12px rgba(2, 132, 199, 0.18),
         0 2px 6px rgba(2, 132, 199, 0.12),
         inset 0 1px 0 rgba(255, 255, 255, 0.6) !important;
-    transform: translateY(-1px);
 }
 
 /* Active/Press state */
 .frame-header-2025 .collapse-toggle:active:not(:disabled) {
     background: linear-gradient(135deg, rgba(219, 234, 254, 0.85) 0%, rgba(191, 219, 254, 0.8) 100%) !important;
     border-color: rgba(96, 165, 250, 0.8) !important;
-    transform: translateY(0) scale(0.98);
     box-shadow:
         0 1px 4px rgba(2, 132, 199, 0.15),
         0 1px 2px rgba(2, 132, 199, 0.1),
@@ -4140,27 +4083,6 @@ h1, h2, h3 {
         0 1px 4px rgba(14, 165, 233, 0.25),
         0 1px 2px rgba(14, 165, 233, 0.2),
         inset 0 1px 2px rgba(0, 0, 0, 0.2) !important;
-}
-
-/* ==========================================================================
-   Respect Reduced Motion Preference
-   ========================================================================== */
-
-@media (prefers-reduced-motion: reduce) {
-    .collapse-toggle .toggle-icon,
-    .frame-content {
-        transition: none !important;
-        animation: none !important;
-    }
-
-    .frame-header-2025 .collapse-toggle {
-        transition: opacity 200ms ease !important;
-    }
-
-    .frame-header-2025 .collapse-toggle:hover:not(:disabled),
-    .frame-header-2025 .collapse-toggle:active:not(:disabled) {
-        transform: none !important;
-    }
 }
 
 /* ==========================================================================
@@ -4261,12 +4183,23 @@ h1, h2, h3 {
   border-radius: var(--ui-control-radius);
   font: 500 14px/20px Inter, sans-serif;
 }
-.ui-btn--primary { color: white; background: var(--ui-primary); border-color: var(--ui-primary); }
-.ui-btn--press-color { transition: none; }
-.ui-btn--press-color:enabled:active {
-  background: color-mix(in srgb, var(--ui-primary) 80%, var(--surface-0) 20%);
-  border-color: currentcolor;
+.ui-btn {
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 }
+.ui-btn--primary {
+  --ui-pressed-fill: color-mix(in srgb, var(--ui-primary) 88%, black);
+  color: white;
+  background: var(--ui-primary);
+  border-color: var(--ui-primary);
+}
+.ui-btn--press-color {
+  --ui-pressed-fill: color-mix(in srgb, var(--ui-primary) 80%, var(--surface-0));
+  transition: none;
+}
+
 .ui-btn--ghost { color: var(--ink-2); background: transparent; border-color: transparent; }
 .ui-btn--disclosure { color: var(--ui-control-accent, var(--ink-1)); }
 .ui-btn__chevron { font-size: 12px; }
@@ -4600,9 +4533,10 @@ h1, h2, h3 {
   }
 }
 
-/* Bootstrap waits for the modal root on hide. The custom build only transitions the inner dialog. */
-.modal.fade.ui-modal-fade { transition: opacity var(--dur-fast) linear; }
-.modal.fade.ui-modal-fade:not(.show) { opacity: 0; }
+/* Bootstrap waits on the dialog when opening and on the root when closing. */
+.modal.fade { transition: opacity var(--dur-base) var(--ease-out); }
+.modal.fade:not(.show) { opacity: 0; }
+.modal.fade .modal-dialog { transition: transform var(--dur-base) var(--ease-out); }
 
 .ui-modal-dialog {
   width: calc(100% - 2 * var(--ui-gutter));
@@ -4714,7 +4648,7 @@ h1, h2, h3 {
   border-radius: var(--ui-modal-radius) 0 0 var(--ui-modal-radius);
   box-shadow: var(--shadow-elev-2);
   transform: translateX(100%);
-  transition: transform 220ms ease;
+  transition: transform var(--dur-base) var(--ease-out);
 }
 
 .vp-drawer.ui-drawer[aria-hidden="false"] {
@@ -4759,12 +4693,20 @@ h1, h2, h3 {
   z-index: 1030;
   background: var(--ui-drawer-backdrop);
   opacity: 1;
-  transition: opacity 180ms ease;
+  transition: none;
 }
 
 .ui-drawer ~ .vp-backdrop[hidden],
 .vp-backdrop[hidden]:has(~ .ui-drawer) {
   display: none;
+}
+
+/* Native press paint appears on the first held frame, including on touch. */
+:is(.ui-btn, .ui-menu__item, .ui-chip, .ui-tab, .vp-close, .ui-modal__close, .btn-swap, .btn-close,
+    .number-spinner-btn):not(:disabled, [aria-disabled="true"]):active {
+  background-color: var(--ui-pressed-fill, color-mix(in srgb, var(--surface-2) 82%, currentcolor));
+  border-color: currentcolor;
+  transition: none;
 }
 
 .ui-chip:focus-visible,
@@ -4790,9 +4732,9 @@ h1, h2, h3 {
   }
 }
 
-/* Volume actions can outlive the toast message and its changing surface. */
+/* Keep the retained Volume toast action paint immediate. */
 body:has(#volume-splitter-app) .toast-action-slot > .btn {
-  --button-transition: none;
+  transition: none;
   color: var(--ink-1);
   background: var(--surface-2);
 }

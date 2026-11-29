@@ -6,8 +6,9 @@ measured rather than assumed.*
 The original Chromium capture at `d1efc93` covered **11 routes × 2 themes × 3 viewports**
 (66 loads, all HTTP 200), plus reduced-motion and keyboard-focus passes. The #736 sections
 describe the integrated product through `115650d37d3f86b3bcdce87978d3e9a7ef15eb35`.
-The stylesheet line counts, token census and source-reference counts were taken at
-`46827e602551e4bb83d595439c6f58fa1d8ac2e0`. Browser measurements identify their own revisions.
+The historical stylesheet census was taken at `46827e602551e4bb83d595439c6f58fa1d8ac2e0`.
+The Motion section counts references in the revised stylesheets. Browser measurements identify
+their own revisions.
 
 For how the CSS is structured and how to add to it, see
 [`../../.claude/rules/frontend.md`](../../.claude/rules/frontend.md) and
@@ -393,7 +394,7 @@ Each slider displays a numeric value next to the muscle name. The recommendation
 
 Distribution and Volume History use labelled cards below 768 px and native table headings from 768 px. Numeric columns use tabular figures aligned to the right. The phone History card keeps the star with the Active field and gives Load and Delete a labelled Actions field. History grows with its rows. When Distribution overflows at table widths, Tab enters the named region and Page Down or End reaches the remaining rows.
 
-Delete Volume Plan uses the shared confirmation dialog, starts focus on Cancel and shows a filled danger action for confirmation. Keyboard focus has an indigo outline on each action. The opt-in modal fade animates the ordinary open and close and respects reduced motion. Recovering from a keyboard Retry places focus on the Distribution heading without adding a Tab stop.
+Delete Volume Plan uses the shared confirmation dialog, starts focus on Cancel and shows a filled danger action for confirmation. Keyboard focus has an indigo outline on each action. The shared Bootstrap modal animates opening and closing in ordinary motion and reaches its endpoints immediately with reduced motion. Recovering from a keyboard Retry places focus on the Distribution heading without adding a Tab stop.
 
 ### Body Composition
 
@@ -427,21 +428,20 @@ have visible feedback independent of the table.
 
 ### Shared controls and overlays
 
-The opt-in rules in `components.css` define these values. The starter-plan, execution-style,
-Clear Plan, shared reference-video, Clear Log, both Progression goals dialogs, Volume Delete
-and Home Erase use the shared modal styles. Bootstrap modals counter-zoom where CSS zoom
-is available and leave the page undimmed. The Plan’s Volume targets drawer has its own
-translucent backdrop. [Shared modal rules](../../static/css/components.css#L2156)
+The starter-plan, Clear Plan, shared reference-video, Clear Log, both Progression goal dialogs,
+Volume Delete and Home Erase use the shared Bootstrap modal styles. The modals counter-zoom
+where CSS zoom is available and leave the page undimmed. Plan's Volume targets drawer has its own
+translucent backdrop. The Execution Style picker uses an anchored popover. [Shared controls and overlays](../../static/css/components.css)
 
 | Token | Light | Dark | Role | `var()` refs |
 |---|---|---|---|---:|
 | `--ui-modal-radius` | `16px` | `16px` | Modal and drawer corners, the exercise picker popover and the exercise image preview | 15 |
-| `--ui-danger-fill` | `#c0362c` | `#a84f49` | Filled destructive confirmation with white text | 2 |
+| `--ui-danger-fill` | `#c0362c` | `#a84f49` | Filled destructive confirmations and their held press color | 3 |
 | `--ui-drawer-backdrop` | `rgba(10, 15, 30, 0.34)` | `rgba(10, 15, 30, 0.34)` | Backdrop behind the open drawer | 1 |
 
 | Component | Style |
 |---|---|
-| Pressed button and neutral badge | The pressed button uses `--ink-1` text and an `--ink-3` border on `--surface-1`. The neutral badge uses `--ink-2` on `--surface-1`. |
+| Selected toggle and neutral badge | The selected toggle uses `--ink-1` text and an `--ink-3` border on `--surface-1`. The neutral badge uses `--ink-2` on `--surface-1`. |
 | Text field | The opt-in `ui-field--text` variant uses start alignment, 14 / 20 px regular text and a 40 px minimum height. Below 768 px it uses 16 / 24 px text and a 44 px minimum height. |
 | Button states and variants | The `ui-controls` group gives its buttons a 45 px minimum size on phones to retain a 44 px target after rounding at app scale 8. It honors the hidden attribute and displays disabled controls in `--ink-2` on `--surface-1`. An icon button has a minimum width of 40 px. A danger outline uses the danger ink for its border as well as its label. |
 | Filter chip | A 32 px pill button with 12 / 16 px type and an `--ink-3` border. Its minimum height is 44 px below 768 px. |
@@ -449,7 +449,7 @@ translucent backdrop. [Shared modal rules](../../static/css/components.css#L2156
 | Menu | The popover aligns with the right edge of the actions row. It uses a `--surface-2` fill, a 12 px radius, a hairline and `--shadow-elev-2`. It is at least 200 px wide when space permits. Items have a minimum height of 40 px, increasing to 44 px below 768 px. The destructive item uses `--ui-danger`. |
 | Ruled table and record card | A 1 px `--ink-3` edge draws each card under 1360 px and each table body cell's bottom border from 1360 px. |
 | Modal | An opaque `--surface-2` surface, a 16 px radius, a 1 px hairline and `--shadow-elev-2`. The surface, header and footer use `backdrop-filter: none`. The plain header title uses weight 600 and 18 / 24 px type. The body and footer have 16 px padding, with 8 px between footer actions. Dialogs leave a gutter on either side and cap at 480 px for confirmations, 800 px by default and 1120 px for the wide variant. |
-| Drawer | The right-hand sheet fills the viewport height and is up to 360 px wide. It uses `--surface-2`, `--shadow-elev-2`, a hairline on the left and 16 px radii on the left corners. The body scrolls vertically and has 16 px padding. The transform transition takes 220 ms. |
+| Drawer | The right-hand sheet fills the viewport height and is up to 360 px wide. It uses `--surface-2`, `--shadow-elev-2`, a hairline on the left and 16 px radii on the left corners. The body scrolls vertically and has 16 px padding. Intentional opening and closing use a 240 ms transform transition. |
 
 The close buttons have declared dimensions of 40 × 40 px, increasing to 44 × 44 px below 768 px.
 
@@ -490,24 +490,21 @@ focus ring use an accent mixed with the primary ink in each theme.
 
 ## Motion
 
-| Token | Value | `var()` refs |
-|---|---|---:|
-| `--dur-fast` | `150ms` | 12 |
-| `--dur-base` | `240ms` | 2 |
-| `--dur-slow` | `360ms` | 1 |
-| `--ease-out` | `cubic-bezier(0.22, 1, 0.36, 1)` | 15 |
+| Token | Value | `var()` refs | Production consumers |
+|---|---|---:|---|
+| `--dur-fast` | `150ms` | 74 | Named control paint, the Log score editor's background, Plan listbox options and the compact header's `min-height` |
+| `--dur-base` | `240ms` | 4 | Phone menu `height`, modal root `opacity`, modal dialog `transform` and Volume targets drawer `transform` |
+| `--ease-out` | `cubic-bezier(0.22, 1, 0.36, 1)` | 79 | Both transition durations and the Plan Add confirmation ring |
 
-Navbar compacting declares a 150 ms minimum-height transition. Home Erase and Volume
-Delete use the opt-in 150 ms opacity fade, and the Plan drawer and its backdrop declare
-220 ms and 180 ms transitions. Profile's in-page disclosures switch immediately. The
-legacy wrapper, skeleton and Plan Add success state still declare entrance, shimmer and
-pulse animations. The theme toggle temporarily suppresses transitions.
+The four overlay declarations reach 18 production surfaces across their owning templates, counting the root and dialog separately for each of the eight Bootstrap modals. The phone menu fills the available height below the fixed bar. Main content stays inert and body scrolling stays locked throughout mobile travel. Crossing 1360 px releases both while Bootstrap finishes its callback. Modal opacity and dialog travel run together in both directions. The drawer slides in and out, its backdrop switches immediately, and its saved open state is restored at the exposed endpoint. [Navigation behavior](../../static/js/modules/navbar-enhancements.js) · [Shared overlay styles](../../static/css/components.css) · [Drawer behavior](../../static/js/modules/plan_volume_panel.js)
 
-The original reduced-motion capture measured zero transition and animation durations on
-its sampled Plan state. Shared CSS includes a universal reduced-motion reset and a
-navbar-specific override. The short-lived Plan Add success class also declares an important
-animation, so a settled page reading covers only its sampled state. [Motion rules](../../static/css/motion.css) ·
-[Shared overlays](../../static/css/components.css#L4604) · [Plan Add](../../static/js/modules/workout-plan-add-exercise.js#L316)
+Enabled controls give immediate color feedback during a held press in either theme, with fixed bounds. This includes Log Clear and Volume Calculate. Press feedback is available on touch, and the existing keyboard focus and disabled behavior apply. Plan Filters, exercise Details and the estimate trace reveal immediately, including their indicators. Log Details and Profile disclosures also reveal immediately. The Log score editor retains its immediate space reservation when it opens. [Log record checks](../../e2e/workout-log-ordinary.check.ts) · [Press, navigation and disclosure acceptance](../motion_redesign/PLANNING.md#3-implement-and-measure-the-approved-interaction-contracts)
+
+Pages, alerts and the Execution Style picker paint at their endpoints. Plan reports filter results through the selected chips, match count and rebuilt Exercise options. Ordinary motion retains the Add confirmation ring, Swap loader and highlight, the Plan Add field value pulse, invalid-field shake, genuine routine enablement feedback and loading indicators. A pair's dashed marker stays visible while either linked row is dragged. The partner pulse plays during that drag in ordinary motion. [Motion rules](../../static/css/motion.css) · [Plan feedback styles](../../static/css/pages-workout-plan.css)
+
+The site-wide reduced-motion rule suppresses animations and transitions on elements and pseudo-elements. Loading, validation, focus, successful writes and the drag marker still report their states. Backup Save and Browse jump to their destinations in reduced motion, as do the Profile body-map link and Plan keyboard picker scrolling. Plan's table scroll region also uses immediate scrolling with reduced motion. The theme switch briefly applies `theme-animating` in either direction so surface and foreground colors switch together. [Backup navigation](../../static/js/modules/backup-center.js) · [Profile body-map navigation](../../static/js/modules/user-profile-bodymap.js) · [Theme switch](../../static/js/darkMode.js)
+
+The baselines use Chromium 149.0.7827.55 and the seeded #764 squash `c5b7bf67293ad179cb2d0454258eefd7b086ec32`. Both matched runs exercised ten endpoints across the two motion preferences. The source census above counts authored `var()` references. The modal inventory and source checks identify their owners. Ordinary recording and reduced-motion traces establish rendered channels, phase timing and native completion. [Motion evidence procedure](../../e2e/scripts/motion/README.md) · [Motion approval and verification plan](../motion_redesign/PLANNING.md#plan-v2)
 
 ---
 

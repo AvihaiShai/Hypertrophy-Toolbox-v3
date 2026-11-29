@@ -65,15 +65,3 @@ p, label {
 .text-danger {
     color: #dc3545;
 }
-
-/* Animation Utilities */
-@keyframes fadeIn {
-    from {
-        opacity: 0;
-        transform: translateY(10px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
