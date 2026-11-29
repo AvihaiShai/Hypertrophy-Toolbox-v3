@@ -188,6 +188,34 @@ def test_estimate_for_exercise_respects_saved_tier_preference(clean_db):
     assert estimate["reason"] == "profile"
 
 
+def test_squat_only_moderate_leg_press_worked_example(client, clean_db):
+    _create_exercise(
+        clean_db,
+        "Leg Press",
+        primary="Quadriceps",
+        equipment="Machine",
+        mechanic="Compound",
+        movement_pattern="squat",
+    )
+    lift = {"lift_key": "barbell_back_squat", "weight_kg": 100, "reps": 5}
+    assert client.post("/api/user_profile/lifts", json=[lift]).status_code == 200
+    assert client.post(
+        "/api/user_profile/preferences", json={"accessory": "moderate"}
+    ).status_code == 200
+    assert clean_db.fetch_all("SELECT lift_key, weight_kg, reps FROM user_profile_lifts") == [lift]
+    assert clean_db.fetch_all("SELECT id FROM workout_log") == []
+    assert clean_db.fetch_all("SELECT exercise_name FROM learned_strength_calibrations") == []
+
+    response = client.get("/api/user_profile/estimate", query_string={"exercise": "Leg Press"})
+
+    assert response.status_code == 200
+    body = response.get_json()
+    assert body["ok"] is True
+    assert {key: body["data"][key] for key in ("source", "reason", "weight", "min_rep", "max_rep")} == {
+        "source": "profile", "reason": "profile_cross", "weight": 38.0, "min_rep": 6, "max_rep": 8,
+    }
+
+
 def test_estimate_for_exercise_applies_cross_fallback_factor(clean_db):
     _create_exercise(
         clean_db,
