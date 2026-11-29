@@ -323,17 +323,19 @@ function initializeRecordLayouts(table) {
     const fit = () => {
         if (document.fonts.status === 'loaded') fitRecordFields(body);
     };
+    const hasFocusedEditor = () =>
+        document.activeElement?.closest('.number-input-wrapper')?.closest('table') === table;
     for (const row of body.rows) {
         const details = row.querySelector('.log-details');
         details.addEventListener('mousedown', event => {
             // Blurring the editor on press would move Details before release.
-            if (event.button === 0 && row.querySelector('.number-input-wrapper:focus-within')) {
+            if (event.button === 0 && hasFocusedEditor()) {
                 event.preventDefault();
             }
         });
         details.addEventListener('click', event => {
             // Transfer focus once the native click has reached Details.
-            if (event.detail > 0 && row.querySelector('.number-input-wrapper:focus-within')) {
+            if (event.detail > 0 && hasFocusedEditor()) {
                 details.focus({ preventScroll: true });
             }
             const expanded = row.classList.toggle('details-open');

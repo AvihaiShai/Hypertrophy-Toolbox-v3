@@ -209,10 +209,10 @@ export function initializeUIHandlers() {
     document.addEventListener('pointerdown', event => {
         if (!event.isTrusted || !event.isPrimary || event.button !== 0) return;
         detailsPress = null;
-        const row = activeScoreEditor?.cell.closest('tr');
-        if (!row || !(event.target instanceof Element)) return;
+        const table = activeScoreEditor?.cell.closest('table');
+        if (!table || !(event.target instanceof Element)) return;
         const button = event.target.closest('.log-details');
-        if (button && row.contains(button)) {
+        if (button?.closest('table') === table) {
             detailsPress = { button, editor: activeScoreEditor, pointerId: event.pointerId };
         }
     }, true);
