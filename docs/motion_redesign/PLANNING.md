@@ -323,8 +323,16 @@ Use the two fresh historical K62 captures, the existing valid integrated candida
 - [x] Owner signed Gate 0 on 2026-11-26.
 - [x] All three independent receipts are recorded and every finding has a disposition.
 - [x] Plan v2 and reviewer provenance are recorded, including the original staging continuity gap.
-- [ ] Original reviewers confirm relevant amendments and no blocking finding remains.
-- [ ] Delegated Gate 1 recorded with the owner's required attribution.
-- [ ] Ready for test-first implementation.
+- [x] Original reviewers confirm relevant amendments and no blocking finding remains.
+- [x] Delegated Gate 1 recorded with the owner's required attribution.
+- [x] Ready for test-first implementation.
 - [ ] Independent diff and ordinary visual reviews, final-head required checks, Windows comparison and clean Linux deep visual comparison complete.
 - [ ] Delegated Gate 2, exact-head merge receipt and delivered-main verification recorded.
+
+### Delegated Gate 1
+
+The original architecture, test strategy and product risk reviewers each confirmed Plan v2 at `459e7d898c85be802ec507a4162f451d2363428d` on 2026-11-29. Architecture confirmed phase-specific phone-menu interaction and the reproducible recorder. Test strategy confirmed the separate baseline, negative and restoration cases, first presented reduced-motion endpoints and the routed checks. Product confirmed the persisted drawer, both Home Erase states, PR migration notes and the Plan feedback dispositions. Each reviewer found their planning issues resolved. The three confirmation receipts are under `artifacts/design-736/step5-motion/release-planning-c5b7bf67/` as `architecture-v2.md`, `test-v2.md` and `product-v2.md`. [Revised plan and full council record](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/459e7d898c85be802ec507a4162f451d2363428d/docs/motion_redesign/PLANNING.md#plan-v2)
+
+Gate 1 approved by Astra under the owner's delegation of 2026-11-27.
+
+The approved sequence begins with independently authored acceptance tests and the pinned recording procedure. Runtime evidence, implemented behavior and the release decision follow their separate gates.
