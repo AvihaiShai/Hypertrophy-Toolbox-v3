@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Welcome - Hypertrophy Toolbox</title>
-  <!-- Open at 390 × 844 or 1440 × 900. Optional preview states: ?theme=dark and ?modal=erase. -->
+  <!-- Open at 390 × 844 or 1440 × 900. Use ?theme=dark, ?modal=erase, or ?state=pending|backup|null|restored-backup|restored-null|unknown|refused|reload-fallback. Erase states are local examples. -->
   <script>
     const previewOptions = new URLSearchParams(location.search);
     const assetBase = previewOptions.get('assets') ?? '';
@@ -85,9 +85,10 @@ p,dd { color:var(--ink-2) }
 .ui-btn:hover { background:var(--surface-1); text-decoration:none }
 .ui-btn--primary { color:var(--accent-ink); background:var(--ui-primary); border-color:var(--ui-primary) }
 .ui-btn--primary:hover { background:color-mix(in srgb,var(--ui-primary) 90%,black) }
-.ui-btn--danger { color:var(--ui-danger); border-color:currentColor; background:transparent }
+.ui-btn--danger-outline { color:var(--ui-danger); border-color:currentColor; background:transparent }
 .ui-btn--danger-fill { background:var(--ui-danger-fill); border-color:var(--ui-danger-fill); color:var(--accent-ink) }
 .ui-btn--danger-fill:hover { background:color-mix(in srgb,var(--ui-danger-fill) 90%,black) }
+.ui-btn:disabled,.close:disabled { cursor:default; opacity:.65 }
 .ui-panel { min-width:0; padding:16px; border:1px solid var(--ui-hairline); border-radius:var(--ui-panel-radius); background:var(--surface-2) }
 .section-title { margin-bottom:8px }
 .features,.steps,.science { display:grid; grid-template-columns:minmax(0,1fr); gap:12px }
@@ -112,6 +113,9 @@ dt { font-weight:600 }
 .steps li { display:flex; flex-direction:column; align-items:flex-start; gap:4px }
 .erase-panel { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 20px }
 .erase-panel p { margin-top:4px; max-width:76ch }
+.erase-receipt { width:100%; padding-top:12px; border-top:1px solid var(--ui-hairline); overflow-wrap:anywhere }
+.erase-receipt .ui-btn { margin-top:8px }
+.preview-banner { margin-bottom:16px; overflow-wrap:anywhere }
 dialog { width:calc(100% - 2 * var(--ui-gutter)); max-width:480px; max-height:calc(100dvh - 32px); overflow:hidden; padding:0; color:var(--ink-1); background:var(--surface-2); border:1px solid var(--ui-hairline); border-radius:var(--ui-modal-radius); box-shadow:var(--shadow-elev-2) }
 dialog[open] { display:flex; flex-direction:column }
 dialog::backdrop { background:var(--ui-drawer-backdrop) }
@@ -177,7 +181,7 @@ body:has(dialog[open]) { overflow:hidden }
       <header class="ui-page-header">
         <div class="header-copy">
           <h1 id="hero-heading">Hypertrophy Toolbox</h1>
-          <p>Science-based muscle building with volume planning, effective sets tracking, and volume recommendations.</p>
+          <p>Science-based muscle building with volume planning, effective sets analysis for your plan, and volume recommendations.</p>
           <div class="credit">Developed by <a href="https://www.linkedin.com/in/avihaishai" target="_blank" rel="noopener noreferrer">Yaakov Avihai Shai</a></div>
         </div>
         <div class="ui-page-actions">
@@ -190,13 +194,13 @@ body:has(dialog[open]) { overflow:hidden }
         <div class="features">
         <article class="ui-panel feature" data-feature="ai" data-visual-surface>
           <h3><i class="fas fa-sliders-h" aria-hidden="true"></i><span>Volume Recommendations</span></h3>
-          <p>Review weekly volume across muscle groups and how it is distributed across training days. The Volume Splitter uses rules to flag volume and balance concerns.</p>
-          <ul><li>Weekly volume alerts for recovery</li><li>Push-Pull-Legs balance analysis</li><li>Per-session optimization tips</li></ul>
+          <p>Review weekly sets by muscle group and estimated sets per session. The Volume Splitter uses rules to flag volume and balance concerns.</p>
+          <ul><li>Weekly volume alerts for recovery</li><li>Push, pull and leg volume checks</li><li>Per-session volume tips</li></ul>
           <a class="workflow-link" href="/volume_splitter">Try Volume Splitter <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
         </article>
         <article class="ui-panel feature" data-feature="effective-sets" data-visual-surface>
           <h3><i class="fas fa-calendar-week" aria-hidden="true"></i><span>Effective Sets</span></h3>
-          <p>Estimate training stimulus with muscle-specific weighting. Secondary and tertiary activations are counted proportionally.</p>
+          <p>Estimate training stimulus with muscle-specific weighting. In Total Contribution mode, secondary and tertiary muscles receive partial credit.</p>
           <a class="workflow-link" href="/weekly_summary">View Summary <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
         </article>
         <article class="ui-panel feature" data-feature="backup" data-visual-surface>
@@ -212,13 +216,13 @@ body:has(dialog[open]) { overflow:hidden }
         </article>
         <article class="ui-panel feature" data-feature="analytics" data-visual-surface>
           <h3><i class="fas fa-calendar-week" aria-hidden="true"></i><span>Progress Analytics</span></h3>
-          <p>Review planned volume by muscle and compare it with volume landmarks. The Session Summary groups planned volume by routine.</p>
+          <p>Review planned volume by muscle and see its volume classification. Session Summary groups planned volume by routine.</p>
           <dl class="landmarks"><div><dt>MV</dt><dd>Maintenance</dd></div><div><dt>MEV</dt><dd>Minimum Effective</dd></div><div><dt>MRV</dt><dd>Max Recoverable</dd></div></dl>
           <a class="workflow-link" href="/weekly_summary">View Analytics <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
         </article>
         <article class="ui-panel feature" data-feature="log" data-visual-surface>
           <h3><i class="fas fa-book-open" aria-hidden="true"></i><span>Workout Log</span></h3>
-          <p>Record reps, weight, RIR, and RPE. Compare planned sets and targets with actual performance.</p>
+          <p>Record reps, weight, RIR, and RPE. See planned sets and targets alongside logged performance.</p>
           <a class="workflow-link" href="/workout_log">Log Workout <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
         </article>
         <article class="ui-panel feature" data-feature="generator" data-visual-surface>
@@ -229,8 +233,8 @@ body:has(dialog[open]) { overflow:hidden }
         </article>
         <article class="ui-panel feature" data-feature="patterns" data-visual-surface>
           <h3><i class="fas fa-calendar-week" aria-hidden="true"></i><span>Pattern Coverage Analysis</span></h3>
-          <p>Scan your program for movement balance. Detects missing patterns, push/pull imbalance, and isolation-to-compound ratios.</p>
-          <a class="workflow-link" href="/weekly_summary#pattern-heading">View Pattern Coverage <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+          <p>In Weekly Summary, review movement balance. The report flags missing patterns, push/pull imbalance and a high isolation-to-compound ratio when applicable.</p>
+          <a class="workflow-link" href="/weekly_summary">Open Weekly Summary <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
         </article>
         <article class="ui-panel feature" data-feature="supersets" data-visual-surface>
           <h3><i class="fas fa-tasks" aria-hidden="true"></i><span>Supersets</span></h3>
@@ -240,7 +244,7 @@ body:has(dialog[open]) { overflow:hidden }
         </article>
         <article class="ui-panel feature" data-feature="progression" data-visual-surface>
           <h3><i class="fas fa-level-up-alt" aria-hidden="true"></i><span>Double Progression</span></h3>
-          <p>Get progression suggestions based on logged performance. Reaching the top of the rep range at the target effort can prompt a weight increase.</p>
+          <p>Get progression suggestions based on logged performance. Reaching the top of the rep range with acceptable effort can prompt a weight increase.</p>
           <ul><li>Suggests when to increase weight</li><li>Conservative increments for novices</li><li>May suggest lowering weight after repeated sessions below the minimum reps</li></ul>
           <a class="workflow-link" href="/progression">View Progressions <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
         </article>
@@ -260,9 +264,9 @@ body:has(dialog[open]) { overflow:hidden }
         <p class="section-intro">Built on evidence-based hypertrophy principles.</p>
         <div class="science">
           <section><h3>Volume Landmarks</h3><p>Science-based set ranges per muscle: Maintenance, Minimum Effective, Maximum Adaptive, and Max Recoverable Volume guide your training.</p></section>
-          <section><h3>Effective Sets</h3><p>Primary muscles get a contribution weight of 1.0, secondary muscles 0.5 and tertiary muscles 0.25 when estimating training stimulus.</p></section>
+          <section><h3>Effective Sets</h3><p>In Total Contribution mode, primary muscles get a contribution weight of 1.0, secondary muscles 0.5 and tertiary muscles 0.25. Effort and rep range also affect the estimate.</p></section>
           <section><h3>Progressive Overload</h3><p>Track weight, reps, and RIR progression across sessions.</p></section>
-          <section><h3>Recovery Optimization</h3><p>Per-session volume alerts flag high set counts so you can adjust the distribution across training days.</p></section>
+          <section><h3>Recovery Optimization</h3><p>Per-session volume alerts flag high estimated set counts so you can adjust weekly sets or training days.</p></section>
           <section><h3>Example Rep Ranges</h3><dl class="rep-ranges"><div><dt>6–8</dt><dd>Compounds (strength bias)</dd></div><div><dt>8–12</dt><dd>General hypertrophy</dd></div><div><dt>15–20</dt><dd>Isolation / pump work</dd></div></dl></section>
           <section><h3>Weekly Volume</h3><p>A general starting range is 10–20 sets per muscle group, distributed across 2–4 sessions.</p></section>
         </div>
@@ -271,7 +275,13 @@ body:has(dialog[open]) { overflow:hidden }
         <div><h2 id="data-mgmt-heading">Data Management</h2>
           <p id="erase-data-warning">Erasing your data cannot be undone in the app. A database backup may be created before erasing. Restoring it requires manually replacing the SQLite file.</p>
         </div>
-        <button type="button" id="eraseDataBtn" class="ui-btn ui-btn--danger" aria-haspopup="dialog" aria-controls="eraseDataModal" aria-describedby="erase-data-warning"><i class="fas fa-trash-alt" aria-hidden="true"></i> Erase All Data</button>
+        <button type="button" id="eraseDataBtn" class="ui-btn ui-btn--danger-outline" aria-haspopup="dialog" aria-controls="eraseDataModal" aria-describedby="erase-data-warning"><i class="fas fa-trash-alt" aria-hidden="true"></i> Erase All Data</button>
+        <div class="erase-receipt" id="erase-receipt" tabindex="-1" aria-labelledby="receipt-heading" aria-describedby="receipt-details" role="group" hidden>
+          <h3 id="receipt-heading"></h3>
+          <p id="receipt-details"></p>
+          <p id="receipt-file" hidden><code>data/auto_backup/database_20261129_121234.db</code></p>
+          <button class="ui-btn" id="reload-preview" type="button" hidden>Reload page</button>
+        </div>
       </section>
     </div>
   </div>
@@ -280,16 +290,23 @@ body:has(dialog[open]) { overflow:hidden }
   <header class="ui-modal__header"><h2 id="eraseDataModalLabel">Confirm Data Erasure</h2>
     <button type="button" class="close" data-dismiss aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
   </header>
-  <div class="modal-body"><p id="confirm-warning">Are you sure you want to erase all data? This action cannot be undone.</p>
+  <div class="modal-body"><p id="confirm-warning">Are you sure you want to erase all data? Erasing your data cannot be undone in the app. A database backup may be created before erasing. Restoring it requires manually replacing the SQLite file.</p>
     <strong>This will delete the following data</strong>
-    <ul><li>All workout plans</li><li>All progression goals</li><li>All workout logs</li><li>All volume plans</li><li>All Backup Center snapshots</li><li>Your profile, saved lifts and preferences</li><li>Calibration settings and learned and ignored transfers</li><li>Fatigue Context settings</li><li>All body composition measurements</li></ul>
+    <ul><li>All workout plans</li><li>All progression goals</li><li>All workout logs</li><li>All volume plans</li><li>All Backup Center snapshots</li><li>Your profile, saved lifts and preferences</li><li>Calibration settings, learned calibrations, exercise transfer ratios and ignored transfers</li><li>Fatigue Context settings</li><li>All body composition measurements</li></ul>
     <p class="catalog-note">The exercise catalog stays available.</p>
   </div>
   <footer class="ui-modal__footer">
+    <p id="erase-pending" role="status" tabindex="-1" hidden>Erasing data…</p>
     <button class="ui-btn" type="button" id="cancelErase" data-dismiss autofocus>Cancel</button>
     <button class="ui-btn ui-btn--danger-fill" type="button" id="confirmEraseBtn"><i class="fas fa-trash-alt" aria-hidden="true"></i> Yes, Erase Everything</button>
   </footer>
 </dialog>
+<template id="preview-banner">
+  <div class="ui-panel preview-banner" data-testid="auto-backup-banner">
+    <strong>Auto-backup created</strong>
+    <span>Your data was saved to <code>data/auto_backup/database_20261129_121234.db</code> before erasing.</span>
+  </div>
+</template>
 <dialog id="destination-preview" aria-labelledby="destination-heading" aria-describedby="destination-description">
   <header class="ui-modal__header"><h2 id="destination-heading">Workflow destination</h2></header>
   <div class="modal-body"><p id="destination-description">This link opens <code id="destination-path"></code> in the application.</p></div>
@@ -348,24 +365,103 @@ new ResizeObserver(syncHeaderClearance).observe(document.querySelector('.bar'));
 const erase = byId('eraseDataModal');
 const trigger = byId('eraseDataBtn');
 const preview = byId('destination-preview');
+const receipt = byId('erase-receipt');
+const pending = byId('erase-pending');
+const confirmErase = byId('confirmEraseBtn');
+const eraseActions = [...erase.querySelectorAll('[data-dismiss]'), confirmErase];
+const resultStates = ['backup', 'null', 'restored-backup', 'restored-null', 'unknown', 'refused', 'reload-fallback'];
 let destinationTrigger;
+let eraseState = 'ready';
+
 function openErase() {
+  if (trigger.disabled || erase.open) return;
+  receipt.hidden = true;
   erase.showModal();
   byId('cancelErase').focus();
 }
+
+function focusReceipt() {
+  receipt.scrollIntoView({ block: 'nearest' });
+  receipt.focus({ preventScroll: true });
+}
+
+function showResult(state) {
+  eraseState = state;
+  const refused = state === 'refused';
+  const unknown = state === 'unknown';
+  const hasFilename = ['backup', 'restored-backup', 'reload-fallback'].includes(state);
+  trigger.disabled = !refused;
+  pending.hidden = true;
+  eraseActions.forEach(button => { button.disabled = false; });
+
+  if (unknown) {
+    byId('receipt-heading').textContent = 'The app could not confirm whether your data was erased.';
+    byId('receipt-details').textContent = 'Check your workout plan, logs or recovery backups before trying again.';
+  } else if (refused) {
+    byId('receipt-heading').textContent = 'The erase request was rejected.';
+    byId('receipt-details').textContent = 'Your data was not erased by this request.';
+  } else {
+    byId('receipt-heading').textContent = 'Your data was erased.';
+    byId('receipt-details').textContent = hasFilename
+      ? 'Restoring this backup requires manually replacing the SQLite file.'
+      : 'No backup file was reported.';
+  }
+
+  const welcome = byId('welcome');
+  welcome.querySelector(':scope > [data-testid="auto-backup-banner"]')?.remove();
+  if (hasFilename) welcome.prepend(byId('preview-banner').content.cloneNode(true));
+  byId('receipt-file').hidden = !hasFilename;
+  byId('reload-preview').hidden = state !== 'reload-fallback';
+  receipt.hidden = false;
+
+  if (erase.open) erase.close();
+  else focusReceipt();
+}
+
+function showPending() {
+  eraseState = 'pending';
+  pending.hidden = false;
+  pending.focus();
+  eraseActions.forEach(button => { button.disabled = true; });
+}
+
 trigger.addEventListener('click', openErase);
+erase.addEventListener('cancel', event => {
+  if (eraseState === 'pending') event.preventDefault();
+});
+erase.addEventListener('keydown', event => {
+  if (eraseState === 'pending' && event.key === 'Tab') event.preventDefault();
+});
 for (const button of document.querySelectorAll('[data-dismiss]')) {
-  button.addEventListener('click', () => button.closest('dialog').close());
+  button.addEventListener('click', () => {
+    const dialog = button.closest('dialog');
+    if (dialog !== erase || eraseState !== 'pending') dialog.close();
+  });
 }
 for (const dialog of [erase, preview]) {
   dialog.addEventListener('click', event => {
+    if (dialog === erase && eraseState === 'pending') return;
     if (event.target !== dialog) return;
     const box = dialog.getBoundingClientRect();
     if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) dialog.close();
   });
 }
-byId('confirmEraseBtn').addEventListener('click', () => erase.close());
-erase.addEventListener('close', () => trigger.focus());
+confirmErase.addEventListener('click', () => {
+  if (!erase.open || eraseState === 'pending') return;
+  showPending();
+  setTimeout(() => showResult('backup'), 700);
+});
+erase.addEventListener('close', () => {
+  if (receipt.hidden) trigger.focus();
+  else focusReceipt();
+});
+byId('reload-preview').addEventListener('click', () => {
+  byId('welcome').querySelector(':scope > [data-testid="auto-backup-banner"]')?.remove();
+  receipt.hidden = true;
+  trigger.disabled = false;
+  eraseState = 'ready';
+  trigger.focus();
+});
 preview.addEventListener('close', () => destinationTrigger?.focus());
 document.addEventListener('click', event => {
   const link = event.target.closest('a[href^="/"]');
@@ -384,9 +480,16 @@ document.addEventListener('click', event => {
   byId('destination-path').textContent = path;
   preview.showModal();
 });
-if (params.get('modal') === 'erase') {
+const previewState = params.get('state');
+if (resultStates.includes(previewState)) {
+  showResult(previewState);
+} else if (params.get('modal') === 'erase' || previewState === 'pending') {
   trigger.scrollIntoView({ block: 'center' });
   openErase();
+  if (previewState === 'pending') {
+    showPending();
+    setTimeout(() => showResult('unknown'), 30000);
+  }
 }
 </script>
 </body>
