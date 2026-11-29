@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium, expect } = require('@playwright/test');
@@ -566,6 +567,18 @@ async function toastPaint(page, toast, evidence, { expected, amount, focused = f
 async function profileToast(page, base, evidence) {
     await seedBench(base, 101);
     await openProfile(page);
+    evidence.profileFixture = await page.locator('#profile-demographics-form').evaluate(form => {
+        const fields = new FormData(form);
+        const demographics = Object.fromEntries(
+            ['gender', 'age', 'height_cm', 'weight_kg', 'experience_years'].map(name => [name, fields.get(name)])
+        );
+        const compositionReadout = Boolean(document.querySelector('[data-body-fat-line], [data-tile-lean-mass]'));
+        return { demographics, compositionReadout };
+    });
+    assert.deepEqual(evidence.profileFixture, {
+        demographics: { gender: '', age: '', height_cm: '', weight_kg: '', experience_years: '' },
+        compositionReadout: false,
+    }, 'The pinned Profile toast backdrop requires blank demographics and no composition readout');
     await page.locator('#liveToast').evaluate(node => {
         window.__contrastToastLifecycle = [];
         for (const event of ['shown.bs.toast', 'hidden.bs.toast']) {
@@ -803,14 +816,15 @@ function plannedCases(phase, assertIncoming) {
         add(volumeToast, 1440, theme);
     }
     if (phase === 'candidate') {
+        add(profileToast, 320, 'light', { variant: 'legacy' });
+        add(profileToast, 320, 'light', { variant: 'legacy', focused: true });
+        add(volumeToast, 1440, 'light', { variant: 'legacy' });
+        // These callers persist demographics, snapshots and backups in the fixture.
         for (const theme of ['light', 'dark']) {
             add(planAddToast, 1440, theme);
             add(bodySaveToast, 1440, theme);
             add(backupCreateToast, 1440, theme);
         }
-        add(profileToast, 320, 'light', { variant: 'legacy' });
-        add(profileToast, 320, 'light', { variant: 'legacy', focused: true });
-        add(volumeToast, 1440, 'light', { variant: 'legacy' });
     }
     return cases;
 }
@@ -912,8 +926,18 @@ async function main() {
     }
     assert.deepEqual(await reply.json(), identity);
 
+    const lockBytes = fs.readFileSync(path.join(expected.root, 'package-lock.json'));
+    const lockSha256 = createHash('sha256').update(lockBytes).digest('hex');
+    assert.equal(lockSha256, manifest.runner_lock_sha256, 'Runner lockfile changed after fixture setup');
+    const lock = JSON.parse(lockBytes);
+    const playwrightPackages = Object.fromEntries(['@playwright/test', 'playwright', 'playwright-core'].map(name => {
+        const installed = require(`${name}/package.json`).version;
+        assert.equal(installed, lock.packages[`node_modules/${name}`]?.version, `Unpinned Playwright package: ${name}`);
+        return [name, installed];
+    }));
     const browser = await chromium.launch({ args: ['--disable-background-networking', '--force-color-profile=srgb'] });
-    const report = { head: manifest.head, phase: manifest.phase, browser: browser.version(), platform: process.platform, cases: [] };
+    const report = { head: manifest.head, phase: manifest.phase, browser: browser.version(), platform: process.platform,
+        lockSha256, playwrightPackages, cases: [] };
     try {
         for (const configuration of plannedCases(manifest.phase, manifest.assert_incoming)) {
             report.cases.push(await scenario(browser, base, run, manifest.phase, configuration));

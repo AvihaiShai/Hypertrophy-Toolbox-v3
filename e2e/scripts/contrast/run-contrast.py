@@ -19,6 +19,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 OUTPUT = ROOT / "artifacts/design-736/step5-review/contrast-preparation"
 BROWSER = HERE / "contrast-probe.cjs"
+HOME_SQUASH = "fe6e35de701e6750a07bb2cb8a6be2f4760ffffb"
 SEED = Path("e2e/fixtures/database.visual.seed.db")
 SEEDER = Path("e2e/scripts/prepare_e2e_db.py")
 INPUTS = ("app.py", "routes", "utils", "templates", "static", "data/catalog.seed.db",
@@ -209,7 +210,7 @@ def main():
         return serve_private(args.serve_private, args.node)
 
     require(Path.cwd().resolve() == ROOT, "Launch from the repository root")
-    require(args.incoming, "Supply the verified Home squash commit ID with --incoming")
+    require(args.incoming == HOME_SQUASH, f"--incoming must be the verified Home squash {HOME_SQUASH}")
     require(not any(name in os.environ for name in ("MSYS_NO_PATHCONV", "MSYS2_ARG_CONV_EXCL")),
             "Start from a clean worktree PowerShell environment")
     incoming = pinned(args.incoming)
