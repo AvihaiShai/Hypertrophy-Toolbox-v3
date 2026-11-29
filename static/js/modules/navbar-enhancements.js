@@ -44,7 +44,11 @@ export function initializeNavbarEnhancements() {
     const desktopLayout = window.matchMedia('(min-width: 1360px)');
     const mainContent = document.getElementById('main-content');
     let underlay = null;
-    let dismissAfterOpening = false;
+    let queuedOpen = null;
+
+    function getCollapse() {
+      return bootstrap.Collapse.getOrCreateInstance(mobileMenu, { toggle: false });
+    }
 
     function getFocusableElements() {
       return [...mobileMenu.querySelectorAll('a[href], button, [tabindex]')].filter(el =>
@@ -54,11 +58,11 @@ export function initializeNavbarEnhancements() {
 
     function hideMobileMenu() {
       if (!underlay) return;
-      if (mobileMenu.classList.contains('collapsing') && mobileMenuToggle.getAttribute('aria-expanded') === 'true') {
-        dismissAfterOpening = true;
+      if (mobileMenu.classList.contains('collapsing')) {
+        queuedOpen = false;
         return;
       }
-      bootstrap.Collapse.getOrCreateInstance(mobileMenu, { toggle: false }).hide();
+      getCollapse().hide();
     }
 
     function handleMenuKeydown(event) {
@@ -102,12 +106,12 @@ export function initializeNavbarEnhancements() {
       else mainContent?.setAttribute(attribute, previousValue);
       document.removeEventListener('keydown', handleMenuKeydown);
       underlay = null;
-      dismissAfterOpening = false;
       return true;
     }
 
     // Keep the native Collapse callback in charge of finishing an in-flight transition.
     function leaveHamburgerLayout() {
+      queuedOpen = null;
       releaseUnderlay();
       // The desktop flex row must release the phone height before Bootstrap's callback.
       mobileMenu.style.removeProperty('height');
@@ -116,6 +120,15 @@ export function initializeNavbarEnhancements() {
       mobileMenuToggle.setAttribute('aria-expanded', 'false');
       navbar.setAttribute('aria-expanded', 'false');
     }
+
+    // Observe the phase before Bootstrap's delegated document click. Bootstrap
+    // handles the settled trigger as usual and ignores extra in-flight clicks.
+    window.addEventListener('click', event => {
+      if (desktopLayout.matches || !mobileMenuToggle.contains(event.target) ||
+          !mobileMenu.classList.contains('collapsing')) return;
+      const opening = underlay !== null && mobileMenuToggle.getAttribute('aria-expanded') === 'true';
+      queuedOpen = !(queuedOpen ?? opening);
+    }, true);
 
     mobileMenu.addEventListener('show.bs.collapse', event => {
       if (event.target !== mobileMenu || event.defaultPrevented || desktopLayout.matches) return;
@@ -135,15 +148,33 @@ export function initializeNavbarEnhancements() {
 
     mobileMenu.addEventListener('shown.bs.collapse', event => {
       if (event.target !== mobileMenu) return;
-      if (!underlay || desktopLayout.matches) leaveHamburgerLayout();
-      else if (dismissAfterOpening) hideMobileMenu();
-      else if (!mobileMenu.contains(document.activeElement)) getFocusableElements()[0]?.focus({ preventScroll: true });
+      const next = queuedOpen;
+      queuedOpen = null;
+      if (!underlay || desktopLayout.matches) {
+        const reopen = next === true && !desktopLayout.matches;
+        leaveHamburgerLayout();
+        if (reopen) getCollapse().show();
+      } else if (next === false) {
+        getCollapse().hide();
+      } else if (!mobileMenu.contains(document.activeElement)) {
+        getFocusableElements()[0]?.focus({ preventScroll: true });
+      }
     });
 
     mobileMenu.addEventListener('hidden.bs.collapse', event => {
       if (event.target !== mobileMenu) return;
+      if (desktopLayout.matches) {
+        leaveHamburgerLayout();
+        return;
+      }
+      const reopen = queuedOpen === true;
+      queuedOpen = null;
       navbar.setAttribute('aria-expanded', 'false');
-      if (releaseUnderlay() && !desktopLayout.matches) mobileMenuToggle.focus({ preventScroll: true });
+      if (reopen) {
+        getCollapse().show();
+        if (mobileMenu.classList.contains('collapsing')) return;
+      }
+      if (releaseUnderlay()) mobileMenuToggle.focus({ preventScroll: true });
     });
 
     // A click on the panel's own empty space is a dismissal.
