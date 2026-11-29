@@ -8,7 +8,8 @@ import pytest
 from scripts import collect_k62 as diagnostic
 
 
-def test_archive_checks_commit_and_git_blob_before_writing(tmp_path):
+@pytest.mark.parametrize("line_end", [b"\n", b"\r\n"], ids=["exact-blob", "windows-archive"])
+def test_archive_checks_commit_and_git_blob_before_writing(tmp_path, line_end):
     archive = tmp_path / "source.zip"
     source = tmp_path / "source"
     source.mkdir()
@@ -16,16 +17,17 @@ def test_archive_checks_commit_and_git_blob_before_writing(tmp_path):
     manifest = {
         "app.py": sha1(b"blob " + str(len(data)).encode() + b"\0" + data, usedforsecurity=False).hexdigest(),
     }
+    archived = data.replace(b"\n", line_end)
     with ZipFile(archive, "w") as bundle:
         bundle.comment = diagnostic.CONTROL.encode()
-        bundle.writestr("app.py", data)
+        bundle.writestr("app.py", archived)
     with pytest.raises(ValueError, match="commit identity"):
         diagnostic.extract_archive(archive, source, "a" * 40, manifest)
     with pytest.raises(ValueError, match="Archive blob differs"):
         diagnostic.extract_archive(archive, source, diagnostic.CONTROL, {"app.py": "a" * 40})
     assert not list(source.iterdir())
     diagnostic.extract_archive(archive, source, diagnostic.CONTROL, manifest)
-    assert (source / "app.py").read_bytes() == data
+    assert (source / "app.py").read_bytes() == archived
 
 
 def test_manifest_refuses_a_runtime_database_inside_static(monkeypatch, tmp_path):

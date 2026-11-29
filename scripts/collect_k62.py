@@ -141,6 +141,10 @@ def source_manifest(repo, revision):
     return files
 
 
+def git_blob_id(data):
+    return sha1(f"blob {len(data)}\0".encode() + data, usedforsecurity=False).hexdigest()
+
+
 def extract_archive(archive, source, revision, files):
     directories = {str(parent) + "/" for name in files for parent in PurePosixPath(name).parents
                    if parent != PurePosixPath(".")}
@@ -155,8 +159,13 @@ def extract_archive(archive, source, revision, files):
             if item.is_dir():
                 continue
             data = bundle.read(item)
-            blob = sha1(f"blob {len(data)}\0".encode() + data, usedforsecurity=False).hexdigest()
-            require(blob == files[item.filename], f"Archive blob differs at {item.filename!r}")
+            expected = files[item.filename]
+            # Git for Windows can apply core.autocrlf when producing an archive.
+            # Verify the source blob while preserving the historical archive's bytes.
+            verified = git_blob_id(data) == expected
+            if not verified and b"\0" not in data and b"\r\n" in data:
+                verified = git_blob_id(data.replace(b"\r\n", b"\n")) == expected
+            require(verified, f"Archive blob differs at {item.filename!r}")
             target = source / item.filename
             target.parent.mkdir(parents=True, exist_ok=True)
             with target.open("xb") as stream:
