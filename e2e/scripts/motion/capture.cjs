@@ -326,16 +326,17 @@ function firstPresentation(frames, timeline, input, label, events) {
   const exact = nativeMatches.length === 1 ? nativeMatches[0] : undefined;
   const competingShots = exact ? sourceShots.filter(event => event !== shot &&
     Math.abs(exact.ms - clock(event.ts)) < tolerance).map(event => ({ ts: event.ts, sequence: event.args.frame_sequence })) : [];
+  const displayEligible = Boolean(coverage && !beforeFirstRaf && !ambiguousFrame && prior && linked && display && shot);
   return { sample, prior: prior?.index, native: exact?.index, cadence,
     at: frames[sample]?.ms, until: next?.ms, priorRaf: previous?.ms, traceAt: raf?.ts,
     presentation: presented ? {
       ts: presented.ts, display: display?.ts, id: presented.args.id, frameId, beforeFirstRaf, linked, ambiguousFrame,
       coalesced, coalescence,
       animationStart: animation?.begin.ts, animationEnd: animation?.end.ts, renderStart: render?.begin.ts, renderEnd: render?.end.ts,
-      screenshotAt: shot?.ts, actualCapture, forecast, tolerance, competingShots,
+      screenshotAt: shot?.ts, actualCapture, forecast, tolerance, competingShots, displayEligible,
       nativeMatches: nativeMatches.map(frame => frame.index),
     } : null,
-    status: coverage && !beforeFirstRaf && !ambiguousFrame && prior && linked && display && shot && exact && !competingShots.length
+    status: displayEligible && exact && !competingShots.length
       ? 'interval-captured' : 'unresolved' };
 }
 
@@ -466,8 +467,9 @@ function pixelFootprint(native, thumbnail, x, y) {
   return totals.map(value => value / ((right - left) * (bottom - top)));
 }
 
-function compareTracePhoto(file, native, regions, required = Object.keys(regions)) {
-  const shot = jpegjs.decode(fs.readFileSync(path.join(output, file)), { useTArray: true });
+function compareTracePhoto(photo, native, regions, required = Object.keys(regions)) {
+  const bytes = Buffer.isBuffer(photo) ? photo : fs.readFileSync(path.join(output, photo));
+  const shot = jpegjs.decode(bytes, { useTArray: true });
   const image = { width: shot.width, height: shot.height, channels: 4, pixels: shot.data };
   const sameViewport = image.width <= native.width && image.height <= native.height &&
     Math.abs(image.width / native.width - image.height / native.height) <= 1 / native.width + 1 / native.height;
@@ -615,6 +617,57 @@ function compareRegions(regions, actual, expected, alternative) {
       : pixelMatch(actual, expected, alternative, box)) }]));
 }
 
+function bindAdjacentModalRasters(period, timeline, events, regions, asset) {
+  const first = period.presentation;
+  if (!first?.displayEligible || first.nativeMatches.length !== 2) return null;
+  const displayEvents = events.filter(event => event.name === 'Display::FrameDisplayed');
+  const currentDisplays = displayEvents.filter(event => event.ts === first.display);
+  if (currentDisplays.length !== 1) return null;
+  const display = currentDisplays[0];
+  const nextDisplays = displayEvents.filter(event =>
+    event.pid === display.pid && event.tid === display.tid && event.ts > display.ts);
+  const next = nextDisplays[0];
+  if (!next || nextDisplays[1]?.ts === next.ts) return null;
+
+  const presentations = events.filter(event => event.name === 'AnimationFrame::Presentation');
+  const owner = presentations.find(event => event.ts === display.ts && event.args?.id === first.id);
+  if (!owner) return null;
+  const nextOwners = presentations.filter(event => event.ts === next.ts && event.pid === owner.pid && event.tid === owner.tid);
+  const nextId = nextOwners[0]?.args?.begin_frame_id;
+  const { source_id: source, sequence_number: sequence } = first.frameId;
+  if (nextOwners.length !== 1 || nextId?.source_id !== source || nextId.sequence_number <= sequence) return null;
+
+  const shots = events.filter(event => event.name === 'Screenshot' && event.args?.source_id === source);
+  const firstShots = shots.filter(event => event.args.frame_sequence === sequence);
+  const nextShots = shots.filter(event => event.args.frame_sequence === nextId.sequence_number);
+  if (firstShots.length !== 1 || nextShots.length !== 1) return null;
+  const [original] = firstShots;
+  const [adjacent] = nextShots;
+  if (original.ts !== first.screenshotAt || adjacent.ts <= original.ts ||
+    !original.args.snapshot || !adjacent.args.snapshot || original.args.snapshot === adjacent.args.snapshot) return null;
+  const captureTime = shot => first.actualCapture + (shot.ts - original.ts) / 1000;
+  const native = timeline.filter(frame => Math.abs(frame.ms - captureTime(adjacent)) < first.tolerance);
+  if (native.length !== 2 || native.some((frame, index) => frame.index !== first.nativeMatches[index] ||
+    shots.some(shot => shot !== original && shot !== adjacent && Math.abs(frame.ms - captureTime(shot)) < first.tolerance))) {
+    return null;
+  }
+  // Match physical paint in both directions without using the expected modal endpoint.
+  const originalPhoto = Buffer.from(original.args.snapshot, 'base64');
+  const adjacentPhoto = Buffer.from(adjacent.args.snapshot, 'base64');
+  const pairs = native.map(frame => {
+    const png = asset(frame.index);
+    return { native: frame.index, capture: frame.ms,
+      first: png ? compareTracePhoto(originalPhoto, png, regions) : null,
+      next: png ? compareTracePhoto(adjacentPhoto, png, regions) : null };
+  });
+  const [earlier, later] = pairs;
+  const matched = earlier.first?.qualified && earlier.next && !earlier.next.qualified &&
+    later.next?.qualified && later.first && !later.first.qualified;
+  return { matched: Boolean(matched), native: matched ? earlier.native : null, pairs,
+    first: { frameId: first.frameId, displayedAt: display.ts, screenshotAt: original.ts },
+    next: { frameId: nextId, displayedAt: next.ts, displayMs: captureTime(next), screenshotAt: adjacent.ts } };
+}
+
 function presentEndpoints(name, trace, proof, images) {
   const { first, saved } = trace.filmstrip;
   const asset = index => {
@@ -627,7 +680,7 @@ function presentEndpoints(name, trace, proof, images) {
   for (const [label, [expected, opposite]] of Object.entries(references)) {
     const period = first[label];
     const regions = endpointRegions(name, trace, label);
-    const candidate = asset(period.native);
+    let candidate = asset(period.native);
     const prior = asset(period.prior);
     let target = expected;
     if (name === 'modal' && label === 'close' && proof.snapshots['close-underlay'] &&
@@ -648,15 +701,35 @@ function presentEndpoints(name, trace, proof, images) {
       period.paint = { unchanged: true, references: phase, expected, opposite };
       continue;
     }
+    if (name === 'modal' && label === 'close' && proof.preference === 'reduce' &&
+      period.status === 'unresolved' && period.presentation?.displayEligible && period.presentation.nativeMatches.length === 2) {
+      period.adjacentRasterBinding = bindAdjacentModalRasters(period, trace.filmstrip.frames,
+        read(trace.filmstrip.compositor).events, regions, asset);
+      const binding = period.adjacentRasterBinding;
+      if (binding?.matched) {
+        const nextPose = trace.frames.findLast(frame => frame.ms <= binding.next.displayMs);
+        const endPose = trace.frames.at(-1);
+        // This second presentation is the native focus return to the settled viewport.
+        const returned = nextPose && !nextPose.hit && !visible(nextPose) && closeEnough(nextPose.scroll, endPose.scroll);
+        const after = asset(binding.pairs[1].native);
+        binding.next.endpoint = returned ? compareRegions(regions, after, images.get(proof.snapshots.end), old) : null;
+        if (binding.next.endpoint && Object.values(binding.next.endpoint).every(region => region.qualified)) {
+          period.native = binding.native;
+          candidate = asset(period.native);
+          period.status = 'interval-captured';
+        }
+      }
+    }
     const pixels = candidate ? compareRegions(regions, candidate, wanted, old) : {};
     const before = prior ? compareRegions(regions, prior, old, wanted) : {};
     const endpoint = Object.values(pixels).length === Object.keys(regions).length
       && Object.values(pixels).every(region => region.qualified);
     const priorPaint = Object.values(before).length === Object.keys(regions).length
       && Object.values(before).every(region => region.qualified);
-    const paired = candidate && period.presentation?.traceJpeg
-      ? compareTracePhoto(period.presentation.traceJpeg, candidate, regions, name === 'menu' ? ['low menu panel'] : undefined)
-      : null;
+    const paired = candidate && period.adjacentRasterBinding?.matched ? period.adjacentRasterBinding.pairs[0].first
+      : candidate && period.presentation?.traceJpeg
+        ? compareTracePhoto(period.presentation.traceJpeg, candidate, regions, name === 'menu' ? ['low menu panel'] : undefined)
+        : null;
     period.paint = { pixels, before, expected: target, opposite, endpoint, priorPaint, paired };
     if (period.status === 'interval-captured') {
       period.status = endpoint && priorPaint && paired?.qualified ? 'observed' : 'wrong-or-unresolved-pixels';
