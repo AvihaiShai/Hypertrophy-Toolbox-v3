@@ -599,38 +599,24 @@ logged sets, and it ignores the Counting Mode toggle.
 
 ## Volume Splitter — `/volume_splitter`
 
-**Purpose.** Distribute weekly sets per muscle across a chosen number of training days, then save
-and optionally activate the result.
+**Purpose.** Distribute weekly sets across training days, save a volume plan and choose which plan supplies volume targets on the Plan tab.
 
-| Control | Action type | Endpoint / behavior |
+| Control | Action type | Endpoint or behavior |
 |---|---|---|
-| Training days `<select>` | Presentation | Local input |
-| Basic / advanced grouping radio | Presentation | Selects the muscle grouping used by the calculation |
-| Calculate | API | `POST /api/calculate_volume` with `{mode, training_days, volumes, ranges}` |
-| Reset | Presentation | Clears the local form |
-| Save & Activate | API | `POST /api/save_volume_plan` |
-| Saved-plan list | API | `GET /api/volume_history`; `GET /api/volume_plan/<id>` to load one |
-| Activate / deactivate | API | `POST /api/volume_plan/<id>/activate` or `/deactivate`. A missing plan is `PLAN_NOT_FOUND` 404 |
-| Delete plan | Presentation → API | Modal, then `DELETE /api/volume_plan/<id>` |
-| Export volume | Download | `POST /api/export_volume_excel`, saved as a blob on success. Malformed root/volume shapes and nonfinite or boolean volume values return HTTP 400 `VALIDATION_ERROR`. Parsed falsy roots retain header-only exports; malformed or empty JSON bodies remain 400 `BAD_REQUEST`, and unsupported content types remain 415. On an HTTP failure the UI shows one generic error toast and creates no download; unexpected builder failures are logged and return a safe 500 |
-| Export to Excel | Download | `GET /export_to_excel` — the plan export |
-| Active-plan summary | Presentation | Expands the current active plan |
-| Tooltips | Presentation | Popper and Tippy, vendored locally |
+| Training Days, Muscle Detail and sliders | Presentation | Choose 1–7 days and 0–60 weekly sets per muscle. Basic has 18 sliders and Advanced has 32. Switching modes retains the values entered in each mode. The native track and tooltip identify the recommended interval. |
+| Calculate | API | `POST /api/calculate_volume` with `{mode, training_days, volumes, ranges}`. Distribution shows weekly sets, sets per session and a text status. If calculation fails, Retry uses the current inputs. |
+| Reset | Presentation | Zeroes the current mode's sliders, clears Distribution, Suggestions and calculation feedback, and cancels a queued calculation. |
+| Save Volume Plan | API | `POST /api/save_volume_plan` saves the displayed plan. The six-second toast offers to activate the saved ID for the Plan tab. |
+| Save & Activate | API | The same endpoint with `activate: true` saves the plan and requests activation. If activation alone fails, the saved plan can be activated from History. |
+| Export to Excel | Download | `POST /api/export_volume_excel` downloads the volume workbook. Malformed request or volume shapes, nonfinite numbers and booleans return HTTP 400 `VALIDATION_ERROR`. Parsed falsy roots retain header-only exports. Malformed or empty JSON bodies return 400 `BAD_REQUEST`, and an unsupported content type returns 415. An HTTP failure shows one error toast. |
+| History and Load | API | `GET /api/volume_history` lists saved plans represented by its returned muscle rows. Load retrieves the full record with `GET /api/volume_plan/<id>` and recalculates its distribution. |
+| Star | API | `POST /api/volume_plan/<id>/activate` or `/deactivate` changes the target source on the Plan tab. A missing plan returns 404 `PLAN_NOT_FOUND`. A partial unique index permits one active plan. |
+| Delete | Presentation → API | The confirmation names the plan. An active plan's warning explains the effect on Plan tab targets. A conditional warning appears while an activation could change its status. Confirm submits one `DELETE /api/volume_plan/<id>`. After success, the user can close immediately while History refreshes. A failed deletion keeps the dialog available for retry. |
+| Active-plan summary | Presentation | Announces which active ID appears in History, when no active row was returned, or when the read failed. The latest successful Save & Activate can move focus here once History verifies the new active ID. |
 
-Only one plan can be active at a time, and that is enforced by the **database**: a partial unique
-index over `is_active WHERE is_active = 1`.
+History totals count the muscle rows returned for each plan. The query limits the joined result to 100 rows before grouping. At 100 distinct returned muscle entries, entries tied at the oldest stored timestamp display **N sets shown**. Zero-muscle plans and plans outside that window can be absent from History. The Plan tab uses the active plan supplied by its own progress endpoint.
 
-### The "AI Suggestions" panel
-
-The page renders a heading reading **AI Suggestions**. There is no AI involved. The panel is a
-local rule-based heuristic in `utils/volume_ai.py` with hardcoded thresholds — it warns when
-total volume exceeds `training_days × 30`, warns when a muscle exceeds 10 sets per session, and
-suggests consolidating below 3. There is no model, no inference, and no network call of any kind.
-
-The heading is documented here as it ships. Renaming it would be a code change and is not
-proposed by this document.
-
-> These suggestions are informational. They do not change the split or block saving.
+**Suggestions** applies local rules to total volume, sets per session and push, pull and leg totals. For example, it flags weekly volume above 30 sets per training day and individual muscles above 10 sets per session. Suggestions are informational. [Volume routes](../../routes/volume_splitter.py) · [History query](../../utils/volume_splitter_service.py) · [Suggestion rules](../../utils/volume_ai.py)
 
 ---
 
@@ -801,7 +787,6 @@ a documentation packet.
 |---|---|
 | `static/js/modules/exports.js` — `exportSummary()` | Builds `/export_weekly_summary` or `/export_session_summary`. **Neither route exists**; the real route is `POST /export_summary`. The function is exported and assigned to `window.exportSummary`, but no template or spec invokes it, so nothing currently calls the broken URL. Its unit test mocks `fetch`, so it passes without ever proving the route exists |
 | `static/js/app.js` — `initializeModules()` | Defined, contains a single case, and is never called |
-| `templates/volume_splitter.html` | Heading reads "AI Suggestions" for a rule-based local heuristic |
 | Registered but unbound | **Six of the 78 routes have no caller anywhere** in `templates/` or `static/js/`: `GET /api/superset/suggest`, `GET /get_generator_options`, `GET /get_workout_logs`, `GET /export_workout_log`, `POST /export_summary`, `POST /export_large_dataset`. Established by censusing every registered rule against the whole frontend, matching each rule's static prefix so dynamically assembled URLs still count. They work when called directly; nothing in the UI calls them. Note the causal link: `/export_summary` is unreachable **because** its only intended caller, `exportSummary()`, builds a different URL — see the row above |
 
 ---

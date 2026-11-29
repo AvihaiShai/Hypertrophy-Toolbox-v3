@@ -355,9 +355,17 @@ and an associated hint while the table overflows. The shared `--ink-3` edge defi
 card outlines and table dividers. Pending and achieved badges display “In Progress” and
 “Completed”.
 
-The Volume Splitter paints its recommended interval on the native slider track in both
-themes. The input keeps its larger pointer target and native keyboard controls. Template
-icons must have a glyph in the bundled Font Awesome Free 5 solid font.
+Template icons must have a glyph in the bundled Font Awesome Free 5 solid font.
+
+### Volume Splitter
+
+Setup spans the page. The sliders and insights stack below 1360 px and sit side by side from 1360 px, where the insights column becomes sticky. Basic and Advanced use the shared segmented radio control. Its visible labels show the checked and keyboard-focus states. Calculate uses the filled indigo button.
+
+Each slider displays a numeric value next to the muscle name. The recommendation is an indigo interval on the **native track**. The input accepts a pointer across a 44 px height below 768 px and 24 px from 768 px. Distribution pairs each status pill with the text Low, Optimal, High or Excessive.
+
+Distribution and Volume History use labelled cards below 768 px and native table headings from 768 px. Numeric columns use tabular figures aligned to the right. The phone History card keeps the star with the Active field and gives Load and Delete a labelled Actions field. History grows with its rows. When Distribution overflows at table widths, Tab enters the named region and Page Down or End reaches the remaining rows.
+
+Delete Volume Plan uses the shared confirmation dialog, starts focus on Cancel and shows a filled danger action for confirmation. The opt-in modal fade animates the ordinary open and close and respects reduced motion.
 
 ### Body Composition
 
