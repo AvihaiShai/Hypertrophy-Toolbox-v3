@@ -247,38 +247,46 @@ isolated filter — it does not narrow the result, and it does not return nothin
 
 ## Home — `/`
 
-**Purpose.** Landing and orientation. Explains the workflow and links into it. Almost entirely
-navigation — and one destructive control that exists nowhere else.
+**Purpose.** Orient users to planning, logging and reviewing their training. The shared page
+frame contains the header actions and developer credit, ten feature tiles, Quick Start,
+Science-Based Training and a separate Data Management panel.
 
 | Control | Action type | Behavior |
 |---|---|---|
 | 15 workflow links | Navigation | → Plan, Log, Weekly Summary, Progression, Volume Splitter, Backup |
-| **Erase All Data** (`#eraseDataBtn`) | Presentation → API | Opens a confirmation modal; confirming issues `POST /erase-data` |
+| **Open Weekly Summary** | Navigation | Opens Weekly Summary, where users can scroll to Pattern Coverage Analysis |
+| **Erase All Data** (`#eraseDataBtn`) | Presentation → API | Opens a confirmation dialog. Confirming issues one `POST /erase-data` |
 
 `app.js` defensively removes any `#eraseDataBtn` or `.erase-data-btn` found on a page without
 `.welcome-container`, so this control cannot leak onto another screen.
 
 ### The erase contract
 
-`POST /erase-data` requires `{"confirm": "ERASE_ALL_DATA"}` in the body. Without it, HTTP 400
-`VALIDATION_ERROR` — verified live. With it, the handler:
+`POST /erase-data` requires `{"confirm": "ERASE_ALL_DATA"}` in the JSON body. A missing or incorrect
+confirmation returns HTTP 400 `VALIDATION_ERROR` before any data changes. A confirmed request takes
+these steps.
 
-1. writes a pre-erase snapshot to `data/auto_backup/`;
-2. drops the 16 tables in `OWNED_TABLES_DROP_ORDER`;
-3. reinitializes the schema.
+1. Attempts a pre-erase snapshot in `data/auto_backup/`.
+2. Drops the 16 tables in `OWNED_TABLES_DROP_ORDER`.
+3. Reinitializes the schema.
 
-**This destroys the Backup Center library.** `program_backups` and `program_backup_items` are
-the first two entries in the drop list. See
+The reset removes workout plans and logs, progression goals, volume plans, Backup Center
+snapshots, body composition measurements, profile information, saved lifts, preferences,
+calibration data and Fatigue Context settings. The exercise catalog stays available.
 [`BACKEND_SCHEMA.md`](BACKEND_SCHEMA.md#what-an-erase-actually-destroys).
 
-The pre-erase snapshot is a raw SQLite file copy. There is **no in-application path to restore
-it** — recovery means replacing the database file by hand. Home's own copy, "Auto-backup before
-data reset ensures you never lose progress," is optimistic about that. The success response carries
-`data.auto_backup` — `{"filename": "database_<timestamp>.db"}`, or `null` when no snapshot was
-taken (see [Startup snapshot](#startup-snapshot)) — and the Home page shows it as an informational
-banner naming the file.
+Cancel, Close, Escape and the backdrop dismiss an unconfirmed dialog. After confirmation the
+dialog keeps focus inside, shows “Erasing data…” and gives the client 30 seconds to receive
+a result. A request that never went out, or a verified validation refusal, permits a fresh
+confirmation. A dispatched request may complete after the client stops waiting. An unconfirmed
+result stays visible by Data Management and the current page disables Erase while the user
+checks their data or recovery backups.
 
-The exercise catalog is not dropped and is not lost.
+On confirmed success the receipt shows the exact `data/auto_backup/<filename>` or reports that
+no backup file was returned. Restoring a pre-erase SQLite snapshot requires manually replacing
+the database file. The receipt remains by Data Management after one normal reload roughly two
+seconds later. If the browser cannot carry the receipt across the reload, Home keeps it on
+screen with a **Reload page** action. [Startup snapshot](#startup-snapshot).
 
 ---
 

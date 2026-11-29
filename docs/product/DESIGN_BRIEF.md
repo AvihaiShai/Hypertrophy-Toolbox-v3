@@ -8,7 +8,8 @@ application across **11 pages × 2 themes × 3 viewports** (66 page loads, all H
 reduced-motion pass, and a keyboard-focus pass. The Workout Plan and Navigation sections
 reflect #736. The redesign checks cover the page frame, shared overlays and the rendered
 navigation in both themes. [Plan frame](../../e2e/workout-plan-frame.check.ts) ·
-[Overlays](../../e2e/overlay-style.check.ts) · [Navigation](../../e2e/nav-dropdown.spec.ts)
+[Home frame](../../e2e/home-frame.check.ts) · [Overlays](../../e2e/overlay-style.check.ts) ·
+[Navigation](../../e2e/nav-dropdown.spec.ts)
 **On conflict, the code wins.**
 
 This document describes what shipped. It introduces no design decision and proposes no change.
@@ -150,12 +151,11 @@ edge separates the header from the page. The header has zero shadow and backdrop
 |---|---|---|
 | `base.css` — hardcoded on `body` | `'Inter', Arial, sans-serif` | Body text and anything inheriting from it |
 | `--font-sans` token | `Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif` | Shared components |
-| `--wl-font` | `ui-sans-serif, system-ui, "Inter", …` | Welcome page |
-| Shared header, page frames and `--wpdd-font` | `Inter, sans-serif` | Navigation, Workout Plan, Workout Log and the exercise picker |
+| Shared header, page frames and `--wpdd-font` | `Inter, sans-serif` | Navigation, migrated pages including Home, and the exercise picker |
 
-`base.css` sets the body stack directly. On Home, `body` computes to `Inter, Arial, sans-serif`
-and `h1` uses the Welcome token's system font stack. Navbar controls use Inter 500 at 14 / 20 px.
-The brand uses 16 px at weight 600.
+`base.css` sets the body stack to `Inter, Arial, sans-serif`. Home uses Inter in the shared
+page frame and page title. Navbar controls use Inter 500 at 14 / 20 px. The brand uses 16 px
+at weight 600.
 
 Every `var(--font-sans)` reference also carries the full stack as an inline fallback, so the token
 failing to resolve changes nothing.
@@ -225,6 +225,16 @@ from `0.75` to `1.2`. Invalid values fall back to level 6 (factor `1`). Browsers
 CSS `zoom` show the control subject to the existing responsive visibility. Browsers without
 CSS `zoom` support hide the control and its trailing divider.
 Firefox validation covers version 160.0.1, tested on 2026-11-18.
+
+### Home layout
+
+Home uses the shared frame, page title, panel and button styles. The feature grid has one
+column below 768 px, two at 768 px and five at 1360 px. Heading and keyboard order stay the
+same across the grid layouts. Start Planning uses the shared primary fill. The Erase trigger
+uses the danger outline, and the confirmation uses the shared 480 px modal with a scrollable
+body and a filled danger Confirm action. The confirmation fits the viewport at the current
+application scale. Status, receipt and toast are placed together in Data Management so the
+focused result remains visible when the toast appears.
 
 ### Spacing, radius, and container tokens
 
