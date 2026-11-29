@@ -787,8 +787,8 @@ textarea:focus-visible,
     background-size: 16px 12px;
 }
 
-/* Dropdown Open State */
-/* Center text in specific input fields */
+/* Numeric input alignment */
+
 input[placeholder="Weight"],
 input[placeholder="Sets"],
 input[placeholder="RIR"],
