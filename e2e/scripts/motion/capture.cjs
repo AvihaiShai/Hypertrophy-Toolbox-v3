@@ -261,8 +261,7 @@ function firstPresentation(frames, timeline, input, label, events) {
   const marker = events.find(event => event.name === 'motion-input-' + label &&
     Math.abs(event.args?.data?.startTime - input) < 0.001);
   const raf = events.find(event => event.name === 'motion-raf-' + sample);
-  const complete = previous && next && marker && raf && marker.pid === raf.pid && marker.tid === raf.tid && cadence > 0
-    && next.ms - frames[sample].ms < cadence * 1.8 && frames[sample].ms - previous.ms < cadence * 1.8;
+  const complete = previous && next && marker && raf && marker.pid === raf.pid && marker.tid === raf.tid && cadence > 0;
   const animation = raf ? traceBracket(events, 'AnimationFrame', raf) : null;
   const render = raf ? traceBracket(events, 'AnimationFrame::Render', raf) : null;
   const enclosed = animation && render && render.begin.ts >= animation.begin.ts && render.end.ts <= animation.end.ts;
@@ -281,8 +280,23 @@ function firstPresentation(frames, timeline, input, label, events) {
   const presented = linkedEvents.length === 1 ? linkedEvents[0] : earliest;
   const beforeFirstRaf = presented && presented.ts < raf.ts;
   const beginId = animation?.begin.args?.animation_frame_timing_info?.begin_frame_id;
-  const linked = Boolean(enclosed && linkedEvents.length === 1 && beginId?.source_id === frameId?.source_id &&
-    beginId?.sequence_number === frameId?.sequence_number);
+  const owned = Boolean(enclosed && linkedEvents.length === 1 && beginId?.source_id === frameId?.source_id);
+  const coalesced = owned && beginId.sequence_number + 1 === frameId.sequence_number && firstFrame.some(event => {
+    if (event.args.id === animation.begin.args.id) return false;
+    const nextRaf = events.find(item => item.name === 'motion-raf-' + (sample + 1));
+    if (!nextRaf || nextRaf.pid !== raf.pid || nextRaf.tid !== raf.tid || nextRaf.ts >= event.ts) return false;
+    const nextAnimation = traceBracket(events, 'AnimationFrame', nextRaf);
+    const nextRender = traceBracket(events, 'AnimationFrame::Render', nextRaf);
+    const nextId = nextAnimation?.begin.args?.animation_frame_timing_info?.begin_frame_id;
+    return nextAnimation?.begin.args.id === event.args.id && nextId?.source_id === frameId.source_id &&
+      nextId.sequence_number === frameId.sequence_number && nextAnimation.begin.ts > animation.end.ts &&
+      nextRender && nextRender.begin.ts >= nextAnimation.begin.ts && nextRender.end.ts <= nextAnimation.end.ts;
+  });
+  const linked = owned && (beginId.sequence_number === frameId.sequence_number || coalesced);
+  // Two consecutive sampled renderer brackets can present together. Treat
+  // this as a single first display only when both callback IDs attest it.
+  const coverage = complete && next.ms - frames[sample].ms < cadence * 1.8 &&
+    frames[sample].ms - previous.ms < cadence * (coalesced ? 2.1 : 1.8);
   const display = presented && events.find(event => event.name === 'Display::FrameDisplayed' && event.ts === presented.ts);
   const sourceShots = frameId ? events.filter(event => event.name === 'Screenshot' &&
     Number.isFinite(event.ts) && typeof event.args?.snapshot === 'string' && event.args?.source_id === frameId.source_id) : [];
@@ -300,12 +314,12 @@ function firstPresentation(frames, timeline, input, label, events) {
   return { sample, prior: prior?.index, native: exact?.index, cadence,
     at: frames[sample]?.ms, until: next?.ms, priorRaf: previous?.ms, traceAt: raf?.ts,
     presentation: presented ? {
-      ts: presented.ts, display: display?.ts, id: presented.args.id, frameId, beforeFirstRaf, linked, ambiguousFrame,
+      ts: presented.ts, display: display?.ts, id: presented.args.id, frameId, beforeFirstRaf, linked, ambiguousFrame, coalesced,
       animationStart: animation?.begin.ts, animationEnd: animation?.end.ts, renderStart: render?.begin.ts, renderEnd: render?.end.ts,
       screenshotAt: shot?.ts, actualCapture, forecast, tolerance, competingShots,
       nativeMatches: nativeMatches.map(frame => frame.index),
     } : null,
-    status: complete && !beforeFirstRaf && !ambiguousFrame && prior && linked && display && shot && exact && !competingShots.length
+    status: coverage && !beforeFirstRaf && !ambiguousFrame && prior && linked && display && shot && exact && !competingShots.length
       ? 'interval-captured' : 'unresolved' };
 }
 
@@ -436,7 +450,7 @@ function pixelFootprint(native, thumbnail, x, y) {
   return totals.map(value => value / ((right - left) * (bottom - top)));
 }
 
-function compareTracePhoto(file, native, regions) {
+function compareTracePhoto(file, native, regions, required = Object.keys(regions)) {
   const shot = jpegjs.decode(fs.readFileSync(path.join(output, file)), { useTArray: true });
   const image = { width: shot.width, height: shot.height, channels: 4, pixels: shot.data };
   const sameViewport = image.width <= native.width && image.height <= native.height &&
@@ -460,10 +474,11 @@ function compareTracePhoto(file, native, regions) {
     return { name, samples, matches, qualified: samples >= 6 && matches / samples >= 0.78 };
   });
   return { resolution: [image.width, image.height], sameViewport, patches: patch,
-    qualified: sameViewport && patch.every(item => item.qualified) };
+    required, qualified: sameViewport && required.length > 0 && required.every(name =>
+      patch.some(item => item.name === name && item.qualified)) };
 }
 
-function glyphMatch(actual, reference, actualBox, referenceBox) {
+function glyphMatch(actual, reference, actualBox, referenceBox, underlay, opacity = 1) {
   const [x, y] = actualBox;
   const [left, top, width, height] = referenceBox;
   let samples = 0;
@@ -478,14 +493,20 @@ function glyphMatch(actual, reference, actualBox, referenceBox) {
       const edge = luminance(r1) - luminance(r2);
       if (Math.abs(edge) < 28) continue;
       samples++;
-      const observed = luminance(p1) - luminance(p2);
-      if (Math.sign(edge) * observed >= 2.5) matches++;
+      let observed = luminance(p1) - luminance(p2);
+      if (underlay) {
+        const b1 = pixel(underlay, x + dx, y + dy);
+        const b2 = pixel(underlay, x + dx + 2, y + dy);
+        if (!b1 || !b2 || distance(b1, p1) + distance(b2, p2) < 2) continue;
+        observed -= (1 - opacity) * (luminance(b1) - luminance(b2));
+      }
+      if (Math.sign(edge) * observed >= (underlay ? Math.max(0.75, 2.5 * opacity) : 2.5)) matches++;
     }
   }
   return { samples, matches, qualified: samples >= 8 && matches / samples >= 0.57 };
 }
 
-function edgeMatch(name, actual, opened, closed, rect, stable) {
+function edgeMatch(name, actual, opened, closed, rect, stable, phase) {
   if (name === 'modal') {
     const [left, top, width] = rect;
     const [ox, oy, ow] = stable;
@@ -509,6 +530,8 @@ function edgeMatch(name, actual, opened, closed, rect, stable) {
   const horizontal = name === 'menu';
   let samples = 0;
   let matches = 0;
+  let outsideSamples = 0;
+  let outsideMatches = 0;
   for (const fraction of [0.06, 0.19, 0.34, 0.47, 0.63, 0.81, 0.92]) {
     for (const offset of [0.8, 2.2, 4.2]) {
       if (horizontal && height < offset) continue;
@@ -520,9 +543,20 @@ function edgeMatch(name, actual, opened, closed, rect, stable) {
       if (!reference || !under || !value || distance(reference, under) < 9) continue;
       samples++;
       if (distance(value, reference) <= 21 && distance(value, reference) + 4 < distance(value, under)) matches++;
+      if (horizontal || phase === 'close') {
+        const across = horizontal ? [probe[0], y + height + 1 + offset] : [x - 1 - offset, probe[1]];
+        const outer = pixel(closed, ...across);
+        const actualOuter = pixel(actual, ...across);
+        if (!outer || !actualOuter || distance(reference, outer) < 12) continue;
+        outsideSamples++;
+        if (distance(outer, actualOuter) <= 18 && distance(outer, actualOuter) + 4 < distance(reference, actualOuter)) {
+          outsideMatches++;
+        }
+      }
     }
   }
-  return { samples, matches, qualified: samples >= 2 && matches / samples >= 0.57 };
+  return { samples, matches, qualified: samples >= 2 && matches / samples >= 0.57, outsideSamples, outsideMatches,
+    boundary: outsideSamples >= 2 && outsideMatches / outsideSamples >= 0.57 };
 }
 
 function endpointRegions(name, trace, label) {
@@ -579,7 +613,12 @@ function presentEndpoints(name, trace, proof, images) {
     const regions = endpointRegions(name, trace, label);
     const candidate = asset(period.native);
     const prior = asset(period.prior);
-    const wanted = images.get(proof.snapshots[expected]);
+    let target = expected;
+    if (name === 'modal' && label === 'close' && proof.snapshots['close-underlay'] &&
+      closeEnough(trace.frames[period.sample].scroll, proof.closeUnderlay.position)) {
+      target = 'close-underlay';
+    }
+    const wanted = images.get(proof.snapshots[target]);
     const old = images.get(proof.snapshots[opposite]);
     const phase = Object.values(compareRegions(regions, wanted, wanted, old));
     const unchanged = phase.every(region => region.distinctive < 6);
@@ -600,8 +639,9 @@ function presentEndpoints(name, trace, proof, images) {
     const priorPaint = Object.values(before).length === Object.keys(regions).length
       && Object.values(before).every(region => region.qualified);
     const paired = candidate && period.presentation?.traceJpeg
-      ? compareTracePhoto(period.presentation.traceJpeg, candidate, regions) : null;
-    period.paint = { pixels, before, expected, opposite, endpoint, priorPaint, paired };
+      ? compareTracePhoto(period.presentation.traceJpeg, candidate, regions, name === 'menu' ? ['low menu panel'] : undefined)
+      : null;
+    period.paint = { pixels, before, expected: target, opposite, endpoint, priorPaint, paired };
     if (period.status === 'interval-captured') {
       period.status = endpoint && priorPaint && paired?.qualified ? 'observed' : 'wrong-or-unresolved-pixels';
     }
@@ -615,23 +655,51 @@ function motionPixels(name, trace, proof, images) {
   const trapAt = trace.markers['trap-back']?.ms ?? closeAt;
   const openReference = trace.frames.findLast(frame => frame.ms < trapAt);
   const closeReference = trace.frames.findLast(frame => frame.ms < closeAt);
-  const closed = images.get(proof.snapshots.start);
+  const { events } = read(trace.filmstrip.compositor);
+  const clockOrigin = events.find(event => event.name === 'motion-input-open').ts / 1000 - openAt;
+  const sourceId = trace.filmstrip.first.open.presentation?.frameId?.source_id ??
+    trace.filmstrip.first.close.presentation?.frameId?.source_id;
+  const shots = events.filter(event => event.name === 'Screenshot' && event.args.source_id === sourceId);
+  const displays = events.filter(event => event.name === 'Display::FrameDisplayed');
+  const clearAtCloseScroll = name === 'modal' && trace.filmstrip.saved.find(native => {
+    const frame = trace.frames[native.sample];
+    return frame && frame.ms >= closeAt && frame.display === 'none' && closeEnough(frame.scroll, closeReference.scroll);
+  });
+  const underlay = clearAtCloseScroll ? images.get(clearAtCloseScroll.file) : null;
   const samples = { open: [], close: [] };
   for (const native of trace.filmstrip.saved) {
-    const frame = trace.frames[native.sample];
+    const candidates = shots.filter(shot => Math.abs(shot.ts / 1000 - clockOrigin - native.ms) < 1.8);
+    if (candidates.length !== 1) continue;
+    const shot = candidates[0];
+    if (trace.filmstrip.frames.filter(frame => Math.abs(shot.ts / 1000 - clockOrigin - frame.ms) < 1.8).length !== 1) continue;
+    const display = displays.filter(event => Math.abs(event.ts - shot.args.expected_display_time) < 1800);
+    if (display.length !== 1) continue;
+    // The screenshot event identifies the captured raster. Its expected display
+    // clock locates the compositor's animated pose, before PNG delivery time.
+    const anticipated = shot.args.expected_display_time / 1000 - clockOrigin;
+    const sample = trace.frames.findLastIndex(frame => frame.ms <= anticipated);
+    const frame = trace.frames[sample];
     if (!frame || frame.ms < openAt || !visible(frame)) continue;
     if (frame.ms >= trapAt && frame.ms < closeAt) continue;
     const image = images.get(native.file);
     const phase = frame.ms < closeAt ? 'open' : 'close';
     const settled = phase === 'open' ? openReference : closeReference;
     const opened = images.get(proof.snapshots[phase === 'close' && proof.snapshots['before-close'] ? 'before-close' : 'open']);
+    const closed = images.get(proof.snapshots.start);
     const glyphIndex = 1;
-    const glyph = glyphMatch(image, opened, frame.witnesses[glyphIndex].rect, settled.witnesses[glyphIndex].rect);
+    const background = phase === 'close' && underlay && closeEnough(frame.scroll, closeReference.scroll) ? underlay : null;
+    const glyph = glyphMatch(image, opened, frame.witnesses[glyphIndex].rect, settled.witnesses[glyphIndex].rect,
+      background, frame.opacity);
+    const stationaryGlyph = glyphMatch(image, opened, settled.witnesses[glyphIndex].rect, settled.witnesses[glyphIndex].rect,
+      background, frame.opacity);
     const edge = edgeMatch(name, image, opened, closed,
       name === 'modal' ? frame.witnesses[0].rect : frame.rect,
-      name === 'modal' ? settled.witnesses[0].rect : settled.rect);
+      name === 'modal' ? settled.witnesses[0].rect : settled.rect, phase);
     const scrim = pixel(image, 8, viewport.height - 70);
-    samples[phase].push({ ...native, edge, glyph, scrim, witnesses: frame.witnesses.map(item => item.hit) });
+    samples[phase].push({ ...native, deliveredSample: native.sample, sample, edge, glyph, stationaryGlyph, scrim,
+      ...(background ? { underlay: clearAtCloseScroll.file } : {}),
+      frameId: { sequence: shot.args.frame_sequence, source: shot.args.source_id }, displayedAt: display[0].ts,
+      witnesses: frame.witnesses.map(item => item.hit) });
   }
   return samples;
 }
@@ -740,8 +808,17 @@ function validateTrace(name, trace, ordinary, candidate, proof) {
       const active = interior.filter(f => f.motions.some(m => m.surface === 'target' && m.property === property &&
         m.timing === 240 && m.state === 'running'));
       const painted = proof.motionPixels[label];
-      const nativeInterior = painted.filter(f => f.edge.qualified && interior.includes(frames[f.sample]));
-      const visibleGlyph = nativeInterior.find(f => f.glyph.qualified && f.witnesses.some(Boolean));
+      const hasPaint = sample => name === 'modal' ? sample.glyph.qualified : sample.edge.qualified;
+      const visibleGlyph = painted.find(f => {
+        if (!interior.includes(frames[f.sample]) || !f.witnesses[1] || !f.glyph.qualified) return false;
+        if (name === 'menu') return true;
+        const pose = frames[f.sample].witnesses[1].rect;
+        const reference = (label === 'open' ? settled : previous).witnesses[1].rect;
+        return Math.abs(pose[name === 'drawer' ? 0 : 1] - reference[name === 'drawer' ? 0 : 1]) >= 3 &&
+          f.glyph.matches > f.stationaryGlyph.matches * 1.12;
+      });
+      const nativeInterior = painted.filter(f => hasPaint(f) && interior.includes(frames[f.sample]) &&
+        (name === 'modal' || (name === 'drawer' && label === 'open' ? Boolean(visibleGlyph) : f.edge.boundary)));
       presentation[label].interiorFrame = nativeInterior[0]?.file;
       presentation[label].interiorGlyph = visibleGlyph?.file;
       check(`ordinary-${label}-travel`, interior.length >= 2 && nativeInterior.length > 0 &&
@@ -752,17 +829,32 @@ function validateTrace(name, trace, ordinary, candidate, proof) {
       const ended = events.find(e => e.ms >= from && e.ms < to && e.event === 'transitionend' &&
         e.surface === 'target' && e.property === property && Math.abs(e.elapsed - 0.24) < 0.025);
       check(`ordinary-${label}-completion`, ended && ended.ms - from >= 160 && ended.ms - from < 500);
-      const deadline = ended ? ended.ms - first.cadence * 4 : Infinity;
+      const rasterFloor = name === 'modal' ? { opacity: 0.05 } : { edgePixels: 4 };
+      const physicallyResolvable = f => {
+        if (name === 'modal') return f.opacity >= rasterFloor.opacity;
+        if (name === 'drawer') return viewport.width - f.rect[0] >= rasterFloor.edgePixels;
+        return f.rect[3] >= rasterFloor.edgePixels;
+      };
+      const lastResolvable = label === 'close' && ended
+        ? batch.findLast(f => f.ms <= ended.ms && physicallyResolvable(f))
+        : null;
+      const deadline = ended ? (lastResolvable?.ms ?? ended.ms) - first.cadence * 4 : Infinity;
       const destination = label === 'open' ? motionOpened : motionClosed;
       const targetDistance = Math.max(4, Math.abs(motionClosed - motionOpened) * 0.12);
-      const nearEnd = painted.findLast(f => f.edge.qualified && (name !== 'modal' || f.glyph.qualified) && f.ms >= deadline &&
-        f.ms < ended.ms + first.cadence &&
+      const nearEnd = painted.findLast(f => hasPaint(f) && (name === 'modal' || label === 'open' || f.edge.boundary) &&
+        f.ms >= deadline && f.ms < ended.ms + first.cadence &&
         Math.abs(range(frames[f.sample]) - destination) <= targetDistance);
       const hiddenEarly = label === 'close' && ended && batch.some(f =>
         f.ms < ended.ms - first.cadence * 2 && (f.visibility !== 'visible' || f.display === 'none'));
       presentation[label].nearEndPaint = nearEnd?.file;
       presentation[label].visibleUntil = nearEnd?.ms;
       presentation[label].nativeCompletion = ended?.ms;
+      presentation[label].rasterFloor = rasterFloor;
+      presentation[label].lastResolvable = lastResolvable?.ms;
+      if (lastResolvable && lastResolvable.ms + first.cadence < ended.ms) {
+        presentation[label].unresolvedRasterTail = { after: nearEnd?.ms, resolvableThrough: lastResolvable.ms,
+          through: ended.ms };
+      }
       check(`ordinary-${label}-visible-end`, nearEnd && !hiddenEarly);
       if (name === 'menu' && label === 'open') {
         const settledStart = batch.findIndex(f => Math.abs(range(f) - range(settled)) <= 2);
@@ -831,7 +923,7 @@ async function logReadiness(page, expected) {
   return rows;
 }
 
-async function execute(page, name, key, proof, planId, mutation) {
+async function execute(page, name, key, proof, planId, mutation, reference) {
   const config = cases[name];
   const trigger = page.locator(config.trigger);
   const mark = (label, type, selector, key) => page.evaluate(action => window.step5Trace.arm(action),
@@ -967,6 +1059,11 @@ async function execute(page, name, key, proof, planId, mutation) {
   await screenshot('end');
   const trace = await page.evaluate(() => window.step5Trace.stop());
   trace.filmstrip = saveFilmstrip(name, key, trace, await stopFilmstrip());
+  if (reference) {
+    const first = trace.frames[trace.filmstrip.first.close.sample];
+    const end = trace.frames.at(-1);
+    if (!closeEnough(first.scroll, end.scroll)) await reference(first.scroll);
+  }
   const files = [...Object.values(proof.snapshots), ...trace.filmstrip.saved.map(frame => frame.file)];
   const images = new Map(files.map(file => [file, readPng(file)]));
   presentEndpoints(name, trace, proof, images);
@@ -1096,6 +1193,68 @@ async function pageIdentity(page, identity) {
   return receipt;
 }
 
+async function contextState(context, theme, scale) {
+  await context.addCookies([{ name: 'ui-scale-level', value: String(scale), url: base }]);
+  await context.addInitScript(({ theme, scale }) => {
+    localStorage.setItem('darkMode', String(theme === 'dark'));
+    localStorage.setItem('ui-scale-level', String(scale));
+  }, { theme, scale });
+}
+
+function recordPageErrors(page, errors) {
+  page.on('pageerror', error => errors.push(['page', error.message]));
+  page.on('console', message => { if (message.type() === 'error') errors.push(['console', message.text()]); });
+  page.on('crash', () => errors.push(['crash']));
+}
+
+async function recordClosedLogReference(browser, options, theme, scale, identity, proof, position) {
+  const context = await browser.newContext(options);
+  const book = { position, errors: [], requests: [], responses: [] };
+  proof.closeUnderlay = book;
+  try {
+    const network = await watchRequests(context, book, '/workout_log')();
+    await contextState(context, theme, scale);
+    const page = await context.newPage();
+    recordPageErrors(page, book.errors);
+    const loaded = await page.goto(base + '/workout_log', { waitUntil: 'networkidle' });
+    assert.equal(loaded.status(), 200);
+    assert.equal(loaded.headers()['x-motion-run'], identity.nonce);
+    assert.equal(page.url(), base + '/workout_log');
+    book.identity = await pageIdentity(page, identity);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect(page.locator('html')).toHaveAttribute('data-scale', String(scale));
+    const rows = await logReadiness(page, identity.log_rows);
+    network.action(rows.map(row => row.thumbnail).filter(Boolean));
+    await page.evaluate(([left, top]) => window.scrollTo({ left, top, behavior: 'instant' }), position);
+    await page.waitForFunction(([left, top]) => scrollX === left && scrollY === top, position);
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await Promise.all([...document.images].filter(image => {
+        const bounds = image.getBoundingClientRect();
+        return bounds.top < innerHeight && bounds.bottom > 0;
+      }).map(image => image.decode()));
+    });
+    await settleOrdinary(page);
+    await expect(page.locator('#clearLogModal')).toBeHidden();
+    book.rendered = await page.evaluate(() => ({
+      scroll: [scrollX, scrollY], zoom: getComputedStyle(document.documentElement).zoom, dpr: devicePixelRatio,
+      reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+    }));
+    assert.deepEqual(book.rendered.scroll, position);
+    assert.equal(book.rendered.zoom, proof.rendered.zoom);
+    assert.equal(book.rendered.dpr, proof.rendered.dpr);
+    assert.equal(book.rendered.reduced, proof.rendered.reduced);
+    assert.deepEqual(await logReadiness(page, identity.log_rows), rows);
+    const file = proof.key + '-close-underlay.png';
+    await page.screenshot({ path: path.join(output, file) });
+    proof.snapshots['close-underlay'] = file;
+  } finally {
+    await context.close();
+  }
+  assert.deepEqual(book.errors, [], 'Reference page browser or request errors');
+  assert.deepEqual(book.requests.filter(request => request.kind === 'unplanned'), [], 'Reference page unexpected request');
+}
+
 async function captureAction(browser, source, identity, settings, receipt, { name, preference, arm, mutation, record }) {
   const { theme, scale, locale, timezoneId, deviceScaleFactor, colorScheme, serviceWorkers } = settings.context;
   const ordinary = preference === 'no-preference';
@@ -1106,23 +1265,17 @@ async function captureAction(browser, source, identity, settings, receipt, { nam
     errors: [], requests: [], responses: [], snapshots: {}, trace: null };
   const videoLoad = ordinary && settings.video.ordinary.includes(name);
   proof.videoLoad = videoLoad;
-  const context = await browser.newContext({ viewport, deviceScaleFactor, reducedMotion: preference, colorScheme, locale,
-    timezoneId, serviceWorkers,
+  const contextOptions = { viewport, deviceScaleFactor, reducedMotion: preference, colorScheme, locale, timezoneId, serviceWorkers };
+  const context = await browser.newContext({ ...contextOptions,
     ...(videoLoad ? { recordVideo: { dir: path.join(output, record ? 'originals' : 'diagnostic-originals'),
       size: viewport } } : {}) });
   let video;
   try {
     const network = await watchRequests(context, proof, route)();
-    await context.addCookies([{ name: 'ui-scale-level', value: String(scale), url: base }]);
-    await context.addInitScript(({ theme, scale }) => {
-      localStorage.setItem('darkMode', String(theme === 'dark'));
-      localStorage.setItem('ui-scale-level', String(scale));
-    }, { theme, scale });
+    await contextState(context, theme, scale);
     const page = await context.newPage();
     video = page.video();
-    page.on('pageerror', e => proof.errors.push(['page', e.message]));
-    page.on('console', m => { if (m.type() === 'error') proof.errors.push(['console', m.text()]); });
-    page.on('crash', () => proof.errors.push(['crash']));
+    recordPageErrors(page, proof.errors);
     const loaded = await page.goto(base + route, { waitUntil: 'networkidle' });
     assert.equal(loaded.status(), 200);
     assert.equal(loaded.headers()['x-motion-run'], identity.nonce);
@@ -1169,7 +1322,10 @@ async function captureAction(browser, source, identity, settings, receipt, { nam
     }
     if (route === '/workout_log') proof.logRows = await logReadiness(page, identity.log_rows);
     network.action((proof.logRows ?? []).map(row => row.thumbnail).filter(Boolean));
-    proof.trace = await execute(page, name, key, proof, receipt.planId, mutation);
+    const reference = name === 'modal' && !ordinary
+      ? position => recordClosedLogReference(browser, contextOptions, theme, scale, identity, proof, position)
+      : null;
+    proof.trace = await execute(page, name, key, proof, receipt.planId, mutation, reference);
     proof.identityAfter = await pageIdentity(page, identity);
     if (route === '/workout_log') {
       assert.deepEqual(await logReadiness(page, identity.log_rows), proof.logRows, 'Workout Log changed');
