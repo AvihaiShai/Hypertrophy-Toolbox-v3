@@ -249,10 +249,10 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
             tableScroll.setAttribute('aria-label', 'Learned calibrations table');
             tableScroll.tabIndex = 0;
         } else {
+            if (document.activeElement === tableScroll) focusFirstLearned();
             tableScroll.removeAttribute('role');
             tableScroll.removeAttribute('aria-label');
             tableScroll.removeAttribute('tabindex');
-            if (document.activeElement === tableScroll) focusFirstLearned();
         }
     }
 

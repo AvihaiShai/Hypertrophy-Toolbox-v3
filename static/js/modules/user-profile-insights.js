@@ -335,11 +335,6 @@ function renderProfileInsights() {
     if (count) count.textContent = `${summary.filledCount} / ${summary.totalSlugs} reference lifts`;
     const copy = card.querySelector('[data-band-copy]');
     if (copy) copy.textContent = summary.copy;
-    const fill = card.querySelector('[data-band-fill]');
-    if (fill) {
-        fill.style.setProperty('--band-progress', String(summary.filledCount));
-        fill.style.setProperty('--band-total', String(summary.totalSlugs || 1));
-    }
     const donutCount = card.querySelector('[data-donut-count]');
     if (donutCount) {
         donutCount.innerHTML = '';

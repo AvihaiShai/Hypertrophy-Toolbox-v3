@@ -69,9 +69,6 @@
                             <span class="profile-insights-donut-caption">usable lifts</span>
                         </div>
                     </div>
-                    <div class="profile-insights-band-meter" aria-hidden="true">
-                        <span class="profile-insights-band-fill" data-band-fill style="--band-progress: {{ band.filled_count }}; --band-total: {{ band.total_count }};"></span>
-                    </div>
                     <div class="profile-insights-band-text">
                         <span class="profile-insights-band-pill" data-band-pill>
                             {% if band.band == 'fully' %}Fully personalised
@@ -198,6 +195,7 @@
             <div class="profile-panel-content" id="profile-bodymap-content">
                 <p class="profile-bodymap-lead">
                     The map shows reference-lift coverage by muscle. Solid regions have measured references, striped regions have a fallback lift, and outlined regions lack a usable reference in the chain.
+                    Select a region with a lift target to open its weight field.
                 </p>
                 <div class="profile-bodymap-controls ui-segmented" role="group" aria-label="Body diagram side">
                     <button type="button" class="ui-btn ui-btn--small ui-btn--ghost profile-bodymap-tab is-active" data-bodymap-side="front" aria-pressed="true">
@@ -413,15 +411,18 @@
                 <div class="profile-panel-content" id="profile-preferences-content">
                     <form id="profile-preferences-form" class="profile-form preference-grid">
                         {% set tier_labels = {'complex': 'Complex', 'accessory': 'Accessory', 'isolated': 'Isolated'} %}
-                        {% set preset_labels = {'heavy': '4-6', 'moderate': '6-8', 'light': '10-15'} %}
+                        {% set preset_labels = {'heavy': 'Heavy', 'moderate': 'Moderate', 'light': 'Light'} %}
                         {% for tier, label in tier_labels.items() %}
                         <fieldset class="preference-group" data-tier="{{ tier }}">
                             <legend>{{ label }}</legend>
                             <div class="ui-segmented">
                                 {% for preset_key, preset_label in preset_labels.items() %}
+                                {% set preset = rep_range_presets[preset_key] %}
                                 <label class="ui-segmented__option segmented-option">
                                     <input class="ui-segmented__input" type="radio" name="{{ tier }}" value="{{ preset_key }}" {% if preferences[tier] == preset_key %}checked{% endif %}>
-                                    <span class="ui-segmented__label">{{ preset_label }}</span>
+                                    <span class="ui-segmented__label">
+                                        <span>{{ preset_label }}</span> <span class="profile-preset-range">{{ preset.min_rep }}&ndash;{{ preset.max_rep }}</span>
+                                    </span>
                                 </label>
                                 {% endfor %}
                             </div>
