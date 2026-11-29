@@ -889,7 +889,7 @@ interface AxeFinding {
  * unnoticed — both are red until someone edits this table on purpose.
  *
  * Every rule below is written up in `docs/testing_phase2/A11Y_EXCEPTIONS.md`
- * (rows X7–X10 and X15) with the owner-gated packet it belongs to. Fixing one
+ * (rows X9, X10 and X15) with the owner-gated packet it belongs to. Fixing one
  * is its own packet with migration notes, per owner decision 4 in
  * `docs/testing_phase2/PLANNING.md` — which is how X11, X12 and X13 left this
  * table; their rows stay in the register file, marked resolved. The contrast
@@ -900,11 +900,9 @@ interface AxeFinding {
  * drift message, and edit deliberately — never to make a red go away.
  */
 const AXE_REGISTER: Record<string, AxeFinding[]> = {
-  // X7. Token contrast debt, everywhere. `.stat-label` is #94a3b8 on #ffffff
-  // (2.56:1); dark multiplies it because `theme-dark.css` keeps link and tag
-  // colours that were chosen against a light backdrop.
-  'home:light': [{ rule: 'color-contrast', nodes: 8 }],
-  'home:dark': [{ rule: 'color-contrast', nodes: 26 }],
+  // Home cleared the control's 8 light and 26 dark route-load contrast nodes.
+  'home:light': [],
+  'home:dark': [],
 
   // X9 + X10 remain on the exercise picker. `#exercise_button` uses
   // `aria-activedescendant` without `role="combobox"`, and `#exercise` stays

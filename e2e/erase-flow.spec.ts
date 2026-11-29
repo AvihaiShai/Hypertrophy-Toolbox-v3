@@ -3,7 +3,7 @@ import { realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { addPlanRow, SQUAT } from './workout-plan-fixture';
-import type { Locator, Page, Route, TestInfo } from '@playwright/test';
+import type { Locator, Page, Request, Route, TestInfo } from '@playwright/test';
 import { test, expect } from './console-guard';
 import { ROUTES } from './fixtures';
 import {
@@ -38,23 +38,47 @@ function failedEraseConsole(status?: 400 | 500) {
 
 function trackDocuments(page: Page) {
   const loads: string[] = [];
-  page.on('framenavigated', frame => { if (frame === page.mainFrame()) loads.push(frame.url()); });
+  page.on('request', request => { if (isMainDocumentRequest(page, request)) loads.push(request.url()); });
   return loads;
 }
 
-const nextDocument = (page: Page) => page.waitForEvent('framenavigated', { predicate: frame => frame === page.mainFrame() });
+function isMainDocumentRequest(page: Page, request: Request) {
+  // History state writes emit framenavigated without requesting a document.
+  return request.isNavigationRequest() && request.resourceType() === 'document' && request.frame() === page.mainFrame();
+}
 
-async function verifyReload(page: Page) {
+const nextDocument = (page: Page, timeout?: number) => page.waitForEvent('request', {
+  predicate: request => isMainDocumentRequest(page, request), timeout,
+});
+
+function documentBoot(page: Page) {
+  return page.evaluate(() => ({
+    url: location.href,
+    timeOrigin: performance.timeOrigin,
+    type: (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type,
+  }));
+}
+
+async function verifyReload(page: Page, before: Awaited<ReturnType<typeof documentBoot>>, requested: Promise<Request>) {
+  const request = await requested;
+  expect(request.method()).toBe('GET');
+  expect(request.url()).toBe(before.url);
+  const response = await request.response();
+  expect(response?.ok(), 'the main document reload receives a successful response').toBe(true);
+  await page.waitForFunction(timeOrigin => performance.timeOrigin !== timeOrigin, before.timeOrigin);
   await page.waitForLoadState('domcontentloaded');
-  expect(await page.evaluate(() =>
-    (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type),
-  'the app can read a genuine document reload from native navigation timing').toBe('reload');
+  const after = await documentBoot(page);
+  expect(after.timeOrigin, 'reload starts a new document boot').not.toBe(before.timeOrigin);
+  expect(after, 'the app can read a genuine document reload from native navigation timing').toMatchObject({
+    url: before.url, type: 'reload',
+  });
+  return after;
 }
 
 async function expectNoMoreDocuments(page: Page) {
-  await expect(page.waitForEvent('framenavigated', {
-    predicate: frame => frame === page.mainFrame(), timeout: RELOAD_DELAY + 250,
-  })).rejects.toThrow(/Timeout/);
+  const before = await documentBoot(page);
+  await expect(nextDocument(page, RELOAD_DELAY + 250)).rejects.toThrow(/Timeout/);
+  expect((await documentBoot(page)).timeOrigin, 'the current document stays in place').toBe(before.timeOrigin);
 }
 
 async function expectUnobscured(locator: Locator, label: string, requireHit = true) {
@@ -151,11 +175,32 @@ function blockedSessionTransfer(page: Page) {
   });
 }
 
-test('Home starts without an Erase receipt or banner', async ({ page, baseURL }) => {
+test('Home starts without an Erase receipt or banner', async ({ page, baseURL }, info) => {
   await loadHome(page, baseURL!, 1440, 900, 'light');
   await expect(eraseBanner(page)).toHaveCount(0);
   await expect(eraseReceipt(page)).toHaveCount(0);
   await expect(eraseTrigger(page)).toBeEnabled();
+
+  const before = await documentBoot(page);
+  expect(before.type).toBe('navigate');
+  const documents = trackDocuments(page);
+  const requested = nextDocument(page);
+  let waiterResolved = false;
+  void requested.then(() => { waiterResolved = true; }, () => undefined);
+  const genericEvent = page.waitForEvent('framenavigated', { predicate: frame => frame === page.mainFrame() });
+  await page.evaluate(() => history.replaceState({ ...history.state, eraseHarnessSentinel: true }, ''));
+  await genericEvent;
+  expect(await documentBoot(page), 'ordinary replaceState stays on the same document').toEqual(before);
+  expect(waiterResolved, 'replaceState cannot satisfy the document reload waiter').toBe(false);
+  expect(documents, 'replaceState issues no document request').toEqual([]);
+
+  await page.reload();
+  const after = await verifyReload(page, before, requested);
+  expect(documents).toEqual([before.url]);
+  expect(await page.evaluate(() => history.state?.eraseHarnessSentinel)).toBe(true);
+  await info.attach('same-document replaceState and real reload', {
+    body: JSON.stringify({ before, after, documents }), contentType: 'application/json',
+  });
 });
 
 test('one real reset preserves the post-startup marker in the exact returned scratch snapshot', async ({ page, baseURL }, info) => {
@@ -164,6 +209,7 @@ test('one real reset preserves the post-startup marker in the exact returned scr
   await openErase(page);
   const sent: unknown[] = [];
   const documents = trackDocuments(page);
+  const before = await documentBoot(page);
   page.on('request', request => {
     if (isEraseEndpoint(new URL(request.url()), baseURL!)) sent.push(request.postDataJSON());
   });
@@ -184,13 +230,12 @@ test('one real reset preserves the post-startup marker in the exact returned scr
   expect.soft(contextual, 'the genuine snapshot filename appears in the contextual receipt before reload').toBe(true);
   if (contextual) await expectReceipt(page, filename);
   expect(documents).toEqual([]);
-  await reloaded;
-  await verifyReload(page);
+  const after = await verifyReload(page, before, reloaded);
   expect(documents).toHaveLength(1);
   expect(sent).toHaveLength(1);
   await verifyFiles(filename);
   await info.attach('genuine erase document reload', {
-    body: JSON.stringify({ filename, documents, requests: sent }), contentType: 'application/json',
+    body: JSON.stringify({ filename, before, after, documents, requests: sent }), contentType: 'application/json',
   });
   await expectReceipt(page, filename);
 });
@@ -217,6 +262,7 @@ for (const { width, height, theme } of [
         expect(triggerScroll).toBeGreaterThan(0);
         await confirmErase(page).click();
         await dispatched.wait;
+        const beforeBoot = await documentBoot(page);
         const reloaded = nextDocument(page);
         await eraseModalTransition(page, 'hidden', async () => response.release());
         await expectLocalToast(page, 'success');
@@ -234,8 +280,7 @@ for (const { width, height, theme } of [
           popup = await newTab;
         }
 
-        await reloaded;
-        await verifyReload(page);
+        const afterBoot = await verifyReload(page, beforeBoot, reloaded);
         const after = await expectReceipt(page, filename);
         expect.soft(Math.abs(after - before), 'reload restores the local receipt rather than the top banner').toBeLessThan(height);
         expect(sent).toHaveLength(1);
@@ -258,7 +303,9 @@ for (const { width, height, theme } of [
         await page.goBack();
         await expect(eraseReceipt(page), 'history traversal cannot replay a consumed result').toHaveCount(0);
         expect(sent).toHaveLength(1);
-        await info.attach('Home result scroll', { body: JSON.stringify({ triggerScroll, before, after }), contentType: 'application/json' });
+        await info.attach('Home result scroll', {
+          body: JSON.stringify({ triggerScroll, before, after, beforeBoot, afterBoot }), contentType: 'application/json',
+        });
       } finally {
         response.release();
       }
@@ -458,7 +505,7 @@ test('a timed-out pre-dispatch import cannot submit after its late resolution', 
 
 for (const blockHistory of [false, true]) {
   test(`confirmed receipt ${blockHistory ? 'offers one manual reload if transfer fails' : 'survives the history fallback'}`,
-    async ({ page, baseURL }) => {
+    async ({ page, baseURL }, info) => {
       await blockedSessionTransfer(page);
       const held = holdGate();
       const dispatched = holdGate();
@@ -479,9 +526,10 @@ for (const blockHistory of [false, true]) {
         await openErase(page);
         await confirmErase(page).click();
         await dispatched.wait;
+        const before = await documentBoot(page);
         const automatic = blockHistory ? null : nextDocument(page);
         await eraseModalTransition(page, 'hidden', async () => held.release());
-        await expectReceipt(page, TEST_SNAPSHOT);
+        const beforeScroll = await expectReceipt(page, TEST_SNAPSHOT);
         expect(await page.evaluate(() => history.state?.eraseHarnessSentinel)).toBe(true);
         const manual = eraseReceipt(page).getByRole('button', { name: 'Reload page', exact: true });
         if (blockHistory) {
@@ -491,16 +539,18 @@ for (const blockHistory of [false, true]) {
           await expectUnobscured(manual, 'manual reload after blocked receipt transfer');
           const loaded = nextDocument(page);
           await manual.click();
-          await loaded;
-          await verifyReload(page);
+          await verifyReload(page, before, loaded);
           await expect(eraseReceipt(page)).toHaveCount(0);
         } else {
           await expect(manual).toHaveCount(0);
-          await automatic;
-          await verifyReload(page);
-          await expectReceipt(page, TEST_SNAPSHOT);
+          const after = await verifyReload(page, before, automatic!);
+          const afterScroll = await expectReceipt(page, TEST_SNAPSHOT);
           expect(await page.evaluate(() => history.state?.eraseHarnessSentinel)).toBe(true);
           await expectNoMoreDocuments(page);
+          await info.attach('history fallback receipt after real reload', {
+            body: JSON.stringify({ filename: TEST_SNAPSHOT, before, after, beforeScroll, afterScroll, documents }),
+            contentType: 'application/json',
+          });
         }
         expect(documents).toHaveLength(1);
         expect(sent).toHaveLength(1);
