@@ -11,6 +11,7 @@ pointed at a scratch tree.
 """
 from __future__ import annotations
 
+import ast
 import atexit
 import importlib
 import json
@@ -21,7 +22,6 @@ import shutil
 import signal
 import subprocess
 import sys
-from collections.abc import Iterator
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from types import ModuleType
@@ -621,11 +621,7 @@ _FLASK_APP_ASSIGNMENT = re.compile(
     r"""FLASK_APP['"\]]*\s*(?::|=(?!=))\s*(?P<value>[^\s,;)\]}]+)"""
     r"""|['"]FLASK_APP['"]\s*,\s*(?P<setenv>['"][^'"]*['"])"""
 )
-_ENV_NAME_ITERATION = re.compile(
-    r"""^\s*for\s+\w+\s+in\s+\(\s*"""
-    r"""(?:['"][A-Z_][A-Z_0-9]*['"]\s*,\s*)+"""
-    r"""(?:(?:['"][A-Z_][A-Z_0-9]*['"]\s*)?\)\s*:|$)"""
-)
+_ENV_NAME = re.compile(r"[A-Z_][A-Z_0-9]*")
 _APP_OPTION = re.compile(r"""--app(?![\w-])(?:\s*=\s*|\s+|['"]\s*,\s*)(?P<value>[^\s,;)\]}]+)""")
 _FLASK_RUN_COMMAND = re.compile(
     r"(?:^|[;&|])\s*(?:&\s+)?"
@@ -643,10 +639,34 @@ def _literal_target(raw: str) -> str | None:
     return value
 
 
-def _flask_app_assignments(line: str) -> Iterator[re.Match[str]]:
-    # Skip the literal names at the start of a Python for-loop iterable.
-    names = _ENV_NAME_ITERATION.match(line)
-    return _FLASK_APP_ASSIGNMENT.finditer(line, names.end() if names else 0)
+def _mask_python_environment_iterations(text: str) -> str:
+    """Blank literal name iterables while retaining the repository scan's line locations."""
+    if "FLASK_APP" not in text:
+        return text
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return text  # Keep scanning any Python source the parser cannot read.
+
+    # Python AST columns are UTF-8 byte offsets and rows use universal newlines.
+    lines = [bytearray(line, "utf-8") for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.For, ast.AsyncFor, ast.comprehension)):
+            continue
+        iterable = node.iter
+        if not isinstance(iterable, (ast.Tuple, ast.List, ast.Set)):
+            continue
+        names = [item.value for item in iterable.elts if isinstance(item, ast.Constant) and isinstance(item.value, str)]
+        if ("FLASK_APP" not in names or len(names) != len(iterable.elts)
+                or not all(_ENV_NAME.fullmatch(name) for name in names)
+                or iterable.end_lineno is None or iterable.end_col_offset is None):
+            continue
+        for number in range(iterable.lineno, iterable.end_lineno + 1):
+            line = lines[number - 1]
+            start = iterable.col_offset if number == iterable.lineno else 0
+            end = iterable.end_col_offset if number == iterable.end_lineno else len(line)
+            line[start:end] = b" " * (end - start)
+    return b"\n".join(lines).decode("utf-8")
 
 
 def _bare_flask_run_lines(text: str) -> list[int]:
@@ -654,7 +674,7 @@ def _bare_flask_run_lines(text: str) -> list[int]:
     factory_configured = False
     violations = []
     for number, line in enumerate(text.splitlines(), 1):
-        for match in _flask_app_assignments(line):
+        for match in _FLASK_APP_ASSIGNMENT.finditer(line):
             target = _literal_target(match.group("value") or match.group("setenv") or "")
             factory_configured = target == FACTORY_TARGET
         if not _FLASK_RUN_COMMAND.search(line):
@@ -693,10 +713,12 @@ def test_flask_caller_tripwire_accepts_factory_commands_and_prose(text):
 
 def test_flask_caller_tripwire_distinguishes_cleanup_names_and_assignments():
     cleanup = (
-        '    for name in ("PYTHONPATH", "PYTHONHOME", "FLASK_APP", '
-        '"FLASK_DEBUG", "TESTING", "HTTP_PROXY",'
+        'for name in ("PYTHONPATH", "PYTHONHOME", "FLASK_APP", '
+        '"FLASK_DEBUG", "TESTING", "HTTP_PROXY",\n'
+        '             "HTTPS_PROXY"):\n'
+        '    env.pop(name, None)\n'
     )
-    assert list(_flask_app_assignments(cleanup)) == []
+    assert not _FLASK_APP_ASSIGNMENT.search(_mask_python_environment_iterations(cleanup))
 
     for assignment in (
         "FLASK_APP={target}",
@@ -710,17 +732,39 @@ def test_flask_caller_tripwire_distinguishes_cleanup_names_and_assignments():
         '[Environment]::SetEnvironmentVariable("FLASK_APP", "{target}")',
         'env.__setitem__("FLASK_APP", "{target}")',
         'env.update([("FLASK_APP", "{target}")])',
-        'for name in ("FLASK_APP", "FLASK_DEBUG"): os.putenv("FLASK_APP", "{target}")',
     ):
         factory_assignment = assignment.format(target=FACTORY_TARGET)
         assert _bare_flask_run_lines(f"{factory_assignment}\nflask run") == [], factory_assignment
 
         stale_assignment = assignment.format(target="app:app")
-        matches = list(_flask_app_assignments(stale_assignment))
+        matches = list(_FLASK_APP_ASSIGNMENT.finditer(stale_assignment))
         assert len(matches) == 1, stale_assignment
         match = matches[0]
         assert _literal_target(match.group("value") or match.group("setenv")) == "app:app", stale_assignment
         assert _bare_flask_run_lines(f"{stale_assignment}\nflask run") == [2], stale_assignment
+
+
+def test_flask_caller_tripwire_preserves_assignments_after_multiline_python_name_iterations():
+    cleanup = (
+        "for name in (  # The launcher clears these inherited names.\n"
+        '    "PYTHONPATH",\n'
+        '    "FLASK_APP", "FLASK_DEBUG",  # Names on a continuation line.\n'
+        "):\n"
+        "    env.pop(name, None)\n"
+    )
+    assert not _FLASK_APP_ASSIGNMENT.search(_mask_python_environment_iterations(cleanup))
+
+    for literal in ('("FLASK_APP", "FLASK_DEBUG")', '["FLASK_APP", "FLASK_DEBUG"]'):
+        for target in (FACTORY_TARGET, "app:app"):
+            setter = f'for clé in {literal}: os.putenv("FLASK_APP", "{target}")'
+            lines = _mask_python_environment_iterations(cleanup + setter).splitlines()
+            assignments = [
+                (number, _literal_target(match.group("value") or match.group("setenv")))
+                for number, line in enumerate(lines, 1)
+                for match in _FLASK_APP_ASSIGNMENT.finditer(line)
+            ]
+            assert assignments == [(6, target)]
+            assert _bare_flask_run_lines("\n".join([*lines, "flask run"])) == ([] if target == FACTORY_TARGET else [7])
 
 
 def test_flask_run_callers_use_the_factory():
@@ -750,9 +794,11 @@ def test_flask_run_callers_use_the_factory():
         if b"\0" in data or not any(token in data for token in (b"FLASK_APP", b"--app", b"flask")):
             continue
         text = data.decode("utf-8", errors="replace")
+        if path.suffix == ".py":
+            text = _mask_python_environment_iterations(text)
         violations.extend(f"{name}:{number}: flask run without the factory target" for number in _bare_flask_run_lines(text))
         for number, line in enumerate(text.splitlines(), 1):
-            for match in _flask_app_assignments(line):
+            for match in _FLASK_APP_ASSIGNMENT.finditer(line):
                 target = _literal_target(match.group("value") or match.group("setenv") or "")
                 if target is not None and target != FACTORY_TARGET:
                     violations.append(f"{name}:{number}: FLASK_APP -> {target}")

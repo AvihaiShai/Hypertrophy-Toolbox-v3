@@ -251,7 +251,7 @@
     "total_tests": 1053
   },
   "pytest": {
-    "collected_deterministic": 4948,
+    "collected_deterministic": 4956,
     "deterministic_files": 147,
     "environment_dependent_files": [
       {
@@ -266,7 +266,7 @@
       },
       {
         "file": "tests/test_app_factory.py",
-        "tests": 45
+        "tests": 46
       },
       {
         "file": "tests/test_auto_backup.py",
@@ -814,7 +814,7 @@
       },
       {
         "file": "tests/test_workout_log_frame_runner.py",
-        "tests": 207
+        "tests": 214
       },
       {
         "file": "tests/test_workout_log_routes.py",

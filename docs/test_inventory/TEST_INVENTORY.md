@@ -15,7 +15,7 @@ Every test count in this repository's prose should link here rather than restate
 | Playwright tests (chromium) | **1053** |
 | Playwright spec files | **35** |
 | Required functional gate — `E2E Functional (Chromium)` | **807** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **4948** across 147 files |
+| pytest collected nodes (deterministic subset) | **4956** across 147 files |
 | pytest test files (all) | **148** |
 | JS unit cases (Vitest) | **273** across 15 files |
 | Hard waits (lines containing waitForTimeout) | **72** across 14 files |
@@ -71,7 +71,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | File | Collected |
 |---|---:|
 | `tests/test_agent_workflow_contracts.py` | 109 |
-| `tests/test_app_factory.py` | 45 |
+| `tests/test_app_factory.py` | 46 |
 | `tests/test_auto_backup.py` | 7 |
 | `tests/test_axe_contracts.py` | 8 |
 | `tests/test_backup_execution_contract.py` | 100 |
@@ -208,7 +208,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_weekly_summary_unassigned.py` | 20 |
 | `tests/test_workout_controls_busy_signal_contracts.py` | 9 |
 | `tests/test_workout_log_calibration_route.py` | 7 |
-| `tests/test_workout_log_frame_runner.py` | 207 |
+| `tests/test_workout_log_frame_runner.py` | 214 |
 | `tests/test_workout_log_routes.py` | 86 |
 | `tests/test_workout_log_utils.py` | 30 |
 | `tests/test_workout_plan_routes.py` | 139 |

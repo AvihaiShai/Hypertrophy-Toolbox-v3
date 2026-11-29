@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -25,6 +26,24 @@ CABLE = "Cable Standing Single Arm Internally Rotated Incline Chest Fly"
 def runs_dir(route: str) -> Path:
     """Where a route's runs go. Each run is a new directory inside it."""
     return REPO / "artifacts" / "frame-check" / route
+
+
+def validate_run_directory(path: Path) -> None:
+    """Check each literal directory entry from the canonical checkout to the run."""
+    if not path.is_relative_to(REPO) or ".." in path.parts:
+        raise ValueError(f"Unexpected frame run directory: {path}")
+    for directory in reversed((path, *path.parents)):
+        if not directory.is_relative_to(REPO):
+            continue
+        try:
+            entry = directory.lstat()
+        except FileNotFoundError:
+            continue
+        if (not stat.S_ISDIR(entry.st_mode)
+                or getattr(entry, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+            raise ValueError(f"Expected an ordinary frame directory, got {directory}")
+    if path.resolve() != path:
+        raise ValueError(f"Frame directory resolves away from its canonical path: {path}")
 
 
 def validate_paths(run: Path, database: Path, runtime: Path) -> None:
@@ -227,9 +246,10 @@ def serve() -> None:
     route = selected_route(key, mode)
     if route is None:
         raise ValueError(f"Unknown frame route: {key}")
-    run = Path(os.environ["FRAME_RUN"]).resolve()
-    if run.parent != runs_dir(key).resolve():
+    run = Path(os.environ["FRAME_RUN"])
+    if run.parent != runs_dir(key):
         raise ValueError(f"Unexpected frame run directory: {run}")
+    validate_run_directory(run)
     control = os.environ.get("FRAME_CONTROL", "")
     if not route.control or (control and control != route.control):
         raise ValueError(f"Unexpected frame control ref for {key}: {control}")
@@ -290,15 +310,18 @@ def main(argv: Sequence[str] | None = None, *, fixed_route: str | None = None) -
         parser.error(f"route {key} has no control ref, so its check cannot be shown to fail")
     if args.control_ref is not None and args.control_ref != route.control:
         parser.error(f"--control-ref for {key} accepts only {route.control}")
+    runs = runs_dir(key)
+    validate_run_directory(runs)
     revision = args.control_ref
     if args.ordinary:
         revision = subprocess.check_output(
             ["git", "rev-parse", "--verify", f"{args.control_ref or 'HEAD'}^{{commit}}"],
             cwd=REPO, text=True,
         ).strip()
-    runs = runs_dir(key)
     runs.mkdir(parents=True, exist_ok=True)
+    validate_run_directory(runs)
     run = Path(tempfile.mkdtemp(prefix="control-" if args.control_ref else "candidate-", dir=runs))
+    validate_run_directory(run)
     database, runtime = run / "database.db", run / "runtime"
     validate_paths(run, database, runtime)
     source = REPO

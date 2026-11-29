@@ -106,11 +106,37 @@ function volumeTextRegistration(control: Locator) {
       }
     }
     if (!glyphs.length) throw new Error('Expected native Volume text bounds');
+    let needsOverflowReference = false;
     for (let node: Element | null = element; node; node = node.parentElement) {
-      if (getComputedStyle(node).opacity !== '1') throw new Error('Volume text is not fully revealed');
+      const style = getComputedStyle(node);
+      if (style.opacity !== '1') throw new Error('Volume text is not fully revealed');
+      if (style.clipPath !== 'none' || style.maskImage !== 'none' || style.clip !== 'auto' ||
+          /\b(paint|strict|content)\b/.test(style.contain)) {
+        throw new Error('Volume text is clipped or covered by unsupported paint containment');
+      }
+      const clipX = style.overflowX !== 'visible';
+      const clipY = style.overflowY !== 'visible';
+      if (!clipX && !clipY) continue;
+      const zoom = node.currentCSSZoom;
+      const box = node.getBoundingClientRect();
+      const left = box.left + node.clientLeft * zoom;
+      const top = box.top + node.clientTop * zoom;
+      const right = left + node.clientWidth * zoom;
+      const bottom = top + node.clientHeight * zoom;
+      const radii = [style.borderTopLeftRadius, style.borderTopRightRadius,
+        style.borderBottomLeftRadius, style.borderBottomRightRadius];
+      const radius = radii.every(value => /^\d+(?:\.\d+)?px$/.test(value))
+        ? Math.max(...radii.map(parseFloat)) * zoom : Infinity;
+      // A corner can only clip ink outside both straight strips. When a font
+      // bounds box approaches any clip edge, use rendered strokes to settle it.
+      needsOverflowReference ||= glyphs.some(glyph =>
+        (clipX && (glyph.left - 1 < left || glyph.right + 1 > right)) ||
+        (clipY && (glyph.top - 1 < top || glyph.bottom + 1 > bottom)) ||
+        (radius > 0 && !(glyph.left - 1 >= left + radius && glyph.right + 1 <= right - radius) &&
+          !(glyph.top - 1 >= top + radius && glyph.bottom + 1 <= bottom - radius)));
     }
     const { webkitTextFillColor: foreground, background } = getComputedStyle(element);
-    return { selector, foreground, background, glyphs, scrollX, scrollY, width: innerWidth, height: innerHeight };
+    return { selector, foreground, background, glyphs, needsOverflowReference, scrollX, scrollY, width: innerWidth, height: innerHeight };
   });
 }
 
@@ -137,20 +163,37 @@ export async function readVolumeTextContrast(control: Locator) {
   const right = Math.min(width, Math.ceil(Math.max(...glyphs.map(glyph => glyph.right))) + 1);
   const bottom = Math.min(height, Math.ceil(Math.max(...glyphs.map(glyph => glyph.bottom))) + 1);
   const clip = { x, y, width: right - x, height: bottom - y };
-  const capture = async (ink?: string) => {
+  const capture = async (ink?: string, expected = registration) => {
     const screenshot = await page.screenshot({
       clip, scale: 'css', caret: 'initial',
       ...(ink === undefined ? {} : { style: `${selector} { -webkit-text-fill-color: ${ink} !important; }` }),
     });
-    expect(await volumeTextRegistration(control), 'Volume text viewport registration changed during capture').toEqual(registration);
+    expect(await volumeTextRegistration(control), 'Volume text viewport registration changed during capture').toEqual(expected);
     return screenshot;
   };
-  const frames = {
+  const frames: Record<string, Buffer> = {
     ordinary: await capture(),
     backdrop: await capture('transparent'),
     black: await capture('#000'),
     white: await capture('#fff'),
   };
+  if (registration.needsOverflowReference) {
+    // Match the control as one descendant, including inside a compound
+    // selector such as the toast's, so its immediate ancestors match too.
+    const target = `:is(${selector})`;
+    const override = await page.addStyleTag({ content: `${target}, :has(${target}) { overflow: visible !important; }` });
+    try {
+      const unclipped = await volumeTextRegistration(control);
+      expect(unclipped, 'Removing overflow preserves the registered Volume text and viewport').toEqual({
+        ...registration, needsOverflowReference: false,
+      });
+      frames.unclippedBlack = await capture('#000', unclipped);
+      frames.unclippedWhite = await capture('#fff', unclipped);
+    } finally {
+      await override.evaluate(style => { style.parentNode?.removeChild(style); });
+    }
+    expect(await volumeTextRegistration(control), 'Original Volume registration returns after measuring overflow').toEqual(registration);
+  }
   const rasters = Object.values(frames).map(frame => frame.toString('base64'));
 
   const reading = await page.evaluate(async ({ foreground, glyphs, clip, rasters }) => {
@@ -166,7 +209,7 @@ export async function readVolumeTextContrast(control: Locator) {
       context.drawImage(image, 0, 0);
       return context.getImageData(0, 0, clip.width, clip.height).data;
     };
-    const [actual, backdrop, black, white] = await Promise.all(rasters.map(decode));
+    const [actual, backdrop, black, white, unclippedBlack, unclippedWhite] = await Promise.all(rasters.map(decode));
     context.clearRect(0, 0, 1, 1);
     context.fillStyle = foreground;
     context.fillRect(0, 0, 1, 1);
@@ -186,6 +229,7 @@ export async function readVolumeTextContrast(control: Locator) {
     let offGlyph = 0;
     let unstableOffGlyph = 0;
     let unmatchedCore = 0;
+    let clippedCore = 0;
     for (let row = 0; row < clip.height; row++) {
       for (let column = 0; column < clip.width; column++) {
         const offset = (row * clip.width + column) * 4;
@@ -198,11 +242,20 @@ export async function readVolumeTextContrast(control: Locator) {
           offGlyph++;
           if ([ordinary, blackInk, whiteInk].some(pixel => delta(pixel, bg) > 3)) unstableOffGlyph++;
         }
-        if (Math.min(...coverage) < 48 / 255) continue;
+        const hasCore = Math.min(...coverage) >= 48 / 255;
+        // The same Chromium glyphs drawn without overflow provide an ink
+        // reference. Font-box fringes with no painted core do not count.
+        const referenceCore = !hasCore && unclippedBlack && unclippedWhite &&
+          channels.every(channel => unclippedWhite[offset + channel] - unclippedBlack[offset + channel] >= 255 / 2);
+        if (!hasCore && !referenceCore) continue;
         const x = clip.x + column + 0.5;
         const y = clip.y + row + 0.5;
         const found = glyphs.map(glyph => x >= glyph.left && x < glyph.right && y >= glyph.top && y < glyph.bottom);
         if (!found.some(Boolean)) continue;
+        if (!hasCore) {
+          clippedCore++;
+          continue;
+        }
 
         // The two opposite inks locate strokes independently of the ordinary
         // ink's contrast. Thin, subpixel-antialiased strokes can have only
@@ -233,11 +286,13 @@ export async function readVolumeTextContrast(control: Locator) {
       }
     }
     const missing = glyphs.filter((_, index) => !witnessed[index]).map(glyph => glyph.character);
-    return { sampleCount, minimum, worst, offGlyph, unstableOffGlyph, unmatchedCore, missing };
+    return { sampleCount, minimum, worst, offGlyph, unstableOffGlyph, unmatchedCore, clippedCore, missing };
   }, { foreground, glyphs, clip, rasters });
-  const { sampleCount, minimum, worst, offGlyph, unstableOffGlyph, unmatchedCore, missing } = reading;
+  const { sampleCount, minimum, worst, offGlyph, unstableOffGlyph, unmatchedCore, clippedCore, missing } = reading;
   let failure;
-  if (!offGlyph || unstableOffGlyph + unmatchedCore >= Math.max(3, offGlyph * 0.007)) {
+  if (clippedCore) {
+    failure = `Volume text is clipped or covered (${clippedCore} missing core pixels)`;
+  } else if (!offGlyph || unstableOffGlyph + unmatchedCore >= Math.max(3, offGlyph * 0.007)) {
     failure = 'Volume text captures do not align with the glyph witnesses';
   } else if (!sampleCount || missing.length) {
     failure = `Volume text has no visible glyph evidence for ${missing.join('')}`;
