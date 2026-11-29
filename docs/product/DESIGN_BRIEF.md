@@ -536,6 +536,10 @@ animation, so a settled page reading covers only its sampled state. [Motion rule
   `#154b37`. Both carry white message text and a white Close glyph. The carried Volume
   action uses `--ink-1` on `--surface-2`. [Success paint](../../static/css/components.css#L2520) ·
   [Profile contrast evidence](../profile_redesign/PLANNING.md#light-success-announcement)
+- **Warning toasts use dark text and a dark Close glyph on amber.** The dark theme uses
+  90% opacity at each gradient stop to keep the message readable over dark page content.
+  The light gradient uses 60%, 55% and 60% opacity. [Warning paint](../../static/css/components.css#L2649) ·
+  [Light warning and Close](../../static/css/a11y.css#L370)
 
 The historical application matrix used Chromium. The separate Firefox scale validation
 appears above. [Browser coverage decision](../DECISIONS.md#adr-004-the-browser-matrix-is-chromium-only)
