@@ -448,22 +448,41 @@ export function captureBands(name: string, documentHeight: number): CaptureBand[
 
 const PROFILE_FATIGUE_STATUS = '[data-section="fatigue context"] [data-fatigue-context-text]';
 
+export async function renderedTextBounds(locator: Locator): Promise<number[]> {
+  return locator.evaluate(node => {
+    const text = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    const rectangles: DOMRect[] = [];
+    for (let part = text.nextNode(); part; part = text.nextNode()) {
+      const content = part.textContent ?? '';
+      if (!content.trim()) continue;
+      const range = document.createRange();
+      range.setStart(part, content.length - content.trimStart().length);
+      range.setEnd(part, content.trimEnd().length);
+      rectangles.push(...Array.from(range.getClientRects()).filter(rect => rect.width > 0 && rect.height > 0));
+    }
+    if (!rectangles.length) throw new Error('Expected visible text for native capture geometry');
+    return [
+      Math.floor(Math.min(...rectangles.map(rect => rect.left)) + scrollX),
+      Math.floor(Math.min(...rectangles.map(rect => rect.top)) + scrollY),
+      Math.ceil(Math.max(...rectangles.map(rect => rect.right)) + scrollX),
+      Math.ceil(Math.max(...rectangles.map(rect => rect.bottom)) + scrollY),
+    ];
+  });
+}
+
 async function reportProfileNativeGeometry(
   page: Page, name: string, documentWidth: number, documentHeight: number, bands: CaptureBand[],
 ) {
   const status = page.locator(PROFILE_FATIGUE_STATUS);
   await expect(status).toBeVisible();
   await expect(status).toContainText(/\S/);
-  const terminalTextRect = await status.evaluate(node => {
-    const { left, top, right, bottom } = node.getBoundingClientRect();
-    return [Math.floor(left + scrollX), Math.floor(top + scrollY), Math.ceil(right + scrollX), Math.ceil(bottom + scrollY)];
-  });
+  const terminalTextRect = await renderedTextBounds(status);
   const [left, top, right, bottom] = terminalTextRect;
   expect(left, `${name} terminal text left edge`).toBeGreaterThanOrEqual(0);
   expect(right, `${name} terminal text right edge`).toBeLessThanOrEqual(documentWidth);
   expect(right, `${name} terminal text width`).toBeGreaterThan(left);
   expect(top, `${name} terminal text starts in the final band`).toBeGreaterThanOrEqual(bands[1].y);
-  expect(bottom, `${name} terminal text bottom edge`).toBeLessThanOrEqual(documentHeight);
+  expect(bottom, `${name} terminal text ends in the final band`).toBeLessThanOrEqual(bands[1].y + bands[1].height);
   expect(bottom, `${name} terminal text height`).toBeGreaterThan(top);
   console.log('[profile-native-geometry] ' + JSON.stringify({
     name, documentWidth, documentHeight, bands, terminalTextRect,

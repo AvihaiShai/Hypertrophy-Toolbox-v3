@@ -3,7 +3,7 @@ import { test, expect } from './console-guard';
 import {
   type Dashboard, type Lift, type Promotion, type Transfer,
   BENCH, BENCH_KEY, CALIBRATION, DASHBOARD, LIFTS, PROMOTE, RESET, SQUAT_KEY,
-  clearScoredFixture, confirmFrom, dashboard, expectLift, expectedHttpError,
+  clearScoredFixture, confirmFrom, dashboard, expectLift, expectedHttpError, expectedNetworkFailure,
   liftField, liftForm, liftStatus, observeWrites, openProfile, post, promote,
   readSavedLift, readSuccess, reloadProfile, reply, review, savedLift, seedLearnedBench, signal,
 } from './profile-state-fixture';
@@ -339,6 +339,72 @@ test.describe('Profile review state', () => {
       ]);
     });
   });
+
+  for (const case_ of [
+    { name: 'Reset', endpoint: RESET, html: true, message: /could not reset learned calibration/i },
+    { name: 'Clear', endpoint: CLEAR, data: [], message: /could not clear the ignored transfers/i },
+    { name: 'Remove HTML', endpoint: REMOVE, html: true, message: /could not remove the ignored transfer/i },
+    { name: 'Remove empty success', endpoint: REMOVE, data: {}, message: /could not remove the ignored transfer/i },
+    { name: 'Remove wrong pair', endpoint: REMOVE, data: pairPayload(secondPair), message: /could not remove the ignored transfer/i },
+  ]) {
+    test(`keeps review rows and allows retry after malformed ${case_.name} response`, async ({ page, request }) => {
+      await seedLearnedBench(request);
+      await seedPairs(request, [firstPair, secondPair]);
+      await openProfile(page);
+      const action = case_.endpoint === REMOVE ? remove(page, firstPair) : review(page).getByRole('button', {
+        name: case_.endpoint === RESET ? /reset all learned calibration/i : /clear all ignored transfers/i,
+      });
+      const accept = () => case_.endpoint === REMOVE ? action.press('Enter') : confirmFrom(page, action, true);
+      const releaseRefresh = signal();
+      const holdRefresh = async (route: Route) => {
+        await releaseRefresh.reached;
+        await route.fallback();
+      };
+      await page.route(`**${DASHBOARD}`, holdRefresh);
+      await page.route(`**${case_.endpoint}`, route => case_.html
+        ? route.fulfill({ status: 200, contentType: 'text/html', body: '<p>Legacy response</p>' })
+        : route.fulfill({ status: 200, json: { ok: true, status: 'success', data: case_.data } }), { times: 1 });
+      try {
+        const malformed = reply(page, case_.endpoint, 'POST');
+        await accept();
+        expect((await malformed).status()).toBe(200);
+        await expect.soft(page.locator(SELECTORS.TOAST_BODY)).toContainText(case_.message, { timeout: 1500 });
+        await expect.soft(promote(page)).toBeVisible({ timeout: 750 });
+        for (const pair of [firstPair, secondPair]) {
+          await expect.soft(remove(page, pair)).toBeVisible({ timeout: 750 });
+        }
+        await expect.soft(action).toBeFocused({ timeout: 750 });
+        const saved = await dashboard(request);
+        expect(saved.learned).toHaveLength(1);
+        expect(saved.ignored_transfers).toHaveLength(2);
+        expect(test.info().errors).toHaveLength(0);
+      } finally {
+        releaseRefresh.release();
+        await page.unroute(`**${DASHBOARD}`, holdRefresh);
+      }
+
+      const confirmed = reply(page, case_.endpoint, 'POST');
+      await accept();
+      expect(await readSuccess(await confirmed)).toEqual(case_.endpoint === REMOVE ? pairPayload(firstPair) : {});
+      await expect(action).toBeHidden();
+      const saved = await dashboard(request);
+      expect(saved.learned).toHaveLength(case_.endpoint === RESET ? 0 : 1);
+      expect(saved.ignored_transfers).toHaveLength(case_.endpoint === REMOVE ? 1 : case_.endpoint === CLEAR ? 0 : 2);
+    });
+  }
+
+  test('accepts the echoed pair when the ignored transfer was already removed elsewhere', async ({ page, request }) => {
+    await seedPairs(request, [firstPair, secondPair]);
+    await openProfile(page);
+    await post(request, REMOVE, pairPayload(firstPair));
+    await expect(remove(page, firstPair)).toBeVisible();
+    const acknowledged = reply(page, REMOVE, 'POST');
+    await remove(page, firstPair).press('Enter');
+    expect(await readSuccess(await acknowledged)).toEqual(pairPayload(firstPair));
+    await expect(remove(page, firstPair)).toBeHidden();
+    await expect(remove(page, secondPair)).toBeVisible();
+    await expect(page.locator(SELECTORS.TOAST_BODY)).toContainText(/related calibration restored/i);
+  });
 });
 
 test.describe('Profile promotion persistence', () => {
@@ -523,25 +589,95 @@ test.describe('Profile promotion persistence', () => {
   });
 
   test.describe(() => {
+    test.use({ consoleAllowlist: { expected: expectedNetworkFailure('POST', LIFTS) } });
+
+    test('can promote a lift omitted from the uncertain earlier payload', async ({ page, request }) => {
+      await seedLearnedBench(request, 101);
+      await post(request, PROMOTE, { exercise: BENCH, overwrite: false });
+      await seedLearnedBench(request);
+      await openProfile(page);
+      const writes = observeWrites(page, [LIFTS, PROMOTE]);
+      await page.route(`**${LIFTS}`, async route => {
+        await readSuccess(await route.fetch());
+        await route.abort();
+      }, { times: 1 });
+      await liftField(page, SQUAT_KEY, 'weight').fill('104');
+      const check = liftForm(page).getByRole('button', { name: /check saved lift/i });
+      await expect(check).toBeVisible({ timeout: 3500 });
+      expect(writes[0].data).not.toEqual(expect.arrayContaining([expect.objectContaining({ lift_key: BENCH_KEY })]));
+      const promoted = reply(page, PROMOTE, 'POST');
+      expect(await confirmFrom(page, promote(page), true)).toMatch(/112\.5 kg\s*[×x]\s*101/);
+      expect(await readSuccess(await promoted)).toMatchObject(savedLift(BENCH_KEY, 112.5, 8));
+      await expectLift(page, savedLift(BENCH_KEY, 112.5, 8));
+      await expect(check).toBeVisible();
+      expect(writes.map(write => write.path)).toEqual([LIFTS, PROMOTE]);
+      const independentSave = reply(page, LIFTS, 'POST');
+      await liftField(page, BENCH_KEY, 'weight').fill('115');
+      expect(await readSuccess(await independentSave)).toEqual([savedLift(BENCH_KEY, 115, 8)]);
+      await expect(check).toBeVisible();
+      expect(writes.map(write => write.path)).toEqual([LIFTS, PROMOTE, LIFTS]);
+      expect(await readSavedLift(page, SQUAT_KEY)).toEqual(savedLift(SQUAT_KEY, 104, null));
+    });
+  });
+
+  test.describe(() => {
     test.use({ consoleAllowlist: { expected: [
-      ...expectedHttpError('POST', 503, LIFTS),
+      ...expectedHttpError('POST', 400, LIFTS),
       ...expectedHttpError('POST', 400, PROMOTE),
     ] } });
+
+    for (const outcome of ['unsaved Squat', 'partially saved Bench'] as const) {
+      test(`reconciles lift form status after real validation failure with ${outcome}`, async ({ page, request }) => {
+        const bench = savedLift(BENCH_KEY, 90, 5);
+        const squat = savedLift(SQUAT_KEY, 100, 5);
+        const partial = outcome === 'partially saved Bench';
+        await post(request, LIFTS, [bench, squat]);
+        await openProfile(page);
+        const writes = observeWrites(page, [LIFTS, PROMOTE]);
+        const rejected = reply(page, LIFTS, 'POST');
+        await liftField(page, SQUAT_KEY, 'reps').fill('101');
+        const field = liftField(page, BENCH_KEY, partial ? 'weight' : 'reps');
+        await field.fill(partial ? '95' : '101');
+        await field.blur();
+        const response = await rejected;
+        expect(response.status()).toBe(400);
+        expect(await response.json()).toMatchObject({ ok: false, status: 'error', error: { code: 'VALIDATION_ERROR' } });
+        const retry = liftForm(page).getByRole('button', { name: 'Retry', exact: true });
+        await expect(retry).toBeVisible();
+        expect(await readSavedLift(page, BENCH_KEY)).toEqual(partial ? savedLift(BENCH_KEY, 95, 5) : bench);
+        expect(await readSavedLift(page, SQUAT_KEY)).toEqual(squat);
+
+        const acknowledged = reply(page, PROMOTE, 'POST');
+        expect(await confirmFrom(page, promote(page), true)).toMatch(partial ? /Current: 95 kg × 5/ : /Current: 90 kg × 5/);
+        const promoted = savedLift(BENCH_KEY, 112.5, 8);
+        expect(await readSuccess(await acknowledged)).toMatchObject(promoted);
+        await expectLift(page, promoted);
+        await expectLift(page, savedLift(SQUAT_KEY, 100, 101));
+        expect(await readSavedLift(page, BENCH_KEY)).toEqual(promoted);
+        expect(await readSavedLift(page, SQUAT_KEY)).toEqual(squat);
+        await expect(liftStatus(page)).toHaveAttribute('data-autosave-status', 'error');
+        await expect(retry).toBeEnabled();
+        expect(writes.map(write => write.path)).toEqual([LIFTS, PROMOTE]);
+      });
+    }
 
     test('native cancellation and a rejected promotion preserve a draft that can be saved and promoted again', async ({ page, request }) => {
       await post(request, LIFTS, [savedLift(BENCH_KEY, 90, 5)]);
       await openProfile(page);
-      let failSave = true;
       await page.route(`**${LIFTS}`, async (route) => {
-        if (failSave) await fail(route, 'POST', 'Reference lift write rejected');
-        else await route.fallback();
-      });
+        // A real terminal validation response lets us retry an otherwise valid draft unchanged.
+        const postData = [{ lift_key: 'unrecognized_test_lift' }, ...route.request().postDataJSON()];
+        const response = await route.fetch({ postData });
+        await route.fulfill({ response });
+      }, { times: 1 });
       const writes = observeWrites(page, [PROMOTE]);
       await liftField(page, BENCH_KEY, 'weight').fill('96');
       await liftField(page, BENCH_KEY, 'weight').blur();
       const failedSave = reply(page, LIFTS, 'POST');
       await liftForm(page).evaluate((form: HTMLFormElement) => form.requestSubmit());
-      expect((await failedSave).status()).toBe(503);
+      const validation = await failedSave;
+      expect(validation.status()).toBe(400);
+      expect(await validation.json()).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } });
       await expect(liftStatus(page)).toHaveAttribute('data-autosave-status', 'error');
 
       expect(await confirmFrom(page, promote(page), false)).toMatch(/90 kg\s*[×x]\s*5/);
@@ -567,7 +703,6 @@ test.describe('Profile promotion persistence', () => {
       expect((await dashboard(request)).learned[0].existing_reference).toEqual({ weight_kg: 90, reps: 5 });
       await page.unroute(`**${PROMOTE}`, reject);
 
-      failSave = false;
       const recovered = reply(page, LIFTS, 'POST');
       await liftForm(page).getByRole('button', { name: 'Retry', exact: true }).click();
       expect(await readSuccess<Lift[]>(await recovered)).toContainEqual(savedLift(BENCH_KEY, 96, 5));

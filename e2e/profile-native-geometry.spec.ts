@@ -1,5 +1,5 @@
 import { expect, test } from './strict-fixtures';
-import { captureBands } from './visual-helpers';
+import { captureBands, renderedTextBounds } from './visual-helpers';
 
 test('Profile stock mobile keeps two contiguous bands across the surface boundaries', () => {
   for (const theme of ['light', 'dark']) {
@@ -31,4 +31,26 @@ test('stock Profile tablet and desktop and other native captures keep their own 
       { y: 0, height: 10_000 }, { y: 10_000, height: 10_000 }, { y: 20_000, height: 1 },
     ]);
   }
+});
+
+test('native terminal text bounds follow both lines inside a padded status element after scrolling', async ({ page }) => {
+  await page.setContent(`
+    <div style="height: 1200px"></div>
+    <div role="status" style="box-sizing: border-box; width: 340px; padding: 30px; font: 16px/24px monospace">
+      <span>Off</span><br><span>Fatigue context is hidden</span>
+    </div>
+  `);
+  const status = page.getByRole('status');
+  await status.scrollIntoViewIfNeeded();
+  const [left, top, right, bottom] = await renderedTextBounds(status);
+  const box = await status.evaluate(node => {
+    const rect = node.getBoundingClientRect();
+    return { x: rect.left + scrollX, y: rect.top + scrollY, right: rect.right + scrollX, bottom: rect.bottom + scrollY };
+  });
+  expect(left).toBe(box.x + 30);
+  expect(top).toBeGreaterThanOrEqual(box.y + 30);
+  expect(top).toBeLessThan(box.y + 42);
+  expect(right).toBeLessThan(box.right - 50);
+  expect(bottom - top).toBeGreaterThan(24);
+  expect(bottom).toBeLessThanOrEqual(box.bottom - 30);
 });

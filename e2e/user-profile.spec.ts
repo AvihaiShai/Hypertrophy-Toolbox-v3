@@ -3,14 +3,14 @@ import { test as guardedTest } from './console-guard';
 import { installFrameSettings, openFramePass } from './frame-check';
 import { test, expect, ROUTES, SELECTORS, waitForPageReady, resetWorkoutPlan } from './strict-fixtures';
 import {
-  LONG_EXERCISE, LONG_EXERCISE_READINGS, PROFILE_LEARNED_LABELS, PROFILE_LIFT_SAVE, serveProfileDashboard,
+  LONG_EXERCISE, LONG_EXERCISE_READINGS, PROFILE_LEARNED_LABELS, serveProfileDashboard,
 } from './profile-view-fixture';
 import { addPlanRow, BENCH, loadPlan, ROUTINE_A } from './workout-plan-fixture';
 import {
-  type Promotion, BENCH_KEY, LIFTS, PROMOTE, RESET, SQUAT_KEY,
+  type Lift, type Promotion, BENCH_KEY, LIFTS, PROMOTE, RESET, SQUAT_KEY,
   clearScoredFixture, confirmFrom, dashboard, expectLift, expectedHttpError, expectedNetworkFailure,
   liftField, liftForm, liftStatus, observeWrites, openProfile, post, promote,
-  readSavedLift, readSuccess, reloadProfile, reply, review, savedLift, seedLearnedBench, signal,
+  readSavedLift, readSuccess, reloadProfile, reply, review as profileReview, savedLift, seedLearnedBench, signal,
 } from './profile-state-fixture';
 
 test.beforeEach(async ({ page }) => {
@@ -35,8 +35,6 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-const profileReview = (page: Page) => page.locator('[data-calibration-review]');
-const benchPromotion = (page: Page) => profileReview(page).locator('[data-promote-exercise="Barbell Bench Press"]');
 const profileMap = (page: Page) => page.locator('[data-section="muscle coverage"]');
 const mapPane = (page: Page, side: 'front' | 'back') => profileMap(page).locator(`[data-bodymap-pane="${side}"]`);
 const BODYWEIGHT_LIFT = 'bodyweight_pullups';
@@ -61,29 +59,18 @@ async function profileServerReading(page: Page) {
 }
 
 async function saveBodyweightFixture(page: Page, weight: number | null, reps: number | null = 8) {
-  const response = await page.request.post(PROFILE_LIFT_SAVE, {
+  const response = await page.request.post(LIFTS, {
     data: [{ lift_key: BODYWEIGHT_LIFT, weight_kg: weight, reps }],
   });
   expect(response.ok()).toBe(true);
 }
 
 guardedTest.describe('Profile coverage while a lift save is rejected', () => {
-  guardedTest.use({
-    consoleAllowlist: { expected: [{
-      match: 'Failed to load resource: the server responded with a status of 503 (Service Unavailable)',
-      reason: 'The Profile lift save is deliberately rejected with a single HTTP 503.',
-    }, {
-      match: /^\[req_\d+_[a-z0-9]+\] API Error: \{url: \/api\/user_profile\/lifts, method: POST, status: 503, error: Object\}$/,
-      reason: 'The fetch wrapper reports the injected Profile lift save 503.',
-    }, {
-      match: /^\[req_\d+_[a-z0-9]+\] API Error \(final\): \{url: \/api\/user_profile\/lifts, method: POST, error: Object\}$/,
-      reason: 'The fetch wrapper reports the final failure of that injected lift save.',
-    }] },
-  });
+  guardedTest.use({ consoleAllowlist: { expected: expectedHttpError('POST', 503, LIFTS) } });
 
   guardedTest('counts blank, zero and added bodyweight consistently before, during and after save', async ({ page }) => {
     const initial = await profileServerReading(page);
-    const reset = await page.request.post(PROFILE_LIFT_SAVE, {
+    const reset = await page.request.post(LIFTS, {
       data: initial.inputs.map(lift_key => ({ lift_key, weight_kg: null, reps: null })),
     });
     expect(reset.ok()).toBe(true);
@@ -110,10 +97,10 @@ guardedTest.describe('Profile coverage while a lift save is rejected', () => {
       await expect.soft(copy).toHaveText(first.copy, { timeout: 750 });
       await expect.soft(summary).toContainText(/no usable reference.*population estimate may be available/i, { timeout: 750 });
       await expect(map.getByText(BODYWEIGHT_NAME, { exact: true })).toHaveCount(0);
-      const form = page.locator('#profile-lifts-form');
-      const status = form.locator('[data-autosave-status]');
-      const weight = form.locator(`#lift-${BODYWEIGHT_LIFT}-weight`);
-      const reps = form.locator(`#lift-${BODYWEIGHT_LIFT}-reps`);
+      const form = liftForm(page);
+      const status = liftStatus(page);
+      const weight = liftField(page, BODYWEIGHT_LIFT, 'weight');
+      const reps = liftField(page, BODYWEIGHT_LIFT, 'reps');
       await expect(weight).toHaveValue('');
       await expect(reps).toHaveValue('8');
 
@@ -145,7 +132,7 @@ guardedTest.describe('Profile coverage while a lift save is rejected', () => {
       let finish!: () => void;
       const requestArrived = new Promise<void>(resolve => { arrived = resolve; });
       const finishRequest = new Promise<void>(resolve => { finish = resolve; });
-      await page.route(`**${PROFILE_LIFT_SAVE}`, async route => {
+      await page.route(`**${LIFTS}`, async route => {
         arrived();
         await finishRequest;
         await route.fulfill({
@@ -215,6 +202,112 @@ guardedTest.describe('Profile reference lift persistence', () => {
     await clearScoredFixture(request);
     await post(request, RESET);
     await post(request, LIFTS, [savedLift(BENCH_KEY, null, null), savedLift(SQUAT_KEY, null, null)]);
+  });
+
+  guardedTest.describe('uncertain reference lift autosave', () => {
+    guardedTest.use({ consoleAllowlist: { expected: [
+      ...expectedNetworkFailure('POST', LIFTS),
+      ...expectedHttpError('POST', 503, LIFTS),
+      ...expectedNetworkFailure('GET', ROUTES.USER_PROFILE),
+    ] } });
+
+    for (const overlap of [true, false]) {
+      guardedTest(`blocks promotion for an uncertain older lift save ${overlap ? 'during the click' : 'already failed before the click'}`, async ({ page, request }) => {
+        const benchBefore = overlap ? savedLift(BENCH_KEY, 90, 5) : savedLift(BENCH_KEY, null, null);
+        const squatBefore = savedLift(SQUAT_KEY, 100, 5);
+        await post(request, LIFTS, [benchBefore, squatBefore]);
+        await seedLearnedBench(request);
+        await openProfile(page);
+        const writes = observeWrites(page, [LIFTS, PROMOTE]);
+        const check = liftForm(page).getByRole('button', { name: /check saved lift/i });
+        const dialogs: string[] = [];
+        page.on('dialog', async dialog => {
+          dialogs.push(dialog.message());
+          await dialog.dismiss();
+        });
+        const uploaded = signal();
+        const loseReceipt = signal();
+        await page.route(`**${LIFTS}`, async route => {
+          const response = await route.fetch();
+          const saved = await readSuccess<Lift[]>(response);
+          expect(saved).toContainEqual(overlap ? savedLift(BENCH_KEY, 95, 5) : benchBefore);
+          expect(saved).toContainEqual(overlap ? squatBefore : savedLift(SQUAT_KEY, 104, 5));
+          uploaded.release();
+          await loseReceipt.reached;
+          if (overlap) await route.abort();
+          else await route.fulfill({ status: 503, json: { ok: false, status: 'error',
+            error: { code: 'INTERNAL_ERROR', message: 'Prior lift write unconfirmed' },
+          } });
+        }, { times: 1 });
+
+        try {
+          const edited = liftField(page, overlap ? BENCH_KEY : SQUAT_KEY, 'weight');
+          await edited.fill(overlap ? '95' : '104');
+          await edited.blur();
+          await submitLifts(page);
+          await uploaded.reached;
+          if (overlap) await promote(page).press('Enter');
+          loseReceipt.release();
+          await expect(check).toBeVisible({ timeout: 3500 });
+          await expect(check).toHaveCount(1);
+          if (!overlap) {
+            await promote(page).evaluate(button => (button as HTMLButtonElement).click());
+          }
+          expect(dialogs).toEqual([]);
+          expect(writes.map(write => write.path)).toEqual([LIFTS]);
+          expect(writes[0].data).toEqual(expect.arrayContaining([expect.objectContaining({ lift_key: BENCH_KEY })]));
+
+          const matchingRead = reply(page, ROUTES.USER_PROFILE, 'GET');
+          await check.click();
+          expect((await matchingRead).ok()).toBe(true);
+          await expect(check).toBeEnabled();
+          await expect(check).toBeVisible();
+          await promote(page).evaluate(button => (button as HTMLButtonElement).click());
+          expect(dialogs).toEqual([]);
+
+          if (overlap) {
+            const held = signal();
+            const releaseCheck = signal();
+            const reads: string[] = [];
+            await page.route(`**${ROUTES.USER_PROFILE}`, async route => {
+              if (route.request().method() !== 'GET') return route.fallback();
+              reads.push(route.request().url());
+              held.release();
+              await releaseCheck.reached;
+              if (!route.request().failure()) await route.abort();
+            });
+            try {
+              const checkAborted = page.waitForEvent('requestfailed', {
+                predicate: request => new URL(request.url()).pathname === ROUTES.USER_PROFILE, timeout: 6000,
+              });
+              await check.click();
+              await held.reached;
+              await expect(check).toBeDisabled();
+              await check.evaluate(button => (button as HTMLButtonElement).click());
+              await checkAborted;
+              await expect(check).toBeEnabled();
+              expect(reads).toHaveLength(1);
+            } finally {
+              releaseCheck.release();
+            }
+          }
+
+          // Every valid row was submitted. Editing again cannot truthfully report a save.
+          await edited.fill(overlap ? '96' : '105');
+          await edited.blur();
+          await submitLifts(page);
+          const retry = liftForm(page).getByRole('button', { name: 'Retry', exact: true });
+          await expect(retry).toBeDisabled();
+          await expect(liftStatus(page)).not.toHaveAttribute('data-autosave-status', 'saved');
+          expect(writes.map(write => write.path)).toEqual([LIFTS]);
+          expect(await readSavedLift(page, BENCH_KEY)).toEqual(overlap ? savedLift(BENCH_KEY, 95, 5) : benchBefore);
+          expect(await readSavedLift(page, SQUAT_KEY)).toEqual(overlap ? squatBefore : savedLift(SQUAT_KEY, 104, 5));
+        } finally {
+          loseReceipt.release();
+        }
+      });
+    }
+
   });
 
   guardedTest.describe('lost promotion response', () => {
@@ -299,7 +392,7 @@ guardedTest.describe('Profile reference lift persistence', () => {
         await readSuccess(await unrelated);
         expect(await readSavedLift(page, SQUAT_KEY)).toEqual(savedLift(SQUAT_KEY, 104, 5));
         expect.soft(await readSavedLift(page, BENCH_KEY)).toEqual(promotedBench);
-        const check = review(page).getByRole('button', { name: 'Check saved lift', exact: true });
+        const check = profileReview(page).getByRole('button', { name: 'Check saved lift', exact: true });
         await expect(check).toBeVisible({ timeout: 2500 });
         expect(verificationReads).toEqual(['stale']);
         expect(writes[1].data).toEqual(expect.arrayContaining([expect.objectContaining({ lift_key: SQUAT_KEY })]));
@@ -367,7 +460,7 @@ guardedTest.describe('Profile reference lift persistence', () => {
         await readSuccess(await unrelated);
         expect(await readSavedLift(page, SQUAT_KEY)).toEqual(savedLift(SQUAT_KEY, 104, 5));
         expect.soft(await readSavedLift(page, BENCH_KEY)).toEqual(promotedBench);
-        const check = review(page).getByRole('button', { name: 'Check saved lift', exact: true });
+        const check = profileReview(page).getByRole('button', { name: 'Check saved lift', exact: true });
         await expect(check).toBeVisible({ timeout: 2500 });
         expect(reads).toBe(1);
 
@@ -388,6 +481,33 @@ guardedTest.describe('Profile reference lift persistence', () => {
 
   guardedTest.describe('reference lift promoted from a 101-rep scored set', () => {
     guardedTest.use({ consoleAllowlist: { expected: expectedHttpError('POST', 400, LIFTS) } });
+
+    guardedTest('clears the failed lift save when promotion replaces its only invalid draft', async ({ page, request }) => {
+      await seedLearnedBench(request);
+      await openProfile(page);
+      const writes = observeWrites(page, [LIFTS, PROMOTE]);
+      const rejected = reply(page, LIFTS, 'POST');
+      const reps = liftField(page, BENCH_KEY, 'reps');
+      await reps.fill('101');
+      await reps.blur();
+      const validation = await rejected;
+      expect(validation.status()).toBe(400);
+      expect(await validation.json()).toMatchObject({ ok: false, status: 'error', error: { code: 'VALIDATION_ERROR' } });
+      const retry = liftForm(page).getByRole('button', { name: 'Retry', exact: true });
+      await expect(retry).toBeVisible();
+      expect(await readSavedLift(page, BENCH_KEY)).toEqual(benchBefore);
+
+      const acknowledged = reply(page, PROMOTE, 'POST');
+      expect(await confirmFrom(page, promote(page), true)).toMatch(/Unsaved: 90 kg × 101/);
+      expect(await readSuccess(await acknowledged)).toMatchObject(promotedBench);
+      await expectLift(page, promotedBench);
+      await expectLift(page, squatBefore);
+      expect(await readSavedLift(page, BENCH_KEY)).toEqual(promotedBench);
+      expect(await readSavedLift(page, SQUAT_KEY)).toEqual(squatBefore);
+      await expect.soft(liftStatus(page)).not.toHaveAttribute('data-autosave-status', 'error', { timeout: 1500 });
+      await expect.soft(retry).toBeHidden({ timeout: 750 });
+      expect(writes.map(write => write.path)).toEqual([LIFTS, PROMOTE]);
+    });
 
     guardedTest('saves unrelated lifts around promoted 101 reps and accepts a valid correction', async ({ page, request }) => {
       await seedLearnedBench(request, 101);
@@ -681,7 +801,7 @@ test.describe('User Profile presentation', () => {
     const unavailable = card.getByRole('button');
     await expect(unavailable).toBeDisabled();
     await expect.soft(card).toContainText(/unavailable|not eligible|cannot be promoted|can't be promoted/i, { timeout: 750 });
-    await expect(benchPromotion(page)).toHaveCount(1);
+    await expect(promote(page)).toHaveCount(1);
 
     await page.setViewportSize({ width: 768, height: 1024 });
     await expect(table).toBeVisible();
@@ -705,7 +825,7 @@ test.describe('User Profile presentation', () => {
       expect.soft(cell.numbers).toContain('tabular-nums');
     }
     await expect(exercise).toHaveCount(1);
-    await expect(benchPromotion(page)).toHaveCount(1);
+    await expect(promote(page)).toHaveCount(1);
   });
 
   test('keeps all seven columns local and keyboard reachable at 768 px', async ({ page }, info) => {
@@ -714,7 +834,7 @@ test.describe('User Profile presentation', () => {
     await page.goto(ROUTES.USER_PROFILE);
     const review = profileReview(page);
     const table = review.getByRole('table');
-    const action = benchPromotion(page);
+    const action = promote(page);
     await expect(action).toBeVisible();
     const panel = page.locator('[data-section="learned calibration"]');
     const panelBox = await panel.boundingBox();
@@ -783,7 +903,7 @@ test.describe('User Profile presentation', () => {
     await page.setViewportSize({ width: 767, height: 900 });
     await page.goto(ROUTES.USER_PROFILE);
     const table = profileReview(page).getByRole('table');
-    const action = benchPromotion(page);
+    const action = promote(page);
     await expect(action).toBeVisible();
     await action.focus();
     await expect(action).toBeFocused();

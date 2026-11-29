@@ -180,7 +180,7 @@ export function expectedNetworkFailure(method: 'GET' | 'POST', path: string): Ex
   return [
     {
       match: 'Failed to load resource: net::ERR_FAILED',
-      reason: 'Chromium reports the deliberately dropped Profile promotion response',
+      reason: `Chromium reports the deliberately dropped Profile ${method} ${path} response`,
     },
     expectedFinalFetchError(method, path),
   ];

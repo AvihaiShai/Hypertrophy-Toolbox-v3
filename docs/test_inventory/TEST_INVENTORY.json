@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 798
+      "tests": 801
     },
     "specs": [
       {
@@ -154,12 +154,12 @@
       {
         "in_required_functional_set": false,
         "spec": "profile-native-geometry.spec.ts",
-        "tests": 2
+        "tests": 3
       },
       {
         "in_required_functional_set": false,
         "spec": "profile-review-state.spec.ts",
-        "tests": 14
+        "tests": 23
       },
       {
         "in_required_functional_set": false,
@@ -199,7 +199,7 @@
       {
         "in_required_functional_set": true,
         "spec": "user-profile.spec.ts",
-        "tests": 43
+        "tests": 46
       },
       {
         "in_required_functional_set": true,
@@ -248,7 +248,7 @@
       }
     ],
     "total_spec_files": 35,
-    "total_tests": 1008
+    "total_tests": 1021
   },
   "pytest": {
     "collected_deterministic": 4925,
