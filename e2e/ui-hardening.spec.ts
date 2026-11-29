@@ -360,6 +360,69 @@ test.describe('UI Hardening — Toast Stacking', () => {
     expect(classList).not.toContain('bg-info');
   });
 
+  test('keyboard focus paints a contrasting toast Close indicator and Enter dismisses it', async ({ page }) => {
+    await showToastViaModule(page, 'success', 'Saved successfully', 8000);
+    const toast = page.locator(SELECTORS.TOAST);
+    const close = toast.getByRole('button', { name: 'Close', exact: true });
+    await expect(close).toBeVisible();
+    await toast.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)).then(() => {}));
+
+    await close.focus();
+    await page.keyboard.press('Shift+Tab');
+    await expect(close).not.toBeFocused();
+    const button = (await close.boundingBox())!;
+    // Include room for an outer ring. Keep the crop fixed across focus changes.
+    const x = Math.floor(button.x) - 8;
+    const y = Math.floor(button.y) - 8;
+    const clip = { x, y, width: Math.ceil(button.x + button.width) + 8 - x,
+      height: Math.ceil(button.y + button.height) + 8 - y };
+    const crop = async () => (await page.screenshot({ clip, scale: 'css' })).toString('base64');
+    const before = await crop();
+    await page.keyboard.press('Tab');
+    await expect(close).toBeFocused();
+    expect(await close.evaluate(node => node.matches(':focus-visible'))).toBe(true);
+    await close.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)).then(() => {}));
+    expect(await close.boundingBox()).toEqual(button);
+    const focused = await crop();
+    await page.keyboard.press('Shift+Tab');
+    await expect(close).not.toBeFocused();
+    const after = await crop();
+
+    const painted = await page.evaluate(async rasters => {
+      const pixels = await Promise.all(rasters.map(async raster => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${raster}`;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        return context.getImageData(0, 0, image.width, image.height).data;
+      }));
+      const luminance = (data: Uint8ClampedArray, at: number) => [0.2126, 0.7152, 0.0722].reduce((sum, weight, channel) => {
+        const value = data[at + channel] / 255;
+        return sum + weight * (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+      }, 0);
+      const [rest, active, restored] = pixels;
+      let changed = 0;
+      for (let offset = 0; offset < active.length; offset += 4) {
+        if (![0, 1, 2].every(channel => Math.abs(rest[offset + channel] - restored[offset + channel]) <= 1)) continue;
+        const idle = luminance(rest, offset);
+        const key = luminance(active, offset);
+        if ((Math.max(idle, key) + 0.05) / (Math.min(idle, key) + 0.05) >= 3) changed++;
+      }
+      return changed;
+    }, [before, focused, after]);
+    expect.soft(painted, 'the keyboard indicator paints an area of visibly contrasting pixels around Close')
+      .toBeGreaterThanOrEqual(Math.floor(Math.min(button.width, button.height)));
+
+    await page.keyboard.press('Tab');
+    await expect(close).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(toast).toBeHidden();
+  });
+
   test('toast container uses polite live region for screen readers', async ({ page }) => {
     const container = page.locator(SELECTORS.TOAST_CONTAINER);
     const ariaLive = await container.first().getAttribute('aria-live');
