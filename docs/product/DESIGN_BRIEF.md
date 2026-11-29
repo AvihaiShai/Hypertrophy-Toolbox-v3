@@ -518,7 +518,8 @@ Plan page: `transition-duration: 0s`, `animation-duration: 0s`, and `0s` on `bod
   scroll lock and the inert state.
 - **Modals trap focus.** `static/js/modules/modal-focus-trap.js` loads globally from `base.html`.
 - **Toasts announce.** The toast element itself carries `role="alert"`, `aria-live="assertive"`,
-  and `aria-atomic="true"` — the live region is the toast, not its positioning container.
+  and `aria-atomic="true"`. At widths up to 480 px its surface fits the available zoomed width and
+  its message can wrap. The Close button has a two-color keyboard focus ring in both themes at all widths.
 - `a11y.css` loads after the component bundles and before the page bundle.
 
 The browser matrix is Chromium-only by decision (`../DECISIONS.md` ADR-004), so these behaviors are
