@@ -251,7 +251,7 @@
     "total_tests": 1052
   },
   "pytest": {
-    "collected_deterministic": 4946,
+    "collected_deterministic": 4947,
     "deterministic_files": 147,
     "environment_dependent_files": [
       {
@@ -522,7 +522,7 @@
       },
       {
         "file": "tests/test_k62_diagnostic.py",
-        "tests": 4
+        "tests": 5
       },
       {
         "file": "tests/test_lift_matching.py",
