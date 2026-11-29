@@ -160,10 +160,12 @@ function expectedFinalFetchError(method: 'GET' | 'POST', path: string): Expected
 }
 
 export function expectedHttpError(method: 'GET' | 'POST', status: 400 | 503, path: string): ExpectedErrors {
-  const description = status === 400 ? 'Bad Request' : 'Service Unavailable';
+  const resourceError = status === 400
+    ? /^Failed to load resource: the server responded with a status of 400 \((?:Bad Request|BAD REQUEST)\)$/
+    : 'Failed to load resource: the server responded with a status of 503 (Service Unavailable)';
   return [
     {
-      match: `Failed to load resource: the server responded with a status of ${status} (${description})`,
+      match: resourceError,
       reason: `Chromium reports the deliberate Profile HTTP ${status} without its request URL`,
     },
     {

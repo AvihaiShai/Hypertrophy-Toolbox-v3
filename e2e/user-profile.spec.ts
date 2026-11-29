@@ -423,8 +423,12 @@ guardedTest.describe('Profile reference lift persistence', () => {
 
       // A newly entered out-of-range value still follows the form's validation.
       const reps = liftField(page, BENCH_KEY, 'reps');
+      const rejected = reply(page, LIFTS, 'POST');
       await reps.fill('102');
       expect(await reps.evaluate((field: HTMLInputElement) => field.validity.rangeOverflow)).toBe(true);
+      const validation = await rejected;
+      expect(validation.status()).toBe(400);
+      expect(await validation.json()).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } });
       await expect(liftStatus(page)).toHaveAttribute('data-autosave-status', 'error');
       expect(await readSavedLift(page, BENCH_KEY)).toEqual(exceptional);
 
