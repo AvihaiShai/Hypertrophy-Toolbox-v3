@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { errors, type Page } from '@playwright/test';
-import postcss from 'postcss';
+import postcss, { type Declaration, type Root, type Rule } from 'postcss';
 import {
   expectFrameRun, expectNoThemedUiSelectors, fontsLoaded, freezeMotion,
   installFrameSettings, openFramePass, readFrame, readStylesheets, sharedChecks, THEMES, writeMetrics,
@@ -326,7 +326,46 @@ function controlCSS(filename: string) {
   return execFileSync('git', ['cat-file', 'blob', oid], { cwd: root, encoding: 'utf8' });
 }
 
-function sourceChecks(source: string) {
+function sharedGroups(root: Root) {
+  const rules: string[] = [];
+  root.walkRules(rule => {
+    if (/:is\([^)]*workout-plan[^)]*(?:workout-log-page|summary-frame)|:is\([^)]*(?:workout-log-page|summary-frame)[^)]*workout-plan/.test(rule.selector)) {
+      rules.push(rule.toString());
+    }
+  });
+  return rules;
+}
+
+function expectedSharedGroups(filename: string, historicalControl: boolean) {
+  const baseline = postcss.parse(controlCSS(filename).replace(/\r\n/g, '\n'));
+  if (filename === 'components.css' && !historicalControl) {
+    // Preserve the historical selector and paint while pinning the current transition.
+    const selector = '.progression-plan-container .table.table-calm tbody td, ' +
+      ':is(#workout[data-page="workout-plan"], .workout-log-page, .summary-frame.frame-calm-glass) .table.table-calm tbody td';
+    const [rule, duplicateRule] = baseline.nodes.filter((node): node is Rule =>
+      node.type === 'rule' && node.selector === selector);
+    if (!rule || duplicateRule) throw new Error('Expected one historical shared table-cell rule');
+    const [transition, duplicateTransition] = rule.nodes.filter((node): node is Declaration =>
+      node.type === 'decl' && node.prop === 'transition');
+    const historical = [
+      'background var(--dur-fast, 150ms) var(--ease-out, ease)',
+      'box-shadow var(--dur-fast, 150ms) var(--ease-out, ease)',
+      'color var(--dur-fast, 150ms) var(--ease-out, ease)',
+    ].join(',\n    ');
+    if (!transition || duplicateTransition || transition.value !== historical || !transition.important) {
+      throw new Error('Expected the historical shared table-cell transition');
+    }
+    transition.value = [
+      'background-color var(--dur-fast) var(--ease-out)',
+      'box-shadow var(--dur-fast) var(--ease-out)',
+      'color var(--dur-fast) var(--ease-out)',
+    ].join(',\n    ');
+    transition.important = false;
+  }
+  return sharedGroups(baseline);
+}
+
+function sourceChecks(source: string, historicalControl: boolean) {
   const css = path.join(source, 'static', 'css');
   const plan = fs.readFileSync(path.join(css, 'pages-workout-plan.css'), 'utf8');
   const log = fs.readFileSync(path.join(css, 'pages-workout-log.css'), 'utf8');
@@ -337,19 +376,10 @@ function sourceChecks(source: string) {
     }
   });
   const important = plan.split('\n').filter(line => /!important\b/.test(line)).length;
-  const sharedGroups = (text: string) => {
-    const rules: string[] = [];
-    postcss.parse(text.replace(/\r\n/g, '\n')).walkRules(rule => {
-      if (/:is\([^)]*workout-plan[^)]*(?:workout-log-page|summary-frame)|:is\([^)]*(?:workout-log-page|summary-frame)[^)]*workout-plan/.test(rule.selector)) {
-        rules.push(rule.toString());
-      }
-    });
-    return rules;
-  };
   const sharedGroupsMatch = ['components.css', 'layout.css'].every(filename => {
-    const groups = sharedGroups(fs.readFileSync(path.join(css, filename), 'utf8'));
-    const baseline = sharedGroups(controlCSS(filename));
-    return baseline.length > 0 && JSON.stringify(groups) === JSON.stringify(baseline);
+    const groups = sharedGroups(postcss.parse(fs.readFileSync(path.join(css, filename), 'utf8').replace(/\r\n/g, '\n')));
+    const expected = expectedSharedGroups(filename, historicalControl);
+    return expected.length > 0 && JSON.stringify(groups) === JSON.stringify(expected);
   });
   return { deletedSelectors, important, clearLogRules: log.includes('#clearLogModal'),
     logImportant: /!important\b/.test(log), sharedGroupsMatch };
@@ -513,7 +543,7 @@ test('measure the Workout Plan on its own seeded server', async ({ page, baseURL
       entry.cardCount === entry.rowCount && entry.gridColumns === 2 && !entry.headings.length :
       entry.cardCount === 0 && entry.headings.length > 0));
   });
-  const source = sourceChecks(frame.source);
+  const source = sourceChecks(frame.source, frame.control);
   writeMetrics(frame.run, [...entries, { common, WP10, source, checks, audits }]);
   expectNoThemedUiSelectors(readStylesheets(frame.source));
   if (frame.control) {
@@ -528,7 +558,7 @@ test('measure the Workout Plan on its own seeded server', async ({ page, baseURL
     expect.soft(source.important, 'WP9 important declarations').toBeLessThanOrEqual(65);
     expect.soft(source.clearLogRules, 'Clear Log style lives in the shared overlay').toBe(false);
     expect.soft(source.logImportant, 'Workout Log page bundle uses no !important').toBe(false);
-    expect.soft(source.sharedGroupsMatch, 'shared :is() rules stay as in ' + CONTROL).toBe(true);
+    expect.soft(source.sharedGroupsMatch, 'shared :is() rules match ' + CONTROL + ' with the approved table-cell transition').toBe(true);
     expect.soft(checks.filter(check => !check.pass).map(check => check.name)).toEqual([]);
   }
 });

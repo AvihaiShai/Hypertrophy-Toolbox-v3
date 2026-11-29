@@ -211,7 +211,7 @@ async function drawerStyle(page: Page, width: number) {
       paragraph: part('.vp-state p', ['margin']),
     };
   });
-  const { shell, expected, bounds, transition, header, title, close, body } = measured;
+  const { shell, expected, bounds, header, title, close, body } = measured;
   const problems: string[] = [];
   if (shell['background-color'] !== expected.surface || shell['box-shadow'] !== expected.shadow ||
       shell['border-top-left-radius'] !== '16px' || shell['border-bottom-left-radius'] !== '16px') {
@@ -233,10 +233,6 @@ async function drawerStyle(page: Page, width: number) {
   if (body.padding !== '16px' || body['overflow-y'] !== 'auto') {
     problems.push('drawer body padding and scrolling');
   }
-  if (transition['transition-property'] !== 'transform' || transition['transition-duration'] !== '0.22s' ||
-      transition['transition-timing-function'] !== 'ease') {
-    problems.push('drawer retains its transform transition');
-  }
   return { measured, problems };
 }
 
@@ -247,6 +243,12 @@ test('measure migrated overlays and retain legacy Erase paint on the historical 
   const reference: unknown[] = [];
   const metrics: unknown[] = [];
   const failures: { id: string; width: number; theme: string; problems: string[] }[] = [];
+  // #736 D22 changes the drawer timing. Check it independently of the legacy paint negatives.
+  const drawerTransition = {
+    'transition-property': 'transform',
+    'transition-duration': frame.control ? '0.22s' : '0.24s',
+    'transition-timing-function': frame.control ? 'ease' : 'cubic-bezier(0.22, 1, 0.36, 1)',
+  };
 
   for (const width of [390, 1440]) {
     for (const theme of THEMES) {
@@ -285,6 +287,7 @@ test('measure migrated overlays and retain legacy Erase paint on the historical 
       await expect(planRows(page).first()).toBeVisible();
       await fontsLoaded(page);
       const { measured, problems } = await drawerStyle(page, width);
+      expect.soft(measured.transition, `drawer transition at ${width} px, ${theme}`).toEqual(drawerTransition);
       failures.push({ id: 'vpDrawer', width, theme, problems });
       metrics.push({ id: 'vpDrawer', width, theme, style: measured, problems });
       await page.locator('#vpDrawer .vp-close').click();
