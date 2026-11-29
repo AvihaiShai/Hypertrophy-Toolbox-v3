@@ -18,6 +18,10 @@ const options = {
 };
 const scale = '6';
 const chromiumVersion = '149.0.7827.55';
+const interPath = '/static/vendor/inter/fonts/inter-latin.woff2';
+// Names from e2e/scripts/build_visual_seed.py. The rendered IDs come from the seeded tables.
+const exerciseNames = ['Barbell Bench Press', 'Barbell Bent Over Row', 'Barbell Curl',
+  'Barbell Deadlift', 'Barbell Seated Military Press', 'Barbell Squat'];
 
 function measure() {
   const rows = [];
@@ -57,34 +61,138 @@ async function settle(page) {
   });
 }
 
+async function visibleText(locator) {
+  assert.ok(await locator.isVisible(), `${locator} must be visible`);
+  return (await locator.innerText()).trim();
+}
+
+function distinctIds(records, diagnostic) {
+  const ids = records.map(record => record.id);
+  assert.ok(ids.every(id => /^[1-9]\d*$/.test(id)), diagnostic);
+  assert.equal(new Set(ids).size, records.length, diagnostic);
+}
+
+async function workoutRows(page, plan) {
+  const selector = plan ? '#workout_plan_table_body tr[data-exercise-id]' : '#workout-log-table tbody tr[data-log-id]';
+  const records = await page.locator(`${selector}:visible`).evaluateAll((rows, attribute) => rows.map(row => ({
+    id: row.getAttribute(attribute), name: row.querySelector('.exercise-name')?.textContent.trim(),
+  })), plan ? 'data-exercise-id' : 'data-log-id');
+  assert.deepEqual(records.map(row => row.name).sort(), exerciseNames, selector);
+  distinctIds(records, selector);
+  return { records: records.sort((a, b) => Number(a.id) - Number(b.id)) };
+}
+
+async function seededTable(page, progression) {
+  const selector = progression ? '.current-goals tbody' : '[data-bc-history-table] tbody, .bc-table tbody';
+  const records = await page.locator(selector).evaluateAll((groups, isProgression) => groups.map(body =>
+    Array.from(body.rows).filter(row => row.checkVisibility()).map(row => isProgression
+      ? row.querySelector('[data-goal-id]')?.getAttribute('data-goal-id') ?? null
+      : row.getAttribute('data-bc-snapshot-id'))), progression);
+  const populated = records.filter(ids => ids.length);
+  assert.equal(populated.length, 1, selector);
+  const visibleIds = populated[0].map(Number).sort((a, b) => a - b);
+  assert.deepEqual(visibleIds, [1, 2, 3], selector);
+  return { visible_ids: visibleIds };
+}
+
+async function summaryReadiness(page, weekly) {
+  const filter = new URL(page.url()).searchParams;
+  const period = await visibleText(page.locator('.fatigue-badge__period'));
+  const score = await visibleText(page.locator('.fatigue-badge__score'));
+  assert.equal(period, weekly ? 'Planned weekly volume' : 'Heaviest planned routine: GYM - Full Body - Workout A');
+  assert.match(score, /^[1-9]\d*$/);
+  const contribution = await page.locator('#contribution-mode').inputValue();
+  assert.equal(contribution, 'total');
+  const categoryRows = await page.locator('#categories-table-body tr:visible').evaluateAll(rows =>
+    rows.filter(row => Number(row.querySelector('[data-label="Total Exercises"]')?.textContent) > 0).length);
+  assert.ok(categoryRows > 0, 'Expected populated exercise category rows');
+  const filters = Object.fromEntries(['routine', 'start_date', 'end_date'].map(key => [key, filter.get(key)]));
+  assert.ok(Object.values(filters).every(value => value === null), 'Expected default routine and date filters');
+  return { contribution, period, score: Number(score), category_rows: categoryRows, filters };
+}
+
+async function backupReadiness(page) {
+  const selector = '#backup-center-list [data-role="backup-record"][data-backup-id]:visible';
+  const records = await page.locator(selector).evaluateAll(rows => rows.map(row => ({
+    id: row.dataset.backupId,
+    name: row.querySelector('.backup-record-name')?.textContent.trim(),
+    kind: row.querySelector('.backup-record-badge')?.textContent.trim(),
+    exercises: row.querySelector('.backup-record-meta span')?.textContent.trim(),
+    selected: row.classList.contains('is-selected'),
+  })));
+  assert.equal(records.length, 4, selector);
+  distinctIds(records, selector);
+  assert.equal(new Set(records.map(record => record.name)).size, 4, selector);
+  assert.ok(records.every(record => record.name && record.kind === 'Manual' && /^\d+ exercises$/.test(record.exercises)), selector);
+  const selected = records.filter(record => record.selected);
+  assert.equal(selected.length, 1, selector);
+  const detailCount = await visibleText(page.locator('#backup-detail-count'));
+  assert.equal(`${detailCount} exercises`, selected[0].exercises);
+  const totals = await Promise.all(['total', 'manual', 'auto'].map(key =>
+    visibleText(page.locator(`#backup-${key}-count`))));
+  assert.deepEqual(totals, ['4', '4', '0']);
+  return { records: records.sort((a, b) => Number(a.id) - Number(b.id)), totals: totals.map(Number) };
+}
+
+async function fatigueReadiness(page) {
+  assert.equal(await page.getByTestId('fatigue-page').getAttribute('data-heatmap-state'), 'ready');
+  assert.equal(await page.getByTestId('fatigue-period-select').inputValue(), 'this_week');
+  assert.ok(await page.getByTestId('fatigue-no-logged').isVisible());
+  const bars = await page.locator('[data-testid="fatigue-muscle-bar"]:visible').evaluateAll(items => items.map(bar => ({
+    muscle: bar.dataset.muscle,
+    planned: Number(bar.querySelector('[data-testid="fatigue-bar-planned"] [role="meter"]')?.getAttribute('aria-valuenow')),
+    logged: Number(bar.querySelector('[data-testid="fatigue-bar-logged"] [role="meter"]')?.getAttribute('aria-valuenow')),
+  })));
+  assert.equal(bars.length, 9);
+  assert.ok(bars.every(bar => bar.muscle && bar.planned > 0 && bar.logged === 0));
+  const regions = await page.locator('[data-heatmap-panel] svg .muscle-region[data-heatmap-band]:visible')
+    .evaluateAll(items => items.filter(region => region.dataset.heatmapBand).map(region => region.dataset.canonicalMuscles).sort());
+  assert.ok(regions.includes('chest'), 'Expected a scored planned chest region');
+  return { period: 'this_week', bars: bars.sort((a, b) => a.muscle.localeCompare(b.muscle)), scored_regions: regions };
+}
+
 async function fixtureReadiness(page, route) {
-  if (route === '/progression' || route === '/body_composition') {
-    const progression = route === '/progression';
-    const groups = page.locator(progression ? '.current-goals tbody' : '[data-bc-history-table] tbody, .bc-table tbody');
-    const visibleRecords = await groups.evaluateAll((tables, isProgression) => tables.map(body =>
-      Array.from(body.rows).filter(row => row.checkVisibility()).map(row => isProgression
-        ? row.querySelector('[data-goal-id]')?.getAttribute('data-goal-id') ?? null
-        : row.getAttribute('data-bc-snapshot-id'))), progression);
-    const populated = visibleRecords.filter(records => records.length);
-    assert.equal(populated.length, 1, route);
-    assert.deepEqual([...populated[0]].sort(), ['1', '2', '3'], route);
-    return { visible_ids: [1, 2, 3] };
+  switch (route) {
+    case '/':
+      assert.equal(await visibleText(page.locator('#welcome #science-heading')), 'Science-Based Training');
+      return { science_heading: 'Science-Based Training' };
+    case '/workout_plan': return workoutRows(page, true);
+    case '/workout_log': return workoutRows(page, false);
+    case '/weekly_summary': return summaryReadiness(page, true);
+    case '/session_summary': return summaryReadiness(page, false);
+    case '/progression': return seededTable(page, true);
+    case '/body_composition': return seededTable(page, false);
+    case '/volume_splitter': {
+      const sliders = await page.locator('#sliders input.volume-slider:visible').evaluateAll(inputs =>
+        inputs.map(input => input.dataset.muscle).sort());
+      assert.ok(sliders.includes('Chest') && sliders.every(Boolean), 'Expected real volume sliders');
+      assert.equal((await page.locator('#history-body').textContent()).trim(), 'No saved volume plans yet.');
+      assert.equal(await page.locator('#history-body [data-plan-id]').count(), 0);
+      return { sliders, saved_plans: 0 };
+    }
+    case '/backup': return backupReadiness(page);
+    case '/user_profile':
+      assert.equal(await visibleText(page.locator('[data-body-fat-value]')), '17.2%');
+      assert.ok(await page.locator('[data-bodymap-pane="front"] svg .muscle-region').first().isVisible());
+      return { latest_body_fat: '17.2%', coverage: 'front' };
+    case '/fatigue': return fatigueReadiness(page);
+    default: assert.fail(`No readiness witness for ${route}`);
   }
-  if (route === '/weekly_summary' || route === '/session_summary') {
-    const score = page.locator('.fatigue-badge__score');
-    assert.ok(await score.isVisible(), route);
-    assert.match((await score.innerText()).trim(), /^\d+$/, route);
-    return { projected: 'scored', date_filter: 'default' };
+}
+
+async function verifyInter(page, responses, fixtureId, route) {
+  assert.ok(responses.length > 0, `${route} must fetch the bundled Latin Inter font`);
+  for (const response of responses) {
+    assert.equal(response.status(), 200, route);
+    assert.equal(await response.headerValue('X-HT-K62-Run'), fixtureId, route);
+    assert.equal(await response.finished(), null, route);
   }
-  if (route === '/fatigue') {
-    const fatigue = page.getByTestId('fatigue-page');
-    assert.equal(await fatigue.getAttribute('data-heatmap-state'), 'ready');
-    assert.equal(await page.getByTestId('fatigue-period-select').inputValue(), 'this_week');
-    assert.ok(await page.getByTestId('fatigue-bar-list').isVisible());
-    assert.ok(await page.getByTestId('fatigue-no-logged').isVisible());
-    return { heatmap: 'ready', period: 'this_week', planned: 'populated', logged: 'empty' };
-  }
-  return { heading: 'visible' };
+  const loaded = await page.evaluate(() => ({
+    family: getComputedStyle(document.body).fontFamily.split(',')[0].replace(/["']/g, '').trim(),
+    face: [...document.fonts].some(face => face.family.replace(/["']/g, '') === 'Inter' && face.status === 'loaded'),
+  }));
+  assert.deepEqual(loaded, { family: 'Inter', face: true }, route);
+  return interPath;
 }
 
 async function main() {
@@ -117,6 +225,13 @@ async function main() {
           localStorage.setItem('ui-scale-level',level);
         }, scale);
         const page = await context.newPage();
+        const fontResponses = [];
+        page.on('response', response => {
+          const url = new URL(response.url());
+          if (response.request().resourceType() === 'font' && url.origin === baseURL && url.pathname === interPath) {
+            fontResponses.push(response);
+          }
+        });
         // Fix Date/Date.now while leaving timers, rAF and CSS animations on the live clock.
         await page.clock.setFixedTime(new Date(provenance.as_of_utc));
         const response = await page.goto(route, {waitUntil:'networkidle'});
@@ -143,6 +258,7 @@ async function main() {
         const cookie = (await context.cookies()).find(item => item.name === 'ui-scale-level');
         assert.equal(cookie?.value, scale, route);
         report.readiness[route] = await fixtureReadiness(page, route);
+        report.readiness[route].font = await verifyInter(page, fontResponses, provenance.fixture_id, route);
         report.routes[route] = result;
       } finally { await context.close(); }
     }
