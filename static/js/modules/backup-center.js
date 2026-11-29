@@ -155,7 +155,7 @@ function applyNavigationIntent() {
     panel.classList.add('is-targeted');
     panel.scrollIntoView({ behavior: reducesMotion ? 'instant' : 'smooth', block: 'start' });
     window.setTimeout(() => {
-        if (document.activeElement === focused) byId(fieldId).focus();
+        if (document.activeElement === focused) byId(fieldId).focus({ preventScroll: true });
     }, 180);
 }
 

@@ -7,7 +7,7 @@ import {
   armMotion, armScroll, expectInstantVertical, noNamedMotion, observed, readMotion, readScroll, stationaryHover,
 } from './motion-feedback';
 import { randomUUID } from 'node:crypto';
-import type { Page, Route } from '@playwright/test';
+import type { Page, Route, TestInfo } from '@playwright/test';
 import { test, expect, ROUTES, SELECTORS, waitForPageReady, expectToast } from './fixtures';
 import { test as guardedTest } from './console-guard';
 import {
@@ -2259,6 +2259,55 @@ guardedTest.describe('Backup acceptance · legacy Auto scope', () => {
 
 
 
+async function expectBrowseBlockStart(page: Page, info: TestInfo, label: string) {
+  const read = () => page.locator('#backup-library-panel').evaluate(async panel => {
+    const sample = () => {
+      const port = document.scrollingElement!;
+      const offset = port.scrollTop;
+      const panelTop = panel.getBoundingClientRect().top;
+      const margin = parseFloat(getComputedStyle(panel).scrollMarginTop) || 0;
+      const padding = parseFloat(getComputedStyle(port).scrollPaddingTop) || 0;
+      const expectedPanelTop = margin + padding;
+      return { offset, panelTop, margin, padding, expectedPanelTop,
+        blockStart: offset + panelTop - expectedPanelTop, maximum: port.scrollHeight - port.clientHeight };
+    };
+    const samples = [sample()];
+    for (let frame = 0; frame < 2; frame++) {
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      samples.push(sample());
+    }
+    return samples;
+  });
+  let samples: Awaited<ReturnType<typeof read>> = [];
+  try {
+    await expect.poll(async () => {
+      samples = await read();
+      return Math.max(...samples.map(sample => Math.abs(sample.panelTop - sample.expectedPanelTop)));
+    }, { message: 'Browse reaches and stays at the library block-start destination after focus' }).toBeLessThanOrEqual(1);
+    const endpoint = samples.at(-1)!;
+    expect(endpoint.blockStart, 'Browse requires an offscreen document jump').toBeGreaterThan(20);
+    expect(endpoint.blockStart, 'the intended panel block-start is inside the document scroll range')
+      .toBeLessThan(endpoint.maximum);
+    return endpoint.expectedPanelTop;
+  } finally {
+    await info.attach(label + ' library block-start', {
+      body: JSON.stringify(samples), contentType: 'application/json',
+    });
+  }
+}
+
+function expectInstantBackupBrowse(jump: Awaited<ReturnType<typeof readScroll>>, expectedPanelTop: number) {
+  const name = 'reduced-motion-scroll-js';
+  expect(Math.abs(jump.immediate.top - jump.before.top), name + ' Browse jumps in the action task')
+    .toBeGreaterThan(20);
+  // Native anchoring can adjust the document offset as content above the
+  // library reflows. The targeted panel must already be in the right place.
+  expect(Math.abs(jump.immediate.targetTop - expectedPanelTop), name + ' Browse lands at block-start')
+    .toBeLessThanOrEqual(1);
+  expect(Math.abs(jump.frames[0].targetTop - expectedPanelTop), name + ' first frame keeps Browse at block-start')
+    .toBeLessThanOrEqual(1);
+}
+
 guardedTest.describe('Motion acceptance · Backup intent scrolling', () => {
   guardedTest.beforeAll(({}, { config }) => requireIsolatedFixtureServer(config));
 
@@ -2275,8 +2324,14 @@ guardedTest.describe('Motion acceptance · Backup intent scrolling', () => {
         await page.goto('/backup?intent=' + intent);
         const field = page.locator('#' + fieldId);
         await expect(field).toBeFocused();
-        await expect(field).toBeInViewport({ ratio: 1 });
         const jump = await readScroll(page, info, intent);
+        await expect(field).toBeInViewport({ ratio: 1 });
+        let browsePanelTop: number | undefined;
+        if (intent === 'browse') {
+          browsePanelTop = await expectBrowseBlockStart(page, info, intent);
+          await expect(field).toBeFocused();
+          await expect(field).toBeInViewport({ ratio: 1 });
+        }
         expect(jump.before.targetTop, 'real destination starts below the viewport').toBeGreaterThan(height);
         expect(jump.before.focus, 'focus follows the explicit initial jump').not.toBe(fieldId);
         const endpoint = await field.evaluate(node => ({
@@ -2286,9 +2341,10 @@ guardedTest.describe('Motion acceptance · Backup intent scrolling', () => {
         }));
         expect(endpoint.top, 'focused input clears the fixed navbar').toBeGreaterThanOrEqual(endpoint.navbar);
         expect(Math.abs(endpoint.offset - jump.before.top), 'the destination requires a real jump').toBeGreaterThan(40);
-        if (reducedMotion === 'reduce') expectInstantVertical(jump, 'reduced-motion-scroll-js');
-        // The stock focus callback arrives after the beginning of the screen motion.
-        else expect(jump.frames.some(sample => Math.abs(sample.top - jump.before.top) > 1 &&
+        if (reducedMotion === 'reduce') {
+          if (browsePanelTop === undefined) expectInstantVertical(jump, 'reduced-motion-scroll-js');
+          else expectInstantBackupBrowse(jump, browsePanelTop);
+        } else expect(jump.frames.some(sample => Math.abs(sample.top - jump.before.top) > 1 &&
           Math.abs(sample.top - endpoint.offset) > 2), 'ordinary intent has an interior offset').toBe(true);
       });
     }
@@ -2296,7 +2352,7 @@ guardedTest.describe('Motion acceptance · Backup intent scrolling', () => {
 
   guardedTest('reduced-motion-scroll-js · real browse rejects temporary smooth and then recovers', async ({ context }, info) => {
     const viewport = { width: 390, height: 340 };
-    let knownEndpoint = 0;
+    let knownPanelTop = 0;
     for (const arm of ['known-good', 'smooth', 'restored'] as const) {
       // A fresh tab starts with the context defaults. Apply the reduced
       // preference and handset dimensions on the tab that owns this arm.
@@ -2321,16 +2377,17 @@ guardedTest.describe('Motion acceptance · Backup intent scrolling', () => {
           .toBe(true);
         const jump = await readScroll(tab, info, 'backup-browse-' + arm);
         expect(jump.before.targetTop, 'Browse starts below the actual viewport').toBeGreaterThan(viewport.height);
-        const verify = () => expectInstantVertical(jump, 'reduced-motion-scroll-js');
+        const expectedPanelTop = await expectBrowseBlockStart(tab, info, 'backup-browse-' + arm);
+        const verify = () => expectInstantBackupBrowse(jump, expectedPanelTop);
         if (arm === 'smooth') {
           expect(jump.frames.some(sample => sample.focus !== 'backup-search' &&
-            Math.abs(sample.top - jump.before.top) > 1 && Math.abs(sample.top - knownEndpoint) > 1),
+            Math.abs(sample.top - jump.before.top) > 1 && Math.abs(sample.targetTop - knownPanelTop) > 1),
           'smooth perturbation presents an interior scroll offset before focus').toBe(true);
           expect(verify).toThrow('reduced-motion-scroll-js');
         } else {
           verify();
-          if (arm === 'known-good') knownEndpoint = jump.immediate.top;
-          else expect(Math.abs(jump.immediate.top - knownEndpoint), 'restoration reaches the original instant endpoint')
+          if (arm === 'known-good') knownPanelTop = jump.frames[0].targetTop;
+          else expect(Math.abs(jump.frames[0].targetTop - knownPanelTop), 'restoration reaches the original rendered endpoint')
             .toBeLessThanOrEqual(1);
         }
         expect(errors, 'the intentional scroll mutation creates no application errors').toEqual([]);
