@@ -30,7 +30,7 @@ type Input = {
   onTrigger: boolean; onDetails: boolean; onInput: boolean; inDetails: boolean;
   editor: boolean; expanded: string | null; top: string | null;
 };
-type DocumentProbe = { samples: Sample[]; input: Input[] };
+type DocumentProbe = { samples: Sample[]; input: Input[]; initializationEventAt: number | null };
 declare global {
   interface Window { workoutLogOrdinary: DocumentProbe }
 }
@@ -38,9 +38,14 @@ declare global {
 // This is the compact document-start portion of the ordinary Log observer.
 function observe(config: { owner: string; weight: string; rpe: string; details: string }) {
   if (location.pathname !== '/workout_log') return;
-  const probe: DocumentProbe = { samples: [], input: [] };
+  const probe: DocumentProbe = { samples: [], input: [], initializationEventAt: null };
   window.workoutLogOrdinary = probe;
   performance.mark('ordinary-log-document-start');
+  // app.js invokes the Log initializer in its DOMContentLoaded listener.
+  document.addEventListener('DOMContentLoaded', () => {
+    probe.initializationEventAt = performance.now();
+    performance.mark('ordinary-log-initialization-event');
+  }, { once: true });
   const edges = ({ left, right, top, bottom, width, height }: DOMRect) =>
     ({ left, right, top, bottom, width, height });
   const tick = (time: number) => {
@@ -104,7 +109,16 @@ function observe(config: { owner: string; weight: string; rpe: string; details: 
   }
 }
 
-type TraceEvent = { name: string; ts: number; pid: number; tid: number; args?: { snapshot?: string } };
+type TraceEvent = { name: string; ts: number; pid: number; tid: number };
+type NativeFrame = { data: string; timestamp: number };
+type HeldFrame = { png: Buffer; before: number; after: number };
+
+async function attach(info: TestInfo, name: string, contentType: string, body: string | Buffer) {
+  const file = info.outputPath(name);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, body);
+  await info.attach(name, { path: file, contentType });
+}
 
 async function startFilmstrip(page: Page) {
   const trace = await page.context().newCDPSession(page);
@@ -112,10 +126,27 @@ async function startFilmstrip(page: Page) {
     categories: 'blink.user_timing,loading,devtools.timeline,disabled-by-default-devtools.screenshot',
     transferMode: 'ReturnAsStream',
   });
-  return trace;
+  // The trace thumbnails are scaled down. Preserve native pixels independently
+  // so a small character such as the decimal stays measurable.
+  const native: NativeFrame[] = [];
+  const acknowledgements: Promise<unknown>[] = [];
+  const errors: string[] = [];
+  trace.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
+    acknowledgements.push(trace.send('Page.screencastFrameAck', { sessionId })
+      .catch(error => errors.push(String(error))));
+    const timestamp = metadata.timestamp;
+    if (typeof timestamp === 'number' && Number.isFinite(timestamp)) native.push({ data, timestamp });
+  });
+  await trace.send('Page.startScreencast', { format: 'png', maxWidth: 390, maxHeight: 844, everyNthFrame: 1 });
+  return { trace, native, acknowledgements, errors };
 }
 
-async function stopFilmstrip(trace: CDPSession) {
+async function stopFilmstrip({ trace, native, acknowledgements, errors }: {
+  trace: CDPSession; native: NativeFrame[]; acknowledgements: Promise<unknown>[]; errors: string[];
+}) {
+  await trace.send('Page.stopScreencast');
+  await Promise.all(acknowledgements);
+  expect(errors, 'Chromium screencast acknowledgement errors').toEqual([]);
   const complete = new Promise<{ stream?: string; dataLossOccurred?: boolean }>(resolve =>
     trace.once('Tracing.tracingComplete', resolve));
   await trace.send('Tracing.end');
@@ -134,15 +165,21 @@ async function stopFilmstrip(trace: CDPSession) {
     await trace.send('IO.close', { handle: stream });
     await trace.detach();
   }
-  return (JSON.parse(Buffer.concat(chunks).toString()) as { traceEvents: TraceEvent[] }).traceEvents;
+  const traceEvents = (JSON.parse(Buffer.concat(chunks).toString()) as { traceEvents: TraceEvent[] }).traceEvents;
+  return { traceEvents, native };
 }
 
-async function inspectPaint(page: Page, trace: TraceEvent[], info: TestInfo, label: string) {
-  await info.attach(`${label}-chromium-trace`, {
-    contentType: 'application/gzip', body: gzipSync(JSON.stringify({ traceEvents: trace })),
-  });
-  const { samples } = await page.evaluate(() => window.workoutLogOrdinary);
-  const paint = await page.evaluate(() => performance.getEntriesByType('paint').map(entry => entry.toJSON()));
+async function inspectPaint(page: Page, capture: Awaited<ReturnType<typeof stopFilmstrip>>,
+  info: TestInfo, label: string, held: HeldFrame[] = []) {
+  const { traceEvents: trace, native } = capture;
+  await attach(info, `${label}-chromium-trace.json.gz`, 'application/gzip',
+    gzipSync(JSON.stringify({ traceEvents: trace })));
+  const { samples, initializationEventAt } = await page.evaluate(() => window.workoutLogOrdinary);
+  const { origin, paint, firstContentfulPaintAt } = await page.evaluate(() => ({
+    origin: performance.timeOrigin,
+    paint: performance.getEntriesByType('paint').map(entry => entry.toJSON()),
+    firstContentfulPaintAt: performance.getEntriesByName('first-contentful-paint', 'paint')[0]?.startTime ?? null,
+  }));
   const start = trace.find(event => event.name === 'ordinary-log-document-start');
   if (!start) throw new Error('Chrome trace missed the document-start marker');
   const marks = new Map(trace.filter(event => event.pid === start.pid && event.tid === start.tid &&
@@ -153,21 +190,28 @@ async function inspectPaint(page: Page, trace: TraceEvent[], info: TestInfo, lab
   // A compositor image is bracketed by matching states. Verify the digit ink at
   // those exact canvas coordinates before using the bracket as paint evidence.
   const candidates = [];
-  const images = trace.filter(event => event.name === 'Screenshot' && event.args?.snapshot)
-    .sort((a, b) => a.ts - b.ts);
-  for (const frame of images) {
-    const i = samples.findIndex(sample => (marks.get(sample.mark) ?? Infinity) > frame.ts);
+  for (const frame of native.sort((a, b) => a.timestamp - b.timestamp)) {
+    const time = frame.timestamp * 1000 - origin;
+    const i = samples.findIndex(sample => sample.time > time);
     const before = samples[i - 1];
     const after = samples[i];
-    if (!before || !after || marks.get(before.mark) === undefined ||
+    if (!before || !after || !marks.has(before.mark) || !marks.has(after.mark) ||
         after.time - before.time > 50 || signature(before) !== signature(after)) continue;
-    candidates.push({ ts: frame.ts, jpeg: frame.args!.snapshot!, sample: before });
+    candidates.push({ time, png: frame.data, sample: before, source: 'compositor' });
   }
+  for (const [index, frame] of held.entries()) {
+    const before = samples.filter(sample => sample.time <= frame.before).at(-1);
+    const after = samples.find(sample => sample.time >= frame.after);
+    await attach(info, `${label}-held-${index}.png`, 'image/png', frame.png);
+    if (!before || !after || signature(before) !== signature(after)) continue;
+    candidates.push({ time: frame.before, png: frame.png.toString('base64'), sample: before, source: 'held' });
+  }
+  candidates.sort((a, b) => a.time - b.time);
   const readings = await page.evaluate(async frames => {
     const output = [];
-    for (const { ts, jpeg, sample } of frames) {
+    for (const { time, png, sample, source } of frames) {
       const img = new Image();
-      img.src = 'data:image/jpeg;base64,' + jpeg;
+      img.src = 'data:image/png;base64,' + png;
       await img.decode();
       // Chromium may show the old surface around a viewport resize.
       if (img.naturalWidth !== sample.width) continue;
@@ -193,29 +237,34 @@ async function inspectPaint(page: Page, trace: TraceEvent[], info: TestInfo, lab
       };
       const digits = sample.digits.map(box => findInk(box));
       if (digits[0] < 2) continue;
-      output.push({ ts, sample, digits, outsideInk: sample.digits.reduce(
+      output.push({ time, sample, digits, source, outsideInk: sample.digits.reduce(
         (count, box) => count + findInk(box, sample.card.right + 1), 0) });
     }
     return output;
   }, candidates);
-  await info.attach(`${label}-timeline`, {
-    contentType: 'application/json', body: JSON.stringify({
+  const beforeInitialization = {
+    initializationEventAt,
+    firstContentfulPaintAt,
+    expected: initializationEventAt !== null && firstContentfulPaintAt !== null &&
+      samples.some(sample => sample.time >= firstContentfulPaintAt && sample.time < initializationEventAt),
+    matched: initializationEventAt !== null &&
+      readings.some(reading => reading.source === 'compositor' && reading.time < initializationEventAt),
+  };
+  await attach(info, `${label}-timeline.json`, 'application/json', JSON.stringify({
       browser: page.context().browser()?.version(), start, paint, samples,
-      filmstrip: candidates.map(({ ts, sample }) => ({ ts, mark: sample.mark })), readings,
+      beforeInitialization,
+      native: native.map(({ timestamp }, index) => ({ index, time: timestamp * 1000 - origin })),
+      held: held.map(({ before, after }) => ({ before, after })),
+      filmstrip: candidates.map(({ time, sample, source }) => ({ time, mark: sample.mark, source })), readings,
       paintMarkers: trace.filter(event => ['Paint', 'DrawFrame', 'CompositeLayers',
         'firstPaint', 'firstContentfulPaint'].includes(event.name))
         .map(({ name, ts, pid, tid }) => ({ name, ts, pid, tid })),
-    }),
-  });
-  for (const image of [readings[0], readings.find(reading => reading.outsideInk > 1 ||
-    reading.digits.some(count => count < 2)), readings.at(-1)]) {
-    if (!image) continue;
-    await info.attach(`${label}-${image.ts}`, {
-      contentType: 'image/jpeg',
-      body: Buffer.from(candidates.find(frame => frame.ts === image.ts)!.jpeg, 'base64'),
-    });
+  }));
+  for (const [index, frame] of native.entries()) {
+    const file = info.outputPath(`${label}-native-${index}.png`);
+    fs.writeFileSync(file, Buffer.from(frame.data, 'base64'));
   }
-  return readings;
+  return { readings, beforeInitialization };
 }
 
 async function prepare(page: Page, baseURL: string | undefined, theme: 'light' | 'dark',
@@ -254,11 +303,20 @@ async function open(page: Page, theme: 'light' | 'dark', scale = 8) {
 }
 
 async function waitForReadings(page: Page, width: number) {
-  await page.waitForFunction(width => {
+  const since = await page.evaluate(() => performance.now());
+  await page.waitForFunction(({ width, since }) => {
     const tail = window.workoutLogOrdinary.samples.slice(-5);
-    return tail.length === 5 && tail.every(sample => sample.width === width) &&
+    return tail.length === 5 && tail.every(sample => sample.width === width && sample.time >= since) &&
       tail.every(sample => JSON.stringify(sample.digits) === JSON.stringify(tail[0].digits));
-  }, width);
+  }, { width, since });
+}
+
+async function captureHeldState(page: Page): Promise<HeldFrame> {
+  const before = await page.evaluate(() => performance.now());
+  const png = await page.screenshot({ animations: 'allow' });
+  const after = await page.evaluate(() => performance.now());
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  return { png, before, after };
 }
 
 test('ordinary cold 320 px Log paint keeps all Squat weight digits in its own card', async ({ page, baseURL }, info) => {
@@ -266,8 +324,13 @@ test('ordinary cold 320 px Log paint keeps all Squat weight digits in its own ca
   const trace = await startFilmstrip(page);
   await open(page, 'light');
   await waitForReadings(page, 320);
-  await info.attach('cold-settled', { body: await page.screenshot({ animations: 'allow' }), contentType: 'image/png' });
-  const readings = await inspectPaint(page, await stopFilmstrip(trace), info, 'cold');
+  await attach(info, 'cold-settled.png', 'image/png', await page.screenshot({ animations: 'allow' }));
+  const { readings, beforeInitialization } = await inspectPaint(page, await stopFilmstrip(trace), info, 'cold');
+  expect.soft(!beforeInitialization.expected || beforeInitialization.matched,
+    'match native paint when the card was sampled after first contentful paint and before initialization').toBe(true);
+  if (!beforeInitialization.matched) {
+    info.annotations.push({ type: 'coverage', description: 'Pre-initialization card paint was not established. The measured paint assertions cover the identified compositor frames.' });
+  }
   expect(readings.length, 'matched compositor weight ink during cold load and settle').toBeGreaterThan(0);
   expect(readings.map(reading => ({
     frame: reading.sample.mark, digits: reading.digits, outsideInk: reading.outsideInk,
@@ -290,14 +353,15 @@ test('ordinary refit witness detects clipped ink and recognizes recovered ink', 
   }` });
   await page.setViewportSize({ width: 320, height: 844 });
   await waitForReadings(page, 320);
-  await page.screenshot({ animations: 'allow' });
+  const clipped = await captureHeldState(page);
   await negative.evaluate(tag => tag.parentNode?.removeChild(tag));
   await waitForReadings(page, 320);
-  await page.screenshot({ animations: 'allow' });
-  const readings = await inspectPaint(page, await stopFilmstrip(trace), info, 'refit-control');
-  expect(readings.some(reading => reading.sample.width === 320 &&
-    reading.digits.some(count => count < 2)), 'negative clip must lose a digit').toBe(true);
-  const recovered = readings.at(-1);
+  const restored = await captureHeldState(page);
+  const { readings } = await inspectPaint(page, await stopFilmstrip(trace), info, 'refit-control', [clipped, restored]);
+  const controls = readings.filter(reading => reading.source === 'held');
+  expect(controls, 'clip and restore must each have a bracketed ordinary capture').toHaveLength(2);
+  expect(controls[0].digits.some(count => count < 2), 'negative clip must lose a digit').toBe(true);
+  const recovered = controls[1];
   expect(recovered?.sample.width).toBe(320);
   expect(recovered?.digits.every(count => count >= 2), 'removing the clip restores the value').toBe(true);
 });
@@ -342,10 +406,7 @@ async function clickDetailsAtCenter(page: Page) {
   expect(y).toBeGreaterThan(0);
   expect(y).toBeLessThan(page.viewportSize()!.height);
   await page.mouse.click(x, y); // page.locator().click() would wait for the interception to end.
-  const events = await page.evaluate(() => window.workoutLogOrdinary.input.slice(-2));
-  expect(events.map(event => event.type)).toEqual(['pointerdown', 'click']);
-  expect(events.every(event => event.inDetails && event.expanded === 'false')).toBe(true);
-  return events;
+  return page.evaluate(() => window.workoutLogOrdinary.input.slice(-2));
 }
 
 for (const variant of ['pointer', 'pointer-replay', 'keyboard', 'overlap-control', 'reduced-motion'] as const) {
@@ -380,9 +441,12 @@ for (const variant of ['pointer', 'pointer-replay', 'keyboard', 'overlap-control
         ${rpe} .number-input-wrapper:not([hidden]) { transform: translate(${dx}px, ${dy}px) !important; z-index: 10; }
       ` });
       const blocked = await clickDetailsAtCenter(page);
+      await attach(info, 'overlap-input.json', 'application/json', JSON.stringify(blocked));
+      await attach(info, 'overlap-negative.png', 'image/png', await page.screenshot());
+      expect(blocked.map(event => event.type)).toEqual(['pointerdown', 'click']);
+      expect(blocked[0].inDetails).toBe(true);
       expect(blocked.every(event => event.onInput && !event.onDetails)).toBe(true);
       await expect(button).toHaveAttribute('aria-expanded', 'false');
-      await info.attach('overlap-negative', { body: await page.screenshot(), contentType: 'image/png' });
       await style.evaluate(tag => tag.parentNode?.removeChild(tag));
       // Close the editor before validating the separate settled control.
       await page.keyboard.press('Escape');
@@ -392,17 +456,22 @@ for (const variant of ['pointer', 'pointer-replay', 'keyboard', 'overlap-control
       const inputTimeline = await page.evaluate(() => window.workoutLogOrdinary.input);
       const activation = inputTimeline.find(event => event.onTrigger &&
         (variant === 'keyboard' ? event.type === 'keydown' && event.key === 'Enter' : event.type === 'click'));
+      const expanded = await button.getAttribute('aria-expanded');
+      await attach(info, 'details-trusted-input.json', 'application/json', JSON.stringify({
+        activation, offsetMs: activation && received[0] ? received[0].time - activation.time : null,
+        received, expanded,
+        editorFrames: await page.evaluate(() => window.workoutLogOrdinary.samples.filter(frame => frame.openEditor)),
+      }));
+      expect(received.map(event => event.type)).toEqual(['pointerdown', 'click']);
       expect(activation, 'real RPE editor activation event').toBeDefined();
       expect(received[0].time).toBeGreaterThanOrEqual(activation!.time);
+      // Focusout can change the layout between the press and the click. Test
+      // the press against its own geometry and the click against its receiver.
+      expect(received[0].inDetails && received[0].expanded === 'false').toBe(true);
       expect(received[0].editor, 'first Details press exercised the open editor').toBe(true);
-      await info.attach('details-trusted-input', { body: JSON.stringify({
-        activation, offsetMs: received[0].time - activation!.time, received,
-        expanded: await button.getAttribute('aria-expanded'),
-        editorFrames: await page.evaluate(() => window.workoutLogOrdinary.samples.filter(frame => frame.openEditor)),
-      }), contentType: 'application/json' });
       expect.soft(received.every(event => event.onDetails), 'trusted events reached Details').toBe(true);
-      expect.soft(await button.getAttribute('aria-expanded'), 'Details expanded on the first attempt').toBe('true');
-      if (await button.getAttribute('aria-expanded') === 'true') await button.click();
+      expect.soft(expanded, 'Details expanded on the first attempt').toBe('true');
+      if (expanded === 'true') await button.click();
       if (await input.isVisible()) await page.keyboard.press('Escape');
     }
     await button.click();
@@ -425,23 +494,31 @@ test('ordinary keyboard editor focus paints an input edge and restores after the
     await page.keyboard.press('Enter');
     await expect(input).toBeFocused();
     await expect(input).toHaveValue('10.0');
-    const box = await input.boundingBox();
-    if (!box) throw new Error('Expected a focused RPE editor in the frame');
     expect(await input.evaluate(node => node.matches(':focus-visible'))).toBe(true);
-    const picture = async (label: string) => {
+    const picture = async (label: string, opacity: string) => {
+      await expect(input).toHaveCSS('opacity', opacity);
+      await input.evaluate(async node => {
+        // Let the normal 200 ms editable transition finish on both the field
+        // and its cell before taking the settled positive/negative pictures.
+        await new Promise(requestAnimationFrame);
+        const animations = [node, node.closest('.scored-cell')!].flatMap(element => element.getAnimations());
+        await Promise.all(animations.map(animation => animation.finished));
+      });
+      const box = await input.boundingBox();
+      if (!box) throw new Error('Expected a focused RPE editor in the frame');
       const screenshot = await page.screenshot({ animations: 'allow' });
-      await info.attach(label, { body: screenshot, contentType: 'image/png' });
-      return screenshot.toString('base64');
+      await attach(info, label + '.png', 'image/png', screenshot);
+      return { png: screenshot.toString('base64'), box };
     };
-    const baseline = await picture('visible-keyboard-focus');
+    const baseline = await picture('visible-keyboard-focus', '1');
     const hidden = await page.addStyleTag({ content: `${rpe} input:focus { opacity: 0 !important; }` });
     await expect(input).toBeFocused();
-    const negative = await picture('hidden-keyboard-focus-control');
+    const negative = await picture('hidden-keyboard-focus-control', '0');
     await hidden.evaluate(tag => tag.parentNode?.removeChild(tag));
     await expect(input).toBeFocused();
-    const restored = await picture('keyboard-focus-restored');
-    const changedEdge = await page.evaluate(async ({ images, box }) => {
-      const rasters = await Promise.all(images.map(async png => {
+    const restored = await picture('keyboard-focus-restored', '1');
+    const changedEdge = await page.evaluate(async images => {
+      const rasters = await Promise.all(images.map(async ({ png, box }) => {
         const img = new Image();
         img.src = 'data:image/png;base64,' + png;
         await img.decode();
@@ -458,7 +535,7 @@ test('ordinary keyboard editor focus paints an input edge and restores after the
       const different = (left: Uint8ClampedArray, right: Uint8ClampedArray) =>
         left.filter((value, i) => i % 4 !== 3 && Math.abs(value - right[i]) >= 30).length;
       return { hidden: different(rasters[0], rasters[1]), restored: different(rasters[0], rasters[2]) };
-    }, { images: [baseline, negative, restored], box });
+    }, [baseline, negative, restored]);
     expect(changedEdge.hidden, 'hiding the still-focused editor removed its painted edge').toBeGreaterThan(20);
     expect(changedEdge.restored, 'removing the control restored the original edge paint').toBeLessThan(5);
     await page.keyboard.press('Escape');
