@@ -1299,7 +1299,9 @@ test.describe('Volume Splitter revealed Retry accessibility', () => {
       await page.mouse.move(1, 1);
       const toast = page.locator('#liveToast');
       await expect(toast).toHaveClass(/\bshow\b/);
+      await expect(toast).not.toHaveClass(/\bshowing\b/);
       const toastRetry = toast.getByRole('button', { name: 'Retry volume calculation', exact: true });
+      await retry.scrollIntoViewIfNeeded();
       for (const [surface, control] of [['inline Retry', retry], ['error toast Retry', toastRetry]] as const) {
         const contrast = await readVolumeTextContrast(control);
         expect.soft(contrast.sampleCount, `${surface} paints text in ${theme}`).toBeGreaterThan(0);

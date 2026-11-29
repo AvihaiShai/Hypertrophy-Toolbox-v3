@@ -2491,6 +2491,57 @@ volumeBehaviorTest.describe('Volume overlap · active Delete warning', () => {
 });
 
 volumeBehaviorTest.describe('Volume ownership · Save', () => {
+  volumeBehaviorTest('validates Volume text paint on a scrolled viewport', async ({ page }) => {
+    await page.setContent(`
+      <style>
+        body { min-height: 200vh; background: #163e30; }
+        #liveToast { position: fixed; right: 24px; bottom: 24px; }
+        button { color: #111; background: #fff; padding: 10px 16px; font: 16px Arial; }
+      </style>
+      <input aria-label="Focus anchor">
+      <div id="liveToast"><div class="toast-action-slot"><button>Activate for Plan tab (#3)</button></div></div>
+    `);
+    const action = page.locator(TOAST_ACTIONS);
+    const anchor = page.getByRole('textbox', { name: 'Focus anchor' });
+    await anchor.focus();
+    await page.evaluate(() => scrollTo(0, 230));
+    const initialScroll = await page.evaluate(() => scrollY);
+    expect(initialScroll).toBeGreaterThan(0);
+
+    const original = await readVolumeTextContrast(action);
+    expect(original.minimum).toBeGreaterThanOrEqual(4.5);
+    expect(await readVolumeTextContrast(action)).toEqual(original);
+    expect(await page.evaluate(() => scrollY)).toBe(initialScroll);
+    await expect(anchor).toBeFocused();
+
+    await action.evaluate(button => { button.style.color = '#999'; });
+    const lowContrast = await readVolumeTextContrast(action);
+    expect(lowContrast.sampleCount).toBeGreaterThan(0);
+    expect(lowContrast.minimum).toBeLessThan(4.5);
+
+    await action.evaluate(button => { button.style.color = 'transparent'; });
+    await expect(readVolumeTextContrast(action)).rejects.toThrow(/no visible glyph evidence/);
+    await action.evaluate(button => {
+      button.style.removeProperty('color');
+      button.style.clipPath = 'inset(0 90% 0 0)';
+    });
+    await expect(readVolumeTextContrast(action)).rejects.toThrow(/clipped or covered/);
+    await action.evaluate(button => button.style.removeProperty('clip-path'));
+
+    const screenshot = page.screenshot.bind(page);
+    // Move just the ordinary frame to adjacent background, at the same size.
+    page.screenshot = options => {
+      if (!options?.clip || options.style) return screenshot(options);
+      const { clip } = options;
+      return screenshot({ ...options, clip: { ...clip, y: clip.y - 2 * clip.height } });
+    };
+    try {
+      await expect(readVolumeTextContrast(action)).rejects.toThrow(/do not align/);
+    } finally {
+      page.screenshot = screenshot;
+    }
+  });
+
   volumeBehaviorTest('keeps the real Save A action attached to A after Save & Activate B and drives Plan', async ({ page, plans, baseURL }, info) => {
     await page.context().addCookies([{ name: 'ui-scale-level', value: '8', url: baseURL! }]);
     await page.addInitScript(() => localStorage.setItem('ui-scale-level', '8'));
@@ -2512,6 +2563,7 @@ volumeBehaviorTest.describe('Volume ownership · Save', () => {
     expect(deadline).toMatch(/^\d+$/);
     await page.mouse.move(1, 1);
     await expect(page.locator('#liveToast')).toHaveClass(/\bshow\b/);
+    await expect(page.locator('#liveToast')).not.toHaveClass(/\bshowing\b/);
     const initialPaint = await readVolumeTextContrast(standingAction);
     expect.soft(initialPaint.sampleCount, 'Save A toast button paints text').toBeGreaterThan(0);
     expect.soft(initialPaint.minimum, `Save A toast action contrast (${initialPaint.foreground})`).toBeGreaterThanOrEqual(4.5);
@@ -2537,6 +2589,7 @@ volumeBehaviorTest.describe('Volume ownership · Save', () => {
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       await page.mouse.move(1, 1);
       await expect(page.locator('#liveToast')).toHaveClass(/\bshow\b/);
+      await expect(page.locator('#liveToast')).not.toHaveClass(/\bshowing\b/);
       const contrast = await readVolumeTextContrast(standingAction);
       carriedPaint.push({ theme, contrast });
       expect.soft(contrast.sampleCount, `carried toast button paints text in ${theme}`).toBeGreaterThan(0);

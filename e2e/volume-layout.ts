@@ -1,5 +1,5 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
-import { expect } from './strict-fixtures';
+import { expect, test } from './strict-fixtures';
 
 export const CALCULATE_VOLUME = '/api/calculate_volume';
 export const DISTRIBUTION_FIELDS = ['Muscle Group', 'Weekly Sets', 'Sets per Session', 'Status'];
@@ -78,52 +78,181 @@ export async function observeVolumeModal(page: Page, action: Locator, event: 'sh
   return modal;
 }
 
+function volumeTextRegistration(control: Locator) {
+  return control.evaluate(element => {
+    const selector = element.closest('#liveToast')
+      ? '#liveToast .toast-action-slot > button'
+      : '[data-testid="volume-calculate-retry"]';
+    if (document.querySelector(selector) !== element || document.querySelectorAll(selector).length !== 1) {
+      throw new Error('Expected one registered Volume text control');
+    }
+    const glyphs = [];
+    const range = document.createRange();
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      let offset = 0;
+      for (const character of (node as Text).data) {
+        range.setStart(node, offset);
+        offset += character.length;
+        range.setEnd(node, offset);
+        if (/\s/u.test(character)) continue;
+        const { left, top, right, bottom } = range.getBoundingClientRect();
+        const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+        if (left < 0 || top < 0 || right > innerWidth || bottom > innerHeight ||
+            right <= left || bottom <= top || !element.contains(hit)) {
+          throw new Error('Volume text is clipped or covered');
+        }
+        glyphs.push({ character, left, top, right, bottom });
+      }
+    }
+    if (!glyphs.length) throw new Error('Expected native Volume text bounds');
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      if (getComputedStyle(node).opacity !== '1') throw new Error('Volume text is not fully revealed');
+    }
+    const { webkitTextFillColor: foreground, background } = getComputedStyle(element);
+    return { selector, foreground, background, glyphs, scrollX, scrollY, width: innerWidth, height: innerHeight };
+  });
+}
+
 export async function readVolumeTextContrast(control: Locator) {
-  const foreground = await control.evaluate(element => getComputedStyle(element).webkitTextFillColor);
-  const painted = (await control.screenshot({ scale: 'css' })).toString('base64');
-  const background = (await control.screenshot({
-    scale: 'css',
-    style: ':is(#liveToast .toast-action-slot button, [data-testid="volume-calculate-retry"]) { -webkit-text-fill-color: transparent !important; text-decoration-color: transparent !important; }',
-  })).toString('base64');
-  return control.evaluate(async (_control, { foreground, painted, background }) => {
+  const page = control.page();
+  // A real focus change can start a native scroll before the fixed toast is
+  // measured. Let it finish without changing the focus or scroll destination.
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    let x = scrollX;
+    let y = scrollY;
+    let steadyFrames = 0;
+    while (steadyFrames < 3) {
+      await new Promise(requestAnimationFrame);
+      steadyFrames = x === scrollX && y === scrollY ? steadyFrames + 1 : 0;
+      x = scrollX;
+      y = scrollY;
+    }
+  });
+  const registration = await volumeTextRegistration(control);
+  const { foreground, glyphs, selector, width, height } = registration;
+  const x = Math.max(0, Math.floor(Math.min(...glyphs.map(glyph => glyph.left))) - 1);
+  const y = Math.max(0, Math.floor(Math.min(...glyphs.map(glyph => glyph.top))) - 1);
+  const right = Math.min(width, Math.ceil(Math.max(...glyphs.map(glyph => glyph.right))) + 1);
+  const bottom = Math.min(height, Math.ceil(Math.max(...glyphs.map(glyph => glyph.bottom))) + 1);
+  const clip = { x, y, width: right - x, height: bottom - y };
+  const capture = async (ink?: string) => {
+    const screenshot = await page.screenshot({
+      clip, scale: 'css', caret: 'initial',
+      ...(ink === undefined ? {} : { style: `${selector} { -webkit-text-fill-color: ${ink} !important; }` }),
+    });
+    expect(await volumeTextRegistration(control), 'Volume text viewport registration changed during capture').toEqual(registration);
+    return screenshot;
+  };
+  const frames = {
+    ordinary: await capture(),
+    backdrop: await capture('transparent'),
+    black: await capture('#000'),
+    white: await capture('#fff'),
+  };
+  const rasters = Object.values(frames).map(frame => frame.toString('base64'));
+
+  const reading = await page.evaluate(async ({ foreground, glyphs, clip, rasters }) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = clip.width;
+    canvas.height = clip.height;
+    const context = canvas.getContext('2d', { willReadFrequently: true })!;
     const decode = async (raster: string) => {
       const image = new Image();
       image.src = `data:image/png;base64,${raster}`;
       await image.decode();
-      const canvas = document.createElement('canvas');
-      canvas.width = image.width;
-      canvas.height = image.height;
-      const context = canvas.getContext('2d', { willReadFrequently: true })!;
+      if (image.width !== clip.width || image.height !== clip.height) throw new Error('Volume text viewport crop changed size');
       context.drawImage(image, 0, 0);
-      return { context, pixels: context.getImageData(0, 0, image.width, image.height).data,
-        width: image.width, height: image.height };
+      return context.getImageData(0, 0, clip.width, clip.height).data;
     };
-    const actual = await decode(painted);
-    const backdrop = await decode(background);
-    if (actual.width !== backdrop.width || actual.height !== backdrop.height) throw new Error('Text crop changed size');
-    actual.context.clearRect(0, 0, 1, 1);
-    actual.context.fillStyle = foreground;
-    actual.context.fillRect(0, 0, 1, 1);
-    const ink = Array.from(actual.context.getImageData(0, 0, 1, 1).data);
+    const [actual, backdrop, black, white] = await Promise.all(rasters.map(decode));
+    context.clearRect(0, 0, 1, 1);
+    context.fillStyle = foreground;
+    context.fillRect(0, 0, 1, 1);
+    const ink = Array.from(context.getImageData(0, 0, 1, 1).data);
+    const alpha = ink[3] / 255;
+    const channels = [0, 1, 2];
+    const rgb = (pixels: Uint8ClampedArray, offset: number) => channels.map(channel => pixels[offset + channel]);
+    const delta = (a: number[], b: number[]) => Math.max(...a.map((value, channel) => Math.abs(value - b[channel])));
     const luminance = (rgb: number[]) => rgb.reduce((value, component, channel) => {
       const s = component / 255;
       return value + [0.2126, 0.7152, 0.0722][channel] * (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4);
     }, 0);
+    const witnessed = glyphs.map(() => false);
     let minimum = Infinity;
+    let worst;
     let sampleCount = 0;
-    for (let offset = 0; offset < actual.pixels.length; offset += 4) {
-      const bg = Array.from(backdrop.pixels.slice(offset, offset + 3));
-      // Compare only pixels where the original screenshot paints text. Use the
-      // resolved ink over that actual backdrop rather than antialiased edges.
-      if (!bg.some((value, channel) => Math.abs(value - actual.pixels[offset + channel]) >= 16)) continue;
-      const alpha = ink[3] / 255;
-      const bgLuminance = luminance(bg);
-      const fgLuminance = luminance(bg.map((value, channel) => ink[channel] * alpha + value * (1 - alpha)));
-      minimum = Math.min(minimum, (Math.max(bgLuminance, fgLuminance) + 0.05) / (Math.min(bgLuminance, fgLuminance) + 0.05));
-      sampleCount++;
+    let offGlyph = 0;
+    let unstableOffGlyph = 0;
+    let unmatchedCore = 0;
+    for (let row = 0; row < clip.height; row++) {
+      for (let column = 0; column < clip.width; column++) {
+        const offset = (row * clip.width + column) * 4;
+        const bg = rgb(backdrop, offset);
+        const ordinary = rgb(actual, offset);
+        const blackInk = rgb(black, offset);
+        const whiteInk = rgb(white, offset);
+        const coverage = channels.map(channel => (whiteInk[channel] - blackInk[channel]) / 255);
+        if (Math.max(...coverage) <= 2 / 255) {
+          offGlyph++;
+          if ([ordinary, blackInk, whiteInk].some(pixel => delta(pixel, bg) > 3)) unstableOffGlyph++;
+        }
+        if (Math.min(...coverage) < 48 / 255) continue;
+        const x = clip.x + column + 0.5;
+        const y = clip.y + row + 0.5;
+        const found = glyphs.map(glyph => x >= glyph.left && x < glyph.right && y >= glyph.top && y < glyph.bottom);
+        if (!found.some(Boolean)) continue;
+
+        // The two opposite inks locate strokes independently of the ordinary
+        // ink's contrast. Thin, subpixel-antialiased strokes can have only
+        // one well-covered color channel. Use that channel to witness ink.
+        const inkOverBackground = bg.map((value, channel) => value + alpha * (ink[channel] - value));
+        if (channels.some(channel => {
+          const change = ordinary[channel] - bg[channel];
+          return Math.abs(change) > 3 && Math.sign(change) === Math.sign(inkOverBackground[channel] - bg[channel]);
+        })) {
+          found.forEach((inside, index) => { if (inside) witnessed[index] = true; });
+        }
+        // Match the actual paint in the fully registered cores using the
+        // captured black and white endpoints, then measure solid ink against
+        // the local backdrop under the strokes.
+        if (Math.min(...coverage) >= 0.5) {
+          const expected = bg.map((value, channel) => value + alpha *
+            (blackInk[channel] + coverage[channel] * ink[channel] - value));
+          if (delta(ordinary, expected) > 12) unmatchedCore++;
+        }
+        const bgLuminance = luminance(bg);
+        const fgLuminance = luminance(inkOverBackground);
+        const ratio = (Math.max(bgLuminance, fgLuminance) + 0.05) / (Math.min(bgLuminance, fgLuminance) + 0.05);
+        if (ratio < minimum) {
+          minimum = ratio;
+          worst = { x, y, ink: inkOverBackground, background: bg };
+        }
+        sampleCount++;
+      }
     }
-    return { foreground, sampleCount, minimum: sampleCount ? minimum : 0 };
-  }, { foreground, painted, background });
+    const missing = glyphs.filter((_, index) => !witnessed[index]).map(glyph => glyph.character);
+    return { sampleCount, minimum, worst, offGlyph, unstableOffGlyph, unmatchedCore, missing };
+  }, { foreground, glyphs, clip, rasters });
+  const { sampleCount, minimum, worst, offGlyph, unstableOffGlyph, unmatchedCore, missing } = reading;
+  let failure;
+  if (!offGlyph || unstableOffGlyph + unmatchedCore >= Math.max(3, offGlyph * 0.007)) {
+    failure = 'Volume text captures do not align with the glyph witnesses';
+  } else if (!sampleCount || missing.length) {
+    failure = `Volume text has no visible glyph evidence for ${missing.join('')}`;
+  }
+  if (failure) {
+    const info = test.info();
+    await info.attach('Volume text capture registration', {
+      body: JSON.stringify({ registration, clip, reading }, null, 2), contentType: 'application/json',
+    });
+    for (const [name, body] of Object.entries(frames)) {
+      await info.attach(`Volume text ${name}`, { body, contentType: 'image/png' });
+    }
+    throw new Error(`${failure} (${unstableOffGlyph}/${offGlyph} changed background pixels, ${unmatchedCore} unmatched core pixels)`);
+  }
+  return { foreground, sampleCount, minimum, worst };
 }
 
 export async function readVolumePort(port: Locator) {
