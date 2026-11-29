@@ -30,7 +30,11 @@ function setDrawerOpen(open) {
     drawer.setAttribute('aria-hidden', open ? 'false' : 'true');
     toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     backdrop.hidden = !open;
-    localStorage.setItem(STORAGE_KEY, open ? 'true' : 'false');
+    try {
+        localStorage.setItem(STORAGE_KEY, open ? 'true' : 'false');
+    } catch {
+        // The drawer remains usable when storage is unavailable.
+    }
 }
 
 function moveOverlayNodesToBody() {
@@ -63,7 +67,16 @@ function wireDrawer() {
         }
     });
 
-    setDrawerOpen(localStorage.getItem(STORAGE_KEY) === 'true');
+    try {
+        setDrawerOpen(localStorage.getItem(STORAGE_KEY) === 'true');
+    } catch {
+        // Retain the markup state and continue loading targets if storage is unavailable.
+    }
+    if (drawer.style.transition === 'none') {
+        // Settle the restored transform after moving to body before re-enabling interactive motion.
+        drawer.getBoundingClientRect();
+        drawer.style.removeProperty('transition');
+    }
 }
 
 function renderLoading(body) {

@@ -82,6 +82,8 @@ export function initializeWorkoutLog() {
         initializeFieldSorting(workoutLogTable);
     }
 
+    bindClearLogTouchPress();
+
     // Move modal to body for proper z-index stacking, THEN bind events
     moveModalToBody();
 
@@ -107,6 +109,29 @@ function initializeVideoPlayButtons() {
             openExerciseVideoModal(videoId, exerciseName, btn);
         });
     });
+}
+
+function bindClearLogTouchPress() {
+    const button = document.getElementById('clear-log-btn');
+    if (!button) return;
+
+    let touchPointerId = null;
+    // Chromium can defer :active while it distinguishes a tap from a pan.
+    button.addEventListener('pointerdown', event => {
+        if (!event.isTrusted || !event.isPrimary || event.pointerType !== 'touch' || event.button !== 0 ||
+            button.matches(':disabled, [aria-disabled="true"]')) return;
+        touchPointerId = event.pointerId;
+        button.setAttribute('data-touch-pressed', '');
+    }, { passive: true });
+
+    function clearTouchPress(event) {
+        if (event.pointerId !== touchPointerId) return;
+        touchPointerId = null;
+        button.removeAttribute('data-touch-pressed');
+    }
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'pointerleave']) {
+        button.addEventListener(type, clearTouchPress, { passive: true });
+    }
 }
 
 /**

@@ -437,6 +437,30 @@
     </div>
 </div>
 
+<script>
+    (() => {
+        try {
+            if (localStorage.getItem('vpDrawer.open') !== 'true') return;
+        } catch {
+            return;
+        }
+
+        // Restore as the overlay is parsed, before the deferred Plan module and the first styled frame.
+        const observer = new MutationObserver(() => {
+            const drawer = document.getElementById('vpDrawer');
+            const toggle = document.getElementById('vpToggle');
+            const backdrop = document.getElementById('vpBackdrop');
+            if (!drawer || !toggle || !backdrop) return;
+
+            observer.disconnect();
+            drawer.style.transition = 'none';
+            drawer.setAttribute('aria-hidden', 'false');
+            toggle.setAttribute('aria-expanded', 'true');
+            backdrop.hidden = false;
+        });
+        observer.observe(document.currentScript.parentElement, { childList: true });
+    })();
+</script>
 <aside id="vpDrawer"
        class="vp-drawer ui-drawer"
        aria-hidden="true"

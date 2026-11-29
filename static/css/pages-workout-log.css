@@ -145,3 +145,10 @@
 @media (min-width: 768px) and (max-width: 1359.98px) {
   .ui-data-table tbody { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Pair the touch hold color with an immediate return to rest after cancellation. */
+#clear-log-btn { transition: none; }
+#clear-log-btn[data-touch-pressed]:not(:disabled, [aria-disabled="true"]) {
+  background-color: var(--ui-pressed-fill, color-mix(in srgb, var(--surface-2) 82%, currentcolor));
+  border-color: currentcolor;
+}
