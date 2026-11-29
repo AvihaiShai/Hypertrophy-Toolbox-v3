@@ -1861,24 +1861,37 @@ motionTest.describe('Motion acceptance · desktop and touch press', () => {
       });
       const down = trace.events.find(event => event.name === 'pointerdown' && event.matches.includes('control'));
       const started = trace.events.find(event => event.name === 'touchstart' && event.matches.includes('control'));
-      const cancelled = trace.events.find(event => event.name === 'touchcancel' && event.matches.includes('control'));
+      const pointerCancelled = trace.events.find(event => event.name === 'pointercancel' && event.matches.includes('control'));
+      const touchCancelled = trace.events.find(event => event.name === 'touchcancel' && event.matches.includes('control'));
       expect(down).toMatchObject({ trusted: true });
       expect(started).toMatchObject({ trusted: true });
-      expect(cancelled).toMatchObject({ trusted: true });
+      expect(pointerCancelled).toMatchObject({ trusted: true });
+      expect(touchCancelled).toMatchObject({ trusted: true });
+
       const rest = trace.frames.filter(frame => frame.at < down!.at).at(-1)?.targets.control;
-      const held = trace.frames.filter(frame => frame.at >= down!.at && frame.at < cancelled!.at);
-      expect(rest?.hit, 'resting Clear Log is exposed before touch').toBe(true);
+      const held = trace.frames.filter(frame => frame.at >= down!.at && frame.at < pointerCancelled!.at);
+      const released = trace.frames.filter(frame => frame.at >= touchCancelled!.at);
+      expect(rest, 'resting Clear Log is exposed before touch').toMatchObject({ hit: true, visibility: 'visible', opacity: 1 });
       expect(held.length, 'actual touch stays down across several sampled frames').toBeGreaterThan(2);
-      expect(held.every(frame => frame.targets.control?.hit), 'Clear Log remains a hit target throughout held touch').toBe(true);
+      expect(released.length, 'the cancellation has a sampled rendered frame').toBeGreaterThan(0);
+
+      const interaction = [...held, ...released];
+      expect(interaction.every(frame => {
+        const control = frame.targets.control;
+        return control?.hit && control.visibility === 'visible' && control.opacity === 1 && !frame.modalOpen;
+      }), 'Clear Log remains exposed and the modal stays closed throughout the hold and cancellation').toBe(true);
       const pressed = targetPaint(held[0].targets.control!);
-      expect.soft(held[0].targets.control?.active, 'first rendered touch frame has the native active state').toBe(true);
-      expect.soft(pressed, 'first rendered touch frame changes real button paint').not.toEqual(targetPaint(rest!));
+      const restingPaint = targetPaint(rest!);
+      // Touch gesture recognition can defer :active. The first paint is the contract.
+      expect.soft(pressed, 'first rendered touch frame changes real button paint').not.toEqual(restingPaint);
       expect.soft(held.map(frame => targetPaint(frame.targets.control!)), 'touch paint is stable through the hold')
         .toEqual(held.map(() => pressed));
+      expect(released.map(frame => targetPaint(frame.targets.control!)), 'the first frame after cancellation returns to resting paint')
+        .toEqual(released.map(() => restingPaint));
       const restingBounds = targetPosition(rest!);
-      const movement = held.flatMap(frame =>
+      const movement = interaction.flatMap(frame =>
         targetPosition(frame.targets.control!).map((edge, index) => Math.abs(edge - restingBounds[index])));
-      expect(Math.max(...movement), 'touch press keeps all four bounds stable').toBeLessThanOrEqual(0.25);
+      expect(Math.max(...movement), 'touch press and cancellation keep all four bounds stable').toBeLessThanOrEqual(0.25);
       expect(trace.events.filter(event => event.name === 'click' && event.matches.includes('control'))).toEqual([]);
       await expect(dialog).toBeHidden();
       expect(writes).toEqual([]);
