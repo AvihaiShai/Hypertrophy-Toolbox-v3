@@ -11,7 +11,7 @@
  */
 import type { Locator, Page, Response, Route } from '@playwright/test';
 import { test as dataSafetyTest } from './console-guard';
-import { distribution, expectDistributionKeyboardScroll, expectRangeTarget, rangeHitTarget, renderVolume, VOLUME_INPUT } from './volume-layout';
+import { distribution, expectDistributionKeyboardScroll, expectRangeTarget, rangeHitTarget, readVolumeTextContrast, renderVolume, VOLUME_INPUT } from './volume-layout';
 import {
   test,
   expect,
@@ -2388,9 +2388,12 @@ volumeBehaviorTest.describe('Volume overlap · active Delete warning', () => {
 });
 
 volumeBehaviorTest.describe('Volume ownership · Save', () => {
-  volumeBehaviorTest('keeps the real Save A action attached to A after Save & Activate B and drives Plan', async ({ page, plans }) => {
+  volumeBehaviorTest('keeps the real Save A action attached to A after Save & Activate B and drives Plan', async ({ page, plans, baseURL }, info) => {
+    await page.context().addCookies([{ name: 'ui-scale-level', value: '8', url: baseURL! }]);
+    await page.addInitScript(() => localStorage.setItem('ui-scale-level', '8'));
     const requests = observeVolumeRequests(page);
     await openVolume(page);
+    await expect(page.locator('html')).toHaveAttribute('data-scale', '8');
     await calculateSuccessfully(page);
 
     const saved = await saveFromPage(page, false);
@@ -2402,6 +2405,13 @@ volumeBehaviorTest.describe('Volume ownership · Save', () => {
     await expect.soft(standingAction).toHaveText(actionLabel, { timeout: 500 });
     await expect.soft(standingAction).toHaveAccessibleName(actionLabel, { timeout: 500 });
     await expect(page.locator(TOAST_MESSAGE)).toHaveText(`Plan #${idA} saved.`);
+    const deadline = await standingAction.getAttribute('data-action-deadline');
+    expect(deadline).toMatch(/^\d+$/);
+    await page.mouse.move(1, 1);
+    await expect(page.locator('#liveToast')).toHaveClass(/\bshow\b/);
+    const initialPaint = await readVolumeTextContrast(standingAction);
+    expect.soft(initialPaint.sampleCount, 'Save A toast button paints text').toBeGreaterThan(0);
+    expect.soft(initialPaint.minimum, `Save A toast action contrast (${initialPaint.foreground})`).toBeGreaterThanOrEqual(4.5);
 
     await page.locator(SELECTORS.TRAINING_DAYS).selectOption('5');
     const activated = await saveFromPage(page, true);
@@ -2414,6 +2424,58 @@ volumeBehaviorTest.describe('Volume ownership · Save', () => {
     await expect(standingAction).toBeVisible();
     await expect.soft(standingAction).toHaveText(actionLabel, { timeout: 500 });
     await expect.soft(standingAction).toHaveAccessibleName(actionLabel, { timeout: 500 });
+    await expect(standingAction).toHaveAttribute('data-action-deadline', deadline!);
+
+    const originalViewport = page.viewportSize()!;
+    const readings = [];
+    const carriedPaint = [];
+    for (const theme of ['light', 'dark'] as const) {
+      if (theme === 'dark') await page.locator('#darkModeToggle').click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await page.mouse.move(1, 1);
+      await expect(page.locator('#liveToast')).toHaveClass(/\bshow\b/);
+      const contrast = await readVolumeTextContrast(standingAction);
+      carriedPaint.push({ theme, contrast });
+      expect.soft(contrast.sampleCount, `carried toast button paints text in ${theme}`).toBeGreaterThan(0);
+      expect.soft(contrast.minimum, `carried toast action contrast in ${theme} (${contrast.foreground})`).toBeGreaterThanOrEqual(4.5);
+      for (const width of [320, 360, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        const label = await standingAction.evaluate(button => {
+          const text = document.createRange();
+          text.selectNodeContents(button);
+          const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+          let lastText: Text | null = null;
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            if (node.textContent?.trim()) lastText = node as Text;
+          }
+          const glyph = document.createRange();
+          if (lastText) {
+            glyph.setStart(lastText, lastText.length - 1);
+            glyph.setEnd(lastText, lastText.length);
+          }
+          const measure = ({ left, right, top, bottom }: DOMRect) => {
+            const fits = right > left && bottom > top && left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight;
+            const center = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+            return { left, right, top, bottom, fits, hits: !!center && button.contains(center) };
+          };
+          return {
+            text: Array.from(text.getClientRects(), measure),
+            lastCharacter: glyph.toString(),
+            lastGlyph: measure(glyph.getBoundingClientRect()),
+            viewport: innerWidth,
+          };
+        });
+        readings.push({ theme, width, label });
+        expect.soft(label.text.length, `${theme} ${width}px real action label is laid out`).toBeGreaterThan(0);
+        expect.soft(label.text.every(rect => rect.fits && rect.hits), `${theme} ${width}px full action label fits and receives hits`).toBe(true);
+        expect.soft(label.lastCharacter, `${theme} ${width}px the label ends with its named ID suffix`).toBe(')');
+        expect.soft(label.lastGlyph, `${theme} ${width}px the last glyph fits and receives a hit`).toMatchObject({ fits: true, hits: true });
+      }
+      await page.setViewportSize(originalViewport);
+    }
+    await info.attach('carried action label geometry and contrast', {
+      body: JSON.stringify({ readings, initialPaint, carriedPaint }), contentType: 'application/json',
+    });
 
     await Promise.all([responseFor(page, 'POST', `${planPath(idA)}/activate`), standingAction.press('Enter')]);
     await expect(historyStar(page, idA, true)).toBeVisible();

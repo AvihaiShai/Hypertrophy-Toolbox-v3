@@ -32,7 +32,7 @@ import { moreButton, planHeader } from './workout-plan-redesign';
 import { requireIsolatedFixtureServer } from './body-composition-fixture';
 import {
   CALCULATE_VOLUME, calculateVolume, deleteVolumeFixtures, expectDistributionKeyboardScroll, historyDelete, observeVolumeModal,
-  renderVolume, saveVolumeFixture, VOLUMES,
+  readVolumeTextContrast, renderVolume, saveVolumeFixture, VOLUMES,
 } from './volume-layout';
 
 /** WCAG 2.1 SC 1.4.3 floor for normal-size body text. */
@@ -1167,6 +1167,26 @@ test.describe('Volume Splitter revealed Retry accessibility', () => {
       await expect(retry).toBeVisible();
       await expect(retry).toHaveAccessibleName(/Retry/);
       await expect(page.locator('.results-section')).toBeHidden();
+      const heading = page.getByRole('heading', { name: 'Calculation failed', exact: true });
+      await expect(heading).toBeVisible();
+      const paint = await heading.evaluate(element => {
+        const probe = document.createElement('span');
+        probe.style.cssText = 'display: none; color: var(--ui-danger)';
+        element.append(probe);
+        const colors = { heading: getComputedStyle(element).color, danger: getComputedStyle(probe).color };
+        probe.remove();
+        return colors;
+      });
+      expect.soft(paint.heading, `Calculation failed heading resolves the danger token in ${theme}`).toBe(paint.danger);
+      await page.mouse.move(1, 1);
+      const toast = page.locator('#liveToast');
+      await expect(toast).toHaveClass(/\bshow\b/);
+      const toastRetry = toast.getByRole('button', { name: 'Retry volume calculation', exact: true });
+      for (const [surface, control] of [['inline Retry', retry], ['error toast Retry', toastRetry]] as const) {
+        const contrast = await readVolumeTextContrast(control);
+        expect.soft(contrast.sampleCount, `${surface} paints text in ${theme}`).toBeGreaterThan(0);
+        expect.soft(contrast.minimum, `${surface} contrast in ${theme} (${contrast.foreground})`).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+      }
       await scanVolumeState(page, 'revealed Retry', theme);
       await retry.focus();
       await page.keyboard.press('Enter');

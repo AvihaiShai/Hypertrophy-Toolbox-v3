@@ -95,6 +95,45 @@ async function reachable(control: Locator) {
   });
 }
 
+async function readTableBodyFill(table: Locator) {
+  return table.evaluate(element => {
+    const panel = element.closest('.ui-panel')!;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const context = canvas.getContext('2d', { willReadFrequently: true })!;
+    const fill = (target: Element) => {
+      const layers = [];
+      for (let node: Element | null = target; node; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        layers.unshift({ element: node.tagName, color: style.backgroundColor, image: style.backgroundImage });
+        if (node === panel) break;
+      }
+      context.clearRect(0, 0, 1, 1);
+      for (const layer of layers) {
+        context.fillStyle = layer.color;
+        context.fillRect(0, 0, 1, 1);
+      }
+      return { rgba: Array.from(context.getImageData(0, 0, 1, 1).data), layers };
+    };
+    const rows = Array.from(element.querySelectorAll<HTMLTableRowElement>('tbody > tr')).slice(0, 2);
+    return {
+      panel: fill(panel).rgba,
+      rows: rows.map(row => ({
+        label: row.cells[0].innerText,
+        fill: fill(row),
+        cells: Array.from(row.cells).map(fill),
+      })),
+    };
+  });
+}
+
+function sharesPanelFill(reading: Awaited<ReturnType<typeof readTableBodyFill>>, fields: number) {
+  return reading.panel[3] === 255 && reading.rows.length === 2 && reading.rows.every(row =>
+    row.label.trim() && row.cells.length === fields && [row.fill, ...row.cells].every(fill =>
+      fill.rgba.every((channel, index) => channel === reading.panel[index]) &&
+      fill.layers.every(layer => layer.image === 'none')));
+}
+
 test('ordinary Volume frame, contained columns and single responsive row sources', async ({ page, baseURL }) => {
   const frame = await expectFrameRun(page, baseURL);
   await installFrameSettings(page);
@@ -138,6 +177,13 @@ test('ordinary Volume frame, contained columns and single responsive row sources
       const cards = pass.width < 768;
       const result = page.locator('table:has(#results-body)');
       const history = historyTable(page);
+      if (pass.theme === 'dark' && pass.scale === 6 && [390, 1440].includes(pass.width)) {
+        await page.mouse.move(1, 1);
+        const fills = { distribution: await readTableBodyFill(result), history: await readTableBodyFill(history) };
+        evidence.push({ ...pass, fills });
+        record('Distribution rows and cells keep the shared panel fill', sharesPanelFill(fills.distribution, DISTRIBUTION_FIELDS.length));
+        record('History rows and cells keep the shared panel fill', sharesPanelFill(fills.history, HISTORY_FIELDS.length));
+      }
       const historyPort = await readVolumePort(history.locator('..'));
       record('long History grows in page flow without an extra scroll stop',
         historyPort.maximumHeight === 'none' && historyPort.maximum <= 1 && historyPort.tabIndex < 0 && historyPort.lastInside);

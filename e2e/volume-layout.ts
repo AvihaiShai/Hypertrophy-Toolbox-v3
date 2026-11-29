@@ -77,6 +77,54 @@ export async function observeVolumeModal(page: Page, action: Locator, event: 'sh
   return modal;
 }
 
+export async function readVolumeTextContrast(control: Locator) {
+  const foreground = await control.evaluate(element => getComputedStyle(element).webkitTextFillColor);
+  const painted = (await control.screenshot({ scale: 'css' })).toString('base64');
+  const background = (await control.screenshot({
+    scale: 'css',
+    style: ':is(#liveToast .toast-action-slot button, [data-testid="volume-calculate-retry"]) { -webkit-text-fill-color: transparent !important; text-decoration-color: transparent !important; }',
+  })).toString('base64');
+  return control.evaluate(async (_control, { foreground, painted, background }) => {
+    const decode = async (raster: string) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${raster}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d', { willReadFrequently: true })!;
+      context.drawImage(image, 0, 0);
+      return { context, pixels: context.getImageData(0, 0, image.width, image.height).data,
+        width: image.width, height: image.height };
+    };
+    const actual = await decode(painted);
+    const backdrop = await decode(background);
+    if (actual.width !== backdrop.width || actual.height !== backdrop.height) throw new Error('Text crop changed size');
+    actual.context.clearRect(0, 0, 1, 1);
+    actual.context.fillStyle = foreground;
+    actual.context.fillRect(0, 0, 1, 1);
+    const ink = Array.from(actual.context.getImageData(0, 0, 1, 1).data);
+    const luminance = (rgb: number[]) => rgb.reduce((value, component, channel) => {
+      const s = component / 255;
+      return value + [0.2126, 0.7152, 0.0722][channel] * (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4);
+    }, 0);
+    let minimum = Infinity;
+    let sampleCount = 0;
+    for (let offset = 0; offset < actual.pixels.length; offset += 4) {
+      const bg = Array.from(backdrop.pixels.slice(offset, offset + 3));
+      // Compare only pixels where the original screenshot paints text. Use the
+      // resolved ink over that actual backdrop rather than antialiased edges.
+      if (!bg.some((value, channel) => Math.abs(value - actual.pixels[offset + channel]) >= 16)) continue;
+      const alpha = ink[3] / 255;
+      const bgLuminance = luminance(bg);
+      const fgLuminance = luminance(bg.map((value, channel) => ink[channel] * alpha + value * (1 - alpha)));
+      minimum = Math.min(minimum, (Math.max(bgLuminance, fgLuminance) + 0.05) / (Math.min(bgLuminance, fgLuminance) + 0.05));
+      sampleCount++;
+    }
+    return { foreground, sampleCount, minimum: sampleCount ? minimum : 0 };
+  }, { foreground, painted, background });
+}
+
 export async function readVolumePort(port: Locator) {
   return port.evaluate((element: HTMLElement) => {
     const last = element.querySelector('tbody tr:last-child');

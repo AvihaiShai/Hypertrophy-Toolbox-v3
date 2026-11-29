@@ -10,9 +10,10 @@
  *  - Drawer open state persists across reloads.
  */
 import type { Page, Response } from '@playwright/test';
-import { test, expect, ROUTES, SELECTORS, waitForPageReady, resetWorkoutPlan } from './fixtures';
+import { test as base, expect, ROUTES, SELECTORS, waitForPageReady, resetWorkoutPlan } from './fixtures';
 
 const VOLUME_PROGRESS_ENDPOINT = '/api/volume_progress';
+const SAVE_VOLUME_ENDPOINT = '/api/save_volume_plan';
 const DRAWER_VIEWPORTS = [
     { name: 'desktop', width: 1440, height: 900 },
     { name: 'tablet', width: 768, height: 900 },
@@ -29,14 +30,39 @@ async function clearActivePlans(page: Page) {
     }
 }
 
-async function saveAndActivatePlan(page: Page, body: Record<string, unknown>) {
-    const response = await page.request.post('/api/save_volume_plan', {
-        data: { activate: true, ...body }
-    });
-    expect(response.ok(), 'expected /api/save_volume_plan to succeed').toBeTruthy();
-    const payload = await response.json();
-    return payload?.data?.plan_id ?? payload?.plan_id;
-}
+const test = base.extend<{
+    volumePlans: {
+        saveAndActivate: (body: Record<string, unknown>) => Promise<number>;
+        trackSave: (response: Response) => Promise<number>;
+    };
+}>({
+    volumePlans: async ({ page }, use) => {
+        const ids = new Set<number>();
+        const trackSave = async (response: { ok(): boolean; json(): Promise<unknown> }) => {
+            expect(response.ok(), `expected ${SAVE_VOLUME_ENDPOINT} to succeed`).toBeTruthy();
+            const payload = await response.json() as { data?: { plan_id?: number }; plan_id?: number };
+            const id = payload?.data?.plan_id ?? payload?.plan_id;
+            if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1) {
+                throw new Error(`${SAVE_VOLUME_ENDPOINT} did not return a saved plan ID`);
+            }
+            ids.add(id);
+            return id;
+        };
+        try {
+            await use({
+                trackSave,
+                saveAndActivate: async body => trackSave(await page.request.post(SAVE_VOLUME_ENDPOINT, {
+                    data: { activate: true, ...body },
+                })),
+            });
+        } finally {
+            for (const id of ids) {
+                const response = await page.request.delete(`/api/volume_plan/${id}`);
+                expect([200, 404], `cleanup of temporary volume plan #${id}`).toContain(response.status());
+            }
+        }
+    },
+});
 
 async function addExerciseToPlan(page: Page, exercise: string, sets: number, routine = 'GYM - Full Body - Workout A') {
     const response = await page.request.post('/add_exercise', {
@@ -170,8 +196,8 @@ test.describe('Plan volume progress drawer', () => {
         consoleErrors.assertNoErrors();
     });
 
-    test('happy path basic: drawer reflects planned vs target after add', async ({ page }) => {
-        await saveAndActivatePlan(page, {
+    test('happy path basic: drawer reflects planned vs target after add', async ({ page, volumePlans }) => {
+        await volumePlans.saveAndActivate({
             mode: 'basic',
             training_days: 4,
             volumes: {
@@ -205,8 +231,8 @@ test.describe('Plan volume progress drawer', () => {
         await expect.poll(async () => getDrawerRowText(page, 'Triceps')).toBe('0 / 10');
     });
 
-    test('replace exercise still refreshes drawer when sets are unchanged', async ({ page }) => {
-        await saveAndActivatePlan(page, {
+    test('replace exercise still refreshes drawer when sets are unchanged', async ({ page, volumePlans }) => {
+        await volumePlans.saveAndActivate({
             mode: 'basic',
             training_days: 4,
             volumes: {
@@ -238,8 +264,8 @@ test.describe('Plan volume progress drawer', () => {
         await expect.poll(async () => getDrawerRowText(page, 'Quadriceps')).toBe('3 / 16');
     });
 
-    test('clear plan refreshes drawer to all zeros', async ({ page }) => {
-        await saveAndActivatePlan(page, {
+    test('clear plan refreshes drawer to all zeros', async ({ page, volumePlans }) => {
+        await volumePlans.saveAndActivate({
             mode: 'basic',
             training_days: 4,
             volumes: {
@@ -266,8 +292,8 @@ test.describe('Plan volume progress drawer', () => {
         await expect.poll(async () => getDrawerRowText(page, 'Quadriceps')).toBe('0 / 16');
     });
 
-    test('starter plan generate refreshes drawer with populated rows', async ({ page }) => {
-        await saveAndActivatePlan(page, {
+    test('starter plan generate refreshes drawer with populated rows', async ({ page, volumePlans }) => {
+        await volumePlans.saveAndActivate({
             mode: 'basic',
             training_days: 4,
             volumes: {
@@ -316,8 +342,8 @@ test.describe('Plan volume progress drawer', () => {
         }, { timeout: 5000 }).toBe(true);
     });
 
-    test('deactivate from history collapses drawer to empty state', async ({ page }) => {
-        const planId = await saveAndActivatePlan(page, {
+    test('deactivate from history collapses drawer to empty state', async ({ page, volumePlans }) => {
+        const planId = await volumePlans.saveAndActivate({
             mode: 'basic',
             training_days: 3,
             volumes: { Chest: { weekly_sets: 12, status: 'optimal' } }
@@ -342,8 +368,8 @@ test.describe('Plan volume progress drawer', () => {
         await expect(page.locator('#vpActiveSummary')).toContainText('No active plan');
     });
 
-    test('drawer open state persists across reload', async ({ page }) => {
-        await saveAndActivatePlan(page, {
+    test('drawer open state persists across reload', async ({ page, volumePlans }) => {
+        await volumePlans.saveAndActivate({
             mode: 'basic',
             training_days: 3,
             volumes: { Chest: { weekly_sets: 12, status: 'optimal' } }
@@ -361,8 +387,8 @@ test.describe('Plan volume progress drawer', () => {
         await expect(page.locator('#vpDrawer')).toHaveAttribute('aria-hidden', 'false');
     });
 
-    test('deleting the active plan degrades gracefully', async ({ page }) => {
-        const planId = await saveAndActivatePlan(page, {
+    test('deleting the active plan degrades gracefully', async ({ page, volumePlans }) => {
+        const planId = await volumePlans.saveAndActivate({
             mode: 'basic',
             training_days: 3,
             volumes: { Chest: { weekly_sets: 12, status: 'optimal' } }
@@ -378,8 +404,8 @@ test.describe('Plan volume progress drawer', () => {
         await expect(page.locator('#vpDrawer .vp-state')).toContainText(/No active volume plan/i);
     });
 
-    test('untargeted muscles render under "Bonus from compounds", not as N / 0', async ({ page }) => {
-        await saveAndActivatePlan(page, {
+    test('untargeted muscles render under "Bonus from compounds", not as N / 0', async ({ page, volumePlans }) => {
+        await volumePlans.saveAndActivate({
             mode: 'basic',
             training_days: 4,
             volumes: {
@@ -421,7 +447,7 @@ test.describe('Plan volume progress drawer', () => {
         await expect(targetedList.locator('.vp-row__name', { hasText: 'Triceps' })).toHaveCount(0);
     });
 
-    test('§10.5: Save & Activate via UI moves keyboard focus to the active-plan summary', async ({ page }) => {
+    test('§10.5: Save & Activate via UI moves keyboard focus to the active-plan summary', async ({ page, volumePlans }) => {
         await page.goto(ROUTES.VOLUME_SPLITTER);
         await waitForPageReady(page);
 
@@ -439,10 +465,10 @@ test.describe('Plan volume progress drawer', () => {
 
         await Promise.all([
             page.waitForResponse((response) =>
-                response.url().includes('/api/save_volume_plan') &&
+                new URL(response.url()).pathname === SAVE_VOLUME_ENDPOINT &&
                 response.request().method() === 'POST' &&
                 response.ok()
-            ),
+            ).then(volumePlans.trackSave),
             page.waitForResponse((response) =>
                 response.url().includes('/api/volume_history') &&
                 response.request().method() === 'GET' &&
@@ -455,8 +481,8 @@ test.describe('Plan volume progress drawer', () => {
         await expect(summary).toBeFocused();
     });
 
-    test('advanced mode keys drawer rows by advanced muscle names', async ({ page }) => {
-        await saveAndActivatePlan(page, {
+    test('advanced mode keys drawer rows by advanced muscle names', async ({ page, volumePlans }) => {
+        await volumePlans.saveAndActivate({
             mode: 'advanced',
             training_days: 4,
             volumes: {
@@ -476,13 +502,13 @@ test.describe('Plan volume progress drawer', () => {
 
     for (const viewport of DRAWER_VIEWPORTS) {
         for (const theme of DRAWER_THEMES) {
-            test(`viewport matrix: ${viewport.name} ${theme}`, async ({ page }) => {
+            test(`viewport matrix: ${viewport.name} ${theme}`, async ({ page, volumePlans }) => {
                 await page.setViewportSize({ width: viewport.width, height: viewport.height });
                 await page.addInitScript((desiredTheme) => {
                     localStorage.setItem('darkMode', desiredTheme === 'dark' ? 'true' : 'false');
                 }, theme);
 
-                await saveAndActivatePlan(page, {
+                await volumePlans.saveAndActivate({
                     mode: 'basic',
                     training_days: 4,
                     volumes: {
