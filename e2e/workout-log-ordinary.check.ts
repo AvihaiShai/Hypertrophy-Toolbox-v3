@@ -13,6 +13,7 @@ import { expect, ROUTES, test } from './strict-fixtures';
 
 // The scratch seeder preserves these IDs from the signed Workout Log fixture.
 const owner = 'tr[data-log-id="5"]';
+const bench = 'tr[data-log-id="3"]';
 const score = (row: string, field: string) => `${row} [data-field="scored_${field}"]`;
 const weight = score(owner, 'weight');
 const rir = score(owner, 'rir');
@@ -31,7 +32,7 @@ type Input = {
   onTrigger: boolean; onDetails: boolean; onInput: boolean; inDetails: boolean;
   editor: boolean; expanded: string | null; top: string | null;
   detailsBox: Edges | null;
-  targetTag: string; targetRow: string | null; onPrescription: boolean; onExerciseName: boolean;
+  targetTag: string; targetRow: string | null; onPrescription: boolean; onExerciseName: boolean; onAnyDetails: boolean;
 };
 type DocumentProbe = { samples: Sample[]; input: Input[]; initializationEventAt: number | null };
 declare global {
@@ -118,6 +119,7 @@ function observe(config: { owner: string; weight: string; rpe: string; details: 
         targetRow: event.target.closest('tr[data-log-id]')?.getAttribute('data-log-id') ?? null,
         onPrescription: event.target.matches('.log-prescription'),
         onExerciseName: event.target.matches('.exercise-name'),
+        onAnyDetails: Boolean(event.target.closest('.log-details')),
       });
     }, true);
   }
@@ -703,6 +705,126 @@ for (const motion of ['no-preference', 'reduce'] as const) {
       }
     });
   }
+}
+
+for (const [motion, holdMs] of [['no-preference', 180], ['reduce', 0]] as const) {
+  test(`ordinary 320 px Bench Details accepts a native gesture with a live Squat draft in ${motion}`, async ({ page, baseURL }, info) => {
+    await prepare(page, baseURL, 'dark', 320, 8, motion);
+    await open(page, 'dark');
+    const input = page.locator(`${rpe} input`);
+    const value = page.locator(`${rpe} .editable-text`);
+    const squatDetails = page.locator(details);
+    const benchDetails = page.locator(`${bench} .log-details`);
+    const writes: Request[] = [];
+    page.on('request', request => { if (isScoreWrite(request)) writes.push(request); });
+    const savedScores = async () => {
+      const response = await page.request.get('/get_workout_logs');
+      expect(response.ok()).toBe(true);
+      const payload = await response.json();
+      expect(payload.ok).toBe(true);
+      return [5, 3].map(id => {
+        const row = payload.data.find((candidate: { id: number }) => candidate.id === id);
+        expect(row, `RPE fixture record ${id}`).toBeDefined();
+        return { id, rpe: Number(row.scored_rpe) };
+      });
+    };
+    const baseline = [{ id: 5, rpe: 10 }, { id: 3, rpe: 10 }];
+    await expect(page.locator(`${bench} .exercise-name`)).toHaveText('Barbell Bench Press');
+    expect(await page.locator(owner).evaluate(row => row.nextElementSibling?.getAttribute('data-log-id'))).toBe('3');
+    expect(await savedScores()).toEqual(baseline);
+    try {
+      await page.locator(owner).evaluate(row => row.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await page.locator(`${rpe} .log-trigger`).click();
+      await expect(input).toBeFocused();
+      await input.press('ControlOrMeta+a');
+      await page.keyboard.type('9.5');
+      await expect(input).toHaveValue('9.5');
+      await expect(value).toHaveText('10.0');
+      const viewport = page.viewportSize()!;
+      const bounds = await benchDetails.boundingBox();
+      if (!bounds) throw new Error('Bench Details has no box');
+      const wheel = Math.round(bounds.y + bounds.height / 2 - viewport.height * 0.62);
+      const beforeWheel = await page.evaluate(() => scrollY);
+      expect(wheel, 'Bench Details requires downward wheel scrolling').toBeGreaterThan(12);
+      await page.mouse.move(8, Math.round(viewport.height * 0.45));
+      await page.mouse.wheel(0, wheel);
+      await page.waitForFunction(selector => {
+        const button = document.querySelector(selector);
+        if (!button) return false;
+        const box = button.getBoundingClientRect();
+        const x = Math.round(box.left + box.width / 2);
+        const y = Math.round(box.top + box.height / 2);
+        return y > innerHeight * 0.4 && y < innerHeight * 0.73 && button.contains(document.elementFromPoint(x, y));
+      }, `${bench} .log-details`);
+      expect(await page.evaluate(() => scrollY)).toBeGreaterThan(beforeWheel);
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue('9.5');
+      await expect(squatDetails).toHaveAttribute('aria-expanded', 'false');
+      await expect(benchDetails).toHaveAttribute('aria-expanded', 'false');
+      expect(await savedScores()).toEqual(baseline);
+      expect(writes).toHaveLength(0);
+
+      const visible = await benchDetails.boundingBox();
+      if (!visible) throw new Error('Bench Details disappeared after scrolling');
+      const x = Math.round(visible.x + visible.width / 2);
+      const y = Math.round(visible.y + visible.height / 2);
+      const start = await page.evaluate(() => window.workoutLogOrdinary.input.length);
+      const acknowledgement = page.waitForResponse(response => isScoreWrite(response.request()), { timeout: 4000 })
+        .catch(() => null);
+      let held;
+      if (holdMs) {
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        try {
+          await new Promise(resolve => setTimeout(resolve, holdMs));
+          held = {
+            writes: writes.length, expanded: await benchDetails.getAttribute('aria-expanded'),
+            focused: await input.evaluate(node => node === document.activeElement),
+            draft: await input.inputValue(), benchBox: await benchDetails.boundingBox(),
+          };
+        } finally {
+          await page.mouse.up();
+        }
+      } else {
+        await page.mouse.click(x, y);
+      }
+      const response = await acknowledgement;
+      const body = await response?.json();
+      const events = await page.evaluate(start => window.workoutLogOrdinary.input.slice(start), start);
+      const requests = writes.map(request => request.postDataJSON());
+      const persisted = await savedScores();
+      const expanded = await benchDetails.getAttribute('aria-expanded');
+      const holdObservedMs = events.length >= 2 ? events[1].time - events[0].time : null;
+      await attach(info, 'bench-details-with-squat-draft.json', 'application/json', JSON.stringify({
+        motion, wheel, beforeWheel, point: { x, y }, visible, held, events, requests, persisted, expanded,
+        holdObservedMs, acknowledgement: response?.status(),
+      }));
+      if (holdMs) {
+        expect.soft(holdObservedMs).toBeGreaterThanOrEqual(holdMs - 5);
+        expect.soft(held).toMatchObject({ writes: 0, expanded: 'false', focused: true, draft: '9.5' });
+      }
+      expect(events.map(event => event.type)).toEqual(['pointerdown', 'pointerup', 'click']);
+      expect.soft(events.every(event => event.x === x && event.y === y && event.targetRow === '3' && event.onAnyDetails),
+        'all native events at the fixed point reached Bench Details').toBe(true);
+      expect.soft(expanded, 'Bench expanded on the first attempt').toBe('true');
+      expect(response?.ok() && body?.ok).toBe(true);
+      expect(requests).toEqual([{ id: '5', updates: { scored_rpe: '9.5' } }]);
+      expect(persisted).toEqual([{ id: 5, rpe: 9.5 }, baseline[1]]);
+      await expect(benchDetails).toBeFocused();
+      await expect(squatDetails).toHaveAttribute('aria-expanded', 'false');
+      await expect(input).toBeHidden();
+      await expect(value).toHaveText('9.5');
+    } finally {
+      await Promise.all(writes.map(request => request.response()));
+      for (const { id, rpe } of await savedScores()) {
+        if (rpe === 10) continue;
+        const restore = await page.request.post('/update_workout_log', { data: { id, updates: { scored_rpe: '10.0' } } });
+        expect(restore.ok()).toBe(true);
+        expect((await restore.json()).ok).toBe(true);
+      }
+      expect(await savedScores()).toEqual(baseline);
+    }
+  });
 }
 
 test('ordinary keyboard editor focus paints an input edge and restores after the hidden-focus control',
