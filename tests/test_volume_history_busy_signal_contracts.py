@@ -109,8 +109,9 @@ def test_volume_splitter_spec_is_exactly_converted() -> None:
     assert "waitForVolumeSplitterReady" in spec
     # The original three entries were joined by calculation failure, KI-011
     # toast continuity, literal muscle lookup, and Excel download coverage.
-    # The redesign adds one shared opener and four explicit reload waits.
+    # The redesign adds one shared opener and five explicit reload waits,
+    # including the History cutoff case in New York.
     # Keep the count exact so new coverage uses the deterministic waiter.
-    assert spec.count("await waitForVolumeSplitterReady(page);") == 12
+    assert spec.count("await waitForVolumeSplitterReady(page);") == 13
     assert "waitForPageReady" not in spec
     assert "networkidle" not in spec

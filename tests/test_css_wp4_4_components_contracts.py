@@ -61,6 +61,38 @@ BODY_BACKUP_MOBILE_CONTROLS = re.compile(
     r"\.ui-field\.ui-field--text \{[^{}]+\}\s*\}"
 )
 
+# The Volume components also follow the old line anchors. The rules that add
+# an interaction or media token are allowed only in these forms.
+VOLUME_SHARED_COMPONENT_LINES = 86
+VOLUME_FAMILY_RULES = (
+    re.compile(
+        r"^\.ui-btn--primary:enabled:active\s*\{\s*"
+        r"background: color-mix\(in srgb, var\(--ui-primary\) 80%, var\(--surface-0\) 20%\);\s*"
+        r"border-color: currentcolor;\s*\}", re.M,
+    ),
+    re.compile(
+        r"^\.ui-segmented__input:focus-visible \+ \.ui-segmented__label\s*\{\s*"
+        r"outline: 2px solid var\(--ink-2\);\s*outline-offset: 1px;\s*\}", re.M,
+    ),
+    re.compile(
+        r"^@media \(max-width: 767\.98px\)\s*\{\s*\.ui-segmented__label\s*\{\s*"
+        r"min-height: 44px;\s*min-width: 44px;\s*\}\s*\}", re.M,
+    ),
+    re.compile(
+        r"^body:has\(#volume-splitter-app\) \.toast-action-slot > \.btn\s*\{\s*"
+        r"--button-transition: none;\s*color: var\(--ink-1\);\s*background: var\(--surface-2\);\s*\}", re.M,
+    ),
+    re.compile(
+        r"^@media \(max-width: 480px\)\s*\{\s*"
+        r"body:has\(#volume-splitter-app\) \.toast-container:has\(\.toast-action-slot > \.btn\)\s*\{\s*"
+        r"left: 0;\s*width: auto;\s*\}\s*"
+        r"body:has\(#volume-splitter-app\) \.toast-container > \.toast:has\(\.toast-action-slot > \.btn\)\s*\{\s*"
+        r"min-width: 0;\s*max-width: calc\(100% - 30px\);\s*margin-left: auto;\s*\}\s*"
+        r"body:has\(#volume-splitter-app\) \.toast-action-slot > \.btn\s*\{\s*"
+        r"max-width: calc\(100% - 12px\);\s*min-height: 2lh;\s*overflow-wrap: anywhere;\s*\}\s*\}", re.M,
+    ),
+)
+
 
 def _css() -> str:
     return COMPONENTS.read_text(encoding="utf-8")
@@ -366,6 +398,9 @@ def test_excluded_families_are_numerically_frozen() -> None:
     summary_css = _strip_comments(prefix)
     legacy_css = _strip_comments(legacy)
     assert len(BODY_BACKUP_MOBILE_CONTROLS.findall(legacy_css)) == 1
+    for rule in VOLUME_FAMILY_RULES:
+        legacy_css, count = rule.subn("", legacy_css)
+        assert count == 1, rule.pattern
     for pattern, expected in FROZEN_FAMILY_COUNTS.items():
         flags = re.M if pattern.startswith("^") else 0
         assert len(re.findall(pattern, legacy_css, flags)) == (
@@ -492,7 +527,7 @@ def test_the_packet_stayed_above_the_frozen_layer_span() -> None:
 def test_the_deletion_was_pure_removal() -> None:
     """Pin the original h deletion and the current post-migration totals."""
     raw = _css()
-    assert raw.count("\n") == 4576 + SUMMARY_PREFIX_LINES + BODY_BACKUP_CONTROL_LINES
+    assert raw.count("\n") == 4576 + SUMMARY_PREFIX_LINES + BODY_BACKUP_CONTROL_LINES + VOLUME_SHARED_COMPONENT_LINES
     assert len(re.findall(r"!important", _strip_comments(raw))) == 539
     assert BEFORE_IMPORTANT - AFTER_IMPORTANT == 20
     assert BEFORE_LINES - AFTER_LINES == 138

@@ -65,6 +65,7 @@ I_OWNED_SELECTOR_LINES = 14
 
 # The Body Composition and Backup control variants follow the old line anchors.
 BODY_BACKUP_CONTROL_LINES = 24
+VOLUME_SHARED_COMPONENT_LINES = 86
 
 
 def _css() -> str:
@@ -103,10 +104,10 @@ def _is_groups(css: str) -> list[str]:
 
 
 def test_the_repair_added_no_lines() -> None:
-    """Account for the repaired source, Summary prefix and Body/Backup control variants."""
+    """Account for the Summary prefix and shared controls added after the repaired source."""
     prefix, marker, repaired = _css().partition("/* Button Base Styles - Glass Effect Enhancement */")
     assert marker and prefix.count("\n") == 104
-    assert repaired.count("\n") == 4576 + BODY_BACKUP_CONTROL_LINES
+    assert repaired.count("\n") == 4576 + BODY_BACKUP_CONTROL_LINES + VOLUME_SHARED_COMPONENT_LINES
 
 
 def test_all_thirteen_rules_carry_the_progression_split() -> None:

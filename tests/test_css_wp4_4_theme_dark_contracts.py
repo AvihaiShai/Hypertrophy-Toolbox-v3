@@ -71,13 +71,17 @@ def test_the_deferred_superset_tint_was_not_added() -> None:
 def test_the_certified_removals_stay_removed() -> None:
     """The 25 declarations j deleted were dead by intra-file shadowing under
     identical selector text. Re-adding any of them would restore a declaration
-    proven unable to win, so the shadowing pairs are pinned by their surviving
-    winner: each selector below must declare the longhand exactly once."""
+    proven unable to win. Volume now uses the shared table and retired its
+    `#results-body` arms. The Bootstrap arms that shared those rules still
+    declare each required property exactly once."""
     css = _strip_comments(_css())
+    assert "#results-body" not in css
     for selector, prop in [
-        (':where([data-theme="dark"] #results-body)', "background-color"),
-        (':where([data-theme="dark"] #results-body tr)', "background-color"),
-        (':where([data-theme="dark"] #results-body td)', "color"),
+        (':where([data-theme="dark"] .table.table-hover tbody)', "background-color"),
+        (':where([data-theme="dark"] .table.table-hover tr)', "background-color"),
+        (':where([data-theme="dark"] .table.table-hover td)', "color"),
+        (':where([data-theme="dark"] .table.table-hover tbody tr:nth-of-type(odd))', "background-color"),
+        (':where([data-theme="dark"] .table.table-hover tbody tr:hover)', "background-color"),
         (':where([data-theme="dark"] .table-responsive .table)', "color"),
     ]:
         blocks = [
