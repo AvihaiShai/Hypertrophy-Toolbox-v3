@@ -243,6 +243,15 @@ async function openFilmstrip(page) {
   };
 }
 
+function traceBracket(events, name, mark) {
+  const boundaries = events.filter(event => event.name === name && event.pid === mark.pid &&
+    event.tid === mark.tid && (event.ph === 'b' || event.ph === 'e'));
+  const begin = boundaries.findLast(event => event.ts < mark.ts);
+  const end = boundaries.find(event => event.ts > mark.ts);
+  if (begin?.ph !== 'b' || end?.ph !== 'e' || !begin.id2?.local || begin.id2.local !== end.id2?.local) return null;
+  return { begin, end };
+}
+
 function firstPresentation(frames, timeline, input, label, events) {
   const sample = frames.findIndex(frame => frame.ms >= input);
   const next = frames[sample + 1];
@@ -252,34 +261,52 @@ function firstPresentation(frames, timeline, input, label, events) {
   const marker = events.find(event => event.name === 'motion-input-' + label &&
     Math.abs(event.args?.data?.startTime - input) < 0.001);
   const raf = events.find(event => event.name === 'motion-raf-' + sample);
-  const complete = previous && next && marker && raf && cadence > 0
+  const complete = previous && next && marker && raf && marker.pid === raf.pid && marker.tid === raf.tid && cadence > 0
     && next.ms - frames[sample].ms < cadence * 1.8 && frames[sample].ms - previous.ms < cadence * 1.8;
+  const animation = raf ? traceBracket(events, 'AnimationFrame', raf) : null;
+  const render = raf ? traceBracket(events, 'AnimationFrame::Render', raf) : null;
+  const enclosed = animation && render && render.begin.ts >= animation.begin.ts && render.end.ts <= animation.end.ts;
   const eligible = marker && raf ? events.filter(event => event.name === 'AnimationFrame::Presentation' &&
-    event.pid === marker.pid && event.ts >= marker.ts && event.args?.begin_frame_id?.source_id > 0 &&
+    event.pid === raf.pid && event.tid === raf.tid && event.ts >= marker.ts && event.args?.begin_frame_id?.source_id > 0 &&
     event.args.begin_frame_id.sequence_number > 0) : [];
-  const presented = eligible[0];
+  const earliest = eligible[0];
+  const frameId = earliest?.args?.begin_frame_id;
+  // Chrome can report duplicate animation IDs for the same display frame.
+  // Search only that first frame's group and require its own rAF bracket.
+  const firstFrame = earliest ? eligible.filter(event => event.ts === earliest.ts &&
+    event.args.begin_frame_id.source_id === frameId.source_id &&
+    event.args.begin_frame_id.sequence_number === frameId.sequence_number) : [];
+  const ambiguousFrame = earliest && eligible.filter(event => event.ts === earliest.ts).length !== firstFrame.length;
+  const linkedEvents = firstFrame.filter(event => event.args.id === animation?.begin.args?.id);
+  const presented = linkedEvents.length === 1 ? linkedEvents[0] : earliest;
   const beforeFirstRaf = presented && presented.ts < raf.ts;
-  const begin = presented && events.find(item => item.name === 'AnimationFrame' && item.pid === presented.pid &&
-    item.ph === 'b' && item.args?.id === presented.args?.id);
-  const frameId = presented?.args?.begin_frame_id;
-  const beginId = begin?.args?.animation_frame_timing_info?.begin_frame_id;
-  const linked = beginId && beginId.source_id === frameId?.source_id && beginId.sequence_number === frameId?.sequence_number;
+  const beginId = animation?.begin.args?.animation_frame_timing_info?.begin_frame_id;
+  const linked = Boolean(enclosed && linkedEvents.length === 1 && beginId?.source_id === frameId?.source_id &&
+    beginId?.sequence_number === frameId?.sequence_number);
   const display = presented && events.find(event => event.name === 'Display::FrameDisplayed' && event.ts === presented.ts);
-  const shots = frameId ? events.filter(event => event.name === 'Screenshot' &&
-    Number.isFinite(event.args?.expected_display_time) && typeof event.args?.snapshot === 'string' &&
-    event.args?.source_id === frameId.source_id && event.args?.frame_sequence === frameId.sequence_number)
-    : [];
+  const sourceShots = frameId ? events.filter(event => event.name === 'Screenshot' &&
+    Number.isFinite(event.ts) && typeof event.args?.snapshot === 'string' && event.args?.source_id === frameId.source_id) : [];
+  const shots = sourceShots.filter(event => event.args.frame_sequence === frameId.sequence_number);
   const shot = shots.length === 1 ? shots[0] : undefined;
-  const estimate = shot && marker ? (shot.args.expected_display_time - marker.ts) / 1000 + input : null;
-  const nativeMatches = estimate === null ? [] : timeline.filter(frame =>
-    Math.abs(frame.ms - estimate) < Math.min(1.8, cadence * 0.44));
+  const clock = timestamp => (timestamp - marker.ts) / 1000 + input;
+  const actualCapture = shot ? clock(shot.ts) : null;
+  const forecast = shot && Number.isFinite(shot.args.expected_display_time) ? clock(shot.args.expected_display_time) : null;
+  const tolerance = Math.min(1.8, cadence * 0.44);
+  const nativeMatches = actualCapture === null ? [] : timeline.filter(frame =>
+    Math.abs(frame.ms - actualCapture) < tolerance);
   const exact = nativeMatches.length === 1 ? nativeMatches[0] : undefined;
+  const competingShots = exact ? sourceShots.filter(event => event !== shot &&
+    Math.abs(exact.ms - clock(event.ts)) < tolerance).map(event => ({ ts: event.ts, sequence: event.args.frame_sequence })) : [];
   return { sample, prior: prior?.index, native: exact?.index, cadence,
     at: frames[sample]?.ms, until: next?.ms, priorRaf: previous?.ms, traceAt: raf?.ts,
-    presentation: presented ? { ts: presented.ts, display: display?.ts, id: presented.args.id, frameId, beforeFirstRaf,
-      animationStartedAt: begin?.ts, linked, screenshotAt: shot?.ts, estimatedDisplayAt: estimate,
-      nativeMatches: nativeMatches.map(frame => frame.index) } : null,
-    status: complete && !beforeFirstRaf && prior && linked && display && shot && exact ? 'interval-captured' : 'unresolved' };
+    presentation: presented ? {
+      ts: presented.ts, display: display?.ts, id: presented.args.id, frameId, beforeFirstRaf, linked, ambiguousFrame,
+      animationStart: animation?.begin.ts, animationEnd: animation?.end.ts, renderStart: render?.begin.ts, renderEnd: render?.end.ts,
+      screenshotAt: shot?.ts, actualCapture, forecast, tolerance, competingShots,
+      nativeMatches: nativeMatches.map(frame => frame.index),
+    } : null,
+    status: complete && !beforeFirstRaf && !ambiguousFrame && prior && linked && display && shot && exact && !competingShots.length
+      ? 'interval-captured' : 'unresolved' };
 }
 
 function causalEvidence(name, label, trace) {
@@ -310,6 +337,7 @@ function saveFilmstrip(name, key, trace, { native, events }) {
   const first = {};
   const selected = new Set();
   for (const [label, marker] of Object.entries(markers)) {
+    if (label.startsWith('trap-')) continue;
     const interval = firstPresentation(frames, timeline, marker.ms, label, events);
     const causal = causalEvidence(name, label, trace);
     first[label] = { ...interval, input: marker.ms, causal };
@@ -391,9 +419,28 @@ function pixelStable(actual, expected, box) {
   return { samples, matches, qualified: samples >= 6 && matches / samples >= 0.95 };
 }
 
+function pixelFootprint(native, thumbnail, x, y) {
+  const left = x * native.width / thumbnail.width;
+  const top = y * native.height / thumbnail.height;
+  const right = (x + 1) * native.width / thumbnail.width;
+  const bottom = (y + 1) * native.height / thumbnail.height;
+  const totals = [0, 0, 0];
+  for (let row = Math.floor(top); row < Math.ceil(bottom); row++) {
+    for (let col = Math.floor(left); col < Math.ceil(right); col++) {
+      const weight = (Math.min(right, col + 1) - Math.max(left, col)) *
+        (Math.min(bottom, row + 1) - Math.max(top, row));
+      const sample = pixel(native, col, row);
+      for (let channel = 0; channel < totals.length; channel++) totals[channel] += sample[channel] * weight;
+    }
+  }
+  return totals.map(value => value / ((right - left) * (bottom - top)));
+}
+
 function compareTracePhoto(file, native, regions) {
   const shot = jpegjs.decode(fs.readFileSync(path.join(output, file)), { useTArray: true });
   const image = { width: shot.width, height: shot.height, channels: 4, pixels: shot.data };
+  const sameViewport = image.width <= native.width && image.height <= native.height &&
+    Math.abs(image.width / native.width - image.height / native.height) <= 1 / native.width + 1 / native.height;
   const patch = Object.entries(regions).map(([name, [left, top, width, height]]) => {
     let samples = 0;
     let matches = 0;
@@ -401,16 +448,19 @@ function compareTracePhoto(file, native, regions) {
       for (const x of [0.12, 0.3, 0.5, 0.7, 0.88]) {
         const aroundX = left + width * x;
         const aroundY = top + height * y;
-        const p = pixel(native, aroundX, aroundY);
-        const q = pixel(image, aroundX * image.width / native.width, aroundY * image.height / native.height);
-        if (!p || !q) continue;
+        const col = Math.floor(aroundX * image.width / native.width);
+        const row = Math.floor(aroundY * image.height / native.height);
+        const q = pixel(image, col, row);
+        if (!q) continue;
+        const p = pixelFootprint(native, image, col, row);
         samples++;
         if (distance(p, q) <= 72) matches++;
       }
     }
     return { name, samples, matches, qualified: samples >= 6 && matches / samples >= 0.78 };
   });
-  return { resolution: [image.width, image.height], patches: patch, qualified: patch.every(item => item.qualified) };
+  return { resolution: [image.width, image.height], sameViewport, patches: patch,
+    qualified: sameViewport && patch.every(item => item.qualified) };
 }
 
 function glyphMatch(actual, reference, actualBox, referenceBox) {
@@ -475,8 +525,9 @@ function edgeMatch(name, actual, opened, closed, rect, stable) {
   return { samples, matches, qualified: samples >= 2 && matches / samples >= 0.57 };
 }
 
-function endpointRegions(name, trace) {
-  const open = trace.frames.findLast(frame => frame.ms < trace.markers.close.ms);
+function endpointRegions(name, trace, label) {
+  const limit = label === 'open' ? trace.markers['trap-back']?.ms ?? trace.markers.close.ms : trace.markers.close.ms;
+  const open = trace.frames.findLast(frame => frame.ms < limit);
   const start = trace.frames.findLast(frame => frame.ms < trace.markers.open.ms);
   const [x, y, width, height] = open.rect;
   if (name === 'menu') {
@@ -516,16 +567,16 @@ function compareRegions(regions, actual, expected, alternative) {
 
 function presentEndpoints(name, trace, proof, images) {
   const { first, saved } = trace.filmstrip;
-  const regions = endpointRegions(name, trace);
   const asset = index => {
     const item = saved.find(frame => frame.index === index);
     return item ? images.get(item.file) : undefined;
   };
   const references = name === 'press'
     ? { open: ['held', 'start'], leave: ['leave', 'held'], close: ['outside', 'leave'], rehover: ['end', 'outside'] }
-    : { open: ['open', 'start'], close: ['end', 'open'] };
+    : { open: ['open', 'start'], close: ['end', proof.snapshots['before-close'] ? 'before-close' : 'open'] };
   for (const [label, [expected, opposite]] of Object.entries(references)) {
     const period = first[label];
+    const regions = endpointRegions(name, trace, label);
     const candidate = asset(period.native);
     const prior = asset(period.prior);
     const wanted = images.get(proof.snapshots[expected]);
@@ -561,15 +612,19 @@ function motionPixels(name, trace, proof, images) {
   if (!['menu', 'modal', 'drawer'].includes(name)) return {};
   const openAt = trace.markers.open.ms;
   const closeAt = trace.markers.close.ms;
-  const settled = trace.frames.findLast(frame => frame.ms < closeAt);
-  const opened = images.get(proof.snapshots.open);
+  const trapAt = trace.markers['trap-back']?.ms ?? closeAt;
+  const openReference = trace.frames.findLast(frame => frame.ms < trapAt);
+  const closeReference = trace.frames.findLast(frame => frame.ms < closeAt);
   const closed = images.get(proof.snapshots.start);
   const samples = { open: [], close: [] };
   for (const native of trace.filmstrip.saved) {
     const frame = trace.frames[native.sample];
     if (!frame || frame.ms < openAt || !visible(frame)) continue;
+    if (frame.ms >= trapAt && frame.ms < closeAt) continue;
     const image = images.get(native.file);
     const phase = frame.ms < closeAt ? 'open' : 'close';
+    const settled = phase === 'open' ? openReference : closeReference;
+    const opened = images.get(proof.snapshots[phase === 'close' && proof.snapshots['before-close'] ? 'before-close' : 'open']);
     const glyphIndex = 1;
     const glyph = glyphMatch(image, opened, frame.witnesses[glyphIndex].rect, settled.witnesses[glyphIndex].rect);
     const edge = edgeMatch(name, image, opened, closed,
@@ -598,6 +653,7 @@ function validateTrace(name, trace, ordinary, candidate, proof) {
   const { frames, events, markers, filmstrip } = trace;
   const { ms: open } = markers.open;
   const { ms: close } = markers.close;
+  const trapAt = markers['trap-back']?.ms ?? close;
   const failures = [];
   const checks = {};
   const check = (id, condition) => {
@@ -607,16 +663,19 @@ function validateTrace(name, trace, ordinary, candidate, proof) {
   assert.ok(Number.isFinite(open) && Number.isFinite(close) && close - open >= 400, name + ' dwell');
   assert.ok(frames.every((frame, i) => i === 0 || frame.ms > frames[i - 1].ms), name + ' timestamps');
   const before = frames.filter(f => f.ms < open);
-  const opening = frames.filter(f => f.ms >= open && f.ms < close);
+  const opening = frames.filter(f => f.ms >= open && f.ms < trapAt);
   const closing = frames.filter(f => f.ms >= close);
   assert.ok(before.length >= 3 && opening.length >= 10 && closing.length >= 10, name + ' frame coverage');
   const start = before.at(-1);
   const middle = opening.at(-1);
+  const beforeClose = frames.findLast(f => f.ms < close);
   const end = closing.at(-1);
-  const phases = [['open', opening, open, close, start, middle], ['close', closing, close, Infinity, middle, end]];
-  const endpoints = { start, middle, end };
+  const phases = [['open', opening, open, trapAt, start, middle], ['close', closing, close, Infinity, beforeClose, end]];
+  const endpoints = { start, middle, beforeClose, end };
+  const trapEffects = trapAt < close ? { before: middle.scroll, after: beforeClose.scroll,
+    focusBefore: middle.focus, focusAfter: beforeClose.focus } : null;
   const presentation = {};
-  const result = { endpoints, presentation, checks, failures };
+  const result = { endpoints, trapEffects, presentation, checks, failures };
   if (name === 'disclosure') {
     assert.deepEqual([start.expanded, middle.expanded, end.expanded], ['false', 'true', 'false']);
     assert.ok(middle.rect[3] > start.rect[3] + 10 && Math.abs(end.rect[3] - start.rect[3]) < 1);
@@ -713,7 +772,6 @@ function validateTrace(name, trace, ordinary, candidate, proof) {
       }
     } else {
       const atEndpoint = frame => {
-        if (!closeEnough(frame.scroll, settled.scroll)) return false;
         if (name === 'modal' && label === 'close') {
           // Bootstrap can remove a fully transparent root at native completion.
           return !visible(frame) && (!frame.backdrop || !visible(frame.backdrop));
@@ -725,6 +783,10 @@ function validateTrace(name, trace, ordinary, candidate, proof) {
       check(`reduced-${label}-presentation`, first.status === 'observed');
       check(`reduced-${label}-first-endpoint`, atEndpoint(batch[0]));
       check(`reduced-${label}-stationary`, batch.every(atEndpoint));
+      const scroll = [previous, ...batch].map(f => f.scroll);
+      const steps = scroll.filter((position, index) => index > 0 && !closeEnough(position, scroll[index - 1]));
+      presentation[label].scroll = { from: previous.scroll, to: settled.scroll, steps };
+      check(`reduced-${label}-scroll`, steps.length <= 1);
     }
   }
   const lifecycle = name === 'menu' ? 'collapse' : name === 'modal' ? 'modal' : null;
@@ -827,13 +889,16 @@ async function execute(page, name, key, proof, planId, mutation) {
     await expect(page.locator('#navbarNav #nav-workout-log')).toBeVisible();
     const insideMenu = () => page.locator('#navbarNav').evaluate(el => el.contains(document.activeElement));
     await expect.poll(insideMenu).toBe(true);
-    await page.keyboard.press('Shift+Tab');
-    assert.ok(await insideMenu(), 'Menu lost focus with Shift+Tab');
-    await page.keyboard.press('Tab');
-    assert.ok(await insideMenu(), 'Menu lost focus with Tab');
     await pause(340);
     await screenshot('open');
+    await mark('trap-back', 'keydown', null, 'Tab');
+    await page.keyboard.press('Shift+Tab');
+    assert.ok(await insideMenu(), 'Menu lost focus with Shift+Tab');
+    await mark('trap-forward', 'keydown', null, 'Tab');
+    await page.keyboard.press('Tab');
+    assert.ok(await insideMenu(), 'Menu lost focus with Tab');
     await pause(310);
+    await screenshot('before-close');
     await mark('close', 'keydown', null, 'Escape');
     await page.keyboard.press('Escape');
     await expect(page.locator('#navbarNav')).toBeHidden();
@@ -848,13 +913,16 @@ async function execute(page, name, key, proof, planId, mutation) {
     await expect(cancel).toBeVisible();
     const insideModal = () => modal.evaluate(el => el.contains(document.activeElement));
     await expect.poll(insideModal).toBe(true);
-    await page.keyboard.press('Shift+Tab');
-    assert.ok(await insideModal(), 'Modal lost focus with Shift+Tab');
-    await page.keyboard.press('Tab');
-    assert.ok(await insideModal(), 'Modal lost focus with Tab');
     await pause(340);
     await screenshot('open');
+    await mark('trap-back', 'keydown', null, 'Tab');
+    await page.keyboard.press('Shift+Tab');
+    assert.ok(await insideModal(), 'Modal lost focus with Shift+Tab');
+    await mark('trap-forward', 'keydown', null, 'Tab');
+    await page.keyboard.press('Tab');
+    assert.ok(await insideModal(), 'Modal lost focus with Tab');
     await pause(310);
+    await screenshot('before-close');
     await mark('close', 'click', '#clearLogModal .modal-footer [data-bs-dismiss="modal"]');
     await cancel.click();
     await expect(modal).toBeHidden();
@@ -1303,15 +1371,19 @@ function selfCheck() {
   const onTime = { index: 1, sample: 3, ms: 49.4 };
   const secondOnly = { index: 2, sample: 4, ms: 65.4 };
   const begin_frame_id = { source_id: 82, sequence_number: 3 };
-  const draw = { name: 'AnimationFrame::Presentation', ts: 49100, pid: 1, args: { id: 'first', begin_frame_id } };
+  const renderer = { pid: 1, tid: 2, id2: { local: '0x3' } };
+  const draw = { name: 'AnimationFrame::Presentation', ts: 49100, ...renderer, args: { id: 'first', begin_frame_id } };
   const shot = { name: 'Screenshot', ts: 49500, args: { source_id: 82, frame_sequence: 3,
-    expected_display_time: 48900, snapshot: 'trace-photo' } };
+    expected_display_time: 38900, snapshot: 'trace-photo' } };
   const events = [
-    { name: 'AnimationFrame', ts: 16000, ph: 'b', pid: 1,
+    { name: 'AnimationFrame', ts: 16000, ph: 'b', ...renderer,
       args: { id: 'first', animation_frame_timing_info: { begin_frame_id } } },
-    { name: 'motion-input-open', ts: 17000, pid: 1, args: { data: { startTime: 17 } } },
-    { name: 'motion-raf-2', ts: 32000, pid: 1 },
-    { name: 'AnimationFrame::Presentation', ts: 36000, pid: 1,
+    { name: 'motion-input-open', ts: 17000, ...renderer, args: { data: { startTime: 17 } } },
+    { name: 'AnimationFrame::Render', ts: 31800, ph: 'b', ...renderer },
+    { name: 'motion-raf-2', ts: 32000, ...renderer },
+    { name: 'AnimationFrame::Render', ts: 32200, ph: 'e', ...renderer },
+    { name: 'AnimationFrame', ts: 32300, ph: 'e', ...renderer },
+    { name: 'AnimationFrame::Presentation', ts: 36000, ...renderer,
       args: { id: 'no-change', begin_frame_id: { source_id: 0, sequence_number: 0 } } },
     draw,
     { name: 'Display::FrameDisplayed', ts: 49100 },
@@ -1324,6 +1396,16 @@ function selfCheck() {
   assert.equal(first([prior, onTime, secondOnly]).status, 'interval-captured', 'Real frame identity binds a later swap');
   assert.equal(firstPresentation(frames, [prior, onTime, secondOnly], 17, 'open',
     events.filter(event => event !== shot)).status, 'unresolved', 'Missing first frame screenshot');
+  assert.equal(firstPresentation(frames, [prior, onTime, secondOnly], 17, 'open',
+    events.map(event => event === draw ? { ...draw, args: { ...draw.args, id: 'later-rendering-work' } } : event)).status,
+    'unresolved', 'Unrelated renderer work cannot qualify the first rAF');
+  assert.equal(firstPresentation(frames, [prior, onTime, secondOnly], 17, 'open',
+    events.map(event => event.name === 'motion-input-open' ? { ...event, tid: 9 } : event)).status, 'unresolved',
+    'An input from a different renderer thread cannot claim this frame');
+  const alternativePhoto = { ...shot, ts: 49800, args: { ...shot.args, frame_sequence: 4 } };
+  assert.equal(firstPresentation(frames, [prior, onTime, secondOnly], 17, 'open',
+    [...events, alternativePhoto].sort((a, b) => a.ts - b.ts)).status, 'unresolved', 'Ambiguous native image');
+  assert.equal(first([prior, onTime, { ...secondOnly, ms: 49.8 }]).status, 'unresolved', 'Two nearby raw PNGs');
   const beforeRaf = { ...draw, ts: 24000, args: { id: 'pre-raf', begin_frame_id: { source_id: 82, sequence_number: 2 } } };
   const early = firstPresentation(frames, [prior, onTime, secondOnly], 17, 'open',
     [...events, beforeRaf].sort((a, b) => a.ts - b.ts));
@@ -1338,6 +1420,10 @@ function selfCheck() {
   assert.equal(pixelMatch(closed, opened, closed, region).qualified, false, 'On-time stale pixels');
   assert.equal(pixelMatch(unrelated, opened, closed, region).qualified, false, 'On-time unrelated pixels');
   assert.equal(pixelMatch(opened, opened, opened, region).qualified, false, 'Identical references cannot prove change');
+  const thinInk = raster(255);
+  thinInk.pixels.fill(0, 0, 3);
+  assert.deepEqual(pixelFootprint(thinInk, { width: 4, height: 4 }, 0, 0), [191.25, 191.25, 191.25],
+    'The trace photo cell represents its raw PNG footprint');
   console.log('Motion oracle controls passed');
 }
 
