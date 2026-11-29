@@ -34,6 +34,7 @@ let calculationIntent = 0;
 let historyRequest = 0;
 let saveActivationIntent = 0;
 let focusInteraction = 0;
+let sliderHoverPaused = false;
 let deleteModal = null;
 let historyActivity = null;
 let activityRevision = 0;
@@ -118,9 +119,27 @@ function initializePageTooltips() {
         return;
     }
 
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Tab') pauseSliderHover();
+    }, true);
+    document.addEventListener('pointermove', event => {
+        if (!sliderHoverPaused || event.pointerType === 'touch') return;
+        sliderHoverPaused = false;
+        // A parked pointer can already be over the range, so it need not enter again.
+        event.target.closest?.('.volume-slider')?._tippy?.show();
+    }, { passive: true });
+
     tippy('#training-days', {
         content: 'Choose a realistic frequency that you can maintain consistently. More training days allow for better volume distribution.',
         placement: 'right'
+    });
+}
+
+function pauseSliderHover() {
+    if (sliderHoverPaused) return;
+    sliderHoverPaused = true;
+    document.querySelectorAll('#sliders .volume-slider').forEach(slider => {
+        if (slider !== document.activeElement) slider._tippy?.hide();
     });
 }
 
@@ -222,7 +241,9 @@ function captureRetryFocus(target, pointer) {
 }
 
 function revealRetryFocus(target) {
-    target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    pauseSliderHover();
+    const center = target.id !== 'calculate-volume' && !matchMedia('(min-width: 1360px)').matches;
+    target.scrollIntoView({ block: center ? 'center' : 'nearest', inline: 'nearest', behavior: 'instant' });
 }
 
 function showCalculateRetryToast() {
@@ -284,7 +305,9 @@ function renderCalculateFailureRegion() {
     retry.setAttribute('aria-label', RETRY_LABEL);
     retry.textContent = 'Retry';
     retry.addEventListener('click', event => {
-        calculateVolume({ retryFocus: captureRetryFocus(retry, event.detail > 0) });
+        const retryFocus = captureRetryFocus(retry, event.detail > 0);
+        if (retryFocus && !retryFocus.pointer) revealRetryFocus(retry);
+        calculateVolume({ retryFocus });
     });
     region.appendChild(retry);
 
@@ -1007,7 +1030,14 @@ function renderSliders(prefillVolumes = {}) {
         const range = getRangeForMuscle(slider.dataset.muscle);
         updateSliderTrack(slider, range);
         if (typeof tippy === 'function') {
-            tippy(slider, { content: sliderTooltip(slider, range), allowHTML: true, placement: 'top' });
+            tippy(slider, {
+                content: sliderTooltip(slider, range),
+                allowHTML: true,
+                placement: 'top',
+                theme: 'volume-range',
+                maxWidth: 'min(350px, calc(100vw * var(--ui-scale-inverse) - 2 * var(--s-4)))',
+                onShow: instance => !sliderHoverPaused || instance.reference === document.activeElement
+            });
         }
     });
 }

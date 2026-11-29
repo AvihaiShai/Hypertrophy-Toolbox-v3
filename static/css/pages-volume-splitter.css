@@ -213,6 +213,15 @@
     margin-block-start: var(--s-3);
 }
 
+/* Popper positions in viewport pixels. Keep the help content at the chosen scale. */
+[data-tippy-root]:has(> .tippy-box[data-theme~="volume-range"]) {
+    zoom: var(--ui-scale-inverse);
+}
+
+.tippy-box[data-theme~="volume-range"] {
+    zoom: var(--ui-scale);
+}
+
 @media (max-width: 767.98px) {
     .volume-toolbar__actions {
         flex-basis: 100%;
