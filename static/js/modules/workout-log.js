@@ -116,18 +116,19 @@ function bindClearLogTouchPress() {
     if (!button) return;
 
     let touchPointerId = null;
+    button.dataset.touchPress = 'rest';
     // Chromium can defer :active while it distinguishes a tap from a pan.
     button.addEventListener('pointerdown', event => {
         if (!event.isTrusted || !event.isPrimary || event.pointerType !== 'touch' || event.button !== 0 ||
             button.matches(':disabled, [aria-disabled="true"]')) return;
         touchPointerId = event.pointerId;
-        button.setAttribute('data-touch-pressed', '');
+        button.dataset.touchPress = 'held';
     }, { passive: true });
 
     function clearTouchPress(event) {
         if (event.pointerId !== touchPointerId) return;
         touchPointerId = null;
-        button.removeAttribute('data-touch-pressed');
+        button.dataset.touchPress = 'rest';
     }
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'pointerleave']) {
         button.addEventListener(type, clearTouchPress, { passive: true });

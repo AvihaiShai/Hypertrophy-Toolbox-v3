@@ -80,11 +80,12 @@ VOLUME_RETIRED_COMPONENT_LINES = 64
 VOLUME_PRESS_OPT_IN_LINES = 1
 VOLUME_RETIRED_IMPORTANT_DECLARATIONS = 24
 VOLUME_RETIRED_HOVERS = 1
-MOTION_COMPONENT_LINES_DELTA = -54
+MOTION_COMPONENT_LINES_DELTA = -44
 MOTION_IMPORTANT_DELTA = -15
 SHARED_PRESS_RULE = re.compile(
     r"^:is\(\.ui-btn, \.ui-menu__item, \.ui-chip, \.ui-tab, \.vp-close, \.ui-modal__close, "
-    r"\.btn-swap, \.btn-close,\s*\.number-spinner-btn\):not\(:disabled, \[aria-disabled=\"true\"\]\):active\s*\{\s*"
+    r"\.btn-swap, \.btn-close,\s*\.number-spinner-btn\):not\(:disabled, \[aria-disabled=\"true\"\]\):active,\s*"
+    r"\.ui-btn:not\(:disabled, \[aria-disabled=\"true\"\]\)\[data-touch-press=\"held\"\]\s*\{\s*"
     r"background-color: var\(--ui-pressed-fill, color-mix\(in srgb, var\(--surface-2\) 82%, currentcolor\)\);\s*"
     r"border-color: currentcolor;\s*transition: none;\s*\}", re.M,
 )
@@ -333,7 +334,7 @@ FROZEN_FAMILY_COUNTS = {
     r"::[\w-]+": 53,
     r"@keyframes": 6,
     # M9: custom properties never enter a dead nomination.
-    r"^\s*--[\w-]+\s*:": 8,  # Includes the danger fill and enabled legacy pressed state.
+    r"^\s*--[\w-]+\s*:": 9,  # Includes the shared danger press tint and legacy pressed state.
     # M11: condition-specific coverage was required, not deletion.
     r"@media": 49,
     r"prefers-reduced-motion": 2,

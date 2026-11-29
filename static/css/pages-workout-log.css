@@ -145,13 +145,3 @@
 @media (min-width: 768px) and (max-width: 1359.98px) {
   .ui-data-table tbody { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-
-/* Keep both press endpoints immediate and preserve text contrast in both themes. */
-#clear-log-btn {
-  --ui-pressed-fill: color-mix(in srgb, var(--surface-2) 92%, currentcolor);
-  transition: none;
-}
-#clear-log-btn[data-touch-pressed]:not(:disabled, [aria-disabled="true"]) {
-  background-color: var(--ui-pressed-fill);
-  border-color: currentcolor;
-}

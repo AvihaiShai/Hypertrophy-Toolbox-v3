@@ -4705,9 +4705,19 @@ h1, h2, h3 {
   display: none;
 }
 
-/* Native press paint appears on the first held frame, including on touch. */
+/* Keep danger labels readable against the held fill in either theme. */
+.ui-btn--danger,
+.ui-btn--danger-outline,
+.ui-menu__item--danger {
+  --ui-pressed-fill: color-mix(in srgb, var(--surface-2) 92%, currentcolor);
+}
+
+/* Touch gesture recognition can defer native press paint. Opted-in buttons reset without a transition. */
+.ui-btn[data-touch-press] { transition: none; }
+
 :is(.ui-btn, .ui-menu__item, .ui-chip, .ui-tab, .vp-close, .ui-modal__close, .btn-swap, .btn-close,
-    .number-spinner-btn):not(:disabled, [aria-disabled="true"]):active {
+    .number-spinner-btn):not(:disabled, [aria-disabled="true"]):active,
+.ui-btn:not(:disabled, [aria-disabled="true"])[data-touch-press="held"] {
   background-color: var(--ui-pressed-fill, color-mix(in srgb, var(--surface-2) 82%, currentcolor));
   border-color: currentcolor;
   transition: none;
