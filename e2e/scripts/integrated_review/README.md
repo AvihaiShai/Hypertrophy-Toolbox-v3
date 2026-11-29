@@ -77,4 +77,4 @@ foreach ($pass in 1, 2) {
 }
 ```
 
-The registered routes cover 11 distinct URLs. Count `overlays` separately as one supplemental entry. Compare the emitted metrics and JSON attachments from both passes by route and state. Compare Playwright case names, attempts and outcomes, and account for any measurement differences. Keep the named output directories printed by the runner with the report. Frame qualification and ordinary PNG evidence cover separate measurements. [Frame registry](../run_frame_check.py#L194) · [K62 diagnostic runbook](../../../docs/ui_redesign_final_review/K62_RUN.md)
+The registered routes cover 11 distinct URLs. Count `overlays` separately as one supplemental entry. Compare the emitted metrics and JSON attachments from both passes by route and state. Compare Playwright case names, attempts and outcomes, and account for any measurement differences. Keep the named output directories printed by the runner with the report. Frame qualification and ordinary PNG evidence cover separate measurements. [Frame registry](../run_frame_check.py#L213) · [K62 diagnostic runbook](../../../docs/ui_redesign_final_review/K62_RUN.md)
