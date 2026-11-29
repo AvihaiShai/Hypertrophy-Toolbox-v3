@@ -171,6 +171,38 @@ async function settleField(input, scroll) {
     }, scroll);
 }
 
+async function pinProfileBackdrop(page) {
+    const actual = await page.evaluate(async ([left, top]) => {
+        let stableFrames = 0;
+        for (let frame = 0; frame < 36 && stableFrames < 6; frame++) {
+            if (scrollX !== left || scrollY !== top) {
+                scrollTo({ left, top, behavior: 'instant' });
+                stableFrames = 0;
+            }
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            stableFrames = scrollX === left && scrollY === top ? stableFrames + 1 : 0;
+        }
+        return { scroll: [scrollX, scrollY], stableFrames };
+    }, PROFILE_TOAST_SCROLL);
+    assert.deepEqual(actual, { scroll: PROFILE_TOAST_SCROLL, stableFrames: 6 },
+        'Profile toast backdrop did not settle at the matched scroll');
+}
+
+function verifyUncoveredDigit(normal, selected, digit) {
+    const [left, right, top, bottom] = normal.regions[`digit_1_${digit}`].footprintBounds;
+    let uncovered = 0;
+    const referenceBackdrop = selected.referenceBackdrop.map((color, index) => {
+        const { x, y, backdrop } = normal.footprint[index];
+        if (x < left || x > right || y < top || y > bottom) return color;
+        uncovered++;
+        return backdrop;
+    });
+    assert.ok(uncovered > 0 && uncovered < normal.footprint.length);
+    assert.throws(() => verifySelection(normal, { ...selected, referenceBackdrop }),
+        /The highlight did not cover every registered digit pixel/);
+    return { simulatedUncoveredDigit: digit, uncovered, rejected: true };
+}
+
 async function proveNativeSelection(page, input, value, evidence) {
     const writes = evidence.posts.length;
     await input.evaluate(node => {
@@ -243,10 +275,15 @@ async function numberPaint(page, input, value, evidence) {
         await captureViewport(page, evidence.output, 'keyboard-selected');
         const state = await fieldState(input);
         assert.deepEqual(state, normalState, 'Keyboard selection changed the input, focus or bounds');
-        const read = key => capture(page, { output: evidence.output, key, regions, selected: true });
+        const read = key => capture(page, { output: evidence.output, key, regions, selected: true,
+            referenceFootprint: normal.footprint });
         const selected = await read('selected');
-        evidence.selected = { reading: selected, range: verifySelection(normal, selected) };
+        evidence.selected = { reading: selected };
+        evidence.selected.range = verifySelection(normal, selected);
         evidence.selected.minimum = validatePaint(selected);
+        if (evidence.theme === 'dark' && evidence.width === 320 && evidence.route === PROFILE && value === '95') {
+            evidence.uncoveredDigitControl = verifyUncoveredDigit(normal, selected, value[0]);
+        }
 
         if (evidence.phase === 'candidate' && evidence.theme === 'dark' && evidence.route === PROFILE) {
             const old = await colorOverride(page, legacySelection, async () => {
@@ -475,8 +512,9 @@ function toastPaintState(toast) {
     });
 }
 
-async function toastPaint(page, toast, evidence, { expected, amount, focused = false }) {
+async function toastPaint(page, toast, evidence, { expected, amount, focused = false, pinBackdrop }) {
     await toastReady(toast, expected);
+    if (pinBackdrop) await pinProfileBackdrop(page);
     const state = await toastState(toast, amount);
     assert.ok(state.active && state.boxFits && state.closeHit && state.pageOverflow === 0, 'Toast or its text is clipped');
     assert.deepEqual(state.roles, ['alert', 'assertive', 'true', 'polite', 'true']);
@@ -533,7 +571,7 @@ async function profileToast(page, base, evidence) {
     await page.waitForFunction(() => window.__contrastToastLifecycle.some(event => event.name === 'shown.bs.toast'));
     // Wait for the held notice and autosave response above before pinning the
     // backdrop. Their layout can move the page through scroll anchoring.
-    await settleField(input, PROFILE_TOAST_SCROLL);
+    await pinProfileBackdrop(page);
     await expect(input).toBeInViewport({ ratio: 1 });
     const originalScroll = await page.evaluate(() => [scrollX, scrollY]);
     assert.deepEqual(originalScroll, PROFILE_TOAST_SCROLL, 'Profile moved from the matched toast backdrop');
@@ -544,14 +582,14 @@ async function profileToast(page, base, evidence) {
             await page.keyboard.press('Shift+Tab');
             await page.keyboard.press('Tab');
             await expect(close).toBeFocused();
-            await settleField(input, originalScroll);
+            await pinProfileBackdrop(page);
         });
     } else {
         await page.mouse.move(1, 1);
         await expect(input).toBeFocused();
     }
     const captured = await toastPaint(page, toast, evidence,
-        { expected, amount: '112.5 kg × 101', focused: evidence.focused });
+        { expected, amount: '112.5 kg × 101', focused: evidence.focused, pinBackdrop: true });
     assert.deepEqual(captured.scroll, originalScroll, 'Focused and unfocused toast states use the same backdrop');
 
     const describeFocus = () => page.evaluate(() => ({

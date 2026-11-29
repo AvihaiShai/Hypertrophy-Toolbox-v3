@@ -29,7 +29,7 @@ async function unmark(locator) {
     await locator.evaluate(node => node.removeAttribute('data-contrast-probe'));
 }
 
-async function capture(page, { output, key, regions, selected = false }) {
+async function capture(page, { output, key, regions, selected = false, referenceFootprint = [] }) {
     assert.ok(regions.length && regions.every(region => region.rects.length), 'Expected paint regions with bounds');
     const clip = clipFor(regions.flatMap(region => region.rects), page.viewportSize());
     const shot = async (suffix, style) => (
@@ -45,7 +45,7 @@ async function capture(page, { output, key, regions, selected = false }) {
         black: await shot('black-witness', paintStyle(selected, '#000')),
         white: await shot('white-witness', paintStyle(selected, '#fff')),
     };
-    const reading = await page.evaluate(async ({ read, clip, regions }) => {
+    const reading = await page.evaluate(async ({ read, clip, regions, referenceFootprint }) => {
         async function decode(raster) {
             const image = new Image();
             image.src = `data:image/png;base64,${raster}`;
@@ -160,8 +160,17 @@ async function capture(page, { output, key, regions, selected = false }) {
                     summarize(samples.filter(sample => sample.x >= cuts[index] && sample.x < cuts[index + 1]));
             }
         }
-        return { clip, regions: readings, checkedOffGlyph, unstableOffGlyph, footprint };
-    }, { read, clip, regions });
+        const referenceBackdrop = referenceFootprint.map(({ x, y }) => {
+            const column = x - clip.x - 0.5;
+            const row = y - clip.y - 0.5;
+            if (!Number.isInteger(column) || !Number.isInteger(row) || column < 0
+                || row < 0 || column >= clip.width || row >= clip.height) {
+                throw new Error('The selected backdrop is outside the registered digit crop');
+            }
+            return rgb(blank, (row * clip.width + column) * 4);
+        });
+        return { clip, regions: readings, checkedOffGlyph, unstableOffGlyph, footprint, referenceBackdrop };
+    }, { read, clip, regions, referenceFootprint });
     const expectedRegions = regions.flatMap(({ name, digits }) => [name,
         ...Array.from(digits || '', (digit, index) => `digit_${index + 1}_${digit}`)]);
     assert.deepEqual(Object.keys(reading.regions).sort(), expectedRegions.sort(), 'Missing or unexpected paint regions');
@@ -182,22 +191,24 @@ function validatePaint(reading) {
 }
 
 function verifySelection(normal, selected) {
-    const unselected = new Map(normal.footprint.map(({ x, y, backdrop }) => [`${x},${y}`, backdrop]));
+    assert.deepEqual(selected.clip, normal.clip, 'Selection changed the registered crop');
     const inset = normal.regions.digits.footprintBounds;
     const highlight = selected.regions.digits.footprintBounds;
     assert.ok(inset.every((value, index) => Math.abs(value - highlight[index]) <= 1),
         'Selection changed the real digit footprint');
-    let overlap = 0;
-    let highlighted = 0;
-    for (const { x, y, backdrop } of selected.footprint) {
-        const underlying = unselected.get(`${x},${y}`);
-        if (!underlying) continue;
-        overlap++;
-        if (Math.max(...backdrop.map((value, index) => Math.abs(value - underlying[index]))) >= 6) highlighted++;
-    }
-    assert.ok(overlap >= normal.footprint.length * 0.8 && highlighted >= overlap * 0.9,
-        'The keyboard-selected highlight did not cover the full digit footprint');
-    return { overlap, highlighted };
+    const unselected = new Set(normal.footprint.map(({ x, y }) => `${x},${y}`));
+    const overlap = selected.footprint.filter(({ x, y }) => unselected.has(`${x},${y}`)).length;
+    // Opaque highlights can switch Chromium's antialiasing. Compare shared
+    // ink separately from the background at every registered glyph pixel.
+    assert.ok(overlap >= Math.min(unselected.size, selected.footprint.length) * 0.8,
+        'The painted selected and unselected digits do not align');
+    assert.equal(selected.referenceBackdrop.length, normal.footprint.length,
+        'Selection did not sample the corresponding backdrop of all the unselected ink');
+    const highlighted = normal.footprint.filter(({ backdrop }, index) =>
+        Math.max(...backdrop.map((value, channel) => Math.abs(value - selected.referenceBackdrop[index][channel]))) >= 6
+    ).length;
+    assert.equal(highlighted, unselected.size, 'The highlight did not cover every registered digit pixel');
+    return { unselected: unselected.size, selected: selected.footprint.length, overlap, highlighted };
 }
 
 async function focusPaint(page, output, close, makeFocused) {
