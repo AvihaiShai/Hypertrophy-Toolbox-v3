@@ -45,6 +45,7 @@ Run these in a fresh PowerShell session. Use the clean checked-out revision bein
 
 ```powershell
 $root = (Get-Location).Path
+. .\scripts\preflight-worktree-environment.ps1
 $frameHead = (git rev-parse --verify HEAD).Trim()
 $python = '.\.venv\Scripts\python.exe'
 $frameRoutes = @(
@@ -66,6 +67,8 @@ foreach ($pass in 1, 2) {
         $env:PW_DB_PATH = $env:DB_FILE
         $env:PW_TEST_REPORTER = 'json'
         $env:PLAYWRIGHT_JSON_OUTPUT_FILE = Join-Path $caller 'playwright.json'
+        $preflight = Test-WorktreeEnvironment -ApprovedRoot $root -RuntimeRoot $env:HT_RUNTIME_DIR -DatabasePath $env:DB_FILE
+        if (-not $preflight.ok) { throw "Frame caller preflight failed for $caller. $($preflight.errors -join ' ')" }
         [void] [IO.Directory]::CreateDirectory($caller)
         & $python -B .\e2e\scripts\run_frame_check.py --route $route 2>&1 |
             Tee-Object -FilePath (Join-Path $caller 'runner.log')

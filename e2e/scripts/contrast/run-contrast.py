@@ -225,8 +225,8 @@ def main():
     require(node and (ROOT / "node_modules/@playwright/test/package.json").is_file(),
             "The existing lockfile-pinned Playwright installation is required")
 
-    OUTPUT.mkdir(parents=True, exist_ok=True)
     require(OUTPUT.resolve() == OUTPUT, "Contrast output must be an ordinary path inside artifacts/")
+    OUTPUT.mkdir(parents=True, exist_ok=True)
     comparison = Path(tempfile.mkdtemp(prefix="comparison-", dir=OUTPUT))
     print(comparison, flush=True)
     outcomes = {}
