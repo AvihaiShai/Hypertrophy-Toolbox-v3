@@ -18,7 +18,7 @@ const MIGRATED = [
   { route: ROUTES.PROGRESSION, id: 'deleteGoalModal', width: 480, fill: '--ui-danger-fill' },
 ] as const;
 
-const UNMIGRATED = [
+const HISTORICAL_ERASE = [
   { route: ROUTES.HOME, id: 'eraseDataModal' },
 ] as const;
 
@@ -240,7 +240,7 @@ async function drawerStyle(page: Page, width: number) {
   return { measured, problems };
 }
 
-test('measure migrated overlays and compare the legacy Erase modal to the control', async ({ page, baseURL }) => {
+test('measure migrated overlays and retain legacy Erase paint on the historical control', async ({ page, baseURL }) => {
   const frame = await expectFrameRun(page, baseURL);
   await editVisualPlanFixture(page.request);
   await installFrameSettings(page);
@@ -251,7 +251,7 @@ test('measure migrated overlays and compare the legacy Erase modal to the contro
   for (const width of [390, 1440]) {
     for (const theme of THEMES) {
       let currentRoute = '';
-      for (const spec of [...MIGRATED, ...UNMIGRATED]) {
+      for (const spec of [...MIGRATED, ...(frame.control ? HISTORICAL_ERASE : [])]) {
         if (currentRoute !== spec.route) {
           await openFramePass(page, frame.baseURL, spec.route, { width, theme, scale: 6 });
           await fontsLoaded(page);
@@ -292,15 +292,12 @@ test('measure migrated overlays and compare the legacy Erase modal to the contro
   }
 
   writeMetrics(frame.run, metrics);
-  const referenceJSON = JSON.stringify(reference, null, 2) + '\n';
-  fs.writeFileSync(path.join(frame.run, REFERENCE), referenceJSON);
-  const fixture = path.join(__dirname, REFERENCE);
-  expect(fs.existsSync(fixture), 'capture in ' + frame.run + ' before creating the reference').toBe(true);
-  // Retain the historical, programmatically opened Volume reference alongside
-  // Erase. The new Volume frame check exercises the real row trigger and shared
-  // modal skin against its own pinned pre-redesign control.
-  const legacy: { id: string }[] = JSON.parse(fs.readFileSync(fixture, 'utf8'));
-  expect(reference).toEqual(legacy.filter(entry => entry.id === 'eraseDataModal'));
+  if (frame.control) {
+    fs.writeFileSync(path.join(frame.run, REFERENCE), JSON.stringify(reference, null, 2) + '\n');
+    const legacy: { id: string }[] = JSON.parse(fs.readFileSync(path.join(__dirname, REFERENCE), 'utf8'));
+    expect(reference).toHaveLength(4);
+    expect(reference).toEqual(legacy.filter(entry => entry.id === 'eraseDataModal'));
+  }
   for (const { id, width, theme, problems } of failures) {
     const label = id + ' at ' + width + ' px, ' + theme;
     if (frame.control) expect.soft(problems.length, label + ' must expose the legacy style').toBeGreaterThan(0);

@@ -348,6 +348,16 @@ def test_progression_uses_its_verified_application_control() -> None:
     assert row.seed is None
 
 
+def test_home_uses_its_verified_post_profile_application_control() -> None:
+    row = frame.ROUTES["home"]
+    assert (row.label, row.check, row.control) == (
+        "Home",
+        "home-frame.check.ts",
+        "1871fe2a28a71e8ab78840b6deddccb0d19bbee6",
+    )
+    assert row.seed is None
+
+
 @pytest.mark.parametrize("route", ROUTE_KEYS)
 def test_registered_check_exists_and_stays_out_of_the_default_run(route: str) -> None:
     check = frame.ROUTES[route].check

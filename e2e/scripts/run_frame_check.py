@@ -146,6 +146,7 @@ PROGRESSION_CONTROL = "be40b2af08b3efa96b40c7f195d7066ebc433d80"
 BODY_BACKUP_CONTROL = "39531bb32b9a085417be5967cde2740a00c930fd"
 VOLUME_CONTROL = "a5099f579abd9beaf48a7781f2e7a53c50b93cba"
 PROFILE_CONTROL = "d8d0c8df89849fc4e7f1977688feabe524a4b024"
+HOME_CONTROL = "1871fe2a28a71e8ab78840b6deddccb0d19bbee6"
 ROUTES: dict[str, Route] = {
     "workout_log": Route("Workout Log", "workout-log-frame.check.ts", "5dc83cef", seed_workout_log),
     "workout_plan": Route("Workout Plan", "workout-plan-frame.check.ts", "8b023d1a"),
@@ -158,6 +159,7 @@ ROUTES: dict[str, Route] = {
     "backup": Route("Backup Center", "body-backup-frame.check.ts", BODY_BACKUP_CONTROL, seed_backup_preview),
     "volume_splitter": Route("Volume Splitter", "volume-splitter-frame.check.ts", VOLUME_CONTROL),
     "user_profile": Route("User Profile", "profile-frame.check.ts", PROFILE_CONTROL),
+    "home": Route("Home", "home-frame.check.ts", HOME_CONTROL),
 }
 
 

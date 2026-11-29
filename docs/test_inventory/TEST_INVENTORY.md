@@ -12,10 +12,10 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1021** |
+| Playwright tests (chromium) | **1042** |
 | Playwright spec files | **35** |
-| Required functional gate — `E2E Functional (Chromium)` | **801** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **4925** across 146 files |
+| Required functional gate — `E2E Functional (Chromium)` | **806** tests across 25 specs |
+| pytest collected nodes (deterministic subset) | **4942** across 146 files |
 | pytest test files (all) | **147** |
 | JS unit cases (Vitest) | **273** across 15 files |
 | Hard waits (lines containing waitForTimeout) | **72** across 14 files |
@@ -26,13 +26,13 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 
 | Spec | Tests | In required functional set |
 |---|---:|:---:|
-| `accessibility.spec.ts` | 53 | yes |
+| `accessibility.spec.ts` | 57 | yes |
 | `api-integration.spec.ts` | 57 | yes |
 | `body-composition.spec.ts` | 20 | yes |
 | `browser-navigation-state.spec.ts` | 3 | yes |
 | `dark-mode.spec.ts` | 7 | yes |
 | `empty-states.spec.ts` | 17 | yes |
-| `erase-flow.spec.ts` | 2 | — |
+| `erase-flow.spec.ts` | 18 | — |
 | `error-handling.spec.ts` | 12 | yes |
 | `exercise-catalog-fetch.spec.ts` | 2 | — |
 | `exercise-interactions.spec.ts` | 26 | yes |
@@ -47,7 +47,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `program-backup.spec.ts` | 81 | — |
 | `progression.spec.ts` | 84 | yes |
 | `replace-exercise-errors.spec.ts` | 3 | yes |
-| `smoke-navigation.spec.ts` | 20 | yes |
+| `smoke-navigation.spec.ts` | 21 | yes |
 | `summary-pages.spec.ts` | 39 | yes |
 | `superset-edge-cases.spec.ts` | 17 | yes |
 | `ui-hardening.spec.ts` | 38 | yes |
@@ -207,7 +207,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_weekly_summary_unassigned.py` | 20 |
 | `tests/test_workout_controls_busy_signal_contracts.py` | 9 |
 | `tests/test_workout_log_calibration_route.py` | 7 |
-| `tests/test_workout_log_frame_runner.py` | 190 |
+| `tests/test_workout_log_frame_runner.py` | 207 |
 | `tests/test_workout_log_routes.py` | 86 |
 | `tests/test_workout_log_utils.py` | 30 |
 | `tests/test_workout_plan_routes.py` | 139 |

@@ -68,13 +68,13 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 801
+      "tests": 806
     },
     "specs": [
       {
         "in_required_functional_set": true,
         "spec": "accessibility.spec.ts",
-        "tests": 53
+        "tests": 57
       },
       {
         "in_required_functional_set": true,
@@ -104,7 +104,7 @@
       {
         "in_required_functional_set": false,
         "spec": "erase-flow.spec.ts",
-        "tests": 2
+        "tests": 18
       },
       {
         "in_required_functional_set": true,
@@ -179,7 +179,7 @@
       {
         "in_required_functional_set": true,
         "spec": "smoke-navigation.spec.ts",
-        "tests": 20
+        "tests": 21
       },
       {
         "in_required_functional_set": true,
@@ -248,10 +248,10 @@
       }
     ],
     "total_spec_files": 35,
-    "total_tests": 1021
+    "total_tests": 1042
   },
   "pytest": {
-    "collected_deterministic": 4925,
+    "collected_deterministic": 4942,
     "deterministic_files": 146,
     "environment_dependent_files": [
       {
@@ -810,7 +810,7 @@
       },
       {
         "file": "tests/test_workout_log_frame_runner.py",
-        "tests": 190
+        "tests": 207
       },
       {
         "file": "tests/test_workout_log_routes.py",

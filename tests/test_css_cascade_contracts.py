@@ -136,18 +136,7 @@ def test_deprecated_spacing_names_are_neutral_layout_aliases() -> None:
 
 
 def test_only_exact_local_values_use_shared_aliases() -> None:
-    welcome = (ROOT / "static" / "css" / "pages-welcome.css").read_text(
-        encoding="utf-8"
-    )
     navbar = COMMENT_RE.sub("", (ROOT / "static/css/navbar.css").read_text(encoding="utf-8"))
-
-    for local, shared in (
-        ("--wl-success", "--success"),
-        ("--wl-warning", "--warning"),
-        ("--wl-danger", "--danger"),
-        ("--wl-duration-fast", "--dur-fast"),
-    ):
-        assert f"{local}: var({shared});" in welcome
 
     assert "padding: 0 var(--ui-gutter);" in navbar
     assert "background: var(--surface-2);" in navbar
@@ -447,10 +436,10 @@ def test_volume_splitter_tokens_preserve_runtime_ownership_and_dark_winners() ->
     assert "var(--volume-track-bg)" in css
 
 
-def test_welcome_tokens_extract_exact_values_without_dead_custom_properties() -> None:
+def test_home_inherits_shared_frame_surfaces_and_button_paint() -> None:
     base = (ROOT / "templates" / "base.html").read_text(encoding="utf-8")
     template = (ROOT / "templates" / "welcome.html").read_text(encoding="utf-8")
-    css = (ROOT / "static" / "css" / "pages-welcome.css").read_text(encoding="utf-8")
+    css = COMMENT_RE.sub("", (ROOT / "static" / "css" / "pages-welcome.css").read_text(encoding="utf-8"))
 
     # Route bundle loads in the page_css block, after a11y and before the late
     # motion/theme boundary; no document-wide :has() scope is introduced.
@@ -459,55 +448,30 @@ def test_welcome_tokens_extract_exact_values_without_dead_custom_properties() ->
     assert base.index("css/motion.css") < base.index("css/theme-dark.css")
     assert "html:has(" not in css
 
-    # New page-local semantic tokens: each defined once and consumed by the
-    # exact-repeat white-ink / translucent-white-overlay sites it replaced.
-    for token, minimum_consumers in (
-        ("--wl-on-accent", 21),
-        ("--wl-overlay-soft", 3),
-        ("--wl-overlay-strong", 5),
-        ("--wl-overlay-border", 2),
-    ):
-        assert css.count(f"{token}:") == 1
-        assert css.count(f"var({token})") >= minimum_consumers
+    # Home layout must not revive the legacy hero or layer paint above shared components.
+    assert "--wl-" not in css
+    assert "bento-featured" not in css
+    assert "gradient(" not in css
+    assert "!important" not in css
+    assert not re.search(r"(?:color|background|border)\s*:\s*#[0-9a-f]{3,8}\b", css, re.IGNORECASE)
+    for selector in re.findall(r"([^{}]+)\{", css):
+        if not re.search(r"\.ui-(?:btn|modal|panel)[\w-]*", selector):
+            continue
+        assert all("#welcome" in arm or "#eraseDataModal" in arm for arm in selector.split(",")), selector
 
-    # Dead (unreferenced) custom properties were removed outright: the featured
-    # token trio the cards never consumed, plus the orphaned glow/info/duration.
-    for dead in (
-        "--wl-featured-gradient",
-        "--wl-featured-start",
-        "--wl-featured-end",
-        "--wl-accent-glow",
-        "--wl-shadow-glow",
-        "--wl-info",
-        "--wl-duration-slow",
-    ):
-        assert dead not in css
-
-    # No raw white literal survives outside the token definitions.
-    for literal in (
-        "color: #ffffff !important;",
-        "color: #ffffff;",
-        "border-color: #ffffff !important;",
-        "rgba(255, 255, 255, 0.25) !important;",
-        "rgba(255, 255, 255, 0.15) !important;",
-        "rgba(255, 255, 255, 0.4) !important;",
-    ):
-        assert literal not in css
-    assert css.count("rgba(255, 255, 255, 0.25)") == 1
-    assert css.count("rgba(255, 255, 255, 0.15)") == 1
-    assert css.count("rgba(255, 255, 255, 0.4)") == 1
-    # #ffffff now lives only in the --wl-surface and --wl-on-accent definitions.
-    assert css.count("#ffffff") == 2
-
-    # The live featured brand rules keep their own hardcoded !important gradient;
-    # the dark override, responsive breakpoints, and page hook stay intact.
-    assert (
-        "background: linear-gradient(135deg, #0d9488 0%, #14b8a6 100%) !important;"
-        in css
-    )
-    assert "[data-theme='dark'] #welcome .bento-featured {" in css
-    for breakpoint in ("1024px", "768px", "480px"):
-        assert css.count(f"@media (max-width: {breakpoint})") == 1
+    assert re.search(r"{% block main_class %}\s*ui-page-frame\s*{% endblock %}", template)
+    assert re.search(r'<header\b[^>]*\bui-page-header\b', template)
+    assert re.search(r'<a\b[^>]*\bui-btn--primary\b[^>]*>\s*(?:<i\b[^>]*></i>\s*)?Start Planning', template)
+    for element_id, classes in {
+        "eraseDataBtn": ("ui-btn", "ui-btn--danger-outline"),
+        "confirmEraseBtn": ("ui-btn", "ui-btn--danger-fill"),
+    }.items():
+        button = re.search(rf'<button\b[^>]*\bid="{element_id}"[^>]*>', template)
+        assert button is not None
+        class_match = re.search(r'\bclass="([^"]+)"', button.group())
+        assert class_match is not None
+        assert set(classes) <= set(class_match.group(1).split())
+    assert re.search(r'\bclass="(?=[^"]*\bmodal-dialog-scrollable\b)[^"]*\bui-modal-dialog--confirm\b', template)
     assert 'id="welcome" data-page="welcome"' in template
 
 

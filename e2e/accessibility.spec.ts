@@ -23,6 +23,10 @@ import {
 } from './fixtures';
 import type { Page } from '@playwright/test';
 import {
+  confirmErase, eraseModal, erasePending, eraseReceipt, eraseSuccess, eraseUnknown, expectDialogTargets,
+  holdGate, loadHome, mockErase, openErase, readDialogGeometry, TEST_SNAPSHOT,
+} from './home-fixture';
+import {
   addGoal, chooser, CONTROL_GOALS, goalRow, goalRows, goalsPanel, removeGoals,
   selectExercise, SIX_SUGGESTION_TYPES, suggestionCards, withScoredBench,
 } from './progression-fixture';
@@ -1090,6 +1094,67 @@ async function scanVolumeState(page: Page, state: string, theme: string) {
   expect.soft(result.violations.map(rule => ({ id: rule.id, targets: rule.nodes.map(node => node.target) })),
     `whole document: Volume Splitter ${state} ${theme}`).toEqual([]);
 }
+
+test.describe('Home revealed Erase accessibility', () => {
+  for (const theme of ['light', 'dark'] as const) {
+    for (const viewport of [{ width: 320, height: 568 }, { width: 1440, height: 900 }]) {
+      test(`axe: Home revealed deciding, pending, receipt and unknown (${theme}, ${viewport.width}px)`,
+        async ({ page, baseURL }, info) => {
+          const scan = async (state: string, scope?: string) => {
+            const builder = new AxeBuilder({ page }).withTags(AXE_TAGS);
+            if (scope) builder.include(scope);
+            const result = await builder.analyze();
+            expect(result.testEngine.version).toMatch(/^4\.14\./);
+            expect(result.passes.length, `${state} ran axe against the revealed surface`).toBeGreaterThan(0);
+            const violations = result.violations.map(rule => ({ rule: rule.id, nodes: rule.nodes.length,
+              selectors: rule.nodes.map(node => node.target) }));
+            await info.attach(`Home axe ${state}`, { body: JSON.stringify({ engine: result.testEngine.version,
+              evaluatedRules: result.passes.map(rule => rule.id), violations }, null, 2), contentType: 'application/json' });
+            expect.soft(violations, `${state} rules and selectors`).toEqual([]);
+          };
+          const held = holdGate();
+          const incoming = holdGate();
+          const requests = await mockErase(page, baseURL!, async (route, attempt) => {
+            if (attempt === 0) {
+              incoming.release();
+              await held.wait;
+              await route.fulfill({ json: eraseSuccess(TEST_SNAPSHOT) });
+            } else {
+              await route.fulfill({ json: { ok: true, status: 'success', data: {} } });
+            }
+          });
+          try {
+            await loadHome(page, baseURL!, viewport.width, viewport.height, theme);
+            await openErase(page);
+            const deciding = await readDialogGeometry(page);
+            expectDialogTargets(deciding);
+            if (viewport.width === 320) expect.soft(deciding.body.scroll).toBeGreaterThan(deciding.body.client);
+            await scan('deciding', '#eraseDataModal');
+            await confirmErase(page).click();
+            await incoming.wait;
+            await expect(erasePending(page)).toBeVisible();
+            expectDialogTargets(await readDialogGeometry(page));
+            await scan('pending', '#eraseDataModal');
+            const reloaded = page.waitForEvent('framenavigated', { predicate: frame => frame === page.mainFrame() });
+            held.release();
+            await reloaded;
+            await expect(eraseReceipt(page)).toBeVisible();
+            await scan('reloaded receipt');
+
+            await page.goto(ROUTES.HOME);
+            await openErase(page);
+            await confirmErase(page).click();
+            await expect(eraseModal(page)).toBeHidden();
+            await expect(eraseUnknown(page)).toBeVisible();
+            await scan('unknown');
+            expect(requests).toHaveLength(2);
+          } finally {
+            held.release();
+          }
+        });
+    }
+  }
+});
 
 test.describe('Profile revealed accessibility', () => {
   for (const theme of ['light', 'dark'] as const) {
