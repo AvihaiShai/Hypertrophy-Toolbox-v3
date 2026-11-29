@@ -247,38 +247,54 @@ isolated filter — it does not narrow the result, and it does not return nothin
 
 ## Home — `/`
 
-**Purpose.** Landing and orientation. Explains the workflow and links into it. Almost entirely
-navigation — and one destructive control that exists nowhere else.
+**Purpose.** Orient users to planning, logging and reviewing their training. The shared page
+frame contains the header actions and developer credit, ten feature tiles, Quick Start,
+Science-Based Training and a separate Data Management panel.
 
 | Control | Action type | Behavior |
 |---|---|---|
 | 15 workflow links | Navigation | → Plan, Log, Weekly Summary, Progression, Volume Splitter, Backup |
-| **Erase All Data** (`#eraseDataBtn`) | Presentation → API | Opens a confirmation modal; confirming issues `POST /erase-data` |
+| **Open Weekly Summary** | Navigation | Opens Weekly Summary, where users can scroll to Pattern Coverage Analysis |
+| **Erase All Data** (`#eraseDataBtn`) | Presentation → API | Opens a confirmation dialog. Confirming issues one `POST /erase-data` |
 
 `app.js` defensively removes any `#eraseDataBtn` or `.erase-data-btn` found on a page without
 `.welcome-container`, so this control cannot leak onto another screen.
 
 ### The erase contract
 
-`POST /erase-data` requires `{"confirm": "ERASE_ALL_DATA"}` in the body. Without it, HTTP 400
-`VALIDATION_ERROR` — verified live. With it, the handler:
+`POST /erase-data` requires `{"confirm": "ERASE_ALL_DATA"}` in the JSON body. A missing or incorrect
+confirmation returns HTTP 400 `VALIDATION_ERROR` before any data changes. A confirmed request takes
+these steps.
 
-1. writes a pre-erase snapshot to `data/auto_backup/`;
-2. drops the 16 tables in `OWNED_TABLES_DROP_ORDER`;
-3. reinitializes the schema.
+1. Attempts a pre-erase snapshot in `data/auto_backup/`.
+2. Drops the 16 tables in `OWNED_TABLES_DROP_ORDER`.
+3. Reinitializes the schema.
 
-**This destroys the Backup Center library.** `program_backups` and `program_backup_items` are
-the first two entries in the drop list. See
+The reset removes workout plans and logs, progression goals, volume plans, Backup Center
+snapshots, body composition measurements, profile information, saved lifts, preferences,
+calibration data and Fatigue Context settings. The exercise catalog stays available.
 [`BACKEND_SCHEMA.md`](BACKEND_SCHEMA.md#what-an-erase-actually-destroys).
 
-The pre-erase snapshot is a raw SQLite file copy. There is **no in-application path to restore
-it** — recovery means replacing the database file by hand. Home's own copy, "Auto-backup before
-data reset ensures you never lose progress," is optimistic about that. The success response carries
-`data.auto_backup` — `{"filename": "database_<timestamp>.db"}`, or `null` when no snapshot was
-taken (see [Startup snapshot](#startup-snapshot)) — and the Home page shows it as an informational
-banner naming the file.
+Before confirmation, Cancel, Close, Escape and an outside click dismiss the dialog and return
+focus to Erase All Data. After confirmation the dialog keeps focus inside, shows “Erasing data…”
+and gives the client 30 seconds to receive a result. A request that never went out or a direct
+HTTP 400 with the standard validation error permits a fresh confirmation. A redirect, unexpected
+reply or expired wait after dispatch produces an unconfirmed result. A dispatched erase can
+still complete after the wait ends. The result stays visible by Data Management and Erase stays
+unavailable on that document while the user checks their data or recovery backups.
 
-The exercise catalog is not dropped and is not lost.
+Home confirms completion after a direct HTTP 200 with the standard success response. The receipt
+shows the exact `data/auto_backup/<filename>` or reports that the response supplied no backup
+file. The optional banner at the top of Home also names the snapshot when available. Restoring a
+pre-erase snapshot requires manually replacing the SQLite file. [Startup snapshot](#startup-snapshot).
+
+About two seconds after success, Home normally reloads once. The receipt carries over only when
+that specific reload completes in the same history entry. If the browser cannot transfer the
+receipt, or the automatic reload stops while Home remains open, Home keeps the receipt and offers
+a one-shot **Reload page** action. Back or Forward within the same Home document keeps the outcome
+and the Erase lock, and retires any automatic transfer tied to the abandoned entry. Returning
+after leaving Home clears the completed receipt, including when the browser restores the document
+from its back/forward cache. An uncertain outcome stays locked while that document is active.
 
 ---
 

@@ -141,7 +141,31 @@ def test_live_compact_generation_has_one_stylesheet_owner() -> None:
         assert len(re.findall(selector, navbar)) == expected, cls
     assert re.search(r"\.scale-btn-compact:disabled\s*\{[^}]*cursor:\s*not-allowed;", navbar)
     assert "--focus-ring-color: var(--nav-current);" in navbar
-    assert "outline: 2px solid var(--focus-ring-color, rgba(13, 110, 253, 0.5)) !important;" in a11y
+    shared_outline = (
+        "outline: var(--a11y-outline-width, 2px) solid "
+        "var(--focus-ring-color, rgba(13, 110, 253, 0.5)) !important;"
+    )
+    assert a11y.count(shared_outline) == a11y.count("--a11y-outline-width") == 2
+
+    # Only the Erase dialog and its trigger may compensate for fractional zoom.
+    css_root = A11Y.parent
+    home = css_root / "pages-welcome.css"
+    for path in sorted(css_root.rglob("*.css")):
+        if path not in (A11Y, home):
+            source = _strip_comments(path.read_text(encoding="utf-8"))
+            assert "--a11y-outline-width" not in source, path.relative_to(css_root)
+
+    home_css = _strip_comments(home.read_text(encoding="utf-8"))
+    width = r"--a11y-outline-width\s*:"
+    owners = re.findall(rf"([^{{}}]+)\{{[^{{}}]*{width}[^{{}}]*\}}", home_css)
+    assert len(owners) == len(re.findall(width, home_css)) == 2
+    level = r'\[data-scale="[1-8]"\]'
+    home_selector = (
+        rf"html(?:{level}|:is\(\s*{level}(?:\s*,\s*{level})*\s*\))"
+        r"\s+#(?:eraseDataModal|eraseDataBtn)"
+    )
+    for selector_list in owners:
+        assert re.fullmatch(rf"{home_selector}(?:\s*,\s*{home_selector})*", selector_list.strip()), selector_list
 
 
 def test_live_compact_generation_is_still_rendered() -> None:

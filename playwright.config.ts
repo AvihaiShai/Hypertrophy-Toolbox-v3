@@ -187,6 +187,7 @@ export default defineConfig({
     env: {
       ...process.env,
       DB_FILE: e2eDbPath,
+      HT_RUNTIME_DIR: process.env.HT_RUNTIME_DIR || `${e2eDbPath}.runtime`,
       HT_PORT: String(port),
     },
   },

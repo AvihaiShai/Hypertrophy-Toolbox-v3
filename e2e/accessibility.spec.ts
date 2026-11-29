@@ -23,6 +23,10 @@ import {
 } from './fixtures';
 import type { Page } from '@playwright/test';
 import {
+  confirmErase, documentBoot, eraseModal, erasePending, eraseReceipt, eraseSuccess, eraseUnknown, expectDialogTargets,
+  holdGate, loadHome, mockErase, nextDocument, openErase, readDialogGeometry, TEST_SNAPSHOT, verifyReload,
+} from './home-fixture';
+import {
   addGoal, chooser, CONTROL_GOALS, goalRow, goalRows, goalsPanel, removeGoals,
   selectExercise, SIX_SUGGESTION_TYPES, suggestionCards, withScoredBench,
 } from './progression-fixture';
@@ -589,7 +593,7 @@ test.describe('Color and Contrast', () => {
     await page.goto(ROUTES.HOME);
     await waitForPageReady(page);
 
-    const link = page.locator('a.developer-link').first();
+    const link = page.getByRole('main').getByRole('link', { name: 'Yaakov Avihai Shai', exact: true });
     await expect(link).toBeVisible();
 
     const style = await link.evaluate((el) => ({
@@ -885,7 +889,7 @@ interface AxeFinding {
  * unnoticed — both are red until someone edits this table on purpose.
  *
  * Every rule below is written up in `docs/testing_phase2/A11Y_EXCEPTIONS.md`
- * (rows X7–X10 and X15) with the owner-gated packet it belongs to. Fixing one
+ * (rows X9, X10 and X15) with the owner-gated packet it belongs to. Fixing one
  * is its own packet with migration notes, per owner decision 4 in
  * `docs/testing_phase2/PLANNING.md` — which is how X11, X12 and X13 left this
  * table; their rows stay in the register file, marked resolved. The contrast
@@ -896,11 +900,9 @@ interface AxeFinding {
  * drift message, and edit deliberately — never to make a red go away.
  */
 const AXE_REGISTER: Record<string, AxeFinding[]> = {
-  // X7. Token contrast debt, everywhere. `.stat-label` is #94a3b8 on #ffffff
-  // (2.56:1); dark multiplies it because `theme-dark.css` keeps link and tag
-  // colours that were chosen against a light backdrop.
-  'home:light': [{ rule: 'color-contrast', nodes: 8 }],
-  'home:dark': [{ rule: 'color-contrast', nodes: 26 }],
+  // Home cleared the control's 8 light and 26 dark route-load contrast nodes.
+  'home:light': [],
+  'home:dark': [],
 
   // X9 + X10 remain on the exercise picker. `#exercise_button` uses
   // `aria-activedescendant` without `role="combobox"`, and `#exercise` stays
@@ -1090,6 +1092,77 @@ async function scanVolumeState(page: Page, state: string, theme: string) {
   expect.soft(result.violations.map(rule => ({ id: rule.id, targets: rule.nodes.map(node => node.target) })),
     `whole document: Volume Splitter ${state} ${theme}`).toEqual([]);
 }
+
+test.describe('Home revealed Erase accessibility', () => {
+  for (const theme of ['light', 'dark'] as const) {
+    for (const viewport of [{ width: 320, height: 568 }, { width: 1440, height: 900 }]) {
+      test(`axe: Home revealed deciding, pending, receipt and unknown (${theme}, ${viewport.width}px)`,
+        async ({ page, baseURL }, info) => {
+          const scan = async (state: string, scope?: string) => {
+            const builder = new AxeBuilder({ page }).withTags(AXE_TAGS);
+            if (scope) builder.include(scope);
+            const result = await builder.analyze();
+            expect(result.testEngine.version).toMatch(/^4\.14\./);
+            expect(result.passes.length, `${state} ran axe against the revealed surface`).toBeGreaterThan(0);
+            const violations = result.violations.map(rule => ({ rule: rule.id, nodes: rule.nodes.length,
+              selectors: rule.nodes.map(node => node.target) }));
+            await info.attach(`Home axe ${state}`, { body: JSON.stringify({ engine: result.testEngine.version,
+              evaluatedRules: result.passes.map(rule => rule.id), violations }, null, 2), contentType: 'application/json' });
+            expect.soft(violations, `${state} rules and selectors`).toEqual([]);
+          };
+          const held = holdGate();
+          const incoming = holdGate();
+          const requests = await mockErase(page, baseURL!, async (route, attempt) => {
+            if (attempt === 0) {
+              incoming.release();
+              await held.wait;
+              await route.fulfill({ json: eraseSuccess(TEST_SNAPSHOT) });
+            } else {
+              await route.fulfill({ json: { ok: true, status: 'success', data: {} } });
+            }
+          });
+          try {
+            await loadHome(page, baseURL!, viewport.width, viewport.height, theme);
+            await openErase(page);
+            const deciding = await readDialogGeometry(page);
+            expectDialogTargets(deciding);
+            if (viewport.width === 320) expect.soft(deciding.body.scroll).toBeGreaterThan(deciding.body.client);
+            await scan('deciding', '#eraseDataModal');
+            await confirmErase(page).click();
+            await incoming.wait;
+            await expect(erasePending(page)).toBeVisible();
+            expectDialogTargets(await readDialogGeometry(page));
+            const pendingDialog = await eraseModal(page).evaluateHandle(dialog => dialog);
+            try {
+              await scan('pending', '#eraseDataModal');
+              expect(await pendingDialog.evaluate(dialog => dialog === document.getElementById('eraseDataModal')),
+                'the pending scan finishes on the same confirmation element').toBe(true);
+              await expect(eraseModal(page)).toHaveClass(/\bshow\b/);
+              await expect(erasePending(page)).toBeVisible();
+            } finally {
+              await pendingDialog.dispose();
+            }
+            const before = await documentBoot(page);
+            const reloaded = nextDocument(page);
+            held.release();
+            await verifyReload(page, before, reloaded);
+            await expect(eraseReceipt(page)).toBeVisible();
+            await scan('reloaded receipt');
+
+            await page.goto(ROUTES.HOME);
+            await openErase(page);
+            await confirmErase(page).click();
+            await expect(eraseModal(page)).toBeHidden();
+            await expect(eraseUnknown(page)).toBeVisible();
+            await scan('unknown');
+            expect(requests).toHaveLength(2);
+          } finally {
+            held.release();
+          }
+        });
+    }
+  }
+});
 
 test.describe('Profile revealed accessibility', () => {
   for (const theme of ['light', 'dark'] as const) {

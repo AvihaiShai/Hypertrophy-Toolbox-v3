@@ -7,6 +7,7 @@ import { showToast } from './toast.js';
 
 const HANDLED_UI_ERROR_CODES = new Set(['VALIDATION_ERROR', 'NOT_FOUND', 'NO_DATA']);
 const errorResponseStatuses = new WeakMap();
+const successResponseStatuses = new WeakMap();
 
 /**
  * Global loading indicator counter
@@ -100,6 +101,11 @@ function normalizeError(error, requestId, responseStatus) {
 // Only the transport can confirm the HTTP status of a standard error response.
 export function apiErrorResponseStatus(error) {
     return errorResponseStatuses.get(error);
+}
+
+// Successful response metadata stays outside the parsed response body.
+export function apiSuccessResponseStatus(data) {
+    return successResponseStatuses.get(data);
 }
 
 /**
@@ -229,6 +235,9 @@ export async function apiFetch(url, options = {}) {
                 }
                 
                 // Success
+                if (!response.redirected && data && typeof data === 'object') {
+                    successResponseStatuses.set(data, response.status);
+                }
                 console.log(`[${requestId}] API Success:`, { url, method });
                 return data;
                 

@@ -8,6 +8,10 @@ import type { Browser, BrowserContext, Page, Response } from '@playwright/test';
 import { test, expect } from './console-guard';
 import { ROUTES, SELECTORS, waitForPageReady } from './fixtures';
 import { installStaticReplay, isStaticAssetRecorded, staticRecordingsSettled } from './static-replay';
+import {
+  eraseTrigger, followHomeWeekly, HOME_FEATURES, HOME_H1, HOME_LINKS,
+  HOME_QUICK_START, HOME_SCIENCE, HOME_SECTIONS, HOME_TITLE, welcome,
+} from './home-fixture';
 
 const ANALYZE_TOGGLE = '#navbar .dropdown-toggle:has-text("Analyze")';
 
@@ -74,16 +78,65 @@ test.describe('Global Smoke and Navigation', () => {
     await expect(page.locator(SELECTORS.DARK_MODE_TOGGLE)).toBeVisible();
   });
 
-  test('home page displays welcome content', async ({ page }) => {
+  test('Home preserves the training content and ordered workflow links', async ({ page }) => {
     await page.goto(ROUTES.HOME);
     await waitForPageReady(page);
+    const content = welcome(page);
+    await expect(content).toBeVisible();
+    await expect(page).toHaveTitle(HOME_TITLE);
+    await expect(page.getByRole('main')).toHaveCount(1);
+    await expect.soft(content.getByRole('heading', { level: 1 })).toHaveText(HOME_H1);
+    await expect.soft(content.getByRole('heading', { level: 2 })).toHaveText(HOME_SECTIONS);
+    await expect.soft(content.getByRole('heading', { level: 3 })).toHaveText([
+      ...HOME_FEATURES.map(feature => feature.name), ...HOME_QUICK_START, ...HOME_SCIENCE,
+    ]);
+    const features = content.locator('[data-feature]');
+    expect(await features.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-feature'))))
+      .toEqual(HOME_FEATURES.map(feature => feature.key));
+    expect.soft(await content.locator('a[href^="/"]').evaluateAll(links => links.map(link => [
+      link.textContent?.trim().replace(/\s+/g, ' '), link.getAttribute('href'),
+    ]))).toEqual(HOME_LINKS);
+    const credit = content.getByRole('link', { name: /Yaakov Avihai Shai/ });
+    await expect(credit).toHaveAttribute('href', 'https://www.linkedin.com/in/avihaishai');
+    await expect.soft(credit).toHaveAccessibleName('Yaakov Avihai Shai', { timeout: 1000 });
+    await expect(content.locator('a[href^="https://"]')).toHaveCount(1);
 
-    // Assert welcome page is loaded
-    const welcomePage = page.locator(SELECTORS.PAGE_WELCOME);
-    await expect(welcomePage).toBeVisible();
+    const lists = {
+      ai: ['Weekly volume alerts for recovery', 'Push, pull and leg volume checks', 'Per-session volume tips'],
+      planning: ['PPL', 'Upper/Lower', 'Full Body', 'Home'],
+      generator: ['Movement pattern coverage (Squat, Hinge, Push, Pull)', 'Priority muscle reallocation', 'Goal-sensitive exercise selection'],
+      supersets: ['Antagonist', 'Pre-exhaust', 'Compound Sets'],
+      progression: ['Suggests when to increase weight', 'Conservative increments for novices', 'May suggest lowering weight after repeated sessions below the minimum reps'],
+    };
+    for (const [feature, items] of Object.entries(lists)) {
+      expect.soft(await content.locator(`[data-feature="${feature}"] li`).allTextContents(), feature)
+        .toEqual(items);
+    }
+    await expect.soft(content.locator('[data-feature="analytics"] :is(dt, dd)')).toHaveText([
+      'MV', 'Maintenance', 'MEV', 'Minimum Effective', 'MRV', 'Max Recoverable',
+    ]);
+    const quickStart = content.getByRole('region', { name: 'Quick Start', exact: true });
+    await expect(quickStart).toContainText('Three steps to your optimized training program');
+    await expect.soft(quickStart.locator('ol > li h3')).toHaveText(HOME_QUICK_START);
+    const science = content.getByRole('region', { name: 'Science-Based Training', exact: true });
+    await expect.soft(science.locator('dt, dd')).toHaveText([
+      '6–8', 'Compounds (strength bias)', '8–12', 'General hypertrophy', '15–20', 'Isolation / pump work',
+    ]);
+    await expect.soft(science).toContainText(/10–20 sets.+2–4 sessions/);
+    await expect(eraseTrigger(page)).toHaveCount(1);
+    await expect.soft(eraseTrigger(page)).toHaveAccessibleDescription(
+      'Erasing your data cannot be undone in the app. A database backup may be created before erasing. Restoring it requires manually replacing the SQLite file.',
+    );
+  });
 
-    // Check for hero heading
-    await expect(page.locator('h1')).toContainText('Hypertrophy');
+  test('Home opens real Weekly movement coverage and leaves Erase on Home', async ({ page }, info) => {
+    await page.goto(ROUTES.HOME);
+    const coverage = await followHomeWeekly(page);
+    await info.attach('actual Weekly coverage at the Home destination', {
+      body: JSON.stringify(coverage), contentType: 'application/json',
+    });
+    await expect(eraseTrigger(page)).toHaveCount(0);
+    await expect(page.locator('#eraseDataModal')).toHaveCount(0);
   });
 
   test('navigate to Workout Plan via navbar', async ({ page }) => {

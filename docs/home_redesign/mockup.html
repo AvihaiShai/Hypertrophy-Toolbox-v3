@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Welcome - Hypertrophy Toolbox</title>
+  <!-- Open at 390 × 844 or 1440 × 900. Use ?theme=dark, ?modal=erase, or ?state=pending|backup|null|restored-backup|restored-null|unknown|refused|reload-fallback. Erase states are local examples. -->
+  <script>
+    const previewOptions = new URLSearchParams(location.search);
+    document.documentElement.dataset.theme = previewOptions.get('theme') === 'dark' ? 'dark' : 'light';
+  </script>
+  <link rel="stylesheet" href="../../static/vendor/inter/inter.css" blocking="render">
+  <link rel="stylesheet" href="../../static/vendor/fontawesome/css/all.min.css" blocking="render">
+  <link rel="stylesheet" href="../../static/css/tokens.css" blocking="render">
+  <style>
+* { box-sizing:border-box }
+body { margin:0; color:var(--ink-1); background:var(--surface-0); font:400 14px/20px Inter,sans-serif }
+:root { --nav-current:color-mix(in srgb, var(--accent) 74%, var(--ink-1)) }
+[data-theme="dark"] { --nav-current:color-mix(in srgb, var(--accent) 45%, var(--ink-1)); color-scheme:dark }
+button, select { font:inherit; color:inherit }
+button, .bar a { cursor:pointer }
+.bar { position:fixed; inset:0 0 auto; z-index:2; background:var(--surface-2); border-bottom:1px solid var(--ui-hairline); color:var(--ink-2); }
+@supports (zoom:1) { .bar { zoom:var(--nav-inverse,1) } }
+.frame { display:flex; align-items:center; gap:8px; min-height:63px; padding:0 var(--ui-gutter) }
+.bar a,.bar button { display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 7px; text-decoration:none; background:transparent; color:inherit; border:0; font-weight:500; position:relative; white-space:nowrap }
+.bar i { font-size:1em; color:inherit }
+.bar a:hover,.bar button:hover { background:var(--surface-1) }
+.bar .brand { padding-left:0; font-size:16px; font-weight:600; color:var(--ink-1) }
+.bar .active { color:var(--nav-current) }
+.active::after { content:""; position:absolute; inset:auto 7px 0; height:2px; background:currentColor }
+nav,.links,.tools,.scale { display:flex; align-items:center }
+nav { flex:1; justify-content:space-between; gap:4px }
+.tools { flex-wrap:nowrap }
+.scale { border-inline:1px solid var(--ui-hairline); padding-inline:3px }
+.group { position:relative }
+.children { position:absolute; left:0; top:100%; min-width:170px; padding:4px; background:var(--surface-2); border:1px solid var(--ui-hairline); border-radius:var(--ui-control-radius) }
+.children a { display:flex }
+#menu,.children[hidden] { display:none }
+#analyze[aria-expanded="true"] .fa-chevron-down { transform:rotate(180deg) }
+:focus-visible { outline:2px solid var(--nav-current); outline-offset:-2px }
+@media(max-width:1359.98px) {
+ .frame { justify-content:space-between; min-height:55px }
+ .bar .brand { min-width:0; white-space:normal }
+ #menu { flex:none; display:inline-flex; justify-content:center; min-width:45px; min-height:45px }
+ .frame nav { position:absolute; top:100%; inset-inline:0; padding:4px var(--ui-gutter) 12px; background:var(--surface-2); border-bottom:1px solid var(--ui-hairline); max-height:calc(100dvh - 100%); overflow:auto; display:block }
+ #menu[aria-expanded="false"] + nav { display:none }
+ .links,.children { display:block }
+ .links a,#analyze { display:flex; width:100%; padding-inline:12px }
+ .children { position:static; border:0; padding:0 0 0 16px }
+ .active::after { inset:8px auto 8px 0; width:2px; height:auto }
+ .tools { flex-wrap:wrap; border-top:1px solid var(--ui-hairline); margin-top:4px; padding-top:4px }
+ .tools button { min-width:44px; justify-content:center }
+}
+
+[hidden] { display:none !important }
+:root { color-scheme:light; --home-link:var(--nav-current) }
+[data-theme="dark"] { color-scheme:dark }
+button { cursor:pointer }
+a { color:var(--home-link) }
+a:hover { text-decoration:underline }
+.skip { position:fixed; z-index:6; top:4px; left:var(--ui-gutter); translate:0 -165%; padding:12px; background:var(--surface-2); border:1px solid var(--ink-3); border-radius:var(--ui-control-radius) }
+.skip:focus { translate:0 }
+.bar .brand.active { color:var(--nav-current) }
+.bar .brand.active::after { inset:auto 7px 0 0; height:2px; width:auto }
+main { width:100%; max-width:var(--container-max-fhd,1800px); margin-inline:auto; padding:calc(var(--header-space,64px) + 16px) var(--ui-gutter) 48px }
+h1,h2,h3,p,ol,ul,dl,dd { margin:0 }
+h1 { font:600 var(--ui-title-size)/var(--ui-title-line) Inter,sans-serif }
+h2 { font:600 18px/24px Inter,sans-serif }
+h3 { font:600 16px/22px Inter,sans-serif }
+p,dd { color:var(--ink-2) }
+.welcome-container { display:grid; gap:16px; min-width:0 }
+.ui-page-header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 24px }
+.header-copy { flex:1 1 32rem; min-width:0 }
+.header-copy p { margin-top:4px }
+.credit { display:flex; flex-wrap:wrap; align-items:baseline; gap:.3em; margin-top:4px; font-size:13px; color:var(--ink-2) }
+.credit a { color:inherit; text-underline-offset:2px; display:inline-flex; align-items:center }
+.ui-page-actions,.ui-modal__footer { display:flex; flex-wrap:wrap; gap:8px }
+.ui-btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:40px; padding:6px 12px; border:1px solid var(--ink-3); border-radius:var(--ui-control-radius); background:var(--surface-2); color:var(--ink-1); font:500 14px/20px Inter,sans-serif; text-decoration:none }
+.ui-btn:hover { background:var(--surface-1); text-decoration:none }
+.ui-btn--primary { color:var(--accent-ink); background:var(--ui-primary); border-color:var(--ui-primary) }
+.ui-btn--primary:hover { background:color-mix(in srgb,var(--ui-primary) 90%,black) }
+.ui-btn--danger-outline { color:var(--ui-danger); border-color:currentColor; background:transparent }
+.ui-btn--danger-fill { background:var(--ui-danger-fill); border-color:var(--ui-danger-fill); color:var(--accent-ink) }
+.ui-btn--danger-fill:hover { background:color-mix(in srgb,var(--ui-danger-fill) 90%,black) }
+.ui-btn:disabled,.close:disabled { cursor:default; opacity:.65 }
+.ui-panel { min-width:0; padding:16px; border:1px solid var(--ui-hairline); border-radius:var(--ui-panel-radius); background:var(--surface-2) }
+.section-title { margin-bottom:8px }
+.features,.steps,.science { display:grid; grid-template-columns:minmax(0,1fr); gap:12px }
+.feature { display:flex; flex-direction:column; align-items:flex-start; gap:8px }
+.feature h3 { display:flex; gap:8px; align-items:baseline }
+.feature h3 i { color:var(--home-link); width:1.15em; flex:none; text-align:center }
+.feature ul:not(.tags),.modal-body ul { padding-inline-start:20px; color:var(--ink-2) }
+.feature li + li:not(.tags li) { margin-top:2px }
+.tags { display:flex; flex-wrap:wrap; gap:4px; list-style:none; padding:0 }
+.tags li { border-radius:var(--ui-pill-radius); padding:2px 8px; background:var(--surface-1); color:var(--ink-2); font:500 12px/16px Inter,sans-serif }
+.landmarks > div,.rep-ranges > div { display:grid; grid-template-columns:2.9em minmax(0,1fr); gap:8px }
+dt { font-weight:600 }
+.workflow-link { display:inline-flex; align-items:center; gap:6px; align-self:flex-start; margin-top:auto; min-height:32px; font-weight:600; text-decoration:none; text-underline-offset:2px }
+.workflow-link i { font-size:.83em }
+.section-intro { margin-top:4px }
+.steps,.science { margin-top:16px; gap:0 }
+.steps { padding:0; list-style:none; counter-reset:step }
+.steps li { counter-increment:step }
+.steps li h3::before { content:counter(step) ". "; font-variant-numeric:tabular-nums }
+.steps li,.science > section { min-width:0; padding-block:12px; border-top:1px solid var(--ui-hairline) }
+.steps li p,.science p,.rep-ranges { margin-top:4px }
+.steps li { display:flex; flex-direction:column; align-items:flex-start; gap:4px }
+.erase-panel { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 20px }
+.erase-panel p { margin-top:4px; max-width:76ch }
+.erase-receipt { width:100%; padding-top:12px; border-top:1px solid var(--ui-hairline); overflow-wrap:anywhere; scroll-margin-block-start:calc(var(--header-space,64px) + 16px) }
+.erase-receipt[data-positioning] { visibility:hidden }
+.erase-receipt .ui-btn { margin-top:8px }
+.preview-banner { margin-bottom:16px; overflow-wrap:anywhere }
+dialog { width:calc(100% - 2 * var(--ui-gutter)); max-width:480px; max-height:var(--dialog-height-limit,calc(100dvh - 32px)); overflow:hidden; padding:0; color:var(--ink-1); background:var(--surface-2); border:1px solid var(--ui-hairline); border-radius:var(--ui-modal-radius); box-shadow:var(--shadow-elev-2) }
+dialog[open] { display:flex; flex-direction:column }
+dialog::backdrop { background:var(--ui-drawer-backdrop) }
+body:has(dialog[open]) { overflow:hidden }
+.ui-modal__header,.ui-modal__footer,.modal-body { padding:16px }
+.ui-modal__header,.ui-modal__footer { flex:none }
+.modal-body { flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:contain }
+.ui-modal__header { display:flex; align-items:center; gap:8px; border-bottom:1px solid var(--ui-hairline) }
+.close { display:grid; place-items:center; flex:none; width:40px; height:40px; margin-left:auto; border:0; border-radius:var(--ui-control-radius); background:transparent; color:var(--ink-1) }
+.close:hover { background:var(--surface-1) }
+.modal-body ul { margin-top:8px }
+.modal-body strong,.catalog-note { margin-top:12px }
+.modal-body strong { display:block }
+.ui-modal__footer { justify-content:flex-end; border-top:1px solid var(--ui-hairline) }
+#destination-path { overflow-wrap:anywhere }
+:focus-visible { outline:2px solid var(--ink-2); outline-offset:2px }
+@media (max-width:767.98px) {
+  .ui-page-actions { width:100% }
+  .ui-page-actions > :first-child { flex-grow:1 }
+  .ui-btn,.workflow-link,.credit a,.close { min-height:44px }
+  .close { min-width:44px }
+  .credit { align-items:center; margin:0 }
+  .erase-panel { align-items:flex-start; flex-direction:column }
+}
+@media (min-width:768px) {
+  main { padding-top:calc(var(--header-space,64px) + 24px) }
+  .features { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .steps,.science { grid-template-columns:repeat(3,minmax(0,1fr)); column-gap:20px }
+}
+@media (min-width:1360px) {
+  .features { grid-template-columns:repeat(5,minmax(0,1fr)) }
+}</style>
+</head>
+<body>
+<a class="skip" href="#main-content">Skip to main content</a>
+<header class="bar"><div class="frame">
+<a class="brand active" href="/" aria-current="page"><i class="fas fa-dumbbell" aria-hidden="true"></i>Hypertrophy Toolbox</a>
+<button id="menu" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="navigation"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.5"><path d="M4 7h22M4 15h22M4 23h22"/></svg></button>
+<nav id="navigation" aria-label="Primary navigation"><div class="links">
+<a href="/workout_plan" id="nav-workout-plan"><i aria-hidden="true" class="fas fa-tasks"></i>Plan</a>
+<a href="/workout_log" id="nav-workout-log"><i aria-hidden="true" class="fas fa-book-open"></i>Log</a>
+<div class="group"><button id="analyze" aria-expanded="false" aria-controls="children"><i class="fas fa-chart-line" aria-hidden="true"></i>Analyze<i class="fas fa-chevron-down" aria-hidden="true"></i></button>
+<div class="children" id="children" hidden>
+<a href="/weekly_summary" id="nav-weekly-summary"><i aria-hidden="true" class="fas fa-calendar-week"></i>Weekly</a>
+<a href="/session_summary" id="nav-session-summary"><i aria-hidden="true" class="fas fa-calendar-day"></i>Session</a>
+<a href="/fatigue" id="nav-fatigue"><i aria-hidden="true" class="fas fa-battery-half"></i>Fatigue</a>
+</div></div>
+<a href="/progression" id="nav-progression"><i aria-hidden="true" class="fas fa-level-up-alt"></i>Progress</a>
+<a href="/user_profile" id="nav-user-profile"><i aria-hidden="true" class="fas fa-user-circle"></i>Profile</a>
+<a href="/body_composition" id="nav-body-composition"><i aria-hidden="true" class="fas fa-ruler"></i>Body Composition</a>
+<a href="/volume_splitter" id="nav-volume-splitter"><i aria-hidden="true" class="fas fa-sliders-h"></i>Distribute</a>
+<a href="/backup" id="nav-backup"><i aria-hidden="true" class="fas fa-folder-open"></i>Backup</a>
+</div>
+<div class="tools">
+<a href="https://www.linkedin.com/in/avihaishai">by Avihai<i class="fab fa-linkedin" aria-hidden="true"></i></a>
+<div class="scale" role="group" aria-label="UI scale"><button id="smaller" aria-label="Decrease text size">−</button><output id="level" aria-label="Current scale level">6</output><button id="larger" aria-label="Increase text size">+</button></div>
+<button id="muscle" title="Toggle simple or scientific muscle names"><i class="fas fa-user" aria-hidden="true"></i><span>Simple</span></button>
+<button id="theme"><i class="fas fa-moon" aria-hidden="true"></i><span>Dark Mode</span></button>
+</div></nav></div></header>
+<main id="main-content" class="ui-page-frame" tabindex="-1">
+  <div id="welcome" data-page="welcome">
+    <div class="welcome-container">
+      <header class="ui-page-header">
+        <div class="header-copy">
+          <h1 id="hero-heading">Hypertrophy Toolbox</h1>
+          <p>Science-based muscle building with volume planning, effective sets analysis for your plan, and volume recommendations.</p>
+          <div class="credit">Developed by <a href="https://www.linkedin.com/in/avihaishai" target="_blank" rel="noopener noreferrer">Yaakov Avihai Shai</a></div>
+        </div>
+        <div class="ui-page-actions">
+          <a href="/workout_plan" class="ui-btn ui-btn--primary"><i class="fas fa-tasks" aria-hidden="true"></i> Start Planning</a>
+          <a href="/volume_splitter" class="ui-btn"><i class="fas fa-sliders-h" aria-hidden="true"></i> Volume Calculator</a>
+        </div>
+      </header>
+      <section aria-labelledby="features-heading">
+        <h2 id="features-heading" class="section-title">Core Features</h2>
+        <div class="features">
+        <article class="ui-panel feature" data-feature="ai" data-visual-surface>
+          <h3><i class="fas fa-sliders-h" aria-hidden="true"></i><span>Volume Recommendations</span></h3>
+          <p>Review weekly sets by muscle group and estimated sets per session. The Volume Splitter uses rules to flag volume and balance concerns.</p>
+          <ul><li>Weekly volume alerts for recovery</li><li>Push, pull and leg volume checks</li><li>Per-session volume tips</li></ul>
+          <a class="workflow-link" href="/volume_splitter">Try Volume Splitter <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+        </article>
+        <article class="ui-panel feature" data-feature="effective-sets" data-visual-surface>
+          <h3><i class="fas fa-calendar-week" aria-hidden="true"></i><span>Effective Sets</span></h3>
+          <p>Estimate training stimulus with muscle-specific weighting. In Total Contribution mode, secondary and tertiary muscles receive partial credit.</p>
+          <a class="workflow-link" href="/weekly_summary">View Summary <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+        </article>
+        <article class="ui-panel feature" data-feature="backup" data-visual-surface>
+          <h3><i class="fas fa-folder-open" aria-hidden="true"></i><span>Backup Center</span></h3>
+          <p>Save your workout programs as snapshots. Before a reset, the app may also save a copy of the database for manual recovery.</p>
+          <a class="workflow-link" href="/backup">Manage Programs <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+        </article>
+        <article class="ui-panel feature" data-feature="planning" data-visual-surface>
+          <h3><i class="fas fa-tasks" aria-hidden="true"></i><span>Workout Planning</span></h3>
+          <p>Build custom routines with 500+ exercises. Filter by muscle, equipment, force type, and difficulty.</p>
+          <ul class="tags" aria-label="Routine examples"><li>PPL</li><li>Upper/Lower</li><li>Full Body</li><li>Home</li></ul>
+          <a class="workflow-link" href="/workout_plan">Plan Workout <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+        </article>
+        <article class="ui-panel feature" data-feature="analytics" data-visual-surface>
+          <h3><i class="fas fa-calendar-week" aria-hidden="true"></i><span>Progress Analytics</span></h3>
+          <p>Review planned volume by muscle and see its volume classification. Session Summary groups planned volume by routine.</p>
+          <dl class="landmarks"><div><dt>MV</dt><dd>Maintenance</dd></div><div><dt>MEV</dt><dd>Minimum Effective</dd></div><div><dt>MRV</dt><dd>Max Recoverable</dd></div></dl>
+          <a class="workflow-link" href="/weekly_summary">View Analytics <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+        </article>
+        <article class="ui-panel feature" data-feature="log" data-visual-surface>
+          <h3><i class="fas fa-book-open" aria-hidden="true"></i><span>Workout Log</span></h3>
+          <p>Record reps, weight, RIR, and RPE. See planned sets and targets alongside logged performance.</p>
+          <a class="workflow-link" href="/workout_log">Log Workout <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+        </article>
+        <article class="ui-panel feature" data-feature="generator" data-visual-surface>
+          <h3><i class="fas fa-tasks" aria-hidden="true"></i><span>Auto Starter Plan Generator</span></h3>
+          <p>Generate a workout program based on movement patterns. Choose your goal, experience level and available days, with options for equipment, movement restrictions and priority muscles.</p>
+          <ul><li>Movement pattern coverage (Squat, Hinge, Push, Pull)</li><li>Priority muscle reallocation</li><li>Goal-sensitive exercise selection</li></ul>
+          <a class="workflow-link" href="/workout_plan">Generate Plan <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+        </article>
+        <article class="ui-panel feature" data-feature="patterns" data-visual-surface>
+          <h3><i class="fas fa-calendar-week" aria-hidden="true"></i><span>Pattern Coverage Analysis</span></h3>
+          <p>In Weekly Summary, review movement balance. The report flags missing patterns, push/pull imbalance and a high isolation-to-compound ratio when applicable.</p>
+          <a class="workflow-link" href="/weekly_summary">Open Weekly Summary <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+        </article>
+        <article class="ui-panel feature" data-feature="supersets" data-visual-surface>
+          <h3><i class="fas fa-tasks" aria-hidden="true"></i><span>Supersets</span></h3>
+          <p>Link exercises to perform back-to-back. A neutral side rail and a Superset label mark each partner. Persists across saves and exports.</p>
+          <ul class="tags" aria-label="Superset examples"><li>Antagonist</li><li>Pre-exhaust</li><li>Compound Sets</li></ul>
+          <a class="workflow-link" href="/workout_plan">Create Supersets <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+        </article>
+        <article class="ui-panel feature" data-feature="progression" data-visual-surface>
+          <h3><i class="fas fa-level-up-alt" aria-hidden="true"></i><span>Double Progression</span></h3>
+          <p>Get progression suggestions based on logged performance. Reaching the top of the rep range with acceptable effort can prompt a weight increase.</p>
+          <ul><li>Suggests when to increase weight</li><li>Conservative increments for novices</li><li>May suggest lowering weight after repeated sessions below the minimum reps</li></ul>
+          <a class="workflow-link" href="/progression">View Progressions <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+        </article>
+        </div>
+      </section>
+      <section class="ui-panel" data-visual-surface aria-labelledby="quickstart-heading">
+        <h2 id="quickstart-heading">Quick Start</h2>
+        <p class="section-intro">Three steps to your optimized training program</p>
+        <ol class="steps" role="list">
+          <li><h3>Plan Volume</h3><p>Use the Volume Splitter to set weekly sets per muscle group. Review volume suggestions for balanced training.</p><a class="workflow-link" href="/volume_splitter">Open Splitter <i class="fas fa-arrow-right" aria-hidden="true"></i></a></li>
+          <li><h3>Build Routine</h3><p>Select exercises for your split. Filter by equipment, force type, and target muscles.</p><a class="workflow-link" href="/workout_plan">Create Plan <i class="fas fa-arrow-right" aria-hidden="true"></i></a></li>
+          <li><h3>Track Progress</h3><p>Log workouts to track performance. In Weekly Summary, review the effective sets in your plan.</p><a class="workflow-link" href="/workout_log">Start Logging <i class="fas fa-arrow-right" aria-hidden="true"></i></a></li>
+        </ol>
+      </section>
+      <section class="ui-panel" data-visual-surface aria-labelledby="science-heading">
+        <h2 id="science-heading">Science-Based Training</h2>
+        <p class="section-intro">Built on evidence-based hypertrophy principles.</p>
+        <div class="science">
+          <section><h3>Volume Landmarks</h3><p>Science-based set ranges per muscle: Maintenance, Minimum Effective, Maximum Adaptive, and Max Recoverable Volume guide your training.</p></section>
+          <section><h3>Effective Sets</h3><p>In Total Contribution mode, primary muscles get a contribution weight of 1.0, secondary muscles 0.5 and tertiary muscles 0.25. Effort and rep range also affect the estimate.</p></section>
+          <section><h3>Progressive Overload</h3><p>Track weight, reps, and RIR progression across sessions.</p></section>
+          <section><h3>Recovery Optimization</h3><p>Per-session volume alerts flag high estimated set counts so you can adjust weekly sets or training days.</p></section>
+          <section><h3>Example Rep Ranges</h3><dl class="rep-ranges"><div><dt>6–8</dt><dd>Compounds (strength bias)</dd></div><div><dt>8–12</dt><dd>General hypertrophy</dd></div><div><dt>15–20</dt><dd>Isolation / pump work</dd></div></dl></section>
+          <section><h3>Weekly Volume</h3><p>A general starting range is 10–20 sets per muscle group, distributed across 2–4 sessions.</p></section>
+        </div>
+      </section>
+      <section class="ui-panel erase-panel" aria-labelledby="data-mgmt-heading" data-visual-surface>
+        <div><h2 id="data-mgmt-heading">Data Management</h2>
+          <p id="erase-data-warning">Erasing your data cannot be undone in the app. A database backup may be created before erasing. Restoring it requires manually replacing the SQLite file.</p>
+        </div>
+        <button type="button" id="eraseDataBtn" class="ui-btn ui-btn--danger-outline" aria-haspopup="dialog" aria-controls="eraseDataModal" aria-describedby="erase-data-warning"><i class="fas fa-trash-alt" aria-hidden="true"></i> Erase All Data</button>
+        <div class="erase-receipt" id="erase-receipt" tabindex="-1" aria-labelledby="receipt-heading" aria-describedby="receipt-details" role="group" hidden>
+          <h3 id="receipt-heading"></h3>
+          <p id="receipt-details"></p>
+          <p id="receipt-file" hidden><code>data/auto_backup/database_20261129_121234.db</code></p>
+          <button class="ui-btn" id="reload-preview" type="button" hidden>Reload page</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+<dialog id="eraseDataModal" class="ui-modal ui-modal-dialog--confirm" aria-labelledby="eraseDataModalLabel" aria-describedby="confirm-warning" data-visual-surface>
+  <header class="ui-modal__header"><h2 id="eraseDataModalLabel">Confirm Data Erasure</h2>
+    <button type="button" class="close" data-dismiss aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
+  </header>
+  <div class="modal-body" role="region" aria-labelledby="erase-scope-heading" tabindex="0"><p id="confirm-warning">Are you sure you want to erase all data? Erasing your data cannot be undone in the app. A database backup may be created before erasing. Restoring it requires manually replacing the SQLite file.</p>
+    <strong id="erase-scope-heading">This will delete the following data</strong>
+    <ul><li>All workout plans</li><li>All progression goals</li><li>All workout logs</li><li>All volume plans</li><li>All Backup Center snapshots</li><li>Your profile, saved lifts and preferences</li><li>Calibration settings, learned calibrations, exercise transfer ratios and ignored transfers</li><li>Fatigue Context settings</li><li>All body composition measurements</li></ul>
+    <p class="catalog-note">The exercise catalog stays available.</p>
+  </div>
+  <footer class="ui-modal__footer">
+    <p id="erase-pending" role="status" tabindex="-1" hidden>Erasing data…</p>
+    <button class="ui-btn" type="button" id="cancelErase" data-dismiss autofocus>Cancel</button>
+    <button class="ui-btn ui-btn--danger-fill" type="button" id="confirmEraseBtn"><i class="fas fa-trash-alt" aria-hidden="true"></i> Yes, Erase Everything</button>
+  </footer>
+</dialog>
+<template id="preview-banner">
+  <div class="ui-panel preview-banner" data-testid="auto-backup-banner">
+    <strong>Auto-backup created</strong>
+    <span>Your data was saved to <code>data/auto_backup/database_20261129_121234.db</code> before erasing.</span>
+  </div>
+</template>
+<dialog id="destination-preview" aria-labelledby="destination-heading" aria-describedby="destination-description">
+  <header class="ui-modal__header"><h2 id="destination-heading">Workflow destination</h2></header>
+  <div class="modal-body"><p id="destination-description">This link opens <code id="destination-path"></code> in the application.</p></div>
+  <footer class="ui-modal__footer"><button class="ui-btn" type="button" data-dismiss>Return to Home</button></footer>
+</dialog>
+<script>
+const byId = id => document.getElementById(id);
+const params = previewOptions;
+const root = document.documentElement;
+const menu = byId('menu'), analyze = byId('analyze'), theme = byId('theme');
+const expanded = control => control.getAttribute('aria-expanded') === 'true';
+function setMenu(open) { menu.setAttribute('aria-expanded', String(open)); }
+function setAnalyze(open) {
+  analyze.setAttribute('aria-expanded', String(open));
+  byId('children').hidden = !open;
+}
+function setTheme(dark) {
+  root.dataset.theme = dark ? 'dark' : 'light';
+  theme.querySelector('span').textContent = dark ? 'Light Mode' : 'Dark Mode';
+  theme.querySelector('i').className = dark ? 'fas fa-sun' : 'fas fa-moon';
+}
+function syncHeaderClearance() {
+  const height = document.querySelector('.bar').getBoundingClientRect().height;
+  root.style.setProperty('--header-space', height / Number(root.style.zoom || 1) + 'px');
+}
+function syncDialogHeight() {
+  // Fixed dialog chrome needs clearance in the rendered viewport after page zoom.
+  const zoom = Number(root.style.zoom || 1);
+  root.style.setProperty('--dialog-height-limit', Math.max(0, (window.innerHeight - 32) / zoom) + 'px');
+}
+function setScale(level) {
+  const zoom = [0,.75,.8,.85,.9,.95,1,1.1,1.2][level];
+  root.style.zoom = zoom;
+  root.style.setProperty('--nav-inverse',[0,1.333,1.25,1.176,1.111,1.053,1,.909,.833][level]);
+  root.dataset.scale = level;
+  byId('level').value = level;
+  byId('smaller').disabled = level === 1;
+  byId('larger').disabled = level === 8;
+  syncHeaderClearance();
+  syncDialogHeight();
+}
+menu.onclick = () => setMenu(!expanded(menu));
+analyze.onclick = () => setAnalyze(!expanded(analyze));
+theme.onclick = () => setTheme(root.dataset.theme !== 'dark');
+byId('smaller').onclick = () => setScale(Number(root.dataset.scale)-1);
+byId('larger').onclick = () => setScale(Number(root.dataset.scale)+1);
+byId('muscle').onclick = event => {
+  const label = event.currentTarget.querySelector('span');
+  label.textContent = label.textContent === 'Simple' ? 'Scientific' : 'Simple';
+};
+document.addEventListener('keydown', event => {
+  if(event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+  if(expanded(analyze)) { setAnalyze(false); analyze.focus(); }
+  else if(expanded(menu)) { setMenu(false); menu.focus(); }
+});
+setMenu(params.get('menu') === 'open');
+setAnalyze(params.get('analyze') === 'open');
+setTheme(params.get('theme') === 'dark');
+setScale(/^[1-8]$/.test(params.get('scale')) ? Number(params.get('scale')) : 6);
+new ResizeObserver(syncHeaderClearance).observe(document.querySelector('.bar'));
+window.addEventListener('resize', syncDialogHeight);
+
+const stylesReady = new Promise(resolve => window.addEventListener('load', resolve, { once: true }));
+const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+async function settlePreviewLayout() {
+  await stylesReady;
+  await document.fonts.ready;
+  await nextFrame();
+  syncHeaderClearance();
+  syncDialogHeight();
+  await nextFrame();
+}
+
+const erase = byId('eraseDataModal');
+const trigger = byId('eraseDataBtn');
+const preview = byId('destination-preview');
+const receipt = byId('erase-receipt');
+const pending = byId('erase-pending');
+const confirmErase = byId('confirmEraseBtn');
+const eraseActions = [...erase.querySelectorAll('[data-dismiss]'), confirmErase];
+const resultStates = ['backup', 'null', 'restored-backup', 'restored-null', 'unknown', 'refused', 'reload-fallback'];
+let destinationTrigger;
+let eraseState = 'ready';
+
+function openErase() {
+  if (trigger.disabled || erase.open) return;
+  receipt.hidden = true;
+  erase.showModal();
+  byId('cancelErase').focus();
+}
+
+async function focusReceipt() {
+  // Render the entire outcome before positioning it, including possible path wrapping.
+  await settlePreviewLayout();
+  if (receipt.hidden || !receipt.hasAttribute('data-positioning')) return;
+  receipt.scrollIntoView({ block: 'center', behavior: 'instant' });
+  receipt.removeAttribute('data-positioning');
+  receipt.focus({ preventScroll: true });
+}
+
+function showResult(state) {
+  eraseState = state;
+  const refused = state === 'refused';
+  const unknown = state === 'unknown';
+  const hasFilename = ['backup', 'restored-backup', 'reload-fallback'].includes(state);
+  trigger.disabled = !refused;
+  pending.hidden = true;
+  eraseActions.forEach(button => { button.disabled = false; });
+
+  if (unknown) {
+    byId('receipt-heading').textContent = 'The app could not confirm whether your data was erased.';
+    byId('receipt-details').textContent = 'Check your workout plan, logs or recovery backups before trying again.';
+  } else if (refused) {
+    byId('receipt-heading').textContent = 'The erase request was rejected.';
+    byId('receipt-details').textContent = 'Your data was not erased by this request.';
+  } else {
+    byId('receipt-heading').textContent = 'Your data was erased.';
+    byId('receipt-details').textContent = hasFilename
+      ? 'Restoring this backup requires manually replacing the SQLite file.'
+      : 'No backup file was reported.';
+  }
+
+  const welcome = byId('welcome');
+  welcome.querySelector(':scope > [data-testid="auto-backup-banner"]')?.remove();
+  if (hasFilename) welcome.prepend(byId('preview-banner').content.cloneNode(true));
+  byId('receipt-file').hidden = !hasFilename;
+  byId('reload-preview').hidden = state !== 'reload-fallback';
+  receipt.setAttribute('data-positioning', '');
+  receipt.hidden = false;
+
+  if (erase.open) erase.close();
+  else focusReceipt();
+}
+
+function showPending() {
+  eraseState = 'pending';
+  pending.hidden = false;
+  pending.focus();
+  eraseActions.forEach(button => { button.disabled = true; });
+}
+
+trigger.addEventListener('click', openErase);
+erase.addEventListener('cancel', event => {
+  if (eraseState === 'pending') event.preventDefault();
+});
+erase.addEventListener('keydown', event => {
+  if (eraseState === 'pending' && event.key === 'Tab') event.preventDefault();
+});
+for (const button of document.querySelectorAll('[data-dismiss]')) {
+  button.addEventListener('click', () => {
+    const dialog = button.closest('dialog');
+    if (dialog !== erase || eraseState !== 'pending') dialog.close();
+  });
+}
+for (const dialog of [erase, preview]) {
+  dialog.addEventListener('click', event => {
+    if (dialog === erase && eraseState === 'pending') return;
+    if (event.target !== dialog) return;
+    const box = dialog.getBoundingClientRect();
+    if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) dialog.close();
+  });
+}
+confirmErase.addEventListener('click', () => {
+  if (!erase.open || eraseState === 'pending') return;
+  showPending();
+  setTimeout(() => showResult('backup'), 700);
+});
+erase.addEventListener('close', () => {
+  if (receipt.hidden) trigger.focus();
+  else focusReceipt();
+});
+byId('reload-preview').addEventListener('click', () => {
+  byId('welcome').querySelector(':scope > [data-testid="auto-backup-banner"]')?.remove();
+  receipt.hidden = true;
+  trigger.disabled = false;
+  eraseState = 'ready';
+  trigger.focus();
+});
+preview.addEventListener('close', () => destinationTrigger?.focus());
+document.addEventListener('click', event => {
+  const link = event.target.closest('a[href^="/"]');
+  if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  const path = link.getAttribute('href');
+  if (path === '/') {
+    setMenu(false);
+    setAnalyze(false);
+    byId('main-content').focus();
+    window.scrollTo(0,0);
+    return;
+  }
+  destinationTrigger = link;
+  byId('destination-heading').textContent = link.textContent.trim();
+  byId('destination-path').textContent = path;
+  preview.showModal();
+});
+async function openInitialState() {
+  const previewState = params.get('state');
+  if (resultStates.includes(previewState)) {
+    showResult(previewState);
+  } else if (params.get('modal') === 'erase' || previewState === 'pending') {
+    await settlePreviewLayout();
+    trigger.scrollIntoView({ block: 'center', behavior: 'instant' });
+    openErase();
+    if (previewState === 'pending') {
+      showPending();
+      setTimeout(() => showResult('unknown'), 30000);
+    }
+  }
+}
+openInitialState();
+</script>
+</body>
+</html>
