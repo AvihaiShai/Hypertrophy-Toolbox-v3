@@ -152,6 +152,30 @@ def write_json(path, value):
         output.write("\n")
 
 
+def publish_completion(path, value):
+    checked_path(path, expected_absent=True)
+    temporary = path.with_name(f".{path.name}.{secrets.token_hex(12)}.tmp")
+    pending = checked_path(temporary, expected_absent=True).open("x", encoding="utf-8", newline="\n")
+    try:
+        with pending:
+            json.dump(value, pending, indent=2)
+            pending.write("\n")
+            pending.flush()
+            os.fsync(pending.fileno())
+        checked_path(path, expected_absent=True)
+        checked_path(temporary)
+        # Both operations publish the closed file atomically and refuse to replace an existing marker.
+        if os.name == "nt":
+            os.rename(temporary, path)
+        else:
+            os.link(temporary, path)
+    finally:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 def method_sources(root, qa, mirror):
     result = {}
     for relative in METHOD:
@@ -399,7 +423,7 @@ def record(root, args):
             worker.join()
     finally:
         server.server_close()
-    write_json(run / "complete.json", {"head": source["head"], "tree": source["tree"],
+    publish_completion(run / "complete.json", {"head": source["head"], "tree": source["tree"],
         "mode": args.mode, "method": source["method"], "mutation": args.mutation,
         "verdict": verdict["status"], "node_exit": status,
         "review_by_eye": "pending" if args.mode in ("before", "after") else None})

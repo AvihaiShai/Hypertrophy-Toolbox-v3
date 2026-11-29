@@ -307,10 +307,11 @@ function firstPresentation(frames, timeline, input, label, events) {
   })();
   const coalesced = Boolean(coalescence);
   const linked = owned && (beginId.sequence_number === frameId.sequence_number || coalesced);
-  // Two consecutive sampled renderer brackets can present together. Treat
-  // this as a single first display only when both callback IDs attest it.
-  const coverage = complete && next.ms - frames[sample].ms < cadence * 1.8 &&
-    frames[sample].ms - previous.ms < cadence * (coalesced ? 2.1 : 1.8);
+  // Coverage uses Chromium's rAF epochs. A callback marker can be delayed
+  // within an epoch, and the trace bracket still has to own the first display.
+  const frame = frames[sample];
+  const coverage = complete && next.raf > frame.raf && frame.raf > previous.raf &&
+    next.raf - frame.raf < cadence * 1.8 && frame.raf - previous.raf < cadence * (coalesced ? 2.1 : 1.8);
   const display = presented && events.find(event => event.name === 'Display::FrameDisplayed' && event.ts === presented.ts);
   const sourceShots = frameId ? events.filter(event => event.name === 'Screenshot' &&
     Number.isFinite(event.ts) && typeof event.args?.snapshot === 'string' && event.args?.source_id === frameId.source_id) : [];
@@ -717,9 +718,14 @@ function motionPixels(name, trace, proof, images) {
       }
     }
     const background = underlayFile ? images.get(underlayFile) : null;
-    const glyph = glyphMatch(image, opened, frame.witnesses[glyphIndex].rect, settled.witnesses[glyphIndex].rect,
+    // This title template predates the deliberate focus-scroll exercise.
+    // The pre-close screenshot can carry a viewport raster offset even
+    // when the title's reported layout box is identical.
+    const glyphReference = name === 'modal' ? images.get(proof.snapshots.open) : opened;
+    const glyphReferenceBox = (name === 'modal' ? openReference : settled).witnesses[glyphIndex].rect;
+    const glyph = glyphMatch(image, glyphReference, frame.witnesses[glyphIndex].rect, glyphReferenceBox,
       background, frame.opacity);
-    const stationaryGlyph = glyphMatch(image, opened, settled.witnesses[glyphIndex].rect, settled.witnesses[glyphIndex].rect,
+    const stationaryGlyph = glyphMatch(image, glyphReference, settled.witnesses[glyphIndex].rect, glyphReferenceBox,
       background, frame.opacity);
     const edge = edgeMatch(name, image, opened, closed,
       name === 'modal' ? frame.witnesses[0].rect : frame.rect,
@@ -1605,6 +1611,17 @@ async function selfCheck() {
   assert.equal(first([prior, secondOnly]).status, 'unresolved', 'Missed first renderer submission');
   assert.equal(first([onTime, secondOnly]).status, 'unresolved', 'Missing prior swap');
   assert.equal(first([prior, onTime, secondOnly]).status, 'interval-captured', 'Real frame identity binds a later swap');
+  const delayedCallback = frames.map((frame, i) => i === 2 ? { ...frame, ms: 47 } : frame);
+  const delayedEvents = events.map(event => {
+    if (event.name === 'motion-raf-2') return { ...event, ts: 47000 };
+    return event.ts >= 31800 && event.ts <= 32300 ? { ...event, ts: event.ts + 15000 } : event;
+  }).sort((a, b) => a.ts - b.ts);
+  const observed = [prior, onTime, secondOnly];
+  assert.equal(firstPresentation(delayedCallback, observed, 17, 'open', delayedEvents).status,
+    'interval-captured', 'A delayed callback still occupies its displayed rAF epoch');
+  const missingEpoch = delayedCallback.map((frame, i) => i === 1 ? { ...frame, raf: 0 } : frame);
+  assert.equal(firstPresentation(missingEpoch, observed, 17, 'open', delayedEvents).status,
+    'unresolved', 'A missing rAF epoch cannot qualify through marker timing');
   assert.equal(firstPresentation(frames, [prior, onTime, secondOnly], 17, 'open',
     events.filter(event => event !== shot)).status, 'unresolved', 'Missing first frame screenshot');
   assert.equal(firstPresentation(frames, [prior, onTime, secondOnly], 17, 'open',
@@ -1658,10 +1675,22 @@ if (base === '--self-check') {
     process.exitCode = 1;
   });
 } else {
-  main().catch(error => {
+  main().catch(reportCaptureFailure);
+}
+
+function reportCaptureFailure(error) {
+  process.exitCode = 2;
+  let diagnosticError;
+  try {
     const source = read('source.json');
     write('verdict.json', { mode: source.mode, method: source.method, status: 'capture-invalid', error: error.stack });
+  } catch (failure) {
+    diagnosticError = failure;
+  }
+  try {
     console.error(error);
-    process.exitCode = 2;
-  });
+    if (diagnosticError) console.error(diagnosticError);
+  } catch {
+    // The invalid exit remains authoritative if diagnostics cannot be written.
+  }
 }
