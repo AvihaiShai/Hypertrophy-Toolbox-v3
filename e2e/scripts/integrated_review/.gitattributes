@@ -1,0 +1,4 @@
+# The paired receipts pin the exact probe bytes on Windows as well as Linux.
+ordinary-browser.cjs text eol=lf
+matrix-preparation/*.cjs text eol=lf
+matrix-preparation/*.py text eol=lf

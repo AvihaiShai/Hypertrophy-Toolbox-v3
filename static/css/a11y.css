@@ -366,8 +366,8 @@ html[data-scale="5"] *:focus-visible {
     height: 3rem;
 }
 
-/* Toast Enhancements for Different Types - Semi-transparent Glass */
-#liveToast.bg-warning {
+/* Keep the light warning gradient and let the shared dark surface take precedence. */
+:root:not([data-theme="dark"]) #liveToast.bg-warning {
     background: linear-gradient(145deg,
         rgba(241, 196, 15, 0.6) 0%,
         rgba(243, 156, 18, 0.55) 50%,

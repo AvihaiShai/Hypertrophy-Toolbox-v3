@@ -2491,6 +2491,133 @@ volumeBehaviorTest.describe('Volume overlap · active Delete warning', () => {
 });
 
 volumeBehaviorTest.describe('Volume ownership · Save', () => {
+  volumeBehaviorTest('validates Volume text paint on a scrolled viewport', async ({ page }) => {
+    await page.setContent(`
+      <style>
+        body { min-height: 200vh; background: #163e30; }
+        #liveToast { position: fixed; right: 24px; bottom: 24px; }
+        button { color: #111; background: #fff; padding: 10px 16px; font: 16px Arial; }
+      </style>
+      <input aria-label="Focus anchor">
+      <div id="liveToast"><div class="toast-action-slot"><button>Activate for Plan tab (#3)</button></div></div>
+    `);
+    const action = page.locator(TOAST_ACTIONS);
+    const anchor = page.getByRole('textbox', { name: 'Focus anchor' });
+    await anchor.focus();
+    await page.evaluate(() => scrollTo(0, 230));
+    const initialScroll = await page.evaluate(() => scrollY);
+    expect(initialScroll).toBeGreaterThan(0);
+
+    const original = await readVolumeTextContrast(action);
+    expect(original.minimum).toBeGreaterThanOrEqual(4.5);
+    expect(await readVolumeTextContrast(action)).toEqual(original);
+    expect(await page.evaluate(() => scrollY)).toBe(initialScroll);
+    await expect(anchor).toBeFocused();
+
+    await action.evaluate(button => { button.style.color = '#999'; });
+    const lowContrast = await readVolumeTextContrast(action);
+    expect(lowContrast.sampleCount).toBeGreaterThan(0);
+    expect(lowContrast.minimum).toBeLessThan(4.5);
+
+    await action.evaluate(button => { button.style.color = 'transparent'; });
+    await expect(readVolumeTextContrast(action)).rejects.toThrow(/no visible glyph evidence/);
+    await action.evaluate(button => {
+      button.style.removeProperty('color');
+      button.style.clipPath = 'inset(0 90% 0 0)';
+    });
+    await expect(readVolumeTextContrast(action)).rejects.toThrow(/clipped or covered/);
+    await action.evaluate(button => button.style.removeProperty('clip-path'));
+
+    const { clip, cut } = await action.evaluate(button => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      const { left, right, top, bottom } = range.getBoundingClientRect();
+      const x = Math.floor(left);
+      const y = Math.floor(top);
+      return {
+        clip: { x, y, width: Math.ceil(right) - x, height: Math.ceil(bottom) - y },
+        cut: Math.ceil((top + bottom) / 2) + 1,
+      };
+    });
+    const countInk = async () => {
+      const png = (await page.screenshot({ clip, scale: 'css' })).toString('base64');
+      return page.evaluate(async ({ png, firstCutRow }) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${png}`;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        const { data } = context.getImageData(0, 0, image.width, image.height);
+        const ink = { above: 0, below: 0 };
+        for (let pixel = 0; pixel < image.width * image.height; pixel++) {
+          const i = pixel * 4;
+          if (data[i] === 17 && data[i + 1] === 17 && data[i + 2] === 17) {
+            ink[pixel < firstCutRow * image.width ? 'above' : 'below']++;
+          }
+        }
+        return ink;
+      }, { png, firstCutRow: cut - clip.y });
+    };
+    const intactInk = await countInk();
+    expect(intactInk.below, 'the lower part of the native label has opaque strokes').toBeGreaterThan(0);
+    const allGlyphCentersHit = () => action.evaluate(button => {
+      const text = button.firstChild!;
+      const range = document.createRange();
+      return [...text.textContent!].every((character, offset) => {
+        if (/\s/.test(character)) return true;
+        range.setStart(text, offset);
+        range.setEnd(text, offset + 1);
+        const { left, top, right, bottom } = range.getBoundingClientRect();
+        return button.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
+      });
+    });
+    await action.evaluate((button, cut) => {
+      button.style.clipPath = `inset(0 0 ${button.getBoundingClientRect().bottom - cut}px 0)`;
+    }, cut);
+    expect(await allGlyphCentersHit()).toBe(true);
+    const clippedInk = await countInk();
+    expect(clippedInk.above).toBeGreaterThan(0);
+    expect(clippedInk.below).toBe(0);
+    await expect(readVolumeTextContrast(action)).rejects.toThrow(/clipped or covered/);
+    await action.evaluate(button => button.style.removeProperty('clip-path'));
+
+    await action.evaluate((button, cut) => {
+      const slot = button.parentElement!;
+      const toast = slot.parentElement!;
+      toast.style.height = `${toast.getBoundingClientRect().height}px`;
+      slot.style.height = `${cut - slot.getBoundingClientRect().top}px`;
+      slot.style.overflow = 'hidden';
+    }, cut);
+    expect(await allGlyphCentersHit()).toBe(true);
+    const overflowInk = await countInk();
+    expect(overflowInk.above).toBeGreaterThan(0);
+    expect(overflowInk.below).toBe(0);
+    await expect(readVolumeTextContrast(action)).rejects.toThrow(/missing core pixels/);
+    await action.evaluate(button => {
+      const slot = button.parentElement!;
+      slot.style.removeProperty('overflow');
+      slot.style.removeProperty('height');
+      slot.parentElement!.style.removeProperty('height');
+    });
+    expect(await readVolumeTextContrast(action)).toEqual(original);
+
+    const screenshot = page.screenshot.bind(page);
+    // Move just the ordinary frame to adjacent background, at the same size.
+    page.screenshot = options => {
+      if (!options?.clip || options.style) return screenshot(options);
+      const { clip } = options;
+      return screenshot({ ...options, clip: { ...clip, y: clip.y - 2 * clip.height } });
+    };
+    try {
+      await expect(readVolumeTextContrast(action)).rejects.toThrow(/do not align/);
+    } finally {
+      page.screenshot = screenshot;
+    }
+  });
+
   volumeBehaviorTest('keeps the real Save A action attached to A after Save & Activate B and drives Plan', async ({ page, plans, baseURL }, info) => {
     await page.context().addCookies([{ name: 'ui-scale-level', value: '8', url: baseURL! }]);
     await page.addInitScript(() => localStorage.setItem('ui-scale-level', '8'));
@@ -2512,6 +2639,7 @@ volumeBehaviorTest.describe('Volume ownership · Save', () => {
     expect(deadline).toMatch(/^\d+$/);
     await page.mouse.move(1, 1);
     await expect(page.locator('#liveToast')).toHaveClass(/\bshow\b/);
+    await expect(page.locator('#liveToast')).not.toHaveClass(/\bshowing\b/);
     const initialPaint = await readVolumeTextContrast(standingAction);
     expect.soft(initialPaint.sampleCount, 'Save A toast button paints text').toBeGreaterThan(0);
     expect.soft(initialPaint.minimum, `Save A toast action contrast (${initialPaint.foreground})`).toBeGreaterThanOrEqual(4.5);
@@ -2537,6 +2665,7 @@ volumeBehaviorTest.describe('Volume ownership · Save', () => {
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       await page.mouse.move(1, 1);
       await expect(page.locator('#liveToast')).toHaveClass(/\bshow\b/);
+      await expect(page.locator('#liveToast')).not.toHaveClass(/\bshowing\b/);
       const contrast = await readVolumeTextContrast(standingAction);
       carriedPaint.push({ theme, contrast });
       expect.soft(contrast.sampleCount, `carried toast button paints text in ${theme}`).toBeGreaterThan(0);

@@ -2,8 +2,8 @@
 <div class="method-selector">
     <label for="contribution-mode">Muscle Contribution Mode</label>
     <select id="contribution-mode" class="ui-select" aria-describedby="contribution-help" onchange="{{ update_function_name }}()">
-        <option value="total"{% if contribution_mode == 'total' %} selected{% endif %}>Total (Primary + Secondary + Tertiary)</option>
-        <option value="direct"{% if contribution_mode == 'direct' %} selected{% endif %}>Direct Only (Primary Muscle Only)</option>
+        <option value="total"{% if contribution_mode == 'total' %} selected{% endif %}>Total</option>
+        <option value="direct"{% if contribution_mode == 'direct' %} selected{% endif %}>Direct Only</option>
     </select>
     <p id="contribution-help" class="form-text">Total credits primary, secondary and tertiary muscles. Direct Only counts the primary muscle.</p>
 </div>

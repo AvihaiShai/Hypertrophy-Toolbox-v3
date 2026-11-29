@@ -15,9 +15,10 @@ import { test as guardedTest } from './console-guard';
 import { test, expect, ROUTES, SELECTORS, waitForPageReady } from './fixtures';
 
 const CONTRIBUTION_MODE_OPTIONS = [
-  { value: 'total', text: 'Total (Primary + Secondary + Tertiary)' },
-  { value: 'direct', text: 'Direct Only (Primary Muscle Only)' },
+  { value: 'total', label: 'Total' },
+  { value: 'direct', label: 'Direct Only' },
 ];
+const CONTRIBUTION_MODE_HELP = 'Total credits primary, secondary and tertiary muscles. Direct Only counts the primary muscle.';
 
 for (const route of [ROUTES.WEEKLY_SUMMARY, ROUTES.SESSION_SUMMARY]) {
   guardedTest(`refresh removes open category tooltips on ${route}`, async ({ page }) => {
@@ -106,7 +107,7 @@ async function expectSharedLegendSwatches(page: Page) {
   }
 }
 
-async function expectMethodSelectorContract(page: Page, updaterName: string) {
+async function expectMethodSelectorContract(page: Page, route: string, updaterName: string) {
   const methodSelector = page.locator('.method-selector').first();
   await expect(methodSelector).toBeVisible();
 
@@ -116,13 +117,23 @@ async function expectMethodSelectorContract(page: Page, updaterName: string) {
   await expect(page.locator('label[for="counting-mode"]')).toHaveCount(0);
   await expect(page.locator('label[for="contribution-mode"]')).toHaveText('Muscle Contribution Mode');
   await expect(contributionMode).toHaveAttribute('onchange', `${updaterName}()`);
+  await expect(contributionMode).toHaveValue('total');
+  const refresh = summaryResponse(page, route, 'direct');
+  await contributionMode.press('ArrowDown');
+  expect((await refresh).ok()).toBe(true);
+  await expect(contributionMode).toHaveValue('direct');
 
-  await expect(contributionMode.locator('option')).toHaveCount(CONTRIBUTION_MODE_OPTIONS.length);
-
-  for (const [index, option] of CONTRIBUTION_MODE_OPTIONS.entries()) {
-    await expect(contributionMode.locator('option').nth(index)).toHaveAttribute('value', option.value);
-    await expect(contributionMode.locator('option').nth(index)).toHaveText(option.text);
+  const options = contributionMode.locator('option');
+  await expect(options).toHaveCount(CONTRIBUTION_MODE_OPTIONS.length);
+  for (const [index, { value, label }] of CONTRIBUTION_MODE_OPTIONS.entries()) {
+    await expect(options.nth(index)).toHaveAttribute('value', value);
+    await expect(options.nth(index)).toHaveJSProperty('label', label);
   }
+  const help = methodSelector.locator('#contribution-help');
+  await expect(help).toBeVisible();
+  await expect(help).toHaveText(CONTRIBUTION_MODE_HELP);
+  await expect(contributionMode).toHaveAttribute('aria-describedby', 'contribution-help');
+  await expect(contributionMode).toHaveAccessibleDescription(CONTRIBUTION_MODE_HELP);
 }
 
 test.describe('Weekly Summary Page', () => {
@@ -145,7 +156,7 @@ test.describe('Weekly Summary Page', () => {
   });
 
   test('contribution mode selector is present', async ({ page }) => {
-    await expectMethodSelectorContract(page, 'updateWeeklySummary');
+    await expectMethodSelectorContract(page, ROUTES.WEEKLY_SUMMARY, 'updateWeeklySummary');
   });
 
   test('volume legend is displayed', async ({ page }) => {
@@ -255,7 +266,7 @@ test.describe('Session Summary Page', () => {
   });
 
   test('contribution mode selector is present', async ({ page }) => {
-    await expectMethodSelectorContract(page, 'updateSessionSummary');
+    await expectMethodSelectorContract(page, ROUTES.SESSION_SUMMARY, 'updateSessionSummary');
   });
 
   test('volume legend is displayed', async ({ page }) => {

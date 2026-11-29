@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 806
+      "tests": 807
     },
     "specs": [
       {
@@ -229,7 +229,7 @@
       {
         "in_required_functional_set": true,
         "spec": "volume-splitter.spec.ts",
-        "tests": 112
+        "tests": 113
       },
       {
         "in_required_functional_set": true,
@@ -248,11 +248,11 @@
       }
     ],
     "total_spec_files": 35,
-    "total_tests": 1052
+    "total_tests": 1053
   },
   "pytest": {
-    "collected_deterministic": 4942,
-    "deterministic_files": 146,
+    "collected_deterministic": 4956,
+    "deterministic_files": 147,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -266,7 +266,7 @@
       },
       {
         "file": "tests/test_app_factory.py",
-        "tests": 44
+        "tests": 46
       },
       {
         "file": "tests/test_auto_backup.py",
@@ -519,6 +519,10 @@
       {
         "file": "tests/test_harness_isolation.py",
         "tests": 3
+      },
+      {
+        "file": "tests/test_k62_diagnostic.py",
+        "tests": 5
       },
       {
         "file": "tests/test_lift_matching.py",
@@ -810,7 +814,7 @@
       },
       {
         "file": "tests/test_workout_log_frame_runner.py",
-        "tests": 207
+        "tests": 214
       },
       {
         "file": "tests/test_workout_log_routes.py",
@@ -849,7 +853,7 @@
         "tests": 41
       }
     ],
-    "total_files": 147
+    "total_files": 148
   },
   "schema_version": 2,
   "vitest": {

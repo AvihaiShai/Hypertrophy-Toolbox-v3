@@ -12,11 +12,11 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1052** |
+| Playwright tests (chromium) | **1053** |
 | Playwright spec files | **35** |
-| Required functional gate — `E2E Functional (Chromium)` | **806** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **4942** across 146 files |
-| pytest test files (all) | **147** |
+| Required functional gate — `E2E Functional (Chromium)` | **807** tests across 25 specs |
+| pytest collected nodes (deterministic subset) | **4956** across 147 files |
+| pytest test files (all) | **148** |
 | JS unit cases (Vitest) | **273** across 15 files |
 | Hard waits (lines containing waitForTimeout) | **72** across 14 files |
 
@@ -57,7 +57,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `visual-field-separator.spec.ts` | 48 | yes |
 | `visual.spec.ts` | 66 | — |
 | `volume-progress.spec.ts` | 16 | yes |
-| `volume-splitter.spec.ts` | 112 | yes |
+| `volume-splitter.spec.ts` | 113 | yes |
 | `workout-log.spec.ts` | 34 | yes |
 | `workout-plan-desktop-contract.spec.ts` | 16 | — |
 | `workout-plan.spec.ts` | 61 | yes |
@@ -71,7 +71,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | File | Collected |
 |---|---:|
 | `tests/test_agent_workflow_contracts.py` | 109 |
-| `tests/test_app_factory.py` | 44 |
+| `tests/test_app_factory.py` | 46 |
 | `tests/test_auto_backup.py` | 7 |
 | `tests/test_axe_contracts.py` | 8 |
 | `tests/test_backup_execution_contract.py` | 100 |
@@ -135,6 +135,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_free_exercise_db_mapping.py` | 86 |
 | `tests/test_guard_destructive_command.py` | env-dependent |
 | `tests/test_harness_isolation.py` | 3 |
+| `tests/test_k62_diagnostic.py` | 5 |
 | `tests/test_lift_matching.py` | 3 |
 | `tests/test_local_first_assets.py` | 38 |
 | `tests/test_logger.py` | 14 |
@@ -207,7 +208,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_weekly_summary_unassigned.py` | 20 |
 | `tests/test_workout_controls_busy_signal_contracts.py` | 9 |
 | `tests/test_workout_log_calibration_route.py` | 7 |
-| `tests/test_workout_log_frame_runner.py` | 207 |
+| `tests/test_workout_log_frame_runner.py` | 214 |
 | `tests/test_workout_log_routes.py` | 86 |
 | `tests/test_workout_log_utils.py` | 30 |
 | `tests/test_workout_plan_routes.py` | 139 |

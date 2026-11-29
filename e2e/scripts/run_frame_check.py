@@ -6,11 +6,13 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from functools import partial
+import hashlib
 import json
 import os
 from pathlib import Path
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -24,6 +26,24 @@ CABLE = "Cable Standing Single Arm Internally Rotated Incline Chest Fly"
 def runs_dir(route: str) -> Path:
     """Where a route's runs go. Each run is a new directory inside it."""
     return REPO / "artifacts" / "frame-check" / route
+
+
+def validate_run_directory(path: Path) -> None:
+    """Check each literal directory entry from the canonical checkout to the run."""
+    if not path.is_relative_to(REPO) or ".." in path.parts:
+        raise ValueError(f"Unexpected frame run directory: {path}")
+    for directory in reversed((path, *path.parents)):
+        if not directory.is_relative_to(REPO):
+            continue
+        try:
+            entry = directory.lstat()
+        except FileNotFoundError:
+            continue
+        if (not stat.S_ISDIR(entry.st_mode)
+                or getattr(entry, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+            raise ValueError(f"Expected an ordinary frame directory, got {directory}")
+    if path.resolve() != path:
+        raise ValueError(f"Frame directory resolves away from its canonical path: {path}")
 
 
 def validate_paths(run: Path, database: Path, runtime: Path) -> None:
@@ -89,6 +109,49 @@ class Route:
     # Edits to the scratch database after the visual seed is copied. A route whose
     # check builds its fixture through the page's own endpoints leaves this empty.
     seed: Callable[[Path, Path, Path], None] | None = None
+
+
+def seed_workout_log_ordinary(run: Path, database: Path, source: Path) -> None:
+    """Reuse the seven signed cards and shape the ordinary narrow-phone witnesses."""
+    seed_workout_log(run, database, source)
+    from utils.database import DatabaseHandler
+
+    with DatabaseHandler(str(database)) as db:
+        db.execute_query(
+            "UPDATE workout_log SET routine=? WHERE exercise!=?",
+            ("Secondary - " + ROUTINE, "Barbell Squat"), commit=False,
+        )
+        for (record, planned_rpe, scored_rpe, weight, reps, rir) in (
+            (5, 8, 10, 100, 10, 1),
+            (3, 8, 10, 1000, 100, 10),
+            (4, None, None, 100, 10, 1),
+            (6, None, None, 1000, 100, 10),
+        ):
+            changed = db.execute_query(
+                """UPDATE workout_log SET planned_weight=100, planned_rpe=?, scored_rpe=?,
+                   scored_weight=?, scored_min_reps=?, scored_max_reps=?, scored_rir=? WHERE id=?""",
+                (planned_rpe, scored_rpe, weight, reps, reps, rir, record), commit=False,
+            )
+            if changed != 1:
+                raise ValueError(f"Missing ordinary Workout Log fixture record {record}")
+        db.execute_query("UPDATE workout_log SET planned_weight=100 WHERE id=8", commit=False)
+        columns = ("id", "exercise", "routine", "scored_min_reps", "scored_max_reps",
+                   "scored_weight", "scored_rir", "scored_rpe")
+        fixture = [{key: row[key] for key in columns} for row in
+                   db.fetch_all("SELECT * FROM workout_log ORDER BY routine, exercise")]
+    (run / "fixture.json").write_text(json.dumps(fixture, indent=2), encoding="utf-8")
+
+
+LOG_ORDINARY = Route(
+    "Workout Log ordinary", "workout-log-ordinary.check.ts",
+    "fe6e35de701e6750a07bb2cb8a6be2f4760ffffb", seed_workout_log_ordinary,
+)
+
+
+def selected_route(key: str, ordinary: bool) -> Route | None:
+    if ordinary:
+        return LOG_ORDINARY if key == "workout_log" else None
+    return ROUTES.get(key)
 
 
 def seed_fatigue_periods(run: Path, database: Path, source: Path) -> None:
@@ -167,28 +230,31 @@ def prepare(route: Route, run: Path, database: Path, runtime: Path, source: Path
     validate_paths(run, database, runtime)
     # Set both overrides before the seeder or an application import can resolve them.
     os.environ.update(DB_FILE=str(database), HT_RUNTIME_DIR=str(runtime), PW_DB_PATH=str(database))
+    fixture_source = source if route is LOG_ORDINARY else REPO
     subprocess.run([
-        sys.executable, str(REPO / "e2e/scripts/prepare_visual_db.py"),
-        "--source", str(REPO / "e2e/fixtures/database.visual.seed.db"),
+        sys.executable, str(fixture_source / "e2e/scripts/prepare_visual_db.py"),
+        "--source", str(fixture_source / "e2e/fixtures/database.visual.seed.db"),
         "--output", str(database),
-    ], cwd=REPO, check=True)
+    ], cwd=fixture_source, check=True)
     if route.seed is not None:
         route.seed(run, database, source)
 
 
 def serve() -> None:
     key = os.environ["FRAME_ROUTE"]
-    route = ROUTES.get(key)
+    mode = os.environ.get("FRAME_CHECK") == LOG_ORDINARY.check
+    route = selected_route(key, mode)
     if route is None:
         raise ValueError(f"Unknown frame route: {key}")
-    run = Path(os.environ["FRAME_RUN"]).resolve()
-    if run.parent != runs_dir(key).resolve():
+    run = Path(os.environ["FRAME_RUN"])
+    if run.parent != runs_dir(key):
         raise ValueError(f"Unexpected frame run directory: {run}")
+    validate_run_directory(run)
     control = os.environ.get("FRAME_CONTROL", "")
     if not route.control or (control and control != route.control):
         raise ValueError(f"Unexpected frame control ref for {key}: {control}")
     source = Path(os.environ["FRAME_SOURCE"]).resolve()
-    if source != (run / "source" if control else REPO):
+    if source != (run / "source" if control or mode else REPO):
         raise ValueError(f"Unexpected frame source: {source}")
     database, runtime = run / "database.db", run / "runtime"
     configured_database = Path(os.environ["DB_FILE"]).resolve()
@@ -226,6 +292,8 @@ def main(argv: Sequence[str] | None = None, *, fixed_route: str | None = None) -
     if fixed_route is None:
         parser.add_argument("--route", choices=sorted(ROUTES), help="the registered route to measure")
     parser.add_argument("--control-ref", help="measure the route's pinned control commit instead of this checkout")
+    parser.add_argument("--ordinary", action="store_true",
+                        help="measure the archived Workout Log with browser motion enabled")
     parser.add_argument("--serve", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.serve:
@@ -235,27 +303,65 @@ def main(argv: Sequence[str] | None = None, *, fixed_route: str | None = None) -
     key = fixed_route if fixed_route is not None else args.route
     if key is None:
         parser.error("--route is required")
-    if key not in ROUTES:
+    route = selected_route(key, args.ordinary)
+    if route is None:
         parser.error(f"unknown route {key}")
-    route = ROUTES[key]
     if not route.control:
         parser.error(f"route {key} has no control ref, so its check cannot be shown to fail")
     if args.control_ref is not None and args.control_ref != route.control:
         parser.error(f"--control-ref for {key} accepts only {route.control}")
     runs = runs_dir(key)
+    validate_run_directory(runs)
+    revision = args.control_ref
+    if args.ordinary:
+        revision = subprocess.check_output(
+            ["git", "rev-parse", "--verify", f"{args.control_ref or 'HEAD'}^{{commit}}"],
+            cwd=REPO, text=True,
+        ).strip()
     runs.mkdir(parents=True, exist_ok=True)
+    validate_run_directory(runs)
     run = Path(tempfile.mkdtemp(prefix="control-" if args.control_ref else "candidate-", dir=runs))
+    validate_run_directory(run)
     database, runtime = run / "database.db", run / "runtime"
     validate_paths(run, database, runtime)
     source = REPO
-    if args.control_ref:
+    if revision:
         source = run / "source"
         archive = run / "source.zip"
-        subprocess.run(["git", "archive", "--format=zip", "-o", str(archive), route.control], cwd=REPO, check=True)
+        subprocess.run(["git", "archive", "--format=zip", "-o", str(archive), revision], cwd=REPO, check=True)
         with zipfile.ZipFile(archive) as files:
             files.extractall(source)
         archive.unlink()
+    if args.ordinary:
+        archived_lock = (source / "package-lock.json").read_bytes().replace(b"\r\n", b"\n")
+        checkout_lock = (REPO / "package-lock.json").read_bytes().replace(b"\r\n", b"\n")
+        if archived_lock != checkout_lock:
+            raise ValueError("Ordinary browser harness and archived source have different dependency lockfiles")
     prepare(route, run, database, runtime, source)
+    if args.ordinary:
+        paths = (
+            "e2e/fixtures/database.visual.seed.db", "e2e/scripts/prepare_visual_db.py", "package-lock.json",
+            "templates/base.html", "templates/workout_log.html", "static/js/app.js",
+            "static/js/modules/workout-log.js", "static/js/modules/ui-handlers.js", "static/js/accessibility.js",
+            "static/css/pages-workout-log.css", "static/css/components.css", "static/css/tokens.css",
+            "static/css/motion.css", "static/vendor/inter/inter.css", "static/vendor/inter/fonts/inter-latin.woff2",
+            "static/vendor/fontawesome/css/all.min.css", "static/vendor/fontawesome/webfonts/fa-solid-900.woff2",
+        )
+        harness_paths = (
+            route.check, "frame-check.ts", "strict-fixtures.ts", "console-guard.ts", "static-replay.ts",
+            "playwright.frame.config.ts", "scripts/run_frame_check.py", "scripts/build_visual_seed.py",
+        )
+        (run / "ordinary-source.json").write_text(json.dumps({
+            "revision": revision, "archived": True, "historicalControl": bool(args.control_ref),
+            "source": str(source),
+            "sourceSha256": {
+                item: hashlib.sha256((source / item).read_bytes()).hexdigest() for item in paths
+            },
+            "harnessSha256": {
+                item: hashlib.sha256((REPO / "e2e" / item).read_bytes()).hexdigest() for item in harness_paths
+            },
+            "fixtureSha256": hashlib.sha256((run / "fixture.json").read_bytes()).hexdigest(),
+        }, indent=2), encoding="utf-8")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]

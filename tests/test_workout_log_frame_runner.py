@@ -11,6 +11,7 @@ import dataclasses
 import os
 from pathlib import Path
 import re
+import stat
 from types import SimpleNamespace
 import zipfile
 
@@ -169,6 +170,39 @@ def test_launcher_refuses_a_route_without_a_control_before_seeding(
     assert not (checkout / "artifacts").exists()
 
 
+def mock_reparse_directory(path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Report a redirected entry without creating a filesystem link or target."""
+    original_lstat = Path.lstat
+
+    def lstat(entry: Path):
+        if entry == path:
+            return SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
+        return original_lstat(entry)
+
+    monkeypatch.setattr(Path, "lstat", lstat)
+
+
+@pytest.mark.parametrize("ordinary", [False, True], ids=["registered", "ordinary-log"])
+@pytest.mark.parametrize("ancestor", ["artifacts", "artifacts/frame-check", "artifacts/frame-check/workout_log"])
+def test_launcher_refuses_a_redirected_ancestor_before_allocation(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch, ancestor: str, ordinary: bool,
+) -> None:
+    mock_reparse_directory(checkout / ancestor, monkeypatch)
+    monkeypatch.setattr(Path, "mkdir", _refuse_launch)
+    monkeypatch.setattr(frame.tempfile, "mkdtemp", _refuse_launch)
+    monkeypatch.setattr(frame.subprocess, "check_output", _refuse_launch)
+    monkeypatch.setattr(frame, "prepare", _refuse_seed)
+    monkeypatch.setenv("HT_RUNTIME_DIR", str(checkout / "ambient" / "runtime"))
+    monkeypatch.setenv("DB_FILE", str(checkout / "ambient" / "database.db"))
+
+    with pytest.raises(ValueError, match="Expected an ordinary frame directory"):
+        if ordinary:
+            log_command.main(["--ordinary"])
+        else:
+            frame.main(["--route", "workout_log"])
+    assert not checkout.exists()
+
+
 @pytest.mark.parametrize("route", ROUTE_KEYS)
 @pytest.mark.parametrize("mode", ["candidate", "control"])
 def test_launcher_starts_the_routes_check_on_a_new_run_directory(
@@ -229,6 +263,21 @@ def test_server_refuses_a_run_outside_its_routes_directory(
     monkeypatch.setenv("FRAME_RUN", str(checkout / "artifacts" / "frame-check" / "another_route" / "candidate"))
 
     with pytest.raises(ValueError, match="Unexpected frame run directory"):
+        frame.serve()
+
+
+def test_server_refuses_a_redirected_run_before_import(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = frame.runs_dir("workout_log") / "candidate"
+    mock_reparse_directory(run, monkeypatch)
+    monkeypatch.setenv("FRAME_ROUTE", "workout_log")
+    monkeypatch.setenv("FRAME_RUN", str(run))
+    monkeypatch.setenv("FRAME_CHECK", frame.ROUTES["workout_log"].check)
+    monkeypatch.delenv("FRAME_SOURCE", raising=False)
+    monkeypatch.setattr(frame, "sys", SimpleNamespace(path=SimpleNamespace(insert=_refuse_launch)))
+
+    with pytest.raises(ValueError, match="Expected an ordinary frame directory"):
         frame.serve()
 
 

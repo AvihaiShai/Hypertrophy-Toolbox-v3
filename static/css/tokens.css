@@ -395,6 +395,8 @@
   --ink-3: #8a90a8;
   --accent: #4c6ef5;
   --accent-ink: #ffffff;
+  --selection-highlight: #cfe2ff;
+  --selection-ink: #212529;
   --success: #10b981;
   --warning: #f59e0b;
   --danger: #ef4444;

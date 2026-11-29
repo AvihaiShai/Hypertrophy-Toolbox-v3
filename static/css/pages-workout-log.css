@@ -51,26 +51,25 @@
   .ui-data-table, .ui-data-table tbody { display: block; }
   .ui-data-table colgroup, .ui-data-table thead, .log-number { display: none; }
   .ui-data-table tbody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  /* A field column is never narrower than its value with its mark, or than the
-     longest word of its label. The third field holds the decimal weight. */
+  /* Start wrapped so the fields fit before the script measures them. Four
+     fields wrap two and two. Five wrap three and two. Keep each track at least
+     as wide as its value and mark or the longest word of its label. */
   .ui-record-card {
     position: relative;
     display: grid;
-    grid-template-columns: repeat(2, minmax(min-content, 1fr)) minmax(min-content, 1.3fr) minmax(min-content, 1fr);
+    grid-template-columns: repeat(2, minmax(min-content, 1fr));
     gap: 4px 8px;
     align-content: start;
   }
   .ui-record-card[data-main-rpe="true"] {
+    grid-template-columns: repeat(2, minmax(min-content, 1fr)) minmax(min-content, 1.3fr);
+  }
+  .ui-record-card[data-field-rows="1"] {
+    grid-template-columns: repeat(2, minmax(min-content, 1fr)) minmax(min-content, 1.3fr) minmax(min-content, 1fr);
+  }
+  .ui-record-card[data-field-rows="1"][data-main-rpe="true"] {
     grid-template-columns: repeat(2, minmax(min-content, 1fr)) minmax(min-content, 1.3fr) repeat(2, minmax(min-content, .9fr));
     column-gap: 4px;
-  }
-  /* workout-log.js sets data-field-rows on a card whose logged fields do not fit
-     one row. Four fields wrap two and two. Five wrap three and two, which keeps
-     RIR and RPE together. */
-  .ui-record-card[data-field-rows="2"] { grid-template-columns: repeat(2, minmax(min-content, 1fr)); }
-  .ui-record-card[data-field-rows="2"][data-main-rpe="true"] {
-    grid-template-columns: repeat(2, minmax(min-content, 1fr)) minmax(min-content, 1.3fr);
-    column-gap: 8px;
   }
   /* The 44px floor is the width as rendered, so an app scale above 1 does not
      widen it. The half pixel keeps the rendered box from rounding below 44. */
@@ -127,9 +126,11 @@
   .ui-record-card [data-key="routine"] small { display: inline; }
   .ui-record-card [data-key="routine"] small:not(:empty)::before { content: " · "; }
   .ui-record-card [data-key="actions"] button { min-height: 44px; }
-  /* Reserve a row under the active field. Its editor spans the card while
-     the selected value and the other fields keep their original positions. */
-  .scored-cell:has(.number-input-wrapper:not([hidden])) { padding-bottom: 48px; }
+  /* Reserve the editor's row as soon as it opens so Details clears it. */
+  .scored-cell:has(.number-input-wrapper:not([hidden])) {
+    padding-bottom: 48px;
+    transition-property: background-color;
+  }
   .ui-record-card .number-input-wrapper {
     position: absolute;
     inset-inline: 16px;
