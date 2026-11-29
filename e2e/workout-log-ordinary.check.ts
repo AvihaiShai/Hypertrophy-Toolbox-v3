@@ -1,4 +1,4 @@
-import type { CDPSession, Page, TestInfo } from '@playwright/test';
+import type { CDPSession, Page, Request, TestInfo } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -31,6 +31,7 @@ type Input = {
   onTrigger: boolean; onDetails: boolean; onInput: boolean; inDetails: boolean;
   editor: boolean; expanded: string | null; top: string | null;
   detailsBox: Edges | null;
+  targetTag: string; targetRow: string | null; onPrescription: boolean; onExerciseName: boolean;
 };
 type DocumentProbe = { samples: Sample[]; input: Input[]; initializationEventAt: number | null };
 declare global {
@@ -113,6 +114,10 @@ function observe(config: { owner: string; weight: string; rpe: string; details: 
         expanded: button?.getAttribute('aria-expanded') ?? null,
         top: document.elementFromPoint(x, y)?.outerHTML.split('>')[0] ?? null,
         detailsBox: box ? edges(box) : null,
+        targetTag: event.target.tagName,
+        targetRow: event.target.closest('tr[data-log-id]')?.getAttribute('data-log-id') ?? null,
+        onPrescription: event.target.matches('.log-prescription'),
+        onExerciseName: event.target.matches('.exercise-name'),
       });
     }, true);
   }
@@ -537,6 +542,160 @@ for (const variant of ['pointer', 'pointer-replay', 'held', 'keyboard',
     await page.keyboard.press('Enter');
     await expect(button).toHaveAttribute('aria-expanded', 'false');
   });
+}
+
+const isScoreWrite = (request: Request) =>
+  request.method() === 'POST' && new URL(request.url()).pathname === '/update_workout_log';
+
+for (const motion of ['no-preference', 'reduce'] as const) {
+  for (const gesture of ['cancel-same', 'cancel-other', 'accept'] as const) {
+    test(`ordinary 320 px RPE gesture ${gesture} with ${motion}`, async ({ page, baseURL }, info) => {
+      await prepare(page, baseURL, 'dark', 320, 8, motion);
+      await open(page, 'dark');
+      const button = page.locator(details);
+      const input = page.locator(`${rpe} input`);
+      const value = page.locator(`${rpe} .editable-text`);
+      const otherRow = gesture.endsWith('-other');
+      const neutral = page.locator(otherRow ? 'tr[data-log-id="3"] .exercise-name' : `${owner} .log-prescription`);
+      const cancelled = gesture.startsWith('cancel-');
+      const writes: Request[] = [];
+      page.on('request', request => { if (isScoreWrite(request)) writes.push(request); });
+      const storedRpe = async () => {
+        const response = await page.request.get('/get_workout_logs');
+        expect(response.ok()).toBe(true);
+        const payload = await response.json();
+        expect(payload.ok).toBe(true);
+        return Number(payload.data.find((row: { id: number }) => row.id === 5)?.scored_rpe);
+      };
+      const point = (locator: typeof button) => locator.evaluate(node => {
+        const box = node.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        const y = box.top + box.height / 2;
+        if (!node.contains(document.elementFromPoint(x, y))) throw new Error('Gesture point is outside its target');
+        return { x, y };
+      });
+      const nextPaint = () => page.evaluate(() => new Promise<void>(resolve =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      const onNeutral = (event: Input) => otherRow
+        ? event.targetRow === '3' && event.onExerciseName
+        : event.targetRow === '5' && event.onPrescription;
+      const proof = async (label: string, start: number) => {
+        await nextPaint();
+        const events = await page.evaluate(start => window.workoutLogOrdinary.input.slice(start), start);
+        const requests = await Promise.all(writes.map(async request => ({
+          body: request.postDataJSON(),
+          status: (await request.response())?.status(),
+        })));
+        const receipt = {
+          motion, gesture, events, requests, persisted: await storedRpe(), expanded: await button.getAttribute('aria-expanded'),
+          draft: await input.inputValue(), focused: await input.evaluate(node => node === document.activeElement),
+        };
+        await attach(info, `rpe-${label}.json`, 'application/json', JSON.stringify(receipt));
+        expect(events.map(event => event.type)).toEqual(['pointerdown', 'pointerup', 'click']);
+        return receipt;
+      };
+
+      try {
+        await page.locator(owner).evaluate(card => card.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        await page.locator(`${rpe} .log-trigger`).click();
+        await expect(input).toBeFocused();
+        await input.press('ControlOrMeta+a');
+        await page.keyboard.type('9.5');
+        await expect(input).toHaveValue('9.5');
+        await expect(value).toHaveText('10.0');
+        expect(await storedRpe()).toBe(10);
+        expect(writes).toHaveLength(0);
+        if (otherRow) {
+          await neutral.evaluate(node => {
+            const box = node.getBoundingClientRect();
+            if (box.bottom > innerHeight - 20) {
+              window.scrollBy({ top: box.bottom - innerHeight + 20, behavior: 'instant' });
+            }
+          });
+        }
+        if (cancelled) {
+          const start = await page.evaluate(() => window.workoutLogOrdinary.input.length);
+          const endPoint = await point(neutral);
+          const startPoint = await point(button);
+          const common = await neutral.evaluate((node, detailsSelector) => {
+            let ancestor = document.querySelector(detailsSelector);
+            while (ancestor && !ancestor.contains(node)) ancestor = ancestor.parentElement;
+            return { tag: ancestor?.tagName, row: ancestor?.closest('tr[data-log-id]')?.getAttribute('data-log-id') ?? null };
+          }, details);
+          await page.mouse.move(startPoint.x, startPoint.y);
+          await page.mouse.down();
+          try {
+            await nextPaint();
+            await expect(input).toBeFocused();
+            await expect(input).toHaveValue('9.5');
+            await expect(button).toHaveAttribute('aria-expanded', 'false');
+            expect(writes).toHaveLength(0);
+            await page.mouse.move(endPoint.x, endPoint.y, { steps: 4 });
+          } finally {
+            await page.mouse.up();
+          }
+          const { events: [down, up, click], requests, persisted, expanded, draft, focused } =
+            await proof('cancelled-release', start);
+          expect(down.onDetails && down.editor).toBe(true);
+          expect(onNeutral(up)).toBe(true);
+          expect(click.onDetails).toBe(false);
+          expect({ tag: click.targetTag, row: click.targetRow }).toEqual(common);
+          expect.soft(expanded).toBe('false');
+          expect.soft(requests, 'dragging off Details discarded the click without submitting the draft').toEqual([]);
+          expect.soft(persisted).toBe(10);
+          expect.soft(focused).toBe(true);
+          expect.soft(draft).toBe('9.5');
+          if (requests.length || persisted !== 10 || !focused || draft !== '9.5') return;
+        }
+
+        // The next bona fide outside click uses the same live draft. Its
+        // success proves the cancelled gesture did not poison later input.
+        const start = await page.evaluate(() => window.workoutLogOrdinary.input.length);
+        const accepted = gesture === 'accept';
+        const endPoint = await point(accepted ? button : neutral);
+        const acknowledgement = page.waitForResponse(response => isScoreWrite(response.request()), { timeout: 4000 })
+          .catch(() => null);
+        if (otherRow) {
+          // The adjacent row can move when its genuine outside press blurs
+          // the editor. Follow the same span for the native release.
+          await page.mouse.move(endPoint.x, endPoint.y);
+          await page.mouse.down();
+          try {
+            await nextPaint();
+            const end = await point(neutral);
+            await page.mouse.move(end.x, end.y);
+          } finally {
+            await page.mouse.up();
+          }
+        } else {
+          await page.mouse.click(endPoint.x, endPoint.y);
+        }
+        const response = await acknowledgement;
+        const { events, requests, expanded, persisted } = await proof(accepted ? 'accepted-details' : 'following-outside-click', start);
+        expect(response?.ok(), 'the real gesture received a score-write acknowledgement').toBe(true);
+        expect((await response!.json()).ok).toBe(true);
+        expect(events.every(accepted ? event => event.onDetails : onNeutral)).toBe(true);
+        expect(expanded).toBe(accepted ? 'true' : 'false');
+        if (accepted) await expect(button).toBeFocused();
+        await expect(input).toBeHidden();
+        await expect(value).toHaveText('9.5');
+        expect(requests).toHaveLength(1);
+        expect(String(requests[0].body.id)).toBe('5');
+        expect(Object.keys(requests[0].body.updates)).toEqual(['scored_rpe']);
+        expect(Number(requests[0].body.updates.scored_rpe)).toBe(9.5);
+        expect(persisted).toBe(9.5);
+      } finally {
+        // Keep red and green arms independent on the shared disposable server.
+        await Promise.all(writes.map(request => request.response()));
+        if (await storedRpe() !== 10) {
+          const restore = await page.request.post('/update_workout_log', { data: { id: 5, updates: { scored_rpe: '10.0' } } });
+          expect(restore.ok()).toBe(true);
+          expect((await restore.json()).ok).toBe(true);
+          expect(await storedRpe()).toBe(10);
+        }
+      }
+    });
+  }
 }
 
 test('ordinary keyboard editor focus paints an input edge and restores after the hidden-focus control',
