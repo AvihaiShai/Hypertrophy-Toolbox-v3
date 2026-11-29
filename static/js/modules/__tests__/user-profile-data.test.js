@@ -60,14 +60,16 @@ describe('user-profile estimator seams', () => {
     it('preserves bodyweight and external-load completion rules', () => {
         expect(isLiftFilled({ lift_key: 'barbell_bench_press', weight_kg: 100, reps: 5 })).toBe(true);
         expect(isLiftFilled({ lift_key: 'barbell_bench_press', weight_kg: 0, reps: 5 })).toBe(false);
+        expect(isLiftFilled({ lift_key: 'bodyweight_pullups', weight_kg: null, reps: 5 })).toBe(false);
         expect(isLiftFilled({ lift_key: 'bodyweight_pullups', weight_kg: 0, reps: 5 })).toBe(true);
+        expect(isLiftFilled({ lift_key: 'bodyweight_pullups', weight_kg: 12.5, reps: 5 })).toBe(true);
         expect(isLiftFilled({ lift_key: 'bodyweight_pullups', weight_kg: 0, reps: 0 })).toBe(false);
     });
 
-    it('keeps accuracy-band labels stable', () => {
+    it('names the band from reference-lift coverage', () => {
         expect(bandPillLabel('fully')).toBe('Fully personalised');
         expect(bandPillLabel('mostly')).toBe('Mostly personalised');
         expect(bandPillLabel('partial')).toBe('Partially personalised');
-        expect(bandPillLabel('population_only')).toBe('Population estimate only');
+        expect(bandPillLabel('population_only')).toMatch(/no (?:usable )?reference lifts/i);
     });
 });

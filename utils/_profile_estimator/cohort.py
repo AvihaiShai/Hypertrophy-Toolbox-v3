@@ -199,7 +199,7 @@ def cohort_ranges(
         "tier": tier,
         "tier_multiplier": tier_multiplier,
         "empty": tier is None,
-        "empty_text": "Pick a level to enable cold-start estimates",
+        "empty_text": "Add experience to refine cold-start estimates",
         "used": True,
     }
 
@@ -259,10 +259,7 @@ def _build_cohort_summary(
     body = ", ".join(parts)
     if missing:
         return f"Estimator cohort: {body} — fill these to calibrate."
-    return (
-        f"Estimator cohort: {body}. "
-        "Suggestions are calibrated to lifters in this bucket."
-    )
+    return f"Estimator cohort: {body}."
 
 
 def cohort_bars(

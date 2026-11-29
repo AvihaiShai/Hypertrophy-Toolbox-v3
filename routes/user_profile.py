@@ -48,6 +48,7 @@ from utils.profile_estimator import (
     cold_start_anchor_lifts,
     coverage_donut,
     estimate_for_exercise,
+    filled_lift_keys,
     muscle_coverage_state,
     next_high_impact_lifts,
     replaced_anchor_lifts,
@@ -64,7 +65,7 @@ VALID_REP_RANGES = {"heavy", "moderate", "light"}
 # cards mirroring the Coverage map (Issue #19) front/back framing. Each
 # group entry carries its `side` ("anterior" | "posterior"); the route
 # context partitions the list into two arrays the template renders inside
-# two `frame-calm-glass` cards. Slug routing in `MUSCLE_TO_KEY_LIFT` and
+# two cards. Slug routing in `MUSCLE_TO_KEY_LIFT` and
 # `KEY_LIFT_LABELS` (`utils/profile_estimator.py`) is unchanged — this is
 # purely presentation-side. The "Shoulders" group splits into "Front
 # Shoulders" + "Rear Shoulders / Traps", and the original "Legs — Quads &
@@ -367,6 +368,7 @@ def _load_profile_context(db: DatabaseHandler) -> dict[str, Any]:
     reference_lifts = [
         lift for group in reference_lift_groups for lift in group["lifts"]
     ]
+    filled_keys = filled_lift_keys(reference_lifts)
     insights = _build_profile_insights(profile or {}, lift_rows)
     latest_body_composition = _load_latest_body_composition(db)
     calibration_settings = get_calibration_settings(db=db)
@@ -379,6 +381,10 @@ def _load_profile_context(db: DatabaseHandler) -> dict[str, Any]:
         "fatigue_context_source": fatigue_context["context_source"],
         "fatigue_context_period": fatigue_context["context_period"],
         "reference_lifts": reference_lifts,
+        "bodyweight_references": [
+            lift for lift in reference_lifts
+            if lift["lift_key"].startswith("bodyweight_") and lift["lift_key"] in filled_keys
+        ],
         "reference_lift_groups": reference_lift_groups,
         "reference_lift_groups_anterior": reference_lift_groups_anterior,
         "reference_lift_groups_posterior": reference_lift_groups_posterior,
@@ -424,10 +430,7 @@ def _build_profile_insights(
         "weight_kg": profile.get("weight_kg"),
         "experience_years": profile.get("experience_years"),
     }
-    band = accuracy_band(
-        profile_lifts=lift_rows,
-        demographics=demographics,
-    )
+    band = accuracy_band(profile_lifts=lift_rows)
     anchors = cold_start_anchor_lifts(demographics)
     replaced = replaced_anchor_lifts(lift_rows)
     next_lifts = next_high_impact_lifts(lift_rows, limit=3)
@@ -455,7 +458,9 @@ def _build_profile_insights(
         "cold_start_anchor_lifts": anchors,
         "replaced_anchor_lifts": replaced,
         "classification": classification_parts,
-        "demographics_complete": all(classification_parts.values()),
+        "demographics_complete": bool(
+            classification_parts["gender"] and classification_parts["bodyweight"]
+        ),
         "cohort_ranges": cohort,
         "cohort_bars": bars,
         "coverage_donut": donut,

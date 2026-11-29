@@ -622,30 +622,63 @@ History totals count the muscle rows returned for each plan. The query limits th
 
 ## Profile — `/user_profile`
 
-**Purpose.** Reference lifts, demographics, and rep preferences that feed the Plan page's
-suggested numbers; plus the learned-calibration and fatigue-context settings. The most
-form-dense screen — around 38 declared controls across five forms.
+**Purpose.** Demographics, reference lifts and rep-range preferences help Workout Controls
+suggest starting weight, reps and effort for applicable exercises. Eligible learned or logged
+sets can take priority. Suggestions can be overridden on the Plan page.
 
 | Form / control | Action type | Endpoint / behavior |
 |---|---|---|
 | Demographics (gender, age, height, weight, experience) | API | `POST /api/user_profile`, autosaved. An unrecognized gender is `VALIDATION_ERROR` 400 with the message `gender must be one of M, F` — verified live |
-| Reference lifts | API | `POST /api/user_profile/lifts` with a `lifts` array. Weight and reps are individually nullable, so a lift can be listed but unfilled |
-| Rep-range preferences | API | `POST /api/user_profile/preferences`. Tier ∈ complex / accessory / isolated; range ∈ heavy / moderate / light — enforced by a database `CHECK` as well as by the route |
-| Calibration mode | API | `GET`/`POST /api/user_profile/calibration_settings`. Mode is `off` or `suggest` — there is no "apply" mode |
-| Calibration dashboard | API | `GET /api/user_profile/calibration/dashboard` |
-| Promote a learned calibration | API | `POST /api/user_profile/calibration/promote` → `NOT_PROMOTABLE` or `REFERENCE_LIFT_EXISTS` (both 400) when it cannot be applied |
-| Reset one exercise | API | `POST /api/user_profile/calibration/reset` |
-| Reset all learned calibration | API | `POST /api/user_profile/calibration/reset_all` |
-| Ignore a transfer | API | `POST /api/user_profile/calibration/ignore_transfer` |
-| Un-ignore a transfer | API | `POST /api/user_profile/calibration/unignore_transfer` |
-| Clear all ignored transfers | API | `POST /api/user_profile/calibration/clear_ignored_transfers` |
-| Fatigue context settings | API | `GET`/`POST /api/user_profile/fatigue_context_settings`. Source ∈ planned / logged / both; period ∈ this_session / this_week / last_4_weeks. **Disabled by default** |
-| Coverage body map | Presentation | SVG rendered from a `<script type="application/json" data-bodymap-state>` block the server embeds; the SVG asset itself is fetched by JavaScript at runtime |
+| Reference Lifts | API | One autosave form for Anterior and Posterior. `POST /api/user_profile/lifts` sends a bare array of `{lift_key, weight_kg, reps}` entries. The route also accepts `{"lifts": [...]}`. Weight and reps are individually nullable. Dumbbell weight is per hand and bodyweight fields show added load |
+| Rep-Range Preferences | API | `POST /api/user_profile/preferences` autosaves a preset for each tier (Complex, Accessory, Isolated). Heavy is 4–6 reps, Moderate is 6–8 and Light is 10–15 |
+| Learned Calibration | API | `GET`/`POST /api/user_profile/calibration_settings`. Off (`off`) is the default. Suggest (`suggest`) allows eligible recent scored logs to supply starting suggestions and enables the optional related-lift setting |
+| Calibration review | API | `GET /api/user_profile/calibration/dashboard` loads learned calibrations and ignored related transfers. Loading and failure have their own feedback. Retry reloads the dashboard. Failed refresh keeps the last loaded records with confirmed changes applied |
+| Promote | API | `POST /api/user_profile/calibration/promote` explicitly saves a learned set as a reference lift. The confirmation shows the proposed set and, when replacing a baseline, the current set. The route can return `NOT_PROMOTABLE` or `REFERENCE_LIFT_EXISTS` (both 400) |
+| Reset all learned calibration | API | `POST /api/user_profile/calibration/reset_all` after confirmation |
+| Remove one ignored transfer | API | `POST /api/user_profile/calibration/unignore_transfer` restores the pair's eligibility |
+| Clear all ignored transfers | API | `POST /api/user_profile/calibration/clear_ignored_transfers` after confirmation |
+| Fatigue Context | API | `GET`/`POST /api/user_profile/fatigue_context_settings`. This independent, default-off setting adds a read-only note to Workout Controls details and leaves suggested weight, reps and sets intact. The source can be Planned and logged, Planned only or Logged only. The window can be Most recent session, This week (Mon–Sun) or Last 4 weeks |
+| Coverage map | Presentation | Front and Back show measured references, cross-muscle fallbacks, no usable reference and areas outside the map's assessment. Activating a region with a lift target opens the relevant section and focuses its weight field |
+| How does this work? | Presentation | Initially closed native disclosure above the lift fields. Shows the weighted-reference formula, presets and worked example |
 | Link to Plan | Navigation | → `/workout_plan` |
 
-Learned calibration is **opt-in and advisory**. Its own on-page copy states it "never changes
-your suggested weight, reps, or sets"; the only way a learned value becomes a reference lift is
-the explicit Promote action.
+Demographics, Reference Lifts and Rep-Range Preferences show pending, saving and saved
+states. Demographics and Rep-Range Preferences keep the inputs and offer Retry if saving
+fails. When Reference Lifts reports a validation error or other confirmed save error,
+drafts stay in the form and Retry is available. Retry uses the current eligible values.
+A server validation error can follow writes to earlier rows in the same request.
+
+If an earlier manual lift save cannot be confirmed, Retry is disabled for that failure.
+Saving and promotion are paused in this tab for every lift sent in that request. Drafts
+remain editable, and other eligible rows and forms can still save. **Check saved lifts**
+reads the currently stored values once per click and leaves the pause in place. The
+earlier save may still finish.
+
+When a promotion cannot be confirmed, Profile automatically checks the saved values for
+that lift. The lift is excluded from autosaves and further promotion while unverified,
+and **Check saved lift** can read it again. A read confirms the promotion if the saved
+values match the proposal and differ from the previous saved values. A confirmed
+promotion rejection leaves the draft available to save.
+
+Learned Calibration and Fatigue Context settings restore their previous values if saving
+fails.
+Insights and the map start from saved inputs and update from the form while edits are
+pending or after a save fails. The outlined map state indicates that the muscle's chain
+has no usable reference. A population estimate may be available. The separate Bodyweight
+references list shows complete entries with reps and added load, including explicit zero.
+A blank load is incomplete for coverage.
+
+The weighted-reference calculation uses `weight × (1 + min(reps, 12) / 30)` for estimated
+1RM, multiplies by the target-to-reference tier ratio capped at 1, and applies a 0.60 factor
+for a cross-lift fallback. It converts per-hand load as needed, applies the target tier's
+preset and rounds for the equipment. A 100 kg × 5 Barbell Back Squat, with no saved Leg Press
+or higher-priority suggestion, gives a Moderate Leg Press estimate of 38 kg × 6–8 reps.
+Zero-added-load bodyweight references use their recorded reps. Cold-start estimates use Light.
+
+A successful dashboard read shows one shared empty panel when either list is empty, with a
+message for each empty list. Single-exercise calibration reset and ignoring a transfer are
+Plan actions (`POST /api/user_profile/calibration/reset` and
+`POST /api/user_profile/calibration/ignore_transfer`).
 
 ---
 

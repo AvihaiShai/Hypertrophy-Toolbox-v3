@@ -326,6 +326,32 @@ Cards show the routine, exercise and prescription at a glance. Details reveals t
 remaining row fields and actions. Cards and table rows share the same data and editing
 controls. Linked exercises use a neutral rail and a Superset badge in both themes.
 
+### User Profile
+
+User Profile uses the shared page frame, opaque panels and indigo controls. The nine panel
+disclosures start open and toggle immediately with Hide or Show and a chevron. The native
+**How does this work?** disclosure starts closed. Reference lift inputs keep their own labels,
+including per-hand weight for dumbbells and added load for bodyweight sets. The shared image
+preview opens on pointer hover or keyboard focus. On a wide screen the preview uses a fitting side of the thumbnail. On a phone it can appear below or above it. Short viewports reduce the photograph proportionally to keep its caption and the focused thumbnail visible.
+
+The shared component stylesheet owns the flush panel, text-and-chevron disclosure, compact empty state, rep-range radio labels, pressed map control and outlined disabled select. It also supplies the checkbox, error notice and stat tile. Profile places those elements within its responsive grids. Disabled Fatigue Context selects have a dashed border and readable text in both themes.
+
+| Viewport | Profile layout |
+|---|---|
+| Below 768 px | Insights, Coverage Map, Demographics, Reference Lifts, Rep-Range Preferences, Learned Calibration and Fatigue Context stack. Anterior lifts appear above Posterior lifts |
+| 768 px to below 1360 px | Insights stays above Coverage Map. Reference Lifts spans two rows to the right of Demographics and Rep-Range Preferences. Learned Calibration and Fatigue Context share a row below |
+| From 1360 px | Insights and Coverage Map sit side by side. Demographics and Rep-Range Preferences share the next row, followed by a full-width lift form with Anterior and Posterior side by side. Learned Calibration and Fatigue Context share the final row |
+
+The Coverage Map pairs Front and Back controls with a patterned legend and muscle details.
+Details flow below the illustration on phones. Activating a region with a lift target
+opens its section and moves focus to the matching input.
+
+Learned Calibration shows labelled cards below 768 px and a semantic table from 768 px.
+Numeric table cells align to the right with tabular numerals. A table that overflows has a
+named keyboard scroll region. Loading and retryable failures have explicit feedback.
+A successful empty result uses one shared panel with the applicable learned-calibration
+and ignored-transfer messages.
+
 ### Navigation and data entry
 
 The fixed header aligns the brand glyph with `--ui-gutter` at 16 px below 768 px, 24 px from
@@ -492,7 +518,8 @@ Plan page: `transition-duration: 0s`, `animation-duration: 0s`, and `0s` on `bod
   scroll lock and the inert state.
 - **Modals trap focus.** `static/js/modules/modal-focus-trap.js` loads globally from `base.html`.
 - **Toasts announce.** The toast element itself carries `role="alert"`, `aria-live="assertive"`,
-  and `aria-atomic="true"` — the live region is the toast, not its positioning container.
+  and `aria-atomic="true"`. At widths up to 480 px its surface fits the available zoomed width and
+  its message can wrap. The Close button has a two-color keyboard focus ring in both themes at all widths.
 - `a11y.css` loads after the component bundles and before the page bundle.
 
 The browser matrix is Chromium-only by decision (`../DECISIONS.md` ADR-004), so these behaviors are

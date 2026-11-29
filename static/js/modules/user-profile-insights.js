@@ -108,7 +108,7 @@ function renderTiles(card, classification) {
     } else {
         setTile('experience', {
             value: '—',
-            cohort: 'Pick a level to enable cold-start estimates',
+            cohort: 'Add experience to refine cold-start estimates',
             empty: true,
         });
     }
@@ -132,7 +132,7 @@ function renderCohortSummary(card, classification) {
     const body = `${genderText}, ${ageText}, ${bodyweightText}, ${experienceText}`;
     node.textContent = missing
         ? `Estimator cohort: ${body} — fill these to calibrate.`
-        : `Estimator cohort: ${body}. Suggestions are calibrated to lifters in this bucket.`;
+        : `Estimator cohort: ${body}.`;
 }
 
 function renderCohortBars(card, classification, liftRows) {
@@ -240,7 +240,6 @@ function renderProfileInsights() {
     const classification = classificationFromForm();
     const liftRows = liftRowsFromForm();
     const filledKeys = new Set(liftRows.filter(isLiftFilled).map(r => r.lift_key));
-    const hasDemographics = Boolean(classification.gender || classification.bodyweight || classification.experienceYears !== null);
 
     // Issue #18 — stats tiles + cohort summary + bars.
     renderTiles(card, classification);
@@ -291,7 +290,7 @@ function renderProfileInsights() {
             const strong = document.createElement('strong');
             strong.textContent = anchor.label;
             const span = document.createElement('span');
-            span.textContent = ` (saved ${weight} kg × ${reps} → 1RM ≈ ${oneRm.toFixed(1)} kg)`;
+            span.textContent = ` (entered ${weight} kg × ${reps} → 1RM ≈ ${oneRm.toFixed(1)} kg)`;
             li.appendChild(strong);
             li.appendChild(span);
             replacedList.appendChild(li);
@@ -323,9 +322,8 @@ function renderProfileInsights() {
         }
     }
 
-    // Accuracy band pill, copy, count, fill bar + Issue #18 donut.
-    const summary = computeAccuracyBand(filledKeys, hasDemographics);
-    card.dataset.band = summary.band;
+    // Accuracy band pill, copy, count and donut.
+    const summary = computeAccuracyBand(filledKeys);
     const bandRoot = card.querySelector('[data-insights-band]');
     if (bandRoot) {
         bandRoot.dataset.bandKey = summary.band;
@@ -336,11 +334,6 @@ function renderProfileInsights() {
     if (count) count.textContent = `${summary.filledCount} / ${summary.totalSlugs} reference lifts`;
     const copy = card.querySelector('[data-band-copy]');
     if (copy) copy.textContent = summary.copy;
-    const fill = card.querySelector('[data-band-fill]');
-    if (fill) {
-        fill.style.setProperty('--band-progress', String(summary.filledCount));
-        fill.style.setProperty('--band-total', String(summary.totalSlugs || 1));
-    }
     const donutCount = card.querySelector('[data-donut-count]');
     if (donutCount) {
         donutCount.innerHTML = '';
@@ -367,4 +360,5 @@ export function bindInsightsAutoUpdate(renderCoverage = () => {}) {
     document.getElementById('profile-demographics-form')?.addEventListener('change', refresh);
     document.getElementById('profile-lifts-form')?.addEventListener('input', refresh);
     document.getElementById('profile-lifts-form')?.addEventListener('change', refresh);
+    return refresh;
 }

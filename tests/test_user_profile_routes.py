@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 
@@ -426,8 +427,8 @@ def test_profile_page_context_includes_accuracy_band(client, clean_db):
     response = client.get("/user_profile")
     assert response.status_code == 200
     html = response.get_data(as_text=True)
-    assert "Population estimate only" in html
-    assert "Add even one reference lift" in html or "fill in either" in html
+    assert 'data-band-key="population_only"' in html
+    assert "No reference lifts" in html
     # The card itself renders.
     assert 'data-section="profile insights"' in html
     assert "How the system sees you" in html
@@ -442,7 +443,7 @@ def test_profile_page_context_includes_accuracy_band(client, clean_db):
 
     response = client.get("/user_profile")
     html = response.get_data(as_text=True)
-    assert "Partially personalised" in html
+    assert 'data-band-key="partial"' in html
     # A direct match no longer appears in the next-high-impact list.
     assert ">Barbell Bench Press</li>" not in html
     # But the next-priority slug (Barbell Back Squat) still does.
@@ -528,9 +529,13 @@ def test_profile_page_renders_cohort_bar_after_demographics_and_lift(
     # Bars section is unhidden, with a row for the saved bench press.
     assert 'data-insights-bars' in html
     assert 'data-bar-slug="barbell_bench_press"' in html
-    # Cohort summary line resolves into a calibrated copy (no "fill these").
-    assert "fill these to calibrate" not in html
-    assert "Suggestions are calibrated" in html
+    cohort = re.search(r"\bdata-cohort-summary>([^<]+)</p>", html)
+    assert cohort is not None
+    assert re.fullmatch(
+        r"Estimator cohort: male, age 25[–-]45, bodyweight 70[–-]90 kg, intermediate \(3 yrs trained\)\.",
+        cohort[1].strip(),
+        re.IGNORECASE,
+    )
     # Tiles are populated (no longer empty).
     assert "75 kg" in html  # bodyweight tile value
     assert "Intermediate" in html  # experience tile value

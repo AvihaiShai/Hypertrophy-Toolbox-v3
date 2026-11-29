@@ -1,234 +1,561 @@
-import { api } from './fetch-wrapper.js';
+import { api, apiErrorResponseStatus } from './fetch-wrapper.js';
 import { showToast } from './toast.js';
+import { formatReferenceLift, readSavedReferenceLifts } from './user-profile-forms.js';
 
-// =============================================================================
-// Phase 2B — Learned calibration review/control surface
-// =============================================================================
-// Read/control-only: lists are populated from
-// /api/user_profile/calibration/dashboard and the controls call the
-// unignore/clear/reset_all endpoints. No estimator math is touched here.
-
+const CALIBRATION = '/api/user_profile/calibration';
+const REQUEST_OPTIONS = { showLoading: false, showErrorToast: false };
+const PROMOTION_REJECTIONS = new Set(['NOT_PROMOTABLE', 'REFERENCE_LIFT_EXISTS', 'VALIDATION_ERROR']);
+const PROMOTION_TIMEOUT_MS = 10000;
 const CONFIDENCE_LABELS = { high: 'High', medium: 'Medium', low: 'Low', none: 'None' };
+const LEARNED_COLUMNS = ['Exercise', 'Confidence', 'Samples', 'Est. 1RM', 'Suggested', 'Last observed', 'Action'];
+const NUMERIC_COLUMNS = new Set([2, 3, 4]);
+const LEARNED_EMPTY = 'No learned calibrations yet — log scored sets to build them.';
+const IGNORED_EMPTY = 'No ignored related transfers.';
+const ACTIONS = {
+    remove: {
+        endpoint: 'unignore_transfer',
+        success: 'Related calibration restored',
+        failure: 'Could not remove the ignored transfer',
+    },
+    clear: {
+        endpoint: 'clear_ignored_transfers',
+        confirm: 'Clear all ignored related transfers? They will become eligible again.',
+        success: 'Cleared all ignored transfers',
+        failure: 'Could not clear the ignored transfers',
+    },
+    reset: {
+        endpoint: 'reset_all',
+        confirm: 'Reset all learned calibration? This clears every learned row. They rebuild as you log scored sets.',
+        success: 'Reset all learned calibration',
+        failure: 'Could not reset learned calibration',
+    },
+};
 
-function formatObservedDate(value) {
-    if (!value) return '—';
-    // Stored as "YYYY-MM-DD HH:MM:SS" (or ISO); show the date portion only.
-    const text = String(value).trim();
-    const datePart = text.split(/[ T]/)[0];
-    return datePart || '—';
-}
-
-function formatSuggestion(row) {
-    const weight = row.suggested_weight;
-    const minReps = row.suggested_min_reps;
-    const maxReps = row.suggested_max_reps;
-    if (weight === null || weight === undefined) return '—';
+function formatSuggestion({ suggested_weight: weight, suggested_min_reps: min, suggested_max_reps: max }) {
+    if (weight == null) return '—';
     const weightText = `${Number(weight)} kg`;
-    if (minReps == null && maxReps == null) return weightText;
-    const reps = minReps != null && maxReps != null && minReps !== maxReps
-        ? `${minReps}–${maxReps}`
-        : `${maxReps ?? minReps}`;
+    if (min == null && max == null) return weightText;
+    const reps = min != null && max != null && min !== max ? `${min}–${max}` : max ?? min;
     return `${weightText} × ${reps}`;
 }
 
-function renderLearnedCalibrations(review, rows) {
-    const table = review.querySelector('[data-learned-table]');
-    const body = review.querySelector('[data-learned-rows]');
-    const empty = review.querySelector('[data-learned-empty]');
-    const resetAll = review.querySelector('[data-reset-all-calibration]');
-    if (!table || !body || !empty) return;
-
-    body.innerHTML = '';
-    const hasRows = rows.length > 0;
-    table.hidden = !hasRows;
-    empty.hidden = hasRows;
-    if (resetAll) resetAll.hidden = !hasRows;
-
-    for (const row of rows) {
-        const tr = document.createElement('tr');
-        const cells = [
-            row.exercise_name || '—',
-            CONFIDENCE_LABELS[row.confidence] || row.confidence || '—',
-            row.sample_count != null ? String(row.sample_count) : '—',
-            row.estimated_1rm != null ? `${Number(row.estimated_1rm)} kg` : '—',
-            formatSuggestion(row),
-            formatObservedDate(row.last_observed_at),
-        ];
-        for (const text of cells) {
-            const td = document.createElement('td');
-            td.textContent = text;
-            tr.appendChild(td);
-        }
-        tr.appendChild(buildPromoteCell(row));
-        body.appendChild(tr);
-    }
+function learnedValues(row) {
+    const date = String(row.last_observed_at ?? '').trim().split(/[ T]/)[0];
+    return [
+        row.exercise_name || '—',
+        CONFIDENCE_LABELS[row.confidence] || row.confidence || '—',
+        row.sample_count ?? '—',
+        row.estimated_1rm == null ? '—' : `${Number(row.estimated_1rm)} kg`,
+        formatSuggestion(row),
+        date || '—',
+    ];
 }
 
-// Phase 2C — per-row "Promote to reference lift". Promotable rows carry the
-// proposed (basis-converted) weight/reps and any existing reference value as
-// data-* attributes so the click handler can build the confirm copy without a
-// per-click round-trip. Non-promotable rows show a disabled button + tooltip.
-function buildPromoteCell(row) {
-    const td = document.createElement('td');
+function actionButton(text, accessibleName) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'btn btn-outline-primary btn-sm';
-    button.textContent = 'Promote to reference lift';
+    button.className = 'ui-btn ui-btn--small';
+    button.textContent = text;
+    button.setAttribute('aria-label', accessibleName);
+    return button;
+}
 
-    if (!row.promotable) {
+function appendPromotionAction(parent, row, index) {
+    const exercise = row.exercise_name;
+    const button = actionButton('Promote to reference lift', `Promote to reference lift for ${exercise}`);
+    button.dataset.reviewKey = exercise;
+    parent.append(button);
+
+    if (row.promotable) {
+        button.dataset.promoteExercise = exercise;
+    } else {
         button.disabled = true;
-        button.title = 'No matching Profile reference lift for this exercise';
-        td.appendChild(button);
-        return td;
-    }
-
-    button.dataset.promoteExercise = row.exercise_name || '';
-    button.dataset.promoteLiftLabel = row.lift_label || row.lift_key || 'this lift';
-    button.dataset.promoteWeight = row.promote_weight_kg != null ? String(row.promote_weight_kg) : '';
-    button.dataset.promoteReps = row.promote_reps != null ? String(row.promote_reps) : '';
-    if (row.existing_reference) {
-        button.dataset.promoteHasExisting = '1';
-        button.dataset.promoteExistingWeight =
-            row.existing_reference.weight_kg != null ? String(row.existing_reference.weight_kg) : '—';
-        button.dataset.promoteExistingReps =
-            row.existing_reference.reps != null ? String(row.existing_reference.reps) : '—';
-    }
-    td.appendChild(button);
-    return td;
-}
-
-function renderIgnoredTransfers(review, rows) {
-    const list = review.querySelector('[data-ignored-list]');
-    const empty = review.querySelector('[data-ignored-empty]');
-    const clearAll = review.querySelector('[data-clear-ignored-transfers]');
-    if (!list || !empty) return;
-
-    list.innerHTML = '';
-    const hasRows = rows.length > 0;
-    list.hidden = !hasRows;
-    empty.hidden = hasRows;
-    if (clearAll) clearAll.hidden = !hasRows;
-
-    for (const row of rows) {
-        const li = document.createElement('li');
-        li.className = 'profile-calibration-ignored-row';
-
-        const text = document.createElement('span');
-        text.className = 'profile-calibration-ignored-pair';
-        const source = document.createElement('strong');
-        source.textContent = row.source_exercise_name || '—';
-        const target = document.createElement('strong');
-        target.textContent = row.target_exercise_name || '—';
-        text.appendChild(source);
-        text.appendChild(document.createTextNode(' → '));
-        text.appendChild(target);
-
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'btn btn-outline-secondary btn-sm';
-        button.textContent = 'Remove';
-        button.dataset.unignoreSource = row.source_exercise_name || '';
-        button.dataset.unignoreTarget = row.target_exercise_name || '';
-
-        li.appendChild(text);
-        li.appendChild(button);
-        list.appendChild(li);
+        const reason = document.createElement('span');
+        reason.className = 'profile-calibration-ineligible';
+        reason.id = `profile-calibration-ineligible-${index}`;
+        reason.textContent = 'Promotion unavailable for this entry.';
+        button.setAttribute('aria-describedby', reason.id);
+        parent.append(reason);
     }
 }
 
-async function refreshCalibrationReview(review) {
+function appendLearnedFields(record, row, index, table) {
+    const values = learnedValues(row);
+    LEARNED_COLUMNS.forEach((label, column) => {
+        const value = document.createElement(table ? 'td' : 'dd');
+        if (NUMERIC_COLUMNS.has(column)) value.className = 'profile-calibration-number';
+        if (column < values.length) {
+            value.textContent = values[column];
+        } else {
+            appendPromotionAction(value, row, index);
+        }
+
+        if (table) {
+            record.append(value);
+        } else {
+            const field = document.createElement('div');
+            const term = document.createElement('dt');
+            term.textContent = label;
+            field.append(term, value);
+            record.append(field);
+        }
+    });
+}
+
+function buildLearnedCards(rows) {
+    const cards = document.createElement('ul');
+    cards.className = 'profile-calibration-cards';
+    cards.dataset.learnedCards = '';
+    rows.forEach((row, index) => {
+        const card = document.createElement('li');
+        card.className = 'profile-calibration-card ui-record-card';
+        const fields = document.createElement('dl');
+        fields.className = 'profile-calibration-card-fields';
+        appendLearnedFields(fields, row, index, false);
+        card.append(fields);
+        cards.append(card);
+    });
+    return cards;
+}
+
+function buildLearnedTable(rows) {
+    const table = document.createElement('table');
+    table.className = 'profile-calibration-table';
+    table.dataset.learnedTable = '';
+    const header = table.createTHead().insertRow();
+    LEARNED_COLUMNS.forEach((label, index) => {
+        const cell = document.createElement('th');
+        cell.scope = 'col';
+        cell.textContent = label;
+        if (NUMERIC_COLUMNS.has(index)) cell.className = 'profile-calibration-number';
+        header.append(cell);
+    });
+    const body = table.createTBody();
+    body.dataset.learnedRows = '';
+    rows.forEach((row, index) => appendLearnedFields(body.insertRow(), row, index, true));
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'profile-calibration-table-scroll';
+    wrapper.dataset.learnedTableScroll = '';
+    wrapper.append(table);
+    return wrapper;
+}
+
+function pairKey(source, target) {
+    return JSON.stringify([source, target]);
+}
+
+function ignoredRemovalKey(source, target) {
+    // SQLite NOCASE folds only ASCII, and applies to both ordered names.
+    const foldAscii = name => name.replace(/[A-Z]/g, character => character.toLowerCase());
+    return pairKey(foldAscii(source), foldAscii(target));
+}
+
+function buildIgnoredList(rows) {
+    const list = document.createElement('ul');
+    list.className = 'profile-calibration-ignored-list';
+    list.dataset.ignoredList = '';
+    for (const { source_exercise_name: source, target_exercise_name: target } of rows) {
+        const item = document.createElement('li');
+        item.className = 'profile-calibration-ignored-row';
+        const pair = document.createElement('span');
+        pair.className = 'profile-calibration-ignored-pair';
+        const from = document.createElement('strong');
+        from.textContent = source;
+        const to = document.createElement('strong');
+        to.textContent = target;
+        pair.append(from, ' → ', to);
+        const button = actionButton('Remove', `Remove ignored transfer from ${source} to ${target}`);
+        button.dataset.unignoreSource = source;
+        button.dataset.unignoreTarget = target;
+        button.dataset.reviewKey = pairKey(source, target);
+        item.append(pair, button);
+        list.append(item);
+    }
+    return list;
+}
+
+function emptyMessage(kind, text) {
+    const message = document.createElement('p');
+    message.setAttribute(`data-${kind}-empty`, '');
+    message.textContent = text;
+    return message;
+}
+
+function sameLiftValues(left, right) {
+    return (left?.weight_kg ?? null) === (right?.weight_kg ?? null)
+        && (left?.reps ?? null) === (right?.reps ?? null);
+}
+
+function promotionPrompt(row, draft) {
+    const label = row.lift_label || row.lift_key;
+    const proposed = formatReferenceLift({ weight_kg: row.promote_weight_kg, reps: row.promote_reps });
+    const existing = row.existing_reference;
+    const lines = existing
+        ? [
+            `Replace the saved Profile reference lift for ${label}?`,
+            `Current: ${formatReferenceLift(existing)}`,
+            `New (from your logged set): ${proposed}`,
+            'This updates your saved baseline.',
+        ]
+        : [`Save ${proposed} as your declared Profile reference lift for ${label}?`];
+    if (!sameLiftValues(draft, existing)) {
+        lines.push(`Unsaved: ${formatReferenceLift(draft)}. Confirming replaces these draft values for this lift.`);
+    }
+    return lines.join('\n\n');
+}
+
+function reportActionError(message, error) {
+    const detail = error?.message;
+    showToast('error', detail ? `${message}. ${detail}` : `${message}.`, { requestId: error?.requestId });
+}
+
+function acknowledgedReviewAction(kind, body, response) {
+    const data = response?.data;
+    if (response?.ok !== true || response.status !== 'success'
+        || !data || typeof data !== 'object' || Array.isArray(data)) return false;
+    if (kind !== 'remove') return Object.keys(data).length === 0;
+
+    const { source_exercise: source, target_exercise: target } = data;
+    return typeof source === 'string' && typeof target === 'string'
+        && ignoredRemovalKey(source, target) === ignoredRemovalKey(body.source_exercise, body.target_exercise);
+}
+
+async function postAction(kind, body) {
+    const { endpoint, failure } = ACTIONS[kind];
     try {
-        const response = await api.get('/api/user_profile/calibration/dashboard', {
-            showLoading: false,
-            showErrorToast: false,
-        });
-        const data = response?.data || {};
-        renderLearnedCalibrations(review, data.learned || []);
-        renderIgnoredTransfers(review, data.ignored_transfers || []);
+        const response = await api.post(`${CALIBRATION}/${endpoint}`, body, REQUEST_OPTIONS);
+        if (!acknowledgedReviewAction(kind, body, response)) throw new Error('Unexpected calibration response.');
+        return response.data;
     } catch (error) {
-        showToast('error', error?.message || 'Failed to load calibration review', {
-            requestId: error?.requestId,
-        });
+        reportActionError(failure, error);
+        return null;
     }
 }
 
-function bindCalibrationReview() {
+export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
     const review = document.querySelector('[data-calibration-review]');
     if (!review) return;
 
-    const runAction = async (endpoint, body, successMessage) => {
-        try {
-            await api.post(endpoint, body, { showLoading: false, showErrorToast: false });
-            showToast('success', successMessage);
-            await refreshCalibrationReview(review);
-        } catch (error) {
-            showToast('error', error?.message || 'Action failed', {
-                requestId: error?.requestId,
-            });
-        }
+    const loading = review.querySelector('[data-calibration-loading]');
+    const errorBox = review.querySelector('[data-calibration-error]');
+    const errorText = review.querySelector('[data-calibration-error-text]');
+    const retry = review.querySelector('[data-calibration-retry]');
+    const reset = review.querySelector('[data-reset-all-calibration]');
+    const clear = review.querySelector('[data-clear-ignored-transfers]');
+    const learned = {
+        content: review.querySelector('[data-learned-content]'),
+        heading: review.querySelector('[data-learned-heading]'),
     };
+    const ignored = {
+        content: review.querySelector('[data-ignored-content]'),
+        heading: review.querySelector('[data-ignored-heading]'),
+    };
+    const empty = document.createElement('div');
+    empty.className = 'profile-calibration-review-empty ui-empty-state ui-empty-state--compact';
+    const tableLayout = window.matchMedia('(min-width: 768px)');
+    const pendingActions = new Set();
+    const unverifiedPromotions = new Set();
+    let dashboard = null;
+    let latestRead = null;
+    let tableScroll = null;
+    let retrying = false;
 
-    review.addEventListener('click', (event) => {
-        const target = event.target;
-        if (!(target instanceof HTMLElement)) return;
+    const actionButtons = list => Array.from(list.content.querySelectorAll('[data-review-key]'));
+    const focusFirstLearned = () => (actionButtons(learned).find(button => !button.disabled) ?? learned.heading).focus();
 
-        const promote = target.closest('[data-promote-exercise]');
-        if (promote) {
-            const label = promote.dataset.promoteLiftLabel || 'this lift';
-            const weight = promote.dataset.promoteWeight;
-            const reps = promote.dataset.promoteReps;
-            let overwrite = false;
-            if (promote.dataset.promoteHasExisting === '1') {
-                const ok = window.confirm(
-                    `Replace your declared Profile reference lift for ${label}? `
-                    + 'This changes your saved baseline.\n\n'
-                    + `Current: ${promote.dataset.promoteExistingWeight} kg × ${promote.dataset.promoteExistingReps}\n`
-                    + `New (from your logged set): ${weight} kg × ${reps}\n\n`
-                    + 'Your learned suggestion already drives Workout Controls — this only '
-                    + 'updates the baseline used when learned data is unavailable.',
-                );
-                if (!ok) return;
-                overwrite = true;
-            } else if (!window.confirm(
-                `Save ${weight} kg × ${reps} as your declared Profile reference lift for ${label}? `
-                + 'This sets your saved baseline (separate from the live learned suggestion).',
-            )) {
+    function syncTableScroll() {
+        if (!tableScroll) return;
+        const overflowing = tableScroll.clientWidth > 0 && tableScroll.scrollWidth > tableScroll.clientWidth;
+        if (overflowing) {
+            tableScroll.setAttribute('role', 'region');
+            tableScroll.setAttribute('aria-label', 'Learned calibrations table');
+            tableScroll.tabIndex = 0;
+        } else {
+            if (document.activeElement === tableScroll) focusFirstLearned();
+            tableScroll.removeAttribute('role');
+            tableScroll.removeAttribute('aria-label');
+            tableScroll.removeAttribute('tabindex');
+        }
+    }
+
+    const tableObserver = new ResizeObserver(syncTableScroll);
+
+    function rememberFocus() {
+        const element = document.activeElement;
+        if (element === tableScroll) return { element, scroll: true };
+        if (element === retry || element === reset) return { element, list: learned };
+        if (element === clear) return { element, list: ignored };
+
+        for (const list of [learned, ignored]) {
+            const buttons = actionButtons(list);
+            const index = buttons.indexOf(element);
+            if (index === -1) continue;
+            return {
+                element,
+                list,
+                key: element.dataset.reviewKey,
+                precedingKeys: buttons.slice(0, index).reverse().map(button => button.dataset.reviewKey),
+            };
+        }
+        return null;
+    }
+
+    function restoreFocus(focus) {
+        if (!focus || (document.activeElement !== focus.element && document.activeElement !== document.body)) return;
+        const { element, list, key, precedingKeys, scroll } = focus;
+        if (scroll) {
+            if (tableScroll?.tabIndex === 0) tableScroll.focus();
+            else focusFirstLearned();
+        } else if (precedingKeys) {
+            const buttons = actionButtons(list);
+            const positions = new Map(buttons.map((button, index) => [button.dataset.reviewKey, index]));
+            const preceding = precedingKeys.find(previous => positions.has(previous));
+            const start = positions.get(key) ?? ((positions.get(preceding) ?? -1) + 1);
+            const available = button => !button.disabled;
+            const next = buttons.slice(start).find(available) ?? buttons.slice(0, start).findLast(available);
+            (next ?? list.heading).focus();
+        } else if (element.hidden || element === retry && errorBox.hidden) {
+            list.heading.focus();
+        }
+    }
+
+    function renderLearned(rows) {
+        tableObserver.disconnect();
+        tableScroll = null;
+        learned.content.replaceChildren();
+        if (!rows.length) return;
+        if (tableLayout.matches) {
+            tableScroll = buildLearnedTable(rows);
+            learned.content.append(tableScroll);
+            tableObserver.observe(tableScroll);
+            tableObserver.observe(tableScroll.firstElementChild);
+            syncTableScroll();
+        } else {
+            learned.content.append(buildLearnedCards(rows));
+        }
+    }
+
+    function renderDashboard({ readSucceeded = false } = {}) {
+        const focus = rememberFocus();
+        const { learned: learnedRows, ignored_transfers: ignoredRows } = dashboard;
+        empty.remove();
+        renderLearned(learnedRows);
+        ignored.content.replaceChildren();
+        if (ignoredRows.length) ignored.content.append(buildIgnoredList(ignoredRows));
+        reset.hidden = !learnedRows.length;
+        clear.hidden = !ignoredRows.length;
+
+        const messages = [];
+        if (!learnedRows.length) messages.push(emptyMessage('learned', LEARNED_EMPTY));
+        if (!ignoredRows.length) messages.push(emptyMessage('ignored', IGNORED_EMPTY));
+        if (messages.length) {
+            empty.replaceChildren(...messages);
+            const slot = messages.length === 2 ? review : learnedRows.length ? ignored.content : learned.content;
+            slot.append(empty);
+        }
+        if (readSucceeded) {
+            loading.hidden = true;
+            errorBox.hidden = true;
+        }
+        restoreFocus(focus);
+    }
+
+    function refreshDashboard() {
+        const read = api.get(`${CALIBRATION}/dashboard`, { ...REQUEST_OPTIONS, retries: 0, cache: 'no-store' })
+            .then(response => {
+                const data = response?.data;
+                if (response?.ok !== true || !Array.isArray(data?.learned) || !Array.isArray(data?.ignored_transfers)) {
+                    throw new Error('Unexpected calibration dashboard response.');
+                }
+                if (latestRead === read) {
+                    dashboard = data;
+                    renderDashboard({ readSucceeded: true });
+                }
+                return data;
+            })
+            .catch(() => {
+                if (latestRead === read) {
+                    loading.hidden = true;
+                    errorBox.hidden = false;
+                    errorText.textContent = dashboard
+                        ? 'Unable to refresh the calibration dashboard. Showing the last loaded records with confirmed changes.'
+                        : 'Unable to load the calibration dashboard.';
+                }
+                return null;
+            });
+        latestRead = read;
+        return read;
+    }
+
+    async function readLatestDashboard() {
+        let read = refreshDashboard();
+        let data = await read;
+        while (read !== latestRead) {
+            read = latestRead;
+            data = await read;
+        }
+        return data;
+    }
+
+    function applyConfirmedPromotion(lift, revisions, label, verified = false) {
+        const hasNewerDraft = referenceLifts.applyPromotion(lift, revisions);
+        if (verified && hasNewerDraft) referenceLifts.saveSoon();
+        refreshLiftCoverage();
+        const existing = { weight_kg: lift.weight_kg, reps: lift.reps };
+        dashboard.learned = dashboard.learned.map(entry => entry.lift_key === lift.lift_key
+            ? { ...entry, existing_reference: existing }
+            : entry);
+        showToast('success', `Promoted to Profile reference lift: ${label} ${formatReferenceLift(lift)}`);
+        refreshDashboard();
+    }
+
+    function protectPromotion(row, revisions) {
+        const { lift_key: liftKey, existing_reference: baseline } = row;
+        const label = row.lift_label || liftKey;
+        const proposed = { weight_kg: row.promote_weight_kg, reps: row.promote_reps };
+        const notice = document.createElement('div');
+        notice.className = 'ui-notice ui-notice--error';
+        notice.setAttribute('role', 'group');
+        notice.setAttribute('aria-label', `Promotion verification for ${label}`);
+        const status = document.createElement('p');
+        status.setAttribute('role', 'status');
+        const check = actionButton('Check saved lift', 'Check saved lift');
+        notice.append(status, check);
+        learned.heading.parentElement.before(notice);
+
+        async function verify() {
+            if (check.getAttribute('aria-disabled') === 'true') return;
+            check.setAttribute('aria-disabled', 'true');
+            status.textContent = `Checking the saved reference lift for ${label}…`;
+            const observed = (await readSavedReferenceLifts(new Set([liftKey]))).get(liftKey);
+            if (observed && sameLiftValues(observed, proposed) && !sameLiftValues(observed, baseline)) {
+                referenceLifts.protect(liftKey, false);
+                unverifiedPromotions.delete(liftKey);
+                if (document.activeElement === check) {
+                    const action = actionButtons(learned).find(button => button.dataset.promoteExercise === row.exercise_name);
+                    (action ?? learned.heading).focus();
+                }
+                notice.remove();
+                applyConfirmedPromotion(observed, revisions, label, true);
                 return;
             }
-            runAction(
-                '/api/user_profile/calibration/promote',
-                { exercise: promote.dataset.promoteExercise, overwrite },
-                `Promoted to Profile reference lift: ${label} ${weight} kg × ${reps}`,
-            );
-            return;
+            const saved = observed ? ` The saved value read was ${formatReferenceLift(observed)}.` : '';
+            status.textContent = `Unable to verify the promotion for ${label}.${saved} This lift is excluded from automatic saves until verified.`;
+            check.removeAttribute('aria-disabled');
         }
 
-        const unignore = target.closest('[data-unignore-source]');
-        if (unignore) {
-            runAction(
-                '/api/user_profile/calibration/unignore_transfer',
-                {
-                    source_exercise: unignore.dataset.unignoreSource,
-                    target_exercise: unignore.dataset.unignoreTarget,
-                },
-                'Related calibration restored',
-            );
-            return;
+        check.addEventListener('click', verify);
+        unverifiedPromotions.add(liftKey);
+        referenceLifts.protect(liftKey, true);
+        return verify();
+    }
+
+    async function promote(exercise) {
+        const reservation = referenceLifts?.reserve();
+        if (!reservation) return;
+
+        try {
+            // Let the earlier save report its outcome and keep later saves queued.
+            await reservation.settled;
+            const authoritative = await readLatestDashboard();
+            if (!authoritative) return;
+            const row = authoritative.learned.find(entry => entry.exercise_name === exercise);
+            const draft = row?.promotable ? referenceLifts.read(row.lift_key) : null;
+            if (!draft) {
+                reportActionError('Promotion unavailable for this entry');
+                return;
+            }
+            if (referenceLifts.blocksPromotion(row.lift_key)) {
+                reportActionError(`Promotion is paused for ${row.lift_label || row.lift_key}. See the save notice in Reference Lifts`);
+                return;
+            }
+            if (unverifiedPromotions.has(row.lift_key)) {
+                reportActionError(`Check the saved lift for ${row.lift_label || row.lift_key} before promoting it again`);
+                return;
+            }
+
+            const revisions = referenceLifts.captureRevisions();
+            if (!window.confirm(promotionPrompt(row, draft))) return;
+
+            let response;
+            try {
+                response = await api.post(`${CALIBRATION}/promote`, {
+                    exercise,
+                    overwrite: row.existing_reference != null,
+                }, { ...REQUEST_OPTIONS, signal: AbortSignal.timeout(PROMOTION_TIMEOUT_MS) });
+            } catch (error) {
+                if (apiErrorResponseStatus(error) === 400 && PROMOTION_REJECTIONS.has(error.code)) {
+                    reportActionError('Could not promote the learned calibration', error);
+                    return;
+                }
+            }
+
+            const saved = response?.data;
+            if (response?.ok === true && response.status === 'success' && saved?.lift_key === row.lift_key
+                && Number.isFinite(saved.weight_kg) && saved.weight_kg >= 0
+                && Number.isInteger(saved.reps) && saved.reps > 0) {
+                applyConfirmedPromotion(saved, revisions, saved.lift_label || row.lift_label || row.lift_key);
+            } else {
+                await protectPromotion(row, revisions);
+            }
+        } finally {
+            reservation.release();
+        }
+    }
+
+    async function mutate(kind, body, key = kind) {
+        const action = ACTIONS[kind];
+        if (pendingActions.has(key) || action.confirm && !window.confirm(action.confirm)) return;
+        pendingActions.add(key);
+        try {
+            const confirmed = await postAction(kind, body);
+            if (!confirmed) return;
+
+            if (kind === 'reset') {
+                dashboard.learned = [];
+            } else if (kind === 'clear') {
+                dashboard.ignored_transfers = [];
+            } else {
+                const removed = ignoredRemovalKey(confirmed.source_exercise, confirmed.target_exercise);
+                dashboard.ignored_transfers = dashboard.ignored_transfers.filter(
+                    row => ignoredRemovalKey(row.source_exercise_name, row.target_exercise_name) !== removed,
+                );
+            }
+            renderDashboard();
+            showToast('success', action.success);
+        } finally {
+            pendingActions.delete(key);
         }
 
-        if (target.closest('[data-clear-ignored-transfers]')) {
-            if (!window.confirm('Clear all ignored related transfers? They will become eligible again.')) return;
-            runAction('/api/user_profile/calibration/clear_ignored_transfers', {}, 'Cleared all ignored transfers');
-            return;
-        }
+        refreshDashboard();
+    }
 
-        if (target.closest('[data-reset-all-calibration]')) {
-            if (!window.confirm('Reset all learned calibration? This clears every learned row; they rebuild as you log scored sets.')) return;
-            runAction('/api/user_profile/calibration/reset_all', {}, 'Reset all learned calibration');
+    review.addEventListener('click', event => {
+        if (!(event.target instanceof Element)) return;
+        const button = event.target.closest('button');
+        if (!button || button.disabled) return;
+        if (button === retry && !retrying) {
+            retrying = true;
+            refreshDashboard().finally(() => { retrying = false; });
+        } else if (button === reset) {
+            mutate('reset', {});
+        } else if (button === clear) {
+            mutate('clear', {});
+        } else if (button.dataset.promoteExercise) {
+            promote(button.dataset.promoteExercise);
+        } else if (button.hasAttribute('data-unignore-source')) {
+            const { unignoreSource: source, unignoreTarget: target } = button.dataset;
+            mutate('remove', { source_exercise: source, target_exercise: target }, ignoredRemovalKey(source, target));
         }
     });
 
-    refreshCalibrationReview(review);
-}
+    tableLayout.addEventListener('change', () => {
+        if (!dashboard?.learned.length) return;
+        const focus = rememberFocus();
+        renderLearned(dashboard.learned);
+        restoreFocus(focus);
+    });
 
-export { bindCalibrationReview };
+    refreshDashboard();
+}

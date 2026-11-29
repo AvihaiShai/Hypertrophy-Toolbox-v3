@@ -9,34 +9,29 @@ import {
     isLiftFilled,
     liftRowsFromForm,
 } from './user-profile-data.js';
-
-// =============================================================================
-// Issue #19 — Bodymap coverage view
-// =============================================================================
-
-const BODYMAP_STATE = {
-    side: 'front',
-    svgMounted: { front: false, back: false },
-};
+import { setProfileDisclosureExpanded } from './user-profile-forms.js';
 
 const STATE_LABELS = {
     measured: 'Measured',
     cross_muscle: 'Cross-muscle fallback',
-    cold_start_only: 'Population estimate',
+    cold_start_only: 'No usable reference',
     not_assessed: 'Not assessed',
 };
+const NO_REFERENCE = "No usable reference lift in this muscle's chain. A population estimate may be available.";
+const NOT_ASSESSED = 'This region is not assessed by the coverage map.';
+const SIDE_LABELS = { front: 'Front muscle coverage', back: 'Back muscle coverage' };
+const COVERAGE_STATES = Object.keys(STATE_LABELS).map(state => 'state-' + state);
 
-function computeMuscleCoverage(filledByKey) {
-    // Mirror of `muscle_coverage_state` in `utils/profile_estimator.py`.
-    // Enforced in lockstep — see the comment on COVERAGE_MUSCLE_CHAIN in
-    // bodymap-svg.js.
+function computeMuscleCoverage(lifts) {
+    // Mirror of muscle_coverage_state, using the current form values.
+    const liftsByKey = new Map(lifts.map(lift => [lift.lift_key, lift]));
     const out = {};
     for (const [muscle, chain] of Object.entries(COVERAGE_MUSCLE_CHAIN)) {
         const chainEntries = [];
         const filledEntries = [];
         let firstFilledIdx = null;
         chain.forEach((slug, idx) => {
-            const lift = filledByKey.get(slug);
+            const lift = liftsByKey.get(slug);
             const filled = isLiftFilled(lift);
             const entry = {
                 lift_key: slug,
@@ -88,36 +83,25 @@ function computeMuscleCoverage(filledByKey) {
     return out;
 }
 
-async function mountBodymapForSide(stage, side) {
-    if (BODYMAP_STATE.svgMounted[side]) return;
-    try {
-        const svgText = await loadBodymapSvg(side);
-        const wrap = document.createElement('div');
-        wrap.className = 'profile-bodymap-svg-pane';
-        wrap.dataset.bodymapPane = side;
-        wrap.hidden = side !== BODYMAP_STATE.side;
-        wrap.innerHTML = svgText;
-        const svgEl = wrap.querySelector('svg');
-        if (svgEl) {
-            annotateBodymapPolygons(svgEl, side);
-        }
-        const loading = stage.querySelector('[data-bodymap-loading]');
-        if (loading) loading.remove();
-        stage.appendChild(wrap);
-        BODYMAP_STATE.svgMounted[side] = true;
-    } catch (error) {
-        const stageMsg = stage.querySelector('[data-bodymap-loading]');
-        if (stageMsg) {
-            stageMsg.textContent = 'Could not load body diagram. Refresh to retry.';
-        }
-    }
+async function loadBodymapPane(side) {
+    const pane = document.createElement('div');
+    pane.className = 'profile-bodymap-svg-pane';
+    pane.dataset.bodymapPane = side;
+    pane.innerHTML = await loadBodymapSvg(side);
+    const svg = pane.querySelector('svg');
+    svg.setAttribute('role', 'group');
+    svg.setAttribute('aria-label', SIDE_LABELS[side]);
+    svg.querySelector('defs').insertAdjacentHTML('beforeend',
+        '<pattern id="profile-coverage-stripe-' + side + '" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
+            '<rect class="profile-bodymap-stripe-base" width="12" height="12"></rect>' +
+            '<rect class="profile-bodymap-stripe-ink" width="4" height="12"></rect>' +
+        '</pattern>',
+    );
+    annotateBodymapPolygons(svg, side);
+    return pane;
 }
 
-// Workout-cool back regions can map to multiple backend muscles (BACK →
-// Upper Back + Lower Back). The worst state wins so the polygon's fill
-// reflects the least-confident muscle in the set — selecting one filled
-// lift in a multi-muscle region shouldn't visually claim full coverage of
-// the others.
+// A multi-muscle region reflects the least-covered muscle in the group.
 const COVERAGE_STATE_RANK = {
     measured: 3,
     cross_muscle: 2,
@@ -150,223 +134,208 @@ function aggregateCoverageForRegion(region, coverage) {
     return worst;
 }
 
-function applyCoverageStateToPolygons(stage, coverage) {
-    const panes = stage.querySelectorAll('[data-bodymap-pane]');
-    panes.forEach(pane => {
-        const regions = pane.querySelectorAll('.muscle-region');
-        regions.forEach(region => {
-            for (const cls of ['state-measured', 'state-cross_muscle', 'state-cold_start_only', 'state-not_assessed']) {
-                region.classList.remove(cls);
-            }
-            const entry = aggregateCoverageForRegion(region, coverage);
-            if (!entry) {
-                region.classList.add('state-not_assessed');
-                region.dataset.coverageState = 'not_assessed';
-                region.setAttribute('role', 'img');
-                region.setAttribute('aria-label', `${region.dataset.bodymapLabel || 'Region'} — Not assessed`);
-                return;
-            }
-            region.classList.add(`state-${entry.state}`);
-            region.dataset.coverageState = entry.state;
-            region.setAttribute('role', 'img');
-            region.setAttribute('aria-label', `${region.dataset.bodymapLabel || entry.muscle} — ${STATE_LABELS[entry.state]}`);
-            region.dataset.bodymapImprovement = entry.improvement_lift_key || '';
-        });
-    });
+function jumpTarget(entry) {
+    const key = entry?.improvement_lift_key || entry?.primary_lift_key;
+    return key ? document.getElementById(`lift-${key}-weight`) : null;
 }
 
-function popoverBodyForState(entry) {
-    const fragments = [];
-    if (entry.state === 'measured' && entry.filled.length > 0) {
-        const list = entry.filled.map(lift => {
-            if (lift.weight_kg !== undefined && lift.reps !== undefined) {
-                if (lift.lift_key.startsWith('bodyweight_')) {
-                    return `<li><strong>${lift.label}</strong> &mdash; ${lift.reps} reps (bodyweight)</li>`;
-                }
-                const oneRm = lift.estimated_1rm !== undefined ? ` &middot; 1RM &asymp; ${lift.estimated_1rm} kg` : '';
-                return `<li><strong>${lift.label}</strong> &mdash; ${lift.weight_kg} kg &times; ${lift.reps}${oneRm}</li>`;
-            }
-            return `<li><strong>${lift.label}</strong></li>`;
-        }).join('');
-        fragments.push(`<ul class="profile-bodymap-popover-list">${list}</ul>`);
-    } else if (entry.state === 'cross_muscle' && entry.filled.length > 0) {
-        const fallback = entry.filled[0];
-        fragments.push(`<p>Borrowing from <strong>${fallback.label}</strong> with the cross-muscle factor (0.6).</p>`);
-    } else if (entry.state === 'cold_start_only') {
-        fragments.push(`<p>No reference lift saved. Suggestions for this muscle use the population estimate from your demographics.</p>`);
-    } else if (entry.state === 'not_assessed') {
-        fragments.push(`<p>The estimator does not seed suggestions for this muscle.</p>`);
-    }
+let activeSide = 'front';
+let activeRegion = null;
+let currentCoverage;
 
-    if (entry.improvement_lift_key) {
-        fragments.push(
-            `<p class="profile-bodymap-popover-action"><a href="#lift-${entry.improvement_lift_key}-weight" data-bodymap-jump="${entry.improvement_lift_key}">How to improve</a> &mdash; enter ${entry.improvement_lift_label}.</p>`
-        );
+function refreshMapRegions(pane) {
+    for (const region of pane.querySelectorAll('.muscle-region')) {
+        const entry = aggregateCoverageForRegion(region, currentCoverage);
+        const state = entry?.state || 'not_assessed';
+        const label = region.dataset.bodymapLabel || entry?.muscle || 'Region';
+        const target = jumpTarget(entry);
+        const liftLabel = entry?.improvement_lift_label || entry?.primary_lift_label;
+
+        region.classList.remove(...COVERAGE_STATES);
+        region.classList.add(`state-${state}`);
+        region.dataset.coverageState = state;
+        region.setAttribute('role', target ? 'button' : 'img');
+        region.setAttribute('aria-label', target
+            ? `${label} — ${STATE_LABELS[state]}. Go to ${liftLabel}`
+            : `${label} — ${STATE_LABELS[state]}`);
+        if (target) {
+            region.setAttribute('tabindex', '0');
+        } else {
+            region.removeAttribute('tabindex');
+        }
     }
-    return fragments.join('');
 }
 
-function showPopover(card, region, coverage) {
+function addDetailText(body, text) {
+    const paragraph = document.createElement('p');
+    paragraph.textContent = text;
+    body.append(paragraph);
+}
+
+function showPopover(card, region) {
+    activeRegion = region;
     const popover = card.querySelector('[data-bodymap-popover]');
-    if (!popover) return;
+    const entry = aggregateCoverageForRegion(region, currentCoverage);
+    const state = entry?.state || 'not_assessed';
     const label = region.dataset.bodymapLabel || region.dataset.bodymapMuscle || 'Region';
-    const entry = aggregateCoverageForRegion(region, coverage);
-    if (!entry) {
-        popover.querySelector('[data-popover-title]').textContent = label;
-        popover.querySelector('[data-popover-state]').textContent = 'Not assessed';
-        popover.querySelector('[data-popover-state]').dataset.state = 'not_assessed';
-        popover.querySelector('[data-popover-body]').innerHTML = '<p>The estimator does not seed suggestions for this muscle.</p>';
-        popover.hidden = false;
-        return;
-    }
-    popover.querySelector('[data-popover-title]').textContent = label;
     const stateNode = popover.querySelector('[data-popover-state]');
-    stateNode.textContent = STATE_LABELS[entry.state];
-    stateNode.dataset.state = entry.state;
-    popover.querySelector('[data-popover-body]').innerHTML = popoverBodyForState(entry);
+    const body = popover.querySelector('[data-popover-body]');
+
+    popover.querySelector('[data-popover-title]').textContent = label;
+    stateNode.textContent = STATE_LABELS[state];
+    stateNode.dataset.state = state;
+    body.replaceChildren();
+
+    if (state === 'measured') {
+        const list = document.createElement('ul');
+        for (const lift of entry.filled) {
+            const item = document.createElement('li');
+            const name = document.createElement('strong');
+            name.textContent = lift.label;
+            const oneRm = lift.estimated_1rm === undefined ? '' : ` · 1RM ≈ ${lift.estimated_1rm} kg`;
+            item.append(name, ` — ${lift.weight_kg} kg × ${lift.reps}${oneRm}`);
+            list.append(item);
+        }
+        body.append(list);
+    } else if (state === 'cross_muscle') {
+        addDetailText(body, `Fallback lift: ${entry.filled[0].label}.`);
+    } else {
+        addDetailText(body, state === 'cold_start_only' ? NO_REFERENCE : NOT_ASSESSED);
+    }
+    if (entry?.improvement_lift_key && jumpTarget(entry)) {
+        addDetailText(body, `Enter ${entry.improvement_lift_label} to improve coverage.`);
+    }
     popover.hidden = false;
 }
 
 function hidePopover(card) {
-    const popover = card.querySelector('[data-bodymap-popover]');
-    if (popover) popover.hidden = true;
+    activeRegion = null;
+    card.querySelector('[data-bodymap-popover]').hidden = true;
 }
 
-function attachPolygonInteractivity(card, stage, getCoverage) {
-    const panes = stage.querySelectorAll('[data-bodymap-pane]');
-    panes.forEach(pane => {
-        const regions = pane.querySelectorAll('.muscle-region');
-        regions.forEach(region => {
-            if (region.dataset.bodymapBound === '1') return;
-            region.dataset.bodymapBound = '1';
-            if (regionMuscles(region).length === 0) return;
+function activateRegion(card, region) {
+    const input = jumpTarget(aggregateCoverageForRegion(region, currentCoverage));
+    if (!input) return;
 
-            region.addEventListener('mouseenter', () => showPopover(card, region, getCoverage()));
-            region.addEventListener('mouseleave', () => hidePopover(card));
-            region.addEventListener('focus', () => showPopover(card, region, getCoverage()));
-            region.addEventListener('blur', () => hidePopover(card));
+    const frame = input.closest('.profile-panel');
+    const toggle = frame?.querySelector('.collapse-toggle');
+    if (toggle?.getAttribute('aria-expanded') === 'false') {
+        setProfileDisclosureExpanded(toggle, true);
+    }
+    hidePopover(card);
+    input.focus({ preventScroll: true });
+    const reducesMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    input.scrollIntoView({ behavior: reducesMotion ? 'instant' : 'smooth', block: 'center' });
+}
 
-            // Click → scroll to the matching reference-lift row. For
-            // multi-muscle regions (e.g. workout-cool's BACK), the
-            // worst-state aggregator picks which muscle's improvement
-            // lift gets focused — same rule the polygon's fill follows.
-            region.addEventListener('click', event => {
-                event.preventDefault();
-                const entry = aggregateCoverageForRegion(region, getCoverage());
-                if (!entry) return;
-                const target = entry.improvement_lift_key || entry.primary_lift_key;
-                if (!target) return;
-                const input = document.getElementById(`lift-${target}-weight`);
-                if (input) {
-                    input.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    try {
-                        input.focus({ preventScroll: true });
-                    } catch (_) {
-                        input.focus();
-                    }
-                }
-            });
-
-            region.setAttribute('tabindex', '0');
+function bindRegions(card, pane) {
+    for (const region of pane.querySelectorAll('.muscle-region')) {
+        const show = () => showPopover(card, region);
+        const hide = () => {
+            if (activeRegion === region) hidePopover(card);
+        };
+        region.addEventListener('mouseenter', show);
+        region.addEventListener('mouseleave', hide);
+        region.addEventListener('focus', show);
+        region.addEventListener('blur', hide);
+        region.addEventListener('click', () => activateRegion(card, region));
+        region.addEventListener('keydown', event => {
+            if (region.getAttribute('role') !== 'button' || (event.key !== 'Enter' && event.key !== ' ')) {
+                return;
+            }
+            event.preventDefault();
+            if (!event.repeat) activateRegion(card, region);
         });
-    });
+    }
 }
 
-function bodymapCoverageSnapshot() {
-    const liftRows = liftRowsFromForm();
-    const filledByKey = new Map(liftRows.map(r => [r.lift_key, r]));
-    return computeMuscleCoverage(filledByKey);
+function renderBodyweightReferences(card, lifts) {
+    const details = card.querySelector('[data-bodymap-bodyweight]');
+    const items = lifts.filter(lift => lift.lift_key.startsWith('bodyweight_') && isLiftFilled(lift))
+        .map(lift => {
+            const item = document.createElement('li');
+            const label = document.createElement('strong');
+            label.textContent = COVERAGE_LIFT_LABELS[lift.lift_key];
+            item.append(label, ` · ${lift.weight_kg} kg added × ${lift.reps} reps`);
+            return item;
+        });
+    details.querySelector('[data-bodymap-bodyweight-list]').replaceChildren(...items);
+    details.hidden = items.length === 0;
 }
 
-function applyBodymapState(card, stage, coverage) {
-    applyCoverageStateToPolygons(stage, coverage);
-    // Mirror the state into the screen-reader summary list so AT users
-    // see the same updates after live form changes.
-    const srItems = card.querySelectorAll('[data-bodymap-sr-list] [data-sr-muscle]');
-    srItems.forEach(node => {
-        const muscle = node.dataset.srMuscle;
-        const entry = coverage[muscle];
-        if (!entry) return;
-        node.dataset.srState = entry.state;
+function renderCoverageSummary(card) {
+    for (const node of card.querySelectorAll('[data-bodymap-sr-list] [data-sr-muscle]')) {
+        const { state, filled } = currentCoverage[node.dataset.srMuscle];
+        node.dataset.srState = state;
         const dd = node.querySelector('dd');
-        if (!dd) return;
-        if (entry.state === 'measured') {
-            const count = entry.filled.length;
-            dd.textContent = `Measured (${count} reference lift${count === 1 ? '' : 's'} saved)`;
-        } else if (entry.state === 'cross_muscle') {
-            const fallback = entry.filled[0];
-            dd.textContent = `Inferred from ${fallback ? fallback.label : 'a related lift'} (cross-muscle fallback)`;
-        } else if (entry.state === 'cold_start_only') {
-            dd.textContent = 'Population estimate (no reference lift saved)';
+        if (state === 'measured') {
+            const count = filled.length;
+            dd.textContent = `Measured (${count} reference lift${count === 1 ? '' : 's'} entered)`;
+        } else if (state === 'cross_muscle') {
+            dd.textContent = `Inferred from ${filled[0].label} (cross-muscle fallback)`;
         } else {
-            dd.textContent = 'Not assessed';
+            dd.textContent = state === 'cold_start_only' ? NO_REFERENCE : 'Not assessed by this map';
         }
-    });
+    }
 }
 
-let bodymapInitialized = false;
-
-function renderBodymapCoverage() {
-    const card = document.querySelector('[data-section="muscle coverage"]');
+export function renderBodymapCoverage() {
+    const card = document.querySelector('.profile-bodymap');
     if (!card) return;
-    const stage = card.querySelector('[data-bodymap-svg]');
-    if (!stage) return;
-    const coverage = bodymapCoverageSnapshot();
-    applyBodymapState(card, stage, coverage);
+
+    const lifts = liftRowsFromForm();
+    currentCoverage = computeMuscleCoverage(lifts);
+    card.querySelectorAll('[data-bodymap-pane]').forEach(refreshMapRegions);
+    renderCoverageSummary(card);
+    renderBodyweightReferences(card, lifts);
+    if (activeRegion) showPopover(card, activeRegion);
 }
 
-async function initializeBodymap() {
-    if (bodymapInitialized) return;
-    const card = document.querySelector('[data-section="muscle coverage"]');
+export function initializeBodymap() {
+    const card = document.querySelector('.profile-bodymap');
     if (!card) return;
     const stage = card.querySelector('[data-bodymap-svg]');
-    if (!stage) return;
-
-    bodymapInitialized = true;
-
-    let coverage = bodymapCoverageSnapshot();
-    const getCoverage = () => coverage;
-
-    await mountBodymapForSide(stage, 'front');
-    await mountBodymapForSide(stage, 'back');
-    applyCoverageStateToPolygons(stage, coverage);
-    attachPolygonInteractivity(card, stage, getCoverage);
-
-    // Side toggle.
-    card.querySelectorAll('[data-bodymap-side]').forEach(button => {
-        button.addEventListener('click', () => {
-            const side = button.dataset.bodymapSide;
-            BODYMAP_STATE.side = side;
-            card.querySelectorAll('[data-bodymap-side]').forEach(other => {
-                const isActive = other === button;
-                other.classList.toggle('is-active', isActive);
-                other.setAttribute('aria-pressed', String(isActive));
-            });
-            stage.querySelectorAll('[data-bodymap-pane]').forEach(pane => {
-                pane.hidden = pane.dataset.bodymapPane !== side;
-            });
-            hidePopover(card);
-        });
-    });
-
-    // Refresh polygon state whenever live coverage recomputes.
-    const refresh = () => {
-        coverage = bodymapCoverageSnapshot();
-        applyBodymapState(card, stage, coverage);
+    const loading = stage.querySelector('[data-bodymap-loading]');
+    const sideButtons = card.querySelectorAll('[data-bodymap-side]');
+    const panes = new Map();
+    const showActivePane = () => {
+        const pane = panes.get(activeSide);
+        loading.hidden = Boolean(pane);
+        loading.textContent = pane === null
+            ? 'Could not load body diagram. Refresh to retry.'
+            : 'Loading body diagram…';
+        for (const [side, mounted] of panes) {
+            if (mounted) mounted.hidden = side !== activeSide;
+        }
     };
-    document.getElementById('profile-lifts-form')?.addEventListener('input', refresh);
-    document.getElementById('profile-lifts-form')?.addEventListener('change', refresh);
 
-    // Hide popover when clicking outside.
+    for (const button of sideButtons) {
+        button.addEventListener('click', () => {
+            activeSide = button.dataset.bodymapSide;
+            for (const other of sideButtons) {
+                const active = other === button;
+                other.classList.toggle('is-active', active);
+                other.setAttribute('aria-pressed', String(active));
+            }
+            hidePopover(card);
+            showActivePane();
+        });
+    }
     document.addEventListener('click', event => {
-        if (!card.contains(event.target)) hidePopover(card);
+        if (!stage.contains(event.target)) hidePopover(card);
     });
+
+    for (const side of Object.keys(SIDE_LABELS)) {
+        loadBodymapPane(side).then(pane => {
+            currentCoverage = computeMuscleCoverage(liftRowsFromForm());
+            refreshMapRegions(pane);
+            bindRegions(card, pane);
+            panes.set(side, pane);
+            stage.append(pane);
+            showActivePane();
+        }).catch(() => {
+            panes.set(side, null);
+            showActivePane();
+        });
+    }
 }
-
-// Learned Calibration mode toggle (off/suggest). Not autosave-form-shaped
-// (single {mode} payload to a dedicated endpoint), so it's wired directly.
-
-export {
-    initializeBodymap,
-    renderBodymapCoverage,
-};

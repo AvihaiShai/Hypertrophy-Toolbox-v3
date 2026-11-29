@@ -6,6 +6,7 @@
 import { showToast } from './toast.js';
 
 const HANDLED_UI_ERROR_CODES = new Set(['VALIDATION_ERROR', 'NOT_FOUND', 'NO_DATA']);
+const errorResponseStatuses = new WeakMap();
 
 /**
  * Global loading indicator counter
@@ -48,7 +49,7 @@ function generateRequestId() {
 /**
  * Normalize error response to a consistent format
  */
-function normalizeError(error, requestId) {
+function normalizeError(error, requestId, responseStatus) {
     // Already normalized (has code + message) — return as-is to prevent double-normalization
     if (error && error.code && error.message && !(error instanceof Error)) {
         return error;
@@ -56,11 +57,17 @@ function normalizeError(error, requestId) {
 
     // Check if error response has our standard format
     if (error.ok === false && error.error) {
-        return {
+        const normalized = {
             code: error.error.code || 'UNKNOWN_ERROR',
             message: error.error.message || error.message || 'An unexpected error occurred',
             requestId: error.error.requestId || requestId
         };
+        if (responseStatus !== undefined && error.status === 'error'
+            && typeof error.error.code === 'string' && typeof error.error.message === 'string'
+            && error.message === error.error.message) {
+            errorResponseStatuses.set(normalized, responseStatus);
+        }
+        return normalized;
     }
 
     // Handle network errors or non-JSON responses
@@ -88,6 +95,11 @@ function normalizeError(error, requestId) {
         message: typeof error === 'string' ? error : 'An unexpected error occurred',
         requestId: requestId
     };
+}
+
+// Only the transport can confirm the HTTP status of a standard error response.
+export function apiErrorResponseStatus(error) {
+    return errorResponseStatuses.get(error);
 }
 
 /**
@@ -198,7 +210,7 @@ export async function apiFetch(url, options = {}) {
                 
                 // Handle HTTP errors
                 if (!response.ok) {
-                    const errorInfo = normalizeError(data, requestId);
+                    const errorInfo = normalizeError(data, requestId, response.status);
                     
                     // Log error with request ID
                     console.error(`[${requestId}] API Error:`, {

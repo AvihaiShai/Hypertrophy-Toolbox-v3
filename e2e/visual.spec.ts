@@ -1,9 +1,11 @@
 import { test, ROUTES, waitForPageReady } from './strict-fixtures';
+import { PROFILE_DASHBOARD } from './profile-view-fixture';
 import {
   expectFullPageScreenshot,
   installDeterminism,
   prepareForScreenshot,
   visualScreenshotOptions,
+  waitForProfileVisualContent,
   waitForVisualReady,
   type VisualTheme,
 } from './visual-helpers';
@@ -46,7 +48,12 @@ for (const appPage of pages) {
           });
 
           await installDeterminism(page, { theme });
-          await page.goto(appPage.route);
+          const profileDashboard = appPage.name === 'user-profile'
+            ? page.waitForResponse(response => response.request().method() === 'GET' &&
+                new URL(response.url()).pathname === PROFILE_DASHBOARD)
+            : null;
+          const [, dashboard] = await Promise.all([page.goto(appPage.route), profileDashboard]);
+          if (dashboard) await waitForProfileVisualContent(page, dashboard);
           await waitForPageReady(page);
           await prepareForScreenshot(page);
           // Completeness gate. prepareForScreenshot freezes animation and
@@ -55,8 +62,6 @@ for (const appPage of pages) {
           // generated on 2026-08-02.
           await waitForVisualReady(page, { name: appPage.name });
 
-          // Segments only when the page is taller than Chromium can capture;
-          // every other page keeps its single baseline and its existing name.
           await expectFullPageScreenshot(
             page,
             `${appPage.name}-${viewport.name}-${theme}.png`,
