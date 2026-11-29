@@ -204,8 +204,13 @@ export async function expectEarlyModalDismissal(page: Page, trigger: Locator, mo
         node.addEventListener('keydown', record, true);
       });
       await trigger.click();
-      const backdropDelay = await page.locator('.modal-backdrop').evaluate(node => {
-        const style = getComputedStyle(node);
+      const backdropDelay = await modal.evaluate(node => {
+        // Reduced motion can finish the hidden backdrop within the trigger turn.
+        // Advancing its fallback again would consume the dialog's opening wait.
+        if (node.classList.contains('show')) return null;
+        const backdrop = document.querySelector('.modal-backdrop');
+        if (!backdrop) throw new Error('Expected native Bootstrap backdrop before exposing the dialog');
+        const style = getComputedStyle(backdrop);
         const toMs = (value: string) => {
           const first = value.split(',')[0].trim();
           return parseFloat(first) * (first.endsWith('ms') ? 1 : 1000);
@@ -215,7 +220,7 @@ export async function expectEarlyModalDismissal(page: Page, trigger: Locator, mo
         // Mirrors the native backdrop wait plus its fallback event padding.
         return duration + delay + 5;
       });
-      await page.clock.runFor(Math.ceil(backdropDelay));
+      if (backdropDelay !== null) await page.clock.runFor(Math.ceil(backdropDelay));
       await expect(modal).toHaveClass(/\bshow\b/);
       await expect(modal).toHaveAttribute('data-test-motion-lifecycle', 'show ');
       if (dismissal === 'Escape') {
