@@ -579,7 +579,7 @@ for (const motion of ['no-preference', 'reduce'] as const) {
       const onNeutral = (event: Input) => otherRow
         ? event.targetRow === '3' && event.onExerciseName
         : event.targetRow === '5' && event.onPrescription;
-      const proof = async (label: string, start: number) => {
+      const proof = async (label: string, start: number, acknowledgedWhileDown?: boolean) => {
         await nextPaint();
         const events = await page.evaluate(start => window.workoutLogOrdinary.input.slice(start), start);
         const requests = await Promise.all(writes.map(async request => ({
@@ -587,7 +587,8 @@ for (const motion of ['no-preference', 'reduce'] as const) {
           status: (await request.response())?.status(),
         })));
         const receipt = {
-          motion, gesture, events, requests, persisted: await storedRpe(), expanded: await button.getAttribute('aria-expanded'),
+          motion, gesture, events, requests, acknowledgedWhileDown,
+          persisted: await storedRpe(), expanded: await button.getAttribute('aria-expanded'),
           draft: await input.inputValue(), focused: await input.evaluate(node => node === document.activeElement),
         };
         await attach(info, `rpe-${label}.json`, 'application/json', JSON.stringify(receipt));
@@ -655,15 +656,14 @@ for (const motion of ['no-preference', 'reduce'] as const) {
         const endPoint = await point(accepted ? button : neutral);
         const acknowledgement = page.waitForResponse(response => isScoreWrite(response.request()), { timeout: 4000 })
           .catch(() => null);
+        let acknowledgedWhileDown: boolean | undefined;
         if (otherRow) {
-          // The adjacent row can move when its genuine outside press blurs
-          // the editor. Follow the same span for the native release.
+          // Keep the release at the physical press point. The acknowledged
+          // blur can move the row and paint a toast under that point.
           await page.mouse.move(endPoint.x, endPoint.y);
           await page.mouse.down();
           try {
-            await nextPaint();
-            const end = await point(neutral);
-            await page.mouse.move(end.x, end.y);
+            acknowledgedWhileDown = (await acknowledgement)?.ok() ?? false;
           } finally {
             await page.mouse.up();
           }
@@ -671,10 +671,17 @@ for (const motion of ['no-preference', 'reduce'] as const) {
           await page.mouse.click(endPoint.x, endPoint.y);
         }
         const response = await acknowledgement;
-        const { events, requests, expanded, persisted } = await proof(accepted ? 'accepted-details' : 'following-outside-click', start);
+        const { events, requests, expanded, persisted } = await proof(
+          accepted ? 'accepted-details' : 'following-outside-click', start, acknowledgedWhileDown,
+        );
         expect(response?.ok(), 'the real gesture received a score-write acknowledgement').toBe(true);
         expect((await response!.json()).ok).toBe(true);
-        expect(events.every(accepted ? event => event.onDetails : onNeutral)).toBe(true);
+        if (otherRow) {
+          expect(onNeutral(events[0]), 'initial genuine press reached the adjacent exercise span').toBe(true);
+          expect(acknowledgedWhileDown, 'the genuine outside press saved before release').toBe(true);
+        } else {
+          expect(events.every(accepted ? event => event.onDetails : onNeutral)).toBe(true);
+        }
         expect(expanded).toBe(accepted ? 'true' : 'false');
         if (accepted) await expect(button).toBeFocused();
         await expect(input).toBeHidden();
