@@ -322,7 +322,7 @@ function renderProfileInsights() {
         }
     }
 
-    // Accuracy band pill, copy, count, fill bar + Issue #18 donut.
+    // Accuracy band pill, copy, count and donut.
     const summary = computeAccuracyBand(filledKeys);
     card.closest('.profile-insights').dataset.band = summary.band;
     const bandRoot = card.querySelector('[data-insights-band]');

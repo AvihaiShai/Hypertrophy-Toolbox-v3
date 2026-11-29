@@ -2827,6 +2827,22 @@ body.modal-open > .container-fluid.mt-4 {
     filter: invert(0) !important;
 }
 
+#liveToast .btn-close {
+    position: relative;
+}
+
+/* Keep keyboard focus visible over each translucent notification color. */
+#liveToast .btn-close:focus-visible::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    outline: 2px solid white;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 5px black;
+    pointer-events: none;
+}
+
 /* Add fade out animation */
 .toast.hide {
     animation: fadeOut 0.5s ease-out forwards;
@@ -4782,15 +4798,24 @@ body:has(#volume-splitter-app) .toast-action-slot > .btn {
 }
 
 @media (max-width: 480px) {
-  body:has(#volume-splitter-app) .toast-container:has(.toast-action-slot > .btn) {
+  .toast-container:has(> #liveToast) {
     left: 0;
     width: auto;
   }
 
-  body:has(#volume-splitter-app) .toast-container > .toast:has(.toast-action-slot > .btn) {
+  #liveToast {
     min-width: 0;
     max-width: calc(100% - 30px);
     margin-left: auto;
+  }
+
+  #liveToast .toast-body {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  #liveToast .btn-close {
+    flex-shrink: 0;
   }
 
   body:has(#volume-splitter-app) .toast-action-slot > .btn {
