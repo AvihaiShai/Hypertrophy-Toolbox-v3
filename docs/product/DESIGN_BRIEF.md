@@ -79,7 +79,7 @@ is how reduced-motion overrides and dark theming win over page-specific rules wi
 
 | Bundle | Lines | Role |
 |---|---:|---|
-| `tokens.css` | 514 | Design tokens and responsive bands |
+| `tokens.css` | 516 | Design tokens and responsive bands |
 | `base.css` | 79 | Body background and base typography |
 | `layout.css` | 1,800 | Containers, grids, page scaffolding |
 | `components.css` | 4,680 | Buttons, cards, tables, badges, fields and overlays |
@@ -93,9 +93,8 @@ is how reduced-motion overrides and dark theming win over page-specific rules wi
 
 ## Color
 
-Eleven color tokens carry the shared palette. The values are computed colors from the running
-application. The reference counts cover application stylesheets and exclude comments and the
-compiled Bootstrap bundle.
+The shared palette covers surfaces, text, selection and semantic states. The reference counts cover
+application stylesheets and exclude comments and the compiled Bootstrap bundle.
 
 | Token | Light | Dark | Role | `var()` refs |
 |---|---|---|---|---:|
@@ -107,6 +106,8 @@ compiled Bootstrap bundle.
 | `--ink-3` | `#8a90a8` | `#96a2b1` | Tertiary text, hints | 74 |
 | `--accent` | `#4c6ef5` | `#4c6ef5` | Single accent — indigo | 164 |
 | `--accent-ink` | `#ffffff` | `#ffffff` | Text on accent | 7 |
+| `--selection-highlight` | `#cfe2ff` | `#cfe2ff` | Opaque highlight for selected text | 6 |
+| `--selection-ink` | `#212529` | `#212529` | Selected text | 6 |
 | `--success` | `#10b981` | `#10b981` | Positive state | 6 |
 | `--warning` | `#f59e0b` | `#f59e0b` | Caution state | 4 |
 | `--danger` | `#ef4444` | `#ef4444` | Destructive / error | 9 |
@@ -520,6 +521,8 @@ Plan page: `transition-duration: 0s`, `animation-duration: 0s`, and `0s` on `bod
   Verified live: one `Tab` from a fresh page load lands on `.nb-skip-link`.
 - **Keyboard focus uses a 2 px outline.** Navbar controls draw it inside the target with
   `--nav-current`. Other controls retain the shared focus ring and offset.
+- **Native selection uses dark ink on opaque blue.** The same pair serves document text, number
+  fields and inline editors, keeping selected digits readable on dark fields and white editors.
 - **Status is never carried by color alone.** Volume classes, fatigue bands, and warnings all
   render a text label beside the color.
 - **Controls are labelled.** Theme and muscle naming have visible labels alongside their icons.
@@ -533,6 +536,9 @@ Plan page: `transition-duration: 0s`, `animation-duration: 0s`, and `0s` on `bod
 - **Toasts announce.** The toast element itself carries `role="alert"`, `aria-live="assertive"`,
   and `aria-atomic="true"`. At widths up to 480 px its surface fits the available zoomed width and
   its message can wrap. The Close button has a two-color keyboard focus ring in both themes at all widths.
+- **Success toasts use an opaque green gradient beneath the gloss.** Page content no longer shows
+  through the green surface, giving the white message and Close glyph a consistent backdrop.
+  The carried Volume action uses `--ink-1` on `--surface-2`.
 - `a11y.css` loads after the component bundles and before the page bundle.
 
 The browser matrix is Chromium-only by decision (`../DECISIONS.md` ADR-004), so these behaviors are

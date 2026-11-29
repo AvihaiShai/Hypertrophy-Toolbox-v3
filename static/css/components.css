@@ -1617,17 +1617,17 @@ input.form-control#sets.value-changed {
     background-color: #fff !important;
 }
 
-/* Selection Highlighting */
+/* Selection stays readable on both dark fields and white inline editors. */
 .editable:where(:not([data-key]))::selection,
 .editable:where(:not([data-key])) input::selection,
 ::selection {
-    background-color: rgba(13, 110, 253, 0.2) !important;
-    color: #212529;
+    background-color: var(--selection-highlight) !important;
+    color: var(--selection-ink);
 }
 
 ::-moz-selection {
-    background-color: rgba(13, 110, 253, 0.2) !important;
-    color: #212529;
+    background-color: var(--selection-highlight) !important;
+    color: var(--selection-ink);
 }
 
 /* Dark Mode Styles */
@@ -1719,26 +1719,26 @@ tr.sortable-drag {
     background-color: rgba(13, 110, 253, 0.12) !important;  /* Slightly darker light blue */
 }
 
-/* Add these new styles for selection highlighting */
+/* Legacy editable selectors use the same selection colors. */
 .editable::selection {
-    background-color: rgba(13, 110, 253, 0.2) !important;  /* Light blue for text selection */
-    color: #212529;
+    background-color: var(--selection-highlight) !important;
+    color: var(--selection-ink);
 }
 
 .editable input::selection {
-    background-color: rgba(13, 110, 253, 0.2) !important;
-    color: #212529;
+    background-color: var(--selection-highlight) !important;
+    color: var(--selection-ink);
 }
 
 /* Override browser's default selection color */
 ::selection {
-    background-color: rgba(13, 110, 253, 0.2) !important;
-    color: #212529;
+    background-color: var(--selection-highlight) !important;
+    color: var(--selection-ink);
 }
 
 ::-moz-selection {
-    background-color: rgba(13, 110, 253, 0.2) !important;
-    color: #212529;
+    background-color: var(--selection-highlight) !important;
+    color: var(--selection-ink);
 }
 
 /* Input focus and active states */
@@ -2517,12 +2517,12 @@ body.modal-open > .container-fluid.mt-4 {
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
 }
 
-/* Success toast - Semi-transparent Green Glass */
+/* Opaque green keeps success text readable over any page backdrop. */
 .toast.bg-success {
     background: linear-gradient(145deg,
-        rgba(46, 204, 113, 0.55) 0%,
-        rgba(39, 174, 96, 0.5) 50%,
-        rgba(34, 153, 84, 0.55) 100%) !important;
+        #144b38 0%,
+        #124331 50%,
+        #103b2b 100%) !important;
     color: #ffffff !important;
     border: 1px solid rgba(46, 204, 113, 0.4);
     box-shadow:
@@ -2632,9 +2632,9 @@ body.modal-open > .container-fluid.mt-4 {
 
 [data-theme='dark'] .toast.bg-success {
     background: linear-gradient(145deg,
-        rgba(46, 204, 113, 0.45) 0%,
-        rgba(39, 174, 96, 0.4) 50%,
-        rgba(34, 153, 84, 0.45) 100%) !important;
+        #1b654a 0%,
+        #18583f 50%,
+        #154b37 100%) !important;
     border: 1px solid rgba(46, 204, 113, 0.3);
 }
 
