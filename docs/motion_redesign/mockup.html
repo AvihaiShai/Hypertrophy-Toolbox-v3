@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workout Plan · Motion mockup</title>
+<style>
+  :root {
+    --dur-fast: 150ms;
+    --dur-base: 240ms;
+    --ease-out: cubic-bezier(.22, 1, .36, 1);
+    --canvas: #f1f3fa;
+    --surface: #fff;
+    --ink: #171c35;
+    --muted: #515b75;
+    --line: #d5daeb;
+    --accent: #4033a3;
+    --pressed: #281d77;
+    --gutter: 16px;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 1rem/1.5 Inter, system-ui, sans-serif; background: var(--canvas); color: var(--ink); }
+  body:has(dialog[open], #phone-menu[data-open]) { overflow: hidden; }
+  button, select, summary { font: inherit; }
+  button, summary { cursor: pointer; }
+  button, select {
+    min-height: 44px;
+    padding: .45rem .85rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--ink);
+    background: var(--surface);
+  }
+  button {
+    transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out);
+  }
+  button:enabled:active { color: var(--pressed); background-color: #ded9fc; border-color: var(--pressed); }
+  .primary { background-color: var(--accent); color: white; border-color: var(--accent); }
+  .primary:enabled:active { background-color: var(--pressed); color: white; }
+  :focus-visible { outline: 3px solid #4c3cb6; outline-offset: 2px; }
+  a { color: var(--accent); }
+  h1, h2, h3, p { margin: 0; }
+  h1 { font-size: 1.5rem; }
+  h2 { font-size: 1.125rem; }
+  h3 { font-size: 1rem; }
+  .muted { color: var(--muted); }
+  .shell { width: min(100% - 2 * var(--gutter), 1120px); margin-inline: auto; }
+  .topbar { position: sticky; top: 0; z-index: 2; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .bar { min-height: 55px; display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+  .bar strong { font-size: .98rem; }
+  .desktop-nav, .actions { display: flex; gap: .65rem; align-items: center; flex-wrap: wrap; }
+  nav a { display: inline-block; padding: .5rem; }
+  [aria-current="page"] { font-weight: 700; }
+  .hamburger { display: none; }
+  #phone-menu {
+    position: absolute;
+    inset: 100% 0 auto;
+    max-block-size: 0;
+    overflow: hidden;
+    background: var(--surface);
+    transition: max-block-size var(--dur-base) var(--ease-out);
+  }
+  #phone-menu[hidden] { display: none; }
+  #phone-menu[data-open] { max-block-size: calc(100dvh - 56px); overflow-y: auto; }
+  #phone-menu .shell { min-block-size: calc(100dvh - 56px); display: grid; align-content: start; gap: .25rem; padding-block: .6rem; }
+  main { padding-block: 1rem 2rem; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; margin-block: 1rem; }
+  .panel-head, .overlay-head { display: flex; align-items: center; justify-content: space-between; gap: .65rem; flex-wrap: wrap; }
+  .panel-head { margin-bottom: .75rem; }
+  .actions { margin-top: .4rem; }
+  .actions select { max-width: 100%; }
+  label, summary { font-weight: 600; }
+  summary { padding-block: .6rem; }
+  details label { display: block; }
+  details p { margin-block: .5rem; }
+  .exercise { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .75rem; padding: .8rem 0; border-top: 1px solid var(--line); }
+  .exercise:last-child { padding-bottom: 0; }
+  output { display: block; min-height: 1.5em; margin-top: .5rem; }
+  dialog {
+    width: min(30rem, 100% - 2 * var(--gutter));
+    max-height: calc(100dvh - 2 * var(--gutter));
+    padding: 0;
+    border: 0;
+    overflow: visible;
+    background: transparent;
+    color: var(--ink);
+    opacity: 0;
+    transition: opacity var(--dur-base) var(--ease-out);
+  }
+  dialog[data-open] { opacity: 1; }
+  dialog::backdrop, #drawer-backdrop { background: rgb(23 28 53 / .42); }
+  .modal-surface {
+    max-height: calc(100dvh - 2 * var(--gutter));
+    overflow: auto;
+    padding: 1rem;
+    border-radius: 16px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    transform: translateY(-.75rem);
+    transition: transform var(--dur-base) var(--ease-out);
+  }
+  dialog[data-open] .modal-surface { transform: translateY(0); }
+  .modal-surface p { margin-block: .75rem; }
+  #drawer-backdrop { position: fixed; z-index: 3; inset: 0; }
+  #volume-drawer {
+    position: fixed;
+    z-index: 4;
+    inset: 0 0 0 auto;
+    width: min(360px, 100%);
+    height: 100dvh;
+    padding: 1rem;
+    overflow: auto;
+    border-radius: 16px 0 0 16px;
+    border-left: 1px solid var(--line);
+    background: var(--surface);
+    transform: translateX(100%);
+    transition: transform var(--dur-base) var(--ease-out);
+  }
+  #volume-drawer[data-open] { transform: translateX(0); }
+  .target { display: grid; grid-template-columns: 1fr auto; gap: .25rem 1rem; margin-block: 1rem; }
+  progress { width: 100%; grid-column: 1 / -1; accent-color: var(--accent); }
+  @media (hover: hover) {
+    button:not(.primary):hover:enabled:not(:active), nav a:hover { background-color: #eeecf8; }
+  }
+  @media (min-width: 768px) {
+    :root { --gutter: 24px; }
+    .panel { padding: 1.25rem; }
+  }
+  @media (min-width: 1360px) {
+    :root { --gutter: 32px; }
+    #phone-menu { display: none; }
+    .bar { min-height: 63px; }
+  }
+  @media (max-width: 1359.98px) {
+    .desktop-nav { display: none; }
+    .hamburger { display: inline-block; }
+  }
+  @media (max-width: 767.98px) {
+    .exercise { grid-template-columns: minmax(0, 1fr) auto; }
+    .exercise h3 { grid-column: 1 / -1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after, dialog::backdrop { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="bar shell">
+    <strong>Hypertrophy Toolbox</strong>
+    <nav class="desktop-nav" aria-label="Primary navigation">
+      <a href="#plan" aria-current="page">Plan</a><a href="#log">Log</a><a href="#analysis">Analyze</a>
+    </nav>
+    <button class="hamburger" id="menu-button" type="button" aria-controls="phone-menu" aria-expanded="false">Menu</button>
+  </div>
+  <nav id="phone-menu" aria-label="Primary navigation" hidden inert>
+    <div class="shell">
+      <a href="#plan" aria-current="page">Plan</a><a href="#log">Log</a><a href="#analysis">Analyze</a>
+    </div>
+  </nav>
+</header>
+<main class="shell" id="plan">
+  <h1>Workout Plan</h1>
+  <p class="muted">Gym · Full Body · Workout A</p>
+  <section class="panel" aria-labelledby="table-title">
+    <div class="panel-head">
+      <h2 id="table-title">Exercises</h2>
+      <button id="drawer-button" type="button" aria-controls="volume-drawer" aria-expanded="false">Volume targets</button>
+    </div>
+    <div id="exercise-list">
+      <article class="exercise"><h3>Dumbbell Bench Press</h3><span>3 × 8 · RIR 2</span><button id="modal-button" type="button" aria-haspopup="dialog">Exercise demo</button></article>
+      <article class="exercise"><h3>Goblet Squat</h3><span>3 × 10 · RIR 2</span></article>
+      <article class="exercise"><h3>Lat Pulldown</h3><span>3 × 10 · RIR 2</span></article>
+    </div>
+  </section>
+  <section class="panel" aria-labelledby="controls-title">
+    <h2 id="controls-title">Add exercise</h2>
+    <details>
+      <summary>Filters</summary>
+      <label for="equipment">Equipment</label>
+      <select id="equipment"><option>Any equipment</option><option>Dumbbell</option><option>Cable</option></select>
+    </details>
+    <label for="exercise">Exercise</label>
+    <div class="actions">
+      <select id="exercise"><option>Cable Row</option><option>Dumbbell Curl</option></select>
+      <button type="button" class="primary" id="add-exercise">Add exercise</button>
+    </div>
+    <output id="feedback" aria-live="polite"></output>
+  </section>
+  <details>
+    <summary>Motion preview notes</summary>
+    <p>Try this same Plan at 390 px and 1440 px. Open and close the Menu, Exercise demo and Volume targets. Hold Add exercise to see its color change. Filters opens immediately.</p>
+    <p>Controls use 150 ms and the overlays use 240 ms. The system reduced-motion preference skips both. This stand-alone preview uses sample exercises and targets. Gate 0 is recorded and the Motion council review is pending.</p>
+  </details>
+</main>
+<dialog id="exercise-modal" aria-labelledby="modal-title">
+  <div class="modal-surface">
+    <div class="overlay-head"><h2 id="modal-title">Dumbbell Bench Press</h2><button id="modal-close" type="button" autofocus>Close</button></div>
+    <p>Lie on the bench with feet planted. Lower the dumbbells until your upper arms reach a comfortable depth, then press them up.</p>
+    <p class="muted">3 sets × 8 reps · 2 reps in reserve</p>
+  </div>
+</dialog>
+<div id="drawer-backdrop" hidden></div>
+<aside id="volume-drawer" aria-labelledby="drawer-title" aria-hidden="true" hidden inert>
+  <div class="overlay-head"><h2 id="drawer-title">Volume targets</h2><button id="drawer-close" type="button">Close targets</button></div>
+  <p class="muted">Planned sets this week</p>
+  <div class="target"><label for="chest">Chest</label><span>3 / 16</span><progress id="chest" value="3" max="16"></progress></div>
+  <div class="target"><label for="quads">Quadriceps</label><span>3 / 14</span><progress id="quads" value="3" max="14"></progress></div>
+  <div class="target"><label for="back">Back</label><span>3 / 16</span><progress id="back" value="3" max="16"></progress></div>
+</aside>
+<script>
+  const plan = document.querySelector('main');
+  const menu = document.getElementById('phone-menu');
+  const menuButton = document.getElementById('menu-button');
+  const desktop = matchMedia('(min-width: 1360px)');
+  const modal = document.getElementById('exercise-modal');
+  const modalButton = document.getElementById('modal-button');
+  const drawer = document.getElementById('volume-drawer');
+  const drawerButton = document.getElementById('drawer-button');
+  const backdrop = document.getElementById('drawer-backdrop');
+  const feedback = document.getElementById('feedback');
+
+  function settle(panel) {
+    return Promise.allSettled(panel.getAnimations({ subtree: true }).map(animation => animation.finished));
+  }
+
+  async function setMenu(open, returnFocus = true) {
+    if (open && desktop.matches) return;
+    if (open) {
+      menu.hidden = false;
+      menu.getBoundingClientRect();
+    }
+    menu.toggleAttribute('data-open', open);
+    menu.inert = !open;
+    plan.inert = open;
+    menuButton.setAttribute('aria-expanded', String(open));
+    if (!open && returnFocus) menuButton.focus();
+    await settle(menu);
+    if (open !== menu.hasAttribute('data-open')) return;
+    if (open) menu.querySelector('a').focus();
+    else menu.hidden = true;
+  }
+
+  menuButton.addEventListener('click', () => setMenu(!menu.hasAttribute('data-open')));
+  desktop.addEventListener('change', () => {
+    if (desktop.matches && menu.hasAttribute('data-open')) {
+      const focusWasInMenu = menu.contains(document.activeElement);
+      setMenu(false, false);
+      if (focusWasInMenu) document.querySelector('.desktop-nav a').focus();
+    }
+  });
+  for (const link of document.querySelectorAll('nav a')) {
+    link.addEventListener('click', event => {
+      event.preventDefault();
+      if (menu.contains(link)) setMenu(false);
+      feedback.textContent = link.getAttribute('aria-current') === 'page' ? '' : link.textContent + ' is outside this Plan preview.';
+    });
+  }
+
+  modalButton.addEventListener('click', () => {
+    modal.showModal();
+    modal.getBoundingClientRect();
+    modal.setAttribute('data-open', '');
+  });
+
+  async function closeModal() {
+    if (!modal.hasAttribute('data-open')) return;
+    modal.removeAttribute('data-open');
+    await settle(modal);
+    modal.close();
+    modalButton.focus();
+  }
+
+  document.getElementById('modal-close').addEventListener('click', closeModal);
+  modal.addEventListener('cancel', event => {
+    event.preventDefault();
+    closeModal();
+  });
+  modal.addEventListener('click', event => {
+    if (event.target === modal) closeModal();
+  });
+
+  async function setDrawer(open) {
+    const restoreFocus = !open && drawer.contains(document.activeElement);
+    if (open) {
+      drawer.hidden = false;
+      drawer.getBoundingClientRect();
+    }
+    if (restoreFocus) drawerButton.focus();
+    drawer.toggleAttribute('data-open', open);
+    drawer.setAttribute('aria-hidden', String(!open));
+    drawer.inert = !open;
+    backdrop.hidden = !open;
+    drawerButton.setAttribute('aria-expanded', String(open));
+    await settle(drawer);
+    if (!drawer.hasAttribute('data-open')) drawer.hidden = true;
+  }
+
+  drawerButton.addEventListener('click', () => setDrawer(!drawer.hasAttribute('data-open')));
+  document.getElementById('drawer-close').addEventListener('click', () => setDrawer(false));
+  backdrop.addEventListener('click', () => setDrawer(false));
+
+  menu.addEventListener('keydown', event => {
+    if (event.key !== 'Tab' || !menu.hasAttribute('data-open')) return;
+    const links = menu.querySelectorAll('a');
+    const first = links[0];
+    const last = links[links.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
+  document.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.key !== 'Escape' || modal.open) return;
+    if (menu.hasAttribute('data-open')) setMenu(false);
+    else if (drawer.hasAttribute('data-open')) setDrawer(false);
+  });
+
+  document.getElementById('add-exercise').addEventListener('click', () => {
+    const name = document.getElementById('exercise').value;
+    const row = document.createElement('article');
+    row.className = 'exercise';
+    const title = document.createElement('h3');
+    title.textContent = name;
+    const prescription = document.createElement('span');
+    prescription.textContent = '3 × 10 · RIR 2';
+    row.append(title, prescription);
+    document.getElementById('exercise-list').append(row);
+    feedback.textContent = name + ' added to Workout A.';
+  });
+</script>
+</body>
+</html>
