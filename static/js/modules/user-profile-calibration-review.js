@@ -1,11 +1,11 @@
-import { api } from './fetch-wrapper.js';
+import { api, apiErrorResponseStatus } from './fetch-wrapper.js';
 import { showToast } from './toast.js';
+import { formatReferenceLift, readSavedReferenceLifts } from './user-profile-forms.js';
 
 const CALIBRATION = '/api/user_profile/calibration';
 const REQUEST_OPTIONS = { showLoading: false, showErrorToast: false };
 const PROMOTION_REJECTIONS = new Set(['NOT_PROMOTABLE', 'REFERENCE_LIFT_EXISTS', 'VALIDATION_ERROR']);
 const PROMOTION_TIMEOUT_MS = 10000;
-const VERIFY_LIFT_TIMEOUT_MS = 3000;
 const CONFIDENCE_LABELS = { high: 'High', medium: 'Medium', low: 'Low', none: 'None' };
 const LEARNED_COLUMNS = ['Exercise', 'Confidence', 'Samples', 'Est. 1RM', 'Suggested', 'Last observed', 'Action'];
 const NUMERIC_COLUMNS = new Set([2, 3, 4]);
@@ -182,10 +182,6 @@ function emptyMessage(kind, text) {
     return message;
 }
 
-function formatLift({ weight_kg: weight, reps }) {
-    return `${weight == null ? 'blank weight' : `${weight} kg`} × ${reps ?? 'blank reps'}`;
-}
-
 function sameLiftValues(left, right) {
     return (left?.weight_kg ?? null) === (right?.weight_kg ?? null)
         && (left?.reps ?? null) === (right?.reps ?? null);
@@ -193,18 +189,18 @@ function sameLiftValues(left, right) {
 
 function promotionPrompt(row, draft) {
     const label = row.lift_label || row.lift_key;
-    const proposed = formatLift({ weight_kg: row.promote_weight_kg, reps: row.promote_reps });
+    const proposed = formatReferenceLift({ weight_kg: row.promote_weight_kg, reps: row.promote_reps });
     const existing = row.existing_reference;
     const lines = existing
         ? [
             `Replace the saved Profile reference lift for ${label}?`,
-            `Current: ${formatLift(existing)}`,
+            `Current: ${formatReferenceLift(existing)}`,
             `New (from your logged set): ${proposed}`,
             'This updates your saved baseline.',
         ]
         : [`Save ${proposed} as your declared Profile reference lift for ${label}?`];
     if (!sameLiftValues(draft, existing)) {
-        lines.push(`Unsaved: ${formatLift(draft)}. Confirming replaces these draft values for this lift.`);
+        lines.push(`Unsaved: ${formatReferenceLift(draft)}. Confirming replaces these draft values for this lift.`);
     }
     return lines.join('\n\n');
 }
@@ -214,35 +210,22 @@ function reportActionError(message, error) {
     showToast('error', detail ? `${message}. ${detail}` : `${message}.`, { requestId: error?.requestId });
 }
 
-async function readSavedLift(liftKey) {
-    try {
-        const response = await api.get('/user_profile', {
-            ...REQUEST_OPTIONS,
-            retries: 0,
-            cache: 'no-store',
-            signal: AbortSignal.timeout(VERIFY_LIFT_TIMEOUT_MS),
-        });
-        if (response?.ok !== true || typeof response.data !== 'string') return null;
-        const page = new DOMParser().parseFromString(response.data, 'text/html');
-        const row = Array.from(page.querySelectorAll('#profile-lifts-form .reference-lift-row'))
-            .find(entry => entry.dataset.liftKey === liftKey);
-        if (!row) return null;
+function acknowledgedReviewAction(kind, body, response) {
+    const data = response?.data;
+    if (response?.ok !== true || response.status !== 'success'
+        || !data || typeof data !== 'object' || Array.isArray(data)) return false;
+    if (kind !== 'remove') return Object.keys(data).length === 0;
 
-        const fields = ['weight_kg', 'reps'].map(name => row.querySelector(`input[type="number"][name="${name}"]`));
-        if (fields.some(field => !field?.hasAttribute('value')
-            || (field.getAttribute('value') !== '' && !Number.isFinite(field.valueAsNumber)))) return null;
-        const [weight, reps] = fields.map(field => field.value === '' ? null : field.valueAsNumber);
-        if (reps !== null && !Number.isInteger(reps)) return null;
-        return { lift_key: liftKey, weight_kg: weight, reps };
-    } catch {
-        return null;
-    }
+    const { source_exercise: source, target_exercise: target } = data;
+    return typeof source === 'string' && typeof target === 'string'
+        && ignoredRemovalKey(source, target) === ignoredRemovalKey(body.source_exercise, body.target_exercise);
 }
 
-async function postAction(endpoint, body, failure) {
+async function postAction(kind, body) {
+    const { endpoint, failure } = ACTIONS[kind];
     try {
         const response = await api.post(`${CALIBRATION}/${endpoint}`, body, REQUEST_OPTIONS);
-        if (response?.ok !== true || !response.data) throw new Error('Unexpected calibration response.');
+        if (!acknowledgedReviewAction(kind, body, response)) throw new Error('Unexpected calibration response.');
         return response.data;
     } catch (error) {
         reportActionError(failure, error);
@@ -423,7 +406,7 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
         dashboard.learned = dashboard.learned.map(entry => entry.lift_key === lift.lift_key
             ? { ...entry, existing_reference: existing }
             : entry);
-        showToast('success', `Promoted to Profile reference lift: ${label} ${formatLift(lift)}`);
+        showToast('success', `Promoted to Profile reference lift: ${label} ${formatReferenceLift(lift)}`);
         refreshDashboard();
     }
 
@@ -445,7 +428,7 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
             if (check.getAttribute('aria-disabled') === 'true') return;
             check.setAttribute('aria-disabled', 'true');
             status.textContent = `Checking the saved reference lift for ${label}…`;
-            const observed = await readSavedLift(liftKey);
+            const observed = (await readSavedReferenceLifts(new Set([liftKey]))).get(liftKey);
             if (observed && sameLiftValues(observed, proposed) && !sameLiftValues(observed, baseline)) {
                 referenceLifts.protect(liftKey, false);
                 unverifiedPromotions.delete(liftKey);
@@ -457,7 +440,7 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
                 applyConfirmedPromotion(observed, revisions, label, true);
                 return;
             }
-            const saved = observed ? ` The saved value read was ${formatLift(observed)}.` : '';
+            const saved = observed ? ` The saved value read was ${formatReferenceLift(observed)}.` : '';
             status.textContent = `Unable to verify the promotion for ${label}.${saved} This lift is excluded from automatic saves until verified.`;
             check.removeAttribute('aria-disabled');
         }
@@ -473,8 +456,7 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
         if (!reservation) return;
 
         try {
-            // A dispatched full-array save can still write this lift. Read the
-            // saved values only after it settles and keep later saves queued.
+            // Let the earlier save report its outcome and keep later saves queued.
             await reservation.settled;
             const authoritative = await readLatestDashboard();
             if (!authoritative) return;
@@ -482,6 +464,10 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
             const draft = row?.promotable ? referenceLifts.read(row.lift_key) : null;
             if (!draft) {
                 reportActionError('Promotion unavailable for this entry');
+                return;
+            }
+            if (referenceLifts.blocksPromotion(row.lift_key)) {
+                reportActionError(`Promotion is paused for ${row.lift_label || row.lift_key}. See the save notice in Reference Lifts`);
                 return;
             }
             if (unverifiedPromotions.has(row.lift_key)) {
@@ -499,7 +485,7 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
                     overwrite: row.existing_reference != null,
                 }, { ...REQUEST_OPTIONS, signal: AbortSignal.timeout(PROMOTION_TIMEOUT_MS) });
             } catch (error) {
-                if (PROMOTION_REJECTIONS.has(error?.code)) {
+                if (apiErrorResponseStatus(error) === 400 && PROMOTION_REJECTIONS.has(error.code)) {
                     reportActionError('Could not promote the learned calibration', error);
                     return;
                 }
@@ -523,7 +509,7 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
         if (pendingActions.has(key) || action.confirm && !window.confirm(action.confirm)) return;
         pendingActions.add(key);
         try {
-            const confirmed = await postAction(action.endpoint, body, action.failure);
+            const confirmed = await postAction(kind, body);
             if (!confirmed) return;
 
             if (kind === 'reset') {

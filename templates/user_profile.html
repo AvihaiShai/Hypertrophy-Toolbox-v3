@@ -55,7 +55,7 @@
         {% set cohort = profile_insights.cohort_ranges %}
         {% set tiles = cohort.tiles %}
         <div class="profile-overview-grid">
-        <section class="profile-panel ui-panel ui-panel--flush profile-insights" data-visual-surface data-section="profile insights" aria-labelledby="profile-insights-title" data-band="{{ band.band }}">
+        <section class="profile-panel ui-panel ui-panel--flush profile-insights" data-visual-surface data-section="profile insights" aria-labelledby="profile-insights-title">
             {{ disclosure_header('How the system sees you', 'profile-insights-content', 'profile-insights-title') }}
             <div class="profile-panel-content" id="profile-insights-content" data-profile-insights="true">
                 <div class="profile-insights-band" data-insights-band data-band-key="{{ band.band }}" role="status" aria-live="polite">
@@ -198,10 +198,10 @@
                     Select a region with a lift target to open its weight field.
                 </p>
                 <div class="profile-bodymap-controls ui-segmented ui-segmented--inset" role="group" aria-label="Body diagram side">
-                    <button type="button" class="ui-btn ui-btn--small ui-btn--ghost ui-btn--toggle-outline profile-bodymap-tab is-active" data-bodymap-side="front" aria-pressed="true">
+                    <button type="button" class="ui-btn ui-btn--small ui-btn--ghost ui-btn--toggle-outline is-active" data-bodymap-side="front" aria-pressed="true">
                         Front
                     </button>
-                    <button type="button" class="ui-btn ui-btn--small ui-btn--ghost ui-btn--toggle-outline profile-bodymap-tab" data-bodymap-side="back" aria-pressed="false">
+                    <button type="button" class="ui-btn ui-btn--small ui-btn--ghost ui-btn--toggle-outline" data-bodymap-side="back" aria-pressed="false">
                         Back
                     </button>
                 </div>
@@ -399,10 +399,16 @@
                 </div>
 
                 <div class="profile-actions profile-actions-end reference-lifts-actions">
-                    <div class="profile-autosave-status" data-autosave-status="idle" role="status" aria-live="polite">
+                    <div class="profile-autosave-status" data-autosave-status="idle" role="status" aria-live="polite" tabindex="-1">
                         <i class="fas fa-save profile-autosave-icon" aria-hidden="true"></i>
                         <span class="profile-autosave-text" data-autosave-text>Changes save automatically</span>
                         <button type="button" class="ui-btn ui-btn--small profile-autosave-retry" data-autosave-retry hidden>Retry</button>
+                    </div>
+                    <div class="ui-notice ui-notice--error mt-2" data-lift-save-verification role="group" aria-label="Reference lift save verification" hidden>
+                        <p class="m-0" data-lift-save-verification-summary role="status"></p>
+                        <button type="button" class="ui-btn ui-btn--small" data-lift-save-check>Check saved lifts</button>
+                        <p class="m-0" data-lift-save-check-status role="status" hidden></p>
+                        <ul class="m-0" data-lift-save-check-values hidden></ul>
                     </div>
                 </div>
             </form>

@@ -154,7 +154,6 @@ function refreshMapRegions(pane) {
         region.classList.remove(...COVERAGE_STATES);
         region.classList.add(`state-${state}`);
         region.dataset.coverageState = state;
-        region.dataset.bodymapImprovement = entry?.improvement_lift_key || '';
         region.setAttribute('role', target ? 'button' : 'img');
         region.setAttribute('aria-label', target
             ? `${label} — ${STATE_LABELS[state]}. Go to ${liftLabel}`
