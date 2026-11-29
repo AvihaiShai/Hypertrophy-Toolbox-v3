@@ -7,17 +7,11 @@
   <!-- Open at 390 × 844 or 1440 × 900. Use ?theme=dark, ?modal=erase, or ?state=pending|backup|null|restored-backup|restored-null|unknown|refused|reload-fallback. Erase states are local examples. -->
   <script>
     const previewOptions = new URLSearchParams(location.search);
-    const assetBase = previewOptions.get('assets') ?? '';
-    const staticRoot = /^(?:\.\.\/)+static\/$/.test(assetBase) ? assetBase : '../../static/';
-    for (const name of ['vendor/inter/inter.css', 'vendor/fontawesome/css/all.min.css', 'css/tokens.css']) {
-      const link = document.createElement('link');
-      link.rel = 'stylesheet';
-      link.href = staticRoot + name;
-      link.setAttribute('blocking','render');
-      document.head.append(link);
-    }
     document.documentElement.dataset.theme = previewOptions.get('theme') === 'dark' ? 'dark' : 'light';
   </script>
+  <link rel="stylesheet" href="../../static/vendor/inter/inter.css" blocking="render">
+  <link rel="stylesheet" href="../../static/vendor/fontawesome/css/all.min.css" blocking="render">
+  <link rel="stylesheet" href="../../static/css/tokens.css" blocking="render">
   <style>
 * { box-sizing:border-box }
 body { margin:0; color:var(--ink-1); background:var(--surface-0); font:400 14px/20px Inter,sans-serif }
