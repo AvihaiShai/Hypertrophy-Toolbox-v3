@@ -643,8 +643,25 @@ sets can take priority. Suggestions can be overridden on the Plan page.
 | Link to Plan | Navigation | → `/workout_plan` |
 
 Demographics, Reference Lifts and Rep-Range Preferences show pending, saving and saved
-states. A failed save keeps the inputs and offers Retry with their current values. Learned
-Calibration and Fatigue Context settings restore their previous values if saving fails.
+states. Demographics and Rep-Range Preferences keep the inputs and offer Retry if saving
+fails. When Reference Lifts reports a validation error or other confirmed save error,
+drafts stay in the form and Retry is available. Retry uses the current eligible values.
+A server validation error can follow writes to earlier rows in the same request.
+
+If an earlier manual lift save cannot be confirmed, Retry is disabled for that failure.
+Saving and promotion are paused in this tab for every lift sent in that request. Drafts
+remain editable, and other eligible rows and forms can still save. **Check saved lifts**
+reads the currently stored values once per click and leaves the pause in place. The
+earlier save may still finish.
+
+When a promotion cannot be confirmed, Profile automatically checks the saved values for
+that lift. The lift is excluded from autosaves and further promotion while unverified,
+and **Check saved lift** can read it again. A read confirms the promotion if the saved
+values match the proposal and differ from the previous saved values. A confirmed
+promotion rejection leaves the draft available to save.
+
+Learned Calibration and Fatigue Context settings restore their previous values if saving
+fails.
 Insights and the map start from saved inputs and update from the form while edits are
 pending or after a save fails. The outlined map state indicates that the muscle's chain
 has no usable reference. A population estimate may be available. The separate Bodyweight
