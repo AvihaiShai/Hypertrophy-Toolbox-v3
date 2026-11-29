@@ -35,6 +35,18 @@ html[data-theme="light"] body #liveToast.bg-success .toast-message[data-contrast
     color: #fff !important;
     -webkit-text-fill-color: #fff !important;
 }`;
+const WARNING_GRADIENT = 'linear-gradient(145deg, rgba(241, 196, 15, 0.6) 0%, '
+    + 'rgba(243, 156, 18, 0.55) 50%, rgba(230, 126, 34, 0.6) 100%)';
+const WARNING_INK = 'rgb(26, 26, 26)';
+const legacyWarning = `
+html[data-theme="dark"] body #liveToast.bg-warning {
+    background: ${WARNING_GRADIENT} !important;
+    color: ${WARNING_INK} !important;
+}
+html[data-theme="dark"] body #liveToast.bg-warning .toast-message[data-contrast-probe] {
+    color: ${WARNING_INK} !important;
+    -webkit-text-fill-color: ${WARNING_INK} !important;
+}`;
 
 const field = (page, key, name) => page.locator(`#lift-${key}-${name}`);
 const promote = page => page.locator(`[data-calibration-review] [data-promote-exercise="${BENCH}"]`);
@@ -506,13 +518,14 @@ function toastPaintState(toast) {
         const surface = getComputedStyle(node);
         return {
             color: bodyInk.color, textFill: bodyInk.webkitTextFillColor,
+            fontSize: bodyInk.fontSize, fontWeight: bodyInk.fontWeight, lineHeight: bodyInk.lineHeight,
             backdrop: surface.backdropFilter, opacity: surface.opacity, gradient: surface.backgroundImage,
             shine: getComputedStyle(node, '::before').backgroundImage,
         };
     });
 }
 
-async function toastPaint(page, toast, evidence, { expected, amount, focused = false, pinBackdrop }) {
+async function toastPaint(page, toast, evidence, { expected, amount, focused = false, pinBackdrop, legacyControl }) {
     await toastReady(toast, expected);
     if (pinBackdrop) await pinProfileBackdrop(page);
     const state = await toastState(toast, amount);
@@ -535,6 +548,13 @@ async function toastPaint(page, toast, evidence, { expected, amount, focused = f
             assert.deepEqual(await toastPaintState(toast), stockPaint, 'Legacy probe did not restore the shipped styling');
         } else {
             evidence.toast = await read('toast');
+        }
+        if (legacyControl) {
+            evidence.legacy = await colorOverride(page, legacyControl, () => read('legacy-warning'));
+            assert.ok(evidence.legacy.minimum < 4.5, 'Legacy warning should paint below 4.5:1');
+            evidence.restored = await read('restored-warning');
+            assert.deepEqual(evidence.restored.paintState, evidence.toast.paintState,
+                'Removing the control restores the active warning paint');
         }
         assert.deepEqual(await toastState(toast, amount), state, 'Toast moved or expired during paired capture');
     } finally {
@@ -677,9 +697,17 @@ async function warningToast(page, base, evidence) {
     await input.pressSequentially('1e');
     assert.equal(await input.evaluate(node => node.validity.badInput), true);
     await input.press('Enter');
-    await toastPaint(page, page.locator('#liveToast.bg-warning'), evidence,
-        { expected: 'Logged reps must be a whole number of at least 0.' });
+    await toastPaint(page, page.locator('#liveToast.bg-warning'), evidence, {
+        expected: 'Logged reps must be a whole number of at least 0.',
+        legacyControl: evidence.phase === 'candidate' && evidence.theme === 'dark' ? legacyWarning : undefined,
+    });
+    if (evidence.theme === 'light') {
+        assert.equal(evidence.toast.paintState.textFill, WARNING_INK);
+        assert.equal(evidence.toast.paintState.gradient, WARNING_GRADIENT);
+    }
     assert.equal(evidence.posts.filter(write => write.path === SCORE).length, 0);
+    const logs = await api(base, LOGS);
+    assert.equal(Number(logs.find(row => row.id === id).scored_min_reps), 10);
 }
 
 function plannedCases(phase, assertIncoming) {
@@ -690,12 +718,14 @@ function plannedCases(phase, assertIncoming) {
         const profileDraft = journey === benchDraft || journey === squatDraft;
         const selection = profileDraft || journey === logSelection || journey === documentSelection;
         const success = journey === profileToast || journey === volumeToast;
+        const warning = journey === warningToast;
         const historical = phase === 'incoming' && !assertIncoming
             && (((profileDraft || journey === documentSelection) && theme === 'dark')
-                || (success && theme === 'light') || (journey === profileToast && theme === 'dark'));
+                || (success && theme === 'light')
+                || ((journey === profileToast || warning) && theme === 'dark'));
         let criteria = 'record';
         if (legacy || historical) criteria = 'old';
-        else if (selection || success) criteria = 'readable';
+        else if (selection || success || warning) criteria = 'readable';
         cases.push({ journey, width, theme, scale: width === 320 ? 8 : 6, variant, focused, criteria });
     }
     for (const theme of ['light', 'dark']) {
@@ -772,7 +802,8 @@ async function scenario(browser, base, run, phase, configuration) {
             evidence.applied = applied;
             assert.deepEqual(evidence.console.filter(message => message.type !== 'error'
                 || !expectedConsole(journey, message.text)), [], 'Unexpected console or page error');
-            const minimum = (evidence.selected ?? evidence.toast)?.minimum;
+            const minimum = Math.min((evidence.selected ?? evidence.toast)?.minimum,
+                evidence.restored?.minimum ?? Infinity);
             assert.ok(Number.isFinite(minimum), 'Case did not supply its required contrast measurement');
             const readable = minimum >= 4.5;
             evidence.contrast = { criteria, minimum, verdict: readable ? 'readable' : 'below-threshold' };
