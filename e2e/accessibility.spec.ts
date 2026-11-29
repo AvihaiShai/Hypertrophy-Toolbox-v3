@@ -593,7 +593,7 @@ test.describe('Color and Contrast', () => {
     await page.goto(ROUTES.HOME);
     await waitForPageReady(page);
 
-    const link = page.locator('a.developer-link').first();
+    const link = page.getByRole('main').getByRole('link', { name: 'Yaakov Avihai Shai', exact: true });
     await expect(link).toBeVisible();
 
     const style = await link.evaluate((el) => ({
