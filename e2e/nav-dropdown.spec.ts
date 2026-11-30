@@ -1227,6 +1227,8 @@ test.describe('Motion acceptance · phone menu', () => {
       await nextMotionFrames(page);
       await page.locator(TOGGLER).click();
       await openAndWaitForMotionMenu(page);
+      // Give reduced-motion opens a sampled settled frame before closing.
+      await nextMotionFrames(page);
       await clear.focus();
       await expect(clear, 'inert Log action rejects keyboard focus').not.toBeFocused();
       const wrapped = await tabFrom(page, MOTION_MENU_SELECTORS.dark);
