@@ -17,23 +17,40 @@ ROUTINE = "GYM - Full Body - Workout A"
 SOURCE_EXERCISE = "Bench Press"
 RETIRED_EXERCISE = "Acceptance fixture retired exercise"
 FIXTURE_PREFIX = "Backup acceptance fixture "
+LABEL = "Backup fixture"
+
+# The scratch-database checks below are shared with set_volume_fixture_timestamps.py.
+# `label` only names the caller in messages; each check behaves the same for both.
 
 
-def scratch_database() -> Path:
+def requested_database(label: str) -> Path:
+    """Resolve PW_DB_PATH, refusing a reused server and a DB_FILE that names another file."""
     if os.environ.get("PW_REUSE_SERVER") == "1":
-        raise ValueError("Backup fixture requires a newly started Playwright server")
+        raise ValueError(f"{label} requires a newly started Playwright server")
     configured = os.environ.get("PW_DB_PATH")
     candidate = Path(os.path.abspath(configured)) if configured else DEFAULT_DB
     db_override = os.environ.get("DB_FILE")
     if db_override and Path(db_override).resolve(strict=True) != candidate:
         raise ValueError("DB_FILE and PW_DB_PATH must identify the same scratch database")
-    if candidate.parent != DEFAULT_DB.parent or candidate.suffix.casefold() != ".db":
-        run_root = Path(os.environ["TEST_ARTIFACTS_DIR"])
-        runtime = Path(os.environ["HT_RUNTIME_DIR"])
-        if not run_root.is_absolute() or not runtime.is_absolute() or runtime != run_root / "runtime":
-            raise ValueError("Backup fixture needs the run's absolute disposable artifact and runtime roots")
-        if candidate not in {run_root / "database.db", runtime / "data" / "database.db"}:
-            raise ValueError("Only the database allocated to this disposable run can be edited")
+    return candidate
+
+
+def in_default_directory(candidate: Path) -> bool:
+    return candidate.parent == DEFAULT_DB.parent and candidate.suffix.casefold() == ".db"
+
+
+def require_run_database(candidate: Path, label: str) -> None:
+    """Accept only the database a run-root launcher allocated to this run."""
+    run_root = Path(os.environ["TEST_ARTIFACTS_DIR"])
+    runtime = Path(os.environ["HT_RUNTIME_DIR"])
+    if not run_root.is_absolute() or not runtime.is_absolute() or runtime != run_root / "runtime":
+        raise ValueError(f"{label} needs the run's absolute disposable artifact and runtime roots")
+    if candidate not in {run_root / "database.db", runtime / "data" / "database.db"}:
+        raise ValueError("Only the database allocated to this disposable run can be edited")
+
+
+def require_disposable(candidate: Path, label: str) -> Path:
+    """A canonical regular file under artifacts/ with no link or junction indirection."""
     if (
         ARTIFACTS.resolve(strict=True) != ARTIFACTS
         or candidate.resolve(strict=True) != candidate
@@ -41,8 +58,15 @@ def scratch_database() -> Path:
         or not candidate.is_file()
         or candidate.stat().st_nlink != 1
     ):
-        raise ValueError("Backup fixture requires a canonical, disposable Playwright database")
+        raise ValueError(f"{label} requires a canonical, disposable Playwright database")
     return candidate
+
+
+def scratch_database() -> Path:
+    candidate = requested_database(LABEL)
+    if not in_default_directory(candidate):
+        require_run_database(candidate, LABEL)
+    return require_disposable(candidate, LABEL)
 
 
 def fixture_header(
