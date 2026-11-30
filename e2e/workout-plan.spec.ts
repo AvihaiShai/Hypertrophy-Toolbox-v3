@@ -2207,15 +2207,32 @@ test.describe('Motion acceptance · Plan picker, cascade and filtering', () => {
       const cold = await readMotion(page, info, 'plan-cold-cascade');
       for (const selector of [program, day]) noNamedMotion(observed(cold, selector), /enablePulse/, 'cold cascade ' + selector);
       await armMotion(page, [program, day]);
-      await selectMotionRoutine(page);
+      const environment = page.locator('#routine-env');
+      const programSelect = page.locator(program);
+      const daySelect = page.locator(day);
+      await expect(environment.locator('option')).not.toHaveCount(1);
+      await environment.press('ArrowDown');
+      await expect(programSelect).toBeEnabled();
+      // Keyboard focus suppresses the shadow, so sample before advancing.
+      await nextMotionFrames(page);
+      await expect(programSelect.locator('option')).not.toHaveCount(1);
+      await programSelect.press('ArrowDown');
+      await expect(daySelect).toBeEnabled();
+      await nextMotionFrames(page);
+      await expect(daySelect.locator('option')).not.toHaveCount(1);
+      await daySelect.press('ArrowDown');
+      await expect(page.locator('#routine')).toHaveValue(ROUTINE_A);
       for (const selector of [program, day]) await expect(page.locator(selector)).toBeEnabled();
-      await expectKeyboardPaint(page.locator(day));
+      await expectKeyboardPaint(daySelect);
       const enabled = await readMotion(page, info, 'trusted-cascade');
       expect(enabled.some(frame => frame.trustedInput)).toBe(true);
       for (const selector of [program, day]) {
         const paints = observed(enabled, selector);
-        if (reducedMotion === 'no-preference') ordinaryWitness(paints, /enablePulse/, 'shadow', 'visible user enablement of ' + selector);
-        else noNamedMotion(paints, /enablePulse/, 'reduced cascade ' + selector);
+        if (reducedMotion === 'no-preference') {
+          ordinaryWitness(paints.filter(paint => !paint.focused), /enablePulse/, 'shadow', 'visible user enablement of ' + selector);
+        } else {
+          noNamedMotion(paints, /enablePulse/, 'reduced cascade ' + selector);
+        }
       }
 
       await page.goto(ROUTES.HOME);
