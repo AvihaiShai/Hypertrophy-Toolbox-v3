@@ -11,6 +11,7 @@
  */
 import type { Locator, Page, Response, Route } from '@playwright/test';
 import { test as dataSafetyTest } from './console-guard';
+import { expectEarlyModalDismissal, expectHeldPress, expectModalMotion, heldPress, nextMotionFrames, traceModalAction } from './motion-interactions';
 import { calculateVolume, distribution, expectDistributionKeyboardScroll, expectRangeTarget, rangeHitTarget, readVolumeTextContrast, renderVolume, VOLUME_INPUT } from './volume-layout';
 import {
   test,
@@ -1966,93 +1967,124 @@ volumeBehaviorTest.describe('Volume ownership · Delete', () => {
     await readPlan(page, inactive);
   });
 
-  volumeBehaviorTest('one held DELETE owns duplicate clicks, dismiss attempts and later confirmation', async ({ page, plans }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    const older = await plans.create();
-    const active = await plans.create({ activate: true });
-    const requests = observeVolumeRequests(page);
-    const held = gate();
-    const requested = gate();
-    await page.route(`**${planPath(active)}`, async route => {
-      if (route.request().method() !== 'DELETE') {
+  for (const preference of ['no-preference', 'reduce'] as const) {
+    volumeBehaviorTest('Motion acceptance · one held DELETE owns duplicate clicks, dismiss attempts and later confirmation (' + preference + ')', async ({ page, plans }) => {
+      await page.emulateMedia({ reducedMotion: preference });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      const older = await plans.create();
+      const active = await plans.create({ activate: true });
+      const requests = observeVolumeRequests(page);
+      const held = gate();
+      const requested = gate();
+      await page.route(`**${planPath(active)}`, async route => {
+        if (route.request().method() !== 'DELETE') {
+          await route.continue();
+          return;
+        }
+        requested.release();
+        await held.wait;
         await route.continue();
-        return;
-      }
-      requested.release();
-      await held.wait;
-      await route.continue();
-    });
+      });
 
-    await openVolume(page);
-    const dialog = await openDelete(page, active);
-    const confirm = dialog.getByRole('button', { name: 'Delete', exact: true });
-    const modal = page.locator(DELETE_DIALOG);
-    const cancel = modal.getByText('Cancel', { exact: true });
-    const close = modal.locator('button[aria-label="Close"]');
-    const hidden = await modalTransition(page, 'hidden');
-    await modal.evaluate(element => {
-      element.setAttribute('data-test-accepted-hide-count', '0');
-      element.addEventListener('hide.bs.modal', event => {
-        queueMicrotask(() => {
-          if (!event.defaultPrevented) {
-            const count = Number(element.getAttribute('data-test-accepted-hide-count'));
-            element.setAttribute('data-test-accepted-hide-count', String(count + 1));
-          }
+      await openVolume(page);
+      const dialog = await openDelete(page, active);
+      const confirm = dialog.getByRole('button', { name: 'Delete', exact: true });
+      const modal = page.locator(DELETE_DIALOG);
+      const cancel = modal.getByText('Cancel', { exact: true });
+      const close = modal.locator('button[aria-label="Close"]');
+      const hidden = await modalTransition(page, 'hidden');
+      await modal.evaluate(element => {
+        element.setAttribute('data-test-accepted-hide-count', '0');
+        element.addEventListener('hide.bs.modal', event => {
+          queueMicrotask(() => {
+            if (!event.defaultPrevented) {
+              const count = Number(element.getAttribute('data-test-accepted-hide-count'));
+              element.setAttribute('data-test-accepted-hide-count', String(count + 1));
+            }
+          });
         });
       });
+      try {
+        // The real click starts the request. The second event reaches the
+        // handler in the same task and checks its guard behind native disabled.
+        await confirm.evaluate(button => {
+          button.addEventListener('click', event => {
+            if (event.isTrusted) button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+          }, { once: true });
+        });
+        await confirm.click();
+        await requested.wait;
+        await expect.soft(confirm).toBeDisabled({ timeout: 1000 });
+        await expect.soft(cancel).toBeDisabled({ timeout: 1000 });
+        await expect.soft(close).toBeDisabled({ timeout: 1000 });
+        const pending = dialog.locator('[role="status"], [aria-live="polite"]').filter({ hasText: /delet/i });
+        await expect.soft(pending).toBeVisible({ timeout: 1000 });
+        await expect.soft(dialog.locator(':focus').or(page.locator(`${DELETE_DIALOG}:focus`))).toHaveCount(1, { timeout: 1000 });
+
+        const bounds = await modal.locator('#confirmDeleteVolumePlan').boundingBox();
+        expect(bounds).not.toBeNull();
+        const x = bounds!.x + bounds!.width / 2;
+        const y = bounds!.y + bounds!.height / 2;
+        const disabledPaint = () => confirm.evaluate(node => {
+          const style = getComputedStyle(node);
+          return { paint: [style.backgroundColor, style.color, style.borderColor],
+            bounds: node.getBoundingClientRect().toJSON() };
+        });
+        await page.mouse.move(x, y);
+        const resting = await disabledPaint();
+        await page.mouse.down();
+        await nextMotionFrames(page);
+        expect(await disabledPaint(), 'the genuinely disabled Delete neither presses visually nor moves').toEqual(resting);
+        await page.mouse.up();
+        for (const control of [close, cancel]) {
+          const point = await control.evaluate(node => {
+            const box = node.getBoundingClientRect();
+            return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+          });
+          await page.mouse.click(point.x, point.y);
+          await expect(control).not.toBeFocused();
+        }
+        // Keep the original direct attempts to prove the application guard
+        // behind the native disabled controls as well.
+        await close.dispatchEvent('click');
+        await cancel.dispatchEvent('click');
+        expect(await modal.evaluate(node => document.elementFromPoint(3, 3) === node)).toBe(true);
+        await page.mouse.click(3, 3);
+        for (const key of ['Tab', 'Shift+Tab', 'Enter', 'Escape']) {
+          await page.keyboard.press(key);
+          expect(await modal.evaluate(node => node.contains(document.activeElement) &&
+            !document.activeElement?.matches('button:disabled')), key + ' retains valid pending focus').toBe(true);
+        }
+        await rowDelete(page, older).dispatchEvent('click');
+        await expect.soft(dialog).toBeVisible({ timeout: 1000 });
+        await expect.soft(dialog).toHaveAccessibleDescription(new RegExp(`#${active}\\b`), { timeout: 1000 });
+        expect.soft(await modal.getAttribute('data-test-accepted-hide-count')).toBe('0');
+
+        const deleted = responseFor(page, 'DELETE', planPath(active));
+        held.release();
+        await deleted;
+        await expect(historyRow(page, active)).toHaveCount(0);
+        await hidden();
+        await expect(rowDelete(page, older)).toBeFocused();
+        expect(requests.filter(request => request.startsWith('DELETE '))).toEqual([`DELETE ${planPath(active)}`]);
+        expect((await readPlanProgress(page)).active_plan_exists).toBe(false);
+
+        const nextDialog = await openDelete(page, older);
+        await expect(nextDialog).toHaveAccessibleDescription(new RegExp(`#${older}\\b`));
+        const nextHidden = await modalTransition(page, 'hidden');
+        await nextDialog.getByRole('button', { name: 'Cancel' }).click();
+        await nextHidden();
+        await page.reload();
+        await waitForVolumeSplitterReady(page);
+        await expect(historyRow(page, active)).toHaveCount(0);
+        await expect(historyRow(page, older)).toHaveCount(1);
+        expect((await page.request.get(planPath(active))).status()).toBe(404);
+        await readPlan(page, older);
+      } finally {
+        held.release();
+      }
     });
-    try {
-      // Both events arrive in one task, before the first fetch can resolve.
-      await confirm.evaluate(button => {
-        (button as HTMLButtonElement).click();
-        button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-      });
-      await requested.wait;
-      await expect.soft(confirm).toBeDisabled({ timeout: 1000 });
-      await expect.soft(cancel).toBeDisabled({ timeout: 1000 });
-      await expect.soft(close).toBeDisabled({ timeout: 1000 });
-      const pending = dialog.locator('[role="status"], [aria-live="polite"]').filter({ hasText: /delet/i });
-      await expect.soft(pending).toBeVisible({ timeout: 1000 });
-      await expect.soft(dialog.locator(':focus').or(page.locator(`${DELETE_DIALOG}:focus`))).toHaveCount(1, { timeout: 1000 });
-
-      const bounds = await modal.locator('#confirmDeleteVolumePlan').boundingBox();
-      expect(bounds).not.toBeNull();
-      await page.mouse.click(bounds!.x + bounds!.width / 2, bounds!.y + bounds!.height / 2);
-      await page.keyboard.press('Enter');
-      await close.dispatchEvent('click');
-      await cancel.dispatchEvent('click');
-      // Bootstrap observes pointer events on the modal surface outside the dialog.
-      await page.mouse.click(3, 3);
-      await page.keyboard.press('Escape');
-      await rowDelete(page, older).dispatchEvent('click');
-      await expect.soft(dialog).toBeVisible({ timeout: 1000 });
-      await expect.soft(dialog).toHaveAccessibleDescription(new RegExp(`#${active}\\b`), { timeout: 1000 });
-      expect.soft(await modal.getAttribute('data-test-accepted-hide-count')).toBe('0');
-
-      const deleted = responseFor(page, 'DELETE', planPath(active));
-      held.release();
-      await deleted;
-      await expect(historyRow(page, active)).toHaveCount(0);
-      await hidden();
-      await expect(rowDelete(page, older)).toBeFocused();
-      expect(requests.filter(request => request.startsWith('DELETE '))).toEqual([`DELETE ${planPath(active)}`]);
-      expect((await readPlanProgress(page)).active_plan_exists).toBe(false);
-
-      const nextDialog = await openDelete(page, older);
-      await expect(nextDialog).toHaveAccessibleDescription(new RegExp(`#${older}\\b`));
-      const nextHidden = await modalTransition(page, 'hidden');
-      await nextDialog.getByRole('button', { name: 'Cancel' }).click();
-      await nextHidden();
-      await page.reload();
-      await waitForVolumeSplitterReady(page);
-      await expect(historyRow(page, active)).toHaveCount(0);
-      await expect(historyRow(page, older)).toHaveCount(1);
-      expect((await page.request.get(planPath(active))).status()).toBe(404);
-      await readPlan(page, older);
-    } finally {
-      held.release();
-    }
-  });
+  }
 
   volumeBehaviorTest('requires working Modal initialization before issuing any DELETE', async ({ page, plans }) => {
     const id = await plans.create();
@@ -3662,4 +3694,45 @@ volumeBehaviorTest.describe('Volume ownership · Calculate', () => {
       await page.unroute(matchesDetail, holdLoad);
     }
   });
+});
+
+volumeBehaviorTest.describe('Motion acceptance · Volume Splitter modal and press', () => {
+  for (const preference of ['no-preference', 'reduce'] as const) {
+    volumeBehaviorTest('the opted-in Delete modal completes its backdrop dismissal (' + preference + ')', async ({ page, plans }, info) => {
+      await page.emulateMedia({ reducedMotion: preference });
+      const created = await plans.create({ activate: true });
+      const requests = observeVolumeRequests(page);
+      await openVolume(page);
+      const trace = await traceModalAction(page, rowDelete(page, created), DELETE_DIALOG, 'backdrop');
+      await info.attach('Volume Delete lifecycle and frames', { body: JSON.stringify(trace), contentType: 'application/json' });
+      expectModalMotion(trace, DELETE_DIALOG.slice(1), preference);
+      expect(requests.filter(request => request.startsWith('DELETE '))).toEqual([]);
+      expect((await readPlanProgress(page)).active_plan?.id).toBe(created);
+    });
+
+    volumeBehaviorTest('early Close, Cancel and Escape are accepted with zero Delete requests (' + preference + ')',
+      async ({ page, plans }) => {
+        await page.emulateMedia({ reducedMotion: preference });
+        const created = await plans.create({ activate: true });
+        const requests = observeVolumeRequests(page);
+        await openVolume(page);
+
+        await expectEarlyModalDismissal(page, rowDelete(page, created), page.locator(DELETE_DIALOG));
+        expect(requests.filter(request => request.startsWith('DELETE '))).toEqual([]);
+        expect((await readPlanProgress(page)).active_plan?.id).toBe(created);
+      });
+
+    volumeBehaviorTest('real Calculate shows stationary press paint and still calculates (' + preference + ')', async ({ page }, info) => {
+      await page.emulateMedia({ reducedMotion: preference });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await openVolume(page);
+      const calculate = page.locator('#calculate-volume');
+      await expect(calculate).toBeEnabled();
+      const response = responseFor(page, 'POST', '/api/calculate_volume');
+      const trace = await heldPress(page, calculate, '#calculate-volume', false);
+      await info.attach('Calculate native held pointer frames', { body: JSON.stringify(trace), contentType: 'application/json' });
+      expectHeldPress(trace, false);
+      expect((await (await response).json()).ok).toBe(true);
+    });
+  }
 });

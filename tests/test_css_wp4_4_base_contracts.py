@@ -118,17 +118,12 @@ def test_deleted_classes_are_still_unreachable() -> None:
         )
 
 
-def test_fadein_keyframes_are_retained_and_still_consumed() -> None:
-    """A correction to `docs/archive/2026/grounding-scan/phases/PHASE_20.md`, pinned so it is not re-made.
-
-    That scan listed `@keyframes fadeIn` as dead, on the reasoning that it backed
-    the `.fade-enter*` classes it had just found unreferenced. It does not:
-    `.fade-enter-active` animates via `transition`, and the real consumer of the
-    keyframe is `layout.css`, which is a different file and very much live.
-    Deleting it with the `.fade-enter*` block would have broken that animation.
-    """
-    assert "@keyframes fadeIn {" in BASE
-    assert "animation: fadeIn" in LAYOUT
+def test_layout_page_fade_and_its_keyframes_are_retired() -> None:
+    """D20 removes the measured .container entrance and its base keyframes."""
+    base = re.sub(r"/\*.*?\*/", "", BASE, flags=re.DOTALL)
+    layout = re.sub(r"/\*.*?\*/", "", LAYOUT, flags=re.DOTALL)
+    assert not re.search(r"@(?:-webkit-)?keyframes\s+fadeIn\b", base)
+    assert not re.search(r"animation(?:-name)?\s*:[^;{}]*\bfadeIn\b", layout)
 
 
 def test_bootstrap_text_utilities_are_retained() -> None:

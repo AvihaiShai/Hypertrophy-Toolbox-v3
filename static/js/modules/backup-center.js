@@ -151,10 +151,11 @@ function applyNavigationIntent() {
     const [panelId, fieldId] = destination[intent];
     const panel = byId(panelId);
     const focused = document.activeElement;
+    const reducesMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     panel.classList.add('is-targeted');
-    panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    panel.scrollIntoView({ behavior: reducesMotion ? 'instant' : 'smooth', block: 'start' });
     window.setTimeout(() => {
-        if (document.activeElement === focused) byId(fieldId).focus();
+        if (document.activeElement === focused) byId(fieldId).focus({ preventScroll: true });
     }, 180);
 }
 

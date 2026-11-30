@@ -607,10 +607,10 @@ def test_workout_plan_dormant_filter_glass_cluster_removed() -> None:
             rf'<select\b[^>]*id="{field}"[^>]*class="ui-field-input cascade-dropdown ',
             template,
         ), field
-    assert re.search(
-        r"\.exercise-dropdown\.filter-applied\s*\{\s*animation: glowPulse", css
-    )
-    assert "@keyframes glowPulse" in css
+    # #736 retires the native-select glow. The enhanced field and result still have separate owners.
+    assert not re.search(r"animation(?:-name)?\s*:[^;{}]*\bglowPulse\b", COMMENT_RE.sub("", css))
+    assert "@keyframes glowPulse" not in css
+    assert 'id="exercise-match-count"' in template
     assert "@layer workout-dropdowns {" in css
     assert ".filter-dropdown::before" not in css
 
@@ -675,13 +675,13 @@ def test_workout_plan_wpdd_route_ownership_cleanup() -> None:
         "pointer-events: none;",
         "z-index: -1;",
         '#workout[data-page="workout-plan"] .wpdd-button {',
-        "transition: background var(--wpdd-transition)",
+        "opacity: 0;",
         "text-overflow: ellipsis;",
         ".wpdd-button:active:not(:disabled)",
         ".wpdd-button .wpdd-placeholder",
         ".wpdd-button .wpdd-caret",
         '.wpdd-button[aria-expanded="true"] .wpdd-caret',
-        "@media (prefers-reduced-motion: no-preference)",
+        "white-space: nowrap;",
         "@media (prefers-contrast: high)",
     ):
         assert live_contract in dropdown_layer
@@ -699,7 +699,7 @@ def test_workout_plan_wpdd_route_ownership_cleanup() -> None:
         "--wpdd-border",
         "--wpdd-accent",
         "--wpdd-shadow",
-        "--wpdd-transition",
+        # The scoped source contract covers the shared motion tokens.
     ):
         assert css.count(token) >= 2
 

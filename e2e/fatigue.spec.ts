@@ -52,7 +52,7 @@ async function seedExercise(page: Page, exercise: string): Promise<void> {
 }
 
 /**
- * Give the logged channel a reading in the current window.
+ * Give the logged channel a reading in the most recent session.
  *
  * Exporting the plan alone is not enough: the accumulator only counts a logged
  * row once it carries scored values, so an unscored export leaves the logged
@@ -171,7 +171,9 @@ test.describe('/fatigue body heatmap', () => {
   // a build that can never show it. This is the one that proves it un-hides.
   test('both channels populated shows the control and switches the painting', async ({ page }) => {
     await seedLoggedSession(page);
-    await gotoHeatmap(page);
+    // A fresh export can still fall in the previous week by its stored date.
+    await gotoHeatmap(page, 'this_session');
+    await expect(page.getByTestId('fatigue-period-select')).toHaveValue('this_session');
 
     await expect(page.locator('[data-heatmap-control]')).toBeVisible();
     const logged = page.locator('[data-testid="fatigue-heatmap-channel-logged"]');

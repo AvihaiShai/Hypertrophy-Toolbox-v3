@@ -110,7 +110,7 @@ html[data-scale="8"] {
     font-size: 0.95rem;
     cursor: pointer;
     border-radius: var(--nav-radius-sm, 8px);
-    transition: background var(--nav-transition-fast, 150ms) ease;
+    transition: background-color var(--dur-fast) var(--ease-out);
 }
 
 .accessibility-toggle:hover {
@@ -397,18 +397,6 @@ html[data-scale="5"] *:focus-visible {
     right: 1rem;
     z-index: 1050;
     max-width: 400px;
-    animation: slideInUp 0.3s ease-out;
-}
-
-@keyframes slideInUp {
-    from {
-        opacity: 0;
-        transform: translateY(20px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
 }
 
 /* Field Validation States */

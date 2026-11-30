@@ -16,14 +16,6 @@
     --wpdd-border: var(--ink-3);
     --wpdd-accent: var(--ui-primary);
     --wpdd-shadow: var(--shadow-elev-2);
-    --wpdd-transition: 180ms cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  /* Reduced Motion */
-  @media (prefers-reduced-motion: reduce) {
-    :root {
-      --wpdd-transition: 0ms;
-    }
   }
 
   /* ========================================================================
@@ -47,8 +39,7 @@
 
   /* Enhanced button */
   #workout[data-page="workout-plan"] .wpdd-button {
-    transition: background var(--wpdd-transition), border-color var(--wpdd-transition),
-                transform var(--wpdd-transition), box-shadow var(--wpdd-transition);
+    transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
     text-align: left;
     white-space: nowrap;
     overflow: hidden;
@@ -56,7 +47,8 @@
   }
 
   #workout[data-page="workout-plan"] .wpdd-button:active:not(:disabled) {
-    transform: scale(0.99);
+    background-color: color-mix(in srgb, var(--wpdd-surface) 82%, var(--wpdd-accent));
+    transition: none;
   }
 
   /* Placeholder text */
@@ -69,23 +61,11 @@
     flex-shrink: 0;
     width: 16px;
     height: 16px;
-    transition: transform var(--wpdd-transition);
     color: var(--wpdd-muted);
   }
 
   #workout[data-page="workout-plan"] .wpdd-button[aria-expanded="true"] .wpdd-caret {
     transform: rotate(180deg);
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .exercise-dropdown.filter-applied {
-      animation: glowPulse 2s ease-in-out;
-    }
-  }
-
-  @keyframes glowPulse {
-    0%, 100% { box-shadow: 0 0 15px color-mix(in srgb, var(--ui-primary) 50%, transparent); }
-    50% { box-shadow: 0 0 25px color-mix(in srgb, var(--ui-primary) 80%, transparent); }
   }
 
   /* High contrast mode */
@@ -131,7 +111,7 @@
   padding: 10px 12px;
   border-radius: var(--ui-control-radius);
   cursor: pointer;
-  transition: background 180ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: background-color var(--dur-fast) var(--ease-out);
   display: block;
   text-align: left;
   white-space: nowrap;
@@ -139,8 +119,12 @@
   text-overflow: ellipsis;
 }
 
-.wpdd-popover [role="option"]:hover,
-.wpdd-popover .wpdd-option:hover,
+@media (hover: hover) {
+  .wpdd-popover [role="option"]:hover {
+    background-color: color-mix(in srgb, var(--wpdd-accent) 24%, transparent);
+  }
+}
+
 .wpdd-popover [role="option"].is-active,
 .wpdd-popover .wpdd-option.is-active {
   background: color-mix(in srgb, var(--wpdd-accent) 24%, transparent);
@@ -249,33 +233,6 @@
   max-height: calc(100dvh / var(--ui-scale) - 20px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  animation: picker-appear 0.2s ease-out;
-}
-
-@keyframes picker-appear {
-  from {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes picker-appear-up {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.execution-style-picker.picker-dropup {
-  animation: picker-appear-up 0.2s ease-out;
 }
 
 .execution-picker-content {
@@ -331,12 +288,14 @@
   border: 2px solid var(--ink-3);
   border-radius: var(--ui-control-radius);
   cursor: pointer;
-  transition: border-color 200ms ease, background-color 200ms ease;
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
 
-.execution-option:hover {
-  border-color: var(--ui-primary);
-  background: var(--surface-1);
+@media (hover: hover) {
+  .execution-option:hover {
+    border-color: var(--ui-primary);
+    background: var(--surface-1);
+  }
 }
 
 .execution-option.active {
@@ -434,7 +393,7 @@
 
 .cascade-dropdown-wrapper {
     display: grid;
-    transition: opacity 200ms ease;
+    transition: opacity var(--dur-fast) var(--ease-out);
 }
 
 .cascade-dropdown { cursor: pointer; }
@@ -548,13 +507,15 @@
     border: 1px solid transparent;
     border-bottom: none;
     margin-bottom: -1px;
-    transition: color 0.15s ease, background-color 0.15s ease;
+    transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
 
-.muscle-body-tabs .nav-link:hover {
-    color: var(--ink-1);
-    background-color: var(--surface-1);
-    border-color: var(--ink-3) var(--ink-3) transparent;
+@media (hover: hover) {
+    .muscle-body-tabs .nav-link:hover {
+        color: var(--ink-1);
+        background-color: var(--surface-1);
+        border-color: var(--ink-3) var(--ink-3) transparent;
+    }
 }
 
 .muscle-body-tabs .nav-link.active {
@@ -1030,7 +991,6 @@ svg[id^="body-posterior-hypertrophy-advanced"] .muscle-region.partial {
     font-weight: 600;
     gap: 0.35rem;
     padding: 0.15rem 0.65rem;
-    transition: background 160ms ease, border-color 160ms ease, color 160ms ease;
 }
 
 .workout-estimate-trace-toggle[hidden] {
@@ -1050,7 +1010,6 @@ svg[id^="body-posterior-hypertrophy-advanced"] .muscle-region.partial {
 
 .workout-estimate-trace-toggle .fa-chevron-down {
     font-size: 0.7rem;
-    transition: transform 160ms ease;
 }
 
 .workout-estimate-trace-toggle[aria-expanded="true"] .fa-chevron-down {
@@ -1997,3 +1956,7 @@ svg[id^="body-posterior-hypertrophy-advanced"] .muscle-region.partial {
 .ui-drawer .vp-bonus__note { margin: 0 0 8px; color: var(--ink-2); font-size: 12px; }
 .ui-drawer .vp-row--bonus { background: var(--surface-1); border-style: dashed; }
 .ui-drawer .vp-row--bonus .vp-row__sets { font-style: italic; }
+
+@media (prefers-reduced-motion: reduce) {
+    .plan-table-region { scroll-behavior: auto; }
+}

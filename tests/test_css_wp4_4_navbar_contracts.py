@@ -161,14 +161,15 @@ def test_mobile_panel_owns_scrolling_from_header_edge_to_viewport_bottom() -> No
     assert {
         "position: absolute",
         "inset: calc(100% + 1px) 0 auto",
-        "max-height: calc(100dvh - 100% - 1px)",
+        "--mobile-menu-height: calc(100dvh - 100% - 1px)",
+        "max-height: var(--mobile-menu-height)",
         "overscroll-behavior: contain",
     } <= set(panel["decls"])
     [opened] = [
         rule for rule in rules
         if rule["selector"] == ".navbar .navbar-collapse.show" and rule["at_rules"] == mobile
     ]
-    assert {"height: calc(100dvh - 100% - 1px)", "overflow-y: auto"} <= set(opened["decls"])
+    assert {"height: var(--mobile-menu-height)", "overflow-y: auto"} <= set(opened["decls"])
     for rule in rules:
         if rule["selector"] == "#navbar":
             assert all(
@@ -237,8 +238,9 @@ def test_navbar_adds_no_important_declarations() -> None:
 
 def test_navbar_custom_property_count_matches_contract() -> None:
     decls = [d for r in _rules(_css()) for d in r["decls"] if d.lstrip().startswith("--")]
-    assert len(decls) == 7
+    assert len(decls) == 8
     assert "--bs-navbar-active-color: var(--ink-2)" in decls
+    assert decls.count("--mobile-menu-height: calc(100dvh - 100% - 1px)") == 1
     assert not any(re.match(r"--nav-(?:gap|padding-[xy])\s*:", decl) for decl in decls)
 
 
@@ -257,8 +259,9 @@ def test_the_navbar_layer_contains_only_frame_and_theme_tokens() -> None:
 
 def test_navbar_rule_count_matches_contract() -> None:
     rules = _rules(_css())
-    assert len(rules) == 37
-    assert sum(rule["layer"] is None for rule in rules) == 33
+    # Motion adds a held-press rule and one Collapse phase rule at each viewport band.
+    assert len(rules) == 40
+    assert sum(rule["layer"] is None for rule in rules) == 36
 
 
 def test_compact_motion_uses_a_transition_and_respects_reduced_motion() -> None:
@@ -271,7 +274,7 @@ def test_compact_motion_uses_a_transition_and_respects_reduced_motion() -> None:
         for decl in rule["decls"] if decl.startswith("transition:")
     ]
     assert transitions == [
-        ((), "transition: min-height 150ms ease"),
+        ((), "transition: min-height var(--dur-fast) var(--ease-out)"),
         (("@media (prefers-reduced-motion: reduce)",), "transition: none"),
     ]
 

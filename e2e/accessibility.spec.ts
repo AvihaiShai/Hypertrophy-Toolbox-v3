@@ -1353,23 +1353,33 @@ test.describe('Progression production accessibility', () => {
           await scan('selected');
 
           const weight = suggestionCards(page).nth(3).getByRole('button');
-          await weight.click();
           const setDialog = page.locator('#goalSettingModal');
+          const goalShown = waitForBootstrapModalEvent(page, '#goalSettingModal', 'shown.bs.modal');
+          await weight.click();
+          await goalShown;
           await expect(setDialog).toBeVisible();
           await expect.soft(setDialog).toHaveAccessibleName('Set Weight Goal', { timeout: 500 });
           await expect(page.locator('.modal-backdrop')).toHaveCount(0);
           await expect(weight).toBeVisible();
+          await expect(setDialog, 'scan the fully opaque goal dialog').toHaveCSS('opacity', '1');
           await scan('weight dialog');
+          const goalHidden = waitForBootstrapModalEvent(page, '#goalSettingModal', 'hidden.bs.modal');
           await setDialog.locator('#closeGoalModal').click();
+          await goalHidden;
           await expect(setDialog).toBeHidden();
 
-          await goalRow(page, ids[0]).getByRole('button', { name: 'Remove' }).click();
           const deleteDialog = page.locator('#deleteGoalModal');
+          const deleteShown = waitForBootstrapModalEvent(page, '#deleteGoalModal', 'shown.bs.modal');
+          await goalRow(page, ids[0]).getByRole('button', { name: 'Remove' }).click();
+          await deleteShown;
           await expect(deleteDialog).toBeVisible();
           await expect.soft(deleteDialog).toHaveAccessibleName('Delete Goal', { timeout: 500 });
           await expect(page.locator('.modal-backdrop.show')).toHaveCount(1);
+          await expect(deleteDialog, 'scan the fully opaque delete dialog').toHaveCSS('opacity', '1');
           await scan('delete dialog');
+          const deleteHidden = waitForBootstrapModalEvent(page, '#deleteGoalModal', 'hidden.bs.modal');
           await deleteDialog.getByRole('button', { name: 'Cancel' }).click();
+          await deleteHidden;
           await expect(deleteDialog).toBeHidden();
 
           await removeGoals(page.request, ids);

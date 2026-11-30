@@ -8,6 +8,8 @@ import { test, expect, ROUTES, SELECTORS, resetWorkoutPlan, waitForPageReady } f
 
 import { expectBodyClearance, expectCurrentMarker, expectGlyph, expectReadableLink, prepareNavigation, scrollCompact, targetGeometry, visibleLabelFits } from './navigation-geometry';
 
+import { armMotionTrace, modalCancel, nativeMotionEvent, nextMotionFrames } from './motion-interactions';
+
 const ANALYZE_TOGGLE = '#navbar .dropdown-toggle:has-text("Analyze")';
 const ROUTE_LIST = [
   ROUTES.HOME,
@@ -764,40 +766,118 @@ test.describe('#733 mobile menu panel', () => {
 
   test('mobile menu lifecycle listeners are registered exactly once per page load', async ({ page }) => {
     await page.addInitScript(() => {
-      const log: Record<string, number> = {};
-      (window as unknown as { __navListenerLog: Record<string, number> }).__navListenerLog = log;
-      const original = EventTarget.prototype.addEventListener;
-      EventTarget.prototype.addEventListener = function (
-        this: EventTarget,
+      const persistent = {
+        'panel:show.bs.collapse': 0,
+        'panel:shown.bs.collapse': 0,
+        'panel:hidden.bs.collapse': 0,
+        'panel:click': 0,
+        'window:click': 0,
+        'window:resize': 0,
+      };
+      type TrapTarget = 'panel' | 'document' | 'window';
+      const active = new Map((['panel', 'document', 'window'] as const).map(target => [
+        target, [new Set<EventListenerOrEventListenerObject>(), new Set<EventListenerOrEventListenerObject>()],
+      ]));
+      let trapAdds = 0;
+      let trapRemoves = 0;
+      let unmatchedTrapRemoves = 0;
+      let persistentRemoves = 0;
+      const scope = window as Window & { readNavListenerAudit?: () => unknown };
+      scope.readNavListenerAudit = () => ({
+        persistent, persistentRemoves, trapAdds, trapRemoves, unmatchedTrapRemoves,
+        active: Object.fromEntries([...active].map(([target, listeners]) =>
+          [target, listeners[0].size + listeners[1].size])),
+      });
+
+      function record(
+        target: EventTarget,
         type: string,
         listener: EventListenerOrEventListenerObject | null,
-        options?: boolean | AddEventListenerOptions,
+        options: boolean | EventListenerOptions | undefined,
+        adding: boolean,
       ) {
-        if (this instanceof Element && this.id === 'navbarNav') {
-          const key = `navbarNav:${type}`;
-          log[key] = (log[key] ?? 0) + 1;
-        } else if (this === window && type === 'resize' && /navbar-enhancements/.test(new Error().stack ?? '')) {
-          log['window:resize(navbar-enhancements)'] = (log['window:resize(navbar-enhancements)'] ?? 0) + 1;
+        const panel = target instanceof Element && target.id === 'navbarNav';
+        const scope: TrapTarget | null = panel ? 'panel' : target === document ? 'document' : target === window ? 'window' : null;
+        if (!scope || !listener) return;
+        const relevantWindow = scope === 'window' && ['click', 'resize', 'keydown'].includes(type);
+        if ((relevantWindow || scope === 'document' && type === 'keydown') &&
+            !/navbar-enhancements\.js/.test(new Error().stack ?? '')) return;
+        const key = scope + ':' + type;
+        if (Object.hasOwn(persistent, key)) {
+          if (adding) persistent[key as keyof typeof persistent] += 1;
+          else persistentRemoves += 1;
         }
-        return original.call(this, type, listener, options);
+        if (type !== 'keydown') return;
+        const capture = typeof options === 'boolean' ? options : Boolean(options?.capture);
+        const listeners = active.get(scope)![Number(capture)];
+        if (adding) {
+          trapAdds += 1;
+          listeners.add(listener);
+        } else {
+          trapRemoves += 1;
+          if (!listeners.delete(listener)) unmatchedTrapRemoves += 1;
+        }
+      }
+
+      const add = EventTarget.prototype.addEventListener;
+      const remove = EventTarget.prototype.removeEventListener;
+      EventTarget.prototype.addEventListener = function (
+        this: EventTarget, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions,
+      ) {
+        record(this, type, listener, options, true);
+        return add.call(this, type, listener, options);
       } as typeof EventTarget.prototype.addEventListener;
+      EventTarget.prototype.removeEventListener = function (
+        this: EventTarget, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | EventListenerOptions,
+      ) {
+        record(this, type, listener, options, false);
+        return remove.call(this, type, listener, options);
+      } as typeof EventTarget.prototype.removeEventListener;
     });
+
+    const audit = () => page.evaluate(() => {
+      const scope = window as Window & { readNavListenerAudit?: () => unknown };
+      if (!scope.readNavListenerAudit) throw new Error('Navbar listener audit did not install');
+      return scope.readNavListenerAudit();
+    });
+    const expectAudit = async (adds: number, removes: number, documentTraps: number) => {
+      expect(await audit()).toEqual({
+        persistent: {
+          'panel:show.bs.collapse': 1,
+          'panel:shown.bs.collapse': 1,
+          'panel:hidden.bs.collapse': 1,
+          'panel:click': 1,
+          'window:click': 1,
+          'window:resize': 1,
+        },
+        persistentRemoves: 0, trapAdds: adds, trapRemoves: removes, unmatchedTrapRemoves: 0,
+        active: { panel: 0, document: documentTraps, window: 0 },
+      });
+    };
 
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto(ROUTES.HOME);
     await waitForPageReady(page);
-    await openAndSettle(page); // the keydown trap is attached on open
+    await expectAudit(0, 0, 0);
+    for (const [index, dismissal] of ['Escape', 'breakpoint', 'Escape'].entries()) {
+      await page.locator(TOGGLER).click();
+      await expectPageHeld(page);
+      await expectAudit(index + 1, index, 1);
+      await waitForPanelSettled(page);
+      const wrapped = await tabFrom(page, '#darkModeToggle');
+      expect(wrapped).toMatchObject({ key: 'Tab', defaultPrevented: true, activeId: 'nav-workout-plan' });
 
-    const log = await page.evaluate(
-      () => (window as unknown as { __navListenerLog: Record<string, number> }).__navListenerLog,
-    );
-    expect({
-      shown: log['navbarNav:shown.bs.collapse'] ?? 0,
-      hidden: log['navbarNav:hidden.bs.collapse'] ?? 0,
-      click: log['navbarNav:click'] ?? 0,
-      keydown: log['navbarNav:keydown'] ?? 0,
-      resize: log['window:resize(navbar-enhancements)'] ?? 0,
-    }).toEqual({ shown: 1, hidden: 1, click: 1, keydown: 1, resize: 1 });
+      if (dismissal === 'Escape') await page.keyboard.press('Escape');
+      else await page.setViewportSize({ width: 1360, height: 812 });
+      await waitForMenuClosed(page);
+      expect(await menuIsReleased(page)).toEqual([]);
+      await expectAudit(index + 1, index + 1, 0);
+      if (dismissal === 'breakpoint') {
+        const desktopTab = await tabFrom(page, '#darkModeToggle');
+        expect(desktopTab).toMatchObject({ key: 'Tab', defaultPrevented: false, insideNavbarNav: false });
+        await page.setViewportSize({ width: 375, height: 812 });
+      }
+    }
   });
 });
 
@@ -1118,4 +1198,277 @@ test('page operations work after using the scale-eight phone menu', async ({ pag
   await page.locator('#backup-center-save-submit').click();
   await page.locator('#backup-search').fill(name);
   await expect(page.locator('#backup-center-list')).toContainText(name);
+});
+
+const COLLAPSE_EVENTS = ['show', 'shown', 'hide', 'hidden'].map(phase => phase + '.bs.collapse');
+const MOTION_MENU_SELECTORS = {
+  menu: '#navbarNav',
+  toggler: TOGGLER,
+  first: '#nav-workout-plan',
+  dark: '#darkModeToggle',
+  underlay: '#clear-log-btn',
+};
+
+test.describe('Motion acceptance · phone menu', () => {
+  for (const { width, height, scale, theme, preference } of [
+    { width: 390, height: 844, scale: 6, theme: 'light', preference: 'no-preference' },
+    { width: 390, height: 844, scale: 6, theme: 'light', preference: 'reduce' },
+    { width: 768, height: 900, scale: 6, theme: 'dark', preference: 'no-preference' },
+    { width: 320, height: 844, scale: 8, theme: 'dark', preference: 'reduce' },
+  ] as const) {
+    test('keeps the Log underlay inert through both phases and reopens (' + width + ' ' + preference + ')', async ({ page }, info) => {
+      await page.emulateMedia({ reducedMotion: preference });
+      await prepareNavigation(page, width, theme, scale, height, ROUTES.WORKOUT_LOG);
+      await waitForPageReady(page);
+      const clear = page.locator(MOTION_MENU_SELECTORS.underlay);
+      await expect(clear).toBeVisible();
+
+      const read = await armMotionTrace(page, MOTION_MENU_SELECTORS, COLLAPSE_EVENTS);
+      await nextMotionFrames(page);
+      await page.locator(TOGGLER).click();
+      await openAndWaitForMotionMenu(page);
+      // Give reduced-motion opens a sampled settled frame before closing.
+      await nextMotionFrames(page);
+      await clear.focus();
+      await expect(clear, 'inert Log action rejects keyboard focus').not.toBeFocused();
+      const wrapped = await tabFrom(page, MOTION_MENU_SELECTORS.dark);
+      expect(wrapped).toMatchObject({ key: 'Tab', defaultPrevented: true, activeId: 'nav-workout-plan' });
+
+      const closed = page.locator('#navbarNav');
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      await waitForMenuClosed(page);
+      await expect(page.locator(TOGGLER)).toBeFocused();
+      await nextMotionFrames(page);
+
+      const trace = await read();
+      await info.attach('menu frames and inputs', { body: JSON.stringify(trace), contentType: 'application/json' });
+      const opening = nativeMotionEvent(trace, 'show.bs.collapse', 'navbarNav');
+      const opened = nativeMotionEvent(trace, 'shown.bs.collapse', 'navbarNav');
+      const closing = nativeMotionEvent(trace, 'hide.bs.collapse', 'navbarNav');
+      const hidden = nativeMotionEvent(trace, 'hidden.bs.collapse', 'navbarNav');
+      const trigger = trace.events.find(event => event.name === 'click' && event.matches.includes('toggler'));
+      const escape = trace.events.find(event => event.name === 'keydown' && event.key === 'Escape');
+      expect(trigger).toMatchObject({ trusted: true });
+      expect(escape).toMatchObject({ trusted: true });
+      expect(opened.at).toBeLessThan(closing.at);
+      expect(trace.events.filter(event => event.name === 'hide.bs.collapse')).toHaveLength(1);
+
+      const live = trace.frames.filter(frame => frame.at >= opening.at && frame.at < hidden.at &&
+        frame.targets.menu?.display !== 'none' && (frame.targets.menu?.height ?? 0) > 1);
+      expect(live.length, 'the trace saw real exposed menu frames').toBeGreaterThan(0);
+      if (preference === 'no-preference') {
+        expect(live.some(frame => frame.at < opened.at && frame.targets.menu?.className.includes('collapsing')),
+          'the menu is exposed during opening before native completion').toBe(true);
+        expect(live.some(frame => frame.at > closing.at && frame.targets.menu?.className.includes('collapsing')),
+          'the menu is exposed during closing before native completion').toBe(true);
+      }
+      expect(live.filter(frame => frame.overflow !== 'hidden' || !frame.inert || frame.targets.underlay?.hit),
+        'every exposed frame locks scrolling and removes the real Log action from pointer hit testing').toEqual([]);
+      expect(live.some(frame => frame.at >= opened.at && frame.at < closing.at && frame.targets.first?.hit),
+        'the open panel exposes its first real link').toBe(true);
+      const released = trace.frames.find(frame => frame.at >= hidden.at && frame.targets.underlay?.hit);
+      expect(released).toMatchObject({ inert: false, overflow: '', ariaHidden: null });
+
+      await page.locator(TOGGLER).click();
+      await openAndWaitForMotionMenu(page);
+      await page.keyboard.press('Escape');
+      await waitForMenuClosed(page);
+      await expect(closed).not.toHaveClass(/\bshow\b/);
+      const modal = page.locator('#clearLogModal');
+      await modal.evaluate(node => {
+        node.addEventListener('shown.bs.modal', () => node.setAttribute('data-test-motion-shown', ''), { once: true });
+      });
+      await clear.click();
+      const dialog = page.getByRole('dialog', { name: 'Confirm Clear Log' });
+      const cancel = modalCancel(dialog);
+      await expect(modal).toHaveAttribute('data-test-motion-shown', '');
+      await cancel.click();
+      await expect(dialog).toBeHidden();
+    });
+  }
+
+  for (const phase of ['opening', 'closing'] as const) {
+    for (const preference of ['no-preference', 'reduce'] as const) {
+      test('clears the mobile state on the first settled desktop frame across ' + phase + ' (' + preference + ')',
+        async ({ page }, info) => {
+          await page.emulateMedia({ reducedMotion: preference });
+          await prepareNavigation(page, 1359, 'dark', 6, 900, ROUTES.WORKOUT_LOG);
+          await waitForPageReady(page);
+          if (phase === 'closing') {
+            await page.locator(TOGGLER).click();
+            await openAndWaitForMotionMenu(page);
+          }
+
+          const read = await armMotionTrace(page, MOTION_MENU_SELECTORS, COLLAPSE_EVENTS);
+          await nextMotionFrames(page);
+          if (phase === 'opening') await page.locator(TOGGLER).click();
+          else await page.keyboard.press('Escape');
+          await page.setViewportSize({ width: 1360, height: 900 });
+          await nextMotionFrames(page);
+          const theme = page.locator(MOTION_MENU_SELECTORS.dark);
+          await theme.click();
+          await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+          const tab = await tabFrom(page, MOTION_MENU_SELECTORS.dark);
+          expect(tab).toMatchObject({ key: 'Tab', defaultPrevented: false, insideNavbarNav: false });
+          await waitForMenuClosed(page);
+          await nextMotionFrames(page);
+
+          const trace = await read();
+          await info.attach('breakpoint frames and inputs', { body: JSON.stringify(trace), contentType: 'application/json' });
+          const started = nativeMotionEvent(trace, (phase === 'opening' ? 'show' : 'hide') + '.bs.collapse', 'navbarNav');
+          const resize = trace.events.find(event => event.name === 'resize' && event.width === 1360);
+          expect(resize, 'native resize reached the desktop breakpoint').toBeDefined();
+          expect(resize!.at).toBeGreaterThan(started.at);
+          const desktop = trace.frames.find(frame => frame.width === 1360 && frame.targets.toggler?.display === 'none' &&
+            frame.targets.menu?.display === 'flex');
+          expect(desktop, 'the mobile toggler was replaced by the 1360px desktop bar').toBeDefined();
+          expect(desktop!.targets.dark?.hit, 'the real dark utility is hit-testable on the first desktop frame').toBe(true);
+          expect(desktop!.at).toBeGreaterThanOrEqual(resize!.at);
+          if (preference === 'no-preference') {
+            const complete = nativeMotionEvent(trace, (phase === 'opening' ? 'shown' : 'hidden') + '.bs.collapse', 'navbarNav');
+            expect(resize!.at, 'the breakpoint changed during the native collapse phase').toBeLessThan(complete.at);
+          }
+          const desktopFrames = trace.frames.filter(frame => frame.width === 1360 && frame.at >= desktop!.at);
+          expect(desktopFrames.filter(frame => frame.inert || frame.overflow !== '' || frame.ariaHidden !== null),
+            'first and following settled desktop frames always release the underlay').toEqual([]);
+          expect(desktop!.targets.underlay?.hit,
+            'Clear Log is hit-testable as the desktop bar appears. Its center hit ' +
+            String(desktop!.targets.underlay?.hitTarget) + ' with a ' + desktop!.targets.menu?.height + 'px menu').toBe(true);
+          expect(trace.events.filter(event => event.name === 'focusin' && event.at >= desktop!.at &&
+            (event.matches.includes('toggler') || event.matches.includes('first'))),
+          'no late mobile focus restoration on desktop').toEqual([]);
+
+          await page.setViewportSize({ width: 1359, height: 900 });
+          await page.locator(TOGGLER).click();
+          await openAndWaitForMotionMenu(page);
+          await page.locator(ANALYZE_TOGGLE).click();
+          await expect(page.locator('#navbar .dropdown-menu.show')).toBeVisible();
+        });
+    }
+  }
+});
+
+async function openAndWaitForMotionMenu(page: Page) {
+  await expect(page.locator('#navbarNav')).toHaveClass(/\bshow\b/);
+  await expect(page.locator(MOTION_MENU_SELECTORS.first)).toBeFocused();
+  await expectPageHeld(page);
+}
+
+
+test.describe('Motion acceptance · phone trigger burst parity', () => {
+  const selectors = {
+    ...MOTION_MENU_SELECTORS,
+    underlay: '#welcome .home-header a[href="/workout_plan"]',
+  };
+
+  for (const fromOpen of [false, true]) {
+    for (const count of [2, 3]) {
+      const direction = fromOpen ? 'closing' : 'opening';
+      test(direction + ' with ' + count + ' trusted trigger clicks', async ({ page }, info) => {
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await prepareNavigation(page, 390, 'light', 6, 844, ROUTES.HOME);
+        await waitForPageReady(page);
+        const trigger = page.locator(selectors.toggler);
+        const panel = page.locator(selectors.menu);
+        const firstLink = page.locator(selectors.first);
+        const underlay = page.locator(selectors.underlay);
+        if (fromOpen) {
+          await trigger.click();
+          await openAndWaitForMotionMenu(page);
+        } else {
+          await expect(panel).toBeHidden();
+          await expect(underlay).toBeInViewport();
+        }
+        const point = await trigger.evaluate(node => {
+          const { left, top, width, height } = node.getBoundingClientRect();
+          const x = left + width / 2;
+          const y = top + height / 2;
+          return node.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+        });
+        expect(point, 'the fixed real hamburger owns the native pointer point').not.toBeNull();
+        const start = (fromOpen ? 'hide' : 'show') + '.bs.collapse';
+        const firstEnd = (fromOpen ? 'hidden' : 'shown') + '.bs.collapse';
+        const read = await armMotionTrace(page, selectors, COLLAPSE_EVENTS);
+        await nextMotionFrames(page);
+        await page.mouse.click(point!.x, point!.y);
+        // Let the browser present a moving frame, then send subsequent clicks
+        // directly to the fixed trigger without waiting for actionability.
+        await nextMotionFrames(page);
+        for (let index = 1; index < count; index++) await page.mouse.click(point!.x, point!.y);
+        await expect.poll(async () => (await read(false)).events.some(event =>
+          event.target === 'navbarNav' && event.name === firstEnd)).toBe(true);
+        await panel.evaluate(node => new Promise<void>(resolve => {
+          let stable = 0;
+          const settle = () => {
+            stable = node.classList.contains('collapsing') ? 0 : stable + 1;
+            if (stable >= 4) resolve();
+            else requestAnimationFrame(settle);
+          };
+          requestAnimationFrame(settle);
+        }));
+        const trace = await read();
+        await info.attach('trusted burst and native collapse frames', { body: JSON.stringify(trace), contentType: 'application/json' });
+        const clicks = trace.events.filter(event => event.name === 'click' && event.matches.includes('toggler'));
+        expect(clicks, 'every click reaches the same fixed trigger').toHaveLength(count);
+        expect(clicks.every(click => click.trusted), 'every trigger click is trusted').toBe(true);
+        const startedAt = nativeMotionEvent(trace, start, 'navbarNav').at;
+        const firstEndedAt = nativeMotionEvent(trace, firstEnd, 'navbarNav').at;
+        for (const click of clicks.slice(1)) {
+          expect(click.at, 'repeat is sent after native transition begins').toBeGreaterThan(startedAt);
+          expect(click.at, 'repeat arrives before initial native completion').toBeLessThan(firstEndedAt);
+        }
+        const exposed = trace.frames.filter(frame => frame.at > startedAt && frame.targets.menu?.display !== 'none' &&
+          (frame.targets.menu?.height ?? 0) > 1);
+        expect(exposed.some(frame => frame.at < firstEndedAt && frame.targets.menu?.className.includes('collapsing')),
+          'the repeated input overlaps a rendered moving menu').toBe(true);
+        expect(exposed.filter(frame => !frame.inert || frame.overflow !== 'hidden' || frame.targets.underlay?.hit),
+          'exposed frames keep the underlay locked and outside pointer hit testing').toEqual([]);
+
+        const expectedOpen = count % 2 === 0 ? fromOpen : !fromOpen;
+        const landedOpen = await panel.evaluate(node => node.classList.contains('show'));
+        const expectedPhases = [start, firstEnd];
+        if (count % 2 === 0) {
+          expectedPhases.push(...(fromOpen ? ['show.bs.collapse', 'shown.bs.collapse'] :
+            ['hide.bs.collapse', 'hidden.bs.collapse']));
+        }
+        expect.soft(landedOpen, 'rapid phone trigger honors odd/even intent').toBe(expectedOpen);
+        expect.soft(trace.events.filter(event => event.target === 'navbarNav' && COLLAPSE_EVENTS.includes(event.name))
+          .map(event => event.name), 'rapid phone trigger finishes the expected native lifecycle').toEqual(expectedPhases);
+        if (fromOpen && expectedOpen && landedOpen) {
+          expect.soft(trace.frames.filter(frame => frame.at > startedAt && (!frame.inert || frame.overflow !== 'hidden')),
+            'queued reopening never releases the underlay lock').toEqual([]);
+        }
+        if (!fromOpen && !expectedOpen && !landedOpen) {
+          expect.soft(trace.events.filter(event => event.name === 'focusin' && event.matches.includes('first') &&
+            event.at > clicks.at(-1)!.at), 'queued closing avoids focus in the discarded open endpoint').toEqual([]);
+        }
+
+        // Check the actually reached endpoint even when the red control leaves
+        // the opposite route action available.
+        await expect(trigger).toHaveAttribute('aria-expanded', String(landedOpen));
+        const beforeWheel = await page.evaluate(() => scrollY);
+        if (landedOpen) {
+          await expect(firstLink).toBeFocused();
+          await expect(page.locator('#main-content')).toHaveAttribute('inert', '');
+          expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden');
+          await page.mouse.move(200, 350);
+          await page.mouse.wheel(0, 180);
+          await nextMotionFrames(page);
+          expect(await page.evaluate(() => scrollY), 'a real wheel does not scroll the locked page').toBe(beforeWheel);
+          await firstLink.click();
+        } else {
+          await expect(trigger).toBeFocused();
+          await expect(page.locator('#main-content')).not.toHaveAttribute('inert', '');
+          expect(await page.evaluate(() => document.body.style.overflow)).toBe('');
+          await page.mouse.move(200, 350);
+          await page.mouse.wheel(0, 180);
+          await expect.poll(() => page.evaluate(() => scrollY), { message: 'a real wheel scrolls the released page' })
+            .toBeGreaterThan(beforeWheel);
+          await underlay.click();
+        }
+        await expect(page).toHaveURL(/\/workout_plan$/);
+      });
+    }
+  }
 });

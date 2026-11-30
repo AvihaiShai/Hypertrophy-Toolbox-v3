@@ -12,11 +12,11 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1053** |
+| Playwright tests (chromium) | **1130** |
 | Playwright spec files | **35** |
-| Required functional gate — `E2E Functional (Chromium)` | **807** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **4956** across 147 files |
-| pytest test files (all) | **148** |
+| Required functional gate — `E2E Functional (Chromium)` | **874** tests across 25 specs |
+| pytest collected nodes (deterministic subset) | **4996** across 148 files |
+| pytest test files (all) | **149** |
 | JS unit cases (Vitest) | **273** across 15 files |
 | Hard waits (lines containing waitForTimeout) | **72** across 14 files |
 
@@ -30,37 +30,37 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `api-integration.spec.ts` | 57 | yes |
 | `body-composition.spec.ts` | 20 | yes |
 | `browser-navigation-state.spec.ts` | 3 | yes |
-| `dark-mode.spec.ts` | 7 | yes |
+| `dark-mode.spec.ts` | 12 | yes |
 | `empty-states.spec.ts` | 17 | yes |
-| `erase-flow.spec.ts` | 28 | — |
+| `erase-flow.spec.ts` | 32 | — |
 | `error-handling.spec.ts` | 12 | yes |
 | `exercise-catalog-fetch.spec.ts` | 2 | — |
-| `exercise-interactions.spec.ts` | 26 | yes |
+| `exercise-interactions.spec.ts` | 30 | yes |
 | `fatigue-context.spec.ts` | 6 | — |
 | `fatigue-stage4-smokes.spec.ts` | 5 | yes |
 | `fatigue.spec.ts` | 18 | yes |
 | `learned-calibration.spec.ts` | 8 | yes |
 | `listener-cleanup.spec.ts` | 3 | — |
-| `nav-dropdown.spec.ts` | 30 | yes |
+| `nav-dropdown.spec.ts` | 42 | yes |
 | `profile-native-geometry.spec.ts` | 3 | — |
 | `profile-review-state.spec.ts` | 23 | — |
-| `program-backup.spec.ts` | 81 | — |
+| `program-backup.spec.ts` | 87 | — |
 | `progression.spec.ts` | 84 | yes |
 | `replace-exercise-errors.spec.ts` | 3 | yes |
 | `smoke-navigation.spec.ts` | 21 | yes |
 | `summary-pages.spec.ts` | 39 | yes |
 | `superset-edge-cases.spec.ts` | 17 | yes |
-| `ui-hardening.spec.ts` | 38 | yes |
-| `user-profile.spec.ts` | 46 | yes |
+| `ui-hardening.spec.ts` | 47 | yes |
+| `user-profile.spec.ts` | 48 | yes |
 | `validation-boundary.spec.ts` | 27 | yes |
 | `visual-baseline-thumbnails.spec.ts` | 18 | — |
 | `visual-field-separator.spec.ts` | 48 | yes |
 | `visual.spec.ts` | 66 | — |
-| `volume-progress.spec.ts` | 16 | yes |
-| `volume-splitter.spec.ts` | 113 | yes |
+| `volume-progress.spec.ts` | 21 | yes |
+| `volume-splitter.spec.ts` | 120 | yes |
 | `workout-log.spec.ts` | 34 | yes |
 | `workout-plan-desktop-contract.spec.ts` | 16 | — |
-| `workout-plan.spec.ts` | 61 | yes |
+| `workout-plan.spec.ts` | 84 | yes |
 
 ## pytest files
 
@@ -96,6 +96,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_css_cascade_contracts.py` | 32 |
 | `tests/test_css_display_utilities_contracts.py` | 7 |
 | `tests/test_css_field_separator_contracts.py` | 10 |
+| `tests/test_css_motion_redesign_contracts.py` | 40 |
 | `tests/test_css_theme_animating_contracts.py` | 4 |
 | `tests/test_css_theme_dark_p3_audit_contracts.py` | 44 |
 | `tests/test_css_wp4_4_a11y_contracts.py` | 36 |

@@ -17,7 +17,7 @@
  * These are smoke-style guards — they assert observable contract, not new product behavior.
  * Failures here mean a change shifted the user-visible behavior described above.
  */
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import {
   test,
   expect,
@@ -28,6 +28,12 @@ import {
   resetWorkoutPlan,
 } from './fixtures';
 import { moreButton } from './workout-plan-redesign';
+import { withScoredBench } from './progression-fixture';
+import { test as motionTest } from './strict-fixtures';
+import {
+  armMotionTrace, expectHeldPress, expectModalMotion, heldPress, modalCancel, nextMotionFrames,
+  targetPaint, targetPosition, traceModalAction,
+} from './motion-interactions';
 
 async function showToastViaModule(
   page: Page,
@@ -1739,5 +1745,355 @@ test.describe('UI Hardening — AR-3 restored-weight dirty-state regression (KI-
       'a DELIBERATE new exercise selection MAY reset the dirty flag and apply that exercise\'s ' +
         'recommendation (AR-3 carve-out) — and it must, or the case above would be vacuous'
     ).toHaveValue('60');
+  });
+});
+
+function observeClearLog(page: Page) {
+  const writes: string[] = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === '/clear_workout_log') writes.push(request.method());
+  });
+  return writes;
+}
+
+motionTest.describe('Motion acceptance · shared Log and Plan modals', () => {
+  for (const preference of ['no-preference', 'reduce'] as const) {
+    motionTest('Log Clear keeps real content and native focus through dismissal (' + preference + ')', async ({ page }, info) => {
+      await page.emulateMedia({ reducedMotion: preference });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(ROUTES.WORKOUT_LOG);
+      await waitForPageReady(page);
+      const writes = observeClearLog(page);
+      const trace = await traceModalAction(page, page.locator('#clear-log-btn'), '#clearLogModal', 'Cancel');
+      await info.attach('Log Clear lifecycle and frames', { body: JSON.stringify(trace), contentType: 'application/json' });
+      expectModalMotion(trace, 'clearLogModal', preference);
+      expect(writes).toEqual([]);
+    });
+
+    motionTest('the wide Plan generator settles and Escape restores the empty-state trigger (' + preference + ')', async ({ page }, info) => {
+      await page.emulateMedia({ reducedMotion: preference });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await resetWorkoutPlan(page);
+      await page.goto(ROUTES.WORKOUT_PLAN);
+      await waitForWorkoutPlanReady(page);
+      const trigger = page.getByRole('region', { name: 'Empty plan' }).getByRole('button', { name: 'Generate Starter Plan' });
+      const trace = await traceModalAction(page, trigger, '#generatePlanModal', 'Escape');
+      await info.attach('wide Plan generator lifecycle and frames', { body: JSON.stringify(trace), contentType: 'application/json' });
+      expectModalMotion(trace, 'generatePlanModal', preference);
+    });
+  }
+});
+
+motionTest('Log Clear ordinary Cancel completes both native CSS channels across frame phases', async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  type CloseEvent = { type: string; surface: string; property: string; elapsed: number; at: number; trusted: boolean };
+  type CloseAudit = { frames: number[]; events: CloseEvent[] };
+  type AuditWindow = Window & { finishLogCloseAudit?: () => CloseAudit };
+
+  await withScoredBench(page.request, async () => {
+    await page.goto(ROUTES.WORKOUT_LOG);
+    await waitForPageReady(page);
+    await expect(page.locator('#workout-log-table tr.ui-record-card').first()).toBeVisible();
+    const trigger = page.locator('#clear-log-btn');
+    const modal = page.locator('#clearLogModal');
+    const cancel = modalCancel(modal);
+    const writes = observeClearLog(page);
+    const phases: number[] = [];
+
+    // Vary when trusted pointer-up arrives within the natural rendering cadence.
+    for (const offset of [0, 0.2, 0.4, 0.6, 0.8, 0.95, 0.95, 0.8, 0.6, 0.4, 0.2, 0]) {
+      await openModalViaTrigger(page, '#clear-log-btn', '#clearLogModal');
+      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Tab');
+      const point = await cancel.evaluate(node => {
+        const { x, y, width, height } = node.getBoundingClientRect();
+        const center = { x: x + width / 2, y: y + height / 2 };
+        return node.contains(document.elementFromPoint(center.x, center.y)) ? center : null;
+      });
+      expect(point, 'Cancel is the real hit target').not.toBeNull();
+
+      await modal.evaluate(root => {
+        const scope = window as AuditWindow;
+        const dialog = root.querySelector('.modal-dialog');
+        const dismiss = root.querySelector('.modal-footer [data-bs-dismiss="modal"]');
+        const frames: number[] = [];
+        const events: CloseEvent[] = [];
+        const controller = new AbortController();
+        let raf = requestAnimationFrame(function sample() {
+          frames.push(performance.now());
+          raf = requestAnimationFrame(sample);
+        });
+        for (const type of ['click', 'hide.bs.modal', 'hidden.bs.modal', 'transitionrun', 'transitionstart', 'transitionend', 'transitioncancel']) {
+          window.addEventListener(type, event => {
+            const target = event.target;
+            const surface = type === 'click' && target instanceof Node && dismiss?.contains(target) ? 'Cancel'
+              : target === root ? 'root' : target === dialog ? 'dialog' : '';
+            if (!surface) return;
+            const transition = event instanceof TransitionEvent ? event : null;
+            events.push({ type, surface, property: transition?.propertyName ?? '', elapsed: transition?.elapsedTime ?? 0,
+              at: performance.now(), trusted: event.isTrusted });
+          }, { capture: true, signal: controller.signal });
+        }
+        scope.finishLogCloseAudit = () => {
+          cancelAnimationFrame(raf);
+          controller.abort();
+          return { frames, events };
+        };
+      });
+
+      await page.mouse.move(point!.x, point!.y);
+      await page.mouse.down();
+      try {
+        await page.evaluate(async fraction => {
+          const frame = () => new Promise<number>(requestAnimationFrame);
+          const start = await frame();
+          const next = await frame();
+          if (fraction) await new Promise<void>(resolve => setTimeout(resolve, (next - start) * fraction));
+        }, offset);
+      } finally {
+        await page.mouse.up();
+      }
+      await expect(modal).toBeHidden({ timeout: 1500 });
+      await expect(page.locator('.modal-backdrop, body.modal-open')).toHaveCount(0, { timeout: 1500 });
+      await expect(trigger).toBeFocused({ timeout: 1500 });
+      await nextMotionFrames(page);
+      const audit = await page.evaluate(() => (window as AuditWindow).finishLogCloseAudit!());
+      const click = audit.events.filter(event => event.type === 'click');
+      const lifecycle = audit.events.filter(event => event.type.endsWith('.bs.modal'));
+      await info.attach('trusted Cancel · offset ' + offset, { body: JSON.stringify(audit), contentType: 'application/json' });
+      expect(click).toEqual([expect.objectContaining({ surface: 'Cancel', trusted: true })]);
+      expect(lifecycle.map(event => event.type)).toEqual(['hide.bs.modal', 'hidden.bs.modal']);
+      const [hide, hidden] = lifecycle;
+      const prior = audit.frames.filter(at => at <= click[0].at).slice(-5);
+      expect(prior.length, 'sample actual frame phase before trusted Cancel').toBeGreaterThanOrEqual(2);
+      const cadence = (prior.at(-1)! - prior[0]) / (prior.length - 1);
+      phases.push((click[0].at - prior.at(-1)!) / cadence);
+      for (const [surface, property] of [['root', 'opacity'], ['dialog', 'transform']] as const) {
+        const channel = audit.events.filter(event => event.surface === surface && event.property === property && event.at >= hide.at);
+        const ends = channel.filter(event => event.type === 'transitionend' && event.trusted);
+        const label = `${surface} ${property}, actual click phase ${phases.at(-1)!.toFixed(2)}`;
+        expect.soft(ends, label + ' completes without a native cancellation').toHaveLength(1);
+        expect.soft(channel.filter(event => event.type === 'transitioncancel'), label + ' stays alive through native travel').toEqual([]);
+        if (ends.length === 1) {
+          expect.soft(ends[0].elapsed, label + ' elapsed CSS seconds').toBeCloseTo(0.24, 5);
+          expect.soft(ends[0].at, label + ' completes before Bootstrap hidden').toBeLessThanOrEqual(hidden.at);
+        }
+      }
+    }
+    expect(Math.max(...phases) - Math.min(...phases), 'trusted clicks covered distinct frame phases').toBeGreaterThan(0.125);
+    expect(writes).toEqual([]);
+  });
+});
+
+motionTest.describe('Motion acceptance · desktop and touch press', () => {
+  for (const { theme, preference } of [
+    { theme: 'dark', preference: 'no-preference' },
+    { theme: 'light', preference: 'reduce' },
+  ] as const) {
+    motionTest('Log Clear paints a stable hold, cancels outside, and activates with visible keyboard focus (' + preference + ')',
+      async ({ page }, info) => {
+        await page.emulateMedia({ reducedMotion: preference });
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.addInitScript(value => localStorage.setItem('darkMode', String(value === 'dark')), theme);
+        await page.goto(ROUTES.WORKOUT_LOG);
+        await waitForPageReady(page);
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        const writes = observeClearLog(page);
+        const clear = page.locator('#clear-log-btn');
+        const dialog = page.getByRole('dialog', { name: 'Confirm Clear Log' });
+        await expect(clear).toBeEnabled();
+        const trace = await heldPress(page, clear, '#clear-log-btn', true);
+        await info.attach('Log Clear native held pointer frames', { body: JSON.stringify(trace), contentType: 'application/json' });
+        expectHeldPress(trace, true);
+        await expect(dialog).toBeHidden();
+        expect(writes).toEqual([]);
+
+        await page.locator('#import-from-plan-btn').focus();
+        await page.keyboard.press('Tab');
+        await expect(clear).toBeFocused();
+        expect(await clear.evaluate(node => {
+          const style = getComputedStyle(node);
+          return node.matches(':focus-visible') && style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2;
+        }), 'Tab produces visible focus paint on the real control').toBe(true);
+        await showClearLogFromInput(page, clear);
+        await expect(dialog).toBeVisible();
+        await modalCancel(dialog).click();
+        await expect(dialog).toBeHidden();
+        await expect(clear).toBeFocused();
+        expect(writes).toEqual([]);
+      });
+  }
+
+  motionTest.describe('phone with touchscreen', () => {
+    motionTest.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+    motionTest('opens Log Clear and cancels with real touch taps', async ({ page }, info) => {
+      await page.goto(ROUTES.WORKOUT_LOG);
+      await waitForPageReady(page);
+      expect(await page.evaluate(() => matchMedia('(hover: none) and (pointer: coarse)').matches)).toBe(true);
+      const writes = observeClearLog(page);
+      const clear = page.locator('#clear-log-btn');
+      const dialog = page.getByRole('dialog', { name: 'Confirm Clear Log' });
+      const cancel = modalCancel(dialog);
+      await expect(clear).toBeEnabled();
+      await clear.scrollIntoViewIfNeeded();
+      const touchPoint = await clear.evaluate(node => {
+        const box = node.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        const y = box.top + box.height / 2;
+        return node.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+      });
+      expect(touchPoint, 'Clear Log is a genuine touch hit target').not.toBeNull();
+      const session = await page.context().newCDPSession(page);
+      const read = await armMotionTrace(page, { control: '#clear-log-btn' }, ['touchstart', 'touchcancel', 'pointercancel']);
+      try {
+        await nextMotionFrames(page);
+        await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [touchPoint!] });
+        try {
+          for (let pass = 0; pass < 3; pass++) await nextMotionFrames(page);
+        } finally {
+          await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+        }
+        await nextMotionFrames(page);
+      } finally {
+        await session.detach();
+      }
+      const trace = await read();
+      await info.attach('Log Clear native touchscreen hold and cancellation', {
+        body: JSON.stringify(trace), contentType: 'application/json',
+      });
+      const down = trace.events.find(event => event.name === 'pointerdown' && event.matches.includes('control'));
+      const started = trace.events.find(event => event.name === 'touchstart' && event.matches.includes('control'));
+      const pointerCancelled = trace.events.find(event => event.name === 'pointercancel' && event.matches.includes('control'));
+      const touchCancelled = trace.events.find(event => event.name === 'touchcancel' && event.matches.includes('control'));
+      expect(down).toMatchObject({ trusted: true });
+      expect(started).toMatchObject({ trusted: true });
+      expect(pointerCancelled).toMatchObject({ trusted: true });
+      expect(touchCancelled).toMatchObject({ trusted: true });
+
+      const rest = trace.frames.filter(frame => frame.at < down!.at).at(-1)?.targets.control;
+      const held = trace.frames.filter(frame => frame.at >= down!.at && frame.at < pointerCancelled!.at);
+      const released = trace.frames.filter(frame => frame.at >= touchCancelled!.at);
+      expect(rest, 'resting Clear Log is exposed before touch').toMatchObject({ hit: true, visibility: 'visible', opacity: 1 });
+      expect(held.length, 'actual touch stays down across several sampled frames').toBeGreaterThan(2);
+      expect(released.length, 'the cancellation has a sampled rendered frame').toBeGreaterThan(0);
+
+      const interaction = [...held, ...released];
+      expect(interaction.every(frame => {
+        const control = frame.targets.control;
+        return control?.hit && control.visibility === 'visible' && control.opacity === 1 && !frame.modalOpen;
+      }), 'Clear Log remains exposed and the modal stays closed throughout the hold and cancellation').toBe(true);
+      const pressed = targetPaint(held[0].targets.control!);
+      const restingPaint = targetPaint(rest!);
+      // Touch gesture recognition can defer :active. The first paint is the contract.
+      expect.soft(pressed, 'first rendered touch frame changes real button paint').not.toEqual(restingPaint);
+      expect.soft(held.map(frame => targetPaint(frame.targets.control!)), 'touch paint is stable through the hold')
+        .toEqual(held.map(() => pressed));
+      expect(released.map(frame => targetPaint(frame.targets.control!)), 'the first frame after cancellation returns to resting paint')
+        .toEqual(released.map(() => restingPaint));
+      const restingBounds = targetPosition(rest!);
+      const movement = interaction.flatMap(frame =>
+        targetPosition(frame.targets.control!).map((edge, index) => Math.abs(edge - restingBounds[index])));
+      expect(Math.max(...movement), 'touch press and cancellation keep all four bounds stable').toBeLessThanOrEqual(0.25);
+      expect(trace.events.filter(event => event.name === 'click' && event.matches.includes('control'))).toEqual([]);
+      await expect(dialog).toBeHidden();
+      expect(writes).toEqual([]);
+
+      await clear.evaluate(node => {
+        node.addEventListener('pointerdown', event => {
+          if (event instanceof PointerEvent && event.isTrusted) node.setAttribute('data-test-motion-pointer', event.pointerType);
+        }, { once: true });
+      });
+      await showClearLogFromInput(page, clear, 'touch');
+      await expect(clear).toHaveAttribute('data-test-motion-pointer', 'touch');
+      await expect(cancel).toBeVisible();
+      await cancel.tap();
+      await expect(dialog).toBeHidden();
+      await expect(page.locator('.modal-backdrop')).toHaveCount(0);
+      expect(writes).toEqual([]);
+    });
+  });
+});
+
+async function showClearLogFromInput(page: Page, trigger: Locator, input: 'keyboard' | 'touch' = 'keyboard') {
+  const root = page.locator('#clearLogModal');
+  await root.evaluate(node => {
+    node.removeAttribute('data-test-motion-shown');
+    node.addEventListener('shown.bs.modal', () => node.setAttribute('data-test-motion-shown', 'true'), { once: true });
+  });
+  if (input === 'touch') await trigger.tap();
+  else await page.keyboard.press('Enter');
+  await expect(root).toHaveAttribute('data-test-motion-shown', 'true');
+}
+
+motionTest('Log Clear watchdog finishes a stalled exit and restores the trigger', async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  type Audit = { firstFallback?: number; stillClosing?: boolean; slowed: string[]; hidden: number[] };
+  type ProbeWindow = Window & { readLogWatchdog?: () => Audit };
+
+  await withScoredBench(page.request, async () => {
+    await page.goto(ROUTES.WORKOUT_LOG);
+    await waitForPageReady(page);
+    await expect(page.locator('#workout-log-table tr.ui-record-card').first()).toBeVisible();
+    const trigger = page.locator('#clear-log-btn');
+    const modal = page.locator('#clearLogModal');
+    const writes = observeClearLog(page);
+    await openModalViaTrigger(page, '#clear-log-btn', '#clearLogModal');
+    await modal.evaluate(root => {
+      const dialog = root.querySelector('.modal-dialog')!;
+      const audit: Audit = { slowed: [], hidden: [] };
+      const controller = new AbortController();
+      const options = { capture: true, signal: controller.signal };
+      window.addEventListener('transitionrun', event => {
+        if (root.classList.contains('show')) return;
+        const property = event.target === root ? 'opacity' : event.target === dialog ? 'transform' : null;
+        if (property !== event.propertyName) return;
+        const transition = (event.target as Element).getAnimations().find(animation =>
+          animation instanceof CSSTransition && animation.transitionProperty === property &&
+          animation.effect?.getComputedTiming().duration === 240);
+        if (!transition) return;
+        transition.updatePlaybackRate(0.5);
+        audit.slowed.push(property);
+      }, options);
+      window.addEventListener('transitionend', (event: Event) => {
+        if (event.target !== root || event.isTrusted || event instanceof TransitionEvent || audit.firstFallback !== undefined) return;
+        audit.firstFallback = performance.now();
+        setTimeout(() => {
+          audit.stillClosing = getComputedStyle(root).display === 'block' &&
+            root.getAttribute('aria-modal') === 'true' && document.body.classList.contains('modal-open');
+        }, 0);
+      }, options);
+      root.addEventListener('hidden.bs.modal', () => audit.hidden.push(performance.now()), options);
+      (window as ProbeWindow).readLogWatchdog = () => {
+        controller.abort();
+        return audit;
+      };
+    });
+
+    let audit: Audit;
+    try {
+      await modalCancel(modal).click();
+      await expect(modal).toBeHidden({ timeout: 1500 });
+      await expect(modal).toHaveAttribute('aria-hidden', 'true');
+      await expect(page.locator('.modal-backdrop, body.modal-open')).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+      await openModalViaTrigger(page, '#clear-log-btn', '#clearLogModal');
+      await expect(modal).toHaveAttribute('aria-modal', 'true');
+    } finally {
+      audit = await page.evaluate(() => (window as ProbeWindow).readLogWatchdog!());
+      await info.attach('Stalled Log Clear exit', { body: JSON.stringify(audit), contentType: 'application/json' });
+    }
+
+    expect(audit.slowed.sort()).toEqual(['opacity', 'transform']);
+    expect(audit.stillClosing, 'the first timeout leaves the unfinished modal open and locked').toBe(true);
+    expect(audit.hidden).toHaveLength(1);
+    const grace = audit.hidden[0] - audit.firstFallback!;
+    expect(grace, 'cleanup follows a short grace period while native motion is stalled').toBeGreaterThan(30);
+    expect(grace).toBeLessThan(215);
+    await expectEscapeCloses(page, '#clearLogModal');
+    await expect(trigger).toBeFocused();
+    expect(writes).toEqual([]);
   });
 });

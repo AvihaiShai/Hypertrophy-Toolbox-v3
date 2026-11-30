@@ -1,17 +1,5 @@
 /* Calm Glass 2026 motion primitives. */
 
-@keyframes page-enter {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -21,16 +9,7 @@
   }
 }
 
-/* Instant theme switch. `darkMode.js` adds `.theme-animating` to <html> for the
-   two frames around a toggle so the swap does not cross-fade; theme-dark.css
-   puts an unconditional `transition: all 0.3s` on body, .navbar, .card, .table,
-   .form-control and .btn, and a 0.2s !important one on dark form controls.
-
-   This rule was deleted from the retired static/css/styles.css by ee82643
-   ("chore(redesign): P10 remove legacy CSS sources") without touching the JS,
-   so the suppression was a no-op and the toggle cross-faded for ~300ms against
-   the module's stated intent. Restored here rather than in theme-dark.css,
-   which is pinned by a digest, or a11y.css, whose !important count is pinned. */
+/* Keep the theme swap immediate even when matching components have paint transitions. */
 html.theme-animating,
 html.theme-animating *,
 html.theme-animating *::before,
@@ -39,12 +18,7 @@ html.theme-animating *::after {
   animation: none !important;
 }
 
-/* 1. Wire page-enter to main content wrapper */
-body > .container-fluid.mt-4 {
-  animation: page-enter var(--dur-slow, 360ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
-}
-
-/* 2. Skeleton loader class */
+/* Skeleton loader */
 @keyframes skeleton-shimmer {
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
@@ -74,18 +48,16 @@ body > .container-fluid.mt-4 {
   background-size: 200% 100%;
 }
 
-/* 3. Success pulse for save buttons */
+/* Plan Add confirmation */
 @keyframes success-pulse {
   0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6); }
   70% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
   100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
 }
 
-/* `.is-success` is applied by JS to `#add_exercise_btn` only, for 1000ms after
-   a successful add (workout-plan-add-exercise.js:275-278). Only the animation
-   ever rendered: the fill, border and text colours were beaten on that element
-   in both themes and were removed by WP4.4-c as proven non-winners. The green
-   pulse ring the animation draws is unaffected. */
-.is-success {
-  animation: success-pulse 1s var(--ease-out, ease) !important;
+/* Add confirmation keeps its label in either preference. The ring is ordinary-only. */
+@media (prefers-reduced-motion: no-preference) {
+  .is-success {
+    animation: success-pulse 1s var(--ease-out);
+  }
 }

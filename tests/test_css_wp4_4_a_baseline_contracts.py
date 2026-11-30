@@ -155,7 +155,7 @@ def test_layer_membership_is_recorded_exactly_and_frozen() -> None:
     # The Plan-only workout block was retired; its slot remains declared.
     assert layers["spans"]["components.css"] == []
     assert layers["spans"]["pages-workout-plan.css"] == [
-        {"layer": "workout-dropdowns", "openLine": 6, "closeLine": 97}
+        {"layer": "workout-dropdowns", "openLine": 6, "closeLine": 77}
     ]
     assert layers["spans"]["navbar.css"] == [
         {"layer": "navbar", "openLine": 2, "closeLine": 22}

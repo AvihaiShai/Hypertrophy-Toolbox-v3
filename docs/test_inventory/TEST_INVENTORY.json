@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 807
+      "tests": 874
     },
     "specs": [
       {
@@ -94,7 +94,7 @@
       {
         "in_required_functional_set": true,
         "spec": "dark-mode.spec.ts",
-        "tests": 7
+        "tests": 12
       },
       {
         "in_required_functional_set": true,
@@ -104,7 +104,7 @@
       {
         "in_required_functional_set": false,
         "spec": "erase-flow.spec.ts",
-        "tests": 28
+        "tests": 32
       },
       {
         "in_required_functional_set": true,
@@ -119,7 +119,7 @@
       {
         "in_required_functional_set": true,
         "spec": "exercise-interactions.spec.ts",
-        "tests": 26
+        "tests": 30
       },
       {
         "in_required_functional_set": false,
@@ -149,7 +149,7 @@
       {
         "in_required_functional_set": true,
         "spec": "nav-dropdown.spec.ts",
-        "tests": 30
+        "tests": 42
       },
       {
         "in_required_functional_set": false,
@@ -164,7 +164,7 @@
       {
         "in_required_functional_set": false,
         "spec": "program-backup.spec.ts",
-        "tests": 81
+        "tests": 87
       },
       {
         "in_required_functional_set": true,
@@ -194,12 +194,12 @@
       {
         "in_required_functional_set": true,
         "spec": "ui-hardening.spec.ts",
-        "tests": 38
+        "tests": 47
       },
       {
         "in_required_functional_set": true,
         "spec": "user-profile.spec.ts",
-        "tests": 46
+        "tests": 48
       },
       {
         "in_required_functional_set": true,
@@ -224,12 +224,12 @@
       {
         "in_required_functional_set": true,
         "spec": "volume-progress.spec.ts",
-        "tests": 16
+        "tests": 21
       },
       {
         "in_required_functional_set": true,
         "spec": "volume-splitter.spec.ts",
-        "tests": 113
+        "tests": 120
       },
       {
         "in_required_functional_set": true,
@@ -244,15 +244,15 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 61
+        "tests": 84
       }
     ],
     "total_spec_files": 35,
-    "total_tests": 1053
+    "total_tests": 1130
   },
   "pytest": {
-    "collected_deterministic": 4956,
-    "deterministic_files": 147,
+    "collected_deterministic": 4996,
+    "deterministic_files": 148,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -363,6 +363,10 @@
       {
         "file": "tests/test_css_field_separator_contracts.py",
         "tests": 10
+      },
+      {
+        "file": "tests/test_css_motion_redesign_contracts.py",
+        "tests": 40
       },
       {
         "file": "tests/test_css_theme_animating_contracts.py",
@@ -853,7 +857,7 @@
         "tests": 41
       }
     ],
-    "total_files": 148
+    "total_files": 149
   },
   "schema_version": 2,
   "vitest": {

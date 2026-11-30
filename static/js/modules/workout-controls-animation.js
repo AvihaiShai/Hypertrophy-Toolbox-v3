@@ -6,6 +6,7 @@
  */
 
 const ANIMATION_DURATION = 300; // milliseconds
+const animationTimers = new WeakMap();
 
 // Target input IDs for workout controls
 const WORKOUT_CONTROL_IDS = [
@@ -24,7 +25,8 @@ const WORKOUT_CONTROL_IDS = [
  */
 function triggerValueChangedAnimation(inputElement) {
     if (!inputElement) return;
-    
+
+    clearTimeout(animationTimers.get(inputElement));
     // Remove class first to allow re-triggering animation
     inputElement.classList.remove('value-changed');
     
@@ -35,9 +37,10 @@ function triggerValueChangedAnimation(inputElement) {
     inputElement.classList.add('value-changed');
     
     // Remove the class after animation completes
-    setTimeout(() => {
+    animationTimers.set(inputElement, setTimeout(() => {
         inputElement.classList.remove('value-changed');
-    }, ANIMATION_DURATION);
+        animationTimers.delete(inputElement);
+    }, ANIMATION_DURATION));
 }
 
 /**
@@ -97,10 +100,9 @@ function handleKeyboardChange(event) {
 
 /**
  * Initializes event listeners for a single workout control input.
- * @param {string} inputId - The ID of the input element
+ * @param {HTMLInputElement} input - A Plan Add control
  */
-function initializeInputAnimation(inputId) {
-    const input = document.getElementById(inputId);
+function initializeInputAnimation(input) {
     if (!input) return;
     
     // Store initial value to detect changes
@@ -163,12 +165,11 @@ function initializeInputAnimation(inputId) {
  * Sets up event listeners on all workout control inputs.
  */
 export function initializeWorkoutControlsAnimation() {
-    // Only initialize on workout plan page
-    const workoutControlsPanel = document.querySelector('[data-section="controls"]');
+    const workoutControlsPanel = document.querySelector('#workout[data-page="workout-plan"] .plan-add');
     if (!workoutControlsPanel) return;
     
     WORKOUT_CONTROL_IDS.forEach(inputId => {
-        initializeInputAnimation(inputId);
+        initializeInputAnimation(workoutControlsPanel.querySelector(`input#${inputId}`));
     });
     
     console.log('[WorkoutControlsAnimation] Initialized value-changed animations for workout controls');

@@ -24,6 +24,7 @@ import {
   planPost, planRow, planRows, routineTab,
 } from './workout-plan-fixture';
 import { filterToggle, setDetails } from './workout-plan-redesign';
+import { armMotion, noNamedMotion, observed, ordinaryWitness, readMotion } from './motion-feedback';
 
 const TEST_ROUTINE = 'GYM - Full Body - Workout A';
 
@@ -645,7 +646,10 @@ test.describe('Routine Tab Navigation', () => {
   });
 });
 
-async function dragByPlanHandle(page: Page, sourceId: number, targetId: number, fitCards = false) {
+async function dragByPlanHandle(
+  page: Page, sourceId: number, targetId: number, fitCards = false,
+  probeDuringDrag?: () => Promise<void>,
+) {
   const source = planRow(page, sourceId).locator('.drag-handle');
   const target = planRow(page, targetId);
   await source.scrollIntoViewIfNeeded();
@@ -676,19 +680,23 @@ async function dragByPlanHandle(page: Page, sourceId: number, targetId: number, 
   const response = page.waitForResponse(result => new URL(result.url()).pathname === '/update_exercise_order');
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(destination.x, destination.y, { steps: 14 });
-  if (fitCards) {
-    await page.locator('#workout_plan_table_body').evaluate(async (body) => {
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-      const transforms = [...body.querySelectorAll(':scope > tr')]
-        .flatMap(row => row.getAnimations())
-        .filter(animation => animation instanceof CSSTransition && animation.transitionProperty === 'transform' &&
-          Number.isFinite(animation.effect?.getComputedTiming().endTime));
-      await Promise.allSettled(transforms.map(animation => animation.finished));
-    });
+  try {
+    await page.mouse.move(destination.x, destination.y, { steps: 14 });
+    if (fitCards) {
+      await page.locator('#workout_plan_table_body').evaluate(async (body) => {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        const transforms = [...body.querySelectorAll(':scope > tr')]
+          .flatMap(row => row.getAnimations())
+          .filter(animation => animation instanceof CSSTransition && animation.transitionProperty === 'transform' &&
+            Number.isFinite(animation.effect?.getComputedTiming().endTime));
+        await Promise.allSettled(transforms.map(animation => animation.finished));
+      });
+    }
+    await page.mouse.move(destination.x + 2, destination.y);
+    await probeDuringDrag?.();
+  } finally {
+    await page.mouse.up();
   }
-  await page.mouse.move(destination.x + 2, destination.y);
-  await page.mouse.up();
   const ordered = await response;
   expect(ordered.ok()).toBe(true);
   return ordered.request().postDataJSON();
@@ -842,4 +850,52 @@ guardedTest.describe('Plan redesign acceptance', () => {
       });
     }
   });
+});
+
+
+guardedTest.describe('Motion acceptance · Plan partner cue and saved order', () => {
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    for (const width of [390, 1440]) {
+      guardedTest('drags a real linked row · ' + reducedMotion + ' · ' + width, async ({ page }, info) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.emulateMedia({ reducedMotion });
+        await seedTwoDragRoutines(page);
+        await addPlanRow(page.request, ROUTINE_A, 'Barbell Curl');
+        const [first, partner, last] = (await planData(page.request)).filter(row => row.routine === ROUTINE_A);
+        const linked = await planPost(page.request, '/api/superset/link', { exercise_ids: [partner.id, last.id] });
+        const group: string = linked.data.superset_group;
+        expect(group).toBeTruthy();
+        await loadPlan(page);
+        await routineTab(page, ROUTINE_A).click();
+        await expect(planRows(page).locator('.exercise-name')).toHaveText([first.exercise, partner.exercise, last.exercise]);
+        const active = 'tr[data-exercise-id="' + partner.id + '"].superset-partner-dragging';
+        const payload = await dragByPlanHandle(page, last.id, first.id, width === 390, async () => {
+          await expect(page.locator(active)).toBeVisible();
+          await armMotion(page, [active]);
+          const frames = await readMotion(page, info, 'held-physical-row-drag');
+          const cue = observed(frames, active);
+          expect(cue.every(sample => sample.outline.includes('dashed')), 'partner outline is painted throughout drag').toBe(true);
+          if (reducedMotion === 'no-preference') ordinaryWitness(cue, /partner-pulse/, 'opacity', 'drag partner pulse');
+          else {
+            noNamedMotion(cue, /partner-pulse/, 'reduced drag partner');
+            expect(new Set(cue.map(sample => sample.opacity)).size, 'reduced partner cue is static').toBe(1);
+          }
+        });
+        expect(payload).toEqual([
+          { id: last.id, order: 1 }, { id: partner.id, order: 2 }, { id: first.id, order: 3 },
+        ]);
+        await expect(page.locator('.superset-partner-dragging')).toHaveCount(0);
+        // The rendered order and explicit API read below prove persistence. Avoid
+        // coupling this check to a separate Chromium reload response body cache.
+        await page.reload();
+        await routineTab(page, ROUTINE_A).click();
+        await expect(planRows(page).locator('.exercise-name')).toHaveText([last.exercise, partner.exercise, first.exercise]);
+        await expect(page.locator('.superset-partner-dragging')).toHaveCount(0);
+        const saved = (await planData(page.request)).filter(row => row.routine === ROUTINE_A);
+        expect(saved.map(row => [row.id, row.superset_group, row.exercise_order])).toEqual([
+          [last.id, group, 1], [partner.id, group, 2], [first.id, null, 3],
+        ]);
+      });
+    }
+  }
 });

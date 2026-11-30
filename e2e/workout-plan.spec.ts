@@ -7,6 +7,11 @@
  * - Add exercise flow
  * - Export actions
  */
+import {
+  armColdMotion, armMotion, armScroll, expectImmediateDisclosure, expectInstantVertical, expectKeyboardPaint, holdRequest,
+  noNamedMotion, observed, ordinaryWitness, readMotion, readScroll, stationaryHover,
+} from './motion-feedback';
+import { armMotionTrace, nextMotionFrames, targetPaint, targetPosition } from './motion-interactions';
 import type { Locator, Page, Route } from '@playwright/test';
 import { test, expect } from './console-guard';
 import {
@@ -1987,4 +1992,679 @@ test.describe('Plan redesign acceptance', () => {
       expect((await planData(page.request))[0].exercise).toBe(SQUAT);
     });
   });
+});
+
+
+
+const motionAdd = '#add_exercise_btn';
+const motionAddSpinner = '#add_exercise_btn .fa-spin';
+const motionInvalidExercise = '#exercise_button';
+const motionExercise = '#exercise';
+
+function motionResponse(page: Page, endpoint: string) {
+  return page.waitForResponse(response =>
+    new URL(response.url()).pathname === endpoint && response.request().method() === 'POST');
+}
+
+async function selectMotionRoutine(page: Page) {
+  // The cascade uses native selects. Keyboard selection produces trusted changes.
+  for (const selector of ['#routine-env', '#routine-program', '#routine-day']) {
+    const select = page.locator(selector);
+    await expect(select.locator('option')).not.toHaveCount(1);
+    await select.press('ArrowDown');
+  }
+  await expect(page.locator('#routine')).toHaveValue(ROUTINE_A);
+}
+
+async function prepareMotionAdd(page: Page) {
+  await loadPlan(page);
+  const catalog = page.waitForResponse(res =>
+    decodeURIComponent(new URL(res.url()).pathname) === '/get_routine_exercises/' + ROUTINE_A);
+  await selectMotionRoutine(page);
+  expect((await catalog).ok()).toBe(true);
+  const picker = page.locator('.wpdd:has(#exercise) .wpdd-button');
+  await expect(picker).toBeVisible();
+  await picker.click();
+  const search = page.locator('#exercise_button_listbox .wpdd-search');
+  await search.fill(BENCH);
+  await page.locator('#exercise_button_listbox .wpdd-option').filter({ hasText: new RegExp('^' + BENCH + '$') }).click();
+  await expect(page.locator('#exercise')).toHaveValue(BENCH);
+  await waitForWorkoutPlanReady(page);
+}
+
+async function addWithHeldMotion(page: Page, info: import('@playwright/test').TestInfo, label: string) {
+  const pending = await holdRequest(page, '**/add_exercise', 'POST');
+  const added = motionResponse(page, '/add_exercise');
+  const button = page.locator(motionAdd);
+  let loadingFrames: Awaited<ReturnType<typeof readMotion>>;
+  try {
+    await button.click();
+    await expect.poll(pending.count).toBe(1);
+    await expect(button).toBeDisabled();
+    await expect(button).toHaveAttribute('aria-busy', 'true');
+    await expect(button).toHaveText('Adding...');
+    await expect(page.locator('#global-loading-indicator')).toBeVisible();
+    await armMotion(page, [motionAddSpinner, '#global-loading-indicator']);
+    // Native mouse input on a disabled button must leave the pending request alone.
+    const box = (await button.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await button.press('Enter');
+    expect(pending.count(), 'a pending Add accepts no duplicate activation').toBe(1);
+    loadingFrames = await readMotion(page, info, label + '-loading');
+    await armMotion(page, [motionAdd]);
+  } finally {
+    pending.release();
+  }
+  const response = await added;
+  expect(response.status()).toBe(200);
+  expect((await response.json()).ok).toBe(true);
+  await expectToast(page, /exercise added/i);
+  await expect(button).toBeEnabled();
+  await expect(button).toHaveAttribute('aria-busy', 'false');
+  await expect(page.locator('#global-loading-indicator')).toBeHidden();
+  await expect(planRows(page).locator('.exercise-name')).toHaveText([BENCH]);
+  expect(await planData(page.request)).toMatchObject([{ exercise: BENCH, routine: ROUTINE_A, sets: 4 }]);
+  return { loading: observed(loadingFrames, motionAddSpinner), add: observed(await readMotion(page, info, label + '-add'), motionAdd) };
+}
+
+test.describe('Motion acceptance · Plan validation and saved feedback', () => {
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    test('real invalid, value change, pending and saved Add, and pending and saved Swap · ' + reducedMotion, async ({ page }, info) => {
+      await page.emulateMedia({ reducedMotion });
+      await loadPlan(page);
+      const add = page.locator(motionAdd);
+      let addPosts = 0;
+      page.on('request', request => {
+        if (new URL(request.url()).pathname === '/add_exercise' && request.method() === 'POST') addPosts++;
+      });
+      await armMotion(page, ['#routine-env', '#liveToast']);
+      await add.click();
+      await expectToast(page, /Please select: Routine/i);
+      await expect(page.locator('#routine-env')).toHaveAttribute('aria-invalid', 'true');
+      expect(addPosts, 'invalid submission sends no Add request').toBe(0);
+      const rejected = await readMotion(page, info, 'invalid-routine');
+      await selectMotionRoutine(page);
+      const exerciseTrigger = page.locator(motionInvalidExercise);
+      await exerciseTrigger.click();
+      await page.locator('#exercise_button_listbox .wpdd-option[data-value=""]').click();
+      await expect(page.locator(motionExercise)).toHaveValue('');
+      await armMotion(page, [motionInvalidExercise, '#liveToast']);
+      await add.click();
+      await expectToast(page, /Please select: Exercise/i);
+      await expect(exerciseTrigger).toHaveAttribute('aria-invalid', 'true');
+      expect(addPosts, 'missing exercise also sends no Add request').toBe(0);
+      const missingExercise = await readMotion(page, info, 'invalid-exercise');
+      if (reducedMotion === 'no-preference') {
+        ordinaryWitness(observed(rejected, '#routine-env'), /^shake$/, 'transform', 'invalid cascade shake');
+        ordinaryWitness(observed(missingExercise, motionInvalidExercise), /shake-invalid/, 'transform', 'invalid exercise shake');
+      } else {
+        noNamedMotion(observed(rejected, '#routine-env'), /shake/, 'reduced cascade shake');
+        noNamedMotion(observed(missingExercise, motionInvalidExercise), /shake/, 'reduced exercise shake');
+      }
+      // Return to a new Plan document so the success arm uses the same fixture as
+      // the independent Add mutation cases.
+      await prepareMotionAdd(page);
+      const sets = page.locator('#sets');
+      await sets.scrollIntoViewIfNeeded();
+      await armMotion(page, ['#sets']);
+      await sets.fill('4');
+      await expect(sets).toHaveValue('4');
+      const valuePaint = observed(await readMotion(page, info, 'sets-value'), '#sets');
+      if (reducedMotion === 'no-preference') {
+        const changed = valuePaint.filter(paint => /inputValuePulse/.test(paint.animation));
+        expect.soft(changed.length, 'changed Sets named animation').toBeGreaterThanOrEqual(2);
+        expect.soft(new Set(changed.map(paint => paint.opacity)).size, 'changed Sets rendered interpolation').toBeGreaterThan(1);
+      } else {
+        noNamedMotion(valuePaint, /inputValuePulse/, 'reduced changed Sets');
+      }
+
+      const addPaint = await addWithHeldMotion(page, info, 'normal');
+      expect(addPosts).toBe(1);
+      if (reducedMotion === 'no-preference') {
+        ordinaryWitness(addPaint.add, /success-pulse/, 'shadow', 'successful Add pulse');
+        ordinaryWitness(addPaint.loading, /fa-spin/, 'transform', 'pending Add spinner');
+      } else {
+        expect.soft(addPaint.add.map(paint => paint.animation), 'reduced successful Add').not.toContain('success-pulse');
+        expect.soft(new Set(addPaint.add.map(paint => paint.shadow)).size, 'reduced Add ring stays static').toBe(1);
+        noNamedMotion(addPaint.loading, /fa-spin/, 'reduced pending Add');
+      }
+
+      const [record] = await planData(page.request);
+      const row = planRow(page, record.id);
+      const swap = row.locator('.btn-swap');
+      const swapSpinner = 'tr[data-exercise-id="' + record.id + '"] .btn-swap-icon--spinner';
+      const rowSelector = 'tr[data-exercise-id="' + record.id + '"]';
+      const pending = await holdRequest(page, '**/replace_exercise', 'POST');
+      const swapped = motionResponse(page, '/replace_exercise');
+      try {
+        await swap.click();
+        await expect.poll(pending.count).toBe(1);
+        await expect(swap).toBeDisabled();
+        await expect(swap).toContainText('Swap');
+        await expect(page.locator(swapSpinner + ' svg circle')).toBeVisible();
+        await armMotion(page, [swapSpinner]);
+        const loading = observed(await readMotion(page, info, 'swap-spinner'), swapSpinner);
+        if (reducedMotion === 'no-preference') ordinaryWitness(loading, /swapButtonSpin/, 'transform', 'pending Swap');
+        else noNamedMotion(loading, /swapButtonSpin/, 'reduced pending Swap');
+        await armMotion(page, [rowSelector]);
+      } finally {
+        pending.release();
+      }
+      const response = await swapped;
+      expect(response.status()).toBe(200);
+      const payload = await response.json();
+      expect(payload.ok).toBe(true);
+      const replacement: string = payload.data.new_exercise;
+      expect(replacement).toBeTruthy();
+      expect(replacement).not.toBe(BENCH);
+      await expect(row.locator('.exercise-name')).toHaveText(replacement);
+      await expectToast(page, 'Replaced "' + BENCH + '" → "' + replacement + '"');
+      await expect(swap).toBeEnabled();
+      expect(await planData(page.request)).toMatchObject([{ id: record.id, exercise: replacement, sets: 4 }]);
+      const swappedPaint = observed(await readMotion(page, info, 'swapped-row'), rowSelector);
+      if (reducedMotion === 'no-preference') ordinaryWitness(swappedPaint, /swapHighlight/, 'background', 'successful Swap');
+      else noNamedMotion(swappedPaint, /swapHighlight/, 'reduced successful Swap');
+    });
+  }
+
+  for (const feedback of ['add', 'loading'] as const) {
+    test('missing-ordinary-feedback · ' + feedback + ' detector rejects suppression and recovers', async ({ page }, info) => {
+      for (const arm of ['known-good', 'suppressed', 'restored'] as const) {
+        await planPost(page.request, '/clear_workout_plan');
+        await prepareMotionAdd(page);
+        await page.locator('#sets').fill('4');
+        const temporary = arm === 'suppressed' ? await page.addStyleTag({
+          content: (feedback === 'add' ? 'html #add_exercise_btn.is-success' : 'html #add_exercise_btn .fa-spin') +
+            ' { animation: none !important; }',
+        }) : null;
+        try {
+          const paints = await addWithHeldMotion(page, info, feedback + '-' + arm);
+          const detector = 'missing-ordinary-feedback · ' + feedback;
+          const verify = () => ordinaryWitness(paints[feedback], feedback === 'add' ? /success-pulse/ : /fa-spin/,
+            feedback === 'add' ? 'shadow' : 'transform', detector);
+          if (arm === 'suppressed') expect(verify, 'only the rendered feedback detector rejects the mutation').toThrow(detector);
+          else verify();
+        } finally {
+          await temporary?.evaluate(style => style.parentNode?.removeChild(style));
+        }
+      }
+    });
+  }
+});
+
+
+
+test.describe('Motion acceptance · Plan picker, cascade and filtering', () => {
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    test('native cascade distinguishes cold/history entry and genuine enablement · ' + reducedMotion, async ({ page }, info) => {
+      await page.emulateMedia({ reducedMotion });
+      const program = '#routine-program';
+      const day = '#routine-day';
+      await armColdMotion(page, [program, day]);
+      await loadPlan(page);
+      await expect(page.locator(program)).toBeDisabled();
+      await expect(page.locator(day)).toBeDisabled();
+      const cold = await readMotion(page, info, 'plan-cold-cascade');
+      for (const selector of [program, day]) noNamedMotion(observed(cold, selector), /enablePulse/, 'cold cascade ' + selector);
+      await armMotion(page, [program, day]);
+      const environment = page.locator('#routine-env');
+      const programSelect = page.locator(program);
+      const daySelect = page.locator(day);
+      await expect(environment.locator('option')).not.toHaveCount(1);
+      await environment.press('ArrowDown');
+      await expect(programSelect).toBeEnabled();
+      // Keyboard focus suppresses the shadow, so sample before advancing.
+      await nextMotionFrames(page);
+      await expect(programSelect.locator('option')).not.toHaveCount(1);
+      await programSelect.press('ArrowDown');
+      await expect(daySelect).toBeEnabled();
+      await nextMotionFrames(page);
+      await expect(daySelect.locator('option')).not.toHaveCount(1);
+      await daySelect.press('ArrowDown');
+      await expect(page.locator('#routine')).toHaveValue(ROUTINE_A);
+      for (const selector of [program, day]) await expect(page.locator(selector)).toBeEnabled();
+      await expectKeyboardPaint(daySelect);
+      const enabled = await readMotion(page, info, 'trusted-cascade');
+      expect(enabled.some(frame => frame.trustedInput)).toBe(true);
+      for (const selector of [program, day]) {
+        const paints = observed(enabled, selector);
+        if (reducedMotion === 'no-preference') {
+          ordinaryWitness(paints.filter(paint => !paint.focused), /enablePulse/, 'shadow', 'visible user enablement of ' + selector);
+        } else {
+          noNamedMotion(paints, /enablePulse/, 'reduced cascade ' + selector);
+        }
+      }
+
+      await page.goto(ROUTES.HOME);
+      await page.goBack();
+      await expect(page.locator('#routine')).toHaveValue('');
+      await expect(page.locator(program)).toBeDisabled();
+      await expect(page.locator(day)).toBeDisabled();
+      // BFCache can retain the first meter; arm a new in-document sample if it did.
+      const restored = await readMotion(page, info, 'plan-history-cascade');
+      const afterReturn = restored.filter(frame => !frame.trustedInput);
+      for (const selector of [program, day]) noNamedMotion(observed(afterReturn, selector), /enablePulse/, 'history cascade ' + selector);
+    });
+
+    test('filter keeps its chips and rebuilt keyboard options without a decorative glow · ' + reducedMotion, async ({ page }, info) => {
+      await page.emulateMedia({ reducedMotion });
+      await loadPlan(page);
+      await filterToggle(page).click();
+      const select = page.locator('select[data-filter-key="Primary Muscle Group"]');
+      const trigger = page.locator('.wpdd:has(select[data-filter-key="Primary Muscle Group"]) .wpdd-button');
+      const popover = page.locator('#' + await trigger.getAttribute('aria-controls'));
+      await trigger.click();
+      const response = motionResponse(page, '/filter_exercises');
+      await armMotion(page, [motionExercise, '#exercise_button']);
+      await popover.getByRole('option', { name: 'Chest', exact: true }).click();
+      const filter = await response;
+      expect(filter.ok()).toBe(true);
+      expect(filter.request().postDataJSON()).toEqual({ 'Primary Muscle Group': 'chest' });
+      const payload = await filter.json();
+      const exercises: string[] = payload.data ?? payload;
+      expect(exercises.length).toBeGreaterThan(0);
+      await expect(select).not.toHaveValue('');
+      await expect(page.getByRole('button', { name: /remove filter: primary muscle group: chest/i })).toBeVisible();
+      await expect(page.locator('#exercise-match-count')).toHaveText(exercises.length + ' matching');
+      await expect(page.locator('#exercise option')).toHaveCount(exercises.length + 1);
+      const frames = await readMotion(page, info, 'filter-selection');
+      // The underlying select represents filter provenance even when visually
+      // replaced by the accessible trigger.
+      const nativeAnimations = frames.map(frame => frame.rendered[motionExercise]?.animation);
+      expect.soft(nativeAnimations, 'the real rebuilt select drops the filter glow').not.toContain('glowPulse');
+      noNamedMotion(observed(frames, '#exercise_button'), /glowPulse/i, 'no glow on the enhanced trigger');
+
+      const picker = page.locator('#exercise_button');
+      await picker.press('Enter');
+      const search = page.locator('#exercise_button_listbox .wpdd-search');
+      await expect(search).toBeFocused();
+      const option = exercises[0];
+      await search.fill(option);
+      const choice = page.locator('#exercise_button_listbox').getByRole('option', { name: option, exact: true });
+      await expect(choice).toBeVisible();
+      await search.press('ArrowDown');
+      await search.press('Enter');
+      await expect(page.locator('#exercise')).toHaveValue(option);
+      await expect(picker).toBeFocused();
+      await expectKeyboardPaint(picker);
+      await expect(choice).toBeHidden();
+    });
+
+    test('Execution Style Picker opens below and above without entry travel and saves by key · ' + reducedMotion, async ({ page }, info) => {
+      await page.setViewportSize({ width: 1250, height: 900 });
+      await page.emulateMedia({ reducedMotion });
+      for (const name of [BENCH, ROW, SQUAT, DEADLIFT, 'Barbell Curl']) await addPlanRow(page.request, ROUTINE_A, name);
+      const records = await planData(page.request);
+      await loadPlan(page);
+      await setPlanView(page, 'advanced');
+      const surface = '.execution-style-picker';
+      const picker = page.locator(surface);
+      for (const above of [false, true]) {
+        const record = above ? records.at(-1)! : records[0];
+        await setDetails(page, record.id, true);
+        const badge = planRow(page, record.id).locator('.execution-style-cell .badge');
+        await badge.scrollIntoViewIfNeeded();
+        await badge.evaluate((node, above) => {
+          const rect = node.getBoundingClientRect();
+          const top = above ? innerHeight - 100 : 180;
+          window.scrollBy({ top: rect.top - top, behavior: 'instant' });
+        }, above);
+        await armMotion(page, [surface]);
+        await badge.click();
+        await expect(picker).toBeVisible();
+        const frames = await readMotion(page, info, above ? 'execution-picker-above' : 'execution-picker-below');
+        const paints = observed(frames, surface);
+        await expect(picker).toHaveClass(above ? /picker-dropup/ : /^(?!.*picker-dropup)/);
+        const decorative = paints.filter(paint => /picker-appear/.test(paint.animation));
+        expect.soft(decorative, 'Execution Style Picker entry is immediate').toEqual([]);
+        expect.soft(paints.every(paint => paint.opacity === '1' && paint.transform === 'none'),
+          'picker visible at its endpoint').toBe(true);
+        const standard = picker.locator('input[value="standard"]');
+        const amrap = picker.locator('input[value="amrap"]');
+        await expect(standard).toBeChecked();
+        // The shipped radio inputs are removed from tab order by display:none.
+        // Exercise the real labeled choice and the picker controls accessible by key.
+        await picker.locator('label:has(input[value="amrap"])').click();
+        await expect(amrap).toBeChecked();
+        await expect(picker.getByText(/Time Cap/)).toBeVisible();
+        await picker.getByRole('button', { name: 'Close', exact: true }).press('Tab');
+        const timeCap = picker.getByRole('spinbutton');
+        await expect(timeCap).toBeFocused();
+        await expectKeyboardPaint(timeCap);
+        if (!above) {
+          await picker.getByRole('button', { name: 'Cancel', exact: true }).press('Enter');
+          await expect(picker).toHaveCount(0);
+          continue;
+        }
+        const apply = picker.getByRole('button', { name: /\bApply$/ });
+        await expect(apply).toBeVisible();
+        const save = motionResponse(page, '/api/execution_style');
+        await apply.press('Enter');
+        expect((await save).ok()).toBe(true);
+        await expectToast(page, /Execution style set to AMRAP/);
+        await expect(picker).toHaveCount(0);
+        expect((await planData(page.request)).find(row => row.id === record.id)).toMatchObject({ execution_style: 'amrap' });
+      }
+    });
+  }
+
+  test('held real muscle diagram request displays an animated skeleton and then the SVG', async ({ page }, info) => {
+    const held = await holdRequest(page, '**/body_anterior.svg', 'GET');
+    try {
+      await loadPlan(page);
+      await expect.poll(held.count).toBe(1);
+      await moreButton(page).click();
+      await page.locator('#generate-plan-btn').click();
+      const skeleton = '#muscle-selector-container .skeleton';
+      await expect(page.locator(skeleton)).toBeVisible();
+      await armMotion(page, [skeleton]);
+      ordinaryWitness(observed(await readMotion(page, info, 'pending-bodymap-asset'), skeleton),
+        /skeleton-shimmer/, 'backgroundPosition', 'Plan muscle map skeleton');
+    } finally {
+      held.release();
+    }
+    await expect(page.locator('#muscle-selector-container #svg-container svg')).toBeVisible();
+    await expect(page.locator('#muscle-selector-container .skeleton')).toHaveCount(0);
+  });
+});
+
+
+
+test.describe('Motion acceptance · Plan disclosure and actual scrollports', () => {
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    test('estimate disclosure opens and closes with its real chevron · ' + reducedMotion, async ({ page }, info) => {
+      await page.emulateMedia({ reducedMotion });
+      await prepareMotionAdd(page);
+      const toggle = page.locator('#workout-estimate-trace-toggle');
+      const region = '#workout-estimate-trace';
+      const indicator = '#workout-estimate-trace-toggle .fa-chevron-down';
+      await expect(toggle).toBeVisible();
+      await expectImmediateDisclosure(page, toggle, region, indicator, info, 'Plan estimate open');
+      await expect(page.locator(region)).not.toBeEmpty();
+      await expectImmediateDisclosure(page, toggle, region, indicator, info, 'Plan estimate close');
+    });
+
+    test('Add first exercise reaches the actual offscreen environment · ' + reducedMotion, async ({ page }, info) => {
+      await page.setViewportSize({ width: 390, height: 480 });
+      await page.emulateMedia({ reducedMotion });
+      await loadPlan(page);
+      const add = page.getByRole('button', { name: 'Add first exercise', exact: true });
+      await add.scrollIntoViewIfNeeded();
+      await add.evaluate(node => window.scrollBy({
+        top: node.getBoundingClientRect().bottom - innerHeight + 12, behavior: 'instant',
+      }));
+      const field = page.locator('#routine-env');
+      await armScroll(page, '#routine-env', false, false);
+      await add.click();
+      await expect(field).toBeFocused();
+      await expect(field).toBeInViewport({ ratio: 1 });
+      const call = await readScroll(page, info, 'plan-environment-target');
+      expect(call.before.targetTop, 'Plan environment starts offscreen below Add first').toBeGreaterThan(480);
+      if (reducedMotion === 'reduce') expectInstantVertical(call, 'Plan reduced environment scroll');
+      expect(await field.evaluate(node =>
+        node.getBoundingClientRect().top >= document.querySelector('#navbar')!.getBoundingClientRect().bottom)).toBe(true);
+    });
+
+    test('populated Advanced table scrolls to an offscreen cell · ' + reducedMotion, async ({ page }, info) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.emulateMedia({ reducedMotion });
+      await addPlanRow(page.request, ROUTINE_A, BENCH);
+      await loadPlan(page);
+      await setPlanView(page, 'advanced');
+      const wrapper = page.locator('.tbl-wrap:has(#workout_plan_table_body)');
+      const port = wrapper.locator('.plan-table-region');
+      const trace = await planTableScroll(port);
+      await info.attach('advanced-overflow-scroll', { body: JSON.stringify(trace), contentType: 'application/json' });
+      if (reducedMotion === 'reduce') {
+        assertPlanTableInstant(trace);
+        await expect(wrapper, 'reduced motion also neutralizes the inherited table-wrapper declaration')
+          .toHaveCSS('scroll-behavior', 'auto');
+      }
+    });
+  }
+
+  test('reduced-motion-scroll-css · real scrollport rejects temporary smooth and then recovers', async ({ page }, info) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await addPlanRow(page.request, ROUTINE_A, BENCH);
+    await loadPlan(page);
+    await setPlanView(page, 'advanced');
+    const port = page.locator('.plan-table-region:has(#workout_plan_table_body)');
+    for (const arm of ['known-good', 'smooth', 'restored'] as const) {
+      const temporary = arm === 'smooth' ? await page.addStyleTag({
+        content: 'html #main-content .plan-table-region { scroll-behavior: smooth !important; }',
+      }) : null;
+      try {
+        const trace = await planTableScroll(port);
+        await info.attach('plan-table-' + arm, { body: JSON.stringify(trace), contentType: 'application/json' });
+        const verify = () => assertPlanTableInstant(trace);
+        if (arm === 'smooth') {
+          expect(trace.frames.some(x => x > 1 && x < trace.distance - 1), 'perturbation supplies interior scrolling').toBe(true);
+          expect(verify).toThrow('reduced-motion-scroll-css');
+        } else verify();
+      } finally {
+        await temporary?.evaluate(style => style.parentNode?.removeChild(style));
+      }
+    }
+  });
+});
+
+async function planTableScroll(port: Locator) {
+  const result = await port.evaluate(async element => {
+    const wrapper = element as HTMLElement;
+    const cell = wrapper.querySelector('#workout_plan_table_body td[data-label="Actions"]')!;
+    wrapper.scrollTo({ left: 0, behavior: 'instant' });
+    const portRight = wrapper.getBoundingClientRect().right;
+    const originalLeft = cell.getBoundingClientRect().left;
+    const distance = wrapper.scrollWidth - wrapper.clientWidth;
+    wrapper.scrollTo({ left: distance });
+    const immediate = wrapper.scrollLeft;
+    const frames: number[] = [];
+    // Sampling stops at the real endpoint, or after a bounded missed endpoint.
+    for (let i = 0; i < 48; i++) {
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      frames.push(wrapper.scrollLeft);
+      if (frames.length >= 3 && Math.abs(wrapper.scrollLeft - distance) <= 1) break;
+    }
+    return { distance, immediate, frames, originalLeft, portRight, finalLeft: cell.getBoundingClientRect().left };
+  });
+  expect(result.distance, 'Plan Advanced table has real horizontal overflow').toBeGreaterThan(100);
+  expect(result.originalLeft, 'Actions starts outside the scrollport').toBeGreaterThan(result.portRight);
+  expect(result.finalLeft, 'Actions enters the same scrollport').toBeLessThan(result.portRight);
+  expect(Math.abs(result.frames.at(-1)! - result.distance), 'native scroll reaches its real destination').toBeLessThanOrEqual(1);
+  return result;
+}
+
+function assertPlanTableInstant(trace: Awaited<ReturnType<typeof planTableScroll>>) {
+  expect(Math.abs(trace.frames[0] - trace.distance), 'reduced-motion-scroll-css first frame reaches the endpoint')
+    .toBeLessThanOrEqual(1);
+  expect(Math.abs(trace.immediate - trace.distance), 'reduced-motion-scroll-css scrolls within the action task')
+    .toBeLessThanOrEqual(1);
+}
+
+
+
+test.describe('Motion acceptance · shared control hover and picker scroll', () => {
+  test('formerly lifting picker Cancel stays still under a mouse and cancels', async ({ page }, info) => {
+    await page.setViewportSize({ width: 1250, height: 900 });
+    await addPlanRow(page.request, ROUTINE_A, BENCH);
+    const [record] = await planData(page.request);
+    await loadPlan(page);
+    await setDetails(page, record.id, true);
+    await planRow(page, record.id).locator('.execution-style-cell .badge').click();
+    const selector = '.execution-style-picker .btn-cancel-exec';
+    const cancel = page.locator(selector);
+    await expect(cancel).toHaveText('Cancel');
+    await cancel.scrollIntoViewIfNeeded();
+    await cancel.evaluate(async node => {
+      await Promise.allSettled(node.closest('.execution-style-picker')!.getAnimations()
+        .filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+        .map(animation => animation.finished));
+    });
+    await armMotion(page, [selector]);
+    await cancel.hover();
+    const frames = await readMotion(page, info, 'formerly-lifting-control');
+    await cancel.click();
+    await expect(page.locator('.execution-style-picker')).toHaveCount(0);
+    expect((await planData(page.request))[0].execution_style).toBe('standard');
+    stationaryHover(frames, selector);
+  });
+
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    test('keyboard exercise choice scrolls the real offscreen listbox option · ' + reducedMotion, async ({ page }, info) => {
+      await page.emulateMedia({ reducedMotion });
+      await loadPlan(page);
+      const trigger = page.locator('#exercise_button');
+      const selector = '#exercise_button_listbox';
+      const list = page.locator(selector);
+      await trigger.press('Enter');
+      await expect(list).toBeVisible();
+      await expect(list.locator('.wpdd-search')).toBeFocused();
+      const last = list.getByRole('option').last();
+      const id = await last.getAttribute('id');
+      const value = await last.getAttribute('data-value');
+      expect(id).toBeTruthy();
+      expect(value).toBeTruthy();
+      expect(await list.evaluate((node, id) => ({
+        distance: node.scrollHeight - node.clientHeight,
+        offscreen: document.getElementById(id!)!.getBoundingClientRect().top > node.getBoundingClientRect().bottom,
+      }), id)).toMatchObject({ distance: expect.any(Number), offscreen: true });
+      await armScroll(page, '#' + id, false, false, selector);
+      await list.press('End');
+      const call = await readScroll(page, info, 'last-real-picker-result');
+      if (reducedMotion === 'reduce') expectInstantVertical(call, 'reduced exercise listbox jump');
+      else expect(call.frames.some(frame => frame.top > call.before.top + 1), 'ordinary listbox scroll shows movement').toBe(true);
+      await expect(trigger).toHaveAttribute('aria-activedescendant', id!);
+      await expect.poll(() => last.evaluate(node => node.getBoundingClientRect().bottom <=
+        node.closest('.wpdd-popover')!.getBoundingClientRect().bottom)).toBe(true);
+      await list.press('Enter');
+      await expect(page.locator('#exercise')).toHaveValue(value!);
+      await expectKeyboardPaint(trigger);
+      await expect(list).toBeHidden();
+    });
+  }
+});
+
+
+test.describe('Motion acceptance · Execution Style footer held paint', () => {
+  for (const theme of ['light', 'dark'] as const) {
+    test('Cancel and Apply have held color on settled hover and keyboard focus · ' + theme, async ({ page }, info) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: theme });
+      await page.addInitScript(value => localStorage.setItem('darkMode', String(value === 'dark')), theme);
+      await addPlanRow(page.request, ROUTINE_A, BENCH);
+      const [record] = await planData(page.request);
+      await loadPlan(page);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await setPlanView(page, 'advanced');
+      const badge = planRow(page, record.id).locator('.execution-style-cell .badge');
+      const picker = page.locator('.execution-style-picker');
+      const writes: object[] = [];
+      page.on('request', request => {
+        if (new URL(request.url()).pathname === '/api/execution_style' && request.method() === 'POST') {
+          writes.push(request.postDataJSON());
+        }
+      });
+
+      for (const action of ['Cancel', 'Apply'] as const) {
+        await badge.click();
+        await expect(picker).toBeVisible();
+        const choice = picker.locator('label:has(input[value="amrap"])');
+        await choice.click();
+        await expect(choice.locator('input')).toBeChecked();
+        const field = picker.getByRole('spinbutton');
+        const selector = '.execution-style-picker ' + (action === 'Cancel' ? '.btn-cancel-exec' : '.btn-save-exec');
+        const button = page.locator(selector);
+        await expect(button).toBeEnabled();
+        await field.press('Tab');
+        if (action === 'Apply') await page.keyboard.press('Tab');
+        await expectKeyboardPaint(button);
+        await button.hover();
+        await expectKeyboardPaint(button);
+        expect(await button.evaluate(node => node.matches(':hover')), action + ' is really hovered').toBe(true);
+        const settlePaint = () => button.evaluate(async node => {
+          const finite = node.getAnimations().filter(animation =>
+            Number.isFinite(animation.effect?.getComputedTiming().endTime));
+          await Promise.allSettled(finite.map(animation => animation.finished));
+        });
+        await settlePaint();
+
+        const point = await button.evaluate(node => {
+          const { left, top, width, height } = node.getBoundingClientRect();
+          const x = left + width / 2;
+          const y = top + height / 2;
+          return node.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+        });
+        const outside = await picker.locator('h6').evaluate(node => {
+          const { left, top, width, height } = node.getBoundingClientRect();
+          const x = left + width / 2;
+          const y = top + height / 2;
+          return node.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+        });
+        expect(point, action + ' is a native pointer target').not.toBeNull();
+        expect(outside, 'picker heading is a safe native release target').not.toBeNull();
+        await page.mouse.move(point!.x, point!.y);
+        const read = await armMotionTrace(page, { button: selector, heading: '.execution-style-picker h6' });
+        await nextMotionFrames(page);
+        await page.mouse.down();
+        let heldTrace;
+        try {
+          await nextMotionFrames(page);
+          await nextMotionFrames(page);
+          heldTrace = await read(false);
+          await page.mouse.move(outside!.x, outside!.y);
+        } finally {
+          await page.mouse.up();
+        }
+        await nextMotionFrames(page);
+
+        const trace = await read();
+        await info.attach(theme + ' ' + action + ' held and outside release', {
+          body: JSON.stringify(trace), contentType: 'application/json',
+        });
+        const down = trace.events.find(event => event.name === 'pointerdown' && event.matches.includes('button'));
+        const release = trace.events.find(event => event.name === 'pointerup' && event.matches.includes('heading'));
+        expect(down, action + ' receives trusted native pointerdown').toMatchObject({ trusted: true });
+        expect(release, action + ' receives a trusted release outside its bounds').toMatchObject({ trusted: true });
+        const before = trace.frames.filter(frame => frame.at < down!.at && frame.targets.button?.hit).at(-1)?.targets.button;
+        const held = heldTrace.frames.filter(frame => frame.at >= down!.at);
+        expect(before, action + ' has a settled hovered paint sample').toBeDefined();
+        expect(held.length, action + ' has multiple real held frames').toBeGreaterThan(1);
+        expect(held.every(frame => frame.targets.button?.active && frame.targets.button.hit),
+          action + ' is active and hit-testable on every frame of the native hold').toBe(true);
+        const pressed = targetPaint(held[0].targets.button!);
+        expect.soft(pressed, theme + ' ' + action + ' first held frame changes foreground, fill or border')
+          .not.toEqual(targetPaint(before!));
+        expect.soft(held.map(frame => targetPaint(frame.targets.button!)),
+          theme + ' ' + action + ' has stable paint from the first held frame').toEqual(held.map(() => pressed));
+        const baseline = targetPosition(before!);
+        const displacement = trace.frames.flatMap(frame => frame.targets.button ?
+          targetPosition(frame.targets.button).map((edge, index) => Math.abs(edge - baseline[index])) : []);
+        expect(Math.max(...displacement), action + ' keeps all four bounds stable').toBeLessThanOrEqual(0.25);
+        expect(trace.events.filter(event => event.name === 'click' && event.matches.includes('button')),
+          'a release outside never activates the footer control').toEqual([]);
+        await expect(picker).toBeVisible();
+        await expect(choice.locator('input')).toBeChecked();
+        expect(writes).toEqual([]);
+        expect((await planData(page.request)).find(row => row.id === record.id)?.execution_style).toBe('standard');
+
+        if (action === 'Cancel') {
+          await button.click();
+          await expect(picker).toBeHidden();
+          expect(writes, 'true Cancel makes no persisted change').toEqual([]);
+          expect((await planData(page.request)).find(row => row.id === record.id)?.execution_style).toBe('standard');
+        } else {
+          const saved = motionResponse(page, '/api/execution_style');
+          await button.click();
+          const response = await saved;
+          expect(response.ok()).toBe(true);
+          expect((await response.json()).ok).toBe(true);
+          await expectToast(page, /Execution style set to AMRAP/);
+          await expect(picker).toBeHidden();
+          expect(writes).toEqual([expect.objectContaining({ exercise_id: record.id, execution_style: 'amrap' })]);
+          expect((await planData(page.request)).find(row => row.id === record.id)?.execution_style).toBe('amrap');
+        }
+      }
+    });
+  }
 });

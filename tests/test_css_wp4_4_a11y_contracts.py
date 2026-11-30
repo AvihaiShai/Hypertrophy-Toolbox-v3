@@ -79,7 +79,7 @@ LEGACY_CLASSES = (
 # The generation that d1 preserved and the Navigation redesign moved to navbar.css.
 LIVE_GENERATION = {
     "scale-control-compact": 1,
-    "scale-btn-compact": 5,
+    "scale-btn-compact": 5 + 1,  # Shared enabled press in navbar.css.
     "scale-indicator": 1,
 }
 

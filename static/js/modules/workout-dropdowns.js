@@ -18,7 +18,7 @@ export function initializeWorkoutDropdowns() {
   // document listeners, observers, and body-appended popovers don't leak.
   cleanupDetachedDropdowns();
 
-  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const SELECTOR_SELECT = '.form-select.uniform-dropdown, .filter-dropdown, .routine-dropdown, .exercise-dropdown';
   const selects = workoutContainer.querySelectorAll(SELECTOR_SELECT);
   
@@ -28,7 +28,7 @@ export function initializeWorkoutDropdowns() {
       return;
     }
     
-    enhanceSelect(select, prefersReducedMotion);
+    enhanceSelect(select, reducedMotion);
   });
 }
 
@@ -52,7 +52,7 @@ function closeAllDropdowns(exceptContainer = null) {
   });
 }
 
-function enhanceSelect(select, prefersReducedMotion) {
+function enhanceSelect(select, reducedMotion) {
   const container = document.createElement('div');
   container.className = 'wpdd';
   container.setAttribute('data-role', 'dropdown');
@@ -577,7 +577,7 @@ function enhanceSelect(select, prefersReducedMotion) {
   
   function scrollToOption(index) {
     if (index >= 0 && options[index]) {
-      options[index].element.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion ? 'auto' : 'smooth' });
+      options[index].element.scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'instant' : 'smooth' });
     }
   }
   

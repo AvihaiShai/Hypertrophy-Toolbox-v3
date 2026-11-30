@@ -73,6 +73,7 @@ PROFILE_DISABLED_SELECT_LINES = 8
 PROFILE_SHARED_COMPONENT_LINES = 66
 SHARED_TOAST_FOCUS_LINES = 16
 SHARED_TOAST_PHONE_LINES = 9
+MOTION_COMPONENT_LINES_DELTA = -44
 
 
 def _css() -> str:
@@ -117,7 +118,7 @@ def test_the_repair_added_no_lines() -> None:
     assert repaired.count("\n") == (
         4576 + BODY_BACKUP_CONTROL_LINES + VOLUME_SHARED_COMPONENT_LINES
         + VOLUME_SHARED_COMPONENT_LINE_DELTA + PROFILE_SHARED_COMPONENT_LINES
-        + SHARED_TOAST_FOCUS_LINES + SHARED_TOAST_PHONE_LINES
+        + SHARED_TOAST_FOCUS_LINES + SHARED_TOAST_PHONE_LINES + MOTION_COMPONENT_LINES_DELTA
     )
 
 
@@ -216,21 +217,21 @@ def test_the_family_token_counts_match_the_approved_delta() -> None:
     whole-file totals that partition implies, asserted on the raw text so the two
     files would disagree if either drifted.
 
-    Volume retired one hover arm. The partition now counts 78 on stripped
-    text and the raw count is 79 because one occurrence lives in a comment.
+    Volume retired one hover arm. Motion retires two more outside the donor
+    family. One occurrence still lives in a comment.
     """
     css = _css()
-    assert css.count(":is(") == I_OWNED_SELECTOR_LINES + 1  # Scoped Body/Backup disabled buttons.
-    assert css.count(":where(") == 65 + 5  # Five low-specificity Summary selectors.
-    assert css.count(":hover") == 80 - 1
+    assert css.count(":is(") == I_OWNED_SELECTOR_LINES + 2  # Body/Backup disabled buttons and shared press.
+    assert css.count(":where(") == 65 + 5 + 1 + 1  # Summary, static pencil and enabled button timing.
+    assert css.count(":hover") == 80 - 1 - 2
     commented_hovers = sum(
         block.count(":hover") for block in re.findall(r"/\*.*?\*/", css, re.DOTALL)
     )
     assert commented_hovers == 1, (
-        "the raw/stripped :hover offset changed; the 79 above and the 78 in "
+        "the raw/stripped :hover offset changed; the 77 above and the 76 in "
         "test_css_wp4_4_components_contracts.py no longer reconcile"
     )
-    assert len(re.findall(r"!important", css)) == 539 - 24
+    assert len(re.findall(r"!important", css)) == 539 - 24 - 15
 
 
 def test_the_progression_arm_is_id_free_and_the_donor_arm_is_not() -> None:
