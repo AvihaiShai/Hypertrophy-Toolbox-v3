@@ -251,8 +251,8 @@
     "total_tests": 1130
   },
   "pytest": {
-    "collected_deterministic": 4996,
-    "deterministic_files": 148,
+    "collected_deterministic": 5027,
+    "deterministic_files": 149,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -777,6 +777,10 @@
         "tests": 43
       },
       {
+        "file": "tests/test_volume_fixture_timestamps.py",
+        "tests": 31
+      },
+      {
         "file": "tests/test_volume_history_busy_signal_contracts.py",
         "tests": 9
       },
@@ -857,7 +861,7 @@
         "tests": 41
       }
     ],
-    "total_files": 149
+    "total_files": 150
   },
   "schema_version": 2,
   "vitest": {

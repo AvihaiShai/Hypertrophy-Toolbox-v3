@@ -9,8 +9,11 @@
  * - Calculate and reset buttons
  * - Export to Excel
  */
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
 import type { Locator, Page, Response, Route } from '@playwright/test';
 import { test as dataSafetyTest } from './console-guard';
+import { heldReply } from './held-reply';
 import { expectEarlyModalDismissal, expectHeldPress, expectModalMotion, heldPress, nextMotionFrames, traceModalAction } from './motion-interactions';
 import { calculateVolume, distribution, expectDistributionKeyboardScroll, expectRangeTarget, rangeHitTarget, readVolumeTextContrast, renderVolume, VOLUME_INPUT } from './volume-layout';
 import {
@@ -1279,12 +1282,15 @@ test.describe('Volume Splitter calculation failure feedback', () => {
     // --- Primary: a slow failure issued first, a fast success issued second.
     let releaseStaleFailure: () => void = () => {};
     const staleFailureGate = new Promise<void>(resolve => { releaseStaleFailure = resolve; });
+    const staleFailure = await heldReply(page);
     let primaryCalls = 0;
     await page.route(CALCULATE_ROUTE, async route => {
       primaryCalls += 1;
       if (primaryCalls === 1) {
         await staleFailureGate;
-        await route.fulfill({ status: 500, contentType: 'application/json', body: SERVER_ERROR_BODY });
+        await route.fulfill({
+          status: 500, contentType: 'application/json', body: SERVER_ERROR_BODY, headers: staleFailure.headers(),
+        });
         return;
       }
       await route.continue();
@@ -1298,14 +1304,10 @@ test.describe('Volume Splitter calculation failure feedback', () => {
     await expect(page.locator('.results-section')).not.toHaveClass(/d-none/);
     await expect(results).not.toHaveCount(0);
 
-    // The wrapper logs its final diagnostic synchronously in the same catch the
-    // production `.catch` is chained to, so once it has fired one round trip to
-    // the page is enough to drain the microtasks behind it.
-    const staleFailureLogged = page.waitForEvent('console', message => message.text().includes('API Error (final)'));
     releaseStaleFailure();
-    await staleFailureLogged;
-    await page.evaluate(() => undefined);
+    await staleFailure.consumed();
 
+    expect(await region.count(), 'the stale failure has painted no failure region').toBe(0);
     await expect(region).toHaveCount(0);
     await expect(results).not.toHaveCount(0);
     await expect(page.locator(SELECTORS.TOAST)).toBeHidden();
@@ -1314,12 +1316,15 @@ test.describe('Volume Splitter calculation failure feedback', () => {
     await page.unroute(CALCULATE_ROUTE);
     let releaseStaleSuccess: () => void = () => {};
     const staleSuccessGate = new Promise<void>(resolve => { releaseStaleSuccess = resolve; });
+    const staleSuccess = await heldReply(page);
     let mirrorCalls = 0;
     await page.route(CALCULATE_ROUTE, async route => {
       mirrorCalls += 1;
       if (mirrorCalls === 1) {
         await staleSuccessGate;
-        await route.continue();
+        const response = await route.fetch();
+        expect(response.ok()).toBe(true);
+        await route.fulfill({ response, headers: staleSuccess.headers(response.headers()) });
         return;
       }
       await route.fulfill({ status: 500, contentType: 'application/json', body: SERVER_ERROR_BODY });
@@ -1333,11 +1338,10 @@ test.describe('Volume Splitter calculation failure feedback', () => {
     await expect(region).toBeVisible();
     await expect(results).toHaveCount(0);
 
-    const staleSuccessLogged = page.waitForEvent('console', message => message.text().includes('API Success'));
     releaseStaleSuccess();
-    await staleSuccessLogged;
-    await page.evaluate(() => undefined);
+    await staleSuccess.consumed();
 
+    expect(await results.count(), 'the stale success has painted no results').toBe(0);
     await expect(region).toBeVisible();
     await expect(results).toHaveCount(0);
     await expect(page.locator('.results-section')).toHaveClass(/d-none/);
@@ -1827,16 +1831,6 @@ function gate() {
   return { wait, release };
 }
 
-async function wrapperSettled(page: Page, path: string, outcome: 'success' | 'error') {
-  const marker = outcome === 'success' ? 'API Success:' : 'API Error (final):';
-  await page.waitForEvent('console', { predicate: async message => {
-    if (!message.text().includes(marker)) return false;
-    const request = await message.args()[1]?.jsonValue();
-    return request?.url === path;
-  } });
-  await page.evaluate(() => undefined);
-}
-
 async function openVolume(page: Page) {
   await page.goto(ROUTES.VOLUME_SPLITTER);
   await waitForVolumeSplitterReady(page);
@@ -1863,14 +1857,19 @@ async function readPlanProgress(page: Page): Promise<{
   return (await response.json()).data;
 }
 
+type PlanOptions = { volumes?: Record<string, number>; training_days?: number; mode?: 'basic' | 'advanced'; activate?: boolean };
+type PostedPlan = PlanOptions & { volumes: Record<string, number> };
+
 const volumeBehaviorTest = dataSafetyTest.extend<{
   plans: {
-    create: (options?: { volumes?: Record<string, number>; training_days?: number; mode?: 'basic' | 'advanced'; activate?: boolean }) => Promise<number>;
+    create: (options?: PlanOptions) => Promise<number>;
     track: (id: number) => number;
+    posted: (id: number) => PostedPlan;
   };
 }>({
   plans: async ({ page }, use) => {
     const created = new Set<number>();
+    const posted = new Map<number, PostedPlan>();
     function track(id: number) {
       expect(id).toBeGreaterThan(0);
       created.add(id);
@@ -1879,9 +1878,17 @@ const volumeBehaviorTest = dataSafetyTest.extend<{
     await use({
       track,
       create: async (options = {}) => {
-        const response = await page.request.post(SAVE_PLAN_PATH, { data: { volumes: { Chest: 12 }, ...options } });
+        const data = { volumes: { Chest: 12 }, ...options };
+        const response = await page.request.post(SAVE_PLAN_PATH, { data });
         expect(response.ok()).toBeTruthy();
-        return track((await response.json()).data.plan_id);
+        const id = track((await response.json()).data.plan_id);
+        posted.set(id, data);
+        return id;
+      },
+      posted: id => {
+        const data = posted.get(id);
+        expect(data, `plan #${id} was saved by plans.create in this test`).toBeDefined();
+        return data!;
       },
     });
     for (const id of created) {
@@ -2240,8 +2247,8 @@ volumeBehaviorTest.describe('Volume overlap · Delete and History', () => {
           await allowSave.wait;
           await route.continue();
         }, { times: 1 });
-        const older = { captured: gate(), deliver: gate() };
-        const latest = { captured: gate(), deliver: gate() };
+        const older = { captured: gate(), deliver: gate(), reply: await heldReply(page) };
+        const latest = { captured: gate(), deliver: gate(), reply: await heldReply(page) };
         let refresh = 0;
         await page.route(HISTORY_ROUTE, async route => {
           const read = [older, latest][refresh++];
@@ -2251,9 +2258,9 @@ volumeBehaviorTest.describe('Volume overlap · Delete and History', () => {
           read.captured.release();
           await read.deliver.wait;
           if (read === latest && failure) {
-            await route.fulfill({ status: 500, json: errorEnvelope('Failed to load volume history') });
+            await route.fulfill({ status: 500, json: errorEnvelope('Failed to load volume history'), headers: read.reply.headers() });
           } else {
-            await route.fulfill({ json: { ok: true, status: 'success', data: snapshot } });
+            await route.fulfill({ json: { ok: true, status: 'success', data: snapshot }, headers: read.reply.headers() });
           }
         });
 
@@ -2277,9 +2284,10 @@ volumeBehaviorTest.describe('Volume overlap · Delete and History', () => {
             `GET ${HISTORY_PATH}`, `GET ${HISTORY_PATH}`]);
 
           if (!latestFirst) {
-            const olderSettled = wrapperSettled(page, HISTORY_PATH, 'success');
             older.deliver.release();
-            await olderSettled;
+            await older.reply.consumed();
+            expect.soft(await page.locator(DELETE_DIALOG).evaluate(node => node.classList.contains('show')),
+              'the consumed earlier History read has not begun closing the dialog').toBe(true);
             await expect.soft(dialog, 'the earlier History read cannot begin closing the dialog').toHaveClass(/\bshow\b/, { timeout: 1200 });
           }
 
@@ -2299,9 +2307,9 @@ volumeBehaviorTest.describe('Volume overlap · Delete and History', () => {
           if (latestFirst) {
             const days = page.getByLabel('Training Days', { exact: true });
             await days.focus();
-            const olderSettled = wrapperSettled(page, HISTORY_PATH, 'success');
             older.deliver.release();
-            await olderSettled;
+            await older.reply.consumed();
+            expect(await historyStar(page, savedId).count(), 'the stale History read has not removed the saved plan').toBe(1);
             await expect(days).toBeFocused();
             await expect(historyStar(page, savedId)).toBeVisible();
           }
@@ -2322,11 +2330,12 @@ volumeBehaviorTest.describe('Volume overlap · Delete and History', () => {
       await openVolume(page);
       const captured = gate();
       const deliver = gate();
+      const reply = await heldReply(page);
       await page.route(HISTORY_ROUTE, async route => {
         const snapshot = await route.fetch();
         captured.release();
         await deliver.wait;
-        await route.fulfill({ response: snapshot });
+        await route.fulfill({ response: snapshot, headers: reply.headers(snapshot.headers()) });
       }, { times: 1 });
 
       try {
@@ -2351,9 +2360,8 @@ volumeBehaviorTest.describe('Volume overlap · Delete and History', () => {
         await expect(historyRow(page, removed)).toHaveCount(0);
 
         const nextDialog = await openDelete(page, survivor);
-        const settled = wrapperSettled(page, HISTORY_PATH, 'success');
         deliver.release();
-        await settled;
+        await reply.consumed();
         await expect(nextDialog).toHaveAccessibleDescription(new RegExp(`#${survivor}\\b`));
         const cancel = nextDialog.getByRole('button', { name: 'Cancel', exact: true });
         await expect(cancel).toBeFocused();
@@ -2834,21 +2842,26 @@ volumeBehaviorTest.describe('Volume ownership · History', () => {
 
         const captured = gate();
         const release = gate();
+        const stale = await heldReply(page);
         await page.route(HISTORY_ROUTE, async route => {
           const snapshot = await route.fetch();
           expect((await snapshot.json()).data[String(removed)].is_active).toBe(true);
           captured.release();
           await release.wait;
           if (outcome === 'success') {
-            await route.fulfill({ response: snapshot });
+            await route.fulfill({ response: snapshot, headers: stale.headers(snapshot.headers()) });
           } else {
-            await route.fulfill({ status: 500, json: errorEnvelope('Failed to load volume history') });
+            await route.fulfill({ status: 500, json: errorEnvelope('Failed to load volume history'), headers: stale.headers() });
           }
         }, { times: 1 });
 
         try {
           await historyStar(page, removed).press('Enter');
           await captured.wait;
+          // Saved after the stale snapshot was taken, so only the newer Delete
+          // refresh lists it. Once the deleted plan is filtered out, this row is
+          // all that tells a stale successful snapshot from the newer History.
+          const witness = await plans.create();
           await expect(page.locator('html')).not.toHaveAttribute('data-volume-history-busy', '1');
           const dialog = await openDelete(page, removed);
           await Promise.all([
@@ -2857,10 +2870,12 @@ volumeBehaviorTest.describe('Volume ownership · History', () => {
           ]);
           await expect(historyRow(page, removed)).toHaveCount(0);
           await expect(historyStar(page, survivor)).toBeVisible();
+          await expect(historyStar(page, witness)).toBeVisible();
 
-          const staleSettled = wrapperSettled(page, HISTORY_PATH, outcome);
           release.release();
-          await staleSettled;
+          await stale.consumed();
+          expect(await historyRow(page, witness).count(), 'the stale History reply has not replaced the newer rows').toBe(1);
+          await expect(historyStar(page, witness)).toBeVisible();
           await expect(historyRow(page, removed)).toHaveCount(0);
           await expect(historyStar(page, survivor)).toBeVisible();
           await expect(page.locator(ACTIVE_SUMMARY)).toHaveText(/^No active plan shown in Volume History\.?$/);
@@ -2899,12 +2914,14 @@ volumeBehaviorTest.describe('Volume ownership · History', () => {
       await expect(summary).toContainText(`Active plan: #${original},`);
       const started = gate();
       const release = gate();
+      const held = await heldReply(page);
       await page.route(HISTORY_ROUTE, async route => {
         const snapshot = intervening === 'a different active ID' ? null : await route.fetch();
         started.release();
         await release.wait;
-        if (snapshot) await route.fulfill({ response: snapshot });
-        else await route.continue();
+        const response = snapshot ?? await route.fetch();
+        expect(response.ok()).toBe(true);
+        await route.fulfill({ response, headers: held.headers(response.headers()) });
       }, { times: 1 });
 
       try {
@@ -2929,9 +2946,9 @@ volumeBehaviorTest.describe('Volume ownership · History', () => {
           ? page.getByRole('button', { name: 'Save & Activate', exact: true }) : days;
         if (expectedFocus === days) await days.focus();
         await expect(expectedFocus).toBeFocused();
-        const settled = wrapperSettled(page, HISTORY_PATH, 'success');
         release.release();
-        await settled;
+        await held.consumed();
+        expect(await historyStar(page, expectedActive, true).count(), 'History shows the expected active plan once the held reply is consumed').toBe(1);
         await expect(historyStar(page, expectedActive, true)).toBeVisible();
         await expect(summary).toContainText(`Active plan: #${expectedActive},`);
         await expect(expectedFocus).toBeFocused();
@@ -2978,11 +2995,46 @@ async function shownTotal(page: Page, id: number, total: number, qualified = fal
   else await expect(totalCell).toBeVisible();
 }
 
-async function nextTimestamp() {
-  // The save endpoint uses SQLite's real seconds-resolution clock. Enter a fresh
-  // second before the next independent group so the cutoff ordering is proven.
-  const second = Math.floor(Date.now() / 1000);
-  await expect.poll(() => Math.floor(Date.now() / 1000), { intervals: [50], timeout: 2500 }).toBeGreaterThan(second);
+// Fixed volume_plans.created_at values for the History cutoff tests. Each test's values share one
+// UTC day, because History orders the API's created_at strings as text. They are later than any
+// real save, so a test's own plans are the newest rows and alone fill the 100-row History window.
+const NEW_YORK_DB_CREATED_AT = ['2099-06-15 08:00:00', '2099-06-15 08:00:01', '2099-06-15 08:00:02', '2099-06-15 08:00:03'];
+const WINDOW_DB_CREATED_AT = [
+  '2099-06-15 09:00:00', '2099-06-15 09:00:01', '2099-06-15 09:00:02', '2099-06-15 09:00:03', '2099-06-15 09:00:04',
+];
+const TIE_DB_CREATED_AT = '2099-06-15 10:00:00';
+const AFTER_TIE_DB_CREATED_AT = ['2099-06-15 10:00:01', '2099-06-15 10:00:02', '2099-06-15 10:00:03'];
+
+/**
+ * Stores fixed created_at values on plans this test saved, in the disposable Playwright database.
+ * The script refuses unless each plan still has the created_at the API reported and exactly the
+ * content the test posted. Returns each plan's created_at as the API reports it afterwards.
+ */
+async function pinCreatedAt(page: Page, plans: { posted: (id: number) => PostedPlan }, pins: [number, string][]) {
+  const input = await Promise.all(pins.map(async ([id, createdAt]) => {
+    const sent = plans.posted(id);
+    // The detail API supplies only the server defaults this test did not post.
+    const detail = await readPlan(page, id);
+    return {
+      id,
+      api_created_at: detail.created_at,
+      new_created_at: createdAt,
+      training_days: sent.training_days ?? detail.training_days,
+      mode: sent.mode ?? detail.mode,
+      is_active: Boolean(sent.activate),
+      muscles: sent.volumes,
+    };
+  }));
+  const python = process.platform === 'win32' ? path.resolve('.venv', 'Scripts', 'python.exe') : 'python';
+  const result = spawnSync(python, ['-B', path.join('e2e', 'scripts', 'set_volume_fixture_timestamps.py')], {
+    input: JSON.stringify(input),
+    encoding: 'utf8',
+    timeout: 10000,
+  });
+  expect(result.status, `fixture timestamps: ${result.stderr || result.error}`).toBe(0);
+  const { updated } = JSON.parse(result.stdout) as { updated: { id: number; created_at: string; api_created_at: string }[] };
+  expect(updated.map(row => [row.id, row.created_at])).toEqual(pins);
+  return new Map(updated.map(row => [row.id, row.api_created_at]));
 }
 
 async function advancedVolumes(page: Page) {
@@ -2998,14 +3050,15 @@ volumeBehaviorTest.describe('Volume overlap · History cutoff in New York', () =
     await openVolume(page);
     const volumes = await advancedVolumes(page);
     const oldest = await plans.create({ volumes, mode: 'advanced', activate: true });
-    await nextTimestamp();
     const newer: number[] = [];
     for (let index = 0; index < 3; index++) newer.push(await plans.create({ volumes, mode: 'advanced' }));
     const ids = [oldest, ...newer];
+    const reported = await pinCreatedAt(page, plans, ids.map((id, index): [number, string] => [id, NEW_YORK_DB_CREATED_AT[index]]));
     const storedTimestamps = ['2026-03-08 02:30:00', '2026-03-08 03:00:00', '2026-03-08 04:00:00', '2026-03-08 05:00:00'];
 
     const history = await readHistory(page);
     expect(Object.keys(history).map(Number).sort()).toEqual(ids.slice().sort());
+    for (const id of ids) expect(history[id].created_at).toBe(reported.get(id));
     expect(Object.values(history).flatMap(plan => Object.keys(plan.muscles))).toHaveLength(100);
     expect(Object.keys(history[oldest].muscles)).toHaveLength(4);
     const fullOldest = await readPlan(page, oldest);
@@ -3039,21 +3092,22 @@ volumeBehaviorTest.describe('Volume projection · real History window', () => {
     await openVolume(page);
     const volumes = await advancedVolumes(page);
     const ids: number[] = [];
-    for (let index = 0; index < 4; index++) {
-      await nextTimestamp();
-      ids.push(await plans.create({ mode: 'advanced', volumes }));
-    }
+    for (let index = 0; index < 4; index++) ids.push(await plans.create({ mode: 'advanced', volumes }));
+    const reported = await pinCreatedAt(page, plans, [active, ...ids].map((id, index): [number, string] => [id, WINDOW_DB_CREATED_AT[index]]));
     const [oldest, ...complete] = ids;
     const requests = observeVolumeRequests(page);
     await page.reload();
     await waitForVolumeSplitterReady(page);
     const history = await readHistory(page);
     expect(Object.keys(history).sort()).toEqual(ids.map(String).sort());
+    for (const id of ids) expect(history[id].created_at).toBe(reported.get(id));
     expect(new Set(ids.map(id => history[id].created_at)).size).toBe(4);
     expect(Object.keys(history[oldest].muscles)).toHaveLength(4);
     expect(Object.values(history).flatMap(plan => Object.keys(plan.muscles))).toHaveLength(100);
     expect((await readPlanProgress(page)).active_plan?.id).toBe(active);
-    expect((await readPlan(page, active)).is_active).toBe(true);
+    const activeDetail = await readPlan(page, active);
+    expect(activeDetail.is_active).toBe(true);
+    expect(activeDetail.created_at).toBe(reported.get(active));
 
     const fullOldest = await readPlan(page, oldest);
     expect(Object.keys(fullOldest.volumes)).toHaveLength(32);
@@ -3075,29 +3129,22 @@ volumeBehaviorTest.describe('Volume projection · real History window', () => {
   volumeBehaviorTest('qualifies every oldest timestamp tie including the active sparse plan', async ({ page, plans }) => {
     await openVolume(page);
     const volumes = await advancedVolumes(page);
-    let tied: number[] = [];
-    for (let attempt = 0; attempt < 3; attempt++) {
-      await nextTimestamp();
-      // SQLite stores seconds, so these small sequential writes usually tie.
-      // Confirm that they did instead of contending with concurrent DB writers.
-      tied = [
-        await plans.create({ activate: true, volumes: { Chest: 7, Biceps: 4 } }),
-        await plans.create({ volumes: { Chest: 9, Biceps: 5 } }),
-      ];
-      const [first, second] = await Promise.all(tied.map(id => readPlan(page, id)));
-      if (first.created_at === second.created_at) break;
-      for (const id of tied) expect((await page.request.delete(planPath(id))).ok()).toBeTruthy();
-      tied = [];
-    }
-    expect(tied, 'SQLite saves both oldest plans at the same timestamp').toHaveLength(2);
-    await nextTimestamp();
+    const tied = [
+      await plans.create({ activate: true, volumes: { Chest: 7, Biceps: 4 } }),
+      await plans.create({ volumes: { Chest: 9, Biceps: 5 } }),
+    ];
     const newer: number[] = [];
     for (let index = 0; index < 3; index++) newer.push(await plans.create({ mode: 'advanced', volumes }));
+    const reported = await pinCreatedAt(page, plans, [
+      ...tied.map((id): [number, string] => [id, TIE_DB_CREATED_AT]),
+      ...newer.map((id, index): [number, string] => [id, AFTER_TIE_DB_CREATED_AT[index]]),
+    ]);
     await page.reload();
     await waitForVolumeSplitterReady(page);
 
     const history = await readHistory(page);
     expect(Object.values(history).flatMap(plan => Object.keys(plan.muscles))).toHaveLength(100);
+    for (const id of [...tied, ...newer]) expect(history[id].created_at).toBe(reported.get(id));
     expect(history[tied[0]].created_at).toBe(history[tied[1]].created_at);
     for (const id of newer) {
       expect(Date.parse(history[id].created_at)).toBeGreaterThan(Date.parse(history[tied[0]].created_at));
@@ -3165,6 +3212,7 @@ async function revealRetry(page: Page) {
 async function holdNextCalculation(page: Page, outcome: 'error' | 'rows' | 'empty' = 'rows') {
   const requested = gate();
   const deliver = gate();
+  const reply = await heldReply(page);
   let intercepted = false;
   await page.route(CALCULATE_ROUTE, async route => {
     if (intercepted) return route.fallback();
@@ -3173,19 +3221,21 @@ async function holdNextCalculation(page: Page, outcome: 'error' | 'rows' | 'empt
     requested.release();
     await deliver.wait;
     if (outcome === 'error') {
-      await route.fulfill({ status: 500, contentType: 'application/json', body: SERVER_ERROR_BODY });
+      await route.fulfill({ status: 500, contentType: 'application/json', body: SERVER_ERROR_BODY, headers: reply.headers() });
     } else if (outcome === 'empty') {
       // Exercise the real endpoint's sparse request contract to get a genuine
       // success with no results, independently of the sliders' populated inputs.
       const response = await route.fetch({ postData: { ...route.request().postDataJSON(), volumes: {} } });
       expect(response.ok()).toBe(true);
       expect((await response.json()).data.results).toEqual({});
-      await route.fulfill({ response });
+      await route.fulfill({ response, headers: reply.headers(response.headers()) });
     } else {
-      await route.continue();
+      const response = await route.fetch();
+      expect(response.ok()).toBe(true);
+      await route.fulfill({ response, headers: reply.headers(response.headers()) });
     }
   });
-  return { requested, deliver };
+  return { requested, deliver, consumed: reply.consumed };
 }
 
 async function observeToastRetryFocusExit(toast: Locator) {
@@ -3225,9 +3275,8 @@ volumeBehaviorTest.describe('Volume Retry focus ownership', () => {
             .toHaveAttribute('data-test-retry-focus-exit', 'connected:volume-calculate-retry', { timeout: 800 });
         }
         await expect.soft(inline, 'focused Retry keeps a live inline focus target while pending').toBeFocused({ timeout: 800 });
-        const failed = wrapperSettled(page, CALCULATE_PATH, 'error');
         repeated.deliver.release();
-        await failed;
+        await repeated.consumed();
         await expect(inline).toBeVisible();
         expect(await original?.evaluate(node => node.isConnected)).toBe(true);
         await expect.soft(inline, 'repeated failure keeps focus on the live Retry').toBeFocused({ timeout: 800 });
@@ -3281,9 +3330,11 @@ volumeBehaviorTest.describe('Volume Retry focus ownership', () => {
           await days.focus();
         }
         await expect(destination).toBeFocused();
-        const settled = wrapperSettled(page, CALCULATE_PATH, 'success');
         held.deliver.release();
-        await settled;
+        await held.consumed();
+        if (intervening === 'a newer calculation') {
+          expect(await chestResult(page).getByText('25', { exact: true }).count(), 'the stale Retry reply has not replaced the newer result').toBe(1);
+        }
         await expect(inline).toHaveCount(0);
         await expect(page.getByRole('heading', { name: 'Distribution', exact: true })).toBeVisible();
         await expect(destination).toBeFocused();
@@ -3315,9 +3366,8 @@ volumeBehaviorTest.describe('Volume Retry focus ownership', () => {
       await expect.soft(page.locator('html'), 'focus moves to Calculate before the carried action is removed')
         .toHaveAttribute('data-test-retry-focus-exit', 'connected:calculate-volume', { timeout: 800 });
       await expect.soft(calculate, 'a consumed toast action bridges focus to the available Calculate control').toBeFocused({ timeout: 800 });
-      const settled = wrapperSettled(page, CALCULATE_PATH, 'success');
       held.deliver.release();
-      await settled;
+      await held.consumed();
       await expect(page.getByRole('heading', { name: 'Distribution', exact: true })).toBeHidden();
       await expect(page.locator('#results-body tr')).toHaveCount(0);
       await expect(inline).toHaveCount(0);
@@ -3465,6 +3515,7 @@ volumeBehaviorTest.describe('Volume ownership · Calculate', () => {
           const posted: number[] = [];
           const started = gate();
           const release = gate();
+          const stale = await heldReply(page);
           await page.route(CALCULATE_ROUTE, async route => {
             posted.push(route.request().postDataJSON().volumes.Chest);
             if (posted.length !== 1) {
@@ -3475,8 +3526,8 @@ volumeBehaviorTest.describe('Volume ownership · Calculate', () => {
             expect((await snapshot.json()).data.results.Chest.weekly_sets).toBe(16);
             started.release();
             await release.wait;
-            if (outcome === 'success') await route.fulfill({ response: snapshot });
-            else await route.fulfill({ status: 500, contentType: 'application/json', body: SERVER_ERROR_BODY });
+            if (outcome === 'success') await route.fulfill({ response: snapshot, headers: stale.headers(snapshot.headers()) });
+            else await route.fulfill({ status: 500, contentType: 'application/json', body: SERVER_ERROR_BODY, headers: stale.headers() });
           });
 
           try {
@@ -3489,10 +3540,12 @@ volumeBehaviorTest.describe('Volume ownership · Calculate', () => {
               await expectVolumeSliderValue(page, 'Chest', 0);
               await expect(page.locator('.results-section')).toBeHidden();
             }
-            const staleSettled = wrapperSettled(page, CALCULATE_PATH, outcome);
             release.release();
-            await staleSettled;
+            await stale.consumed();
             expect(posted).toEqual([16]);
+            expect.soft(await chestResult(page).getByText('16', { exact: true }).count(), 'the consumed stale success painted no result').toBe(0);
+            expect.soft(await page.locator(CALCULATE_ERROR_REGION).count(), 'the consumed stale error painted no failure region').toBe(0);
+            expect.soft(await page.locator(TOAST_RETRY).count(), 'the consumed stale error raised no toast Retry').toBe(0);
             await expect.soft(chestResult(page).getByText('16', { exact: true })).toHaveCount(0, { timeout: 1000 });
             await expect.soft(page.locator(CALCULATE_ERROR_REGION)).toHaveCount(0, { timeout: 1000 });
             await expect.soft(page.locator(TOAST_RETRY)).toHaveCount(0, { timeout: 1000 });
@@ -3524,17 +3577,20 @@ volumeBehaviorTest.describe('Volume ownership · Calculate', () => {
       const posted: { mode: string; training_days: number; volumes: Record<string, number> }[] = [];
       const started = gate();
       const release = gate();
+      const stale = await heldReply(page);
+      const newer = await heldReply(page);
       await page.route(CALCULATE_ROUTE, async route => {
         posted.push(route.request().postDataJSON());
         if (posted.length !== 1) {
-          await route.continue();
+          const response = await route.fetch();
+          await route.fulfill({ response, headers: newer.headers(response.headers()) });
           return;
         }
         const snapshot = await route.fetch();
         expect((await snapshot.json()).data.results.Chest.weekly_sets).toBe(16);
         started.release();
         await release.wait;
-        await route.fulfill({ response: snapshot });
+        await route.fulfill({ response: snapshot, headers: stale.headers(snapshot.headers()) });
       });
 
       try {
@@ -3551,9 +3607,12 @@ volumeBehaviorTest.describe('Volume ownership · Calculate', () => {
         expect(response.request().postDataJSON()).toMatchObject({
           mode: nextIntent === 'mode' ? 'advanced' : 'basic', training_days: 3,
         });
-        const staleSettled = wrapperSettled(page, CALCULATE_PATH, 'success');
+        // Let the newer reply finish painting first, so it cannot repaint over
+        // a stale paint before the read below.
+        await newer.consumed();
         release.release();
-        await staleSettled;
+        await stale.consumed();
+        expect(await chestResult(page).getByText('16', { exact: true }).count(), 'the consumed stale reply painted no result').toBe(0);
         await page.clock.runFor(500);
         await page.evaluate(() => undefined);
         if (nextIntent === 'mode') {
@@ -3573,20 +3632,22 @@ volumeBehaviorTest.describe('Volume ownership · Calculate', () => {
     await openVolume(page);
     const started = gate();
     const release = gate();
+    const stale = await heldReply(page);
     await page.route(CALCULATE_ROUTE, async route => {
       const snapshot = await route.fetch();
+      expect(snapshot.ok()).toBe(true);
       expect(route.request().postDataJSON().training_days).toBe(3);
       started.release();
       await release.wait;
-      await route.fulfill({ response: snapshot });
+      await route.fulfill({ response: snapshot, headers: stale.headers(snapshot.headers()) });
     }, { times: 1 });
     try {
       await dispatchSliderEvents(page, 'Chest', 18, ['change']);
       await started.wait;
       await page.locator(SELECTORS.TRAINING_DAYS).selectOption('6');
-      const staleSettled = wrapperSettled(page, CALCULATE_PATH, 'success');
       release.release();
-      await staleSettled;
+      await stale.consumed();
+      expect.soft(await chestResult(page).getByText(/^6(?:\.0)?$/).count(), 'the consumed stale reply painted no 3-day result').toBe(0);
       await expect.soft(chestResult(page).getByText(/^6(?:\.0)?$/)).toHaveCount(0, { timeout: 1000 });
       const calculated = responseFor(page, 'POST', CALCULATE_PATH);
       await page.locator(SELECTORS.CALCULATE_VOLUME_BTN).click();
@@ -3619,6 +3680,7 @@ volumeBehaviorTest.describe('Volume ownership · Calculate', () => {
     const oldStarted = gate();
     const releaseOld = gate();
     const oldFinished = gate();
+    const stale = await heldReply(page);
     let oldIntercepted = false;
     const holdOld = async (route: Route) => {
       if (oldIntercepted) {
@@ -3629,7 +3691,8 @@ volumeBehaviorTest.describe('Volume ownership · Calculate', () => {
       try {
         oldStarted.release();
         await releaseOld.wait;
-        await route.continue();
+        const response = await route.fetch();
+        await route.fulfill({ response, headers: stale.headers(response.headers()) });
       } finally {
         oldFinished.release();
       }
@@ -3659,9 +3722,9 @@ volumeBehaviorTest.describe('Volume ownership · Calculate', () => {
       await historyRow(page, id).getByRole('button', { name: /^Load\b/ }).click();
       await loadStarted.wait;
       const oldCalculation = responseFor(page, 'POST', CALCULATE_PATH);
-      const staleSettled = wrapperSettled(page, CALCULATE_PATH, 'success');
       releaseOld.release();
-      const [old] = await Promise.all([oldCalculation, staleSettled]);
+      const [old] = await Promise.all([oldCalculation, stale.consumed()]);
+      expect.soft(await chestResult(page).count(), 'the consumed old calculation rendered nothing while Load is held').toBe(0);
       expect(old.request().postDataJSON()).toMatchObject({ training_days: 3, volumes: { Chest: 16 } });
       expect((await old.json()).data.results.Chest.weekly_sets).toBe(16);
       await expect.soft(chestResult(page), 'old calculation must not render while Load is held').toHaveCount(0, { timeout: 1500 });
