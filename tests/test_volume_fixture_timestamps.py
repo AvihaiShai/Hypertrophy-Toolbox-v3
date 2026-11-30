@@ -53,8 +53,13 @@ def artifacts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 @pytest.fixture
-def api():
-    """The production app; each request opens whatever `utils.config.DB_FILE` names then."""
+def api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """The production app; each request opens whatever `utils.config.DB_FILE` names then.
+
+    That starts as an unbuilt scratch file, so a request made before `build()` fails
+    there instead of reaching the runtime database.
+    """
+    monkeypatch.setattr(utils.config, "DB_FILE", str(tmp_path / "unbuilt.db"))
     from app import create_app
 
     with create_app(config_overrides={"TESTING": True, "WTF_CSRF_ENABLED": False}).test_client() as client:

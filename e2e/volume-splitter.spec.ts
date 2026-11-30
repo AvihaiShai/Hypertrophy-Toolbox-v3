@@ -1323,6 +1323,7 @@ test.describe('Volume Splitter calculation failure feedback', () => {
       if (mirrorCalls === 1) {
         await staleSuccessGate;
         const response = await route.fetch();
+        expect(response.ok()).toBe(true);
         await route.fulfill({ response, headers: staleSuccess.headers(response.headers()) });
         return;
       }
@@ -2919,6 +2920,7 @@ volumeBehaviorTest.describe('Volume ownership · History', () => {
         started.release();
         await release.wait;
         const response = snapshot ?? await route.fetch();
+        expect(response.ok()).toBe(true);
         await route.fulfill({ response, headers: held.headers(response.headers()) });
       }, { times: 1 });
 
@@ -3229,6 +3231,7 @@ async function holdNextCalculation(page: Page, outcome: 'error' | 'rows' | 'empt
       await route.fulfill({ response, headers: reply.headers(response.headers()) });
     } else {
       const response = await route.fetch();
+      expect(response.ok()).toBe(true);
       await route.fulfill({ response, headers: reply.headers(response.headers()) });
     }
   });
@@ -3575,10 +3578,12 @@ volumeBehaviorTest.describe('Volume ownership · Calculate', () => {
       const started = gate();
       const release = gate();
       const stale = await heldReply(page);
+      const newer = await heldReply(page);
       await page.route(CALCULATE_ROUTE, async route => {
         posted.push(route.request().postDataJSON());
         if (posted.length !== 1) {
-          await route.continue();
+          const response = await route.fetch();
+          await route.fulfill({ response, headers: newer.headers(response.headers()) });
           return;
         }
         const snapshot = await route.fetch();
@@ -3602,10 +3607,11 @@ volumeBehaviorTest.describe('Volume ownership · Calculate', () => {
         expect(response.request().postDataJSON()).toMatchObject({
           mode: nextIntent === 'mode' ? 'advanced' : 'basic', training_days: 3,
         });
+        // Let the newer reply finish painting first, so it cannot repaint over
+        // a stale paint before the read below.
+        await newer.consumed();
         release.release();
         await stale.consumed();
-        // The newer reply may not have painted yet, so read only what the stale
-        // reply alone could paint: a Chest result of 16.
         expect(await chestResult(page).getByText('16', { exact: true }).count(), 'the consumed stale reply painted no result').toBe(0);
         await page.clock.runFor(500);
         await page.evaluate(() => undefined);
@@ -3629,6 +3635,7 @@ volumeBehaviorTest.describe('Volume ownership · Calculate', () => {
     const stale = await heldReply(page);
     await page.route(CALCULATE_ROUTE, async route => {
       const snapshot = await route.fetch();
+      expect(snapshot.ok()).toBe(true);
       expect(route.request().postDataJSON().training_days).toBe(3);
       started.release();
       await release.wait;
