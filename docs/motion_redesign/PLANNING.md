@@ -326,8 +326,9 @@ Use the two fresh historical K62 captures, the existing valid integrated candida
 - [x] Original reviewers confirm relevant amendments and no blocking finding remains.
 - [x] Delegated Gate 1 recorded with the owner's required attribution.
 - [x] Ready for test-first implementation.
-- [ ] Independent diff and ordinary visual reviews, final-head required checks, Windows comparison and clean Linux deep visual comparison complete.
-- [ ] Delegated Gate 2, exact-head merge receipt and delivered-main verification recorded.
+- [x] Independent code, maintainability and ordinary visual reviews complete on the release head.
+- [x] All 12 protected checks and the first-attempt Windows and Linux comparisons passed on the release head.
+- [x] Delegated Gate 2 approved for the release head.
 
 ### Delegated Gate 1
 
@@ -336,3 +337,13 @@ The original architecture, test strategy and product risk reviewers each confirm
 Gate 1 approved by Astra under the owner's delegation of 2026-11-27.
 
 The approved sequence begins with independently authored acceptance tests and the pinned recording procedure. Runtime evidence, implemented behavior and the release decision follow their separate gates.
+
+### Delegated Gate 2
+
+Gate 2 approved by Sol under the owner's transfer of the existing #736 Motion Gate 2 delegation on 2026-11-30. The approved release is `99bac2f35c20b3a16272a0d22f3d477186811305`, tree `f8434ac1171e37c22e3b18fab3cca564993b9f8f`, against integrated squash `c5b7bf67293ad179cb2d0454258eefd7b086ec32`. Fresh GPT-5.6 Luna reviewers completed the code review and then the separate maintainability review with no blocking findings. Independent ordinary playback matched all twelve clip hashes across the release and the two integrated controls. [Motion PR and evidence](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/770)
+
+The local release passed 7,242 Python tests with three skips and all 1,130 browser cases on their first attempts. Both opt-in Frame passes had 35 first attempts, 497 primary rows, 55 metric files and attachments and 87 PNGs each. Their metric bytes, test identities and screenshot names matched. All ten natural Motion scenarios, six deliberate recorder faults and restorations, 75 acceptance cases and three follow-ups qualified. [Release and migration evidence](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/770)
+
+GitHub reported success for all 12 protected Actions contexts on the release head. Native Windows passed 66 comparisons and Linux passed 100 on their first workflow and browser attempts, with no baseline writes. The Windows pull request checkout tree equals the release tree. [Windows comparison](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/actions/runs/46335160447/job/141573710868) · [Linux comparison](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/actions/runs/46330614848/job/141559336680)
+
+The approval-head checks, squash receipt and delivered-main measurements are tracked in #736. Final approval and issue closure belong to the owner. [Issue #736](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/736)
