@@ -198,3 +198,14 @@ six repositories. The C3 candidate set therefore becomes `actions/checkout`,
 `actions/setup-python`, `actions/setup-node`, `actions/upload-artifact`,
 `actions/download-artifact` and `actions/dependency-review-action`. That set is still a
 proposal; it activates nothing.
+
+## Dependency Review v5.0.1 — 2026-11-30
+
+| Repository | Release | Pinned commit | Metadata Git blob | Calls: CI |
+|---|---|---|---|---|
+| `actions/dependency-review-action` | v5.0.1 | `bbc44d14a204704ccc493733616cd1e93a0321ec` | `5f6cf73d694f70892899c2768fa9814a9218dd0d` | 1 |
+
+The [v5.0.1 release](https://github.com/actions/dependency-review-action/releases/tag/v5.0.1)
+tag points directly at the pinned commit, which GitHub reports as signature-verified.
+The [action metadata](https://github.com/actions/dependency-review-action/blob/bbc44d14a204704ccc493733616cd1e93a0321ec/action.yml)
+has the same Git blob as v5.0.0.
