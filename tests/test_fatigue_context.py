@@ -7,9 +7,13 @@ regression guard that the estimate response is unchanged except for the
 additive `fatigue_context` block. See
 ``docs/user_profile/LEARNED_CALIBRATION_PLAN.md`` §"Phase 2D-A".
 """
+from datetime import date, timedelta, timezone
+from functools import partial
+
 import pytest
 
 import utils.fatigue_context as fatigue_context_module
+from utils.fatigue_data import build_fatigue_page_context
 from utils.fatigue_context import (
     DEFAULT_FATIGUE_CONTEXT_PERIOD,
     DEFAULT_FATIGUE_CONTEXT_SOURCE,
@@ -347,6 +351,50 @@ def test_batch_null_muscle_fallback_without_page_build(
     assert block["is_advisory_fallback"] is True
     assert "isn't ranked" in block["headline"]
     assert block["advisory"] == "This does not change your suggestion."
+
+
+# --------------------------------------------------------------------------- #
+# Reporting day (#765) — the advisory counts the rows /fatigue counts
+# --------------------------------------------------------------------------- #
+
+def _single_block(db):
+    return build_fatigue_context("Barbell Bench Press", db=db)
+
+
+def _batch_block(db):
+    return build_fatigue_context_batch(["Barbell Bench Press"], db=db).get("Barbell Bench Press")
+
+
+@pytest.mark.parametrize("build", [_single_block, _batch_block], ids=["single", "batch"])
+@pytest.mark.parametrize("created_at, in_this_week", [
+    ("2026-11-29 21:30:00", False),  # Sunday 23:30 on a host at UTC+02:00
+    ("2026-11-29 22:42:23", True),   # Monday 00:42:23 on that host; still Sunday in UTC
+], ids=["local Sunday stays out", "local Monday appears"])
+def test_logged_context_counts_a_row_on_its_host_local_day(
+    clean_db, exercise_factory, monkeypatch, build, created_at, in_this_week,
+):
+    exercise_factory("Barbell Bench Press", primary_muscle_group="Chest")
+    clean_db.execute_query(
+        """INSERT INTO workout_log (routine, exercise, planned_sets, scored_min_reps, scored_weight, created_at)
+           VALUES ('GYM - Full Body - Workout A', 'Barbell Bench Press', 4, 10, 50, ?)""", (created_at,),
+    )
+    set_fatigue_context_settings(
+        db=clean_db, enabled=True, context_source="logged", context_period="this_week",
+    )
+    # The real page builder, on a fixed Monday and zone; the advisory passes neither.
+    monkeypatch.setattr(fatigue_context_module, "build_fatigue_page_context", partial(
+        build_fatigue_page_context, today=date(2026, 11, 30), tz=timezone(timedelta(hours=2)),
+    ))
+
+    block = build(clean_db)
+
+    assert block is not None
+    if in_this_week:
+        assert block["logged"]["band"]
+        assert block["headline"].startswith("Chest fatigue: ")
+    else:
+        assert block["logged"] is None
+        assert block["headline"] == "No fatigue tracked for Chest yet."
 
 
 # --------------------------------------------------------------------------- #

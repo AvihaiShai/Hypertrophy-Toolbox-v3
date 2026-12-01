@@ -1,6 +1,8 @@
 """Integration tests for GET /fatigue (Phase 2 Stage 2)."""
-from datetime import date
+from datetime import date, timedelta, timezone
 from functools import partial
+import json
+import re
 
 import pytest
 
@@ -108,6 +110,41 @@ class TestFatigueRouteWithData:
         # Dual sub-bars: both planned and logged tracks per muscle.
         assert b'fatigue-bar-planned' in response.data
         assert b'fatigue-bar-logged' in response.data
+
+    @pytest.mark.parametrize("created_at, in_this_week", [
+        ("2026-11-29 21:30:00", False),  # Sunday 23:30 on a host at UTC+02:00
+        ("2026-11-29 22:42:23", True),   # Monday 00:42:23 on that host; still Sunday in UTC
+    ], ids=["local Sunday stays out", "local Monday appears"])
+    def test_this_week_counts_a_logged_row_on_its_host_local_day(
+        self, client, clean_db, exercise_factory, workout_plan_factory, monkeypatch,
+        created_at, in_this_week,
+    ):
+        # Issue #765. The stored text is UTC; the week is the host's Monday to Sunday.
+        exercise_factory("Bench Press", primary_muscle_group="Chest")
+        workout_plan_factory(exercise_name="Bench Press", sets=4)
+        clean_db.execute_query(
+            """INSERT INTO workout_log (routine, exercise, planned_sets, scored_min_reps, scored_weight, created_at)
+               VALUES ('GYM - Full Body - Workout A', 'Bench Press', 4, 10, 50, ?)""", (created_at,),
+        )
+        monkeypatch.setattr(fatigue_route, "build_fatigue_page_context", partial(
+            build_fatigue_page_context, today=date(2026, 11, 30), tz=timezone(timedelta(hours=2)),
+        ))
+
+        page = client.get("/fatigue").get_data(as_text=True)
+
+        assert re.search(r'<option value="this_week"\s+selected', page)
+        assert ("No logged sessions in this period." not in page) is in_this_week
+        assert ('data-testid="fatigue-no-logged"' not in page) is in_this_week
+        # The body map shows its Planned/Logged switch only when both channels
+        # carry data in this JSON (channelsWithData in fatigue-heatmap.js).
+        embedded = re.search(
+            r'<script type="application/json" id="fatigue-heatmap-data">(.*?)</script>', page, re.S,
+        )
+        assert embedded is not None
+        rows = {row["muscle"]: row for row in json.loads(embedded.group(1))}
+        assert rows["Chest"]["planned"] is not None
+        assert (rows["Chest"]["logged"] is not None) is in_this_week
+        assert any(row["logged"] for row in rows.values()) is in_this_week
 
     def test_unranked_muscle_renders_em_dash_for_percent(
         self, client, exercise_factory, workout_plan_factory

@@ -43,7 +43,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
-from datetime import date
+from datetime import date, timezone
 from pathlib import Path
 
 from utils.fatigue import (
@@ -381,6 +381,7 @@ def _collect_period() -> dict:
     windows["this_session_mixed"] = compute_period_window(
         "this_session", date(2026, 5, 23),
         ["2026-05-20 09:00:00", "2026-05-22 18:30:00", "2026-05-18"],
+        tz=timezone.utc,
     )
     windows["this_session_empty"] = compute_period_window("this_session", date(2026, 5, 23), [])
     windows["this_session_none"] = compute_period_window("this_session", date(2026, 5, 23), None)
@@ -407,7 +408,7 @@ def _collect_filter_rows() -> dict:
         {"created_at": None}, {"created_at": "garbage"}, {"created_at": "2026-05-20 12:00:00"},
     ]
     out["null_dates_dropped"] = filter_rows_by_date_window(
-        null_rows, date(2026, 5, 18), date(2026, 5, 24)
+        null_rows, date(2026, 5, 18), date(2026, 5, 24), tz=timezone.utc
     )
     out["both_none_empty"] = filter_rows_by_date_window([{"created_at": "2026-05-20"}], None, None)
     custom = [{"logged_on": "2026-05-20", "id": 9}, {"logged_on": "2026-06-01", "id": 10}]

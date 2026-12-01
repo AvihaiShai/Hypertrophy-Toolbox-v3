@@ -559,6 +559,11 @@ Three details that would otherwise read as bugs, all stated in the page's own co
 - **There is no decay.** Phase 1 "weekly" means *the set of routines passed in*, not a rolling
   time-decayed window — the plan source has no date column, so date bucketing is the caller's job
   and the aggregate is a plain sum.
+- Logged rows count on the calendar day, in this computer's time zone, on which they were added
+  to the Workout Log (Export to Workout Log or Import from Plan), not the day their results were
+  scored. Most recent session, This week (Mon–Sun) and Last 4 weeks all use that day. Session
+  Summary and the Excel export still date rows by UTC, so a row added within a few hours of
+  midnight can show a different date there.
 - **A logged row whose `scored_*` fields are all NULL contributes zero.** With `this_session`
   selected and nothing logged, the window is empty rather than an error.
 - **Stimulus-to-fatigue ratio renders `—` when fatigue is zero**, rather than infinity.

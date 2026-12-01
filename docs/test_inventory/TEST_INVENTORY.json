@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 874
+      "tests": 876
     },
     "specs": [
       {
@@ -134,7 +134,7 @@
       {
         "in_required_functional_set": true,
         "spec": "fatigue.spec.ts",
-        "tests": 18
+        "tests": 20
       },
       {
         "in_required_functional_set": true,
@@ -248,11 +248,11 @@
       }
     ],
     "total_spec_files": 35,
-    "total_tests": 1130
+    "total_tests": 1132
   },
   "pytest": {
-    "collected_deterministic": 5027,
-    "deterministic_files": 149,
+    "collected_deterministic": 5133,
+    "deterministic_files": 151,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -482,7 +482,7 @@
       },
       {
         "file": "tests/test_fatigue_context.py",
-        "tests": 29
+        "tests": 33
       },
       {
         "file": "tests/test_fatigue_golden.py",
@@ -493,8 +493,16 @@
         "tests": 23
       },
       {
+        "file": "tests/test_fatigue_log_timestamps.py",
+        "tests": 4
+      },
+      {
+        "file": "tests/test_fatigue_reporting_day.py",
+        "tests": 96
+      },
+      {
         "file": "tests/test_fatigue_routes.py",
-        "tests": 18
+        "tests": 20
       },
       {
         "file": "tests/test_fatigue_stage4_observer.py",
@@ -861,7 +869,7 @@
         "tests": 41
       }
     ],
-    "total_files": 150
+    "total_files": 152
   },
   "schema_version": 2,
   "vitest": {

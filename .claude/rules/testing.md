@@ -105,7 +105,7 @@ Per-spec counts are in [`docs/test_inventory/TEST_INVENTORY.md`](../../docs/test
 | `browser-navigation-state.spec.ts` | Back button, refresh, deep-link | None |
 | `replace-exercise-errors.spec.ts` | No alternative, all in routine, missing metadata | Specific setup |
 | `body-composition.spec.ts` | Snapshot CRUD, BMI fallback, JS/Python parity | None |
-| `fatigue.spec.ts` | Fatigue page, periods, empty/mobile/dark states | None |
+| `fatigue.spec.ts` | Fatigue page, periods, empty/mobile/dark states | None; the two week-boundary tests set `created_at` through `e2e/scripts/set_fatigue_log_timestamps.py` |
 | `fatigue-context.spec.ts` | Profile setting and advisory Workout Controls | Mocked estimate API |
 | `fatigue-stage4-smokes.spec.ts` | Badge mobile geometry and dark contrast | None |
 | `learned-calibration.spec.ts` | Calibration settings, actions, golden path | Profile + log data |
