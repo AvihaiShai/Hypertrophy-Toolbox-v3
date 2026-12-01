@@ -80,6 +80,8 @@ from utils._fatigue.period import (  # noqa: F401
     PERIOD_LABELS,
     normalize_period,
     _coerce_date,
+    local_today,
+    reporting_day,
     compute_period_window,
     filter_rows_by_date_window,
     adapt_logged_row,

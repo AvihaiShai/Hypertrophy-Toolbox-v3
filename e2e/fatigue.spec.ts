@@ -6,6 +6,8 @@
  *
  * Chromium only. The heatmap block runs first - see the note above it.
  */
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
 import { test, expect } from './fixtures';
 import { Page } from '@playwright/test';
 
@@ -56,9 +58,9 @@ async function seedExercise(page: Page, exercise: string): Promise<void> {
  *
  * Exporting the plan alone is not enough: the accumulator only counts a logged
  * row once it carries scored values, so an unscored export leaves the logged
- * channel empty and the two-channel path untested.
+ * channel empty and the two-channel path untested. Returns the log row ids.
  */
-async function seedLoggedSession(page: Page): Promise<void> {
+async function seedLoggedSession(page: Page): Promise<number[]> {
   const exported = await page.request.post('/export_to_workout_log');
   expect(exported.ok()).toBeTruthy();
 
@@ -76,11 +78,54 @@ async function seedLoggedSession(page: Page): Promise<void> {
     });
     expect(scored.ok()).toBeTruthy();
   }
+  return logs.map((log: { id: number }) => log.id);
+}
+
+/**
+ * Moves the rows just logged to one side of the server host's local Monday, in the
+ * disposable Playwright database. Returns the stored UTC text and the local instant it names.
+ */
+function pinLoggedAt(ids: number[], target: 'monday_0030' | 'sunday_2330'): { stored: string; local: string } {
+  const python = process.platform === 'win32' ? path.resolve('.venv', 'Scripts', 'python.exe') : 'python';
+  const result = spawnSync(python, ['-B', path.join('e2e', 'scripts', 'set_fatigue_log_timestamps.py')], {
+    input: JSON.stringify({ ids, target }),
+    encoding: 'utf8',
+    timeout: 10000,
+  });
+  expect(result.status, `fixture timestamps: ${result.stderr || result.error}`).toBe(0);
+  return JSON.parse(result.stdout) as { stored: string; local: string };
 }
 
 async function gotoHeatmap(page: Page, period?: string): Promise<void> {
   await gotoFatigue(page, period);
   await page.waitForSelector('[data-heatmap-state="ready"]');
+}
+
+/**
+ * Regions whose painted class disagrees with the row the server embedded for the
+ * channel on show. Asserting the invariant instead of a hard-coded colour survives
+ * any data change.
+ */
+async function paintedDisagreements(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const node = document.getElementById('fatigue-heatmap-data');
+    const rows = JSON.parse(node?.textContent ?? '[]');
+    const byMuscle = Object.fromEntries(rows.map((r: any) => [r.muscle, r]));
+    const channel = (document.querySelector('[data-heatmap-panel]') as HTMLElement)
+      .dataset.heatmapChannel;
+    const bad: string[] = [];
+    document.querySelectorAll('.muscle-region[data-canonical-muscles]').forEach((el) => {
+      const region = el as HTMLElement;
+      const muscle = region.dataset.heatmapMuscle;
+      const expected = muscle && byMuscle[muscle]?.[channel as string]
+        ? `fatigue-${byMuscle[muscle][channel as string].band.replace(/_/g, '-')}`
+        : 'fatigue-unranked';
+      if (!region.classList.contains(expected)) {
+        bad.push(`${region.dataset.canonicalMuscles}: expected ${expected}`);
+      }
+    });
+    return bad;
+  });
 }
 
 test.describe('/fatigue body heatmap', () => {
@@ -171,7 +216,7 @@ test.describe('/fatigue body heatmap', () => {
   // a build that can never show it. This is the one that proves it un-hides.
   test('both channels populated shows the control and switches the painting', async ({ page }) => {
     await seedLoggedSession(page);
-    // A fresh export can still fall in the previous week by its stored date.
+    // Most recent session always holds the export just made, whatever the clock says.
     await gotoHeatmap(page, 'this_session');
     await expect(page.getByTestId('fatigue-period-select')).toHaveValue('this_session');
 
@@ -197,6 +242,42 @@ test.describe('/fatigue body heatmap', () => {
     expect(bandCount).toBe(1);
   });
 
+  // #765: a row's day is the server host's local calendar day. The stored text is UTC,
+  // so east of UTC this row carries Sunday's date and west of UTC the next test's row
+  // carries Monday's. On a UTC host both are ordinary week-boundary cases.
+  test('a session logged at local Monday 00:30 counts in This week and shows the channel control', async ({ page }) => {
+    const pinned = pinLoggedAt(await seedLoggedSession(page), 'monday_0030');
+    await gotoHeatmap(page);
+    await expect(page.getByTestId('fatigue-period-select')).toHaveValue('this_week');
+
+    const logged = page.locator('[data-testid="fatigue-heatmap-channel-logged"]');
+    await expect(
+      page.locator('[data-heatmap-control]'),
+      `logged rows stored ${pinned.stored} UTC (${pinned.local} local) belong to this week`,
+    ).toBeVisible();
+    await expect(logged).toBeVisible();
+
+    await logged.click();
+    await expect(page.locator('[data-testid="fatigue-heatmap-caption"]'))
+      .toHaveText('Showing: Logged');
+    await expect(logged).toHaveAttribute('aria-pressed', 'true');
+    expect(await paintedDisagreements(page)).toEqual([]);
+  });
+
+  test('a session logged at local Sunday 23:30 stays out of This week', async ({ page }) => {
+    const pinned = pinLoggedAt(await seedLoggedSession(page), 'sunday_2330');
+    await gotoHeatmap(page);
+    await expect(page.getByTestId('fatigue-period-select')).toHaveValue('this_week');
+
+    await expect(
+      page.locator('[data-heatmap-control]'),
+      `logged rows stored ${pinned.stored} UTC (${pinned.local} local) belong to last week`,
+    ).toBeHidden();
+    await expect(page.locator('[data-testid="fatigue-heatmap-caption"]'))
+      .toHaveText('Showing: Planned');
+    await expect(page.getByTestId('fatigue-no-logged')).toBeVisible();
+  });
+
   test('painted bands still agree with the embedded data after a period change', async ({ page }) => {
     await gotoHeatmap(page);
     const select = page.locator('[data-testid="fatigue-period-select"]');
@@ -204,29 +285,7 @@ test.describe('/fatigue body heatmap', () => {
     await page.waitForURL(/period=last_4_weeks/);
     await page.waitForSelector('[data-heatmap-state="ready"]');
 
-    // Assert the invariant - painted class agrees with the row the server just
-    // sent - rather than a hard-coded expected colour, so this survives any
-    // data change.
-    const disagreements = await page.evaluate(() => {
-      const node = document.getElementById('fatigue-heatmap-data');
-      const rows = JSON.parse(node?.textContent ?? '[]');
-      const byMuscle = Object.fromEntries(rows.map((r: any) => [r.muscle, r]));
-      const channel = (document.querySelector('[data-heatmap-panel]') as HTMLElement)
-        .dataset.heatmapChannel;
-      const bad: string[] = [];
-      document.querySelectorAll('.muscle-region[data-canonical-muscles]').forEach((el) => {
-        const region = el as HTMLElement;
-        const muscle = region.dataset.heatmapMuscle;
-        const expected = muscle && byMuscle[muscle]?.[channel as string]
-          ? `fatigue-${byMuscle[muscle][channel as string].band.replace(/_/g, '-')}`
-          : 'fatigue-unranked';
-        if (!region.classList.contains(expected)) {
-          bad.push(`${region.dataset.canonicalMuscles}: expected ${expected}`);
-        }
-      });
-      return bad;
-    });
-    expect(disagreements).toEqual([]);
+    expect(await paintedDisagreements(page)).toEqual([]);
   });
 
   test('degrades quietly when the body map asset cannot load', async ({ page, consoleErrors }) => {

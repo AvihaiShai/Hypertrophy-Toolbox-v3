@@ -12,14 +12,16 @@ carry pattern or RIR).
 
 Phase 2 (Stage 2): adds per-muscle aggregation and logged-side queries per
 D2.5 (planned + logged side-by-side) and D2.9 (re-query both tables; don't
-reuse aggregated rows). Date filter for the logged side matches the existing
-`utils/session_summary.py` convention (`DATE(wl.created_at)`).
+reuse aggregated rows). A logged row belongs to a period by its reporting day
+(`utils.fatigue.reporting_day`): the host-local calendar date of the UTC
+instant in `wl.created_at`. SQL only narrows the candidates; that one function
+decides. `utils/session_summary.py` still filters on the UTC date (#772).
 
 Kept separate from `utils/fatigue.py` so the math layer stays pure.
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta, tzinfo
 from typing import Any, Optional
 
 from utils.database import DatabaseHandler
@@ -42,7 +44,9 @@ from utils.fatigue import (
     compute_period_window,
     compute_sfr,
     filter_rows_by_date_window,
+    local_today,
     normalize_period,
+    reporting_day,
     summarize_muscle_bars,
 )
 from utils.logger import get_logger
@@ -158,19 +162,23 @@ def load_planned_exercises_with_muscles() -> list[dict[str, Any]]:
 def load_logged_exercises_with_muscles(
     start: Optional[date] = None,
     end: Optional[date] = None,
+    tz: Optional[tzinfo] = None,
 ) -> list[dict[str, Any]]:
     """
-    Fetch workout_log rows in the optional [start, end] inclusive window,
-    joined to `exercises` for movement_pattern + muscle-group columns.
+    Fetch the workout_log rows whose reporting day falls in the optional
+    [start, end] inclusive window, joined to `exercises` for
+    movement_pattern + muscle-group columns.
 
-    SQL date filter matches the `DATE(wl.created_at)` convention used by
-    `utils/session_summary.py` — the SQLite TIMESTAMP DEFAULT
-    CURRENT_TIMESTAMP column renders as 'YYYY-MM-DD HH:MM:SS' and the
-    DATE() truncation is sargable enough at this scale.
+    The bounds are calendar dates in `tz` (the host's local zone when None)
+    and `wl.created_at` is UTC, so the SQL fetches one extra UTC day on each
+    side — a UTC date and a local date never differ by more — and
+    `filter_rows_by_date_window` keeps the rows that belong. A value SQLite's
+    DATE() cannot read (NULL, e.g. a comma fraction) is fetched too, so
+    `reporting_day` alone decides whether it has a day.
 
     When `start` is None and `end` is None the call returns every logged
     row — useful for the `this_session` period (which needs to discover
-    the latest logged date before the window can be computed).
+    the latest logged day before the window can be computed).
     """
     query = """
         SELECT
@@ -194,15 +202,18 @@ def load_logged_exercises_with_muscles(
     params: list[Any] = []
     clauses: list[str] = []
     if start is not None:
-        clauses.append("DATE(wl.created_at) >= DATE(?)")
-        params.append(start.isoformat())
+        clauses.append("(DATE(wl.created_at) IS NULL OR DATE(wl.created_at) >= DATE(?))")
+        params.append((start - timedelta(days=1)).isoformat())
     if end is not None:
-        clauses.append("DATE(wl.created_at) <= DATE(?)")
-        params.append(end.isoformat())
+        clauses.append("(DATE(wl.created_at) IS NULL OR DATE(wl.created_at) <= DATE(?))")
+        params.append((end + timedelta(days=1)).isoformat())
     if clauses:
         query += " WHERE " + " AND ".join(clauses)
     with DatabaseHandler() as db:
-        return db.fetch_all(query, tuple(params))
+        rows = db.fetch_all(query, tuple(params))
+    if not clauses:
+        return rows
+    return filter_rows_by_date_window(rows, start, end, tz=tz)
 
 
 def _stimulus_from_rows(
@@ -317,6 +328,7 @@ def _merge_muscle_rows(
 def build_fatigue_page_context(
     period: Optional[str],
     today: Optional[date] = None,
+    tz: Optional[tzinfo] = None,
 ) -> dict[str, Any]:
     """
     Assemble the full template context for `GET /fatigue`.
@@ -326,10 +338,13 @@ def build_fatigue_page_context(
          matching the existing summary-route convention).
       2. Load planned rows once; aggregate per-muscle and total fatigue.
       3. Resolve the logged-side date window (for `this_session`, peek at
-         workout_log to find the latest date), then query logged rows in
-         that window.
+         workout_log to find the latest reporting day), then load the
+         logged rows whose reporting day is in that window.
       4. Aggregate logged per-muscle + total fatigue; compute SFR for both
          sides; pack everything in a Jinja-friendly dict.
+
+    The window and every row's day use one calendar: `tz`, or the host's
+    local zone when None.
     """
     period = normalize_period(period)
 
@@ -339,15 +354,20 @@ def build_fatigue_page_context(
     planned_fatigue = sum(planned_muscle_totals.values())
     planned_stimulus = _stimulus_from_rows(planned_rows, side="planned")
 
+    # Never pass `tz` to `compute_period_window`: scripts/collect_k62.py swaps in a
+    # three-parameter stand-in that fills a missing `today`.
+    if today is None and tz is not None:
+        today = local_today(tz)
+
     window_start: Optional[date]
     window_end: Optional[date]
     if period == "this_session":
-        all_logged_dates = [
-            r.get("created_at")
+        logged_days = [
+            reporting_day(r.get("created_at"), tz)
             for r in load_logged_exercises_with_muscles(start=None, end=None)
         ]
         window_start, window_end = compute_period_window(
-            period, today=today, logged_dates=all_logged_dates
+            period, today=today, logged_dates=logged_days
         )
     else:
         window_start, window_end = compute_period_window(period, today=today)
@@ -356,15 +376,7 @@ def build_fatigue_page_context(
         logged_rows: list[dict[str, Any]] = []
     else:
         logged_rows = load_logged_exercises_with_muscles(
-            start=window_start, end=window_end
-        )
-
-    # Defensive belt: drop any row whose created_at falls outside the window
-    # (SQLite DATE() should already enforce this; the helper handles the
-    # this_session "no window" edge case cleanly).
-    if window_start is not None or window_end is not None:
-        logged_rows = filter_rows_by_date_window(
-            logged_rows, window_start, window_end, date_field="created_at"
+            start=window_start, end=window_end, tz=tz
         )
 
     logged_muscle_totals = aggregate_logged_muscles(logged_rows)

@@ -1,6 +1,6 @@
 """Unit tests for the Phase 1 + Phase 2 fatigue-meter math module."""
 import logging
-from datetime import date
+from datetime import date, timezone
 
 import pytest
 
@@ -701,7 +701,8 @@ class TestComputePeriodWindow:
 
     def test_this_session_uses_most_recent_logged_date(self):
         logged = ["2026-05-20 09:00:00", "2026-05-22 18:30:00", "2026-05-18"]
-        start, end = compute_period_window("this_session", date(2026, 5, 23), logged)
+        # The times are UTC; the zone is pinned so the day does not move with the host.
+        start, end = compute_period_window("this_session", date(2026, 5, 23), logged, tz=timezone.utc)
         assert start == end == date(2026, 5, 22)
 
     def test_this_session_empty_logs_returns_none_pair(self):
@@ -731,7 +732,7 @@ class TestFilterRowsByDateWindow:
             {"created_at": "garbage"},
             {"created_at": "2026-05-20 12:00:00"},
         ]
-        kept = filter_rows_by_date_window(rows, date(2026, 5, 18), date(2026, 5, 24))
+        kept = filter_rows_by_date_window(rows, date(2026, 5, 18), date(2026, 5, 24), tz=timezone.utc)
         assert len(kept) == 1
 
     def test_both_bounds_none_returns_empty(self):
