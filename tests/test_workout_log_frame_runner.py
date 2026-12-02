@@ -1,7 +1,7 @@
 """The frame-check launcher refuses an unsafe or unregistered run before it seeds anything.
 
 `e2e/scripts/run_frame_check.py` builds a scratch database and starts a server for one
-registered route (#736, R21). The check itself is opt-in and runs in no CI job, so
+registered route (#736, R21). The check itself is opt-in and runs in no PR or push job, so
 these tests hold what can be held without a browser: the scratch-path guard, the
 route registry, and the Workout Log's own command, which is now a shim.
 """
