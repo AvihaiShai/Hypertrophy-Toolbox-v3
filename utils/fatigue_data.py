@@ -14,8 +14,8 @@ Phase 2 (Stage 2): adds per-muscle aggregation and logged-side queries per
 D2.5 (planned + logged side-by-side) and D2.9 (re-query both tables; don't
 reuse aggregated rows). A logged row belongs to a period by its reporting day
 (`utils.fatigue.reporting_day`): the host-local calendar date of the UTC
-instant in `wl.created_at`. SQL only narrows the candidates; that one function
-decides. `utils/session_summary.py` still filters on the UTC date (#772).
+instant in `wl.created_at`. SQL narrows the candidates and that function
+assigns each row to a day.
 
 Kept separate from `utils/fatigue.py` so the math layer stays pure.
 """

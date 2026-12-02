@@ -15,7 +15,7 @@ Every test count in this repository's prose should link here rather than restate
 | Playwright tests (chromium) | **1132** |
 | Playwright spec files | **35** |
 | Required functional gate — `E2E Functional (Chromium)` | **876** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **5133** across 151 files |
+| pytest collected nodes (deterministic subset) | **5160** across 151 files |
 | pytest test files (all) | **152** |
 | JS unit cases (Vitest) | **273** across 15 files |
 | Hard waits (lines containing waitForTimeout) | **72** across 14 files |
@@ -123,7 +123,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_export_blank_rep_bounds_contract.py` | 5 |
 | `tests/test_export_blank_rep_bounds_gate0.py` | 12 |
 | `tests/test_export_weekly_summary_sheet.py` | 4 |
-| `tests/test_exports.py` | 71 |
+| `tests/test_exports.py` | 81 |
 | `tests/test_fatigue.py` | 134 |
 | `tests/test_fatigue_context.py` | 33 |
 | `tests/test_fatigue_golden.py` | 1 |
@@ -181,8 +181,8 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_runtime_migration.py` | 24 |
 | `tests/test_runtime_paths.py` | 23 |
 | `tests/test_schema_registry.py` | 5 |
-| `tests/test_session_summary.py` | 37 |
-| `tests/test_session_summary_routes.py` | 39 |
+| `tests/test_session_summary.py` | 41 |
+| `tests/test_session_summary_routes.py` | 52 |
 | `tests/test_static_cache_policy.py` | 12 |
 | `tests/test_static_replay_contracts.py` | 111 |
 | `tests/test_strength_calibration.py` | 36 |

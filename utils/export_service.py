@@ -11,6 +11,7 @@ from typing import NamedTuple, Optional
 
 from utils.database import DatabaseHandler
 from utils.export_utils import MAX_EXPORT_ROWS
+from utils.fatigue import reporting_day
 from utils.logger import get_logger
 from utils.weekly_summary import (
     calculate_exercise_categories,
@@ -305,6 +306,12 @@ def build_export_query(db):
         """
 
 
+def _apply_session_dates(rows):
+    for row in rows:
+        day = reporting_day(row['session_date'])
+        row['session_date'] = day.isoformat() if day is not None else None
+
+
 def fetch_all_sheets(db, view_mode):
     """Fetch data for all export sheets and return a mapping of sheet name to data."""
     sheets_data = {}
@@ -336,7 +343,7 @@ def fetch_all_sheets(db, view_mode):
     logger.info("Fetching session summary data")
     session_summary_query = f"""
         SELECT
-            date(wl.created_at) as session_date, wl.routine, wl.exercise,
+            wl.created_at AS session_date, wl.routine, wl.exercise,
             e.primary_muscle_group, e.secondary_muscle_group, e.tertiary_muscle_group, e.advanced_isolated_muscles,
             wl.planned_sets, wl.planned_min_reps, wl.planned_max_reps, wl.planned_weight, wl.planned_rir, wl.planned_rpe,
             wl.scored_weight, wl.scored_max_reps, wl.scored_rir, wl.scored_rpe
@@ -349,6 +356,7 @@ def fetch_all_sheets(db, view_mode):
     """
     session_summary = db.fetch_all(session_summary_query)
     if session_summary:
+        _apply_session_dates(session_summary)
         sheets_data['Session Summary'] = session_summary
         logger.info(f"Fetched {len(session_summary)} session summary rows")
 
@@ -427,7 +435,7 @@ def stream_export_rows(export_type):
             logger.info("Streaming session summary data")
             query = f"""
             SELECT
-                date(wl.created_at) as session_date,
+                wl.created_at AS session_date,
                 wl.routine,
                 wl.exercise,
                 e.primary_muscle_group,
@@ -447,6 +455,7 @@ def stream_export_rows(export_type):
             """
             session_data = db.fetch_all(query)
             if session_data:
+                _apply_session_dates(session_data)
                 yield ('Session Summary', session_data)
 
         if export_type == 'all':

@@ -104,6 +104,14 @@ def create_content_disposition_header(filename: str, attachment: bool = True) ->
     return header
 
 
+def _write_session_date_note(worksheet, sheet_name: str, headers: list[str]) -> None:
+    if sheet_name == 'Session Summary' and 'session_date' in headers:
+        worksheet.write_comment(
+            0, headers.index('session_date'),
+            "Session dates use the exporting computer’s local calendar at export time.",
+        )
+
+
 def stream_excel_response(
     workbook_generator: Generator[tuple[str, List[Dict[str, Any]]], None, None],
     filename: str,
@@ -142,6 +150,7 @@ def stream_excel_response(
                 headers = list(data[0].keys()) if data else []
                 for col_idx, header in enumerate(headers):
                     worksheet.write(0, col_idx, header)
+                _write_session_date_note(worksheet, sheet_name, headers)
                 
                 # Write data in batches
                 for row_idx, row_data in enumerate(data, start=1):
@@ -257,6 +266,7 @@ def _write_worksheet(workbook, sheet_name: str, data: Any, header_format, cell_f
     for col_idx, header in enumerate(headers):
         worksheet.set_column(col_idx, col_idx, max(len(str(header)) + 2, 10))
         worksheet.write(0, col_idx, header, header_format)
+    _write_session_date_note(worksheet, sheet_name, headers)
         
     rows_written = 0
     superset_color_map = {}

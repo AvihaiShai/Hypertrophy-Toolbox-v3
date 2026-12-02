@@ -9,8 +9,13 @@ Tests for data export functionality with focus on:
 import os
 import pytest
 import json
+import time
+from datetime import datetime, timedelta, timezone
+from functools import partial
 from io import BytesIO
+from unittest.mock import Mock
 from openpyxl import load_workbook
+from openpyxl.utils.datetime import to_excel
 from utils.export_utils import (
     sanitize_filename,
     create_content_disposition_header,
@@ -21,6 +26,7 @@ from utils.export_utils import (
     _remove_temp_file_with_retry,
 )
 from utils.export_service import build_export_query
+from utils.fatigue import reporting_day
 
 
 @pytest.fixture
@@ -668,6 +674,120 @@ class TestExportsEndpoints:
         assert response.status_code == 200
         wb = load_workbook(BytesIO(response.data))
         assert 'Session Summary' in wb.sheetnames
+
+
+def _reporting_workbook(client, export_type):
+    if export_type == "standard":
+        response = client.get("/export_to_excel")
+    else:
+        response = client.post("/export_large_dataset", json={"type": export_type})
+    assert response.status_code == 200
+    return load_workbook(BytesIO(response.data))
+
+
+@pytest.fixture
+def log_export_timestamp(clean_db, exercise_factory, workout_plan_factory, workout_log_factory):
+    def insert(exercise_name, timestamp, *, scored=True):
+        name = exercise_factory(exercise_name, primary_muscle_group="Chest")
+        plan_id = workout_plan_factory(name, routine="Export date routine")
+        log_id = workout_log_factory(
+            plan_id, routine="Export date routine", exercise=name,
+            scored_weight=50 if scored else None, scored_max_reps=8 if scored else None,
+        )
+        clean_db.execute_query("UPDATE workout_log SET created_at = ? WHERE id = ?", (timestamp, log_id))
+
+    return insert
+
+
+@pytest.mark.parametrize("export_type", ["standard", "all", "session_summary"])
+@pytest.mark.parametrize("offset, west_day, east_day", [
+    (2, "2026-12-01", "2026-11-30"),
+    (-5, "2026-11-30", "2026-11-29"),
+])
+def test_excel_session_dates_keep_each_path_contract(
+    client, log_export_timestamp, monkeypatch, export_type, offset, west_day, east_day,
+):
+    convert = Mock(wraps=partial(reporting_day, tz=timezone(timedelta(hours=offset))))
+    monkeypatch.setattr("utils.export_service.reporting_day", convert)
+    log_export_timestamp("West boundary", "2026-12-01 04:45:00")
+    log_export_timestamp("East boundary", "2026-11-29T22:42:23,5Z")
+    log_export_timestamp("Planned only", "2026-11-29 23:00:00", scored=False)
+    log_export_timestamp("Before east midnight", "2026-11-29 21:59:59")
+    log_export_timestamp("Missing timestamp", None)
+
+    workbook = _reporting_workbook(client, export_type)
+    summary = workbook["Session Summary"]
+    base = ("session_date", "routine", "exercise", "primary_muscle_group", "secondary_muscle_group")
+    planned = ("planned_sets", "planned_min_reps", "planned_max_reps", "planned_weight")
+    scored = ("scored_weight", "scored_max_reps")
+    dates = [(west_day, "West boundary"), (east_day, "East boundary")]
+    if export_type == "standard":
+        headers = (
+            *base, "tertiary_muscle_group", "advanced_isolated_muscles", *planned,
+            "planned_rir", "planned_rpe", *scored, "scored_rir", "scored_rpe",
+        )
+        dates.append((east_day, "Planned only"))
+    else:
+        headers = (*base, *planned, *scored)
+    dates.extend([("2026-11-29", "Before east midnight"), (None, "Missing timestamp")])
+
+    header, *rows = summary.values
+    assert header == headers
+    assert [(row[0], row[2]) for row in rows] == dates
+    assert summary["A1"].comment.text == (
+        "Session dates use the exporting computer’s local calendar at export time."
+    )
+    assert convert.call_count == len(dates)
+
+    if export_type == "session_summary":
+        assert workbook.sheetnames == ["Session Summary"]
+    else:
+        log = workbook["Workout Log"]
+        log_headers = [cell.value for cell in log[1]]
+        timestamp_column = log_headers.index("created_at")
+        exercise_column = log_headers.index("exercise")
+        raw = {row[exercise_column].value: row[timestamp_column] for row in log.iter_rows(min_row=2)}
+        assert raw["West boundary"].value == pytest.approx(to_excel(datetime(2026, 12, 1, 4, 45)))
+        assert raw["West boundary"].data_type == "n"
+        assert raw["East boundary"].value == "2026-11-29T22:42:23,5Z"
+        assert raw["Missing timestamp"].value is None
+        assert log[1][timestamp_column].comment is None
+
+
+@pytest.mark.parametrize("export_type", ["standard", "all", "session_summary"])
+def test_excel_omits_session_summary_without_log_rows(client, workout_plan_factory, export_type):
+    workout_plan_factory()
+    workbook = _reporting_workbook(client, export_type)
+    assert "Session Summary" not in workbook.sheetnames
+
+
+tzset = getattr(time, "tzset", None)
+
+
+@pytest.mark.skipif(tzset is None, reason="needs time.tzset to test the host zone (POSIX only)")
+def test_session_summary_and_excel_use_the_same_host_zone(client, log_export_timestamp, monkeypatch):
+    assert tzset is not None
+    log_export_timestamp("Host zone boundary", "2026-11-29 22:42:23")
+    try:
+        with monkeypatch.context() as scoped:
+            scoped.setenv("TZ", "XST-02")
+            tzset()
+            response = client.get(
+                "/session_summary",
+                query_string={"start_date": "2026-11-30", "end_date": "2026-11-30"},
+                headers={"Accept": "application/json"},
+            )
+            assert response.status_code == 200
+            chest = next(
+                row for row in response.get_json()["data"]["session_summary"]
+                if row["muscle_group"] == "Chest"
+            )
+            assert chest["session_count"] == 1
+            for export_type in ("standard", "all", "session_summary"):
+                workbook = _reporting_workbook(client, export_type)
+                assert workbook["Session Summary"]["A2"].value == "2026-11-30"
+    finally:
+        tzset()
 
 
 class TestExportMemorySafety:
