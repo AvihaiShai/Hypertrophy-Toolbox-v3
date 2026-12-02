@@ -12,17 +12,17 @@ The launchers at `443d833a` and `720539ad` reproduce the original receipts under
 $python = '.\.venv\Scripts\python.exe'
 $matrix = & .\e2e\scripts\integrated_review\Copy-QualifiedMatrix.ps1
 $incomingHomeSha = 'fe6e35de701e6750a07bb2cb8a6be2f4760ffffb'
-$candidate = (git rev-parse --verify HEAD).Trim()
+$candidate = 'c5b7bf67293ad179cb2d0454258eefd7b086ec32'
 $launcher = Join-Path $matrix 'run-matrix.py'
 
 & $python -B $launcher --head $incomingHomeSha --home-squash $incomingHomeSha --role incoming --negatives
 & $python -B $launcher --head $candidate --home-squash $incomingHomeSha --role candidate --negatives
 ```
 
-Run the commands serially. Each prints a fresh run directory and its terminal exit status is available in `$LASTEXITCODE`. For delivered main, verify the integrated and Motion merges and the local remote-tracking ref first, then run the delivered arm under the same settings.
+Run the commands serially. Each prints a fresh run directory and its terminal exit status is available in `$LASTEXITCODE`. The candidate is the integrated squash from #764, whose tree is the approved candidate’s. For delivered main, run the delivered arm at the #736 delivery commit under the same settings.
 
 ```powershell
-$delivered = (git rev-parse --verify refs/remotes/origin/main).Trim()
+$delivered = '7619a8027b699bb680e5edb744c36da12283e9c7'
 & $python -B $launcher --head $delivered --home-squash $incomingHomeSha --role delivered --negatives
 ```
 
@@ -32,6 +32,10 @@ Run the source audit against each emitted directory. Use the literal path printe
 $run = Read-Host 'Paste one matrix run directory'
 & node (Join-Path $matrix 'source-audit.cjs') $run
 ```
+
+The commands above name both revisions as literal commits because the audit’s navigation check reads the six navigation GIFs at the audited head. #775 deleted them, so the audit stops at that check for any head from that merge onward. The probe keeps its qualified bytes.
+
+The launcher stops unless the checkout’s `package-lock.json` matches the audited revision’s. The Home squash, the integrated squash and the delivery commit share one lockfile, which later dependency updates on main replaced. Run from a checkout of the delivery commit with its dependencies installed.
 
 Each arm creates its own exact-source archive, loopback server, disposable fixture and outputs under `artifacts/design-736/step5-review/matrix-preparation-<launcher-sha-prefix>/run-*`. Keep the archives, database and runtime paths private. The tracked seed, seeder and registry fixture builders reconstruct the inputs. Compare seed and logical fixture receipts, platform and browser, `source.json` probe hashes, loaded local font and control identities. Compare changes in fixture builder files at the called functions. A distinct raw database hash can reflect startup metadata.
 
