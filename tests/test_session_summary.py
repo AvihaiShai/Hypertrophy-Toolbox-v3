@@ -10,12 +10,15 @@ Tests the session-level analytics including:
 """
 import pytest
 import os
+from datetime import timedelta, timezone
+from functools import partial
 
 # Set testing environment before imports
 os.environ['TESTING'] = '1'
 
 from utils.session_summary import calculate_session_summary
 from utils.effective_sets import CountingMode, ContributionMode
+from utils.fatigue import reporting_day
 
 
 class TestCalculateSessionSummaryBasic:
@@ -553,6 +556,10 @@ class TestTimeWindowFiltering:
     The window filters logged sessions only; planned volume is unaffected.
     """
 
+    @pytest.fixture(autouse=True)
+    def pin_reporting_zone(self, monkeypatch):
+        monkeypatch.setattr("utils.session_summary.reporting_day", partial(reporting_day, tz=timezone.utc))
+
     def test_no_window_includes_every_session(
         self, app, exercise_factory, workout_plan_factory, db_handler
     ):
@@ -627,6 +634,37 @@ class TestTimeWindowFiltering:
             assert {stats["effective_sets"] for stats in planned} == {planned[0]["effective_sets"]}
             assert {stats["raw_sets"] for stats in planned} == {planned[0]["raw_sets"]}
             assert {stats["total_volume"] for stats in planned} == {planned[0]["total_volume"]}
+
+
+@pytest.mark.parametrize("mode", [CountingMode.RAW, CountingMode.EFFECTIVE])
+@pytest.mark.parametrize("timestamps, count, warning", [
+    (("2026-11-29 22:30:00", "2026-11-30 07:00:00"), 1, "excessive"),
+    (("2026-11-29 21:30:00", "2026-11-29 22:30:00"), 2, "ok"),
+], ids=["two UTC days merge", "one UTC day splits"])
+def test_reporting_days_set_both_per_session_averages(
+    clean_db, exercise_factory, workout_plan_factory, workout_log_factory,
+    monkeypatch, mode, timestamps, count, warning,
+):
+    monkeypatch.setattr(
+        "utils.session_summary.reporting_day", partial(reporting_day, tz=timezone(timedelta(hours=2)))
+    )
+    name = exercise_factory("Reporting day press", primary_muscle_group="Chest")
+    plan_id = workout_plan_factory(name, routine=WINDOW_ROUTINE, sets=1, rir=1)
+    workout_plan_factory(name, routine=WINDOW_ROUTINE, sets=20, rir=7)
+    for stamp in timestamps:
+        log_id = workout_log_factory(plan_id, routine=WINDOW_ROUTINE, exercise=name)
+        clean_db.execute_query("UPDATE workout_log SET created_at = ? WHERE id = ?", (stamp, log_id))
+
+    chest = calculate_session_summary(routine=WINDOW_ROUTINE, counting_mode=mode)[WINDOW_ROUTINE]["Chest"]
+
+    assert chest["raw_sets"] == 21
+    assert chest["effective_sets"] == 12
+    assert chest["session_count"] == count
+    assert chest["sets_per_session"] == (21 if mode == CountingMode.RAW else 12) / count
+    assert chest["effective_per_session"] == 12 / count
+    assert chest["warning_level"] == warning
+    assert chest["is_excessive"] is (warning == "excessive")
+    assert chest["is_borderline"] is False
 
 
 class TestVolumeClassification:

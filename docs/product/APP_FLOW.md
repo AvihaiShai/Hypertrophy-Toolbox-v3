@@ -507,6 +507,13 @@ range changes the per-session denominator and the warning level; it never change
 totals. With nothing logged in the window, `sets_per_session` is `null` and the warning level is
 `no_data` rather than zero.
 
+The filter and session count use the same local calendar as Fatigue. A session day is
+the day the workout was added to the Workout Log, in the computer's time zone when the
+summary is calculated. Changing that time zone can move past workouts to a different
+day, changing per-session averages, warnings, and the dates in newly exported workbooks.
+The Excel `session_date` header note identifies the exporting computer's local calendar.
+The Workout Log sheet records `created_at` in UTC.
+
 The same two-stage effective-set arithmetic and the same informational-only rule apply.
 
 ---
@@ -560,10 +567,8 @@ Three details that would otherwise read as bugs, all stated in the page's own co
   time-decayed window — the plan source has no date column, so date bucketing is the caller's job
   and the aggregate is a plain sum.
 - Logged rows count on the calendar day, in this computer's time zone, on which they were added
-  to the Workout Log (Export to Workout Log or Import from Plan), not the day their results were
-  scored. Most recent session, This week (Mon–Sun) and Last 4 weeks all use that day. Session
-  Summary and the Excel export still date rows by UTC, so a row added within a few hours of
-  midnight can show a different date there.
+  to the Workout Log (Export to Workout Log or Import from Plan). Most recent session, This week
+  (Mon–Sun) and Last 4 weeks all use that day. Scored results use the day the workout was added.
 - **A logged row whose `scored_*` fields are all NULL contributes zero.** With `this_session`
   selected and nothing logged, the window is empty rather than an error.
 - **Stimulus-to-fatigue ratio renders `—` when fatigue is zero**, rather than infinity.

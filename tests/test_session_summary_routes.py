@@ -3,10 +3,13 @@ Tests for routes/session_summary.py - Session summary API endpoints.
 """
 
 import pytest
-from unittest.mock import patch
+from datetime import timedelta, timezone
+from functools import partial
+from unittest.mock import Mock, patch
 
 from routes.session_summary import _parse_counting_mode, _parse_contribution_mode
 from utils.effective_sets import CountingMode, ContributionMode
+from utils.fatigue import reporting_day
 from utils.session_summary import calculate_session_summary
 from utils.weekly_summary import calculate_exercise_categories
 
@@ -570,7 +573,9 @@ class TestSessionSummaryDataTransformation:
 
 def test_two_routines_and_inclusive_date_bounds_keep_distinct_logged_denominators(
     client, clean_db, exercise_factory, workout_plan_factory, workout_log_factory,
+    monkeypatch,
 ):
+    monkeypatch.setattr("utils.session_summary.reporting_day", partial(reporting_day, tz=timezone.utc))
     name = exercise_factory("Scope press", primary_muscle_group="Chest")
     clean_db.execute_query("INSERT INTO exercise_isolated_muscles VALUES (?, ?)", (name, "upper-pectoralis"))
     for routine, sets, days in [
@@ -603,3 +608,84 @@ def test_two_routines_and_inclusive_date_bounds_keep_distinct_logged_denominator
             assert (chest["session_count"], chest["warning_level"]) == (count, warning)
             assert result["isolated_muscles"] == global_data["isolated_muscles"]
             assert result["categories"] == global_data["categories"]
+
+
+@pytest.fixture
+def dated_chest_log(clean_db, exercise_factory, workout_plan_factory, workout_log_factory):
+    name = exercise_factory("Local day press", primary_muscle_group="Chest")
+    plan_id = workout_plan_factory(name, routine="Local day routine", sets=5, rir=1)
+
+    def insert(timestamp):
+        log_id = workout_log_factory(plan_id, routine="Local day routine", exercise=name)
+        clean_db.execute_query("UPDATE workout_log SET created_at = ? WHERE id = ?", (timestamp, log_id))
+
+    return insert
+
+
+def _local_day_chest(client, **bounds):
+    response = client.get(
+        "/session_summary",
+        query_string={"routine": "Local day routine", **bounds},
+        headers={"Accept": "application/json"},
+    )
+    assert response.status_code == 200
+    rows = assert_success_payload(response.get_json())["session_summary"]
+    return next(row for row in rows if row["muscle_group"] == "Chest")
+
+
+@pytest.mark.parametrize("offset, timestamp, count", [
+    (2, "2026-11-29 21:59:59", 0),
+    (2, "2026-11-29 22:00:00", 1),
+    (2, b"2026-11-29 22:00:00", 1),
+    (2, "2026-11-30 22:00:00", 0),
+    (-5, "2026-11-30 04:59:59", 0),
+    (-5, "2026-12-01 04:59:59", 1),
+    (-5, "2026-12-01 05:00:00", 0),
+    (-5, "2026-12-02T00:30:00+23:00", 1),
+    (2, "2026-11-29T22:42:23,5Z", 1),
+    (2, "20261130T010000", 1),
+    (-5, "2026-11-30", 1),
+    (2, "unreadable", 0),
+], ids=[
+    "east-before", "east-start", "legacy-bytes", "east-end", "west-before", "west-last-second", "west-end",
+    "offset-spans-two-dates", "comma-fraction", "compact-iso", "date-only", "unreadable",
+])
+def test_equal_bounds_count_host_local_day_once(
+    client, dated_chest_log, monkeypatch, offset, timestamp, count,
+):
+    convert = Mock(wraps=partial(reporting_day, tz=timezone(timedelta(hours=offset))))
+    monkeypatch.setattr("utils.session_summary.reporting_day", convert)
+    dated_chest_log(timestamp)
+
+    chest = _local_day_chest(client, start_date="2026-11-30", end_date="2026-11-30")
+
+    assert chest["session_count"] == count
+    assert chest["raw_sets"] == 5
+    assert chest["warning_level"] == ("ok" if count else "no_data")
+    assert convert.call_count == 1
+
+
+def test_request_date_bounds_retain_sqlite_semantics(client, dated_chest_log, monkeypatch):
+    monkeypatch.setattr(
+        "utils.session_summary.reporting_day", partial(reporting_day, tz=timezone(timedelta(hours=2)))
+    )
+    dated_chest_log("2026-11-29 22:30:00")
+    dated_chest_log("2026-11-30 22:30:00")
+    dated_chest_log(None)
+
+    for bounds, count in [
+        ({}, 2),
+        ({"start_date": ""}, 2),
+        ({"start_date": "", "end_date": "2026-11-30"}, 1),
+        ({"end_date": "", "start_date": "2026-12-01"}, 1),
+        ({"start_date": "2026-11-30T13:00:00"}, 2),
+        ({"start_date": "0000-01-01"}, 2),
+        ({"start_date": "2026-12-01", "end_date": "2026-11-30"}, 0),
+        ({"end_date": "unreadable"}, 0),
+    ]:
+        chest = _local_day_chest(client, **bounds)
+        assert chest["session_count"] == count
+        assert chest["raw_sets"] == chest["effective_sets"] == 5
+        if not count:
+            assert chest["sets_per_session"] is None
+            assert chest["warning_level"] == "no_data"

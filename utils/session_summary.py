@@ -5,6 +5,7 @@ from collections import defaultdict
 from typing import Any, Dict, Optional, Tuple
 
 from utils.database import DatabaseHandler
+from utils.fatigue import reporting_day
 from utils.volume_classifier import get_volume_class
 from utils.weekly_summary import EFFECTIVE_STATUS_MAP
 from utils.effective_sets import (
@@ -16,6 +17,10 @@ from utils.effective_sets import (
     get_weekly_volume_class,
     MUSCLE_CONTRIBUTION_WEIGHTS,
 )
+
+# SQLite CURRENT_TIMESTAMP writes this shape as text. Other stored forms go to
+# reporting_day even when they sort outside the widened window.
+_UTC_TIMESTAMP_PATTERN = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]"
 
 
 def _build_plan_query(routine: Optional[str] = None) -> Tuple[str, list[Any]]:
@@ -44,9 +49,9 @@ def _build_plan_query(routine: Optional[str] = None) -> Tuple[str, list[Any]]:
 
 
 def _build_log_query(
-    routine: Optional[str] = None, 
-    start_date: Optional[str] = None, 
-    end_date: Optional[str] = None
+    routine: Optional[str],
+    candidate_start: Optional[str],
+    candidate_end: Optional[str],
 ) -> Tuple[str, list[Any]]:
     log_params: list[Any] = []
     log_query = """
@@ -55,18 +60,55 @@ def _build_log_query(
             wl.created_at
         FROM workout_log wl
         JOIN user_selection us ON wl.workout_plan_id = us.id
-        WHERE wl.workout_plan_id IS NOT NULL
+        WHERE wl.workout_plan_id IS NOT NULL AND wl.created_at IS NOT NULL
     """
     if routine:
         log_query += " AND us.routine = ?"
         log_params.append(routine)
-    if start_date:
-        log_query += " AND DATE(wl.created_at) >= DATE(?)"
-        log_params.append(start_date)
-    if end_date:
-        log_query += " AND DATE(wl.created_at) <= DATE(?)"
-        log_params.append(end_date)
+
+    utc_conditions = []
+    if candidate_start is not None:
+        utc_conditions.append('wl.created_at >= ?')
+        log_params.append(candidate_start)
+    if candidate_end is not None:
+        utc_conditions.append('wl.created_at < ?')
+        log_params.append(candidate_end)
+    if utc_conditions:
+        # A UTC date can differ from the host-local date by one day. Compare
+        # the stored text against widened UTC bounds for canonical UTC rows.
+        log_query += (
+            f" AND (({' AND '.join(utc_conditions)})"
+            " OR typeof(wl.created_at) <> 'text' OR wl.created_at NOT GLOB ?)"
+        )
+        log_params.append(_UTC_TIMESTAMP_PATTERN)
     return log_query, log_params
+
+
+def _load_windowed_logs(
+    db: DatabaseHandler,
+    routine: Optional[str],
+    start_date: Optional[str],
+    end_date: Optional[str],
+) -> tuple[list[Dict[str, Any]], Optional[str], Optional[str]]:
+    start_day = end_day = candidate_start = candidate_end = None
+    if start_date or end_date:
+        bounds = db.fetch_one(
+            """SELECT start_day, end_day,
+                      DATE(start_day, '-1 day') AS candidate_start,
+                      DATE(end_day, '+2 days') AS candidate_end
+               FROM (SELECT DATE(?) AS start_day, DATE(?) AS end_day)""",
+            (start_date, end_date),
+        )
+        assert bounds is not None
+        start_day, end_day = bounds['start_day'], bounds['end_day']
+        if (start_date and start_day is None) or (end_date and end_day is None):
+            return [], None, None
+        if start_day and end_day and start_day > end_day:
+            return [], start_day, end_day
+        candidate_start, candidate_end = bounds['candidate_start'], bounds['candidate_end']
+
+    query, params = _build_log_query(routine, candidate_start, candidate_end)
+    return db.fetch_all(query, params or None), start_day, end_day
 
 
 def _aggregate_muscle_volumes(
@@ -160,19 +202,26 @@ def _aggregate_muscle_volumes(
 
 
 def _aggregate_session_dates(
-    log_rows: list[Dict[str, Any]], 
-    selection_to_muscles: Dict[int, Tuple[str, Tuple[str, ...]]]
+    log_rows: list[Dict[str, Any]],
+    selection_to_muscles: Dict[int, Tuple[str, Tuple[str, ...]]],
+    start_day: Optional[str],
+    end_day: Optional[str],
 ) -> Dict[str, Dict[str, set]]:
     session_dates: Dict[str, Dict[str, set]] = defaultdict(lambda: defaultdict(set))
     for log_row in log_rows:
         selection_id = log_row.get('workout_plan_id')
-        created_at = log_row.get('created_at')
-        session_date = str(created_at)[:10] if created_at else None
-        if selection_id is None or not session_date:
+        if selection_id is None:
             continue
 
         selection_map = selection_to_muscles.get(int(selection_id))
         if not selection_map:
+            continue
+
+        day = reporting_day(log_row.get('created_at'))
+        if day is None:
+            continue
+        session_date = day.isoformat()
+        if (start_day and session_date < start_day) or (end_day and session_date > end_day):
             continue
 
         routine_name, muscles = selection_map
@@ -266,8 +315,8 @@ def calculate_session_summary(
     
     Args:
         routine: Optional filter for specific routine.
-        time_window: Optional (start_date, end_date) tuple for filtering logged
-            sessions. Either end may be None to leave that bound open, so a
+        time_window: Optional inclusive host-local (start_date, end_date) tuple
+            for filtering logged sessions. Either end may be None, so a
             start-only or end-only window filters on one side alone.
         counting_mode: RAW or EFFECTIVE set counting mode.
         contribution_mode: DIRECT_ONLY or TOTAL muscle contribution mode.
@@ -287,17 +336,15 @@ def calculate_session_summary(
     start_date, end_date = (time_window if time_window else (None, None))
     
     plan_query, plan_params = _build_plan_query(routine)
-    log_query, log_params = _build_log_query(routine, start_date, end_date)
-    
     with DatabaseHandler() as db:
         plan_rows = db.fetch_all(plan_query, plan_params if plan_params else None)
-        log_rows = db.fetch_all(log_query, log_params if log_params else None)
+        log_rows, start_day, end_day = _load_windowed_logs(db, routine, start_date, end_date)
         
     effective_totals, raw_totals, selection_to_muscles = _aggregate_muscle_volumes(
         plan_rows, contribution_mode
     )
     
-    session_dates = _aggregate_session_dates(log_rows, selection_to_muscles)
+    session_dates = _aggregate_session_dates(log_rows, selection_to_muscles, start_day, end_day)
     
     return _build_summary_output(
         effective_totals, raw_totals, session_dates, counting_mode, contribution_mode
