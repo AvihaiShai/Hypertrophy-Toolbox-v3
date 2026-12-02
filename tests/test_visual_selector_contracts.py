@@ -257,11 +257,14 @@ def test_navigation_glyphs_exist_in_the_bundled_free_solid_face():
         assert cmap_index > 0
 
 
-def test_navigation_image_references_retired_and_files_retained():
-    images = ("7-days.gif", "dividers.gif", "icons8-bench-press.gif", "icons8-growth.gif",
-              "icons8-to-do.gif", "notebook.gif", "icons8-session-50.png")
+def test_navigation_image_references_and_gifs_retired_session_png_retained():
+    gifs = ("7-days.gif", "dividers.gif", "icons8-bench-press.gif", "icons8-growth.gif",
+            "icons8-to-do.gif", "notebook.gif")
+    session_png = "icons8-session-50.png"
     templates = list((ROOT / "templates").rglob("*.html"))
-    for image in images:
-        assert (ROOT / "static/images" / image).is_file()
+    for image in (*gifs, session_png):
         assert not [p for p in templates if image in p.read_text(encoding="utf-8")], image
+    for gif in gifs:
+        assert not (ROOT / "static/images" / gif).exists(), gif
+    assert (ROOT / "static/images" / session_png).is_file()
     assert "static/images/icons8-session-50.png" in read("tests/test_package_asset_staging.py")
