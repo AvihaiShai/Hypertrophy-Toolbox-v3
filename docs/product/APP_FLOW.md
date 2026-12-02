@@ -296,6 +296,12 @@ and the Erase lock, and retires any automatic transfer tied to the abandoned ent
 after leaving Home clears the completed receipt, including when the browser restores the document
 from its back/forward cache. An uncertain outcome stays locked while that document is active.
 
+One limitation is accepted (#775). A browser can accept the transfer and then revoke session
+storage as the old document leaves. The reloaded Home then opens without the receipt. The erase
+is complete and Home sends no second request. A pre-erase snapshot, when one was written, is
+still in `data/auto_backup/`. This is revisited only if a supported browser reproduces a loss
+that stops the user from identifying their recovery snapshot.
+
 ---
 
 ## Plan — `/workout_plan`
