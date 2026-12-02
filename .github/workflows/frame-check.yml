@@ -1,0 +1,101 @@
+name: Frame Check (Windows, advisory)
+
+# The frame check from #736 measures gutters, text sizes and page-level overflow on
+# every route. Until this workflow it ran only on the owner's machine. This is its
+# first hosted run, approved on #775 as ADVISORY:
+#
+#   - It runs only on workflow_dispatch (`gh workflow run frame-check.yml --ref <ref>`).
+#     It is NEVER a required PR check: there is deliberately no push, pull_request or
+#     schedule trigger, so nothing starts it except a dispatch.
+#   - A weekly schedule is a separate owner decision, taken after hosted runs have
+#     shown the check to be repeatable here.
+#
+# The frame config sets retries to 0, so every result is a first attempt. A red on
+# this runner is a finding to report. Do not add a retry or widen a tolerance to
+# clear it.
+on:
+  workflow_dispatch:
+    inputs:
+      routes:
+        description: 'Comma-separated registered routes (e2e/scripts/run_frame_check.py). Empty runs all of them.'
+        type: string
+        default: ''
+
+# Checkout needs contents: read; all unspecified token scopes are disabled.
+# Artifact uploads use the runner runtime token, not actions: write.
+permissions:
+  contents: read
+
+jobs:
+  frame-windows:
+    name: Frame check (Windows, advisory)
+    # windows-2022 is the image of ci.yml's Windows visual job, and Windows is where
+    # the check was qualified locally.
+    #
+    # timeout-minutes is a HANG DETECTOR, not a budget. 30 is provisional: the only
+    # measurement so far is one local pass of all twelve routes at 3.4 minutes
+    # (2026-12-02), before runner setup. Re-derive it from the hosted qualification
+    # runs.
+    runs-on: windows-2022
+    timeout-minutes: 30
+
+    steps:
+    # fetch-depth: 0 because the Workout Plan check reads its control commit's CSS
+    # from Git during an ordinary run. run_frame_routes.py refuses to start when that
+    # commit does not resolve.
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version-file: '.python-version'
+        cache: 'pip'
+
+    - name: Set up Node.js
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: '24'
+        cache: 'npm'
+
+    - name: Install Python dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+
+    - name: Install npm dependencies
+      run: npm ci
+
+    - name: Build Bootstrap-customized CSS
+      run: npm run build:css
+
+    - name: Install Playwright Chromium
+      run: npx playwright install --with-deps chromium
+
+    # One route's failure does not stop the others: the script runs every selected
+    # route, writes the result table to the job summary and exits non-zero when any
+    # route failed. The input reaches it through the environment, never through the
+    # command text.
+    - name: Run the frame check on each route
+      env:
+        FRAME_ROUTES: ${{ inputs.routes }}
+      run: python -B e2e/scripts/run_frame_routes.py --summary-file "$env:GITHUB_STEP_SUMMARY"
+      shell: pwsh
+
+    # Uploaded on success too, so runs can be compared. Each run directory also holds
+    # a scratch database seeded from the committed visual fixture, the startup backup
+    # copy of it under auto_backup/, and a runtime tree. None of them is evidence, so
+    # every .db file and the runtime tree are left out.
+    - name: Upload frame evidence
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: frame-check-windows
+        path: |
+          artifacts/frame-check
+          !artifacts/frame-check/**/*.db
+          !artifacts/frame-check/**/runtime/**
+        retention-days: 14

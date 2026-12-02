@@ -39,8 +39,10 @@ PACKAGED = WORKFLOWS / "_packaged-windows.yml"
 # E1 moved `visual-linux` into its own workflow; D3 watches both by `workflow_run`.
 VISUAL_LINUX = WORKFLOWS / "deep-gate-visual.yml"
 WATCH = WORKFLOWS / "deep-gate-watch.yml"
+# #775: the advisory, dispatch-only frame check.
+FRAME = WORKFLOWS / "frame-check.yml"
 
-ALL_WORKFLOWS = (CI, DEEP_GATE, RELEASE, PACKAGED, VISUAL_LINUX, WATCH)
+ALL_WORKFLOWS = (CI, DEEP_GATE, RELEASE, PACKAGED, VISUAL_LINUX, WATCH, FRAME)
 NEW_WORKFLOWS = (RELEASE, PACKAGED)
 WORKFLOW_PATHS = {path.name: path for path in ALL_WORKFLOWS}
 
@@ -454,6 +456,7 @@ def test_the_parser_still_finds_every_job():
 
     assert set(jobs(VISUAL_LINUX)) == {"visual-linux"}
     assert set(jobs(WATCH)) == {"reconcile"}
+    assert set(jobs(FRAME)) == {"frame-windows"}
 
     # Every declared caller must at least be a job the parser can see. Without this,
     # "no caller kept its own build steps" would be a statement about missing blocks.
@@ -1214,6 +1217,17 @@ def test_the_deep_gate_produces_no_branch_protection_context(path):
     assert triggers(path) == {"schedule", "workflow_dispatch"}
 
 
+def test_the_frame_check_is_dispatch_only_and_no_branch_protection_context():
+    """#775 approved the frame check as advisory. A `pull_request:` or `schedule:`
+    trigger would make it report on its own; the weekly run is a separate owner decision.
+    """
+    names = {job_name(block) for block in jobs(FRAME).values()}
+    assert not names & (set(PR_REQUIRED_CONTEXTS) | set(RELEASE_EXPECTED_CONTEXTS))
+    assert triggers(FRAME) == {"workflow_dispatch"}
+    # A failed route must turn the run red, or the qualification runs prove nothing.
+    assert "continue-on-error" not in executable(FRAME)
+
+
 # ------------------------------------------------------------------ triggers and inputs
 
 
@@ -1293,7 +1307,7 @@ def test_the_packaged_smoke_serves_on_a_port_that_is_not_5000():
         assert forbidden not in source, forbidden
 
 
-@pytest.mark.parametrize("path", (*NEW_WORKFLOWS, VISUAL_LINUX), ids=lambda p: p.name)
+@pytest.mark.parametrize("path", (*NEW_WORKFLOWS, VISUAL_LINUX, FRAME), ids=lambda p: p.name)
 def test_every_new_job_has_an_explicit_read_only_token(path):
     """Positive on purpose. A job with no `permissions:` anywhere above it inherits
     the repository default, which is wider than an explicit `read`. The file-level
@@ -1757,7 +1771,7 @@ def test_the_watch_executes_nothing_from_the_triggering_run():
     assert step_condition(runners[0]) is None
 
 
-@pytest.mark.parametrize("path", (VISUAL_LINUX, WATCH), ids=lambda p: p.name)
+@pytest.mark.parametrize("path", (VISUAL_LINUX, WATCH, FRAME), ids=lambda p: p.name)
 def test_new_deep_gate_workflows_reuse_reviewed_pins_and_drop_checkout_credentials(path):
     source = executable(path)
     uses = re.findall(r"uses: (\S+)", source)
@@ -1772,7 +1786,7 @@ def test_new_deep_gate_workflows_reuse_reviewed_pins_and_drop_checkout_credentia
     assert source.count("persist-credentials: false") == checkouts
 
 
-@pytest.mark.parametrize("path", (VISUAL_LINUX, WATCH), ids=lambda p: p.name)
+@pytest.mark.parametrize("path", (VISUAL_LINUX, WATCH, FRAME), ids=lambda p: p.name)
 def test_new_deep_gate_workflows_keep_expressions_out_of_shell(path):
     for job_id, block in jobs(path).items():
         for name, raw in steps(strip_comments(block)):

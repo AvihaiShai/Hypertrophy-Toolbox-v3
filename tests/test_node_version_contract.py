@@ -16,6 +16,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
         ".github/workflows/ci.yml",
         ".github/workflows/deep-gate.yml",
         ".github/workflows/deep-gate-visual.yml",
+        ".github/workflows/frame-check.yml",
     ],
 )
 def test_github_workflows_use_node_24_consistently(workflow):

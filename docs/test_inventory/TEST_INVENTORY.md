@@ -15,8 +15,8 @@ Every test count in this repository's prose should link here rather than restate
 | Playwright tests (chromium) | **1132** |
 | Playwright spec files | **35** |
 | Required functional gate — `E2E Functional (Chromium)` | **876** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **5160** across 151 files |
-| pytest test files (all) | **152** |
+| pytest collected nodes (deterministic subset) | **5178** across 152 files |
+| pytest test files (all) | **153** |
 | JS unit cases (Vitest) | **273** across 15 files |
 | Hard waits (lines containing waitForTimeout) | **72** across 14 files |
 
@@ -85,7 +85,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_catalog_seed.py` | 4 |
 | `tests/test_catalog_seed_bootstrap.py` | 10 |
 | `tests/test_catalog_upgrade.py` | 20 |
-| `tests/test_ci_expansion_contracts.py` | 457 |
+| `tests/test_ci_expansion_contracts.py` | 459 |
 | `tests/test_ci_retry_report.py` | 228 |
 | `tests/test_compiled_css_drift_gate_contracts.py` | 3 |
 | `tests/test_config.py` | 20 |
@@ -135,6 +135,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_filter_predicates.py` | 39 |
 | `tests/test_filter_registry.py` | 10 |
 | `tests/test_filter_values.py` | 8 |
+| `tests/test_frame_routes_runner.py` | 10 |
 | `tests/test_free_exercise_db_mapping.py` | 86 |
 | `tests/test_guard_destructive_command.py` | env-dependent |
 | `tests/test_harness_isolation.py` | 3 |
@@ -144,7 +145,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_logger.py` | 14 |
 | `tests/test_maintenance.py` | 19 |
 | `tests/test_muscle_selector_mapping.py` | 15 |
-| `tests/test_node_version_contract.py` | 4 |
+| `tests/test_node_version_contract.py` | 5 |
 | `tests/test_normalization.py` | 6 |
 | `tests/test_npm_audit_gate_contracts.py` | 62 |
 | `tests/test_package_asset_staging.py` | 22 |
@@ -170,10 +171,10 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_progression_plan_routes.py` | 24 |
 | `tests/test_progression_plan_utils.py` | 46 |
 | `tests/test_pyright_baseline_diff.py` | 13 |
-| `tests/test_python_version_contract.py` | 19 |
+| `tests/test_python_version_contract.py` | 20 |
 | `tests/test_real_app_db_isolation.py` | 11 |
 | `tests/test_release_gate.py` | 105 |
-| `tests/test_release_workflow_contracts.py` | 124 |
+| `tests/test_release_workflow_contracts.py` | 128 |
 | `tests/test_remove_exercise_characterization.py` | 45 |
 | `tests/test_rep_range_integrity.py` | 50 |
 | `tests/test_replace_exercise.py` | 17 |
