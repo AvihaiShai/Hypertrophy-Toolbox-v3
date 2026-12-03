@@ -550,7 +550,8 @@ Transfers the user has dismissed.
 
 #### `fatigue_context_settings`
 
-Single row controlling whether the fatigue badge appears and what it summarizes.
+This row controls whether estimates and suggestions include a fatigue context badge and which workouts it summarizes.
+Weekly Summary and Session Summary always display their projected fatigue badge.
 
 | Column | Type | Null | Default |
 |---|---|---|---|
