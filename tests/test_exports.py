@@ -9,6 +9,7 @@ Tests for data export functionality with focus on:
 import os
 import pytest
 import json
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from functools import partial
@@ -611,8 +612,7 @@ class TestExportsEndpoints:
     ):
         """R2.1: an inverted rep range must name the row the user has to repair.
 
-        This is the export surface that shows the server message -- the Excel
-        path hardcodes its toast instead (residual A3). The status, code and
+        The plan-to-log toast shows this server message. The status, code and
         atomicity are asserted by the parametrized test above; what is pinned
         here is the message, which was previously returned bare.
         """
@@ -804,7 +804,7 @@ class TestExportMemorySafety:
         assert len(response.data) > 0
     
     def test_streaming_export_memory_usage(self, client, large_workout_log):
-        """Test that streaming export doesn't load all data at once."""
+        """Bound the chunked export's peak allocation on the 1000-row fixture."""
         import tracemalloc
         
         tracemalloc.start()
@@ -1186,3 +1186,69 @@ def test_rejected_plan_count_does_not_change_summary_or_excel_totals(
         )) == (2, 16, 800)
     finally:
         workbook.close()
+
+
+class TestExcelWorkbookStepFailures:
+    """A failure after the sheets are collected returns EXPORT_FAILED."""
+
+    @pytest.mark.parametrize("failure", ["raises", "empty_body"])
+    def test_workbook_step_failure_returns_the_error_envelope(self, client, monkeypatch, failure):
+        def failing_workbook(sheets_data, filename):
+            if failure == "raises":
+                raise RuntimeError("workbook step failed")
+            return Mock(data=b"")
+
+        monkeypatch.setattr("routes.exports.create_excel_workbook", failing_workbook)
+
+        response = client.get("/export_to_excel")
+
+        assert response.status_code == 500
+        payload = response.get_json()
+        assert payload["error"]["code"] == "EXPORT_FAILED"
+        assert payload["error"]["message"] == "Failed to export data to Excel. Please try again."
+        assert "Content-Disposition" not in response.headers
+
+
+class TestExportFilenameSpecialCharacters:
+    """Special characters in the two JSON fields that reach a download filename.
+
+    No UI path reaches either route. The safety assertions are the contract;
+    the exact name records today's output only, including the doubled
+    underscore left by dropped non-ASCII letters and the route prefix lost to a
+    path separator. A deliberate sanitiser change updates the expected names.
+    """
+
+    @pytest.mark.parametrize(
+        "path, field, prefix",
+        [
+            ("/export_summary", "method", "workout_summary_"),
+            ("/export_large_dataset", "type", "workout_export_"),
+        ],
+        ids=["export_summary", "export_large_dataset"],
+    )
+    @pytest.mark.parametrize(
+        "value, name, keeps_prefix",
+        [
+            ('Total<script>"; x=1', "Total_script_x_1", True),
+            ("Caf\u00e9 \u00fc", "Caf_", True),
+            ("../../etc/passwd", "passwd", False),
+            ("x\r\nSet-Cookie: a=b", "x_Set-Cookie_a_b", True),
+        ],
+        ids=["special", "non_ascii", "path", "crlf"],
+    )
+    def test_field_value_cannot_break_out_of_the_filename(
+        self, client, path, field, prefix, value, name, keeps_prefix
+    ):
+        response = client.post(path, json={field: value})
+
+        assert response.status_code == 200
+        header = response.headers["Content-Disposition"]
+        quoted = re.fullmatch(r'attachment; filename="([^"]*)"', header)
+        assert quoted, header
+        filename = quoted.group(1)
+        assert filename.isascii()
+        assert filename.endswith(".xlsx")
+        assert not set(filename) & set(';<>/\\\r\n'), filename
+
+        expected = (prefix if keeps_prefix else "") + name
+        assert re.fullmatch(re.escape(expected) + r"_\d{8}_\d{6}\.xlsx", filename), filename

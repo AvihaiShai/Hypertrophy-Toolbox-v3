@@ -247,9 +247,9 @@ Document corrections made in this revision:
 ### 4.2 Export Edge Cases
 | Scenario | Risk |
 |----------|------|
-| Special characters in filename | 🟢 Encoding quirks |
-| Large dataset export | 🟢 Performance |
-| Safari Blob handling | 🟢 Browser compatibility |
+| Special characters in filename | 🟢 Encoding quirks. Characterised in #712: no control puts user text in a filename, and route tests pin the sanitised ASCII header |
+| Large dataset export | 🟢 Performance. Measured in #712: linear up to 100,000 log rows (`export_deferred_proposals/PLANNING.md`) |
+| Safari Blob handling | 🟢 Browser compatibility. Not selected in #712: no observed defect, and other browsers stay in the manual layer (ADR-004) |
 
 ### 4.3 Mobile/Responsive Issues
 | Scenario | Risk |
@@ -321,8 +321,8 @@ If starting one targeted code improvement now:
 ### Nice to Have (Backlog)
 1. Multi-tab conflict strategy and tests (out of scope under current operating mode).
 2. Mobile responsiveness tests for plan/log tables and dropdown interactions.
-3. Performance tests for large export datasets.
-4. Cross-browser checks focused on Safari export behavior.
+3. Performance tests for large export datasets. *(#712: measured; no timing test added.)*
+4. Cross-browser checks focused on Safari export behavior. *(#712: not selected; reopen on an observed defect.)*
 
 ---
 

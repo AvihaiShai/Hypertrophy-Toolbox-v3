@@ -128,6 +128,37 @@ test.describe('Server Error Handling', () => {
     const addBtn = page.locator(SELECTORS.ADD_EXERCISE_BTN);
     await expect(addBtn).toBeEnabled();
   });
+
+  test('shows the server message and request ID when Excel export returns a JSON error', async ({ page }) => {
+    await addPlanRow(page.request, ROUTINE_A, BENCH);
+    await loadPlan(page, true);
+
+    // Markup in a routine name must reach the toast as literal text.
+    const message = 'Failed to export data to Excel. Please try again. '
+      + 'Invalid rep range on: <b>Push A</b> / Bench Press. Fix these in the Workout Plan editor.';
+    await page.route(url => url.pathname === '/export_to_excel', async route => {
+      await route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: false,
+          status: 'error',
+          message,
+          error: { code: 'EXPORT_FAILED', message, requestId: 'req_e2e_export_0778' },
+        }),
+      });
+    });
+    let downloads = 0;
+    page.on('download', () => { downloads += 1; });
+
+    await moreButton(page).click();
+    await page.locator(SELECTORS.EXPORT_EXCEL_BTN).click();
+
+    await expect(page.locator('#liveToast')).toBeVisible();
+    await expect(page.locator('#toast-body')).toHaveText(`${message} (Request ID: req_e2e_export_0778)`);
+    await expect(page.locator('#toast-body b')).toHaveCount(0);
+    expect(downloads).toBe(0);
+  });
 });
 
 test.describe('Network Error Handling', () => {

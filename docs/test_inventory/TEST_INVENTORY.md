@@ -12,12 +12,12 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1132** |
+| Playwright tests (chromium) | **1133** |
 | Playwright spec files | **35** |
-| Required functional gate — `E2E Functional (Chromium)` | **876** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **5178** across 152 files |
+| Required functional gate — `E2E Functional (Chromium)` | **877** tests across 25 specs |
+| pytest collected nodes (deterministic subset) | **5188** across 152 files |
 | pytest test files (all) | **153** |
-| JS unit cases (Vitest) | **273** across 15 files |
+| JS unit cases (Vitest) | **278** across 15 files |
 | Hard waits (lines containing waitForTimeout) | **72** across 14 files |
 
 The required-functional figure is derived from the `e2e-functional-shard` job in `.github/workflows/ci.yml`, not typed in, so it cannot disagree with what CI runs.
@@ -33,7 +33,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `dark-mode.spec.ts` | 12 | yes |
 | `empty-states.spec.ts` | 17 | yes |
 | `erase-flow.spec.ts` | 32 | — |
-| `error-handling.spec.ts` | 12 | yes |
+| `error-handling.spec.ts` | 13 | yes |
 | `exercise-catalog-fetch.spec.ts` | 2 | — |
 | `exercise-interactions.spec.ts` | 30 | yes |
 | `fatigue-context.spec.ts` | 6 | — |
@@ -123,7 +123,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_export_blank_rep_bounds_contract.py` | 5 |
 | `tests/test_export_blank_rep_bounds_gate0.py` | 12 |
 | `tests/test_export_weekly_summary_sheet.py` | 4 |
-| `tests/test_exports.py` | 81 |
+| `tests/test_exports.py` | 91 |
 | `tests/test_fatigue.py` | 134 |
 | `tests/test_fatigue_context.py` | 33 |
 | `tests/test_fatigue_golden.py` | 1 |
@@ -226,7 +226,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 
 ## Vitest test files
 
-Collected with `vitest list --staticParse=false --json=<path>`, which lists cases without running them. `.skip`, `.todo` and `describe.skip` cases are omitted by the lister entirely, so a disabled case is indistinguishable here from a deleted one and **no status is recorded**: a count of 273 means 273 cases that would run.
+Collected with `vitest list --staticParse=false --json=<path>`, which lists cases without running them. `.skip`, `.todo` and `describe.skip` cases are omitted by the lister entirely, so a disabled case is indistinguishable here from a deleted one and **no status is recorded**: a count of 278 means 278 cases that would run.
 
 The per-case identity list -- what detects a case being renamed rather than removed -- lives in `TEST_INVENTORY.json` under `vitest.cases`, not here.
 
@@ -234,7 +234,7 @@ The per-case identity list -- what detects a case being renamed rather than remo
 |---|---:|
 | `static/js/modules/__tests__/exercise-helpers.test.js` | 15 |
 | `static/js/modules/__tests__/exercises.test.js` | 29 |
-| `static/js/modules/__tests__/exports.test.js` | 4 |
+| `static/js/modules/__tests__/exports.test.js` | 9 |
 | `static/js/modules/__tests__/fatigue-heatmap.test.js` | 15 |
 | `static/js/modules/__tests__/fetch-wrapper.test.js` | 3 |
 | `static/js/modules/__tests__/session-summary-helpers.test.js` | 7 |

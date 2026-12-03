@@ -3,7 +3,7 @@ Export utilities for secure, memory-efficient data exports.
 
 Provides:
 - Filename sanitization for secure downloads
-- Streaming Excel generation for large datasets
+- Chunked Excel responses (the workbook is built in memory first)
 - Memory-safe export operations
 - Content-Disposition header management
 """
@@ -40,7 +40,7 @@ def sanitize_filename(filename: str, max_length: Optional[int] = None) -> str:
         >>> sanitize_filename("My Workout <script>.xlsx")
         'My_Workout_script.xlsx'
         >>> sanitize_filename("../../etc/passwd.xlsx")
-        'etc_passwd.xlsx'
+        'passwd.xlsx'
     """
     if max_length is None:
         max_length = MAX_FILENAME_LENGTH
@@ -92,13 +92,12 @@ def create_content_disposition_header(filename: str, attachment: bool = True) ->
     """
     sanitized = sanitize_filename(filename)
     
-    # Use filename* parameter for proper UTF-8 encoding (RFC 5987)
     disposition_type = 'attachment' if attachment else 'inline'
     
-    # ASCII-safe filename with UTF-8 fallback
+    # Only an ASCII filename= parameter is emitted: non-ASCII characters are
+    # dropped and no RFC 5987 filename* parameter is written.
     ascii_filename = sanitized.encode('ascii', 'ignore').decode('ascii')
     
-    # Build header with both ASCII and UTF-8 versions
     header = f'{disposition_type}; filename="{ascii_filename}"'
     
     return header
@@ -120,8 +119,8 @@ def stream_excel_response(
     """
     Create a streaming response for Excel file generation.
     
-    This generates the Excel file on-the-fly, reducing memory usage
-    for large exports.
+    The whole workbook is built in memory, then sent in ``chunk_size``
+    pieces. Chunking does not reduce peak memory.
     
     Args:
         workbook_generator: Generator yielding (sheet_name, data) tuples

@@ -2,6 +2,18 @@
 
 All notable changes to Hypertrophy Toolbox v3.
 
+## Unreleased - 2026-12-03
+
+### Export
+
+- When Export All Tables (Workout Plan) or Export workout data (Weekly and Session
+  Summary) fails on the server, the error toast now shows the server's message and a
+  request ID instead of the fixed text "Failed to export to Excel" (#712). The message
+  names the plan rows to fix when an invalid rep range caused the failure, and the toast
+  has a 30-second auto-hide delay. A network failure, or an error reply that is not a
+  JSON envelope, still shows the fixed text.
+- The browser console no longer prints debug lines during an Excel export.
+
 ## Unreleased - 2026-11-16
 
 ### Catalog
