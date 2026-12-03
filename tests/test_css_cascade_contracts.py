@@ -110,14 +110,14 @@ def test_bootstrap_artifact_keeps_scss_owned_selector_families() -> None:
         encoding="utf-8"
     )
 
-    assert '@import "pages/workout_plan_volume_panel";' in scss_entry
+    # #775 emptied `pages/_workout_plan_volume_panel.scss`, so the Plan drawer
+    # family is no longer listed here. Its import is not pinned, because the
+    # empty partial may be deleted with it. The drawer test below keeps the
+    # build free of those rules.
     assert '@import "fatigue";' in scss_entry
     for selector in (
         ".fatigue-badge",
         ".fatigue-page",
-        ".volume-active-summary",
-        ".vp-drawer",
-        "#vpToggle",
     ):
         assert selector in compiled
 
@@ -251,53 +251,53 @@ def test_relocated_frame_selectors_remain_reachable_from_runtime_hooks() -> None
         assert route_hook not in progression
 
 
-def test_workout_plan_drawer_shadows_legacy_declarations() -> None:
-    legacy_css = (ROOT / "scss" / "pages" / "_workout_plan_volume_panel.scss").read_text(
+def test_no_legacy_workout_plan_drawer_rule_returns_to_the_bootstrap_build() -> None:
+    """#775 removed the drawer's first-generation rules from the Bootstrap build.
+
+    That build is linked first on every route. The drawer is styled by
+    `.vp-drawer.ui-drawer` in components.css and by pages-workout-plan.css, and
+    Volume Splitter's history by its own page bundle. A rule that came back here
+    would sit underneath them and show wherever they are silent.
+
+    The removal was measured: with the whole partial gone, no computed value and
+    no bounding box changed on any element of Workout Plan or Volume Splitter,
+    across the drawer's closed, rows, bonus, empty, loading and error states,
+    both themes and six widths, with a same-CSS control at zero. That covered
+    `#vpToggle { width: 100% }` at 576 px and below, the one legacy declaration
+    that still won: the button's flex parent already stretches it.
+
+    Measured in Chromium only. `:active`, print and reduced-motion were not
+    measured; the partial held no rule for any of them.
+    """
+    partial = ROOT / "scss" / "pages" / "_workout_plan_volume_panel.scss"
+    scss_entry = (ROOT / "scss" / "custom-bootstrap.scss").read_text(encoding="utf-8")
+    compiled = (ROOT / "static" / "css" / "bootstrap.custom.min.css").read_text(
         encoding="utf-8"
     )
-    new_css = "\n".join(
-        (ROOT / "static" / "css" / bundle).read_text(encoding="utf-8")
-        for bundle in ("components.css", "pages-workout-plan.css")
-    )
+    components = (ROOT / "static" / "css" / "components.css").read_text(encoding="utf-8")
     template = (ROOT / "templates" / "workout_plan.html").read_text(encoding="utf-8")
+
+    # The template still points the drawer at the rule that replaced the old ones.
     assert re.search(r'<aside\s+id="vpDrawer"\s+class="vp-drawer ui-drawer"', template)
+    assert ".vp-drawer.ui-drawer {" in COMMENT_RE.sub("", components)
 
-    def declarations(css: str) -> dict[str, set[str]]:
-        rules: dict[str, set[str]] = {}
-        for head, body in re.findall(r"^((?:\.|\[)[^{}]+)\{([^{}]*)\}", COMMENT_RE.sub("", css), re.M):
-            properties = set(re.findall(r"(?:^|;)\s*([\w-]+)\s*:", body))
-            for selector in re.split(r",(?![^()]*\))", head):
-                selector = " ".join(selector.split())
-                # The new rules group several equivalent status selectors inside :is().
-                status_group = re.search(r":is\((\.status-[^)]+)\)", selector)
-                if status_group:
-                    for status in status_group[1].split(","):
-                        expanded = selector.replace(status_group[0], status.strip())
-                        rules.setdefault(expanded, set()).update(properties)
-                else:
-                    rules.setdefault(selector, set()).update(properties)
-        return rules
+    # The partial is empty and may be deleted together with its import. While they
+    # exist, the partial holds nothing but comments.
+    imported = re.search(r'^@import "pages/workout_plan_volume_panel";', scss_entry, re.M)
+    assert bool(imported) == partial.exists()
+    if imported:
+        source = COMMENT_RE.sub("", partial.read_text(encoding="utf-8"))
+        assert re.sub(r"//[^\n]*", "", source).strip() == ""
 
-    replacement_rules = declarations(new_css)
-    legacy_rules = declarations(legacy_css)
-    for selector, properties in legacy_rules.items():
-        selector = selector.removeprefix("[data-theme='dark'] ")
-        if ".vp-" not in selector or selector.startswith((".vp-header-summary", ".vp-active-summary")):
-            continue
-        if selector.startswith(".vp-backdrop"):
-            # The drawer initializer appends the backdrop first, then the drawer.
-            replacement = f"{selector}:has(~ .ui-drawer)"
-        elif selector == ".vp-drawer" or selector.startswith(".vp-drawer["):
-            replacement = selector.replace(".vp-drawer", ".vp-drawer.ui-drawer", 1)
-        else:
-            replacement = f".ui-drawer {selector}"
-        covered = replacement_rules.get(replacement, set()).copy()
-        if "border" in covered:
-            covered.add("border-color")
-        for edge in ("left", "top", "bottom"):
-            if f"border-{edge}" in covered:
-                covered.add(f"border-{edge}-color")
-        assert properties <= covered, f"{replacement} is missing {sorted(properties - covered)}"
+    # Every selector family the partial held; `.vp-` is the drawer and all its parts.
+    for legacy in (
+        ".vp-",
+        "#vpToggle",
+        ".volume-active-summary",
+        ".volume-history-section",
+        ".activate-plan",
+    ):
+        assert legacy not in compiled, f"{legacy} is back in the Bootstrap build"
 
 
 def test_backup_uses_the_shared_frame_under_the_late_global_theme() -> None:
