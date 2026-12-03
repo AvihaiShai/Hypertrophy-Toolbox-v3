@@ -39,7 +39,7 @@ PACKAGED = WORKFLOWS / "_packaged-windows.yml"
 # E1 moved `visual-linux` into its own workflow; D3 watches both by `workflow_run`.
 VISUAL_LINUX = WORKFLOWS / "deep-gate-visual.yml"
 WATCH = WORKFLOWS / "deep-gate-watch.yml"
-# #775: the advisory, dispatch-only frame check.
+# #775: the advisory frame check, run weekly and on dispatch.
 FRAME = WORKFLOWS / "frame-check.yml"
 
 ALL_WORKFLOWS = (CI, DEEP_GATE, RELEASE, PACKAGED, VISUAL_LINUX, WATCH, FRAME)
@@ -1217,14 +1217,28 @@ def test_the_deep_gate_produces_no_branch_protection_context(path):
     assert triggers(path) == {"schedule", "workflow_dispatch"}
 
 
-def test_the_frame_check_is_dispatch_only_and_no_branch_protection_context():
-    """#775 approved the frame check as advisory. A `pull_request:` or `schedule:`
-    trigger would make it report on its own; the weekly run is a separate owner decision.
+def test_the_frame_check_runs_weekly_or_on_dispatch_and_is_no_branch_protection_context():
+    """#775 approved the frame check as advisory, with a weekly run once hosted runs
+    had shown it repeatable. A `push:` or `pull_request:` trigger would make it report
+    on every change.
+
+    Nothing watches the weekly run, so its own conclusion is the only report. The cron
+    is pinned because `triggers()` reads names: a `schedule:` key with no cron, or one
+    that never fires, still passes that line. An `if:` on the job or on the measuring
+    step would let a run that measured nothing report success, and a schedule event
+    carries no inputs, so the routes must come from the dispatch input alone.
     """
     names = {job_name(block) for block in jobs(FRAME).values()}
     assert not names & (set(PR_REQUIRED_CONTEXTS) | set(RELEASE_EXPECTED_CONTEXTS))
-    assert triggers(FRAME) == {"workflow_dispatch"}
-    # A failed route must turn the run red, or the qualification runs prove nothing.
+    assert triggers(FRAME) == {"schedule", "workflow_dispatch"}
+    assert crons(FRAME) == ["17 3 * * 1"], crons(FRAME)
+    assert on_block(FRAME).count("cron:") == 1
+    assert JOB_LEVEL_IF.search(strip_comments(jobs(FRAME)["frame-windows"])) is None
+    measure = strip_comments(dict(steps(jobs(FRAME)["frame-windows"]))["Run the frame check on each route"])
+    assert "run_frame_routes.py" in measure
+    assert re.search(r"^      if:", measure, re.MULTILINE) is None
+    assert step_env(measure) == {"FRAME_ROUTES": "${{ inputs.routes }}"}
+    # A failed route must turn the run red, or a weekly run proves nothing.
     assert "continue-on-error" not in executable(FRAME)
 
 
@@ -1357,9 +1371,10 @@ def test_no_assertion_hides_inside_an_and_list(path):
 
     `deep-gate.yml` is not one of the two new workflows this file was written for,
     but it is covered here: it carried this exact defect at its `old-db-migration`
-    HTTP assertion until R2-a split it, and it and E1/D3's two workflows are the only
-    ones in the repository with a `schedule:` trigger, so their jobs run unattended
-    with nothing else gating them."""
+    HTTP assertion until R2-a split it, and it and E1/D3's two workflows run on a
+    `schedule:` trigger, so their jobs run unattended with nothing else gating them.
+    (`frame-check.yml` is scheduled too since #775. Its steps hold no shell test, so
+    it is not listed here.)"""
     chained = re.compile(r"^\[ .+ \] &&\s*\[")
     for job_id, block in jobs(path).items():
         for name, raw in steps(block):

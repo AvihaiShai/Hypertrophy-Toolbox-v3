@@ -1,19 +1,28 @@
 name: Frame Check (Windows, advisory)
 
 # The frame check from #736 measures gutters, text sizes and page-level overflow on
-# every route. Until this workflow it ran only on the owner's machine. This is its
-# first hosted run, approved on #775 as ADVISORY:
+# every route. Until this workflow it ran only on the owner's machine. It is
+# approved on #775 as ADVISORY:
 #
-#   - It runs only on workflow_dispatch (`gh workflow run frame-check.yml --ref <ref>`).
-#     It is NEVER a required PR check: there is deliberately no push, pull_request or
-#     schedule trigger, so nothing starts it except a dispatch.
-#   - A weekly schedule is a separate owner decision, taken after hosted runs have
-#     shown the check to be repeatable here.
+#   - It runs weekly on the schedule below and on workflow_dispatch
+#     (`gh workflow run frame-check.yml --ref <ref>`). It is NEVER a required PR
+#     check: there is deliberately no push or pull_request trigger.
+#   - The weekly run was added after five hosted runs on one commit were all green
+#     with byte-identical measurement files (#775, 2026-12-02).
+#   - NOTHING WATCHES THE WEEKLY RUN. deep-gate-watch.yml covers the two Deep Gate
+#     workflows only. A red run shows in the Actions tab and in GitHub's failure
+#     email to the account that last edited the cron line. A run that never starts
+#     is reported by nothing.
 #
 # The frame config sets retries to 0, so every result is a first attempt. A red on
 # this runner is a finding to report. Do not add a retry or widen a tolerance to
 # clear it.
 on:
+  schedule:
+    # Mondays at 03:17 UTC, the slot of the two Deep Gate workflows. GitHub has
+    # delivered that slot hours late; a late run is not a missed one. A schedule
+    # event carries no inputs, so the weekly run measures every route.
+    - cron: '17 3 * * 1'
   workflow_dispatch:
     inputs:
       routes:
@@ -32,10 +41,12 @@ jobs:
     # windows-2022 is the image of ci.yml's Windows visual job, and Windows is where
     # the check was qualified locally.
     #
-    # timeout-minutes is a HANG DETECTOR, not a budget. 30 is provisional: the only
-    # measurement so far is one local pass of all twelve routes at 3.4 minutes
-    # (2026-12-02), before runner setup. Re-derive it from the hosted qualification
-    # runs.
+    # timeout-minutes is a HANG DETECTOR, not a budget. The five hosted qualification
+    # runs (2026-12-02) took 6 min 52 s to 8 min 05 s for the whole job, so 30 is
+    # about 3.7 times the slowest.
+    #
+    # No job-level `if:` here: a skipped job reports success, and this workflow's
+    # conclusion is all an unattended weekly run reports.
     runs-on: windows-2022
     timeout-minutes: 30
 
