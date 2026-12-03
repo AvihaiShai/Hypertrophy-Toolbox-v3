@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 876
+      "tests": 877
     },
     "specs": [
       {
@@ -109,7 +109,7 @@
       {
         "in_required_functional_set": true,
         "spec": "error-handling.spec.ts",
-        "tests": 12
+        "tests": 13
       },
       {
         "in_required_functional_set": false,
@@ -248,10 +248,10 @@
       }
     ],
     "total_spec_files": 35,
-    "total_tests": 1132
+    "total_tests": 1133
   },
   "pytest": {
-    "collected_deterministic": 5178,
+    "collected_deterministic": 5188,
     "deterministic_files": 152,
     "environment_dependent_files": [
       {
@@ -474,7 +474,7 @@
       },
       {
         "file": "tests/test_exports.py",
-        "tests": 81
+        "tests": 91
       },
       {
         "file": "tests/test_fatigue.py",
@@ -1069,6 +1069,26 @@
       {
         "file": "static/js/modules/__tests__/exports.test.js",
         "name": "raw blob export transport > warns without requesting the workbook when the saved plan is empty"
+      },
+      {
+        "file": "static/js/modules/__tests__/exports.test.js",
+        "name": "raw blob export transport > when the workbook request fails > falls back to the X-Request-ID header when the envelope has no request ID"
+      },
+      {
+        "file": "static/js/modules/__tests__/exports.test.js",
+        "name": "raw blob export transport > when the workbook request fails > keeps the fixed text when the JSON error body carries no message"
+      },
+      {
+        "file": "static/js/modules/__tests__/exports.test.js",
+        "name": "raw blob export transport > when the workbook request fails > keeps the fixed text when the error body is not JSON"
+      },
+      {
+        "file": "static/js/modules/__tests__/exports.test.js",
+        "name": "raw blob export transport > when the workbook request fails > keeps the fixed text when the request itself is rejected"
+      },
+      {
+        "file": "static/js/modules/__tests__/exports.test.js",
+        "name": "raw blob export transport > when the workbook request fails > shows the server message with the request ID from the error envelope"
       },
       {
         "file": "static/js/modules/__tests__/fatigue-heatmap.test.js",
@@ -1982,7 +2002,7 @@
         "file": "static/js/modules/__tests__/exercises.test.js"
       },
       {
-        "cases": 4,
+        "cases": 9,
         "file": "static/js/modules/__tests__/exports.test.js"
       },
       {
@@ -2034,7 +2054,7 @@
         "file": "static/js/modules/__tests__/workout-plan-state.test.js"
       }
     ],
-    "total_cases": 273,
+    "total_cases": 278,
     "total_files": 15
   }
 }

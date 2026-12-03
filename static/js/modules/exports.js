@@ -41,10 +41,10 @@ export async function exportToExcel() {
         
         // Get the current view mode from localStorage (matches filter-view-mode.js storage key)
         const viewMode = localStorage.getItem('hypertrophy_filter_view_mode') || 'simple';
-
+        
         // Build URL with view_mode parameter
         const exportUrl = `/export_to_excel?view_mode=${encodeURIComponent(viewMode)}`;
-
+        
         const response = await fetch(exportUrl, {
             method: 'GET',
             headers: {
@@ -53,14 +53,14 @@ export async function exportToExcel() {
         });
 
         if (!response.ok) {
-            // A JSON error envelope carries the server's diagnostic, which can
-            // name the plan rows to fix. Any other body gets the fixed text below.
+            // Only a JSON envelope's message is shown; any other body falls
+            // through to the fixed text in the catch.
             const payload = await response.json().catch(() => null);
+            console.error('Excel export failed:', response.status, payload);
             const message = payload?.message || payload?.error?.message;
             if (typeof message !== 'string' || !message) {
                 throw new Error(`Excel export failed with HTTP ${response.status}`);
             }
-            console.error('Excel export failed:', response.status, payload);
             showToast('error', message, {
                 requestId: payload.error?.requestId || response.headers.get('X-Request-ID'),
                 duration: 30000,
@@ -68,8 +68,8 @@ export async function exportToExcel() {
             return;
         }
 
-        // The server names this workbook (workout_tracker_summary_<timestamp>.xlsx);
-        // the Volume Splitter export builds its own name in volume-splitter.js.
+        // The server names this workbook (workout_tracker_summary_<timestamp>.xlsx, host
+        // local time); volume-splitter.js builds its own name from the browser's UTC date.
         const contentDisposition = response.headers.get('Content-Disposition');
         const filename = contentDisposition
             ? contentDisposition.split('filename=')[1].replace(/"/g, '')

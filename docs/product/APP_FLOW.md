@@ -413,7 +413,10 @@ rejects a scored edit, it returns HTTP 400 `VALIDATION_ERROR` and leaves the row
 
 Neither `GET /export_workout_log` nor `GET /get_workout_logs` has any control bound to it in the
 current templates — the page's rows are server-rendered, so the log page never needs to fetch
-them. Both are listed in *Known discrepancies* below. The log is also a sheet in Export All Tables, but that export refuses when the saved plan is empty, so no control exports a log that has outlived its plan. Opening `/export_workout_log` directly in the browser still downloads the log workbook.
+them. Both are listed in *Known discrepancies* below. The log is also a sheet in Export All
+Tables, but that export refuses when the saved plan is empty, so with an empty saved plan no
+control exports the log. Opening `/export_workout_log` directly in the browser still downloads
+the log workbook.
 
 | Read | Healthy result | Read failure |
 |---|---|---|

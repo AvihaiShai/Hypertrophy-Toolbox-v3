@@ -103,9 +103,9 @@ describe('raw blob export transport', () => {
             vi.spyOn(globalThis, 'fetch').mockResolvedValue({
                 ok: false,
                 status: 500,
-                statusText: 'INTERNAL SERVER ERROR',
                 headers: new Headers(headers),
                 json,
+                blob: vi.fn().mockResolvedValue(new Blob(['<html>error</html>'])),
             });
         }
 

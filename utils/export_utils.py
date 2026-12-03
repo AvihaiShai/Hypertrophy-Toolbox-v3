@@ -93,7 +93,7 @@ def create_content_disposition_header(filename: str, attachment: bool = True) ->
     sanitized = sanitize_filename(filename)
     
     disposition_type = 'attachment' if attachment else 'inline'
-
+    
     # Only an ASCII filename= parameter is emitted: non-ASCII characters are
     # dropped and no RFC 5987 filename* parameter is written.
     ascii_filename = sanitized.encode('ascii', 'ignore').decode('ascii')

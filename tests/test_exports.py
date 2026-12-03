@@ -1189,7 +1189,7 @@ def test_rejected_plan_count_does_not_change_summary_or_excel_totals(
 
 
 class TestExcelWorkbookStepFailures:
-    """A failure after the sheets are collected still returns EXPORT_FAILED."""
+    """A failure after the sheets are collected returns EXPORT_FAILED."""
 
     @pytest.mark.parametrize("failure", ["raises", "empty_body"])
     def test_workbook_step_failure_returns_the_error_envelope(self, client, monkeypatch, failure):
@@ -1215,27 +1215,30 @@ class TestExportFilenameSpecialCharacters:
     No UI path reaches either route. The safety assertions are the contract;
     the exact name records today's output only, including the doubled
     underscore left by dropped non-ASCII letters and the route prefix lost to a
-    path separator. A deliberate change to either updates these values.
+    path separator. A deliberate sanitiser change updates the expected names.
     """
 
-    ROUTES = {
-        "export_summary": ("/export_summary", "method", "workout_summary_"),
-        "export_large_dataset": ("/export_large_dataset", "type", "workout_export_"),
-    }
-    # value, name after the route prefix, whether the route prefix survives
-    CASES = {
-        "markup_and_quotes": ('Total<script>"; x=1', "Total_script_x_1", True),
-        "non_ascii_letters": ("Caf\u00e9 \u00fc", "Caf_", True),
-        "path_separators": ("../../etc/passwd", "passwd", False),
-        "header_injection": ("x\r\nSet-Cookie: a=b", "x_Set-Cookie_a_b", True),
-    }
-
-    @pytest.mark.parametrize("route_id", list(ROUTES))
-    @pytest.mark.parametrize("case_id", list(CASES))
-    def test_field_value_cannot_break_out_of_the_filename(self, client, route_id, case_id):
-        path, field, prefix = self.ROUTES[route_id]
-        value, name, keeps_prefix = self.CASES[case_id]
-
+    @pytest.mark.parametrize(
+        "path, field, prefix",
+        [
+            ("/export_summary", "method", "workout_summary_"),
+            ("/export_large_dataset", "type", "workout_export_"),
+        ],
+        ids=["export_summary", "export_large_dataset"],
+    )
+    @pytest.mark.parametrize(
+        "value, name, keeps_prefix",
+        [
+            ('Total<script>"; x=1', "Total_script_x_1", True),
+            ("Caf\u00e9 \u00fc", "Caf_", True),
+            ("../../etc/passwd", "passwd", False),
+            ("x\r\nSet-Cookie: a=b", "x_Set-Cookie_a_b", True),
+        ],
+        ids=["special", "non_ascii", "path", "crlf"],
+    )
+    def test_field_value_cannot_break_out_of_the_filename(
+        self, client, path, field, prefix, value, name, keeps_prefix
+    ):
         response = client.post(path, json={field: value})
 
         assert response.status_code == 200
@@ -1244,6 +1247,7 @@ class TestExportFilenameSpecialCharacters:
         assert quoted, header
         filename = quoted.group(1)
         assert filename.isascii()
+        assert filename.endswith(".xlsx")
         assert not set(filename) & set(';<>/\\\r\n'), filename
 
         expected = (prefix if keeps_prefix else "") + name
