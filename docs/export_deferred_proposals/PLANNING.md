@@ -1329,6 +1329,64 @@ helpers, and the search matched symbol names only.
 
 ---
 
+## Execution record — 2026-12-03
+
+Written by the primary session after implementation. PR
+[#780](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/780) carries the change.
+
+**What was built.** Plan v2 as written, with these deviations:
+- Two commits (the change, then review fixes with the inventory) instead of one per entry. The
+  per-entry split existed to make the AUD-0911 removal droppable, and that removal is not in the PR.
+- `docs/test_inventory/` is the generator's output taken from the regenerated artifact that the
+  `Test Inventory Drift` job uploaded for the first commit (run `47140802979`). It was not produced
+  on the development host, where pytest could not start. CI confirmed it matches a fresh
+  regeneration at the head.
+- The #712 dispositions comment was posted when the draft PR opened.
+- The local Chromium run of the seven specs was not done. All seven are in the required functional
+  gate, which passed in CI. Locally, after the checkout was handed over: Vitest 278 of 278 and
+  `tsc --noEmit` clean.
+
+**CI.** Run `47143111518` on the second commit: 34 of 34 checks passed. pytest 4969 passed and 219
+skipped, with the ten new cases passing by name. The Chromium functional gate passed 877 tests with
+no retries, the new `error-handling.spec.ts` case among them.
+
+**Reviewers.** `code-reviewer`: no blocking finding; four non-blocking findings, all applied.
+`unslop-reviewer`: one must-fix (the `OPEN_WORK_EXECUTION_PLAN.md` row contradicted its section
+intro), applied; of ten optional findings, six applied and four declined in whole or part because
+Plan v2 asked for the text or test in question.
+
+**Runtime check.** Run in headless Chromium by a script, because the Playwright MCP server did not
+respond. The app ran on a spare port with `DB_FILE` and `HT_RUNTIME_DIR` both pointing at a scratch
+runtime. It was done in two passes:
+- **First pass, while another session held the checkout.** The app ran `main`'s code, and a local
+  proxy answered `/static/js/modules/exports.js` with this PR's file (served on every page load,
+  counted). The table below is this pass.
+- **Second pass, on this branch after the handover, with no proxy.** The failure step (six poisoned
+  rows, 1280 px) and the three clean exports were repeated with the same outcome: HTTP 500, the
+  row-naming toast, no download; then three downloads and three success toasts.
+
+| Step | Result |
+|---|---|
+| One plan row with `min_rep_range = 'abc'`, written through `DatabaseHandler`; Export All Tables at 1280 px | HTTP 500. Toast: `Failed to export data to Excel. Please try again. Invalid rep range on: GYM - Full Body - Workout A / Barbell Bench Press (Minimum reps must be a finite number.). Fix these in the Workout Plan editor. (Request ID: req_32e94769e7a04635)`. No download. Still visible after 5 s. That request ID appears in the scratch runtime's `app.log` |
+| Six poisoned rows, typical routine names, 360 px | Five rows named and `(+1 more)`. The toast is 724 px tall in an 800 px viewport and is not clipped |
+| Six poisoned rows, 80-character routine names, 360 px | The toast is 995 px tall: its top 230 px, holding the opening sentence and the first row, is above the viewport. The close button stays visible at the bottom |
+| Rows restored; Export All Tables on Workout Plan, Export workout data on Weekly and Session Summary | Three downloads named `workout_tracker_summary_<timestamp>.xlsx`, three success toasts, no console error |
+
+**Limitation recorded, not fixed.** On a 360 px viewport a worst-case message (five long row names)
+makes the toast taller than the screen, so its first lines are cut off for up to 30 seconds unless
+dismissed. The plan-to-log toast carries the same text shape with a 3-second delay. A height cap
+with scrolling in the toast would be a shared-CSS change and needs its own decision.
+
+**Not verified.** pytest on the development host (blocked by Smart App Control; CI is the
+evidence). The toast on a real phone.
+
+Docs retention at closeout: keep active — `docs/export_deferred_proposals/PLANNING.md`; it holds
+the unselected leads (Workout Log export control, Safari blob handling, parked cosmetics, the
+busy indicator, the toast height limitation), the AUD-0911 removal offer and the large-export
+measurement. Issue #712 and PR #780 hold delivery status.
+
+---
+
 ## See also
 - [`.claude/commands/council-plan.md`](../../.claude/commands/council-plan.md) — how to run the council.
 - [QUALITY_GATE.md](../ai_workflow/QUALITY_GATE.md) — change-type → required tests/reviewers.
