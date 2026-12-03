@@ -927,19 +927,22 @@
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
-      "test": "test_workout_plan_drawer_shadows_legacy_declarations",
+      "test": "test_no_legacy_workout_plan_drawer_rule_returns_to_the_bootstrap_build",
       "startLine": 254,
       "endLine": 300,
       "surfaces": [
         "components.css"
       ],
       "indirectBundleMaps": [],
-      "assertionCount": 2,
+      "assertionCount": 5,
       "assertionLines": [
-        263,
+        281,
+        282,
+        287,
+        290,
         300
       ],
-      "firstLine": "def test_workout_plan_drawer_shadows_legacy_declarations() -> None:"
+      "firstLine": "def test_no_legacy_workout_plan_drawer_rule_returns_to_the_bootstrap_build() -> None:"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
@@ -1385,9 +1388,9 @@
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
-      "test": "test_workout_plan_drawer_shadows_legacy_declarations",
-      "line": "295",
-      "pinnedString": "border",
+      "test": "test_no_legacy_workout_plan_drawer_rule_returns_to_the_bootstrap_build",
+      "line": "282",
+      "pinnedString": ".vp-drawer.ui-drawer {",
       "candidateSurfaces": "components.css"
     },
     {
