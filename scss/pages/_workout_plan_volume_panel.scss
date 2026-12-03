@@ -1,7 +1,0 @@
-// The legacy Plan volume drawer rules that lived here were removed in #775.
-// The drawer is styled by static/css/components.css (.vp-drawer.ui-drawer) and
-// static/css/pages-workout-plan.css. This partial compiles into the Bootstrap
-// bundle, which loads before both, so a rule added here sits underneath them.
-//
-// The file is empty and can be deleted together with its @import in
-// scss/custom-bootstrap.scss.
