@@ -59,37 +59,32 @@ def export_to_excel():
 
         logger.info(f"Creating Excel workbook with {len(sheets_data)} sheets: {list(sheets_data.keys())}")
 
-        try:
-            response = create_excel_workbook(sheets_data, filename)
+        response = create_excel_workbook(sheets_data, filename)
 
-            # Ensure response has data
-            if hasattr(response, 'data') and (not response.data or len(response.data) == 0):
-                logger.error("Response data is empty!")
-                raise ValueError("Generated Excel file is empty")
+        # Ensure response has data
+        if hasattr(response, 'data') and (not response.data or len(response.data) == 0):
+            logger.error("Response data is empty!")
+            raise ValueError("Generated Excel file is empty")
 
-            # Calculate total rows across all sheets
-            total_rows = sum(len(data) for data in sheets_data.values())
+        # Calculate total rows across all sheets
+        total_rows = sum(len(data) for data in sheets_data.values())
 
-            logger.info(
-                "Excel export completed successfully",
-                extra={
-                    'export_type': 'excel',
-                    'export_filename': filename,
-                    'sheet_count': len(sheets_data),
-                    'total_rows': total_rows,
-                    'sheets': list(sheets_data.keys())
-                }
-            )
-            return response
-        except Exception as create_error:
-            logger.exception(f"Error in create_excel_workbook: {create_error}")
-            raise
+        logger.info(
+            "Excel export completed successfully",
+            extra={
+                'export_type': 'excel',
+                'export_filename': filename,
+                'sheet_count': len(sheets_data),
+                'total_rows': total_rows,
+                'sheets': list(sheets_data.keys())
+            }
+        )
+        return response
 
     except Exception as e:
         logger.exception(f"Error exporting to Excel: {e}")
-        # The named rows reach this JSON body and the log only: the caller in
-        # static/js/modules/exports.js shows a hardcoded toast rather than the
-        # server message, and static/** is outside this packet.
+        # exportToExcel() in static/js/modules/exports.js shows this message,
+        # named rows included, in its error toast.
         invalid_rows = [] if suppressed_for(e) else scan_rep_ranges()
         return error_response(
             "EXPORT_FAILED",
@@ -169,10 +164,10 @@ def export_summary():
 @exports_bp.route("/export_large_dataset", methods=["POST"])
 def export_large_dataset():
     """
-    Stream export for large datasets to prevent memory issues.
+    Export the selected sheets as a chunked Excel response.
 
-    This endpoint uses a generator to stream data directly to the client,
-    preventing the entire dataset from being loaded into memory at once.
+    The whole workbook is built in memory before the first chunk is sent, so
+    chunking bounds the size of each write to the client, not peak memory.
     """
     try:
         params = request.get_json() or {}

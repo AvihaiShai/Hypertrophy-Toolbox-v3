@@ -26,7 +26,6 @@ describe('raw blob export transport', () => {
             <table><tbody id="weekly-summary-table"><tr><td>Chest</td></tr></tbody></table>
         `;
         localStorage.clear();
-        vi.spyOn(console, 'log').mockImplementation(() => {});
         vi.spyOn(console, 'error').mockImplementation(() => {});
         vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test');
         vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
@@ -90,6 +89,97 @@ describe('raw blob export transport', () => {
 
         expect(fetchMock).not.toHaveBeenCalled();
         expect(showToast).toHaveBeenCalledWith('error', 'Failed to export to Excel');
+    });
+
+    describe('when the workbook request fails', () => {
+        const serverMessage = 'Failed to export data to Excel. Please try again. '
+            + 'Invalid rep range on: Push A / Bench Press. Fix these in the Workout Plan editor.';
+
+        beforeEach(() => {
+            vi.mocked(api.get).mockResolvedValue({ ok: true, data: [{ id: 1, exercise: 'Squat' }] });
+        });
+
+        function failWith({ json, headers = {} }) {
+            vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+                ok: false,
+                status: 500,
+                statusText: 'INTERNAL SERVER ERROR',
+                headers: new Headers(headers),
+                json,
+            });
+        }
+
+        function expectFixedTextAndNoDownload() {
+            expect(showToast).toHaveBeenCalledTimes(1);
+            expect(showToast).toHaveBeenCalledWith('error', 'Failed to export to Excel');
+            expect(URL.createObjectURL).not.toHaveBeenCalled();
+        }
+
+        it('shows the server message with the request ID from the error envelope', async () => {
+            failWith({
+                headers: { 'X-Request-ID': 'req_header' },
+                json: vi.fn().mockResolvedValue({
+                    ok: false,
+                    status: 'error',
+                    message: serverMessage,
+                    error: { code: 'EXPORT_FAILED', message: serverMessage, requestId: 'req_body' },
+                }),
+            });
+
+            await exportToExcel();
+
+            expect(showToast).toHaveBeenCalledTimes(1);
+            expect(showToast).toHaveBeenCalledWith('error', serverMessage, {
+                requestId: 'req_body',
+                duration: 30000,
+            });
+            expect(URL.createObjectURL).not.toHaveBeenCalled();
+        });
+
+        it('falls back to the X-Request-ID header when the envelope has no request ID', async () => {
+            failWith({
+                headers: { 'X-Request-ID': 'req_header' },
+                json: vi.fn().mockResolvedValue({
+                    ok: false,
+                    status: 'error',
+                    message: serverMessage,
+                    error: { code: 'EXPORT_FAILED', message: serverMessage },
+                }),
+            });
+
+            await exportToExcel();
+
+            expect(showToast).toHaveBeenCalledTimes(1);
+            expect(showToast).toHaveBeenCalledWith('error', serverMessage, {
+                requestId: 'req_header',
+                duration: 30000,
+            });
+            expect(URL.createObjectURL).not.toHaveBeenCalled();
+        });
+
+        it('keeps the fixed text when the error body is not JSON', async () => {
+            failWith({ json: vi.fn().mockRejectedValue(new SyntaxError('Unexpected token <')) });
+
+            await exportToExcel();
+
+            expectFixedTextAndNoDownload();
+        });
+
+        it('keeps the fixed text when the JSON error body carries no message', async () => {
+            failWith({ json: vi.fn().mockResolvedValue({}) });
+
+            await exportToExcel();
+
+            expectFixedTextAndNoDownload();
+        });
+
+        it('keeps the fixed text when the request itself is rejected', async () => {
+            vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+
+            await exportToExcel();
+
+            expectFixedTextAndNoDownload();
+        });
     });
 
     it('keeps the public summary export helper on raw blob transport and its filename', async () => {

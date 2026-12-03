@@ -33,8 +33,6 @@ async function savedPlanHasExercises() {
 
 export async function exportToExcel() {
     try {
-        console.log('=== Starting export to Excel ===');
-        
         // Check for empty plan before export
         if (!(await savedPlanHasExercises())) {
             showToast('warning', 'No exercises to export. Add exercises to your workout plan first.');
@@ -43,12 +41,10 @@ export async function exportToExcel() {
         
         // Get the current view mode from localStorage (matches filter-view-mode.js storage key)
         const viewMode = localStorage.getItem('hypertrophy_filter_view_mode') || 'simple';
-        console.log('Current view mode:', viewMode);
-        
+
         // Build URL with view_mode parameter
         const exportUrl = `/export_to_excel?view_mode=${encodeURIComponent(viewMode)}`;
-        console.log('Making fetch request to:', exportUrl);
-        
+
         const response = await fetch(exportUrl, {
             method: 'GET',
             headers: {
@@ -56,28 +52,31 @@ export async function exportToExcel() {
             }
         });
 
-        console.log('=== Response received ===');
-        console.log('Status:', response.status, response.statusText);
-        console.log('Response ok:', response.ok);
-        console.log('Response headers:', [...response.headers.entries()]);
-
         if (!response.ok) {
-            const error = await response.json();
-            console.error('Error response:', error);
-            throw new Error(error.message || error.error?.message || 'Failed to export to Excel');
+            // A JSON error envelope carries the server's diagnostic, which can
+            // name the plan rows to fix. Any other body gets the fixed text below.
+            const payload = await response.json().catch(() => null);
+            const message = payload?.message || payload?.error?.message;
+            if (typeof message !== 'string' || !message) {
+                throw new Error(`Excel export failed with HTTP ${response.status}`);
+            }
+            console.error('Excel export failed:', response.status, payload);
+            showToast('error', message, {
+                requestId: payload.error?.requestId || response.headers.get('X-Request-ID'),
+                duration: 30000,
+            });
+            return;
         }
 
-        // Get filename from Content-Disposition header
+        // The server names this workbook (workout_tracker_summary_<timestamp>.xlsx);
+        // the Volume Splitter export builds its own name in volume-splitter.js.
         const contentDisposition = response.headers.get('Content-Disposition');
-        console.log('Content-Disposition:', contentDisposition);
         const filename = contentDisposition
             ? contentDisposition.split('filename=')[1].replace(/"/g, '')
             : 'workout_plan.xlsx';
 
-        console.log('Creating blob from response...');
         // Create blob from response
         const blob = await response.blob();
-        console.log('Blob created, size:', blob.size, 'bytes');
         const url = window.URL.createObjectURL(blob);
         
         // Create temporary link and trigger download
