@@ -506,7 +506,7 @@
 <script type="module" src="{{ url_for('static', filename='js/modules/workout-plan-page.js') }}?v={{ app_version }}"></script>
 
 <!-- Clear Plan Confirmation Modal -->
-<div class="modal fade" id="clearPlanModal" tabindex="-1" aria-labelledby="clearPlanModalLabel" aria-hidden="true">
+<div class="modal fade" id="clearPlanModal" tabindex="-1" aria-labelledby="clearPlanModalLabel" aria-describedby="clearPlanWarning" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered ui-modal-dialog ui-modal-dialog--confirm">
         <div class="modal-content ui-modal" data-visual-surface>
             <div class="modal-header ui-modal__header">
@@ -517,7 +517,7 @@
             </div>
             <div class="modal-body ui-modal__body">
                 <p>Are you sure you want to clear the entire workout plan?</p>
-                <p class="ui-modal__caption ui-modal__caption--danger mb-0"><i class="fas fa-exclamation-triangle me-1"></i>This will remove all exercises and cannot be undone.</p>
+                <p id="clearPlanWarning" class="ui-modal__caption ui-modal__caption--danger mb-0"><i class="fas fa-exclamation-triangle me-1" aria-hidden="true"></i>This deletes all exercises in this plan and any workout log entries imported from it. You cannot undo this.</p>
             </div>
             <div class="modal-footer ui-modal__footer">
                 <button type="button" class="ui-btn" data-bs-dismiss="modal">Cancel</button>

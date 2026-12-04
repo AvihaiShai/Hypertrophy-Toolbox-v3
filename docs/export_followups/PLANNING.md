@@ -1728,7 +1728,9 @@ the indicator test) and one comment correction, both applied. `unslop-reviewer`:
 and four nits, all applied except its request to delete the guard comment, which was corrected
 instead as the code-reviewer asked.
 
-Docs retention at closeout: keep active — `docs/export_followups/PLANNING.md`; #784 stays open on the Clear Plan question, and this file is the record of why Leads 1, 2 and 4 were not selected.
+PR #785 left #784 open for the Clear Plan decision. On 2026-12-05 the owner delegated that choice to the consulting team. The team chose to warn about linked workout log entries before confirmation.
+
+Docs retention at closeout: keep active — `docs/export_followups/PLANNING.md` records the decisions on all four leads. [APP_FLOW.md](../product/APP_FLOW.md) describes the shipped controls.
 
 ---
 
