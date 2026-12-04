@@ -1898,8 +1898,11 @@ test.describe('Plan redesign acceptance', () => {
     for (const [id, value] of Object.entries(defaults)) await page.locator('#' + id).fill(String(Number(value) + 1));
     await more.click();
     await page.getByRole('menuitem', { name: 'Clear Plan' }).click();
-    const clear = page.locator('#clearPlanModal');
+    const clear = page.getByRole('dialog', { name: 'Clear Workout Plan' });
     await expect(clear).toBeVisible();
+    const warning = 'This deletes all exercises in this plan and any workout log entries imported from it. You cannot undo this.';
+    await expect(clear.getByText(warning, { exact: true })).toBeVisible();
+    await expect(clear).toHaveAccessibleDescription(warning);
     const cleared = page.waitForResponse(response => new URL(response.url()).pathname === '/clear_workout_plan');
     await clear.locator('#confirmClearPlanBtn').click();
     const response = await cleared;

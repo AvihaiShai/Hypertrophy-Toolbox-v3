@@ -2,6 +2,12 @@
 
 All notable changes to Hypertrophy Toolbox v3.
 
+## Unreleased - 2026-12-05
+
+### Workout Plan
+
+- Clear Plan now warns that it also deletes workout log entries imported from the plan (#784).
+
 ## Unreleased - 2026-12-04
 
 ### Export
