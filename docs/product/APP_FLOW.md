@@ -370,7 +370,7 @@ Backup Center, Generate Starter Plan and Clear Plan.
 |---|---|---|
 | **Generate Starter Plan** | Presentation → API | Modal collects days, environment, experience, goal, volume scale, movement restrictions, equipment whitelist, and up to two priority muscles; submits `POST /generate_starter_plan`. Every dropdown's options are **hardcoded in the template** — `GET /get_generator_options` exists but nothing calls it. Selecting zero equipment is blocked client-side with a warning toast before any request; more than two priority muscles is trimmed to two with a warning |
 | Export to Workout Log | API → Navigation | `POST /export_to_workout_log` validates the full plan before adding log rows or skipping duplicates. Invalid sets or reps return HTTP 400 `VALIDATION_ERROR` with the affected routine, exercise and reason, and no row is imported until that plan row is corrected inline. After a successful import, the browser navigates to `/workout_log` after ~1.5 s |
-| Export All Tables | Download | A `GET /get_workout_plan` precheck reads the saved plan; an empty plan shows “No exercises to export” and a failed read shows “Failed to export to Excel”; neither sends an export request. Otherwise `GET /export_to_excel?view_mode=…`, response read as a blob and saved via a temporary `<a download>`. The `view_mode` value is read from `localStorage`. A server failure (for example a failed isolated-muscle statistics read) returns HTTP 500 with `EXPORT_FAILED`, and the download does not start. The error toast shows the server's message, which names the plan rows to fix when an invalid rep range caused the failure, followed by `(Request ID: …)`, with a 30-second auto-hide delay. A network failure or an error reply that is not a JSON envelope shows “Failed to export to Excel”. The server names the file `workout_tracker_summary_<YYYYMMDD_HHMMSS>.xlsx` (host local time); a response without `Content-Disposition` is saved as `workout_plan.xlsx`. A successful read with no mappings permits a workbook without the Isolated Muscles sheet |
+| Export All Tables | Download | A `GET /get_workout_plan` precheck reads the saved plan; an empty plan shows “No exercises to export” and a failed read shows “Failed to export to Excel”; neither sends an export request. Otherwise `GET /export_to_excel?view_mode=…`, response read as a blob and saved via a temporary `<a download>`. The global loading spinner shows from that request until the response body has been read, and activating the control again while an export is running does nothing. The `view_mode` value is read from `localStorage`. A server failure (for example a failed isolated-muscle statistics read) returns HTTP 500 with `EXPORT_FAILED`, and the download does not start. The error toast shows the server's message, which names the plan rows to fix when an invalid rep range caused the failure, followed by `(Request ID: …)`, with a 30-second auto-hide delay. A network failure or an error reply that is not a JSON envelope shows “Failed to export to Excel”. The server names the file `workout_tracker_summary_<YYYYMMDD_HHMMSS>.xlsx` (host local time); a response without `Content-Disposition` is saved as `workout_plan.xlsx`. A successful read with no mappings permits a workbook without the Isolated Muscles sheet |
 | Backup Center | Navigation | → `/backup?intent=browse` |
 | Clear Plan | Presentation → API | Modal, then `POST /clear_workout_plan` |
 
@@ -414,9 +414,11 @@ rejects a scored edit, it returns HTTP 400 `VALIDATION_ERROR` and leaves the row
 Neither `GET /export_workout_log` nor `GET /get_workout_logs` has any control bound to it in the
 current templates — the page's rows are server-rendered, so the log page never needs to fetch
 them. Both are listed in *Known discrepancies* below. The log is also a sheet in Export All
-Tables, but that export refuses when the saved plan is empty, so with an empty saved plan no
-control exports the log. Opening `/export_workout_log` directly in the browser still downloads
-the log workbook.
+Tables, which refuses when the saved plan is empty. Clearing the plan, or deleting a plan row,
+also deletes the log rows imported from it, so an empty saved plan leaves only detached log rows:
+older rows with no plan link that the startup backfill could not match. No control exports those
+while the plan is empty. Opening `/export_workout_log` directly in the browser still downloads
+them.
 
 | Read | Healthy result | Read failure |
 |---|---|---|

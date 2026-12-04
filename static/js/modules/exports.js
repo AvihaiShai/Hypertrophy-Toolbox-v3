@@ -1,5 +1,5 @@
 import { showToast } from './toast.js';
-import { api, isHandledApiError, logApiError } from './fetch-wrapper.js';
+import { api, isHandledApiError, logApiError, withLoadingIndicator } from './fetch-wrapper.js';
 
 /**
  * Check if the workout plan table has any exercises
@@ -31,7 +31,13 @@ async function savedPlanHasExercises() {
     return response.data.length > 0;
 }
 
+let excelExportInProgress = false;
+
 export async function exportToExcel() {
+    // A repeat activation is ignored while an export is running. From the
+    // workbook request on, the loading indicator shows it.
+    if (excelExportInProgress) return;
+    excelExportInProgress = true;
     try {
         // Check for empty plan before export
         if (!(await savedPlanHasExercises())) {
@@ -45,17 +51,24 @@ export async function exportToExcel() {
         // Build URL with view_mode parameter
         const exportUrl = `/export_to_excel?view_mode=${encodeURIComponent(viewMode)}`;
         
-        const response = await fetch(exportUrl, {
-            method: 'GET',
-            headers: {
-                'Accept': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        // The indicator covers the request and the body read, which is where a
+        // large workbook spends its time.
+        const { response, payload, blob } = await withLoadingIndicator(async () => {
+            const fetched = await fetch(exportUrl, {
+                method: 'GET',
+                headers: {
+                    'Accept': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                }
+            });
+            if (!fetched.ok) {
+                return { response: fetched, payload: await fetched.json().catch(() => null) };
             }
+            return { response: fetched, blob: await fetched.blob() };
         });
 
         if (!response.ok) {
             // Only a JSON envelope's message is shown; any other body falls
             // through to the fixed text in the catch.
-            const payload = await response.json().catch(() => null);
             console.error('Excel export failed:', response.status, payload);
             const message = payload?.message || payload?.error?.message;
             if (typeof message !== 'string' || !message) {
@@ -75,8 +88,6 @@ export async function exportToExcel() {
             ? contentDisposition.split('filename=')[1].replace(/"/g, '')
             : 'workout_plan.xlsx';
 
-        // Create blob from response
-        const blob = await response.blob();
         const url = window.URL.createObjectURL(blob);
         
         // Create temporary link and trigger download
@@ -95,6 +106,8 @@ export async function exportToExcel() {
     } catch (error) {
         console.error('Error exporting to Excel:', error);
         showToast('error', 'Failed to export to Excel');
+    } finally {
+        excelExportInProgress = false;
     }
 }
 

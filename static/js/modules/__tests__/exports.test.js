@@ -3,7 +3,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
-vi.mock('../fetch-wrapper.js', () => ({
+// Partial mock: the real withLoadingIndicator runs, so the cases below observe
+// the indicator element itself.
+vi.mock('../fetch-wrapper.js', async (importOriginal) => ({
+    ...(await importOriginal()),
     api: { get: vi.fn(), post: vi.fn() },
     isHandledApiError: vi.fn(() => false),
     logApiError: vi.fn(),
@@ -12,6 +15,21 @@ vi.mock('../fetch-wrapper.js', () => ({
 import { api } from '../fetch-wrapper.js';
 import { showToast } from '../toast.js';
 import { exportSummary, exportToExcel } from '../exports.js';
+
+const savedPlan = { ok: true, data: [{ id: 1, exercise: 'Squat' }] };
+
+function workbookResponse() {
+    return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Disposition': 'attachment; filename="workout_plan_test.xlsx"' }),
+        blob: vi.fn().mockResolvedValue(new Blob(['workbook'])),
+    };
+}
+
+function indicatorIsActive() {
+    return document.getElementById('global-loading-indicator')?.classList.contains('active') ?? false;
+}
 
 describe('raw blob export transport', () => {
     let clickedFilename;
@@ -79,6 +97,8 @@ describe('raw blob export transport', () => {
             'warning',
             'No exercises to export. Add exercises to your workout plan first.',
         );
+        // The indicator is created on first use, so its absence means it never showed.
+        expect(document.getElementById('global-loading-indicator')).toBeNull();
     });
 
     it('reports a failed plan lookup without requesting the workbook', async () => {
@@ -179,6 +199,103 @@ describe('raw blob export transport', () => {
             await exportToExcel();
 
             expectFixedTextAndNoDownload();
+        });
+    });
+
+    describe('while the workbook is being built', () => {
+        function holdWorkbookRequest(response = workbookResponse()) {
+            let settle;
+            const fetchMock = vi.spyOn(globalThis, 'fetch').mockReturnValue(
+                new Promise((resolve) => { settle = resolve; }),
+            );
+            return { fetchMock, release: () => settle(response) };
+        }
+
+        it('shows the loading indicator until the workbook has been read', async () => {
+            vi.mocked(api.get).mockResolvedValue(savedPlan);
+            let finishBody;
+            const response = workbookResponse();
+            response.blob = vi.fn(() => new Promise((resolve) => { finishBody = resolve; }));
+            const { fetchMock, release } = holdWorkbookRequest(response);
+
+            const exporting = exportToExcel();
+            await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+            expect(indicatorIsActive()).toBe(true);
+
+            release();
+            await vi.waitFor(() => expect(response.blob).toHaveBeenCalledTimes(1));
+            expect(indicatorIsActive()).toBe(true);
+
+            finishBody(new Blob(['workbook']));
+            await exporting;
+            expect(indicatorIsActive()).toBe(false);
+            expect(clickedFilename).toBe('workout_plan_test.xlsx');
+        });
+
+        it('ignores a second export while the first is still running', async () => {
+            vi.mocked(api.get).mockResolvedValue(savedPlan);
+            const { fetchMock, release } = holdWorkbookRequest();
+
+            const exporting = exportToExcel();
+            await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+            await exportToExcel();
+
+            expect(api.get).toHaveBeenCalledTimes(1);
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+            expect(showToast).not.toHaveBeenCalled();
+
+            release();
+            await exporting;
+            expect(showToast).toHaveBeenCalledTimes(1);
+            expect(showToast).toHaveBeenCalledWith('success', 'Successfully exported to Excel');
+        });
+
+        const errorResponse = (json) => ({
+            ok: false,
+            status: 500,
+            headers: new Headers(),
+            json,
+        });
+
+        it.each([
+            ['a download', () => {
+                vi.mocked(api.get).mockResolvedValue(savedPlan);
+                vi.spyOn(globalThis, 'fetch').mockResolvedValue(workbookResponse());
+            }],
+            ['the empty-plan warning', () => {
+                vi.mocked(api.get).mockResolvedValue({ ok: true, data: [] });
+            }],
+            ['a failed plan lookup', () => {
+                vi.mocked(api.get).mockRejectedValue(new Error('offline'));
+            }],
+            ['a server error message', () => {
+                vi.mocked(api.get).mockResolvedValue(savedPlan);
+                vi.spyOn(globalThis, 'fetch').mockResolvedValue(errorResponse(
+                    vi.fn().mockResolvedValue({ message: 'Failed to export data to Excel.' }),
+                ));
+            }],
+            ['an error body that is not JSON', () => {
+                vi.mocked(api.get).mockResolvedValue(savedPlan);
+                vi.spyOn(globalThis, 'fetch').mockResolvedValue(errorResponse(
+                    vi.fn().mockRejectedValue(new SyntaxError('Unexpected token <')),
+                ));
+            }],
+            ['a rejected request', () => {
+                vi.mocked(api.get).mockResolvedValue(savedPlan);
+                vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+            }],
+        ])('hides the indicator and accepts the next export after %s', async (_exit, arrange) => {
+            arrange();
+            await exportToExcel();
+            expect(indicatorIsActive()).toBe(false);
+
+            vi.mocked(api.get).mockResolvedValue(savedPlan);
+            const nextRequest = vi.spyOn(globalThis, 'fetch').mockResolvedValue(workbookResponse());
+            nextRequest.mockClear();
+            await exportToExcel();
+
+            expect(nextRequest).toHaveBeenCalledTimes(1);
+            expect(indicatorIsActive()).toBe(false);
         });
     });
 

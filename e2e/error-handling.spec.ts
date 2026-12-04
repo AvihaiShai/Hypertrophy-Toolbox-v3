@@ -204,13 +204,16 @@ test.describe('Network Error Handling', () => {
 
     const more = moreButton(page);
     const menu = page.getByRole('menu', { name: 'More' });
+    const busy = page.locator('#global-loading-indicator');
     try {
       await more.click();
       const exportBtn = page.locator(SELECTORS.EXPORT_EXCEL_BTN);
       await expect(exportBtn).toBeVisible();
+      await expect(busy).toBeHidden();
       const started = page.waitForRequest(request => isExport(new URL(request.url())));
       await exportBtn.click();
       expect((await started).method()).toBe('GET');
+      await expect(busy).toBeVisible();
       await expect(menu).toBeHidden();
 
       await more.click();
@@ -222,6 +225,7 @@ test.describe('Network Error Handling', () => {
       release();
     }
     await expect(page.locator('#toast-body')).toHaveText('Failed to export to Excel');
+    await expect(busy).toBeHidden();
     await expect(page.locator('h1')).toContainText('Workout Plan');
     await expect(more).toBeEnabled();
   });

@@ -2,6 +2,15 @@
 
 All notable changes to Hypertrophy Toolbox v3.
 
+## Unreleased - 2026-12-04
+
+### Export
+
+- Export All Tables (Workout Plan) and Export workout data (Weekly and Session Summary)
+  now show the loading spinner while the workbook is requested and read (#784).
+  Activating the control again while an export is running does nothing; before, it
+  started a second download.
+
 ## Unreleased - 2026-12-03
 
 ### Export
