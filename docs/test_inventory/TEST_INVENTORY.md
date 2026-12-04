@@ -17,7 +17,7 @@ Every test count in this repository's prose should link here rather than restate
 | Required functional gate — `E2E Functional (Chromium)` | **877** tests across 25 specs |
 | pytest collected nodes (deterministic subset) | **5188** across 152 files |
 | pytest test files (all) | **153** |
-| JS unit cases (Vitest) | **278** across 15 files |
+| JS unit cases (Vitest) | **287** across 15 files |
 | Hard waits (lines containing waitForTimeout) | **72** across 14 files |
 
 The required-functional figure is derived from the `e2e-functional-shard` job in `.github/workflows/ci.yml`, not typed in, so it cannot disagree with what CI runs.
@@ -226,7 +226,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 
 ## Vitest test files
 
-Collected with `vitest list --staticParse=false --json=<path>`, which lists cases without running them. `.skip`, `.todo` and `describe.skip` cases are omitted by the lister entirely, so a disabled case is indistinguishable here from a deleted one and **no status is recorded**: a count of 278 means 278 cases that would run.
+Collected with `vitest list --staticParse=false --json=<path>`, which lists cases without running them. `.skip`, `.todo` and `describe.skip` cases are omitted by the lister entirely, so a disabled case is indistinguishable here from a deleted one and **no status is recorded**: a count of 287 means 287 cases that would run.
 
 The per-case identity list -- what detects a case being renamed rather than removed -- lives in `TEST_INVENTORY.json` under `vitest.cases`, not here.
 
@@ -234,9 +234,9 @@ The per-case identity list -- what detects a case being renamed rather than remo
 |---|---:|
 | `static/js/modules/__tests__/exercise-helpers.test.js` | 15 |
 | `static/js/modules/__tests__/exercises.test.js` | 29 |
-| `static/js/modules/__tests__/exports.test.js` | 9 |
+| `static/js/modules/__tests__/exports.test.js` | 17 |
 | `static/js/modules/__tests__/fatigue-heatmap.test.js` | 15 |
-| `static/js/modules/__tests__/fetch-wrapper.test.js` | 3 |
+| `static/js/modules/__tests__/fetch-wrapper.test.js` | 4 |
 | `static/js/modules/__tests__/session-summary-helpers.test.js` | 7 |
 | `static/js/modules/__tests__/summary-helpers.test.js` | 22 |
 | `static/js/modules/__tests__/summary-tooltips.test.js` | 1 |

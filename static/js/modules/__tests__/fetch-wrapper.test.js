@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
 
-import { apiFetch } from '../fetch-wrapper.js';
+import { apiFetch, withLoadingIndicator } from '../fetch-wrapper.js';
 
 describe('apiFetch request compatibility options', () => {
     beforeEach(() => {
@@ -66,5 +66,25 @@ describe('apiFetch request compatibility options', () => {
             code: 'NETWORK_ERROR',
             message: 'Connection lost',
         });
+    });
+});
+
+describe('withLoadingIndicator', () => {
+    const indicatorIsActive = () => document
+        .getElementById('global-loading-indicator')
+        .classList.contains('active');
+
+    it('shows the indicator while the task runs and hides it when the task settles', async () => {
+        let finish;
+        const running = withLoadingIndicator(() => new Promise((resolve) => { finish = resolve; }));
+        expect(indicatorIsActive()).toBe(true);
+
+        finish('workbook');
+        await expect(running).resolves.toBe('workbook');
+        expect(indicatorIsActive()).toBe(false);
+
+        await expect(withLoadingIndicator(() => Promise.reject(new Error('offline'))))
+            .rejects.toThrow('offline');
+        expect(indicatorIsActive()).toBe(false);
     });
 });

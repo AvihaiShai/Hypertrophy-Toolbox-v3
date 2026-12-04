@@ -248,7 +248,7 @@ Document corrections made in this revision:
 | Scenario | Risk |
 |----------|------|
 | Special characters in filename | 🟢 Encoding quirks. Characterised in #712: no control puts user text in a filename, and route tests pin the sanitised ASCII header |
-| Large dataset export | 🟢 Performance. Measured in #712: linear up to 100,000 log rows (`export_deferred_proposals/PLANNING.md`) |
+| Large dataset export | 🟢 Performance. Measured in #712: linear up to 100,000 log rows (`export_deferred_proposals/PLANNING.md`). Since #784, Export All Tables and Export workout data show the loading spinner while the workbook is requested and read |
 | Safari Blob handling | 🟢 Browser compatibility. Not selected in #712: no observed defect, and other browsers stay in the manual layer (ADR-004) |
 
 ### 4.3 Mobile/Responsive Issues

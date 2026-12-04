@@ -41,6 +41,21 @@ function updateLoadingIndicator() {
 }
 
 /**
+ * Show the global loading indicator while a task that bypasses apiFetch runs,
+ * such as a raw blob download.
+ */
+export async function withLoadingIndicator(task) {
+    activeRequests++;
+    updateLoadingIndicator();
+    try {
+        return await task();
+    } finally {
+        activeRequests--;
+        updateLoadingIndicator();
+    }
+}
+
+/**
  * Generate a unique request ID for tracking
  */
 function generateRequestId() {

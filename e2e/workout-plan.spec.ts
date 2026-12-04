@@ -1827,15 +1827,30 @@ test.describe('Plan redesign acceptance', () => {
       await expect(more, 'phone export actions are in the header and More menu').toBeVisible();
       await setPlanView(page, 'advanced');
       await more.click();
-      const excel = page.waitForResponse(response => new URL(response.url()).pathname === '/export_to_excel');
+      // Hold the workbook request so the busy indicator is observable.
+      const isExcelExport = (url: URL) => url.pathname === '/export_to_excel';
+      let releaseExport: () => void = () => {};
+      const held = new Promise<void>(resolve => { releaseExport = resolve; });
+      await page.route(isExcelExport, async route => {
+        await held;
+        await route.continue();
+      });
+      const busy = page.locator('#global-loading-indicator');
+      const excel = page.waitForResponse(response => isExcelExport(new URL(response.url())));
       const downloaded = page.waitForEvent('download');
-      await page.getByRole('menuitem', { name: /Export All Tables/ }).click();
+      try {
+        await page.getByRole('menuitem', { name: /Export All Tables/ }).click();
+        await expect(busy).toBeVisible();
+      } finally {
+        releaseExport();
+      }
       const [exported, workbook] = await Promise.all([excel, downloaded]);
       expect(exported.ok()).toBe(true);
       expect(exported.request().method()).toBe('GET');
       expect(new URL(exported.url()).searchParams.get('view_mode')).toBe('advanced');
       expect(workbook.suggestedFilename()).toMatch(/\.xlsx$/);
       await expectToast(page, 'Successfully exported to Excel');
+      await expect(busy).toBeHidden();
 
       await expect(more).toHaveAttribute('aria-expanded', 'false');
       await more.click();

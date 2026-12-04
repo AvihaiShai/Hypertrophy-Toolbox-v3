@@ -1091,6 +1091,38 @@
         "name": "raw blob export transport > when the workbook request fails > shows the server message with the request ID from the error envelope"
       },
       {
+        "file": "static/js/modules/__tests__/exports.test.js",
+        "name": "raw blob export transport > while the workbook is being built > hides the indicator and accepts the next export after a download"
+      },
+      {
+        "file": "static/js/modules/__tests__/exports.test.js",
+        "name": "raw blob export transport > while the workbook is being built > hides the indicator and accepts the next export after a failed plan lookup"
+      },
+      {
+        "file": "static/js/modules/__tests__/exports.test.js",
+        "name": "raw blob export transport > while the workbook is being built > hides the indicator and accepts the next export after a rejected request"
+      },
+      {
+        "file": "static/js/modules/__tests__/exports.test.js",
+        "name": "raw blob export transport > while the workbook is being built > hides the indicator and accepts the next export after a server error message"
+      },
+      {
+        "file": "static/js/modules/__tests__/exports.test.js",
+        "name": "raw blob export transport > while the workbook is being built > hides the indicator and accepts the next export after an error body that is not JSON"
+      },
+      {
+        "file": "static/js/modules/__tests__/exports.test.js",
+        "name": "raw blob export transport > while the workbook is being built > hides the indicator and accepts the next export after the empty-plan warning"
+      },
+      {
+        "file": "static/js/modules/__tests__/exports.test.js",
+        "name": "raw blob export transport > while the workbook is being built > ignores a second export while the first is still running"
+      },
+      {
+        "file": "static/js/modules/__tests__/exports.test.js",
+        "name": "raw blob export transport > while the workbook is being built > shows the loading indicator until the workbook has been read"
+      },
+      {
         "file": "static/js/modules/__tests__/fatigue-heatmap.test.js",
         "name": "bandClass > falls back to the neutral class for null and unknown bands"
       },
@@ -1161,6 +1193,10 @@
       {
         "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
         "name": "apiFetch request compatibility options > retains the existing NETWORK_ERROR classification for rejected fetches"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "withLoadingIndicator > shows the indicator while the task runs and hides it when the task settles"
       },
       {
         "file": "static/js/modules/__tests__/session-summary-helpers.test.js",
@@ -2002,7 +2038,7 @@
         "file": "static/js/modules/__tests__/exercises.test.js"
       },
       {
-        "cases": 9,
+        "cases": 17,
         "file": "static/js/modules/__tests__/exports.test.js"
       },
       {
@@ -2010,7 +2046,7 @@
         "file": "static/js/modules/__tests__/fatigue-heatmap.test.js"
       },
       {
-        "cases": 3,
+        "cases": 4,
         "file": "static/js/modules/__tests__/fetch-wrapper.test.js"
       },
       {
@@ -2054,7 +2090,7 @@
         "file": "static/js/modules/__tests__/workout-plan-state.test.js"
       }
     ],
-    "total_cases": 278,
+    "total_cases": 287,
     "total_files": 15
   }
 }
