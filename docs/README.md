@@ -79,7 +79,9 @@ The archive container is indexed separately below.
 
 ## Archive
 
-These files are historical reference only. They should not be treated as active backlog:
+The [master handover](MASTER_HANDOVER.md) uses this archive for [earlier handover entries](archive/2026/master-handover/CURRENT_STATE_HISTORY.md) and [work queue history](archive/2026/open-work/OPEN_WORK_EXECUTION_HISTORY.md). Review individual records against the [retirement criteria](ai_workflow/DOC_RETENTION.md#retirement-criteria) before removing them.
+
+For current UI work, use the [design brief](product/DESIGN_BRIEF.md) for the shipped visual design and [app flow](product/APP_FLOW.md) for screen behavior. [PR #813](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/813) links to the retired redesign plans and mockups.
 
 - **[archive/ci_cd/](archive/ci_cd/)** - CI/CD improvement plan and the retained Phase 3 council plan (work shipped in PRs #40–#51). Note: the live `docs/ci_cd_phase3/pyright-baseline.json` CI artifact stays in the active tree (referenced by `.github/workflows/ci.yml`), not archived.
 - **[archive/VOLUME_TAXONOMY_AUDIT.md](archive/VOLUME_TAXONOMY_AUDIT.md)** - Phase 0 live database audit (2026-04-25). Completed audit, now archived.
