@@ -19,6 +19,10 @@ All notable changes to Hypertrophy Toolbox v3.
 
 - Restored the [WP4.0 screenshot manifest](CSS_PHASE4_WP4_0_SCREENSHOT_MANIFEST.sha256) unchanged from `d193976d`. #817 retired it by mistake; the owner's 2026-12-01 decision to keep it in the checkout still stands.
 
+### Documentation retention
+
+- Retired the [Pyright filter-predicates plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/492768b88ce96b141d4634ec082e3b78a7a4a7ec/docs/pyright_filter_predicates/PLANNING.md) (PR #430); #835 now tracks its two mutation gaps and the dual-shape question. Retired the [Windows baseline recovery checkpoint](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/492768b88ce96b141d4634ec082e3b78a7a4a7ec/docs/visual_baseline_win32/CHECKPOINT.md) (#304); its hard prohibitions now live in [`.claude/rules/verification.md`](../.claude/rules/verification.md#visual-baseline-prohibitions). Both links open the files at `492768b8`. This replaces the archive moves proposed in #826 and #827.
+
 ## Unreleased - 2026-12-05
 
 ### Retired documentation
