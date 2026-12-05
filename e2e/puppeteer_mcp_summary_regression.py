@@ -234,7 +234,7 @@ def test_session_effective_raw_columns_present(client: PuppeteerMcpClient) -> Te
 def test_session_not_inflated_by_logs(client: PuppeteerMcpClient) -> TestResult:
     client.navigate(f"{BASE_URL}/session_summary")
     payload = client.evaluate_json(session_api_script())
-    rows = payload.get("session_summary", [])
+    rows = payload.get("data", {}).get("session_summary", [])
 
     target = None
     for row in rows:
