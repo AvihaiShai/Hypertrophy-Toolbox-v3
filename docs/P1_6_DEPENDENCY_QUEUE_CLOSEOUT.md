@@ -15,7 +15,7 @@ to get there.
 
 | | Decision | Action |
 |---|---|---|
-| **Lane A** — #288, `@playwright/test` 1.62.1 | **A1 — defer** | Closed. Both halves of the lockstep ignored in [`.github/dependabot.yml`](../.github/dependabot.yml); [#603](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/603) tracks the coordinated upgrade |
+| **Lane A** — #288, `@playwright/test` 1.62.1 | **A1 — defer** | Closed. Both halves of the lockstep ignored in [`.github/dependabot.yml`](../.github/dependabot.yml). [#603](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/603) tracks the coordinated upgrade |
 | **Lane B** — #287, `stylelint` 16.26.1 | **B1 — freeze at 16.11.0** | Closed. Ignore widened from majors to every version-update type, and extended to `postcss-scss` |
 
 What was **not** done, on purpose: no Playwright bump, no visual-baseline
@@ -32,9 +32,8 @@ rewrite of `CSS_PHASE4_WP4_1_STYLELINT_BASELINE.json`, and no relaxation of
 | (c) #274 blocked twice over | draft, double-blocked | **#274 merged** 2026-08-02T13:44Z |
 | (d) Actions v7 / TypeScript 7 | discharged | unchanged; `Type Check (tsc blocking …)` green on `main` |
 
-P1.6 as scoped — *triage the dependency queue* — is closed. The deferred
-Playwright upgrade in §3.4 is newly-tracked debt with a named unblock condition,
-not P1.6 residue.
+P1.6 closed after the dependency queue was triaged. The coordinated Playwright
+upgrade is tracked separately in [#603](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/603).
 
 ---
 
