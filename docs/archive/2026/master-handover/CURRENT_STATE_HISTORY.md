@@ -3894,7 +3894,7 @@ behind the CSS it describes.
 > Plan visual **5 passed + 1 known red** (`workout-plan desktop-dark` **1,039 px**,
 > the exact WP4.0 baseline — pre-existing animated-media drift, computed-value-inert;
 > light desktop/tablet/mobile byte-identical). Evidence:
-> `docs/CSS_PHASE4_WP4_3I_EVIDENCE.md` (i-i) plus `_B`/`_C`/`_D`/`_E`/`_F`/`_G`.
+> `docs/CSS_PHASE4_WP4_3I_EVIDENCE.md` (i-i) plus `_B`/`_C`/`_D`/`_E`/[`_F`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_F_EVIDENCE.md)/[`_G`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_G_EVIDENCE.md).
 >
 > **Remaining on `pages-workout-plan.css` as measured on 2026-07-24: ~218
 > hardcoded hex / 520 `!important`** — the harder redesign-sized work

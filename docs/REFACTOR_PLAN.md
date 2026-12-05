@@ -1410,7 +1410,7 @@ separately authorized at Gate 1 — see the section below.
 **WP4.3h User Profile and the WP4.3i Workout Plan dead-CSS arc followed and are
 complete through WP4.3i-filter-btn (`cb5ff6e`).** Their per-packet evidence docs
 are `CSS_PHASE4_WP4_3H_EVIDENCE.md` and `CSS_PHASE4_WP4_3I_EVIDENCE.md` plus
-`_B`/`_C`/`_D`/`_E`/`_F`/`_G`, `_DEAD`, and `_FILTER_BTN`. The current-status
+`_B`/`_C`/`_D`/`_E`/[`_F`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_F_EVIDENCE.md)/[`_G`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_G_EVIDENCE.md), `_DEAD`, and `_FILTER_BTN`. The current-status
 section at the top of this document carries the commit ladder, gates, the
 animated-logo known red, and the next-state constraints; `docs/MASTER_HANDOVER.md`
 carries the narrative. **Wait for explicit direction before the next packet.**

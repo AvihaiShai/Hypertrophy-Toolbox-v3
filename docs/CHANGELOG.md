@@ -13,6 +13,10 @@ All notable changes to Hypertrophy Toolbox v3.
 
 - Clear Plan now warns that it also deletes workout log entries imported from the plan (#784).
 
+### CSS documentation
+
+- Retired the Workout Plan evidence for [table token fallbacks](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_F_EVIDENCE.md) and [remaining defined-token fallbacks](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_G_EVIDENCE.md). The [cascade tests](../tests/test_css_cascade_contracts.py) cover both removals.
+
 ## Unreleased - 2026-12-04
 
 ### Export

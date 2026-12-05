@@ -105,7 +105,7 @@
 > `*_EVIDENCE.md` files are named only in test docstrings and one assertion message
 > (`tests/test_css_wp4_4_a11y_contracts.py:18-19,:334`, `components_contracts.py:5`,
 > `layout_contracts.py:10,:104`); no test reads them. Moving one does not red
-> `Run Tests`, but `ci.yml` and `deep-gate.yml` hard-code several `docs/` paths. The seven orphan `WP4_3I_*` files are **not** test- or
+> `Run Tests`, but `ci.yml` and `deep-gate.yml` hard-code several `docs/` paths. The seven original `WP4_3I_*` files (including [F](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_F_EVIDENCE.md) and [G](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_G_EVIDENCE.md)) are **not** test- or
 > CI-referenced and are the genuinely movable subset.
 >
 > **N8 — cleanup executability in this repo.** `git worktree remove` is

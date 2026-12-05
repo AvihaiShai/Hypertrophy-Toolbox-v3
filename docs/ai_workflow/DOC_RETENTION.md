@@ -68,7 +68,7 @@ Reference counts and source locations must be checked against the actual propose
 The two 2026-10-25 archive locations below preserve the original evidence unchanged;
 their assessment counts, edit dates and former hold dates remain historical.
 
-Search for the **shorthand** form too. `MASTER_HANDOVER.md` cites this family as
+Search for the **shorthand** form too. The [archived handover](../archive/2026/master-handover/CURRENT_STATE_HISTORY.md) cites this family as
 `` `_B`/`_C`/`_D`/`_E`/`_F`/`_G` `` after naming one file in full, so a grep for whole
 filenames alone reports a false zero.
 
@@ -78,8 +78,8 @@ filenames alone reports a false zero.
 | `CSS_PHASE4_WP4_3I_C_EVIDENCE.md` | 1 (same) | 2026-07-22 | as above |
 | `CSS_PHASE4_WP4_3I_D_EVIDENCE.md` | 1 (same) | 2026-07-23 | as above |
 | `CSS_PHASE4_WP4_3I_E_EVIDENCE.md` | 1 (same) | 2026-07-24 | as above |
-| `CSS_PHASE4_WP4_3I_F_EVIDENCE.md` | 1 (same) | 2026-07-24 | as above |
-| `CSS_PHASE4_WP4_3I_G_EVIDENCE.md` | 1 (same) | 2026-07-24 | as above |
+| [`CSS_PHASE4_WP4_3I_F_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_F_EVIDENCE.md) | 1 (at assessment) | 2026-07-24 | Retired 2026-12-05. The Workout Plan cascade contract covers the table token fallbacks. |
+| [`CSS_PHASE4_WP4_3I_G_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_G_EVIDENCE.md) | 1 (at assessment) | 2026-07-24 | Retired 2026-12-05. The Workout Plan cascade contract covers the remaining dead token fallbacks. |
 | [`archive/2026/css-wp4-3i-h/CSS_PHASE4_WP4_3I_H_EVIDENCE.md`](../archive/2026/css-wp4-3i-h/CSS_PHASE4_WP4_3I_H_EVIDENCE.md) | 0 | 2026-07-25 | **Archived 2026-10-25** under the revised criteria, with evidence unchanged and its path reference repaired here; current source: `CSS_OWNERSHIP_MAP.md`. Former hold: 2027-01-25. |
 | [`archive/2026/fetch-wrapper/WP3_5_FETCH_INVENTORY.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/archive/2026/fetch-wrapper/WP3_5_FETCH_INVENTORY.md) | 0 | 2026-07-12 | **Retired to Git history 2026-11-16** after full content and reference review; current sources: `static/js/modules/fetch-wrapper.js` and the `REFACTOR_PLAN.md` closeout. Former hold: 2027-01-12. |
 | `archive/CLEANUP_V2_DEAD_CODE_AUDIT.md` | 1 | 2026-06-12 | **Already in `archive/`.** No further action |
