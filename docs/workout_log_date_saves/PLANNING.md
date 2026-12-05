@@ -118,7 +118,7 @@ Same product manager resumed for the matrix and Plan v2: **yes**. Evidence gap: 
 1. Start each route case with a known saved date. Prove that omission, `false` and `0` return `400/VALIDATION_ERROR` and preserve the stored date. Prove that each of `""` and JSON null independently returns the usual successful envelope and yields SQL `NULL`. Also exercise a valid ISO date, clearing an already-empty row, missing ID and unknown ID. Use the existing fixture and direct database readback.
 2. In `POST /update_progression_date`, check the presence of the key separately from its value. Normalize exactly the two clear inputs to Python `None`; retain the existing error paths for the other previously rejected inputs. Let `update_progression_date_entry` bind the resulting value and perform its existing existence check. No migration or new date parser is required.
 3. Register a live date editor's write synchronously when it starts. Track it through acknowledgment or rejection and the resulting UI update. When the user clicks a sort header, wait for all score and live date-editor writes already pending at that click. Independent rows can save concurrently. Each rendered row has one native date editor. Keep that editor busy through settlement and guard reopening or submitting it again while the first request is outstanding. Other rows and the sort header stay usable. Clear the busy state on both success and rejection.
-   
+
    A success publishes the ISO date or empty key to the cell’s `data-sort-value`, updates its display and accessible prompt, and synchronizes the native input before the write settles. A clear shows **Set Date** with an empty native input. Remove the live editor’s substitution of today. On rejection, restore its last confirmed ISO value, preserve the confirmed display and sort key, and report the error. The same clear must work on retry without a reload or intermediate edit. Preserve focus when the user has already moved to a header or another control. The owner excluded the unused `window.updateProgressionDate` / `.progression-date` path from implementation and race coverage.
 
    The busy-editor approach is conditional on passing the acceptance, retry and focus checks below. If it cannot meet them, use the council-reviewed per-row submission-order queue for the live editor, with independent rows still concurrent. Record which design was verified and why in the PR.
@@ -165,4 +165,6 @@ On candidate `e34b84f4`, two native date editors could save independently. One s
 
 These observations support the owner's busy-editor option for the single native input on each row. The implementation keeps that editor busy through settlement. The legacy `window.updateProgressionDate` writer and `.progression-date` binding retain their existing implementation.
 
-[PR #818](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/818) records the complete gate results and final PR status. Retain this plan as the record of the approved scope, owner decisions, council review and implementing PR.
+[PR #818](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/818) records the complete gate results and final PR status.
+
+Docs retention at closeout: keep active — this plan records the approved scope, owner decisions, council review and implementing PR.
