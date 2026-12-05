@@ -493,35 +493,52 @@ class TestDeleteWorkoutLog:
 class TestUpdateProgressionDate:
     """Tests for POST /update_progression_date endpoint."""
 
-    def test_update_progression_date_success(self, client, clean_db, workout_log_entry):
-        """Should update progression date."""
-        resp = client.post("/update_progression_date", json={
-            "id": workout_log_entry["id"],
-            "date": "2024-02-01"
-        })
+    @pytest.mark.parametrize(
+        ("previous", "submitted", "expected"),
+        [
+            (None, "2024-02-01", "2024-02-01"),
+            ("2024-02-01", "", None),
+            ("2024-02-01", None, None),
+            (None, "", None),
+        ],
+    )
+    def test_update_progression_date_success(
+        self, client, clean_db, workout_log_entry, previous, submitted, expected
+    ):
+        log_id = workout_log_entry["id"]
+        clean_db.execute_query(
+            "UPDATE workout_log SET last_progression_date = ? WHERE id = ?", (previous, log_id)
+        )
+        resp = client.post("/update_progression_date", json={"id": log_id, "date": submitted})
+
         assert resp.status_code == 200
+        assert resp.get_json()["ok"] is True
+        row = clean_db.fetch_one("SELECT last_progression_date FROM workout_log WHERE id = ?", (log_id,))
+        assert row["last_progression_date"] == expected
 
     def test_update_progression_date_missing_id(self, client, clean_db):
-        """Should return 400 if ID missing."""
-        resp = client.post("/update_progression_date", json={
-            "date": "2024-02-01"
-        })
+        resp = client.post("/update_progression_date", json={"date": "2024-02-01"})
         assert resp.status_code == 400
+        assert resp.get_json()["error"]["code"] == "VALIDATION_ERROR"
 
-    def test_update_progression_date_missing_date(self, client, clean_db, workout_log_entry):
-        """Should return 400 if date missing."""
-        resp = client.post("/update_progression_date", json={
-            "id": workout_log_entry["id"]
-        })
+    @pytest.mark.parametrize("fields", [{}, {"date": False}, {"date": 0}])
+    def test_rejected_date_preserves_saved_value(self, client, clean_db, workout_log_entry, fields):
+        log_id = workout_log_entry["id"]
+        clean_db.execute_query(
+            "UPDATE workout_log SET last_progression_date = ? WHERE id = ?", ("2024-02-01", log_id)
+        )
+        resp = client.post("/update_progression_date", json={"id": log_id, **fields})
+
         assert resp.status_code == 400
+        assert resp.get_json()["error"]["code"] == "VALIDATION_ERROR"
+        row = clean_db.fetch_one("SELECT last_progression_date FROM workout_log WHERE id = ?", (log_id,))
+        assert row["last_progression_date"] == "2024-02-01"
 
-    def test_update_progression_date_nonexistent(self, client, clean_db):
-        """Should return 404 for non-existent entry."""
-        resp = client.post("/update_progression_date", json={
-            "id": 99999,
-            "date": "2024-02-01"
-        })
+    @pytest.mark.parametrize("date", ["2024-02-01", None])
+    def test_update_progression_date_nonexistent(self, client, clean_db, date):
+        resp = client.post("/update_progression_date", json={"id": 99999, "date": date})
         assert resp.status_code == 404
+        assert resp.get_json()["error"]["code"] == "NOT_FOUND"
 
 
 class TestCheckProgression:

@@ -170,7 +170,7 @@ export function initializeUIHandlers() {
             const text = this.querySelector('.log-trigger, .editable-text');
             const wrapper = this.querySelector('.number-input-wrapper');
             
-            if (input) {
+            if (input && !input.readOnly) {
                 if (this.classList.contains('scored-cell')) {
                     if (input.disabled || input.style.display !== 'none') return;
                     input.value = confirmedScore(this);

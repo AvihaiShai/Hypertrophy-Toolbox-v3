@@ -95,11 +95,12 @@ def update_progression_date():
         data = request.get_json()
         log_id = data.get("id")
         new_date = data.get("date")
+        clear_date = "date" in data and new_date in (None, "")
 
-        if not log_id or not new_date:
+        if not log_id or (not new_date and not clear_date):
             return error_response("VALIDATION_ERROR", "Log ID and date are required", 400)
 
-        update_progression_date_entry(log_id, new_date)
+        update_progression_date_entry(log_id, None if clear_date else new_date)
 
         return jsonify(success_response(message="Progression date updated successfully"))
     except WorkoutLogServiceError as e:
