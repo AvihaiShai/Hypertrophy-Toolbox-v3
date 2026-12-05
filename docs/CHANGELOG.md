@@ -6,6 +6,7 @@ All notable changes to Hypertrophy Toolbox v3.
 
 ### Documentation archive
 
+- Retired the [July 2026 grounding scan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/tree/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/archive/2026/grounding-scan) (its README, findings, progress tracker, recommendations and 21 phase reports). The refactor plan and `LEFTOVERS_BY_PRIORITY.md` absorbed its A and B tracks, `DUPLICATION_REGISTRY.md` keeps its duplication ledger, and [#814](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/814) tracks the section C items that had no other home.
 - Retired the [former development status history](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/archive/2026/active-development/ACTIVE_DEVELOPMENT_HISTORY.md), [starter-plan tracker](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/archive/PLAN_GENERATOR_IMPLEMENTATION.md), [completed dead-code audit](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/archive/CLEANUP_V2_DEAD_CODE_AUDIT.md) and the CI plans for [Linux visual baselines](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/archive/ci_cd/phase4_2/PLANNING.md) and [branch protection](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/archive/ci_cd/phase5/PLANNING.md).
 
 ### Documentation
@@ -102,8 +103,8 @@ All notable changes to Hypertrophy Toolbox v3.
 ### Documentation archive
 
 - Archived the grounding-scan evidence set (owner-approved 2026-11-15):
-  `docs/scan/README.md` → [`archive/2026/grounding-scan/README.md`](archive/2026/grounding-scan/README.md) and
-  `docs/scan/PHASE_02.md`–`PHASE_22.md` → [`archive/2026/grounding-scan/phases/`](archive/2026/grounding-scan/phases/).
+  `docs/scan/README.md` → [`archive/2026/grounding-scan/README.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/archive/2026/grounding-scan/README.md) and
+  `docs/scan/PHASE_02.md`–`PHASE_22.md` → [`archive/2026/grounding-scan/phases/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/tree/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/archive/2026/grounding-scan/phases).
   The 21 phase files are byte-identical. The README gains a two-line archive note and nine re-pointed link targets.
   Inbound links and path citations are repaired in the same change; dated inventories that name `docs/scan/`
   are left as history.

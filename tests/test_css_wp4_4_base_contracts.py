@@ -21,7 +21,7 @@ while the class stays absent. `test_deleted_classes_are_still_unreachable` is
 what makes that a gate rather than an assumption.
 
 The retention half matters just as much: three claims inherited from
-`docs/archive/2026/grounding-scan/phases/PHASE_20.md` were re-measured for this packet and found **false**.
+`https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/archive/2026/grounding-scan/phases/PHASE_20.md` were re-measured for this packet and found **false**.
 `@keyframes fadeIn` and the three `.text-*` utilities were all documented as
 dead and are all live. They are pinned below so the next packet does not act on
 the stale claim.
@@ -129,7 +129,7 @@ def test_layout_page_fade_and_its_keyframes_are_retired() -> None:
 def test_bootstrap_text_utilities_are_retained() -> None:
     """The other correction: these are not redundant with Bootstrap.
 
-    `docs/archive/2026/grounding-scan/phases/PHASE_20.md` called them duplicates of Bootstrap's own utilities
+    `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/archive/2026/grounding-scan/phases/PHASE_20.md` called them duplicates of Bootstrap's own utilities
     and therefore safe to drop. The compiled `bootstrap.custom.min.css` in this
     repo contains **no** `.text-center`, `.text-muted` or `.text-danger` rule —
     the custom build excludes that part of the utilities API — so base.css is
