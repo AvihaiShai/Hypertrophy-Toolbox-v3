@@ -8,6 +8,10 @@ All notable changes to Hypertrophy Toolbox v3.
 
 - Restored the [WP4.0 screenshot manifest](CSS_PHASE4_WP4_0_SCREENSHOT_MANIFEST.sha256) unchanged from `d193976d`. #817 retired it by mistake; the owner's 2026-12-01 decision to keep it in the checkout still stands.
 
+### Retired documentation
+
+- Retired the [service extraction plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5e4db3304b200c5543ff072db5d5316a8d5d2ee7/docs/service_extraction/PLANNING.md). [PR #556](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/556) moved exercise removal into the Workout Plan service. [Issue #594](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/594#issuecomment-7439918644) records the decision to end the workstream and the remaining removal-specific follow-ups.
+
 ## Unreleased - 2026-12-05
 
 ### Retired documentation

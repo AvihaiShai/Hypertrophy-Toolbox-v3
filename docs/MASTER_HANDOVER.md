@@ -127,7 +127,7 @@ Constraints to know before acting. Decisions and obligations live in queue §0.2
 - [`release_pipeline/`](release_pipeline/PLANNING.md): R3, deep-gate entry conditions.
 - H-LINUX-UNSYNC-01 ([Gate 1 record](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE1.md), retired): option C landed as #548; the three scheduled compare readings are in CI PLANNING §16.11 (#583 / #641; queue §0.2).
 - [`visual_determinism/`](visual_determinism/PLANNING.md): the ADR-011 residual.
-- [`service_extraction/`](service_extraction/PLANNING.md): WS4 handlers after slice 1, each with its own gates.
+- The post-redesign review closed WS4 after #556 moved exercise removal into the Workout Plan service. Any future extraction needs a named handler, a concrete problem and separate approval. [Issue #594](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/594#issuecomment-7439918644) records the deferred removal follow-ups, including the partial commit when the final delete fails.
 - [`ci_cd_expansion/`](ci_cd_expansion/PLANNING.md): post-split scheduled qualification (readings in §16.11); settings — C3 applied 2026-11-19, C1c declined and C2 deferred by the owner the same day, C4 JS Unit open under #592 (C1b CodeQL applied scan-only 2026-10-24); F1/F3 unstarted; B4 and D1 declined 2026-11-19.
 
 The full list is [`README.md`](README.md) *Feature folders → Active*.

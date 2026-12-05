@@ -670,9 +670,9 @@ def test_known_behaviour_partial_commit_survives_late_failure(
     committed and stay committed; only the failing statement rolls back. The plan
     row survives with its own ``superset_group`` intact (the unlink's ``id != ?``).
 
-    An atomicity fix (follow-up 3 in ``docs/service_extraction/PLANNING.md``) must
-    invert this node deliberately. That fix is out of scope for WS4 slice 1, which
-    must leave this node passing.
+    Issue #594 records this limitation. If removal becomes atomic, update this
+    test to assert that the logs and the superset link both survive the failed
+    delete.
     """
     _group(clean_db, "SS-A", plan.target, plan.partner)
     _fail_delete_of(clean_db, plan.target)
