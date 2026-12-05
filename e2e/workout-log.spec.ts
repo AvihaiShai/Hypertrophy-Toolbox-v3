@@ -1629,6 +1629,11 @@ guardedTest.describe('Workout Log sorting', () => {
       try {
         await editDate(cell, '');
         await expect.poll(clear.count).toBe(1);
+        await page.getByRole('heading', { name: 'Workout Log', exact: true }).click();
+        await display.click();
+        await expect(input).toBeHidden();
+        expect(clear.count()).toBe(1);
+
         await date.click();
         await expect(header).toHaveAttribute('aria-sort', 'ascending');
         await expect(names).toHaveText([squat, bench, deadlift]);
