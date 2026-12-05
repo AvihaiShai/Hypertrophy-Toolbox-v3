@@ -377,34 +377,34 @@ test.describe('UI Hardening — Toast Stacking', () => {
     await page.keyboard.press('Shift+Tab');
     await expect(close).not.toBeFocused();
     const button = (await close.boundingBox())!;
-    // Include room for an outer ring. Keep the crop fixed across focus changes.
+    // Crop the same viewport pixels after capture. Native Tab can scroll the page behind the fixed toast.
     const x = Math.floor(button.x) - 8;
     const y = Math.floor(button.y) - 8;
     const clip = { x, y, width: Math.ceil(button.x + button.width) + 8 - x,
       height: Math.ceil(button.y + button.height) + 8 - y };
-    const crop = async () => (await page.screenshot({ clip, scale: 'css' })).toString('base64');
-    const before = await crop();
+    const viewport = async () => (await page.screenshot({ scale: 'css' })).toString('base64');
+    const before = await viewport();
     await page.keyboard.press('Tab');
     await expect(close).toBeFocused();
     expect(await close.evaluate(node => node.matches(':focus-visible'))).toBe(true);
     await close.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)).then(() => {}));
     expect(await close.boundingBox()).toEqual(button);
-    const focused = await crop();
+    const focused = await viewport();
     await page.keyboard.press('Shift+Tab');
     await expect(close).not.toBeFocused();
-    const after = await crop();
+    const after = await viewport();
 
-    const painted = await page.evaluate(async rasters => {
+    const painted = await page.evaluate(async ({ rasters, clip }) => {
       const pixels = await Promise.all(rasters.map(async raster => {
         const image = new Image();
         image.src = `data:image/png;base64,${raster}`;
         await image.decode();
         const canvas = document.createElement('canvas');
-        canvas.width = image.width;
-        canvas.height = image.height;
+        canvas.width = clip.width;
+        canvas.height = clip.height;
         const context = canvas.getContext('2d')!;
-        context.drawImage(image, 0, 0);
-        return context.getImageData(0, 0, image.width, image.height).data;
+        context.drawImage(image, -clip.x, -clip.y);
+        return context.getImageData(0, 0, clip.width, clip.height).data;
       }));
       const luminance = (data: Uint8ClampedArray, at: number) => [0.2126, 0.7152, 0.0722].reduce((sum, weight, channel) => {
         const value = data[at + channel] / 255;
@@ -419,7 +419,7 @@ test.describe('UI Hardening — Toast Stacking', () => {
         if ((Math.max(idle, key) + 0.05) / (Math.min(idle, key) + 0.05) >= 3) changed++;
       }
       return changed;
-    }, [before, focused, after]);
+    }, { rasters: [before, focused, after], clip });
     expect.soft(painted, 'the keyboard indicator paints an area of visibly contrasting pixels around Close')
       .toBeGreaterThanOrEqual(Math.floor(Math.min(button.width, button.height)));
 
