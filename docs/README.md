@@ -18,7 +18,7 @@ It is descriptive and carries no task status; current public tracking is in GitH
 - **[docs_cutover/README.md](docs_cutover/README.md)** - Documentation cutover rules, completion criteria and the owner-reviewed pilot boundary
 - **[GitHub Project board](https://github.com/users/AvihaiShai/projects/5/views/2)** - Current public work, organized by canonical workstream parents; issues own status, decisions and completion evidence
 - **[MASTER_HANDOVER.md](MASTER_HANDOVER.md)** - Runtime handover and operating context; the file new agents read first
-- **[ACTIVE_DEVELOPMENT.md](ACTIVE_DEVELOPMENT.md)** - Fatigue calibration guardrails and agent authority rules; earlier objectives and status blocks archived
+- **[ACTIVE_DEVELOPMENT.md](ACTIVE_DEVELOPMENT.md)** - Fatigue calibration guardrails and agent authority rules; earlier objectives and status blocks are linked from that guide
 - **[CHANGELOG.md](CHANGELOG.md)** - Version history and recent work
 - **[DECISIONS.md](DECISIONS.md)** - Durable project decisions and lightweight ADRs
 - **[CLAUDE_MD_AUDIT.md](CLAUDE_MD_AUDIT.md)** - Architecture-debt audit snapshot; check its "Last validated" date and re-verify a finding before relying on it
@@ -103,9 +103,8 @@ Proposed entries do not authorize implementation. The archive container is index
 
 These files are historical reference only. They should not be treated as active backlog:
 
-- **[archive/PLAN_GENERATOR_IMPLEMENTATION.md](archive/PLAN_GENERATOR_IMPLEMENTATION.md)** - Completed starter-plan implementation tracker
 - **[archive/DOCS_AUDIT_PLAN.md](archive/DOCS_AUDIT_PLAN.md)** - Archived docs/code audit rollout record
-- **[archive/ci_cd/](archive/ci_cd/)** - Completed CI/CD Improvement Plan and retained council plans (shipped via PRs #40–#51); the Phase 1 plan is retired below. Note: the live `docs/ci_cd_phase3/pyright-baseline.json` CI artifact stays in the active tree (referenced by `.github/workflows/ci.yml`), not archived.
+- **[archive/ci_cd/](archive/ci_cd/)** - CI/CD improvement plan and the retained Phase 3 council plan (work shipped in PRs #40–#51). Note: the live `docs/ci_cd_phase3/pyright-baseline.json` CI artifact stays in the active tree (referenced by `.github/workflows/ci.yml`), not archived.
 - **[archive/VOLUME_TAXONOMY_AUDIT.md](archive/VOLUME_TAXONOMY_AUDIT.md)** - Phase 0 live database audit (2026-04-25). Completed audit, now archived.
 - **[archive/workout_cool_integration/checkpoint3_coverage.md](archive/workout_cool_integration/checkpoint3_coverage.md)** - Completed free-exercise-db mapper coverage baseline (pre-curation snapshot).
 - **[archive/2026/local-first-assets/PLANNING.md](archive/2026/local-first-assets/PLANNING.md)** - Local-first navigation assets plan, council response matrix and as-built record (shipped #341); current contract: `tests/test_local_first_assets.py` and `static/vendor/*/NOTICE.md`.
