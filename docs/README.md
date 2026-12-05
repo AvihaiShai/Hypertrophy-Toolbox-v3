@@ -80,7 +80,7 @@ Proposed entries do not authorize implementation. The archive container is index
 - [worktree_cleanup/](worktree_cleanup/) — campaign closed by owner decision on 2026-11-10 (#669); the closeout, owner acceptance and evidence stay here; the three plans are archived (see *Archive*), and the navigation stub is retired below
 
 - [css_phase4_wp4_4/](css_phase4_wp4_4/) — completed WP4.4 arc and handoff history
-- [css_scale_btn_cleanup/](css_scale_btn_cleanup/) — completed scale-button cleanup, council findings, and evidence
+- [Scale-button cleanup](css_scale_btn_cleanup/EVIDENCE.md) — measurements for the eleven removed rules and the [original reviewer findings](css_scale_btn_cleanup/COUNCIL_FINDINGS.md)
 - [css_table_helpers_cleanup/](css_table_helpers_cleanup/) — completed table-helper cleanup and evidence
 - [css_theme_dark_p3/](css_theme_dark_p3/) — arc terminated after shipped a0; no later packet authorized
 - [deep_gate_robustness_gate0/](deep_gate_robustness_gate0/) — shipped: Gate 1 implementation #474 (`55953069`, deep-gate e2e selection fail-closed)
@@ -88,7 +88,6 @@ Proposed entries do not authorize implementation. The archive container is index
 - [fatigue_meter/](fatigue_meter/) — shipped meter and heatmap; Stage 4 closed, with calibration contracts and evidence retained
 - [msys_destination_validation/](msys_destination_validation/) — guard destination validation and drive-root monitor, merged in #654; delegated acceptance and coverage limits in its closeout
 - [pyright_filter_predicates/](pyright_filter_predicates/) — closed Pyright burn-down record
-- [pyright_volume_progress/](pyright_volume_progress/) — closed Pyright burn-down record
 - [quality_gate_routing/](quality_gate_routing/) — shipped quality-gate routing work
 - [toast_type_word_collision/](toast_type_word_collision/) — shipped KI-010; retains code and test references
 - [u1_followup_1_vitest/](u1_followup_1_vitest/) — U1-FOLLOWUP-1 Vitest coverage: implementation #551, closeout #553

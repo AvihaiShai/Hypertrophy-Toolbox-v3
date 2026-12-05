@@ -4,6 +4,11 @@ All notable changes to Hypertrophy Toolbox v3.
 
 ## Unreleased - 2026-12-05
 
+### Documentation
+
+- Retired the [scale-button plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/67c6f11540d62a51eb3682af8f30a74842713592/docs/css_scale_btn_cleanup/PLANNING.md) after [#302](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/302). The [evidence](css_scale_btn_cleanup/EVIDENCE.md) records what was removed, how it was measured and what still applies to the compact controls.
+- Retired the [Volume Progress Pyright plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/67c6f11540d62a51eb3682af8f30a74842713592/docs/pyright_volume_progress/PLANNING.md). [#299](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/299) records the type fix. [#719](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/719) added the blank-row tests. [#620](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/620#issuecomment-7383047247) closed with the shared-list limitation accepted under AUD-0202.
+
 ### Workout Plan
 
 - Clear Plan now warns that it also deletes workout log entries imported from the plan (#784).

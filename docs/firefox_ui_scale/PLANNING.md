@@ -411,7 +411,7 @@ unchanged.
   - giving `--ui-scale` a consumer;
   - edits to `navbar.css` (any need for one stops the work for owner approval);
   - edits to historical evidence docs that mention `@-moz-document`
-    (`docs/CSS_PHASE4_WP4_4_D2_A11Y_EVIDENCE.md` and `docs/css_scale_btn_cleanup/*`),
+    (`docs/CSS_PHASE4_WP4_4_D2_A11Y_EVIDENCE.md` and the [scale-button records](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/tree/67c6f11540d62a51eb3682af8f30a74842713592/docs/css_scale_btn_cleanup)),
     which stay as history;
   - the shared files `app.py`, every `CLAUDE.md`, `.claude/settings.json`,
     `docs/MASTER_HANDOVER.md` and `.gitignore`;

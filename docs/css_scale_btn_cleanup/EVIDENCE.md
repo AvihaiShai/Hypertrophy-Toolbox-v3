@@ -16,7 +16,7 @@ no category increased, the entire delta attributable to `a11y.css`.
 
 Base: merged onto `origin/main` = `8b5231a` (2026-08-10). Production ownership:
 `static/css/a11y.css` only.
-Plan and council record: [`PLANNING.md`](PLANNING.md), [`COUNCIL_FINDINGS.md`](COUNCIL_FINDINGS.md).
+The [signed plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/67c6f11540d62a51eb3682af8f30a74842713592/docs/css_scale_btn_cleanup/PLANNING.md) and [council findings](COUNCIL_FINDINGS.md) record the review.
 
 > **2026-08-10 — re-verified after merging current `main`, and the visual gate is no
 > longer blocked.** PR #309 (`10ba89f`) regenerated the stale win32 baseline corpus that

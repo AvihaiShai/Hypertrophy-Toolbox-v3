@@ -17,7 +17,7 @@ run or changed. The only repository change made for this audit is this report.
   `docs/CSS_PHASE4_WP4_4_E_LAYOUT_EVIDENCE.md`
 - **Direct contracts read:** `tests/test_css_wp4_4_a11y_contracts.py` and
   `tests/test_css_wp4_4_layout_contracts.py`
-- **Successor evidence read:** `docs/css_scale_btn_cleanup/{PLANNING.md,EVIDENCE.md}`
+- **Successor evidence read:** [scale-button plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/67c6f11540d62a51eb3682af8f30a74842713592/docs/css_scale_btn_cleanup/PLANNING.md), [scale-button evidence](../../css_scale_btn_cleanup/EVIDENCE.md)
   and `docs/css_table_helpers_cleanup/{PLANNING.md,EVIDENCE.md}`
 
 The commissioning premise is stale at audited HEAD. Both families were deferred by the
@@ -241,7 +241,7 @@ historically correct packet owned:
   red-path contracts;
 - `scripts/css_audit/scale_btn_census.mjs` — committed reproducible census;
 - `scripts/css_audit/p3_ceiling.py` — audit-tool assessment row only;
-- `docs/css_scale_btn_cleanup/**` — plan/evidence;
+- [Scale-button plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/67c6f11540d62a51eb3682af8f30a74842713592/docs/css_scale_btn_cleanup/PLANNING.md) and [evidence](../../css_scale_btn_cleanup/EVIDENCE.md);
 - `docs/test_inventory/TEST_INVENTORY.{md,json}` — only because test nodes changed.
 
 If future source adopts a bare scale button, the proper packet is a **whole-family

@@ -1,11 +1,11 @@
 # Council findings — verbatim
 
-*`/council-plan` step 2 for [`PLANNING.md`](PLANNING.md). Three reviewers ran in parallel,
+*`/council-plan` step 2 for [`PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/67c6f11540d62a51eb3682af8f30a74842713592/docs/css_scale_btn_cleanup/PLANNING.md). Three reviewers ran in parallel,
 each reading Plan v1 cold, each given only the plan's location and its supporting context
 paths. **Nothing below is summarized, trimmed, or paraphrased.** The response matrix in
 `PLANNING.md` cites these by ID.*
 
-Split into this sibling file for length only. Dispositions live in `PLANNING.md`.
+Split into this sibling file for length only. Line citations below refer to that plan. Its [response matrix](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/67c6f11540d62a51eb3682af8f30a74842713592/docs/css_scale_btn_cleanup/PLANNING.md#response-matrix) records the dispositions.
 
 ---
 
