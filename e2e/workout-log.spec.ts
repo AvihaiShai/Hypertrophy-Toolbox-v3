@@ -1515,12 +1515,21 @@ guardedTest.describe('Workout Log sorting', () => {
     await date.click();
     await expect(names).toHaveText([bench, squat, deadlift]);
 
-    const cell = rows(page).filter({ hasText: bench }).locator('[data-field="last_progression_date"]');
-    await cell.locator('.date-display').click();
-    await cell.locator('input').fill('2025-12-03');
-    await expect(cell.locator('input')).toBeHidden();
-    await date.click();
-    await expect(names).toHaveText([bench, squat, deadlift]);
+    const edited = dateCell(page, deadlift);
+    const nextEditor = dateCell(page, bench);
+    const pending = await holdDateSave(page, edited);
+    try {
+      await editDate(edited, '2025-12-03');
+      await expect.poll(pending.count).toBe(1);
+      await date.click();
+      await nextEditor.locator('.date-display').click();
+      await expect(nextEditor.locator('input')).toBeFocused();
+      await expect(names).toHaveText([bench, squat, deadlift]);
+    } finally {
+      pending.release();
+    }
+    await expect(names).toHaveText([deadlift, squat, bench]);
+    await expect(nextEditor.locator('input')).toBeFocused();
   });
 
   const dateCell = (page: Page, name: string) =>
