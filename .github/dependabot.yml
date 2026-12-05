@@ -38,8 +38,8 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore(deps)"
-    # `playwright` is one half of a cross-ecosystem lockstep; the npm block below
-    # carries the full reasoning and the unblock condition. Dependabot cannot
+    # Issue #603 tracks the coordinated Playwright upgrade for both registries.
+    # See the npm ignore below for the review criteria. Dependabot cannot
     # group pip and npm together, so leaving this side unignored just produces
     # the same one-sided red from the other direction.
     ignore:
@@ -114,18 +114,11 @@ updates:
       # group across them, so every Playwright bump arrives one-sided and red --
       # #288 (1.61.0 -> 1.62.1) was the first to prove it.
       #
-      # The upgrade is not merely blocked on paperwork. 1.61.0 -> 1.62.1 moves
-      # Chromium 148.0.7778.96 -> 151.0.7922.34, and every committed visual
-      # baseline was rendered by 148. The Linux visual specs run in
-      # deep-gate-visual.yml's weekly `visual-linux` job, not on the PR path, so the
-      # bump would invalidate all of them with nothing going red on the pull
-      # request -- the next deep-gate run inherits the wall of failures instead.
-      #
-      # UNBLOCK CONDITION: remove this entry and its pip twin once the
-      # visual-baseline arc has settled -- #281's Linux regeneration merged and
-      # #286's determinism work resolved -- then bump both ecosystems in a single
-      # branch and regenerate both platforms' baselines in the same arc.
-      # Rationale and evidence: docs/P1_6_DEPENDENCY_QUEUE_CLOSEOUT.md.
+      # Keep both ignores while #603 tracks the coordinated upgrade. Check the
+      # bundled dependencies in the published npm and Python drivers, since
+      # identical Playwright versions can ship different dependency fixes.
+      # The same upgrade needs Linux and Windows screenshot comparisons, owner
+      # review of baseline changes and a real retry report from the candidate.
       - dependency-name: "@playwright/test"
         update-types:
           - "version-update:semver-major"

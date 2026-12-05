@@ -15,7 +15,7 @@ to get there.
 
 | | Decision | Action |
 |---|---|---|
-| **Lane A** — #288, `@playwright/test` 1.62.1 | **A1 — defer** | Closed. Both halves of the lockstep ignored in [`.github/dependabot.yml`](../.github/dependabot.yml); upgrade re-enabled by the condition in §3.4 |
+| **Lane A** — #288, `@playwright/test` 1.62.1 | **A1 — defer** | Closed. Both halves of the lockstep ignored in [`.github/dependabot.yml`](../.github/dependabot.yml). [#603](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/603) tracks the coordinated upgrade |
 | **Lane B** — #287, `stylelint` 16.26.1 | **B1 — freeze at 16.11.0** | Closed. Ignore widened from majors to every version-update type, and extended to `postcss-scss` |
 
 What was **not** done, on purpose: no Playwright bump, no visual-baseline
@@ -32,9 +32,8 @@ rewrite of `CSS_PHASE4_WP4_1_STYLELINT_BASELINE.json`, and no relaxation of
 | (c) #274 blocked twice over | draft, double-blocked | **#274 merged** 2026-08-02T13:44Z |
 | (d) Actions v7 / TypeScript 7 | discharged | unchanged; `Type Check (tsc blocking …)` green on `main` |
 
-P1.6 as scoped — *triage the dependency queue* — is closed. The deferred
-Playwright upgrade in §3.4 is newly-tracked debt with a named unblock condition,
-not P1.6 residue.
+P1.6 closed after the dependency queue was triaged. The coordinated Playwright
+upgrade is tracked separately in [#603](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/603).
 
 ---
 
@@ -66,6 +65,10 @@ browser build. Dependabot raises pip and npm as separate pull requests and
 one-sided and red. That is a permanent property of the setup, not a one-off.
 
 ### 3.2 Why deferring is the right call, not just the cheap one
+
+This section records the August 2026 review of #288. The December review measured
+Chromium 149 in the 1.61.0 packages and checked the redesigned UI's Windows and
+Linux comparison jobs. [Current package and CI evidence](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/603#issuecomment-7428825458)
 
 | | Playwright 1.61.0 (current) | Playwright 1.62.1 (#288) |
 |---|---|---|
@@ -112,6 +115,13 @@ opens the bump.
 
 ### 3.4 Unblock condition
 
+**December 2026 update.** Both prerequisite PRs below merged. The historical npm
+target 1.62.1 has no matching Python release. Issue #603 owns candidate selection,
+the bundled Windows dependency fix, baseline review on both platforms and G7
+retry-report validation. [Post-redesign review and package evidence](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/603#issuecomment-7428825458)
+
+**Original August decision**
+
 > Remove the `@playwright/test` entry from the npm `ignore` block **and** the
 > `playwright` entry from the pip `ignore` block once **both** hold:
 >
@@ -122,9 +132,6 @@ opens the bump.
 > Then bump both ecosystems in a **single branch**, and regenerate **both**
 > platforms' baselines within the same arc. Do not split the bump and the
 > regeneration across PRs — between them, the visual gate certifies nothing.
-
-This condition is duplicated as a comment on the ignore rule itself, so the next
-reader of `dependabot.yml` does not have to find this file first.
 
 ---
 
@@ -203,7 +210,7 @@ Carried forward as separately-tracked debt, not P1.6 residue:
 
 | Item | Where it lives |
 |---|---|
-| The Playwright 1.62.1 upgrade | §3.4 above, mirrored in the `dependabot.yml` comment. Blocked on #281 + #286. |
+| Coordinated Playwright upgrade | [#603](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/603) tracks the first shared stable version with the bundled Windows fix, both platforms’ baseline reviews and the retry-report check. |
 
 ---
 
