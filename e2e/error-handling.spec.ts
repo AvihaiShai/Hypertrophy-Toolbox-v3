@@ -7,8 +7,9 @@
  * - Double-click prevention (debounce)
  * - Timeout handling
  */
-import { test, expect, ROUTES, SELECTORS, waitForPageReady, resetWorkoutPlan } from './fixtures';
+import { test, expect, ROUTES, SELECTORS, expectToast, waitForPageReady, resetWorkoutPlan } from './fixtures';
 import { BENCH, ROUTINE_A, addPlanRow, loadPlan } from './workout-plan-fixture';
+import { holdRequest } from './motion-feedback';
 import { moreButton } from './workout-plan-redesign';
 
 /**
@@ -293,25 +294,25 @@ test.describe('Double-Click Prevention (Debounce)', () => {
     await selectRoutine(page);
     await fillExerciseForm(page);
 
-    await page.route('**/add_exercise', async route => {
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      await route.continue();
-    });
-
+    const message = 'Exercise could not be added.';
+    await page.route('**/add_exercise', route => route.fulfill({
+      status: 400,
+      json: { ok: false, status: 'error', message, error: { code: 'VALIDATION_ERROR', message } },
+    }));
+    const pending = await holdRequest(page, '**/add_exercise', 'POST');
     const addBtn = page.locator(SELECTORS.ADD_EXERCISE_BTN);
-    await addBtn.click();
+    try {
+      await addBtn.click();
+      await expect.poll(pending.count).toBe(1);
+      await expect(addBtn).toBeDisabled();
+      await expect(addBtn).toHaveAttribute('aria-busy', 'true');
+    } finally {
+      pending.release();
+    }
 
-    // Check if button is disabled or shows loading state during request
-    await page.waitForTimeout(200);
-    
-    // Either disabled or has loading class
-    const isDisabled = await addBtn.isDisabled().catch(() => false);
-    const hasLoadingClass = await addBtn.evaluate(el => 
-      el.classList.contains('loading') || el.classList.contains('disabled')
-    ).catch(() => false);
-    
-    // Test passes if we made it here - page didn't crash
-    expect(true).toBe(true);
+    await expectToast(page, message);
+    await expect(addBtn).toBeEnabled();
+    await expect(addBtn).toHaveAttribute('aria-busy', 'false');
   });
 });
 
