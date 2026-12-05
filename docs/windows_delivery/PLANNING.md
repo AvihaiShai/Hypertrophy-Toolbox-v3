@@ -123,5 +123,5 @@ The manager resumed the same product-manager for the matrix and Plan v2. Evidenc
 - [x] Gate 0 requirements approved.
 - [x] Every finding has a recorded disposition and agent provenance is complete.
 - [x] Owner selected signed-in GitHub readers for short-lived, unlinked, explicitly labeled 3.0.1 candidate staging.
-- [ ] Owner approves Plan v2 for F1/F3 implementation.
+- [x] Owner approves Plan v2 for F1/F3 implementation. The owner gave Gate 1 directly on December 5, 2026. The tag, acceptance of the unsigned publisher warning, the `actions/attest` allowlist change and prerelease publication keep their separate approvals.
 - [ ] Implementation ready to start within the approved scope.
