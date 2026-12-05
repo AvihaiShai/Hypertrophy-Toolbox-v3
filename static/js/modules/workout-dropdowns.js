@@ -6,6 +6,7 @@
 
 // Global registry to track all enhanced dropdowns
 const dropdownRegistry = new Set();
+let nextDropdownId = 0;
 
 export function initializeWorkoutDropdowns() {
   const workoutContainer = document.getElementById('workout');
@@ -62,10 +63,10 @@ function enhanceSelect(select, reducedMotion) {
   button.className = 'wpdd-button';
   button.dataset.visualControl = '';
   button.type = 'button';
-  button.setAttribute('aria-haspopup', 'listbox');
   button.setAttribute('aria-expanded', 'false');
-  button.setAttribute('id', `${select.id || `wpdd-${Date.now()}`}_button`);
-  button.setAttribute('aria-controls', `${button.id}_listbox`);
+  button.id = (select.id || 'wpdd-' + ++nextDropdownId) + '_button';
+  const labels = Array.from(select.labels);
+  const fieldName = select.getAttribute('aria-label') || labels[0]?.textContent.trim() || 'Select option';
   
   const buttonText = document.createElement('span');
   buttonText.className = 'wpdd-button-text';
@@ -80,16 +81,31 @@ function enhanceSelect(select, reducedMotion) {
   button.appendChild(caret);
   
   // Create popover
-  const popover = document.createElement('ul');
+  const popover = document.createElement('div');
   popover.className = 'wpdd-popover';
-  popover.setAttribute('role', 'listbox');
-  popover.setAttribute('id', `${button.id}_listbox`);
-  popover.setAttribute('tabindex', '-1');
-  popover.setAttribute('hidden', '');
-  
-  // Wrap native select and make it hidden but functional
-  select.classList.add('wpdd-native');
-  select.setAttribute('aria-hidden', 'true');
+  popover.id = button.id + '_popup';
+  popover.hidden = true;
+  const listbox = document.createElement('div');
+  listbox.id = button.id + '_listbox';
+  listbox.setAttribute('role', 'listbox');
+  listbox.setAttribute('aria-label', fieldName);
+  listbox.tabIndex = -1;
+  popover.appendChild(listbox);
+
+  const searchContainer = document.createElement('div');
+  searchContainer.className = 'wpdd-search-container';
+  const searchInput = document.createElement('input');
+  searchInput.type = 'text';
+  searchInput.className = 'wpdd-search';
+  searchInput.placeholder = 'Search...';
+  searchInput.setAttribute('role', 'combobox');
+  searchInput.setAttribute('aria-label', 'Search options');
+  searchInput.setAttribute('aria-autocomplete', 'list');
+  searchInput.setAttribute('aria-controls', listbox.id);
+  const countIndicator = document.createElement('span');
+  countIndicator.className = 'wpdd-count-indicator';
+  countIndicator.setAttribute('aria-live', 'polite');
+  searchContainer.append(searchInput, countIndicator);
   
   // Copy classes from select to button for color hints mutation
   if (select.classList.contains('filter-dropdown')) {
@@ -109,485 +125,272 @@ function enhanceSelect(select, reducedMotion) {
   document.body.appendChild(popover);
   container.appendChild(select);
   
-  // Store reference to popover on container for cleanup
-  container._popoverElement = popover;
-  
-  // Build options from select
-  const options = buildOptions(select, popover);
-  
-  // Update button text
-  updateButtonText(button, select);
-  
-  // State
-  let activeIndex = -1;
-  let searchQuery = '';
-  let searchTimeout = null;
-  
-  // Open/close handlers
-  function openDropdown() {
-    // Close all other dropdowns first
-    closeAllDropdowns(container);
-    
-    button.setAttribute('aria-expanded', 'true');
-    popover.removeAttribute('hidden');
-    
-    // Focus management
-    activeIndex = getSelectedIndex();
-    updateActiveOption();
-    
-    // Position popover
-    positionPopover(popover, button);
-    
-    // Lock body scroll on mobile
-    if (window.innerWidth <= 768) {
-      document.body.style.overflow = 'hidden';
-    }
-    
-    // Focus first option or search
-    const searchInput = popover.querySelector('.wpdd-search');
-    if (searchInput) {
-      setTimeout(() => searchInput.focus(), 50);
-    } else if (options.length > 0) {
-      activeIndex = activeIndex >= 0 ? activeIndex : 0;
-      updateActiveOption();
-    }
+  let options = [];
+  let activeOption = null;
+  let typeahead = '';
+  let typeaheadTimer;
+  let searchable = false;
+
+  function focusOwner() {
+    return searchable ? searchInput : listbox;
   }
-  
-  function closeDropdown(focusButton = true) {
-    button.setAttribute('aria-expanded', 'false');
-    popover.setAttribute('hidden', '');
-    activeIndex = -1;
-    searchQuery = '';
-    
-    // Unlock body scroll
-    document.body.style.overflow = '';
-    
-    // Clear search if exists
-    const searchInput = popover.querySelector('.wpdd-search');
-    if (searchInput) {
-      searchInput.value = '';
-      filterOptions('');
-    }
-    
-    if (focusButton) {
-      button.focus();
-    }
+
+  function updateButtonText() {
+    const selected = select.selectedOptions[0];
+    const hasValue = selected && selected.value && !selected.disabled;
+    const text = hasValue ? selected.textContent.trim() :
+      (Array.from(select.options).find(option => !option.disabled) || selected)?.textContent.trim() || 'Select...';
+    buttonText.textContent = text;
+    buttonText.classList.toggle('wpdd-placeholder', !hasValue);
+    button.disabled = select.disabled;
+    button.setAttribute('aria-disabled', String(select.disabled));
+    button.setAttribute('aria-label', fieldName.toLowerCase() === text.toLowerCase() ? text : fieldName + ', ' + text);
+    if (button.classList.contains('wpdd-filter')) button.classList.toggle('filter-active', Boolean(hasValue));
   }
-  
-  // Button click
-  button.addEventListener('click', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    
-    const isOpen = button.getAttribute('aria-expanded') === 'true';
-    if (isOpen) {
-      closeDropdown();
+
+  function selectable(option) {
+    return option && !option.element.hidden && !option.disabled;
+  }
+
+  function setActive(option, scroll = false) {
+    if (activeOption) {
+      activeOption.element.classList.remove('is-active');
+      activeOption.element.setAttribute('aria-selected', 'false');
+    }
+    activeOption = selectable(option) ? option : null;
+    const owner = focusOwner();
+    if (!activeOption) {
+      owner.removeAttribute('aria-activedescendant');
+      return;
+    }
+    const element = activeOption.element;
+    element.classList.add('is-active');
+    element.setAttribute('aria-selected', 'true');
+    owner.setAttribute('aria-activedescendant', element.id);
+    if (scroll) element.scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'instant' : 'smooth' });
+  }
+
+  function filterOptions() {
+    const query = searchInput.value.toLowerCase();
+    let visibleCount = 0;
+    for (const option of options) {
+      option.element.hidden = !option.text.toLowerCase().includes(query);
+      if (!option.element.hidden) visibleCount++;
+    }
+    countIndicator.textContent = query ? visibleCount + ' of ' + options.length : options.length + ' total';
+    const selected = options[select.selectedIndex];
+    setActive(!query && selectable(selected) ? selected : options.find(selectable));
+  }
+
+  function rebuildOptions() {
+    const hadFocus = popover.contains(document.activeElement);
+    setActive(null);
+    searchable = select.options.length > 12;
+    // A searchable popup contains an editable combobox and its listbox.
+    // A short popup is a listbox with DOM focus on the listbox itself.
+    if (searchable) {
+      popover.setAttribute('role', 'dialog');
+      popover.setAttribute('aria-label', fieldName);
+      if (!searchContainer.isConnected) popover.prepend(searchContainer);
     } else {
+      popover.removeAttribute('role');
+      popover.removeAttribute('aria-label');
+      searchContainer.remove();
+      searchInput.value = '';
+    }
+    button.setAttribute('aria-haspopup', searchable ? 'dialog' : 'listbox');
+    button.setAttribute('aria-controls', searchable ? popover.id : listbox.id);
+    searchInput.setAttribute('aria-expanded', String(!popover.hidden));
+
+    listbox.replaceChildren();
+    let currentGroup = null;
+    options = Array.from(select.options, (option, index) => {
+      const group = option.closest('optgroup');
+      if (group && group !== currentGroup) {
+        const heading = document.createElement('div');
+        heading.className = 'wpdd-optgroup-label';
+        heading.setAttribute('role', 'presentation');
+        heading.textContent = group.label;
+        listbox.appendChild(heading);
+      }
+      currentGroup = group;
+      const element = document.createElement('div');
+      element.className = 'wpdd-option';
+      element.classList.add(...option.classList);
+      element.id = listbox.id + '_option_' + index;
+      element.setAttribute('role', 'option');
+      element.setAttribute('aria-selected', 'false');
+      element.dataset.value = option.value;
+      const text = option.textContent.trim();
+      element.textContent = text;
+      const disabled = option.disabled || Boolean(group?.disabled);
+      if (disabled) {
+        element.classList.add('is-disabled');
+        element.setAttribute('aria-disabled', 'true');
+      }
+      listbox.appendChild(element);
+      return { element, option, text, disabled };
+    });
+    updateButtonText();
+    if (!popover.hidden) {
+      if (select.disabled) {
+        closeDropdown(false);
+      } else {
+        filterOptions();
+        if (hadFocus) focusOwner().focus({ preventScroll: true });
+      }
+    }
+  }
+
+  function openDropdown() {
+    if (!popover.hidden || button.disabled) return;
+    closeAllDropdowns(container);
+    button.setAttribute('aria-expanded', 'true');
+    searchInput.setAttribute('aria-expanded', 'true');
+    popover.hidden = false;
+    filterOptions();
+    positionPopover(popover, button);
+    if (window.innerWidth <= 768) document.body.style.overflow = 'hidden';
+    focusOwner().focus({ preventScroll: true });
+    if (searchable) popover.scrollTop = 0;
+    else if (activeOption) activeOption.element.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }
+
+  function closeDropdown(focusButton = true) {
+    if (popover.hidden) return;
+    setActive(null);
+    button.setAttribute('aria-expanded', 'false');
+    searchInput.setAttribute('aria-expanded', 'false');
+    if (focusButton) button.focus({ preventScroll: true });
+    popover.hidden = true;
+    searchInput.value = '';
+    typeahead = '';
+    clearTimeout(typeaheadTimer);
+    document.body.style.overflow = '';
+  }
+
+  function selectOption(option) {
+    if (!selectable(option)) return;
+    select.selectedIndex = option.option.index;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    closeDropdown();
+  }
+
+  function matchPrefix(character) {
+    typeahead += character.toLowerCase();
+    clearTimeout(typeaheadTimer);
+    typeaheadTimer = setTimeout(() => { typeahead = ''; }, 1000);
+    const match = options.find(option => selectable(option) && option.text.toLowerCase().startsWith(typeahead));
+    if (match) setActive(match, true);
+  }
+
+  function stepOption(key, fromIndex) {
+    const direction = key === 'ArrowDown' ? 1 : -1;
+    for (let index = fromIndex + direction; index >= 0 && index < options.length; index += direction) {
+      if (selectable(options[index])) {
+        setActive(options[index], true);
+        break;
+      }
+    }
+  }
+
+  button.addEventListener('click', event => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (popover.hidden) openDropdown();
+    else closeDropdown();
+  });
+  button.addEventListener('keydown', event => {
+    // The native button already activates with Enter and Space.
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
       openDropdown();
+      stepOption(event.key, select.selectedIndex);
+    } else if (event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      openDropdown();
+      if (searchable) {
+        searchInput.value = event.key;
+        filterOptions();
+      } else matchPrefix(event.key);
     }
   });
-  
-  // Keyboard on button
-  button.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      if (button.getAttribute('aria-expanded') === 'false') {
-        openDropdown();
-      }
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        activeIndex = getSelectedIndex();
-        if (e.key === 'ArrowDown') {
-          activeIndex = Math.min(activeIndex + 1, options.length - 1);
-          while (activeIndex < options.length - 1 && options[activeIndex]?.disabled) {
-            activeIndex++;
-          }
-        } else {
-          activeIndex = Math.max(activeIndex - 1, 0);
-          while (activeIndex > 0 && options[activeIndex]?.disabled) {
-            activeIndex--;
-          }
-        }
-        updateActiveOption();
-        scrollToOption(activeIndex);
-      }
-    } else if (e.key === 'Escape') {
+
+  searchInput.addEventListener('input', filterOptions);
+  popover.addEventListener('keydown', event => {
+    if (event.isComposing) return;
+    const key = event.key;
+    if (key === 'Tab') {
+      // Resume native forward/reverse traversal at the field, not the body portal.
       closeDropdown();
-    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
-      // Typeahead
-      searchQuery += e.key.toLowerCase();
-      clearTimeout(searchTimeout);
-      searchTimeout = setTimeout(() => { searchQuery = ''; }, 1000);
-      
-      const matchingIndex = options.findIndex((opt, idx) => {
-        const text = opt.element.textContent.trim().toLowerCase();
-        return text.startsWith(searchQuery) && !opt.disabled;
-      });
-      
-      if (matchingIndex >= 0) {
-        activeIndex = matchingIndex;
-        updateActiveOption();
-        scrollToOption(activeIndex);
-      }
+      return;
+    }
+    if (key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      closeDropdown();
+      return;
+    }
+    if (key === 'Enter' || (key === ' ' && !searchable)) {
+      event.preventDefault();
+      selectOption(activeOption);
+      return;
+    }
+    if (key === 'ArrowDown' || key === 'ArrowUp') {
+      event.preventDefault();
+      stepOption(key, activeOption?.option.index ?? -1);
+    } else if (key === 'Home' || key === 'End') {
+      if (searchable && searchInput.value) return;
+      event.preventDefault();
+      setActive(key === 'Home' ? options.find(selectable) : options.findLast(selectable), true);
+    } else if (!searchable && key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      matchPrefix(key);
     }
   });
-  
-  // Keyboard on popover
-  popover.addEventListener('keydown', (e) => {
-    // Allow typing in search input (don't intercept space, etc.)
-    const isSearchInput = e.target.classList.contains('wpdd-search');
-    
-    switch (e.key) {
-      case 'Escape':
-        e.preventDefault();
-        closeDropdown();
-        break;
-      case 'ArrowDown':
-        e.preventDefault();
-        do {
-          activeIndex = Math.min(activeIndex + 1, options.length - 1);
-        } while (activeIndex < options.length - 1 && options[activeIndex].disabled);
-        updateActiveOption();
-        scrollToOption(activeIndex);
-        break;
-      case 'ArrowUp':
-        e.preventDefault();
-        do {
-          activeIndex = Math.max(activeIndex - 1, 0);
-        } while (activeIndex > 0 && options[activeIndex].disabled);
-        updateActiveOption();
-        scrollToOption(activeIndex);
-        break;
-      case 'Home':
-        // Allow Home key in search input to move cursor
-        if (isSearchInput) return;
-        e.preventDefault();
-        activeIndex = 0;
-        while (activeIndex < options.length - 1 && options[activeIndex]?.disabled) {
-          activeIndex++;
-        }
-        updateActiveOption();
-        scrollToOption(activeIndex);
-        break;
-      case 'End':
-        // Allow End key in search input to move cursor
-        if (isSearchInput) return;
-        e.preventDefault();
-        activeIndex = options.length - 1;
-        while (activeIndex > 0 && options[activeIndex]?.disabled) {
-          activeIndex--;
-        }
-        updateActiveOption();
-        scrollToOption(activeIndex);
-        break;
-      case 'Enter':
-        e.preventDefault();
-        if (activeIndex >= 0 && options[activeIndex] && !options[activeIndex].disabled) {
-          selectOption(options[activeIndex]);
-        }
-        break;
-      case ' ':
-        // Allow space in search input for multi-word searches
-        if (isSearchInput) return;
-        e.preventDefault();
-        if (activeIndex >= 0 && options[activeIndex] && !options[activeIndex].disabled) {
-          selectOption(options[activeIndex]);
-        }
-        break;
-    }
+
+  popover.addEventListener('click', event => {
+    event.stopPropagation();
+    const element = event.target.closest('[role="option"]');
+    if (element) selectOption(options.find(option => option.element === element));
   });
-  
-  // Option click
-  popover.addEventListener('click', (e) => {
-    // Stop propagation to prevent document-level handlers from interfering
-    // This ensures the change event and subsequent toast notification work reliably
-    e.stopPropagation();
-    
-    const option = e.target.closest('[role="option"], .wpdd-option');
-    if (option && !option.classList.contains('is-disabled')) {
-      const index = Array.from(popover.querySelectorAll('[role="option"], .wpdd-option')).indexOf(option);
-      if (index >= 0 && options[index]) {
-        selectOption(options[index]);
-      }
-    }
-  });
-  
-  // Register this dropdown in the global registry
-  const dropdownData = {
-    container: container,
-    closeDropdown: closeDropdown,
-    button: button,
-    popover: popover,
-    positionPopover: () => positionPopover(popover, button)
-  };
+
+  const dropdownData = { container, closeDropdown };
   dropdownRegistry.add(dropdownData);
-  
-  // Reposition on scroll/resize when open
   const repositionHandler = () => {
-    if (button.getAttribute('aria-expanded') === 'true') {
-      positionPopover(popover, button);
-    }
+    if (!popover.hidden) positionPopover(popover, button);
   };
-  
-  // Close on outside click - handle globally
-  const outsideClickHandler = (e) => {
-    if (button.getAttribute('aria-expanded') === 'true' && 
-        !container.contains(e.target) && 
-        !popover.contains(e.target)) {
-      closeDropdown(false);
-    }
+  const outsideClickHandler = event => {
+    if (!popover.hidden && !container.contains(event.target) && !popover.contains(event.target)) closeDropdown(false);
   };
-  
   window.addEventListener('scroll', repositionHandler, true);
   window.addEventListener('resize', repositionHandler);
   document.addEventListener('click', outsideClickHandler);
-  
-  // Store cleanup handlers
+  select.addEventListener('change', () => {
+    updateButtonText();
+    if (!popover.hidden) filterOptions();
+  });
+  select.addEventListener('wpdd-rebuild', rebuildOptions);
+  const optionsObserver = new MutationObserver(rebuildOptions);
+  optionsObserver.observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
   container._cleanupHandler = () => {
+    closeDropdown(false);
     dropdownRegistry.delete(dropdownData);
     window.removeEventListener('scroll', repositionHandler, true);
     window.removeEventListener('resize', repositionHandler);
     document.removeEventListener('click', outsideClickHandler);
-    if (container._optionsObserver) {
-      container._optionsObserver.disconnect();
-    }
-    // Remove popover from document.body
-    if (popover.parentNode) {
-      popover.parentNode.removeChild(popover);
-    }
+    optionsObserver.disconnect();
+    popover.remove();
   };
-  
-  // Update when native select changes (from outside)
-  select.addEventListener('change', () => {
-    updateButtonText(button, select);
-    activeIndex = getSelectedIndex();
-    updateActiveOption();
-  });
-  
-  // Watch for option changes in the native select (e.g., when filters update the dropdown)
-  const rebuildOptions = () => {
-    // Clear existing options
-    popover.innerHTML = '';
-    
-    // Rebuild options from the updated native select
-    const newOptions = buildOptions(select, popover);
-    
-    // Update options array reference
-    options.length = 0;
-    options.push(...newOptions);
-    
-    // Reset active index
-    activeIndex = getSelectedIndex();
-    updateActiveOption();
-    
-    // Update button text
-    updateButtonText(button, select);
-  };
-  
-  // Listen for custom rebuild event
-  select.addEventListener('wpdd-rebuild', rebuildOptions);
-  
-  // Use MutationObserver to watch for option changes
-  const optionsObserver = new MutationObserver((mutations) => {
-    let shouldRebuild = false;
-    mutations.forEach((mutation) => {
-      if (mutation.type === 'attributes') {
-        shouldRebuild = true;
-      }
-      if (mutation.type === 'childList' && (mutation.addedNodes.length > 0 || mutation.removedNodes.length > 0)) {
-        shouldRebuild = true;
-      }
-    });
-    if (shouldRebuild) {
-      // Use setTimeout to ensure DOM is fully updated
-      setTimeout(rebuildOptions, 0);
-    }
-  });
-  
-  // Observe the select element for option changes
-  optionsObserver.observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
-  
-  // Store observer for cleanup
-  container._optionsObserver = optionsObserver;
-  
-  // Helper functions
-  function buildOptions(select, popover) {
-    const options = [];
-    let currentOptgroup = null;
-    
-    Array.from(select.options).forEach((option, index) => {
-      if (option.parentElement.tagName === 'OPTGROUP') {
-        const optgroup = option.parentElement;
-        if (currentOptgroup !== optgroup) {
-          currentOptgroup = optgroup;
-          const optgroupLabel = document.createElement('li');
-          optgroupLabel.className = 'wpdd-optgroup-label';
-          optgroupLabel.textContent = optgroup.label;
-          optgroupLabel.setAttribute('role', 'presentation');
-          popover.appendChild(optgroupLabel);
-        }
-      }
-      
-      const li = document.createElement('li');
-      li.className = 'wpdd-option';
-      li.setAttribute('role', 'option');
-      li.setAttribute('id', `opt_${select.id || 'select'}_${index}`);
-      
-      if (option.disabled) {
-        li.classList.add('is-disabled');
-        li.setAttribute('aria-disabled', 'true');
-      }
-      
-      // Preserve option classes
-      if (option.className) {
-        li.classList.add(...option.className.split(' '));
-      }
-      
-      li.textContent = option.textContent.trim();
-      li.setAttribute('data-value', option.value);
-      
-      popover.appendChild(li);
-      
-      options.push({
-        element: li,
-        option: option,
-        value: option.value,
-        text: option.textContent.trim(),
-        disabled: option.disabled,
-        index: index
-      });
-    });
-    
-    // Add search if more than 12 options
-    if (options.length > 12) {
-      // Create search container with count indicator
-      const searchContainer = document.createElement('div');
-      searchContainer.className = 'wpdd-search-container';
-      
-      const searchInput = document.createElement('input');
-      searchInput.type = 'text';
-      searchInput.className = 'wpdd-search';
-      searchInput.setAttribute('placeholder', 'Search...');
-      searchInput.setAttribute('aria-label', 'Search options');
-      
-      // Add count indicator showing total and visible count
-      const countIndicator = document.createElement('span');
-      countIndicator.className = 'wpdd-count-indicator';
-      countIndicator.textContent = `${options.length} total`;
-      countIndicator.setAttribute('aria-live', 'polite');
-      
-      let debounceTimer;
-      searchInput.addEventListener('input', (e) => {
-        clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(() => {
-          filterOptions(e.target.value);
-          // Update count indicator
-          const visibleCount = options.filter(opt => opt.element.style.display !== 'none').length;
-          if (e.target.value) {
-            countIndicator.textContent = `${visibleCount} of ${options.length}`;
-          } else {
-            countIndicator.textContent = `${options.length} total`;
-          }
-        }, 150);
-      });
-      
-      searchInput.addEventListener('keydown', (e) => {
-        if (e.key === 'ArrowDown') {
-          e.preventDefault();
-          activeIndex = 0;
-          updateActiveOption();
-          scrollToOption(activeIndex);
-        } else if (e.key === 'Escape') {
-          e.preventDefault();
-          closeDropdown();
-        }
-      });
-      
-      searchContainer.appendChild(searchInput);
-      searchContainer.appendChild(countIndicator);
-      popover.insertBefore(searchContainer, popover.firstChild);
-    }
-    
-    return options;
-  }
-  
-  function filterOptions(query) {
-    const normalizedQuery = query.toLowerCase();
-    options.forEach(opt => {
-      const matches = opt.text.toLowerCase().includes(normalizedQuery);
-      opt.element.style.display = matches ? '' : 'none';
-      if (!matches) {
-        opt.element.classList.remove('is-active');
-        opt.element.setAttribute('aria-selected', 'false');
-      }
-    });
-    
-    // Update active index
-    const visibleOptions = options.filter(opt => opt.element.style.display !== 'none');
-    if (visibleOptions.length > 0) {
-      activeIndex = visibleOptions[0].index;
-      updateActiveOption();
-    }
-  }
-  
-  function getSelectedIndex() {
-    return Array.from(select.options).findIndex(opt => opt.selected);
-  }
-  
-  function updateButtonText(button, select) {
-    const buttonText = button.querySelector('.wpdd-button-text');
-    const selectedOption = select.options[select.selectedIndex];
-    button.disabled = select.disabled;
-    button.setAttribute('aria-disabled', select.disabled ? 'true' : 'false');
-    
-    if (selectedOption && selectedOption.value && !selectedOption.disabled) {
-      buttonText.textContent = selectedOption.textContent.trim();
-      buttonText.classList.remove('wpdd-placeholder');
-      
-      // Sync filter-active class to button for filter dropdowns
-      if (button.classList.contains('wpdd-filter')) {
-        button.classList.add('filter-active');
-      }
-    } else {
-      // Find first non-disabled option for placeholder, or use default
-      const firstOption = Array.from(select.options).find(opt => !opt.disabled);
-      buttonText.textContent = firstOption?.textContent || select.options[0]?.textContent || 'Select...';
-      buttonText.classList.add('wpdd-placeholder');
-      
-      // Remove filter-active class when no value selected
-      if (button.classList.contains('wpdd-filter')) {
-        button.classList.remove('filter-active');
-      }
-    }
-  }
-  
-  function updateActiveOption() {
-    options.forEach((opt, idx) => {
-      const isActive = idx === activeIndex;
-      const isSelected = opt.option.selected;
-      
-      opt.element.classList.toggle('is-active', isActive);
-      opt.element.setAttribute('aria-selected', isSelected ? 'true' : 'false');
-      opt.element.setAttribute('id', `opt_${select.id || 'select'}_${idx}`);
-      
-      if (isActive) {
-        button.setAttribute('aria-activedescendant', opt.element.id);
-      }
-    });
-  }
-  
-  function scrollToOption(index) {
-    if (index >= 0 && options[index]) {
-      options[index].element.scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'instant' : 'smooth' });
-    }
-  }
-  
-  function selectOption(opt) {
-    select.value = opt.value;
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-    updateButtonText(button, select);
-    closeDropdown();
-  }
-  
+
+  // Until the replacement is ready, the labelled native control keeps its
+  // keyboard and form behavior. Afterwards only the button is a tab stop.
+  rebuildOptions();
+  labels.forEach(label => { label.htmlFor = button.id; });
+  select.classList.add('wpdd-native');
+  select.setAttribute('aria-hidden', 'true');
+  select.tabIndex = -1;
+
   function positionPopover(popover, button) {
     // Use getBoundingClientRect for positioning relative to viewport
     const buttonRect = button.getBoundingClientRect();

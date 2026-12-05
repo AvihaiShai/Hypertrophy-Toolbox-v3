@@ -1907,6 +1907,7 @@ svg[id^="body-posterior-hypertrophy-advanced"] .muscle-region.partial {
 
 .ui-drawer .vp-state { padding: 16px; color: var(--ink-2); }
 .ui-drawer .vp-state p { margin: 0 0 8px; }
+.ui-drawer .vp-state a { color: var(--ink-1); text-decoration: underline; text-underline-offset: 3px; }
 .ui-drawer .vp-state--error { color: var(--ui-danger); background: var(--surface-1); border-color: var(--ui-danger); }
 .ui-drawer .vp-row { padding: 12px; }
 

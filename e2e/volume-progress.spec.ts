@@ -203,6 +203,51 @@ test.describe('Plan volume progress drawer', () => {
         consoleErrors.assertNoErrors();
     });
 
+    test('Tab skips closed Volume targets and closing from inside returns to either opener', async ({ page }) => {
+        await page.goto(ROUTES.WORKOUT_PLAN);
+        await waitForPageReady(page);
+        const drawer = page.locator('#vpDrawer');
+        const close = drawer.locator('.vp-close');
+        const link = drawer.locator('a[href="/volume_splitter"]');
+        const add = page.getByTestId('add-exercise-btn');
+        const summary = page.locator('#vpActiveSummary');
+        const toggle = page.locator('#vpToggle');
+        await expect(link).toBeAttached();
+
+        // The portaled drawer ends the document. Give native Tab a destination on its far side.
+        await drawer.evaluate(node => {
+            const end = document.createElement('button');
+            end.textContent = 'After Volume targets';
+            node.after(end);
+        });
+        const end = page.getByRole('button', { name: 'After Volume targets' });
+        await add.press('Tab');
+        await expect(end).toBeFocused();
+        await page.keyboard.press('Shift+Tab');
+        await expect(add).toBeFocused();
+
+        await summary.press('Enter');
+        await expect(summary).toHaveAttribute('aria-expanded', 'true');
+        await add.press('Tab');
+        await expect(close).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(link).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(end).toBeFocused();
+        await page.keyboard.press('Shift+Tab');
+        await expect(link).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(summary).toBeFocused();
+        await expect(summary).toHaveAttribute('aria-expanded', 'false');
+
+        await toggle.press('Enter');
+        await add.press('Tab');
+        await expect(close).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(toggle).toBeFocused();
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    });
+
     test('happy path basic: drawer reflects planned vs target after add', async ({ page, volumePlans }) => {
         await volumePlans.saveAndActivate({
             mode: 'basic',

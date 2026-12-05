@@ -68,13 +68,13 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 877
+      "tests": 884
     },
     "specs": [
       {
         "in_required_functional_set": true,
         "spec": "accessibility.spec.ts",
-        "tests": 57
+        "tests": 59
       },
       {
         "in_required_functional_set": true,
@@ -224,7 +224,7 @@
       {
         "in_required_functional_set": true,
         "spec": "volume-progress.spec.ts",
-        "tests": 21
+        "tests": 22
       },
       {
         "in_required_functional_set": true,
@@ -244,11 +244,11 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 84
+        "tests": 88
       }
     ],
     "total_spec_files": 35,
-    "total_tests": 1133
+    "total_tests": 1140
   },
   "pytest": {
     "collected_deterministic": 5188,

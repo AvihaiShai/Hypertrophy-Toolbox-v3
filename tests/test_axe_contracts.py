@@ -25,6 +25,7 @@ element or a transition API that can report empty before transitions start.
 """
 from __future__ import annotations
 
+import ast
 import json
 import re
 from pathlib import Path
@@ -197,8 +198,17 @@ def test_every_registered_rule_is_written_up_in_the_exception_register() -> None
     The register only stays honest while each rule it tolerates carries a named
     row explaining why it is not fixed and which owner-gated packet owns it.
     """
-    rules = set(re.findall(r"rule: '([^']+)'", _register_block()))
-    assert rules, "no rule ids parsed out of AXE_REGISTER"
+    block = re.sub(r"(?m)^[ \t]*//[^\n]*", "", _register_block())
+    # Quote TypeScript's bare property names before reading the data literal.
+    block = re.sub(r"([,{]\s*)(rule|nodes)(?=\s*:)", r"\1'\2'", block)
+    register = ast.literal_eval("{" + block + "}")
+    rules = set()
+    for surface, findings in register.items():
+        assert isinstance(findings, list), f"{surface} must declare a findings list"
+        for finding in findings:
+            assert finding.keys() == {"rule", "nodes"}, (surface, finding)
+            assert type(finding["nodes"]) is int and finding["nodes"] > 0, (surface, finding)
+            rules.add(finding["rule"])
 
     # As a code span, not a bare substring: `label` is a common English word in
     # this document, and a substring match would count prose about a `<label>`
