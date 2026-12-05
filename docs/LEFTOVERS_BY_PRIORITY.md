@@ -841,7 +841,7 @@ execution-sensitive checks and corrected the queue where live state had moved:
   v22 correction for references introduced by this plan and filename references
   from production/test code; a count-restating grep against the single-producer
   policy; a `docs/`-path grep across `tests/`, `scripts/`, and workflows.
-- **Cross-numbering audit:** `SCAN_RECOMMENDATIONS.md` §A read in full and each
+- **Cross-numbering audit:** [`SCAN_RECOMMENDATIONS.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/archive/2026/grounding-scan/SCAN_RECOMMENDATIONS.md) §A read in full and each
   A-item traced into `REFACTOR_PLAN.md` Track A / WPB packets, with scan-A12
   verified closed in code (`routes/exports.py` POST route, no `exercise_order`
   mutation) — resolving the collision that made earlier "shipped" rows

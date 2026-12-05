@@ -7,8 +7,8 @@ arithmetic looks identical."* Each entry records: owner (canonical location), in
 (`file:line`), current semantics, guarding tests, and an explicit future decision.
 
 **Scope of the WP that produced this file:** docs-only. Zero production/test/E2E code was
-changed. No duplication was removed. Basis: `docs/archive/2026/grounding-scan/SCAN_FINDINGS.md` +
-`docs/archive/2026/grounding-scan/phases/PHASE_*.md` (2026-07-03 line-by-line grounding scan) cross-checked against a
+changed. No duplication was removed. Basis: [`SCAN_FINDINGS.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/archive/2026/grounding-scan/SCAN_FINDINGS.md) +
+[`phases/PHASE_*.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/tree/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/archive/2026/grounding-scan/phases) (2026-07-03 line-by-line grounding scan) cross-checked against a
 fresh code read (2026-07-10). Every instance below cites a live `file:line`.
 
 **Decision vocabulary:**
