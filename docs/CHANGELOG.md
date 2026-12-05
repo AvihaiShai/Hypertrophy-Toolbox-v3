@@ -8,6 +8,9 @@ All notable changes to Hypertrophy Toolbox v3.
 
 - Retired the [scale-button plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/67c6f11540d62a51eb3682af8f30a74842713592/docs/css_scale_btn_cleanup/PLANNING.md) after [#302](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/302). The [evidence](css_scale_btn_cleanup/EVIDENCE.md) records what was removed, how it was measured and what still applies to the compact controls.
 - Retired the [Volume Progress Pyright plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/67c6f11540d62a51eb3682af8f30a74842713592/docs/pyright_volume_progress/PLANNING.md). [#299](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/299) records the type fix. [#719](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/719) added the blank-row tests. [#620](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/620#issuecomment-7383047247) closed with the shared-list limitation accepted under AUD-0202.
+- Retired the completed plans for [Coan deadlift classification](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/coan_deadlift_classification/PLANNING.md), [set and rep bounds](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/sets_reps_bounds/PLANNING.md), [summary read errors](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/summary_isolated_read_errors/PLANNING.md), [Workout Log read errors](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/workout_log_read_errors/PLANNING.md) and [volume export validation](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/volume_export_validation/PLANNING.md).
+- Retired the [fatigue reporting-day](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/fatigue_reporting_day/PLANNING.md), [workout reporting-day](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/workout_reporting_day/PLANNING.md), [mobile menu](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/mobile_menu_panel/PLANNING.md), [Firefox UI scale](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/firefox_ui_scale/PLANNING.md) and [CodeQL exception response](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/codeql_exception_responses/PLANNING.md) plans.
+- Retired the [Python 3.15 migration plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/python315_migration/PLANNING.md). The [execution record and rollback instructions](python315_migration/EXECUTION.md#upgrade-and-rollback) remain available in the checkout.
 
 ### Workout Plan
 
@@ -147,7 +150,7 @@ All notable changes to Hypertrophy Toolbox v3.
   worktree-test and Windows packaged-build environments. The Pyright baseline
   retains zero diagnostics. Full acceptance and the separate no-Python Windows
   Sandbox merge requirement are tracked in the
-  [execution record](python315_migration/EXECUTION.md).
+  [execution record](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/python315_migration/EXECUTION.md).
 
 ## Unreleased - August 2026
 

@@ -11,7 +11,7 @@
 The old execution-stage text is retained as history. Current public follow-up status belongs to the owning GitHub issues, including #565 and #609.
 
 
-Issue [#564](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/564), owner-approved Gate 1 and sequencing amendments dated 2026-10-24. Both independent reviews passed with no actionable findings; the local Windows browser gate has **not passed**. The owner approved Gate 2 for tree `9a10e87937fe39ca6ac661b023e5738b584b4537`, published as commit `7e86c0546d80784ae3e8262067bd398f7187752a` in draft [PR #566](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/566). Exact-head native CI, the owner-requested post-reboot local run, no-Python Windows Sandbox acceptance and named-PR/head merge approval remain separate conditions. The direct owner amendment is recorded in [PLANNING.md](PLANNING.md).
+Issue [#564](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/564), owner-approved Gate 1 and sequencing amendments dated 2026-10-24. Both independent reviews passed with no actionable findings; the local Windows browser gate has **not passed**. The owner approved Gate 2 for tree `9a10e87937fe39ca6ac661b023e5738b584b4537`, published as commit `7e86c0546d80784ae3e8262067bd398f7187752a` in draft [PR #566](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/566). Exact-head native CI, the owner-requested post-reboot local run, no-Python Windows Sandbox acceptance and named-PR/head merge approval remain separate conditions. The direct owner amendment is recorded in [PLANNING.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/python315_migration/PLANNING.md).
 
 ## Interpreter and dependency prerequisite
 
