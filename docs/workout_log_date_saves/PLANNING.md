@@ -156,3 +156,13 @@ The owner approved [Plan v2 with council confirmation at `70ad3f68`](https://git
 - [x] Council review complete. Architecture and product-risk reviewers confirmed the revisions.
 - [x] Owner approved Plan v2 at Gate 1 with the two recorded amendments.
 - [x] Ready to implement. Mark the PR ready after verification for the owner to merge.
+
+## Implementation evidence
+
+The Chromium smoke probe used the Flask application and a disposable SQLite database. On the baseline, the first sort used the old date while a save was pending, and clearing a saved date returned HTTP 400.
+
+On candidate `e34b84f4`, two native date editors could save independently. One sort click still waited after the first write was acknowledged. When the second write settled, the sort used the confirmed values and the header retained focus. A rejected clear restored the saved input value. The same clear could be retried without reloading or entering an intermediate date. The successful clear returned HTTP 200, stored SQL `NULL` and showed **Set Date** after reload.
+
+These observations support the owner's busy-editor option for the single native input on each row. The implementation keeps that editor busy through settlement. The legacy `window.updateProgressionDate` writer and `.progression-date` binding retain their existing implementation.
+
+[PR #818](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/818) records the complete gate results and final PR status. Retain this plan as the record of the approved scope, owner decisions, council review and implementing PR.
