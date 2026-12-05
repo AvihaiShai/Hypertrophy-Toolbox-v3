@@ -233,7 +233,7 @@ while the page behind it stays undimmed. Bootstrap still handles outside clicks.
 counter-zoom keeps the dialog text and controls near their default size as the rest of Home
 changes scale. On short screens the warning scrolls inside the dialog while its controls
 remain in view. Status, receipt and toast are placed together in Data Management so the focused
-result remains visible when the toast appears. [Home stage evidence](../home_redesign/PLANNING.md#gate-2)
+result remains visible when the toast appears. [Home stage evidence](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/home_redesign/PLANNING.md#gate-2)
 
 ### Spacing, radius, and container tokens
 
@@ -368,7 +368,7 @@ appears below the link on desktop and along its leading edge in the menu. Analyz
 edge when one of its destinations is current. Enabled controls use `--surface-1` on hover.
 The glyph and the control hold their position while hovered. The six retired GIFs and the
 Session PNG remain packaged. [Navigation checks](../../e2e/nav-dropdown.spec.ts) ·
-[Navigation decisions](../navigation_redesign/PLANNING.md)
+[Navigation decisions](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/navigation_redesign/PLANNING.md)
 
 Progression uses the shared page frame and left-aligns its native exercise selector with
 its heading. The selector is up to 480 px wide. Suggestions use one column below 768 px,
@@ -458,16 +458,16 @@ The close buttons have declared dimensions of 40 × 40 px, increasing to 44 × 4
 - Plan keeps the custom exercise picker, elevated preview and local desktop table scroll.
   The enhanced picker has one tab stop and exposes the active option during keyboard selection.
   Closing Volume targets with focus inside returns focus to its opener. Its empty-state link uses
-  underlined primary text in both themes. [Plan decisions](../workout_plan_redesign/PLANNING.md) ·
+  underlined primary text in both themes. [Plan decisions](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/workout_plan_redesign/PLANNING.md) ·
   [Exceptions register](../testing_phase2/A11Y_EXCEPTIONS.md#axe-register)
 - Analyze retains labeled severity colors and Fatigue SVG and meter paint. Body Composition
   uses color for the five labeled ACE bands and the trend SVG. Profile keeps its Coverage SVG
-  patterns, chart paint and native lift-promotion confirmation. [Analyze decisions](../summary_fatigue_redesign/PLANNING.md) ·
-  [Body and Backup decisions](../body_backup_redesign/PLANNING.md) · [Profile decisions](../profile_redesign/PLANNING.md)
+  patterns, chart paint and native lift-promotion confirmation. [Analyze decisions](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/summary_fatigue_redesign/PLANNING.md) ·
+  [Body and Backup decisions](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/body_backup_redesign/PLANNING.md) · [Profile decisions](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/profile_redesign/PLANNING.md)
 - Volume Splitter paints the recommendation interval on the native range track. Its gradient
   belongs to the track pseudo-elements. The wide insights column sticks from 1360 px.
   Distribution gets a named scroll region when needed. History grows in page flow.
-  [Volume decisions](../volume_splitter_redesign/PLANNING.md) ·
+  [Volume decisions](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/volume_splitter_redesign/PLANNING.md) ·
   [Track paint](../../static/css/pages-volume-splitter.css#L108)
 
 ---
@@ -499,13 +499,13 @@ focus ring use an accent mixed with the primary ink in each theme.
 
 The four overlay declarations reach 18 production surfaces across their owning templates, counting the root and dialog separately for each of the eight Bootstrap modals. The phone menu fills the available height below the fixed bar. Main content stays inert and body scrolling stays locked throughout mobile travel. Crossing 1360 px releases both while Bootstrap finishes its callback. Modal opacity and dialog travel run together in both directions. With reduced motion, the app releases the hidden backdrop's zero-duration wait so Bootstrap can expose the dialog before the next paint. Dialog focus and dismissal still follow Bootstrap's lifecycle. The drawer slides in and out on intentional actions, and its backdrop switches immediately. A saved open drawer is fully exposed on the first styled frame after reload. Its targets become available when the active plan data renders. [Navigation behavior](../../static/js/modules/navbar-enhancements.js) · [Shared overlay styles](../../static/css/components.css) · [Modal behavior](../../static/js/modules/modal-focus-trap.js) · [Drawer controls](../../templates/workout_plan.html#L440) · [Volume targets](../../static/js/modules/plan_volume_panel.js)
 
-Enabled controls give immediate color feedback during a held press in either theme, with fixed bounds. This includes Log Clear and Volume Calculate. Danger buttons and menu items tint the surface during a held press. Filled destructive actions darken and retain white text. A control that becomes disabled settles immediately. Clear Log changes color on the first rendered touch frame and returns to its resting color on the first frame after cancellation. A tap opens the confirmation, and keyboard focus remains visible. Held text measured 4.90:1 in light and 4.79:1 in dark with both mouse and touch. Plan Filters, exercise Details and the estimate trace reveal immediately, including their indicators. Log Details and Profile disclosures also reveal immediately. The Log score editor retains its immediate space reservation when it opens. [Log record checks](../../e2e/workout-log-ordinary.check.ts) · [Press, navigation and disclosure acceptance](../motion_redesign/PLANNING.md#3-implement-and-measure-the-approved-interaction-contracts)
+Enabled controls give immediate color feedback during a held press in either theme, with fixed bounds. This includes Log Clear and Volume Calculate. Danger buttons and menu items tint the surface during a held press. Filled destructive actions darken and retain white text. A control that becomes disabled settles immediately. Clear Log changes color on the first rendered touch frame and returns to its resting color on the first frame after cancellation. A tap opens the confirmation, and keyboard focus remains visible. Held text measured 4.90:1 in light and 4.79:1 in dark with both mouse and touch. Plan Filters, exercise Details and the estimate trace reveal immediately, including their indicators. Log Details and Profile disclosures also reveal immediately. The Log score editor retains its immediate space reservation when it opens. [Log record checks](../../e2e/workout-log-ordinary.check.ts) · [Press, navigation and disclosure acceptance](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/motion_redesign/PLANNING.md#3-implement-and-measure-the-approved-interaction-contracts)
 
 Pages, alerts and the Execution Style picker paint at their endpoints. Plan reports filter results through the selected chips, match count and rebuilt Exercise options. Ordinary motion retains the Add confirmation ring, Swap loader and highlight, the Plan Add field value pulse, invalid-field shake, genuine routine enablement feedback and loading indicators. A pair's dashed marker stays visible while either linked row is dragged. The partner pulse plays during that drag in ordinary motion. [Motion rules](../../static/css/motion.css) · [Plan feedback styles](../../static/css/pages-workout-plan.css)
 
 The site-wide reduced-motion rule suppresses animations and transitions on elements and pseudo-elements. Loading, validation, focus, successful writes and the drag marker still report their states. Backup Save and Browse jump to their destinations in reduced motion, as do the Profile body-map link and Plan keyboard picker scrolling. Plan's table scroll region also uses immediate scrolling with reduced motion. The theme switch briefly applies `theme-animating` in either direction so surface and foreground colors switch together. [Backup navigation](../../static/js/modules/backup-center.js) · [Profile body-map navigation](../../static/js/modules/user-profile-bodymap.js) · [Theme switch](../../static/js/darkMode.js)
 
-The baselines use Chromium 149.0.7827.55 and the seeded #764 squash `c5b7bf67293ad179cb2d0454258eefd7b086ec32`. Both matched runs exercised ten endpoints across the two motion preferences. The source census above counts authored `var()` references. The modal inventory and source checks identify their owners. Ordinary recording and reduced-motion traces establish rendered channels, phase timing and native completion. [Motion evidence procedure](../../e2e/scripts/motion/README.md) · [Motion approval and verification plan](../motion_redesign/PLANNING.md#plan-v2)
+The baselines use Chromium 149.0.7827.55 and the seeded #764 squash `c5b7bf67293ad179cb2d0454258eefd7b086ec32`. Both matched runs exercised ten endpoints across the two motion preferences. The source census above counts authored `var()` references. The modal inventory and source checks identify their owners. Ordinary recording and reduced-motion traces establish rendered channels, phase timing and native completion. [Motion evidence procedure](../../e2e/scripts/motion/README.md) · [Motion approval and verification plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/motion_redesign/PLANNING.md#plan-v2)
 
 ---
 
@@ -538,7 +538,7 @@ The baselines use Chromium 149.0.7827.55 and the seeded #764 squash `c5b7bf67293
   `#144b38`, `#124331` and `#103b2b`. The dark stops are `#1b654a`, `#18583f` and
   `#154b37`. Both carry white message text and a white Close glyph. The carried Volume
   action uses `--ink-1` on `--surface-2`. [Success paint](../../static/css/components.css#L2520) ·
-  [Profile contrast evidence](../profile_redesign/PLANNING.md#light-success-announcement)
+  [Profile contrast evidence](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/profile_redesign/PLANNING.md#light-success-announcement)
 - **Warning toasts use dark text and a dark Close glyph on amber.** The dark theme uses
   90% opacity at each gradient stop to keep the message readable over dark page content.
   The light gradient uses 60%, 55% and 60% opacity. The Log validation message measured
@@ -556,7 +556,7 @@ The issue’s earlier desktop count was **39 shadows, 21 radii and 21 button sig
 under a previous collector. The November 27, 2026 control at `9852058a5d5dd9a3fc70d75ba359cd441604adf5`
 returned **41 / 19 / 29** in two Chromium 149.0.7827.55 captures. The latter procedure counts
 distinct computed non-none shadows, nonzero serialized corner values and button signatures
-across eleven populated desktop light routes. [Frozen control evidence](../ui_redesign_final_review/PLANNING.md#frozen-diagnostic-counts) ·
+across eleven populated desktop light routes. [Frozen control evidence](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/ui_redesign_final_review/PLANNING.md#frozen-diagnostic-counts) ·
 [Diagnostic runbook](../ui_redesign_final_review/K62_RUN.md)
 
 Two fresh controls reproduced all 1,008 historical rows. At integrated revision
