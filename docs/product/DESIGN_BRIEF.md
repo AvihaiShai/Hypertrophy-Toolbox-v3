@@ -456,8 +456,9 @@ The close buttons have declared dimensions of 40 × 40 px, increasing to 44 × 4
 ### Scoped treatments
 
 - Plan keeps the custom exercise picker, elevated preview and local desktop table scroll.
-  The picker and the closed Volume targets drawer retain the owner-deferred X9, X10 and
-  X15 accessibility findings. [Plan decisions](../workout_plan_redesign/PLANNING.md) ·
+  The enhanced picker has one tab stop and exposes the active option during keyboard selection.
+  Closing Volume targets with focus inside returns focus to its opener. Its empty-state link uses
+  underlined primary text in both themes. [Plan decisions](../workout_plan_redesign/PLANNING.md) ·
   [Exceptions register](../testing_phase2/A11Y_EXCEPTIONS.md#axe-register)
 - Analyze retains labeled severity colors and Fatigue SVG and meter paint. Body Composition
   uses color for the five labeled ACE bands and the trend SVG. Profile keeps its Coverage SVG

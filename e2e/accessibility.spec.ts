@@ -866,11 +866,9 @@ test.describe('Screen Reader Support', () => {
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 /**
- * Pinned in `package.json` at `@axe-core/playwright` 4.14.0, which pins
- * `axe-core` to `~4.14.0`. Asserted at runtime because the registered node
- * counts below are a function of the engine's rule set: a floating engine that
- * added or retired a rule would silently move every count, and the register
- * would then be recording the engine rather than the app.
+ * `tests/test_axe_contracts.py` checks the exact `@axe-core/playwright` pin
+ * in the manifest and lockfile. Check the engine's major and minor version
+ * in the browser too, since its rule set determines the registered node counts.
  */
 const AXE_ENGINE_MAJOR_MINOR = '4.14';
 
@@ -888,13 +886,8 @@ interface AxeFinding {
  * therefore cannot be added silently, and a fixed defect cannot rot here
  * unnoticed — both are red until someone edits this table on purpose.
  *
- * Every rule below is written up in `docs/testing_phase2/A11Y_EXCEPTIONS.md`
- * (rows X9, X10 and X15) with the owner-gated packet it belongs to. Fixing one
- * is its own packet with migration notes, per owner decision 4 in
- * `docs/testing_phase2/PLANNING.md` — which is how X11, X12 and X13 left this
- * table; their rows stay in the register file, marked resolved. The contrast
- * rows are additionally bound by standing rule R1: a token fix stales 66 win32
- * + 66 linux captures with CI green.
+ * The rule history and resolutions are in `docs/testing_phase2/A11Y_EXCEPTIONS.md`.
+ * Each clean surface has its own explicit empty list.
  *
  * Counts were measured, not predicted. To move one, run the spec, read the
  * drift message, and edit deliberately — never to make a red go away.
@@ -904,17 +897,8 @@ const AXE_REGISTER: Record<string, AxeFinding[]> = {
   'home:light': [],
   'home:dark': [],
 
-  // X9 + X10 remain on the exercise picker. `#exercise_button` uses
-  // `aria-activedescendant` without `role="combobox"`, and `#exercise` stays
-  // tabbable while `aria-hidden`. X15 is the separate `#vpDrawer` finding.
-  'workout_plan:light': [
-    { rule: 'aria-allowed-attr', nodes: 1 },
-    { rule: 'aria-hidden-focus', nodes: 2 },
-  ],
-  'workout_plan:dark': [
-    { rule: 'aria-allowed-attr', nodes: 1 },
-    { rule: 'aria-hidden-focus', nodes: 2 },
-  ],
+  'workout_plan:light': [],
+  'workout_plan:dark': [],
 
   'workout_log:light': [],
   // The muted route palette clears the two action-button findings, and its
@@ -949,15 +933,8 @@ const AXE_REGISTER: Record<string, AxeFinding[]> = {
   'fatigue:light': [],
   'fatigue:dark': [],
 
-  // With a modal open, axe's `focusable-modal-open` check returns `undefined`
-  // (`focusableModalOpenEvaluate` in axe-core). This register reads violations,
-  // and the validation-error scan below reports both `aria-hidden-focus`
-  // nodes with the modal closed.
-  'state:modal-open': [{ rule: 'aria-allowed-attr', nodes: 1 }],
-  'state:validation-error': [
-    { rule: 'aria-allowed-attr', nodes: 1 },
-    { rule: 'aria-hidden-focus', nodes: 2 },
-  ],
+  'state:modal-open': [],
+  'state:validation-error': [],
 
   // Historical structural population, in addition to the production-row scans below.
   'state:populated-table': [],
@@ -1085,13 +1062,39 @@ test.describe('Axe — WCAG scan', () => {
   }
 });
 
-async function scanVolumeState(page: Page, state: string, theme: string) {
+async function scanCleanState(page: Page, state: string, theme: string) {
   const result = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
   expect(result.testEngine.version).toMatch(/^4\.14\./);
   expect(result.passes.length).toBeGreaterThan(0);
   expect.soft(result.violations.map(rule => ({ id: rule.id, targets: rule.nodes.map(node => node.target) })),
-    `whole document: Volume Splitter ${state} ${theme}`).toEqual([]);
+    `whole document: ${state} ${theme}`).toEqual([]);
 }
+
+test.describe('Workout Plan revealed controls', () => {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`axe: filtered exercise picker and open empty Volume targets (${theme})`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.route('**/api/volume_progress', route => route.fulfill({
+        json: { ok: true, status: 'success', data: { active_plan_exists: false } },
+      }));
+      await page.goto(ROUTES.WORKOUT_PLAN);
+      await waitForWorkoutPlanReady(page);
+      await setThemeAndSettle(page, theme);
+
+      await page.locator('#exercise_button').press('Enter');
+      const search = page.getByRole('combobox', { name: 'Search options' });
+      await search.fill('bench press');
+      await expect(search).toBeFocused();
+      await expect(search).toHaveAttribute('aria-activedescendant', /.+/);
+      await scanCleanState(page, 'filtered exercise picker', theme);
+      await search.press('Escape');
+
+      await page.locator('#vpToggle').press('Enter');
+      await expect(page.getByRole('link', { name: 'Open Volume Splitter' })).toBeInViewport();
+      await scanCleanState(page, 'open empty Volume targets', theme);
+    });
+  }
+});
 
 test.describe('Home revealed Erase accessibility', () => {
   for (const theme of ['light', 'dark'] as const) {
@@ -1223,20 +1226,20 @@ test.describe('Volume Splitter production accessibility', () => {
         await setThemeAndSettle(page, theme);
       };
       await open();
-      await scanVolumeState(page, 'initial', theme);
+      await scanCleanState(page, 'Volume Splitter initial', theme);
       const id = await saveVolumeFixture(page.request, VOLUMES.basic, true);
       try {
         await open();
         await expect(historyDelete(page, id)).toBeVisible();
-        await scanVolumeState(page, 'populated History', theme);
+        await scanCleanState(page, 'Volume Splitter populated History', theme);
         for (const mode of ['basic', 'advanced'] as const) {
           await renderVolume(page, mode);
-          await scanVolumeState(page, `calculated ${mode}`, theme);
+          await scanCleanState(page, `Volume Splitter calculated ${mode}`, theme);
           await expectDistributionKeyboardScroll(page);
         }
         const modal = await observeVolumeModal(page, historyDelete(page, id), 'shown');
         await expect(modal).toHaveAccessibleName('Delete Volume Plan');
-        await scanVolumeState(page, 'real confirmation', theme);
+        await scanCleanState(page, 'Volume Splitter real confirmation', theme);
         await observeVolumeModal(page, modal.getByRole('button', { name: 'Cancel' }), 'hidden');
       } finally {
         await deleteVolumeFixtures(page.request, [id]);
@@ -1307,7 +1310,7 @@ test.describe('Volume Splitter revealed Retry accessibility', () => {
         expect.soft(contrast.sampleCount, `${surface} paints text in ${theme}`).toBeGreaterThan(0);
         expect.soft(contrast.minimum, `${surface} contrast in ${theme} (${contrast.foreground})`).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
       }
-      await scanVolumeState(page, 'revealed Retry', theme);
+      await scanCleanState(page, 'Volume Splitter revealed Retry', theme);
       await retry.focus();
       await page.keyboard.press('Enter');
       await expect(retry).toHaveCount(0);

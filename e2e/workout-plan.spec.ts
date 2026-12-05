@@ -1427,7 +1427,7 @@ test.describe('Plan redesign acceptance', () => {
       await filterToggle(page).click();
       const chest = page.locator('#filters-form select[data-filter-key="Primary Muscle Group"]');
       const equipment = page.locator('#filters-form select[data-filter-key="Equipment"]');
-      const muscleChip = page.getByRole('button', { name: /Primary Muscle Group.*Chest/i });
+      const muscleChip = page.getByRole('button', { name: 'Remove filter: Primary Muscle Group: Chest', exact: true });
       const filterPath = '**/filter_exercises';
       if (older !== 'routine catalog') {
         const initial = page.waitForResponse(filterPath);
@@ -1465,7 +1465,7 @@ test.describe('Plan redesign acceptance', () => {
       // Drain the older response's browser-side consumers before inspecting stable state.
       await page.waitForLoadState('networkidle');
       await expect(page.locator('#filter-chips button')).toHaveCount(1);
-      await expect(page.getByRole('button', { name: /Equipment.*Barbell/i })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Remove filter: Equipment: Barbell', exact: true })).toBeVisible();
       await expect(page.locator('#exercise option:not([value=""])')).toHaveText(names);
       await expect(badge).toHaveText(`${names.length} matching`);
       await expect(page.locator('#toast-body .toast-message')).toHaveText(`Found ${names.length} exercises matching Equipment`);
@@ -1534,8 +1534,8 @@ test.describe('Plan redesign acceptance', () => {
     }
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    const muscleChip = page.getByRole('button', { name: /Primary Muscle Group.*Chest/i });
-    const equipmentChip = page.getByRole('button', { name: /Equipment.*Barbell/i });
+    const muscleChip = page.getByRole('button', { name: 'Remove filter: Primary Muscle Group: Chest', exact: true });
+    const equipmentChip = page.getByRole('button', { name: 'Remove filter: Equipment: Barbell', exact: true });
     await expect(muscleChip).toBeVisible();
     await expect(equipmentChip).toBeVisible();
     const calls: object[] = [];
@@ -2014,6 +2014,127 @@ test.describe('Plan redesign acceptance', () => {
 
 
 
+test.describe('Exercise picker keyboard access', () => {
+  for (const width of [390, 1250]) {
+    test('search announces and commits a visible option at ' + width + ' px', async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await loadPlan(page);
+      const trigger = page.locator('#exercise_button');
+      const native = page.locator('#exercise');
+      const next = page.locator('#filters-toggle');
+      const popup = page.getByRole('dialog', { name: 'Select exercise' });
+      const search = popup.getByRole('combobox', { name: 'Search options' });
+      const listbox = popup.getByRole('listbox', { name: 'Select exercise' });
+      await next.focus();
+      await page.keyboard.press('Shift+Tab');
+      await expect(trigger).toBeFocused();
+      await expect(native).toHaveAttribute('tabindex', '-1');
+      await expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+      const original = await native.inputValue();
+      await trigger.press('Tab');
+      await expect(next).toBeFocused();
+
+      await page.locator('label[for="exercise_button"]').click();
+      await expect(search).toBeFocused();
+      await expect(search).toHaveAttribute('aria-controls', (await listbox.getAttribute('id'))!);
+      await search.fill('no matching exercise xyz');
+      await expect(listbox.getByRole('option')).toHaveCount(0);
+      await expect(search).not.toHaveAttribute('aria-activedescendant');
+      await search.press('Enter');
+      await expect(search).toBeFocused();
+      await expect(native).toHaveValue(original);
+
+      await search.fill('bench press');
+      const choices = listbox.getByRole('option');
+      const second = choices.nth(1);
+      await expect(second).toBeVisible();
+      await expect(search).toHaveAttribute('aria-activedescendant', (await choices.first().getAttribute('id'))!);
+      await search.press('ArrowDown');
+      await expect(search).toBeFocused();
+      await expect(search).toHaveAttribute('aria-activedescendant', (await second.getAttribute('id'))!);
+      await expect(second).toHaveAttribute('aria-selected', 'true');
+      await expect(native).toHaveValue(original);
+      const value = (await second.getAttribute('data-value'))!;
+      await search.press('Enter');
+      await expect(native).toHaveValue(value);
+      await expect(trigger).toHaveAccessibleName('Select exercise, ' + value);
+      await expect(trigger).toBeFocused();
+      await expect(popup).toBeHidden();
+
+      await trigger.press('Enter');
+      await search.press('ArrowDown');
+      await search.press('Escape');
+      await expect(native).toHaveValue(value);
+      await expect(trigger).toBeFocused();
+      await trigger.press('Enter');
+      await search.press('Tab');
+      await expect(next).toBeFocused();
+      await expect(popup).toBeHidden();
+    });
+  }
+
+  test('a rebuilt short list keeps focus and skips disabled choices', async ({ page }) => {
+    await loadPlan(page);
+    const trigger = page.locator('#exercise_button');
+    const native = page.locator('#exercise');
+    await trigger.focus();
+    await page.keyboard.press('Shift+Tab');
+    const previousId = await page.evaluate(() => document.activeElement!.id);
+    expect(previousId).toBeTruthy();
+    await page.keyboard.press('Tab');
+    await expect(trigger).toBeFocused();
+    await trigger.press('Enter');
+    await expect(page.getByRole('combobox', { name: 'Search options' })).toBeFocused();
+    const values = await native.evaluate((element: HTMLSelectElement) => {
+      const short = Array.from(element.options).filter(option => option.value).slice(0, 3);
+      short[1].disabled = true;
+      element.replaceChildren(...short);
+      element.selectedIndex = 0;
+      return short.map(option => option.value);
+    });
+    const listbox = page.getByRole('listbox', { name: 'Select exercise' });
+    await expect(listbox).toBeFocused();
+    await expect(trigger).toHaveAttribute('aria-haspopup', 'listbox');
+    await expect(trigger).toHaveAttribute('aria-controls', (await listbox.getAttribute('id'))!);
+    await listbox.press('ArrowDown');
+    const last = listbox.getByRole('option').last();
+    await expect(listbox).toHaveAttribute('aria-activedescendant', (await last.getAttribute('id'))!);
+    await listbox.press('Enter');
+    await expect(native).toHaveValue(values[2]);
+    await expect(trigger).toBeFocused();
+    await trigger.press('ArrowUp');
+    await page.keyboard.press('Enter');
+    await expect(native).toHaveValue(values[0]);
+    await trigger.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(native).toHaveValue(values[2]);
+    await trigger.press('Space');
+    await listbox.press('ArrowUp');
+    await listbox.press('Shift+Tab');
+    await expect(page.locator('#' + previousId)).toBeFocused();
+    await expect(native).toHaveValue(values[2]);
+    await expect(listbox).toBeHidden();
+  });
+});
+
+test.describe('Exercise picker without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+  test('the labelled native select remains reachable and supports keyboard selection', async ({ page }) => {
+    await page.goto(ROUTES.WORKOUT_PLAN);
+    const native = page.getByRole('combobox', { name: 'Select exercise' });
+    await expect(native).toBeVisible();
+    await page.locator('#filters-toggle').focus();
+    await page.keyboard.press('Shift+Tab');
+    await expect(native).toBeFocused();
+    await native.press('Home');
+    const first = await native.inputValue();
+    await native.press('ArrowDown');
+    await expect(native).not.toHaveValue(first);
+    await native.press('Tab');
+    await expect(page.locator('#filters-toggle')).toBeFocused();
+  });
+});
+
 const motionAdd = '#add_exercise_btn';
 const motionAddSpinner = '#add_exercise_btn .fa-spin';
 const motionInvalidExercise = '#exercise_button';
@@ -2043,7 +2164,7 @@ async function prepareMotionAdd(page: Page) {
   const picker = page.locator('.wpdd:has(#exercise) .wpdd-button');
   await expect(picker).toBeVisible();
   await picker.click();
-  const search = page.locator('#exercise_button_listbox .wpdd-search');
+  const search = page.locator('#exercise_button_popup').getByRole('combobox');
   await search.fill(BENCH);
   await page.locator('#exercise_button_listbox .wpdd-option').filter({ hasText: new RegExp('^' + BENCH + '$') }).click();
   await expect(page.locator('#exercise')).toHaveValue(BENCH);
@@ -2294,13 +2415,13 @@ test.describe('Motion acceptance · Plan picker, cascade and filtering', () => {
 
       const picker = page.locator('#exercise_button');
       await picker.press('Enter');
-      const search = page.locator('#exercise_button_listbox .wpdd-search');
+      const search = page.locator('#exercise_button_popup').getByRole('combobox');
       await expect(search).toBeFocused();
       const option = exercises[0];
       await search.fill(option);
       const choice = page.locator('#exercise_button_listbox').getByRole('option', { name: option, exact: true });
       await expect(choice).toBeVisible();
-      await search.press('ArrowDown');
+      await expect(search).toHaveAttribute('aria-activedescendant', (await choice.getAttribute('id'))!);
       await search.press('Enter');
       await expect(page.locator('#exercise')).toHaveValue(option);
       await expect(picker).toBeFocused();
@@ -2533,29 +2654,32 @@ test.describe('Motion acceptance · shared control hover and picker scroll', () 
       await page.emulateMedia({ reducedMotion });
       await loadPlan(page);
       const trigger = page.locator('#exercise_button');
-      const selector = '#exercise_button_listbox';
-      const list = page.locator(selector);
+      const selector = '#exercise_button_popup';
+      const popup = page.locator(selector);
+      const list = popup.getByRole('listbox');
+      const search = popup.getByRole('combobox');
       await trigger.press('Enter');
       await expect(list).toBeVisible();
-      await expect(list.locator('.wpdd-search')).toBeFocused();
+      await expect(search).toBeFocused();
       const last = list.getByRole('option').last();
       const id = await last.getAttribute('id');
       const value = await last.getAttribute('data-value');
       expect(id).toBeTruthy();
       expect(value).toBeTruthy();
-      expect(await list.evaluate((node, id) => ({
+      expect(await popup.evaluate((node, id) => ({
         distance: node.scrollHeight - node.clientHeight,
         offscreen: document.getElementById(id!)!.getBoundingClientRect().top > node.getBoundingClientRect().bottom,
       }), id)).toMatchObject({ distance: expect.any(Number), offscreen: true });
       await armScroll(page, '#' + id, false, false, selector);
-      await list.press('End');
+      await search.press('End');
       const call = await readScroll(page, info, 'last-real-picker-result');
       if (reducedMotion === 'reduce') expectInstantVertical(call, 'reduced exercise listbox jump');
       else expect(call.frames.some(frame => frame.top > call.before.top + 1), 'ordinary listbox scroll shows movement').toBe(true);
-      await expect(trigger).toHaveAttribute('aria-activedescendant', id!);
+      await expect(search).toBeFocused();
+      await expect(search).toHaveAttribute('aria-activedescendant', id!);
       await expect.poll(() => last.evaluate(node => node.getBoundingClientRect().bottom <=
         node.closest('.wpdd-popover')!.getBoundingClientRect().bottom)).toBe(true);
-      await list.press('Enter');
+      await search.press('Enter');
       await expect(page.locator('#exercise')).toHaveValue(value!);
       await expectKeyboardPaint(trigger);
       await expect(list).toBeHidden();

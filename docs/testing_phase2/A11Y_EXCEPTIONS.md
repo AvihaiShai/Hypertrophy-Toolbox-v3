@@ -8,10 +8,10 @@ Nothing here is a silent pass. There are two sections, and they record opposite 
 - **[Unasserted contracts](#unasserted-contracts)** (X1–X6) — something a test **could** assert but
   deliberately does not. A row exists because asserting it today would either force a production
   change that owner decision 4 does not authorize, or would assert behavior the app never shipped.
-- **[Axe register](#axe-register)** (X7–X17; X7, X8, X11, X12, X13, X16 and X17 are resolved) — WCAG findings and their resolution history.
+- **[Axe register](#axe-register)** (X7–X17) — resolved WCAG findings and the X14 coverage boundary.
   These *are* asserted: `AXE_REGISTER` in [`e2e/accessibility.spec.ts`](../../e2e/accessibility.spec.ts)
   pins each surface's exact node count, so a violation can neither grow nor disappear unnoticed.
-  What each row records is why the defect is not **fixed** here.
+  Each row retains the original finding and its disposition.
 
 Rows keep their history after they are resolved and name the PR that closed them.
 
@@ -28,7 +28,7 @@ Rows keep their history after they are resolved and name the PR that closed them
 
 ## Axe register
 
-Standards-based `@axe-core/playwright` 4.14.0 scan, WCAG conformance tags only (`wcag2a`,
+Standards-based `@axe-core/playwright` 4.14.1 scan, WCAG conformance tags only (`wcag2a`,
 `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`); axe's `best-practice` tag is excluded because it
 encodes axe's house style rather than a standard. Coverage is 11 routes × 2 themes plus three
 deterministic states, all in `e2e/accessibility.spec.ts`, which runs in the **required** functional
@@ -41,7 +41,7 @@ colour/token rewrite and the two-platform visual re-baseline are ruled out for t
 production corrections for X7–X13 and X15 were recorded as **owner-deferred**, not declined and not
 blocking.
 
-**Five of those deferrals have since been fully taken up.** The Summary and Fatigue redesign resolves X8. X11, X12 and X13 shipped in **#393** as the
+The Summary and Fatigue redesign resolved X8. X11, X12 and X13 shipped in **#393** as the
 accessibility labelling packet: all three are WCAG 4.1.2 naming defects fixable by attribute alone,
 which is what kept them clear of the colour/token and re-baseline exclusions. `select-name`,
 `label` and `aria-prohibited-attr` no longer appear in `AXE_REGISTER` at all. The Home redesign cleared the final registered X7 route-load findings. The X7 row preserves the original counts and the sequence of fixes.
@@ -79,8 +79,8 @@ The package and runtime engine pins advance together to 4.14; X17 records the re
 
 **Workout Plan redesign (#736).** The Plan uses native selects for catalog filters and
 retains the enhanced exercise picker. The redesigned surfaces and the updated light estimate
-caption clear the registered Plan contrast findings. The Chromium readings below give the
-previous and current node counts for every affected rule.
+caption cleared the registered Plan contrast findings. The table records the Chromium readings
+before and immediately after that redesign.
 
 | Registered surface | `aria-allowed-attr` | `aria-hidden-focus` | `color-contrast` |
 |---|---:|---:|---:|
@@ -88,6 +88,13 @@ previous and current node counts for every affected rule.
 | `workout_plan:dark` | 5 → 1 | 14 → 2 | 1 → 0 |
 | `state:modal-open` | 5 → 1 | 0 → 0 | 7 → 0 |
 | `state:validation-error` | 5 → 1 | 14 → 2 | 5 → 0 |
+
+**Workout Plan keyboard repairs ([#602](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/602)).**
+The picker and drawer cleared the remaining findings in both Plan themes and the validation-error
+state. The modal-open state also cleared its remaining invalid attribute. All registered surfaces
+now require zero violations. An additional open-drawer scan found low contrast on the empty-state
+Volume Splitter link in dark mode. The link now uses the primary text color. The revealed drawer
+and filtered picker are scanned in both themes.
 
 **Summary and Fatigue redesign ([#756](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/756)).**
 The registered light Weekly and Session Summary scans each went from four contrast findings to zero.
@@ -108,21 +115,21 @@ empty and interactive states have separate frame coverage.
 |---|---|---|---|---|---|
 | **X7** | Eleven routes in light and dark themes | WCAG 1.4.3 Contrast (Minimum) | Muted greys and the default link blue fall under 4.5:1 against several surfaces. Historical light examples included `.stat-label` **2.56:1** (`#94a3b8` on `#ffffff`) and `.step-link` **4.3:1** (`#0d6efd` on `#f8fafc`). The first 2026-08-27 shared dark-palette correction cleared the repeated insights-tile labels on `/user_profile`, reducing that dark route from **80** nodes to **2**, and reduced `/workout_plan` dark from **7** to **6**. The follow-up muted action ramp reduced `/workout_plan` dark again from **6** to **1** (leaving `label[for="routine-env"]` at that point), while the dedicated Backup Center palette reduced `/backup` dark from **2** to **0**. The next follow-up removed all **4** `/body_composition` dark findings through readable page-owned copy/chart surfaces and all **2** `/volume_splitter` dark findings through the muted success-action ramp. The Workout Log pilot cleared the two light-theme action findings. The earlier Workout Log soft-tone pass cleared all **3** of its dark findings through calmer action colors and readable route-owned guidance text. The muted action ramp then cleared the two reset-action buttons that an earlier draft of this packet still recorded, so `/user_profile` dark finished at **0**, down from **80**. The brighter shared dark ink ramp also cleared the single remaining node on each summary page — `/weekly_summary` and `/session_summary` dark both went **1** to **0** — even though neither route bundle was edited; that is the shared `--ink-2` / `--ink-3` lift reaching them, and it was measured, not predicted. `/user_profile` had **84** light nodes before the Profile redesign (#736), which cleared all **84**. Dark remained at **0**. At that point both Summary pages were clean in dark and reported **4** nodes in light. The Summary redesign cleared all four on each route. The Workout Plan redesign (#736) cleared the remaining Plan contrast findings in both themes and both registered Plan states. Home cleared the last 8 light and 26 dark route-load nodes. | `color-contrast`, exact count per registered route and theme | **RESOLVED.** The register has zero remaining X7 nodes. Step 5 separately measures text selection and the transient success toast on their actual callers. [Home measurements](../home_redesign/PLANNING.md#home-candidate-measurements) |
 | **X8** | `/fatigue` dark, including the subtitle, period label, empty-state text and Workout Plan link | WCAG 1.4.3 Contrast (Minimum) | The shared bundles originally produced four contrast findings at settled paint. An earlier reading of six included two transitioning elements. The light route was already clean. The redesign uses theme-aware text and link colors in the Fatigue component styles. | Historical `color-contrast` ×4 on `fatigue:dark`. Both route/theme entries now require zero. | **RESOLVED in [#756](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/756).** Both registered route scans and both populated production scans passed. |
-| **X9** | `#exercise_button` | WCAG 4.1.2 Name, Role, Value | `workout-dropdowns.js` sets `aria-activedescendant` on the enhanced exercise picker's button. The implicit button role does not allow the attribute. | `aria-allowed-attr` ×1 on `workout_plan:{light,dark}`, `state:modal-open` and `state:validation-error` | **PARTIALLY REMEDIATED IN #736.** Native filters remove the four other findings. The remaining picker defect is owner-deferred. |
-| **X10** | `#exercise.wpdd-native` | WCAG 4.1.2 Name, Role, Value | `workout-dropdowns.js` sets `aria-hidden="true"` on the hidden native select behind the exercise picker and leaves it tabbable. | One of the two `aria-hidden-focus` nodes on `workout_plan:{light,dark}` and `state:validation-error`. X15 accounts for the other node. | **PARTIALLY REMEDIATED IN #736.** Native filters remove twelve findings. The remaining picker defect is owner-deferred. |
+| **X9** | `#exercise_button` | WCAG 4.1.2 Name, Role, Value | The exercise picker placed `aria-activedescendant` on a button. | Previously `aria-allowed-attr` ×1 on both Plan themes, modal-open and validation-error. | **Resolved in #602.** The focused picker control exposes the active option while the list is open. |
+| **X10** | `#exercise.wpdd-native` | WCAG 4.1.2 Name, Role, Value | The backing select remained tabbable after enhancement hid it from assistive technology. | Previously one `aria-hidden-focus` node on both Plan themes and validation-error. | **Resolved in #602.** Enhancement gives the picker one tab stop. The native select remains keyboard-operable when enhancement is unavailable. |
 | **X11** | `/progression` `#exerciseSelect` | WCAG 4.1.2 Name, Role, Value | The control the entire page is driven by has no `<label>`, `aria-label` or `aria-labelledby`. Its visible heading ("Select Exercise to Progress") is an `<h4>` with no programmatic association. | was `select-name` ×1 on `progression:{light,dark}`; both keys are now `[]` | **RESOLVED — shipped in #393.** The `<h4>` took `id="exerciseSelectLabel"` and the select an `aria-labelledby` pointing at it, so the accessible name is the visible heading rather than a duplicated string. `/progression` is now clean in both themes — the first route besides `fatigue:light` to register an empty array. Attribute-only: all 6 win32 `progression-*` captures byte-matched with no re-baseline. `tests/test_css_cascade_contracts.py:406` pins `id="exerciseSelect"` as a literal substring, so the new attribute was appended after it rather than reordering the tag. |
 | **X12** | `/volume_splitter` `.form-range.volume-slider[data-muscle]` (all 18) | WCAG 4.1.2 Name, Role, Value | Every muscle slider is unlabelled. The muscle name is rendered as adjacent text, never associated. The page is almost entirely a form, so this is the single largest functional loss in the app for a screen-reader user. | was `label` ×18 on `volume_splitter:{light,dark}`; both rows are now `color-contrast` only | **RESOLVED — shipped in #393.** `createSliderRow()` gives the `.muscle-name` span an id and points the range input's `aria-labelledby` at it. Deliberately **not** a `for=` on the wrapping `<label>`: that label also contains the live `.current-value` pill, so the association would name the slider "Neck 12" and mutate the name on every drag. Ids are keyed on the render index, which `renderSliders()` makes unique by construction. **Advanced mode was verified separately:** it renders 32 sliders through the same `createSliderRow()`, and an A/B there took `label` ×32 to zero. Measured via `?mode=advanced` with no interaction, its default paint is `color-contrast` ×2 — **identical to basic**, so advanced mode contributes no violation of its own and the register loses nothing by scanning the default paint. What is genuinely unscanned is the *post-Calculate* state, recorded as **X16**. |
 | **X13** | `/workout_log` `.btn-group` | WCAG 4.1.2 Name, Role, Value | A `div` carries `aria-label` with no `role` to hang it on, so the name is discarded. | was `aria-prohibited-attr` ×1 on `workout_log:{light,dark}`; both rows are now `color-contrast` only | **RESOLVED — shipped in #393, by removing the name rather than by adding a role.** Three fixes clear this node identically and all were measured: deleting the element, `role="group"`, and dropping the `aria-label`. **Deletion was preferred on review and rejected by measurement** — the element is empty (`childElementCount` 0, a `0×0` rect, referenced by no JS, CSS or test), but as `display: inline-flex` it still generates a line box, so removing it shortened the page `1440×1095` → `1440×1074` and failed all six win32 `workout-log-*` captures on a size mismatch, which no pixel threshold can absorb. **A 0×0 `getBoundingClientRect()` is not evidence that a node contributes no layout.** Between the two remaining options the name was dropped, because `role="group"` would announce a named group of export controls that do not exist: `GET /export_workout_log` is implemented and tested but bound to no UI at all ([`docs/product/APP_FLOW.md`](../product/APP_FLOW.md) §Known discrepancies). **The honest fix is the missing export button, which is a product gap, not an accessibility one** — binding it makes the group real and non-empty, and would carry the 12-capture re-baseline that deletion also needs. |
 | **X14** | The three deterministic states | — | `state:modal-open`, `state:validation-error` and `state:populated-table` are scanned in **light only** — the matrix the plan approved ("11 routes × 2 themes + 3 deterministic states"). Dark contrast for these same *surfaces* is covered by the route scans; what is not covered is dark contrast of the state-specific chrome (modal body, toast, injected rows). | Not registered — this row records the boundary itself | Intentional. Widening it doubles the state scans for the required gate; raise it with the runtime budget in [`PLANNING.md`](PLANNING.md) §6. |
-| **X15** | `/workout_plan` `#vpDrawer` (Volume targets) | WCAG 4.1.2 Name, Role, Value | The collapsed drawer carries `aria-hidden="true"` while its contents remain focusable. | One of the two `aria-hidden-focus` nodes on `workout_plan:{light,dark}` and `state:validation-error`. X10 accounts for the other node. | **OWNER-DEFERRED 2026-08-14.** The redesigned drawer retains this finding. |
+| **X15** | `/workout_plan` `#vpDrawer` (Volume targets) | WCAG 4.1.2 Name, Role, Value | The collapsed drawer hid focusable controls from assistive technology. | Previously one `aria-hidden-focus` node on both Plan themes and validation-error. | **Resolved in #602.** The closed drawer is inert. Closing it with focus inside returns focus to the button that opened it. |
 | **X16** | `/volume_splitter` named Distribution region after Calculate in both modes | WCAG 2.1.1 Keyboard | The earlier bounded results table had no explicit keyboard stop. On the control, revealed-state axe reported `scrollable-region-focusable` for both Basic and Advanced. | Route-load axe covers the initial page. Dedicated revealed-state scans cover populated History, both calculated modes, the real Delete dialog and Retry in both themes. | **RESOLVED in #736.** At table widths the named region receives `tabindex="0"` when it overflows. Tab from the previous control enters the region, Page Down moves its scroll offset and End reveals the final row. A short result and the phone layout have no extra tab stop. History grows in page flow. [Verification](../volume_splitter_redesign/PLANNING.md) |
 | **X17** | `/workout_plan` `.btn-export-excel`, `#generate-plan-btn`, `#clear-filters-btn`, `#clear-plan-btn`; `/weekly_summary` and `/session_summary` `.btn-export-excel` | WCAG 2.5.3 Label in Name | The explicit accessible names omitted or interrupted the visible button wording, such as "Export All Tables" being named "Export workout plan to Excel". axe 4.14 enables detection of this existing defect by default. | Never tolerated: `label-content-name-mismatch` failed the unchanged exact register on nine route/theme/state surfaces before the repair. | **RESOLVED by the PR #524 repair, 2026-10-19.** Six `aria-label` edits put the visible wording first, retaining Excel/export context and the entire-plan warning. The full accessibility spec passes with axe 4.14 and the previous register unchanged. |
 
-### Why `aria-hidden-focus` is absent from `state:modal-open`
+### Historical modal-open measurement
 
-While the modal is open, axe's `focusable-modal-open` check returns `undefined`. The
-`#exercise` and `#vpDrawer` findings go into `incomplete` and the register reads
-`violations` only. `state:validation-error` runs with the modal closed and reports both nodes.
+Before #602, axe classified the hidden-focus findings for `#exercise` and `#vpDrawer` as
+`incomplete` while the modal was open. The validation-error scan ran with the modal closed
+and reported both nodes as violations.
 
 ## Rules for this file
 
@@ -133,7 +140,7 @@ While the modal is open, axe's `focusable-modal-open` check returns `undefined`.
    2026-08-14 — X1 granted a named Decision-4 carve-out and shipped, X6 restored and shipped, X2
    declined. X7–X13 and X15 were decided on the same day as **owner-deferred**: real defects,
    measured and pinned, whose production fixes were out of scope for that arc. X11, X12 and X13
-   were later taken up and shipped in #393. X8 was resolved in #756. Home resolved the final X7 nodes in #736. X9, X10 and X15 remain deferred.
+   were later taken up and shipped in #393. X8 was resolved in #756. Home resolved the final X7 nodes in #736. The Plan keyboard repairs resolved X9, X10 and X15 in #602.
 3. A resolved row stays, with its resolution recorded. Deleting one loses the reason the gap
    existed, which is what makes a repeat detectable — X6 is the worked example: the mechanism was
    deleted once already and nothing noticed for four months.
@@ -147,7 +154,7 @@ While the modal is open, axe's `focusable-modal-open` check returns `undefined`.
    careful cascade reading of `.tbl-wrap--full`. Reading computed `overflow-x` on every instance
    gave **4**, and neither derivation had predicted `/workout_log`. Measure the property, do not
    derive it from the stylesheets.
-5. X9, X10 and X15 are pinned at exact node counts. If a count moves, the fix is to find out *why* —
+5. The register pins exact node counts, including zero. If a count moves, the fix is to find out *why* —
    a new violation is a defect, and a vanished one means this file is stale. Editing `AXE_REGISTER`
    to make a red go away is the one thing that turns it back into a suppression list.
 6. Every rule id tolerated by `AXE_REGISTER` must appear here as a code span.

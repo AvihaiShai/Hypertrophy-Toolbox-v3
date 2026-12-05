@@ -35,7 +35,7 @@
         <div class="plan-list-heading">
             <h2 id="workout-plan-table-heading">Workout Plan Table</h2>
             <div class="plan-volume-actions">
-                <button id="vpActiveSummary" type="button" class="ui-btn ui-btn--ghost" aria-live="polite">
+                <button id="vpActiveSummary" type="button" class="ui-btn ui-btn--ghost" aria-live="polite" aria-controls="vpDrawer" aria-expanded="false">
                     No active plan - activate one to drive the Plan tab.
                 </button>
                 <button id="vpToggle" type="button" class="ui-btn" aria-controls="vpDrawer" aria-expanded="false">
@@ -444,15 +444,21 @@
         const observer = new MutationObserver(() => {
             const drawer = document.getElementById('vpDrawer');
             const toggle = document.getElementById('vpToggle');
+            const summary = document.getElementById('vpActiveSummary');
             const backdrop = document.getElementById('vpBackdrop');
             if (!drawer || !toggle || !backdrop) return;
 
             observer.disconnect();
             document.body.append(backdrop, drawer);
 
-            function setDrawerOpen(open) {
+            let opener = toggle;
+            function setDrawerOpen(open, trigger) {
+                if (open && drawer.inert && trigger) opener = trigger;
+                if (!open && drawer.contains(document.activeElement)) opener.focus({ preventScroll: true });
+                drawer.inert = !open;
                 drawer.setAttribute('aria-hidden', String(!open));
                 toggle.setAttribute('aria-expanded', String(open));
+                summary?.setAttribute('aria-expanded', String(open));
                 backdrop.hidden = !open;
                 try {
                     localStorage.setItem(storageKey, String(open));
@@ -462,9 +468,11 @@
             }
 
             const isOpen = () => drawer.getAttribute('aria-hidden') === 'false';
-            toggle.addEventListener('click', () => setDrawerOpen(!isOpen()));
-            document.getElementById('vpActiveSummary')?.addEventListener('click', () => setDrawerOpen(true));
+            toggle.addEventListener('click', () => setDrawerOpen(!isOpen(), toggle));
+            summary?.addEventListener('click', () => setDrawerOpen(true, summary));
             drawer.querySelector('.vp-close')?.addEventListener('click', () => setDrawerOpen(false));
+            // Keep focus on the current control until the backdrop click closes the drawer.
+            backdrop.addEventListener('mousedown', event => event.preventDefault());
             backdrop.addEventListener('click', () => setDrawerOpen(false));
             document.addEventListener('keydown', event => {
                 if (event.key === 'Escape' && isOpen()) setDrawerOpen(false);
@@ -489,6 +497,7 @@
 </script>
 <aside id="vpDrawer"
        class="vp-drawer ui-drawer"
+       inert
        aria-hidden="true"
        aria-labelledby="vpDrawerTitle"
        role="complementary">
