@@ -8,7 +8,7 @@ A class token is not a style: `toHaveClass(/d-none/)` stayed green throughout.
 These assert that the stylesheet really declares the utility, and that no
 template or module uses a `d-*` the build does not emit.
 
-Full record: docs/dnone_display_utilities/EVIDENCE.md.
+Full record: https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/dnone_display_utilities/EVIDENCE.md.
 """
 
 from __future__ import annotations

@@ -13,7 +13,7 @@ historical record; see deferral **D-1**.
 
 **Base commit: `88b634c`** (PR #305) — the merge base after the 2026-08-05 rebase.
 Production ownership: `static/css/layout.css` only.
-Planning artifact: [`PLANNING.md`](PLANNING.md).
+Planning artifact: [`PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/css_table_helpers_cleanup/PLANNING.md).
 
 **Measurement base, and why the measurements transfer.** Every runtime measurement in
 this document was taken at **`ac2923b`** (PR #297), the base this packet was built on.

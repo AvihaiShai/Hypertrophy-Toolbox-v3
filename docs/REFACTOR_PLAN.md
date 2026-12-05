@@ -93,7 +93,7 @@ gated by full pytest alone.
 > documentation packet, which **corrected both of its P3 rows 2026-08-02**.
 
 Record: [`CSS_THEME_DARK_P3_A0_AUDIT_EVIDENCE.md`](CSS_THEME_DARK_P3_A0_AUDIT_EVIDENCE.md)
-and [`css_theme_dark_p3/PLANNING.md`](css_theme_dark_p3/PLANNING.md).
+and [`css_theme_dark_p3/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/css_theme_dark_p3/PLANNING.md).
 
 **Status update (2026-08-01, superseded in part by the update above):** **WP4.4 is
 COMPLETE and the arc is closed.** `i` merged as `5f7b5ac` (PR #212) with an
@@ -102,7 +102,7 @@ in-scope oracle corrective at `666471e` (PR #215); `j` merged as `47c7687`
 shared bundles with **0 observable change** — an arc-base-to-arc-end computed
 differential over **2,275,668 values** in both themes reports zero. Stylelint
 **2,883 → 2,751 (−132)** measured from the arc base; `!important` −48. Report:
-[`CSS_PHASE4_WP4_4_K_INTEGRATION_EVIDENCE.md`](CSS_PHASE4_WP4_4_K_INTEGRATION_EVIDENCE.md).
+[`CSS_PHASE4_WP4_4_K_INTEGRATION_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_K_INTEGRATION_EVIDENCE.md).
 
 The §WP4.4 end-state below says `theme-dark.css` is reduced to justified remaps
 *"or is removed after proof"*. **The removal half was explicitly out of reach for
@@ -111,7 +111,7 @@ still linked. `j` reduced it 621 → 574 lines. The 235 Packet-a-span declaratio
 remain deferred (C8), as does the superset dark-tint gap (G4).
 
 See [`N4_CONTINUATION_AUTHORITY.md`](css_phase4_wp4_4/N4_CONTINUATION_AUTHORITY.md)
-and [`EXECUTION_HANDOFF_I_K.md`](css_phase4_wp4_4/EXECUTION_HANDOFF_I_K.md) for
+and [`EXECUTION_HANDOFF_I_K.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/css_phase4_wp4_4/EXECUTION_HANDOFF_I_K.md) for
 the tail's authority and restart ledger.
 
 **Status (2026-07-30, superseded by the update above): Track A, Phases -1 through 3, and Phase-4 packets
@@ -147,8 +147,8 @@ docs commit `0cd44eb`. A true merge commit was used rather than a squash, so
 above stays valid. The PR landed green — **14/14 checks**, `mergeStateStatus`
 CLEAN, 0 required approving reviews — over a six-file diff whose CSS change was
 0 insertions / 81 deletions. **Local `main` == `origin/main` == `95f30c1`.**
-Evidence: [`CSS_PHASE4_WP4_3I_DEAD_EVIDENCE.md`](CSS_PHASE4_WP4_3I_DEAD_EVIDENCE.md)
-and [`CSS_PHASE4_WP4_3I_FILTER_BTN_EVIDENCE.md`](CSS_PHASE4_WP4_3I_FILTER_BTN_EVIDENCE.md).
+Evidence: [`CSS_PHASE4_WP4_3I_DEAD_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_DEAD_EVIDENCE.md)
+and [`CSS_PHASE4_WP4_3I_FILTER_BTN_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_FILTER_BTN_EVIDENCE.md).
 No visual baseline was updated in any packet, and no Bootstrap output, SCSS, or
 database file appears in any diff.
 
@@ -190,7 +190,7 @@ records the WP4.4 authorization granted at Gate 1:**
    through
    PR #181 at `99dfee1`; it removed the five overpainted dark-mode
    `background-color` declarations on columns 1–4 and 15–17 — evidence:
-   [`CSS_PHASE4_WP4_3J_A_EVIDENCE.md`](CSS_PHASE4_WP4_3J_A_EVIDENCE.md).
+   [`CSS_PHASE4_WP4_3J_A_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3J_A_EVIDENCE.md).
    **Method addition from that packet: for declarations suppressed by overpaint
    rather than by the cascade, the differential must be taken in pixel space.** A
    computed-declaration-owner audit certifies them live — correctly, by its own
@@ -203,7 +203,7 @@ records the WP4.4 authorization granted at Gate 1:**
    breakpoint probes were invariant. The `992px` overflow rule, the first
    ladder's page/button/routine families, and the separate legend query were not
    measured and are not classified as dead. Evidence:
-   [`CSS_PHASE4_WP4_3J_B_EVIDENCE.md`](CSS_PHASE4_WP4_3J_B_EVIDENCE.md).
+   [`CSS_PHASE4_WP4_3J_B_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3J_B_EVIDENCE.md).
    **WP4.3j-b-dead then SHIPPED the deletion packet j-b had only nominated.** It
    removed the eight-query `RESPONSIVE FRAME ADJUSTMENTS` block, the first
    ladder's `thead th` / `td` padding and type blocks, and the base
@@ -215,7 +215,7 @@ records the WP4.4 authorization granted at Gate 1:**
    (`12px 16px`, `14.08px`, `0px`). Gates: visuals **6/6** update-free, contracts
    **31/31** (red path proven), functional Chromium **33/33**, pytest **1,857 / 1
    skipped**. Stylelint moved by **zero** and is reported as zero. Evidence:
-   [`CSS_PHASE4_WP4_3J_B_DEAD_EVIDENCE.md`](CSS_PHASE4_WP4_3J_B_DEAD_EVIDENCE.md).
+   [`CSS_PHASE4_WP4_3J_B_DEAD_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3J_B_DEAD_EVIDENCE.md).
    **Two oracle rules added by this packet:** the full-page pixel oracle is
    unusable on this route (same-CSS control drifts at 10/14 widths inside the
    animated navbar strip `y ∈ [18,40]` — scope pixel claims to the element under
@@ -236,7 +236,7 @@ records the WP4.4 authorization granted at Gate 1:**
    lanes) with **no column deviating from its group**. Audit gates: pixel control
    **0 diff 6/6**, resolution self-check **9,358 / 0 mismatches**, sentinels
    **222/222 effective**, **15,336** records. Evidence:
-   [`CSS_PHASE4_WP4_3J_C_AUDIT_EVIDENCE.md`](CSS_PHASE4_WP4_3J_C_AUDIT_EVIDENCE.md).
+   [`CSS_PHASE4_WP4_3J_C_AUDIT_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3J_C_AUDIT_EVIDENCE.md).
    It **corrects** the j-a claim that the dark `#e0e0e0` colours are live
    winners — they are cascade-dead, beaten by `components.css` at `(1,4,2)`.
    The documented deletion candidate later shipped as **WP4.3j-c-dead**: 37
@@ -249,7 +249,7 @@ records the WP4.4 authorization granted at Gate 1:**
    gained any. Gates: contracts **33/33**, focused Chromium **33/33**, pytest
    **1,859 / 1 skipped**. Stylelint total **5,498 → 5,490**, focused **431 →
    423**, no category increased. Evidence:
-   [`CSS_PHASE4_WP4_3J_D_HOVER_PAINT_EVIDENCE.md`](CSS_PHASE4_WP4_3J_D_HOVER_PAINT_EVIDENCE.md).
+   [`CSS_PHASE4_WP4_3J_D_HOVER_PAINT_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3J_D_HOVER_PAINT_EVIDENCE.md).
    **Method rule added by the c audit: a probe
    that changes nothing proves nothing** — four oracle defects each produced a
    confident false deadness verdict (`var()`-bearing shorthands invisible to
@@ -1094,7 +1094,7 @@ including 58 fatigue and 57 workout-plan volume-panel entries owned by SCSS.
 Four focused contracts, blocking static checks, Vitest (93), and the complete
 required Chromium set (407) passed. Seeded visual comparison reproduced the
 unchanged animated-GIF known-reds with identical mismatch counts; no snapshot
-was rebaselined. Full evidence: [`CSS_PHASE4_WP4_-1_EVIDENCE.md`](archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_-1_EVIDENCE.md).
+was rebaselined. Full evidence: [`CSS_PHASE4_WP4_-1_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_-1_EVIDENCE.md).
 WP4.0a followed and is not included in this packet.
 
 ### WP4.0a Harden visual and functional selectors
@@ -1117,7 +1117,7 @@ and imported only the 12 missing images. The Linux compare's 11 reds were all
 confined to pre-existing animated signature/exercise-thumbnail pixels; no new
 route failed. Static/unit/Python gates and the full 407-test functional set are
 verified. See
-[`CSS_PHASE4_WP4_0A_EVIDENCE.md`](archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_0A_EVIDENCE.md). WP4.0 followed
+[`CSS_PHASE4_WP4_0A_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_0A_EVIDENCE.md). WP4.0 followed
 and is not included in this packet.
 
 ### WP4.0 Fresh known-red ledger
@@ -1139,7 +1139,7 @@ inspected; there was no unexplained cascade or layout regression. All 156
 snapshot PNGs, generated Bootstrap CSS, the main live DB, and the unrelated
 main-checkout WP2.2 edits stayed byte-identical. No snapshot was updated.
 Complete ledger:
-[`CSS_PHASE4_WP4_0_EVIDENCE.md`](CSS_PHASE4_WP4_0_EVIDENCE.md). WP4.1 is next
+[`CSS_PHASE4_WP4_0_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_0_EVIDENCE.md). WP4.1 is next
 and is not included in this packet.
 
 ### WP4.1 Token vocabulary consolidation
@@ -1162,7 +1162,7 @@ sources and reports a non-blocking CI delta; no required context was renamed.
 Static, unit, Python, functional Chromium, and update-free visual gates passed
 with only the exact WP4.0 known reds. All 156 screenshots, generated Bootstrap
 CSS, and live databases stayed byte-identical. Evidence:
-[`CSS_PHASE4_WP4_1_EVIDENCE.md`](archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_1_EVIDENCE.md). WP4.2 is next
+[`CSS_PHASE4_WP4_1_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_1_EVIDENCE.md). WP4.2 is next
 and is not included in this packet.
 
 ### WP4.2 Shared-frame dedupe and ownership repair
@@ -1185,7 +1185,7 @@ files shrink by a net **3,668 lines**. Contracts **12/12**, affected Chromium
 and update-free visual locks all match. Stylelint falls from the 7,202 baseline
 to **6,444** with unchanged selector ceiling warning counts and zero parse/config
 errors. All 156 snapshots, generated Bootstrap, and protected DBs are unchanged.
-Evidence: [`CSS_PHASE4_WP4_2_EVIDENCE.md`](archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_2_EVIDENCE.md). The
+Evidence: [`CSS_PHASE4_WP4_2_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_2_EVIDENCE.md). The
 packet was integrated into local `main` as merge `d695188`; narrow post-merge
 gates passed, nothing was pushed, and WP4.3 had not started.
 
@@ -1217,7 +1217,7 @@ counts. Contracts **13/13**, focused Backup Chromium **20/20**, required Chromiu
 **407/407**, and pytest **1,734 + 2 catalog known-reds** match the expected gates;
 all six Backup variants pass and the full suites reproduce only the exact WP4.0
 known reds. All integrity locks are unchanged. Evidence:
-[`CSS_PHASE4_WP4_3A_EVIDENCE.md`](archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_3A_EVIDENCE.md). The packet was
+[`CSS_PHASE4_WP4_3A_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_3A_EVIDENCE.md). The packet was
 integrated into local `main` as merge `dc607fe`; narrow post-merge gates passed,
 all protected identities remained unchanged, nothing was pushed, and WP4.3b had
 not started. Begin only the Body Composition page packet next.
@@ -1234,7 +1234,7 @@ Chromium **407/407**, and pytest **1,735 + 2 catalog known-reds** match the
 expected gates. All six Windows route variants pass; all twelve committed Body
 Composition images and all integrity locks are unchanged. The full suites
 reproduce only the exact WP4.0 known reds. Evidence:
-[`CSS_PHASE4_WP4_3B_EVIDENCE.md`](archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_3B_EVIDENCE.md). The packet was
+[`CSS_PHASE4_WP4_3B_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_3B_EVIDENCE.md). The packet was
 integrated into local `main` as merge `92291ed`; narrow post-merge gates passed,
 all protected identities remained unchanged, and nothing was pushed. Progression
 and later packets have not started; wait for explicit direction before beginning
@@ -1254,7 +1254,7 @@ Chromium **26/26**, required Chromium **407/407**, and pytest **1,736 + 2 catalo
 known-reds** match the expected gates. All six Windows route variants pass; all
 twelve committed Progression images and all integrity locks are unchanged. The
 full suites reproduce only the exact WP4.0 known reds. Evidence:
-[`CSS_PHASE4_WP4_3C_EVIDENCE.md`](CSS_PHASE4_WP4_3C_EVIDENCE.md). The packet was
+[`CSS_PHASE4_WP4_3C_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3C_EVIDENCE.md). The packet was
 integrated into local `main` as merge `e7feffa`; narrow post-merge gates passed,
 all protected identities remained unchanged, and nothing was pushed. Volume
 Splitter and later packets have not started; wait for explicit direction before
@@ -1275,7 +1275,7 @@ declarations **-4**, with duplicate and specificity counts unchanged. Contracts
 All six Windows route variants pass; all twelve committed Volume Splitter images
 and every integrity lock are unchanged. Full visuals reproduce only the exact
 WP4.0 known reds. Evidence:
-[`CSS_PHASE4_WP4_3D_EVIDENCE.md`](CSS_PHASE4_WP4_3D_EVIDENCE.md). The packet was
+[`CSS_PHASE4_WP4_3D_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3D_EVIDENCE.md). The packet was
 integrated into local `main` as merge `40bc09f`; narrow post-merge gates passed,
 all protected identities remained unchanged, and nothing was pushed. Leave its
 isolated worktree and branch for review and wait for explicit direction before
@@ -1301,7 +1301,7 @@ pytest **1,738 + 2 catalog known-reds** match the expected gates. All six Window
 Welcome variants pass; all twelve committed Welcome images and every integrity
 lock are unchanged. Full visuals reproduce only the exact WP4.0 known reds
 (workout-plan desktop-dark 1,039 px; plan-desktop-light-advanced 6,262 px).
-Evidence: [`CSS_PHASE4_WP4_3E_EVIDENCE.md`](CSS_PHASE4_WP4_3E_EVIDENCE.md). The
+Evidence: [`CSS_PHASE4_WP4_3E_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3E_EVIDENCE.md). The
 packet shipped to origin/main via PR #160 (squash `5e7d290`, all 14 CI checks
 green).
 
@@ -1328,7 +1328,7 @@ expected gates. All six Windows Session Summary variants pass; all twelve
 committed Session Summary images and every integrity lock are unchanged. Full
 visuals reproduce only the exact WP4.0 known reds (workout-plan desktop-dark
 1,039 px; plan-desktop-light-advanced 6,262 px). Evidence:
-[`CSS_PHASE4_WP4_3F_EVIDENCE.md`](CSS_PHASE4_WP4_3F_EVIDENCE.md). Shipped to
+[`CSS_PHASE4_WP4_3F_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3F_EVIDENCE.md). Shipped to
 origin/main via PR. Next is WP4.3g Weekly Summary; wait for explicit direction
 before starting it.
 
@@ -1361,7 +1361,7 @@ the expected gates. All six Windows Weekly Summary variants pass; all twelve
 committed Weekly Summary images and every integrity lock are unchanged. Full
 visuals reproduce only the exact WP4.0 known reds (workout-plan desktop-dark
 1,039 px; plan-desktop-light-advanced 6,262 px). Evidence:
-[`CSS_PHASE4_WP4_3G_EVIDENCE.md`](CSS_PHASE4_WP4_3G_EVIDENCE.md). Shipped to
+[`CSS_PHASE4_WP4_3G_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3G_EVIDENCE.md). Shipped to
 origin/main via PR #162 (`bc9da14`).
 
 **WP4.3j-c-dead completed 2026-07-27 in `wt/wp4-3j-c-dead`, cut fresh from
@@ -1385,7 +1385,7 @@ Two measured corrections to the audit are recorded (its `!important` projection
 of 71 was 68; one of the nine unverified declarations is in region A, not H), as
 is a new method rule — *every deadness sweep must carry a known-live control*.
 Evidence:
-[`CSS_PHASE4_WP4_3J_C_DEAD_EVIDENCE.md`](CSS_PHASE4_WP4_3J_C_DEAD_EVIDENCE.md).
+[`CSS_PHASE4_WP4_3J_C_DEAD_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3J_C_DEAD_EVIDENCE.md).
 **This deletion had to precede WP4.4:** repairing the shared `:is()` selector
 first would have resurrected these rules. **Wait for explicit direction before
 the next packet.**
@@ -1403,14 +1403,14 @@ corrected to its unique 282-line banner span. Gates: visuals **6/6** update-free
 contracts **33/33**, focused functional Chromium **33/33**, pytest **1,859
 passed / 1 skipped**; Stylelint total **5,498 → 5,490**, focused **431 → 423**,
 no category increased. Evidence:
-[`CSS_PHASE4_WP4_3J_D_HOVER_PAINT_EVIDENCE.md`](CSS_PHASE4_WP4_3J_D_HOVER_PAINT_EVIDENCE.md).
+[`CSS_PHASE4_WP4_3J_D_HOVER_PAINT_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3J_D_HOVER_PAINT_EVIDENCE.md).
 **Wait for explicit direction before further Workout Log cleanup.** WP4.4 is
 separately authorized at Gate 1 — see the section below.
 
 **WP4.3h User Profile and the WP4.3i Workout Plan dead-CSS arc followed and are
 complete through WP4.3i-filter-btn (`cb5ff6e`).** Their per-packet evidence docs
-are `CSS_PHASE4_WP4_3H_EVIDENCE.md` and `CSS_PHASE4_WP4_3I_EVIDENCE.md` plus
-`_B`/`_C`/`_D`/`_E`/[`_F`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_F_EVIDENCE.md)/[`_G`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_G_EVIDENCE.md), `_DEAD`, and `_FILTER_BTN`. The current-status
+are [`CSS_PHASE4_WP4_3H_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3H_EVIDENCE.md) and [`CSS_PHASE4_WP4_3I_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_EVIDENCE.md) plus
+[`_B`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_B_EVIDENCE.md)/[`_C`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_C_EVIDENCE.md)/[`_D`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_D_EVIDENCE.md)/[`_E`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_E_EVIDENCE.md)/[`_F`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_F_EVIDENCE.md)/[`_G`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_G_EVIDENCE.md), [`_DEAD`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_DEAD_EVIDENCE.md), and [`_FILTER_BTN`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_FILTER_BTN_EVIDENCE.md). The current-status
 section at the top of this document carries the commit ladder, gates, the
 animated-logo known red, and the next-state constraints; `docs/MASTER_HANDOVER.md`
 carries the narrative. **Wait for explicit direction before the next packet.**
@@ -1683,7 +1683,7 @@ owner-approved and merged**; **P3** (`theme-dark.css` `:where()` inertia) is
 **TERMINATED** — both gates signed 2026-08-02, `P3-a0` shipped (PR #280,
 `cd93480`), and the owner terminated the arc at a0. **`P3-a1` … `P3-e` carry no
 residual authorization.** See
-[`css_theme_dark_p3/PLANNING.md`](css_theme_dark_p3/PLANNING.md). The older
+[`css_theme_dark_p3/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/css_theme_dark_p3/PLANNING.md). The older
 packet counts/status prose immediately below is retained as historical detail.
 
 > **Superseded 2026-08-01.** This snapshot previously read *"Snapshot:

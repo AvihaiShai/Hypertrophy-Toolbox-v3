@@ -285,13 +285,13 @@ holds the detail.
   arc at a0. **`P3-a1` … `P3-e` are unauthorized**, so there is nothing left for a
   gate to block. Reopening requires a new owner decision, which would re-enter at
   the plan stage. Full record:
-  [`css_theme_dark_p3/PLANNING.md`](css_theme_dark_p3/PLANNING.md).
+  [`css_theme_dark_p3/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/css_theme_dark_p3/PLANNING.md).
 - The Packet-a layer-span work is **deferred, not blocking**: 235 declarations
   remain untouched for a separately certified future packet.
 
 > **Superseded 2026-08-01.** This section previously read *"No owner-decision
 > blocker is open for WP4.4 i–k. N4 is approved…"* and pointed at
-> [`EXECUTION_HANDOFF_I_K.md`](css_phase4_wp4_4/EXECUTION_HANDOFF_I_K.md) for
+> [`EXECUTION_HANDOFF_I_K.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/css_phase4_wp4_4/EXECUTION_HANDOFF_I_K.md) for
 > live execution state. Correct while i–k were running; that handoff is now a
 > historical restart ledger, not live state.
 
@@ -522,7 +522,7 @@ a ✔ → c ✔ → b ✔ → e ✔ → d1 ✔ → f1 ✔ → d2 ✔ → f2 ✔ 
 
 **There is no next packet in this arc. Do not dispatch one.** The next safe step
 is owner adjudication of the three closeout proposals recorded in
-[`CSS_PHASE4_WP4_4_K_INTEGRATION_EVIDENCE.md`](CSS_PHASE4_WP4_4_K_INTEGRATION_EVIDENCE.md)
+[`CSS_PHASE4_WP4_4_K_INTEGRATION_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_K_INTEGRATION_EVIDENCE.md)
 §5:
 
 | Proposal | State |

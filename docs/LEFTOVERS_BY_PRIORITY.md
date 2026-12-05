@@ -105,7 +105,7 @@
 > `*_EVIDENCE.md` files are named only in test docstrings and one assertion message
 > (`tests/test_css_wp4_4_a11y_contracts.py:18-19,:334`, `components_contracts.py:5`,
 > `layout_contracts.py:10,:104`); no test reads them. Moving one does not red
-> `Run Tests`, but `ci.yml` and `deep-gate.yml` hard-code several `docs/` paths. The seven original `WP4_3I_*` files (including [F](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_F_EVIDENCE.md) and [G](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_G_EVIDENCE.md)) are **not** test- or
+> `Run Tests`, but `ci.yml` and `deep-gate.yml` hard-code several `docs/` paths. The seven original `WP4_3I_*` files (including [B](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_B_EVIDENCE.md), [C](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_C_EVIDENCE.md), [D](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_D_EVIDENCE.md), [E](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_E_EVIDENCE.md), [F](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_F_EVIDENCE.md) and [G](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_G_EVIDENCE.md)) are **not** test- or
 > CI-referenced and are the genuinely movable subset.
 >
 > **N8 — cleanup executability in this repo.** `git worktree remove` is
@@ -480,7 +480,7 @@ starting one.**
   Gate 0. The heavy `$orchestrate`
   manager/state-machine remains planned and deliberately unimplemented; the
   plan is tracked and indexed, so v21's untracked-file warning is retired.
-- **Theme-dark P3** in [`css_theme_dark_p3/PLANNING.md`](css_theme_dark_p3/PLANNING.md):
+- **Theme-dark P3** in [`css_theme_dark_p3/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/css_theme_dark_p3/PLANNING.md):
   both gates were signed, `P3-a0` shipped as #280 (`cd93480`), and the owner
   terminated the arc at a0. No later P3 packet is authorized; this remains a
   large CSS change, not a cleanup leftover.
@@ -522,7 +522,7 @@ starting one.**
   `block` to `inline-block`. Needs its own packet with **dedicated
   visual-baseline review and regeneration**; do not fold it into an unrelated
   change. Measurement:
-  [`dnone_display_utilities/EVIDENCE.md`](dnone_display_utilities/EVIDENCE.md) §3, §7.
+  [`dnone_display_utilities/EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/dnone_display_utilities/EVIDENCE.md) §3, §7.
 - ~~**Nothing ties the committed `bootstrap.custom.min.css` to its SCSS
   source.**~~ **RETIRED by #335 (`542df07`).** The required frontend-build job
   now deletes both generated artifacts, runs the real compiler once, and fails
@@ -552,8 +552,8 @@ starting one.**
   link.** Two of these artifacts, `CSS_PHASE4_WP4_4_A_BASELINE.json` and
   `CSS_PHASE4_WP4_1_STYLELINT_BASELINE.json`, are asserted by pytest in
   `tests/test_css_wp4_4_*.py`, so moving one reds the **required** `Run Tests`
-  context. The four `*_EVIDENCE.md` files (`_D1_A11Y_`, `_D2_A11Y_`, `_E_LAYOUT_`,
-  `_H_COMPONENTS_DEAD_`) are named only in test docstrings and one assertion message;
+  context. The four `*_EVIDENCE.md` files ([`_D1_A11Y_`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_D1_A11Y_EVIDENCE.md), [`_D2_A11Y_`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_D2_A11Y_EVIDENCE.md), `_E_LAYOUT_`,
+  [`_H_COMPONENTS_DEAD_`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_H_COMPONENTS_DEAD_EVIDENCE.md)) are named only in test docstrings and one assertion message;
   no test reads them, though `ci.yml` and `deep-gate.yml` hard-code several `docs/`
   paths. The seven orphan
   `WP4_3I_*` files carry no test or CI reference and are the only genuinely

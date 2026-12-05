@@ -45,7 +45,7 @@
       "reason": "The v1 shape could describe exactly one spec file. The N8 deep gate reds eleven tests, not ten: the ten `visual.spec.ts` baselines v1 already carried, plus `visual-baseline-thumbnails.spec.ts › plan-desktop-light-advanced`, which lives in a different snapshot directory and which v1 had no slot for. Because the ledger's own rules make an unlisted red a rollback trigger, that omission turned a known-inherited red into a false rollback trigger for every future CSS packet. v2 makes the ledger multi-spec so the omission is structurally fixable rather than repeatable.",
       "change": "`linuxInheritedReds` is now `{platform, totalCount, specs[]}`. Each element of `specs[]` carries its own `spec`, `snapshotDir`, `count`, `evidence`, `provenance` and `files`, so the ledger can cover any number of spec files. `snapshotDir`, `count`, `evidence`, `allDesktopVariants`, `note` and `files` moved from the `linuxInheritedReds` object into the `specs[0]` entry unchanged.",
       "rebaseline": "None. No snapshot file was regenerated, modified or deleted by this revision. The ten v1 entries are carried over byte-for-byte; the eleventh is ADDED coverage of an already-measured inherited red, not a new baseline.",
-      "authority": "Correcting the committed Linux ledger requires owner approval (V2, R3 condition 6). This revision is proposal P1 from `docs/CSS_PHASE4_WP4_4_K_INTEGRATION_EVIDENCE.md` §5 and must not land without it."
+      "authority": "Correcting the committed Linux ledger requires owner approval (V2, R3 condition 6). This revision is proposal P1 from `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_K_INTEGRATION_EVIDENCE.md` §5 and must not land without it."
     },
     {
       "version": 3,
@@ -142,10 +142,10 @@
             }
           ],
           "evidenceDocs": [
-            "docs/CSS_PHASE4_WP4_4_K_INTEGRATION_EVIDENCE.md §4 (Ledger reconciliation)",
-            "docs/CSS_PHASE4_WP4_4_K_INTEGRATION_EVIDENCE.md §5 (proposal P1)",
-            "docs/CSS_PHASE4_WP4_4_I_IS_REPAIR_EVIDENCE.md §N8",
-            "docs/css_phase4_wp4_4/EXECUTION_HANDOFF_I_K.md — 'Open item for packet k'"
+            "https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_K_INTEGRATION_EVIDENCE.md §4 (Ledger reconciliation)",
+            "https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_K_INTEGRATION_EVIDENCE.md §5 (proposal P1)",
+            "https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_I_IS_REPAIR_EVIDENCE.md §N8",
+            "https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/css_phase4_wp4_4/EXECUTION_HANDOFF_I_K.md — 'Open item for packet k'"
           ]
         },
         "files": ["plan-desktop-light-advanced.png"]

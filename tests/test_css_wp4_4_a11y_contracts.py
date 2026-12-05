@@ -15,8 +15,8 @@ Packet-owned. This file never edits, and must not be confused with, the shared
 (Plan v2 section 4d -- only packet i may amend that file).
 
 Every assertion here has a demonstrated red path; see
-docs/CSS_PHASE4_WP4_4_D1_A11Y_EVIDENCE.md and
-docs/CSS_PHASE4_WP4_4_D2_A11Y_EVIDENCE.md.
+https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_D1_A11Y_EVIDENCE.md and
+https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_D2_A11Y_EVIDENCE.md.
 """
 
 from __future__ import annotations
@@ -95,7 +95,7 @@ def test_legacy_scale_and_menu_generation_stays_deleted() -> None:
         f"a11y.css again styles the superseded generation: {offenders}. If one "
         "became reachable, re-run the census -- do not simply re-add the rule. "
         "For `scale-btn` the measured basis was 0 matches in 1,804/1,804 "
-        "contexts; see docs/css_scale_btn_cleanup/EVIDENCE.md."
+        "contexts; see https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/css_scale_btn_cleanup/EVIDENCE.md."
     )
 
 
@@ -347,7 +347,7 @@ def test_measured_retentions_keep_their_important(selector: str) -> None:
     body = _rule_body(selector)
     assert "!important" in body, (
         f"`{selector}` lost its !important. d2 measured this annotation and "
-        "retained it deliberately; see docs/CSS_PHASE4_WP4_4_D2_A11Y_EVIDENCE.md."
+        "retained it deliberately; see https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_D2_A11Y_EVIDENCE.md."
     )
 
 
@@ -494,7 +494,7 @@ def test_accessibility_js_still_constructs_no_dom() -> None:
         f"static/js/accessibility.js now constructs DOM ({builders}). The bare "
         ".scale-btn deletion rests on this module never creating an element "
         "that could carry the class; re-run the census in "
-        "docs/css_scale_btn_cleanup/EVIDENCE.md before trusting it again."
+        "https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/css_scale_btn_cleanup/EVIDENCE.md before trusting it again."
     )
 
 

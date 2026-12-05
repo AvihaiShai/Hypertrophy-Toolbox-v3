@@ -18,7 +18,7 @@ Every test count in this repository's prose should link here rather than restate
 | pytest collected nodes (deterministic subset) | **5191** across 153 files |
 | pytest test files (all) | **154** |
 | JS unit cases (Vitest) | **287** across 15 files |
-| Hard waits (lines containing waitForTimeout) | **72** across 14 files |
+| Hard waits (lines containing waitForTimeout) | **70** across 14 files |
 
 The required-functional figure is derived from the `e2e-functional-shard` job in `.github/workflows/ci.yml`, not typed in, so it cannot disagree with what CI runs.
 
@@ -257,7 +257,7 @@ Flake-and-latency debt (blindspot B5). Phase 5 step 16 burns this down worst-fil
 |---|---:|
 | `e2e/dark-mode.spec.ts` | 1 |
 | `e2e/empty-states.spec.ts` | 9 |
-| `e2e/error-handling.spec.ts` | 10 |
+| `e2e/error-handling.spec.ts` | 9 |
 | `e2e/exercise-interactions.spec.ts` | 7 |
 | `e2e/fatigue-stage4-smokes.spec.ts` | 1 |
 | `e2e/learned-calibration.spec.ts` | 2 |
@@ -268,4 +268,4 @@ Flake-and-latency debt (blindspot B5). Phase 5 step 16 burns this down worst-fil
 | `e2e/ui-hardening.spec.ts` | 1 |
 | `e2e/validation-boundary.spec.ts` | 2 |
 | `e2e/volume-splitter.spec.ts` | 17 |
-| `e2e/workout-log.spec.ts` | 4 |
+| `e2e/workout-log.spec.ts` | 3 |

@@ -12,7 +12,7 @@
       },
       {
         "file": "e2e/error-handling.spec.ts",
-        "lines": 10
+        "lines": 9
       },
       {
         "file": "e2e/exercise-interactions.spec.ts",
@@ -56,12 +56,12 @@
       },
       {
         "file": "e2e/workout-log.spec.ts",
-        "lines": 4
+        "lines": 3
       }
     ],
     "files_with_waits": 14,
     "metric": "lines containing waitForTimeout",
-    "total_lines": 72
+    "total_lines": 70
   },
   "playwright": {
     "project": "chromium",
