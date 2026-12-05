@@ -3,15 +3,6 @@
 ## Purpose
 Playwright Chromium specs covering UI flows end-to-end. `playwright.config.ts` auto-starts Flask via `.venv/Scripts/python.exe app.py` on port 5000; serial execution (`fullyParallel: false`).
 
-## Key files
-| File | Coverage |
-|---|---|
-| `fixtures.ts` | Shared `test` fixture (console-error collector), `ROUTES`, `API_ENDPOINTS`, `SELECTORS`, `waitForPageReady()`, the page-specific `waitForWorkoutPlanReady()` / `waitForVolumeSplitterReady()` / `waitForBodyCompositionReady()`, `expectToast()` |
-| `console-guard.ts` | Strict console/page-error guard with a per-block allowlist; `strict-fixtures.ts` re-exports it with the allowlist removed from its type |
-| `fixtures/database.visual.seed.db` | Seed DB used by visual specs (committed; whitelisted in `.gitignore`) |
-| `static-replay.ts` | Per-worker `/static/` replay base under every fixture module (ADR-014) |
-| `smoke-navigation.spec.ts` | Page loads + nav cycle, plus the static-replay and native static-delivery checks (ADR-014) |
-
 Per-spec coverage map: `.claude/rules/testing.md`. Generated test counts: `docs/test_inventory/TEST_INVENTORY.md`.
 
 ## Conventions
@@ -24,7 +15,6 @@ Per-spec coverage map: `.claude/rules/testing.md`. Generated test counts: `docs/
 - Migrating a spec is not an import swap: `console-guard.ts` has no `consoleErrors` fixture, so every `startCollecting()`/`assertNoErrors()` call is deleted, and helpers keep coming from `./fixtures`.
 - **axe findings are registered, never suppressed.** `accessibility.spec.ts` owns `AXE_REGISTER`, which pins the *exact* node count of every WCAG violation the app produces per route per theme. It fails three ways — a new rule, a grown count, or a registered violation that stopped firing — so a fix must be recorded just as deliberately as a defect. Every rule it tolerates has a row in [`docs/testing_phase2/A11Y_EXCEPTIONS.md`](../docs/testing_phase2/A11Y_EXCEPTIONS.md), bound by `tests/test_axe_contracts.py` in the required pytest gate. Editing a count to clear a red is the one move that turns it back into a baseline.
 - Reference routes via `ROUTES.X`, selectors via `SELECTORS.X` — keeps locators centralized.
-- `npx playwright test --project=chromium --reporter=line` — Chromium only; Firefox/WebKit are not configured.
 - `PW_REUSE_SERVER=1` reuses an already-running Flask process.
 
 ## Database isolation (web-server command)
