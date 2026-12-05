@@ -11,27 +11,15 @@ paths:
 
 # Database guide
 
-## Schema (from `utils/db_initializer.py`)
+## Schema
 
-> **This table is a quick reference, not the inventory.** The full runtime schema is **19 tables**.
+> The full runtime schema is **19 tables**.
 > Four modules create them — `utils/db_initializer.py`, `utils/database.py`,
 > `utils/program_backup.py`, `utils/catalog_upgrade.py` — and `utils/schema_registry.py` adds one
 > column by `ALTER TABLE`. Field-level detail (every column, type, nullability, default, unique
 > constraint, index, CHECK, and the enforced-versus-by-convention relationship split) is in
 > [`docs/product/BACKEND_SCHEMA.md`](../../docs/product/BACKEND_SCHEMA.md), derived by PRAGMA from
 > a freshly built database. Read that before concluding a table or column does not exist.
-
-| Table | PK | Key FK | Created in |
-|---|---|---|---|
-| `exercises` | `exercise_name TEXT` | — | `db_initializer.py:90` |
-| `exercise_isolated_muscles` | `(exercise_name, muscle)` | → `exercises` CASCADE | `db_initializer.py:14` |
-| `user_selection` | `id INTEGER` | `exercise` → `exercises` CASCADE | `db_initializer.py:184` |
-| `workout_log` | `id INTEGER` | `workout_plan_id` → `user_selection` CASCADE | `db_initializer.py:255` |
-| `progression_goals` | `id INTEGER` | — | `database.py:566` |
-| `volume_plans` | `id INTEGER` | — | `database.py:585` |
-| `muscle_volumes` | `id INTEGER` | `plan_id` → `volume_plans` CASCADE | `database.py:592` |
-| `program_backups` | `id INTEGER` | — | `utils/program_backup.py:96` |
-| `program_backup_items` | `id INTEGER` | `backup_id` → `program_backups` CASCADE | `utils/program_backup.py:110` |
 
 ## DatabaseHandler pattern (required for all DB access)
 ```python

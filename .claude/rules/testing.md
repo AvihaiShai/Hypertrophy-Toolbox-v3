@@ -65,13 +65,7 @@ utils.config.DB_FILE = test_db_path   # ← correct: modifies module attribute
 | Test hits live DB | `utils.config.DB_FILE` not patched | Ensure fixture patches it; use `clean_db` fixture |
 | `pytest` command not found | System Python, not venv | Use `.venv/Scripts/python.exe -m pytest` |
 
-## E2E setup
-```bash
-npm install                  # one-time
-npx playwright install       # one-time (downloads browsers)
-```
-Config: `playwright.config.ts` — auto-starts Flask via `.venv/Scripts/python.exe app.py` on port 5000. Chromium only. Serial execution (`fullyParallel: false`). `PW_REUSE_SERVER=1` reuses a running server.
-
+## E2E fixtures
 Fixtures: `e2e/fixtures.ts` exports `ROUTES`, `API_ENDPOINTS`, `SELECTORS`, `waitForPageReady()`, `waitForWorkoutPlanReady()`, `expectToast()` — plus a **legacy** `test` whose console collector substring-suppresses real null-dereference crashes and is opt-in per describe.
 
 **New and migrated specs take `test` from `e2e/console-guard.ts` instead**, which fails on every console and page error and takes a per-block allowlist of anchored, wildcard-free patterns. `e2e/strict-fixtures.ts` re-exports the same guard with the allowlist removed from its type for the zero-allowance visual/redesign specs. The split is described in `e2e/CLAUDE.md` and bound by `tests/test_console_guard_contracts.py`.

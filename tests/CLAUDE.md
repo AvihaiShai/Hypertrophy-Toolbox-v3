@@ -39,15 +39,6 @@ tests inside this file spread across workers. Establishing which modules those
 are needs a suite-wide isolation audit, so it is separate work — not a
 prerequisite for the command above.
 
-## Key files
-| File | Role |
-|---|---|
-| `conftest.py` | Fixture hierarchy (see `.claude/rules/testing.md`); the `app` fixture is the production `create_app()` factory |
-| `test_<route>.py` | Per-route HTTP tests (e.g. `test_workout_plan_routes.py`) |
-| `test_<util>.py` | Per-module unit tests (e.g. `test_effective_sets.py`, `test_fatigue.py`) |
-| `test_priority0_*.py` | Cross-cutting contract / FK / filter tests |
-| `test_harness_isolation.py` | Verifies the test fixtures themselves isolate DB state |
-
 ## Conventions
 - Use the shared `app` / `client` / `db_handler` fixtures unless you need a specialized setup.
 - New table? Register its creator in `run_all_initializers()` (`utils/schema_registry.py`); `schema_template` picks it up. A user-state table also joins `clean_db`'s `DELETE` list (see `.claude/rules/database.md`).
