@@ -28,7 +28,7 @@ Rows keep their history after they are resolved and name the PR that closed them
 
 ## Axe register
 
-Standards-based `@axe-core/playwright` 4.14.0 scan, WCAG conformance tags only (`wcag2a`,
+Standards-based `@axe-core/playwright` 4.14.1 scan, WCAG conformance tags only (`wcag2a`,
 `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`); axe's `best-practice` tag is excluded because it
 encodes axe's house style rather than a standard. Coverage is 11 routes × 2 themes plus three
 deterministic states, all in `e2e/accessibility.spec.ts`, which runs in the **required** functional

@@ -866,11 +866,9 @@ test.describe('Screen Reader Support', () => {
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 /**
- * Pinned in `package.json` at `@axe-core/playwright` 4.14.0, which pins
- * `axe-core` to `~4.14.0`. Asserted at runtime because the registered node
- * counts below are a function of the engine's rule set: a floating engine that
- * added or retired a rule would silently move every count, and the register
- * would then be recording the engine rather than the app.
+ * `tests/test_axe_contracts.py` checks the exact `@axe-core/playwright` pin
+ * in the manifest and lockfile. Check the engine's major and minor version
+ * in the browser too, since its rule set determines the registered node counts.
  */
 const AXE_ENGINE_MAJOR_MINOR = '4.14';
 
