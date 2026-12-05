@@ -4,6 +4,10 @@ All notable changes to Hypertrophy Toolbox v3.
 
 ## Unreleased - 2026-12-05
 
+### Documentation archive
+
+- Retired the [former development status history](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/archive/2026/active-development/ACTIVE_DEVELOPMENT_HISTORY.md), [starter-plan tracker](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/archive/PLAN_GENERATOR_IMPLEMENTATION.md), [completed dead-code audit](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/archive/CLEANUP_V2_DEAD_CODE_AUDIT.md) and the CI plans for [Linux visual baselines](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/archive/ci_cd/phase4_2/PLANNING.md) and [branch protection](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/archive/ci_cd/phase5/PLANNING.md).
+
 ### Documentation
 
 - Retired the [scale-button plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/67c6f11540d62a51eb3682af8f30a74842713592/docs/css_scale_btn_cleanup/PLANNING.md) after [#302](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/302). The [evidence](css_scale_btn_cleanup/EVIDENCE.md) records what was removed, how it was measured and what still applies to the compact controls.
@@ -374,7 +378,7 @@ catalog content changed.
 
 ### Docs — CI/CD Plan Archived
 
-- Moved the completed CI/CD Improvement Plan and its per-phase council docs (Phases 0–5, shipped via PRs #40–#51) into `docs/archive/ci_cd/` (`CI_CD_IMPROVEMENT_PLAN.md` + `phase1/3/4_2/5/PLANNING.md`). The live CI artifact `docs/ci_cd_phase3/pyright-baseline.json` stays in the active tree — it is referenced by a hardcoded path in `.github/workflows/ci.yml` and `scripts/pyright_baseline_diff.py`. Repointed all references in `ci.yml`, `deep-gate.yml`, `docs/README.md`, and `docs/LEFTOVERS_BY_PRIORITY.md`. Deleted the obsolete `docs/archive/PUPPETEER_TEST_FINDINGS.md` (Puppeteer was replaced by Playwright).
+- Moved the completed CI/CD Improvement Plan and its per-phase council docs (Phases 0–5, shipped via PRs #40–#51) into `docs/archive/ci_cd/` (`CI_CD_IMPROVEMENT_PLAN.md` + the Phase 1 and 3 plans, [Phase 4.2](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/archive/ci_cd/phase4_2/PLANNING.md) and [Phase 5](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/archive/ci_cd/phase5/PLANNING.md)). The live CI artifact `docs/ci_cd_phase3/pyright-baseline.json` stays in the active tree — it is referenced by a hardcoded path in `.github/workflows/ci.yml` and `scripts/pyright_baseline_diff.py`. Repointed all references in `ci.yml`, `deep-gate.yml`, `docs/README.md`, and `docs/LEFTOVERS_BY_PRIORITY.md`. Deleted the obsolete `docs/archive/PUPPETEER_TEST_FINDINGS.md` (Puppeteer was replaced by Playwright).
 - Archived the completed Body Composition Issue #21 tracker → `docs/archive/body_composition/development_issues.md` (spec-of-record: Navy/BMI formulas, ACE & Jackson-Pollock reference tables, schema, citations). Deleted the spent `docs/body_composition/OPUS_START_PROMPT.md` kickoff prompt. Repointed references in `MASTER_HANDOVER.md`, `ai_workflow/INDEX.md`, `LEFTOVERS_BY_PRIORITY.md`, `user_profile/development_issues.md`, and this changelog.
 - Archived two completed one-off audits: `VOLUME_TAXONOMY_AUDIT.md` (Phase 0 live-DB audit, decisions already shipped) → `docs/archive/`, and `workout_cool_integration/checkpoint3_coverage.md` (pre-curation mapper-coverage baseline) → `docs/archive/workout_cool_integration/`. Repointed the `ai_workflow/INDEX.md` + `README.md` links. The `user_profile/` and `fatigue_meter/` folders were deliberately left active — they still have parked-open tails (Learned Calibration 2D-D blocked; Fatigue Stage 4 calibration window open).
 
@@ -618,7 +622,7 @@ catalog content changed.
 - Total test coverage: 294 tests passing
 
 ### Documentation
-- New `docs/archive/PLAN_GENERATOR_IMPLEMENTATION.md` tracking document
+- New [starter-plan implementation tracker](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/archive/PLAN_GENERATOR_IMPLEMENTATION.md) tracking document
 - Documents Phase 1 (complete) and Phase 2 features
 
 ---

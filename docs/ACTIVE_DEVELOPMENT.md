@@ -7,7 +7,7 @@ calibration guardrails and the agent authority, stop-condition and checkpoint ru
 references to "this file" and to "listed" tasks predate the split, and rewording them is WS2
 scope (`project_direction/AGREED_PLAN.md` §4). Its earlier
 objectives and status blocks moved on 2026-10-20 to
-[`archive/2026/active-development/ACTIVE_DEVELOPMENT_HISTORY.md`](archive/2026/active-development/ACTIVE_DEVELOPMENT_HISTORY.md);
+[`archive/2026/active-development/ACTIVE_DEVELOPMENT_HISTORY.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/archive/2026/active-development/ACTIVE_DEVELOPMENT_HISTORY.md);
 the V1 and frozen-Windows closures they record are ADR-011 and ADR-012 in [`DECISIONS.md`](DECISIONS.md).
 
 > **Precedence (recorded 2026-11-15).** Where the retained verbatim rules below conflict with

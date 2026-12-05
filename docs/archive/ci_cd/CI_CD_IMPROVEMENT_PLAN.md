@@ -355,7 +355,7 @@ running time-based jobs in the owner's work environment.
 ### Phase 5 — Enforcement
 **Goal:** make the gate actually gate.
 
-> **Status (2026-06-06): DONE** — council-reviewed (`docs/ci_cd_phase5/PLANNING.md`)
+> **Status (2026-06-06): DONE** — council-reviewed ([Phase 5 plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/archive/ci_cd/phase5/PLANNING.md))
 > and applied to the live repo. `main` is now branch-protected. Applied config
 > (exact JSON + recovery commands recorded in the Phase 5 planning doc):
 > - **8 required status checks**: `Run Tests`, `E2E Functional (Chromium)`,
