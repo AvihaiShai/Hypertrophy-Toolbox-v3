@@ -28,7 +28,7 @@
 
 > Owner authorization (2026-10-19, in chat): write the Gate 0 Section 0 brief for WS4 "Focused service extraction" of docs/project_direction/AGREED_PLAN.md. Requirements only — no Plan v1, no council, no implementation. Stop at Gate 0.
 >
-> Use the requirements skill. Write Section 0 ONLY to a NEW untracked file D:\development\Hypertrophy-Toolbox-v3-main\docs\service_extraction\PLANNING.md (create it; confirm it doesn't already exist first). Model structure and rigor on the existing untracked WS3 brief https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/app_factory/PLANNING.md (read it). Do not edit any other file — not AGREED_PLAN, not tracked files.
+> Use the requirements skill. Write Section 0 ONLY to a NEW untracked file D:\development\Hypertrophy-Toolbox-v3-main\docs\service_extraction\PLANNING.md (create it; confirm it doesn't already exist first). Model structure and rigor on the existing untracked WS3 brief [docs/app_factory/PLANNING.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/app_factory/PLANNING.md) (read it). Do not edit any other file — not AGREED_PLAN, not tracked files.
 >
 > Inputs: AGREED_PLAN.md §4 WS4, §5/§11 Q8(a), appendix F2 (untracked local file); the WS3 brief; and the read-only design analysis at D:\development\Hypertrophy-Toolbox-v3-main\artifacts\project_direction_batch_20261019\ws4_design_report.md (baseline origin/main e486e3b5). Verify any fact you rely on against origin/main with `git show origin/main:<path>` / `git grep ... origin/main` — the shared working tree is 70 commits behind and must not be used as the code baseline. Do not modify, stage, commit, checkout, stash, reset or pull anything.
 >
@@ -119,7 +119,7 @@ Every error envelope is `{"ok": false, "status": "error", "message", "error": {"
 - AGREED_PLAN §11 contains the 2026-10-19 delegated direction decision, which is not an owner gate signature: "Q8(a), WS4 — Handler selection and contract analysis may proceed now. Implementation follows WS3 and its own bounded scope and approvals, with the same isolation conditions. Operation A completion is not an additional dependency."
 - §6 WS4 says "DRAFT — follows WS3".
 - For WS5, §11 explicitly says "without making WS3 a technical prerequisite". WS4's row has no such sentence, so it leaves "follows" undefined.
-- WS3 is stopped at Gate 0 (`https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/app_factory/PLANNING.md`), with Q-WS3-1…6 open.
+- WS3 is stopped at Gate 0 ([WS3 Gate 0 checklist](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/app_factory/PLANNING.md?plain=1#L444)), with Q-WS3-1…6 open.
 - The design report finds that the service and its tests are semantically independent of WS3, and that the coupling is limited to these points:
   - test fixtures: the conftest twin becomes `create_app()`, after which `requestId` appears and the F3 non-object-body outcome changes;
   - module-level `get_logger()` versus Q-WS3-2;
@@ -279,7 +279,7 @@ Blocking means the question must be answered before the stage named.
 | Q-WS4-4 | Raw. The service returns the values verbatim, and the raw id stays in the 404 message, in both route log records and in the supersets call. ACs 4 and 8 already require the raw id. | §P2, §P3 |
 | Q-WS4-5 | Deferred; not blocking slice 1. | §P11 |
 | Q-WS4-6 | Deferred; not blocking slice 1. Plan v1 cites no AGREED_PLAN §3.4 figure. | §P11, follow-up 7 |
-| Q-WS4-7 | Answered by Q-WS3-2(a) (`https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/app_factory/PLANNING.md:474`). The service emits no logs. | §P2 |
+| Q-WS4-7 | Answered by Q-WS3-2(a) ([WS3 logging decision](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/app_factory/PLANNING.md?plain=1#L474)). The service emits no logs. | §P2 |
 | Q-WS4-8 | Pin per packet D4, restated below. | §P5.1 item 7 |
 | Q-WS4-9 | Plain Plan v1 → Gate 1, no council. Gate 1 is delegated to three advisers. | §P14 |
 
@@ -326,7 +326,7 @@ Found while writing Plan v1 (not in the packet):
 
 | Δ | Superseded statement in Section 0 | Correction | Evidence |
 |---|---|---|---|
-| Δ15 | Q-WS4-9's citation of a `CLAUDE.md` §3 section, "Reasoning effort is not agent authorization" | `CLAUDE.md` at `155181d6` has no such section. It exists only as an uncommitted edit in the shared checkout; the WS3 record found the same (`https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/app_factory/PLANNING.md:529`). The point is moot, because the owner chose no council. | `CLAUDE.md` at `155181d6` |
+| Δ15 | Q-WS4-9's citation of a `CLAUDE.md` §3 section, "Reasoning effort is not agent authorization" | `CLAUDE.md` at `155181d6` has no such section. It exists only as an uncommitted edit in the shared checkout; the WS3 record found the same ([WS3 source check](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/app_factory/PLANNING.md?plain=1#L529)). The point is moot, because the owner chose no council. | `CLAUDE.md` at `155181d6` |
 | Δ16 | F9's closing gate: "`CLAUDE.md` §4B says refactors finish with `/verify-and-polish`" | At `155181d6`, §4B (`CLAUDE.md:145-155`) requires a full-pytest baseline before the change (step 1). Before done it requires "full pytest + relevant E2E specs", using `/verify-suite` (step 5). It does not name `/verify-and-polish`. AC12, as accepted, does name it. Plan v1 runs both: the baseline (§P7 item 1) and the `/verify-and-polish` components (§P7–§P8). | `CLAUDE.md:145-155` at `155181d6` |
 
 **How the corrections apply to the acceptance criteria** (the AC wording is unchanged):
@@ -991,7 +991,7 @@ It authorizes no merge. The owner approves each merge by PR number and head SHA.
   - `tests/test_utils_package.py`;
   - `tests/test_app_factory.py` (`EXPECTED_BLUEPRINTS`);
 - workflow and status documents:
-  - `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/app_factory/PLANNING.md` (structure and Q-WS3-2);
+  - [`docs/app_factory/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/app_factory/PLANNING.md) (structure and Q-WS3-2);
   - `docs/ai_workflow/PLAN_REVIEW_TEMPLATE.md`, `QUALITY_GATE.md` and `AUTONOMY.md:1-95`;
   - `CLAUDE.md:1-175`;
   - `docs/OPEN_WORK_EXECUTION_PLAN.md:1-50`;
