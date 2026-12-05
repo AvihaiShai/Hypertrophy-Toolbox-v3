@@ -126,13 +126,25 @@ Same product manager resumed for the matrix and Plan v2: **yes**. Evidence gap: 
    - Exercise successive attempts for the same row through the supported entry points, including overlap with a newer edit. An earlier settlement must leave the newer draft and focus intact; after the later save, the displayed/key/input values and persisted date agree. Retain the existing score-wait test.
 5. Run `tests/test_workout_log_routes.py` and `tests/test_app_factory.py`. Run all cases in the Chromium specs `workout-log`, `validation-boundary`, `error-handling`, `empty-states`, `accessibility`, and `api-integration`. Perform an interactive date-editor smoke on an isolated fixture, including a clear, reopening the editor and sorting. Run `tsc --noEmit`, the repository-wide Pyright baseline diff and `scripts/generate_test_inventory.py --check`. Regenerate the inventory if collection changes and verify it again. Complete `/unslop` with code and maintainability reviewers. Record results and migration notes on the two newly accepted clear inputs and sort timing in the PR. The owner merges.
 
-**Effort and dependencies.** Medium implementation. The API contract change requires Gate 0 and a council-reviewed Gate 1. The combined scope has one Gate 0 approval. The architecture and product-risk reviewers requested revisions to v1. Their confirmation of v2 and the owner’s Gate 1 decision are pending.
+**Effort and dependencies.** Medium implementation. The API contract change requires Gate 0 and a council-reviewed Gate 1. The combined scope has one Gate 0 approval. The architecture and product-risk reviewers requested revisions to v1. Both reviewers confirmed v2. The owner’s Gate 1 decision is pending.
+
+## Council confirmation
+
+The reviewers assessed [Plan v2 at `23544624`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/235446248537bd87ea3e1dc7f457276d08b613ae/docs/workout_log_date_saves/PLANNING.md#plan-v2).
+
+### Architecture reviewer (`/root/architecture_reviewer`)
+
+**Plan v2 is sound.** Steps 3–4 resolve A1. Both date writers update the mounted cell before releasing the pending sort, and the two-row regression exercises the exported writer. Architecture review is complete. Gate 1 awaits the owner’s decision.
+
+### Product-risk reviewer (`/root/product_risk_reviewer`)
+
+**Plan respects product invariants and is ready for owner Gate 1 review.** Plan v2 resolves P1. A rejected clear restores the confirmed date, preserves a newer draft or focus change, and permits the same clear to be retried. The planned Chromium test verifies that retry through reload.
 
 ## Sign-off
 
 - [x] Gate 0 approved.
 - [x] Every reviewer finding has a proposed disposition.
 - [x] Council provenance is complete.
-- [ ] Architecture and product-risk reviewers confirmed the revisions.
+- [x] Council review complete. Architecture and product-risk reviewers confirmed the revisions.
 - [ ] Owner approved Plan v2 at Gate 1.
 - [ ] Ready to implement.
