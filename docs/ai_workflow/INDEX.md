@@ -50,9 +50,8 @@ Unmigrated entries and retained sequencing stay in [OPEN_WORK_EXECUTION_PLAN.md]
 ## Workflow artifacts
 - [P1.6 dependency-queue closeout](../P1_6_DEPENDENCY_QUEUE_CLOSEOUT.md) — CLOSED
   2026-08-03. #287 (stylelint) and #288 (Playwright) closed, both frozen by
-  `dependabot.yml` ignore rules. Carries the **unblock condition** for the deferred
-  Playwright 1.62.1 upgrade: #281 merged **and** #286 resolved, then bump both
-  ecosystems and regenerate both platforms' baselines in one arc
+  `dependabot.yml` ignore rules. The coordinated Playwright upgrade continues in
+  [#603](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/603).
 - [Cross-model consult protocol](CONSULT_PROTOCOL.md) — canonical for the opt-in,
   read-only, one-shot consult in which either CLI asks the other model one bounded
   question. Shipped 2026-08-13. Read its first section before the first consult of a

@@ -15,7 +15,7 @@ to get there.
 
 | | Decision | Action |
 |---|---|---|
-| **Lane A** — #288, `@playwright/test` 1.62.1 | **A1 — defer** | Closed. Both halves of the lockstep ignored in [`.github/dependabot.yml`](../.github/dependabot.yml); upgrade re-enabled by the condition in §3.4 |
+| **Lane A** — #288, `@playwright/test` 1.62.1 | **A1 — defer** | Closed. Both halves of the lockstep ignored in [`.github/dependabot.yml`](../.github/dependabot.yml); [#603](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/603) tracks the coordinated upgrade |
 | **Lane B** — #287, `stylelint` 16.26.1 | **B1 — freeze at 16.11.0** | Closed. Ignore widened from majors to every version-update type, and extended to `postcss-scss` |
 
 What was **not** done, on purpose: no Playwright bump, no visual-baseline
@@ -211,7 +211,7 @@ Carried forward as separately-tracked debt, not P1.6 residue:
 
 | Item | Where it lives |
 |---|---|
-| The Playwright 1.62.1 upgrade | §3.4 above, mirrored in the `dependabot.yml` comment. Blocked on #281 + #286. |
+| Coordinated Playwright upgrade | [#603](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/603) tracks the first shared stable version with the bundled Windows fix, both platforms’ baseline reviews and the retry-report check. |
 
 ---
 
