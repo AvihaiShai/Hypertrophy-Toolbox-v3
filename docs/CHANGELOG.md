@@ -2,6 +2,12 @@
 
 All notable changes to Hypertrophy Toolbox v3.
 
+## Unreleased - 2026-12-06
+
+### CSS documentation
+
+- Restored the [WP4.0 screenshot manifest](CSS_PHASE4_WP4_0_SCREENSHOT_MANIFEST.sha256) unchanged from `d193976d`. #817 retired it by mistake; the owner's 2026-12-01 decision to keep it in the checkout still stands.
+
 ## Unreleased - 2026-12-05
 
 ### Retired documentation
