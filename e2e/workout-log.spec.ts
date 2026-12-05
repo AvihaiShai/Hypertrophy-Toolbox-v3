@@ -1523,6 +1523,139 @@ guardedTest.describe('Workout Log sorting', () => {
     await expect(names).toHaveText([bench, squat, deadlift]);
   });
 
+  const dateCell = (page: Page, name: string) =>
+    rows(page).filter({ hasText: name }).locator('[data-field="last_progression_date"]');
+
+  async function holdDateSave(page: Page, cell: Locator, rejectFirst = false) {
+    const id = await cell.locator('input').getAttribute('data-log-id');
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    let attempts = 0;
+    await page.route('**/update_progression_date', async route => {
+      if (route.request().method() !== 'POST' || String(route.request().postDataJSON().id) !== id) {
+        return route.fallback();
+      }
+      attempts++;
+      if (attempts === 1) {
+        await held;
+        if (rejectFirst) {
+          const message = 'Date save rejected';
+          return route.fulfill({ status: 400, json: {
+            ok: false, status: 'error', message, error: { code: 'VALIDATION_ERROR', message },
+          } });
+        }
+      }
+      await route.continue();
+    });
+    return { release, count: () => attempts };
+  }
+
+  async function editDate(cell: Locator, value: string) {
+    await cell.locator('.date-display').click();
+    await cell.locator('input').fill(value);
+  }
+
+  guardedTest('one sort waits for both date editors to finish saving', async ({ page }) => {
+    const benchDate = dateCell(page, bench);
+    const deadliftDate = dateCell(page, deadlift);
+    const names = rows(page).locator('.exercise-name');
+    const date = sortButton(page, 'last_progression_date');
+    const header = page.locator('#log-last_progression_date');
+    await date.click();
+    await expect(names).toHaveText([squat, bench, deadlift]);
+
+    const clear = await holdDateSave(page, benchDate);
+    const update = await holdDateSave(page, deadliftDate);
+    try {
+      await editDate(benchDate, '');
+      await expect.poll(clear.count).toBe(1);
+      await expect(benchDate.locator('input')).not.toBeEditable();
+      await editDate(deadliftDate, '2027-01-31');
+      await expect.poll(update.count).toBe(1);
+      await date.click();
+      await expect(header).toHaveAttribute('aria-sort', 'ascending');
+      await expect(names).toHaveText([squat, bench, deadlift]);
+
+      update.release();
+      await expect(deadliftDate).toHaveAttribute('data-sort-value', '2027-01-31');
+      await expect(header).toHaveAttribute('aria-sort', 'ascending');
+      await expect(names).toHaveText([squat, bench, deadlift]);
+    } finally {
+      clear.release();
+      update.release();
+    }
+
+    await expect(header).toHaveAttribute('aria-sort', 'descending');
+    await expect(date).toBeFocused();
+    await expect(names).toHaveText([deadlift, squat, bench]);
+    await expect(benchDate.locator('.date-display')).toHaveAccessibleName('Edit Last Progression for ' + bench + ', Set Date');
+    await expect(benchDate.locator('.date-display')).toHaveText('Set Date');
+    await expect(benchDate).toHaveAttribute('data-sort-value', '');
+    await expect(benchDate.locator('input')).toHaveValue('');
+    await expect(deadliftDate.locator('input')).toHaveValue('2027-01-31');
+    expect([clear.count(), update.count()]).toEqual([1, 1]);
+
+    await page.reload();
+    await expect(benchDate.locator('.date-display')).toHaveText('Set Date');
+    await expect(benchDate.locator('input')).toHaveValue('');
+    await expect(deadliftDate.locator('input')).toHaveValue('2027-01-31');
+    await date.click();
+    await expect(names).toHaveText([squat, deadlift, bench]);
+  });
+
+  guardedTest.describe('rejected date clear', () => {
+    guardedTest.use({ consoleAllowlist: { expected: [
+      { match: 'Failed to load resource: the server responded with a status of 400 (Bad Request)',
+        reason: 'Chromium reports the injected 400 on the first clear.' },
+      { match: /^\[req_\d+_[a-z0-9]+\] API Error: \{url: \/update_progression_date, method: POST, status: 400, error: Object\}$/,
+        reason: 'The fetch wrapper logs the rejected date POST.' },
+      { match: /^\[req_\d+_[a-z0-9]+\] API Error \(final\): \{url: \/update_progression_date, method: POST, error: Object\}$/,
+        reason: 'The fetch wrapper reports the final failure for the date POST.' },
+      { match: /^Error updating progression date: \{code: VALIDATION_ERROR, message: Date save rejected, requestId: req_\d+_[a-z0-9]+\}$/,
+        reason: 'The date editor reports the injected validation failure.' },
+    ] } });
+
+    guardedTest('sorts the confirmed dates and lets the user retry the same clear', async ({ page }) => {
+      const cell = dateCell(page, bench);
+      const input = cell.locator('input');
+      const display = cell.locator('.date-display');
+      const names = rows(page).locator('.exercise-name');
+      const date = sortButton(page, 'last_progression_date');
+      const header = page.locator('#log-last_progression_date');
+      await date.click();
+      await expect(names).toHaveText([squat, bench, deadlift]);
+
+      const clear = await holdDateSave(page, cell, true);
+      try {
+        await editDate(cell, '');
+        await expect.poll(clear.count).toBe(1);
+        await date.click();
+        await expect(header).toHaveAttribute('aria-sort', 'ascending');
+        await expect(names).toHaveText([squat, bench, deadlift]);
+      } finally {
+        clear.release();
+      }
+
+      await expectToast(page, 'Failed to update progression date');
+      await expect(header).toHaveAttribute('aria-sort', 'descending');
+      await expect(names).toHaveText([bench, squat, deadlift]);
+      await expect(date).toBeFocused();
+      await expect(cell).toHaveAttribute('data-sort-value', '2026-12-03');
+      await expect(display).toHaveText('03-12-26');
+
+      await display.click();
+      await expect(input).toHaveValue('2026-12-03');
+      await input.fill('');
+      await expect.poll(clear.count).toBe(2);
+      await expect(display).toHaveText('Set Date');
+      await expect(display).toBeFocused();
+      await page.reload();
+      await expect(display).toHaveText('Set Date');
+      await display.click();
+      await expect(input).toHaveValue('');
+    });
+  });
+
   guardedTest('sorts planned and scored numbers with missing and cleared values last', async ({ page }) => {
     const names = rows(page).locator('.exercise-name');
     const planned = sortButton(page, 'planned_rpe');
