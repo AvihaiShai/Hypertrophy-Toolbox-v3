@@ -286,7 +286,12 @@ function initializeFieldSorting(table) {
                 const order = numeric ? left - right : left.localeCompare(right);
                 return descending ? -order : order;
             });
-            for (const row of sorted) body.appendChild(row);
+            // A user can focus an editor while a save is pending. Leave its row attached.
+            const focusedRow = document.activeElement?.closest('tr');
+            const pivot = sorted.indexOf(focusedRow);
+            for (const [index, row] of sorted.entries()) {
+                if (row !== focusedRow) body.insertBefore(row, index < pivot ? focusedRow : null);
+            }
         });
     }
 }
