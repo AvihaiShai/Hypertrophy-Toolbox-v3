@@ -61,29 +61,78 @@ Today, an accidental Last Progression date cannot be cleared through its editor.
 | Role | Agent ID | Work |
 |---|---|---|
 | Product manager, Plan v1 | `/root/product_manager` | Section 0 and Plan v1 |
-| Product manager, response matrix and Plan v2 | Pending | Await council |
-| Architecture reviewer | Pending | Await council |
-| Test strategist | Pending | Await council |
-| Product-risk reviewer | Pending | Await council |
+| Product manager, response matrix and Plan v2 | `/root/product_manager` | Resumed by the manager after the three reviews |
+| Architecture reviewer | `/root/architecture_reviewer` | Architecture and API contracts |
+| Test strategist | `/root/test_strategist` | Test design and gate coverage |
+| Product-risk reviewer | `/root/product_risk_reviewer` | User-visible behavior and risk |
 
-Same product manager resumed and evidence gap will be recorded with Plan v2.
+Same product manager resumed for the matrix and Plan v2: **yes**. Evidence gap: **none**.
 
 ## Reviewer findings
 
-Pending independent council review.
+### Architecture reviewer (`/root/architecture_reviewer`)
+
+1. **Plan v1, sequence step 3.** The exported `updateProgressionDate(id, value)` writes the date but only updates `.progression-date`. The current row renders `.date-input` and sorts by `td.dataset.sortValue`. Registering the exported call as pending would still let the sorter read the old key after that call succeeds. For a live row, make both entry points publish the confirmed date or clear to the same cell before releasing the pending write. Preserve the existing legacy selector fallback and public signature. Cover a held exported call followed by one sort click. [Exported writer](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976d/static/js/modules/workout-log.js#L430-L451) · [Current cell](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976d/templates/workout_log.html#L114-L122)
+
+**Verdict: Needs revision.**
+
+### Test strategist (`/root/test_strategist`)
+
+**Verdict — targeted gates are sufficient.** I recommend accepting Plan v1 with these clarifications in v2.
+
+1. **Prove rejection releases an already-requested sort.** The existing date test waits for the editor to close before clicking Sort (`e2e/workout-log.spec.ts:1517–1530`). Hold the POST, click Sort once, verify the header and row order are still unchanged, then release a rejection. Assert the header updates, rows sort by the old confirmed date, the error appears, and a subsequent edit can save. Keep any expected console errors narrowly scoped to this rejection case under `e2e/console-guard.ts`.
+2. **Make the two-row race distinguish waiting for all writes from waiting for one.** Hold independent date writes on two rows. After one sort click, release one write and await its UI acknowledgment while the other stays held. Verify the sort is still pending. Release the second, assert the exact final order and header focus, and reload to verify persistence. Successful arms should continue to the real route. Release held requests in `finally`. Retain the existing score-wait regression at `e2e/workout-log.spec.ts:1048`.
+3. **Pin the API distinction with stored-value assertions.** Start from a known non-null date. Verify `""` and `null` each store SQL `NULL`, while omission and representative previously rejected falsy inputs (`false`, `0`) return `400/VALIDATION_ERROR` and preserve the stored date. The existing `TestUpdateProgressionDate` cases chiefly assert HTTP status. The current isolated fixtures suffice.
+4. **Record the exact gate union.** Run `tests/test_workout_log_routes.py`, `tests/test_app_factory.py`, and the complete Chromium specs `workout-log`, `validation-boundary`, `error-handling`, `empty-states`, `accessibility`, and `api-integration`. Include an interactive date-editor smoke, `tsc --noEmit`, the repo-wide Pyright baseline diff, and `scripts/generate_test_inventory.py --check`; regenerate the inventory if collection changes. `/unslop` requires the code and maintainability reviewers. The proposed paths require no fixture-schema change or visual rebaseline.
+
+### Product-risk reviewer (`/root/product_risk_reviewer`)
+
+1. **Sequence 3–4 · Make a rejected clear retryable.** The plan preserves the confirmed display and sort key, but the date input can still contain the rejected empty value when it reopens. Clearing an already-empty native input emits no `change` event. Restore the input’s last confirmed ISO value after rejection and verify that the user can repeat the same clear successfully without reloading or entering an intermediate date. Preserve focus if the user moved to the sort header.
+
+**Verdict: Needs revision.** The proposed change otherwise preserves the Workout Log terminology, calculation behavior and local-first storage contract.
 
 ## Response matrix
 
-Pending council findings and the manager’s proposed dispositions.
+| Finding | Reviewer | Proposed disposition | Action in Plan v2 |
+|---|---|---|---|
+| A1. The exported writer can leave the mounted date cell stale after success. | Architecture | Accept | Step 3 gives both writers the same acknowledgment and pending-write behavior. Step 4 exercises the public writer and mounted cell. |
+| P1. A rejected empty draft prevents the same native clear from emitting another change. | Product risk | Accept | Restore the last acknowledged ISO input value after rejection, preserve focus and test an identical clear without reloading. |
+| T1. A rejected pending save must release a sort already requested. | Test | Accept | Step 4 holds the response across a single click and asserts the old confirmed order and subsequent retry. |
+| T2. One completed write is insufficient for a pending sort across two rows. | Test | Accept | Release the actual writes separately and check the intervening unsorted state, final order, focus and persisted values. |
+| T3. HTTP status alone cannot verify the stored date. | Test | Accept | Step 1 reads SQL after each accepted and rejected payload. |
+| T4. State the complete verification set. | Test | Accept | Step 5 lists the Python files, full Chromium specs, interactive smoke, type and inventory checks and required reviewers. |
 
 ## Plan v2
 
-Pending council review.
+**Goal and scope.** One PR implements the approved explicit clears and waits for pending date saves when sorting Workout Log. The accepted behavior for unrelated date values, existing date formatting, chronology, missing-last ordering, scoring and schema remain part of the existing contract. Implementation and release are subject to owner approval.
+
+| Path | Change |
+|---|---|
+| `routes/workout_log.py` | Normalize the two clear inputs at the date-specific endpoint and retain existing validation and response envelopes for other inputs. Reuse the existing service and bound SQL update. |
+| `static/js/modules/workout-log.js` | Track the date operations from both public paths, publish the acknowledged date to the current editor, remove the live editor’s substitution of today, and await score and date writes in the sorter. |
+| `tests/test_workout_log_routes.py`, `e2e/workout-log.spec.ts` | Extend the existing route class and guarded sorting fixture. Use isolated state and exercise the actual editor, public writer and sorter. |
+| `docs/workout_log_date_saves/PLANNING.md` | Record the council and owner decisions. Regenerate the standard `docs/test_inventory/` output when collection changes. |
+
+**Sequence**
+
+1. Start each route case with a known saved date. Prove that omission, `false` and `0` return `400/VALIDATION_ERROR` and preserve the stored date. Prove that each of `""` and JSON null independently returns the usual successful envelope and yields SQL `NULL`. Also exercise a valid ISO date, clearing an already-empty row, missing ID and unknown ID. Use the existing fixture and direct database readback.
+2. In `POST /update_progression_date`, check the presence of the key separately from its value. Normalize exactly the two clear inputs to Python `None`; retain the existing error paths for the other previously rejected inputs. Let `update_progression_date_entry` bind the resulting value and perform its existing existence check. No migration or new date parser is required.
+3. Register each date operation synchronously when it starts, including calls made through `window.updateProgressionDate(id, value)`. The tracked operation covers the write, the handling of the acknowledgment or rejection, and the resulting UI update. The sort click takes account of all score and date operations already pending at that click, including queued operations. Independent rows can save concurrently. For the same row, sequence submitted writes in submission order across both entry points, so a delayed first response cannot undo a later successful write in SQLite. A failed operation releases its slot and later writes can proceed. Protect any newer active edit from an earlier callback hiding its input, changing its draft or moving focus.
+   
+   For a mounted current-template row, a success publishes the saved ISO string or empty key to the cell's `data-sort-value`, updates its displayed label and accessible prompt, and synchronizes the date input with that confirmed value before the pending operation resolves. A clear shows **Set Date** and an empty native input. Keep the input synchronized unless it owns a newer edit; in that case preserve the newer draft while committing the acknowledged display and sort key. Keep the public function signature and the legacy selector fallback for older markup. Remove the second listener's substitution of today in the live editor. After rejection keep the last confirmed display and key, restore that confirmed value to the native input when the attempt still owns the draft, and report the error. A later identical clear must emit a write. Preserve focus on a header or other control the user has selected.
+4. Exercise the behavior in Chromium, with one sort click per race. Hold requests with explicit release signals; when the response should succeed, continue to the real endpoint. Release every held request in `finally`.
+   - Hold writes on two rows. Include the public writer on a mounted row alongside the live editor and include a clear. Click a visible header while both writes are pending and assert header state and row order are unchanged. Release one and wait for its acknowledgment in its cell; order and header still wait. Release the second and assert the exact resulting order, accessible labels, input/sort-key values, and header focus. Reload and verify both persisted values. Exercise missing-last ordering in both directions.
+   - From a known saved date, clear through the native input, hold the POST, click Sort once and confirm it is pending. Return an explicit rejection. Assert the error, header update, order from the old confirmed value and unchanged focus. Reopen the editor and verify the native input holds the old ISO date. Clear it again without a reload or intermediate edit, let it succeed and verify **Set Date** after reload. Limit expected console errors to the rejection case with the repository’s console guard.
+   - Exercise successive attempts for the same row through the supported entry points, including overlap with a newer edit. An earlier settlement must leave the newer draft and focus intact; after the later save, the displayed/key/input values and persisted date agree. Retain the existing score-wait test.
+5. Run `tests/test_workout_log_routes.py` and `tests/test_app_factory.py`. Run all cases in the Chromium specs `workout-log`, `validation-boundary`, `error-handling`, `empty-states`, `accessibility`, and `api-integration`. Perform an interactive date-editor smoke on an isolated fixture, including a clear, reopening the editor and sorting. Run `tsc --noEmit`, the repository-wide Pyright baseline diff and `scripts/generate_test_inventory.py --check`. Regenerate the inventory if collection changes and verify it again. Complete `/unslop` with code and maintainability reviewers. Record results and migration notes on the two newly accepted clear inputs and sort timing in the PR. The owner merges.
+
+**Effort and dependencies.** Medium implementation. The API contract change requires Gate 0 and a council-reviewed Gate 1. The combined scope has one Gate 0 approval. The architecture and product-risk reviewers requested revisions to v1. Their confirmation of v2 and the owner’s Gate 1 decision are pending.
 
 ## Sign-off
 
 - [x] Gate 0 approved.
-- [ ] Every reviewer finding has a disposition.
-- [ ] Council provenance is complete.
+- [x] Every reviewer finding has a proposed disposition.
+- [x] Council provenance is complete.
+- [ ] Architecture and product-risk reviewers confirmed the revisions.
 - [ ] Owner approved Plan v2 at Gate 1.
 - [ ] Ready to implement.
