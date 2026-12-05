@@ -9,7 +9,7 @@ The owner approved the private-record handling, the keep/split/archive policy an
 20–30-document batches on 2026-10-26. The first commission was **one public pilot**,
 merged as #653 (`7cec3466`); the private H1 review has its own, separate start. Every
 merge requires a separate approval naming the PR number and exact head SHA. See the
-[pilot record](PILOT_CSS.md).
+[pilot record](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5e4db3304b200c5543ff072db5d5316a8d5d2ee7/docs/docs_cutover/PILOT_CSS.md).
 
 ## Decision rules
 
@@ -87,8 +87,10 @@ scope and gates; documentation cutover does not establish that deliverable.
 
 ## Pilot boundary and next review
 
-The [CSS pilot](PILOT_CSS.md) accounts for twenty related evidence documents, with
-thirteen KEEP, one SPLIT and six ARCHIVE dispositions. Navigation repairs and this
+The [CSS pilot](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5e4db3304b200c5543ff072db5d5316a8d5d2ee7/docs/docs_cutover/PILOT_CSS.md) accounts for twenty related evidence documents, with
+thirteen KEEP, one SPLIT and six ARCHIVE dispositions. Its
+[manifest](PILOT_CSS_MANIFEST.csv) binds each original path, blob and SHA-256 to its
+disposition, destination and resulting identity. Navigation repairs and this
 acceptance record are included in the same PR. Original measurements, accepted
 limitations, contracts and signed decisions are preserved.
 

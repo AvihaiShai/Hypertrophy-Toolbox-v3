@@ -4,7 +4,7 @@
 recorded §13.0 ledger condition is met on main (#544, `b4a2653c`), so by the
 owner's wording it takes effect without a further signature. C4 is not approved.**
 Prepared 2026-10-20 on an isolated checkout of `main`; exact readings are in
-[`EVIDENCE.md`](EVIDENCE.md) and [`main-js-jobs.csv`](main-js-jobs.csv).
+[`EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5e4db3304b200c5543ff072db5d5316a8d5d2ee7/docs/r23_js_unit_promotion/EVIDENCE.md) and [`main-js-jobs.csv`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5e4db3304b200c5543ff072db5d5316a8d5d2ee7/docs/r23_js_unit_promotion/main-js-jobs.csv).
 
 ## Owner decision — 2026-10-21
 
@@ -99,7 +99,7 @@ check. The renaming rule is in
 
 The complete current-run audit also preserves runs after qualification, cancelled
 carriers, rerun attempts and any in-progress carrier instead of selecting only
-green rows. Its exact cutoff and counts are in EVIDENCE.md.
+green rows. Its exact cutoff and counts are in [`EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5e4db3304b200c5543ff072db5d5316a8d5d2ee7/docs/r23_js_unit_promotion/EVIDENCE.md).
 
 ## Scope of the approval
 

@@ -104,6 +104,6 @@ removing the long-tail search affordance.
 
 - [PLANNING.md §5](PLANNING.md#5-youtube-reference-decision-pattern-a--single-button-modal) -
   original design and accepted hybrid approach.
-- [EXECUTION_LOG.md §5 shipped](EXECUTION_LOG.md#2026-05-11--5-shipped-on-main-youtube-reference-video-modal) -
+- [EXECUTION_LOG.md §5 shipped](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5e4db3304b200c5543ff072db5d5316a8d5d2ee7/docs/workout_cool_integration/EXECUTION_LOG.md#2026-05-11--5-shipped-on-main-youtube-reference-video-modal) -
   what landed on `main`.
 - [../../CHANGELOG.md](../CHANGELOG.md) - release note for the schema/UI ship.
