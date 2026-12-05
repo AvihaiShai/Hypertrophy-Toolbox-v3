@@ -1,7 +1,7 @@
 # CSS `theme-dark.css` inertia arc — **P3-a0** audit evidence
 
 *Packet **P3-a0** of the WP4.4 closeout proposal **P3**. Plan:
-[`docs/css_theme_dark_p3/PLANNING.md`](css_theme_dark_p3/PLANNING.md). Naming per **Q4**
+[`css_theme_dark_p3/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/css_theme_dark_p3/PLANNING.md). Naming per **Q4**
 (flat `docs/CSS_THEME_DARK_P3_<PACKET>_EVIDENCE.md`).*
 
 **Authority.** Gate 0 and Gate 1 were both signed by the owner on 2026-08-02, and execution
@@ -1247,11 +1247,11 @@ defect it fixes affects every future CSS packet.
 
 ## See also
 
-- [`docs/css_theme_dark_p3/PLANNING.md`](css_theme_dark_p3/PLANNING.md) — Section 0, Gate 0
+- [`css_theme_dark_p3/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/css_theme_dark_p3/PLANNING.md) — Section 0, Gate 0
   rulings Q1/Q3/Q4/Q5/Q6/Q8/Q9/Q10/Q11, Plan v2, the v2 gate table, O1′–O15, P-1…P-8
 - [`docs/CSS_PHASE4_WP4_4_A_BASELINE_EVIDENCE.md`](CSS_PHASE4_WP4_4_A_BASELINE_EVIDENCE.md) §8
   (blind-spot register), §12 (gates)
-- [`docs/CSS_PHASE4_WP4_4_J_THEME_DARK_EVIDENCE.md`](CSS_PHASE4_WP4_4_J_THEME_DARK_EVIDENCE.md)
+- [`CSS_PHASE4_WP4_4_J_THEME_DARK_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_J_THEME_DARK_EVIDENCE.md)
   — the packet that measured the inertia
 - [`docs/CSS_PHASE4_WP4_4_LINUX_INHERITED_REDS.json`](CSS_PHASE4_WP4_4_LINUX_INHERITED_REDS.json)
   — schema v2; `uncertifiableElements` is the C7 source

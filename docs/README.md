@@ -79,12 +79,9 @@ The archive container is indexed separately below.
 
 - [worktree_cleanup/](worktree_cleanup/) — campaign closed by owner decision on 2026-11-10 (#669); the closeout, owner acceptance and evidence stay here; the three plans are archived (see *Archive*), and the navigation stub is retired below
 
-- [css_phase4_wp4_4/](css_phase4_wp4_4/) — completed WP4.4 arc and handoff history
-- [Scale-button cleanup](css_scale_btn_cleanup/EVIDENCE.md) — measurements for the eleven removed rules and the [original reviewer findings](css_scale_btn_cleanup/COUNCIL_FINDINGS.md)
-- [css_table_helpers_cleanup/](css_table_helpers_cleanup/) — completed table-helper cleanup and evidence
-- [css_theme_dark_p3/](css_theme_dark_p3/) — arc terminated after shipped a0; no later packet authorized
+- [css_phase4_wp4_4/](css_phase4_wp4_4/) — completed WP4.4 arc: the plan that owns its method and constraint tables, and the N4 continuation authority
+- [css_table_helpers_cleanup/](css_table_helpers_cleanup/) — completed table-helper cleanup evidence
 - [deep_gate_robustness_gate0/](deep_gate_robustness_gate0/) — shipped: Gate 1 implementation #474 (`55953069`, deep-gate e2e selection fail-closed)
-- [dnone_display_utilities/](dnone_display_utilities/) — shipped display-utility cleanup evidence
 - [fatigue_meter/](fatigue_meter/) — shipped meter and heatmap; Stage 4 closed, with calibration contracts and evidence retained
 - [msys_destination_validation/](msys_destination_validation/) — guard destination validation and drive-root monitor, merged in #654; delegated acceptance and coverage limits in its closeout
 - [pyright_filter_predicates/](pyright_filter_predicates/) — closed Pyright burn-down record

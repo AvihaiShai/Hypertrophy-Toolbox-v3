@@ -275,7 +275,7 @@ currently wrong — PR description must carry migration notes.
 | **D3** | P1 flips `test_priority7_error_handling.py:193` from 418→500 to 418→418 — was the 500 behavior ever intentionally specified? | **No. Approved.** §3b traced the assertion to `7aee742` (WP0.1, PR #112), written to lock a behavior-preserving refactor, not to choose a contract. 500-for-unrecognized-HTTP-errors is a bug | P1 |
 | **D4** | Sequencing against the WP4.4 CSS arc | **Run all five now.** The arc closed at `k`; CSS closeouts P1/P2 merged (`d543a4b`, `4b0670b`); CSS-P3 is planning-only and edits `static/css/theme-dark.css` only — R4 still forbids unlinking, so it never touches `base.html`. The file-overlap objection to P4 is void | §6 |
 
-**D4 is corroborated by the CSS-P3 plan itself** (`docs/css_theme_dark_p3/PLANNING.md`, PR #225):
+**D4 is corroborated by the CSS-P3 plan itself** (`https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/css_theme_dark_p3/PLANNING.md`, PR #225):
 its scope section rules *"R4 — unlinking `theme-dark.css`, and any edit to `templates/base.html`.
 **Out entirely**"*, and its council review records `templates/base.html untouched`. So P4 and
 CSS-P3 have no file in common.

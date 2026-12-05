@@ -2,7 +2,7 @@
 
 These lock the premises WP4.4-h's deletions rest on. Each test fails under its
 own violation (F16); the red-path proofs are recorded in
-`docs/CSS_PHASE4_WP4_4_H_COMPONENTS_DEAD_EVIDENCE.md`.
+`https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_H_COMPONENTS_DEAD_EVIDENCE.md`.
 
 This file is packet-owned. It is not, and must not be confused with, the shared
 `tests/test_css_cascade_contracts.py`, which this packet runs and never edits.
