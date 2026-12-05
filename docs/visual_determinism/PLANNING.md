@@ -410,6 +410,9 @@ play-icon state, because the fixture is now catalog-upgraded before first paint.
 the intended convergence, not a regression — it is the state a real user's app reaches
 1.6 s after launch.
 
+For baseline recovery in a shared checkout, stage the reviewed files by explicit path.
+Do not use `git add -A`, stash the whole working tree, run `git reset --hard` or `git clean`, or force-push.
+
 ---
 
 ## 6. Evidence — commands and raw results
