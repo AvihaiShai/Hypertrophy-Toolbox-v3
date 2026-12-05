@@ -490,7 +490,7 @@ starting one.**
 - **User Profile v2:** per-exercise overrides, auto-updated lifts, bodyweight
   add-ons, confidence display, and future related-exercise transfer ratios.
   The current DB has no profile/lift/log evidence; the shipped 2A infrastructure
-  (`exercise_transfer_ratios` schema, [`RELATED_EXERCISE_TRANSFER_DESIGN.md`](user_profile/RELATED_EXERCISE_TRANSFER_DESIGN.md))
+  (`exercise_transfer_ratios` schema, [`RELATED_EXERCISE_TRANSFER_DESIGN.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a01b5823768c71f684dc0589d0aec736d7f75332/docs/user_profile/RELATED_EXERCISE_TRANSFER_DESIGN.md))
   is in place but unpopulated. Product ideas, not nearly finished activities.
 - **Fatigue Phase 3:** owner-supplied landmarks for six unranked muscles,
   systemic/joint fatigue, decay, `%1RM`, technique modifiers, custom thresholds,

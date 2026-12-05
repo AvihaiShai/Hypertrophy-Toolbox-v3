@@ -271,7 +271,7 @@ Reproduction: `git ls-tree -d --name-only 7ac1af2d:docs` gives **44 tracked imme
 
 | Advisory disposition | Count | Folders |
 |---|---|---|
-| Keep references / assessments | 5 | ai_workflow, product, test_inventory, ci_cd_phase3, refactor_optional |
+| Keep references / assessments | 5 | ai_workflow, product, test_inventory, ci_cd_phase3, refactor_optional (retired 2026-12-05 after #480, #621, #622 and #623 closed; [record](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/tree/a01b5823768c71f684dc0589d0aec736d7f75332/docs/refactor_optional)) |
 | Keep pending decisions / holds | 3 | worktree_cleanup, deep_gate_linux_visual_failure_20260831, deep_gate_robustness_gate0 |
 | Preserve live records; consider later split | 16 | agent_roles, backup_confirmation_continuity, doc_truth, fatigue_meter, finding1_residual, ki005_controls_persistence, release_pipeline, testing_d4_invariants, testing_phase2, testing_phase3, toast_action_continuity, toast_type_word_collision, user_profile, volume_failure_feedback, workout_cool_integration, visual_determinism |
 | Conditional archive candidates | 19 | agent_workflow_integrity, backup_schema_version, blank_null_rep_bounds, css_phase4_wp4_4, [css_scale_btn_cleanup](../css_scale_btn_cleanup/EVIDENCE.md), css_table_helpers_cleanup, css_theme_dark_p3, dnone_display_utilities, local_first_assets, p1_4_debug_scaffolding, page_readiness, pyright_filter_predicates, [pyright_volume_progress](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/67c6f11540d62a51eb3682af8f30a74842713592/docs/pyright_volume_progress/PLANNING.md), pyright_volume_splitter, quality_gate_routing, scan, superset_routine_selection, visual_baseline_win32, wpb4_unassigned_bucket |

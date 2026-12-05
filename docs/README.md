@@ -45,7 +45,7 @@ Source contracts, approval boundaries and evidence remain in the retained docume
 
 Active includes current references, deferred work, and records awaiting reconciliation.
 Closed describes execution status; current contracts and evidence in those folders stay in place.
-Proposed entries do not authorize implementation. The archive container is indexed separately below.
+The archive container is indexed separately below.
 
 ### Active
 
@@ -94,10 +94,6 @@ Proposed entries do not authorize implementation. The archive container is index
 - [user_profile/](user_profile/) — shipped profile; design and estimator/calibration references remain current
 - [visual_baseline_win32/](visual_baseline_win32/) — superseded Windows-baseline recovery evidence
 - [workout_cool_integration/](workout_cool_integration/) — shipped integration; media rules, provenance, and video reference remain current
-
-### Proposed
-
-- [refactor_optional/](refactor_optional/) — optional-refactor assessments; no implementation approval is implied
 
 ## Archive
 
