@@ -86,7 +86,7 @@ Each subject was searched in `docs/DECISIONS.md`, the OD table in `docs/REFACTOR
 | `OPEN_WORK_EXECUTION_PLAN.md:101` | "Only the unselected leads remain … each needs a new owner decision." | Updated when each PR lands. |
 | #754 precheck (`static/js/modules/exports.js:37-40`; `export_deferred_proposals/PLANNING.md:98-101,369`) | Export All Tables refuses when the saved plan is empty. Relaxing it was out of #712's scope. | **Out of scope here too.** Lead 1 closes the real gap (exporting the log with an empty plan) without touching the precheck. |
 | Toast rulings (`static/js/modules/toast.js:27-55,105-124,340-353`) | The action slot stays inside `#toast-body`; callers must not query toast internals (council finding A4). | Lead 4 keeps the slot where it is. No caller touches toast DOM. |
-| Motion D20 A (`docs/motion_redesign/PLANNING.md:10`) | Loading indicators survive in reduced motion. | Lead 3 reuses the spinner unchanged. |
+| Motion D20 A (`https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/motion_redesign/PLANNING.md:10`) | Loading indicators survive in reduced motion. | Lead 3 reuses the spinner unchanged. |
 
 ### Scope
 
@@ -658,7 +658,7 @@ I read the plan in full and checked each test and CI claim below against the fil
   - That test runs inside `pytest tests/` (`d:\development\Hypertrophy-Toolbox-v3-main\.github\workflows\ci.yml:1100`), which feeds the required `Run Tests` check (`d:\development\Hypertrophy-Toolbox-v3-main\scripts\release_gate.py:51`).
   - The PR B table (plan lines 367-382) doesn't list the JSON, and the PR B gates (lines 432-440) list no pytest.
   - The obvious repair, `scripts\css_audit\emit_baseline.py`, rewrites the whole file (`emit_baseline.py:111`) and is itself routed to `/verify-suite` (`QUALITY_GATE.md:54`).
-  - Two earlier plans hand-edited the affected digests instead: `d:\development\Hypertrophy-Toolbox-v3-main\docs\workout_log_pilot\PLANNING.md:417-418,1047-1049,1271-1275` and `d:\development\Hypertrophy-Toolbox-v3-main\docs\workout_plan_redesign\PLANNING.md:1370-1372`.
+  - Two earlier plans hand-edited the affected digests instead: [`workout_log_pilot/PLANNING.md:417-418,1047-1049,1271-1275`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/workout_log_pilot/PLANNING.md?plain=1#L417-L418) and [`workout_plan_redesign/PLANNING.md:1370-1372`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/workout_plan_redesign/PLANNING.md?plain=1#L1370-L1372).
 - **Change for v2:** Add `docs/CSS_PHASE4_WP4_4_A_BASELINE.json` to PR B. After the PNGs are committed, hand-edit `nameAndSizeSha256` for the two `visual.spec.ts-snapshots` folders, computed with the test's own algorithm. Edit the two thumbnail-folder digests too, but only if a `log-*` capture moved. Never run `emit_baseline.py`. `EXPECTED_SNAPSHOT_COUNTS` (`:46-51`) stays 66/15. Add the pytest targets listed in finding 3.
 
 **2. Should-fix: PR A expected gates.**
@@ -1451,7 +1451,7 @@ It ships in PR A. If OD-3 and OD-5 are both no, it ships as a docs-only PR (prod
      for `win32/visual.spec.ts-snapshots` and `linux/visual.spec.ts-snapshots`. Compute each with the
      test's own algorithm: sort the file names, then feed SHA-256 each name in UTF-8 followed by its
      decimal byte size (`tests/test_css_wp4_4_a_baseline_contracts.py:628-639`). This follows the
-     `docs/workout_log_pilot/PLANNING.md` and `docs/workout_plan_redesign/PLANNING.md` precedent.
+     `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/workout_log_pilot/PLANNING.md` and `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/workout_plan_redesign/PLANNING.md` precedent.
    - Leave the two thumbnail-folder digests alone. No `log-*` capture can have moved by this point:
      step 1 stops on a win32 thumbnail that reds on the branch only, and step 2 stops on any Linux
      `log-*` difference.
