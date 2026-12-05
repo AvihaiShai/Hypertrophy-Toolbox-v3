@@ -214,7 +214,7 @@ Q1–Q7 from round 3 are **closed as agreed**; their outcomes are now in §2 (A3
 | WS1b+ | DELEGATED SELECTION 2026-10-20 (§12) — three slices selected and prepared as separate PRs; the rest deferred on named triggers or declined. Not an owner Gate 1; each PR lands only on the owner's merge confirmation naming it. | None — delegated selection, not an owner approval (§12) |
 | WS2 | (b) SHIPPED #527 (`de05ef29`, 2026-10-19); (d) SHIPPED #561 (`498e3b34`, 2026-10-23); other candidates unselected. Parallel conditions in §4 apply. | |
 | WS3 | SHIPPED #545 (`d98f45d3`, 2026-10-21); Gate 1 was a delegated team decision ([app-factory plan §V19](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/app_factory/PLANNING.md?plain=1#L1821)); Gate 2 was not given; the owner waived it on 2026-11-16, with no retrospective review owed ([decision receipt](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/593#issuecomment-6902798192)); see [app-factory plan status](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/app_factory/PLANNING.md?plain=1#L5). | |
-| WS4 | Slice 1 SHIPPED #556 (`c7782854`); later handlers unselected (#594). | |
+| WS4 | Slice 1 shipped in #556 (`c7782854`). The post-redesign review declined the proposed `GET /get_workout_plan` extraction and closed WS4. [Decision in #594](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/594#issuecomment-7439918644). | |
 | WS5 | DRAFT — selected manifest and own approvals remain pending. Q8(a) permits independent implementation under §11's isolation conditions; lower priority than WS3. | |
 | WS6 | DEFERRED | |
 

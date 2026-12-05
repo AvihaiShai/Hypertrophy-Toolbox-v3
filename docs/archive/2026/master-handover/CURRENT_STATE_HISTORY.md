@@ -147,7 +147,7 @@ Constraints to know before acting. Decisions and obligations live in queue §0.2
 - [`release_pipeline/`](../../../release_pipeline/PLANNING.md): R3, deep-gate entry conditions.
 - [`deep_gate_linux_visual_failure_20260831/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE1.md): option C landed as #548; scheduled-compare evidence is pending (queue §0.2).
 - [`visual_determinism/`](../../../visual_determinism/PLANNING.md): the ADR-011 residual.
-- [`service_extraction/`](../../../service_extraction/PLANNING.md): WS4 handlers after slice 1, each with its own gates.
+- [`service_extraction/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c2aeec449541a72bbcc1feef4538576d87f38da8/docs/service_extraction/PLANNING.md): WS4 handlers after slice 1, each with its own gates.
 - [`worktree_cleanup/`](../worktree-plans/operation-a/PLANNING.md): Operation A ([`CLOSEOUT.md`](../../../worktree_cleanup/CLOSEOUT.md) §19–§20).
 - [`ci_cd_expansion/`](../../../ci_cd_expansion/PLANNING.md): post-split scheduled qualification; settings C1b/C1c, C2, C3 and C4; B4, D1 and F1/F3 unstarted.
 

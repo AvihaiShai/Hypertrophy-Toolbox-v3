@@ -59,7 +59,6 @@ The archive container is indexed separately below.
 - [project_direction/](project_direction/) — agreed project direction, owner decisions and workstream sequencing
 - [r23_js_unit_promotion/](r23_js_unit_promotion/) — JS-unit Q4/D2 decision record
 - [release_pipeline/](release_pipeline/) — shipped pipeline and remaining release/deep-gate entry conditions
-- [service_extraction/](service_extraction/) — WS4 service extraction; slice 1 shipped in #556
 - [test_inventory/](test_inventory/) — generated test inventory checked by CI
 - [testing_phase2/](testing_phase2/) — current, test-pinned accessibility exceptions
 - [testing_phase3/](testing_phase3/) — the JS-unit observation ledger
@@ -87,6 +86,8 @@ For current UI work, use the [design brief](product/DESIGN_BRIEF.md) for the shi
 - **[archive/2026/worktree-plans/](archive/2026/worktree-plans/)** - Closed worktree cleanup plans, archived 2026-11-15 (#688) with their text unchanged apart from link repairs: [P1.2 ledger](archive/2026/worktree-plans/p1_2/PLANNING.md) (August 2026), [Operation A council record](archive/2026/worktree-plans/operation-a/PLANNING.md) and [drive-root amendment council record](archive/2026/worktree-plans/drive-root-amendment/PLANNING.md) (published in #659). The campaign was closed by #669; current rules: `ai_workflow/PARALLEL_WORKFLOW.md`, closeout: `worktree_cleanup/CLOSEOUT.md`.
 
 ## Removed From Active Docs
+
+[PR #556](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/556) moved exercise removal into the Workout Plan service. The post-redesign review closed the workstream and recorded the deferred follow-ups in [#594](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/594#issuecomment-7439918644).
 
 Two superseded guides were retired to Git history on 2026-11-11 by #670:
 [`FILTER_VIEW_MODE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/04816d8d8d6ee576ae3f2738468e29d8078fa293/docs/FILTER_VIEW_MODE.md)
