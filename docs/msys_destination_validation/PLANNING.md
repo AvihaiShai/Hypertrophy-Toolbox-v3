@@ -21,7 +21,7 @@ and introduces a monitoring workflow. Gate 0 and a council-reviewed Gate 1 are b
 of that commit: #483 as `0f1ac2ed66c2`, #508 as `654e929d83d1`, #510 as `b114d5500439` (base
 `main`, head `ef670f4427ac`), #507 as `a81b3685`. Nothing on `origin/main` implements destination
 validation or a drive-root delta check. Evidence base:
-`artifacts/msys-gate0-20261028/RECONCILIATION_INPUT.md`, cited below as "input §n".
+`artifacts/msys-gate0-20261028/RECONCILIATION_INPUT.md`, cited below as "input §n". Its committed copy was [retired on 2026-12-05](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/msys_destination_validation/evidence/RECONCILIATION_INPUT.md).
 
 ---
 
@@ -599,8 +599,8 @@ agent `a96acae55b870d077`.
 
 ## Reviewer findings
 
-Round 1, 2026-10-28. The verbatim reports are in
-`docs/msys_destination_validation/reviews/round1-<role>-<id>.md`, copied from
+Round 1, 2026-10-28. The verbatim reports were in
+`docs/msys_destination_validation/reviews/round1-<role>-<id>.md` ([retired 2026-12-05](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/tree/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/msys_destination_validation/reviews)), copied from
 `artifacts/msys-council/round1-<role>-<id>.md` (gitignored). The manager made the copies
 byte-for-byte. SHA-256 as reported by the manager:
 - architecture-reviewer: `d8dab0f0a3d5b6993c51df8681a621367eb7013fcec1a8dedf705a3c7cc096ac`
@@ -610,7 +610,7 @@ byte-for-byte. SHA-256 as reported by the manager:
 The lines below are summaries for navigation only.
 
 ### architecture-reviewer (agent `aaf09a27b405eb90f`)
-Verbatim: `docs/msys_destination_validation/reviews/round1-architecture-reviewer-aaf09a27b405eb90f.md`
+Verbatim: `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/msys_destination_validation/reviews/round1-architecture-reviewer-aaf09a27b405eb90f.md`
 - AR-B1 (blocking): P6 cannot fail under the guard arm, because the existing depth deny fires first.
   The plan's merge rule would therefore block itself.
 - AR-B2 (blocking): D1 ("called once at the entry point") cannot deliver D5(ii)'s re-scan of
@@ -644,7 +644,7 @@ Verbatim: `docs/msys_destination_validation/reviews/round1-architecture-reviewer
   limits.
 
 ### test-strategist (agent `a344c4ffa667a08e7`)
-Verbatim: `docs/msys_destination_validation/reviews/round1-test-strategist-a344c4ffa667a08e7.md`.
+Verbatim: `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/msys_destination_validation/reviews/round1-test-strategist-a344c4ffa667a08e7.md`.
 The report leaves its notes unnumbered; TS-N1 to TS-N6 are this PM's labels, in bullet order.
 - TS-B1 (blocking): the AC7 arms do not cover each control, and nothing can fail on the allow side.
   It proposes per-control arms in both directions.
@@ -678,7 +678,7 @@ The report leaves its notes unnumbered; TS-N1 to TS-N6 are this PM's labels, in 
   change.
 
 ### product-risk-reviewer (agent `a687e7ec870ed0106`)
-Verbatim: `docs/msys_destination_validation/reviews/round1-product-risk-reviewer-a687e7ec870ed0106.md`
+Verbatim: `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/msys_destination_validation/reviews/round1-product-risk-reviewer-a687e7ec870ed0106.md`
 - PR-B1 (blocking): the refusal text claims a resolved path that is false or unknowable
   (conservative refusals, a `cd` in the command, read-only R3, "would create").
 - PR-S1: token-boundary false positives (globs, pathspecs, `%VAR%`, `${VAR}`, `(expr)`, JS regex
@@ -712,7 +712,7 @@ MG text beyond the resolutions that cite MG.
 ### Round 2 — delta review of Plan v2 (2026-10-28; same three agents, resumed)
 
 The manager copied the verbatim reports byte-for-byte to
-`docs/msys_destination_validation/reviews/round2-<role>-<id>.md`. SHA-256 as reported by the
+`docs/msys_destination_validation/reviews/round2-<role>-<id>.md` ([retired 2026-12-05](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/tree/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/msys_destination_validation/reviews)). SHA-256 as reported by the
 manager:
 - architecture-reviewer: `0eded07eb3eb2d8f1314cc4a2b91cd23bc8d17d3df1e88b00c67d5ebedd97447`
 - test-strategist: `719dbac70c894fb06c843cc73949d53a0a4a31f8cc8911307f28154a75c2cf65`
@@ -722,7 +722,7 @@ Verdicts: architecture — no blocking; product-risk — no blocking; test-strat
 TS2-B1/B2/B3. The reviewers number their own findings `S-n`, `N-n` and `NEW-n`. This list prefixes
 them AR2-, PR2- and TS2- (TS2-N1/N2 are this PM's labels for TS's two unnumbered notes).
 
-**architecture-reviewer (`aaf09a27b405eb90f`)** — `reviews/round2-architecture-reviewer-aaf09a27b405eb90f.md`
+**architecture-reviewer (`aaf09a27b405eb90f`)** — [`reviews/round2-architecture-reviewer-aaf09a27b405eb90f.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/msys_destination_validation/reviews/round2-architecture-reviewer-aaf09a27b405eb90f.md)
 - AR2-S1 (should-fix): D7 withholds the resolved path beyond must-address (5). Keep a conditional
   clause, and match `cd`/`sl` on word boundaries.
 - AR2-S2 (should-fix): R20 refuses a `NAME=` word that AC2 allows. State the AC1(b)-over-AC2
@@ -738,7 +738,7 @@ them AR2-, PR2- and TS2- (TS2-N1/N2 are this PM's labels for TS's two unnumbered
 - AR2-N5: the corpus pass has no blocking rule.
 - AR2-N6: the hard-coded H4 paths in `protected[]` are acceptable as print-only.
 
-**test-strategist (`a344c4ffa667a08e7`)** — `reviews/round2-test-strategist-a344c4ffa667a08e7.md`
+**test-strategist (`a344c4ffa667a08e7`)** — [`reviews/round2-test-strategist-a344c4ffa667a08e7.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/msys_destination_validation/reviews/round2-test-strategist-a344c4ffa667a08e7.md)
 - TS2-B1 (blocking): M-lock lists H1c, which can pass under the mutation (non-deterministic).
 - TS2-B2 (blocking): expected sets are incomplete or contradict the tests (G-noop, G-region,
   G-interp, G-offset/P6a, M-new, M-fault/M2, M-write placement, M-sessionfile, M-sessionid ids).
@@ -751,7 +751,7 @@ them AR2-, PR2- and TS2- (TS2-N1/N2 are this PM's labels for TS's two unnumbered
 - TS2-N1 (note): is M6's UNKNOWN in M-unknown's scope?
 - TS2-N2 (note): fix `-k` and node granularity together.
 
-**product-risk-reviewer (`a687e7ec870ed0106`)** — `reviews/round2-product-risk-reviewer-a687e7ec870ed0106.md`
+**product-risk-reviewer (`a687e7ec870ed0106`)** — [`reviews/round2-product-risk-reviewer-a687e7ec870ed0106.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/msys_destination_validation/reviews/round2-product-risk-reviewer-a687e7ec870ed0106.md)
 - PR2-NEW-1 (should-fix): the conservative remainder contradicts its first sentence.
 - PR2-NEW-2 (should-fix): "since this session started" is wrong after resume/clear/mid-session.
   Several UNKNOWN cases lack exact texts.
@@ -766,7 +766,7 @@ them AR2-, PR2- and TS2- (TS2-N1/N2 are this PM's labels for TS's two unnumbered
 
 ### Round 3 — delta review of Plan v2 rev. round 2 (2026-10-28; test-strategist only, resumed)
 
-Verbatim: `docs/msys_destination_validation/reviews/round3-test-strategist-a344c4ffa667a08e7.md`.
+Verbatim: `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/msys_destination_validation/reviews/round3-test-strategist-a344c4ffa667a08e7.md`.
 SHA-256 as reported by the manager:
 `e8d28a7b0895e408bf8fb53cb7bf1c8102a8f9594ec3de404ece074c1ebbbb1b`.
 
@@ -1047,7 +1047,7 @@ G-message arms prove that P1a and P1b discriminate.
 | `tests/test_drive_root_monitor.py` | new | PR-1 | M-, H- rows. |
 | `docs/test_inventory/TEST_INVENTORY.md`, `.json` | regenerate | PR-1 | Generator only. |
 | `docs/msys_destination_validation/PLANNING.md` | modify | PR-1, PR-2 | Plan, evidence. |
-| `docs/msys_destination_validation/reviews/round1-*.md`, `round2-*.md` (three each; + round 3) | new | PR-1 | Byte-for-byte copies by the manager, SHA-256 recorded under Reviewer findings. |
+| `docs/msys_destination_validation/reviews/round1-*.md`, `round2-*.md` (three each; + round 3) | new | PR-1 | Byte-for-byte copies by the manager, SHA-256 recorded under Reviewer findings. [Retired 2026-12-05](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/tree/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/msys_destination_validation/reviews). |
 | `docs/msys_destination_validation/CLOSEOUT.md` | new / modify | PR-1 (implementation level), PR-2 (merge, installation, operational) | The four AC10 levels with evidence paths. |
 | `artifacts/msys-ac7-<UTC>/`, `artifacts/msys-corpus-<UTC>/` (gitignored) | new | — | Arm evidence; corpus hits. |
 | `C:\ht\MSYS-INSTALL\backup-<UTC>\`, `staged-<UTC>\`, `ROLLBACK.ps1` | new, outside repo | — | Backups, staged blobs, rollback. |
@@ -1805,7 +1805,7 @@ and observed outcome. Evidence: `C:\ht\MSYS-AC7\runs\68d52ba7-sol-full\G-message
 
 ### Diff-time review (round 2) — delta review of fix commit `a7aa516317a27fcc6350da6368a41221d03f386f`
 
-The verbatim files `reviews/diff2-*` are retained. Summaries were relayed by the manager.
+The verbatim files `reviews/diff2-*` were retired on 2026-12-05 ([last copy](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/tree/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/msys_destination_validation/reviews)). Summaries were relayed by the manager.
 Dispositions are by the manager under the owner's delegation; all accepted.
 
 | Reviewer | Result | Disposition / owner of the action |

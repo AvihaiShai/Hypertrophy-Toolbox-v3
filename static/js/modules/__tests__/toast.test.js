@@ -14,7 +14,7 @@
 // a = error, b = warning, c = success, d = info (so B45a is `B45-error`).
 //
 // KI-010 FIX, 2026-08-27. Gate 1 signed; plan and owner rulings in
-// docs/toast_type_word_collision/PLANNING.md. B45 and B43 were
+// https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_type_word_collision/PLANNING.md. B45 and B43 were
 // CHARACTERIZATION cases pinning a defect; they are DELIBERATELY INVERTED
 // here and parametrised over all four type words as B45a-d and B43a-d.
 // B46a-d and B47a-d are new. If you are reviewing a diff that reverts the

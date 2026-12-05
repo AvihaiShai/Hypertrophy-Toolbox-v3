@@ -1,6 +1,6 @@
 """Importing ``app`` does no data work; ``init_runtime()`` alone decides the database.
 
-The contract has two parts (``docs/app_factory/PLANNING.md`` AC1, AC5):
+The contract has two parts (``https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/app_factory/PLANNING.md`` AC1, AC5):
 
 * **Import** constructs one Flask app and nothing else: no ``DatabaseHandler``,
   no ``sqlite3.connect``, no database or ``auto_backup/``, and

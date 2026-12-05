@@ -264,7 +264,7 @@ contract, and that a deliberate change updates them.
 | `docs/CHANGELOG.md` | modify | A new `## Unreleased - <implementation date>` entry, following the convention at `:3,5` ("All notable changes"): the user-visible toast change, plus one line on removing the unread `EXPORT_BATCH_SIZE`. #773 and #774 added no entry, so the convention is loose, but this change is user-visible |
 | `docs/README.md` | modify | One Active index line for `export_deferred_proposals/` (`:50-74`) |
 | `docs/export_deferred_proposals/PLANNING.md` | new | This record, including the AUD-1229 measurement |
-| *not edited* | — | `docs/finding1_residual/PLANNING.md:87,278,475`, `docs/LEFTOVERS_BY_PRIORITY.md:787-790` (a dated record "retained unchanged", `:3-6`) and `docs/DECISIONS.md:142` (ADR-010 context) are dated records. They keep their wording, and the current truth moves to `APP_FLOW.md:373`, `OPEN_WORK_EXECUTION_PLAN.md:101` and #712 |
+| *not edited* | — | `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/finding1_residual/PLANNING.md:87,278,475`, `docs/LEFTOVERS_BY_PRIORITY.md:787-790` (a dated record "retained unchanged", `:3-6`) and `docs/DECISIONS.md:142` (ADR-010 context) are dated records. They keep their wording, and the current truth moves to `APP_FLOW.md:373`, `OPEN_WORK_EXECUTION_PLAN.md:101` and #712 |
 
 **Effort**: M · **Owner**: implementing agent named by the orchestrator · **Depends on**: a free
 checkout. While this plan was being written, `e2e/CLAUDE.md` changed on disk, so another session may
@@ -426,7 +426,7 @@ Each non-implemented lead therefore has a maintained destination:
   `stream_excel_response`, which stays. The false part is the memory claim, which also appears at
   `:123-124` and `routes/exports.py:172-175`.
 - Its residual list omits `tests/test_exports.py:612-617` (a test docstring that becomes false),
-  `docs/DECISIONS.md:142` and `docs/finding1_residual/PLANNING.md:278,475`.
+  `docs/DECISIONS.md:142` and `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/finding1_residual/PLANNING.md:278,475`.
 - It omits `docs/REFACTOR_PLAN.md:378-380` (global rule 4).
 - It does not report that `OPEN_WORK_EXECUTION_PLAN.md:101` still names the closed #625.
 - It does not report the two filename quirks in departure 6.
@@ -1120,7 +1120,7 @@ The class docstring states:
 | `docs/CHANGELOG.md` | modify | A new `## Unreleased - <implementation date>` entry (`:3,5` convention) for the user-visible toast change, using the qualified wording. No `EXPORT_BATCH_SIZE` line |
 | `docs/README.md` | modify | One Active index line for `export_deferred_proposals/` (`:50-74`) |
 | `docs/export_deferred_proposals/PLANNING.md` | new | This record |
-| *not edited* | — | `utils/config.py`, `tests/test_config.py`, `utils/export_service.py` (AUD-0911 kept). `docs/REFACTOR_PLAN.md:347-348,420,426` (OD10 stands; the governing record). Dated records whose current truth moves to `APP_FLOW.md`, `OPEN_WORK_EXECUTION_PLAN.md:101` and #712: `docs/finding1_residual/PLANNING.md:87,278,475`, `docs/LEFTOVERS_BY_PRIORITY.md:787-790` and `docs/DECISIONS.md:142` |
+| *not edited* | — | `utils/config.py`, `tests/test_config.py`, `utils/export_service.py` (AUD-0911 kept). `docs/REFACTOR_PLAN.md:347-348,420,426` (OD10 stands; the governing record). Dated records whose current truth moves to `APP_FLOW.md`, `OPEN_WORK_EXECUTION_PLAN.md:101` and #712: `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/finding1_residual/PLANNING.md:87,278,475`, `docs/LEFTOVERS_BY_PRIORITY.md:787-790` and `docs/DECISIONS.md:142` |
 
 **Effort**: M · **Owner**: implementing agent named by the orchestrator · **Depends on**: the two
 recorded execution constraints.

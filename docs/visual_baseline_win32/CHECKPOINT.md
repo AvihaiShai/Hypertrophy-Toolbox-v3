@@ -90,7 +90,7 @@ as `b990412` and integrated as described in §8.
 The contact-sheet tool started in `scripts/css_audit/`, where it was the 20th entry in a directory
 whose 19 tools are enumerated by `scripts/css_audit/p3_ceiling.py::TOOL_ASSESSMENT`, and red two
 tests in `test_css_theme_dark_p3_audit_contracts.py`. Moved to `scripts/baseline_contact_sheet.mjs`;
-`coverageComplete` is `True` again. Detail in [`EVIDENCE.md`](EVIDENCE.md) §7.2.
+`coverageComplete` is `True` again. Detail in [`EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/visual_baseline_win32/EVIDENCE.md) §7.2.
 
 **Run the full suite before committing, not just the contracts you edited** — the narrow run reports
 24/24 and hides this class of red entirely.
@@ -277,5 +277,5 @@ placeholders**, with layout structure stable; `body-composition` growth is the s
 Snapshot History; and the six `volume-splitter` captures correctly retain `main`'s
 post-#303 state. The **Workout Plan / Workout Log 375 px column-crush** is accepted
 **pre-existing legacy behaviour, not introduced or endorsed by this recovery** — those
-captures moved by only −2 px. Full findings: [`EVIDENCE.md`](EVIDENCE.md) §8.5, which
+captures moved by only −2 px. Full findings: [`EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/visual_baseline_win32/EVIDENCE.md) §8.5, which
 is the durable record rather than the mutable pull-request body.

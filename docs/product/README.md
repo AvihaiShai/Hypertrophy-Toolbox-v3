@@ -246,4 +246,4 @@ workstream and must not be archived when one closes. No file in this directory m
 class and by the `/status` sweep, and would contradict this classification.
 
 The plan and council review that produced this suite are recorded in
-[`../PRODUCT_DOCS_PLAN.md`](../archive/2026/product-docs/PRODUCT_DOCS_PLAN.md) §8.
+[`../PRODUCT_DOCS_PLAN.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/archive/2026/product-docs/PRODUCT_DOCS_PLAN.md) §8.

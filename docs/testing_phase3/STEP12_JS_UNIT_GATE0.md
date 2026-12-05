@@ -195,7 +195,7 @@
 > Packets A → B → C are authorized as **test-only** expansion. **Promotion of `js-unit` to required
 > is NOT authorized**, and is gated behind a restarted qualification window **and** Packet F.
 > Q4–Q6 remain open (§8). Implementation of any packet still **STOPS** at its own Gate 1 plan.
-> **Sibling packet**: [`PLANNING.md`](PLANNING.md) in this directory owns Phase 3 **step 11**
+> **Sibling packet**: [`PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/testing_phase3/PLANNING.md) in this directory owns Phase 3 **step 11**
 > (restore-path fuzz). This file owns step 12 only; the two share no file.
 >
 > ✅ **Label collision RESOLVED 2026-08-15 — administrative relabel, owner-directed.** The Vitest
@@ -1437,7 +1437,7 @@ not re-litigate KI-004's end-to-end behavior.
 ### 10.3 Case matrix — B1–B45 (**47 cases**)
 
 > ⚠️ **STALE AS OF 2026-08-27 — annotated, deliberately NOT re-derived (owner ruling OD-10).**
-> The **KI-010 fix** (Packet U3a, `docs/toast_type_word_collision/PLANNING.md`, Gate 1 signed
+> The **KI-010 fix** (Packet U3a, `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_type_word_collision/PLANNING.md`, Gate 1 signed
 > 2026-08-27) changed `toast.test.js`. **What is now false in §10.3 and §10.5, named so a reader
 > does not trust it:**
 >
@@ -1463,13 +1463,13 @@ not re-litigate KI-004's end-to-end behavior.
 >   (`:84`) was **replaced** by `resolveSlot(toastBody).appendChild(…)` at `:303-304`, which appends
 >   into `div.toast-action-slot` rather than `#toast-body`. An anchor followed from here lands on
 >   unrelated code **with no other warning than this bullet.** The post-integration mapping is
->   `toast_type_word_collision/PLANNING.md` §i.2. **Re-anchor by measuring, never by adding an
+>   [`toast_type_word_collision/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_type_word_collision/PLANNING.md) §i.2. **Re-anchor by measuring, never by adding an
 >   offset.**
 >
 > **Nothing in §10.3 or §10.5 is edited.** Both remain the record of what Packet B measured and
 > signed, which was accurate when written. **Re-deriving §10.5's kill sets against the post-fix
 > suite is a packet of its own and is not authorized here.** The live mutation evidence for the
-> post-fix file is `toast_type_word_collision/PLANNING.md` §v2.8, whose every arm was executed
+> post-fix file is [`toast_type_word_collision/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_type_word_collision/PLANNING.md) §v2.8, whose every arm was executed
 > against the full 245-case suite.
 
 
@@ -5211,7 +5211,7 @@ only that clause**. **Nothing in this document is edited to pretend the predicti
 > mechanism matters in this subsection specifically because it is the one that dates the restart:
 > **the waiver is why #431 could merge; the corpus move 231 → 245 is why the window restarted.**
 > The canonical record is
-> [`toast_type_word_collision/PLANNING.md`](../toast_type_word_collision/PLANNING.md) §0.14,
+> [`toast_type_word_collision/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_type_word_collision/PLANNING.md) §0.14,
 > **OD-1-W** (landed 2026-08-29, `fe15225`, PR
 > [#451](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/451)). **No existing T0, mark,
 > ledger row or tally in this document is edited** — T0 stays `2026-08-27T23:18:21Z` as declared by
@@ -5251,7 +5251,7 @@ lands**."* Row 26 **is** the first successful `main` `js-unit` result after #431
 ⚠️ **THE NEW T0 IS NOT DECLARED HERE, AND THIS PR DOES NOT DECLARE IT.** Q2's clause turns on *"the
 **final** expansion packet"*, and **two Vitest expansions are still deferred and unlanded**:
 U3b's KI-011 helper coverage and **U1-FOLLOWUP-1**
-(§v2.14 of [`volume_failure_feedback/PLANNING.md`](../volume_failure_feedback/PLANNING.md)). Both
+(§v2.14 of [`volume_failure_feedback/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/volume_failure_feedback/PLANNING.md)). Both
 were deferred with the wording *"must not land before `2026-09-05T17:59:26Z`"* — a date derived from
 the **old** T0, which no longer exists. **Whether #431 is the final expansion packet, and therefore
 whether `2026-08-27T23:18:21Z` is T0 or merely another restart, is an owner determination and is
@@ -6075,7 +6075,7 @@ moved **662 → 675** and `hard_waits.total_lines` held at **82**. **T0 remains
 
 **One obligation this extension does NOT discharge.** U3b's regression is **E2E-only by owner
 ruling**, so the Vitest coverage for KI-011's helpers is deferred exactly as **U1-FOLLOWUP-1** is
-(§v2.14 of [`volume_failure_feedback/PLANNING.md`](../volume_failure_feedback/PLANNING.md)) — it
+(§v2.14 of [`volume_failure_feedback/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/volume_failure_feedback/PLANNING.md)) — it
 **must not land before `2026-09-05T17:59:26Z`**, for the same reason.
 
 **The five `main` runs in the window that are NOT qualification attempts.** **A fifth has landed
@@ -6185,7 +6185,7 @@ JS tree is byte-identical across all four of those merges. `git rev-parse 77f4ad
 and `git rev-parse b4d6b13:vitest.config.js` likewise both return
 `c16ca428f7478708d8dd96a20ebcb86f98a8b935`. The file list agrees: PR #421 touched **exactly two**
 files — **this document** and
-[`volume_failure_feedback/PLANNING.md`](../volume_failure_feedback/PLANNING.md) — with **zero**
+[`volume_failure_feedback/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/volume_failure_feedback/PLANNING.md) — with **zero**
 files under `static/js/**`, no workflow, no dependency and no generated inventory. The suite the
 window is qualifying is therefore still **13 files / 231 cases**, re-read from
 [`TEST_INVENTORY.json`](../test_inventory/TEST_INVENTORY.json) at `b4d6b13`
@@ -6200,7 +6200,7 @@ JS tree is byte-identical across all five of those merges. `git rev-parse b4d6b1
 and `git rev-parse 1243728:vitest.config.js` likewise both return
 `c16ca428f7478708d8dd96a20ebcb86f98a8b935`. The file list agrees: PR #422 touched **exactly two**
 files — **this document** and
-[`volume_failure_feedback/PLANNING.md`](../volume_failure_feedback/PLANNING.md) — with **zero**
+[`volume_failure_feedback/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/volume_failure_feedback/PLANNING.md) — with **zero**
 files under `static/js/**`, no workflow, no dependency and no generated inventory. The suite the
 window is qualifying is therefore still **13 files / 231 cases**, re-read from
 [`TEST_INVENTORY.json`](../test_inventory/TEST_INVENTORY.json) at `1243728`
@@ -6226,7 +6226,7 @@ diff is not documentation-only: #423 touched **exactly eight** files —
 [`UI_SCENARIOS_GAP_ANALYSIS.md`](../UI_SCENARIOS_GAP_ANALYSIS.md),
 [`test_inventory/TEST_INVENTORY.json`](../test_inventory/TEST_INVENTORY.json),
 [`test_inventory/TEST_INVENTORY.md`](../test_inventory/TEST_INVENTORY.md), **this document**,
-[`volume_failure_feedback/PLANNING.md`](../volume_failure_feedback/PLANNING.md),
+[`volume_failure_feedback/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/volume_failure_feedback/PLANNING.md),
 [`e2e/volume-splitter.spec.ts`](../../e2e/volume-splitter.spec.ts),
 [`static/js/modules/volume-splitter.js`](../../static/js/modules/volume-splitter.js) and
 [`tests/test_volume_history_busy_signal_contracts.py`](../../tests/test_volume_history_busy_signal_contracts.py)
@@ -6322,7 +6322,7 @@ edits [`volume-splitter.js`](../../static/js/modules/volume-splitter.js), which 
 untouched, so the qualifying suite stays at **13 files / 231 cases**. That omission is deliberate
 and owner-decided: **OD-1** granted option (i) — E2E coverage only while this window is live — and
 registered the Vitest file as **U1-FOLLOWUP-1**, which must not land before the strict mark. See
-[`volume_failure_feedback/PLANNING.md`](../volume_failure_feedback/PLANNING.md) §v2.1, §v2.13 and
+[`volume_failure_feedback/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/volume_failure_feedback/PLANNING.md) §v2.1, §v2.13 and
 §v2.14. **Q2's restart clause therefore does not engage, T0 stays `2026-08-22T17:59:26Z` and the
 strict mark stays `2026-09-05T17:59:26Z`** — but that is a statement about the restart clause,
 **not** a prediction about the run's result.

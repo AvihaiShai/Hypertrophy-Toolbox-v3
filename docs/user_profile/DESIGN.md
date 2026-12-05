@@ -3,7 +3,7 @@
 
 > Pinned design constants for the User Profile feature. **All values here are normative**: implementing slices must use these exact strings, numbers, and lookup keys.
 
-> Current feature reference. Implementation history and outstanding verification observations are in [EXECUTION_LOG.md](EXECUTION_LOG.md); the completed plan is [retired to Git history](../README.md#removed-from-active-docs).
+> Current feature reference. Implementation history and outstanding verification observations are in [EXECUTION_LOG.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/user_profile/EXECUTION_LOG.md); the completed plan is [retired to Git history](../README.md#removed-from-active-docs).
 
 ---
 

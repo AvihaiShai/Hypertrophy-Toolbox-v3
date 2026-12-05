@@ -21,7 +21,7 @@
 > **The signature authorizes no production code change on its own.** Both packets are
 > calculation-surface changes under CLAUDE.md's refactor invariant and take Gate 1 with
 > `product-risk-reviewer` before implementation. The Gate 1 plan is
-> [`testing_d4_invariants/PLANNING.md`](testing_d4_invariants/PLANNING.md).
+> [`testing_d4_invariants/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/testing_d4_invariants/PLANNING.md).
 >
 > **Q4, the `js-unit` half of D2, and Phase 3 step 11 are untouched by this signature.**
 
@@ -101,7 +101,7 @@
 > (`987588a`), **C** as [#410](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/410)
 > (`9cb6cdc`), **F** as [#411](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/411)
 > (`2c95bae`), which is `origin/main`. **Packet D is DROPPED** by owner ruling Q3
-> and **the letter E is deliberately vacant** in step 12 — `testing_phase3/PLANNING.md`
+> and **the letter E is deliberately vacant** in step 12 — [`testing_phase3/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/testing_phase3/PLANNING.md)
 > keeps "Packet E" for **step 11**'s restore-path fuzz. Neither is leftover work.
 > The full record, and the only place its numbers live, is
 > [`testing_phase3/STEP12_JS_UNIT_GATE0.md`](testing_phase3/STEP12_JS_UNIT_GATE0.md).
@@ -678,7 +678,7 @@ runtime behavior, D4, `scan_export_bounds()`, the `utils/rep_range_integrity.py`
 follow-up, `needs:`/`continue-on-error:` deep-gate work, or the Dependabot PRs #395–#397.
 
 **The text that landed is the reviewed draft**, written and revised under
-[`finding1_residual/PLANNING.md`](finding1_residual/PLANNING.md) § *Item 2*, where the
+[`finding1_residual/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/finding1_residual/PLANNING.md) § *Item 2*, where the
 `product-risk-reviewer` pass found and corrected three data-destroying defects (F1–F3) plus four
 accuracy gaps (F4–F7). Every instruction was re-verified against `utils/auto_backup.py`,
 `utils/database.py`, `utils/runtime_paths.py`, `utils/config.py`, `utils/runtime_migration.py`,
@@ -695,8 +695,8 @@ table. One verified fact was added — the corruption path unlinks the `-wal`/`-
 user that a quarantine happened, that snapshots exist, or where they are; the rotation clock runs
 against them from the first restart either way, and a README only helps someone who reads it
 *before* restarting. That gap is recorded in
-[`finding1_residual/PLANNING.md`](finding1_residual/PLANNING.md) § *Out of scope for D7* and needs
-its own decision — the candidate that stops rotating an empty snapshot changes
+[`finding1_residual/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/finding1_residual/PLANNING.md) § *Out of scope for D7*, is tracked in
+#822 and needs its own decision — the candidate that stops rotating an empty snapshot changes
 `create_startup_backup()` and is therefore a Backup-contract change requiring migration notes and
 tests.
 
@@ -756,7 +756,7 @@ not authorize Phase 3 step 11, Q4, or the `js-unit` half of D2. F5-3's operation
 profile with `derandomize=True` / `deadline=None`, and a regenerated `TEST_INVENTORY.json` in the
 same PR, because `Test Inventory Drift` is a required context.
 
-The execution plan is [`testing_d4_invariants/PLANNING.md`](testing_d4_invariants/PLANNING.md).
+The execution plan is [`testing_d4_invariants/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/testing_d4_invariants/PLANNING.md).
 
 ### 8.2 The port-5000 single-runner rule
 

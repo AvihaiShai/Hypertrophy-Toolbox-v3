@@ -51,16 +51,9 @@ The archive container is indexed separately below.
 
 - [agent_roles/](agent_roles/) — role rollout; Phase 6 default-manager activation remains conditional
 - [ai_workflow/](ai_workflow/) — current workflow rules and navigation
-- [app_factory/](app_factory/) — WS3 application factory, shipped in #545; its Gate 2 record and follow-ups are tracked in #593
-- [backup_confirmation_continuity/](backup_confirmation_continuity/) — shipped U2; residual-risk and status records require reconciliation
-- [backup_export_execution_fields/](backup_export_execution_fields/) — #567/#568 requirements brief, council-reviewed plan and implementation evidence; current status in #567 and #568
 - [ci_cd_expansion/](ci_cd_expansion/) — CI/CD expansion plan, settings-activation records and the machine-read B1 action inventory
 - [ci_cd_phase3/](ci_cd_phase3/) — pinned Pyright baseline used by CI
-- [deep_gate_linux_visual_failure_20260831/](deep_gate_linux_visual_failure_20260831/) — completed Gate-1 diagnostic; further action awaits an owner decision
-- [export_deferred_proposals/](export_deferred_proposals/) — #712 council plan and dispositions for eight deferred export proposals; holds the large-export measurement and the leads #712 left unselected (decided under #784 in export_followups/)
-- [export_followups/](export_followups/) — #784 decisions on the four export proposals from #712, including the selected busy indicator, and the warning about workout log entries deleted by Clear Plan
-- [finding1_residual/](finding1_residual/) — shipped D7; residual poisoned-row behavior still needs a current reference
-- [issue565_socket_allocation/](issue565_socket_allocation/) — #565 diagnosis, Gate 1 requirements and evidence for the ADR-014 static replay
+- [export_deferred_proposals/](export_deferred_proposals/) — #712 council plan and dispositions for eight deferred export proposals; holds the large-export measurement and the leads #712 left unselected (decided under #784; the [follow-up plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/export_followups/PLANNING.md) is retired)
 - [ki005_controls_persistence/](ki005_controls_persistence/) — shipped KI-005; retains the held Stage 4 restoration baseline
 - [product/](product/) — always-active reference for shipped behavior, schema, and design
 - [project_direction/](project_direction/) — agreed project direction, owner decisions and workstream sequencing
@@ -68,12 +61,9 @@ The archive container is indexed separately below.
 - [release_pipeline/](release_pipeline/) — shipped pipeline and remaining release/deep-gate entry conditions
 - [service_extraction/](service_extraction/) — WS4 service extraction; slice 1 shipped in #556
 - [test_inventory/](test_inventory/) — generated test inventory checked by CI
-- [testing_d4_invariants/](testing_d4_invariants/) — ADR-009 property-invariant scope and deferred Packet C
-- [testing_phase2/](testing_phase2/) — completed Phase 2 plan plus current, test-pinned accessibility exceptions
-- [testing_phase3/](testing_phase3/) — testing plans and the live JS-unit observation ledger
-- [toast_action_continuity/](toast_action_continuity/) — shipped U3b; its amended U1 follow-up condition was discharged when #553 closed U1-FOLLOWUP-1
+- [testing_phase2/](testing_phase2/) — current, test-pinned accessibility exceptions
+- [testing_phase3/](testing_phase3/) — the JS-unit observation ledger
 - [visual_determinism/](visual_determinism/) — terminal visual contract and accepted residual under ADR-011
-- [volume_failure_feedback/](volume_failure_feedback/) — shipped U1; U1-FOLLOWUP-1 closed by #553; retained evidence supports the separate JS-unit qualification work (#582/#592)
 
 ### Closed (history)
 
@@ -81,25 +71,20 @@ The archive container is indexed separately below.
 
 - [css_phase4_wp4_4/](css_phase4_wp4_4/) — completed WP4.4 arc: the plan that owns its method and constraint tables, and the N4 continuation authority
 - [css_table_helpers_cleanup/](css_table_helpers_cleanup/) — completed table-helper cleanup evidence
-- [deep_gate_robustness_gate0/](deep_gate_robustness_gate0/) — shipped: Gate 1 implementation #474 (`55953069`, deep-gate e2e selection fail-closed)
 - [fatigue_meter/](fatigue_meter/) — shipped meter and heatmap; Stage 4 closed, with calibration contracts and evidence retained
 - [msys_destination_validation/](msys_destination_validation/) — guard destination validation and drive-root monitor, merged in #654; delegated acceptance and coverage limits in its closeout
 - [pyright_filter_predicates/](pyright_filter_predicates/) — closed Pyright burn-down record
 - [quality_gate_routing/](quality_gate_routing/) — shipped quality-gate routing work
-- [toast_type_word_collision/](toast_type_word_collision/) — shipped KI-010; retains code and test references
-- [u1_followup_1_vitest/](u1_followup_1_vitest/) — U1-FOLLOWUP-1 Vitest coverage: implementation #551, closeout #553
 - [user_profile/](user_profile/) — shipped profile; design and estimator/calibration references remain current
-- [visual_baseline_win32/](visual_baseline_win32/) — superseded Windows-baseline recovery evidence
+- [visual_baseline_win32/](visual_baseline_win32/) — Windows-baseline recovery checkpoint and its hard prohibitions
 - [workout_cool_integration/](workout_cool_integration/) — shipped integration; media rules, provenance, and video reference remain current
 
 ## Archive
 
 These files are historical reference only. They should not be treated as active backlog:
 
-- **[archive/DOCS_AUDIT_PLAN.md](archive/DOCS_AUDIT_PLAN.md)** - Archived docs/code audit rollout record
 - **[archive/ci_cd/](archive/ci_cd/)** - CI/CD improvement plan and the retained Phase 3 council plan (work shipped in PRs #40–#51). Note: the live `docs/ci_cd_phase3/pyright-baseline.json` CI artifact stays in the active tree (referenced by `.github/workflows/ci.yml`), not archived.
 - **[archive/VOLUME_TAXONOMY_AUDIT.md](archive/VOLUME_TAXONOMY_AUDIT.md)** - Phase 0 live database audit (2026-04-25). Completed audit, now archived.
-- **[archive/workout_cool_integration/checkpoint3_coverage.md](archive/workout_cool_integration/checkpoint3_coverage.md)** - Completed free-exercise-db mapper coverage baseline (pre-curation snapshot).
 - **[archive/2026/local-first-assets/PLANNING.md](archive/2026/local-first-assets/PLANNING.md)** - Local-first navigation assets plan, council response matrix and as-built record (shipped #341); current contract: `tests/test_local_first_assets.py` and `static/vendor/*/NOTICE.md`.
 - **[archive/2026/worktree-plans/](archive/2026/worktree-plans/)** - Closed worktree cleanup plans, archived 2026-11-15 (#688) with their text unchanged apart from link repairs: [P1.2 ledger](archive/2026/worktree-plans/p1_2/PLANNING.md) (August 2026), [Operation A council record](archive/2026/worktree-plans/operation-a/PLANNING.md) and [drive-root amendment council record](archive/2026/worktree-plans/drive-root-amendment/PLANNING.md) (published in #659). The campaign was closed by #669; current rules: `ai_workflow/PARALLEL_WORKFLOW.md`, closeout: `worktree_cleanup/CLOSEOUT.md`.
 
@@ -135,12 +120,12 @@ commit containing all twelve on this batch branch. Current references are listed
 | [archive/MISSING_TESTS_PART2.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/archive/MISSING_TESTS_PART2.md) | [Current test inventory](test_inventory/TEST_INVENTORY.md) and maintained tests |
 | [archive/SUPERSET_FEATURE.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/archive/SUPERSET_FEATURE.md) | [Product flow](product/APP_FLOW.md), [schema](product/BACKEND_SCHEMA.md) and [superset tests](../tests/test_superset.py) |
 | [archive/ci_cd/phase1/PLANNING.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/archive/ci_cd/phase1/PLANNING.md) | [E2E inclusion and privacy rules](../e2e/CLAUDE.md), current CI and retained [A11 evidence](archive/2026/master-handover/CURRENT_STATE_HISTORY.md) |
-| [archive/plan-volume-integration/PLAN_VOLUME_INTEGRATION.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/archive/plan-volume-integration/PLAN_VOLUME_INTEGRATION.md) | [Planning](archive/plan-volume-integration/PLAN_VOLUME_INTEGRATION_PLANNING.md) and [execution](archive/plan-volume-integration/PLAN_VOLUME_INTEGRATION_EXECUTION.md) siblings |
+| [archive/plan-volume-integration/PLAN_VOLUME_INTEGRATION.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/archive/plan-volume-integration/PLAN_VOLUME_INTEGRATION.md) | [Planning](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/archive/plan-volume-integration/PLAN_VOLUME_INTEGRATION_PLANNING.md) and [execution](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/archive/plan-volume-integration/PLAN_VOLUME_INTEGRATION_EXECUTION.md) siblings, both retired 2026-12-05; #632 records their follow-ups |
 | [backup_schema_version/PLANNING.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/backup_schema_version/PLANNING.md) | [ADR-008](DECISIONS.md#adr-008-backup_schema_version-is-a-reserved-informational-label-not-an-enforced-contract), [#373](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/373) and [restore fuzz tests](../tests/test_program_backup_restore_fuzz.py) |
-| [deep_gate_robustness_gate0/GATE1_PLAN.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/deep_gate_robustness_gate0/GATE1_PLAN.md) | [Runner contract tests](../tests/test_playwright_runner_contracts.py); [original evidence](deep_gate_robustness_gate0/EVIDENCE.md) stays |
+| [deep_gate_robustness_gate0/GATE1_PLAN.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/deep_gate_robustness_gate0/GATE1_PLAN.md) | [Runner contract tests](../tests/test_playwright_runner_contracts.py); [original evidence](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_robustness_gate0/EVIDENCE.md), retired 2026-12-05 |
 | [doc_truth/PLANNING.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/doc_truth/PLANNING.md) | [Duplication registry](DUPLICATION_REGISTRY.md), [quality gate](ai_workflow/QUALITY_GATE.md) and [retention rules](ai_workflow/DOC_RETENTION.md) |
 | [p1_4_debug_scaffolding/PLANNING.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/p1_4_debug_scaffolding/PLANNING.md) | [#291](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/291) preserves decisions, visual measurements and residual observations |
-| [user_profile/PLANNING.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/user_profile/PLANNING.md) | [Design](user_profile/DESIGN.md), [estimator](../utils/profile_estimator.py) and [tests](../tests/test_profile_estimator.py); [execution log](user_profile/EXECUTION_LOG.md) stays |
+| [user_profile/PLANNING.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/user_profile/PLANNING.md) | [Design](user_profile/DESIGN.md), [estimator](../utils/profile_estimator.py) and [tests](../tests/test_profile_estimator.py); [execution log](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/user_profile/EXECUTION_LOG.md), retired 2026-12-05 |
 | [worktree_cleanup/AMENDMENT_2026-09-28.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/worktree_cleanup/AMENDMENT_2026-09-28.md) | [Retained council record](archive/2026/worktree-plans/drive-root-amendment/PLANNING.md#historical-source-reference-landing) reproduces this navigation stub; the September original remains private |
 
 This index is maintained by hand. It carries no dated freshness stamp on purpose — one
