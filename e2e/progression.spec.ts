@@ -213,7 +213,7 @@ dataSafetyTest.describe('Progression suggestion data safety', () => {
       (document.getElementById('exerciseSelect') as HTMLSelectElement).add(new Option('Fixture', 'Fixture'));
     }, message);
     await page.selectOption('#exerciseSelect', 'Fixture');
-    await expect(page.locator('#suggestionsList .alert-danger')).toHaveText(`Error loading suggestions: ${message}`);
+    await expect(page.locator('#suggestionsList').getByRole('alert')).toHaveText(`Error loading suggestions: ${message}`);
     await expect(page.locator('#suggestionsList [data-codeql-injected]')).toHaveCount(0);
     expect(await page.evaluate(() => (window as unknown as Record<string, unknown>).__suggestionFailureLogs)).toEqual([message]);
   });
