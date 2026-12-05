@@ -87,6 +87,6 @@ Transport failures, idle stream stalls, or stale chat titles are not repo blocke
 Before calling a checkpoint done:
 
 - Update `docs/MASTER_HANDOVER.md`.
-- Update `docs/workout_cool_integration/EXECUTION_LOG.md` for workout.cool work; or the equivalent workstream log for other workstreams.
+- Update the workstream's execution log, if it keeps one.
 - Record tests run and results.
 - Leave the diff commit-ready, with generated DB/runtime files excluded unless explicitly intended.

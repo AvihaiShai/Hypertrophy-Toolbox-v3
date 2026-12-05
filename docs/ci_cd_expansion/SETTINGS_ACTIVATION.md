@@ -593,7 +593,7 @@ is `JS Unit (Vitest)`, successful with coverage, 14 files / 269 cases. The full
 main run succeeded with 29 successful jobs and the expected PR-only Dependency
 Review skip. This is current-suite evidence, separate from historical qualification.
 
-Reuse [Q4_RENAME.md](../r23_js_unit_promotion/Q4_RENAME.md)'s native seeded proof:
+Reuse [Q4_RENAME.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5e4db3304b200c5543ff072db5d5316a8d5d2ee7/docs/r23_js_unit_promotion/Q4_RENAME.md)'s native seeded proof:
 [run 39683330072 / job 119511059749](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/actions/runs/39683330072/job/119511059749),
 rehearsal `dac825e79f2078ba2580895ff2755c6b43b61e28`. The 269 original tests
 passed, the injected assertion alone failed, the actual coverage command exited 1,
