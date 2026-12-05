@@ -25,7 +25,7 @@ Keep active docs focused on current project truth. Archive completed plans when 
 | Always active | `CLAUDE.md`, `docs/MASTER_HANDOVER.md`, `docs/ai_workflow/**`, `docs/product/**`, `docs/DECISIONS.md`, `docs/CHANGELOG.md` | Keep in the active tree. Update when the workflow or durable project truth changes. |
 | Active workstream | `docs/<feature>/PLANNING.md`, `docs/<feature>/EXECUTION_LOG.md`, feature research notes | Keep while the workstream is active, paused, or referenced from `docs/MASTER_HANDOVER.md`. |
 | Archive | Completed feature plans, old audits, superseded implementation notes | Move to `docs/archive/<year>/<feature>/` after all archive criteria are met. |
-| Retire | Completed or abandoned plans whose remaining useful information has a maintained home | Remove from the checkout; the record stays in Git history. Only through the Retirement Criteria and Procedure below, one reviewed batch at a time. |
+| Retire | Completed or abandoned plans, and historical evidence, whose remaining useful information has a maintained home | Remove from the checkout; the record stays in Git history. Only through the Retirement Criteria and Procedure below, one reviewed batch at a time. |
 | Delete | `debug/*`, `*.local.md`, generated scratch notes, local command output | Do not archive or retire. These are local-only or transient artifacts. |
 
 ## Archive Criteria
@@ -41,18 +41,17 @@ Archiving remains available. Retirement below is an additional route, not a mand
 
 ## Retirement Criteria
 
-Owner decision 2026-11-11. A completed or abandoned plan may leave the checkout and remain in Git history instead of moving to `docs/archive/`.
+Owner decision 2026-11-11, revised 2026-12-05. A completed or abandoned plan may leave the checkout and remain in Git history instead of moving to `docs/archive/`.
 
 **Keep in the checkout:**
 
-- Current guides.
-- Machine inputs: files read by tests, scripts or CI.
+- Current guidance and active runbooks.
+- Files required by the app, tests, scripts or CI.
 - Unresolved requirements, including records deferred behind a named trigger.
-- Evidence needed for current decisions.
 
 **Retire to Git history:** completed or abandoned plans whose remaining useful information has a maintained home.
 
-**Preserve explicitly:** historical evidence that cannot be regenerated, or whose exact contents still support a current claim. Archive it, or keep it in place; do not retire it.
+**Historical evidence** may be retired when the current guide states the decision and each citation leads to the evidence it relies on. Use a full commit SHA from `main` for an exact file, or a PR or issue that contains the cited evidence. Give unresolved work a tracked home before retirement and repair references in the same PR.
 
 **Approval.** This policy approves no particular deletion. Each retirement is a small batch of exact files, reviewed separately, that shows nothing currently useful disappears. "No test or script reads it" establishes only one part of that. It does not establish that decisions, evidence, deferred requirements or human-facing references are replaceable.
 
@@ -114,11 +113,11 @@ filenames alone reports a false zero.
 
 ## Retirement Procedure
 
-1. Name the exact files in one small batch and, for each, the maintained home of its remaining useful information (a guide, ADR, test, issue or source file).
+1. Name the exact files in one small batch and, for each, the maintained home of its remaining useful information (a guide, ADR, test, PR, issue or source file).
 2. Show in the batch review that no decision, evidence, deferred requirement or human-facing reference is lost. Record any file that fails this and keep or archive it instead.
 3. Run the whole-repo grep from Archive Procedure step 3, including the shorthand forms of each name. Fix every code, workflow and docs reference, or keep the file in place.
 4. Repair surviving references in the same change. Where the historical record remains relevant, link to its exact commit (a commit-pinned URL, or SHA and path) rather than leaving a dangling path.
-5. Remove the files in that change, so Git history is the record, and add a short changelog or handover note naming the removed paths and the last commit that contains them.
+5. Remove the files in that change, so Git history is the record, and record each removed path in `docs/CHANGELOG.md` with a link to the file at the last commit on `main` that contains it.
 
 ## Keep Active Procedure
 
