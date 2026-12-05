@@ -251,8 +251,8 @@
     "total_tests": 1140
   },
   "pytest": {
-    "collected_deterministic": 5188,
-    "deterministic_files": 152,
+    "collected_deterministic": 5191,
+    "deterministic_files": 153,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -661,6 +661,10 @@
         "tests": 46
       },
       {
+        "file": "tests/test_puppeteer_summary_regression.py",
+        "tests": 3
+      },
+      {
         "file": "tests/test_pyright_baseline_diff.py",
         "tests": 13
       },
@@ -873,7 +877,7 @@
         "tests": 41
       }
     ],
-    "total_files": 153
+    "total_files": 154
   },
   "schema_version": 2,
   "vitest": {
