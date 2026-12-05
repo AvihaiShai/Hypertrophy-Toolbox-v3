@@ -87,6 +87,23 @@ took effect. `var()`-bearing shorthands are invisible to longhand CSSOM queries.
   range from the active arc's plan rather than from this file — those numbers
   are baseline state and go stale.
 
+## Visual baseline prohibitions
+Moved from the retired Windows baseline recovery checkpoint (#304). They hold for
+every platform's committed visual corpus:
+- **Never widen the gate.** Do not raise `maxDiffPixels` or `threshold`, add a
+  mask, raise `retries`, or add a name to `BYTE_GATE_EXEMPT`. A red capture gets
+  a reviewed rebaseline or a defect fix (ADR-011).
+- **Never run `--update-snapshots` as a reflex.** Regeneration is a deliberate,
+  reviewed act on a corpus already shown to be stale.
+- **Never fix a manifest-digest red with `python -m scripts.css_audit.emit_baseline`.**
+  It rebuilds the whole baseline file: it re-pins `sourceCommit` off its
+  `46e340e5` anchor, re-derives the surface metrics and can drop the
+  `stylelintSevenSurfaces` block. The Windows regeneration measured 170 leaf
+  values moving to fix one digest. Edit the affected `snapshotManifest` digest in
+  `docs/CSS_PHASE4_WP4_4_A_BASELINE.json` by hand.
+- **Never `git add -A`, `git reset --hard`, `git clean`, a broad `git stash` or a
+  force-push** while regenerating; the guard hook blocks several of these.
+
 ## Reuse the committed harness
 `scripts/css_audit/` holds the reviewed tooling from WP4.4-a — `measure.py`,
 `specificity.py`, `resolution_check.py`, `runtime_probe.mjs`,
