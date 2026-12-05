@@ -69,18 +69,18 @@ The archive container is indexed separately below.
 - [worktree_cleanup/](worktree_cleanup/) — campaign closed by owner decision on 2026-11-10 (#669); the closeout, owner acceptance and evidence stay here; the three plans are archived (see *Archive*), and the navigation stub is retired below
 
 - [css_phase4_wp4_4/](css_phase4_wp4_4/) — completed WP4.4 arc: the plan that owns its method and constraint tables, and the N4 continuation authority
-- [css_table_helpers_cleanup/](css_table_helpers_cleanup/) — completed table-helper cleanup evidence
 - [fatigue_meter/](fatigue_meter/) — shipped meter and heatmap; Stage 4 closed, with calibration contracts and evidence retained
 - [msys_destination_validation/](msys_destination_validation/) — guard destination validation and drive-root monitor, merged in #654; delegated acceptance and coverage limits in its closeout
 - [pyright_filter_predicates/](pyright_filter_predicates/) — closed Pyright burn-down record
-- [quality_gate_routing/](quality_gate_routing/) — shipped quality-gate routing work
 - [user_profile/](user_profile/) — shipped profile; design and estimator/calibration references remain current
 - [visual_baseline_win32/](visual_baseline_win32/) — Windows-baseline recovery checkpoint and its hard prohibitions
 - [workout_cool_integration/](workout_cool_integration/) — shipped integration; media rules, provenance, and video reference remain current
 
 ## Archive
 
-These files are historical reference only. They should not be treated as active backlog:
+The [master handover](MASTER_HANDOVER.md) uses this archive for [earlier handover entries](archive/2026/master-handover/CURRENT_STATE_HISTORY.md) and [work queue history](archive/2026/open-work/OPEN_WORK_EXECUTION_HISTORY.md). Review individual records against the [retirement criteria](ai_workflow/DOC_RETENTION.md#retirement-criteria) before removing them.
+
+For current UI work, use the [design brief](product/DESIGN_BRIEF.md) for the shipped visual design and [app flow](product/APP_FLOW.md) for screen behavior. [PR #813](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/813) links to the retired redesign plans and mockups.
 
 - **[archive/ci_cd/](archive/ci_cd/)** - CI/CD improvement plan and the retained Phase 3 council plan (work shipped in PRs #40–#51). Note: the live `docs/ci_cd_phase3/pyright-baseline.json` CI artifact stays in the active tree (referenced by `.github/workflows/ci.yml`), not archived.
 - **[archive/VOLUME_TAXONOMY_AUDIT.md](archive/VOLUME_TAXONOMY_AUDIT.md)** - Phase 0 live database audit (2026-04-25). Completed audit, now archived.
