@@ -4,6 +4,10 @@ All notable changes to Hypertrophy Toolbox v3.
 
 ## Unreleased - 2026-12-06
 
+### Documentation archive
+
+- Archived the [quality-gate routing plan](archive/2026/quality_gate_routing/PLANNING.md) from #356. The [current guide](ai_workflow/QUALITY_GATE.md) covers routing, and the [#598 closeout](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/598#issuecomment-7440992626) records why the script census is retained.
+
 ### CSS documentation
 
 - Restored the [WP4.0 screenshot manifest](CSS_PHASE4_WP4_0_SCREENSHOT_MANIFEST.sha256) unchanged from `d193976d`. #817 retired it by mistake; the owner's 2026-12-01 decision to keep it in the checkout still stands.

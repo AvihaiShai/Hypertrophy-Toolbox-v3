@@ -723,5 +723,5 @@ Sequence step 6's "no regeneration" holds for a specific, load-bearing reason: `
 ---
 
 ## See also
-- [QUALITY_GATE.md](../ai_workflow/QUALITY_GATE.md) — the file this packet edits.
-- [PLAN_REVIEW_TEMPLATE.md](../ai_workflow/PLAN_REVIEW_TEMPLATE.md) — artifact shell this follows.
+- [QUALITY_GATE.md](../../../ai_workflow/QUALITY_GATE.md) — the file this packet edits.
+- [PLAN_REVIEW_TEMPLATE.md](../../../ai_workflow/PLAN_REVIEW_TEMPLATE.md) — artifact shell this follows.
