@@ -98,7 +98,7 @@ X7–X13 and X15 are **owner-deferred**: recorded, measured and pinned, but neit
 nor permanently declined.
 
 **[UPDATED — three of those deferrals were taken up in #393.]** X11, X12 and X13 shipped as the
-accessibility labelling packet; the still-deferred set is **X7–X10 and X15**.
+accessibility labelling packet. At that point **X7–X10 and X15** remained deferred.
 
 The measurements themselves live in [`A11Y_EXCEPTIONS.md`](A11Y_EXCEPTIONS.md) and are not restated
 here, so the two files cannot drift apart.
