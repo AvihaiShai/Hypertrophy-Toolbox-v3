@@ -393,14 +393,15 @@ for its logged fields on one row wraps them onto two. Details opens the
 remaining values, Last Progression, Reference Video and Delete Entry. On desktop,
 the Planned and Logged groups have individually sortable field headings. Number
 columns sort as numbers, so zero and decimals take their numeric place, and Last
-Progression sorts by its saved date, including a date just saved in the row. An
-empty date and a missing or cleared number sort last in both directions.
+Progression sorts by its saved date. A sort waits for pending score and date edits,
+then uses the confirmed values. Empty dates and missing or cleared numbers sort last
+in both directions.
 
 | Control | Action type | Endpoint / behavior |
 |---|---|---|
 | Import from Plan | API | `POST /export_to_workout_log`, same endpoint the Plan page uses |
 | Logged weight / min reps / max reps / RIR / RPE | API | `POST /update_workout_log` with `{id, updates: {field: value}}` per field. Enter or leaving the editor saves a changed value once. Escape discards the draft, including spinner changes. Clearing a saved score sends `null` |
-| Progression date | API | `POST /update_progression_date` |
+| Last Progression | API | `POST /update_progression_date` with `id` and `date`. An explicit empty string or JSON null clears the saved date and the editor shows **Set Date**. Omitting `date` returns HTTP 400. |
 | Progression status check | API | `GET /check_progression/<log_id>` |
 | Delete row | API | `POST /delete_workout_log` |
 | Clear Log | Presentation → API | Modal, then `POST /clear_workout_log` |

@@ -55,8 +55,8 @@ function updateProgressionBadge(row) {
 export function initializeWorkoutLog() {
     console.log('Initializing workout log');
 
-    // Fix date input format
-    const dateInputs = document.querySelectorAll('input[type="date"]');
+    // The Last Progression editor uses an empty value to clear its saved date.
+    const dateInputs = document.querySelectorAll('input[type="date"]:not(.date-input)');
     dateInputs.forEach(input => {
         input.addEventListener('change', (e) => {
             const date = e.target.value;
@@ -245,18 +245,21 @@ export async function confirmClearWorkoutLog() {
 window.importFromWorkoutPlan = importFromWorkoutPlan;
 window.confirmClearWorkoutLog = confirmClearWorkoutLog;
 
-const pendingScores = new Set();
+const pendingLogWrites = new Set();
+
+function trackLogWrite(write) {
+    pendingLogWrites.add(write);
+    return write.finally(() => pendingLogWrites.delete(write));
+}
 
 export function saveEditedScore(id, field, value) {
-    const write = updateScoredValue(id, field, value);
-    pendingScores.add(write);
-    return write.finally(() => pendingScores.delete(write));
+    return trackLogWrite(updateScoredValue(id, field, value));
 }
 
 function initializeFieldSorting(table) {
     for (const button of table.querySelectorAll('[data-sort-field]')) {
         button.addEventListener('click', async () => {
-            await Promise.allSettled(pendingScores);
+            await Promise.allSettled(pendingLogWrites);
             const key = button.dataset.sortField;
             const header = button.closest('th');
             const descending = header.getAttribute('aria-sort') === 'ascending';
@@ -750,12 +753,16 @@ function formatToDDMMYY(date) {
     return `${day}-${month}-${year}`;
 }
 
-export async function handleDateChange(event, logId) {
+export function handleDateChange(event, logId) {
+    return trackLogWrite(saveEditedDate(event.target, logId));
+}
+
+async function saveEditedDate(input, logId) {
+    if (input.readOnly) return;
+    const cell = input.closest('.editable');
+    input.readOnly = true;
     try {
-        const inputValue = event.target.value; // Native date input gives YYYY-MM-DD
-        const input = event.target;
-        
-        // If logId not provided, get from data attribute
+        const inputValue = input.value;
         const id = logId || input.dataset.logId;
         
         let displayDate = '';
@@ -779,7 +786,7 @@ export async function handleDateChange(event, logId) {
         }, { showLoading: false, showErrorToast: false });
 
         // Update the display text and hide the input
-        const cell = input.closest('.editable');
+        input.value = inputValue;
         const display = cell.querySelector('.editable-text');
         if (display) {
             if (displayDate) {
@@ -808,7 +815,10 @@ export async function handleDateChange(event, logId) {
 
         showToast('success', 'Progression date updated successfully');
     } catch (error) {
+        input.value = cell.dataset.sortValue;
         console.error('Error updating progression date:', error);
         showToast('error', 'Failed to update progression date');
+    } finally {
+        input.readOnly = false;
     }
 } 
