@@ -189,7 +189,7 @@ export function initializeProgressionPlan() {
 
             console.error('Error fetching suggestions:', error);
             suggestionsList.innerHTML = `
-                <div class="alert alert-danger progression-suggestion-message">
+                <div class="ui-panel ui-notice ui-notice--error progression-suggestion-message" role="alert">
                     Error loading suggestions: ${escapeHtml(error.message)}
                 </div>
             `;

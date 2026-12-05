@@ -290,7 +290,7 @@ class MuscleSelector {
         } catch (error) {
             console.error('Error loading SVG:', error);
             svgContainer.innerHTML = `
-                <div class="alert alert-danger m-3">
+                <div class="ui-panel ui-notice ui-notice--error m-3" role="alert">
                     Failed to load muscle diagram. Please refresh the page.
                 </div>
             `;
