@@ -646,9 +646,9 @@ the live `WORKSTREAM_OWNERSHIP.local.md`.
 
 | Lane | Paths it owns | Overlap with P1 |
 |---|---|---|
-| **U2 / PR #427** (`feat/u2-backup-save-first-continuity`) | `static/js/modules/backup-center.js`, `e2e/program-backup.spec.ts`, `docs/backup_confirmation_continuity/PLANNING.md`, `docs/DUPLICATION_REGISTRY.md`, `docs/UI_SCENARIOS_GAP_ANALYSIS.md`, `docs/test_inventory/**`, `docs/testing_phase3/STEP12_JS_UNIT_GATE0.md` | **none** |
-| **U3a / PR #428** (`docs/u3a-ki010-gate1-plan`) | `docs/toast_type_word_collision/PLANNING.md`, `docs/testing_phase3/STEP12_JS_UNIT_GATE0.md` | **none** |
-| **U3b / PR #426** (`wt/u3-ki011-gate0`) | `docs/toast_action_continuity/PLANNING.md` | **none** |
+| **U2 / PR #427** (`feat/u2-backup-save-first-continuity`) | `static/js/modules/backup-center.js`, `e2e/program-backup.spec.ts`, `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/backup_confirmation_continuity/PLANNING.md`, `docs/DUPLICATION_REGISTRY.md`, `docs/UI_SCENARIOS_GAP_ANALYSIS.md`, `docs/test_inventory/**`, `docs/testing_phase3/STEP12_JS_UNIT_GATE0.md` | **none** |
+| **U3a / PR #428** (`docs/u3a-ki010-gate1-plan`) | `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_type_word_collision/PLANNING.md`, `docs/testing_phase3/STEP12_JS_UNIT_GATE0.md` | **none** |
+| **U3b / PR #426** (`wt/u3-ki011-gate0`) | `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_action_continuity/PLANNING.md` | **none** |
 | **Dependabot #416** | `package.json`, `package-lock.json`, `scss/**`, `static/css/bootstrap.custom.min.css` | **none** — and #416 is **already merged**; it *is* base commit `b733c14`. Its claim row in the local registry is now stale; correcting it belongs to that lane, not this one. |
 
 **No open PR touches a single `.py` file.** `utils/filter_predicates.py`,

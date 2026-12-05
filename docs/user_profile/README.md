@@ -10,4 +10,4 @@ Personalizes Workout Controls on `/workout_plan` from a saved profile:
 Reference docs:
 
 - [Design constants](DESIGN.md)
-- [Execution log](EXECUTION_LOG.md)
+- [Execution log](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/user_profile/EXECUTION_LOG.md)

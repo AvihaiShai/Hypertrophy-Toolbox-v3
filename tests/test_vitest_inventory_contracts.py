@@ -8,7 +8,7 @@ added five Excel-export failure cases; 271 until
 added the stored-count display case to workout-plan-seams; 245 before
 U1-FOLLOWUP-1; 231 until the KI-010 toast fix of 2026-08-27,
 which inverted two characterization cases and added fourteen -- see
-docs/toast_type_word_collision/PLANNING.md.) Two things can quietly unpin it, and `--check` sees neither, because
+https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_type_word_collision/PLANNING.md.) Two things can quietly unpin it, and `--check` sees neither, because
 `--check` only compares a committed artifact with what the generator produces
 right now:
 

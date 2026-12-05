@@ -141,11 +141,11 @@ Constraints to know before acting. Decisions and obligations live in queue §0.2
 
 - [`agent_roles/`](../../../agent_roles/PLANNING.md): Phase 6 is conditional.
 - [`ki005_controls_persistence/`](../../../ki005_controls_persistence/PLANNING.md): Stage 4 restoration held.
-- [`testing_d4_invariants/`](../../../testing_d4_invariants/PLANNING.md): Packet C is deferred.
-- [`finding1_residual/`](../../../finding1_residual/PLANNING.md): residual behavior needs a current reference.
-- [`backup_confirmation_continuity/`](../../../backup_confirmation_continuity/PLANNING.md): residual-risk reconciliation.
+- [`testing_d4_invariants/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/testing_d4_invariants/PLANNING.md): Packet C is deferred.
+- [`finding1_residual/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/finding1_residual/PLANNING.md): residual behavior needs a current reference.
+- [`backup_confirmation_continuity/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/backup_confirmation_continuity/PLANNING.md): residual-risk reconciliation.
 - [`release_pipeline/`](../../../release_pipeline/PLANNING.md): R3, deep-gate entry conditions.
-- [`deep_gate_linux_visual_failure_20260831/`](../../../deep_gate_linux_visual_failure_20260831/GATE1.md): option C landed as #548; scheduled-compare evidence is pending (queue §0.2).
+- [`deep_gate_linux_visual_failure_20260831/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE1.md): option C landed as #548; scheduled-compare evidence is pending (queue §0.2).
 - [`visual_determinism/`](../../../visual_determinism/PLANNING.md): the ADR-011 residual.
 - [`service_extraction/`](../../../service_extraction/PLANNING.md): WS4 handlers after slice 1, each with its own gates.
 - [`worktree_cleanup/`](../worktree-plans/operation-a/PLANNING.md): Operation A ([`CLOSEOUT.md`](../../../worktree_cleanup/CLOSEOUT.md) §19–§20).
@@ -211,7 +211,7 @@ contradict older queue sections.
 | #522, #523, #525 | Dependabot version bumps |
 | #524 | Button accessible names aligned for the axe 4.14 upgrade |
 | #526, #527, #528 | Handover condensed (WS1b); owner approvals distinguished from reviewer passes (WS2(b)); five closed records archived |
-| #529 | CI/CD E3: bounded bisect of H-LINUX-UNSYNC-01 ([`GATE2.md`](../../../deep_gate_linux_visual_failure_20260831/GATE2.md)) |
+| #529 | CI/CD E3: bounded bisect of H-LINUX-UNSYNC-01 ([`GATE2.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE2.md)) |
 | #530 | CI/CD A1: guard-hook tests split out behind a fail-closed `Run Tests` fan-in |
 | #532 | CI/CD B2: workflow lint; first main-push lint job and both linters succeeded (CI PLANNING §15.6) |
 | #533 | CI/CD E1+D3: separate Linux visual workflow and deterministic watchdog; rebased-head CI 26/26 before merge (CI PLANNING §16.9) |
@@ -275,14 +275,14 @@ Constraints to know before acting. Decisions and obligations live in queue §0.2
 
 - [`agent_roles/`](../../../agent_roles/PLANNING.md): Phase 6 is conditional.
 - [`ki005_controls_persistence/`](../../../ki005_controls_persistence/PLANNING.md): Stage 4 restoration held.
-- [`testing_d4_invariants/`](../../../testing_d4_invariants/PLANNING.md): Packet C is deferred.
-- [`finding1_residual/`](../../../finding1_residual/PLANNING.md): residual behavior needs a current reference.
-- [`backup_confirmation_continuity/`](../../../backup_confirmation_continuity/PLANNING.md): residual-risk reconciliation.
+- [`testing_d4_invariants/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/testing_d4_invariants/PLANNING.md): Packet C is deferred.
+- [`finding1_residual/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/finding1_residual/PLANNING.md): residual behavior needs a current reference.
+- [`backup_confirmation_continuity/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/backup_confirmation_continuity/PLANNING.md): residual-risk reconciliation.
 - [`release_pipeline/`](../../../release_pipeline/PLANNING.md): R3, deep-gate entry conditions.
-- [`deep_gate_linux_visual_failure_20260831/`](../../../deep_gate_linux_visual_failure_20260831/GATE1.md): option C (Linux baseline sync) taken after [`GATE2.md`](../../../deep_gate_linux_visual_failure_20260831/GATE2.md); a compare run on `main` remains.
+- [`deep_gate_linux_visual_failure_20260831/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE1.md): option C (Linux baseline sync) taken after [`GATE2.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE2.md); a compare run on `main` remains.
 - [`visual_determinism/`](../../../visual_determinism/PLANNING.md): the ADR-011 residual.
-- [`volume_failure_feedback/`](../../../volume_failure_feedback/PLANNING.md): U1-FOLLOWUP-1.
-- [`toast_action_continuity/`](../../../toast_action_continuity/PLANNING.md): U1-FOLLOWUP-1's amended condition.
+- [`volume_failure_feedback/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/volume_failure_feedback/PLANNING.md): U1-FOLLOWUP-1.
+- [`toast_action_continuity/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_action_continuity/PLANNING.md): U1-FOLLOWUP-1's amended condition.
 - [`worktree_cleanup/`](../worktree-plans/operation-a/PLANNING.md): Operation A ([`CLOSEOUT.md`](../../../worktree_cleanup/CLOSEOUT.md) §19–§20).
 - [`ci_cd_expansion/`](../../../ci_cd_expansion/PLANNING.md): Post-split scheduled qualification; later packets remain unstarted.
 
@@ -356,7 +356,7 @@ contradict older queue sections.
 | #522, #523, #525 | Dependabot version bumps |
 | #524 | Button accessible names aligned for the axe 4.14 upgrade |
 | #526, #527, #528 | Handover condensed (WS1b); owner approvals distinguished from reviewer passes (WS2(b)); five closed records archived |
-| #529 | CI/CD E3: bounded bisect of H-LINUX-UNSYNC-01 ([`GATE2.md`](../../../deep_gate_linux_visual_failure_20260831/GATE2.md)) |
+| #529 | CI/CD E3: bounded bisect of H-LINUX-UNSYNC-01 ([`GATE2.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE2.md)) |
 | #530 | CI/CD A1: guard-hook tests split out behind a fail-closed `Run Tests` fan-in |
 
 ### Holds in force
@@ -416,14 +416,14 @@ Constraints to know before acting. Decisions and obligations live in queue §0.2
 
 - [`agent_roles/`](../../../agent_roles/PLANNING.md): Phase 6 is conditional.
 - [`ki005_controls_persistence/`](../../../ki005_controls_persistence/PLANNING.md): Stage 4 restoration held.
-- [`testing_d4_invariants/`](../../../testing_d4_invariants/PLANNING.md): Packet C is deferred.
-- [`finding1_residual/`](../../../finding1_residual/PLANNING.md): residual behavior needs a current reference.
-- [`backup_confirmation_continuity/`](../../../backup_confirmation_continuity/PLANNING.md): residual-risk reconciliation.
+- [`testing_d4_invariants/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/testing_d4_invariants/PLANNING.md): Packet C is deferred.
+- [`finding1_residual/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/finding1_residual/PLANNING.md): residual behavior needs a current reference.
+- [`backup_confirmation_continuity/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/backup_confirmation_continuity/PLANNING.md): residual-risk reconciliation.
 - [`release_pipeline/`](../../../release_pipeline/PLANNING.md): R3, deep-gate entry conditions.
-- [`deep_gate_linux_visual_failure_20260831/`](../../../deep_gate_linux_visual_failure_20260831/GATE1.md): options B–D after [`GATE2.md`](../../../deep_gate_linux_visual_failure_20260831/GATE2.md).
+- [`deep_gate_linux_visual_failure_20260831/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE1.md): options B–D after [`GATE2.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE2.md).
 - [`visual_determinism/`](../../../visual_determinism/PLANNING.md): the ADR-011 residual.
-- [`volume_failure_feedback/`](../../../volume_failure_feedback/PLANNING.md): U1-FOLLOWUP-1.
-- [`toast_action_continuity/`](../../../toast_action_continuity/PLANNING.md): U1-FOLLOWUP-1's amended condition.
+- [`volume_failure_feedback/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/volume_failure_feedback/PLANNING.md): U1-FOLLOWUP-1.
+- [`toast_action_continuity/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_action_continuity/PLANNING.md): U1-FOLLOWUP-1's amended condition.
 - [`worktree_cleanup/`](../worktree-plans/operation-a/PLANNING.md): Operation A ([`CLOSEOUT.md`](../../../worktree_cleanup/CLOSEOUT.md) §19–§20).
 - [`ci_cd_expansion/`](../../../ci_cd_expansion/PLANNING.md): packets after A1.
 
@@ -499,7 +499,7 @@ listed below and have not yet been folded into it.
 
 | Date | PR | What |
 |---|---|---|
-| 09-02 | #481 | H-LINUX-UNSYNC-01 Gate 1 closeout ([`GATE1.md`](../../../deep_gate_linux_visual_failure_20260831/GATE1.md)) |
+| 09-02 | #481 | H-LINUX-UNSYNC-01 Gate 1 closeout ([`GATE1.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE1.md)) |
 | 09-03 | #482, #483 | Optional-audit revalidation and `fast-uri`; guard blocks MSYS path-conversion overrides |
 | 09-06 → 09-08 | #484, #485, #490 | Operation A prevention and lifecycle controls; auto-mode confirmation denial; retention protections kept in auto mode |
 | 09-16 | #491, #494 | `Run Tests` timeout raised 20 → 35 min, plus colord/js-yaml; guard denies agent `git rm` |
@@ -564,8 +564,8 @@ listed below and have not yet been folded into it.
    Plan v2 approved at Gate 1. B1 was the only authorized packet and is merged. Every other packet
    needs its own execution authority, and repository settings are owner-run.
 6. **U1-FOLLOWUP-1** is open and required, but unplanned. Its condition is to be re-read against
-   [`toast_action_continuity/PLANNING.md`](../../../toast_action_continuity/PLANNING.md) §4.3
-   ([`volume_failure_feedback/PLANNING.md`](../../../volume_failure_feedback/PLANNING.md) §v2.14).
+   [`toast_action_continuity/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_action_continuity/PLANNING.md) §4.3
+   ([`volume_failure_feedback/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/volume_failure_feedback/PLANNING.md) §v2.14).
 7. **Dependency PRs (Track D1):** triage is open to agents; landing one needs explicit owner
    authorization. Dependabot security updates are off (D-6), so alerts need human-opened PRs.
 
@@ -601,14 +601,14 @@ listed below and have not yet been folded into it.
 
 - [`agent_roles/`](../../../agent_roles/PLANNING.md): Phase 6 is conditional.
 - [`ki005_controls_persistence/`](../../../ki005_controls_persistence/PLANNING.md): Stage 4 restoration held.
-- [`testing_d4_invariants/`](../../../testing_d4_invariants/PLANNING.md): Packet C is deferred.
-- [`finding1_residual/`](../../../finding1_residual/PLANNING.md): residual behavior needs a current reference.
-- [`backup_confirmation_continuity/`](../../../backup_confirmation_continuity/PLANNING.md): residual-risk reconciliation.
+- [`testing_d4_invariants/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/testing_d4_invariants/PLANNING.md): Packet C is deferred.
+- [`finding1_residual/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/finding1_residual/PLANNING.md): residual behavior needs a current reference.
+- [`backup_confirmation_continuity/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/backup_confirmation_continuity/PLANNING.md): residual-risk reconciliation.
 - [`release_pipeline/`](../../../release_pipeline/PLANNING.md): R3, deep-gate entry conditions.
-- [`deep_gate_linux_visual_failure_20260831/`](../../../deep_gate_linux_visual_failure_20260831/GATE1.md): decision 4.
+- [`deep_gate_linux_visual_failure_20260831/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE1.md): decision 4.
 - [`visual_determinism/`](../../../visual_determinism/PLANNING.md): the ADR-011 residual.
-- [`volume_failure_feedback/`](../../../volume_failure_feedback/PLANNING.md): U1-FOLLOWUP-1.
-- [`toast_action_continuity/`](../../../toast_action_continuity/PLANNING.md): U1-FOLLOWUP-1's amended condition.
+- [`volume_failure_feedback/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/volume_failure_feedback/PLANNING.md): U1-FOLLOWUP-1.
+- [`toast_action_continuity/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_action_continuity/PLANNING.md): U1-FOLLOWUP-1's amended condition.
 - [`worktree_cleanup/`](../worktree-plans/operation-a/PLANNING.md): Operation A ([`CLOSEOUT.md`](../../../worktree_cleanup/CLOSEOUT.md) §19–§20).
 - [`ci_cd_expansion/`](../../../ci_cd_expansion/PLANNING.md): packets after B1.
 
@@ -702,7 +702,7 @@ above, or on its own Gate 0/1 sign-off.
 >   and no mechanism, and generalizes to none of the other 64 failing captures.** Sass
 >   `1.102.0` (control) versus `1.103.1` (treatment) is each arm's own pinned toolchain and
 >   stays an unranked candidate. Full record:
->   [`GATE1.md`](../../../deep_gate_linux_visual_failure_20260831/GATE1.md).
+>   [`GATE1.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE1.md).
 > - **The temporary `linux-visual-gate1.yml` is deleted and its `ALL_WORKFLOWS` contract line
 >   reverted.** The workflow-directory census is bidirectional, so the two must move together.
 >   No pytest node is added or removed, so `docs/test_inventory/` does not move. Re-running the
@@ -872,7 +872,7 @@ above, or on its own Gate 0/1 sign-off.
 >
 > **R2.2 is discharged** in the Open Work Execution Plan's decision queue. The `js-unit` half of D2
 > is now the only unsigned row in the Testing Strategy decision table. Execution plan:
-> [`testing_d4_invariants/PLANNING.md`](../../../testing_d4_invariants/PLANNING.md).
+> [`testing_d4_invariants/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/testing_d4_invariants/PLANNING.md).
 >
 > ⚠️ **AMENDED 2026-08-30 while this block was still unmerged.** Three things above have moved and
 > the reading is left standing as the record of its moment. **`origin/main` is now `5d98824`** —
@@ -911,7 +911,7 @@ above, or on its own Gate 0/1 sign-off.
 > - **U1-FOLLOWUP-1 remains OPEN and required**, its no-landing-before date re-anchored from the
 >   spent `2026-09-05T17:59:26Z` to **`2026-09-10T23:18:21Z`**. Its quoted condition is stale
 >   (U3b's **K13**) and must be re-read against
->   [`toast_action_continuity/PLANNING.md`](../../../toast_action_continuity/PLANNING.md) §4.3 before the
+>   [`toast_action_continuity/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_action_continuity/PLANNING.md) §4.3 before the
 >   packet is planned. A post-mark landing does **not** retroactively invalidate a completed cycle.
 > - **U3b's KI-011 Vitest helper coverage is RETIRED**, not deferred — `OQ-10` authorized E2E-only
 >   coverage and created no Vitest follow-up. Reviving it needs a **new packet and its own Gate 0**.
@@ -1629,7 +1629,7 @@ above, or on its own Gate 0/1 sign-off.
 >
 > **This closes the "`README.md` is untouched" claim that every status block
 > below repeats.** The draft had been committed, labelled, inside
-> [`finding1_residual/PLANNING.md`](../../../finding1_residual/PLANNING.md) precisely
+> [`finding1_residual/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/finding1_residual/PLANNING.md) precisely
 > because landing it *was* the D7 action; the signature is what released it. That
 > planning document is annotated in place rather than rewritten — its
 > "not landed" statements were correct when written.
@@ -1783,7 +1783,7 @@ above, or on its own Gate 0/1 sign-off.
 > §8.1d. True as written for #393/#394/#399/#400.]**: #394 states in its own body that
 > landing the recovery section *is* the D7 action, so it deliberately left both
 > alone and committed the procedure as a labelled draft inside
-> [`finding1_residual/PLANNING.md`](../../../finding1_residual/PLANNING.md). Testing
+> [`finding1_residual/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/finding1_residual/PLANNING.md). Testing
 > Phase 4 stays **open**, `release.yml`'s `push: tags` trigger has **still never
 > fired**, and the next scheduled deep-gate run is still **2026-08-24**.
 
@@ -2084,7 +2084,7 @@ above, or on its own Gate 0/1 sign-off.
 > **D1 (PRD) and D3 (TECH_DESIGN) were deliberately NOT built.** The owner
 > permitted them only if the council proved a concrete requirement that could not
 > live inside the four selected documents; the council was asked directly and
-> found none. See [`PRODUCT_DOCS_PLAN.md`](../../../archive/2026/product-docs/PRODUCT_DOCS_PLAN.md) §8.5. **"Finish
+> found none. See [`PRODUCT_DOCS_PLAN.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/archive/2026/product-docs/PRODUCT_DOCS_PLAN.md) §8.5. **"Finish
 > the six-document suite" is a reopened decision, not leftover work — do not
 > queue it.**
 >
@@ -2181,7 +2181,7 @@ above, or on its own Gate 0/1 sign-off.
 > now corroborates the repair at 20 blocks / 18 mapped / 2 token / 0 unmapped.
 >
 > Full record:
-> [`CSS_Q10_BLIND_SPOT_REGISTER_EVIDENCE.md`](../css-q10-blind-spot-register/CSS_Q10_BLIND_SPOT_REGISTER_EVIDENCE.md).
+> [`CSS_Q10_BLIND_SPOT_REGISTER_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/archive/2026/css-q10-blind-spot-register/CSS_Q10_BLIND_SPOT_REGISTER_EVIDENCE.md).
 
 > **2026-08-11 — the Workout Plan bug queue below is empty. All three
 > items shipped, and two of them are still written up as open further down this
@@ -2801,7 +2801,7 @@ above, or on its own Gate 0/1 sign-off.
 > non-attribution on Windows** — the byte gate can separate a regression from inherited
 > staleness on its own, *for as long as the pin above still describes `main`*. Issue #304
 > is **closed**; #309's full record is
-> [`docs/visual_baseline_win32/EVIDENCE.md`](../../../visual_baseline_win32/EVIDENCE.md).
+> [`visual_baseline_win32/EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/visual_baseline_win32/EVIDENCE.md).
 >
 > ### The win32 corpus can go stale silently — re-measure, do not assume
 >
@@ -3654,7 +3654,7 @@ behind the CSS it describes.
 > CSS note below **as to HEAD only**; that note remains the authoritative record
 > of the WP4.3i arc and its commit ladder, and every CSS constraint it lists is
 > still binding. Closed record:
-> [`docs/rootdircleanup.md`](../root-cleanup/rootdircleanup.md) — read it for the *reasoning*
+> [`docs/rootdircleanup.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/archive/2026/root-cleanup/rootdircleanup.md) — read it for the *reasoning*
 > behind the invariants below, but **do not execute its checklists**; all 225 are
 > ticked and its §13 Definition of Done is met. Exact ladder:
 >

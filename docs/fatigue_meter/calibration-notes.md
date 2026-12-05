@@ -50,7 +50,7 @@ Computed via `utils.fatigue_data.compute_*_fatigue()` against the live
 | Routine A | 39 | moderate |
 
 These numbers were also independently confirmed at the rendered-HTML level on
-the same date — see `docs/archive/2026/one-off-scripts/fatigue/fatigue_stage4_remaining_smokes.py`
+the same date — see `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/archive/2026/one-off-scripts/fatigue/fatigue_stage4_remaining_smokes.py`
 (archived WP0.3) ("badge coherence" check).
 
 ---
@@ -205,7 +205,7 @@ Owner chose **Option 1: stay parked** after reviewing the Stage 4 state.
 This is now an intentional complete-for-now state, not an unresolved work item.
 Future agents should not keep trying to make progress on fatigue calibration
 without new signal. The operational handoff is
-[STAGE4_PARKED_HANDOFF.md](STAGE4_PARKED_HANDOFF.md).
+[STAGE4_PARKED_HANDOFF.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/fatigue_meter/STAGE4_PARKED_HANDOFF.md).
 
 Proceed with other repo work unless one of the reopen criteria in that handoff
 is met.
@@ -220,7 +220,7 @@ synthetic-data coherence check via the existing
 **owner-approved synthetic-data override, NOT real workout-log calibration.**
 Stage 4 of `PLANNING.md` remains open; this pass does not satisfy §4.1's
 "4 representative recent weeks" requirement, and
-[STAGE4_PARKED_HANDOFF.md](STAGE4_PARKED_HANDOFF.md) remains the parked-state
+[STAGE4_PARKED_HANDOFF.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/fatigue_meter/STAGE4_PARKED_HANDOFF.md) remains the parked-state
 authority.
 
 **Source artifact (unchanged — no re-run performed).** The 2026-05-11 report at
@@ -303,7 +303,7 @@ requires a separate owner decision.
 - No Phase 2 work, no `/fatigue` page, no API endpoints, no SFR.
 - Stage 4 real-data calibration is **NOT** claimed complete; §4.1 remains
   blocked by 0 rows in `workout_log`.
-- [STAGE4_PARKED_HANDOFF.md](STAGE4_PARKED_HANDOFF.md) remains the
+- [STAGE4_PARKED_HANDOFF.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/fatigue_meter/STAGE4_PARKED_HANDOFF.md) remains the
   parked-state authority; this override is bounded to this single
   coherence-analysis docs update.
 

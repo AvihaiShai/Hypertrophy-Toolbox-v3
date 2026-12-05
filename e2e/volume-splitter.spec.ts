@@ -1351,7 +1351,7 @@ test.describe('Volume Splitter calculation failure feedback', () => {
 /**
  * KI-011 — toast action continuity.
  *
- * Plan and owner rulings: `docs/toast_action_continuity/PLANNING.md`, Gate 1
+ * Plan and owner rulings: `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_action_continuity/PLANNING.md`, Gate 1
  * signed 2026-08-27 (§6.11). The regression is **E2E-only by owner ruling**
  * (OQ-10): no Vitest case is added, renamed or removed, `toast.test.js` stays
  * byte-identical at 47 cases, and the qualification window's T0 is preserved.

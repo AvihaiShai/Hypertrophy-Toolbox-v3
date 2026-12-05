@@ -56,7 +56,8 @@ EXPECTED_BLUEPRINTS = frozenset({
 
 FACTORY_TARGET = "app:create_initialized_app"
 
-# Q-WS3-2(a), verbatim from docs/app_factory/PLANNING.md Section 0.
+# Q-WS3-2(a), verbatim from Section 0 of the retired app-factory plan:
+# https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/app_factory/PLANNING.md
 IMPORT_PROMISE = (
     "Importing `app` performs no database, data-directory, migration, seed, "
     "catalog-upgrade or backup work. The first `get_logger()` call in a process "

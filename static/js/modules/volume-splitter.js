@@ -344,7 +344,7 @@ function getToastRetry() {
     return document.querySelector(`#liveToast ${RETRY_BUTTON}`);
 }
 
-// The MESSAGE probe, added for KI-011 (docs/toast_action_continuity/PLANNING.md
+// The MESSAGE probe, added for KI-011 (https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_action_continuity/PLANNING.md
 // section 4.3). Deliberately NOT a query on #toast-body: the action slot lives
 // inside that node, so #toast-body's own textContent can never equal
 // CALCULATE_ERROR_MESSAGE once a button is present. toast.js owns its DOM shape

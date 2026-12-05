@@ -108,7 +108,7 @@ but its Gate 1 is now independently **VERIFIED** at exact head `55e5d6d`: 18/18 
 3,076 pytest passed / 5 skipped, 75 focused contracts passed, and 586 Playwright tests collected
 across 30 selected files. #472 and #473 each received an independent Track D1 **MERGE**
 recommendation; both remain unmerged pending separate owner authorization. Draft #475 exists at
-`c032fe0`, adds only `docs/deep_gate_linux_visual_failure_20260831/GATE0.md`, and records
+`c032fe0`, adds only `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE0.md`, and records
 H-LINUX-UNSYNC-01 as Gate 0 only. The exact open queue is #468, #472, #473, draft #474 and draft
 #475. §24 is the dated additive evidence log; §23 remains its prior cutoff. R2.3, R2.4, R3,
 U1-FOLLOWUP-1, ADR-007 and ADR-011 are unchanged, and nothing here authorizes a merge, diagnostic
@@ -329,7 +329,7 @@ letting the user continue the operation they initiated.
 
 ✅ **KI-010 merged ahead of its own embargo, and the waiver is WRITTEN — 2026-08-29.** Its
 Gate 0 ruling **OD-1** (§0.14 of
-[`toast_type_word_collision/PLANNING.md`](../../../toast_type_word_collision/PLANNING.md)) barred the
+[`toast_type_word_collision/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_type_word_collision/PLANNING.md)) barred the
 implementation PR from merging before `2026-09-05T17:59:26Z`; #431 merged
 **`2026-08-27T23:17:50Z`**, **8 days 18 hours 41 minutes** early. **The owner has confirmed that
 OD-1 was waived for #431 before its merge**, so **the authority was never in question and the
@@ -515,14 +515,14 @@ the figure fell rather than being re-estimated
    them rather than leaving them to be found: [`MASTER_HANDOVER.md`](../../../MASTER_HANDOVER.md)'s
    *Next Safe Step* `[UPDATED 2026-08-29]` annotation, which lists *"the `scan_export_bounds()`
    and `rep_range_integrity.py` items open"* among what still stands — **annotated in place**;
-   and [`finding1_residual/PLANNING.md`](../../../finding1_residual/PLANNING.md)'s statement that
+   and [`finding1_residual/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/finding1_residual/PLANNING.md)'s statement that
    per-field isolation *"structurally excludes"* the cross-field verdict, which was true of the
    analysis sites it was written about and is not true of the export site — **annotated in
    place**. **Three further live citations were found on a second sweep and are annotated in
    place too**, rather than left for a reader to hit: `MASTER_HANDOVER.md`'s **2026-08-30**
    re-derivation of §15.4's blocking set as *"items 2, 4, 5 and 6 — four decisions"*, which
    this ruling takes to three; and
-   [`testing_d4_invariants/PLANNING.md`](../../../testing_d4_invariants/PLANNING.md) in **two** places —
+   [`testing_d4_invariants/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/testing_d4_invariants/PLANNING.md) in **two** places —
    its Plan v1 scope table and its v2.10 *Still open* — both of which call R2.1 *undecided* and
    name this branch as a live external constraint on D4. Every **remaining** occurrence sits
    inside a dated block in `MASTER_HANDOVER.md`, `ACTIVE_DEVELOPMENT.md` or
@@ -532,7 +532,7 @@ the figure fell rather than being re-estimated
    volume splitter, plan generator, progression and `get_effort_factor()` **struck** from D4 as
    written. Two product rulings — sum-of-role-weights for duplicate P/S/T muscles, and a total
    `get_rep_range_factor()` — are **ADR-009**. Ruling: `TESTING_STRATEGY_PLANNING.md` §8.1e.
-   Execution plan: [`testing_d4_invariants/PLANNING.md`](../../../testing_d4_invariants/PLANNING.md).
+   Execution plan: [`testing_d4_invariants/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/testing_d4_invariants/PLANNING.md).
    ~~**The decision is closed; the two packets are not — each still takes Gate 1.**~~
    ⚠️ **SUPERSEDED 2026-08-30:** both packets landed through their own Gate 1 — Packet A as
    `e9f942f` ([#460](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/460)) and Packet B
@@ -702,7 +702,7 @@ Gate-1 approval and merge authorization remain separate owner actions. The packe
 
 Draft [#475](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/475), exact head
 `c032fe04e04a649f9468b7444699beb0a3e43546`, adds only
-`docs/deep_gate_linux_visual_failure_20260831/GATE0.md` and records H-LINUX-UNSYNC-01. Its exact
+`https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE0.md` and records H-LINUX-UNSYNC-01. Its exact
 terminal CI result at the §24 cutoff is **18/18 success; `MERGEABLE` / `CLEAN`**. This is Gate 0 only: it authorizes no
 diagnostic Gate 1, baseline regeneration, CSS change, workflow change or R2.4 decision.
 
@@ -1013,7 +1013,7 @@ additive evidence log; §23 remains unchanged as its own dated cutoff.
 | — | R1 deep-gate mutation probes | **Complete 2026-08-30** — implementation #455 (`2cb938c`); terminal ADR-012 policy closure #466 (`b36ea9e`) | *spent* | — | Own Gate 1 passed; residual closed |
 | — | **Blank/null rep-bound export validation** | **Complete 2026-08-30** — Gate 0 #465 and Gate 1 #467 are on `main` | *spent* | #467 merged as `38606f4`; post-merge pipeline `33340759903` passed 18/18 (§23) | Own Gate 1 completed |
 | current | **Deep-gate selector robustness** | **In flight — Gate 0 #470 complete; draft Gate 1 #474 independently VERIFIED, unapproved and unmerged** | Owner actions only | Exact head `55e5d6d`: 18/18 CI; full pytest 3,076 passed / 5 skipped; focused contracts 75 passed; Playwright collection 586 tests / 30 files. Gate-1 approval and separate merge authorization remain owner actions (§24) | Own Gate 1 not yet approved or merged |
-| current | **Linux visual failure H-LINUX-UNSYNC-01** | **Gate 0 only — draft #475, unmerged** | No Gate 1 authorized | Exact head `c032fe0`; adds only `docs/deep_gate_linux_visual_failure_20260831/GATE0.md`; terminal CI **18/18 success; `MERGEABLE` / `CLEAN`**. No diagnostic Gate 1, baseline/CSS/workflow change or R2.4 decision is authorized (§24) | Gate 0 evidence only |
+| current | **Linux visual failure H-LINUX-UNSYNC-01** | **Gate 0 only — draft #475, unmerged** | No Gate 1 authorized | Exact head `c032fe0`; adds only `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE0.md`; terminal CI **18/18 success; `MERGEABLE` / `CLEAN`**. No diagnostic Gate 1, baseline/CSS/workflow change or R2.4 decision is authorized (§24) | Gate 0 evidence only |
 | 6 | R2 testing decisions | **Partly closed** — **R2.1 decided and implemented** (ADR-010), **R2.2 and both D4 packets closed** (ADR-009; #460/#461); **R2.3 and R2.4 still open** | ~0.25–0.75 day, **no engineering** | Owner decisions. T0 is declared at `2026-08-27T23:18:21Z`, but **R2.3 remains time-gated until the strict mark `2026-09-10T23:18:21Z` and remains UNSIGNED**. The ledger records through row 55 with rows 56–59 owed. Scheduled run `33379302035` failed `visual-linux`, so ADR-007's three-consecutive-green threshold was not met; R2.4 remains unsigned (§23) | Decision only |
 | — | V1 visual disposition | **Complete 2026-08-30 — terminal policy landed as #466 (`b36ea9e`)**. Run `33274031928` remains the falsified-hypothesis evidence; the accepted bounded residual is not called fixed | *spent* | None. Any future investigation is a fresh packet with fresh authorization | Closed — ADR-011 |
 | 8 | R3 tag-trigger proof | **Partly proved — current gate body complete; real tag trigger remains owner-controlled** | 0.5 day | Live refresh: `release.yml` has **0** `push`/tag runs and **2** successful `workflow_dispatch` runs. Current-main run `33328039112` on `b36ea9e` proved all five evidence jobs plus the `Release Gate` fan-in, with no tag or GitHub Release created; only the real `push: tags` trigger remains unproved (§22) | Owner action for a real version tag |
@@ -1818,7 +1818,7 @@ left to stand as if current.
 **What is conditional:** whether `2026-08-27T23:18:21Z` is the new T0 at all. Q2 turns on the
 *final* expansion packet, and **at least two Vitest expansions remain unlanded** — U3b's KI-011
 helper coverage and **U1-FOLLOWUP-1**
-([`volume_failure_feedback/PLANNING.md`](../../../volume_failure_feedback/PLANNING.md) §v2.14). Both were
+([`volume_failure_feedback/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/volume_failure_feedback/PLANNING.md) §v2.14). Both were
 deferred with the wording *"must not land before `2026-09-05T17:59:26Z`"* — a date derived from
 the T0 that no longer exists, so **both deferrals are now unanchored**. **Whether #431 was the
 final expansion packet is an owner determination and is OWED**; until it is made, the restart is
@@ -1856,7 +1856,7 @@ final-expansion-packet determination is still an **owed owner call**.
 
 | Item | Measured value |
 |---|---|
-| OD-1's bar | the implementation PR **may not merge before `2026-09-05T17:59:26Z`** — §0.14 of [`toast_type_word_collision/PLANNING.md`](../../../toast_type_word_collision/PLANNING.md) |
+| OD-1's bar | the implementation PR **may not merge before `2026-09-05T17:59:26Z`** — §0.14 of [`toast_type_word_collision/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_type_word_collision/PLANNING.md) |
 | #431 merged at | **`2026-08-27T23:17:50Z`** |
 | Margin | **8 days, 18 hours, 41 minutes, 36 seconds** early |
 | Merged by | the repository owner, who is also OD-1's author |
@@ -2329,7 +2329,7 @@ and none belongs in §15.4:
 - **The OD-1 waiver record** — ✅ **written AND on `main`.** KI-010's own Gate 0 barred #431 from
   merging before `2026-09-05T17:59:26Z`; it merged 8 d 18 h 41 m 36 s early, and the owner has
   confirmed the waiver **preceded** that merge. It is recorded as **OD-1-W** in
-  [`toast_type_word_collision/PLANNING.md`](../../../toast_type_word_collision/PLANNING.md) §0.14, landed as
+  [`toast_type_word_collision/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_type_word_collision/PLANNING.md) §0.14, landed as
   **`fe15225`** ([#451](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/451)) at
   `2026-08-29T17:59:24Z`, with the *“OD-1 STILL BINDS”* text **preserved and annotated as
   superseded** rather than deleted. It was a record gap, **not** an improper merge (§13.4).
@@ -2402,7 +2402,7 @@ below the table both state. Read the count from either of those, never from this
 |---:|---|---|
 | 1 | ~~Authorize the **R1** mutation probes — or close both hypotheses unmeasured~~ **DISCHARGED 2026-08-29** — authorized and measured; kept numbered so the rows below do not renumber | Nothing |
 | 2 | ~~**R2.1** — what should `scan_export_bounds()` do when `min > max`?~~ ✅ **DECIDED 2026-08-29 — ADR-010**: it reproduces `export_plan_to_workout_log`'s single combined call, so an inverted row is reported and named; the analysis scanners are unchanged; nothing is coerced and no constraint is added. Kept numbered for the same reason as item 1 | ~~The `utils/rep_range_integrity.py` docstring~~ — **nothing.** The docstring followed the ruling and is written (§4 R2) |
-| 3 | ~~**R2.2** — sign or reject Testing Strategy **D4**~~ ✅ **DISCHARGED 2026-08-29 — D4 is SIGNED**, with a bounded scope (`utils/effective_sets.py` only, two packets) and two product rulings recorded as **ADR-009**. The ruling is `TESTING_STRATEGY_PLANNING.md` §8.1e; the execution plan is [`testing_d4_invariants/PLANNING.md`](../../../testing_d4_invariants/PLANNING.md). ~~**This closes the decision, not the work** — both packets still take Gate 1~~ ⚠️ **SPENT 2026-08-30 — both packets have landed on `main`**: **A** role-weight accumulation `e9f942f` ([#460](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/460), ledger row 46) and **B** a total `get_rep_range_factor()` `7d9a836` ([#461](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/461), row 48), each through its own Gate 1. **The decision and its work are both closed** | ~~R2 closure~~ — R2 now closes on items 4 and 5 |
+| 3 | ~~**R2.2** — sign or reject Testing Strategy **D4**~~ ✅ **DISCHARGED 2026-08-29 — D4 is SIGNED**, with a bounded scope (`utils/effective_sets.py` only, two packets) and two product rulings recorded as **ADR-009**. The ruling is `TESTING_STRATEGY_PLANNING.md` §8.1e; the execution plan is [`testing_d4_invariants/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/testing_d4_invariants/PLANNING.md). ~~**This closes the decision, not the work** — both packets still take Gate 1~~ ⚠️ **SPENT 2026-08-30 — both packets have landed on `main`**: **A** role-weight accumulation `e9f942f` ([#460](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/460), ledger row 46) and **B** a total `get_rep_range_factor()` `7d9a836` ([#461](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/461), row 48), each through its own Gate 1. **The decision and its work are both closed** | ~~R2 closure~~ — R2 now closes on items 4 and 5 |
 | 4 | **R2.3** — **Q4 / D2 together**: should `JS Unit (Vitest, non-required)` become a required context? | ✅ **The T0-determination debt is discharged, but evaluation remains time-gated until `2026-09-10T23:18:21Z`.** R2.3 / Q4-D2 is unsigned; reaching the mark is a precondition, never a signature |
 | 5 | **R2.4** — put `visual-linux` into the release gate: adopt, decline, or defer? | R2 closure and §10 criterion 5. Scheduled run `33379302035` was the third run but not the third consecutive green: six jobs passed and `visual-linux` failed, 65 failed / 18 passed. **R2.4 remains unsigned and `visual-linux` is not authorized for the release gate** (§23.3) |
 | 6 | **R3** — prove the release workflow's current body and its real tag trigger | ✅ **Current-body half proved:** authorized dry-run `33328039112` passed on `b36ea9e`, with all five evidence jobs plus the fan-in successful and no tag/Release created. **Still open:** only a real version tag explicitly named by the owner can prove `push: tags`; do not create a test tag merely to close the row (§22) |
@@ -2938,7 +2938,7 @@ is stale: fix the board.”*
   |---|---|---|
   | [`MASTER_HANDOVER.md`](../../../MASTER_HANDOVER.md) | *“§15.4 items 1–8 **and 10**”* | Item 10 no longer exists; the OD-1 record it named is under §15.2 *Discharged* |
   | [`ACTIVE_DEVELOPMENT.md`](../../../ACTIVE_DEVELOPMENT.md) | the same *“items 1–8 and 10”* | Same |
-  | [`toast_type_word_collision/PLANNING.md`](../../../toast_type_word_collision/PLANNING.md) | *“§15.2 carried … **as debt 2**”* | Debt 2 is now *“Was #431 the final Vitest expansion packet?”* |
+  | [`toast_type_word_collision/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_type_word_collision/PLANNING.md) | *“§15.2 carried … **as debt 2**”* | Debt 2 is now *“Was #431 the final Vitest expansion packet?”* |
 
   **None is a factual error** — each describes the board as it stood when written, and the OD-1
   record really is discharged either way. **They are stale pointers, and they are owed a
@@ -3683,7 +3683,7 @@ Both PRs remain open and unmerged. Each still awaits its own separate owner merg
 
 Draft PR [#475](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/475) exists at exact head
 `c032fe04e04a649f9468b7444699beb0a3e43546`. Its complete diff adds only
-`docs/deep_gate_linux_visual_failure_20260831/GATE0.md`, which records H-LINUX-UNSYNC-01. At the
+`https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE0.md`, which records H-LINUX-UNSYNC-01. At the
 fixed cutoff its exact terminal CI state is **18/18 success; `MERGEABLE` / `CLEAN`**.
 
 This is **Gate 0 only**. It authorizes no diagnostic Gate 1, baseline regeneration, CSS change,
@@ -3799,7 +3799,7 @@ The **job's `success` conclusion is not the experimental result** — the workfl
 Playwright exit code as evidence rather than failing on it. Read the exit codes.
 
 **What this does and does not establish** is recorded in full in
-[`deep_gate_linux_visual_failure_20260831/GATE1.md`](../../../deep_gate_linux_visual_failure_20260831/GATE1.md).
+[`deep_gate_linux_visual_failure_20260831/GATE1.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE1.md).
 In short: it supports H-LINUX-UNSYNC-01 **for the one selected capture** and excludes
 runner-image, browser and within-arm nondeterminism for that capture — the control tree passes
 3/3 on the *newer* runner image that GATE0 could not exclude. It identifies **no causal commit**,
@@ -3872,12 +3872,12 @@ any commit bisection or broader capture matrix "requires a separately authorized
 extension; it is not implicit in this experiment." The four options — **A** bisect
 `31659a59..b36ea9e`, **B** widen the capture matrix, **C** authorize Linux baseline
 synchronization, **D** stop and keep the failure as a recorded bounded residual — are set out with
-their costs in [GATE1.md](../../../deep_gate_linux_visual_failure_20260831/GATE1.md). **A is recommended
+their costs in [GATE1.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE1.md). **A is recommended
 and none is taken here**; A would be a diagnostic authorization only and would not license a fix.
 
 ### 26.6 Limits of this packet
 
-This packet changes `docs/deep_gate_linux_visual_failure_20260831/GATE1.md` (new),
+This packet changes `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE1.md` (new),
 `docs/MASTER_HANDOVER.md`, `docs/OPEN_WORK_EXECUTION_PLAN.md`,
 `tests/test_release_workflow_contracts.py` (three lines reverted) and deletes
 `.github/workflows/linux-visual-gate1.yml`. It does not edit the JS ledger, baselines,

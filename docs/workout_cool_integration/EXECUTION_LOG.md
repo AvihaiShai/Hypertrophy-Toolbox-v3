@@ -385,7 +385,7 @@ reviewed and have no good upstream match:
 ### Coverage delta
 
 - Catalogue-wide: 108 of 1,897 rows now apply (5.7%), up from 98 (5.2%).
-- Starter-plan defaults (17 exercises per `checkpoint3_coverage.md`):
+- Starter-plan defaults (17 exercises per [`checkpoint3_coverage.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/archive/workout_cool_integration/checkpoint3_coverage.md)):
   6 of 17 covered after this pass (3 previously confirmed by the
   structural rule + 3 added via manual `Cable Standing Shoulder
   Press` / `Cable Rope Hammer Curl` / `Machine Seated Calf Raises`).
@@ -511,7 +511,7 @@ SCOPED-TO-CONFIRMED dry-run result:
 2. The mapper script's `usage_subset` query returns near-zero results
    today because `workout_log` is empty (see fatigue-meter Stage 4
    notes) and `user_selection` has minimal entries. The "common
-   strength (usage + starter)" subset in `checkpoint3_coverage.md` is
+   strength (usage + starter)" subset in [`checkpoint3_coverage.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/archive/workout_cool_integration/checkpoint3_coverage.md) is
    therefore mostly starter-plan-only and is small. This is fine for
    checkpoint 4 (the structural rule covered ~5× the §4.7 floor on
    the strength subset directly), but the §4.7 secondary acceptance

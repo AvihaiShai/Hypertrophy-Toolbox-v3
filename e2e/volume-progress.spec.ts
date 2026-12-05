@@ -2,7 +2,7 @@
  * E2E Test: Plan Volume Progress drawer
  *
  * Covers the §12.3 verification matrix from
- * docs/archive/plan-volume-integration/PLAN_VOLUME_INTEGRATION_EXECUTION.md:
+ * https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/archive/plan-volume-integration/PLAN_VOLUME_INTEGRATION_EXECUTION.md:
  *  - Active plan drives the drawer on /workout_plan.
  *  - Add / replace / clear / starter-plan changes refresh the panel.
  *  - Advanced mode swaps the row taxonomy.

@@ -34,7 +34,7 @@
  * keeps the action in its own slot until the action itself becomes invalid.
  *
  * The action's lifetime, per the owner's rulings
- * (docs/toast_action_continuity/PLANNING.md sections 1 and 6.1):
+ * (https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_action_continuity/PLANNING.md sections 1 and 6.1):
  *   - it lives for the duration of the toast that RAISED it, on its own timer;
  *   - a later toast with NO action preserves it;
  *   - a later toast WITH an action replaces it -- there are never two;
@@ -219,7 +219,7 @@ export function showToast(type, message, options = {}) {
     // message was one of them was misread as a modern call; the discriminator has
     // to look at argument 2 as well.
     //
-    // Contract: owner ruling OD-6, docs/toast_type_word_collision/PLANNING.md
+    // Contract: owner ruling OD-6, https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_type_word_collision/PLANNING.md
     // (Gate 1 signed 2026-08-27).
     //
     // `arguments.length` -- not `message === undefined` -- is load-bearing. It
