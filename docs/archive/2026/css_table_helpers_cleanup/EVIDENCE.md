@@ -5,7 +5,7 @@ Re-audit of the nine `.tbl-show-*` / `.tbl-hide-*` rules WP4.4-e deferred in
 owner-approved 2026-08-04 after a full `/council-plan` (three reviewers, **26 findings,
 26 dispositions**).
 
-**This document supersedes [`CSS_PHASE4_WP4_4_E_LAYOUT_EVIDENCE.md`](../CSS_PHASE4_WP4_4_E_LAYOUT_EVIDENCE.md)
+**This document supersedes [`CSS_PHASE4_WP4_4_E_LAYOUT_EVIDENCE.md`](../../../CSS_PHASE4_WP4_4_E_LAYOUT_EVIDENCE.md)
 §4a and §10.** That packet's stated reason for deferring the family — *"No control
 element can distinguish them: that is an inherent limit, not a fixable probe defect"* —
 has been measured and refuted. `_E_LAYOUT_` is left byte-unchanged as a closed packet's

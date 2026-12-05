@@ -280,6 +280,7 @@ Keep the five local-only folders separately: composition_policy_v2, msys_destina
 
 Specific checks that change the earlier broad archive proposal (source lines refer to fixed main):
 
+- The [table-helper evidence](../archive/2026/css_table_helpers_cleanup/EVIDENCE.md) is archived. #817 retired the plan to Git history. The [layout contract tests](../../tests/test_css_wp4_4_layout_contracts.py) cover the rules removed in #300.
 - `testing_phase2/A11Y_EXCEPTIONS.md` must stay: `tests/test_axe_contracts.py:40` constructs its path and line 206 reads it. Closed execution does not retire this input.
 - [`volume_failure_feedback/PLANNING.md:1276`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/volume_failure_feedback/PLANNING.md?plain=1#L1276) retains OPEN REQUIRED U1-FOLLOWUP-1. The later U3b amendment must be read before planning the follow-up. *(Correction recorded 2026-11-15: U1-FOLLOWUP-1 closed 2026-10-22 by #553, `5361ad6f`, for implementation #551; see `OPEN_WORK_EXECUTION_PLAN.md` §0. The check above is retained as written.)*
 - `agent_roles/PLANNING.md:129` retains conditional Phase 6; `ki005_controls_persistence/PLANNING.md:1258` retains the Stage 4 restoration hold; [`testing_d4_invariants/PLANNING.md:23`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/testing_d4_invariants/PLANNING.md?plain=1#L23) retains deferred Packet C (retired 2026-12-05; #821 tracks it).

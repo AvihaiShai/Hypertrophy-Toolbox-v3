@@ -10,7 +10,8 @@ Two packets share this file:
   docs/CSS_PHASE4_WP4_4_E_LAYOUT_EVIDENCE.md.
 * **The table-helper re-audit** deleted the nine `.tbl-show-*` / `.tbl-hide-*`
   breakpoint helpers WP4.4-e deferred, and replaced their occurrence-count pin
-  with C1-C5. Evidence: docs/css_table_helpers_cleanup/EVIDENCE.md, which
+  with C1-C5. The evidence is in
+  docs/archive/2026/css_table_helpers_cleanup/EVIDENCE.md. It
   supersedes `_E_LAYOUT_` section 4a -- that section's stated reason for the
   deferral ("no control element can distinguish them ... an inherent limit, not
   a fixable probe defect") was measured and refuted. See
@@ -100,9 +101,10 @@ RETAINED_SNIPPETS = (
 # `<span>` (`inline`), `<li>` (`list-item`), `<td>` (`table-cell`) -- distinguish
 # all nine, with no injected author CSS.
 #
-# Full record, including every denominator: docs/css_table_helpers_cleanup/
-# EVIDENCE.md, which supersedes docs/CSS_PHASE4_WP4_4_E_LAYOUT_EVIDENCE.md
-# section 4a. The C1-C5 banner below states what replaced the pin and why.
+# The full record, including every denominator, is in
+# docs/archive/2026/css_table_helpers_cleanup/EVIDENCE.md. It supersedes
+# docs/CSS_PHASE4_WP4_4_E_LAYOUT_EVIDENCE.md section 4a.
+# The C1-C5 banner below states what replaced the pin and why.
 BREAKPOINT_HELPER_CLASSES = (
     "tbl-show-sm",
     "tbl-show-md",
