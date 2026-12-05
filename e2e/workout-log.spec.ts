@@ -833,37 +833,30 @@ test.describe('Workout Log with Data', () => {
     }
   });
 
-  test('delete log entry button works', async ({ page }) => {
-    await importCurrentWorkoutPlan(page);
+  test('delete log entry button works', async ({ page, request }) => {
+    await withLoggedSquat(request, 'Delete entry', { scored_weight: 100 }, async ({ id }) => {
+      await page.reload();
+      const rows = page.locator('#workout-log-table tr[data-log-id]');
+      const target = page.locator(`#workout-log-table tr[data-log-id="${id}"]`);
+      const deleteButton = target.getByRole('button', { name: `Delete Entry for ${SQUAT}`, exact: true });
+      await expect(deleteButton).toBeVisible();
+      const initialCount = await rows.count();
 
-    const rows = page.locator('.workout-log-table tbody tr');
-    const initialCount = await rows.count();
+      const [deleted] = await Promise.all([
+        page.waitForResponse(response =>
+          new URL(response.url()).pathname === '/delete_workout_log' && response.request().method() === 'POST'),
+        deleteButton.click(),
+      ]);
+      expect(deleted.ok()).toBe(true);
+      expect(Number(deleted.request().postDataJSON().id)).toBe(id);
+      await expect(target).toHaveCount(0);
+      await expect(rows).toHaveCount(initialCount - 1);
 
-    if (initialCount > 0) {
-      // Handle potential confirmation dialog
-      page.on('dialog', async dialog => {
-        await dialog.accept();
-      });
-
-      const deleteBtn = rows.first().locator('button[data-action="delete"], .delete-btn, .btn-danger');
-      const hasDel = await deleteBtn.count() > 0;
-
-      if (hasDel) {
-        await deleteBtn.first().click();
-        await page.waitForTimeout(1000);
-
-        // Verify delete action was attempted (row count may or may not change depending on confirmation)
-        const newCount = await rows.count();
-        // Test passes as long as no error occurred during the delete flow
-        expect(newCount).toBeGreaterThanOrEqual(0);
-      } else {
-        // No delete button found - test passes (data might not have deletable rows)
-        expect(true).toBe(true);
-      }
-    } else {
-      // No rows to delete - test passes
-      expect(initialCount).toBe(0);
-    }
+      await page.reload();
+      await expect(page.getByRole('heading', { name: 'Workout Log', exact: true })).toBeVisible();
+      await expect(target).toHaveCount(0);
+      await expect(rows).toHaveCount(initialCount - 1);
+    });
   });
 
   test('progression indicator shows status', async ({ page }) => {
