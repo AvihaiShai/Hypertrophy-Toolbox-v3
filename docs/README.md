@@ -73,7 +73,6 @@ The archive container is indexed separately below.
 - [css_table_helpers_cleanup/](css_table_helpers_cleanup/) — completed table-helper cleanup evidence
 - [fatigue_meter/](fatigue_meter/) — shipped meter and heatmap; Stage 4 closed, with calibration contracts and evidence retained
 - [msys_destination_validation/](msys_destination_validation/) — guard destination validation and drive-root monitor, merged in #654; delegated acceptance and coverage limits in its closeout
-- [pyright_filter_predicates/](pyright_filter_predicates/) — closed Pyright burn-down record
 - [quality_gate_routing/](quality_gate_routing/) — shipped quality-gate routing work
 - [user_profile/](user_profile/) — shipped profile; design and estimator/calibration references remain current
 - [visual_baseline_win32/](visual_baseline_win32/) — Windows-baseline recovery checkpoint and its hard prohibitions
@@ -85,6 +84,7 @@ These files are historical reference only. They should not be treated as active 
 
 - **[archive/ci_cd/](archive/ci_cd/)** - CI/CD improvement plan and the retained Phase 3 council plan (work shipped in PRs #40–#51). Note: the live `docs/ci_cd_phase3/pyright-baseline.json` CI artifact stays in the active tree (referenced by `.github/workflows/ci.yml`), not archived.
 - **[archive/VOLUME_TAXONOMY_AUDIT.md](archive/VOLUME_TAXONOMY_AUDIT.md)** - Phase 0 live database audit (2026-04-25). Completed audit, now archived.
+- [Exercise filter Pyright plan](archive/2026/pyright-filter-predicates/PLANNING.md) — #430 fixed type checking for tuple and dictionary results. The [filter implementation](../utils/filter_predicates.py) and [tests](../tests/test_filter_predicates.py) cover both shapes. [Issue #619](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/619#issuecomment-7385914835) records the decision to defer the [two remaining test cases](archive/2026/pyright-filter-predicates/PLANNING.md#143-mutation-discrimination--and-two-survivors).
 - **[archive/2026/local-first-assets/PLANNING.md](archive/2026/local-first-assets/PLANNING.md)** - Local-first navigation assets plan, council response matrix and as-built record (shipped #341); current contract: `tests/test_local_first_assets.py` and `static/vendor/*/NOTICE.md`.
 - **[archive/2026/worktree-plans/](archive/2026/worktree-plans/)** - Closed worktree cleanup plans, archived 2026-11-15 (#688) with their text unchanged apart from link repairs: [P1.2 ledger](archive/2026/worktree-plans/p1_2/PLANNING.md) (August 2026), [Operation A council record](archive/2026/worktree-plans/operation-a/PLANNING.md) and [drive-root amendment council record](archive/2026/worktree-plans/drive-root-amendment/PLANNING.md) (published in #659). The campaign was closed by #669; current rules: `ai_workflow/PARALLEL_WORKFLOW.md`, closeout: `worktree_cleanup/CLOSEOUT.md`.
 

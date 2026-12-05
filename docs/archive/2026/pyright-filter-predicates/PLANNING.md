@@ -1,6 +1,6 @@
 # Pyright burn-down Packet P1 — `utils/filter_predicates.py` `reportArgumentType`
 
-*Continuous track — pyright baseline burn-down ([`docs/REFACTOR_PLAN.md:1548`](../REFACTOR_PLAN.md)
+*Continuous track — pyright baseline burn-down ([`docs/REFACTOR_PLAN.md:1548`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/b733c14f8e76c7f85b1d9dcc75acd8bca8321524/docs/REFACTOR_PLAN.md#L1548)
 §"Continuous track — pyright baseline burn-down"). One file, one tightly coupled
 diagnostic pair, structure-only.*
 
@@ -20,7 +20,7 @@ Branch `wt/pyright-filter-predicates-gate1`, worktree
 with `scripts/new-worktree.ps1 -Task pyright-filter-predicates-gate1 -Seed empty` and
 fast-forwarded to `origin/main` **before any measurement** (§2).
 
-Planning size: **Medium** ([`docs/ai_workflow/QUALITY_GATE.md`](../ai_workflow/QUALITY_GATE.md)
+Planning size: **Medium** ([`docs/ai_workflow/QUALITY_GATE.md`](../../../ai_workflow/QUALITY_GATE.md)
 §Plan-stage routing) — bounded, single file, known contracts, no schema, API or
 calculation surface. Gate 0 is waived: requirements, non-goals and prohibited
 techniques were fully specified by the owner brief that opened this packet.
@@ -42,7 +42,7 @@ exception behavior, logging, database schema, or any public function signature.
 - **No** filtering-semantics change: the field whitelist, the LIKE/exact split, the
   `advanced_isolated_muscles` EXISTS subquery and the parameterization all stay
   byte-identical. The SQL-injection tests at
-  [`tests/test_filter_predicates.py:102-134`](../../tests/test_filter_predicates.py#L102-L134)
+  [`tests/test_filter_predicates.py:102-134`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/b733c14f8e76c7f85b1d9dcc75acd8bca8321524/tests/test_filter_predicates.py#L102-L134)
   cover a surface this packet does not enter.
 - **No** exception-behavior change: the `try` / `except Exception` /
   `logger.exception("Error filtering exercises: %s", e)` / `return []` shape is
@@ -90,7 +90,7 @@ named in the brief has landed. See §11.
 `.github/workflows/ci.yml:903` runs `npx pyright@1.1.410 --outputjson`, and
 `ci.yml:855` records that the committed baseline was generated under **1.1.410**.
 Every measurement in this packet used `npx pyright@1.1.410` under the committed
-[`pyrightconfig.json`](../../pyrightconfig.json) (`pythonVersion 3.14`,
+[`pyrightconfig.json`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/b733c14f8e76c7f85b1d9dcc75acd8bca8321524/pyrightconfig.json) (`pythonVersion 3.14`,
 `pythonPlatform Windows`, `venvPath "."`, `venv ".venv"`). The worktree's `.venv` is a
 junction to the main checkout's, used read-only; nothing was installed or upgraded.
 
@@ -106,7 +106,7 @@ npx pyright@1.1.410 --outputjson
 | `utils/filter_predicates.py` | `error` | `reportArgumentType` | `Argument of type "Literal[0]" cannot be assigned to parameter "key" of type "str" in function "__getitem__"` / `  "Literal[0]" is not assignable to "str"` | **124:29–124:35** and **124:58–124:64** | **2** |
 
 Both instances are on the **same source line**,
-[`utils/filter_predicates.py:124`](../../utils/filter_predicates.py#L124):
+[`utils/filter_predicates.py:124`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/b733c14f8e76c7f85b1d9dcc75acd8bca8321524/utils/filter_predicates.py#L124):
 
 ```python
                     return [row[0] for row in results if row[0]]
@@ -116,7 +116,7 @@ Both instances are on the **same source line**,
 col 58. The baseline keys on the 4-tuple `(file, severity, rule, message)`
 (`scripts/pyright_baseline_diff.py:86` `_key_to_record`), so the two instances
 collapse into **one record with `count: 2`**
-([`docs/ci_cd_phase3/pyright-baseline.json:240-246`](../ci_cd_phase3/pyright-baseline.json)).
+([`docs/ci_cd_phase3/pyright-baseline.json:240-246`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/b733c14f8e76c7f85b1d9dcc75acd8bca8321524/docs/ci_cd_phase3/pyright-baseline.json#L240-L246)).
 
 Gate reproduction against the committed snapshot, **before** any edit:
 
@@ -173,7 +173,7 @@ fixed.
 
 Files touched by this packet: **exactly three**, all listed in §7 — one created
 (this document) and two modified. Pyright JSON output, mutation backups and pytest logs
-were written to the gitignored `artifacts/` per [`CLAUDE.md`](../../CLAUDE.md) §3
+were written to the gitignored `artifacts/` per [`CLAUDE.md`](../../../../CLAUDE.md) §3
 "Repository root policy"; candidate probes and mutation harnesses were written to the
 session scratchpad, outside the repository entirely.
 
@@ -183,7 +183,7 @@ session scratchpad, outside the repository entirely.
 
 ### 3.1 The declared type
 
-[`utils/database.py:464-468`](../../utils/database.py#L464-L468):
+[`utils/database.py:464-468`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/b733c14f8e76c7f85b1d9dcc75acd8bca8321524/utils/database.py#L464-L468):
 
 ```python
     def fetch_all(
@@ -196,10 +196,10 @@ session scratchpad, outside the repository entirely.
 ### 3.2 The real row-conversion behavior
 
 `get_connection()` sets `connection.row_factory = sqlite3.Row`
-([`utils/database.py:81`](../../utils/database.py#L81)), so `cursor.fetchall()` yields
+([`utils/database.py:81`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/b733c14f8e76c7f85b1d9dcc75acd8bca8321524/utils/database.py#L81)), so `cursor.fetchall()` yields
 `sqlite3.Row` objects — and `fetch_all` then converts every one of them:
 
-[`utils/database.py:494`](../../utils/database.py#L494)
+[`utils/database.py:494`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/b733c14f8e76c7f85b1d9dcc75acd8bca8321524/utils/database.py#L494)
 
 ```python
         return [dict(row) for row in rows]
@@ -213,7 +213,7 @@ the fix has to be built around — the tuple branch is not reachable through the
 
 ### 3.3 Why pyright reports line 124 and not line 126
 
-[`utils/filter_predicates.py:119-130`](../../utils/filter_predicates.py#L119-L130):
+[`utils/filter_predicates.py:119-130`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/b733c14f8e76c7f85b1d9dcc75acd8bca8321524/utils/filter_predicates.py#L119-L130):
 
 ```python
         try:
@@ -257,7 +257,7 @@ stays local to `utils/filter_predicates.py`.
 
 ### 4.1 What the tests pin
 
-[`tests/test_filter_predicates.py`](../../tests/test_filter_predicates.py) patches
+[`tests/test_filter_predicates.py`](../../../../tests/test_filter_predicates.py) patches
 `utils.filter_predicates.DatabaseHandler` with a `MagicMock`, so `fetch_all` returns
 whatever the test says — which is how the tuple path is reachable at all.
 
@@ -481,7 +481,7 @@ Neither compatibility path is deleted, weakened, or marked deprecated by this pl
 1. **`TypeGuard`'s negative branch is an unchecked claim.** `TypeIs` (candidate P)
    also measured clean and is the sound form. `TypeGuard` is recommended anyway, for
    the reason this repository has already written down: the in-repo precedent
-   [`utils/_profile_estimator/coverage.py:33-43`](../../utils/_profile_estimator/coverage.py#L33-L43)
+   [`utils/_profile_estimator/coverage.py:33-43`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/b733c14f8e76c7f85b1d9dcc75acd8bca8321524/utils/_profile_estimator/coverage.py#L33-L43)
    declares `_is_lift_filled` as a `TypeGuard` and documents that it is *"deliberately
    not a `TypeIs`"* because a value of the asserted type can still make the predicate
    return `False`. Exactly that holds here: `_rows_are_tuples([])` returns `False`,
@@ -552,9 +552,9 @@ consequence worth stating: it keeps `Test Inventory Drift` out of this packet en
 | Step | Command | Expected |
 |---|---|---|
 | focused | `pytest tests/test_filter_predicates.py tests/test_filter_registry.py -q` | **49 passed** (measured at this base, unmodified) |
-| derived union — [`QUALITY_GATE.md`](../ai_workflow/QUALITY_GATE.md) §Targeted-test derivation, `utils/X.py` → `tests/test_X.py` plus a `utils.filter_predicates` / `FilterPredicates` search over `tests/` | **measured: the search returns exactly those same two files**, so the derived union *is* the focused row above | — |
+| derived union — [`QUALITY_GATE.md`](../../../ai_workflow/QUALITY_GATE.md) §Targeted-test derivation, `utils/X.py` → `tests/test_X.py` plus a `utils.filter_predicates` / `FilterPredicates` search over `tests/` | **measured: the search returns exactly those same two files**, so the derived union *is* the focused row above | — |
 | caller coverage (judgment, above the derived union — there is no `tests/test_filters_routes.py`; the filters blueprint is covered by `tests/test_priority0_filters.py`) | `pytest tests/test_exercise_manager.py tests/test_priority0_filters.py -q` | **53 passed** (measured at this base, unmodified) |
-| track gate — [`REFACTOR_PLAN.md:1554`](../REFACTOR_PLAN.md) | full `pytest tests/ -q` | pass, no new failures |
+| track gate — [`REFACTOR_PLAN.md:1554`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/b733c14f8e76c7f85b1d9dcc75acd8bca8321524/docs/REFACTOR_PLAN.md#L1554) | full `pytest tests/ -q` | pass, no new failures |
 
 Mutation discrimination is required before the fix is called verified: invert each
 predicate's condition in turn and confirm the tuple test and the dict test each fail
@@ -620,19 +620,19 @@ proposed line is well under it.
 
 ## 10. Quality-gate routing
 
-[`QUALITY_GATE.md`](../ai_workflow/QUALITY_GATE.md) **Business logic** row
+[`QUALITY_GATE.md`](../../../ai_workflow/QUALITY_GATE.md) **Business logic** row
 (`utils/**.py`, non-DB) → `pytest tests/test_filter_predicates.py`; reviewer
 **`code-reviewer`**. `product-risk-reviewer` is **not** required: none of
 `effective_sets`, `weekly_summary`, `session_summary`, `progression` or `fatigue` is
 touched, and no calculation surface is entered. Unioned with the continuous-track gate
-at [`REFACTOR_PLAN.md:1554`](../REFACTOR_PLAN.md) — "zero net-new diagnostics, lower
+at [`REFACTOR_PLAN.md:1554`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/b733c14f8e76c7f85b1d9dcc75acd8bca8321524/docs/REFACTOR_PLAN.md#L1554) — "zero net-new diagnostics, lower
 count, focused tests, then full pytest" — and with the repo-wide pyright baseline diff,
 which no path glob narrows.
 
 **No E2E is derived.** No template, JS, CSS or response-shape change; the
 `/filter_exercises` and `/get_all_exercises` payloads are byte-identical.
 
-[`CLAUDE.md`](../../CLAUDE.md) §1 "Refactor invariant" applies — filtering feeds the
+[`CLAUDE.md`](../../../../CLAUDE.md) §1 "Refactor invariant" applies — filtering feeds the
 Plan workflow — so the implementation PR description must state explicitly that §6.2's
 measured equivalence is why there are no migration notes, rather than leaving the
 absence implicit.
@@ -656,7 +656,7 @@ the live `WORKSTREAM_OWNERSHIP.local.md`.
 unclaimed and unmodified in every registered worktree.
 
 Shared status documents **not** edited by this packet, per the brief and
-[`PARALLEL_WORKFLOW.md`](../ai_workflow/PARALLEL_WORKFLOW.md)'s never-claimed list:
+[`PARALLEL_WORKFLOW.md`](../../../ai_workflow/PARALLEL_WORKFLOW.md)'s never-claimed list:
 `docs/MASTER_HANDOVER.md`, `docs/ACTIVE_DEVELOPMENT.md`,
 `docs/OPEN_WORK_EXECUTION_PLAN.md`, `docs/REFACTOR_PLAN.md`, root and folder
 `CLAUDE.md`, `.claude/settings.json`, `.gitignore`.
@@ -818,7 +818,7 @@ Recorded in §13 for a future packet instead.
 | focused | `pytest tests/test_filter_predicates.py tests/test_filter_registry.py -q` | **49 passed** (identical to the pre-change baseline) |
 | caller coverage | `pytest tests/test_exercise_manager.py tests/test_priority0_filters.py -q` | **53 passed** |
 | both together, final tree | `pytest` on all four files | **102 passed** |
-| track gate ([`REFACTOR_PLAN.md:1554`](../REFACTOR_PLAN.md)) | `pytest tests/ -q` | **3175 passed, 2 skipped**, exit 0 — 207.50s on the tree as first implemented, **232.42s on the shipped tree** after the §14.5 review fixes |
+| track gate ([`REFACTOR_PLAN.md:1554`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/b733c14f8e76c7f85b1d9dcc75acd8bca8321524/docs/REFACTOR_PLAN.md#L1554)) | `pytest tests/ -q` | **3175 passed, 2 skipped**, exit 0 — 207.50s on the tree as first implemented, **232.42s on the shipped tree** after the §14.5 review fixes |
 | flake8 blocking set (`ci.yml:110`) | `--select=E9,F63,F7,F82,F811,E711,E712,F401` | **0**, exit 0 |
 | flake8 measure-only | `--select=W291,W293` | **30 before, 30 after** — every one pre-existing; the change adds none. The file's original trailing whitespace inside untouched docstrings was deliberately preserved so the diff carries no whitespace churn |
 | `Test Inventory Drift` | `scripts/generate_test_inventory.py --check` | **"Test inventory is up to date."**, exit 0 — no test was added, removed, renamed or skipped |
@@ -831,7 +831,7 @@ with identical counts.
 
 ### 14.5 Review, and what it changed
 
-[`QUALITY_GATE.md`](../ai_workflow/QUALITY_GATE.md)'s Business-logic row requires
+[`QUALITY_GATE.md`](../../../ai_workflow/QUALITY_GATE.md)'s Business-logic row requires
 `code-reviewer`; `unslop-reviewer` was run alongside it because this packet ships a
 large evidence document as well as code.
 
