@@ -41,7 +41,13 @@ const HIGH_IMPACT_LIFT_PRIORITY = [
 const ACCURACY_MAJOR_MUSCLE_GROUPS = [
     ['Chest', ['barbell_bench_press', 'dumbbell_bench_press', 'incline_bench_press', 'smith_machine_bench_press', 'machine_chest_press', 'dumbbell_fly']],
     ['Back', ['barbell_row', 'machine_row', 'weighted_pullups', 'bodyweight_pullups', 'bodyweight_chinups']],
-    ['Legs', ['barbell_back_squat', 'leg_press', 'leg_extension', 'dumbbell_squat', 'dumbbell_lunge', 'dumbbell_step_up', 'hip_thrust', 'romanian_deadlift', 'conventional_deadlift', 'stiff_leg_deadlift', 'good_morning', 'single_leg_rdl', 'leg_curl']],
+    ['Legs', [
+        'barbell_back_squat', 'leg_press', 'leg_extension', 'dumbbell_squat', 'dumbbell_lunge',
+        'dumbbell_step_up', 'hip_thrust', 'romanian_deadlift', 'conventional_deadlift',
+        'stiff_leg_deadlift', 'good_morning', 'single_leg_rdl', 'leg_curl',
+        'barbell_glute_bridge', 'cable_pull_through', 'bulgarian_split_squat',
+        'b_stance_hip_thrust', 'reverse_lunge', 'sumo_deadlift',
+    ]],
     ['Shoulders', ['military_press', 'dumbbell_shoulder_press', 'machine_shoulder_press', 'arnold_press', 'dumbbell_lateral_raise']],
     ['Biceps', ['barbell_bicep_curl', 'dumbbell_curl', 'preacher_curl', 'incline_dumbbell_curl']],
     ['Triceps', ['triceps_extension', 'skull_crusher', 'jm_press', 'weighted_dips', 'bodyweight_dips']],

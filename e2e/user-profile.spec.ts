@@ -1641,36 +1641,48 @@ test.describe('User Profile', () => {
   });
 
   test('Accuracy band advances from population-only to mostly-personalised after saving 5+ reference lifts (Issue #17)', async ({ page }) => {
-    await page.request.post('/api/user_profile/lifts', {
-      data: [
-        'barbell_bench_press', 'barbell_back_squat', 'romanian_deadlift',
-        'weighted_pullups', 'military_press', 'barbell_bicep_curl',
-        'triceps_extension', 'barbell_row', 'standing_calf_raise',
-        'preacher_curl',
-      ].map(lift_key => ({ lift_key, weight_kg: null, reps: null })),
-    });
+    const { inputs } = await profileServerReading(page);
+    const emptyLifts = inputs.map(lift_key => ({ lift_key, weight_kg: null, reps: null }));
+    await post(page.request, LIFTS, emptyLifts);
     await page.reload();
     await waitForPageReady(page);
 
     const card = page.locator('[data-section="profile insights"]');
-    await expect(card.locator('[data-insights-band]')).toHaveAttribute('data-band-key', 'population_only');
-
+    const band = card.locator('[data-insights-band]');
+    await expect(band).toHaveAttribute('data-band-key', 'population_only');
     const fillRow = async (slug: string, weight: string, reps: string) => {
-      const row = page.locator(`.reference-lift-row[data-lift-key="${slug}"]`);
-      await row.locator('[name="weight_kg"]').fill(weight);
-      await row.locator('[name="reps"]').fill(reps);
+      await liftField(page, slug, 'weight').fill(weight);
+      await liftField(page, slug, 'reps').fill(reps);
     };
 
-    // Cover the six major muscle groups (Chest, Back, Legs, Shoulders, Biceps, Triceps).
-    await fillRow('barbell_bench_press', '100', '5');
-    await fillRow('barbell_row', '80', '5');
-    await fillRow('barbell_back_squat', '130', '5');
-    await fillRow('military_press', '60', '5');
-    await fillRow('barbell_bicep_curl', '40', '6');
-    await fillRow('triceps_extension', '30', '8');
+    try {
+      await fillRow('barbell_bench_press', '100', '5');
+      await fillRow('barbell_row', '80', '5');
+      await fillRow('military_press', '60', '5');
+      await fillRow('barbell_bicep_curl', '40', '6');
+      await fillRow('triceps_extension', '30', '8');
 
-    await expect(card.locator('[data-band-pill]')).toHaveText(/Mostly personalised/);
-    await expect(card.locator('[data-band-count]')).toContainText('6');
+      // Each leg lift must qualify on its own, both while editing and on the saved Profile.
+      for (const leg of [
+        'barbell_back_squat', 'barbell_glute_bridge', 'cable_pull_through', 'bulgarian_split_squat',
+        'b_stance_hip_thrust', 'reverse_lunge', 'sumo_deadlift',
+      ]) {
+        await expect(band).toHaveAttribute('data-band-key', 'partial');
+        await fillRow(leg, '60', '5');
+        await expect(card.locator('[data-band-count]')).toHaveText(/^6\s*\//);
+        await expect(liftStatus(page)).toHaveAttribute('data-autosave-status', 'saved');
+        const saved = await profileServerReading(page);
+        expect.soft({
+          saved: saved.band,
+          live: await band.getAttribute('data-band-key'),
+          label: await card.locator('[data-band-pill]').innerText(),
+        }, leg).toEqual({ saved: 'mostly', live: 'mostly', label: 'Mostly personalised' });
+        await fillRow(leg, '', '');
+      }
+      await expect(liftStatus(page)).toHaveAttribute('data-autosave-status', 'saved');
+    } finally {
+      await post(page.request, LIFTS, emptyLifts);
+    }
   });
 
   test('demographics-only profile seeds a non-zero cold-start estimate on the Plan page (Issue #16)', async ({ page }) => {
