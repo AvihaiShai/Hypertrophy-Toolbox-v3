@@ -15,7 +15,7 @@ All ten pre-checkpoint packets are merged. The owner approved the proof-first,
 narrow-or-abandon execution of `i` and continuous sequential execution through `j` and
 `k`. The binding authority, routine-decision fallbacks and genuine hard stops are in
 [`N4_CONTINUATION_AUTHORITY.md`](N4_CONTINUATION_AUTHORITY.md); the restart state was
-in [`EXECUTION_HANDOFF_I_K.md`](EXECUTION_HANDOFF_I_K.md) (historical ledger).
+in [`EXECUTION_HANDOFF_I_K.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/css_phase4_wp4_4/EXECUTION_HANDOFF_I_K.md) (historical ledger).
 
 | Packet | PR | Squash |
 |---|---|---|
@@ -42,12 +42,12 @@ pin, 18 `.btn.btn-video`, 2 removal-oracle withdrawals and 6 `.value-changed`. T
 **`:is()` family: zero eligible, zero touched.** Region H unchanged.
 
 **Both N4 pre-change inventories are prepared and merged:**
-[Inventory A — the complete `:is()` family](../CSS_PHASE4_WP4_4_N4_INVENTORY_A_IS_FAMILY.md) ·
-[Inventory B — G3 Workout Log regions A–C](../CSS_PHASE4_WP4_4_N4_INVENTORY_B_REGIONS_ABC.md).
+[Inventory A — the complete `:is()` family](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_N4_INVENTORY_A_IS_FAMILY.md) ·
+[Inventory B — G3 Workout Log regions A–C](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_N4_INVENTORY_B_REGIONS_ABC.md).
 **N4 approval was given on 2026-07-31.** The authorized narrowing-or-abandonment
 route for i, followed by j and k, has completed. These historical rulings do not
 authorize another execution; the final ledger is
-[`EXECUTION_HANDOFF_I_K.md`](EXECUTION_HANDOFF_I_K.md).
+[`EXECUTION_HANDOFF_I_K.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/css_phase4_wp4_4/EXECUTION_HANDOFF_I_K.md).
 
 **Binding lesson from g + h:** a zero-winner ownership result is **not** a removal verdict;
 an inline-`!important` sentinel proves reachability and probe integrity only; **only a
@@ -68,13 +68,13 @@ Packet **a** shipped 2026-07-27 (PR #187, squash `46e340e`) and replaced several
 | # | Was | Is | Consequence |
 |---|---|---|---|
 | C1 | `:is()` family specificity `(1,3,1)`/`(1,3,2)` (G1) | **(1,2,0) – (1,5,3)** — see C1a | Packet **i** may **not** assume a uniform family specificity. 19 `:is(` tokens = **17 rules** (two rules span two selector lines). |
-| C1a | C1 as first written: **(1,3,0) – (1,5,3)** | **(1,2,0) – (1,5,3)** | C1 gave the range of per-*rule* maxima. Measured per **selector line**, the floor is `components.css:3335` `:is(…) :where(.table).table-calm` at **(1,2,0)** — `:where()` contributes zero, so that arm is one class lighter than its `:3336` twin at (1,3,0). It is the family's lowest-weight arm and therefore the one a page-local `(0,2,x)` rule comes closest to reaching. Source: [Inventory A §2.1](../CSS_PHASE4_WP4_4_N4_INVENTORY_A_IS_FAMILY.md). |
+| C1a | C1 as first written: **(1,3,0) – (1,5,3)** | **(1,2,0) – (1,5,3)** | C1 gave the range of per-*rule* maxima. Measured per **selector line**, the floor is `components.css:3335` `:is(…) :where(.table).table-calm` at **(1,2,0)** — `:where()` contributes zero, so that arm is one class lighter than its `:3336` twin at (1,3,0). It is the family's lowest-weight arm and therefore the one a page-local `(0,2,x)` rule comes closest to reaching. Source: [Inventory A §2.1](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_N4_INVENTORY_A_IS_FAMILY.md). |
 | C9 | The reduced-motion `:is()` rule is at `components.css:4433`, inside `@media` opened at `:4417` | **`:4413`, inside `@media` opened at `:4397`; the rule opens at `:4398`** | WP4.4-h deleted 138 lines, **20 of them before pristine 4417**, so every identity in that block shifts by −20. Cites of "`:4433`" now name a line that does not exist. The twelve four-branch rules at `:3335`–`:3411` are before h's legal window (4105–5345) and did **not** move. |
 | C2 | Visual matrix = **60** tests (10 pages) | **66** tests (11 pages), per platform | Every downstream "full 60-test matrix" gate now means **66**. `.claude/rules/testing.md:87` corrected 48 → 66. |
 | C3 | `error.html` is "painted 100% by shared bundles" as a rendered route (F5/PR#2) | **Not reachable by a 404 at all.** `app.py:194` returns a hard-coded inline document with **no stylesheet link**; `error.html` renders only when a route handler catches an exception | No packet may treat a bad URL as exercising `error.html`. It has no pixel coverage and is not a shared-bundle canary. |
 | C4 | seven-surface Stylelint **2,681**; `components.css` **1,787** | **2,883**; `components.css` **1,989** | V5 line-contribution projections leaning on the old figure are optimistic. |
 | C5 | V4 thresholds `no-duplicate-selectors` **86**, `declaration-block-no-duplicate-properties` **8** | **26** and **2** on the seven surfaces (86/8 were *global* WP4.1 figures) | V3/V4 gate against the a-baseline. The old thresholds were unreachable. |
-| C6 | — | **11 inherited Linux `desktop` reds**, ledgered in [`docs/CSS_PHASE4_WP4_4_LINUX_INHERITED_REDS.json`](../CSS_PHASE4_WP4_4_LINUX_INHERITED_REDS.json) — 10 in `visual.spec.ts` and 1 in `visual-baseline-thumbnails.spec.ts` (`plan-desktop-light-advanced`) | **N8** packets (h, i, j, k) reconcile against that ledger. These reds are **pre-existing and must not be rebaselined**. C6 read **10** until schema v2; the eleventh was measured inherited at `1019d34` but had no slot in the single-`snapshotDir` v1 shape, so it read as a rollback trigger. See P1 in [`CSS_PHASE4_WP4_4_K_INTEGRATION_EVIDENCE.md`](../CSS_PHASE4_WP4_4_K_INTEGRATION_EVIDENCE.md) §5. |
+| C6 | — | **11 inherited Linux `desktop` reds**, ledgered in [`docs/CSS_PHASE4_WP4_4_LINUX_INHERITED_REDS.json`](../CSS_PHASE4_WP4_4_LINUX_INHERITED_REDS.json) — 10 in `visual.spec.ts` and 1 in `visual-baseline-thumbnails.spec.ts` (`plan-desktop-light-advanced`) | **N8** packets (h, i, j, k) reconcile against that ledger. These reds are **pre-existing and must not be rebaselined**. C6 read **10** until schema v2; the eleventh was measured inherited at `1019d34` but had no slot in the single-`snapshotDir` v1 shape, so it read as a rollback trigger. See P1 in [`CSS_PHASE4_WP4_4_K_INTEGRATION_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_K_INTEGRATION_EVIDENCE.md) §5. |
 | C7 | — | **8 Welcome elements are uncertifiable** by the rest-state harness (infinite animations) | **No downstream packet may classify any declaration affecting those 8 elements as dead using this harness.** Paths are in the ledger file and in `artifacts/wp4_4/runtime/summary.json`. |
 | C8 | M6 | **M6a added** — suppress transitions before applying, reading and removing a sentinel | Binding on every remaining packet. See §2b. |
 
@@ -227,7 +227,7 @@ A fourth consequence is stronger than load order and was verified during this br
 
 Two findings are also parked awaiting WP4.4 and have no home until this plan exists: the superset dark-tint gap (`--superset-bg-1..4` have no live dark override) and the dead `body.dark-mode` rule at `static/css/layout.css:1120`.
 
-**Denominator, stated precisely** (verified against [`CSS_PHASE4_WP4_1_EVIDENCE.md`](../archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_1_EVIDENCE.md), [`CSS_PHASE4_WP4_1_TOKEN_INVENTORY.md`](../CSS_PHASE4_WP4_1_TOKEN_INVENTORY.md) and [`CSS_PHASE4_WP4_1_STYLELINT_BASELINE.json`](../CSS_PHASE4_WP4_1_STYLELINT_BASELINE.json), not restated from the ruling). The canonical WP4.1 inventory covers **21 source files = 18 hand-maintained runtime CSS bundles + 3 hand-maintained SCSS sources** (`scss/custom-bootstrap.scss`, `scss/_fatigue.scss`, `scss/pages/_workout_plan_volume_panel.scss` — confirmed by glob). `static/css/bootstrap.custom.min.css` and its `.map` are **generated** and are explicit `exclusions` in the baseline JSON, so they are outside the denominator. Total inventoried size: **30,768 lines**. SCSS is hand-maintained and therefore **stays inside the Phase 4 all-source denominator**, but is **outside WP4.4 implementation scope** — WP4.4 edits no `.scss` file. WP4.4's addressable surface is the **10,356 lines** in the seven named bundles, i.e. **33.7% of the denominator**. Even total elimination of WP4.4's surface would only just reach the Phase-4 30% target, which is precisely why ruling R5 makes 30% a **Phase-4** target that WP4.4 reports a contribution and a shortfall against rather than a quota WP4.4 must hit alone.
+**Denominator, stated precisely** (verified against [`CSS_PHASE4_WP4_1_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_1_EVIDENCE.md), [`CSS_PHASE4_WP4_1_TOKEN_INVENTORY.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_1_TOKEN_INVENTORY.md) and [`CSS_PHASE4_WP4_1_STYLELINT_BASELINE.json`](../CSS_PHASE4_WP4_1_STYLELINT_BASELINE.json), not restated from the ruling). The canonical WP4.1 inventory covers **21 source files = 18 hand-maintained runtime CSS bundles + 3 hand-maintained SCSS sources** (`scss/custom-bootstrap.scss`, `scss/_fatigue.scss`, `scss/pages/_workout_plan_volume_panel.scss` — confirmed by glob). `static/css/bootstrap.custom.min.css` and its `.map` are **generated** and are explicit `exclusions` in the baseline JSON, so they are outside the denominator. Total inventoried size: **30,768 lines**. SCSS is hand-maintained and therefore **stays inside the Phase 4 all-source denominator**, but is **outside WP4.4 implementation scope** — WP4.4 edits no `.scss` file. WP4.4's addressable surface is the **10,356 lines** in the seven named bundles, i.e. **33.7% of the denominator**. Even total elimination of WP4.4's surface would only just reach the Phase-4 30% target, which is precisely why ruling R5 makes 30% a **Phase-4** target that WP4.4 reports a contribution and a shortfall against rather than a quota WP4.4 must hit alone.
 
 WP4.4-0 therefore produces **a plan, not a change**: an evidence-grounded, council-reviewed packet decomposition with ownership, dependencies, merge order, concurrency classification, gates, and rollback criteria — such that each downstream packet is small enough to be individually provable and no two packets can race on the same shared file.
 
@@ -243,7 +243,7 @@ WP4.4-0 therefore produces **a plan, not a change**: an evidence-grounded, counc
 4. Given the DAG, when concurrency is classified, then every packet is assigned exactly one of four labels — **(a)** safe for concurrent implementation in a separate worktree, **(b)** parallel read-only audit only, **(c)** must land sequentially due to cascade/load-order coupling, **(d)** single-writer shared file — and every pair proposed as concurrent is proven disjoint at the **file** level, not merely at the selector level.
 5. Given all preceding packets have merged, when the final integration gate is described, then Plan v2 names a rebase-onto-all-predecessors step plus the exact gate command set to run at that point (full pytest, contracts, required Chromium set, both-theme visual matrix).
 6. Given the WP4.3j findings, when Plan v2 is read, then it explicitly records: the `:is()` ID-specificity export, its **four selector branches** and the **five affected routes** they reach; that WP4.3j-c-dead and WP4.3j-d discharged the deletion prerequisite; and that **Workout Log regions A, B and C must be re-measured before and after** any packet that changes shared selector ownership.
-7. Given the Phase 4 measurement mechanism, when Plan v2 states expected movement, then each figure is expressed against a named baseline artifact (`docs/CSS_PHASE4_WP4_1_STYLELINT_BASELINE.json` for Stylelint, `docs/CSS_PHASE4_WP4_0_EVIDENCE.md` for the visual ledger) rather than as an unanchored number.
+7. Given the Phase 4 measurement mechanism, when Plan v2 states expected movement, then each figure is expressed against a named baseline artifact (`docs/CSS_PHASE4_WP4_1_STYLELINT_BASELINE.json` for Stylelint, `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_0_EVIDENCE.md` for the visual ledger) rather than as an unanchored number.
 8. Given the 18-bundle cap in `.claude/rules/frontend.md` and `tests/test_css_cascade_contracts.py`, when any packet proposes splitting, merging, or removing a bundle, then Plan v2 states the exact contract-test consequence and names the owner decision required, because `test_runtime_bundle_cap_and_route_ownership_are_unchanged` asserts exactly 8 global links.
 
 *Preservation invariants — every downstream packet must carry these; Plan v2 must encode them as per-packet gates.*
@@ -385,7 +385,7 @@ Every packet's evidence doc must restate and satisfy these. They are not prose; 
 
 | # | Constraint | Source |
 |---|---|---|
-| G1 | The shared `components.css` `:is()` selector exports **ID-level specificity** — `(1,3,1)`/`(1,3,2)` + `!important` — from its ID-bearing branch to **all four branches**, reaching **five affected routes**. `static/css/components.css:3335-3413`, plus `:4433`. **Corrected by C1/C1a/C9:** the per-selector-line range is **(1,2,0)–(1,5,3)**, the family spans `:3335`–`:3411` (unmoved by `h`), and the reduced-motion rule is now `:4413` (rule opens `:4398`). The claim itself — every branch inherits `a = 1` — is unchanged. Full enumeration: [Inventory A](../CSS_PHASE4_WP4_4_N4_INVENTORY_A_IS_FAMILY.md). | `CSS_PHASE4_WP4_3J_C_AUDIT_EVIDENCE.md` |
+| G1 | The shared `components.css` `:is()` selector exports **ID-level specificity** — `(1,3,1)`/`(1,3,2)` + `!important` — from its ID-bearing branch to **all four branches**, reaching **five affected routes**. `static/css/components.css:3335-3413`, plus `:4433`. **Corrected by C1/C1a/C9:** the per-selector-line range is **(1,2,0)–(1,5,3)**, the family spans `:3335`–`:3411` (unmoved by `h`), and the reduced-motion rule is now `:4413` (rule opens `:4398`). The claim itself — every branch inherits `a = 1` — is unchanged. Full enumeration: [Inventory A](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_N4_INVENTORY_A_IS_FAMILY.md). | [`CSS_PHASE4_WP4_3J_C_AUDIT_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3J_C_AUDIT_EVIDENCE.md) |
 | G2 | The **deletion prerequisite is discharged**: WP4.3j-c-dead deleted the 37 dead rules (regions D–G) and WP4.3j-d removed the four dead hover-paint declarations, so a shared-selector repair can no longer resurrect them. | REFACTOR_PLAN §WP4.4; `..._J_C_DEAD_...`, `..._J_D_HOVER_PAINT_...` |
 | G3 | **Workout Log regions A, B and C remain page-local and ID-free.** Any packet that changes shared selector ownership MUST re-measure A–C **before and after**. This is a hard gate on packet **WP4.4-i**, not advice. | REFACTOR_PLAN §WP4.4 bullet 1 |
 | G4 | The **superset dark-tint gap** (`--superset-bg-1..4`, defined `pages-workout-plan.css:3424-3427`, consumed `:3553-3568`, no live dark override) belongs to WP4.4 but is **DEFERRED unacted** by R2. Record it; change nothing. | REFACTOR_PLAN next-state 6; R2 |
@@ -455,7 +455,7 @@ Applied to **every** packet. A packet that cannot satisfy all six is rejected, n
 | Attribute | Value |
 |---|---|
 | **Production paths owned** | `static/css/base.css` (exclusive) |
-| **Test/evidence paths owned** | `docs/CSS_PHASE4_WP4_4_B_BASE_EVIDENCE.md`; `tests/test_css_wp4_4_base_contracts.py` (new, per-packet — see N1) |
+| **Test/evidence paths owned** | `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_B_BASE_EVIDENCE.md`; `tests/test_css_wp4_4_base_contracts.py` (new, per-packet — see N1) |
 | **Selectors / declaration families in scope** | element defaults, app background, baseline typography — the whole 123-line file; 0 `!important` lines makes it the cleanest surface |
 | **Explicit exclusions** | every other CSS file; `tokens.css` values it consumes (R1) |
 | **Dependency / merge order** | after **a** |
@@ -472,7 +472,7 @@ Applied to **every** packet. A packet that cannot satisfy all six is rejected, n
 | Attribute | Value |
 |---|---|
 | **Production paths owned** | `static/css/motion.css` (exclusive) |
-| **Test/evidence paths owned** | `docs/CSS_PHASE4_WP4_4_C_MOTION_EVIDENCE.md`; `tests/test_css_wp4_4_motion_contracts.py` |
+| **Test/evidence paths owned** | `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_C_MOTION_EVIDENCE.md`; `tests/test_css_wp4_4_motion_contracts.py` |
 | **Selectors / declaration families in scope** | transitions, skeleton states, `prefers-reduced-motion` handling; the 8 `!important` lines; the single `@media` block |
 | **Explicit exclusions** | all other files. **Special hazard:** `motion.css` is one of only two shared bundles loading **after** the page bundles — its rules beat same-specificity page rules. Deadness proofs must therefore be taken with page bundles present on all 10 routes, not on one |
 | **Dependency / merge order** | after **a** |
@@ -542,7 +542,7 @@ Applied to **every** packet. A packet that cannot satisfy all six is rejected, n
 | Attribute | Value |
 |---|---|
 | **Production paths owned** | **none** — read-only. Reads `static/css/components.css` and all 10 page bundles |
-| **Test/evidence paths owned** | `docs/CSS_PHASE4_WP4_4_G_COMPONENTS_AUDIT_EVIDENCE.md` |
+| **Test/evidence paths owned** | `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_G_COMPONENTS_AUDIT_EVIDENCE.md` |
 | **Selectors / declaration families in scope** | the full 5,345-line file: 939 `!important` lines, 1,787 Stylelint warnings (**25% of the entire baseline in one file**), 36 `@media` blocks, the `@layer workout` block at `:3539`, and the complete `:is()` family (G1). Classifies every declaration as live / dead / mixed / unverified across all 10 routes × 2 themes × 3 widths, following the WP4.3j-c method |
 | **Explicit exclusions** | **no production edit.** Nominates deletions; authorizes none. Does not touch the `:is()` selector — that is WP4.4-i |
 | **Dependency / merge order** | after **a**. Blocks **h** |
@@ -559,7 +559,7 @@ Applied to **every** packet. A packet that cannot satisfy all six is rejected, n
 | Attribute | Value |
 |---|---|
 | **Production paths owned** | `static/css/components.css` (**exclusive, single-writer**) |
-| **Test/evidence paths owned** | `docs/CSS_PHASE4_WP4_4_H_COMPONENTS_DEAD_EVIDENCE.md`; `tests/test_css_wp4_4_components_contracts.py` |
+| **Test/evidence paths owned** | `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_H_COMPONENTS_DEAD_EVIDENCE.md`; `tests/test_css_wp4_4_components_contracts.py` |
 | **Selectors / declaration families in scope** | only the families WP4.4-g nominated **and** this packet re-proved on a branch cut fresh from merged `main`; scope re-resolved **structurally by selector shape, not by the audit's line numbers** |
 | **Explicit exclusions** | the `:is()` selector itself (→ **i**); the `@layer workout` block's membership (G10); Region H (G9); anything the audit left "unverified" or "mixed" — **only unambiguously dead declarations are deleted** (M8) |
 | **Dependency / merge order** | after **g**, and after b/c/d/e/f have merged (rebase onto all) |
@@ -576,8 +576,8 @@ Applied to **every** packet. A packet that cannot satisfy all six is rejected, n
 | Attribute | Value |
 |---|---|
 | **Production paths owned** | `static/css/components.css` (**exclusive, single-writer, sequential**) |
-| **Test/evidence paths owned** | `docs/CSS_PHASE4_WP4_4_I_IS_REPAIR_EVIDENCE.md`; extends `tests/test_css_wp4_4_components_contracts.py` |
-| **Selectors / declaration families in scope** | the complete `:is()` family established by R3 condition 1, **now fully enumerated at current-`main` identity in [Inventory A](../CSS_PHASE4_WP4_4_N4_INVENTORY_A_IS_FAMILY.md)** — the twelve four-branch rules at `components.css:3335` (**two selector lines, `:3335` + `:3336`**), `:3351`, `:3360`, `:3368`, `:3377`, `:3381`, `:3386`, `:3390`, `:3395`, `:3400`, `:3405`, `:3409` — 38 declarations, four selector branches, five affected routes — **plus** the three-branch reduced-motion rule at `:4398`–`:4415` whose `:is()` line is **`:4413`** (was `:4433` pre-`h`; C9), 1 declaration, three branches, three routes. The five remaining `:is(` tokens (`:3635`, `:3655`, `:3678`, `:3749`, `:3750`) are **out of scope** — already ID-scoped under `#workout` and inside `@layer workout`, which N2 freezes |
+| **Test/evidence paths owned** | `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_I_IS_REPAIR_EVIDENCE.md`; extends `tests/test_css_wp4_4_components_contracts.py` |
+| **Selectors / declaration families in scope** | the complete `:is()` family established by R3 condition 1, **now fully enumerated at current-`main` identity in [Inventory A](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_N4_INVENTORY_A_IS_FAMILY.md)** — the twelve four-branch rules at `components.css:3335` (**two selector lines, `:3335` + `:3336`**), `:3351`, `:3360`, `:3368`, `:3377`, `:3381`, `:3386`, `:3390`, `:3395`, `:3400`, `:3405`, `:3409` — 38 declarations, four selector branches, five affected routes — **plus** the three-branch reduced-motion rule at `:4398`–`:4415` whose `:is()` line is **`:4413`** (was `:4433` pre-`h`; C9), 1 declaration, three branches, three routes. The five remaining `:is(` tokens (`:3635`, `:3655`, `:3678`, `:3749`, `:3750`) are **out of scope** — already ID-scoped under `#workout` and inside `@layer workout`, which N2 freezes |
 | **Explicit exclusions** | any page bundle. **Per R3 condition 8, a required page-bundle edit is named and escalated as separately owner-gated — never absorbed.** Region H (G9); the ten frozen interaction-state declarations (G6); the WP4.3i-c Page Header contract (G7); layer membership (G10) |
 | **Dependency / merge order** | after **h** (same-file serialization) and after every other implementation packet has merged. **Second-to-last implementation packet** |
 | **Concurrency** | **(c) sequential, cascade-coupled** — by construction. No packet may run concurrently with it, because it re-decides ownership on five routes at once |
@@ -593,7 +593,7 @@ Applied to **every** packet. A packet that cannot satisfy all six is rejected, n
 | Attribute | Value |
 |---|---|
 | **Production paths owned** | `static/css/theme-dark.css` (exclusive) |
-| **Test/evidence paths owned** | `docs/CSS_PHASE4_WP4_4_J_THEME_DARK_EVIDENCE.md`; `tests/test_css_wp4_4_theme_dark_contracts.py` |
+| **Test/evidence paths owned** | `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_J_THEME_DARK_EVIDENCE.md`; `tests/test_css_wp4_4_theme_dark_contracts.py` |
 | **Selectors / declaration families in scope** | 621 lines, 81 top-level rules, 149 `!important` lines, 264 Stylelint warnings, 1 `@media`. Each rule classified as **legacy value** (delete if proven dead) or **justified token remap** (retain, documented) |
 | **Explicit exclusions** | **Unlinking the file is forbidden (R4).** The REFACTOR_PLAN "removed after proof" end-state is out of reach for this arc. `templates/base.html` is frozen. No bulk delete. The superset dark-tint gap stays unacted (G4) — **do not** add a dark override for `--superset-bg-1..4` here as a back door |
 | **Dependency / merge order** | **last implementation packet**, after **i** and after every other packet. `theme-dark.css` loads last and therefore wins every same-specificity tie in the app; classifying a rule as a "justified remap" is only meaningful against the final state of everything it overrides |
@@ -610,7 +610,7 @@ Applied to **every** packet. A packet that cannot satisfy all six is rejected, n
 | Attribute | Value |
 |---|---|
 | **Production paths owned** | **none.** Documentation only: `docs/MASTER_HANDOVER.md`, `docs/REFACTOR_PLAN.md` status, and `docs/CSS_OWNERSHIP_MAP.md` **if** ownership descriptions changed (see N5) — each a never-claimed shared path, edited by **one** writer at integration time only |
-| **Test/evidence paths owned** | `docs/CSS_PHASE4_WP4_4_K_INTEGRATION_EVIDENCE.md` |
+| **Test/evidence paths owned** | `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_K_INTEGRATION_EVIDENCE.md` |
 | **Selectors / declaration families in scope** | none — verification and reporting only |
 | **Explicit exclusions** | no new CSS change may be introduced here. A defect found at this gate is fixed by a **new packet**, not by an unreviewed integration edit |
 | **Dependency / merge order** | **last.** Requires rebase onto every preceding merged packet |

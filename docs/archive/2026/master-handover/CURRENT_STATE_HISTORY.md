@@ -2604,7 +2604,7 @@ above, or on its own Gate 0/1 sign-off.
 > file now contradicts this entry.
 >
 > Full record: [`CSS_THEME_DARK_P3_A0_AUDIT_EVIDENCE.md`](../../../CSS_THEME_DARK_P3_A0_AUDIT_EVIDENCE.md)
-> and [`css_theme_dark_p3/PLANNING.md`](../../../css_theme_dark_p3/PLANNING.md).
+> and [`css_theme_dark_p3/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/css_theme_dark_p3/PLANNING.md).
 
 > **2026-08-01 — WPB.4 SHIPPED. Track B is closed.** Weekly summary now
 > buckets falsy-routine rows into one synthetic `Unassigned` session instead of
@@ -3020,7 +3020,7 @@ behind the CSS it describes.
 > values** in both themes, 66 contexts, 0 element drift. Stylelint across the
 > seven surfaces fell **2,883 → 2,751 (−132)**, with every surface down;
 > `!important` fell by 48. Full evidence and the three open proposals are in
-> [`CSS_PHASE4_WP4_4_K_INTEGRATION_EVIDENCE.md`](../../../CSS_PHASE4_WP4_4_K_INTEGRATION_EVIDENCE.md).
+> [`CSS_PHASE4_WP4_4_K_INTEGRATION_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_K_INTEGRATION_EVIDENCE.md).
 >
 > **Do not quote the WP4.1 per-surface Stylelint baseline as WP4.4's
 > contribution.** Against it `components.css` reads +143 and the arc reads +70,
@@ -3032,7 +3032,7 @@ behind the CSS it describes.
 > the superset dark-tint gap (G4), and unlinking `theme-dark.css` (R4).
 > Historical context for the tail:
 > [`N4_CONTINUATION_AUTHORITY.md`](../../../css_phase4_wp4_4/N4_CONTINUATION_AUTHORITY.md)
-> and [`EXECUTION_HANDOFF_I_K.md`](../../../css_phase4_wp4_4/EXECUTION_HANDOFF_I_K.md).
+> and [`EXECUTION_HANDOFF_I_K.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/css_phase4_wp4_4/EXECUTION_HANDOFF_I_K.md).
 >
 > | Packet | PR | Squash | Nature |
 > |---|---|---|---|
@@ -3072,8 +3072,8 @@ behind the CSS it describes.
 >
 > | N4 deliverable | State |
 > |---|---|
-> | Inventory A — the complete `:is()` family | ✔ [`CSS_PHASE4_WP4_4_N4_INVENTORY_A_IS_FAMILY.md`](../../../CSS_PHASE4_WP4_4_N4_INVENTORY_A_IS_FAMILY.md) |
-> | Inventory B — G3 Workout Log regions A–C | ✔ [`CSS_PHASE4_WP4_4_N4_INVENTORY_B_REGIONS_ABC.md`](../../../CSS_PHASE4_WP4_4_N4_INVENTORY_B_REGIONS_ABC.md) |
+> | Inventory A — the complete `:is()` family | ✔ [`CSS_PHASE4_WP4_4_N4_INVENTORY_A_IS_FAMILY.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_N4_INVENTORY_A_IS_FAMILY.md) |
+> | Inventory B — G3 Workout Log regions A–C | ✔ [`CSS_PHASE4_WP4_4_N4_INVENTORY_B_REGIONS_ABC.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_N4_INVENTORY_B_REGIONS_ABC.md) |
 > | Enumerated repair shape | ✔ presented (N9 admits two CSS-local shapes) |
 > | **Owner approval** | **✔ GIVEN — see the continuation authority** |
 >
@@ -3125,9 +3125,9 @@ behind the CSS it describes.
 > is why Inventory B exists.
 >
 > Evidence:
-> [`CSS_PHASE4_WP4_4_H_COMPONENTS_DEAD_EVIDENCE.md`](../../../CSS_PHASE4_WP4_4_H_COMPONENTS_DEAD_EVIDENCE.md)
+> [`CSS_PHASE4_WP4_4_H_COMPONENTS_DEAD_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_H_COMPONENTS_DEAD_EVIDENCE.md)
 > and
-> [`CSS_PHASE4_WP4_4_G_COMPONENTS_AUDIT_EVIDENCE.md`](../../../CSS_PHASE4_WP4_4_G_COMPONENTS_AUDIT_EVIDENCE.md)
+> [`CSS_PHASE4_WP4_4_G_COMPONENTS_AUDIT_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_G_COMPONENTS_AUDIT_EVIDENCE.md)
 > (terminology-corrected).
 >
 > > **Superseded 2026-07-31.** This block previously read *"EIGHT of eleven
@@ -3162,7 +3162,7 @@ behind the CSS it describes.
 > `workout-plan-desktop-dark`, byte-gate-exempt since #298 with no baseline on either
 > platform, so the figure cannot be reproduced today)*, Stylelint **−5** across the seven
 > surfaces with no category increase, and all 14 PR checks green. Evidence:
-> [`CSS_PHASE4_WP4_4_F2_NAVBAR_EVIDENCE.md`](../../../CSS_PHASE4_WP4_4_F2_NAVBAR_EVIDENCE.md).
+> [`CSS_PHASE4_WP4_4_F2_NAVBAR_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_F2_NAVBAR_EVIDENCE.md).
 >
 > **WP4.4-d2 outcome — one certified annotation is the correct yield.** All 51
 > `!important` annotations remaining in `a11y.css` were adjudicated.
@@ -3195,7 +3195,7 @@ behind the CSS it describes.
 > 1 skipped**, nine functional specs **127 passed**, visual **65 passed / 1
 > ledgered red** inside the established band, Stylelint **−1** with no other
 > rule increased, and all 14 PR checks green. Evidence:
-> [`CSS_PHASE4_WP4_4_D2_A11Y_EVIDENCE.md`](../../../CSS_PHASE4_WP4_4_D2_A11Y_EVIDENCE.md).
+> [`CSS_PHASE4_WP4_4_D2_A11Y_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_D2_A11Y_EVIDENCE.md).
 >
 > **WP4.4-f1 outcome — a small diff is the correct outcome here.** `f1` deleted
 > exactly **one** rule, `body:not(:has(#navbar)) .navbar` (−6 lines), against a
@@ -3285,7 +3285,7 @@ behind the CSS it describes.
 > pytest **2,204 passed / 1 skipped**, the five required specs **68 passed**,
 > visual **65 passed / 1 ledgered known red**, Stylelint **−2** with no rule
 > increased. Evidence:
-> [`CSS_PHASE4_WP4_4_B_BASE_EVIDENCE.md`](../../../CSS_PHASE4_WP4_4_B_BASE_EVIDENCE.md).
+> [`CSS_PHASE4_WP4_4_B_BASE_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_B_BASE_EVIDENCE.md).
 >
 > > **Superseded 2026-07-29.** This block previously read *"Packet WP4.4-a is
 > > COMPLETE … and packet WP4.4-c is COMPLETE … `b`, `d1`, `e` and `f1` are now
@@ -3421,7 +3421,7 @@ behind the CSS it describes.
 >
 > Gates: visuals **6/6** update-free, contracts **33/33**, focused functional
 > Chromium **33/33**, full pytest **1,859 passed / 1 skipped**. Evidence:
-> [`CSS_PHASE4_WP4_3J_D_HOVER_PAINT_EVIDENCE.md`](../../../CSS_PHASE4_WP4_3J_D_HOVER_PAINT_EVIDENCE.md).
+> [`CSS_PHASE4_WP4_3J_D_HOVER_PAINT_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3J_D_HOVER_PAINT_EVIDENCE.md).
 > WP4.4 remains unstarted and owner-gated.
 >
 > **2026-07-27 — WP4.3j-c-dead SHIPPED: the 37 cascade-dead rules the
@@ -3484,7 +3484,7 @@ behind the CSS it describes.
 > biggest category move of the Phase-4 arc. Unlike j-b-dead, where Stylelint
 > moved by zero, the whole total-warning reduction comes from this one file.
 > Evidence:
-> [`CSS_PHASE4_WP4_3J_C_DEAD_EVIDENCE.md`](../../../CSS_PHASE4_WP4_3J_C_DEAD_EVIDENCE.md).
+> [`CSS_PHASE4_WP4_3J_C_DEAD_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3J_C_DEAD_EVIDENCE.md).
 >
 > **Two measured corrections to the j-c audit.** Its projected `71 !important`
 > (`285 → 214`) counted region F over a line span that also covers the retained
@@ -3543,9 +3543,9 @@ behind the CSS it describes.
 > resolution self-check **9,358 checks / 0 mismatches**; sentinel probes
 > **222/222 verified effective**; **0** unexplained zero-diffs; **15,336**
 > ownership records against 2,196/2,052/1,950 matching rules. Evidence:
-> [`CSS_PHASE4_WP4_3J_C_AUDIT_EVIDENCE.md`](../../../CSS_PHASE4_WP4_3J_C_AUDIT_EVIDENCE.md).
+> [`CSS_PHASE4_WP4_3J_C_AUDIT_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3J_C_AUDIT_EVIDENCE.md).
 >
-> **Correction to shipped evidence.** `CSS_PHASE4_WP4_3J_A_EVIDENCE.md` records
+> **Correction to shipped evidence.** [`CSS_PHASE4_WP4_3J_A_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3J_A_EVIDENCE.md) records
 > that the dark-mode visibility block's `color: #e0e0e0` declarations are "live
 > winners, not dead." They are **cascade-dead** — the computed dark cell colour is
 > `rgb(238, 241, 246)` from `components.css` `var(--ink-1, #eef1f6)` at `(1,4,2)`.
@@ -3610,7 +3610,7 @@ behind the CSS it describes.
 > contracts **31/31** (30 + one new, red path proven), focused functional Chromium
 > **33/33**, full pytest **1,857 passed / 1 skipped** (baseline 1,856 + the new
 > contract). Evidence:
-> [`CSS_PHASE4_WP4_3J_B_DEAD_EVIDENCE.md`](../../../CSS_PHASE4_WP4_3J_B_DEAD_EVIDENCE.md).
+> [`CSS_PHASE4_WP4_3J_B_DEAD_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3J_B_DEAD_EVIDENCE.md).
 >
 > Deliberately retained and asserted present by the contract: the `992px` table
 > overflow rule, page padding, delete-button/icon sizing, routine-cell widths and
@@ -3626,7 +3626,7 @@ behind the CSS it describes.
 > total Stylelint **−10**; Workout Log visuals **6/6** update-free; contracts
 > **30/30**; focused functional Chromium **33/33**; full pytest **1,856 passed /
 > 1 skipped**. Evidence:
-> [`CSS_PHASE4_WP4_3J_A_EVIDENCE.md`](../../../CSS_PHASE4_WP4_3J_A_EVIDENCE.md).
+> [`CSS_PHASE4_WP4_3J_A_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3J_A_EVIDENCE.md).
 >
 > WP4.3j-b investigated the apparent duplicate responsive `@media` ladders and
 > made **zero CSS changes**. The premise collapsed: the regions target different
@@ -3639,7 +3639,7 @@ behind the CSS it describes.
 > `992px` table-overflow rule, the first ladder's page/button/routine families,
 > and the separate legend query were **not measured and are not classified as
 > dead**. Evidence:
-> [`CSS_PHASE4_WP4_3J_B_EVIDENCE.md`](../../../CSS_PHASE4_WP4_3J_B_EVIDENCE.md).
+> [`CSS_PHASE4_WP4_3J_B_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3J_B_EVIDENCE.md).
 >
 > Two follow-ups are recorded but owner-gated and **not started**: a separate
 > Workout Log dead-CSS packet limited to the proven-inert property families,
@@ -3780,7 +3780,7 @@ behind the CSS it describes.
 > Gates: cascade/selector contracts **26/26**, full pytest **1,752 / 0**,
 > focused Stylelint **1,221 → 1,204 (−17)**, total **5,877 → 5,860**, no
 > category increased. Evidence:
-> `docs/CSS_PHASE4_WP4_3I_DEAD_EVIDENCE.md`.
+> `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_DEAD_EVIDENCE.md`.
 > **Method rule established here: a sentinel sweep alone over-reports deadness.
 > Every future dead-CSS packet on this page must pair the sweep with a
 > rest-state differential AND a same-CSS control run.**
@@ -3805,7 +3805,7 @@ behind the CSS it describes.
 > `selector-max-specificity` (**−10 each**); total **5,860 → 5,794**, no
 > category increased. Cascade layers byte-identical (every deletion sits above
 > the layered region). Evidence:
-> `docs/CSS_PHASE4_WP4_3I_FILTER_BTN_EVIDENCE.md`.
+> `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_FILTER_BTN_EVIDENCE.md`.
 >
 > **Known animated-logo visual red — the pixel count is NOT an invariant.**
 > `workout-plan desktop dark` is the established WP4.0 animated-navbar-logo red.
@@ -3868,7 +3868,7 @@ behind the CSS it describes.
 > `box-shadow:` values) were extracted into eight page-local semantic tokens (six
 > theme-independent `:root`, two `[data-theme='dark']` dark-only). Every
 > substitution is exact-value → byte-identical render. Evidence:
-> `docs/CSS_PHASE4_WP4_3H_EVIDENCE.md`.
+> `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3H_EVIDENCE.md`.
 >
 > **WP4.3i — Workout Plan non-`--bs-*` dead-*fallback* arc COMPLETE (2026-07-22 →
 > 2026-07-24; base `e34d254` → `00eb6f9`). The wider dead-*CSS* sweep continued
@@ -3894,7 +3894,7 @@ behind the CSS it describes.
 > Plan visual **5 passed + 1 known red** (`workout-plan desktop-dark` **1,039 px**,
 > the exact WP4.0 baseline — pre-existing animated-media drift, computed-value-inert;
 > light desktop/tablet/mobile byte-identical). Evidence:
-> `docs/CSS_PHASE4_WP4_3I_EVIDENCE.md` (i-i) plus `_B`/`_C`/`_D`/`_E`/[`_F`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_F_EVIDENCE.md)/[`_G`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_G_EVIDENCE.md).
+> `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_EVIDENCE.md` (i-i) plus [`_B`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_B_EVIDENCE.md)/[`_C`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_C_EVIDENCE.md)/[`_D`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_D_EVIDENCE.md)/[`_E`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_E_EVIDENCE.md)/[`_F`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_F_EVIDENCE.md)/[`_G`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_G_EVIDENCE.md).
 >
 > **Remaining on `pages-workout-plan.css` as measured on 2026-07-24: ~218
 > hardcoded hex / 520 `!important`** — the harder redesign-sized work
@@ -3949,7 +3949,7 @@ behind the CSS it describes.
 > visual **6/6** update-free, required Chromium **426/426**, pytest **1,740 + 2
 > catalog known-reds**; full visuals reproduce only the two WP4.0 known reds on
 > the untouched workout-plan page. Evidence:
-> `docs/CSS_PHASE4_WP4_3G_EVIDENCE.md`. **Wait for explicit direction before
+> `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3G_EVIDENCE.md`. **Wait for explicit direction before
 > beginning WP4.4.**
 >
 > **2026-07-19 — WP4.3f Session Summary dark/token cleanup merged to
@@ -3972,7 +3972,7 @@ behind the CSS it describes.
 > plan-desktop-light-advanced **6,262 px**). Two findings were documented and
 > deferred to WP4.3g: dead `#weekly-*` selector arms and the two parallel dark
 > table systems on shared `.summary-*` classes. Evidence:
-> `docs/CSS_PHASE4_WP4_3F_EVIDENCE.md`.
+> `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3F_EVIDENCE.md`.
 >
 > **2026-07-19 — WP4.3e Welcome dark/token cleanup merged to `origin/main` via
 > PR #160 (`5e7d290`).** Only `static/css/pages-welcome.css` changed in
@@ -3990,7 +3990,7 @@ behind the CSS it describes.
 > Vitest **105/105**, tsc pass. All six Windows Welcome variants render
 > byte-identical; the full visual suite reproduces only the exact WP4.0 known reds
 > (workout-plan desktop-dark **1,039 px**; plan-desktop-light-advanced
-> **6,262 px**). Evidence: `docs/CSS_PHASE4_WP4_3E_EVIDENCE.md`.
+> **6,262 px**). Evidence: `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3E_EVIDENCE.md`.
 >
 > **2026-07-19 — WP4.3d Volume Splitter dark/token cleanup integrated locally as
 > merge `40bc09f`.** Exact repeated status,
@@ -4011,7 +4011,7 @@ behind the CSS it describes.
 > post-merge git-diff, contract, PostCSS, Flake8, tsc, Node-syntax, and Vitest
 > gates passed; protected identities remained unchanged. Nothing was pushed;
 > the isolated worktree and branch remain for review. Evidence:
-> `docs/CSS_PHASE4_WP4_3D_EVIDENCE.md`. **Wait for explicit direction before
+> `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3D_EVIDENCE.md`. **Wait for explicit direction before
 > beginning Welcome, another WP4.3 page, or WP4.4.**
 >
 > **2026-07-18 — WP4.3c Progression dark/token cleanup integrated locally as
@@ -4031,7 +4031,7 @@ behind the CSS it describes.
 > Bootstrap and both protected DBs are unchanged. The narrow post-merge
 > git-diff, CSS-contract, PostCSS, Flake8, tsc, Node-syntax, and Vitest gates
 > passed; all 156 screenshot hashes and protected identities remained unchanged.
-> Nothing was pushed. Evidence: `docs/CSS_PHASE4_WP4_3C_EVIDENCE.md`. **Wait for
+> Nothing was pushed. Evidence: `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3C_EVIDENCE.md`. **Wait for
 > explicit direction before beginning Volume Splitter, another WP4.3 page, or
 > WP4.4.**
 >
@@ -4053,7 +4053,7 @@ behind the CSS it describes.
 > CSS-contract, Flake8, tsc, Node-syntax, and Vitest gates passed; all 156
 > screenshot hashes and protected DB/Bootstrap identities remained unchanged.
 > Nothing was pushed and Progression, another WP4.3 page, and WP4.4 had not
-> started. Evidence: `docs/archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_3B_EVIDENCE.md`. **Wait for explicit
+> started. Evidence: `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_3B_EVIDENCE.md`. **Wait for explicit
 > direction before beginning another packet.**
 >
 > **2026-07-18 — WP4.3a Backup token cleanup integrated locally as merge
@@ -4074,7 +4074,7 @@ behind the CSS it describes.
 > byte-identical. The narrow post-merge git-diff, CSS-contract, Flake8, tsc,
 > Node-syntax, and Vitest gates passed; all 156 screenshot hashes and protected
 > DB/Bootstrap identities remained unchanged. Nothing was pushed and WP4.3b had
-> not started. Evidence: `docs/archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_3A_EVIDENCE.md`. **Begin only
+> not started. Evidence: `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_3A_EVIDENCE.md`. **Begin only
 > WP4.3b Body Composition dark-mode/token cleanup in a new visual-seeded
 > isolated worktree.**
 >
@@ -4094,7 +4094,7 @@ behind the CSS it describes.
 > the exact **1,039/6,262** WP4.0 known-reds; all 156 snapshots, Bootstrap, and
 > both protected DBs are byte-identical. The narrow post-merge gates passed;
 > nothing was pushed and WP4.3 had not started. Evidence:
-> `docs/archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_2_EVIDENCE.md`. **Begin only WP4.3a Backup page
+> `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_2_EVIDENCE.md`. **Begin only WP4.3a Backup page
 > dark-mode/token cleanup in a new visual-seeded isolated worktree.**
 >
 > **2026-07-17 — WP4.1 token vocabulary consolidation complete in isolated
@@ -4112,7 +4112,7 @@ behind the CSS it describes.
 > on every attempt. All 156 snapshots, generated Bootstrap CSS, and the main,
 > Phase-4, and visual-seed DBs stayed byte-identical. No snapshot was updated and
 > no push was made; pinned-Linux WP4.0 evidence remains authoritative. Evidence:
-> `docs/archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_1_EVIDENCE.md`. WP4.2 followed in the block above.
+> `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_1_EVIDENCE.md`. WP4.2 followed in the block above.
 >
 > **2026-07-17 — WP4.0 fresh known-red ledger complete on unchanged
 > `wt/wp4-cascade-foundation` head `e46b67e`.** Fresh gates: contracts **7**,
@@ -4127,7 +4127,7 @@ behind the CSS it describes.
 > transient skip-link frames—not cascade/layout drift. The 156 snapshots,
 > Bootstrap artifact, main live DB, and five unrelated main-checkout WP2.2 files
 > stayed byte-identical; no snapshot was updated. Evidence:
-> `docs/CSS_PHASE4_WP4_0_EVIDENCE.md`. WP2.2 is committed as `c461840` and optional
+> `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_0_EVIDENCE.md`. WP2.2 is committed as `c461840` and optional
 > WP3.6 plus the final Phase-3 documentation as `0cbedac`; they were integrated by
 > a history-preserving merge, without changing the immutable WP4.0 measurement
 > provenance at `e46b67e`. Post-merge gates: diff check, blocking flake8, tsc, and
@@ -4153,7 +4153,7 @@ behind the CSS it describes.
 > pytest **1,722 + the same 2 catalog known-reds**, and required Chromium
 > **407/407**. No legacy snapshot was rebaselined and the live DB stayed
 > byte-identical. WP4.0 followed in the block above. Evidence:
-> `docs/archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_0A_EVIDENCE.md`.
+> `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_0A_EVIDENCE.md`.
 >
 > **2026-07-16 — Phase 4 WP4.-1 cascade/load-order foundation complete in the
 > isolated `wt/wp4-cascade-foundation` worktree (base `8c6acb6`).** `tokens.css`
@@ -4163,7 +4163,7 @@ behind the CSS it describes.
 > 8 global + 10 route bundles; no class, token value, API, SCSS, or snapshot
 > changed. The Bootstrap CSSOM inventory records 1,429 unique selector entries:
 > 1,314 Bootstrap, 58 fatigue-partial, and 57 volume-panel-partial entries; see
-> `docs/archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_-1_EVIDENCE.md`. Gates: focused contracts **4 passed**;
+> `https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/archive/2026/css-foundation-route-cleanup/CSS_PHASE4_WP4_-1_EVIDENCE.md`. Gates: focused contracts **4 passed**;
 > blocking flake8 **0**; tsc passed; Vitest **93 passed**; full pytest **1,719
 > passed + 2 unchanged visual-seed catalog known-reds**; complete required
 > Chromium set **407 passed**. Seeded visuals reproduced the unchanged GIF-frame

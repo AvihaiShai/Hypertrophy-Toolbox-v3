@@ -36,7 +36,7 @@
 // `bootstrap/scss/utilities` only DEFINES the `$utilities` map; the classes are
 // emitted by `bootstrap/scss/utilities/api`, which this build never imported --
 // so every `d-*` class in the templates has always been inert.
-// Measurements: docs/dnone_display_utilities/EVIDENCE.md sections 1 and 3.
+// Measurements: https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/dnone_display_utilities/EVIDENCE.md sections 1 and 3.
 //
 // Emitting the full value list would also activate `d-flex` and
 // `d-inline-block`, which is a rendering change rather than a bug fix -- it

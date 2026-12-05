@@ -73,10 +73,10 @@ filenames alone reports a false zero.
 
 | Document | Genuine inbound refs | Last meaningful edit | Disposition |
 |---|---:|---|---|
-| `CSS_PHASE4_WP4_3I_B_EVIDENCE.md` | 1 (`MASTER_HANDOVER.md`, shorthand) | 2026-07-22 | **Not an orphan.** Keep; revisit only if the handover entry is archived |
-| `CSS_PHASE4_WP4_3I_C_EVIDENCE.md` | 1 (same) | 2026-07-22 | as above |
-| `CSS_PHASE4_WP4_3I_D_EVIDENCE.md` | 1 (same) | 2026-07-23 | as above |
-| `CSS_PHASE4_WP4_3I_E_EVIDENCE.md` | 1 (same) | 2026-07-24 | as above |
+| [`CSS_PHASE4_WP4_3I_B_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_B_EVIDENCE.md) | 1 (at assessment) | 2026-07-22 | Retired 2026-12-05, after the handover entry moved to the archive. The Workout Plan cascade contract covers the dropdown ownership cleanup. |
+| [`CSS_PHASE4_WP4_3I_C_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_C_EVIDENCE.md) | 1 (at assessment) | 2026-07-22 | Retired 2026-12-05. The Workout Plan cascade contract covers the page header and frame ownership cleanup. |
+| [`CSS_PHASE4_WP4_3I_D_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_D_EVIDENCE.md) | 1 (at assessment) | 2026-07-23 | Retired 2026-12-05. The Workout Plan cascade contract covers the muscle-selector token fallbacks. |
+| [`CSS_PHASE4_WP4_3I_E_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_E_EVIDENCE.md) | 1 (at assessment) | 2026-07-24 | Retired 2026-12-05. The Workout Plan cascade contract covers the dropdown popover token fallbacks. |
 | [`CSS_PHASE4_WP4_3I_F_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_F_EVIDENCE.md) | 1 (at assessment) | 2026-07-24 | Retired 2026-12-05. The Workout Plan cascade contract covers the table token fallbacks. |
 | [`CSS_PHASE4_WP4_3I_G_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_G_EVIDENCE.md) | 1 (at assessment) | 2026-07-24 | Retired 2026-12-05. The Workout Plan cascade contract covers the remaining dead token fallbacks. |
 | [`archive/2026/css-wp4-3i-h/CSS_PHASE4_WP4_3I_H_EVIDENCE.md`](../archive/2026/css-wp4-3i-h/CSS_PHASE4_WP4_3I_H_EVIDENCE.md) | 0 | 2026-07-25 | **Archived 2026-10-25** under the revised criteria, with evidence unchanged and its path reference repaired here; current source: `CSS_OWNERSHIP_MAP.md`. Former hold: 2027-01-25. |

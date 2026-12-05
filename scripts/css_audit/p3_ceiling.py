@@ -1678,7 +1678,7 @@ def tool_assessment(directory: Path | None = None) -> dict[str, object]:
 # The plan's own claims — the comparison target, never a source
 # ---------------------------------------------------------------------------
 
-# Transcribed from docs/css_theme_dark_p3/PLANNING.md so `plan_discrepancies()`
+# Transcribed from https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/css_theme_dark_p3/PLANNING.md so `plan_discrepancies()`
 # has something to diff against.  Gate-0 material. NOT a source for any figure.
 PLAN_CLAIMS: dict[str, object] = {
     "lines": 574,
