@@ -4,6 +4,10 @@ All notable changes to Hypertrophy Toolbox v3.
 
 ## Unreleased - 2026-12-06
 
+### Documentation archive
+
+- Archived the [Windows visual baseline recovery checkpoint](archive/2026/visual_baseline_win32/CHECKPOINT.md) from #309. The [visual test guide](visual_determinism/PLANNING.md#5-migration-notes--the-regeneration-step) links to its safeguards.
+
 ### CSS documentation
 
 - Restored the [WP4.0 screenshot manifest](CSS_PHASE4_WP4_0_SCREENSHOT_MANIFEST.sha256) unchanged from `d193976d`. #817 retired it by mistake; the owner's 2026-12-01 decision to keep it in the checkout still stands.

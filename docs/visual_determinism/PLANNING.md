@@ -398,9 +398,8 @@ together, or CI goes red:
    **not** run `emit_baseline.py`. It rebuilds the whole baseline file — re-pins
    `sourceCommit`, re-derives the surface metrics and can drop `stylelintSevenSurfaces` —
    and the win32 regeneration measured 170 leaf values moving to fix one digest. Edit only
-   the affected `snapshotManifest` digest by hand, per
-   [`visual_baseline_win32/CHECKPOINT.md`](../visual_baseline_win32/CHECKPOINT.md#6-hard-prohibitions)
-   §6. The step above is retained as originally written.)*
+   the affected `snapshotManifest` digest by hand. The [archived recovery checkpoint, §6](../archive/2026/visual_baseline_win32/CHECKPOINT.md#6-hard-prohibitions)
+   records the safeguards. The step above is retained as originally written.)*
 4. Remove the regenerated platform's relative paths from
    `tests/test_visual_capture_contracts.py::AWAITING_SEGMENTED_REGENERATION`.
    The set becomes empty after both platform workflows are complete.

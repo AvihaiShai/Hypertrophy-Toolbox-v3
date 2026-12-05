@@ -76,13 +76,13 @@ The archive container is indexed separately below.
 - [pyright_filter_predicates/](pyright_filter_predicates/) — closed Pyright burn-down record
 - [quality_gate_routing/](quality_gate_routing/) — shipped quality-gate routing work
 - [user_profile/](user_profile/) — shipped profile; design and estimator/calibration references remain current
-- [visual_baseline_win32/](visual_baseline_win32/) — Windows-baseline recovery checkpoint and its hard prohibitions
 - [workout_cool_integration/](workout_cool_integration/) — shipped integration; media rules, provenance, and video reference remain current
 
 ## Archive
 
 These files are historical reference only. They should not be treated as active backlog:
 
+- [Windows visual baseline recovery checkpoint](archive/2026/visual_baseline_win32/CHECKPOINT.md) — records the August recovery in #309. The [visual test guide](visual_determinism/PLANNING.md#5-migration-notes--the-regeneration-step) covers future baseline updates.
 - **[archive/ci_cd/](archive/ci_cd/)** - CI/CD improvement plan and the retained Phase 3 council plan (work shipped in PRs #40–#51). Note: the live `docs/ci_cd_phase3/pyright-baseline.json` CI artifact stays in the active tree (referenced by `.github/workflows/ci.yml`), not archived.
 - **[archive/VOLUME_TAXONOMY_AUDIT.md](archive/VOLUME_TAXONOMY_AUDIT.md)** - Phase 0 live database audit (2026-04-25). Completed audit, now archived.
 - **[archive/2026/local-first-assets/PLANNING.md](archive/2026/local-first-assets/PLANNING.md)** - Local-first navigation assets plan, council response matrix and as-built record (shipped #341); current contract: `tests/test_local_first_assets.py` and `static/vendor/*/NOTICE.md`.
