@@ -1028,7 +1028,8 @@ test.describe('Exercise reference video modal (workout-plan)', () => {
     const playBtn = firstRow.locator('.btn-video');
     await expect(playBtn).toBeVisible();
 
-    // Seed rows are uncurated → search-variant icon + accessible name.
+    // The exercise picked above (the first option) has no curated video in the
+    // shipped catalog → search-variant icon + accessible name.
     const ariaLabel = await playBtn.getAttribute('aria-label');
     expect(ariaLabel).toMatch(/^Search YouTube for a /);
     await expect(playBtn.locator('i')).toHaveClass(/fa-search/);
