@@ -98,7 +98,8 @@
   margin-block-start: 0;
   margin-block-end: 0;
   padding-inline-start: 0;
-  font-family: var(--wpdd-font);
+  /* Same type as the field that opened it, not the viewport-fluid body size. */
+  font: 400 14px/20px var(--wpdd-font);
 }
 
 .wpdd-popover[hidden] {
@@ -187,7 +188,7 @@
 
 /* Count indicator */
 .wpdd-popover .wpdd-count-indicator {
-  font-size: 0.75rem;
+  font-size: 12px;
   color: var(--wpdd-muted);
   white-space: nowrap;
   padding: 4px 8px;
@@ -1531,6 +1532,8 @@ svg[id^="body-posterior-hypertrophy-advanced"] .muscle-region.partial {
     font-variant-numeric: tabular-nums;
 }
 
+.plan-prescription-grid input[type="number"] { text-align: center; }
+
 .plan-add .cascade-dropdown:focus {
     box-shadow: none;
     outline: 2px solid var(--ink-2);
@@ -1569,10 +1572,21 @@ svg[id^="body-posterior-hypertrophy-advanced"] .muscle-region.partial {
     border-color: var(--ui-danger);
 }
 
+/* A filter with a value, and the toggle while any filter applies, take the primary tint. */
+.plan-filter-grid .wpdd-button.filter-active,
+#filters-toggle.has-active-filters {
+    color: var(--ink-1);
+    background: color-mix(in srgb, var(--ui-primary) 16%, var(--ui-field-surface));
+    /* Mixed toward ink so the edge keeps 3:1 on the dark panel. */
+    border-color: color-mix(in srgb, var(--ui-primary) 72%, var(--ink-1));
+}
+
+.plan-filter-grid .wpdd-button.filter-active { font-weight: 500; }
+
 .plan-add #add_exercise_btn { justify-self: start; }
 .plan-add .workout-estimate-provenance-row { margin: 0; }
 .plan-add .workout-estimate-trace-toggle:not([hidden]) { min-width: 44px; }
-#filters-toggle[aria-expanded="true"] i,
+#filters-toggle[aria-expanded="true"] .fa-chevron-down,
 .plan-details-toggle[aria-expanded="true"] i { transform: rotate(180deg); }
 
 .plan-table-region:focus-visible { outline: 2px solid var(--ink-2); outline-offset: 2px; }

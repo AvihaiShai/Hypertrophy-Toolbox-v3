@@ -309,7 +309,13 @@ their width. Unranked readings use a short fill and the “No range” label.
 The Plan uses the Workout Log frame and the same 16, 24 and 32 px gutters. The list comes
 first, with the Add exercise panel below it. The first routine opens on each visit with
 All available. Filters start collapsed at every width and each active filter has a named,
-removable chip. Export to Workout Log stays in the header and management actions stay in
+removable chip. The Filters toggle is an outlined button with a filter icon. A filter with a
+value, and the toggle while any filter applies, take a 16% `--ui-primary` tint and an edge
+mixed 72% `--ui-primary` with `--ink-1`; that edge measured 7.42:1 against the panel in
+light and 4.08:1 in dark. The Exercise picker keeps its search field when filters leave a
+short list, and picker lists use the field's 14 / 20 px Inter. The Add exercise
+prescription fields (Weight, Sets, RIR, RPE, Min Rep, Max Rep) center their values.
+Export to Workout Log stays in the header and management actions stay in
 More. The page title uses Inter 600 at 20 / 28 px
 below 768 px and 24 / 32 px from 768 px. Section headings use Inter 600 at 18 / 24 px.
 Panels use opaque `--surface-2` with 12 px corners. Controls and exercise thumbnails use
