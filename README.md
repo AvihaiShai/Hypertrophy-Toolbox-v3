@@ -114,15 +114,17 @@ Startup snapshots are disaster recovery. They are never listed in the Backup Cen
 
 > ### ⚠️ Before you restart the app, read this
 >
-> The app keeps only the **7 most recent** snapshots and deletes the oldest each time it takes a new one — which is every normal start. It takes one **even when your data is already gone**, because the check that skips it counts the built-in exercise library, not your workouts, and that library is always present.
+> The app keeps the **7 most recent** snapshots and deletes the oldest each time it takes a new one. At startup it takes one **only while the database holds some of your data** — anything Erase All Data would remove, such as a plan, a log, a profile, a saved program or a volume split. When none is left it takes none and deletes nothing, so restarting after Erase All Data or a corruption deletes no snapshot.
 >
-> So from the **very first restart after a problem appears**, each launch destroys one real snapshot, oldest first — the one most likely to predate the problem. Seven restarts and every genuine snapshot is gone.
+> If the app finds its database damaged, it sets it aside as `database.db.corrupted_<timestamp>` and shows a notice on every page naming that file and the snapshot folder. While that file stays beside the database, the snapshots taken before the damage (up to 7) are never deleted, however often you restart and whatever you enter in the meantime.
+>
+> A problem the app cannot detect, such as a plan deleted by mistake, gets no such protection: your other data is still there, so each restart still replaces the oldest snapshot, and seven restarts replace them all.
 >
 > **Close the app and copy the whole `auto_backup` folder somewhere safe — your Desktop is fine — before you restart anything or try any fix.** Everything below works on that copy.
 
 ### When a snapshot is taken
 
-- Every time the app starts, except the very first launch of a brand-new install.
+- Every time the app starts while the database holds some of your data.
 - Immediately before **Erase All Data** wipes everything, so a full erase stays recoverable. The confirmation message names the file it just wrote.
 
 ### Where the snapshots are
@@ -150,22 +152,24 @@ Files are named `database_<YYYYMMDD>_<HHMMSS>.db`, stamped in local time.
 
 1. **Stop the app.** Close the console window, or quit the executable.
 2. **Pick a snapshot** — the newest one timestamped *before* the problem appeared.
-3. **Rename the current database out of the way — do not delete anything.** In the folder holding `database.db`, rename **every** file whose name starts with `database.db` to start with `database.broken.db` instead, keeping the rest of the name exactly:
+3. **Rename the current database out of the way — do not delete anything.** In the folder holding `database.db`, rename each of these files that exists so it starts with `database.broken.db` instead, keeping the rest of the name exactly:
    - `database.db` → `database.broken.db`
    - `database.db-wal` → `database.broken.db-wal` *(if present)*
    - `database.db-shm` → `database.broken.db-shm` *(if present)*
    - `database.db-journal` → `database.broken.db-journal` *(if present)*
 
    Those extra files are not junk — they hold your most recent changes, and they belong to the database they are named after. Renaming them together keeps the broken copy intact and, just as importantly, stops them being applied to the snapshot you are about to put in their place.
-4. **Check the folder.** Nothing named `database.db` or `database.db-…` should be left.
+
+   Leave any `database.db.corrupted_<timestamp>` file exactly where it is. It is the damaged original, and while it stays there the app keeps the snapshots taken before the damage.
+4. **Check the folder.** Nothing named `database.db` or `database.db-…` should be left; a `database.db.corrupted_…` file stays.
 5. **Copy the snapshot into place.** Copy — do not move — your chosen `database_<timestamp>.db` into that folder and rename the copy to `database.db`. Copying keeps the snapshot intact if you picked the wrong one.
 6. **Start the app and check.** Open Workout Plan and Weekly Summary and confirm the data is the version you expected. If it is not, stop the app and repeat from step 3 with a different snapshot — your `database.broken.db` and your copied folder are both still there.
 
-Once you are satisfied, delete the `database.broken.db*` files yourself; nothing removes them for you.
+Once you are satisfied, delete the `database.broken.db*` files yourself; nothing removes them for you. Move any `database.db.corrupted_…` file out of that folder too — keep it with your copied snapshots. Until you do, the app keeps showing its notice (Dismiss hides it until the next damaged database) and keeps holding on to the snapshots taken before the damage.
 
 ### Good to know
 
-- **If the database is corrupted, the app does not recover your data for you.** It renames the damaged file to `database.db.corrupted_<timestamp>` and starts with an empty database. That file is worth keeping too — but note it deletes the `-wal` and `-shm` files first, so the quarantined copy loses whatever was still only in them. One more reason to copy things out before you restart.
+- **If the database is corrupted, the app does not recover your data for you.** It renames the damaged file to `database.db.corrupted_<timestamp>`, starts with an empty database and shows a notice on every page naming that file and the snapshot folder. That file is worth keeping too — but note it deletes the `-wal` and `-shm` files first, so the quarantined copy loses whatever was still only in them. One more reason to copy things out before you restart.
 - **A Backup Center restore replaces your whole current plan and deletes your workout log.** Do not reach for it while you are investigating a lost or corrupted database — finish the file steps above first.
 - The Backup Center also has its own entries under **Auto Recovery**. Those are a different thing with a different limit, stored inside the database, and unrelated to the snapshot files described here.
 

@@ -754,7 +754,7 @@ their original precision.
 | Detail pane "Schema" stat | Presentation | Displays `schema_version` from the detail payload, defaulting to `1` when absent. Informational only — nothing branches on it and restore ignores it ([ADR-008](../DECISIONS.md)). Reads `2` for a backup saved since the execution fields were added to backups and `1` for an earlier one |
 | Rename / edit note | API | `PATCH /api/backups/<id>`. At least one of `name` / `note` is required (`VALIDATION_ERROR` 400 otherwise); the same limits as Save apply; an unknown id is `NOT_FOUND` 404 |
 | **Restore** | Presentation → API | Confirmation, then `POST /api/backups/<id>/restore`. The confirmation text states plainly that the current plan and all logged sessions will be cleared. A backup holding an execution style or timing value restore cannot interpret is refused as `VALIDATION_ERROR` 400 with `error.reason` `RESTORE_REFUSED`, and nothing is changed: an error toast carries the server's message for 30 seconds, no result panel is shown, and the confirmation stays open |
-| Save current plan first | API | Offered inside the current Restore confirmation. Creates a manual, plan-only snapshot named `Pre-restore snapshot (<timestamp>)`. On success the still-current confirmation announces its warning again, marks the plan saved and focuses Cancel while the confirmation still owns focus |
+| Save current plan first | API | Offered inside the current Restore confirmation. Creates a manual, plan-only snapshot named `Pre-restore snapshot (YYYY-MM-DD HH:MM:SS)` in the browser's local time. On success the still-current confirmation announces its warning again, marks the plan saved and focuses Cancel while the confirmation still owns focus |
 | Delete | Presentation → API | Confirmation, then `DELETE /api/backups/<id>` |
 
 On `/workout_plan`, More → Backup Center opens `/backup?intent=browse` and focuses library
@@ -845,7 +845,21 @@ Separate from the Backup Center library, the application copies the whole SQLite
 before an erase, using SQLite's online-backup API, and keeps the newest 7. No snapshot is taken —
 and the erase response's `auto_backup` is `null` — when the database file is missing, holds fewer
 than 100 exercises, or `TESTING=1`; startup also skips it on the first run that has just copied
-the catalog seed. These files are outside the Backup Center and have no in-application restore.
+the catalog seed, and whenever no table that Erase All Data drops holds a row (or that cannot be
+read), so a restart after an erase or a corruption rotates nothing out. Rotation never deletes the
+up to 7 snapshots stamped at or before the oldest `database.db.corrupted_<timestamp>` file that
+still sits beside the database. These files are outside the Backup Center and have no
+in-application restore.
+
+### Quarantined-database notice
+
+When the database cannot be opened because SQLite reports it malformed, not a database or
+encrypted, the application renames it to `database.db.corrupted_<timestamp>` and starts with an
+empty one. While such a file sits beside the live database, every page shows a notice above the
+main content naming the newest damaged file, the database folder, the snapshot folder and its
+snapshot count, and linking the README recovery steps. It offers no restore control. **Dismiss**
+hides it in that browser until a newer damaged file appears; moving every
+`database.db.corrupted_*` file out of the folder removes it.
 
 ---
 

@@ -1,8 +1,8 @@
 /**
  * E2E Test: UI Hardening (medium-risk smoke assertions)
  *
- * Locks down behavior contracts for the medium-risk scenarios called out in
- * docs/UI_SCENARIOS_GAP_ANALYSIS.md §3:
+ * Locks down behavior contracts for the medium-risk scenarios recorded as KI-004,
+ * KI-005 and KI-006 in docs/UI_SCENARIOS_GAP_ANALYSIS.md §0:
  *
  *   - Toast stacking (single `#liveToast` instance, last-message-wins, no stale bg class)
  *   - Form-state persistence (Workout Controls survive routine cascade + tab visibility;

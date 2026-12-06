@@ -251,8 +251,8 @@
     "total_tests": 1142
   },
   "pytest": {
-    "collected_deterministic": 5199,
-    "deterministic_files": 154,
+    "collected_deterministic": 5244,
+    "deterministic_files": 155,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -270,7 +270,7 @@
       },
       {
         "file": "tests/test_auto_backup.py",
-        "tests": 7
+        "tests": 43
       },
       {
         "file": "tests/test_axe_contracts.py",
@@ -681,6 +681,10 @@
         "tests": 11
       },
       {
+        "file": "tests/test_recovery_notice.py",
+        "tests": 7
+      },
+      {
         "file": "tests/test_release_gate.py",
         "tests": 105
       },
@@ -702,7 +706,7 @@
       },
       {
         "file": "tests/test_runtime_init.py",
-        "tests": 27
+        "tests": 28
       },
       {
         "file": "tests/test_runtime_migration.py",
@@ -774,7 +778,7 @@
       },
       {
         "file": "tests/test_version.py",
-        "tests": 24
+        "tests": 25
       },
       {
         "file": "tests/test_visual_capture_contracts.py",
@@ -881,7 +885,7 @@
         "tests": 41
       }
     ],
-    "total_files": 155
+    "total_files": 156
   },
   "schema_version": 2,
   "vitest": {
@@ -1205,6 +1209,30 @@
       {
         "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
         "name": "withLoadingIndicator > shows the indicator while the task runs and hides it when the task settles"
+      },
+      {
+        "file": "static/js/modules/__tests__/recovery-notice.test.js",
+        "name": "initializeRecoveryNotice > does nothing on a page without the notice"
+      },
+      {
+        "file": "static/js/modules/__tests__/recovery-notice.test.js",
+        "name": "initializeRecoveryNotice > shows again for a newer quarantine than the one dismissed"
+      },
+      {
+        "file": "static/js/modules/__tests__/recovery-notice.test.js",
+        "name": "initializeRecoveryNotice > shows the notice when nothing was dismissed, and Dismiss hides it and stores its key"
+      },
+      {
+        "file": "static/js/modules/__tests__/recovery-notice.test.js",
+        "name": "initializeRecoveryNotice > stays hidden when this exact quarantine was dismissed before"
+      },
+      {
+        "file": "static/js/modules/__tests__/recovery-notice.test.js",
+        "name": "initializeRecoveryNotice > stays visible when reaching storage itself throws"
+      },
+      {
+        "file": "static/js/modules/__tests__/recovery-notice.test.js",
+        "name": "initializeRecoveryNotice > stays visible when storage throws, and Dismiss still hides it for this view"
       },
       {
         "file": "static/js/modules/__tests__/session-summary-helpers.test.js",
@@ -2058,6 +2086,10 @@
         "file": "static/js/modules/__tests__/fetch-wrapper.test.js"
       },
       {
+        "cases": 6,
+        "file": "static/js/modules/__tests__/recovery-notice.test.js"
+      },
+      {
         "cases": 7,
         "file": "static/js/modules/__tests__/session-summary-helpers.test.js"
       },
@@ -2098,7 +2130,7 @@
         "file": "static/js/modules/__tests__/workout-plan-state.test.js"
       }
     ],
-    "total_cases": 287,
-    "total_files": 15
+    "total_cases": 293,
+    "total_files": 16
   }
 }

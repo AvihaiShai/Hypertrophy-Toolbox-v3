@@ -1,0 +1,27 @@
+{# Shown on every page while a quarantined copy of the live database sits beside it (#822).
+   static/js/modules/recovery-notice.js handles Dismiss. The custom Bootstrap bundle has
+   no spacing utilities, hence the one inline margin. #}
+<section id="recovery-notice" class="ui-panel ui-notice ui-notice--error" style="margin-bottom: 16px" role="status"
+         aria-labelledby="recovery-notice-title" data-dismiss-key="{{ recovery_notice.dismiss_key }}">
+    <strong id="recovery-notice-title">Your database was damaged</strong>
+    <div>
+        On {{ recovery_notice.quarantined_at }} the app set its damaged database aside and started an
+        empty one, so your plan and log may look empty.
+        Damaged file: <code>{{ recovery_notice.filename }}</code> in <code>{{ recovery_notice.database_folder }}</code>{% if recovery_notice.count > 1 %} (newest of {{ recovery_notice.count }}){% endif %}.
+    </div>
+    <div>
+        {% if recovery_notice.snapshot_count == 0 %}
+        No automatic snapshots were found — the damaged file is your only copy.
+        {% else %}
+        Automatic snapshots ({{ recovery_notice.snapshot_count }}) are in
+        <code>{{ recovery_notice.snapshot_folder }}</code>. Copy that folder somewhere safe now.
+        {% endif %}
+        Don't delete the damaged file, use Erase All Data, or restore from the Backup Center yet.
+    </div>
+    <div>
+        Recovery steps:
+        <a href="https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/main/README.md#-recovering-data-from-an-automatic-snapshot"
+           target="_blank" rel="noopener noreferrer">README › Recovering Data from an Automatic Snapshot</a>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-recovery-notice-dismiss>Dismiss</button>
+</section>
