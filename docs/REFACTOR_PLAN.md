@@ -110,7 +110,7 @@ this arc (R4)** and remains so: `templates/base.html` is frozen and the file is
 still linked. `j` reduced it 621 → 574 lines. The 235 Packet-a-span declarations
 remain deferred (C8), as does the superset dark-tint gap (G4).
 
-See [`N4_CONTINUATION_AUTHORITY.md`](css_phase4_wp4_4/N4_CONTINUATION_AUTHORITY.md)
+See [`N4_CONTINUATION_AUTHORITY.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/77058bd0b8ef8a2c40771aa68f2b40a8f77ad9cd/docs/css_phase4_wp4_4/N4_CONTINUATION_AUTHORITY.md)
 and [`EXECUTION_HANDOFF_I_K.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/css_phase4_wp4_4/EXECUTION_HANDOFF_I_K.md) for
 the tail's authority and restart ledger.
 
@@ -183,7 +183,7 @@ records the WP4.4 authorization granted at Gate 1:**
 5. **WP4.3j (Workout Log) is complete through WP4.3j-d-hover-paint and pauses
    there**; **WP4.4 (shared bundles / navbar / `theme-dark.css`) Plan v2 is
    Gate-1 approved (owner, 2026-07-27) and executes from
-   [`docs/css_phase4_wp4_4/PLANNING.md`](css_phase4_wp4_4/PLANNING.md)** —
+   [`css_phase4_wp4_4/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/77058bd0b8ef8a2c40771aa68f2b40a8f77ad9cd/docs/css_phase4_wp4_4/PLANNING.md)** —
    authorized order `a` ✔ → `c` ✔ → `b` ✔ → `e` ✔ → `d1` ✔ → `f1` ✔ → `d2` ✔ → `f2` ✔ →
    `g` → `h`, run **sequentially** per owner direction of 2026-07-29, then a
    **hard stop before `i`** for the N4 owner checkpoint. WP4.3j-a merged
@@ -1418,7 +1418,7 @@ carries the narrative. **Wait for explicit direction before the next packet.**
 ### WP4.4 Shared bundles, navbar, and `theme-dark.css`
 
 > **Superseded as the executable specification.** WP4.4 Plan v2 in
-> [`docs/css_phase4_wp4_4/PLANNING.md`](css_phase4_wp4_4/PLANNING.md) is
+> [`css_phase4_wp4_4/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/77058bd0b8ef8a2c40771aa68f2b40a8f77ad9cd/docs/css_phase4_wp4_4/PLANNING.md) is
 > **Gate-1 approved (owner, 2026-07-27, rulings N1–N10)** and is the plan that
 > executes. The bullets below remain as the original scope statement and the
 > prerequisite record; where they differ from Plan v2, Plan v2 wins.
@@ -1743,7 +1743,7 @@ active packet nor a branch, and nothing is queued under it. The standing rules a
 | `layout.css` `.tbl-show-*` / `.tbl-hide-*` breakpoint helpers | **Done** | PR #300 (`b6550e6`, merged 2026-08-05) established that the bare `div` probe host caused the apparent oracle limitation and atomically deleted all nine rules. No deletion packet remains. | **Do not re-dispatch.** |
 | WP4.4-i — shared `:is()` selector repair | **Done** | Merged via PR #212 (squash `5f7b5ac`, 2026-07-31 18:44 +03), splitting the Progression branch out of the shared `components.css` `:is()` family. Oracle corrective in PR #215 (squash `666471e`, 2026-08-01). | Lesson retained: artifact names do not establish provenance — a before/after pair must be re-derived from the commits it claims. |
 | WP4.4-j — `theme-dark.css` triage | **Done** | Merged via PR #216 (squash `47c7687`, 2026-08-01). Deleted 25 shadow-certified declarations from `theme-dark.css`; the preservation rule held — uncertified, custom-property and JS-state work was retained, with no rebaseline and no visible change. | — |
-| WP4.4-k — final integration | **Done** | Merged via PR #217 (squash `c521d3a`, 2026-08-01), docs/verification only. Closed out WP4.4 and reconciled `REFACTOR_PLAN.md`, `MASTER_HANDOVER.md` and `ACTIVE_DEVELOPMENT.md`. | N10 stays evidence-only; do not edit `QUALITY_GATE.md`. Corrective subpackets are limited by [`N4_CONTINUATION_AUTHORITY.md`](css_phase4_wp4_4/N4_CONTINUATION_AUTHORITY.md); closing the arc spent that authority but did not lift its limits. |
+| WP4.4-k — final integration | **Done** | Merged via PR #217 (squash `c521d3a`, 2026-08-01), docs/verification only. Closed out WP4.4 and reconciled `REFACTOR_PLAN.md`, `MASTER_HANDOVER.md` and [`ACTIVE_DEVELOPMENT.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/77058bd0b8ef8a2c40771aa68f2b40a8f77ad9cd/docs/ACTIVE_DEVELOPMENT.md). | N10 stays evidence-only; do not edit `QUALITY_GATE.md`. Corrective subpackets are limited by [`N4_CONTINUATION_AUTHORITY.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/77058bd0b8ef8a2c40771aa68f2b40a8f77ad9cd/docs/css_phase4_wp4_4/N4_CONTINUATION_AUTHORITY.md); closing the arc spent that authority but did not lift its limits. |
 | Superset dark tint and `layout.css` dead `body.dark-mode` | **`body.dark-mode` RESOLVED by WP4.4-e; superset tint still deferred** | `body.dark-mode` was re-proved and **deleted** in PR #195. The rule was *functional* (all seven `--tbl-*` tokens changed in 11/22 contexts when the class was applied) but its selector was *never satisfied*: `<body>` never carries the class and `darkMode.js:64` sets `data-theme` on the root element. Deleted on **unreachability**, explicitly **not** the ordinary non-winner rule, which does not apply to custom properties. The seven tokens keep their live `[data-theme="dark"]` definitions, now contract-pinned. The missing live dark override for `--superset-bg-1..4` remains recorded and unchanged. | The superset tint belongs to `theme-dark.css` ownership (packet `j`), still gated. |
 | Continuous pyright baseline burn-down | **Done — closed 2026-08-29 at 0 / 0 / 0** | **Ten packets** took the baseline **132 / 42 / 26 → 0 / 0 / 0**, ending with [#446](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/446) (`1226e46`, **37 / 16 / 11 → 9 / 2 / 1**) and [#447](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/447) (`3532f86`, **9 / 2 / 1 → 0 / 0 / 0**). The earlier profile-estimator slice (#336, `01d890d`) had moved it **139 / 45 / 28 → 132 / 42 / 26**. **No further packet and no baseline regeneration are queued.** | Closed by the residual reaching zero, not by a phase-close packet. **The rule outlives the reduction:** the committed allowlist is empty, so any net-new error- or warning-severity diagnostic reds the required `Type Check` context and must be fixed in code rather than absorbed by a re-widened baseline. |
 | Overall refactor plan | **Partially complete; WP4.4 closed at `k`; Track B closed** | Track A and Phases -1 through 3 are complete; **Track B is now complete — WPB.4, its last packet, shipped 2026-08-01**. WP4.4 is complete — every packet `a` through `k` is merged and the arc is closed, discharging the dated N4 authority. **All three closeout proposals are now discharged**: P1 (#223, `d543a4b`) and P2 (#222, `4b0670b`) merged, and **P3 is TERMINATED** — both gates signed 2026-08-02, `P3-a0` shipped (#280, `cd93480`), arc terminated at a0. | Remaining Workout Plan/Log cleanup stays paused. **P3-a1 … P3-e carry no residual authorization; reopening P3 requires a new owner decision.** The 235 layer-pin declarations remain deferred. |

@@ -175,6 +175,28 @@ Every other user table is empty too (`user_selection` holds 1 row; `progression_
 
 **Downstream consumer — Learned Calibration Phase 2D-D gate (BLOCKED 2026-06-09; still blocked, re-verified 2026-08-13).** The same Stage 4 real-use evidence bar gates Learned Calibration **2D-D** ("actual suggestion modification" — letting fatigue/volume change the suggested *number*; see [`docs/user_profile/LEARNED_CALIBRATION_PLAN.md`](../user_profile/LEARNED_CALIBRATION_PLAN.md) §"Phase 2D-D Gate Review — BLOCKED (2026-06-09)"). As of 2026-06-09 the evidence is **insufficient**: live `workout_log` **0 rows**, no `stage4_calibration_log.csv` observer output, **0 of the required ≥2** same-direction real-use disagreements; the one historical real anchor (W20) agreed with the engine and the synthetic `hard_4d` mismatch does not count. 2D-D therefore stays blocked. **This note records the gate result only — no threshold/band/landmark change, no `utils/fatigue.py` edit, no `SCENARIOS` tuning.**
 
+#### Live calibration guardrails
+
+*Moved here on 2026-12-06 from [`ACTIVE_DEVELOPMENT.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/77058bd0b8ef8a2c40771aa68f2b40a8f77ad9cd/docs/ACTIVE_DEVELOPMENT.md), which was retired. The Stage 4 close did not change them.* Do not, without an explicit new owner override:
+
+> **These guardrails bind the definitions, not the re-export.** `utils/fatigue.py` is a facade and remains the correct *import* path for code, but editing a leaf module under `utils/_fatigue/` is a threshold change even though `utils/fatigue.py` shows no diff.
+
+- Edit `utils/_fatigue/per_muscle.py::MUSCLE_VOLUME_LANDMARKS` / `utils/_fatigue/core.py::SESSION_FATIGUE_BANDS` / `WEEKLY_FATIGUE_BANDS` (per-muscle and global thresholds remain §24.B defaults + BRAINSTORM §5 verbatim for the 12 ranked muscles).
+- Edit `tests/test_fatigue.py` boundary-classification tests.
+- Tune `scripts/fatigue_calibration_report.py::SCENARIOS` (Hypothesis B retune of `hard_4d` is a documented-not-applied deferred follow-up).
+
+**Calibration evidence that *would* have to be collected** — retained as the restart recipe, not as an open chore (Stage 4 above and §10):
+
+- Per-muscle band disagreements recorded as `(muscle, period, engine band, felt label, direction)`. **Two same-direction disagreements = signal; one isolated disagreement = noise** (Phase 1 §4.2 rule).
+- Real-use only: `workout_log` data drives the signal. Synthetic generator mismatches do not justify threshold changes (Phase 1 `hard_4d` precedent — scenario under-shoot, not threshold drift).
+- `/fatigue` UX notes: MRV sort usefulness, period selector reach (this session / this week / last 4 weeks), `fatigue == 0 → "—"` SFR sentinel behavior, planned-vs-logged side-by-side usefulness vs clutter.
+- Watch the six unranked labels (Front-Shoulder, Rear-Shoulder, Lower Back, Hip-Adductors, Middle-Traps, Neck) — `—` neutral state is intentional pending vetted MEV/MAV/MRV (Phase-3 follow-up).
+- Watch the `Unassigned` bucket — should stay empty in `workout_log`-driven bars (501 sentinel rows verified dormant at Stage 1); if a logged set lands there, name the offending exercise as a catalog cleanup signal.
+- Link reciprocity (badge → page, page → summary) and console errors.
+- `movement_pattern` cleanup (454 NULLs → 0) shipped 2026-05-25 via local `df9b6f9` — see §10 Open follow-ups item #5 (76 inferred, 378 `"unassigned"` sentinel; pytest 1442 → 1443).
+
+Threshold tuning requires both the ≥2 same-direction real-use disagreement bar AND a fresh owner go-ahead.
+
 ---
 
 ## 6. Files likely touched

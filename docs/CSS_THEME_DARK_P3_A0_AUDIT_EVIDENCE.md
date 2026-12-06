@@ -49,7 +49,7 @@ this packet a narrow, bounded exception:
 
 > `P3-e` is the sole writer *while the arc continues*. A packet the owner has **explicitly
 > declared TERMINAL** may update **the lead block and `## Next Safe Step` — and nothing else** —
-> in `docs/MASTER_HANDOVER.md`, `docs/ACTIVE_DEVELOPMENT.md` and `docs/REFACTOR_PLAN.md`.
+> in `docs/MASTER_HANDOVER.md`, [`ACTIVE_DEVELOPMENT.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/77058bd0b8ef8a2c40771aa68f2b40a8f77ad9cd/docs/ACTIVE_DEVELOPMENT.md) and `docs/REFACTOR_PLAN.md`.
 
 a0 exercised **exactly** that and no more: two locations in each of three files, recording that
 P3 is terminated at a0. No other section of any status document was touched, nothing was
@@ -987,7 +987,7 @@ decision: a scoped array patch rather than a re-emit is what keeps it standalone
 
 **Recommendation, for the owner's decision and not taken here:** grant it, and ship it
 independently of P3. `QUALITY_GATE.md:39` routes **every future CSS packet** into the register,
-and `CSS_PHASE4_WP4_4_A_BASELINE_EVIDENCE.md:181`'s claim that *"the register cannot drift
+and [`CSS_PHASE4_WP4_4_A_BASELINE_EVIDENCE.md:181`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/77058bd0b8ef8a2c40771aa68f2b40a8f77ad9cd/docs/CSS_PHASE4_WP4_4_A_BASELINE_EVIDENCE.md#L181)'s claim that *"the register cannot drift
 from the file it describes"* is false in the only direction that matters.
 
 **Now that the arc is terminated, the standalone route is the only route.** The original
@@ -1188,7 +1188,7 @@ should the owner ever reopen the ground with a new decision. **None of them is a
 The audit ran under the interim rule (*a terminating packet escalates rather than writes*) and
 wrote none of the three status documents. **The owner then superseded that rule, declared a0
 TERMINAL, and granted the bounded exception.** a0 therefore wrote, in each of
-`docs/MASTER_HANDOVER.md`, `docs/ACTIVE_DEVELOPMENT.md` and `docs/REFACTOR_PLAN.md`, **exactly
+`docs/MASTER_HANDOVER.md`, [`ACTIVE_DEVELOPMENT.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/77058bd0b8ef8a2c40771aa68f2b40a8f77ad9cd/docs/ACTIVE_DEVELOPMENT.md) and `docs/REFACTOR_PLAN.md`, **exactly
 two locations**:
 
 | Location | What was recorded |
@@ -1249,7 +1249,7 @@ defect it fixes affects every future CSS packet.
 
 - [`css_theme_dark_p3/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/css_theme_dark_p3/PLANNING.md) — Section 0, Gate 0
   rulings Q1/Q3/Q4/Q5/Q6/Q8/Q9/Q10/Q11, Plan v2, the v2 gate table, O1′–O15, P-1…P-8
-- [`docs/CSS_PHASE4_WP4_4_A_BASELINE_EVIDENCE.md`](CSS_PHASE4_WP4_4_A_BASELINE_EVIDENCE.md) §8
+- [`CSS_PHASE4_WP4_4_A_BASELINE_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/77058bd0b8ef8a2c40771aa68f2b40a8f77ad9cd/docs/CSS_PHASE4_WP4_4_A_BASELINE_EVIDENCE.md) §8
   (blind-spot register), §12 (gates)
 - [`CSS_PHASE4_WP4_4_J_THEME_DARK_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_4_J_THEME_DARK_EVIDENCE.md)
   — the packet that measured the inertia
