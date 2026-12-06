@@ -230,8 +230,8 @@ filter when a selected value is translated, and the two summary pages — as the
 | Surface | What changes |
 |---|---|
 | Plan filter dropdowns — Primary, Secondary, Tertiary, Advanced Isolated Muscles | Options are rebuilt in the new naming. A current selection is translated where a counterpart exists; a simple group with no one-to-one scientific option is kept as a temporary "… (Group)" option; otherwise the dropdown resets to All. When the translation changes the filter value, the filter re-runs |
-| Plan table muscle columns | Cell text is re-derived from each cell's stored raw value, with no refetch. In Scientific mode a Primary cell shows the matching isolated muscles when the row has any |
-| Plan table **Simple / Advanced** button | A second control for the same setting, created in the table's own controls row. It flips the same stored value, so the two buttons stay in step. In Simple mode the Tertiary Muscle, Utility, Movement Pattern, Movement Subpattern, Stabilizers and Synergists columns are hidden by CSS; Scientific shows them |
+| Plan table Muscles lines | Each line's text is re-derived from its stored raw value, with no refetch. A swap stores the replacement's raw values and writes the lines in the current naming, so they stay correct through later switches. In Scientific mode the Primary, Secondary and Tertiary lines show the matching isolated muscles when the row has any |
+| Plan table **Simple / Advanced** button | A second control for the same setting, created in the table's own controls row. It flips the same stored value, so the two buttons stay in step. In Simple mode the Utility, Movement and Supporting muscles columns and the Tertiary line of Muscles are hidden by CSS; Scientific shows them |
 | Weekly Summary and Session Summary | The page refetches its summary (`GET /weekly_summary` or `GET /session_summary`) and re-renders the muscle-group rows in the new naming. The server-rendered isolated-muscle cells are relabelled in place from their stored raw value |
 | Excel export | The value is sent as `view_mode` on `GET /export_to_excel`. `advanced` renames the Workout Plan columns (for example `Primary Muscle` becomes `Primary Muscle Group`) and swaps muscle names for the scientific ones; any other value is treated as `simple`. Both modes append `Time Cap (sec)`, `EMOM Interval (sec)` and `EMOM Rounds` after `Exercise Order` (columns V–X), preserving columns A–U. Timing values are exported as stored, with empty cells for missing values |
 
@@ -338,7 +338,15 @@ live.
 Exercise cards appear in one column below 768 px and two columns from 768 px. Each card shows
 the routine, exercise and prescription. Swap and video are available on the card and Details
 reveals the editable numbers, execution style, superset selection and Remove action. From
-1360 px the same rows appear in a table that scrolls horizontally inside the list panel.
+1360 px the same rows appear in a table inside the list panel. In both naming modes it stacks
+Primary, Secondary, Tertiary and Isolated in one Muscles column, the movement pattern above
+the subpattern in a Movement column, and Stabilizers and Synergists in a Supporting muscles
+column, and shows Min and Max side by side under Reps. Each value keeps its own label for
+screen readers, and Min and Max keep their own **Edit Min Rep** and **Edit Max Rep** buttons.
+The table scrolls horizontally only while it is wider than the list panel; at default app
+scale it fits a 1920 px window in Scientific mode and, in Simple mode, windows from about
+1500 px. After a swap the Movement lines keep the replaced exercise's values until the page
+reloads (#863).
 
 | Control | Action type | Endpoint / behavior |
 |---|---|---|

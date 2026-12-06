@@ -159,7 +159,7 @@ export function phonePlanProblems(page: Page) {
       }
       if (card.querySelector('.plan-details-toggle[aria-expanded="true"]')) {
         const rows: { top: number; fields: { label: string; left: number }[] }[] = [];
-        for (const cell of [...card.querySelectorAll(':scope > [data-field]')].filter(rendered)) {
+        for (const cell of [...card.querySelectorAll('[data-field]')].filter(rendered)) {
           const { top, left } = cell.getBoundingClientRect();
           const field = { label: name(cell), left };
           const row = rows.find(row => Math.abs(top - row.top) <= tolerance);
@@ -227,7 +227,7 @@ export function phonePlanProblems(page: Page) {
         if (!node.textContent?.trim() || !parent || !rendered(parent) || parent.closest('option, .wpdd-select')) continue;
         const range = document.createRange();
         range.selectNodeContents(node);
-        const field = parent.closest('.ui-field, .ui-tab, .ui-chip, td, button');
+        const field = parent.closest('.ui-field, .ui-tab, .ui-chip, .plan-group-item, td, button');
         const fieldBox = field?.getBoundingClientRect() ?? box;
         // A 999.5 kg value may use the field padding at 320 px. Its glyphs must still fit.
         if ([...range.getClientRects()].some(rect => !inBox(rect, box) || !inBox(rect, fieldBox))) {

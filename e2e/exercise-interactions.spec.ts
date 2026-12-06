@@ -17,13 +17,13 @@ import {
   waitForWorkoutPlanReady,
   expectToast,
 } from './fixtures';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { test as guardedTest } from './console-guard';
 import {
   BENCH, DEADLIFT, ROUTINE_A, ROUTINE_B, ROW, SQUAT, addPlanRow, loadPlan, planData,
   planPost, planRow, planRows, routineTab,
 } from './workout-plan-fixture';
-import { filterToggle, setDetails } from './workout-plan-redesign';
+import { filterToggle, setDetails, setPlanView } from './workout-plan-redesign';
 import { armMotion, noNamedMotion, observed, ordinaryWitness, readMotion } from './motion-feedback';
 
 const TEST_ROUTINE = 'GYM - Full Body - Workout A';
@@ -844,14 +844,194 @@ guardedTest.describe('Plan redesign acceptance', () => {
         expect(posts).toHaveLength(5);
         expect((await planData(page.request))[0]).toMatchObject({ sets: 5, weight: 50, rir: 2 });
 
+        // Min Rep and Max Rep, edited separately with the keyboard only, in both modes
+        // (#848 criterion 12). From 1360 px they share the grouped Reps cell; each keeps
+        // its own button name, editor name and single-field write.
+        const reps = {
+          min_rep_range: { label: 'Min Rep', field: planRow(page, record.id).locator('[data-field="min_rep_range"]') },
+          max_rep_range: { label: 'Max Rep', field: planRow(page, record.id).locator('[data-field="max_rep_range"]') },
+        } as const;
+        const openRep = async (key: keyof typeof reps, value: string, stored: string) => {
+          const { label, field: rep } = reps[key];
+          await expect(rep.getByRole('button'), `Tab reaches ${label}`).toBeFocused();
+          await expect(rep.getByRole('button')).toHaveAccessibleName(`Edit ${label}: ${stored}`);
+          await page.keyboard.press('Enter');
+          const editor = rep.getByRole('spinbutton', { name: label, exact: true });
+          await expect(editor, `the open ${label} editor is named ${label}`).toBeFocused();
+          await page.keyboard.press('ControlOrMeta+A');
+          await page.keyboard.type(value);
+          await expect(editor).toHaveValue(value);
+        };
+        for (const [mode, min, max] of [['simple', '8', '12'], ['advanced', '7', '11']] as const) {
+          await setPlanView(page, mode);
+          if (width < 1360) await setDetails(page, record.id, true);
+          const stored = (await planData(page.request))[0];
+          await button.focus();
+          await page.keyboard.press('Tab');
+          for (const [key, value, previous] of [
+            ['min_rep_range', min, String(stored.min_rep_range)], ['max_rep_range', max, String(stored.max_rep_range)],
+          ] as const) {
+            await openRep(key, value, previous);
+            const saved = page.waitForResponse(response => isUpdate(response.url()));
+            await page.keyboard.press('Enter');
+            expect((await saved).ok()).toBe(true);
+            expect(posts.at(-1), `${mode}: ${key} writes only itself`).toEqual({ id: record.id, updates: { [key]: value } });
+            const { label, field: rep } = reps[key];
+            await expect(rep).toHaveText(value);
+            await expect(rep.getByRole('button')).toHaveAccessibleName(`Edit ${label}: ${value}`);
+            await expect(rep.getByRole('button')).toBeFocused();
+            await expectToast(page, 'Exercise updated successfully');
+            if (key === 'min_rep_range') await page.keyboard.press('Tab');
+          }
+          if (mode === 'simple') {
+            // A Min Rep above the stored Max Rep is rejected and leaves Min Rep as it was.
+            const message = 'Minimum reps cannot exceed maximum reps.';
+            const tooHigh = String(Number(max) + 1);
+            await page.keyboard.press('Shift+Tab');
+            await openRep('min_rep_range', tooHigh, min);
+            const rejected = page.waitForResponse(response => isUpdate(response.url()) && response.request().method() === 'POST');
+            await page.keyboard.press('Enter');
+            const response = await rejected;
+            expect(response.status()).toBe(400);
+            expect(response.request().postDataJSON()).toEqual({ id: record.id, updates: { min_rep_range: tooHigh } });
+            expect((await response.json()).error).toMatchObject({ code: 'VALIDATION_ERROR', message });
+            await expectToast(page, message);
+            await expect(page.locator('#liveToast')).toHaveClass(/bg-warning/);
+            await expect(reps.min_rep_range.field).toHaveText(min);
+            await expect(reps.min_rep_range.field.getByRole('button')).toHaveAccessibleName(`Edit Min Rep: ${min}`);
+          }
+        }
+        expect(posts, 'two Min/Max saves per mode and one rejection').toHaveLength(10);
+        expect((await planData(page.request))[0]).toMatchObject({ min_rep_range: 7, max_rep_range: 11 });
+
         await loadPlan(page, true);
         if (width < 1360) await setDetails(page, record.id, true);
         await expect(field).toHaveText('5');
+        for (const [key, value] of [['min_rep_range', '7'], ['max_rep_range', '11']] as const) {
+          const { label, field: rep } = reps[key];
+          await expect(rep, `${label} persists after a reload`).toHaveText(value);
+          await expect(rep.getByRole('button')).toHaveAccessibleName(`Edit ${label}: ${value}`);
+        }
       });
     }
   });
 });
 
+
+/**
+ * The catalog has exactly one other exercise with Plate Front Raise's primary
+ * muscle and equipment (Front-Shoulder, Plate), so its swap is deterministic.
+ * Measured on 2026-12-07 from the catalog in e2e/fixtures/database.visual.seed.db.
+ * The replacement's Secondary and Tertiary muscles differ from the original's, and
+ * its raw names differ from their Simple names, so a row that kept the replaced
+ * exercise's muscles or showed raw names would fail.
+ */
+const SWAP_ORIGINAL = 'Plate Front Raise';
+const SWAP_REPLACEMENT = 'Plate Squat Reach';
+const MUSCLE_FIELDS = [
+  'primary_muscle_group', 'secondary_muscle_group', 'tertiary_muscle_group', 'advanced_isolated_muscles',
+] as const;
+const MUSCLE_KEYS: Record<string, string> = {
+  'Primary Muscle': 'P', 'Secondary Muscle': 'S', 'Tertiary Muscle': 'T', 'Isolated Muscles': 'I',
+};
+
+/** The rendered lines of a row's grouped Muscles cell, with what a screen reader hears for each. */
+function muscleLines(row: Locator) {
+  return row.locator('td[data-group="muscles"]').evaluate(cell => [...cell.querySelectorAll('.plan-group-item')]
+    .filter(item => item.getClientRects().length > 0 && getComputedStyle(item).visibility === 'visible')
+    .map(item => {
+      let spoken = '';
+      const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.parentElement?.closest('[aria-hidden="true"]')) spoken += node.textContent ?? '';
+      }
+      const key = item.querySelector('.plan-group-key');
+      return {
+        label: item.getAttribute('data-label') ?? '',
+        key: key?.textContent?.trim() ?? '',
+        keyHidden: !!key?.closest('[aria-hidden="true"]'),
+        value: item.querySelector('.plan-group-value')?.textContent?.trim() ?? '',
+        spoken: spoken.replace(/\s+/g, ' ').trim().replace(/^([^:]+?)\s*:\s*/, '$1: '),
+      };
+    }));
+}
+
+function expectLabelledMuscles(lines: Awaited<ReturnType<typeof muscleLines>>, mode: 'simple' | 'advanced', where: string) {
+  const labels = mode === 'simple'
+    ? ['Primary Muscle', 'Secondary Muscle', 'Isolated Muscles']
+    : ['Primary Muscle', 'Secondary Muscle', 'Tertiary Muscle', 'Isolated Muscles'];
+  expect(lines.map(line => line.label), `${where}: Muscles lines`).toEqual(labels);
+  expect(lines.map(line => line.key), `${where}: Muscles keys`).toEqual(labels.map(label => MUSCLE_KEYS[label]));
+  expect(lines.every(line => line.keyHidden), `${where}: keys are hidden from assistive technology`).toBe(true);
+  expect(lines.map(line => line.spoken), `${where}: each line keeps its full label`)
+    .toEqual(lines.map(line => `${line.label}: ${line.value}`));
+  expect(lines.every(line => line.value), `${where}: every line shows a value`).toBe(true);
+}
+
+guardedTest.describe('Grouped desktop Plan table swap', () => {
+  guardedTest('a swapped row shows the replacement muscles in the current naming mode through Simple, Scientific and Simple', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await planPost(page.request, '/clear_workout_plan');
+    await addPlanRow(page.request, ROUTINE_A, SWAP_ORIGINAL);
+    const [record] = await planData(page.request);
+    const row = planRow(page, record.id);
+    await loadPlan(page);
+    await expect(row.locator('.exercise-name')).toHaveText(SWAP_ORIGINAL);
+    await setPlanView(page, 'advanced');
+    const originalScientific = await muscleLines(row);
+    await setPlanView(page, 'simple');
+    const originalSimple = await muscleLines(row);
+
+    const swapped = page.waitForResponse(response => new URL(response.url()).pathname === '/replace_exercise');
+    await row.getByRole('button', { name: 'Swap exercise' }).click();
+    const response = await swapped;
+    expect(response.ok()).toBe(true);
+    expect(response.request().postDataJSON()).toEqual({ id: record.id, strategy: 'ai' });
+    const { data } = await response.json();
+    expect(data.new_exercise, `precondition: ${SWAP_ORIGINAL} has exactly one same-muscle, same-equipment alternative`)
+      .toBe(SWAP_REPLACEMENT);
+    await expectToast(page, `Replaced "${SWAP_ORIGINAL}" → "${SWAP_REPLACEMENT}"`);
+    await expect(row.locator('.exercise-name')).toHaveText(SWAP_REPLACEMENT);
+
+    const afterSwap = await muscleLines(row);
+    await setPlanView(page, 'advanced');
+    const afterScientific = await muscleLines(row);
+    await setPlanView(page, 'simple');
+    const afterBack = await muscleLines(row);
+
+    // Oracle: a fresh render of the stored replacement in each mode.
+    const [stored] = await planData(page.request) as unknown as Record<string, unknown>[];
+    expect(stored.exercise).toBe(SWAP_REPLACEMENT);
+    const muscles = (source: Record<string, unknown>) => MUSCLE_FIELDS.map(field => source[field] ?? null);
+    expect(muscles(stored), 'the swap response and the stored row name the same muscles').toEqual(muscles(data.updated_row));
+    await loadPlan(page, true);
+    await expect(row.locator('.exercise-name')).toHaveText(SWAP_REPLACEMENT);
+    const freshSimple = await muscleLines(row);
+    await setPlanView(page, 'advanced');
+    await loadPlan(page, true);
+    await expect(page.getByTestId('exercise-table')).toHaveClass(/\btbl--view-advanced\b/);
+    const freshScientific = await muscleLines(row);
+
+    // Preconditions that let this test fail on stale or raw muscles.
+    const values = (lines: Awaited<ReturnType<typeof muscleLines>>) => lines.map(line => [line.label, line.value]);
+    expect(values(freshSimple), 'precondition: the replacement shows other Simple muscles').not.toEqual(values(originalSimple));
+    expect(values(freshScientific), 'precondition: the replacement shows other Scientific muscles')
+      .not.toEqual(values(originalScientific));
+    // Simple names for these raw values, from the before-change capture
+    // (artifacts/issue-848/evidence/before-cells-toggle.json, simple_firstRender):
+    // "Front-Shoulder" shows as "Front Shoulders" (Barbell Seated Military Press,
+    // Primary) and "Quadriceps" as "Quads" (Barbell Squat, Primary).
+    expect(muscles(stored).slice(0, 2), 'precondition: the replacement raw Primary and Secondary').toEqual(['Front-Shoulder', 'Quadriceps']);
+    expect(values(freshSimple).slice(0, 2)).toEqual([['Primary Muscle', 'Front Shoulders'], ['Secondary Muscle', 'Quads']]);
+
+    expectLabelledMuscles(afterSwap, 'simple', 'after the swap');
+    expectLabelledMuscles(afterScientific, 'advanced', 'after switching to Scientific');
+    expectLabelledMuscles(afterBack, 'simple', 'after switching back to Simple');
+    expect(afterSwap, 'after the swap, Simple').toEqual(freshSimple);
+    expect(afterScientific, 'after switching to Scientific').toEqual(freshScientific);
+    expect(afterBack, 'after switching back to Simple').toEqual(freshSimple);
+  });
+});
 
 guardedTest.describe('Motion acceptance · Plan partner cue and saved order', () => {
   for (const reducedMotion of ['no-preference', 'reduce'] as const) {

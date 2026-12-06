@@ -40,31 +40,31 @@ const MIN_TEXT_CONTRAST = 4.5; // WCAG 2.2 SC 1.4.3
  * Columns the table shows at 1440px, per view mode, in document order.
  *
  * These are the visible-column sets the exempted element captures pinned as
- * pixels. `col--low` / `col--med` disclosure is driven by container queries
- * (`static/css/layout.css`), so a container-width regression that silently
- * collapsed a column would change this list and nothing else.
+ * pixels. The Plan table carries neither `.tbl` nor `.tbl--responsive`, so the
+ * container queries in `static/css/layout.css` hide none of its columns. Simple
+ * view hides its columns through the `.tbl--view-simple` rules in the same file,
+ * so a regression in those rules or in the header markup would change this list
+ * and nothing else.
+ *
+ * Since #848 the desktop table groups four sets of fields into stacked cells:
+ * Muscles (Primary, Secondary, Tertiary, Isolated), Movement (pattern and
+ * subpattern), Supporting muscles (Stabilizers, Synergists) and Reps (Min, Max).
  *
  * The unnamed second entry is the drag-handle column, which has no header text.
  */
 const SIMPLE_COLUMNS = [
-  'Select for Superset', '', 'Routine', 'Exercise',
-  'Primary Muscle', 'Secondary Muscle', 'Isolated Muscles',
-  'Sets', 'Min Rep', 'Max Rep', 'RIR', 'RPE', 'Weight', 'Style', 'Grips',
+  'Select for Superset', '', 'Routine', 'Exercise', 'Muscles',
+  'Sets', 'Reps', 'RIR', 'RPE', 'Weight', 'Style', 'Grips',
   'Actions',
 ] as const;
 
-/** Advanced adds exactly these six, and reorders nothing. */
-const ADVANCED_ONLY_COLUMNS = [
-  'Tertiary Muscle', 'Utility', 'Movement Pattern', 'Movement Subpattern',
-  'Stabilizers', 'Synergists',
-] as const;
+/** Advanced adds exactly these three, and reorders nothing. */
+const ADVANCED_ONLY_COLUMNS = ['Utility', 'Movement', 'Supporting muscles'] as const;
 
 const ADVANCED_COLUMNS = [
-  'Select for Superset', '', 'Routine', 'Exercise',
-  'Primary Muscle', 'Secondary Muscle', 'Tertiary Muscle', 'Isolated Muscles',
-  'Utility', 'Movement Pattern', 'Movement Subpattern',
-  'Sets', 'Min Rep', 'Max Rep', 'RIR', 'RPE', 'Weight', 'Style', 'Grips',
-  'Stabilizers', 'Synergists', 'Actions',
+  'Select for Superset', '', 'Routine', 'Exercise', 'Muscles', 'Utility', 'Movement',
+  'Sets', 'Reps', 'RIR', 'RPE', 'Weight', 'Style', 'Grips',
+  'Supporting muscles', 'Actions',
 ] as const;
 
 const SECTIONS = [
@@ -212,8 +212,16 @@ for (const theme of THEMES) {
         });
         expect(tableLayout.clippedHeadings).toEqual([]);
         expect(tableLayout.exerciseWidth).toBeGreaterThanOrEqual(220);
+        // Sideways scrolling at 1440px is acceptable, not required (#848 A10). The
+        // populated advanced table is wider than its region here, and the keyboard
+        // scroll below needs that overflow, so it is asserted as the block's
+        // precondition. If the table ever fits at 1440px, move this check to a
+        // desktop width where it still overflows rather than dropping it.
         if (mode === 'advanced') {
-          expect(tableLayout.maxScroll, 'advanced table must overflow the region').toBeGreaterThan(0);
+          expect(
+            tableLayout.maxScroll,
+            'precondition for the keyboard scroll: the advanced table overflows the region at 1440px',
+          ).toBeGreaterThan(0);
         }
         if (tableLayout.maxScroll > 0) {
           await region.focus();
@@ -235,7 +243,10 @@ for (const theme of THEMES) {
             reachableRemoves: controls.filter((control) => {
               const rect = control.getBoundingClientRect();
               if (!insideInlineBounds(rect) || rect.height === 0) return false;
-              window.scrollBy(0, rect.top + rect.height / 2 - window.innerHeight / 2);
+              // The grouped rows (#848) are taller, so this really scrolls the page.
+              // The page scrolls smoothly by default, so scroll instantly and read
+              // the settled position rather than a frame of the animation.
+              window.scrollBy({ top: rect.top + rect.height / 2 - window.innerHeight / 2, behavior: 'instant' });
               const box = control.getBoundingClientRect();
               const target = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
               return control.contains(target);
@@ -282,7 +293,7 @@ for (const theme of THEMES) {
           const extra = table.visibleHeaders.filter((h) => !SIMPLE_COLUMNS.includes(h as never));
           expect(
             extra.sort(),
-            'advanced no longer adds exactly the six low-priority columns',
+            'advanced no longer adds exactly the Utility, Movement and Supporting muscles columns',
           ).toEqual([...ADVANCED_ONLY_COLUMNS].sort());
         }
 

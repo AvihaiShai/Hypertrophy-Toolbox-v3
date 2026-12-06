@@ -18,7 +18,10 @@ import {
   setDetails, setPlanView, setSupersetChoice, singleAddAction,
 } from './workout-plan-redesign';
 
-const WIDTHS = [320, 360, 390, 768, 1359, 1360, 1440];
+// 1920 and 2560 measure the grouped table's fit (#848 criteria 6 and 7) at scale 6.
+const WIDTHS = [320, 360, 390, 768, 1359, 1360, 1440, 1920, 2560];
+const TABLE_WIDTHS = [1360, 1440, 1920, 2560];
+const FIT_WIDTHS = [1920, 2560];
 const MODES = ['simple', 'advanced'] as const;
 type Mode = typeof MODES[number];
 const SELECTORS = {
@@ -28,13 +31,12 @@ const SELECTORS = {
 };
 
 const SIMPLE = [
-  'Select for Superset', '', 'Routine', 'Exercise', 'Primary Muscle', 'Secondary Muscle',
-  'Isolated Muscles', 'Sets', 'Min Rep', 'Max Rep', 'RIR', 'RPE', 'Weight', 'Style', 'Grips', 'Actions',
+  'Select for Superset', '', 'Routine', 'Exercise', 'Muscles',
+  'Sets', 'Reps', 'RIR', 'RPE', 'Weight', 'Style', 'Grips', 'Actions',
 ];
 const ADVANCED = [
-  'Select for Superset', '', 'Routine', 'Exercise', 'Primary Muscle', 'Secondary Muscle',
-  'Tertiary Muscle', 'Isolated Muscles', 'Utility', 'Movement Pattern', 'Movement Subpattern',
-  'Sets', 'Min Rep', 'Max Rep', 'RIR', 'RPE', 'Weight', 'Style', 'Grips', 'Stabilizers', 'Synergists', 'Actions',
+  'Select for Superset', '', 'Routine', 'Exercise', 'Muscles', 'Utility', 'Movement',
+  'Sets', 'Reps', 'RIR', 'RPE', 'Weight', 'Style', 'Grips', 'Supporting muscles', 'Actions',
 ];
 
 /** Uses retained markup on the old page so the control measures real positions and CSS. */
@@ -172,22 +174,47 @@ async function tableRegion(page: Page) {
       }
     }
     const weights: string[] = [];
-    for (const control of element.querySelectorAll('tbody td[data-field] .ui-field, tbody [data-label="Actions"] button')) {
+    // A Reps value is a child of the grouped Reps cell (#848), so its field is the
+    // nearest [data-field] element and its cell is the nearest td.
+    for (const control of element.querySelectorAll('tbody [data-field] .ui-field, tbody [data-label="Actions"] button')) {
       if (!visible(control)) continue;
       const cell = control.closest('td')!;
+      const field = control.closest('[data-field]') ?? cell;
       const value = control.textContent?.trim() ?? '';
       const segments = textSegments(control, false);
       const boxes = segments.flatMap(segment => segment.boxes);
       const firstLine = boxes[0]?.top;
       const controlBox = control.getBoundingClientRect();
+      const fieldBox = field.getBoundingClientRect();
       const cellBox = cell.getBoundingClientRect();
-      if (cell.getAttribute('data-field') === 'weight') weights.push(value);
+      if (field.getAttribute('data-field') === 'weight') weights.push(value);
       if (!value || firstLine === undefined || segments.some(segment => !segment.boxes.length) || boxes.some(box =>
-        Math.abs(box.top - firstLine) > 0.5 || !fits(box, controlBox) || !fits(box, cellBox))) {
+        Math.abs(box.top - firstLine) > 0.5 || !fits(box, controlBox) || !fits(box, fieldBox) || !fits(box, cellBox))) {
         const exercise = cell.closest('tr')?.querySelector('.exercise-name')?.textContent?.trim();
-        textProblems.push(`${exercise} ${cell.getAttribute('data-label')}: ${value} is wrapped or clipped`);
+        textProblems.push(`${exercise} ${field.getAttribute('data-label')}: ${value} is wrapped or clipped`);
       }
     }
+    // Every grouped value stays inside its own line and its own cell (#848 criteria 6 and 7).
+    for (const value of element.querySelectorAll('tbody .plan-group-value')) {
+      if (!visible(value)) continue;
+      const item = value.closest('.plan-group-item');
+      const cell = value.closest('td');
+      const text = value.textContent?.trim() ?? '';
+      const boxes = textSegments(value, false).flatMap(segment => segment.boxes);
+      if (!item || !cell || !text || !boxes.length || boxes.some(box =>
+        !fits(box, item.getBoundingClientRect()) || !fits(box, cell.getBoundingClientRect()))) {
+        const exercise = value.closest('tr')?.querySelector('.exercise-name')?.textContent?.trim();
+        textProblems.push(`${exercise} ${item?.getAttribute('data-label')}: ${text} leaves its line or cell`);
+      }
+    }
+    // At scrollLeft 0, the Actions header and every Remove control lie inside the region.
+    const regionLeft = element.getBoundingClientRect().left + element.clientLeft;
+    const regionRight = regionLeft + element.clientWidth;
+    const insideRegion = (node: Element) => {
+      const box = node.getBoundingClientRect();
+      return box.width > 0 && box.left >= regionLeft - 0.5 && box.right <= regionRight + 0.5;
+    };
+    const actionsHeader = headings.find(node => node.getAttribute('data-label') === 'Actions');
     return {
       ready: element.getAttribute('tabindex') === '0' &&
         !!(element.getAttribute('aria-label') || element.getAttribute('aria-labelledby')),
@@ -195,6 +222,8 @@ async function tableRegion(page: Page) {
       clippedHeadings: headings.filter(node => node.scrollWidth > node.clientWidth)
         .map(node => node.textContent?.trim()),
       exerciseWidth: headings.find(node => node.textContent?.trim() === 'Exercise')?.getBoundingClientRect().width ?? 0,
+      startActionsHeader: !!actionsHeader && insideRegion(actionsHeader),
+      startRemoves: [...element.querySelectorAll('tbody [data-action="delete"]')].filter(visible).map(insideRegion),
       textProblems,
       weights,
     };
@@ -401,6 +430,7 @@ test('measure the Workout Plan on its own seeded server', async ({ page, baseURL
   const audits: unknown[] = [];
   const checks: { name: string; pass: boolean }[] = [];
   const record = (name: string, pass: boolean) => checks.push({ name, pass });
+  const overflowScrolled: string[] = [];
 
   for (const populated of [true, false]) {
     if (!populated) await planPost(page.request, '/clear_workout_plan');
@@ -475,17 +505,26 @@ test('measure the Workout Plan on its own seeded server', async ({ page, baseURL
                     (card.lines !== 1 || card.height <= 200)));
                 record(label + ' WP6 fit and targets', (await phonePlanProblems(page)).length === 0);
               }
-              if (populated && [1360, 1440].includes(width) && scale === 6) {
+              if (populated && TABLE_WIDTHS.includes(width) && scale === 6) {
                 const measured = await tableRegion(page);
                 audits.push({ label, tab, mode, table: measured });
+                // Sideways scrolling is allowed, not required (#848 A10): a pass that
+                // overflows must scroll by keyboard, and the run-level record below
+                // requires at least one populated desktop pass that does.
+                if (measured.overflow > 0 && measured.keyboard) overflowScrolled.push(label + '/' + tab + '/' + mode);
                 record(label + '/' + tab + '/' + mode + ' WP7 table',
-                  measured.ready && measured.keyboard && (mode !== 'advanced' || measured.overflow > 0) &&
+                  measured.ready && measured.keyboard &&
                   measured.clippedHeadings.length === 0 && measured.exerciseWidth >= 219.5 &&
                   measured.remove.length === read.rowCount && measured.remove.every(Boolean) &&
                   JSON.stringify(read.headings) === JSON.stringify(mode === 'simple' ? SIMPLE : ADVANCED));
                 record(label + '/' + tab + '/' + mode + ' WP7 text fits',
                   measured.textProblems.length === 0 &&
                   [String(squat.weight), String(deadlift.weight)].every(weight => measured.weights.includes(weight)));
+                if (FIT_WIDTHS.includes(width)) {
+                  record(label + '/' + tab + '/' + mode + ' WP7 table fits without sideways scrolling',
+                    measured.overflow <= 1 && measured.startActionsHeader &&
+                    measured.startRemoves.length === read.rowCount && measured.startRemoves.every(Boolean));
+                }
               }
               if (populated && width < 1360 && [768, 1359].includes(width)) {
                 record(label + '/' + tab + '/' + mode + ' two-column cards',
@@ -535,6 +574,8 @@ test('measure the Workout Plan on its own seeded server', async ({ page, baseURL
     }
   }
 
+  audits.push({ overflowScrolled });
+  record('WP7 at least one populated desktop pass overflowed and scrolled by keyboard', overflowScrolled.length > 0);
   const common = sharedChecks(entries);
   const boundary = entries.filter(entry => entry.populated && entry.theme === 'light' && entry.scale === 6);
   const WP10 = [1359, 1360].every(width => {

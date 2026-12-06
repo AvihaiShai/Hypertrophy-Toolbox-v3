@@ -16,8 +16,12 @@ const BACKUP_PANELS = '[aria-label="Backup overview"], #backup-save-panel, #back
   '[data-testid="backup-center-detail"]:not(#backup-library-panel [data-testid="backup-center-detail"])';
 
 const WIDTHS = [320, 360, 390, 767, 768, 1359, 1360, 1440];
-const PASSES: FramePass[] = WIDTHS.flatMap(width =>
-  (width < 390 ? [8] : [6, 8]).flatMap(scale => THEMES.map(theme => ({ width, scale, theme }))));
+// 2560 px at scale 6 is the widest uncapped frame (#848); C1 to C5 judge it like the rest.
+const PASSES: FramePass[] = [
+  ...WIDTHS.flatMap(width =>
+    (width < 390 ? [8] : [6, 8]).flatMap(scale => THEMES.map(theme => ({ width, scale, theme })))),
+  ...THEMES.map(theme => ({ width: 2560, scale: 6, theme })),
+];
 const PHONES = PASSES.filter(pass => pass.width <= 390 && pass.scale === 8);
 const BACKUP_NAME = 'Long name for a program snapshot with strength and hypertrophy blocks';
 const LONG_EXERCISE = 'Cable Standing Single Arm Internally Rotated Incline Chest Fly';

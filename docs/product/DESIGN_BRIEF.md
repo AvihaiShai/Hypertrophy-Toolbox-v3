@@ -39,7 +39,9 @@ confirmation style. [Log styles](../../static/css/pages-workout-log.css) ·
 
 ## The shared frame
 
-All eleven tool routes opt into an Inter frame with a maximum width of 1800 px. It uses
+All eleven tool routes opt into an Inter frame with a maximum width of 2560 px, set by
+`--ui-frame-max` and centred in wider windows. The cap is in CSS pixels, so app scales below
+the default bring side margins back on a 2560 px screen. It uses
 16 px gutters below 768 px, 24 px from 768 px and 32 px from 1360 px. At default app scale,
 the frame reserves 16 px below the regular fixed header on phones and 24 px from 768 px.
 The regular header is 56 px below 1360 px and 64 px from 1360 px. It compacts on scroll.
@@ -49,7 +51,7 @@ below 768 px and 24 / 32 px from 768 px. The three Analyze routes, Body Composit
 Backup use 24 / 32 px titles at every width. The opt-in frame check allows visible text
 sizes of 12, 14, 16, 18, 20 and 24 px and weights of 400, 500 and 600. Opaque surfaces and
 thin borders define the ordinary panels. Named overlays and legacy components also use
-elevation. [Shared layout](../../static/css/layout.css#L1681) ·
+elevation. [Shared layout](../../static/css/layout.css#L1674) ·
 [Header](../../static/css/navbar.css) · [Title variants](../../static/css/components.css#L1) ·
 [Frame checks](../../e2e/frame-check.ts#L171)
 
@@ -255,7 +257,8 @@ Two spacing scales coexist, on purpose:
 
 The older `--frame-border-radius` at 8 px has one reference. There are also 17 literal
 `border-radius: 8px` declarations. The `--container-max-fhd` (1800 px) and
-`--container-max-qhd` (2200 px) tokens both have consumers. [Tokens](../../static/css/tokens.css#L419)
+`--container-max-qhd` (2200 px) tokens both have consumers in the legacy `.container` rules.
+The shared frame's cap is the separate `--ui-frame-max` (2560 px). [Tokens](../../static/css/tokens.css#L419)
 
 ### Token definitions with no application stylesheet references
 
@@ -327,7 +330,18 @@ and on `--surface-0` in dark.
 |---|---|
 | Below 768 px | One column of exercise cards |
 | 768 px to below 1360 px | Two columns of exercise cards |
-| From 1360 px | One table inside a focusable, horizontally scrolling region. Cells have 6 px vertical and 8 px horizontal padding, and the numeric columns align to the end with tabular numerals |
+| From 1360 px | One table inside a focusable region that scrolls horizontally only while the table is wider than it. Cells have 6 px vertical and 8 px horizontal padding, and the numeric columns align to the end with tabular numerals |
+
+From 1360 px the table groups related fields into stacked cells in both naming modes:
+Muscles (184 px) holds Primary, Secondary, Tertiary and Isolated lines keyed P, S, T and I;
+Movement (144 px) holds the pattern above the subpattern in `--ink-2`; Supporting muscles
+(160 px) holds Stabilizers and Synergists keyed Stab and Syn; and Reps (136 px) holds the Min
+and Max buttons side by side, 52 px each. Keys are Inter 500 at 12 / 16 px in `--ink-2`,
+hidden from assistive technology, and each line carries its full field name as hidden text.
+Scientific mode shows 16 columns with a 1782 px minimum table width and Simple mode shows 13
+at 1382 px, so at default app scale both fit a 1920 px window, Simple from about 1500 px.
+Rows grow with the stacked lines. Below 1360 px each grouped value is laid out as its own
+card field, exactly as before grouping.
 
 Cards show the routine, exercise and prescription at a glance. Details reveals the
 remaining row fields and actions. Cards and table rows share the same data and editing

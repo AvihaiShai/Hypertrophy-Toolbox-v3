@@ -57,7 +57,8 @@ test('ordinary Progression frame on populated and empty pages', async ({ page, b
   const checks: { name: string; passed: boolean }[] = [];
   const tableOverflow = new Set<boolean>();
   const passes: FramePass[] = [];
-  for (const width of [320, 360, 390, 767, 768, 1440, 2160]) {
+  // 2560 is the widest uncapped frame and 3440 a capped one (#848: the cap is 2560 px).
+  for (const width of [320, 360, 390, 767, 768, 1440, 2560, 3440]) {
     const scales = width < 390 ? [8] : [390, 768, 1440].includes(width) ? [6, 8] : [6];
     for (const scale of scales) for (const theme of THEMES) passes.push({ width, scale, theme });
   }
@@ -163,9 +164,13 @@ test('ordinary Progression frame on populated and empty pages', async ({ page, b
         ? read.title === 20 && read.titleHeight === '28px'
         : read.title === 24 && read.titleHeight === '32px');
     }
-    if (pass.width === 2160) {
-      record('centered 1800 px frame', read.frame.every((value, i) => value === [180, 1800, 180][i]));
-      record('capped inner gutters', read.edges.every(pair => pair.every(edge => edge === 212)));
+    if (pass.width === 2560) {
+      record('uncapped 2560 px frame', read.frame.every((value, i) => value === [0, 2560, 0][i]));
+      record('32 px gutters at the cap width', read.edges.every(pair => pair.every(edge => edge === 32)));
+    }
+    if (pass.width === 3440) {
+      record('centered 2560 px frame', read.frame.every((value, i) => value === [440, 2560, 440][i]));
+      record('capped inner gutters', read.edges.every(pair => pair.every(edge => edge === 472)));
     }
   }
 
@@ -175,7 +180,8 @@ test('ordinary Progression frame on populated and empty pages', async ({ page, b
   await removeGoals(request, ids);
   for (const pass of passes) await measure(pass, false);
 
-  const { C1 } = sharedChecks(entries.filter(entry => entry.width !== 2160));
+  // The capped 3440 pass has wider side margins by design, so only C1 leaves it out.
+  const { C1 } = sharedChecks(entries.filter(entry => entry.width !== 3440));
   const common = { ...sharedChecks(entries), C1 };
   checks.push({ name: 'populated fixture covers both fitting and overflowing tables', passed: tableOverflow.size === 2 });
   writeMetrics(run.run, [...entries, { common, checks }]);
