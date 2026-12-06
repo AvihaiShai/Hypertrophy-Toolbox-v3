@@ -692,7 +692,7 @@
         "workout-plan-tablet-dark.png",
         "workout-plan-tablet-light.png"
       ],
-      "nameAndSizeSha256": "bb4f3c28fb4114d03eeaa40bc48fe985a39748f9d0e2f53f8726efd536e54992"
+      "nameAndSizeSha256": "663741c646535e92a8261d17ffbe2e4083953ed2747bd9cd7d15446b3c4fd4d9"
     },
     "win32/visual-baseline-thumbnails.spec.ts-snapshots": {
       "count": 15,
@@ -785,7 +785,7 @@
         "workout-plan-tablet-dark.png",
         "workout-plan-tablet-light.png"
       ],
-      "nameAndSizeSha256": "360c005c3f53cad58dde444d03657044f1306665bc73f4a80f0516e7d92f3b59"
+      "nameAndSizeSha256": "5222ae74e43d2c2a4db59b0c49abca10ffa2a5920893c3cfe5be6cf6cd3c262b"
     },
     "linux/visual-baseline-thumbnails.spec.ts-snapshots": {
       "count": 15,
