@@ -526,7 +526,7 @@ describe('characterization tie-ins', () => {
     it('C26: a server message equal to a toast type word is passed through unmodified', async () => {
         // KI-010 PASS-THROUGH ONLY. exercises.js:31 and :59 are 2 of the 5
         // one-argument collision sites named at
-        // docs/UI_SCENARIOS_GAP_ANALYSIS.md:105. THIS PINS PASS-THROUGH AND
+        // docs/UI_SCENARIOS_GAP_ANALYSIS.md §0, row KI-010. THIS PINS PASS-THROUGH AND
         // NOTHING ELSE: toast.js is mocked here, so this file cannot observe the
         // collision's rendering, and this case neither pins nor mitigates KI-010
         // -- Open when this was written; repaired 2026-08-27 by Packet U3a.
