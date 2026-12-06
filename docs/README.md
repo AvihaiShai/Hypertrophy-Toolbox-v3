@@ -21,7 +21,6 @@ It is descriptive and carries no task status; current public tracking is in GitH
 - **[ACTIVE_DEVELOPMENT.md](ACTIVE_DEVELOPMENT.md)** - Fatigue calibration guardrails and agent authority rules; earlier objectives and status blocks are linked from that guide
 - **[CHANGELOG.md](CHANGELOG.md)** - Version history and recent work
 - **[DECISIONS.md](DECISIONS.md)** - Durable project decisions and lightweight ADRs
-- **[CLAUDE_MD_AUDIT.md](CLAUDE_MD_AUDIT.md)** - Architecture-debt audit snapshot; check its "Last validated" date and re-verify a finding before relying on it
 - **[LEFTOVERS_BY_PRIORITY.md](LEFTOVERS_BY_PRIORITY.md)** - Historical prioritization and retained evidence; current public tracking is in GitHub
 - **[OPEN_WORK_EXECUTION_PLAN.md](OPEN_WORK_EXECUTION_PLAN.md)** - Retained sequencing, decision gates and closed/parked boundaries, with links to current GitHub tracking
 - **[ai_workflow/INDEX.md](ai_workflow/INDEX.md)** - AI workflow navigation spine
@@ -60,11 +59,8 @@ The archive container is indexed separately below.
 - [release_pipeline/](release_pipeline/) — shipped pipeline and remaining release/deep-gate entry conditions
 - [test_inventory/](test_inventory/) — generated test inventory checked by CI
 - [testing_phase2/](testing_phase2/) — current, test-pinned accessibility exceptions
-- [testing_phase3/](testing_phase3/) — the JS-unit observation ledger
 
 ### Closed (history)
-
-- [worktree_cleanup/](worktree_cleanup/) — campaign closed by owner decision on 2026-11-10 (#669); the closeout, owner acceptance and evidence stay here; the three plans are archived (see *Archive*), and the navigation stub is retired below
 
 - [css_phase4_wp4_4/](css_phase4_wp4_4/) — completed WP4.4 arc: the plan that owns its method and constraint tables, and the N4 continuation authority
 - [fatigue_meter/](fatigue_meter/) — shipped meter and heatmap; Stage 4 closed, with calibration contracts and evidence retained
@@ -79,8 +75,6 @@ The [master handover](MASTER_HANDOVER.md) uses this archive for [earlier handove
 For current UI work, use the [design brief](product/DESIGN_BRIEF.md) for the shipped visual design and [app flow](product/APP_FLOW.md) for screen behavior. [PR #813](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/813) links to the retired redesign plans and mockups.
 
 - **[archive/VOLUME_TAXONOMY_AUDIT.md](archive/VOLUME_TAXONOMY_AUDIT.md)** - Phase 0 live database audit (2026-04-25). Completed audit, now archived.
-- **[archive/2026/local-first-assets/PLANNING.md](archive/2026/local-first-assets/PLANNING.md)** - Local-first navigation assets plan, council response matrix and as-built record (shipped #341); current contract: `tests/test_local_first_assets.py` and `static/vendor/*/NOTICE.md`.
-- **[archive/2026/worktree-plans/](archive/2026/worktree-plans/)** - Closed worktree cleanup plans, archived 2026-11-15 (#688) with their text unchanged apart from link repairs: [P1.2 ledger](archive/2026/worktree-plans/p1_2/PLANNING.md) (August 2026), [Operation A council record](archive/2026/worktree-plans/operation-a/PLANNING.md) and [drive-root amendment council record](archive/2026/worktree-plans/drive-root-amendment/PLANNING.md) (published in #659). The campaign was closed by #669; current rules: `ai_workflow/PARALLEL_WORKFLOW.md`, closeout: `worktree_cleanup/CLOSEOUT.md`.
 
 ## Removed From Active Docs
 
@@ -122,7 +116,7 @@ commit containing all twelve on this batch branch. Current references are listed
 | [doc_truth/PLANNING.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/doc_truth/PLANNING.md) | [Duplication registry](DUPLICATION_REGISTRY.md), [quality gate](ai_workflow/QUALITY_GATE.md) and [retention rules](ai_workflow/DOC_RETENTION.md) |
 | [p1_4_debug_scaffolding/PLANNING.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/p1_4_debug_scaffolding/PLANNING.md) | [#291](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/291) preserves decisions, visual measurements and residual observations |
 | [user_profile/PLANNING.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/user_profile/PLANNING.md) | [Design](user_profile/DESIGN.md), [estimator](../utils/profile_estimator.py) and [tests](../tests/test_profile_estimator.py); [execution log](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/user_profile/EXECUTION_LOG.md), retired 2026-12-05 |
-| [worktree_cleanup/AMENDMENT_2026-09-28.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/worktree_cleanup/AMENDMENT_2026-09-28.md) | [Retained council record](archive/2026/worktree-plans/drive-root-amendment/PLANNING.md#historical-source-reference-landing) reproduces this navigation stub; the September original remains private |
+| [worktree_cleanup/AMENDMENT_2026-09-28.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/worktree_cleanup/AMENDMENT_2026-09-28.md) | [Retained council record](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/archive/2026/worktree-plans/drive-root-amendment/PLANNING.md#historical-source-reference-landing) reproduces this navigation stub; the September original remains private |
 
 This index is maintained by hand. It carries no dated freshness stamp on purpose — one
 was previously written here and went stale without anyone noticing. Check `git log` for

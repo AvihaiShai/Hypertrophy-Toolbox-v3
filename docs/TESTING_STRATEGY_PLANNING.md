@@ -47,7 +47,7 @@
 > signature**, and a declared T0 promotes nothing.
 >
 > **Read the operative T0 from
-> [`testing_phase3/STEP12_JS_UNIT_GATE0.md`](testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0, never
+> [`testing_phase3/STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0, never
 > from this document.** The ledger stands at **41 rows, all green** — **0** red, missing, skipped
 > or cancelled — with **16** of them on the 245-case suite. **§6.5's own "final expansion packet"
 > gloss (*"the last of A, B, C to merge"*) is the step-12 lettered reading**; the 2026-08-29 ruling
@@ -84,7 +84,7 @@
 > scheduled run added no ledger row. **T0 is still `2026-08-22T17:59:26Z`** and the strict mark
 > is still **`2026-09-05T17:59:26Z`**; the ledger now holds **five** rows, all green, and it
 > lives only in
-> [`testing_phase3/STEP12_JS_UNIT_GATE0.md`](testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0's
+> [`testing_phase3/STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0's
 > **post-#414** *LIVE LEDGER* block. **The `js-unit` half of D2 is STILL UNSIGNED, `js-unit` is
 > STILL NON-REQUIRED** (branch protection re-read live 2026-08-24: **12** required contexts,
 > `JS Unit (Vitest, non-required)` **absent**), **Q4 is still untouched**, and **D4 remains
@@ -104,7 +104,7 @@
 > and **the letter E is deliberately vacant** in step 12 — [`testing_phase3/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/testing_phase3/PLANNING.md)
 > keeps "Packet E" for **step 11**'s restore-path fuzz. Neither is leftover work.
 > The full record, and the only place its numbers live, is
-> [`testing_phase3/STEP12_JS_UNIT_GATE0.md`](testing_phase3/STEP12_JS_UNIT_GATE0.md).
+> [`testing_phase3/STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md).
 >
 > **The `js-unit` half of D2 is STILL UNSIGNED and `js-unit` is STILL NON-REQUIRED.**
 > Nothing above changes that. Under owner ruling Q2 the strict 14-day qualification
@@ -167,7 +167,7 @@
 
 > **Date**: 2026-08-01
 > **Provenance**: Claims below were checked against the live repository (configs read directly; `npx playwright test --list --project=chromium` and pytest collection executed; all 90 pytest files, both workflows, the backup subsystem, and the E2E suite audited). This document adjudicates two external AI reviews (Opus 5's testing-gap analysis and Codex's critique of it), records the verified current state, lists blindspots **both** models missed, and proposes a risk-ranked plan. A second-pass implementation review by **sol5.6** is incorporated into the phases and recorded in §7. A third-pass, post-execution review by **Fable 5** (2026-08-02) is recorded in §9; its inline amendments are marked *(Fable 5, 2026-08-02: …)*.
-> **Status**: **Phase 0 + Phase 1 COMPLETE, shipped 2026-08-01** (owner sign-off on D1 and the `e2e-erase-flow` half of D2 — recorded in [§8.1](#81-owner-sign-off-recorded-2026-08-01), execution log in [§8.6](#86-execution-log)). **Phases 2, 3 and 5 remain PLANNING** — proposals awaiting owner selection. *(Updated 2026-08-23: **stale for Phase 3**. Phase 3 **step 12 is in execution** and its expansion sequence **A → B → C → F is complete on `main`** — #406 `987588a`, #410 `9cb6cdc`, #411 `2c95bae`; D dropped, E vacant. **Phase 2 is COMPLETE**, as the banner at the top of this file records. The `js-unit` half of D2 is **still unsigned** and `js-unit` is **still non-required**; the restarted 14-day window runs to `2026-09-05T17:59:26Z`, ledgered at job level in [`testing_phase3/STEP12_JS_UNIT_GATE0.md`](testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0. Phase 3 step 11 and Phase 5 are unchanged.)* **D3 and D5 were signed 2026-08-02** ([§8.1a](#81a-second-sign-off-2026-08-02--d3-and-d5)); **D6 was signed 2026-08-14** as retain-informational ([§8.1c](#81c-fourth-sign-off-2026-08-14--d6), ADR-008); **D7 was signed 2026-08-21** as keep-the-stance-and-document, and the manual auto-backup recovery procedure now lives in [`README.md`](../README.md) ([§8.1d](#81d-fifth-sign-off-2026-08-21--d7)); **D4 remains unsigned**, as does the js-unit half of D2. Phase 4 is not complete — D3 was signed as the **stopgap half only**, and **that stopgap SHIPPED 2026-08-11 as PR #323 (`3b1160b`)**: the deep gate now runs weekly, compare-only, with `visual-linux` executed rather than skipped on the schedule. *The first scheduled run executed **2026-08-17** (run 31993105305, 7/7 green, `visual-linux` executed) — the trigger is proven. It ran R2-b's file, so it is not evidence about the pre-#388 file, which the 2026-08-16 override forfeited permanently. Next scheduled run 2026-08-24.* *(Updated 2026-08-24: that run executed — `32688747703`, `schedule`, `31659a5`, **7/7 green** at job level, `visual-linux` **executed and not skipped**. It is the **second** consecutive green scheduled run, so R1-D3's clock stands at **2 of 3** and the third is due **2026-08-31**. Phase 4 is still open and D3 is still deferred.)* The **release/tag pipeline half of Phase 4 shipped 2026-08-14 as Packet R1** ([§8.1b](#81b-third-sign-off-2026-08-14--the-releasetag-pipeline), design record in [`release_pipeline/PLANNING.md`](release_pipeline/PLANNING.md)), **but Phase 4 is still open**: §7.3 entry criteria 2 and 3 are not satisfied by R1, and R1's tag trigger has never executed. ([§8.7](#87-phase-4-stopgap-the-precondition-is-not-met-2026-08-02) is now history — its blocked-on-stale-baselines diagnosis was resolved 2026-08-04.) Read [§8 Parallel-execution constraints](#8-parallel-execution-constraints) before executing anything from this document, and [§9](#9-fable-5-review-2026-08-02) for what had already drifted by 2026-08-02 plus the preconditions Phases 2–5 still need.
+> **Status**: **Phase 0 + Phase 1 COMPLETE, shipped 2026-08-01** (owner sign-off on D1 and the `e2e-erase-flow` half of D2 — recorded in [§8.1](#81-owner-sign-off-recorded-2026-08-01), execution log in [§8.6](#86-execution-log)). **Phases 2, 3 and 5 remain PLANNING** — proposals awaiting owner selection. *(Updated 2026-08-23: **stale for Phase 3**. Phase 3 **step 12 is in execution** and its expansion sequence **A → B → C → F is complete on `main`** — #406 `987588a`, #410 `9cb6cdc`, #411 `2c95bae`; D dropped, E vacant. **Phase 2 is COMPLETE**, as the banner at the top of this file records. The `js-unit` half of D2 is **still unsigned** and `js-unit` is **still non-required**; the restarted 14-day window runs to `2026-09-05T17:59:26Z`, ledgered at job level in [`testing_phase3/STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0. Phase 3 step 11 and Phase 5 are unchanged.)* **D3 and D5 were signed 2026-08-02** ([§8.1a](#81a-second-sign-off-2026-08-02--d3-and-d5)); **D6 was signed 2026-08-14** as retain-informational ([§8.1c](#81c-fourth-sign-off-2026-08-14--d6), ADR-008); **D7 was signed 2026-08-21** as keep-the-stance-and-document, and the manual auto-backup recovery procedure now lives in [`README.md`](../README.md) ([§8.1d](#81d-fifth-sign-off-2026-08-21--d7)); **D4 remains unsigned**, as does the js-unit half of D2. Phase 4 is not complete — D3 was signed as the **stopgap half only**, and **that stopgap SHIPPED 2026-08-11 as PR #323 (`3b1160b`)**: the deep gate now runs weekly, compare-only, with `visual-linux` executed rather than skipped on the schedule. *The first scheduled run executed **2026-08-17** (run 31993105305, 7/7 green, `visual-linux` executed) — the trigger is proven. It ran R2-b's file, so it is not evidence about the pre-#388 file, which the 2026-08-16 override forfeited permanently. Next scheduled run 2026-08-24.* *(Updated 2026-08-24: that run executed — `32688747703`, `schedule`, `31659a5`, **7/7 green** at job level, `visual-linux` **executed and not skipped**. It is the **second** consecutive green scheduled run, so R1-D3's clock stands at **2 of 3** and the third is due **2026-08-31**. Phase 4 is still open and D3 is still deferred.)* The **release/tag pipeline half of Phase 4 shipped 2026-08-14 as Packet R1** ([§8.1b](#81b-third-sign-off-2026-08-14--the-releasetag-pipeline), design record in [`release_pipeline/PLANNING.md`](release_pipeline/PLANNING.md)), **but Phase 4 is still open**: §7.3 entry criteria 2 and 3 are not satisfied by R1, and R1's tag trigger has never executed. ([§8.7](#87-phase-4-stopgap-the-precondition-is-not-met-2026-08-02) is now history — its blocked-on-stale-baselines diagnosis was resolved 2026-08-04.) Read [§8 Parallel-execution constraints](#8-parallel-execution-constraints) before executing anything from this document, and [§9](#9-fable-5-review-2026-08-02) for what had already drifted by 2026-08-02 plus the preconditions Phases 2–5 still need.
 
 ---
 
@@ -247,7 +247,7 @@
 > **Why this subsection exists.** §2.1's table is the **2026-08-01** ground-truth reading and is
 > preserved as that record. Its JS-unit row, the §1.2 Opus row, and blindspot **B7** each carry
 > "8 of 49 modules (16%)" and a "`jsdom` installed but unused" claim that read as *live* rather
-> than dated. [`testing_phase3/STEP12_JS_UNIT_GATE0.md` §1.1](testing_phase3/STEP12_JS_UNIT_GATE0.md)
+> than dated. [`testing_phase3/STEP12_JS_UNIT_GATE0.md` §1.1](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md)
 > logged that drift and deferred the correction to **Q6**; this is that correction. The originals
 > are annotated in place, never rewritten — they were not wrong when written.
 
@@ -294,7 +294,7 @@ that artifact carries **no coverage percentages**, so it cannot answer the §8.6
 **report-only** (no `thresholds` key), decision **D2**'s js-unit half remains **unsigned**, and the
 strict 14-day qualification window is unaffected: **T0 = `2026-08-22T17:59:26Z`**, strict mark
 **`2026-09-05T17:59:26Z`**, ledgered at job level in
-[`STEP12_JS_UNIT_GATE0.md` §13.0](testing_phase3/STEP12_JS_UNIT_GATE0.md). **Q4 and D2 stay
+[`STEP12_JS_UNIT_GATE0.md` §13.0](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md). **Q4 and D2 stay
 untouched.**
 
 ### 2.2 What is genuinely absent (all verified by exhaustive sweep)
@@ -765,7 +765,7 @@ on that port. Two concurrent E2E runs on one machine collide — and the `/workt
 the **SQLite database, not the port**.
 
 This is the same constraint recorded as
-[`APP_PY_REVIEW_PLAN.md` §5 D4](APP_PY_REVIEW_PLAN.md), extended here from two contenders to
+[`APP_PY_REVIEW_PLAN.md` §5 D4](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/APP_PY_REVIEW_PLAN.md), extended here from two contenders to
 **three**: the app.py review packets (P1–P5), the WPB.4 weekly-summary `Unassigned` bucket work,
 and this document's execution. Consequences:
 
@@ -801,7 +801,7 @@ theirs.
 
 **Flip condition** — the check becomes blocking only after *both* of these have merged:
 
-1. `docs/APP_PY_REVIEW_PLAN.md` packets **P1–P5**, and
+1. [`APP_PY_REVIEW_PLAN.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/APP_PY_REVIEW_PLAN.md) packets **P1–P5**, and
 2. **WPB.4** (the weekly-summary `Unassigned` bucket).
 
 At that point, regenerate the committed inventory, confirm it matches, and remove
@@ -812,7 +812,7 @@ proven, enforcement is deferred by design and this paragraph is the record of wh
 
 | This document's item | Owner | Note |
 |---|---|---|
-| **Phase 2, step 8** — test the real `/erase-data` | **Delivered by `APP_PY_REVIEW_PLAN.md` P1 + P5**, not by this plan | P1 extracts the shared handler registration consumed by both `app.py` and `tests/conftest.py`; P5 adds the confirm-guard pytest (missing/wrong `confirm` → 400) against the real handler. Blindspot **B2** closes there. Do not implement it here |
+| **Phase 2, step 8** — test the real `/erase-data` | **Delivered by [`APP_PY_REVIEW_PLAN.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/APP_PY_REVIEW_PLAN.md) P1 + P5**, not by this plan | P1 extracts the shared handler registration consumed by both `app.py` and `tests/conftest.py`; P5 adds the confirm-guard pytest (missing/wrong `confirm` → 400) against the real handler. Blindspot **B2** closes there. Do not implement it here |
 | Phase 0, step 4 — promote `e2e-erase-flow` | This plan | Independent of the above: it makes the *existing* E2E guard required while P1+P5 add the pytest-level guard |
 
 ### 8.5.1 Required-check promotion — the exact procedure used
@@ -974,7 +974,7 @@ shape detects a cross-PR interaction before it reaches `main`.
   *(Updated 2026-08-23 — **still true, and the window is now concretely running.** Owner ruling Q2
   **restarted** the two-week window at the final expansion packet, so the pre-expansion 331-run streak
   carries over **zero**. **T0 = `2026-08-22T17:59:26Z`**, strict mark **`2026-09-05T17:59:26Z`**, ledgered at
-  **job** level in [`testing_phase3/STEP12_JS_UNIT_GATE0.md`](testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0.
+  **job** level in [`testing_phase3/STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0.
   Branch protection re-read live 2026-08-23: **12** required contexts, `JS Unit (Vitest, non-required)`
   **absent**. The window closing is a precondition, **not** a signature — D2 still needs its own.)*
 - **D4 remains unsigned** (D6 signed 2026-08-14, §8.1c; D7 signed 2026-08-21 as keep-the-stance-and-document, §8.1d). Phases 2, 3 and 5 remain proposals. *(Updated 2026-08-23 — **stale for Phases 2 and 3**: Phase 2 is COMPLETE, and Phase 3 step 12's expansion sequence **A → B → C → F is complete on `main`**. **D4 is still unsigned**, as is the `js-unit` half of D2. Phase 5 is unchanged.)* Phase 2 step 8 was

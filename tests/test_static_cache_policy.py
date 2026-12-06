@@ -1,6 +1,8 @@
 """Only assets requested at the current version may be long-cached.
 
-F4 of ``docs/APP_PY_REVIEW_PLAN.md``. P4 versioned every first-party CSS/JS link
+F4 of the retired app.py review plan
+(https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/APP_PY_REVIEW_PLAN.md).
+P4 versioned every first-party CSS/JS link
 in the templates, but versioning URLs is only half a fix while the cache policy
 stays blanket: a frozen build set ``SEND_FILE_MAX_AGE_DEFAULT`` to a year for
 *every* static response, so anything that cannot carry a ``?v=`` inherited the

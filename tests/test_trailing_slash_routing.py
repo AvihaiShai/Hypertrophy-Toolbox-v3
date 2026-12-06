@@ -1,6 +1,8 @@
 """Regression tests for trailing-slash routing on the real app.
 
-F3 of ``docs/APP_PY_REVIEW_PLAN.md``. ``app.py`` had a ``clear_trailing``
+F3 of the retired app.py review plan
+(https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/APP_PY_REVIEW_PLAN.md).
+``app.py`` had a ``clear_trailing``
 before_request hook that answered any path ending in ``/`` with
 ``redirect(rp[:-1])``. It did not shadow ``strict_slashes = False`` — it ran
 first and actively counteracted it, redirecting requests permissive routing

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // Packet A of Testing Strategy Phase 3 step 12
-// (docs/testing_phase3/STEP12_JS_UNIT_GATE0.md §9).
+// (https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md §9).
 //
 // Covers the KI-005 Workout Controls persistence contract. Case IDs (A1..A35)
 // map to §9.2 and the mutation matrix in §9.8.

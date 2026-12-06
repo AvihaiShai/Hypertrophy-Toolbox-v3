@@ -88,7 +88,7 @@ There is no cross-resource transaction or automatic rollback/removal.
 The cleanup campaign that introduced these annotations was closed by owner decision on
 2026-11-10. Retiring a worktree, branch or ref remains an owner action; the standing
 rule is in [Parallel Workflow](PARALLEL_WORKFLOW.md#completion-and-retained-worktrees).
-[Owner acceptance](../worktree_cleanup/OPERATION_A_OWNER_ACCEPTANCE.md) is the historical
+[Owner acceptance](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/worktree_cleanup/OPERATION_A_OWNER_ACCEPTANCE.md) is the historical
 record of the proposed installation/monitoring choices.
 
 ## Related guides

@@ -62,7 +62,7 @@ an owner approval):
 > fixtures; preserve existing guard contracts; distinguish implementation, merge, installation and
 > operational acceptance. Never claim PREVENTION_COMPLETE.
 
-The controls the item refers to are stated in `docs/worktree_cleanup/CLOSEOUT.md` §18.5 (on
+The controls the item refers to are stated in [`worktree_cleanup/CLOSEOUT.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/worktree_cleanup/CLOSEOUT.md) §18.5 (on
 `origin/main` since #507, blob `baf01397`, lines 1026–1033):
 
 > The `D:\c` and `D:\d` faults were **MSYS path conversion**, not destination choice: a
@@ -80,7 +80,7 @@ being converted resolves as a path relative to the root of the **current** drive
 directory on `D:`, `/c/Users/x` becomes `D:\c\Users\x`; on `C:`, `/d/development/x` becomes
 `C:\d\development\x`. The output is correct but lands in the wrong place, so nothing fails.
 
-Two such trees happened (`docs/worktree_cleanup/CLOSEOUT.md` §18.1; incident record
+Two such trees happened ([`worktree_cleanup/CLOSEOUT.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/worktree_cleanup/CLOSEOUT.md) §18.1; incident record
 `artifacts/operation-a-evidence-20260930-015143/coverage/linked-reference_bash_tool_msys_path_conversion.md`):
 
 | Tree | Created | Producer | Disposition |

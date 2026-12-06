@@ -126,6 +126,3 @@ Follow the checklist in `.claude/rules/routes.md` (*Adding a feature end to end*
 ## 5. Current State & Risks
 
 Current status and decisions for migrated public work live in the owning [GitHub issues](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues). [`docs/MASTER_HANDOVER.md`](docs/MASTER_HANDOVER.md) retains dated runtime handover and operating context. The response-contract rule and its HTTP-200 "no result" cases are in `.claude/rules/routes.md`.
-
-### Historical audit trail
-Full audit history and resolved violations: `docs/CLAUDE_MD_AUDIT.md`.

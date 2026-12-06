@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // Packet B of Testing Strategy Phase 3 step 12
-// (docs/testing_phase3/STEP12_JS_UNIT_GATE0.md §10).
+// (https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md §10).
 //
 // Covers showToast()'s legacy dispatch, the request-ID gate, default copy,
 // String coercion, the inline action button, and call ordering. Case IDs

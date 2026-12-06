@@ -198,7 +198,8 @@ class TestErrorHandlers:
 
         History: added as `test_later_exception_handler_owns_unrecognized_http_errors`
         in 7aee742 (WP0.1, PR #112) to lock a behavior-preserving refactor, not to
-        specify a contract. Flipped under APP_PY_REVIEW_PLAN.md decision D3.
+        specify a contract. Flipped under decision D3 of the retired app.py review
+        plan (https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/APP_PY_REVIEW_PLAN.md).
         """
         response = error_client.get(
             '/__trigger_http_error/418', headers={'Accept': 'application/json'}

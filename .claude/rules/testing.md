@@ -65,6 +65,18 @@ utils.config.DB_FILE = test_db_path   # ← correct: modifies module attribute
 | Test hits live DB | `utils.config.DB_FILE` not patched | Ensure fixture patches it; use `clean_db` fixture |
 | `pytest` command not found | System Python, not venv | Use `.venv/Scripts/python.exe -m pytest` |
 
+## Vitest rules
+
+These apply to `static/js/**/*.test.js`.
+
+- **Reset module state explicitly.** `vi.restoreAllMocks()` restores spies, not a module's top-level variables. For a module with top-level mutable state, call `vi.resetModules()` and re-import it in each test, or drive the state back through the module's own exported API. If only a re-import can reset the state, record that as a finding.
+- **Copy fixtures from the live template.** Build the DOM in `beforeEach` with `document.body.innerHTML`, copied from the template that loads the module, and cite that template's path in a comment. Keep every attribute the module reads (`min`, `max`, `step`, `value`); without them, bounds tests pass vacuously. Clear `sessionStorage` and `localStorage` in `beforeEach`, because jsdom shares them across a file's tests.
+- **Mock collaborators, never the module under test.** Put `vi.mock` at module top level, and spy on `fetch` with `vi.spyOn(globalThis, 'fetch')` rather than reassigning the global. Where a cross-module contract exists, assert the call's arguments, not only the call count.
+- **Keep tests deterministic.** Use no real timers; a test that needs them pairs `vi.useFakeTimers()` with `vi.useRealTimers()` in `afterEach`. Do not depend on case order, the network, the filesystem, a dev server or SQLite, and spy on `Date.now()` or `Math.random()` before relying on them.
+- **Prove the test can fail.** Break the behavior a new test pins, confirm the test fails, then revert.
+
+Moved from §4 of the retired [Step 12 Gate 0 packet](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md#4-determinism-fixture-and-mocking-rules).
+
 ## E2E fixtures
 Fixtures: `e2e/fixtures.ts` exports `ROUTES`, `API_ENDPOINTS`, `SELECTORS`, `waitForPageReady()`, `waitForWorkoutPlanReady()`, `expectToast()` — plus a **legacy** `test` whose console collector substring-suppresses real null-dereference crashes and is opt-in per describe.
 

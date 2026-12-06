@@ -90,12 +90,12 @@ Constraints to know before acting. Decisions and obligations live in queue §0.2
 
 - **Worktree cleanup campaign (Operation A and later operations):** closed by owner decision on
   2026-11-10. `PREVENTION_COMPLETE` was not declared and is no longer pursued; the
-  [`WORKTREE_CLEANUP_PLAN.md`](../../../ai_workflow/WORKTREE_CLEANUP_PLAN.md) §1.2 operation order no
+  [`WORKTREE_CLEANUP_PLAN.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/ai_workflow/WORKTREE_CLEANUP_PLAN.md) §1.2 operation order no
   longer binds. The standing rule and the limits accepted at closure are in
   [`PARALLEL_WORKFLOW.md`](../../../ai_workflow/PARALLEL_WORKFLOW.md#completion-and-retained-worktrees):
   one checkout by default, and any additional worktree or clone needs explicit owner approval.
   The guard still denies worktree removal and branch or ref deletion, so retirement is an owner
-  action. Retained refs are in [`worktree_cleanup/CLOSEOUT.md`](../../../worktree_cleanup/CLOSEOUT.md) §20.
+  action. Retained refs are in [`worktree_cleanup/CLOSEOUT.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/worktree_cleanup/CLOSEOUT.md) §20.
 - **Sequencing.** Application-factory, service-extraction and dependency-group slices each still
   need their own gates, and WS5 implementation is eligible only after its manifest and
   applicable gates are approved (Q8(a) in
@@ -148,7 +148,7 @@ Constraints to know before acting. Decisions and obligations live in queue §0.2
 - [`deep_gate_linux_visual_failure_20260831/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE1.md): option C landed as #548; scheduled-compare evidence is pending (queue §0.2).
 - [`visual_determinism/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/visual_determinism/PLANNING.md): the ADR-011 residual.
 - [`service_extraction/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c2aeec449541a72bbcc1feef4538576d87f38da8/docs/service_extraction/PLANNING.md): WS4 handlers after slice 1, each with its own gates.
-- [`worktree_cleanup/`](../worktree-plans/operation-a/PLANNING.md): Operation A ([`CLOSEOUT.md`](../../../worktree_cleanup/CLOSEOUT.md) §19–§20).
+- [`worktree_cleanup/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/archive/2026/worktree-plans/operation-a/PLANNING.md): Operation A ([`CLOSEOUT.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/worktree_cleanup/CLOSEOUT.md) §19–§20).
 - [`ci_cd_expansion/`](../../../ci_cd_expansion/PLANNING.md): post-split scheduled qualification; settings C1b/C1c, C2, C3 and C4; B4, D1 and F1/F3 unstarted.
 
 The full list is [`README.md`](../../../README.md) *Feature folders → Active*.
@@ -223,9 +223,9 @@ Constraints to know before acting. Decisions and obligations live in queue §0.2
 
 - **Operation A:** `PREVENTION_COMPLETE` is not declared, and there is no standing teardown
   authority. The owner-only remainder is
-  [`worktree_cleanup/CLOSEOUT.md`](../../../worktree_cleanup/CLOSEOUT.md) §19.6; retained refs are in §20.
+  [`worktree_cleanup/CLOSEOUT.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/worktree_cleanup/CLOSEOUT.md) §19.6; retained refs are in §20.
 - **Sequencing.**
-  - The [`WORKTREE_CLEANUP_PLAN.md`](../../../ai_workflow/WORKTREE_CLEANUP_PLAN.md) §1.2 order still binds
+  - The [`WORKTREE_CLEANUP_PLAN.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/ai_workflow/WORKTREE_CLEANUP_PLAN.md) §1.2 order still binds
     Operations B–E: prevention, then open-development closeout, then separately approved cleanup.
   - Under the owner's 2026-10-19 delegation (Q8(a) in
     [`AGREED_PLAN.md`](../../../project_direction/AGREED_PLAN.md) §11; not a Gate 0 or Gate 1 signature),
@@ -283,7 +283,7 @@ Constraints to know before acting. Decisions and obligations live in queue §0.2
 - [`visual_determinism/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/visual_determinism/PLANNING.md): the ADR-011 residual.
 - [`volume_failure_feedback/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/volume_failure_feedback/PLANNING.md): U1-FOLLOWUP-1.
 - [`toast_action_continuity/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_action_continuity/PLANNING.md): U1-FOLLOWUP-1's amended condition.
-- [`worktree_cleanup/`](../worktree-plans/operation-a/PLANNING.md): Operation A ([`CLOSEOUT.md`](../../../worktree_cleanup/CLOSEOUT.md) §19–§20).
+- [`worktree_cleanup/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/archive/2026/worktree-plans/operation-a/PLANNING.md): Operation A ([`CLOSEOUT.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/worktree_cleanup/CLOSEOUT.md) §19–§20).
 - [`ci_cd_expansion/`](../../../ci_cd_expansion/PLANNING.md): Post-split scheduled qualification; later packets remain unstarted.
 
 The full list is [`README.md`](../../../README.md) *Feature folders → Active*.
@@ -365,9 +365,9 @@ Constraints to know before acting. Decisions and obligations live in queue §0.2
 
 - **Operation A:** `PREVENTION_COMPLETE` is not declared, and there is no standing teardown
   authority. The owner-only remainder is
-  [`worktree_cleanup/CLOSEOUT.md`](../../../worktree_cleanup/CLOSEOUT.md) §19.6; retained refs are in §20.
+  [`worktree_cleanup/CLOSEOUT.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/worktree_cleanup/CLOSEOUT.md) §19.6; retained refs are in §20.
 - **Sequencing.**
-  - The [`WORKTREE_CLEANUP_PLAN.md`](../../../ai_workflow/WORKTREE_CLEANUP_PLAN.md) §1.2 order still binds
+  - The [`WORKTREE_CLEANUP_PLAN.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/ai_workflow/WORKTREE_CLEANUP_PLAN.md) §1.2 order still binds
     Operations B–E: prevention, then open-development closeout, then separately approved cleanup.
   - Under the owner's 2026-10-19 delegation (Q8(a) in
     [`AGREED_PLAN.md`](../../../project_direction/AGREED_PLAN.md) §11; not a Gate 0 or Gate 1 signature),
@@ -424,7 +424,7 @@ Constraints to know before acting. Decisions and obligations live in queue §0.2
 - [`visual_determinism/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/visual_determinism/PLANNING.md): the ADR-011 residual.
 - [`volume_failure_feedback/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/volume_failure_feedback/PLANNING.md): U1-FOLLOWUP-1.
 - [`toast_action_continuity/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_action_continuity/PLANNING.md): U1-FOLLOWUP-1's amended condition.
-- [`worktree_cleanup/`](../worktree-plans/operation-a/PLANNING.md): Operation A ([`CLOSEOUT.md`](../../../worktree_cleanup/CLOSEOUT.md) §19–§20).
+- [`worktree_cleanup/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/archive/2026/worktree-plans/operation-a/PLANNING.md): Operation A ([`CLOSEOUT.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/worktree_cleanup/CLOSEOUT.md) §19–§20).
 - [`ci_cd_expansion/`](../../../ci_cd_expansion/PLANNING.md): packets after A1.
 
 The full list is [`README.md`](../../../README.md) *Feature folders → Active*.
@@ -508,7 +508,7 @@ listed below and have not yet been folded into it.
 | 10-17 | #516, #517 | `braces` ruling and renewal proposal ([`NPM_AUDIT_SEVERITY_POLICY_DECISION.md`](../../../NPM_AUDIT_SEVERITY_POLICY_DECISION.md) §6.2–§6.3) |
 | 10-18 | #514, #515 | Feature navigation repaired ([`README.md`](../../../README.md) *Feature folders*); retention age gate replaced by replacement and reference checks |
 | 10-18 | 8 PRs, #487–#518 | Dependabot version bumps |
-| 10-18 | #507 | Worktree-cleanup closeout record ([`worktree_cleanup/CLOSEOUT.md`](../../../worktree_cleanup/CLOSEOUT.md)) |
+| 10-18 | #507 | Worktree-cleanup closeout record ([`worktree_cleanup/CLOSEOUT.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/worktree_cleanup/CLOSEOUT.md)) |
 | 10-18 | #519 | `braces` remediated by an exact-fork override; waiver retired; allowlist empty; issue #513 closed ([`BRACES_REMEDIATION.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/BRACES_REMEDIATION.md)) |
 | 10-19 | #521 | CI/CD B1: actions pinned to full SHAs, workflow permissions narrowed ([`ci_cd_expansion/PLANNING.md`](../../../ci_cd_expansion/PLANNING.md)) |
 | 10-19 | #520 | WS1a: two closed records archived |
@@ -518,8 +518,8 @@ listed below and have not yet been folded into it.
 - **Operation A: `PREVENTION_COMPLETE` is not declared.**
   - Merged source: #484, #485, #490, #494, #508 and #510.
   - #510 excluded deployment; installation and acceptance are owner-only
-    ([CLOSEOUT §19.5–§19.6](../../../worktree_cleanup/CLOSEOUT.md)).
-  - The owner-only remainder is listed in [`CLOSEOUT.md`](../../../worktree_cleanup/CLOSEOUT.md) §19.6:
+    ([CLOSEOUT §19.5–§19.6](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/worktree_cleanup/CLOSEOUT.md)).
+  - The owner-only remainder is listed in [`CLOSEOUT.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/worktree_cleanup/CLOSEOUT.md) §19.6:
     - a fresh preflight and guard-contract session;
     - a *natural* 07:00 `OperationA-WorktreeAudit` firing, or a ruling on `StartWhenAvailable`;
     - a review of the 21 non-zero audit exits;
@@ -530,7 +530,7 @@ listed below and have not yet been folded into it.
     - whether to sync the main checkout.
 - **No standing teardown authority.**
   - The 2026-10-16/17 directives were scoped to named targets and are spent
-    ([`CLOSEOUT.md`](../../../worktree_cleanup/CLOSEOUT.md) §15–§18, §20).
+    ([`CLOSEOUT.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/worktree_cleanup/CLOSEOUT.md) §15–§18, §20).
   - Still parked: Operation E and main reconciliation, `worktree_cleanup_amendment/`, and
     Operations F/G.
   - Still retained: the branches, stashes and `refs/closeout/…` pins listed in §20.
@@ -538,7 +538,7 @@ listed below and have not yet been folded into it.
     not to be staged.
   - Reviewer findings M3, M4 and L1 have unknown dispositions. Items waived in §11 are not passes.
 - **Sequencing.**
-  - The [`WORKTREE_CLEANUP_PLAN.md`](../../../ai_workflow/WORKTREE_CLEANUP_PLAN.md) §1.2 order still binds
+  - The [`WORKTREE_CLEANUP_PLAN.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/ai_workflow/WORKTREE_CLEANUP_PLAN.md) §1.2 order still binds
     Operations B–E: prevention, then open-development closeout, then separately approved cleanup.
   - Under the owner's 2026-10-19 delegation (not a Gate 0 or Gate 1 signature), isolated
     application-factory, service-extraction and dependency-group work does not wait for
@@ -552,7 +552,7 @@ listed below and have not yet been folded into it.
 
 1. **R2.3 — Q4/D2** (make `JS Unit` required): unsigned. The strict mark `2026-09-10T23:18:21Z`
    has passed; that is a precondition, not a signature. The ledger ends at row 64, and later runs
-   are unrecorded; see [`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0.
+   are unrecorded; see [`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0.
 2. **R2.4** (`visual-linux` in the release gate): unsigned. ADR-007's three-consecutive-green
    threshold is unmet.
 3. **R3:** the tag trigger is unproved. Only a real version tag that the owner names can prove it.
@@ -609,7 +609,7 @@ listed below and have not yet been folded into it.
 - [`visual_determinism/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/visual_determinism/PLANNING.md): the ADR-011 residual.
 - [`volume_failure_feedback/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/volume_failure_feedback/PLANNING.md): U1-FOLLOWUP-1.
 - [`toast_action_continuity/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_action_continuity/PLANNING.md): U1-FOLLOWUP-1's amended condition.
-- [`worktree_cleanup/`](../worktree-plans/operation-a/PLANNING.md): Operation A ([`CLOSEOUT.md`](../../../worktree_cleanup/CLOSEOUT.md) §19–§20).
+- [`worktree_cleanup/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/archive/2026/worktree-plans/operation-a/PLANNING.md): Operation A ([`CLOSEOUT.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/worktree_cleanup/CLOSEOUT.md) §19–§20).
 - [`ci_cd_expansion/`](../../../ci_cd_expansion/PLANNING.md): packets after B1.
 
 The full list is [`README.md`](../../../README.md) *Feature folders → Active*.
@@ -632,7 +632,7 @@ above, or on its own Gate 0/1 sign-off.
 > Source/tests are staged locally; no new commit, publication, merge or deployment
 > occurred. #484/#485 and their saved CI remain completed historical packets.
 >
-> The [planning continuation](../worktree-plans/operation-a/PLANNING.md) records actual review
+> The [planning continuation](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/archive/2026/worktree-plans/operation-a/PLANNING.md) records actual review
 > provenance, findings and owner decisions. The
 > [exact review/deployment proposal](../../../../artifacts/operation-a-source-integration-20260908/REVIEW_AND_DEPLOYMENT_PROPOSAL.md)
 > binds all **93** external target preimages; any drift stops the entire proposed
@@ -660,7 +660,7 @@ above, or on its own Gate 0/1 sign-off.
 > the retained new child missing from the disposable fixture's old baseline.
 > This satisfies disposable interactive Windows acceptance only. Its pre-capture
 > `PENDING` raw receipt remains unchanged as historical evidence.
-> See [the current planning continuation](../worktree-plans/operation-a/PLANNING.md) for the
+> See [the current planning continuation](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/archive/2026/worktree-plans/operation-a/PLANNING.md) for the
 > acceptance hashes and integration evidence. The reviewed bootstrap packet is
 > preserved locally; Operation A is integrated on a separate branch over freshly
 > verified upstream main `0f1ac2e`. Fresh checks passed: **516** guard/workflow tests,
@@ -768,7 +768,7 @@ above, or on its own Gate 0/1 sign-off.
 > It does not change module paths or persistent settings. The diagnostic is not
 > acceptance of the corrected creator: a fresh owner-run creation and actual new-
 > terminal observation remain pending. Earlier terminal-fix evidence is historical;
-> see the [planning continuation](../worktree-plans/operation-a/PLANNING.md) for new evidence.
+> see the [planning continuation](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/archive/2026/worktree-plans/operation-a/PLANNING.md) for new evidence.
 > Publication, installation, monitoring and PREVENTION_COMPLETE remain pending.
 
 > **2026-09-05 — OPERATION A TERMINAL ACCEPTANCE REPAIR; OWNER RETRY PENDING.**
@@ -780,7 +780,7 @@ above, or on its own Gate 0/1 sign-off.
 > requires the owner's retry; automated payload checks do not attest the UI.
 > The original 27-file implementation diff/receipt below is historical after this
 > correction. Updated evidence belongs in the separate terminal-fix receipt and
-> the [planning continuation](../worktree-plans/operation-a/PLANNING.md); publication commands
+> the [planning continuation](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/archive/2026/worktree-plans/operation-a/PLANNING.md); publication commands
 > pinned to the original digest remain stale. PREVENTION_COMPLETE remains pending.
 
 > **2026-09-05 — OPERATION A IMPLEMENTED; OWNER REVIEW AND INSTALLATION PENDING.**
@@ -801,16 +801,16 @@ above, or on its own Gate 0/1 sign-off.
 > CLI execution and unslop findings are resolved; these are repository evidence,
 > not owner installation or live lifecycle attestations.
 >
-> See [the signed planning record](../worktree-plans/operation-a/PLANNING.md) for final inventory/
-> preservation receipts and [owner acceptance instructions](../../../worktree_cleanup/OPERATION_A_OWNER_ACCEPTANCE.md)
+> See [the signed planning record](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/archive/2026/worktree-plans/operation-a/PLANNING.md) for final inventory/
+> preservation receipts and [owner acceptance instructions](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/worktree_cleanup/OPERATION_A_OWNER_ACCEPTANCE.md)
 > for exact proposed deltas, baseline/lifecycle choices and disposable Windows
 > acceptance. **PREVENTION_COMPLETE is not declared:** merge, owner installation,
 > actual hook interception and active lifecycle monitoring remain unverified.
 
 > **2026-09-05 — WORKTREE CLEANUP: OPERATION A PLAN V2 READY FOR GATE 1.**
 > Gate 0 requirements are signed (2026-09-05). The canonical packet is
-> [`worktree_cleanup/PLANNING.md`](../worktree-plans/operation-a/PLANNING.md); its technical design
-> is [`ai_workflow/WORKTREE_CLEANUP_PLAN.md`](../../../ai_workflow/WORKTREE_CLEANUP_PLAN.md).
+> [`worktree_cleanup/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/archive/2026/worktree-plans/operation-a/PLANNING.md); its technical design
+> is [`ai_workflow/WORKTREE_CLEANUP_PLAN.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/ai_workflow/WORKTREE_CLEANUP_PLAN.md).
 > Gate 1 owner approval for Operation A is pending. This planning lane authorizes
 > no implementation, user-level settings changes, or Operations B–E.
 
@@ -951,7 +951,7 @@ above, or on its own Gate 0/1 sign-off.
 > being written. The window now holds **23 consecutive green results on the 245-case suite; 0 red,
 > missing, skipped or cancelled**, and the corpus is **13 files / 245 cases at all twenty-three
 > heads** `288667d` → `7d9a836`. **Read the operative T0 from
-> [`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0, never from here** —
+> [`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0, never from here** —
 > the ruling is recorded there, at *OWNER RULING — #431 IS THE FINAL EXPANSION PACKET*, and
 > [`OPEN_WORK_EXECUTION_PLAN.md`](../../../OPEN_WORK_EXECUTION_PLAN.md) §19 is its dated evidence log
 > (§18 is Packet R1's — [#455](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/455), the deep-gate mutation
@@ -1085,7 +1085,7 @@ above, or on its own Gate 0/1 sign-off.
 > in [`.github/dependabot.yml`](../../../../.github/dependabot.yml) are `interval: "weekly"`,
 > `day: "monday"`, and this interval — Thursday to Saturday — **contains no Monday**. **The
 > single authoritative ledger is
-> [`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0** — a row may be
+> [`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0** — a row may be
 > written only there, and no count may be read off this paragraph at a later session.
 >
 > ✅ **ITEM 4 IS SUPERSEDED 2026-08-29 — T0 IS DECLARED: `2026-08-27T23:18:21Z`, strict mark
@@ -1307,7 +1307,7 @@ above, or on its own Gate 0/1 sign-off.
 > missing, **zero** skipped and **zero** cancelled. Row 5 is job **`97247194117`** of run
 > `32661056527` (`push` / `31659a5`, PR #414, 18/18), completed **`2026-08-23T19:23:22Z`**.
 > **The single authoritative ledger is
-> [`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0, *LIVE LEDGER*
+> [`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0, *LIVE LEDGER*
 > (its post-#414 block).** Do not duplicate its rows here, and do not read a count off this
 > paragraph at a later session.
 >
@@ -1328,7 +1328,7 @@ above, or on its own Gate 0/1 sign-off.
 > `completed_at` of job **`97070630453`** on `main` run `32589375849`, the post-merge run for
 > **Packet C** (#410). The **strict 14-day mark is `2026-09-05T17:59:26Z`**. #414 was
 > documentation-only — three files (`docs/ACTIVE_DEVELOPMENT.md`, this file, and
-> `docs/testing_phase3/STEP12_JS_UNIT_GATE0.md`) — and changed **no JS test case**: the Vitest
+> [`testing_phase3/STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md)) — and changed **no JS test case**: the Vitest
 > suite is **13 files / 231 cases** across `b0aa393 → 31659a5`, so owner ruling Q2's restart
 > clause never engaged. **No PR's `mergedAt` is T0.**
 >
@@ -1358,7 +1358,7 @@ above, or on its own Gate 0/1 sign-off.
 >    them; each is an ordinary Dependabot triage.
 >
 > **This reconciliation changed documentation only** — its diff is exactly six files
-> (`docs/release_pipeline/PLANNING.md`, `docs/testing_phase3/STEP12_JS_UNIT_GATE0.md`,
+> (`docs/release_pipeline/PLANNING.md`, [`testing_phase3/STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md),
 > `docs/TESTING_STRATEGY_PLANNING.md`, `docs/DECISIONS.md`, `docs/ACTIVE_DEVELOPMENT.md` and
 > this file). No production, test, workflow, package, Vitest-config, inventory-generator,
 > generated-inventory, branch-protection or repository-settings file was touched.
@@ -1391,8 +1391,8 @@ above, or on its own Gate 0/1 sign-off.
 >
 > | PR | Commit | Merged (UTC) | Terminal result |
 > |---|---|---|---|
-> | **#412** | `ca28ec0` | `2026-08-23T12:25:37Z` | **Post-#411 status reconciliation.** Four documentation files: `docs/ACTIVE_DEVELOPMENT.md`, `docs/MASTER_HANDOVER.md`, `docs/TESTING_STRATEGY_PLANNING.md` and `docs/testing_phase3/STEP12_JS_UNIT_GATE0.md`. Post-merge run `32639359162`, **18/18 green** at job level. |
-> | **#413** | `b0aa393` | `2026-08-23T18:03:43Z` | **Q6 — the stale JS-unit coverage/jsdom claims, corrected.** Exactly **three** tracked files: `docs/TESTING_STRATEGY_PLANNING.md` (the prose sites and the §8.6 rows annotated in place, live reading in a new **§2.1a**), `docs/testing_phase3/STEP12_JS_UNIT_GATE0.md` (the Q6 register row and §13.0's ledger row 3), and **`vitest.config.js` — comment-only, no executable configuration changed**. **Zero** files under `static/js/**`; no workflow, dependency, inventory, generated or branch-protection change. Post-merge run `32656837264`, **18/18 green** at job level. |
+> | **#412** | `ca28ec0` | `2026-08-23T12:25:37Z` | **Post-#411 status reconciliation.** Four documentation files: `docs/ACTIVE_DEVELOPMENT.md`, `docs/MASTER_HANDOVER.md`, `docs/TESTING_STRATEGY_PLANNING.md` and [`testing_phase3/STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md). Post-merge run `32639359162`, **18/18 green** at job level. |
+> | **#413** | `b0aa393` | `2026-08-23T18:03:43Z` | **Q6 — the stale JS-unit coverage/jsdom claims, corrected.** Exactly **three** tracked files: `docs/TESTING_STRATEGY_PLANNING.md` (the prose sites and the §8.6 rows annotated in place, live reading in a new **§2.1a**), [`testing_phase3/STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) (the Q6 register row and §13.0's ledger row 3), and **`vitest.config.js` — comment-only, no executable configuration changed**. **Zero** files under `static/js/**`; no workflow, dependency, inventory, generated or branch-protection change. Post-merge run `32656837264`, **18/18 green** at job level. |
 >
 > **Q6 is DISCHARGED.** It shipped as the separate docs-only packet the block below asked for,
 > based on `main` @ `ca28ec0` in its own isolated worktree, and every figure was **re-measured**
@@ -1418,7 +1418,7 @@ above, or on its own Gate 0/1 sign-off.
 > `push`. A superset query (every workflow on `main` from `2026-08-22T17:00:00Z`, deliberately
 > earlier than T0) returned exactly those four runs, so the ledger omits nothing. **The single
 > authoritative ledger is
-> [`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0, *LIVE LEDGER*
+> [`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0, *LIVE LEDGER*
 > (its post-#413 block).** Do not duplicate its rows here, and do not read a count off this
 > paragraph at a later session.
 >
@@ -1448,7 +1448,7 @@ above, or on its own Gate 0/1 sign-off.
 >    separate owner signature even once the window closes — the expansion packets confer none.
 >
 > **This reconciliation changed documentation only** — its diff is exactly three files
-> (`docs/testing_phase3/STEP12_JS_UNIT_GATE0.md`, this file and `docs/ACTIVE_DEVELOPMENT.md`).
+> ([`testing_phase3/STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md), this file and `docs/ACTIVE_DEVELOPMENT.md`).
 > No production, test, workflow, package, Vitest-config, inventory-generator,
 > generated-inventory, branch-protection or repository-settings file was touched.
 
@@ -1509,7 +1509,7 @@ above, or on its own Gate 0/1 sign-off.
 > `2026-08-22T17:00:00Z`, deliberately earlier than T0 — returned exactly those two runs, so the
 > ledger omits nothing.
 > The ledger lives in **one place** and is **extended, never restated from memory**:
-> [`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md) **§13.0**, *LIVE LEDGER*. Do not
+> [`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) **§13.0**, *LIVE LEDGER*. Do not
 > duplicate its rows here.
 >
 > **NT-4 is CLOSED, by measurement.** Packet F's one remaining unmeasured cross-platform assumption —
@@ -1578,7 +1578,7 @@ above, or on its own Gate 0/1 sign-off.
 > named `JS Unit (Vitest, non-required)`, so `js-unit` remains **non-required**. The full
 > execution record — the 47-case matrix, the 32-row mutation run, the coverage movement and
 > the three harness defects found along the way — is
-> [`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md) §10, and is **not**
+> [`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §10, and is **not**
 > duplicated here.
 >
 > **Two real production defects were measured, pinned, and left OPEN.** Characterization is not
@@ -1605,7 +1605,7 @@ above, or on its own Gate 0/1 sign-off.
 > **D4** and the `js-unit` half of **D2** remain unsigned. Neither toast defect is
 > fixed. **This KI follow-up** — a packet separate from Packet B — changed **documentation only**:
 > [`UI_SCENARIOS_GAP_ANALYSIS.md`](../../../UI_SCENARIOS_GAP_ANALYSIS.md),
-> [`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md) and this file, and nothing
+> [`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) and this file, and nothing
 > else. Packet B itself added the one test file named above.
 
 > **2026-08-21 — Testing Strategy D7 is SIGNED and the auto-backup
@@ -2948,7 +2948,7 @@ above, or on its own Gate 0/1 sign-off.
 - **What is new:** only the **pixel-count drift**, 6,262 → 6,084/6,098. Treat it as a band exactly
   as entry 1 already is. Nothing else about it changed.
 - **Status: OPEN, deferred for a separate fix decision.** Not owned by the app.py review plan, which
-  is closed. See [`APP_PY_REVIEW_PLAN.md`](../../../APP_PY_REVIEW_PLAN.md) §7a for the measurement context.
+  is closed. See [`APP_PY_REVIEW_PLAN.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/APP_PY_REVIEW_PLAN.md) §7a for the measurement context.
 
 **Reading these correctly.** A failure inside `visual-baseline-thumbnails.spec.ts` skips the
 remainder of that spec — `e2e/visual-baseline-thumbnails.spec.ts:45` sets
