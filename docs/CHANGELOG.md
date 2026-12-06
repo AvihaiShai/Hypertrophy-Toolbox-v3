@@ -9,6 +9,10 @@ All notable changes to Hypertrophy Toolbox v3.
 - Save current plan first now stamps the pre-restore snapshot name in the browser's local time instead of UTC (#820). Earlier snapshots keep their UTC stamps, so a name sort can misplace them among new ones.
 - The library's Created date now shows the local time a backup was saved instead of shifting it by the host's UTC offset (#843). The `/api/backups` list, detail and PATCH responses send `created_at` as offset-less local ISO 8601 (`2026-12-06T17:54:32.410833`), as POST already did, instead of a GMT-labelled HTTP date; POST now returns the stored value. Stored rows are unchanged.
 
+### Volume Splitter
+
+- Volume History now lists saved plans newest first across days instead of by the weekday name in their date text (#856). With a full 100-row History, **N sets shown** and the omitted muscle count in the active-plan line now apply to the plans tied at the oldest returned save time, instead of to whichever plan sorted last. The API, schema and stored data are unchanged.
+
 ### Backup and recovery
 
 - A quarantined database is now reported in the app (#822). While a `database.db.corrupted_<timestamp>` file sits beside the live database, every page shows a dismissible notice naming it, the database folder and the snapshot folder, with a link to the README recovery steps.

@@ -2995,10 +2995,11 @@ async function shownTotal(page: Page, id: number, total: number, qualified = fal
   else await expect(totalCell).toBeVisible();
 }
 
-// Fixed volume_plans.created_at values for the History cutoff tests. Each test's values share one
-// UTC day, because History orders the API's created_at strings as text. They are later than any
-// real save, so a test's own plans are the newest rows and alone fill the 100-row History window.
-const NEW_YORK_DB_CREATED_AT = ['2099-06-15 08:00:00', '2099-06-15 08:00:01', '2099-06-15 08:00:02', '2099-06-15 08:00:03'];
+// Fixed volume_plans.created_at values for the History cutoff tests. They are later than any real
+// save, so a test's own plans are the newest rows and alone fill the 100-row History window.
+// New York's values span two UTC days and its spring-forward change at 2099-03-08 07:00 UTC,
+// in the order oldest plan, then the three newer plans as created.
+const NEW_YORK_DB_CREATED_AT = ['2099-03-08 02:30:00', '2099-03-09 08:00:00', '2099-03-08 03:00:00', '2099-03-08 07:00:00'];
 const WINDOW_DB_CREATED_AT = [
   '2099-06-15 09:00:00', '2099-06-15 09:00:01', '2099-06-15 09:00:02', '2099-06-15 09:00:03', '2099-06-15 09:00:04',
 ];
@@ -3054,7 +3055,6 @@ volumeBehaviorTest.describe('Volume overlap · History cutoff in New York', () =
     for (let index = 0; index < 3; index++) newer.push(await plans.create({ volumes, mode: 'advanced' }));
     const ids = [oldest, ...newer];
     const reported = await pinCreatedAt(page, plans, ids.map((id, index): [number, string] => [id, NEW_YORK_DB_CREATED_AT[index]]));
-    const storedTimestamps = ['2026-03-08 02:30:00', '2026-03-08 03:00:00', '2026-03-08 04:00:00', '2026-03-08 05:00:00'];
 
     const history = await readHistory(page);
     expect(Object.keys(history).map(Number).sort()).toEqual(ids.slice().sort());
@@ -3064,16 +3064,7 @@ volumeBehaviorTest.describe('Volume overlap · History cutoff in New York', () =
     const fullOldest = await readPlan(page, oldest);
     expect(totalSets(fullOldest.volumes)).toBe(528);
     expect((await readPlanProgress(page)).active_plan?.id).toBe(oldest);
-    expect(await page.evaluate(([first, second]) => Date.parse(first) > Date.parse(second), storedTimestamps)).toBe(true);
 
-    // The public API supplies a real saturated History. Fix only the stored
-    // timestamp strings in its browser response to make the DST boundary repeatable.
-    await page.route(HISTORY_ROUTE, async route => {
-      const response = await route.fetch();
-      const payload = await response.json();
-      for (const [index, id] of ids.entries()) payload.data[id].created_at = storedTimestamps[index];
-      await route.fulfill({ response, json: payload });
-    }, { times: 1 });
     await page.reload();
     await waitForVolumeSplitterReady(page);
 
@@ -3081,8 +3072,11 @@ volumeBehaviorTest.describe('Volume overlap · History cutoff in New York', () =
     for (const id of newer) {
       await expect.soft(historyRow(page, id).getByText('528 sets', { exact: true })).toBeVisible({ timeout: 1200 });
     }
+    // 2099-03-08 02:30 UTC is the evening of 7 March in New York.
+    await expect(historyRow(page, oldest).locator('[data-label="Date"]')).toHaveText('3/7/2099');
+    // Newest first by instant. As text, the Monday plan sorted after the three Sunday plans (#856).
     expect(await page.locator('#history-body .delete-plan').evaluateAll(buttons =>
-      buttons.map(button => Number(button.getAttribute('data-plan-id'))))).toEqual(ids.slice().reverse());
+      buttons.map(button => Number(button.getAttribute('data-plan-id'))))).toEqual([newer[0], newer[2], newer[1], oldest]);
   });
 });
 
