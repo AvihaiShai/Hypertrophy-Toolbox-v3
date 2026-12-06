@@ -251,7 +251,7 @@
     "total_tests": 1142
   },
   "pytest": {
-    "collected_deterministic": 5196,
+    "collected_deterministic": 5195,
     "deterministic_files": 153,
     "environment_dependent_files": [
       {
@@ -510,7 +510,7 @@
       },
       {
         "file": "tests/test_filter_predicates.py",
-        "tests": 39
+        "tests": 38
       },
       {
         "file": "tests/test_filter_registry.py",
