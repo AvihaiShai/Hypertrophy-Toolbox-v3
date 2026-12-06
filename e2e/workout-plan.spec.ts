@@ -2074,16 +2074,43 @@ test.describe('Exercise picker keyboard access', () => {
     });
   }
 
-  test('a rebuilt short list keeps focus and skips disabled choices', async ({ page }) => {
+  test('the exercise picker keeps its search when filters leave a short list', async ({ page }) => {
     await loadPlan(page);
-    const trigger = page.locator('#exercise_button');
+    await filterToggle(page).click();
+    let names: string[] = [];
+    for (const [key, label] of [['Primary Muscle Group', 'Front Shoulders'], ['Equipment', 'Barbell']]) {
+      const filtered = page.waitForResponse(response => new URL(response.url()).pathname === '/filter_exercises');
+      await page.locator('#filters-form select[data-filter-key="' + key + '"]').selectOption({ label }, { force: true });
+      const response = await filtered;
+      expect(response.ok()).toBe(true);
+      names = (await response.json()).data;
+    }
     const native = page.locator('#exercise');
-    await trigger.focus();
-    await page.keyboard.press('Shift+Tab');
-    const previousId = await page.evaluate(() => document.activeElement!.id);
-    expect(previousId).toBeTruthy();
-    await page.keyboard.press('Tab');
-    await expect(trigger).toBeFocused();
+    await expect(native.locator('option:not([value=""])')).toHaveText(names);
+    // Twelve options or fewer used to drop the search field.
+    expect(names.length).toBeGreaterThan(1);
+    expect(await native.locator('option').count()).toBeLessThanOrEqual(12);
+
+    const trigger = page.locator('#exercise_button');
+    await trigger.click();
+    await expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+    const popup = page.getByRole('dialog', { name: 'Select exercise' });
+    const search = popup.getByRole('combobox', { name: 'Search options' });
+    await expect(search).toBeFocused();
+    const query = names[1].toLowerCase();
+    const expected = names.filter(name => name.toLowerCase().includes(query));
+    await search.fill(query);
+    await expect(popup.getByRole('listbox', { name: 'Select exercise' }).getByRole('option')).toHaveText(expected);
+    await search.press('Enter');
+    await expect(native).toHaveValue(expected[0]);
+    await expect(popup).toBeHidden();
+  });
+
+  test('a rebuilt short filter list keeps focus and skips disabled choices', async ({ page }) => {
+    await loadPlan(page);
+    await filterToggle(page).click();
+    const trigger = page.locator('#primary_muscle_group_button');
+    const native = page.locator('#primary_muscle_group');
     await trigger.press('Enter');
     await expect(page.getByRole('combobox', { name: 'Search options' })).toBeFocused();
     const values = await native.evaluate((element: HTMLSelectElement) => {
@@ -2093,7 +2120,7 @@ test.describe('Exercise picker keyboard access', () => {
       element.selectedIndex = 0;
       return short.map(option => option.value);
     });
-    const listbox = page.getByRole('listbox', { name: 'Select exercise' });
+    const listbox = page.getByRole('listbox', { name: 'Primary Muscle Group filter' });
     await expect(listbox).toBeFocused();
     await expect(trigger).toHaveAttribute('aria-haspopup', 'listbox');
     await expect(trigger).toHaveAttribute('aria-controls', (await listbox.getAttribute('id'))!);
@@ -2111,10 +2138,80 @@ test.describe('Exercise picker keyboard access', () => {
     await expect(native).toHaveValue(values[2]);
     await trigger.press('Space');
     await listbox.press('ArrowUp');
+    // The active filter's chip is the last stop before the first filter field.
     await listbox.press('Shift+Tab');
-    await expect(page.locator('#' + previousId)).toBeFocused();
+    await expect(page.locator('#filter-chips .ui-chip').last()).toBeFocused();
     await expect(native).toHaveValue(values[2]);
     await expect(listbox).toBeHidden();
+  });
+});
+
+test.describe('Add exercise form styling', () => {
+  // Relative luminance contrast of two computed colors (rgb() or color(srgb ...)).
+  function contrast(first: string, second: string) {
+    const luminance = (value: string) => {
+      const parts = value.match(/[\d.]+/g)!.map(Number);
+      const channels = value.startsWith('color(') ? parts.slice(0, 3) : parts.slice(0, 3).map(part => part / 255);
+      const [r, g, b] = channels.map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const [light, dark] = [luminance(first), luminance(second)].sort((a, b) => b - a);
+    return (light + 0.05) / (dark + 0.05);
+  }
+
+  test('marks active filters and the toggle, matches list type to its field and centers the prescription', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // Reduced motion removes the field transitions, so computed colors are final when read.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await loadPlan(page);
+    const paint = (selector: string) => page.locator(selector).evaluate(element => {
+      const style = getComputedStyle(element);
+      return { background: style.backgroundColor, border: style.borderTopColor, width: style.borderTopWidth };
+    });
+    const toggle = filterToggle(page);
+    const resting = await paint('#filters-toggle');
+    expect(resting.width).toBe('1px');
+    expect(contrast(resting.border, await page.locator('.plan-add').evaluate(panel => getComputedStyle(panel).backgroundColor)))
+      .toBeGreaterThanOrEqual(3);
+
+    await toggle.click();
+    const idle = await paint('#force_button');
+    const filtered = page.waitForResponse(response => new URL(response.url()).pathname === '/filter_exercises');
+    await page.locator('#primary_muscle_group').selectOption({ label: 'Front Shoulders' }, { force: true });
+    expect((await filtered).ok()).toBe(true);
+    await expect(page.locator('#primary_muscle_group_button')).toHaveClass(/\bfilter-active\b/);
+    await expect(toggle).toHaveClass(/\bhas-active-filters\b/);
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate(value => document.documentElement.setAttribute('data-theme', value), theme);
+      const panel = await page.locator('.plan-add').evaluate(element => getComputedStyle(element).backgroundColor);
+      const active = await paint('#primary_muscle_group_button');
+      expect(await paint('#filters-toggle'), theme).toEqual(active);
+      expect(contrast(active.border, panel), theme).toBeGreaterThanOrEqual(3);
+      if (theme === 'light') {
+        expect(active.background).not.toBe(idle.background);
+        expect(active.border).not.toBe(idle.border);
+      }
+    }
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+
+    await page.locator('#clear-filters-btn').click();
+    await expect(page.locator('#primary_muscle_group_button')).not.toHaveClass(/\bfilter-active\b/);
+    await expect(toggle).not.toHaveClass(/\bhas-active-filters\b/);
+    expect(await paint('#primary_muscle_group_button')).toEqual(idle);
+
+    const type = (selector: string) => page.locator(selector).first().evaluate(element => {
+      const style = getComputedStyle(element);
+      return [style.fontFamily, style.fontSize, style.lineHeight].join(' ');
+    });
+    await page.locator('#exercise_button').click();
+    const field = await type('#exercise_button');
+    expect(await type('#exercise_button_listbox [role="option"]')).toBe(field);
+    expect(await type('#exercise_button_popup .wpdd-search')).toBe(field);
+    await page.keyboard.press('Escape');
+
+    for (const id of ['weight', 'sets', 'rir', 'rpe', 'min_rep', 'max_rep_range']) {
+      await expect(page.locator('#' + id)).toHaveCSS('text-align', 'center');
+    }
   });
 });
 

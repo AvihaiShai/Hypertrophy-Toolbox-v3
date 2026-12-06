@@ -68,6 +68,7 @@ function renderFilterChips() {
     chips.replaceChildren(...buttons);
     document.getElementById('filters-label').textContent =
         active.length ? `Filters · ${active.length} active` : 'Filters';
+    document.getElementById('filters-toggle')?.classList.toggle('has-active-filters', active.length > 0);
 }
 
 export async function filterExercises(preserveSelection = false, isCurrent = beginExercisePickerUpdate()) {

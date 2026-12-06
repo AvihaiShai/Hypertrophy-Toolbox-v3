@@ -185,7 +185,8 @@ function enhanceSelect(select, reducedMotion) {
   function rebuildOptions() {
     const hadFocus = popover.contains(document.activeElement);
     setActive(null);
-    searchable = select.options.length > 12;
+    // The exercise picker keeps its search even when filters narrow it to a short list.
+    searchable = button.classList.contains('wpdd-exercise') || select.options.length > 12;
     // A searchable popup contains an editable combobox and its listbox.
     // A short popup is a listbox with DOM focus on the listbox itself.
     if (searchable) {
