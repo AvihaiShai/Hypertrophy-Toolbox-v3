@@ -365,6 +365,30 @@ def workout_plan_factory(clean_db, exercise_factory):
 
 
 @pytest.fixture
+def poisoned_plan_row(clean_db, exercise_factory, workout_plan_factory):
+    """Factory for a plan row with ``columns`` written directly, past the route validators.
+
+    A harness device for a persisted state (such as a pre-#384 restore could
+    leave), not a modelled user action.
+    """
+    def _create_poisoned_plan_row(exercise_name, routine="GYM - Full Body - Workout A", *,
+                                  muscle="Chest", columns=None, **plan_kwargs):
+        if clean_db.fetch_one("SELECT 1 FROM exercises WHERE exercise_name = ?", (exercise_name,)) is None:
+            exercise_factory(exercise_name, primary_muscle_group=muscle)
+        plan_id = workout_plan_factory(exercise_name=exercise_name, routine=routine, **plan_kwargs)
+        if columns:
+            # Column names come from test code only; a misspelling fails as "no such column".
+            assignments = ", ".join(f"{name} = ?" for name in columns)
+            clean_db.execute_query(
+                f"UPDATE user_selection SET {assignments} WHERE id = ?",
+                (*columns.values(), plan_id),
+            )
+        return plan_id
+
+    return _create_poisoned_plan_row
+
+
+@pytest.fixture
 def workout_log_factory(clean_db, workout_plan_factory):
     """Factory for creating test workout log entries."""
     def _create_workout_log(plan_id=None, **kwargs):

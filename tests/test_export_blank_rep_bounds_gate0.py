@@ -27,24 +27,6 @@ from utils.rep_range_integrity import scan_export_bounds
 ROUTINE = "GYM - Full Body - Workout A"
 
 
-def _seed_plan(
-    clean_db,
-    exercise_factory,
-    workout_plan_factory,
-    *,
-    exercise: str,
-    minimum: Any,
-    maximum: Any,
-) -> int:
-    exercise_factory(exercise, primary_muscle_group="Chest")
-    plan_id = workout_plan_factory(exercise_name=exercise, routine=ROUTINE)
-    clean_db.execute_query(
-        "UPDATE user_selection SET min_rep_range = ?, max_rep_range = ? WHERE id = ?",
-        (minimum, maximum, plan_id),
-    )
-    return plan_id
-
-
 def _error_envelope(message: str, response) -> dict[str, Any]:
     # The test app is the production factory, so the request-id middleware
     # fills the envelope; it must be the id the response itself carries.
@@ -74,8 +56,7 @@ def _error_envelope(message: str, response) -> dict[str, Any]:
 def test_exact_blank_rep_bounds_are_rejected_without_source_repair(
     client,
     clean_db,
-    exercise_factory,
-    workout_plan_factory,
+    poisoned_plan_row,
     workout_log_factory,
     minimum,
     maximum,
@@ -85,13 +66,8 @@ def test_exact_blank_rep_bounds_are_rejected_without_source_repair(
 ):
     """Exact blanks stay TEXT in the source but never reach the workout log."""
     exercise = "Gate Zero Blank Press"
-    plan_id = _seed_plan(
-        clean_db,
-        exercise_factory,
-        workout_plan_factory,
-        exercise=exercise,
-        minimum=minimum,
-        maximum=maximum,
+    plan_id = poisoned_plan_row(
+        exercise, ROUTINE, columns={"min_rep_range": minimum, "max_rep_range": maximum}
     )
     workout_log_factory(plan_id=plan_id, exercise=exercise)
     before_source = clean_db.fetch_all(
@@ -138,21 +114,15 @@ def test_exact_blank_rep_bounds_are_rejected_without_source_repair(
 def test_whitespace_only_rep_bounds_keep_exact_rejection_and_no_data_write(
     client,
     clean_db,
-    exercise_factory,
-    workout_plan_factory,
+    poisoned_plan_row,
     minimum,
     maximum,
     field_message,
 ):
     """Whitespace is already invalid; Gate 1 must not broaden the accepted set."""
     exercise = "Gate Zero Whitespace Press"
-    _seed_plan(
-        clean_db,
-        exercise_factory,
-        workout_plan_factory,
-        exercise=exercise,
-        minimum=minimum,
-        maximum=maximum,
+    poisoned_plan_row(
+        exercise, ROUTINE, columns={"min_rep_range": minimum, "max_rep_range": maximum}
     )
     before_source = clean_db.fetch_all(
         "SELECT *, typeof(min_rep_range) AS min_type, "
@@ -188,25 +158,14 @@ def test_whitespace_only_rep_bounds_keep_exact_rejection_and_no_data_write(
 def test_mixed_valid_and_blank_rows_reject_before_any_log_insert(
     client,
     clean_db,
-    exercise_factory,
-    workout_plan_factory,
+    poisoned_plan_row,
 ):
     """A later blank row rejects the complete source set before any insert."""
-    _seed_plan(
-        clean_db,
-        exercise_factory,
-        workout_plan_factory,
-        exercise="Gate Zero Valid First",
-        minimum=8,
-        maximum=12,
+    poisoned_plan_row(
+        "Gate Zero Valid First", ROUTINE, columns={"min_rep_range": 8, "max_rep_range": 12}
     )
-    _seed_plan(
-        clean_db,
-        exercise_factory,
-        workout_plan_factory,
-        exercise="Gate Zero Blank Last",
-        minimum=20,
-        maximum="",
+    poisoned_plan_row(
+        "Gate Zero Blank Last", ROUTINE, columns={"min_rep_range": 20, "max_rep_range": ""}
     )
     before_source = clean_db.fetch_all("SELECT * FROM user_selection ORDER BY id")
     before_log = clean_db.fetch_all("SELECT * FROM workout_log ORDER BY id")
@@ -222,29 +181,13 @@ def test_mixed_valid_and_blank_rows_reject_before_any_log_insert(
 
 def test_export_scanner_and_per_item_restore_agree_on_blank(
     client,
-    clean_db,
-    exercise_factory,
-    workout_plan_factory,
+    poisoned_plan_row,
 ):
     """All boundaries reject the blank while restore still keeps a valid peer."""
     exercise = "Gate Zero Boundary Agreement"
-    _seed_plan(
-        clean_db,
-        exercise_factory,
-        workout_plan_factory,
-        exercise=exercise,
-        minimum=20,
-        maximum="",
-    )
+    poisoned_plan_row(exercise, ROUTINE, columns={"min_rep_range": 20, "max_rep_range": ""})
     valid_exercise = "Gate Zero Restore Valid Peer"
-    _seed_plan(
-        clean_db,
-        exercise_factory,
-        workout_plan_factory,
-        exercise=valid_exercise,
-        minimum=8,
-        maximum=12,
-    )
+    poisoned_plan_row(valid_exercise, ROUTINE, columns={"min_rep_range": 8, "max_rep_range": 12})
     backup_id = create_backup("Gate Zero Blank Backup")["id"]
 
     reason = "Maximum reps must be a finite number."

@@ -30,6 +30,7 @@ import { initializeBackupCenter } from './modules/backup-center.js';
 import { initializePlanVolumePanel } from './modules/plan_volume_panel.js';
 import { notifyVolumeAffectingPlanChange } from './modules/workout-plan-events.js';
 import { api } from './modules/fetch-wrapper.js';
+import { initializeRecoveryNotice } from './modules/recovery-notice.js';
 
 // Make certain functions globally available
 window.removeExercise = removeExercise;
@@ -209,6 +210,9 @@ const pageInitializers = {
     '/volume_splitter': initializeVolumeSplitter,
     '/backup': initializeBackupPage
 };
+
+// Own listener, so a failing page initializer cannot leave the notice undismissable.
+document.addEventListener("DOMContentLoaded", () => initializeRecoveryNotice());
 
 document.addEventListener("DOMContentLoaded", () => {
     const currentPath = window.location.pathname;

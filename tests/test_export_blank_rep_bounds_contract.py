@@ -14,15 +14,6 @@ from utils.rep_range_integrity import scan_export_bounds
 ROUTINE = "GYM - Full Body - Workout A"
 
 
-def _seed(clean_db, exercise_factory, workout_plan_factory, exercise, minimum, maximum):
-    exercise_factory(exercise, primary_muscle_group="Chest")
-    plan_id = workout_plan_factory(exercise_name=exercise, routine=ROUTINE)
-    clean_db.execute_query(
-        "UPDATE user_selection SET min_rep_range = ?, max_rep_range = ? WHERE id = ?",
-        (minimum, maximum, plan_id),
-    )
-
-
 @pytest.mark.parametrize(
     "minimum,maximum,reason",
     [
@@ -35,14 +26,15 @@ def _seed(clean_db, exercise_factory, workout_plan_factory, exercise, minimum, m
 def test_export_rejects_exact_blank_rep_bounds_without_mutation(
     client,
     clean_db,
-    exercise_factory,
-    workout_plan_factory,
+    poisoned_plan_row,
     minimum: Any,
     maximum: Any,
     reason: str,
 ):
     exercise = "Gate Zero Intended Blank"
-    _seed(clean_db, exercise_factory, workout_plan_factory, exercise, minimum, maximum)
+    poisoned_plan_row(
+        exercise, ROUTINE, columns={"min_rep_range": minimum, "max_rep_range": maximum}
+    )
     source_before = clean_db.fetch_all(
         "SELECT *, typeof(min_rep_range) AS min_type, "
         "typeof(max_rep_range) AS max_type FROM user_selection ORDER BY id"
@@ -82,11 +74,14 @@ def test_export_rejects_exact_blank_rep_bounds_without_mutation(
 def test_mixed_valid_and_blank_source_set_rejects_atomically(
     client,
     clean_db,
-    exercise_factory,
-    workout_plan_factory,
+    poisoned_plan_row,
 ):
-    _seed(clean_db, exercise_factory, workout_plan_factory, "Gate Zero Intended Valid", 8, 12)
-    _seed(clean_db, exercise_factory, workout_plan_factory, "Gate Zero Intended Blank", 20, "")
+    poisoned_plan_row(
+        "Gate Zero Intended Valid", ROUTINE, columns={"min_rep_range": 8, "max_rep_range": 12}
+    )
+    poisoned_plan_row(
+        "Gate Zero Intended Blank", ROUTINE, columns={"min_rep_range": 20, "max_rep_range": ""}
+    )
     source_before = clean_db.fetch_all("SELECT * FROM user_selection ORDER BY id")
     log_before = clean_db.fetch_all("SELECT * FROM workout_log ORDER BY id")
 

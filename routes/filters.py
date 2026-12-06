@@ -289,13 +289,7 @@ def filter_exercises_with_expanded_muscles(
     try:
         with DatabaseHandler() as db:
             results = db.fetch_all(query, params if params else None)
-            if not results:
-                return []
-            # Handle dict rows (Row objects from sqlite3)
-            if isinstance(results[0], dict):
-                return [row["exercise_name"] for row in results if row.get("exercise_name")]
-            # Handle tuple rows
-            return [str(row[0]) for row in results if row[0]]  # type: ignore[index]
+            return [row["exercise_name"] for row in results if row.get("exercise_name")]
     except Exception as e:
         logger.exception("Error in filter_exercises_with_expanded_muscles")
         return []

@@ -497,26 +497,11 @@ ROUTINE_A = "GYM - Full Body - Workout A"
 ROUTINE_B = "GYM - Full Body - Workout B"
 
 
-def _poison(clean_db, exercise_factory, workout_plan_factory, name, routine, column):
-    """Persist a plan row whose stored *column* is not a number.
-
-    Harness device for a state a pre-#384 restore could leave, not a modelled
-    user action.
-    """
-    exercise_factory(name, primary_muscle_group="Chest")
-    plan_id = workout_plan_factory(exercise_name=name, routine=routine)
-    clean_db.execute_query(
-        f"UPDATE user_selection SET {column} = ? WHERE id = ?", ("abc", plan_id)
-    )
-    return plan_id
-
-
 def test_suggestions_500_names_the_offending_routine_and_exercise(
-    client, clean_db, exercise_factory, workout_plan_factory
+    client, poisoned_plan_row
 ):
     """max_rep_range feeds `current_reps + 2`, so poisoning it raises."""
-    _poison(clean_db, exercise_factory, workout_plan_factory,
-            "Suggestion Press", ROUTINE_A, "max_rep_range")
+    poisoned_plan_row("Suggestion Press", ROUTINE_A, columns={"max_rep_range": "abc"})
 
     response = client.post("/get_exercise_suggestions", json={"exercise": "Suggestion Press"})
 
@@ -529,17 +514,15 @@ def test_suggestions_500_names_the_offending_routine_and_exercise(
 
 
 def test_suggestions_do_not_blame_a_different_exercises_poisoned_row(
-    client, clean_db, exercise_factory, workout_plan_factory
+    client, poisoned_plan_row
 ):
     """The diagnostic is scoped to the row this request actually read.
 
     Naming an unrelated row would be worse than naming none — it sends the user
     to repair something that did not cause the failure.
     """
-    _poison(clean_db, exercise_factory, workout_plan_factory,
-            "Suggestion Press", ROUTINE_A, "max_rep_range")
-    _poison(clean_db, exercise_factory, workout_plan_factory,
-            "Unrelated Row", ROUTINE_B, "max_rep_range")
+    poisoned_plan_row("Suggestion Press", ROUTINE_A, columns={"max_rep_range": "abc"})
+    poisoned_plan_row("Unrelated Row", ROUTINE_B, columns={"max_rep_range": "abc"})
 
     response = client.post("/get_exercise_suggestions", json={"exercise": "Suggestion Press"})
 
@@ -549,11 +532,10 @@ def test_suggestions_do_not_blame_a_different_exercises_poisoned_row(
 
 
 def test_poisoned_min_rep_range_still_succeeds(
-    client, clean_db, exercise_factory, workout_plan_factory
+    client, poisoned_plan_row
 ):
     """Only max_rep_range is read here, so a poisoned min must not fail it."""
-    _poison(clean_db, exercise_factory, workout_plan_factory,
-            "Min Poisoned Press", ROUTINE_A, "min_rep_range")
+    poisoned_plan_row("Min Poisoned Press", ROUTINE_A, columns={"min_rep_range": "abc"})
 
     response = client.post("/get_exercise_suggestions", json={"exercise": "Min Poisoned Press"})
 

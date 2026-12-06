@@ -452,7 +452,7 @@ class TestProgramBackup:
         
         # Create multiple auto-backups
         create_backup(name="Auto 1", backup_type="auto")
-        create_backup(name="Auto 2", backup_type="auto")
+        auto2 = create_backup(name="Auto 2", backup_type="auto")
         create_backup(name="Manual", backup_type="manual")
         
         latest = get_latest_auto_backup()
@@ -461,6 +461,7 @@ class TestProgramBackup:
         assert latest['backup_type'] == "auto"
         # Should be the most recent auto-backup (Auto 2)
         assert latest['name'] == "Auto 2"
+        assert latest['created_at'] == auto2['created_at']
 
     # -------------------------------------------------------------------------
     # Test 6: schema_version is a reserved informational label
@@ -897,6 +898,32 @@ class TestProgramBackupAPI:
         assert refreshed['id'] == original['id']
         assert refreshed['created_at'] == original['created_at']
         assert refreshed['backup_type'] == original['backup_type']
+
+    def test_api_created_at_is_the_stored_local_time(self, client, clean_db, exercise_factory, workout_plan_factory):
+        """Test every backup endpoint returns the stored created_at as ISO 8601 (#843)."""
+        exercise_factory("Test Exercise")
+        workout_plan_factory(exercise_name="Test Exercise")
+
+        created = client.post('/api/backups', json={'name': 'Stamped'}).get_json()['data']
+        stored = clean_db.fetch_one("SELECT created_at FROM program_backups WHERE id = ?", (created['id'],))
+        assert stored is not None
+        expected = stored['created_at'].isoformat()
+
+        listed = client.get('/api/backups').get_json()['data']
+        assert len(listed) == 1
+        detail = client.get(f"/api/backups/{created['id']}").get_json()['data']
+        patched = client.patch(f"/api/backups/{created['id']}", json={'note': 'Edited'}).get_json()['data']
+        assert [created['created_at'], listed[0]['created_at'], detail['created_at'], patched['created_at']] == [
+            expected
+        ] * 4
+
+        # A value the converter cannot parse comes back as stored.
+        clean_db.execute_query(
+            "UPDATE program_backups SET created_at = ? WHERE id = ?", ('2026-11-25T08:00:00Z', created['id'])
+        )
+        response = client.get('/api/backups')
+        assert response.status_code == 200
+        assert response.get_json()['data'][0]['created_at'] == '2026-11-25T08:00:00Z'
 
 
 class TestEraseDataDeletesBackups:

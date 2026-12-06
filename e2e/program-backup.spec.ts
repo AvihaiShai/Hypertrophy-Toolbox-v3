@@ -18,6 +18,7 @@ import {
   readPlan, record, records, restorePath, result, routine, saveFirst, search, selectBackup,
   setPlan, setPlanAndLog, shapeLegacySnapshot, simultaneousFixture, sort, waitForBackupResponse,
 } from './program-backup-acceptance';
+import type { Backup } from './program-backup-acceptance';
 import { requireIsolatedFixtureServer } from './body-composition-fixture';
 import { moreButton } from './workout-plan-redesign';
 import { BACKUP_FIELDS, readSmallTable } from './body-backup-table';
@@ -2407,6 +2408,24 @@ guardedTest.describe('Motion acceptance · Backup intent scrolling', () => {
 });
 
 
+
+guardedTest.describe('Backup acceptance · Created date', () => {
+  // The config pins the browser to UTC, where local time labelled GMT still reads right.
+  // Kolkata is +05:30 with no daylight saving, so a mislabelled time shows (#843).
+  guardedTest.use({ timezoneId: 'Asia/Kolkata' });
+
+  guardedTest('list and detail show the local time the backup was saved', async ({ page, request }) => {
+    const name = 'Created date ' + randomUUID();
+    const saved = await apiData<Backup & { created_at: string }>(request, 'POST', backupApi, { name });
+    const [, year, month, day, time] = saved.created_at.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/) ?? [];
+    const shown = `${day}/${month}/${year}, ${time}`;
+
+    await openLibrary(page, name);
+    await expect(record(page, saved.id)).toContainText(shown);
+    await selectBackup(page, saved);
+    await expect(page.locator('#backup-detail-created')).toHaveText(`Created ${shown}`);
+  });
+});
 
 guardedTest.describe('Motion acceptance · Backup alert paint', () => {
   guardedTest.beforeAll(({}, { config }) => requireIsolatedFixtureServer(config));
