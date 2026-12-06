@@ -102,7 +102,7 @@ commit containing all twelve on this batch branch. Current references are listed
 
 | Retired file | Maintained home |
 |---|---|
-| [archive/2026/fetch-wrapper/WP3_5_FETCH_INVENTORY.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/archive/2026/fetch-wrapper/WP3_5_FETCH_INVENTORY.md) | [Transport closeout](REFACTOR_PLAN.md#wp35-json-api-transport-consolidation) and [fetch wrapper](../static/js/modules/fetch-wrapper.js) |
+| [archive/2026/fetch-wrapper/WP3_5_FETCH_INVENTORY.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/archive/2026/fetch-wrapper/WP3_5_FETCH_INVENTORY.md) | [Transport closeout](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/82c0310a86d7554dedf9696b35849e932732a70f/docs/REFACTOR_PLAN.md#wp35-json-api-transport-consolidation) and [fetch wrapper](../static/js/modules/fetch-wrapper.js) |
 | [archive/MISSING_TESTS_CHECKLIST.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/archive/MISSING_TESTS_CHECKLIST.md) | [Current test inventory](test_inventory/TEST_INVENTORY.md) and maintained tests |
 | [archive/MISSING_TESTS_PART2.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/archive/MISSING_TESTS_PART2.md) | [Current test inventory](test_inventory/TEST_INVENTORY.md) and maintained tests |
 | [archive/SUPERSET_FEATURE.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/archive/SUPERSET_FEATURE.md) | [Product flow](product/APP_FLOW.md), [schema](product/BACKEND_SCHEMA.md) and [superset tests](../tests/test_superset.py) |
