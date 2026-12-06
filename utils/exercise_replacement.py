@@ -150,7 +150,8 @@ def _perform_exercise_swap(
             us.min_rep_range, us.max_rep_range, us.rir, us.rpe, us.weight,
             e.primary_muscle_group, e.secondary_muscle_group,
             e.tertiary_muscle_group, e.advanced_isolated_muscles,
-            e.utility, e.grips, e.stabilizers, e.synergists, e.equipment
+            e.utility, e.grips, e.stabilizers, e.synergists, e.equipment,
+            e.movement_pattern, e.movement_subpattern
         FROM user_selection us
         LEFT JOIN exercises e ON us.exercise = e.exercise_name
         WHERE us.id = ?

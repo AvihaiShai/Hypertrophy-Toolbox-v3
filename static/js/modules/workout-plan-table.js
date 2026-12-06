@@ -521,6 +521,8 @@ export function updateRowMetadata(row, updatedData) {
         'Tertiary Muscle': 'tertiary_muscle_group',
         'Isolated Muscles': 'advanced_isolated_muscles',
         'Utility': 'utility',
+        'Movement Pattern': 'movement_pattern',
+        'Movement Subpattern': 'movement_subpattern',
         'Grips': 'grips',
         'Stabilizers': 'stabilizers',
         'Synergists': 'synergists'
