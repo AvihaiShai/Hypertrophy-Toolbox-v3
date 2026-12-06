@@ -13,6 +13,10 @@ All notable changes to Hypertrophy Toolbox v3.
 
 - Volume History now lists saved plans newest first across days instead of by the weekday name in their date text (#856). With a full 100-row History, **N sets shown** and the omitted muscle count in the active-plan line now apply to the plans tied at the oldest returned save time, instead of to whichever plan sorted last. The API, schema and stored data are unchanged.
 
+### User Profile
+
+- Learned Calibration's **Last observed** column now shows the local day of the latest scored log instead of its UTC date (#859). On a UTC+2 computer, a log added at 01:30 used to show the previous day. `GET /api/user_profile/calibration/dashboard` adds `last_observed_day` to each learned row: the `YYYY-MM-DD` that `reporting_day()` gives Fatigue, Session Summary and Excel export, or `null`. `last_observed_at`, the schema, stored data, ordering and confidence are unchanged.
+
 ### Backup and recovery
 
 - A quarantined database is now reported in the app (#822). While a `database.db.corrupted_<timestamp>` file sits beside the live database, every page shows a dismissible notice naming it, the database folder and the snapshot folder, with a link to the README recovery steps.

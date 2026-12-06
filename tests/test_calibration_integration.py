@@ -6,6 +6,10 @@ guard (no settings row ⇒ current estimator chain, learned rows ignored), the
 per-exercise reset endpoint, and estimator fallback when there is no usable
 calibration. See ``docs/user_profile/LEARNED_CALIBRATION_PLAN.md``.
 """
+from datetime import timedelta, timezone
+from functools import partial
+
+from utils.fatigue import reporting_day
 from utils.strength_calibration import (
     get_calibration_mode,
     get_calibration_settings,
@@ -410,13 +414,22 @@ def test_reset_endpoint_requires_exercise(client, clean_db):
 # --------------------------------------------------------------------------- #
 
 def test_dashboard_endpoint_returns_learned_and_ignored(
-    client, clean_db, exercise_factory, workout_plan_factory, workout_log_factory
+    client, clean_db, exercise_factory, workout_plan_factory, workout_log_factory, monkeypatch
 ):
     _seed_related_bench_pair(exercise_factory)
     _seed_high_confidence_bench_source(clean_db, workout_plan_factory, workout_log_factory)
     client.post(
         "/api/user_profile/calibration/ignore_transfer",
         json={"source_exercise": BENCH, "target_exercise": INCLINE_DB_BENCH},
+    )
+    # 23:30 UTC is already the next day on a UTC+2 host (#859).
+    clean_db.execute_query(
+        "UPDATE learned_strength_calibrations SET last_observed_at = ? WHERE exercise_name = ?",
+        ("2026-12-06 23:30:00", BENCH),
+    )
+    monkeypatch.setattr(
+        "utils.strength_calibration.reporting_day",
+        partial(reporting_day, tz=timezone(timedelta(hours=2))),
     )
 
     resp = client.get("/api/user_profile/calibration/dashboard")
@@ -426,6 +439,8 @@ def test_dashboard_endpoint_returns_learned_and_ignored(
     data = payload["data"]
     assert [r["exercise_name"] for r in data["learned"]] == [BENCH]
     assert data["learned"][0]["confidence"] == "high"
+    assert data["learned"][0]["last_observed_at"] == "2026-12-06 23:30:00"
+    assert data["learned"][0]["last_observed_day"] == "2026-12-07"
     assert "ratio" not in data["learned"][0]
     assert len(data["ignored_transfers"]) == 1
     assert data["ignored_transfers"][0]["source_exercise_name"] == BENCH
