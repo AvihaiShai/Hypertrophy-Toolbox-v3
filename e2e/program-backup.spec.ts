@@ -164,22 +164,30 @@ test.describe('Backup Center Page', () => {
     await expect(page.locator('#backup-action-confirm')).not.toBeVisible();
   });
 
-  test('save-first snapshot creates a pre-restore backup before restore', async ({ page }) => {
-    const backupName = `Save First E2E ${Date.now()}`;
+  test.describe('in a time zone behind UTC', () => {
+    // The config pins the browser to UTC, where a UTC stamp looks local; a zone behind UTC
+    // exposes it (#820).
+    test.use({ timezoneId: 'America/Los_Angeles' });
 
-    await page.locator('#backup-center-name').fill(backupName);
-    await page.locator('#backup-center-save-submit').click();
-    await expectToast(page, backupName);
+    test('save-first snapshot creates a pre-restore backup before restore', async ({ page }) => {
+      const backupName = `Save First E2E ${Date.now()}`;
 
-    await page.locator('#backup-search').fill(backupName);
-    await page.locator('[data-role="backup-record"]').filter({ hasText: backupName }).first().click();
+      await page.locator('#backup-center-name').fill(backupName);
+      await page.locator('#backup-center-save-submit').click();
+      await expectToast(page, backupName);
 
-    await page.locator('#backup-detail-restore').click();
-    await page.locator('#backup-restore-save-first').click();
+      await page.locator('#backup-search').fill(backupName);
+      await page.locator('[data-role="backup-record"]').filter({ hasText: backupName }).first().click();
 
-    await expectToast(page, 'Current plan saved as');
-    await page.locator('#backup-search').fill('Pre-restore snapshot');
-    await expect(page.locator('#backup-center-list')).toContainText('Pre-restore snapshot');
+      await page.locator('#backup-detail-restore').click();
+      await page.clock.setFixedTime(new Date('2026-01-02T03:04:05Z'));
+      await page.locator('#backup-restore-save-first').click();
+
+      const snapshotName = 'Pre-restore snapshot (2026-01-01 19:04:05)';
+      await expectToast(page, `Current plan saved as "${snapshotName}".`);
+      await page.locator('#backup-search').fill(snapshotName);
+      await expect(page.locator('#backup-center-list')).toContainText(snapshotName);
+    });
   });
 
   // The injected envelopes in these cases exercise the result rendering and reason lists.

@@ -4,6 +4,10 @@ All notable changes to Hypertrophy Toolbox v3.
 
 ## Unreleased - 2026-12-06
 
+### Backup Center
+
+- Save current plan first now stamps the pre-restore snapshot name in the browser's local time instead of UTC (#820). Earlier snapshots keep their UTC stamps, so a name sort can misplace them among new ones. The library's Created date is still off by the host's UTC offset (#843).
+
 ### Retired documentation
 
 - Retired the [service extraction plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c2aeec449541a72bbcc1feef4538576d87f38da8/docs/service_extraction/PLANNING.md). [PR #556](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/556) moved exercise removal into the Workout Plan service. [Issue #594](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/594#issuecomment-7439918644) records the decision to end the workstream and the remaining removal-specific follow-ups.

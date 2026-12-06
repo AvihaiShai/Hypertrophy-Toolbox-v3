@@ -550,7 +550,11 @@ async function handleSaveFirst() {
     saveFirstAction = action;
     renderActionButtons();
     try {
-        const stamp = new Date().toISOString().replace('T', ' ').slice(0, 19);
+        const now = new Date();
+        const pad = (part) => String(part).padStart(2, '0');
+        // Local time, as the server stores program_backups.created_at (#820).
+        const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ` +
+            `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
         const note = 'Manual snapshot of the current workout plan before restore.';
         const backup = await createBackup(`Pre-restore snapshot (${stamp})`, note);
         showToast('success', `Current plan saved as "${backup.name}".`);
