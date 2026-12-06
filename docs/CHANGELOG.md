@@ -12,6 +12,7 @@ All notable changes to Hypertrophy Toolbox v3.
 
 - From 1360 px the Plan table stacks related fields into four grouped cells in both Simple and Scientific mode (#848): Muscles (Primary, Secondary, Tertiary and Isolated), Movement (pattern above subpattern), Supporting muscles (Stabilizers and Synergists) and Reps (Min and Max side by side). Scientific shows 16 columns instead of 22 and fits a 1920 px window without sideways scrolling; Simple shows 13 instead of 16. Each value keeps its own label for screen readers, and Min and Max keep their own edit buttons. Phone and tablet cards are unchanged, as are the Excel export, the API, the schema and every calculation.
 - After a swap, the row's muscles now show in the current naming mode and stay correct through a Simple/Scientific switch (#848). Before, they showed the raw catalog names, and a switch brought back the replaced exercise's muscles. Movement pattern and subpattern still show the replaced exercise until the page reloads (#863).
+- The Style badge is now announced by its visible text followed by "change execution style" (for example "STD, change execution style" or "AMRAP90s, change execution style"), instead of "Click to change execution style" (#848).
 
 ## Unreleased - 2026-12-06
 

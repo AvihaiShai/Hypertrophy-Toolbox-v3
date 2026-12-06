@@ -46,9 +46,9 @@ const MIN_TEXT_CONTRAST = 4.5; // WCAG 2.2 SC 1.4.3
  * so a regression in those rules or in the header markup would change this list
  * and nothing else.
  *
- * Since #848 the desktop table groups four sets of fields into stacked cells:
- * Muscles (Primary, Secondary, Tertiary, Isolated), Movement (pattern and
- * subpattern), Supporting muscles (Stabilizers, Synergists) and Reps (Min, Max).
+ * The desktop table groups four sets of fields into stacked cells: Muscles
+ * (Primary, Secondary, Tertiary, Isolated), Movement (pattern and subpattern),
+ * Supporting muscles (Stabilizers, Synergists) and Reps (Min, Max).
  *
  * The unnamed second entry is the drag-handle column, which has no header text.
  */
@@ -212,11 +212,7 @@ for (const theme of THEMES) {
         });
         expect(tableLayout.clippedHeadings).toEqual([]);
         expect(tableLayout.exerciseWidth).toBeGreaterThanOrEqual(220);
-        // Sideways scrolling at 1440px is acceptable, not required (#848 A10). The
-        // populated advanced table is wider than its region here, and the keyboard
-        // scroll below needs that overflow, so it is asserted as the block's
-        // precondition. If the table ever fits at 1440px, move this check to a
-        // desktop width where it still overflows rather than dropping it.
+        // If the table ever fits at 1440px, move this check to a width where it overflows.
         if (mode === 'advanced') {
           expect(
             tableLayout.maxScroll,

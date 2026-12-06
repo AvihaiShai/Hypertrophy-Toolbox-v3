@@ -341,7 +341,7 @@ hidden from assistive technology, and each line carries its full field name as h
 Scientific mode shows 16 columns with a 1782 px minimum table width and Simple mode shows 13
 at 1382 px, so at default app scale both fit a 1920 px window, Simple from about 1500 px.
 Rows grow with the stacked lines. Below 1360 px each grouped value is laid out as its own
-card field, exactly as before grouping.
+labelled card field.
 
 Cards show the routine, exercise and prescription at a glance. Details reveals the
 remaining row fields and actions. Cards and table rows share the same data and editing

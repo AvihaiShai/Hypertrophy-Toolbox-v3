@@ -1123,7 +1123,7 @@ test.describe('Grouped Workout Plan accessibility', () => {
         const records = await planData(page.request);
         const bench = records.find(record => record.exercise === BENCH)!;
 
-        // Desktop: the grouped table in both modes (#848 criterion 11).
+        // Desktop: the grouped table (#848) in both modes.
         await page.setViewportSize({ width: 1440, height: 900 });
         await loadPlan(page);
         await expect(planRows(page)).toHaveCount(records.length);
@@ -1136,15 +1136,30 @@ test.describe('Grouped Workout Plan accessibility', () => {
 
         // Phone: an open card in both modes. axe cannot see a cell missing from the
         // accessibility tree, so the aria snapshot must also expose every grouped
-        // field with its label inside the row (#848 risk R1, TS-N6).
+        // field with its label inside the row, and Chromium's own tree must keep the
+        // grouped cells, which the open card lays out with display: contents.
         await page.setViewportSize({ width: 390, height: 844 });
         await loadPlan(page, true);
         await expect(planRows(page)).toHaveCount(records.length);
         await setThemeAndSettle(page, theme);
         const row = planRow(page, bench.id);
+        await expect(planRows(page).first(), 'the Bench Press card is the first row').toHaveAttribute('data-exercise-id', String(bench.id));
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Accessibility.enable');
         for (const mode of ['simple', 'advanced'] as const) {
           await setPlanView(page, mode);
           await setDetails(page, bench.id, true);
+          const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
+          for (const group of ['muscles', 'reps']) {
+            const { nodeId } = await cdp.send('DOM.querySelector', {
+              nodeId: root.nodeId,
+              selector: `#workout_plan_table_body tr[data-exercise-id="${bench.id}"] td[data-group="${group}"]`,
+            });
+            expect(nodeId, `${mode}: the ${group} cell is in the DOM`).toBeGreaterThan(0);
+            const { nodes } = await cdp.send('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false });
+            expect({ ignored: nodes[0]?.ignored, role: nodes[0]?.role?.value }, `${mode}: Chromium exposes the ${group} cell`)
+              .toEqual({ ignored: false, role: 'cell' });
+          }
           const snapshot = await row.ariaSnapshot();
           await info.attach(`open Plan card aria snapshot, ${theme} ${mode}`, { body: snapshot, contentType: 'text/yaml' });
           const groups: [string, number][] = mode === 'simple'

@@ -335,8 +335,8 @@ test.describe('Global Smoke and Navigation', () => {
 
 /*
  * Wide screens (#848). All eleven routes share `main.ui-page-frame`, which is
- * capped at 2560 CSS px and centred above that, with the 32 px desktop gutters as
- * the only side margins. At 1800 px and narrower the frame is unchanged.
+ * min(viewport, 2560) CSS px wide and centred, with the 32 px desktop gutters as
+ * the only side margins.
  */
 const FRAME_CAP = 2560;
 const DESKTOP_GUTTER = 32;
@@ -383,7 +383,7 @@ function readWideFrame(page: Page) {
 
 test.describe('Wide-screen shared frame', () => {
   for (const [name, route] of Object.entries(ROUTES)) {
-    test(`${name.toLowerCase()}: the frame is unchanged at 1800 px, fills 2560 px and centres at 2560 px above that`, async ({ page }) => {
+    test(`${name.toLowerCase()}: the frame is min(viewport, 2560 px) wide, centred, with 32 px gutters at 1800, 2560 and 3440 px`, async ({ page }) => {
       for (const viewport of [{ width: 1800, height: 1080 }, { width: 2560, height: 1440 }, { width: 3440, height: 1440 }]) {
         await page.setViewportSize(viewport);
         await page.goto(route);

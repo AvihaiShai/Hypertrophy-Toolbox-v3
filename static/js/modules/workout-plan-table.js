@@ -270,18 +270,12 @@ function updateMuscleDisplaysInTable() {
     tbody.querySelectorAll('tr').forEach(renderMuscleValues);
 }
 
-/**
- * Write each Muscles line of one row from its data-raw-value in the current
- * naming mode. First render, mode switch and swap all use this path. Only the
- * value span changes, so the line's key and hidden label stay in place.
- * @param {HTMLElement} row - The table row element
- */
+/** Only the value span changes, so the key and hidden label stay in place. */
 function renderMuscleValues(row) {
     // Scientific mode shows isolated-muscle detail on the other three lines.
     const isolatedMuscles = row.querySelector('[data-label="Isolated Muscles"]')?.getAttribute('data-raw-value') || null;
     row.querySelectorAll('[data-raw-value]').forEach(item => {
         const value = item.querySelector('.plan-group-value');
-        if (!value) return;
         const isIsolated = item.dataset.label === 'Isolated Muscles';
         value.textContent = transformMuscleDisplay(
             item.getAttribute('data-raw-value'),

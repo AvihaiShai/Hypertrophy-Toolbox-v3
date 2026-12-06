@@ -66,9 +66,9 @@ export const IMAGE_SETTLE_TIMEOUT_MS = 15_000;
  *     light, rgb(15, 18, 32) dark) and table text at 4.5:1 or more.
  *   - plan-desktop-light-advanced and plan-desktop-dark-advanced:
  *     "progressive column disclosure" in advanced view checks the exact
- *     ordered list of 16 visible headers (the grouped Muscles, Movement,
- *     Supporting muscles and Reps columns since #848), tbl--view-advanced on
- *     the table, exactly the three columns that simple view hides (Utility,
+ *     ordered list of 16 visible headers (with the grouped Muscles, Movement,
+ *     Supporting muscles and Reps columns), tbl--view-advanced on the
+ *     table, exactly the three columns that simple view hides (Utility,
  *     Movement and Supporting muscles), and one visible cell per visible
  *     column on all 6 rows.
  *   - plan-desktop-dark-simple: "progressive column disclosure: dark simple"

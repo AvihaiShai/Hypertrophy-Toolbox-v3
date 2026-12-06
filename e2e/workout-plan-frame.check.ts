@@ -18,7 +18,7 @@ import {
   setDetails, setPlanView, setSupersetChoice, singleAddAction,
 } from './workout-plan-redesign';
 
-// 1920 and 2560 measure the grouped table's fit (#848 criteria 6 and 7) at scale 6.
+// At 1920 and 2560 px, scale 6, the grouped table must fit without sideways scrolling (#848).
 const WIDTHS = [320, 360, 390, 768, 1359, 1360, 1440, 1920, 2560];
 const TABLE_WIDTHS = [1360, 1440, 1920, 2560];
 const FIT_WIDTHS = [1920, 2560];
@@ -194,7 +194,7 @@ async function tableRegion(page: Page) {
         textProblems.push(`${exercise} ${field.getAttribute('data-label')}: ${value} is wrapped or clipped`);
       }
     }
-    // Every grouped value stays inside its own line and its own cell (#848 criteria 6 and 7).
+    // Every grouped value stays inside its own line and its own cell (#848).
     for (const value of element.querySelectorAll('tbody .plan-group-value')) {
       if (!visible(value)) continue;
       const item = value.closest('.plan-group-item');
@@ -508,7 +508,7 @@ test('measure the Workout Plan on its own seeded server', async ({ page, baseURL
               if (populated && TABLE_WIDTHS.includes(width) && scale === 6) {
                 const measured = await tableRegion(page);
                 audits.push({ label, tab, mode, table: measured });
-                // Sideways scrolling is allowed, not required (#848 A10): a pass that
+                // Sideways scrolling is allowed, not required (#848): a pass that
                 // overflows must scroll by keyboard, and the run-level record below
                 // requires at least one populated desktop pass that does.
                 if (measured.overflow > 0 && measured.keyboard) overflowScrolled.push(label + '/' + tab + '/' + mode);

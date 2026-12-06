@@ -2711,10 +2711,7 @@ async function planTableScroll(port: Locator) {
     }
     return { distance, immediate, frames, originalLeft, portRight, finalLeft: cell.getBoundingClientRect().left };
   });
-  // Sideways scrolling at 1440 px is allowed, not required (#848 A10). These two
-  // checks are the precondition that gives the scroll something to do: the populated
-  // Advanced table must be wider than its region at the width the caller chose. If
-  // the grouped table ever fits at 1440 px, move the callers to 1360 px.
+  // If the table ever fits at 1440 px, move the callers to a width where it overflows.
   expect(result.distance, 'precondition: the populated Advanced table overflows its region at this width')
     .toBeGreaterThan(100);
   expect(result.originalLeft, 'precondition: Actions starts outside the scrollport').toBeGreaterThan(result.portRight);
@@ -2733,9 +2730,8 @@ function assertPlanTableInstant(trace: Awaited<ReturnType<typeof planTableScroll
 /*
  * Grouped desktop Plan table (#848). From 1360 px the table groups four sets of
  * fields into stacked cells: Muscles, Movement, Supporting muscles and Reps.
- * These tests follow the DOM and accessibility contract of the approved plan
- * (Plan v2 D2, D3 and Gate 1 answer G1): one `td[data-group]` per group, one
- * `.plan-group-item[data-label]` child per field, an aria-hidden
+ * These tests follow its DOM and accessibility contract: one `td[data-group]`
+ * per group, one `.plan-group-item[data-label]` child per field, an aria-hidden
  * `.plan-group-key` whose `title` is the full label, a visually hidden full
  * label, and the value in `.plan-group-value`.
  */
@@ -2770,20 +2766,13 @@ type CatalogField = keyof RawMuscles | 'stabilizers' | 'synergists' | 'movement_
 type CatalogRow = PlanRow & Partial<Record<CatalogField, string | null>>;
 
 /**
- * Exact text the ungrouped table showed before #848, per column and mode.
- *
- * Captured by the manager from the untouched code (visual seed, 1440 px):
- *   - artifacts/issue-848/evidence/before-cells-toggle.json, rows "Barbell Bench
- *     Press" and "Barbell Curl" in `simple_firstRender`, `scientific_afterToggle`
- *     and `simple_afterToggleBack`;
- *   - artifacts/issue-848/evidence/before-cells-scientific-first-render.json, the
- *     same rows in `scientific_firstRender`.
- * The four captures agree per mode. Each grouped line must show the string its
- * column showed (criterion 9, assumption A4), including "N/A" for an empty value.
- * `raw` is the `(raw)` attribute value from the same file, checked against the API
- * so a catalog change fails as a precondition rather than as a display mismatch.
+ * Text the ungrouped columns rendered at 69a155ae (visual seed, 1440 px), per
+ * column and mode. Each grouped line must show the same string, including "N/A"
+ * for an empty value. `raw` is the catalog value behind each muscle column,
+ * checked against the API so a catalog change fails as a precondition rather than
+ * as a display mismatch.
  */
-const BEFORE_CHANGE_TEXT: Record<string, {
+const UNGROUPED_TEXT: Record<string, {
   raw: RawMuscles;
   simple: [string, string][];
   advanced: [string, string][];
@@ -2958,10 +2947,10 @@ const LONGEST_VALUES: [string, CatalogField, number][] = [
 ];
 /** The catalog's longest exercise name (78 characters). */
 const LONGEST_NAME = 'Core Stability 5 Crosslateral Limb Raise Into Knee Elbow Tuck Push Up Position';
-/** The widest numbers the server accepts on a row (#848 TS-S3: no upper rep bound). */
+/** The widest numbers the server accepts on a row; it sets no upper bound on reps. */
 const WIDEST_NUMBERS = { sets: 10, min_rep_range: 1000, max_rep_range: 1000, weight: 999.5, rir: 10, rpe: 9.5 };
 
-/** Criteria 6 and 7, measured at scrollLeft 0 in one browser task. */
+/** Whether the table fits its region, measured at scrollLeft 0 in one browser task. */
 function measurePlanFit(page: Page) {
   return page.locator('.plan-table-region').evaluate(region => {
     region.scrollLeft = 0;
@@ -3036,7 +3025,7 @@ test.describe('Grouped desktop Plan table', () => {
       );
       for (const record of records) {
         const where = `${record.exercise} in ${mode}`;
-        const text = BEFORE_CHANGE_TEXT[record.exercise];
+        const text = UNGROUPED_TEXT[record.exercise];
         const row = planRow(page, record.id);
         const groups = await readGroupLines(row);
         expectGroupLines(groups.muscles, text[mode], 'muscles', where);
@@ -3072,16 +3061,16 @@ test.describe('Grouped desktop Plan table', () => {
     }
   });
 
-  test('shows the before-change muscle text in each mode on first render and after each toggle', async ({ page }) => {
+  test('shows the ungrouped columns\' muscle text in each mode on first render and after each toggle', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await addPlanRow(page.request, ROUTINE_A, BENCH);
     await addPlanRow(page.request, ROUTINE_A, CURL);
     const records: CatalogRow[] = await planData(page.request);
     for (const record of records) {
-      const raw = Object.fromEntries(Object.keys(BEFORE_CHANGE_TEXT[record.exercise].raw)
+      const raw = Object.fromEntries(Object.keys(UNGROUPED_TEXT[record.exercise].raw)
         .map(key => [key, record[key as keyof RawMuscles] ?? '']));
-      expect(raw, `precondition: ${record.exercise} has the catalog muscles the before-change capture used`)
-        .toEqual(BEFORE_CHANGE_TEXT[record.exercise].raw);
+      expect(raw, `precondition: ${record.exercise} has the catalog muscles the ungrouped text was rendered from`)
+        .toEqual(UNGROUPED_TEXT[record.exercise].raw);
     }
     const expectMuscleText = async (mode: ViewMode, moment: string) => {
       await expect(planViewToggle(page)).toHaveAttribute('data-view-mode', mode);
@@ -3089,9 +3078,9 @@ test.describe('Grouped desktop Plan table', () => {
         const groups = await readGroupLines(planRow(page, record.id));
         const where = `${record.exercise}, ${mode} ${moment}`;
         expect(groups.muscles?.map(line => [line.label, line.value]), where)
-          .toEqual(BEFORE_CHANGE_TEXT[record.exercise][mode]);
+          .toEqual(UNGROUPED_TEXT[record.exercise][mode]);
         expect(groups.muscles?.map(spokenLine), `${where}: full labels as read aloud`)
-          .toEqual(BEFORE_CHANGE_TEXT[record.exercise][mode].map(([label, value]) => `${label}: ${value}`));
+          .toEqual(UNGROUPED_TEXT[record.exercise][mode].map(([label, value]) => `${label}: ${value}`));
       }
     };
 
@@ -3114,7 +3103,7 @@ test.describe('Grouped desktop Plan table', () => {
   });
 
   for (const viewport of [{ width: 1903, height: 1080 }, { width: 1920, height: 1080 }, { width: 2560, height: 1440 }]) {
-    // 1903 px is 1920 px less a classic 17 px Windows page scrollbar, which headless Chromium hides (#848 TS-S2).
+    // 1903 px is 1920 px less a classic 17 px Windows page scrollbar, which headless Chromium hides.
     test(`fits the long-value Plan without sideways scrolling at ${viewport.width} px in both modes`, async ({ page }) => {
       await page.setViewportSize(viewport);
       const exercises = [...new Set([...LONGEST_VALUES.map(([exercise]) => exercise), LONGEST_NAME])];
@@ -3160,9 +3149,7 @@ test.describe('Grouped desktop Plan table', () => {
       element.scrollLeft = 0;
       return element.scrollWidth - element.clientWidth;
     });
-    // Sideways scrolling at 1440 px is allowed, not required (#848 A10). This test
-    // needs a table that overflows, so the overflow is its precondition. If the
-    // grouped table ever fits here, move the test to a desktop width where it does not.
+    // If the table ever fits at 1440 px, move this test to a width where it overflows.
     expect(overflow, 'precondition: the populated Scientific table is wider than its region at 1440 px').toBeGreaterThan(0);
     await region.focus();
     await expect(region).toBeFocused();

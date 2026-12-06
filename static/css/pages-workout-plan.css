@@ -1746,7 +1746,7 @@ svg[id^="body-posterior-hypertrophy-advanced"] .muscle-region.partial {
         display: block;
     }
 
-    /* An open card lays out each grouped value as its own field, as before grouping. */
+    /* An open card lays out each grouped value as its own field. */
     .workout-plan-table tbody .details-open > td.plan-group { display: contents; }
 
     .workout-plan-table .plan-group > .plan-group-item {
@@ -1915,7 +1915,7 @@ svg[id^="body-posterior-hypertrophy-advanced"] .muscle-region.partial {
     .workout-plan-table [data-group="supporting"] .plan-group-item { grid-template-columns: 28px minmax(0, 1fr); }
     .workout-plan-table .plan-group-key { color: var(--ink-2); font: 500 12px/16px Inter, sans-serif; }
 
-    /* Min and Max sit side by side, each in the 52 px a single Rep column had. */
+    /* Min and Max sit side by side, each 52 px wide. */
     .workout-plan-table td[data-group="reps"] { text-align: end; white-space: nowrap; }
     .workout-plan-table [data-group="reps"] .plan-group-item {
         display: inline-block;

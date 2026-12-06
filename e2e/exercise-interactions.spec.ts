@@ -844,9 +844,9 @@ guardedTest.describe('Plan redesign acceptance', () => {
         expect(posts).toHaveLength(5);
         expect((await planData(page.request))[0]).toMatchObject({ sets: 5, weight: 50, rir: 2 });
 
-        // Min Rep and Max Rep, edited separately with the keyboard only, in both modes
-        // (#848 criterion 12). From 1360 px they share the grouped Reps cell; each keeps
-        // its own button name, editor name and single-field write.
+        // Min Rep and Max Rep, edited separately with the keyboard only, in both modes.
+        // From 1360 px they share the grouped Reps cell (#848); each keeps its own
+        // button name, editor name and single-field write.
         const reps = {
           min_rep_range: { label: 'Min Rep', field: planRow(page, record.id).locator('[data-field="min_rep_range"]') },
           max_rep_range: { label: 'Max Rep', field: planRow(page, record.id).locator('[data-field="max_rep_range"]') },
@@ -1017,10 +1017,7 @@ guardedTest.describe('Grouped desktop Plan table swap', () => {
     expect(values(freshSimple), 'precondition: the replacement shows other Simple muscles').not.toEqual(values(originalSimple));
     expect(values(freshScientific), 'precondition: the replacement shows other Scientific muscles')
       .not.toEqual(values(originalScientific));
-    // Simple names for these raw values, from the before-change capture
-    // (artifacts/issue-848/evidence/before-cells-toggle.json, simple_firstRender):
-    // "Front-Shoulder" shows as "Front Shoulders" (Barbell Seated Military Press,
-    // Primary) and "Quadriceps" as "Quads" (Barbell Squat, Primary).
+    // In Simple mode "Front-Shoulder" shows as "Front Shoulders" and "Quadriceps" as "Quads".
     expect(muscles(stored).slice(0, 2), 'precondition: the replacement raw Primary and Secondary').toEqual(['Front-Shoulder', 'Quadriceps']);
     expect(values(freshSimple).slice(0, 2)).toEqual([['Primary Muscle', 'Front Shoulders'], ['Secondary Muscle', 'Quads']]);
 
