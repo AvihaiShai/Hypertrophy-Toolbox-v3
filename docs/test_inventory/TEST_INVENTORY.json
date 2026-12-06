@@ -164,7 +164,7 @@
       {
         "in_required_functional_set": false,
         "spec": "program-backup.spec.ts",
-        "tests": 87
+        "tests": 88
       },
       {
         "in_required_functional_set": true,
@@ -248,10 +248,10 @@
       }
     ],
     "total_spec_files": 35,
-    "total_tests": 1142
+    "total_tests": 1143
   },
   "pytest": {
-    "collected_deterministic": 5195,
+    "collected_deterministic": 5196,
     "deterministic_files": 153,
     "environment_dependent_files": [
       {
@@ -642,7 +642,7 @@
       },
       {
         "file": "tests/test_program_backup.py",
-        "tests": 47
+        "tests": 48
       },
       {
         "file": "tests/test_program_backup_execution_fields.py",
