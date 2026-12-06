@@ -14,13 +14,16 @@ from __future__ import annotations
 import ast
 import dataclasses
 import os
+import re
 import shutil
 import sqlite3
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 
+import utils.auto_backup as auto_backup
 import utils.config
 import utils.runtime_init as runtime_init
 import utils.runtime_migration as runtime_migration
@@ -368,10 +371,22 @@ print(json.dumps({
 
 
 def test_second_call_takes_no_second_snapshot_subprocess(tmp_path):
-    """Outside TESTING a real snapshot is taken, so a repeat would be visible."""
+    """Outside TESTING a real snapshot is taken, so a repeat would be visible.
+
+    The copy carries one plan row, because startup takes no snapshot of a
+    database without user data.
+    """
     database = tmp_path / "database.db"
     installation = stage_probe_installation(tmp_path)
     shutil.copyfile(installation / "data" / "catalog.seed.db", database)
+    connection = sqlite3.connect(database)
+    with connection:
+        connection.execute(
+            "INSERT INTO user_selection (routine, exercise, sets, min_rep_range, "
+            "max_rep_range, weight) SELECT 'Workout A', exercise_name, 3, 6, 8, 50.0 "
+            "FROM exercises ORDER BY exercise_name LIMIT 1"
+        )
+    connection.close()
 
     report = run_probe(
         tmp_path, SNAPSHOT_PROBE, str(database),
@@ -384,6 +399,51 @@ def test_second_call_takes_no_second_snapshot_subprocess(tmp_path):
     assert report["first"] is not None and Path(report["first"]).resolve() == snapshots[0].resolve()
     assert report["second_already_initialized"] is True
     assert report["second"] == report["first"]
+
+
+def test_corrupt_database_is_quarantined_and_every_snapshot_survives(tmp_path):
+    """End to end, through the real recovery in a fresh interpreter.
+
+    The damaged file is renamed beside the database, the catalog upgrade refills
+    the fresh one past the exercise-count guard, and the startup snapshot is
+    then skipped for want of user data, so none of the seven pre-corruption
+    snapshots is rotated out. The notice helper names the file recovery made.
+    """
+    database = tmp_path / "database.db"
+    damaged = b"not a sqlite database" * 100
+    database.write_bytes(damaged)
+    backup_dir = tmp_path / "auto_backup"
+    backup_dir.mkdir()
+    for day in range(1, auto_backup.AUTO_BACKUP_KEEP + 1):
+        snapshot = backup_dir / f"database_202001{day:02d}_000000.db"
+        snapshot.write_bytes(b"pre-corruption snapshot")
+        aged = datetime(2020, 1, day).timestamp()
+        os.utime(snapshot, (aged, aged))
+    before = sorted(path.name for path in backup_dir.iterdir())
+
+    report = run_probe(
+        tmp_path, OUTCOME_PROBE, "", str(database),
+        env=_probe_env(HT_RUNTIME_DIR=str(tmp_path / "rt")),
+    )
+
+    quarantined = sorted(tmp_path.glob("database.db.corrupted_*"))
+    assert len(quarantined) == 1, quarantined
+    assert re.fullmatch(r"database\.db\.corrupted_\d{8}_\d{6}", quarantined[0].name)
+    assert quarantined[0].read_bytes() == damaged
+    assert report["seeded"] is False
+    assert report["snapshot_path"] is None
+    assert sorted(path.name for path in backup_dir.iterdir()) == before
+
+    with sqlite3.connect(database) as connection:
+        exercises = connection.execute("SELECT COUNT(*) FROM exercises").fetchone()[0]
+    connection.close()
+    # Without this the old exercise-count guard would explain the skip on its own.
+    assert exercises >= auto_backup.MIN_EXERCISES_TO_BACKUP
+
+    notice = auto_backup.describe_quarantine(database)
+    assert notice is not None
+    assert notice["filename"] == quarantined[0].name
+    assert notice["snapshot_count"] == auto_backup.AUTO_BACKUP_KEEP
 
 
 # --- AC5b / AC5d ---------------------------------------------------------------

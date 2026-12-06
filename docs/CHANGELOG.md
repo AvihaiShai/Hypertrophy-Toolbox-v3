@@ -8,6 +8,11 @@ All notable changes to Hypertrophy Toolbox v3.
 
 - Save current plan first now stamps the pre-restore snapshot name in the browser's local time instead of UTC (#820). Earlier snapshots keep their UTC stamps, so a name sort can misplace them among new ones. The library's Created date is still off by the host's UTC offset (#843).
 
+### Backup and recovery
+
+- A quarantined database is now reported in the app (#822). While a `database.db.corrupted_<timestamp>` file sits beside the live database, every page shows a dismissible notice naming it, the database folder and the snapshot folder, with a link to the README recovery steps.
+- Startup snapshots no longer destroy good ones after a data loss. Startup skips the snapshot, and so rotates nothing out, when no table that Erase All Data drops holds a row. Rotation also never deletes the snapshots taken before the oldest quarantined file while that file exists. The pre-erase snapshot and its response are unchanged. The README recovery steps no longer rename, and later delete, the quarantined file.
+
 ### Retired documentation
 
 - Trimmed `UI_SCENARIOS_GAP_ANALYSIS.md` from 714 lines to 74, on the owner's request (this overrides the declined Q13 split in `project_direction/AGREED_PLAN.md`). It keeps the Known Issues table (§0, unchanged), the contracts the UI tests lock, the unreproduced risks and the summary-page backlog. The old status tables, covered risk rows and February 2026 review logs are in the [copy at `c5115858`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c51158584873272c88b5ac1472b703f800282d79/docs/UI_SCENARIOS_GAP_ANALYSIS.md). The comments in `e2e/ui-hardening.spec.ts` and `static/js/modules/__tests__/exercises.test.js` now cite §0 rows instead of the removed §3 and line 105.

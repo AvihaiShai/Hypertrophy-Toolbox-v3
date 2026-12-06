@@ -236,6 +236,10 @@ class TestPacketB2MovesTheDatabase:
         assert calls[0][3] == stale
         assert all(call[3] == str(migrated) for call in calls[1:])
         assert calls[2][2] == {"force_base": False}
+        if not seeded:
+            # Startup skips the snapshot of a database without user data;
+            # erase_data() deliberately calls without the flag.
+            assert calls[4][1:3] == ((), {"require_user_data": True})
         assert utils.config.DB_FILE == str(migrated)
 
 

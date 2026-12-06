@@ -15,9 +15,9 @@ Every test count in this repository's prose should link here rather than restate
 | Playwright tests (chromium) | **1142** |
 | Playwright spec files | **35** |
 | Required functional gate — `E2E Functional (Chromium)` | **886** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **5195** across 153 files |
-| pytest test files (all) | **154** |
-| JS unit cases (Vitest) | **287** across 15 files |
+| pytest collected nodes (deterministic subset) | **5240** across 154 files |
+| pytest test files (all) | **155** |
+| JS unit cases (Vitest) | **293** across 16 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
 
 The required-functional figure is derived from the `e2e-functional-shard` job in `.github/workflows/ci.yml`, not typed in, so it cannot disagree with what CI runs.
@@ -72,7 +72,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 |---|---:|
 | `tests/test_agent_workflow_contracts.py` | 108 |
 | `tests/test_app_factory.py` | 46 |
-| `tests/test_auto_backup.py` | 7 |
+| `tests/test_auto_backup.py` | 43 |
 | `tests/test_axe_contracts.py` | 8 |
 | `tests/test_backup_execution_contract.py` | 100 |
 | `tests/test_body_composition_history_busy_signal_contracts.py` | 13 |
@@ -174,12 +174,13 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_pyright_baseline_diff.py` | 13 |
 | `tests/test_python_version_contract.py` | 20 |
 | `tests/test_real_app_db_isolation.py` | 11 |
+| `tests/test_recovery_notice.py` | 7 |
 | `tests/test_release_gate.py` | 105 |
 | `tests/test_release_workflow_contracts.py` | 128 |
 | `tests/test_remove_exercise_characterization.py` | 45 |
 | `tests/test_rep_range_integrity.py` | 50 |
 | `tests/test_replace_exercise.py` | 17 |
-| `tests/test_runtime_init.py` | 27 |
+| `tests/test_runtime_init.py` | 28 |
 | `tests/test_runtime_migration.py` | 24 |
 | `tests/test_runtime_paths.py` | 23 |
 | `tests/test_schema_registry.py` | 5 |
@@ -197,7 +198,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_ui_scale_capability_contracts.py` | 5 |
 | `tests/test_user_profile_routes.py` | 30 |
 | `tests/test_utils_package.py` | 1 |
-| `tests/test_version.py` | 24 |
+| `tests/test_version.py` | 25 |
 | `tests/test_visual_capture_contracts.py` | 18 |
 | `tests/test_visual_selector_contracts.py` | 19 |
 | `tests/test_vitest_inventory_contracts.py` | 48 |
@@ -227,7 +228,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 
 ## Vitest test files
 
-Collected with `vitest list --staticParse=false --json=<path>`, which lists cases without running them. `.skip`, `.todo` and `describe.skip` cases are omitted by the lister entirely, so a disabled case is indistinguishable here from a deleted one and **no status is recorded**: a count of 287 means 287 cases that would run.
+Collected with `vitest list --staticParse=false --json=<path>`, which lists cases without running them. `.skip`, `.todo` and `describe.skip` cases are omitted by the lister entirely, so a disabled case is indistinguishable here from a deleted one and **no status is recorded**: a count of 293 means 293 cases that would run.
 
 The per-case identity list -- what detects a case being renamed rather than removed -- lives in `TEST_INVENTORY.json` under `vitest.cases`, not here.
 
@@ -238,6 +239,7 @@ The per-case identity list -- what detects a case being renamed rather than remo
 | `static/js/modules/__tests__/exports.test.js` | 17 |
 | `static/js/modules/__tests__/fatigue-heatmap.test.js` | 15 |
 | `static/js/modules/__tests__/fetch-wrapper.test.js` | 4 |
+| `static/js/modules/__tests__/recovery-notice.test.js` | 6 |
 | `static/js/modules/__tests__/session-summary-helpers.test.js` | 7 |
 | `static/js/modules/__tests__/summary-helpers.test.js` | 22 |
 | `static/js/modules/__tests__/summary-tooltips.test.js` | 1 |

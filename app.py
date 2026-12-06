@@ -12,7 +12,7 @@ require_supported_python()
 from flask import Flask, current_app, jsonify, request  # noqa: E402
 import utils.config  # noqa: E402
 from utils.database import DatabaseHandler  # noqa: E402
-from utils.auto_backup import create_startup_backup, describe_snapshot  # noqa: E402
+from utils.auto_backup import create_startup_backup, describe_quarantine, describe_snapshot  # noqa: E402
 from utils.schema_registry import drop_all_owned_tables, run_all_initializers  # noqa: E402
 from routes.workout_log import workout_log_bp  # noqa: E402
 from routes.weekly_summary import weekly_summary_bp  # noqa: E402
@@ -154,6 +154,15 @@ def inject_scale_level():
     }
 
 
+def inject_recovery_notice():
+    """Expose a quarantined database to base.html; never breaks a page, including error.html."""
+    try:
+        return {'recovery_notice': describe_quarantine()}
+    except Exception:
+        logger.exception("Could not check for a quarantined database")
+        return {'recovery_notice': None}
+
+
 def erase_data():
     payload = request.get_json(silent=True) or {}
     if payload.get('confirm') != 'ERASE_ALL_DATA':
@@ -244,6 +253,7 @@ def create_app(config_overrides: Mapping[str, Any] | None = None) -> Flask:
     app.after_request(apply_static_cache_policy)
     app.context_processor(inject_app_version)
     app.context_processor(inject_scale_level)
+    app.context_processor(inject_recovery_notice)
     app.add_url_rule('/erase-data', endpoint='erase_data', view_func=erase_data, methods=['POST'])
     return app
 
