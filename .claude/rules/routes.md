@@ -66,12 +66,12 @@ The tests' `app` fixture is `create_app()` itself, so missing step 2 = 404s in p
 ## Filters & SQL injection prevention
 Two layers:
 1. **Column whitelist** — `ALLOWED_COLUMNS` dict in `utils/filter_registry.py:40` (re-exported by `routes/filters.py`). Call `validate_column_name()` (`utils/filter_registry.py:72`) before any dynamic column name.
-2. **Parameterized values** — `FilterPredicates.build_filter_query()` in `utils/filter_predicates.py:54` uses `?`. `PARTIAL_MATCH_FIELDS` (line 43) use `LIKE ?` with `%value%`; others use exact match.
+2. **Parameterized values** — `FilterPredicates.build_filter_query()` in `utils/filter_predicates.py:48` uses `?`. `PARTIAL_MATCH_FIELDS` (line 37) use `LIKE ?` with `%value%`; others use exact match.
 
 To add a filterable column:
 - [ ] Add to `ALLOWED_COLUMNS` in `utils/filter_registry.py`
-- [ ] Add to `FilterPredicates.VALID_FILTER_FIELDS` in `utils/filter_predicates.py:26`
-- [ ] If partial match: add to `PARTIAL_MATCH_FIELDS` (line 43)
+- [ ] Add to `FilterPredicates.VALID_FILTER_FIELDS` in `utils/filter_predicates.py:20`
+- [ ] If partial match: add to `PARTIAL_MATCH_FIELDS` (line 37)
 - [ ] If muscle-type: add mapping in `SIMPLE_TO_DB_MUSCLE` / `SIMPLE_TO_ADVANCED_ISOLATED` (`routes/filters.py:25-77`)
 
 ## Input validation
