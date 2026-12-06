@@ -770,11 +770,18 @@ the separately proposed watcher bump remains skipped. The actual full-graph
 audit has zero high or critical findings, and the real gate passes with an
 empty allowlist, including on the former expiry date, `2026-11-14`.
 
-The [remediation evidence](BRACES_REMEDIATION.md) records the reviewed source,
+The [remediation evidence](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/BRACES_REMEDIATION.md) records the reviewed source,
 artifact integrity and provenance, positive-control depth-exhaustion probes,
 unchanged lint reports and the recent fork's maintenance risk. This retires
 the lease; it is not a further renewal or a change to D-1 through D-5.
 Sections 6.2 and 6.3 remain the historical approval record.
+
+**Reviewing the override.** `@zklogic/braces@3.0.7` is a recent fork with a
+single maintainer, and the repository owns the decision to keep or replace it.
+Revisit the override when official braces publishes a verified fix for
+GHSA-vfj7-8cjw-p6xm, or when no upstream path still requires braces. An
+upstream release alone does not change the committed graph: validate the
+replacement and remove the override in a reviewed change.
 
 ---
 

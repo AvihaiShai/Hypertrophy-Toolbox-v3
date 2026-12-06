@@ -42,7 +42,7 @@ SCREENSHOT_ROOT = ROOT / "e2e" / "__screenshots__"
 # comparison and therefore have no baseline file at all: two from visual.spec.ts
 # (workout-plan-desktop-{light,dark}) and three from the thumbnails spec
 # (plan-desktop-{light,dark}-advanced, plan-desktop-dark-simple). See
-# BYTE_GATE_EXEMPT in e2e/visual-helpers.ts and PLANNING.md §8.10.
+# BYTE_GATE_EXEMPT in e2e/visual-helpers.ts, whose header maps each to its replacement.
 EXPECTED_SNAPSHOT_COUNTS = {
     "win32/visual.spec.ts-snapshots": 66,
     "win32/visual-baseline-thumbnails.spec.ts-snapshots": 15,

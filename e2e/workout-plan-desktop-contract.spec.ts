@@ -8,8 +8,10 @@ import { test, expect, ROUTES, waitForPageReady } from './strict-fixtures';
  * the ubuntu-24.04 runner — measured across 8 independent experiment sets / 21
  * generations, they flip between two states at identical layout, and no
  * combination of six documented capture controls closes it. The full evidence
- * is `docs/visual_determinism/PLANNING.md` §8; the exemption table naming each
- * file and its replacement is §8.10.
+ * is section 8 of the retired visual-determinism plan:
+ * https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/visual_determinism/PLANNING.md
+ * The table naming each exempt capture and its replacement is the
+ * BYTE_GATE_EXEMPT header comment in `visual-helpers.ts`.
  *
  * Everything here is computed style, geometry or DOM structure — no pixels — so
  * it is immune to the raster defect while still failing on the things a

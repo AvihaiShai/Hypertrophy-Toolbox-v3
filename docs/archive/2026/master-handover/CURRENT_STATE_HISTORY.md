@@ -146,7 +146,7 @@ Constraints to know before acting. Decisions and obligations live in queue §0.2
 - [`backup_confirmation_continuity/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/backup_confirmation_continuity/PLANNING.md): residual-risk reconciliation.
 - [`release_pipeline/`](../../../release_pipeline/PLANNING.md): R3, deep-gate entry conditions.
 - [`deep_gate_linux_visual_failure_20260831/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE1.md): option C landed as #548; scheduled-compare evidence is pending (queue §0.2).
-- [`visual_determinism/`](../../../visual_determinism/PLANNING.md): the ADR-011 residual.
+- [`visual_determinism/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/visual_determinism/PLANNING.md): the ADR-011 residual.
 - [`service_extraction/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c2aeec449541a72bbcc1feef4538576d87f38da8/docs/service_extraction/PLANNING.md): WS4 handlers after slice 1, each with its own gates.
 - [`worktree_cleanup/`](../worktree-plans/operation-a/PLANNING.md): Operation A ([`CLOSEOUT.md`](../../../worktree_cleanup/CLOSEOUT.md) §19–§20).
 - [`ci_cd_expansion/`](../../../ci_cd_expansion/PLANNING.md): post-split scheduled qualification; settings C1b/C1c, C2, C3 and C4; B4, D1 and F1/F3 unstarted.
@@ -280,7 +280,7 @@ Constraints to know before acting. Decisions and obligations live in queue §0.2
 - [`backup_confirmation_continuity/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/backup_confirmation_continuity/PLANNING.md): residual-risk reconciliation.
 - [`release_pipeline/`](../../../release_pipeline/PLANNING.md): R3, deep-gate entry conditions.
 - [`deep_gate_linux_visual_failure_20260831/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE1.md): option C (Linux baseline sync) taken after [`GATE2.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE2.md); a compare run on `main` remains.
-- [`visual_determinism/`](../../../visual_determinism/PLANNING.md): the ADR-011 residual.
+- [`visual_determinism/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/visual_determinism/PLANNING.md): the ADR-011 residual.
 - [`volume_failure_feedback/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/volume_failure_feedback/PLANNING.md): U1-FOLLOWUP-1.
 - [`toast_action_continuity/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_action_continuity/PLANNING.md): U1-FOLLOWUP-1's amended condition.
 - [`worktree_cleanup/`](../worktree-plans/operation-a/PLANNING.md): Operation A ([`CLOSEOUT.md`](../../../worktree_cleanup/CLOSEOUT.md) §19–§20).
@@ -421,7 +421,7 @@ Constraints to know before acting. Decisions and obligations live in queue §0.2
 - [`backup_confirmation_continuity/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/backup_confirmation_continuity/PLANNING.md): residual-risk reconciliation.
 - [`release_pipeline/`](../../../release_pipeline/PLANNING.md): R3, deep-gate entry conditions.
 - [`deep_gate_linux_visual_failure_20260831/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE1.md): options B–D after [`GATE2.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE2.md).
-- [`visual_determinism/`](../../../visual_determinism/PLANNING.md): the ADR-011 residual.
+- [`visual_determinism/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/visual_determinism/PLANNING.md): the ADR-011 residual.
 - [`volume_failure_feedback/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/volume_failure_feedback/PLANNING.md): U1-FOLLOWUP-1.
 - [`toast_action_continuity/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_action_continuity/PLANNING.md): U1-FOLLOWUP-1's amended condition.
 - [`worktree_cleanup/`](../worktree-plans/operation-a/PLANNING.md): Operation A ([`CLOSEOUT.md`](../../../worktree_cleanup/CLOSEOUT.md) §19–§20).
@@ -509,7 +509,7 @@ listed below and have not yet been folded into it.
 | 10-18 | #514, #515 | Feature navigation repaired ([`README.md`](../../../README.md) *Feature folders*); retention age gate replaced by replacement and reference checks |
 | 10-18 | 8 PRs, #487–#518 | Dependabot version bumps |
 | 10-18 | #507 | Worktree-cleanup closeout record ([`worktree_cleanup/CLOSEOUT.md`](../../../worktree_cleanup/CLOSEOUT.md)) |
-| 10-18 | #519 | `braces` remediated by an exact-fork override; waiver retired; allowlist empty; issue #513 closed ([`BRACES_REMEDIATION.md`](../../../BRACES_REMEDIATION.md)) |
+| 10-18 | #519 | `braces` remediated by an exact-fork override; waiver retired; allowlist empty; issue #513 closed ([`BRACES_REMEDIATION.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/BRACES_REMEDIATION.md)) |
 | 10-19 | #521 | CI/CD B1: actions pinned to full SHAs, workflow permissions narrowed ([`ci_cd_expansion/PLANNING.md`](../../../ci_cd_expansion/PLANNING.md)) |
 | 10-19 | #520 | WS1a: two closed records archived |
 
@@ -606,7 +606,7 @@ listed below and have not yet been folded into it.
 - [`backup_confirmation_continuity/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/backup_confirmation_continuity/PLANNING.md): residual-risk reconciliation.
 - [`release_pipeline/`](../../../release_pipeline/PLANNING.md): R3, deep-gate entry conditions.
 - [`deep_gate_linux_visual_failure_20260831/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE1.md): decision 4.
-- [`visual_determinism/`](../../../visual_determinism/PLANNING.md): the ADR-011 residual.
+- [`visual_determinism/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/visual_determinism/PLANNING.md): the ADR-011 residual.
 - [`volume_failure_feedback/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/volume_failure_feedback/PLANNING.md): U1-FOLLOWUP-1.
 - [`toast_action_continuity/`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_action_continuity/PLANNING.md): U1-FOLLOWUP-1's amended condition.
 - [`worktree_cleanup/`](../worktree-plans/operation-a/PLANNING.md): Operation A ([`CLOSEOUT.md`](../../../worktree_cleanup/CLOSEOUT.md) §19–§20).
@@ -2328,7 +2328,7 @@ above, or on its own Gate 0/1 sign-off.
 > still unauthorized and unimplemented"* clause in the **Testing strategy
 > review** row of `## Active Workstreams`, which is corrected in place. Those
 > dated blocks stay as the record of what was true when written.
-> `docs/archive/ci_cd/CI_CD_IMPROVEMENT_PLAN.md` carried **two** live no-cron
+> [`archive/ci_cd/CI_CD_IMPROVEMENT_PLAN.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/archive/ci_cd/CI_CD_IMPROVEMENT_PLAN.md) carried **two** live no-cron
 > prohibitions — §0 *and* Step 4.1 — and #323 superseded both.
 >
 > **Follow-up, now merged:** **#325** (`4d01698`) bounds all seven jobs with
@@ -2503,7 +2503,7 @@ above, or on its own Gate 0/1 sign-off.
 > | #294 | `73c5c46` | The six Linux `progression-*` baselines left stale by #291 (the removed `Available exercises: 6` line and its 19px of page height). |
 > | #297 | `ac2923b` | Retires P1.0 / P1.1 from the LEFTOVERS queue. |
 > | #298 | `f8988f9` | Takes **five** plan-desktop captures off byte comparison and replaces their coverage with computed-style / geometry / DOM assertions. |
-> | #296 | **CLOSED, not merged** | The investigation behind #298. Its record was moved into `docs/visual_determinism/PLANNING.md` §8 first; none of the six capture controls it measured shipped, because none closed the defect and they moved 53 baselines while failing to. |
+> | #296 | **CLOSED, not merged** | The investigation behind #298. Its record was moved into [`visual_determinism/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/visual_determinism/PLANNING.md) §8 first; none of the six capture controls it measured shipped, because none closed the defect and they moved 53 baselines while failing to. |
 >
 > **The gate now passes.** All **seven** deep-gate jobs are green, including
 > `visual-linux`, on three consecutive post-merge `compare` runs at `f8988f9`
@@ -2533,7 +2533,7 @@ above, or on its own Gate 0/1 sign-off.
 > requires a newly named, testable rendering hypothesis and separate authorization.
 >
 > **Detailed authority — do not re-derive from this file:**
-> [`docs/visual_determinism/PLANNING.md`](../../../visual_determinism/PLANNING.md) **§8**
+> [`visual_determinism/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/visual_determinism/PLANNING.md) **§8**
 > (evidence, three falsified theories, the per-capture replacement table at §8.10)
 > and [`e2e/CLAUDE.md`](../../../../e2e/CLAUDE.md) (the operational contract).
 > `BYTE_GATE_EXEMPT` in `e2e/visual-helpers.ts` is the single source of truth for
@@ -2966,7 +2966,7 @@ reds dozens of tests spuriously; that is a harness misconfiguration, not a produ
 > scale, cause and diff figures below are retained as the dated record of the 2026-08-02
 > condition — **do not read them as today's state, and do not re-run the unblock
 > sequence.** Current state and authority: the 2026-08-04 lead block in `## Current State`,
-> then [`visual_determinism/PLANNING.md`](../../../visual_determinism/PLANNING.md) §8.
+> then [`visual_determinism/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/visual_determinism/PLANNING.md) §8.
 
 *Separate ledger, separate platform, separate cause. **Do not conflate these with the Windows pair
 above.*** The Windows ledger is two deferred defects. This is a whole baseline set that has fallen
@@ -3268,7 +3268,7 @@ behind the CSS it describes.
 > the leaf class (Bootstrap's shared `.row` / `.active`) instead of the full
 > selector; and a control byte-identical to its own test element when the leaf is
 > a bare tag. Full detail in
-> [`CSS_PHASE4_WP4_4_E_LAYOUT_EVIDENCE.md`](../../../CSS_PHASE4_WP4_4_E_LAYOUT_EVIDENCE.md) §3f.
+> [`CSS_PHASE4_WP4_4_E_LAYOUT_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/CSS_PHASE4_WP4_4_E_LAYOUT_EVIDENCE.md) §3f.
 >
 > Also recorded there: **FontAwesome 5.15.4 independently defines `.sr-only`**
 > (`templates/base.html:16`, CDN-only, no fallback), with a `white-space: nowrap`

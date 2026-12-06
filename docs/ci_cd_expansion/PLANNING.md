@@ -131,7 +131,7 @@ No application/runtime, schema, API, calculation, catalog, backup-startup semant
 | ADR-007 | `docs/DECISIONS.md` | Release provenance reuses exact-SHA CI. Separate delivery will require an amendment and F1 candidate → F3 recovery → publication; exact `^v\d+\.\d+\.\d+$` tags only, dispatch nonpublishing. No publication authority here. |
 | ADR-011 | `docs/DECISIONS.md` | 81 byte-gated visual captures + 5 semantic exemptions. No packet changes tolerances, masks or exemptions. |
 | False `(non-required)` names | `ci.yml` comments; `scripts/release_gate.py` | **Three** required contexts carry the suffix: E2E Fatigue Context, E2E Erase Flow, JS Supply Chain. Load-bearing; never rename. |
-| `braces` / #513 | `docs/BRACES_REMEDIATION.md` | Closed by #519. |
+| `braces` / #513 | [BRACES_REMEDIATION.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/BRACES_REMEDIATION.md) | Closed by #519. |
 
 ---
 
@@ -2384,7 +2384,7 @@ executed compare, skipped generate and both baseline/diff uploads, and passed `A
 mode wrote no baseline`; no baseline was written. 10-26 ended `1 flaky / 99 passed`
 (`workout-plan tablet dark` failed attempt 1 at 2,805 px and passed on `retry #1`); 11-02
 ended `1 flaky / 99 passed` (`workout-plan mobile dark`, 1,334 px, `retry #1`). Under §8.1 of
-[`visual_determinism/PLANNING.md`](../visual_determinism/PLANNING.md) a green reached
+[`visual_determinism/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/visual_determinism/PLANNING.md) a green reached
 through retries is not a pass, so these two are flaky-successes. 11-09 ended `100 passed`
 with no retry: a clean pass.
 

@@ -104,6 +104,14 @@ every platform's committed visual corpus:
 - **Never `git add -A`, `git reset --hard`, `git clean`, a broad `git stash` or a
   force-push** while regenerating; the guard hook blocks several of these.
 
+A regeneration updates its contracts in the same change. When a platform's file
+count changes, move its entry in `EXPECTED_SNAPSHOT_COUNTS`
+(`tests/test_css_wp4_4_a_baseline_contracts.py`). When any file name or size
+changes, edit the matching `snapshotManifest` entry (count, sorted names,
+`nameAndSizeSha256`) by hand. The contract reds on the first regenerated PNG
+whose name or size moves. Moved from §5 of the retired
+[visual-determinism plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/visual_determinism/PLANNING.md#5-migration-notes--the-regeneration-step).
+
 ## Reuse the committed harness
 `scripts/css_audit/` holds the reviewed tooling from WP4.4-a — `measure.py`,
 `specificity.py`, `resolution_check.py`, `runtime_probe.mjs`,
