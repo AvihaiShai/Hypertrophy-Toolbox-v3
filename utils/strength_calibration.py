@@ -25,6 +25,7 @@ from typing import Any, Optional
 
 from utils.database import DatabaseHandler, upsert_user_profile_lift
 from utils.errors import ValidationError
+from utils.fatigue import reporting_day
 from utils.logger import get_logger
 from utils.normalization import normalize_equipment, normalize_muscle
 from utils.lift_matching import match_direct_lift_key
@@ -663,10 +664,15 @@ def get_calibration_dashboard(*, db: DatabaseHandler) -> dict[str, Any]:
     ``promotable`` / ``existing_reference`` / ``promote_weight_kg`` /
     ``promote_reps`` so the Profile review table can render the right button
     label and confirm copy without a per-click round-trip (plan §"Phase 2C /
-    Route contract"). Never mutates state.
+    Route contract"), and ``last_observed_day``: the local ``YYYY-MM-DD`` the
+    table shows, or ``None``. Never mutates state.
     """
     learned = list_learned_calibrations(db=db)
     for row in learned:
+        # last_observed_at holds the same instant as workout_log.created_at, so it
+        # takes the same reporting day as Fatigue, Session Summary and export (#859).
+        day = reporting_day(row["last_observed_at"])
+        row["last_observed_day"] = day.isoformat() if day is not None else None
         # exercise_name is TEXT UNIQUE NOT NULL and is in the SELECT above.
         target = resolve_promotion_target(row["exercise_name"], db=db)
         if target is None:

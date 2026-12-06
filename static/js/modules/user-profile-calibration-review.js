@@ -40,14 +40,13 @@ function formatSuggestion({ suggested_weight: weight, suggested_min_reps: min, s
 }
 
 function learnedValues(row) {
-    const date = String(row.last_observed_at ?? '').trim().split(/[ T]/)[0];
     return [
         row.exercise_name || '—',
         CONFIDENCE_LABELS[row.confidence] || row.confidence || '—',
         row.sample_count ?? '—',
         row.estimated_1rm == null ? '—' : `${Number(row.estimated_1rm)} kg`,
         formatSuggestion(row),
-        date || '—',
+        row.last_observed_day || '—',
     ];
 }
 
