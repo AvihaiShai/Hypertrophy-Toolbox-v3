@@ -120,8 +120,8 @@ Strategy Phases 3 and 5, User Profile v2 and Fatigue Phase 3 are in §5.
 
 | Area | Historical estimate | Tracking / retained boundary |
 |---|---:|---|
-| CSS C8 — 235 declarations crossing the frozen `@layer workout` span | 5–10 days | [#623](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/623). Parked; high cascade risk and no demonstrated user-facing defect. Requires a newly certified packet. |
-| G4 — superset dark-tint gap | 1–3 days | [#623](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/623). Parked unless a visible defect or explicit design requirement is supplied. |
+| CSS C8 — 235 declarations crossing the frozen `@layer workout` span | 5–10 days | [#623](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/623) closed it as not planned on 2026-12-03: the 235 candidates were never certified deletions, the estimate is retired as a work list, and no new census or shared removal tool is selected. Reopening needs a new owner decision and a newly certified packet. |
+| G4 — superset dark-tint gap | 1–3 days | [#623](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/623) closed it as not planned on 2026-12-03 and kept the current superset tint; `test_the_deferred_superset_tint_was_not_added` pins that no dark override is added. Reopening needs a visible defect or an explicit design requirement. |
 | Fatigue Phase 3 | 8–15 days | [#630](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/630). Product roadmap, not incomplete v1 cleanup. Requires product scope and schema review. |
 | User Profile per-exercise ratios | 3–5 days | [#628](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/628). v2 roadmap. |
 | User Profile auto-refresh from logs | 3–5 days | [#628](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/628). v2 roadmap; needs conflict/source-of-truth rules. |
