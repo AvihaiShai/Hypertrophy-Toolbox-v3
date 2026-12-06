@@ -87,19 +87,14 @@ POISONED_EXERCISE = "Diagnostic Incline Press"
 
 
 @pytest.fixture
-def poisoned_plan(clean_db, exercise_factory, workout_plan_factory):
+def poisoned_plan(poisoned_plan_row):
     """A plan row whose stored min_rep_range is not a number.
 
     The direct UPDATE is a device for building a persisted state, not a modelled
     user action: it is what a pre-#384 restore of a pre-validation backup left
     behind. Nothing is mocked here — the real calculation raises on its own.
     """
-    exercise_factory(POISONED_EXERCISE, primary_muscle_group="Chest")
-    plan_id = workout_plan_factory(exercise_name=POISONED_EXERCISE, routine=ROUTINE)
-    clean_db.execute_query(
-        "UPDATE user_selection SET min_rep_range = ? WHERE id = ?", ("abc", plan_id)
-    )
-    return plan_id
+    return poisoned_plan_row(POISONED_EXERCISE, ROUTINE, columns={"min_rep_range": "abc"})
 
 
 @pytest.fixture

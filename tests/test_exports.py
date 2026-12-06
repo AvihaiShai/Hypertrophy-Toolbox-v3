@@ -1077,15 +1077,8 @@ class TestExportDiagnosticsNameTheOffendingRow:
     EXERCISE = "Export Diagnostic Press"
 
     @pytest.fixture
-    def poisoned_plan(self, clean_db, exercise_factory, workout_plan_factory):
-        exercise_factory(self.EXERCISE, primary_muscle_group="Chest")
-        plan_id = workout_plan_factory(
-            exercise_name=self.EXERCISE, routine=self.ROUTINE
-        )
-        clean_db.execute_query(
-            "UPDATE user_selection SET min_rep_range = ? WHERE id = ?", ("abc", plan_id)
-        )
-        return plan_id
+    def poisoned_plan(self, poisoned_plan_row):
+        return poisoned_plan_row(self.EXERCISE, self.ROUTINE, columns={"min_rep_range": "abc"})
 
     def test_excel_export_500_names_routine_and_exercise(self, client, poisoned_plan):
         response = client.get('/export_to_excel')
