@@ -1,7 +1,13 @@
 """
 Priority 0 Tests: Filter Whitelist Validation (SQL Injection Protection)
 """
-from routes.filters import validate_table_name, validate_column_name
+from unittest.mock import MagicMock, patch
+
+from routes.filters import (
+    filter_exercises_with_expanded_muscles,
+    validate_table_name,
+    validate_column_name,
+)
 from utils.db_initializer import (
     _trim_exercise_name_whitespace,
     initialize_database,
@@ -284,3 +290,71 @@ class TestFilterExercisesWhitelist:
             data = response.get_json()
             assert data['ok'] is True
             assert data['data'] == []  # No matches for invalid value
+
+
+def _mock_handler(mock_db_class, rows=None, error=None):
+    mock_db = MagicMock()
+    mock_db.__enter__ = MagicMock(return_value=mock_db)
+    mock_db.__exit__ = MagicMock(return_value=False)
+    if error is not None:
+        mock_db.fetch_all.side_effect = error
+    else:
+        mock_db.fetch_all.return_value = rows
+    mock_db_class.return_value = mock_db
+
+
+class TestExpandedMuscleFilters:
+    """filter_exercises_with_expanded_muscles: the OR query behind simple muscle keys."""
+
+    def test_simple_key_with_two_db_values_matches_either(self, client, exercise_factory):
+        """'abs' expands to two DB values, so the route takes the expanded-muscle query."""
+        exercise_factory("Crunch", primary_muscle_group="Abs/Core")
+        exercise_factory("Hollow Hold", primary_muscle_group="Rectus Abdominis")
+        exercise_factory("Bench Press", primary_muscle_group="Chest")
+
+        response = client.post('/filter_exercises', json={"Primary Muscle Group": "abs"})
+
+        assert response.status_code == 200
+        data = response.get_json()
+        assert data['ok'] is True
+        assert data['data'] == ["Crunch", "Hollow Hold"]
+
+    @patch('routes.filters.DatabaseHandler')
+    def test_rows_without_a_name_are_dropped(self, mock_db_class):
+        _mock_handler(mock_db_class, rows=[
+            {"exercise_name": "Crunch"},
+            {"exercise_name": None},
+            {},
+            {"exercise_name": ""},
+            {"exercise_name": "Hollow Hold"},
+        ])
+
+        result = filter_exercises_with_expanded_muscles(
+            {}, {"primary_muscle_group": ["Abs/Core", "Rectus Abdominis"]}
+        )
+
+        assert result == ["Crunch", "Hollow Hold"]
+
+    @patch('routes.filters.logger')
+    @patch('routes.filters.DatabaseHandler')
+    def test_empty_result_does_not_take_the_error_path(self, mock_db_class, mock_logger):
+        _mock_handler(mock_db_class, rows=[])
+
+        result = filter_exercises_with_expanded_muscles(
+            {}, {"primary_muscle_group": ["Abs/Core", "Rectus Abdominis"]}
+        )
+
+        assert result == []
+        mock_logger.exception.assert_not_called()
+
+    @patch('routes.filters.logger')
+    @patch('routes.filters.DatabaseHandler')
+    def test_database_error_is_logged_and_returns_empty(self, mock_db_class, mock_logger):
+        _mock_handler(mock_db_class, error=Exception("Database error"))
+
+        result = filter_exercises_with_expanded_muscles(
+            {}, {"primary_muscle_group": ["Abs/Core", "Rectus Abdominis"]}
+        )
+
+        assert result == []
+        mock_logger.exception.assert_called_once()
