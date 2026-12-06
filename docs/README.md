@@ -20,7 +20,7 @@ It is descriptive and carries no task status; current public tracking is in GitH
 - **[MASTER_HANDOVER.md](MASTER_HANDOVER.md)** - Runtime handover and operating context; the file new agents read first
 - **[CHANGELOG.md](CHANGELOG.md)** - Version history and recent work
 - **[DECISIONS.md](DECISIONS.md)** - Durable project decisions and lightweight ADRs
-- **[LEFTOVERS_BY_PRIORITY.md](LEFTOVERS_BY_PRIORITY.md)** - Historical prioritization and retained evidence; current public tracking is in GitHub
+- **[LEFTOVERS_BY_PRIORITY.md](LEFTOVERS_BY_PRIORITY.md)** - Closed queue, trimmed to the rules that outlived its items, held artifacts, source TODOs and the FINDING-1 record; current public tracking is in GitHub
 - **[OPEN_WORK_EXECUTION_PLAN.md](OPEN_WORK_EXECUTION_PLAN.md)** - Retained sequencing, decision gates and closed/parked boundaries, with links to current GitHub tracking
 - **[ai_workflow/INDEX.md](ai_workflow/INDEX.md)** - AI workflow navigation spine
 - **[ai_workflow/DOC_RETENTION.md](ai_workflow/DOC_RETENTION.md)** - Rules for keeping, archiving, retiring, or deleting docs

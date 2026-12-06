@@ -28,7 +28,7 @@ docs-only worktree. No dependency was updated, no pin moved, no allowlist create
 `.github/workflows/ci.yml` was unchanged **by the PR that created this file**.*
 
 Source row: the *"npm audit severity / exception policy"* row in
-[`LEFTOVERS_BY_PRIORITY.md`](LEFTOVERS_BY_PRIORITY.md), which read *"**OWNER**, held
+[`LEFTOVERS_BY_PRIORITY.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/6e2ae526453eae67bfcab6a84cd49a6b77d7c7db/docs/LEFTOVERS_BY_PRIORITY.md#6-definition-of-closed-for-this-queue), which read *"**OWNER**, held
 apart from P1.6 throughout and still undecided"* and is **now closed** by the
 enforcement PR. (This citation said "line 808" until 2026-08-21; the row had already
 moved to line 877 by then, which is why it is now named rather than numbered.) Owning

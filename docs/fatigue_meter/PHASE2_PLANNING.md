@@ -372,7 +372,7 @@ Tracked here so they don't get lost during Stage 1 / Stage 2 / Stage 3:
 | [`BRAINSTORM.md`](BRAINSTORM.md) | Source-of-thought; full historical context for §4/§5/§7/§9/§11/§13/§20 Phase 2 matrix. |
 | [`calibration-notes.md`](calibration-notes.md) | **Phase 1** Stage 4 close 2026-05-20 — why thresholds are stable enough to invest in resolution next. |
 | [`STAGE4_PARKED_HANDOFF.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/fatigue_meter/STAGE4_PARKED_HANDOFF.md) | Superseded by the 2026-05-20 owner-approved **Phase 1** Stage 4 close; preserved for history. |
-| [`../LEFTOVERS_BY_PRIORITY.md`](../LEFTOVERS_BY_PRIORITY.md) **P2.1** | Retired 2026-08-13 with this Stage 4 close; kept as the decision record. |
+| [`LEFTOVERS_BY_PRIORITY.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/6e2ae526453eae67bfcab6a84cd49a6b77d7c7db/docs/LEFTOVERS_BY_PRIORITY.md#p2--productworkflow-activities-that-can-be-explicitly-closed-or-advanced) **P2.1** | Retired 2026-08-13 with this Stage 4 close; kept as the decision record. |
 
 ---
 
