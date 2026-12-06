@@ -251,8 +251,8 @@
     "total_tests": 1143
   },
   "pytest": {
-    "collected_deterministic": 5245,
-    "deterministic_files": 154,
+    "collected_deterministic": 5249,
+    "deterministic_files": 155,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -435,6 +435,10 @@
       {
         "file": "tests/test_drive_root_monitor.py",
         "tests": 49
+      },
+      {
+        "file": "tests/test_effective_raw_parity.py",
+        "tests": 4
       },
       {
         "file": "tests/test_effective_sets.py",
@@ -881,7 +885,7 @@
         "tests": 41
       }
     ],
-    "total_files": 155
+    "total_files": 156
   },
   "schema_version": 2,
   "vitest": {
