@@ -119,7 +119,6 @@ Constraints to know before acting. Decisions and obligations live in queue §0.2
 
 - [`agent_roles/`](agent_roles/PLANNING.md): Phase 6 is conditional.
 - [`ki005_controls_persistence/`](ki005_controls_persistence/PLANNING.md): Stage 4 restoration held.
-- D4 Packet C is deferred; #821 tracks it. The [D4 plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/testing_d4_invariants/PLANNING.md) is retired.
 - FINDING-1 residual: nothing in the app reports a quarantined database; #822 tracks it. The [FINDING-1 plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/finding1_residual/PLANNING.md) is retired.
 - Backup confirmation residual 7, the UTC stamp in the pre-restore snapshot name; #820 tracks it. The [U2 plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/backup_confirmation_continuity/PLANNING.md) is retired.
 - [`release_pipeline/`](release_pipeline/PLANNING.md): R3, deep-gate entry conditions.
