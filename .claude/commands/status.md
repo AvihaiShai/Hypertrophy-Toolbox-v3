@@ -11,8 +11,8 @@ current state, and they drift apart from each other and from git. Treat all
 three as claims to be checked, never as the answer.
 
 ## Rules
-- **Disk beats memory.** Session memory, handover docs, `ACTIVE_DEVELOPMENT.md`
-  and every `*_EVIDENCE.md` are claims. `git` and `gh` are the evidence.
+- **Disk beats memory.** Session memory, handover docs and every `*_EVIDENCE.md`
+  are claims. `git` and `gh` are the evidence.
 - **The plan doc is the plan.** Determine the next step from the canonical plan
   and the active feature's `PLANNING.md`. Never infer it from an evidence doc —
   those record what happened, not what is next.

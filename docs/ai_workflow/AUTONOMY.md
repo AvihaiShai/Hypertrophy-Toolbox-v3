@@ -143,6 +143,7 @@ Always pause and confirm before:
 - **Blueprint registration in `create_app()` (`app.py`)** — the tests build their app with the same factory, so adding or removing a `register_blueprint` call changes production and every test at once; a missing one 404s in both.
 - **`.github/workflows/ci.yml` changes** — CI is shared state; a broken pipeline blocks everyone.
 - **Anything matching `.claude/rules/database.md` scope** — the database rule is the highest-risk surface in this codebase.
+- **Third-party content whose license or attribution is unclear** — vendored assets, copied code or media; ask before adding or changing it.
 
 ---
 

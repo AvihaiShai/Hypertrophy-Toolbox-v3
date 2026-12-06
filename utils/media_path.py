@@ -7,7 +7,7 @@ as untrusted until proven safe by these rules. The same rules are applied
 on write (apply script) and read (`resolveExerciseMediaSrc()` in JS, which
 mirrors `is_valid_media_path_shape` exactly).
 
-Rules (per docs/workout_cool_integration/PLANNING.md §4.3):
+Rules (per https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/77058bd0b8ef8a2c40771aa68f2b40a8f77ad9cd/docs/workout_cool_integration/PLANNING.md §4.3):
 
   - Non-empty.
   - No leading `/` or `\\` (must be a relative path).

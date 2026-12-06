@@ -1,7 +1,7 @@
 // Shared helpers for rendering exercise rows.
 //
 // `escapeHtml(s)` mirrors the contract documented in
-// docs/workout_cool_integration/PLANNING.md §4.4 Option A: every value
+// https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/77058bd0b8ef8a2c40771aa68f2b40a8f77ad9cd/docs/workout_cool_integration/PLANNING.md §4.4 Option A: every value
 // interpolated into a workout-plan row template-literal must pass through
 // it before reaching `innerHTML`.
 //

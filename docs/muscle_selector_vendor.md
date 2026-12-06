@@ -15,7 +15,7 @@ directly, so there is no runtime vendor-slug translation layer.
 > Simple-mode/Profile map were both retired in 2026-06 once everything moved to
 > the single MuscleMap figure (and the Simple/Advanced toggle was removed). Their
 > vendor dirs, build scripts, and the old `VENDOR_SLUG_TO_CANONICAL` translation
-> layer went with them. The `workout_cool_integration/` docs retain the §3
+> layer went with them. The [retired workout.cool plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/77058bd0b8ef8a2c40771aa68f2b40a8f77ad9cd/docs/workout_cool_integration/PLANNING.md) keeps the §3
 > body-map history; the workout.cool **exercise media** features (§4/§5) are
 > unrelated and still live.
 
