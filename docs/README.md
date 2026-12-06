@@ -33,7 +33,7 @@ Source contracts, approval boundaries and evidence remain in the retained docume
 ### Runtime, UI, And Testing
 - **[CSS_OWNERSHIP_MAP.md](CSS_OWNERSHIP_MAP.md)** - Current CSS loading and ownership map
 - **[E2E_TESTING.md](E2E_TESTING.md)** - How to run Playwright, and what each spec covers. For counts see **[test_inventory/TEST_INVENTORY.md](test_inventory/TEST_INVENTORY.md)**, the generated single producer
-- **[UI_SCENARIOS_GAP_ANALYSIS.md](UI_SCENARIOS_GAP_ANALYSIS.md)** - UI risk status, deferred quality items, and Known Issues table (KI-001..)
+- **[UI_SCENARIOS_GAP_ANALYSIS.md](UI_SCENARIOS_GAP_ANALYSIS.md)** - Known Issues table (KI-001…KI-013), the contracts the UI tests lock, and unreproduced risks
 
 ### Feature Docs
 - **[muscle_selector.md](muscle_selector.md)** - Muscle selector component notes
