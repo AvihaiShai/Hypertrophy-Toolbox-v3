@@ -18,10 +18,11 @@ pixel-neutral", or "this declaration never wins".
 **This file owns the durable method** — the invariants below hold for any CSS
 arc and outlive the packet that discovered them.
 
-**`docs/css_phase4_wp4_4/PLANNING.md` owns the arc.** Its §2b method table
-(M1–M12) and §2 standing constraints (G1–G11) bind the WP4.4 packets, carry the
-owner rulings, and record which packet paid for each rule. When that arc closes,
-its arc-specific constraints retire with it; these do not.
+**The [WP4.4 plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/77058bd0b8ef8a2c40771aa68f2b40a8f77ad9cd/docs/css_phase4_wp4_4/PLANNING.md) owned the arc.** The arc closed on 2026-08-01 and
+the plan was retired to Git history on 2026-12-06. Its §2b method table (M1–M12) and
+§2 standing constraints (G1–G11) bound the WP4.4 packets, carried the owner rulings
+and recorded which packet paid for each rule. Its arc-specific constraints retired
+with it; the invariants below did not.
 
 Where both describe the same obligation, the plan's wording governs inside the
 arc. Do not copy the M/G table here.
