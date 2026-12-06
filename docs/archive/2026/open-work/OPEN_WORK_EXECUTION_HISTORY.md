@@ -785,7 +785,7 @@ byte-identical rasters across **three fresh generate runs on `ubuntu-24.04` and 
 committed baselines.
 
 The reason it is not closed: §8.5 of
-[`visual_determinism/PLANNING.md`](../../../visual_determinism/PLANNING.md) records `dropCompositingHints()`
+[`visual_determinism/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/visual_determinism/PLANNING.md) records `dropCompositingHints()`
 reaching **0/86 unstable over two runs** and then rejects it because an *exact-head compare*
 stayed red — but §8.3 of the same file states that a compare against baselines generated
 *with* the promotion "could not have shown success whatever it did". That objection was
@@ -815,7 +815,7 @@ differing rows, against §8.2's *“essentially all of them”* — so **on thes
 is a different defect from the paint-offset rounding the hypothesis targeted**. **That is a
 characterization of four pairs, not a re-diagnosis of the corpus**; a future attempt should start
 from a fresh diagnosis of the *current* residual rather than from §8's mechanism. Full evidence, per-image hashes and method:
-[`visual_determinism/PLANNING.md`](../../../visual_determinism/PLANNING.md) **§9**.
+[`visual_determinism/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/visual_determinism/PLANNING.md) **§9**.
 
 **Nothing was merged, no baseline committed, and no repair implemented.** The two blockers
 recorded here were real and are recorded as met rather than deleted: `dropCompositingHints()`
@@ -1433,7 +1433,7 @@ the instruction to close a hypothesis rather than add a speculative rule. Two de
   since `5111a7f` did not exist at `17:03:00Z`. The file itself is unchanged by #417, which touched
   no `static/js/**` path, so the reading holds either way; the **provenance**, not the number, is
   what the earlier attribution got wrong.)*
-- **V1's "81 of 86" matches the repository's own record** (`visual_determinism/PLANNING.md:3`,
+- **V1's "81 of 86" matches the repository's own record** ([`visual_determinism/PLANNING.md:3`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/visual_determinism/PLANNING.md#L3),
   `MASTER_HANDOVER.md:1289`). I did not independently re-count the captures.
 - **A V1 datapoint, with its limit stated:** the 2026-08-24 `visual-linux` compare was clean
   and wrote no baseline, so the Linux corpus is in sync as of `31659a5`. **This is not evidence
@@ -2202,7 +2202,7 @@ restart clause and the conditional T0 in §13.3 stands untouched.
 > §§16–24, and no reading in it originates here — the 2026-08-28 readings are sourced from
 > **§14.5**, the 2026-08-29 ones from **§16** and, for anything measured after #445 merged, **§17**;
 > the **2026-08-30** readings are sourced from **§19.3**, **§20**, **§21**, **§22** and, for the V1 measurement, run
-> `33274031928` by way of [`visual_determinism/PLANNING.md`](../../../visual_determinism/PLANNING.md) §9. Within this
+> `33274031928` by way of [`visual_determinism/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/visual_determinism/PLANNING.md) §9. Within this
 > document **§4/§8/§10 govern**, and the durable sources they cite — `MASTER_HANDOVER.md`,
 > ADR-007, `STEP12_JS_UNIT_GATE0.md` §13.0, `pyright-baseline.json`, live branch protection —
 > govern over both. **If this board and §4 disagree, the board is stale: fix the board.** Agents:

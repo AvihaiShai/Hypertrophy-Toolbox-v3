@@ -52,10 +52,48 @@ export const IMAGE_SETTLE_TIMEOUT_MS = 15_000;
  * set at exactly five; the later observation does not broaden it.
  *
  * Their coverage moved to `e2e/workout-plan-desktop-contract.spec.ts`, which
- * asserts the same properties through computed style, geometry and DOM
- * structure. `docs/visual_determinism/PLANNING.md` §8.10 maps each file to its
- * replacement; `tests/test_visual_capture_contracts.py` pins this set so it
- * cannot grow silently.
+ * runs the same 1440x900 matrix (2 themes x 2 view modes) in the visual-linux
+ * job and asserts the same properties through computed style, geometry and
+ * DOM structure. Each exempt capture maps to its replacement tests:
+ *
+ *   - workout-plan-desktop-light and -dark (the whole page, per theme):
+ *     "page composition and section order" checks that the three
+ *     [data-section] frames are visible and in ascending vertical order, that
+ *     the navbar, .tbl-wrap and the table are visible, that there are 14
+ *     [data-visual-surface] nodes and none paints outside the document box,
+ *     and that clientWidth is 1440 with scrollWidth larger. "theme surfaces
+ *     and separator contrast" pins the body background (rgb(238, 241, 246)
+ *     light, rgb(15, 18, 32) dark) and table text at 4.5:1 or more.
+ *   - plan-desktop-light-advanced and plan-desktop-dark-advanced:
+ *     "progressive column disclosure" in advanced view checks the exact
+ *     ordered list of 22 visible headers, tbl--view-advanced on the table,
+ *     exactly the six col--low columns that simple view hides, and one
+ *     visible cell per visible column on all 6 rows.
+ *   - plan-desktop-dark-simple: "progressive column disclosure: dark simple"
+ *     checks the exact ordered list of 16 visible headers and the same
+ *     per-row cell count. plan-desktop-light-simple is not exempt and stays
+ *     byte-compared, so simple view keeps a pixel baseline in one theme.
+ *
+ * "row media and controls" asserts once per theme and mode what all five
+ * shared: six decoded thumbnails served from
+ * /static/vendor/free-exercise-db/exercises/, six media buttons, six swap
+ * controls with a rendered box, six remove controls, and the 4 curated /
+ * 2 uncurated media split, which moves if upgrade_catalog_from_seed() ever
+ * races first paint again.
+ *
+ * What is lost: pixel-level appearance of the plan table in four of six
+ * theme and view combinations (spacing, font rendering, badge and button
+ * styling, thumbnail cropping). A cosmetic regression there that changes no
+ * computed value would pass. plan-desktop-light-simple, every tablet and
+ * mobile plan capture and the whole workout-log table matrix stay
+ * byte-compared.
+ *
+ * This map moved here from section 8.10 of the retired visual-determinism
+ * plan, which keeps the evidence:
+ * https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/visual_determinism/PLANNING.md
+ * ADR-011 in docs/DECISIONS.md records the decision.
+ * `tests/test_visual_capture_contracts.py` pins this set so it cannot grow
+ * silently.
  *
  * This is an exemption from *byte comparison only*. The tests still run, still
  * render at 1440x900, and still fail on a console error.

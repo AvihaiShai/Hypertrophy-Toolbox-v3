@@ -7,7 +7,7 @@ the evidence document that owns each group.
 Two packets share this file:
 
 * **WP4.4-e** deleted 34 unreachable rule blocks. Evidence:
-  docs/CSS_PHASE4_WP4_4_E_LAYOUT_EVIDENCE.md.
+  https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/CSS_PHASE4_WP4_4_E_LAYOUT_EVIDENCE.md.
 * **The table-helper re-audit** deleted the nine `.tbl-show-*` / `.tbl-hide-*`
   breakpoint helpers WP4.4-e deferred, and replaced their occurrence-count pin
   with C1-C5. Evidence:
@@ -103,7 +103,7 @@ RETAINED_SNIPPETS = (
 #
 # Full record, including every denominator:
 # https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5e4db3304b200c5543ff072db5d5316a8d5d2ee7/docs/css_table_helpers_cleanup/EVIDENCE.md,
-# which supersedes docs/CSS_PHASE4_WP4_4_E_LAYOUT_EVIDENCE.md section 4a.
+# which supersedes https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/CSS_PHASE4_WP4_4_E_LAYOUT_EVIDENCE.md section 4a.
 # The C1-C5 banner below states what replaced the pin and why.
 BREAKPOINT_HELPER_CLASSES = (
     "tbl-show-sm",

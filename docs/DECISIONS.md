@@ -164,8 +164,9 @@ New cross-cutting or durable project decisions should be added here as lightweig
   tested the only approved capture-side repair hypothesis — removing compositor promotion at
   capture time — across `ubuntu-24.04` and `windows-2022`, control and treatment, with three fresh
   generations per arm. The treatment left 1/86 unstable on Linux and 3/86 on Windows; the
-  hypothesis was falsified. Full evidence and the per-capture replacement map are in
-  [`visual_determinism/PLANNING.md`](visual_determinism/PLANNING.md) §§8–9.
+  hypothesis was falsified. Full evidence is in the retired
+  [`visual_determinism/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/visual_determinism/PLANNING.md) §§8–9. The per-capture
+  replacement map is the `BYTE_GATE_EXEMPT` header comment in `e2e/visual-helpers.ts`.
 - **Decision**: **81 byte-gated captures plus five explicitly exempt captures protected by
   pinned semantic contracts, per platform, is the terminal visual contract.** The five are
   `workout-plan-desktop-{light,dark}`, `plan-desktop-{light,dark}-advanced`, and

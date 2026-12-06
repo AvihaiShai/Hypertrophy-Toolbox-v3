@@ -53,7 +53,6 @@ The archive container is indexed separately below.
 - [ai_workflow/](ai_workflow/) — current workflow rules and navigation
 - [ci_cd_expansion/](ci_cd_expansion/) — CI/CD expansion plan, settings-activation records and the machine-read B1 action inventory
 - [ci_cd_phase3/](ci_cd_phase3/) — pinned Pyright baseline used by CI
-- [export_deferred_proposals/](export_deferred_proposals/) — #712 council plan and dispositions for eight deferred export proposals; holds the large-export measurement and the leads #712 left unselected (decided under #784; the [follow-up plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/export_followups/PLANNING.md) is retired)
 - [ki005_controls_persistence/](ki005_controls_persistence/) — shipped KI-005; retains the held Stage 4 restoration baseline
 - [product/](product/) — always-active reference for shipped behavior, schema, and design
 - [project_direction/](project_direction/) — agreed project direction, owner decisions and workstream sequencing
@@ -62,7 +61,6 @@ The archive container is indexed separately below.
 - [test_inventory/](test_inventory/) — generated test inventory checked by CI
 - [testing_phase2/](testing_phase2/) — current, test-pinned accessibility exceptions
 - [testing_phase3/](testing_phase3/) — the JS-unit observation ledger
-- [visual_determinism/](visual_determinism/) — terminal visual contract and accepted residual under ADR-011
 
 ### Closed (history)
 
@@ -80,7 +78,6 @@ The [master handover](MASTER_HANDOVER.md) uses this archive for [earlier handove
 
 For current UI work, use the [design brief](product/DESIGN_BRIEF.md) for the shipped visual design and [app flow](product/APP_FLOW.md) for screen behavior. [PR #813](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/813) links to the retired redesign plans and mockups.
 
-- **[archive/ci_cd/](archive/ci_cd/)** - CI/CD improvement plan and the retained Phase 3 council plan (work shipped in PRs #40–#51). Note: the live `docs/ci_cd_phase3/pyright-baseline.json` CI artifact stays in the active tree (referenced by `.github/workflows/ci.yml`), not archived.
 - **[archive/VOLUME_TAXONOMY_AUDIT.md](archive/VOLUME_TAXONOMY_AUDIT.md)** - Phase 0 live database audit (2026-04-25). Completed audit, now archived.
 - **[archive/2026/local-first-assets/PLANNING.md](archive/2026/local-first-assets/PLANNING.md)** - Local-first navigation assets plan, council response matrix and as-built record (shipped #341); current contract: `tests/test_local_first_assets.py` and `static/vendor/*/NOTICE.md`.
 - **[archive/2026/worktree-plans/](archive/2026/worktree-plans/)** - Closed worktree cleanup plans, archived 2026-11-15 (#688) with their text unchanged apart from link repairs: [P1.2 ledger](archive/2026/worktree-plans/p1_2/PLANNING.md) (August 2026), [Operation A council record](archive/2026/worktree-plans/operation-a/PLANNING.md) and [drive-root amendment council record](archive/2026/worktree-plans/drive-root-amendment/PLANNING.md) (published in #659). The campaign was closed by #669; current rules: `ai_workflow/PARALLEL_WORKFLOW.md`, closeout: `worktree_cleanup/CLOSEOUT.md`.

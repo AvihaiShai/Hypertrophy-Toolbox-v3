@@ -506,7 +506,7 @@ Applied to **every** packet. A packet that cannot satisfy all six is rejected, n
 | Attribute | Value |
 |---|---|
 | **Production paths owned** | `static/css/layout.css` (exclusive) |
-| **Test/evidence paths owned** | `docs/CSS_PHASE4_WP4_4_E_LAYOUT_EVIDENCE.md`; `tests/test_css_wp4_4_layout_contracts.py` |
+| **Test/evidence paths owned** | [CSS_PHASE4_WP4_4_E_LAYOUT_EVIDENCE.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/CSS_PHASE4_WP4_4_E_LAYOUT_EVIDENCE.md); `tests/test_css_wp4_4_layout_contracts.py` |
 | **Selectors / declaration families in scope** | containers, shell spacing, responsive tables, grid utilities; 36 `@media` blocks; 24 `!important` lines; **and the dead `body.dark-mode` rule at `layout.css:1120`** (G5) |
 | **Explicit exclusions** | all other files. The `body.dark-mode` deletion is **conditional on re-proof** (G5) — if the re-proof under M1/M5/M6 shows it live, it stays and the finding is corrected in the evidence doc |
 | **Dependency / merge order** | after **a** |
