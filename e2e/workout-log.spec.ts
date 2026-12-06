@@ -1812,7 +1812,8 @@ test.describe('Exercise reference video modal (workout-log)', () => {
     const playBtn = firstRow.locator('.log-play-video-btn');
     await expect(playBtn).toBeVisible();
 
-    // Default seed is uncurated → search-variant icon + accessible name.
+    // The exercise picked above (the first option) has no curated video in the
+    // shipped catalog → search-variant icon + accessible name.
     const ariaLabel = await playBtn.getAttribute('aria-label');
     expect(ariaLabel).toMatch(/^Search YouTube for a /);
     await expect(playBtn.locator('i')).toHaveClass(/fa-search/);
@@ -1832,7 +1833,7 @@ test.describe('Exercise reference video modal (workout-log)', () => {
     const playBtn = page.locator('.workout-log-table .log-play-video-btn').first();
     await playBtn.click();
 
-    // Default seed is uncurated → straight to YouTube search, modal stays closed.
+    // Uncurated row → straight to YouTube search, modal stays closed.
     const opened = await page.evaluate(() => {
       // @ts-expect-error - test-only capture set above
       return window.__openedUrl as string | null;
@@ -1842,9 +1843,9 @@ test.describe('Exercise reference video modal (workout-log)', () => {
   });
 
   test('valid id (driven via JS) opens embed mode', async ({ page }) => {
-    // Server-rendered log rows can carry a real youtube_video_id, but no
-    // curated CSV ships with this branch — drive the modal via the public
-    // window API to exercise the embed path on the log page.
+    // Server-rendered log rows can carry a real youtube_video_id, but the
+    // exercise this block imports is uncurated — drive the modal via the
+    // public window API to exercise the embed path on the log page.
     await page.evaluate(() => {
       // @ts-expect-error - exposed by exercise-video-modal.js
       window.openExerciseVideoModal('dQw4w9WgXcQ', 'Test Log Exercise');

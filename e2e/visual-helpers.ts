@@ -78,8 +78,8 @@ export const IMAGE_SETTLE_TIMEOUT_MS = 15_000;
  * shared: six decoded thumbnails served from
  * /static/vendor/free-exercise-db/exercises/, six media buttons, six swap
  * controls with a rendered box, six remove controls, and the 4 curated /
- * 2 uncurated media split, which moves if upgrade_catalog_from_seed() ever
- * races first paint again.
+ * 2 uncurated media split, which moves if the fixture's plan rows or the
+ * shipped catalog's curated ids change.
  *
  * What is lost: pixel-level appearance of the plan table in four of six
  * theme and view combinations (spacing, font rendering, badge and button
