@@ -57,8 +57,8 @@ three as claims to be checked, never as the answer.
    ```
 4. Read the status-claiming documents and record **what each one asserts**,
    without adopting any of them:
-   - `docs/REFACTOR_PLAN.md` — shipped-packet table near the top, and the
-     **Owner review status table** near the bottom.
+   - `docs/REFACTOR_PLAN.md` — the closed-plan *Status* at the top and the
+     **Owner review status table** at the bottom.
    - `docs/MASTER_HANDOVER.md` — CLAUDE.md calls this canonical; it has
      nonetheless carried self-contradictory sections.
    - `docs/OPEN_WORK_EXECUTION_PLAN.md` — §0 is the work index. For migrated
