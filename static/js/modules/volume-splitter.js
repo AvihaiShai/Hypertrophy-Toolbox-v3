@@ -814,17 +814,15 @@ function renderVolumeHistory(tbody, history) {
     const focused = document.activeElement;
     const focusAction = tbody.contains(focused)
         && ['.activate-plan', '.load-plan', '.delete-plan'].find(action => focused.matches(action));
-    // SQLite orders the stored timestamp text. Date formatting does not determine the cutoff.
+    // created_at arrives as an HTTP date in UTC, so compare instants: they follow SQLite's
+    // order of the stored text, and every plan tied at the oldest instant shares the cutoff.
+    // Text order of those dates is weekday order (#856).
     const entries = Object.entries(history).map(([id, data]) => ({
         id,
         data,
-        timestamp: data.created_at,
+        timestamp: Date.parse(data.created_at),
         muscles: Object.values(data.muscles || {})
-    })).sort((a, b) => {
-        if (a.timestamp < b.timestamp) return 1;
-        if (a.timestamp > b.timestamp) return -1;
-        return 0;
-    });
+    })).sort((a, b) => b.timestamp - a.timestamp);
     const returnedKeys = entries.reduce((total, entry) => total + entry.muscles.length, 0);
     const cutoffTimestamp = returnedKeys === VOLUME_HISTORY_KEY_LIMIT ? entries.at(-1).timestamp : null;
     const visibleEntries = entries.filter(entry => !deletedPlanIds.has(entry.id));
