@@ -8,7 +8,7 @@ planning gate: [QUALITY_GATE.md](QUALITY_GATE.md), [AUTONOMY.md](AUTONOMY.md) an
 The design record lives in
 [CROSS_MODEL_ORCHESTRATION_PLAN.md](CROSS_MODEL_ORCHESTRATION_PLAN.md); the measured host
 evidence and the disposition of every review finding live in its
-[history file](../archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md).
+[history file](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md).
 
 ---
 
@@ -296,6 +296,6 @@ every record, so a fixture run can never be mistaken for a live one.
 
 - [CROSS_MODEL_ORCHESTRATION_PLAN.md](CROSS_MODEL_ORCHESTRATION_PLAN.md) — design record;
   host evidence, finding dispositions and the deferred heavier orchestration scope are in its
-  [history file](../archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md)
+  [history file](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md)
 - [QUALITY_GATE.md](QUALITY_GATE.md) — the gates a consult does not change
 - [AUTONOMY.md](AUTONOMY.md) — the four-layer model and what a consult does to layer 2

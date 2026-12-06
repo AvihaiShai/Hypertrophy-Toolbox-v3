@@ -17,7 +17,7 @@ read as claiming the owner saw the diff before it merged.
   read-only question
 - **Deferred scope:** the heavier `$orchestrate` mechanism and the PR-bus loop, planned
   and explicitly unimplemented — see
-  [Deferred mechanisms](../archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md#deferred-mechanisms--planned-not-implemented)
+  [Deferred mechanisms](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md#deferred-mechanisms--planned-not-implemented)
 - **Pre-council reviewers (advisory, historical):** Fable 5, Claude Opus 5
 
 This proposal extends the existing AI workflow; it does not create a second set of
@@ -27,19 +27,19 @@ quality gates. [`QUALITY_GATE.md`](QUALITY_GATE.md),
 
 > **This plan is closed.** The consult shipped as `9906105` and Gate 2 was ratified
 > post-merge. What remains below the implementation is deferred scope with no
-> authorisation attached. The [decision packet](../archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md#standalone-candidates--decision-packet)'s
+> authorisation attached. The [decision packet](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md#standalone-candidates--decision-packet)'s
 > five loose ends have since been resolved — packets **A, B and C shipped** and **D was
 > declined** — so the scope still deferred is the `$orchestrate` mechanism, the PR-bus
 > loop, and the MCP transport a heavier tier would use. A read-only re-probe on
 > **2026-08-14** found the preconditions behind the three host blockers that defer
 > `$orchestrate` unchanged, so all three are **inferred to still hold — from unchanged
 > preconditions, not re-measured**; see
-> [Host-readiness re-probe — 2026-08-14](../archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md#host-readiness-re-probe--2026-08-14-read-only).
+> [Host-readiness re-probe — 2026-08-14](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md#host-readiness-re-probe--2026-08-14-read-only).
 
 > **Reading order.** Section 0 below is the **v2 requirements brief**, redrafted
 > 2026-08-13 around the owner's G1–G3 goal clarification. The original 2026-08-01 brief
 > is superseded; it survives in git history and every finding that changed it is
-> dispositioned in the [Response matrix](../archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md#response-matrix). "Plan v1" further down is
+> dispositioned in the [Response matrix](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md#response-matrix). "Plan v1" further down is
 > the original state-machine draft, retained unmodified as the audit trail for the three
 > pre-council reviews. The plan that was actually built is
 > [Plan v2 — the consult mechanism](#plan-v2--the-consult-mechanism).
@@ -47,9 +47,9 @@ quality gates. [`QUALITY_GATE.md`](QUALITY_GATE.md),
 **Section map.** This file keeps the status header, Plan v2 and the sign-off. Section 0, both
 host-readiness re-probes, the Plan v1 drafts, every review and the council, the response matrix,
 the diff-time review and *Deferred mechanisms* moved on 2026-10-20, word for word, to
-[`CROSS_MODEL_ORCHESTRATION_HISTORY.md`](../archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md).
+[`CROSS_MODEL_ORCHESTRATION_HISTORY.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md), retired to Git history on 2026-12-06.
 Where the text here says "below" or "further down" about one of those sections, read that file.
-Before changing the consult adapter, read its [*Gate routing for a future adapter change*](../archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md#gate-routing-for-a-future-adapter-change).
+Before changing the consult adapter, read its [*Gate routing for a future adapter change*](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md#gate-routing-for-a-future-adapter-change).
 
 ---
 
@@ -196,7 +196,7 @@ side would have shipped half-broken.
 ## Sign-off
 
 - [x] **Host-readiness probe passed (C-1)** — re-run 2026-08-13 before any design work; see
-      [Host-readiness re-probe](../archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md#host-readiness-re-probe--2026-08-13). "Passed" here means
+      [Host-readiness re-probe](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md#host-readiness-re-probe--2026-08-13). "Passed" here means
       *executed and recorded*, and two of its three original pass conditions still **fail**
       (HR-2, HR-3). That is why the heavy mechanism is deferred and the consult is not.
 - [x] **Host-readiness re-probed 2026-08-14, read-only** — HR-2, HR-3 and HR-7 are all
@@ -204,11 +204,11 @@ side would have shipped half-broken.
       candidate local explanation now recorded for HR-2. Sustained through unchanged
       preconditions, **not** re-measurement, and the three are **not** equally well
       supported; see
-      [Host-readiness re-probe — 2026-08-14](../archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md#host-readiness-re-probe--2026-08-14-read-only)
-      and its [P1–P5 matrix](../archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md#post-upgrade-probe-matrix--p1-to-p5).
+      [Host-readiness re-probe — 2026-08-14](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md#host-readiness-re-probe--2026-08-14-read-only)
+      and its [P1–P5 matrix](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md#post-upgrade-probe-matrix--p1-to-p5).
 - [x] **Gate 0 complete** — signed by the owner in the Session 8 prompt, with one box
       deliberately left unchecked and its reason stated in the
-      [Section 0 sign-off](../archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md#section-0-sign-off--gate-0).
+      [Section 0 sign-off](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md#section-0-sign-off--gate-0).
 - [x] Fable 5 findings F5-1 – F5-8 recorded verbatim and dispositioned.
 - [x] Claude findings C-1 – C-12 dispositioned.
 - [x] Fable 5 second-pass findings F5B-1 – F5B-10 dispositioned.
@@ -227,10 +227,10 @@ side would have shipped half-broken.
       **post-merge ratification** — this document does not claim the owner approved the
       diff before it merged.
 
-**Nothing in this plan is open.** The [deferred mechanisms](../archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md#deferred-mechanisms--planned-not-implemented) are not open work items on
+**Nothing in this plan is open.** The [deferred mechanisms](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md#deferred-mechanisms--planned-not-implemented) are not open work items on
 this packet; each needs its own authorisation before anyone starts it. The decision
 packet's five loose ends are likewise discharged — A, B and C shipped, D declined — so what
 remains deferred is `$orchestrate`, the PR-bus loop, and the MCP transport a heavier tier
 would use. Reopening `$orchestrate` is **not** justified on the 2026-08-14 evidence; its
 trigger is an owner-approved Codex CLI upgrade, and elapsed time or a re-probe is not one
-([*The trigger for revisiting*](../archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md#the-trigger-for-revisiting)).
+([*The trigger for revisiting*](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md#the-trigger-for-revisiting)).

@@ -55,7 +55,7 @@ Unmigrated entries and retained sequencing stay in [OPEN_WORK_EXECUTION_PLAN.md]
   question. Shipped 2026-08-13. Read its first section before the first consult of a
   session: a consult sends text off this machine, and it answers no gate
 - [Cross-model orchestration plan](CROSS_MODEL_ORCHESTRATION_PLAN.md) — the design
-  record behind the protocol above; its [history file](../archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md) holds the measured host
+  record behind the protocol above; its [history file](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/cross-model-orchestration/CROSS_MODEL_ORCHESTRATION_HISTORY.md) holds the measured host
   evidence, the disposition of all thirty pre-council findings, the council review, and the
   heavier `$orchestrate` mechanism that remains **planned and deliberately unimplemented**
 - [Quality Gate](QUALITY_GATE.md) — change-type → required tests/reviewers map

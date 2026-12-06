@@ -13,10 +13,8 @@
 issues. [`OPEN_WORK_EXECUTION_PLAN.md`](OPEN_WORK_EXECUTION_PLAN.md) §0 retains the sequencing,
 decision gates and unmigrated entries (Q12, [`project_direction/AGREED_PLAN.md`](project_direction/AGREED_PLAN.md)
 §11). Its §0.2 holds every open owner decision and §0.4 every open obligation; this block does not
-repeat them. Earlier Current State blocks are in
-[`archive/2026/master-handover/CURRENT_STATE_HISTORY.md`](archive/2026/master-handover/CURRENT_STATE_HISTORY.md);
-the queue's earlier readings are in
-[`archive/2026/open-work/OPEN_WORK_EXECUTION_HISTORY.md`](archive/2026/open-work/OPEN_WORK_EXECUTION_HISTORY.md).
+repeat them. Earlier Current State blocks and the queue's earlier readings were retired to Git
+history on 2026-12-06: the [handover history](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/master-handover/CURRENT_STATE_HISTORY.md) and the [work queue history](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/open-work/OPEN_WORK_EXECUTION_HISTORY.md).
 The maintenance rule for this block is the subsection headed *Maintenance rule*.
 
 ### Corrections recorded 2026-11-15
@@ -126,7 +124,7 @@ Constraints to know before acting. Decisions and obligations live in queue §0.2
 - Backup confirmation residual 7, the UTC stamp in the pre-restore snapshot name; #820 tracks it. The [U2 plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/backup_confirmation_continuity/PLANNING.md) is retired.
 - [`release_pipeline/`](release_pipeline/PLANNING.md): R3, deep-gate entry conditions.
 - H-LINUX-UNSYNC-01 ([Gate 1 record](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE1.md), retired): option C landed as #548; the three scheduled compare readings are in CI PLANNING §16.11 (#583 / #641; queue §0.2).
-- The ADR-011 visual residual: [ADR-011](DECISIONS.md#adr-011-the-terminal-visual-contract-is-81-byte-gated-captures-plus-five-semantic-exemptions) holds the terminal contract, and the retired [visual-determinism plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/visual_determinism/PLANNING.md) keeps the evidence. [#837](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/837) tracks the functional suite's startup race.
+- The ADR-011 visual residual: [ADR-011](DECISIONS.md#adr-011-the-terminal-visual-contract-is-81-byte-gated-captures-plus-five-semantic-exemptions) holds the terminal contract, and the retired [visual-determinism plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/visual_determinism/PLANNING.md) keeps the evidence. [#837](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/837) tracks whether the previously reported catalog-upgrade startup race still reproduces.
 - The post-redesign review closed WS4 after #556 moved exercise removal into the Workout Plan service. Any future extraction needs a named handler, a concrete problem and separate approval. [Issue #594](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/594#issuecomment-7439918644) records the deferred removal follow-ups, including the partial commit when the final delete fails.
 - [`ci_cd_expansion/`](ci_cd_expansion/PLANNING.md): post-split scheduled qualification (readings in §16.11); settings — C3 applied 2026-11-19, C1c declined and C2 deferred by the owner the same day, C4 JS Unit open under #592 (C1b CodeQL applied scan-only 2026-10-24); F1/F3 unstarted; B4 and D1 declined 2026-11-19.
 
@@ -176,7 +174,7 @@ holds the detail.
 
 ### Known Windows visual reds — historical WP4.0 observations inside the accepted terminal residual
 
-[The full ledger is in the archive.](archive/2026/master-handover/CURRENT_STATE_HISTORY.md)
+[The full ledger is in the retired handover history.](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/master-handover/CURRENT_STATE_HISTORY.md)
 
 - The two observations are ADR-011 residuals: `BYTE_GATE_EXEMPT`, with no PNG.
 - They are bands; they are never rebaselined or gated on an exact pixel count.
@@ -188,7 +186,7 @@ holds the detail.
 
 ### Known LINUX visual reds — stale baselines after the WP4.4 CSS arc (2026-08-02)
 
-[The full ledger is in the archive.](archive/2026/master-handover/CURRENT_STATE_HISTORY.md)
+[The full ledger is in the retired handover history.](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/master-handover/CURRENT_STATE_HISTORY.md)
 
 - Closed 2026-08-04 (#294, #298). The 2026-08-02 measurement was "11 failed, 57 passed, 16 did not
   run"; with a serial suite, 11 is a floor. The unblock sequence is not to be re-run.
