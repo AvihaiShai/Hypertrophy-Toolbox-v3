@@ -186,6 +186,14 @@ def _get_column_names(db: DatabaseHandler, table: str) -> Set[str]:
         return set()
 
 
+def _backup_metadata(row: Dict[str, Any]) -> Dict[str, Any]:
+    """Return ``created_at`` as offset-less ISO 8601; Flask would label naive local time GMT (#843)."""
+    created_at = row['created_at']
+    if isinstance(created_at, datetime):
+        row['created_at'] = created_at.isoformat()
+    return row
+
+
 def create_backup(
     name: str,
     note: Optional[str] = None,
@@ -265,12 +273,13 @@ def create_backup(
             """)
         
         item_count = len(items)
-        
+        created_at = datetime.now()
+
         # Create backup header
         db.execute_query("""
             INSERT INTO program_backups (name, note, backup_type, schema_version, item_count, created_at)
             VALUES (?, ?, ?, ?, ?, ?)
-        """, (name, note, backup_type, BACKUP_SCHEMA_VERSION, item_count, datetime.now()), commit=False)
+        """, (name, note, backup_type, BACKUP_SCHEMA_VERSION, item_count, created_at), commit=False)
         
         # Get the newly created backup ID
         result = db.fetch_one("SELECT last_insert_rowid() as id")
@@ -326,7 +335,7 @@ def create_backup(
             'backup_type': backup_type,
             'schema_version': BACKUP_SCHEMA_VERSION,
             'item_count': item_count,
-            'created_at': datetime.now().isoformat()
+            'created_at': created_at.isoformat()
         }
     except BaseException as exc:
         if own_transaction:
@@ -409,7 +418,7 @@ def update_backup_metadata(
             (backup_id,),
         )
 
-        return dict(row) if row else None
+        return _backup_metadata(dict(row)) if row else None
 
 
 def list_backups() -> List[Dict[str, Any]]:
@@ -426,7 +435,7 @@ def list_backups() -> List[Dict[str, Any]]:
             ORDER BY created_at DESC
         """)
         
-        return [dict(b) for b in backups]
+        return [_backup_metadata(dict(b)) for b in backups]
 
 
 def get_backup_details(backup_id: int) -> Optional[Dict[str, Any]]:
@@ -459,7 +468,7 @@ def get_backup_details(backup_id: int) -> Optional[Dict[str, Any]]:
             ORDER BY exercise_order, routine, exercise
         """, (backup_id,))
         
-        result = dict(backup)
+        result = _backup_metadata(dict(backup))
         result['items'] = [dict(item) for item in items]
         
         return result
@@ -778,7 +787,7 @@ def get_latest_auto_backup() -> Optional[Dict[str, Any]]:
             LIMIT 1
         """)
         
-        return dict(backup) if backup else None
+        return _backup_metadata(dict(backup)) if backup else None
 
 
 def get_active_program_count() -> int:

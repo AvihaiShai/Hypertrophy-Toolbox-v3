@@ -62,7 +62,7 @@ def api_list_backups():
         - note: Optional note
         - backup_type: 'manual' or 'auto'
         - item_count: Number of exercises in backup
-        - created_at: Timestamp
+        - created_at: Local time the backup was saved, ISO 8601 without an offset
     """
     try:
         backups = list_backups()
