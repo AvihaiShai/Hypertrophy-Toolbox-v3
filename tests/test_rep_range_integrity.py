@@ -43,23 +43,12 @@ OTHER_ROUTINE = "GYM - Full Body - Workout B"
 
 
 @pytest.fixture
-def plan_row(clean_db, exercise_factory, workout_plan_factory):
+def plan_row(poisoned_plan_row):
     """Create a plan row, optionally forcing one column past the validator."""
 
-    created: set[str] = set()
-
     def _plan_row(name="Diagnostic Curl", routine=ROUTINE, column=None, value=None, **kwargs):
-        # exercises.exercise_name is the PRIMARY KEY, so a second plan row for
-        # the same exercise must not re-insert the catalog entry.
-        if name not in created:
-            exercise_factory(name, primary_muscle_group="Biceps")
-            created.add(name)
-        plan_id = workout_plan_factory(exercise_name=name, routine=routine, **kwargs)
-        if column is not None:
-            clean_db.execute_query(
-                f"UPDATE user_selection SET {column} = ? WHERE id = ?", (value, plan_id)
-            )
-        return plan_id
+        columns = {column: value} if column is not None else None
+        return poisoned_plan_row(name, routine, muscle="Biceps", columns=columns, **kwargs)
 
     return _plan_row
 
@@ -363,15 +352,8 @@ class TestABrokenScannerCannotMaskTheRealFailure:
         monkeypatch.setattr(rep_range_integrity, "DatabaseHandler", _explode)
 
     @pytest.fixture
-    def poisoned(self, clean_db, exercise_factory, workout_plan_factory):
-        exercise_factory("Broken Scanner Press", primary_muscle_group="Chest")
-        plan_id = workout_plan_factory(
-            exercise_name="Broken Scanner Press", routine=ROUTINE
-        )
-        clean_db.execute_query(
-            "UPDATE user_selection SET min_rep_range = ? WHERE id = ?", ("abc", plan_id)
-        )
-        return plan_id
+    def poisoned(self, poisoned_plan_row):
+        return poisoned_plan_row("Broken Scanner Press", ROUTINE, columns={"min_rep_range": "abc"})
 
     @pytest.mark.parametrize(
         ("url", "expected"),
@@ -408,15 +390,9 @@ class TestABrokenScannerCannotMaskTheRealFailure:
         assert response.get_json()["message"] == "Minimum reps must be a finite number."
 
     def test_suggestions_keep_their_original_message(
-        self, client, clean_db, exercise_factory, workout_plan_factory, broken_scanner
+        self, client, poisoned_plan_row, broken_scanner
     ):
-        exercise_factory("Broken Suggestion Press", primary_muscle_group="Chest")
-        plan_id = workout_plan_factory(
-            exercise_name="Broken Suggestion Press", routine=ROUTINE
-        )
-        clean_db.execute_query(
-            "UPDATE user_selection SET max_rep_range = ? WHERE id = ?", ("abc", plan_id)
-        )
+        poisoned_plan_row("Broken Suggestion Press", ROUTINE, columns={"max_rep_range": "abc"})
 
         response = client.post(
             "/get_exercise_suggestions", json={"exercise": "Broken Suggestion Press"}
@@ -453,16 +429,9 @@ class TestACorruptionErrorIsNeverDescribed:
         ],
     )
     def test_summary_routes_do_not_scan_after_a_database_error(
-        self, client, clean_db, exercise_factory, workout_plan_factory,
-        monkeypatch, url, expected,
+        self, client, poisoned_plan_row, monkeypatch, url, expected,
     ):
-        exercise_factory("Corruption Press", primary_muscle_group="Chest")
-        plan_id = workout_plan_factory(
-            exercise_name="Corruption Press", routine=ROUTINE
-        )
-        clean_db.execute_query(
-            "UPDATE user_selection SET min_rep_range = ? WHERE id = ?", ("abc", plan_id)
-        )
+        poisoned_plan_row("Corruption Press", ROUTINE, columns={"min_rep_range": "abc"})
 
         module = weekly_route if url == "/weekly_summary" else session_route
         target = (
@@ -489,15 +458,9 @@ class TestACorruptionErrorIsNeverDescribed:
         assert calls == []
 
     def test_excel_export_does_not_scan_after_a_database_error(
-        self, client, clean_db, exercise_factory, workout_plan_factory, monkeypatch
+        self, client, poisoned_plan_row, monkeypatch
     ):
-        exercise_factory("Corruption Excel", primary_muscle_group="Chest")
-        plan_id = workout_plan_factory(
-            exercise_name="Corruption Excel", routine=ROUTINE
-        )
-        clean_db.execute_query(
-            "UPDATE user_selection SET min_rep_range = ? WHERE id = ?", ("abc", plan_id)
-        )
+        poisoned_plan_row("Corruption Excel", ROUTINE, columns={"min_rep_range": "abc"})
 
         def _corrupt(*args, **kwargs):
             raise sqlite3.DatabaseError("database disk image is malformed")
@@ -518,15 +481,9 @@ class TestACorruptionErrorIsNeverDescribed:
         assert calls == []
 
     def test_suggestions_do_not_scan_after_a_database_error(
-        self, client, clean_db, exercise_factory, workout_plan_factory, monkeypatch
+        self, client, poisoned_plan_row, monkeypatch
     ):
-        exercise_factory("Corruption Suggest", primary_muscle_group="Chest")
-        plan_id = workout_plan_factory(
-            exercise_name="Corruption Suggest", routine=ROUTINE
-        )
-        clean_db.execute_query(
-            "UPDATE user_selection SET max_rep_range = ? WHERE id = ?", ("abc", plan_id)
-        )
+        poisoned_plan_row("Corruption Suggest", ROUTINE, columns={"max_rep_range": "abc"})
 
         def _corrupt(*args, **kwargs):
             raise sqlite3.DatabaseError("database disk image is malformed")

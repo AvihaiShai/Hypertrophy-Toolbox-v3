@@ -1020,15 +1020,9 @@ class TestUpdateExerciseWithAnUnusableStoredSibling:
     ROUTINE = "GYM - Full Body - Workout A"
 
     @pytest.fixture
-    def poisoned(self, clean_db, exercise_factory, workout_plan_factory):
+    def poisoned(self, poisoned_plan_row):
         def _poisoned(column, value="abc"):
-            name = "Edit Order Press"
-            exercise_factory(name, primary_muscle_group="Chest")
-            plan_id = workout_plan_factory(exercise_name=name, routine=self.ROUTINE)
-            clean_db.execute_query(
-                f"UPDATE user_selection SET {column} = ? WHERE id = ?", (value, plan_id)
-            )
-            return plan_id
+            return poisoned_plan_row("Edit Order Press", self.ROUTINE, columns={column: value})
 
         return _poisoned
 
