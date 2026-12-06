@@ -3,7 +3,7 @@
 *Status: **DECIDED AND EXECUTED**. Owner authorized A1 (defer Playwright) and B1
 (freeze stylelint) on 2026-08-03. Verified against `origin/main` @ `4e9b7d0`.*
 
-Source row: [`LEFTOVERS_BY_PRIORITY.md`](LEFTOVERS_BY_PRIORITY.md) P1.6.
+Source row: [`LEFTOVERS_BY_PRIORITY.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/6e2ae526453eae67bfcab6a84cd49a6b77d7c7db/docs/LEFTOVERS_BY_PRIORITY.md#p1--small-closeouts-that-remove-real-debt--all-retired-2026-08-13) P1.6.
 
 ---
 
