@@ -617,6 +617,10 @@ Owned by `utils/program_backup.py`. **These are the first two entries in
 **PK** `id`. **UNIQUE** `(name, created_at)`.
 **Indexes**: `idx_backups_created_at` on `created_at DESC`; `idx_backups_type`.
 
+`create_backup()` writes `created_at` as naive **local** time (`datetime.now()`), not the
+column's UTC default. The backup API returns it as ISO 8601 without an offset, the form a
+browser reads as local time (#843).
+
 `schema_version` is a **reserved informational label**, not an enforced compatibility contract:
 it is written and returned but never read to make a decision, and `restore_backup()` is
 deliberately version-blind. See [ADR-008](../DECISIONS.md). It is the column the *Constraint enforcement*

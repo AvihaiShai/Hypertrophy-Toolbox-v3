@@ -6,7 +6,8 @@ All notable changes to Hypertrophy Toolbox v3.
 
 ### Backup Center
 
-- Save current plan first now stamps the pre-restore snapshot name in the browser's local time instead of UTC (#820). Earlier snapshots keep their UTC stamps, so a name sort can misplace them among new ones. The library's Created date is still off by the host's UTC offset (#843).
+- Save current plan first now stamps the pre-restore snapshot name in the browser's local time instead of UTC (#820). Earlier snapshots keep their UTC stamps, so a name sort can misplace them among new ones.
+- The library's Created date now shows the local time a backup was saved instead of shifting it by the host's UTC offset (#843). The `/api/backups` list, detail and PATCH responses send `created_at` as offset-less local ISO 8601 (`2026-12-06T17:54:32.410833`), as POST already did, instead of a GMT-labelled HTTP date; POST now returns the stored value. Stored rows are unchanged.
 
 ### Backup and recovery
 
