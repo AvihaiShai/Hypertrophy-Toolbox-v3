@@ -214,6 +214,7 @@ def test_filters_hooks_processors_and_erase_route_present(factory_app, app_modul
     processors = factory_app.template_context_processors[None]
     assert app_module.inject_app_version in processors
     assert app_module.inject_scale_level in processors
+    assert app_module.inject_recovery_notice in processors
 
     assert app_module.apply_static_cache_policy in factory_app.after_request_funcs[None]
     assert factory_app.view_functions["erase_data"] is app_module.erase_data

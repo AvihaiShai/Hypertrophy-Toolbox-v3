@@ -97,7 +97,7 @@ def init_runtime(db_file: str | os.PathLike[str] | None = None) -> RuntimeInitOu
         snapshot = None
         if not seeded:
             upgrade_catalog_from_seed()
-            snapshot = create_startup_backup()
+            snapshot = create_startup_backup(require_user_data=True)
 
         outcome = RuntimeInitOutcome(
             Path(migration.database_path), migration.action, seeded, snapshot, False

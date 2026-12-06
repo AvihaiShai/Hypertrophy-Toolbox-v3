@@ -845,7 +845,21 @@ Separate from the Backup Center library, the application copies the whole SQLite
 before an erase, using SQLite's online-backup API, and keeps the newest 7. No snapshot is taken —
 and the erase response's `auto_backup` is `null` — when the database file is missing, holds fewer
 than 100 exercises, or `TESTING=1`; startup also skips it on the first run that has just copied
-the catalog seed. These files are outside the Backup Center and have no in-application restore.
+the catalog seed, and whenever no table that Erase All Data drops holds a row (or that cannot be
+read), so a restart after an erase or a corruption rotates nothing out. Rotation never deletes the
+up to 7 snapshots stamped at or before the oldest `database.db.corrupted_<timestamp>` file that
+still sits beside the database. These files are outside the Backup Center and have no
+in-application restore.
+
+### Quarantined-database notice
+
+When the database cannot be opened because SQLite reports it malformed, not a database or
+encrypted, the application renames it to `database.db.corrupted_<timestamp>` and starts with an
+empty one. While such a file sits beside the live database, every page shows a notice above the
+main content naming the newest damaged file, the database folder, the snapshot folder and its
+snapshot count, and linking the README recovery steps. It offers no restore control. **Dismiss**
+hides it in that browser until a newer damaged file appears; moving every
+`database.db.corrupted_*` file out of the folder removes it.
 
 ---
 

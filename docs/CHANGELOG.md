@@ -8,6 +8,11 @@ All notable changes to Hypertrophy Toolbox v3.
 
 - Save current plan first now stamps the pre-restore snapshot name in the browser's local time instead of UTC (#820). Earlier snapshots keep their UTC stamps, so a name sort can misplace them among new ones. The library's Created date is still off by the host's UTC offset (#843).
 
+### Backup and recovery
+
+- A quarantined database is now reported in the app (#822). While a `database.db.corrupted_<timestamp>` file sits beside the live database, every page shows a dismissible notice naming it, the database folder and the snapshot folder, with a link to the README recovery steps.
+- Startup snapshots no longer destroy good ones after a data loss. Startup skips the snapshot, and so rotates nothing out, when no table that Erase All Data drops holds a row. Rotation also never deletes the snapshots taken before the oldest quarantined file while that file exists. The pre-erase snapshot and its response are unchanged. The README recovery steps no longer rename, and later delete, the quarantined file.
+
 ### Retired documentation
 
 - Retired six records whose work is closed (docs batch 9). Each link opens the file at `77058bd0`.
