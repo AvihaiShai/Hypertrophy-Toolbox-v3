@@ -244,7 +244,7 @@ def collect_pytest() -> dict[str, int]:
 # suite, so machine-speed durations would leak into a file whose whole contract
 # is determinism; and it would make `Test Inventory Drift`, a required context,
 # fail on JS test OUTCOMES. Promoting the JS suite to required is decision D2's
-# to make (docs/testing_phase3/STEP12_JS_UNIT_GATE0.md section 7) and D2 is not
+# to make (https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md section 7) and D2 is not
 # signed. A collector choice must not decide it as a side effect.
 #
 # `--staticParse=false` is part of the collector, not a tuning knob -- it

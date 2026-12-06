@@ -24,7 +24,7 @@ Unmigrated entries and retained sequencing stay in [OPEN_WORK_EXECUTION_PLAN.md]
 ## Active feature plans
 - [Agent workflow v2.2](../agent_roles/PLANNING.md) — manager, requirements,
   implementation, and independent-QA role rollout; Gate 0/Gate 1 approved 2026-07-11
-- [Testing strategy](../TESTING_STRATEGY_PLANNING.md) — Phases 0–1 shipped; **Phase 2 is COMPLETE** — Packet A #342 (`1438a14`), Packet C #362 (`52331bf`), Packet D #366 (`f627161`), closed by #372 (`385ce52`). The release/tag half of Phase 4 SHIPPED as Packet R1, #374 (`5222db2`), with Phase 4 itself still open on §7.3 entry criteria 2 and 3. Detail in [`testing_phase2/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/testing_phase2/PLANNING.md). D4 is signed with bounded scope ([§8.1e](../TESTING_STRATEGY_PLANNING.md#81e-sixth-sign-off-2026-08-29--d4)); the `js-unit` half of D2 was approved conditionally 2026-10-21 and its §13.0 condition is met (#544 `b4a2653c`); `JS Unit (Vitest)` is still not a required context (C4 not approved; #592) (D6 signed 2026-08-14 as retain-informational, ADR-008; **D7 signed 2026-08-21** as keep-the-stance-and-document, §8.1d — the manual auto-backup recovery procedure is now in [`README.md`](../../README.md)); Phase 3's [step 12 expansion](../testing_phase3/STEP12_JS_UNIT_GATE0.md) is complete; Phase 5 remains proposed
+- [Testing strategy](../TESTING_STRATEGY_PLANNING.md) — Phases 0–1 shipped; **Phase 2 is COMPLETE** — Packet A #342 (`1438a14`), Packet C #362 (`52331bf`), Packet D #366 (`f627161`), closed by #372 (`385ce52`). The release/tag half of Phase 4 SHIPPED as Packet R1, #374 (`5222db2`), with Phase 4 itself still open on §7.3 entry criteria 2 and 3. Detail in [`testing_phase2/PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/testing_phase2/PLANNING.md). D4 is signed with bounded scope ([§8.1e](../TESTING_STRATEGY_PLANNING.md#81e-sixth-sign-off-2026-08-29--d4)); the `js-unit` half of D2 was approved conditionally 2026-10-21 and its §13.0 condition is met (#544 `b4a2653c`); `JS Unit (Vitest)` is still not a required context (C4 not approved; #592) (D6 signed 2026-08-14 as retain-informational, ADR-008; **D7 signed 2026-08-21** as keep-the-stance-and-document, §8.1d — the manual auto-backup recovery procedure is now in [`README.md`](../../README.md)); Phase 3's [step 12 expansion](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) is complete; Phase 5 remains proposed
 
 ## Closed and shipped (history)
 
@@ -35,14 +35,12 @@ Unmigrated entries and retained sequencing stay in [OPEN_WORK_EXECUTION_PLAN.md]
 - [User profile](../user_profile/README.md) — questionnaire + bodymap + insights card + Body Composition display hooks (#17/#18) all shipped
 - [Body Composition Issue #21](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5e4db3304b200c5543ff072db5d5316a8d5d2ee7/docs/archive/body_composition/development_issues.md) — Resolved 2026-05-23; PR #31 (`20b4b24`) + PR #32 (`94482d7`) + Profile hooks (`de3e4d0`)
 - [Theme-dark P3](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/css_theme_dark_p3/PLANNING.md) (retired to Git history 2026-12-05; pinned link) — both gates were signed, `P3-a0` shipped as #280 (`cd93480`), and the owner terminated the arc at a0. No later P3 packet is authorized
-- [app.py review](../APP_PY_REVIEW_PLAN.md) — P1–P5 all merged 2026-08-01, including packaged-smoke permanence and #266's post-merge hardening. Completion history; do not reopen
 - [Product documentation suite](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/archive/2026/product-docs/PRODUCT_DOCS_PLAN.md) (retired to Git history 2026-12-05; pinned link) — **executed**; the owner-selected subset shipped as [`docs/product/**`](../product/README.md) (App Flow, Backend Schema, Design Brief, plus the suite README). PRD and TECH_DESIGN were deliberately not built — see §8.5. Completion history; do not reopen
 
 ## History & decisions
 - [CHANGELOG](../CHANGELOG.md)
 - [DECISIONS](../DECISIONS.md) — durable project choices and lightweight ADRs
 - [Documentation Retention](DOC_RETENTION.md) — when to keep, archive, retire, or delete docs
-- [CLAUDE.md audit](../CLAUDE_MD_AUDIT.md)
 - [E2E testing notes](../E2E_TESTING.md)
 - [CSS ownership map](../CSS_OWNERSHIP_MAP.md)
 - [Volume taxonomy audit](../archive/VOLUME_TAXONOMY_AUDIT.md)
@@ -64,12 +62,6 @@ Unmigrated entries and retained sequencing stay in [OPEN_WORK_EXECUTION_PLAN.md]
 - [Autonomy Model](AUTONOMY.md) — Codex/Claude approval, sandbox, worktree, and review boundaries
 - [Parallel Workflow](PARALLEL_WORKFLOW.md) — one manager-led feature per checkout,
   DB isolation, and the tracked-DB commit rule
-- [Worktree Cleanup and Preservation Plan](WORKTREE_CLEANUP_PLAN.md) — historical
-  record of the 2026 worktree cleanup campaign, closed by owner decision on
-  2026-11-10. Its phases, gates and holds impose no current obligation; the standing
-  rule is in [Parallel Workflow](PARALLEL_WORKFLOW.md#completion-and-retained-worktrees).
-  The dated [closeout record](../worktree_cleanup/CLOSEOUT.md) records the October
-  work; this entry grants no operation approval
 - Folder orientation maps (Claude Code auto-loads on path entry):
   - [routes/CLAUDE.md](../../routes/CLAUDE.md)
   - [utils/CLAUDE.md](../../utils/CLAUDE.md)

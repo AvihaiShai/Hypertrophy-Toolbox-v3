@@ -1,6 +1,8 @@
 """Regression tests for the ``/erase-data`` confirmation guard.
 
-F5 of ``docs/APP_PY_REVIEW_PLAN.md``. The guard lives in ``app.py``'s real
+F5 of the retired app.py review plan
+(https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/APP_PY_REVIEW_PLAN.md).
+The guard lives in ``app.py``'s real
 route: it requires ``confirm == "ERASE_ALL_DATA"`` and snapshots before wiping.
 
 These drive the module-level app on a seeded scratch database. Only the

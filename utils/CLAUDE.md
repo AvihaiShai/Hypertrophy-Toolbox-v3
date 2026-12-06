@@ -15,6 +15,7 @@ All business logic and DB access. Routes call into here; nothing in here imports
 ## Gotchas
 - **Effective sets are informational only** (`effective_sets.py:6-7`). Never auto-adjust or block user actions on them.
 - **FLASK_DEBUG default mismatch**: `main()` in `app.py` defaults `'0'`, `database.py:88` defaults `'1'`. Result: `python app.py` runs Flask non-debug but DB uses DELETE-journal/FULL-sync (safe).
+- **`internal_error` in `errors.py` is unreachable today, and correct.** The class-keyed `Exception` handler owns unhandled exceptions, and production code never calls `abort()`, so only an explicit `abort(500)` or a raised `InternalServerError` reaches it. Keep it: no request is logged by both handlers. Moved from §2 and §3c of the retired [app.py review plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/APP_PY_REVIEW_PLAN.md#3c-third-round-check--the-internal_error-candidate-2026-08-01).
 - **`session_summary.py` vs `weekly_summary.py` — not duplicates.** `calculate_session_summary()` groups by routine with an optional date filter; `calculate_weekly_summary()` aggregates all routines weekly with no date filter and tracks frequency. The first imports only `EFFECTIVE_STATUS_MAP` from the second.
 
 ## See also

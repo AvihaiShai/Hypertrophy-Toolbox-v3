@@ -48,7 +48,7 @@ and `completed_at`; every Vitest step succeeded. That gives **50 / 0 / 0 / 0 / 0
 JS executions, with row 75's carrier still recorded as `cancelled`. **D2's recorded
 condition is therefore met.** This is the decision's effective state, not check
 promotion. The §13.0 receipt and rows 114–122 are in
-[`STEP12_JS_UNIT_GATE0.md`](../testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0.
+[`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0.
 
 **Ledger/Q4 receipt, 2026-10-22, cutoff `2026-10-22T15:24:52Z`:**
 §13.0 now records rows 123–131 through #557 (`b77cb742`), at
@@ -75,7 +75,7 @@ This removes the misleading suffix before the name becomes protected. Retaining
 `JS Unit (Vitest, non-required)` is also technically safe if deliberately chosen;
 renaming after protecting the old name can leave every PR waiting for a missing
 check. The renaming rule is in
-[`STEP12_JS_UNIT_GATE0.md` §7](../testing_phase3/STEP12_JS_UNIT_GATE0.md).
+[`STEP12_JS_UNIT_GATE0.md` §7](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md).
 
 ## Qualification
 
@@ -109,7 +109,7 @@ owner decision and documentation reconciliation, separate from engineering
 activation. This record does not claim that protection has changed.
 
 The repository explicitly requires a **“separate owner signature on D2 itself”**
-([step-12 §0.1](../testing_phase3/STEP12_JS_UNIT_GATE0.md)). The owner's direct
+([step-12 §0.1](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md)). The owner's direct
 answer above supplies that signature with its ledger prerequisite. It approves
 the bounded standalone rename. It grants no C4 settings authority; publication
 and named merge gates remain governed by the repository workflow.

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // Packet C of Testing Strategy Phase 3 step 12
-// (docs/testing_phase3/STEP12_JS_UNIT_GATE0.md §11).
+// (https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md §11).
 //
 // Covers exercises.js: the missing-ID early return, the module-level
 // double-delete guard and its finally release, both api.post argument triples,

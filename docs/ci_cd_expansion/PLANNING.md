@@ -595,7 +595,7 @@ The promotion PR must reconcile the two sets, `scripts/release_gate.py`, contrac
 
 The new ten-green standard for Operation A/Windows visual and seeded-failure proofs are proposed requirements, not claims that those proofs already ran. Reuse existing evidence where it covers them; do not rerun completed audits to manufacture a new history.
 
-**Targeted JS qualification reconciliation (architecture adviser, queried 2026-10-18):** canonical `STEP12_JS_UNIT_GATE0.md` §13.0 at audited `7ac1af2d2dc10be6bf6a5016c09bc5244cf37ed7` contains 39 qualifying successes (rows 26–64), through `2026-08-31T23:05:48Z`. Its declared T0 is `2026-08-27T23:18:21Z`; the strict mark is `2026-09-10T23:18:21Z`. Querying only the missing interval through `2026-09-11T00:00:00Z`, on `main`/`ci.yml`, returned the same eleven runs with and without a push-event filter. Every exact JS Unit job and its `Run Vitest with coverage` step succeeded:
+**Targeted JS qualification reconciliation (architecture adviser, queried 2026-10-18):** canonical [`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0 at audited `7ac1af2d2dc10be6bf6a5016c09bc5244cf37ed7` contains 39 qualifying successes (rows 26–64), through `2026-08-31T23:05:48Z`. Its declared T0 is `2026-08-27T23:18:21Z`; the strict mark is `2026-09-10T23:18:21Z`. Querying only the missing interval through `2026-09-11T00:00:00Z`, on `main`/`ci.yml`, returned the same eleven runs with and without a push-event filter. Every exact JS Unit job and its `Run Vitest with coverage` step succeeded:
 
 | Run | Head SHA | JS Unit job | Completed UTC |
 |---|---|---|---|

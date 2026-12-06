@@ -56,7 +56,7 @@ history.** **Nothing here authorizes a packet or a merge, and nothing here decla
 **Documentation debt closed:** 2026-08-29, later the same day, against `origin/main` @ `fe15225` —
 [#445](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/445), [#448](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/448), [#449](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/449) and [#451](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/451) **all merged**,
 each minting a JS-unit ledger row of its own. **Rows 27–40 are now written into
-[`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0** and are no longer owed.
+[`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0** and are no longer owed.
 §4, §8, §10 and §15 carry the new status; **§17 is the dated evidence log for this pass**, and
 §§12–14 and §16 are annotated where superseded rather than rewritten — §16 owns its pre-merge
 reading, which is preserved intact.
@@ -71,7 +71,7 @@ final Vitest expansion packet**, declaring **T0 `2026-08-27T23:18:21Z`** and the
 and **U3b's KI-011 Vitest helper coverage is RETIRED** rather than deferred. §4, §8, §10 and §15
 carry the new status; **§18 is the dated evidence log for this pass**, and §§13–17 are annotated where
 superseded rather than rewritten. **This plan still declares no T0 of its own** — the declaration
-lives in [`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0, which remains the
+lives in [`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0, which remains the
 only place a T0 may be declared, and §18 records that it is now made there. **Nothing here authorizes
 a packet or a merge, and in particular nothing here signs Q4 or D2 or promotes any context.**  
 **Owner ruling recorded:** 2026-08-29 — **R2.1 decided as ADR-010** in [`DECISIONS.md`](../../../DECISIONS.md), and its follow-through implemented. §4 Packet R2 (decision 1, its docstring dependency and its estimate), §8 (the R2 row and the residual paragraph), §15.1, §15.4 item 2 and §15.5 carry it; **§§13–14 are dated evidence and are left saying it was undecided**, which is what they were when written, and **§§11–12 and §16–19 do not mention R2.1 at all**. **This pass declares no T0 and touches none** — the determination recorded immediately above is untouched by it.  
@@ -211,7 +211,7 @@ the pre-#417 one.
 - Reconcile [`LEFTOVERS_BY_PRIORITY.md`](../../../LEFTOVERS_BY_PRIORITY.md) with the latest block in
   [`MASTER_HANDOVER.md`](../../../MASTER_HANDOVER.md); do not copy old findings forward without code
   verification.
-- Repair the unmatched `**` recorded in §11.8 — `docs/testing_phase3/STEP12_JS_UNIT_GATE0.md`
+- Repair the unmatched `**` recorded in §11.8 — [`testing_phase3/STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md)
   line 4371 (re-verified at `5111a7f`), inside a superseded ledger block #417 deliberately left
   standing. **Re-derive the count rather than carrying one forward, and record both the count and
   the strip method that produced it.** Scope the parity check to a paragraph, stripping fenced
@@ -405,7 +405,7 @@ R0 does not stay open to absorb them.
 ⚠️ **SUPERSEDED WINDOW POINTER, measured at the §21 cutoff:** the R0-era
 `2026-09-05T17:59:26Z` mark in this subsection is spent. The operative declaration is T0
 `2026-08-27T23:18:21Z`, strict mark `2026-09-10T23:18:21Z`, in
-[`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0. R0 remains closed;
+[`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0. R0 remains closed;
 this annotation changes the live pointer, not R0's dated evidence.
 
 **Work** *(completed)*
@@ -564,7 +564,7 @@ the figure fell rather than being re-estimated
    Gate 0. **Q4 / D2 remain unsigned and `js-unit` remains non-required**; a declared T0 is not a
    promotion and authorizes nothing.
    Read the operative T0 out of §13.0 of
-   [`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md), never out of this plan.
+   [`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md), never out of this plan.
    ~~The rows recording the restart are open in PR [#438](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/438), not merged, so `main`'s
    ledger still ends at row 23.~~ ⚠️ **AMENDED 2026-08-28 later the same day (§14.3): #438 merged
    as `2035852`**, so rows **24–26 and the restart record are on `main`** and the ledger ends at
@@ -1282,7 +1282,7 @@ classification table**, and the `Missing` row is rescoped to *"a `main` **`ci.ym
 `js-unit` job"* (still **0**). That change came from an explicit written owner instruction in the
 session that commissioned #417 — non-`ci.yml` runs "must not be mislabeled as missing JS-unit
 jobs" — and it now lives in
-[`testing_phase3/STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0, which
+[`testing_phase3/STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0, which
 is the durable source. §10 criterion 6 pins it.
 
 **The earlier draft of this section flagged a conflicting recollection. That flag is withdrawn.**
@@ -1452,7 +1452,7 @@ the instruction to close a hypothesis rather than add a speculative rule. Two de
 *(Now a **work item and acceptance criterion** under §4 Packet T0. The evidence is kept here.)*
 
 **An unmatched `**` opens a bold span that never closes** —
-`docs/testing_phase3/STEP12_JS_UNIT_GATE0.md:4371` (`:4326` before #417 shifted the line;
+[`testing_phase3/STEP12_JS_UNIT_GATE0.md:4371`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md#L4371) (`:4326` before #417 shifted the line;
 **line 4371 re-verified on `main` at `5111a7f`**):
 `` `2026-08-23T18:03:43Z`).** ``, inside a superseded ledger block. **#417 deliberately did
 not touch it** — that block is "left standing as that record", and repairing it is a
@@ -1569,7 +1569,7 @@ The suite the window qualifies is still **13 files / 231 cases**, byte-identical
 `31659a5 → 5111a7f`, so Q2's restart clause did not engage.
 
 The full job-level record lives in
-[`testing_phase3/STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0's
+[`testing_phase3/STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0's
 **post-#417 LIVE LEDGER** block, added by this PR. That document is the durable source; this
 subsection cites it and does not compete with it.
 
@@ -1809,7 +1809,7 @@ left to stand as if current.
 
 > ✅ **SUPERSEDED 2026-08-29 (§18.2) — THE CONDITIONAL IS RESOLVED.** The owner ruled #431 the
 > final expansion packet: **T0 `2026-08-27T23:18:21Z`**, **strict mark `2026-09-10T23:18:21Z`**,
-> declared in [`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0. **The
+> declared in [`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0. **The
 > paragraph below is preserved as the `288667d` reading it was** and was right not to declare a T0
 > it had no authority to declare. **Its "at least two Vitest expansions" is now one:**
 > U1-FOLLOWUP-1 stays OPEN and required, re-anchored to `2026-09-10T23:18:21Z`; U3b's KI-011 helper
@@ -1825,7 +1825,7 @@ final expansion packet is an owner determination and is OWED**; until it is made
 a measured fact and the new T0 is a conditional.
 
 **Three things this subsection deliberately does not do.** It does not declare a T0 — §13.0 of
-[`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md) is the ledger and the only
+[`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) is the ledger and the only
 place a T0 may be declared. It does not re-anchor U1-FOLLOWUP-1's deferral date, which is that
 packet's own record to amend. And it does not file U1-FOLLOWUP-1 as a packet in §4 or §7: its
 §v2.14 states the owner accepts that subsection as the authoritative record and that filing it
@@ -2084,7 +2084,7 @@ against an unusually concentrated residual, not per-diagnostic difficulty, and 9
 ### 14.3 The ledger reached `main` at row 26, and rows 27–33 are already owed
 
 **#438 merged as `2035852` at `2026-08-28T21:57:17Z`**, so §13.3's closing paragraph — *"`main`'s
-ledger still ends at row 23"* — is spent. [`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md)
+ledger still ends at row 23"* — is spent. [`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md)
 §13.0 on `main` now carries rows **24** (`f9726a3`, #435), **25** (`46f640c`, #437) and **26**
 (`288667d`, #431 — the restart row, 245 cases), together with the `THE WINDOW RESTARTED AT ROW 26`
 block. **The row count and the restart record are no longer in two different states.**
@@ -2316,7 +2316,7 @@ The prior owner-determination debt is retained below so the record shows how it 
 
 | # | The debt | Who discharged it | State |
 |---:|---|---|---|
-| 1 | **“Was #431 the final Vitest expansion packet?”** — the answer sets the JS-unit window's real T0 | **The owner**, 2026-08-29 | ✅ **DISCHARGED.** Ruled: **#431 was final**; **T0 `2026-08-27T23:18:21Z`**, **strict mark `2026-09-10T23:18:21Z`**, declared in [`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0. The owner-determination debt no longer blocks §15.4 item 4; the qualification window itself still time-gates evaluation until the strict mark, and item 4 remains unsigned. Of the two expansions this row named, **U1-FOLLOWUP-1** stays OPEN and required (re-anchored to the new mark) and **U3b's KI-011 helper coverage is RETIRED** |
+| 1 | **“Was #431 the final Vitest expansion packet?”** — the answer sets the JS-unit window's real T0 | **The owner**, 2026-08-29 | ✅ **DISCHARGED.** Ruled: **#431 was final**; **T0 `2026-08-27T23:18:21Z`**, **strict mark `2026-09-10T23:18:21Z`**, declared in [`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0. The owner-determination debt no longer blocks §15.4 item 4; the qualification window itself still time-gates evaluation until the strict mark, and item 4 remains unsigned. Of the two expansions this row named, **U1-FOLLOWUP-1** stays OPEN and required (re-anchored to the new mark) and **U3b's KI-011 helper coverage is RETIRED** |
 
 **§15.4 was NOT renumbered for this discharge, deliberately.** §17.5 recorded that removing numbered
 rows falsified three citations in files that pass could not touch; repeating the trick would mint
@@ -2337,7 +2337,7 @@ and none belongs in §15.4:
   now carries OD-1-W between OD-1 and OD-2.
 - **JS-unit ledger rows 27–40** — fourteen `main` runs produced a green `JS Unit` job after row 26.
   **All fourteen are written into
-  [`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0 by the PR carrying this
+  [`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0 by the PR carrying this
   board** (§17.2), and ~~**reach `main` when it merges** — until then `main`'s ledger still ends at
   row 26. What replaces this debt is not a backlog but the standing §11.10 mechanism: **this PR's
   own merge mints row 41**, which it cannot record.~~
@@ -2353,7 +2353,7 @@ and none belongs in §15.4:
   [#462](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/462) (`a857443`),
   [#457](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/457) (`8a1ad9d`) and this one —
   mints a further qualification row that a later pass must write**. **No height is predicted here**; read it
-  from [`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0.
+  from [`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0.
   ⚠️ **FORWARD READING AT THE §21 CUTOFF:** the standing prediction has resolved into seven
   observed, unwritten rows — **49–55**, minted by #458, #462, #457, #463, #464, #465 and #466.
   They remain owed; this plan does not transcribe them.
@@ -2536,7 +2536,7 @@ so merging §15 unchanged would have put a falsified status layer on `main`.
 | `routes/workout_plan.py` blob at `3807011`, `9eca101`, `3532f86` | `git rev-parse <rev>:routes/workout_plan.py` | `14c4683` / `14c4683` / `8bfc9bd` — that **#446** left the file alone and **#447** changed it |
 | #447's diff content | `git diff 1226e46 3532f86 -- routes/workout_plan.py`, and `git diff --name-only 1226e46 3532f86` | that the repair used **no `cast(`, no `type: ignore`, no `pyright: ignore`**, and that `pyrightconfig.json` is **not** in the two-file diff |
 | `pyright-baseline.json` @ `1226e46` and `3532f86` | `git show <rev>:docs/ci_cd_phase3/pyright-baseline.json`, then Σ of each entry's `count` against `_meta`; blobs `5e6e3c1` and `ea6d14f` | **9 / 2 / 1** then **0 / 0 / 0**, and §16.2's two-entry recomputation |
-| `STEP12_JS_UNIT_GATE0.md` §13.0 on `main` | `git show origin/main:docs/testing_phase3/STEP12_JS_UNIT_GATE0.md`, then the maximum leading numeric cell over its ledger rows | that the ledger's **highest row is 26** and nothing has been appended since #438 — §16.3 |
+| `STEP12_JS_UNIT_GATE0.md` §13.0 on `main` | `git show origin/main:https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md`, then the maximum leading numeric cell over its ledger rows | that the ledger's **highest row is 26** and nothing has been appended since #438 — §16.3 |
 | Live pyright | `npx pyright@1.1.410 --outputjson`, then `scripts/pyright_baseline_diff.py` | `errorCount` **0** over **239** files; gate **PASS**, 0 net-new |
 | Branch-vs-`main` diff | `git diff origin/main --stat`; `git rev-parse HEAD:docs/ci_cd_phase3/pyright-baseline.json` on both | one changed file, `docs/OPEN_WORK_EXECUTION_PLAN.md`, and an identical baseline blob — so the tree pyright analyzed is `main`'s |
 | Open-PR list | `gh pr list --state open` | "**#445** is the only open PR; no dependency PR" |
@@ -2635,7 +2635,7 @@ numbered row is 26. §14.3 numbered rows 27–33 and §14.5 numbered row 34. **T
 | **36** | [`33253693943`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/actions/runs/33253693943) | `3532f86` (#447) | `99103640118` | `success` | `2026-08-29T12:55:27Z` |
 
 Both are `CI/CD Pipeline` on `push`, `completed`/`success`, with **18 jobs and 18 `success`** —
-read at job level, per the method in [`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md)
+read at job level, per the method in [`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md)
 §6.1, which is that a run's overall conclusion is never a proxy for the `JS Unit` job's. The
 broad `gh run list --branch=main` query returns no other `main` run in the interval.
 
@@ -3019,7 +3019,7 @@ readings; where one is now spent as a live statement it carries an inline forwar
 annotated in place rather than rewritten. §4, §8, §10 and §15's status fields are updated in place,
 which is what those sections are for. **This pass declares no T0 of its own** — it records that the
 declaration was made by the owner and written into
-[`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0, which remains the only
+[`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0, which remains the only
 place a T0 may be declared. **Nothing here authorizes a packet or a merge, nothing here signs Q4 or
 D2, and nothing here promotes any context.**
 
@@ -3052,7 +3052,7 @@ one is retired.
 
 **The determination §13.3 opened, §14.3 carried, §16.3 restated and §15.2 held as its last live debt
 is MADE.** The ruling is recorded in full at its own site —
-[`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0, *OWNER RULING — #431 IS
+[`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0, *OWNER RULING — #431 IS
 THE FINAL EXPANSION PACKET* — and is summarised, not restated as an independent authority, here:
 
 | | |
@@ -3150,7 +3150,7 @@ is `5858c8497c571548e5116f4b660ff7702dd298b1` and `<sha>:vitest.config.js` is
 JS test case"*. **Q2's restart clause did not re-engage.**
 
 **Rows 42 and 43 are written by this pass, not owed by it.** Neither #454 nor #455 touched
-[`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md), so both rows were **unclaimed**
+[`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md), so both rows were **unclaimed**
 and the standing *"whichever pass lands first takes the next unclaimed row"* rule applies. The
 detail is in §13.0's rows-42–43 extension. ~~**Row 44** is what this pass's own merge mints, and it
 cannot record it.~~ ✅ **DISCHARGED — row 44 is written by the closeout pass (§20.2), and **the next unclaimed row** now sits in its place.**
@@ -3184,7 +3184,7 @@ obligation barred before `2026-09-10T23:18:21Z`.
 **This section is a dated evidence log, not a status layer.** §§11–19 stand as their own dated
 readings; where one is now spent as a live statement it carries an inline forward pointer here,
 annotated in place rather than rewritten. **Nothing here declares or changes a T0** — the
-declaration is [`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0's, made by
+declaration is [`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0's, made by
 the owner and recorded there; this pass only writes the row that PR's own merge minted. **Nothing
 here authorizes a packet or a merge, signs Q4 or D2, or promotes any context.**
 
@@ -3602,7 +3602,7 @@ and `visual-linux` is not authorized for the release gate**. No Linux baseline w
 ### 23.4 Exact JS-ledger debt
 
 #471 wrote rows 49–55, so the canonical ledger in
-[`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0 ends at **row 55**.
+[`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0 ends at **row 55**.
 Exactly four later qualifying `main` `ci.yml` observations exist at the cutoff, in creation order:
 
 | Owed row | Carrier | Run | JS-unit result |
@@ -3743,7 +3743,7 @@ of this docs-only worktree. The repo-wide open-PR query returned **zero**.
 ### 25.3 JS ledger and the next owed observation
 
 The exact job-level evidence is written as rows **56–64** in
-[`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0. All nine new carriers
+[`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0. All nine new carriers
 are attempt-1 `push` runs with 18/18 successful jobs and a successful exact-name JS-unit job.
 The ledger is now **64/64 green overall** and **39 consecutive greens on the declared 245-case
 suite (rows 26–64)**, with zero red, missing, skipped or cancelled results. This evidence changes
@@ -3829,7 +3829,7 @@ move. Re-running the experiment requires restoring the workflow under a fresh au
 ### 26.4 JS ledger: five owed observations, and a sixth this PR cannot record
 
 The canonical ledger in
-[`STEP12_JS_UNIT_GATE0.md`](../../../testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0 still ends at **row
+[`STEP12_JS_UNIT_GATE0.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md) §13.0 still ends at **row
 64** (`c809d02`). **Five qualifying `main` `ci.yml` observations have landed since and are owed.**
 This packet does not append them — it is a Gate-1 closeout, not a ledger packet — so it enumerates
 them at job level here for whichever authorized packet appends them next:

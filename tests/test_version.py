@@ -1,6 +1,8 @@
 """The app version is a single source, and templates cache-bust from it.
 
-F4 of ``docs/APP_PY_REVIEW_PLAN.md``. Frozen builds set
+F4 of the retired app.py review plan
+(https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/APP_PY_REVIEW_PLAN.md).
+Frozen builds set
 ``SEND_FILE_MAX_AGE_DEFAULT`` to a year, so an unversioned asset URL means an
 upgraded install keeps serving the previous build's CSS and JS from cache.
 Owner decision D2 introduced ``utils/version.py`` as the version source, since

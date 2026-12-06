@@ -1610,7 +1610,7 @@ jobs:
   # entry criterion 1.
   #
   # BLOCKING since 2026-08-01. The section 8.4 flip condition is discharged: the
-  # two plans that were adding tests have both merged -- docs/APP_PY_REVIEW_PLAN.md
+  # two plans that were adding tests have both merged -- https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/APP_PY_REVIEW_PLAN.md
   # packets P1-P5, and WPB.4 in PR #256 (`9fe5dbd`) -- and the committed inventory
   # matches a fresh regeneration on both platforms (this job is green on Linux;
   # `scripts/generate_test_inventory.py --check` is clean on Windows). That
