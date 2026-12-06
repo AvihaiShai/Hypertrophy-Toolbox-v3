@@ -2,6 +2,12 @@
 
 All notable changes to Hypertrophy Toolbox v3.
 
+## Unreleased - 2026-12-07
+
+### Workout Plan
+
+- After a swap, the row's **Movement Pattern** and **Movement Subpattern** now show the replacement exercise's values at once (#863). They used to keep the replaced exercise's values until the page reloaded. `POST /replace_exercise` adds `movement_pattern` and `movement_subpattern` to `updated_row`: the replacement's catalog values, or `null`. Its other fields, the schema and stored data are unchanged.
+
 ## Unreleased - 2026-12-06
 
 ### Backup Center

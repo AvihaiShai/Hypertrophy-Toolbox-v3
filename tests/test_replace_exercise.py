@@ -453,3 +453,46 @@ class TestReplaceExerciseResponseFormat:
         
         for field in expected_fields:
             assert field in updated_row, f"Missing field: {field}"
+
+    def test_updated_row_carries_the_replacement_movement_fields(
+        self, client, exercise_factory, workout_plan_factory
+    ):
+        """updated_row names the replacement's movement fields, null included (#863)."""
+        from utils.database import DatabaseHandler
+
+        current = exercise_factory(
+            "Machine Reverse Fly",
+            primary_muscle_group="Rear-Shoulder",
+            equipment="Machine",
+        )
+        exercise_factory(
+            "Machine Overhand Row",
+            primary_muscle_group="Rear-Shoulder",
+            equipment="Machine",
+        )
+        with DatabaseHandler() as db:
+            db.execute_query(
+                "UPDATE exercises SET movement_pattern = ?, movement_subpattern = ? "
+                "WHERE exercise_name = ?",
+                ("upper_isolation", "rear_delt", "Machine Reverse Fly"),
+            )
+            db.execute_query(
+                "UPDATE exercises SET movement_pattern = ?, movement_subpattern = ? "
+                "WHERE exercise_name = ?",
+                ("horizontal_pull", None, "Machine Overhand Row"),
+            )
+        plan_id = workout_plan_factory(exercise_name=current, routine="Pull Day")
+
+        there = client.post('/replace_exercise', json={"id": plan_id})
+        assert there.status_code == 200
+        there_row = there.get_json()['data']['updated_row']
+        assert there_row['exercise'] == "Machine Overhand Row"
+        assert there_row['movement_pattern'] == "horizontal_pull"
+        assert there_row['movement_subpattern'] is None
+
+        back = client.post('/replace_exercise', json={"id": plan_id})
+        assert back.status_code == 200
+        back_row = back.get_json()['data']['updated_row']
+        assert back_row['exercise'] == "Machine Reverse Fly"
+        assert back_row['movement_pattern'] == "upper_isolation"
+        assert back_row['movement_subpattern'] == "rear_delt"
