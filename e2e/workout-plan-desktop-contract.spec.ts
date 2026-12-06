@@ -21,8 +21,8 @@ import { test, expect, ROUTES, waitForPageReady } from './strict-fixtures';
  *   - progressive column disclosure regressing at 1440px in either view mode;
  *   - a theme surface losing its token colour or its text contrast;
  *   - a row losing its thumbnail, its swap control or its media button;
- *   - the curated/uncurated media split changing, which is the startup race the
- *     plan-bearing baselines used to be the only guard for;
+ *   - the curated/uncurated media split changing (the fixture's plan rows, the
+ *     shipped catalog's curated ids or the media button changed);
  *   - a table separator losing contrast.
  *
  * Runs at 1440x900 only. The viewport is deliberately unchanged: narrowing it
@@ -329,17 +329,16 @@ for (const theme of THEMES) {
         expect(row.thumbSrcOk, 'a thumbnail src left the vendored exercise directory').toBe(true);
 
         expect(row.mediaCount, 'one media button per seeded row').toBe(SEED_ROWS);
-        // The catalog upgrade must have completed before first paint. If it has
-        // not, every row falls back to the magnifier and this split moves —
-        // which is the startup race the plan-bearing baselines used to be the
-        // only guard for (PLANNING.md §0 cause 1).
+        // Four of the six seeded plan exercises are curated, so the split is
+        // 4 play / 2 search. It moves if the fixture's plan rows, the shipped
+        // catalog's curated ids or buildPlayButton change.
         expect(
           row.curated + row.uncurated,
           'a media button rendered neither the play nor the search icon',
         ).toBe(SEED_ROWS);
         expect(
           row.curated,
-          'curated/uncurated media split changed; the catalog upgrade may be racing first paint',
+          'curated/uncurated media split changed; check the fixture plan rows, the shipped catalog curated ids and buildPlayButton',
         ).toBe(4);
 
         expect(row.swapCount, 'one swap control per seeded row').toBe(SEED_ROWS);

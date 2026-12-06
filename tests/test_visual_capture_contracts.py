@@ -1,20 +1,17 @@
 """Determinism contracts for the visual-regression capture pipeline.
 
-Three defects made the 84-baseline visual suite nondeterministic across runs of
-the identical CI job at the identical SHA. Two of them are checkable from Python
-and are locked here; the third (media readiness) is a capture-time property and
-lives in ``e2e/visual-helpers.ts``.
+Three properties keep the visual captures deterministic. Two are checkable from
+Python and are locked here; the third (media readiness) is a capture-time
+property and lives in ``e2e/visual-helpers.ts``.
 
-**The startup race.** ``e2e/fixtures/database.visual.seed.db`` has no
+**The catalog upgrade.** ``e2e/fixtures/database.visual.seed.db`` has no
 ``youtube_video_id`` column. ``prepare_visual_db.py`` snapshots it and runs
 ``run_all_initializers()``, which ``ALTER TABLE``s the column in as all NULL.
-``app.py`` startup *then* runs ``upgrade_catalog_from_seed()``, which takes about
-1.6 s and populates 56 curated ids. Playwright's ``webServer`` readiness only
-waits for the TCP port, so any page served inside that window renders the
-uncurated branch of ``buildPlayButton`` (a magnifier icon) while a page served
-after it renders the curated branch (a play icon). Four of the six seeded plan
-exercises are curated, so every plan-bearing baseline had two legal renderings.
-The fix is to finish the catalog upgrade *before* the server starts.
+``upgrade_catalog_from_seed()`` then fills in 56 curated ids. ``buildPlayButton``
+renders a play icon for a curated row and a magnifier for an uncurated one, and
+four of the six seeded plan exercises are curated. The seeder runs the upgrade
+itself, so the prepared file already holds the catalog the server serves and
+``app.py`` startup finds nothing to do.
 
 **The Chromium surface limit.** A capture taller than 16,384 px does not fail —
 it silently truncates to a flat, unpainted tail. Two committed baselines
@@ -342,9 +339,9 @@ def test_the_committed_visual_seed_still_lacks_the_curated_video_column():
 def test_prepared_visual_db_ships_a_fully_upgraded_catalog(prepared_visual_db):
     """The prepared DB must already hold every curated id the shipped catalog has.
 
-    Without this the ids arrive ~1.6 s into ``app.py`` startup, after Playwright
-    has already accepted the port as ready, and ``buildPlayButton`` renders a
-    magnifier before that point and a play icon after it.
+    That keeps the prepared file identical to the catalog the server serves, so
+    the curated/uncurated split the plan contracts assert can be read from the
+    file. A failure means the committed seed or the seeder changed.
     """
     assert "youtube_video_id" in _columns(prepared_visual_db, "exercises")
 
@@ -354,19 +351,19 @@ def test_prepared_visual_db_ships_a_fully_upgraded_catalog(prepared_visual_db):
     prepared = _scalar(prepared_visual_db, CURATED_ID_SQL)
     assert prepared == shipped, (
         f"Prepared visual DB has {prepared} curated youtube_video_id rows but the "
-        f"shipped catalog has {shipped}. app.py startup would mutate the "
-        "difference in under a running capture."
+        f"shipped catalog has {shipped}. The seeder's catalog upgrade did not "
+        "bring the prepared DB up to the shipped catalog."
     )
 
 
 def test_prepared_visual_db_leaves_no_catalog_work_for_app_startup(
     prepared_visual_db, tmp_path, monkeypatch
 ):
-    """The race-closing property, asserted directly.
+    """A second upgrade against the same catalog must be a recorded no-op.
 
-    A second upgrade against the same catalog must be a recorded no-op. That is
-    what guarantees ``app.py`` cannot change a rendered value after Playwright
-    has decided the server is ready.
+    That is what makes the prepared file the catalog the server serves:
+    ``app.py`` startup short-circuits on the recorded content hash instead of
+    rewriting catalog-owned columns.
 
     Runs against a copy: the upgrade writes, and the module-scoped fixture is
     shared with the assertions below.
@@ -399,13 +396,11 @@ def test_prepared_visual_db_keeps_the_fixture_thumbnails(prepared_visual_db):
 
 
 def test_the_functional_seed_is_not_dragged_into_the_catalog_upgrade(prepared_e2e_db):
-    """``prepare_e2e_db.py`` reuses ``apply_migrations`` and must stay unchanged.
+    """``prepare_e2e_db.py`` reuses ``apply_migrations`` and keeps its default.
 
-    The functional suite asserts the *uncurated* branch of the video button
-    (``workout-plan.spec.ts``: "Seed rows are uncurated -> search-variant icon").
-    Upgrading its catalog is a separate, deliberate decision with its own
-    re-baselining cost, so the visual seeder opts in explicitly rather than
-    changing the shared helper's default.
+    The visual seeder opts in to the catalog upgrade explicitly; the functional
+    seed leaves it off, so its prepared file stays uncurated. This pins that
+    default of the shared helper.
     """
     assert _scalar(prepared_e2e_db, CURATED_ID_SQL) == 0
 def test_the_linux_inherited_red_ledger_names_only_real_or_exempt_baselines():
