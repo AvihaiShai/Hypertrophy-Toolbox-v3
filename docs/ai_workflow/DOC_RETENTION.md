@@ -67,7 +67,7 @@ Reference counts and source locations must be checked against the actual propose
 The two records archived on 2026-10-25 were retired to Git history on 2026-12-05;
 their assessment counts, edit dates and former hold dates remain historical.
 
-Search for the **shorthand** form too. The [archived handover](../archive/2026/master-handover/CURRENT_STATE_HISTORY.md) cites this family as
+Search for the **shorthand** form too. The [retired handover history](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/master-handover/CURRENT_STATE_HISTORY.md) cites this family as
 `` `_B`/`_C`/`_D`/`_E`/`_F`/`_G` `` after naming one file in full, so a grep for whole
 filenames alone reports a false zero.
 

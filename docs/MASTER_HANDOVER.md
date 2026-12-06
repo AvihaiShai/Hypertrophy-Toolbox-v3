@@ -13,10 +13,8 @@
 issues. [`OPEN_WORK_EXECUTION_PLAN.md`](OPEN_WORK_EXECUTION_PLAN.md) §0 retains the sequencing,
 decision gates and unmigrated entries (Q12, [`project_direction/AGREED_PLAN.md`](project_direction/AGREED_PLAN.md)
 §11). Its §0.2 holds every open owner decision and §0.4 every open obligation; this block does not
-repeat them. Earlier Current State blocks are in
-[`archive/2026/master-handover/CURRENT_STATE_HISTORY.md`](archive/2026/master-handover/CURRENT_STATE_HISTORY.md);
-the queue's earlier readings are in
-[`archive/2026/open-work/OPEN_WORK_EXECUTION_HISTORY.md`](archive/2026/open-work/OPEN_WORK_EXECUTION_HISTORY.md).
+repeat them. Earlier Current State blocks and the queue's earlier readings were retired to Git
+history on 2026-12-06: the [handover history](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/master-handover/CURRENT_STATE_HISTORY.md) and the [work queue history](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/open-work/OPEN_WORK_EXECUTION_HISTORY.md).
 The maintenance rule for this block is the subsection headed *Maintenance rule*.
 
 ### Corrections recorded 2026-11-15
@@ -176,7 +174,7 @@ holds the detail.
 
 ### Known Windows visual reds — historical WP4.0 observations inside the accepted terminal residual
 
-[The full ledger is in the archive.](archive/2026/master-handover/CURRENT_STATE_HISTORY.md)
+[The full ledger is in the retired handover history.](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/master-handover/CURRENT_STATE_HISTORY.md)
 
 - The two observations are ADR-011 residuals: `BYTE_GATE_EXEMPT`, with no PNG.
 - They are bands; they are never rebaselined or gated on an exact pixel count.
@@ -188,7 +186,7 @@ holds the detail.
 
 ### Known LINUX visual reds — stale baselines after the WP4.4 CSS arc (2026-08-02)
 
-[The full ledger is in the archive.](archive/2026/master-handover/CURRENT_STATE_HISTORY.md)
+[The full ledger is in the retired handover history.](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/master-handover/CURRENT_STATE_HISTORY.md)
 
 - Closed 2026-08-04 (#294, #298). The 2026-08-02 measurement was "11 failed, 57 passed, 16 did not
   run"; with a serial suite, 11 is a floor. The unblock sequence is not to be re-run.
