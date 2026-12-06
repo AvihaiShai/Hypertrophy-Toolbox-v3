@@ -12,10 +12,10 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1142** |
+| Playwright tests (chromium) | **1143** |
 | Playwright spec files | **35** |
 | Required functional gate — `E2E Functional (Chromium)` | **886** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **5244** across 154 files |
+| pytest collected nodes (deterministic subset) | **5245** across 154 files |
 | pytest test files (all) | **155** |
 | JS unit cases (Vitest) | **293** across 16 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
@@ -44,7 +44,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `nav-dropdown.spec.ts` | 42 | yes |
 | `profile-native-geometry.spec.ts` | 3 | — |
 | `profile-review-state.spec.ts` | 23 | — |
-| `program-backup.spec.ts` | 87 | — |
+| `program-backup.spec.ts` | 88 | — |
 | `progression.spec.ts` | 84 | yes |
 | `replace-exercise-errors.spec.ts` | 3 | yes |
 | `smoke-navigation.spec.ts` | 21 | yes |
@@ -165,7 +165,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_priority7_error_handling.py` | 28 |
 | `tests/test_profile_estimator.py` | 105 |
 | `tests/test_profile_estimator_contract.py` | 6 |
-| `tests/test_program_backup.py` | 47 |
+| `tests/test_program_backup.py` | 48 |
 | `tests/test_program_backup_execution_fields.py` | 17 |
 | `tests/test_program_backup_restore_fuzz.py` | 58 |
 | `tests/test_progression_plan_routes.py` | 24 |
