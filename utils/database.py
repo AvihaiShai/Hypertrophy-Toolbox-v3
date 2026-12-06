@@ -20,6 +20,11 @@ logger = get_logger()
 _SQLITE_CONVERTERS_REGISTERED = False
 _RECOVERY_ATTEMPTS: dict[str, bool] = {}
 
+# A quarantined database is renamed to ``<name>.corrupted_<stamp>`` beside it.
+# utils/auto_backup.py reads the same name to pin snapshots and to describe it.
+QUARANTINE_MARKER = ".corrupted_"
+QUARANTINE_STAMP_FORMAT = "%Y%m%d_%H%M%S"
+
 # Thread-safe lock for database operations to prevent concurrent write corruption
 _DB_LOCK = threading.RLock()
 
@@ -230,8 +235,8 @@ def _attempt_database_recovery(database_path: str) -> bool:
                 logger.warning("Unable to remove sidecar file %s during recovery", sidecar)
 
     if db_path.exists():
-        timestamp = _datetime.now().strftime("%Y%m%d_%H%M%S")
-        corrupted_path = db_path.with_name(f"{db_path.name}.corrupted_{timestamp}")
+        timestamp = _datetime.now().strftime(QUARANTINE_STAMP_FORMAT)
+        corrupted_path = db_path.with_name(f"{db_path.name}{QUARANTINE_MARKER}{timestamp}")
         try:
             db_path.rename(corrupted_path)
             logger.warning("Renamed corrupted database to %s", corrupted_path)

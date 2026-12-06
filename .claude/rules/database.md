@@ -86,7 +86,11 @@ databases are never replaced. The bootstrap is deliberately not called by
 tests and explicit empty-schema initialization remain empty.
 
 On corruption, `_attempt_database_recovery()` quarantines the bad file as
-`*.corrupted_<timestamp>` and a fresh empty DB is created on next init.
+`<name>.corrupted_<timestamp>` (`QUARANTINE_MARKER` / `QUARANTINE_STAMP_FORMAT` in
+`utils/database.py`) and a fresh empty DB is created on next init. `utils/auto_backup.py` reads the
+same name: `describe_quarantine()` feeds the page-wide notice (`inject_recovery_notice` in
+`app.py`), and snapshot rotation keeps the newest `AUTO_BACKUP_KEEP` snapshots stamped at or before
+the oldest quarantined file while it exists.
 
 ## Runtime paths (`utils/runtime_paths.py`)
 One resolver owns every mutable path. Precedence, highest first: `DB_FILE`
@@ -151,7 +155,7 @@ init_runtime():
   bootstrap_runtime_database()    ← copies catalog seed only when DB_FILE is missing
   run_all_initializers(force_base=False)  ← canonical schema registry sequence
   upgrade_catalog_from_seed()     ← additive catalog refresh; skipped when the seed just ran
-  create_startup_backup()         ← skipped for the pristine first-run seed copy
+  create_startup_backup(require_user_data=True)  ← skipped for the first-run seed copy and when no owned table holds a row
 ```
 Under the reloader only the serving child of `python app.py` calls it. The per-table
 `initialize_*` / `add_*_table` functions are registered in `utils/schema_registry.py`, not
