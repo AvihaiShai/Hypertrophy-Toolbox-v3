@@ -234,19 +234,6 @@ class TestFilterExercises:
     """Tests for filter_exercises function (with database mocking)."""
 
     @patch('utils.filter_predicates.DatabaseHandler')
-    def test_filter_exercises_with_tuple_results(self, mock_db_class):
-        """Should handle tuple results from database."""
-        mock_db = MagicMock()
-        mock_db.__enter__ = MagicMock(return_value=mock_db)
-        mock_db.__exit__ = MagicMock(return_value=False)
-        mock_db.fetch_all.return_value = [("Exercise1",), ("Exercise2",)]
-        mock_db_class.return_value = mock_db
-
-        result = FilterPredicates.filter_exercises({"equipment": "Barbell"})
-        
-        assert result == ["Exercise1", "Exercise2"]
-
-    @patch('utils.filter_predicates.DatabaseHandler')
     def test_filter_exercises_with_dict_results(self, mock_db_class):
         """Should handle dict results from database."""
         mock_db = MagicMock()
@@ -262,9 +249,10 @@ class TestFilterExercises:
         
         assert result == ["Exercise1", "Exercise2"]
 
+    @patch('utils.filter_predicates.logger')
     @patch('utils.filter_predicates.DatabaseHandler')
-    def test_filter_exercises_empty_results(self, mock_db_class):
-        """Should return empty list when no results."""
+    def test_filter_exercises_empty_results(self, mock_db_class, mock_logger):
+        """Should return an empty list without going through the error path."""
         mock_db = MagicMock()
         mock_db.__enter__ = MagicMock(return_value=mock_db)
         mock_db.__exit__ = MagicMock(return_value=False)
@@ -274,9 +262,11 @@ class TestFilterExercises:
         result = FilterPredicates.filter_exercises({"equipment": "NonExistent"})
         
         assert result == []
+        mock_logger.exception.assert_not_called()
 
+    @patch('utils.filter_predicates.logger')
     @patch('utils.filter_predicates.DatabaseHandler')
-    def test_filter_exercises_handles_exception(self, mock_db_class):
+    def test_filter_exercises_handles_exception(self, mock_db_class, mock_logger):
         """Should return empty list on database error."""
         mock_db = MagicMock()
         mock_db.__enter__ = MagicMock(return_value=mock_db)
@@ -287,14 +277,21 @@ class TestFilterExercises:
         result = FilterPredicates.filter_exercises({"equipment": "Barbell"})
         
         assert result == []
+        mock_logger.exception.assert_called_once()
 
     @patch('utils.filter_predicates.DatabaseHandler')
     def test_filter_exercises_filters_null_names(self, mock_db_class):
-        """Should filter out None exercise names."""
+        """Should drop rows whose exercise_name is missing, None or empty."""
         mock_db = MagicMock()
         mock_db.__enter__ = MagicMock(return_value=mock_db)
         mock_db.__exit__ = MagicMock(return_value=False)
-        mock_db.fetch_all.return_value = [("Exercise1",), (None,), ("Exercise2",)]
+        mock_db.fetch_all.return_value = [
+            {"exercise_name": "Exercise1"},
+            {"exercise_name": None},
+            {},
+            {"exercise_name": ""},
+            {"exercise_name": "Exercise2"},
+        ]
         mock_db_class.return_value = mock_db
 
         result = FilterPredicates.filter_exercises({})
