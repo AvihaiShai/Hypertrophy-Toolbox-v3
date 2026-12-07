@@ -83,8 +83,8 @@ function planRow(overrides = {}) {
     };
 }
 
-// The swap response's updated_row carries the same muscle and supporting keys
-// (utils/exercise_replacement.py) but no movement fields (#863).
+// The swap response's updated_row carries the muscle, movement and supporting keys
+// (utils/exercise_replacement.py).
 const REPLACEMENT = {
     id: 7,
     exercise: 'Barbell Curl',
@@ -93,6 +93,8 @@ const REPLACEMENT = {
     tertiary_muscle_group: null,
     advanced_isolated_muscles: 'long-head-bicep',
     utility: 'auxiliary',
+    movement_pattern: 'upper_isolation',
+    movement_subpattern: null,
     grips: 'underhand',
     stabilizers: 'wrist flexors',
     synergists: null,
@@ -214,7 +216,7 @@ describe('grouped Plan table cells', () => {
         });
     });
 
-    it('updates only the value of a grouped line on swap and leaves Movement as it was', () => {
+    it('updates only the value of each grouped line on swap, Movement included', () => {
         const row = renderRow(planRow());
 
         updateRowMetadata(row, REPLACEMENT);
@@ -228,8 +230,8 @@ describe('grouped Plan table cells', () => {
         expect(line(row, 'Synergists').querySelector('.plan-group-value').textContent).toBe('N/A');
         expect(row.querySelector('td[data-label="Utility"]').textContent).toBe('auxiliary');
         expect(row.querySelector('td[data-label="Grips"]').textContent).toBe('underhand');
-        expect(line(row, 'Movement Pattern').querySelector('.plan-group-value').textContent).toBe('horizontal_push');
-        expect(line(row, 'Movement Subpattern').querySelector('.plan-group-value').textContent).toBe('press');
+        expect(line(row, 'Movement Pattern').querySelector('.plan-group-value').textContent).toBe('upper_isolation');
+        expect(line(row, 'Movement Subpattern').querySelector('.plan-group-value').textContent).toBe('N/A');
     });
 
     it('edits Min Rep inside the Reps cell under its own label and saves only that field', async () => {

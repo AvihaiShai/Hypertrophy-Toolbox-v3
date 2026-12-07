@@ -68,13 +68,13 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 910
+      "tests": 889
     },
     "specs": [
       {
         "in_required_functional_set": true,
         "spec": "accessibility.spec.ts",
-        "tests": 61
+        "tests": 59
       },
       {
         "in_required_functional_set": true,
@@ -179,7 +179,7 @@
       {
         "in_required_functional_set": true,
         "spec": "smoke-navigation.spec.ts",
-        "tests": 34
+        "tests": 21
       },
       {
         "in_required_functional_set": true,
@@ -244,14 +244,14 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 96
+        "tests": 90
       }
     ],
     "total_spec_files": 35,
-    "total_tests": 1167
+    "total_tests": 1146
   },
   "pytest": {
-    "collected_deterministic": 5249,
+    "collected_deterministic": 5250,
     "deterministic_files": 155,
     "environment_dependent_files": [
       {
@@ -702,7 +702,7 @@
       },
       {
         "file": "tests/test_replace_exercise.py",
-        "tests": 17
+        "tests": 18
       },
       {
         "file": "tests/test_runtime_init.py",
@@ -2061,22 +2061,6 @@
       {
         "file": "static/js/modules/__tests__/workout-plan-state.test.js",
         "name": "workoutPlanState > is the same singleton across imports"
-      },
-      {
-        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
-        "name": "grouped Plan table cells > edits Min Rep inside the Reps cell under its own label and saves only that field"
-      },
-      {
-        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
-        "name": "grouped Plan table cells > keeps the replacement muscles after a swap and through Simple, Scientific and back"
-      },
-      {
-        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
-        "name": "grouped Plan table cells > renders each Muscles line with a decorative key, a hidden full label and the value in the current mode"
-      },
-      {
-        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
-        "name": "grouped Plan table cells > updates only the value of a grouped line on swap and leaves Movement as it was"
       }
     ],
     "collector": "vitest list --staticParse=false --json=<path>",
@@ -2144,13 +2128,9 @@
       {
         "cases": 2,
         "file": "static/js/modules/__tests__/workout-plan-state.test.js"
-      },
-      {
-        "cases": 4,
-        "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 297,
-    "total_files": 17
+    "total_cases": 293,
+    "total_files": 16
   }
 }

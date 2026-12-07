@@ -316,6 +316,72 @@ test.describe('Replace Exercise Functionality', () => {
   });
 });
 
+/**
+ * #863. The catalog has exactly one other exercise with Machine Reverse Fly's
+ * primary muscle and equipment (Rear-Shoulder, Machine), so its swap is
+ * deterministic, and the two differ in both movement fields. Measured on
+ * 2026-12-07 on the catalog the E2E server serves.
+ */
+const MOVEMENT_SWAP_ORIGINAL = 'Machine Reverse Fly';
+const MOVEMENT_SWAP_REPLACEMENT = 'Machine Overhand Row';
+const MOVEMENT_SWAP_VALUES = ['horizontal_pull', 'row'];
+
+guardedTest.describe('Swap refreshes the row movement values', () => {
+  guardedTest('a swapped row shows the replacement Movement Pattern and Subpattern before any reload', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await planPost(page.request, '/clear_workout_plan');
+    await addPlanRow(page.request, ROUTINE_A, MOVEMENT_SWAP_ORIGINAL);
+    const [record] = await planData(page.request);
+    const row = planRow(page, record.id);
+    const cells = ['Movement Pattern', 'Movement Subpattern'].map(label => row.locator(`[data-label="${label}"]`));
+    const shown = async () => {
+      for (const cell of cells) await expect(cell).toBeVisible();
+      return Promise.all(cells.map(async cell => (await cell.innerText()).replace(/\s+/g, ' ').trim()));
+    };
+    const volumeLoaded = () =>
+      page.waitForResponse(response => new URL(response.url()).pathname === '/api/volume_progress');
+    const firstVolume = volumeLoaded();
+    await loadPlan(page);
+    await firstVolume;
+    await setPlanView(page, 'advanced');
+    await expect(row.locator('.exercise-name')).toHaveText(MOVEMENT_SWAP_ORIGINAL);
+    const original = await shown();
+
+    const swapped = page.waitForResponse(response => new URL(response.url()).pathname === '/replace_exercise');
+    const swapVolume = volumeLoaded();
+    await row.getByRole('button', { name: 'Swap exercise' }).click();
+    const response = await swapped;
+    expect(response.ok()).toBe(true);
+    const { data } = await response.json();
+    expect(data.new_exercise, `precondition: ${MOVEMENT_SWAP_ORIGINAL} has exactly one same-muscle, same-equipment alternative`)
+      .toBe(MOVEMENT_SWAP_REPLACEMENT);
+    await expect(row.locator('.exercise-name')).toHaveText(MOVEMENT_SWAP_REPLACEMENT);
+    const afterSwap = await shown();
+    // A routine tab rebuilds the rows from the page's cached plan, not from the server.
+    await routineTab(page, ROUTINE_A).click();
+    await expect(row.locator('.exercise-name')).toHaveText(MOVEMENT_SWAP_REPLACEMENT);
+    const afterTab = await shown();
+
+    // Oracle: a fresh render of the stored replacement.
+    const [stored] = await planData(page.request) as unknown as Record<string, unknown>[];
+    expect([stored.movement_pattern, stored.movement_subpattern], 'precondition: the replacement catalog values')
+      .toEqual(MOVEMENT_SWAP_VALUES);
+    // The swap refreshes the volume panel after 150 ms. Let that fetch finish so the reload cannot interrupt it.
+    await swapVolume;
+    await loadPlan(page, true);
+    await setPlanView(page, 'advanced');
+    await expect(row.locator('.exercise-name')).toHaveText(MOVEMENT_SWAP_REPLACEMENT);
+    const fresh = await shown();
+    fresh.forEach((text, index) => {
+      expect(text, 'a fresh render shows the replacement catalog value').toContain(MOVEMENT_SWAP_VALUES[index]);
+      expect(text, 'precondition: the replacement shows another value than the original').not.toBe(original[index]);
+    });
+
+    expect(afterSwap, 'the swapped row, before any reload').toEqual(fresh);
+    expect(afterTab, 'the swapped row rebuilt from the cached plan, before any reload').toEqual(fresh);
+  });
+});
+
 test.describe('Superset Functionality', () => {
   test.beforeEach(async ({ page, request, consoleErrors }) => {
     consoleErrors.startCollecting();

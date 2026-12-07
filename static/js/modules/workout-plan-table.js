@@ -580,9 +580,10 @@ export function updateRowMetadata(row, updatedData) {
     });
     renderMuscleValues(row);
 
-    // Movement Pattern and Subpattern are not in the swap response (#863).
     const labelToKey = {
         'Utility': 'utility',
+        'Movement Pattern': 'movement_pattern',
+        'Movement Subpattern': 'movement_subpattern',
         'Grips': 'grips',
         'Stabilizers': 'stabilizers',
         'Synergists': 'synergists'

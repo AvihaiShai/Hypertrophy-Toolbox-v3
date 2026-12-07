@@ -345,8 +345,7 @@ column, and shows Min and Max side by side under Reps. Each value keeps its own 
 screen readers, and Min and Max keep their own **Edit Min Rep** and **Edit Max Rep** buttons.
 The table scrolls horizontally only while it is wider than the list panel; at default app
 scale it fits a 1920 px window in Scientific mode and, in Simple mode, windows from about
-1500 px. After a swap the Movement lines keep the replaced exercise's values until the page
-reloads (#863).
+1500 px.
 
 | Control | Action type | Endpoint / behavior |
 |---|---|---|
