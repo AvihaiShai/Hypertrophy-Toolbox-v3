@@ -8,6 +8,7 @@ type: project
 
 **Stage:** PLANNING.md §1.2
 **Date:** 2026-05-01
+**Retired sources:** the Phase 1 plan, [`PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/37ae8388557ab0cb7b482ec438db7d994700c3cf/docs/fatigue_meter/PLANNING.md), and [`BRAINSTORM.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/37ae8388557ab0cb7b482ec438db7d994700c3cf/docs/fatigue_meter/BRAINSTORM.md) were retired to Git history on 2026-12-07; the links open their last copies. Bare `§1.x` and `§2.x` are the plan's, bare `§16.x` and [`§24.B`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/37ae8388557ab0cb7b482ec438db7d994700c3cf/docs/fatigue_meter/BRAINSTORM.md#24b-concrete-phase-1-multiplier-scheme--threshold-numbers) the brainstorm's, and `§6` and `§7` this file's.
 **Audit DB state:** working-tree `data/database.db` (modified vs `f16335d`); `git status` shows `M data/database.db`. Pre-baseline DB still preserved as stash commit `caa457dd5bf81f9dae27b2e49ebd898f0a5fea3b` (shorthand `caa457d`; per §1.1 notes — pinning to the immutable hash because `stash@{0}` would shift if another stash is later pushed). The ~4KB growth since the locked baseline is incidental app activity — not user-content drift — but the audit was run against the live working DB on purpose so that the numbers match what Phase 1 code will see at startup.
 **git status --short --branch at audit start:**
 ```
