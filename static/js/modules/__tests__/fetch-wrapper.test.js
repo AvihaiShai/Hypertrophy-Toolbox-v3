@@ -94,6 +94,24 @@ describe('apiFetch request compatibility options', () => {
         expect(error).toEqual({ code: 'VALIDATION_ERROR', message: 'Refused', requestId: 'req_server' });
         expect(apiErrorDetails(error)).toBe(serverError);
         expect(apiErrorDetails({ ...error })).toBeUndefined();
+
+        // A response outside the standard envelope keeps no details.
+        fetch.mockResolvedValue({
+            ok: false,
+            status: 400,
+            headers: { get: () => 'application/json' },
+            json: vi.fn().mockResolvedValue({
+                ok: false, status: 'error', message: 'Outer', error: { ...serverError, message: 'Inner' },
+            }),
+        });
+        const nonStandard = await apiFetch('/example', {
+            showLoading: false,
+            showErrorToast: false,
+            retries: 0,
+        }).catch((caught) => caught);
+
+        expect(nonStandard.code).toBe('VALIDATION_ERROR');
+        expect(apiErrorDetails(nonStandard)).toBeUndefined();
     });
 });
 

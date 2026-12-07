@@ -30,12 +30,17 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 import pytest
 
 from tests.test_program_backup_restore_fuzz import (
+    _EN_DASH,
+    _EXECUTION_COLUMNS,
+    _ROUTINE,
     _record_execute_query,
+    _refused_row,
     _restore_write_statements,
     _snapshot_database,
 )
 from utils.database import DatabaseHandler
 from utils.program_backup import (
+    BackupLeaveOutRefused,
     BackupRestoreRefused,
     create_backup,
     restore_backup,
@@ -43,22 +48,13 @@ from utils.program_backup import (
 )
 
 
-_ROUTINE = "GYM - Full Body - Workout A"
 _BACKUP_NAME = "Restore The Rest Backup"
-_EN_DASH = "\N{EN DASH}"
-
-_EXECUTION_COLUMNS: Tuple[str, ...] = (
-    "execution_style",
-    "time_cap_seconds",
-    "emom_interval_seconds",
-    "emom_rounds",
-)
 
 _VALIDATION_MESSAGE = "leave_out_item_ids must be a non-empty list of distinct backup item ids"
 _STALE_MESSAGE = (
     "Backup 'Restore The Rest Backup' was not restored. Your current plan and workout log were "
-    "preserved; nothing was changed. The backup no longer holds the rows you chose to leave out, "
-    "so confirm the restore again."
+    "preserved; nothing was changed. The backup no longer has rows that restore refuses, so "
+    "confirm the restore again."
 )
 _NOTHING_MESSAGE = (
     "Backup 'Restore The Rest Backup' was not restored. Your current plan and workout log were "
@@ -75,17 +71,6 @@ def _execution(
 ) -> Dict[str, Any]:
     """All four execution columns of a backup item, so no row depends on what was captured."""
     return dict(zip(_EXECUTION_COLUMNS, (style, time_cap, interval, rounds)))
-
-
-def _refused_row(exercise: str, field: str, value: str, problem: str, routine: str = _ROUTINE):
-    """One expected ``error.rows`` entry."""
-    return {
-        "routine": routine,
-        "exercise": exercise,
-        "field": field,
-        "value": value,
-        "problem": problem,
-    }
 
 
 def _invalid_entry(exercise: str, reason: str, routine: str = _ROUTINE) -> Dict[str, str]:
@@ -328,11 +313,9 @@ def test_refusal_names_the_refused_item_ids_and_the_restorable_count(
 def test_refusal_exception_carries_item_ids_and_restorable_count(
     clean_db, exercise_factory, workout_plan_factory, workout_log_factory
 ):
-    """``BackupRestoreRefused`` still derives from ``Exception`` alone, still constructs from its
-    three original arguments, and now carries the refused item ids and the restorable count."""
+    """``BackupRestoreRefused`` still derives from ``Exception`` alone and now carries the refused
+    item ids and the restorable count."""
     assert BackupRestoreRefused.__bases__ == (Exception,)
-    legacy = BackupRestoreRefused(_BACKUP_NAME, [], 0)
-    assert legacy.backup_name == _BACKUP_NAME
 
     backup_id, ids = _seed_mixed_backup(exercise_factory, workout_plan_factory, workout_log_factory)
 
@@ -561,9 +544,7 @@ def test_leave_out_when_nothing_is_refused_is_stale_and_writes_nothing(
 
 def test_stale_leave_out_exception(clean_db, exercise_factory, workout_plan_factory, workout_log_factory):
     """``BackupLeaveOutRefused`` is its own ``Exception`` -- a ``ValueError`` would be answered
-    as ``NOT_FOUND`` -- and a stale confirmation leaves nothing out."""
-    from utils.program_backup import BackupLeaveOutRefused
-
+    as ``NOT_FOUND``."""
     assert BackupLeaveOutRefused.__bases__ == (Exception,)
     assert not issubclass(BackupLeaveOutRefused, ValueError)
 
@@ -579,7 +560,6 @@ def test_stale_leave_out_exception(clean_db, exercise_factory, workout_plan_fact
 
     assert excinfo.value.backup_name == _BACKUP_NAME
     assert excinfo.value.reason == "RESTORE_CONFIRMATION_STALE"
-    assert excinfo.value.left_out_count == 0
 
 
 # ---------------------------------------------------------------------------
@@ -631,8 +611,6 @@ def test_matching_leave_out_with_nothing_restorable_writes_nothing(
 def test_nothing_to_restore_exception(
     clean_db, exercise_factory, workout_plan_factory, workout_log_factory
 ):
-    from utils.program_backup import BackupLeaveOutRefused
-
     backup_id, ids = _seed_backup(
         exercise_factory,
         workout_plan_factory,
@@ -648,7 +626,6 @@ def test_nothing_to_restore_exception(
 
     assert excinfo.value.backup_name == _BACKUP_NAME
     assert excinfo.value.reason == "NOTHING_TO_RESTORE"
-    assert excinfo.value.left_out_count == 2
 
 
 # ---------------------------------------------------------------------------
@@ -816,7 +793,10 @@ def test_left_out_routine_is_rendered_and_the_response_serialises(
 
     refusal = _error_of(client.post(_restore_url(backup_id), json={}), _REFUSAL_KEYS)
     assert refusal["rows"] == [
-        _refused_row(refused, "execution_style", "tabata", _TABATA_PROBLEM, displayed_routine)
+        {
+            **_refused_row(refused, "execution_style", "tabata", _TABATA_PROBLEM),
+            "routine": displayed_routine,
+        }
     ]
     assert refusal["refused_item_ids"] == [ids[refused]]
     assert refusal["restorable_count"] == 1

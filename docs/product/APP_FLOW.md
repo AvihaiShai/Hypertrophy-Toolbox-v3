@@ -760,7 +760,7 @@ their original precision.
 | Open a backup | API | `GET /api/backups/<id>` → `NOT_FOUND` 404 for an unknown ID. Search, filtering and the list remain available during loading. If details fail to load, Retry details reloads the currently selected record |
 | Detail pane "Schema" stat | Presentation | Displays `schema_version` from the detail payload, defaulting to `1` when absent. Informational only — nothing branches on it and restore ignores it ([ADR-008](../DECISIONS.md)). Reads `2` for a backup saved since the execution fields were added to backups and `1` for an earlier one |
 | Rename / edit note | API | `PATCH /api/backups/<id>`. At least one of `name` / `note` is required (`VALIDATION_ERROR` 400 otherwise); the same limits as Save apply; an unknown id is `NOT_FOUND` 404 |
-| **Restore** | Presentation → API | Confirmation, then `POST /api/backups/<id>/restore`. The confirmation text states plainly that the current plan and all logged sessions will be cleared. A backup holding an execution style or timing value restore cannot interpret is refused as `VALIDATION_ERROR` 400 with `error.reason` `RESTORE_REFUSED`, and nothing is changed: an error toast carries the server's message for 30 seconds, no result panel is shown, and the confirmation stays open as **Restore refused**, listing every refused problem as `routine / exercise: problem`. When other rows can be restored it offers **Restore the rest**, which restores them and leaves the refused rows out; otherwise it says nothing else can be restored and offers no confirm button. Cancel, or choosing another backup, drops the refusal ([details](#execution-settings-and-when-a-restore-is-refused)) |
+| **Restore** | Presentation → API | Confirmation, then `POST /api/backups/<id>/restore`. The confirmation text states plainly that the current plan and all logged sessions will be cleared. A backup holding an execution style or timing value restore cannot interpret is refused as `VALIDATION_ERROR` 400 with `error.reason` `RESTORE_REFUSED`, and nothing is changed: an error toast carries the server's message for 30 seconds, no result panel is shown, and the confirmation stays open as **Restore refused**, which may offer **Restore the rest** ([details](#execution-settings-and-when-a-restore-is-refused)) |
 | Save current plan first | API | Offered inside the current Restore confirmation. Creates a manual, plan-only snapshot named `Pre-restore snapshot (YYYY-MM-DD HH:MM:SS)` in the browser's local time. On success the still-current confirmation announces its warning again, marks the plan saved and focuses Cancel while the confirmation still owns focus |
 | Delete | Presentation → API | Confirmation, then `DELETE /api/backups/<id>` |
 
@@ -855,9 +855,11 @@ page's limits cannot silently make an existing backup unrestorable ([ADR-015](..
 ids from `error.refused_item_ids`. It replaces the plan and clears every logged session like
 any restore, writes every other restorable row, and reports each left-out row in `invalid`
 after the rows skipped for their bounds, with its problems joined by `; ` as the reason; the
-message counts them "with invalid values" and the result panel lists them under Invalid
-values. The left-out rows stay unchanged in the backup. When `restorable_count` is zero, the
+message counts them "with invalid values" and the result panel lists them with their problems
+(under Invalid values when catalog-missing rows are listed too). The left-out rows stay unchanged in the backup. When `restorable_count` is zero, the
 confirmation says nothing else in the backup can be restored and offers no confirm button.
+Cancel, or choosing another backup, drops the refusal; after a refusal, focus moves from the
+confirm button to Cancel, so a repeated Enter cannot confirm Restore the rest.
 Save current plan first works as usual and keeps the refused confirmation. A missing, empty,
 malformed or non-object request body is a normal restore. The ids must match the backup's
 refused rows exactly when the request arrives; every other outcome is decided before the first

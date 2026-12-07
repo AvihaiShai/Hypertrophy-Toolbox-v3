@@ -151,7 +151,7 @@ _LEAVE_OUT_ITEM_IDS_MESSAGE = "leave_out_item_ids must be a non-empty list of di
 
 _LEAVE_OUT_REFUSED_ENDINGS = {
     RESTORE_CONFIRMATION_STALE: (
-        "The backup no longer holds the rows you chose to leave out, so confirm the restore again."
+        "The backup no longer has rows that restore refuses, so confirm the restore again."
     ),
     NOTHING_TO_RESTORE: (
         "Every row that could be restored holds execution settings that cannot be restored, "
@@ -279,7 +279,6 @@ def api_restore_backup(backup_id: int):
             restorable_count=refused.restorable_count,
         )
     except BackupLeaveOutRefused as refused:
-        # Must stay ahead of the ValueError branch, which answers NOT_FOUND.
         return error_response(
             "VALIDATION_ERROR",
             _not_restored_opening(refused.backup_name)

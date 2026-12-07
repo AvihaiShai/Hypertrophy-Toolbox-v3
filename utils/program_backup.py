@@ -78,8 +78,8 @@ class BackupRestoreRefused(Exception):
         rows: List[Dict[str, str]],
         row_count: int,
         *,
-        item_ids: Optional[List[int]] = None,
-        restorable_count: int = 0,
+        item_ids: List[int],
+        restorable_count: int,
     ) -> None:
         super().__init__(
             f"Backup '{backup_name}' was not restored: {row_count} row(s) hold "
@@ -88,7 +88,7 @@ class BackupRestoreRefused(Exception):
         self.backup_name = backup_name
         self.rows = rows
         self.row_count = row_count
-        self.item_ids: List[int] = list(item_ids) if item_ids is not None else []
+        self.item_ids = item_ids
         self.restorable_count = restorable_count
 
 
@@ -105,11 +105,10 @@ class BackupLeaveOutRefused(Exception):
     ``BackupRestoreRefused``, it must not derive from ValueError.
     """
 
-    def __init__(self, backup_name: str, reason: str, left_out_count: int) -> None:
+    def __init__(self, backup_name: str, reason: str) -> None:
         super().__init__(f"Backup '{backup_name}' was not restored: {reason}")
         self.backup_name = backup_name
         self.reason = reason
-        self.left_out_count = left_out_count
 
 
 class _RefusedItem(NamedTuple):
@@ -709,7 +708,7 @@ def restore_backup_with_counts(
                 "Backup restore refused: the backup has no refused rows to leave out",
                 extra={'backup_id': backup_id, 'backup_name': backup_name},
             )
-            raise BackupLeaveOutRefused(backup_name, RESTORE_CONFIRMATION_STALE, 0)
+            raise BackupLeaveOutRefused(backup_name, RESTORE_CONFIRMATION_STALE)
         if leaves_out_refused and not restorable:
             logger.warning(
                 "Backup restore refused: leaving rows out would restore nothing",
@@ -719,7 +718,7 @@ def restore_backup_with_counts(
                     'left_out_count': len(refused_ids),
                 },
             )
-            raise BackupLeaveOutRefused(backup_name, NOTHING_TO_RESTORE, len(refused_ids))
+            raise BackupLeaveOutRefused(backup_name, NOTHING_TO_RESTORE)
 
         # Refused items reach this point only when the caller left exactly them
         # out. The rendered routine is reported: a blob would not serialize.

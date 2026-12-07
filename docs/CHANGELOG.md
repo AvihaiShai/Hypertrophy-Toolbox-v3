@@ -18,7 +18,7 @@ All notable changes to Hypertrophy Toolbox v3.
 
 ### Backup Center
 
-- A refused restore can now **Restore the rest** (#819). The confirmation stays open as **Restore refused**, lists every refused row with its problem and offers to restore every other row; the left-out rows appear under Invalid values in the result and stay unchanged in the backup. When nothing else can be restored it says so and offers no confirm button. `POST /api/backups/<id>/restore` accepts an optional `{"leave_out_item_ids": [...]}` body naming exactly the ids in the refusal's new `error.refused_item_ids` (it also adds `error.restorable_count`). Ids that no longer match get a fresh refusal or `RESTORE_CONFIRMATION_STALE`, and a leave-out that would restore nothing gets `NOTHING_TO_RESTORE`; each is decided before anything is written. The refusal message now ends "it cannot be restored in full until these values are corrected", and a "not used by the style" problem quotes a value that is not an integer, so an empty string shows as `""`. A request without the field restores as before; the schema and stored data are unchanged.
+- A refused restore now stays open as **Restore refused**, lists each refused row and offers **Restore the rest**, which restores every other restorable row and lists the left-out ones with their problems in the result; the backup is unchanged (#819). `POST /api/backups/<id>/restore` accepts an optional `leave_out_item_ids`, which must equal the refusal's new `error.refused_item_ids`. A "not used by the style" problem now quotes a value that is not an integer, so an empty string shows as `""`. The schema and stored data are unchanged.
 
 ## Unreleased - 2026-12-06
 

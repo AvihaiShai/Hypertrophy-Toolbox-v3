@@ -494,8 +494,11 @@ function applyRestoreFailure(action, details) {
     }
 
     const focused = document.activeElement;
+    const cancel = byId('backup-action-cancel');
     renderPendingAction();
-    focusIfRemoved(focused, byId('backup-action-cancel'));
+    // The confirm button may now mean Restore the rest; a repeated Enter must not land on it.
+    if (focused === byId('backup-action-confirm-btn')) cancel.focus();
+    else focusIfRemoved(focused, cancel);
 }
 
 function getActionLauncher(action) {
