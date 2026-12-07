@@ -4,6 +4,10 @@ All notable changes to Hypertrophy Toolbox v3.
 
 ## Unreleased - 2026-12-07
 
+### Retired documentation
+
+- Retired the fatigue meter's Phase 1 [plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/37ae8388557ab0cb7b482ec438db7d994700c3cf/docs/fatigue_meter/PLANNING.md) and [brainstorm](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/37ae8388557ab0cb7b482ec438db7d994700c3cf/docs/fatigue_meter/BRAINSTORM.md), on the owner's request. Each link opens the file at `37ae8388`. Phase 1 shipped on 2026-05-03 (PR #7), and the Phase 1 and Phase 2 calibration windows both closed with no threshold change. [`fatigue_meter/PHASE2_PLANNING.md`](fatigue_meter/PHASE2_PLANNING.md) keeps the live calibration guardrails, the deferred Phase 3 work and the brainstorm's non-goals, now including the three it lacked: no sleep or nutrition tracking, no new daily input loops, and hypertrophy-relevant fatigue only. Its parking lot also records the brainstorm's unadopted proposal to exclude cardio entries, which the shipped queries score. That file, `calibration-notes.md`, `data-audit.md` and the `utils/fatigue.py` docstring now link the copies for the sections they cite.
+
 ### Page frame
 
 - All eleven pages now use up to 2560 px of width when the browser window is wider than 1800 px, instead of stopping at 1800 px (#848). Wider windows centre the frame, the gutters are unchanged, and nothing changes at 1800 px or narrower. The cap is in CSS pixels, so app scales below 100% bring side margins back on a 2560 px screen.

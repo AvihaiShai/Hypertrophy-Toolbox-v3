@@ -5,7 +5,8 @@ Phase 1 ships a single global fatigue score for a planned training session
 or week. This module is the math layer; route wiring (which reads
 `user_selection`) and the badge template come in later chapters.
 
-Per `docs/fatigue_meter/PLANNING.md` Stage 0:
+Per `docs/fatigue_meter/PLANNING.md` Stage 0 (retired; last copy at
+https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/37ae8388557ab0cb7b482ec438db7d994700c3cf/docs/fatigue_meter/PLANNING.md):
 - D3: fatigue uses **raw set count**, independent of `CountingMode`.
   Effective-sets logic in `utils/effective_sets.py` is unrelated and is
   not consulted here.
@@ -14,7 +15,8 @@ Per `docs/fatigue_meter/PLANNING.md` Stage 0:
 - D8: RIR multiplier is the discrete-bucket form below.
 - D10: planned `user_selection` is the data source — the route layer
   passes already-loaded rows in; this module never touches the DB.
-- D11: numbers locked from `BRAINSTORM.md §24.B`.
+- D11: numbers locked from `BRAINSTORM.md §24.B` (retired; last copy at
+  https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/37ae8388557ab0cb7b482ec438db7d994700c3cf/docs/fatigue_meter/BRAINSTORM.md).
 
 Per-set formula (§24.B):
     set_fatigue = pattern_weight * load_multiplier * intensity_multiplier

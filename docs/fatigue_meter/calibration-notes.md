@@ -15,6 +15,10 @@ generator scenario, not on the real production case). Per PLANNING.md §4.2's
 **Stage 4 closeout:** 2026-05-20 (owner-approved override of parked state).
 **Earlier history:** 2026-05-13 parked-status (Option 1) and 2026-05-20 bounded
 synthetic-override / coherence analysis pass are preserved below for context.
+**Retired sources:** the Phase 1 plan, [`PLANNING.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/37ae8388557ab0cb7b482ec438db7d994700c3cf/docs/fatigue_meter/PLANNING.md),
+and [`BRAINSTORM.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/37ae8388557ab0cb7b482ec438db7d994700c3cf/docs/fatigue_meter/BRAINSTORM.md) were retired
+to Git history on 2026-12-07; the links open their last copies. Bare `§3.x` and
+`§4.x` are the plan's, and bare [`§24.B`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/37ae8388557ab0cb7b482ec438db7d994700c3cf/docs/fatigue_meter/BRAINSTORM.md#24b-concrete-phase-1-multiplier-scheme--threshold-numbers) is the brainstorm's.
 
 ---
 
