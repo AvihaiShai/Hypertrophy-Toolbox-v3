@@ -47,11 +47,11 @@ Required-reviewers cell.
 | DB / schema | `utils/db_initializer.py`, `utils/database.py`, `utils/program_backup.py`, `utils/auto_backup.py` | full `pytest` + manual backup/restore smoke | `code-reviewer` + `architecture-reviewer` |
 | Business logic | `utils/**.py` (non-DB) | `pytest tests/test_<module>.py` | `code-reviewer`; + `product-risk-reviewer` if `effective_sets` / `weekly_summary` / `session_summary` / `progression` / `fatigue` touched |
 | Frontend (template) | `templates/**` | matching Chromium specs from the feature map below | none required |
-| Frontend (JS) | `static/js/**` | matching Chromium specs from the feature map below + manual smoke if interactive + **regenerate `docs/test_inventory/` whenever a `*.test.js` case is added, removed or renamed** — the Vitest row below makes that a required-check trip, the same gap the parametrized-configuration note calls out | none required |
+| Frontend (JS) | `static/js/**` | matching Chromium specs from the feature map below + manual smoke if interactive + `npm run test:js` (required check `JS Unit (Vitest)`) + **regenerate `docs/test_inventory/` whenever a `*.test.js` case is added, removed or renamed** — the Vitest row of the *What trips `Test Inventory Drift`* table below makes that a required-check trip, the same gap the parametrized-configuration note calls out | none required |
 | CSS | `scss/**` | `/build-css` + `e2e/visual.spec.ts` if visual surface changes | none required |
 | CSS (static bundles) | `static/css/**`, excluding the generated `bootstrap.custom.min.css*` (see the `scss/**` row) | **Shared surfaces** (`base`, `layout`, `components`, `navbar`, `a11y`, `motion`, `theme-dark`, `tokens`): full `pytest` — the cascade contracts (`tests/test_css_cascade_contracts.py`, `tests/test_visual_selector_contracts.py`) run inside that total; any edit to them must be explicitly scoped, justified, and must not weaken an existing guarantee — + Chromium `smoke-navigation`, `nav-dropdown`, `accessibility`, `dark-mode`, `summary-pages`, `volume-progress`, `fatigue`, `fatigue-stage4-smokes`, `ui-hardening` + the full `visual.spec.ts` matrix (66 tests per platform over 11 pages) + seven-surface Stylelint (`node scripts/css_audit/stylelint_surfaces.mjs`), no category may rise without a recorded owner exception + the Linux visual deep gate (`Deep Gate Visual (Linux)`, `.github/workflows/deep-gate-visual.yml`; `gh workflow run deep-gate-visual.yml`), read under ADR-011 and the retired [visual-determinism plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/visual_determinism/PLANNING.md#81-what-it-looked-like) §8.1 (a green reached through retries is not a pass); the inherited-reds ledger is spent and is not a reconciliation target. **Page bundles** (`pages-*.css`): that page's specs from the feature map below + its `visual.spec.ts` variants + Stylelint on the edited file | none required; a shared-surface change is **Large** at plan stage |
 | E2E spec | `e2e/**` | run the spec; intentionally re-baseline if visual | none required |
-| Tooling / scripts | `scripts/**` at the repository root only — `e2e/scripts/**` stays with the **E2E spec** row above; when two rows match a path, the more specific glob wins | The union from the stem + directory-token search under Targeted-test derivation. If it is empty, `/verify-suite`. **`/verify-suite` regardless of what the search returns** when the changed script writes the `exercises` catalog (`fatigue_stage1_cleanup.py`, `fatigue_movement_pattern_cleanup.py`, `apply_free_exercise_db_mapping.py`, `apply_youtube_curated.py`), writes a committed baseline (`css_audit/emit_baseline.py`), sits on the packaged-artifact path (`stage_package_assets.py`, imported by `Hypertrophy-Toolbox.spec`), or implements one of the two blocking gates below (`generate_test_inventory.py`, `pyright_baseline_diff.py`). Adding or removing a `.py` or `.mjs` file other than `__init__.py` or `p3_*` under `scripts/css_audit/` also requires `tests/test_css_theme_dark_p3_audit_contracts.py` | `code-reviewer`; + `product-risk-reviewer` if the script writes the `exercises` catalog |
+| Tooling / scripts | `scripts/**` at the repository root only — `e2e/scripts/**` stays with the **E2E spec** row above; when two rows match a path, the more specific glob wins | The union from the stem + directory-token search under Targeted-test derivation. If it is empty, `/verify-suite`. **`/verify-suite` regardless of what the search returns** when the changed script writes the `exercises` catalog (`fatigue_stage1_cleanup.py`, `fatigue_movement_pattern_cleanup.py`, `apply_free_exercise_db_mapping.py`, `apply_youtube_curated.py`), writes a committed baseline (`css_audit/emit_baseline.py`), sits on the packaged-artifact path (`stage_package_assets.py`, imported by `Hypertrophy-Toolbox.spec`), or implements one of the two script-backed blocking gates below (`generate_test_inventory.py`, `pyright_baseline_diff.py`). Adding or removing a `.py` or `.mjs` file other than `__init__.py` or `p3_*` under `scripts/css_audit/` also requires `tests/test_css_theme_dark_p3_audit_contracts.py` | `code-reviewer`; + `product-risk-reviewer` if the script writes the `exercises` catalog |
 | CI workflows | `.github/workflows/**` | full `pytest` — seven test files parse `ci.yml` (`test_playwright_shard_launcher_contracts`, `test_playwright_runner_contracts`, `test_python_version_contract`, `test_node_version_contract`, `test_css_cascade_contracts`, `test_compiled_css_drift_gate_contracts`, `test_release_workflow_contracts`) and no path glob routes to them + regenerate `docs/test_inventory/` if the `e2e-functional-shard` spec list changed | `code-reviewer` + `architecture-reviewer` if a job is added, removed, or converted to `uses:` |
 | AI workflow / agent config | `.claude/**`, `CLAUDE.md`, `*/CLAUDE.md`, `docs/ai_workflow/**` | manual dry-run/self-review; run tests only if source behavior changed | `code-reviewer` or careful self-review |
 | Product docs only | `docs/**`, `*.md` excluding AI workflow files above | none unless examples/scripts changed | none |
@@ -62,14 +62,15 @@ Required-reviewers cell.
 
 ## Blocking CI gates the change-type table does not derive
 
-Two required checks fail on changes the table above does not route to. Neither is
-*narrowly* path-scoped — both are triggered by broad, cross-cutting conditions — so
+Three required checks fail on changes the table above does not route to. None is
+*narrowly* path-scoped — all three are triggered by broad, cross-cutting conditions — so
 they are named here once rather than duplicated into every row.
 
 | Check name (branch protection, verbatim) | What actually blocks | Fix when it reds |
 |---|---|---|
 | `Test Inventory Drift` | `scripts/generate_test_inventory.py --check` against the committed `docs/test_inventory/`. The job has been red-on-drift since 2026-08-01; it entered branch protection later, re-derived 2026-08-04. The check is a whole-file text diff, so *any* difference reds. | Run `python scripts/generate_test_inventory.py` and commit the regenerated artifact. Never hand-edit it. Never edit the workflow. **And never regenerate while an untracked or gitignored `.md` sits in a globbed surface directory** — that reds `--check` locally while CI is green, and regenerating bakes the local file into the committed artifact. Commit that file or give it a `.local.md` suffix first. |
 | `Type Check (tsc blocking + pyright measure-only)` | **Two** blocking steps, despite the name. `tsc --noEmit` must report zero errors. Separately, `scripts/pyright_baseline_diff.py` fails on net-new pyright diagnostics against `docs/ci_cd_phase3/pyright-baseline.json`. Only the pyright *count* step is measure-only; the baseline diff beside it is not. | Fix the net-new diagnostic. Re-baselining to make it pass is an owner decision, not a repair. |
+| `JS Unit (Vitest)` | `npm run test:js -- --coverage` on every PR and push, with no path filter. A failing case, or a `static/js/**/*.test.js` file that cannot be collected, reds it, so a change to `static/js/**`, `vitest.config.js` or the npm dependency tree can trip it. Coverage is report-only, with no threshold. Required since 2026-12-07 ([#801](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/801)). | Run `npm run test:js` locally: neither `/run-tests` nor `/verify-suite` runs Vitest. Fix the test or the code. Never add `if:`, `needs:` or `continue-on-error` to the job, and never rename it. |
 
 **What trips `Test Inventory Drift`.** The artifact pins six change surfaces, not one:
 
@@ -84,7 +85,7 @@ they are named here once rather than duplicated into every row.
 
 The Vitest row is the only one that pins **identities** rather than counts alone, because a
 renamed case leaves every count untouched. It is collected with `vitest list`, which never runs
-a test — the unprotected `JS Unit (Vitest)` job's pass/fail still gates nothing. Two
+a test — whether the cases pass is the separate `JS Unit (Vitest)` check in the table at the top of this section. Two
 consequences worth knowing before you see the red: a `.skip`-ed case is indistinguishable here
 from a deleted one, and a collection failure is **not drift** — regenerating is the wrong repair
 and the generator's own message says so.
@@ -239,6 +240,11 @@ preserves that twelve-context floor. `PR_REQUIRED_CONTEXTS` adds `JS Unit (Vites
 for the separately activated C4 stage; code/contracts preparation does not change
 live protection. pytest cannot see branch protection, so verify the live check/app
 bindings separately before settings activation or release.
+
+**Re-derived 2026-12-07: branch protection now requires 13 contexts.**
+[#801](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/801) added
+`JS Unit (Vitest)`; the live set now equals `PR_REQUIRED_CONTEXTS`, and the
+twelve-context sentences above stay as measured.
 
 ## Known exceptions to treat as pre-existing
 

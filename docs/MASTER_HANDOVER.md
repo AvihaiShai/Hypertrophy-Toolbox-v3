@@ -17,6 +17,10 @@ repeat them. Earlier Current State blocks and the queue's earlier readings were 
 history on 2026-12-06: the [handover history](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/master-handover/CURRENT_STATE_HISTORY.md) and the [work queue history](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/open-work/OPEN_WORK_EXECUTION_HISTORY.md).
 The maintenance rule for this block is the subsection headed *Maintenance rule*.
 
+### Corrections recorded 2026-12-07
+
+- `JS Unit (Vitest)` became the 13th required context on 2026-12-07 ([#801](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/801); proof PR [#872](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/872)). The *Branch protection* row below keeps the 2026-11-13 reading of 12.
+
 ### Corrections recorded 2026-11-15
 
 This bounded reconciliation supersedes the named pending-status claims below; it does not refresh the complete 2026-11-13 measurement table.
@@ -123,7 +127,7 @@ Constraints to know before acting. Decisions and obligations live in queue §0.2
 - H-LINUX-UNSYNC-01 ([Gate 1 record](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE1.md), retired): option C landed as #548; the three scheduled compare readings are in CI PLANNING §16.11 (#583 / #641; queue §0.2).
 - The ADR-011 visual residual: [ADR-011](DECISIONS.md#adr-011-the-terminal-visual-contract-is-81-byte-gated-captures-plus-five-semantic-exemptions) holds the terminal contract, and the retired [visual-determinism plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/visual_determinism/PLANNING.md) keeps the evidence.
 - The post-redesign review closed WS4 after #556 moved exercise removal into the Workout Plan service. Any future extraction needs a named handler, a concrete problem and separate approval. [Issue #594](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/594#issuecomment-7439918644) records the deferred removal follow-ups, including the partial commit when the final delete fails.
-- [`ci_cd_expansion/`](ci_cd_expansion/PLANNING.md): post-split scheduled qualification (readings in §16.11); settings — C3 applied 2026-11-19, C1c declined and C2 deferred by the owner the same day, C4 JS Unit open under #592 (C1b CodeQL applied scan-only 2026-10-24); F1/F3 unstarted; B4 and D1 declined 2026-11-19.
+- [`ci_cd_expansion/`](ci_cd_expansion/PLANNING.md): post-split scheduled qualification (readings in §16.11); settings — C3 applied 2026-11-19, C1c declined and C2 deferred by the owner the same day, C4 JS Unit activated 2026-12-07 under #801 (C1b CodeQL applied scan-only 2026-10-24); F1/F3 unstarted; B4 and D1 declined 2026-11-19.
 
 The full list is [`README.md`](README.md) *Feature folders → Active*.
 
@@ -142,8 +146,8 @@ holds the detail.
   and gates. Its acceptance issue #585 closed as not planned on 2026-11-17.
 - **Settings:** C3 (selected actions, full-SHA pinning) was applied on 2026-11-19. The owner
   declined the C1c CodeQL rule and deferred C2 `strict` the same day, until two or more
-  concurrent PRs are routine. C4: JS Unit stays with
-  [#592](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/592); a delegated team
+  concurrent PRs are routine. C4: JS Unit became a required check on 2026-12-07
+  ([#801](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/801)); a delegated team
   decision declined for now making Dependency Review, Visual Regression (Windows baselines)
   and Workflow Lint required, so they stay advisory
   ([`SETTINGS_ACTIVATION.md`](ci_cd_expansion/SETTINGS_ACTIVATION.md); queue §0.2).

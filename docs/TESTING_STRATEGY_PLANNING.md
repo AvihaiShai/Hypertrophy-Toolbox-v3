@@ -219,7 +219,7 @@
 | "Proposed properties may not be valid product rules" | ✅ Important | E.g. "volume after splitting always exactly equals input" must be checked against rounding/caps before becoming a test, and this repo's council workflow (Gate 0 + `product-risk-reviewer`) is the right vehicle — calculation-surface changes are explicitly owner-gated ([docs/ai_workflow/QUALITY_GATE.md](ai_workflow/QUALITY_GATE.md)). |
 | "E2E suite is Chromium-only; Firefox/WebKit commented out" | ✅ Verified | [playwright.config.ts:97-105](../playwright.config.ts#L97-L105); every CI invocation passes `--project=chromium`; Firefox/WebKit binaries are never even downloaded. |
 | "Deep-gate checks should become release gates" | ✅ Confirmed gap | Deep gate was `workflow_dispatch` **only** — explicitly "no cron / schedule". No release/tag workflow exists at all. **Partly closed 2026-08-11 (D3 stopgap, PR #323 → `3b1160b`):** a weekly `schedule:` now runs the deep gate, compare-only. The release/tag half of the gap stands. *The original line cited `deep-gate.yml:3` for the "no cron" comment; that line anchor no longer says it — do not re-add the citation, the file now documents the schedule.* |
-| "Expand Vitest coverage and promote the non-required job" | ✅ Confirmed gap | Vitest job is non-required ([ci.yml:586-590](../.github/workflows/ci.yml#L586-L590)); only **8 of 49 modules (16%)** have unit tests; `jsdom` is installed but zero test files opt into it, so every DOM-touching module is untested at unit level. ⚠️ **Both figures are the 2026-08-01 adjudication reading and are now stale; the verdict is not.** The job is still non-required, but the module ratio has moved and `jsdom` **is** opted into by five test files. Re-measured figures: **§2.1a**. The row is left as written because it is the record of what was adjudicated, not a live claim. |
+| "Expand Vitest coverage and promote the non-required job" | ✅ Confirmed gap | Vitest job is non-required ([ci.yml:586-590](../.github/workflows/ci.yml#L586-L590)); only **8 of 49 modules (16%)** have unit tests; `jsdom` is installed but zero test files opt into it, so every DOM-touching module is untested at unit level. ⚠️ **Both figures are the 2026-08-01 adjudication reading and are now stale; the verdict is not.** The job was still non-required at the 2026-08-23 re-measure (§2.1a) and has been required since 2026-12-07 (#801), but the module ratio has moved and `jsdom` **is** opted into by five test files. Re-measured figures: **§2.1a**. The row is left as written because it is the record of what was adjudicated, not a live claim. |
 | Codex misses | — | The vacuous a11y assertions (B1), the `/erase-data` substitute-route gap (B2), the documentation drift itself (B3), the weakened console-error fixture (B4), CI hygiene issues (B9), and the prior art in `QUALITY_GATE.md` / [`UI_SCENARIOS_GAP_ANALYSIS.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c51158584873272c88b5ac1472b703f800282d79/docs/UI_SCENARIOS_GAP_ANALYSIS.md#23-superset-edge-cases) (§2.3). |
 
 ---
@@ -528,6 +528,11 @@ succeeded. §13.0 records through #557 at cutoff `2026-10-22T15:24:52Z`:
 expansion engages Q2 for the next window; its new T0 declaration remains
 owner-controlled. The accepted 50-job cycle and D2 approval stand; C4 remains
 separately gated. This receipt supersedes the pending-rename sentence only.
+**Receipt, 2026-12-07:** C4's JS-only stage was activated under
+[#801](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/801), so `JS Unit (Vitest)`
+is now the 13th required context; proof PR [#872](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/872)
+shows native merge blocking and recovery. This receipt supersedes
+the C4 clauses above as live status.
 [Exact owner ruling and evidence](r23_js_unit_promotion/DECISION.md).
 The prior statement, *“the `js-unit` half of D2 is the only decision in this table
 still unsigned”*, is superseded. The sentence this
@@ -968,7 +973,9 @@ shape detects a cross-PR interaction before it reaches `main`.
   required context, branch protection **11 → 12**, the job name unchanged.
 - **No coverage ratchet exists.** Both numbers above are baselines, nothing more. Designing the
   baseline-diff (per `scripts/pyright_baseline_diff.py`) is future work; do not add a bare threshold.
-- **`js-unit` stays non-required.** D2's js-unit half is unsigned, and the 2026-08-02 sign-off
+- ~~**`js-unit` stays non-required.**~~ **Discharged 2026-12-07** by
+  [#801](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/801): `JS Unit (Vitest)` is the
+  13th required context. The rest of this item is the earlier record. D2's js-unit half is unsigned, and the 2026-08-02 sign-off
   (§8.1a) explicitly kept it that way: reconsider only after the documented two-week stability
   window, with evidence.
   *(Updated 2026-08-23 — **still true, and the window is now concretely running.** Owner ruling Q2

@@ -2,7 +2,9 @@
 
 **Status: Q4 approved and its standalone rename landed in #554 (`73de866e`). D2 approved; its
 recorded §13.0 ledger condition is met on main (#544, `b4a2653c`), so by the
-owner's wording it takes effect without a further signature. C4 is not approved.**
+owner's wording it takes effect without a further signature. C4 was activated on
+2026-12-07 under [#801](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/801); see
+*C4 activation — 2026-12-07* below.**
 Prepared 2026-10-20 on an isolated checkout of `main`; exact readings are in
 [`EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5e4db3304b200c5543ff072db5d5316a8d5d2ee7/docs/r23_js_unit_promotion/EVIDENCE.md) and [`main-js-jobs.csv`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5e4db3304b200c5543ff072db5d5316a8d5d2ee7/docs/r23_js_unit_promotion/main-js-jobs.csv).
 
@@ -64,6 +66,14 @@ the accepted 50-job cycle or D2's effective approval. Declaring #551 final and
 no new qualification is declared. C4 remains unapproved and requires its own
 activation authority and live enforcement proofs.
 
+**C4 activation — 2026-12-07:** the owner delegated the decision; the AI consulting
+team approved it 3:0 and it was activated under
+[#801](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/801#issuecomment-7468553526).
+Code/contracts: [#562](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/562);
+proof PR: [#872](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/872). Receipt:
+the [`SETTINGS_ACTIVATION.md`](../ci_cd_expansion/SETTINGS_ACTIVATION.md) activation
+sheet. This supersedes the C4 clauses above and below as live status.
+
 ## Approved outcome
 
 **D2: approve making JS Unit a required check. Q4: rename it to
@@ -106,7 +116,8 @@ green rows. Its exact cutoff and counts are in [`EVIDENCE.md`](https://github.co
 **Q4 and D2 are recorded together**, including the selected display name and the
 owner's explicit job-level accounting. The original task describes R2.3 as an
 owner decision and documentation reconciliation, separate from engineering
-activation. This record does not claim that protection has changed.
+activation. The 2026-10-21 approval did not change protection; the change is recorded in
+*C4 activation — 2026-12-07* above.
 
 The repository explicitly requires a **“separate owner signature on D2 itself”**
 ([step-12 §0.1](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md)). The owner's direct
@@ -119,7 +130,7 @@ and named merge gates remain governed by the repository workflow.
 | D2, JS Unit half | Approved, conditional on the specified §13.0 cycle being recorded with zero adverse JS job results | Owner, 2026-10-21; ledger condition met on main 2026-10-21 (#544, `b4a2653c`) |
 | Q4 | Use `JS Unit (Vitest)`; land the rename in its own change before protection | Owner, 2026-10-21; rename implementation and landing tracked separately |
 | Cancellation scope | Exact JS Unit job conclusions; preserve carrier conclusions separately | Owner clarification, 2026-10-21 |
-| C4 settings activation | Separate owner approval after code/contracts and live proofs | Not approved |
+| C4 settings activation | Separate owner approval after code/contracts and live proofs | Delegated by the owner; approved 3:0 and activated 2026-12-07 ([#801](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/801); proof PR [#872](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/872)) |
 
 ## Concrete follow-through after the decision
 
@@ -169,7 +180,7 @@ are reconciled. Promotion itself closes only on verified GitHub enforcement.
    are not enforcement evidence. Record the final names, bindings, SHA and live
    blocking result, then reconcile all live status references.
 
-**Completion evidence still needed:** the standalone Q4 rename with required tests/review and named
-merge authority; separate C4 approval and live settings/blocking proof for actual
-promotion. The direct Q4/D2 owner signature and cancellation reading are recorded
+**Completion evidence, 2026-12-07:** complete. The standalone Q4 rename landed in #554;
+C4 approval, the live settings readback and the blocking proof are on #801 and #872
+(*C4 activation — 2026-12-07* above). The direct Q4/D2 owner signature and cancellation reading are recorded
 above and do not need to be requested again.

@@ -232,9 +232,9 @@ def test_argv_lists_and_never_runs():
     """The collector may not become `vitest run`.
 
     Running the suite would put machine-speed durations into a file whose whole
-    contract is determinism, and would make a required context fail on JS test
-    outcomes -- which is decision D2's call, and D2 is not signed. Without this
-    assertion that commitment is prose a later change can undo silently.
+    contract is determinism, and would make a second required context fail on JS
+    test outcomes that `JS Unit (Vitest)` already gates. Without this assertion
+    that commitment is prose a later change can undo silently.
     """
     argv = _vitest_list_argv(Path("/tmp/vitest-list.json"))
     assert "list" in argv

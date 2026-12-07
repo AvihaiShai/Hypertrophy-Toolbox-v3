@@ -24,6 +24,10 @@ All notable changes to Hypertrophy Toolbox v3.
 
 - A refused restore now stays open as **Restore refused**, lists each refused row and offers **Restore the rest**, which restores every other restorable row and lists the left-out ones with their problems in the result; the backup is unchanged (#819). `POST /api/backups/<id>/restore` accepts an optional `leave_out_item_ids`, which must equal the refusal's new `error.refused_item_ids`. A "not used by the style" problem now quotes a value that is not an integer, so an empty string shows as `""`. The schema and stored data are unchanged.
 
+### CI and quality gates
+
+- `JS Unit (Vitest)` is now a required check on `main` (#801), so a failing Vitest case blocks a merge; coverage stays report-only. `/run-tests` and `/verify-suite` do not run Vitest; use `npm run test:js`.
+
 ## Unreleased - 2026-12-06
 
 ### Backup Center

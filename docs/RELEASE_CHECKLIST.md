@@ -46,16 +46,17 @@ gh api repos/{owner}/{repo}/branches/main/protection/required_status_checks
 
 Compare the full check/app bindings against the approved stage in
 [`scripts/release_gate.py`](../scripts/release_gate.py). `BASE_PR_REQUIRED_CONTEXTS`
-preserves the twelve existing requirements; `PR_REQUIRED_CONTEXTS` adds exactly
-`JS Unit (Vitest)` for thirteen. Code/contracts preparation does not activate that
-requirement in GitHub: settings activation and live blocking proof remain separate
-owner actions. pytest runs offline and cannot detect live protection drift.
+preserves the twelve earlier requirements; `PR_REQUIRED_CONTEXTS` adds exactly
+`JS Unit (Vitest)` for thirteen. Since 2026-12-07
+([#801](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/801)) branch
+protection requires those thirteen, each bound to GitHub Actions app `15368`.
+pytest runs offline and cannot detect live protection drift.
 
 The release command requires all fourteen `RELEASE_EXPECTED_CONTEXTS`: the thirteen
 PR-stage names plus `Visual Regression (Windows baselines)` once. Dependency Review
 is excluded. Windows visual is not branch-protected, so verify its exact-head success
-before release. Do not create a tag during a partial enforcement transition; follow
-the separate activation prerequisites in
+before release. Do not create a tag while live protection and `PR_REQUIRED_CONTEXTS`
+disagree; the activation receipt and rollback procedure are in
 [`SETTINGS_ACTIVATION.md`](ci_cd_expansion/SETTINGS_ACTIVATION.md).
 
 ## 3. Plan — `/workout_plan`
