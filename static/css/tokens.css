@@ -493,6 +493,7 @@
   --ui-pending: #8a5300;
   --ui-pending-bg: #fdf1d8;
   --ui-gutter: 16px;
+  --ui-frame-max: 2560px;
   --ui-title-size: 20px;
   --ui-title-line: 28px;
 }

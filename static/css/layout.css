@@ -1513,18 +1513,10 @@ body:not(:has(#navbar)) .navbar,
    Uses CSS so dynamically added rows inherit visibility.
    ============================================================ */
 
-.tbl--view-simple th[data-label="Tertiary Muscle"],
-.tbl--view-simple td[data-label="Tertiary Muscle"],
-.tbl--view-simple th[data-label="Utility"],
-.tbl--view-simple td[data-label="Utility"],
-.tbl--view-simple th[data-label="Movement Pattern"],
-.tbl--view-simple td[data-label="Movement Pattern"],
-.tbl--view-simple th[data-label="Movement Subpattern"],
-.tbl--view-simple td[data-label="Movement Subpattern"],
-.tbl--view-simple th[data-label="Stabilizers"],
-.tbl--view-simple td[data-label="Stabilizers"],
-.tbl--view-simple th[data-label="Synergists"],
-.tbl--view-simple td[data-label="Synergists"] {
+.tbl--view-simple :is(th, td)[data-label="Utility"],
+.tbl--view-simple :is(th, td)[data-group="movement"],
+.tbl--view-simple :is(th, td)[data-group="supporting"],
+.tbl--view-simple .plan-group-item[data-label="Tertiary Muscle"] {
   display: none !important;
 }
 
@@ -1681,7 +1673,7 @@ body:not(:has(#navbar)) .navbar,
 
 .ui-page-frame {
   width: 100%;
-  max-width: var(--container-max-fhd, 1800px);
+  max-width: var(--ui-frame-max);
   margin-inline: auto;
   padding: calc(var(--nav-height, 64px) + 16px) var(--ui-gutter) 48px;
   color: var(--ink-1);

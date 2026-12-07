@@ -21,7 +21,7 @@ import {
   waitForVolumeSplitterReady,
   waitForWorkoutPlanReady,
 } from './fixtures';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import {
   confirmErase, documentBoot, eraseModal, erasePending, eraseReceipt, eraseSuccess, eraseUnknown, expectDialogTargets,
   holdGate, loadHome, mockErase, nextDocument, openErase, readDialogGeometry, TEST_SNAPSHOT, verifyReload,
@@ -30,10 +30,12 @@ import {
   addGoal, chooser, CONTROL_GOALS, goalRow, goalRows, goalsPanel, removeGoals,
   selectExercise, SIX_SUGGESTION_TYPES, suggestionCards, withScoredBench,
 } from './progression-fixture';
-import { addPlanRow, BENCH, loadPlan, planPost, planRows, ROUTINE_A, ROW, SQUAT } from './workout-plan-fixture';
+import {
+  addPlanRow, BENCH, loadPlan, planData, planPost, planRow, planRows, ROUTINE_A, ROW, SQUAT,
+} from './workout-plan-fixture';
 import { summaryResponse } from './summary-records';
 import { LONG_EXERCISE, PROFILE_DASHBOARD, serveProfileDashboard } from './profile-view-fixture';
-import { moreButton, planHeader } from './workout-plan-redesign';
+import { moreButton, planHeader, setDetails, setPlanView } from './workout-plan-redesign';
 import { requireIsolatedFixtureServer } from './body-composition-fixture';
 import {
   CALCULATE_VOLUME, calculateVolume, deleteVolumeFixtures, expectDistributionKeyboardScroll, historyDelete, observeVolumeModal,
@@ -1092,6 +1094,97 @@ test.describe('Workout Plan revealed controls', () => {
       await page.locator('#vpToggle').press('Enter');
       await expect(page.getByRole('link', { name: 'Open Volume Splitter' })).toBeInViewport();
       await scanCleanState(page, 'open empty Volume targets', theme);
+    });
+  }
+});
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Every rendered field of one grouped cell as [full label, value], in order. The
+ * cell's accessible name must read them as "<label>[:] <value>": on desktop the
+ * label is the visually hidden span, and in an open card it is the field's
+ * `::before` label, which has no colon.
+ */
+function groupedFields(row: Locator, group: string) {
+  return row.locator(`td[data-group="${group}"]`).evaluate(cell => [...cell.querySelectorAll('.plan-group-item')]
+    .filter(item => item.getClientRects().length > 0 && getComputedStyle(item).visibility === 'visible')
+    .map(item => [item.getAttribute('data-label') ?? '', item.querySelector('.plan-group-value')?.textContent?.trim() ?? '']));
+}
+
+test.describe('Grouped Workout Plan accessibility', () => {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`axe: populated grouped Plan table and open cards expose each labelled field (${theme})`, async ({ page }, info) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.addInitScript(active => localStorage.setItem('darkMode', String(active === 'dark')), theme);
+      await planPost(page.request, '/clear_workout_plan');
+      try {
+        for (const exercise of [BENCH, 'Barbell Curl', SQUAT]) await addPlanRow(page.request, ROUTINE_A, exercise);
+        const records = await planData(page.request);
+        const bench = records.find(record => record.exercise === BENCH)!;
+
+        // Desktop: the grouped table (#848) in both modes.
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await loadPlan(page);
+        await expect(planRows(page)).toHaveCount(records.length);
+        await setThemeAndSettle(page, theme);
+        for (const mode of ['simple', 'advanced'] as const) {
+          await setPlanView(page, mode);
+          await expect(page.getByTestId('exercise-table').locator('th[data-group="muscles"]')).toBeVisible();
+          await scanCleanState(page, `populated grouped Plan table at 1440 px, ${mode}`, theme);
+        }
+
+        // Phone: an open card in both modes. axe cannot see a cell missing from the
+        // accessibility tree, so the aria snapshot must also expose every grouped
+        // field with its label inside the row, and Chromium's own tree must keep the
+        // grouped cells, which the open card lays out with display: contents.
+        await page.setViewportSize({ width: 390, height: 844 });
+        await loadPlan(page, true);
+        await expect(planRows(page)).toHaveCount(records.length);
+        await setThemeAndSettle(page, theme);
+        const row = planRow(page, bench.id);
+        await expect(planRows(page).first(), 'the Bench Press card is the first row').toHaveAttribute('data-exercise-id', String(bench.id));
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Accessibility.enable');
+        for (const mode of ['simple', 'advanced'] as const) {
+          await setPlanView(page, mode);
+          await setDetails(page, bench.id, true);
+          const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
+          for (const group of ['muscles', 'reps']) {
+            const { nodeId } = await cdp.send('DOM.querySelector', {
+              nodeId: root.nodeId,
+              selector: `#workout_plan_table_body tr[data-exercise-id="${bench.id}"] td[data-group="${group}"]`,
+            });
+            expect(nodeId, `${mode}: the ${group} cell is in the DOM`).toBeGreaterThan(0);
+            const { nodes } = await cdp.send('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false });
+            expect({ ignored: nodes[0]?.ignored, role: nodes[0]?.role?.value }, `${mode}: Chromium exposes the ${group} cell`)
+              .toEqual({ ignored: false, role: 'cell' });
+          }
+          const snapshot = await row.ariaSnapshot();
+          await info.attach(`open Plan card aria snapshot, ${theme} ${mode}`, { body: snapshot, contentType: 'text/yaml' });
+          const groups: [string, number][] = mode === 'simple'
+            ? [['muscles', 3]]
+            : [['muscles', 4], ['movement', 2], ['supporting', 2]];
+          for (const [group, count] of groups) {
+            const fields = await groupedFields(row, group);
+            expect(fields.length, `${mode}: the open card renders the ${group} fields`).toBe(count);
+            const name = fields.map(([label, value]) => escapeRegExp(label) + ':? ' + escapeRegExp(value)).join(' ');
+            expect(fields.every(([label, value]) => label && value), `${mode}: every ${group} field has a label and a value`).toBe(true);
+            await expect(row.locator(`td[data-group="${group}"]`), `${mode}: ${group} cell exposes each label and value`)
+              .toHaveAccessibleName(new RegExp('^' + name + '$'));
+            expect(snapshot, `${mode}: the aria snapshot shows the ${group} cell with its labelled fields inside the row`)
+              .toMatch(new RegExp('cell "' + name + '"'));
+          }
+          for (const [label, value] of [['Min Rep', bench.min_rep_range], ['Max Rep', bench.max_rep_range]] as const) {
+            await expect(row.getByRole('button', { name: `Edit ${label}: ${value}`, exact: true })).toBeVisible();
+            expect(snapshot, `${mode}: the aria snapshot shows the ${label} control inside the row`)
+              .toContain(`button "Edit ${label}: ${value}"`);
+          }
+          await scanCleanState(page, `open grouped Plan card at 390 px, ${mode}`, theme);
+        }
+      } finally {
+        await planPost(page.request, '/clear_workout_plan');
+      }
     });
   }
 });

@@ -10,8 +10,9 @@ const FRAME = {
   header: '[data-visual-header]',
   panels: '[data-section="onboarding"], .profile-overview-grid, .user-profile-layout',
 };
+// 2560 px at scale 6 is the widest uncapped frame (#848); C1 to C5 judge it like the rest.
 const PASSES: FramePass[] = THEMES.flatMap(theme => [
-  ...[390, 767, 768, 1359, 1360, 1440].map(width => ({ width, scale: 6, theme })),
+  ...[390, 767, 768, 1359, 1360, 1440, 2560].map(width => ({ width, scale: 6, theme })),
   ...[320, 360, 390].map(width => ({ width, scale: 8, theme })),
 ]);
 

@@ -267,15 +267,21 @@ function updateMuscleDisplaysInTable() {
     const tbody = document.querySelector('#workout_plan_table_body');
     if (!tbody) return;
 
-    // Update cells that have data-raw-value attribute
-    tbody.querySelectorAll('[data-raw-value]').forEach(cell => {
-        const rawValue = cell.getAttribute('data-raw-value');
-        const isIsolated = cell.getAttribute('data-label') === 'Isolated Muscles';
-        const row = cell.closest('tr');
-        // Get isolated muscles from the same row for scientific mode
-        const isolatedCell = row?.querySelector('[data-label="Isolated Muscles"]');
-        const isolatedMuscles = isolatedCell?.getAttribute('data-raw-value') || null;
-        cell.textContent = transformMuscleDisplay(rawValue, isIsolated ? 'isolated' : 'primary', isIsolated ? null : isolatedMuscles);
+    tbody.querySelectorAll('tr').forEach(renderMuscleValues);
+}
+
+/** Only the value span changes, so the key and hidden label stay in place. */
+function renderMuscleValues(row) {
+    // Scientific mode shows isolated-muscle detail on the other three lines.
+    const isolatedMuscles = row.querySelector('[data-label="Isolated Muscles"]')?.getAttribute('data-raw-value') || null;
+    row.querySelectorAll('[data-raw-value]').forEach(item => {
+        const value = item.querySelector('.plan-group-value');
+        const isIsolated = item.dataset.label === 'Isolated Muscles';
+        value.textContent = transformMuscleDisplay(
+            item.getAttribute('data-raw-value'),
+            isIsolated ? 'isolated' : 'primary',
+            isIsolated ? null : isolatedMuscles,
+        );
     });
 }
 
@@ -311,11 +317,68 @@ function formatPrescription({ sets, min_rep_range, max_rep_range, weight, rir, r
     return `${count} ${Number(count) === 1 ? 'set' : 'sets'} × ${reps} · ${weight ?? 'N/A'} kg · RIR ${rir ?? 'N/A'}${perceivedExertion}`;
 }
 
-function renderValueCell(field, label, value) {
+function renderValueButton(label, value) {
     const text = escapeHtml(value ?? 'N/A');
+    return `<button type="button" class="ui-field" aria-label="Edit ${label}: ${text}">${text}</button>`;
+}
+
+function renderValueCell(field, label, value) {
     return `<td role="cell" class="is-num editable" data-field="${field}" data-label="${label}">
-        <button type="button" class="ui-field" aria-label="Edit ${label}: ${text}">${text}</button>
+        ${renderValueButton(label, value)}
     </td>`;
+}
+
+// One editable value inside a group cell. Same identity attributes as
+// renderValueCell(), so the inline editor treats it like a cell.
+function renderValueField(field, label, value) {
+    return `<div class="plan-group-item is-num editable" data-field="${field}" data-label="${label}">${renderValueButton(label, value)}</div>`;
+}
+
+const MUSCLE_LINES = [
+    { label: 'Primary Muscle', key: 'P', field: 'primary_muscle_group' },
+    { label: 'Secondary Muscle', key: 'S', field: 'secondary_muscle_group' },
+    { label: 'Tertiary Muscle', key: 'T', field: 'tertiary_muscle_group' },
+    { label: 'Isolated Muscles', key: 'I', field: 'advanced_isolated_muscles' },
+];
+
+const SUPPORTING_LINES = [
+    { label: 'Stabilizers', key: 'Stab', field: 'stabilizers' },
+    { label: 'Synergists', key: 'Syn', field: 'synergists' },
+];
+
+/**
+ * One labelled line inside a group cell. The visible key is decorative; the
+ * hidden label carries the full field name for assistive technology, and the
+ * card layout below 1360 px prints the same name from data-label.
+ */
+function renderGroupLine({ label, key = '', value = '', rawValue = null }) {
+    const raw = rawValue === null ? '' : ` data-raw-value="${escapeHtml(rawValue)}"`;
+    const keyHtml = key
+        ? `<span class="plan-group-key" aria-hidden="true" title="${label}">${key}</span>`
+        : '';
+    return `<div class="plan-group-item" data-label="${label}"${raw}>${keyHtml}<span class="visually-hidden plan-group-label">${label}: </span><span class="plan-group-value">${escapeHtml(value)}</span></div>`;
+}
+
+function renderGroupCells(exercise) {
+    // The Muscles values are written by renderMuscleValues() after the row exists.
+    const muscles = MUSCLE_LINES.map(({ label, key, field }) =>
+        renderGroupLine({ label, key, rawValue: exercise[field] || '' })).join('');
+    const movement = [
+        renderGroupLine({ label: 'Movement Pattern', value: exercise.movement_pattern || 'N/A' }),
+        renderGroupLine({ label: 'Movement Subpattern', value: exercise.movement_subpattern || 'N/A' }),
+    ].join('');
+    const supporting = SUPPORTING_LINES.map(({ label, key, field }) =>
+        renderGroupLine({ label, key, value: exercise[field] || 'N/A' })).join('');
+    // No whitespace between the Reps children: they sit inline on desktop.
+    const reps = renderValueField('min_rep_range', 'Min Rep', exercise.min_rep_range)
+        + '<span class="plan-group-sep" aria-hidden="true">–</span>'
+        + renderValueField('max_rep_range', 'Max Rep', exercise.max_rep_range);
+    return {
+        muscles: `<td role="cell" class="col--med plan-group" data-group="muscles">${muscles}</td>`,
+        movement: `<td role="cell" class="col--low plan-group" data-group="movement">${movement}</td>`,
+        reps: `<td role="cell" class="col--high plan-group" data-group="reps">${reps}</td>`,
+        supporting: `<td role="cell" class="col--low plan-group" data-group="supporting">${supporting}</td>`,
+    };
 }
 
 export function updateWorkoutPlanTable(exercises) {
@@ -388,6 +451,7 @@ export function updateWorkoutPlanTable(exercises) {
 
         const exerciseName = exercise.exercise || 'N/A';
         const thumbnailHtml = buildExerciseThumbnailHtml(exercise);
+        const groups = renderGroupCells(exercise);
 
         // Add checkbox column, drag handle and other cells with priority classes and data-labels
         row.innerHTML = `
@@ -428,16 +492,11 @@ export function updateWorkoutPlanTable(exercises) {
                     </button>
                 </div>
             </td>
-            <td class="col--med" data-label="Primary Muscle" data-raw-value="${escapeHtml(exercise.primary_muscle_group || '')}">${transformMuscleDisplay(exercise.primary_muscle_group, 'primary', exercise.advanced_isolated_muscles)}</td>
-            <td class="col--low" data-label="Secondary Muscle" data-raw-value="${escapeHtml(exercise.secondary_muscle_group || '')}">${transformMuscleDisplay(exercise.secondary_muscle_group, 'primary', exercise.advanced_isolated_muscles)}</td>
-            <td class="col--low" data-label="Tertiary Muscle" data-raw-value="${escapeHtml(exercise.tertiary_muscle_group || '')}">${transformMuscleDisplay(exercise.tertiary_muscle_group, 'primary', exercise.advanced_isolated_muscles)}</td>
-            <td class="col--low" data-label="Isolated Muscles" data-raw-value="${escapeHtml(exercise.advanced_isolated_muscles || '')}">${transformMuscleDisplay(exercise.advanced_isolated_muscles, 'isolated')}</td>
+            ${groups.muscles}
             <td class="col--low" data-label="Utility">${escapeHtml(exercise.utility || 'N/A')}</td>
-            <td class="col--low" data-label="Movement Pattern">${escapeHtml(exercise.movement_pattern || 'N/A')}</td>
-            <td class="col--low" data-label="Movement Subpattern">${escapeHtml(exercise.movement_subpattern || 'N/A')}</td>
+            ${groups.movement}
             ${renderValueCell('sets', 'Sets', exercise.sets)}
-            ${renderValueCell('min_rep_range', 'Min Rep', exercise.min_rep_range)}
-            ${renderValueCell('max_rep_range', 'Max Rep', exercise.max_rep_range)}
+            ${groups.reps}
             ${renderValueCell('rir', 'RIR', exercise.rir)}
             ${renderValueCell('rpe', 'RPE', exercise.rpe)}
             ${renderValueCell('weight', 'Weight', exercise.weight)}
@@ -445,14 +504,14 @@ export function updateWorkoutPlanTable(exercises) {
                 ${renderExecutionStyleBadge(exercise)}
             </td>
             <td class="col--low" data-label="Grips">${escapeHtml(exercise.grips || 'N/A')}</td>
-            <td class="col--low" data-label="Stabilizers">${escapeHtml(exercise.stabilizers || 'N/A')}</td>
-            <td class="col--low" data-label="Synergists">${escapeHtml(exercise.synergists || 'N/A')}</td>
+            ${groups.supporting}
             <td class="col--high" data-label="Actions">
                 <button type="button" class="ui-btn ui-btn--danger ui-btn--small" data-action="delete" onclick="removeExercise(${Number(exercise.id)})">
                     <i class="fas fa-trash" aria-hidden="true"></i> Remove
                 </button>
             </td>
         `;
+        renderMuscleValues(row);
 
         // §5 — append the reference-video play button into the Exercise cell
         // action cluster (next to Swap). DOM-node creation avoids interpolating
@@ -514,12 +573,14 @@ export function updateWorkoutPlanTable(exercises) {
  * @param {Object} updatedData - The updated exercise data
  */
 export function updateRowMetadata(row, updatedData) {
-    // Map of data-label to data key
+    // The Muscles lines store the raw value and render it in the current
+    // naming mode, so a later mode switch keeps the replacement's muscles.
+    MUSCLE_LINES.forEach(({ label, field }) => {
+        row.querySelector(`[data-label="${label}"]`)?.setAttribute('data-raw-value', updatedData[field] || '');
+    });
+    renderMuscleValues(row);
+
     const labelToKey = {
-        'Primary Muscle': 'primary_muscle_group',
-        'Secondary Muscle': 'secondary_muscle_group',
-        'Tertiary Muscle': 'tertiary_muscle_group',
-        'Isolated Muscles': 'advanced_isolated_muscles',
         'Utility': 'utility',
         'Movement Pattern': 'movement_pattern',
         'Movement Subpattern': 'movement_subpattern',
@@ -527,12 +588,11 @@ export function updateRowMetadata(row, updatedData) {
         'Stabilizers': 'stabilizers',
         'Synergists': 'synergists'
     };
-
-    // Update each cell that has a data-label matching our map
     Object.entries(labelToKey).forEach(([label, key]) => {
-        const cell = row.querySelector(`td[data-label="${label}"]`);
+        const cell = row.querySelector(`[data-label="${label}"]`);
         if (cell) {
-            cell.textContent = updatedData[key] || 'N/A';
+            // A grouped line keeps its key and hidden label; only its value changes.
+            (cell.querySelector('.plan-group-value') ?? cell).textContent = updatedData[key] || 'N/A';
         }
     });
 }

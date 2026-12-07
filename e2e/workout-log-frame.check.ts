@@ -880,7 +880,8 @@ test('measure the Workout Log on its own seeded server', async ({page, baseURL: 
       expect(await read()).toEqual([]);
     }
     for (const scale of [6, 8]) {
-      const widths = scale === 8 ? [390, 1440] : populated ? [390, 768, 1359, 1360, 1440] : [390, 768, 1440];
+      // Populated 2560 px at scale 6 is the widest uncapped frame (#848).
+      const widths = scale === 8 ? [390, 1440] : populated ? [390, 768, 1359, 1360, 1440, 2560] : [390, 768, 1440];
       for (const width of widths) {
         for (const theme of THEMES) {
           if ((width === 1359 || width === 1360) && theme === 'dark') continue;

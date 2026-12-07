@@ -75,6 +75,10 @@ describe('execution style seams', () => {
         expect(renderExecutionStyleBadge({ execution_style: 'amrap', time_cap_seconds: 0 })).not.toContain('execution-details');
         expect(renderExecutionStyleBadge({ execution_style: 'emom', emom_interval_seconds: 45, emom_rounds: 8 })).toContain('8×45s');
         expect(renderExecutionStyleBadge({ execution_style: 'emom', emom_interval_seconds: 45 })).not.toContain('execution-details');
+        // The spoken name starts with the visible text (WCAG 2.5.3).
+        expect(renderExecutionStyleBadge({})).toContain('aria-label="STD, change execution style"');
+        expect(renderExecutionStyleBadge({ execution_style: 'amrap', time_cap_seconds: 90 })).toContain('aria-label="AMRAP90s, change execution style"');
+        expect(renderExecutionStyleBadge({ execution_style: 'emom', emom_interval_seconds: 45, emom_rounds: 8 })).toContain('aria-label="EMOM8×45s, change execution style"');
     });
 
     it('builds standard, AMRAP, and EMOM payloads with falsy fallbacks', () => {

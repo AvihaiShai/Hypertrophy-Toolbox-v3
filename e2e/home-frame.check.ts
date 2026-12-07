@@ -17,8 +17,9 @@ import { expect, ROUTES, test } from './strict-fixtures';
 const HEADER = '#welcome .welcome-container > :has(#hero-heading)';
 const SECTIONS = '#welcome .welcome-container > section:not(:has(#hero-heading))';
 const WIDTHS = [390, 767, 768, 1359, 1360, 1440];
+// 2560 px at scale 6 is the widest uncapped frame (#848); C1 to C5 judge it like the rest.
 const PASSES = THEMES.flatMap(theme => [
-  ...WIDTHS.map(width => ({ width, scale: 6, theme })),
+  ...[...WIDTHS, 2560].map(width => ({ width, scale: 6, theme })),
   ...[320, 360, ...WIDTHS].map(width => ({ width, scale: 8, theme })),
 ]);
 const ERASE_STYLE = { id: 'eraseDataModal', width: 480, fill: '--ui-danger-fill' } as const;
