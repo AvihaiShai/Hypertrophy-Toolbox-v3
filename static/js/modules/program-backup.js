@@ -73,12 +73,15 @@ export async function updateBackupMetadata(backupId, { name, note }) {
 /**
  * Restore a backup
  * @param {number} backupId - ID of the backup to restore
- * @param {{ includeEnvelope?: boolean }} [options]
+ * @param {{ includeEnvelope?: boolean, leaveOutItemIds?: number[] }} [options]
+ *   `leaveOutItemIds` restores the rest of a refused backup, leaving out exactly the
+ *   refused backup item ids the server reported; without it the body stays `{}`.
  * @returns {Promise<Object>} Restore result, or the response envelope when requested
  */
-export async function restoreBackup(backupId, { includeEnvelope = false } = {}) {
+export async function restoreBackup(backupId, { includeEnvelope = false, leaveOutItemIds } = {}) {
+    const body = leaveOutItemIds === undefined ? {} : { leave_out_item_ids: leaveOutItemIds };
     try {
-        const response = await api.post(`/api/backups/${backupId}/restore`, {}, { showErrorToast: false });
+        const response = await api.post(`/api/backups/${backupId}/restore`, body, { showErrorToast: false });
         if (includeEnvelope) return response;
         return response.data !== undefined ? response.data : response;
     } catch (error) {

@@ -7,6 +7,7 @@ import { showToast } from './toast.js';
 
 const HANDLED_UI_ERROR_CODES = new Set(['VALIDATION_ERROR', 'NOT_FOUND', 'NO_DATA']);
 const errorResponseStatuses = new WeakMap();
+const errorResponseDetails = new WeakMap();
 const successResponseStatuses = new WeakMap();
 
 /**
@@ -82,6 +83,7 @@ function normalizeError(error, requestId, responseStatus) {
             && typeof error.error.code === 'string' && typeof error.error.message === 'string'
             && error.message === error.error.message) {
             errorResponseStatuses.set(normalized, responseStatus);
+            errorResponseDetails.set(normalized, error.error);
         }
         return normalized;
     }
@@ -116,6 +118,12 @@ function normalizeError(error, requestId, responseStatus) {
 // Only the transport can confirm the HTTP status of a standard error response.
 export function apiErrorResponseStatus(error) {
     return errorResponseStatuses.get(error);
+}
+
+// The server's full `error` object (extra keys such as `reason` included), under the same
+// standard-envelope check; the normalized error keeps only code, message and requestId.
+export function apiErrorDetails(error) {
+    return errorResponseDetails.get(error);
 }
 
 // Successful response metadata stays outside the parsed response body.

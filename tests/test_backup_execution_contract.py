@@ -392,55 +392,82 @@ def test_check_reports_only_the_style_when_it_is_unrecognized(contract, row):
     ]
 
 
-# stored style, the style named in the message, the unused field, its value, its rendering,
-# the rest of the row
+# stored style, the unused field, its value, its rendering, the exact problem text, the rest of
+# the row
 _NON_INTEGER_UNUSED_FIELD_CASES = [
-    ("standard_time_cap_text", "standard", "standard", "time_cap_seconds", "abc", "abc", {}),
+    (
+        "standard_time_cap_text",
+        "standard",
+        "time_cap_seconds",
+        "abc",
+        "abc",
+        'time cap "abc" is not used by the standard style',
+        {},
+    ),
     (
         "standard_interval_fractional",
-        "standard",
         "standard",
         "emom_interval_seconds",
         12.5,
         "12.5",
+        'EMOM interval "12.5" is not used by the standard style',
         {},
     ),
     (
         "amrap_rounds_empty_string",
         "amrap",
-        "amrap",
         "emom_rounds",
         "",
         "",
+        'EMOM rounds "" is not used by the amrap style',
         {"time_cap_seconds": 60},
     ),
     (
         "emom_time_cap_blob",
         "emom",
-        "emom",
         "time_cap_seconds",
         b"\x00\x01\x02",
         "<binary, 3 bytes>",
+        'time cap "<binary, 3 bytes>" is not used by the emom style',
         {"emom_interval_seconds": 60, "emom_rounds": 10},
     ),
-    ("missing_style_time_cap_text", None, "standard", "time_cap_seconds", "abc", "abc", {}),
+    (
+        "missing_style_time_cap_text",
+        None,
+        "time_cap_seconds",
+        "abc",
+        "abc",
+        'time cap "abc" is not used by the standard style',
+        {},
+    ),
+    # A bool is not an integer here, even though Python's bool subclasses int.
+    (
+        "standard_rounds_bool",
+        "standard",
+        "emom_rounds",
+        True,
+        "True",
+        'EMOM rounds "True" is not used by the standard style',
+        {},
+    ),
 ]
 
 
 @pytest.mark.parametrize(
-    "stored_style,named_style,field,value,rendered,others",
+    "stored_style,field,value,rendered,problem,others",
     [case[1:] for case in _NON_INTEGER_UNUSED_FIELD_CASES],
     ids=[case[0] for case in _NON_INTEGER_UNUSED_FIELD_CASES],
 )
 def test_check_judges_an_unused_field_before_the_kind_of_value_it_holds(
-    contract, stored_style, named_style, field, value, rendered, others
+    contract, stored_style, field, value, rendered, problem, others
 ):
     """Being unused by the style wins over not being a whole number: a value in a field the
     style does not use is refused as unused, whatever kind of value it is.
 
     Telling the user that an unused time cap "is not a whole number" would send them to fix
-    the number, when the value should not be there at all. The value is shown unquoted, as in
-    every "is not used by" message.
+    the number, when the value should not be there at all. A value that is not an integer is
+    quoted in the problem text, so an empty or blank value stays visible (#819); an integer
+    stays bare. The ``value`` key keeps the unquoted rendering.
     """
     problems = _problems_by_field(
         contract.check_execution_fields(_row_with(stored_style, field, value, others))
@@ -450,7 +477,7 @@ def test_check_judges_an_unused_field_before_the_kind_of_value_it_holds(
         field: {
             "field": field,
             "value": rendered,
-            "problem": f"{_LABELS[field]} {rendered} is not used by the {named_style} style",
+            "problem": problem,
         }
     }
 

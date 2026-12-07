@@ -760,7 +760,7 @@ their original precision.
 | Open a backup | API | `GET /api/backups/<id>` → `NOT_FOUND` 404 for an unknown ID. Search, filtering and the list remain available during loading. If details fail to load, Retry details reloads the currently selected record |
 | Detail pane "Schema" stat | Presentation | Displays `schema_version` from the detail payload, defaulting to `1` when absent. Informational only — nothing branches on it and restore ignores it ([ADR-008](../DECISIONS.md)). Reads `2` for a backup saved since the execution fields were added to backups and `1` for an earlier one |
 | Rename / edit note | API | `PATCH /api/backups/<id>`. At least one of `name` / `note` is required (`VALIDATION_ERROR` 400 otherwise); the same limits as Save apply; an unknown id is `NOT_FOUND` 404 |
-| **Restore** | Presentation → API | Confirmation, then `POST /api/backups/<id>/restore`. The confirmation text states plainly that the current plan and all logged sessions will be cleared. A backup holding an execution style or timing value restore cannot interpret is refused as `VALIDATION_ERROR` 400 with `error.reason` `RESTORE_REFUSED`, and nothing is changed: an error toast carries the server's message for 30 seconds, no result panel is shown, and the confirmation stays open |
+| **Restore** | Presentation → API | Confirmation, then `POST /api/backups/<id>/restore`. The confirmation text states plainly that the current plan and all logged sessions will be cleared. A backup holding an execution style or timing value restore cannot interpret is refused as `VALIDATION_ERROR` 400 with `error.reason` `RESTORE_REFUSED`, and nothing is changed: an error toast carries the server's message for 30 seconds, no result panel is shown, and the confirmation stays open as **Restore refused**, which may offer **Restore the rest** ([details](#execution-settings-and-when-a-restore-is-refused)) |
 | Save current plan first | API | Offered inside the current Restore confirmation. Creates a manual, plan-only snapshot named `Pre-restore snapshot (YYYY-MM-DD HH:MM:SS)` in the browser's local time. On success the still-current confirmation announces its warning again, marks the plan saved and focuses Cancel while the confirmation still owns focus |
 | Delete | Presentation → API | Confirmation, then `DELETE /api/backups/<id>` |
 
@@ -798,7 +798,8 @@ not restore anything outside the program.
 
 Restore classifies rows before writing. `skipped` lists unique exercise names missing from
 the catalog. `invalid` reports each row whose sets, rep bounds, weight or RIR fails validation,
-with its routine, exercise and reason. The three steps run in one transaction and roll back
+with its routine, exercise and reason, followed by any row Restore the rest left out
+(below). The three steps run in one transaction and roll back
 on a database error. The response data is `backup_id`, `backup_name`, `restored_count`, `skipped`
 and `invalid`. An unknown id returns HTTP 404 `NOT_FOUND`.
 
@@ -835,15 +836,41 @@ The application cannot write any of these. They reach a backup only when the dat
 edited outside it.
 
 A refusal is `VALIDATION_ERROR` 400 with `error.reason` `RESTORE_REFUSED` and `error.rows`,
-one `{routine, exercise, field, value, problem}` entry per problem. It is decided before the
-first `DELETE`, so the plan, every logged session and the backup itself are exactly as they
-were. The message says so and names every offending row; a stored value longer than 40
-characters is shown as its first 40 and `…`, and a binary value as `<binary, N bytes>`. The
-Backup Center shows that message in an error toast that stays for 30 seconds instead of the
-usual 3. Nothing in the application repairs such a row, so the backup cannot be restored until
-the value is corrected in the database. The accepted styles and ranges are restore's own
-(`utils/backup_execution_contract.py`), pinned so that a later change to the plan page's limits
-cannot silently make an existing backup unrestorable ([ADR-015](../DECISIONS.md)).
+one `{routine, exercise, field, value, problem}` entry per problem. It also carries
+`error.refused_item_ids`, one backup item id per offending row in backup order (a row with two
+problems appears once), and `error.restorable_count`, the number of rows a restore leaving
+those rows out would write. It is decided before the first `DELETE`, so the plan, every logged
+session and the backup itself are exactly as they were. The message says so and names every
+offending row; a stored value longer than 40 characters is shown as its first 40 and `…`, a
+binary value as `<binary, N bytes>`, and a value that is not an integer in quotes, so an empty
+string reads `""`. The Backup Center shows that message in an error toast that stays for 30
+seconds instead of the usual 3, and keeps the confirmation open as **Restore refused**, listing
+every problem. Nothing in the application repairs such a row, so the backup cannot be restored
+in full until the value is corrected in the database. The accepted styles and ranges are
+restore's own (`utils/backup_execution_contract.py`), pinned so that a later change to the plan
+page's limits cannot silently make an existing backup unrestorable ([ADR-015](../DECISIONS.md)).
+
+**Restore the rest.** When `restorable_count` is above zero, the refused confirmation offers
+**Restore the rest**, which posts the same endpoint with `{"leave_out_item_ids": [...]}`, the
+ids from `error.refused_item_ids`. It replaces the plan and clears every logged session like
+any restore, writes every other restorable row, and reports each left-out row in `invalid`
+after the rows skipped for their bounds, with its problems joined by `; ` as the reason; the
+message counts them "with invalid values" and the result panel lists them with their problems
+(under Invalid values when catalog-missing rows are listed too). The left-out rows stay unchanged in the backup. When `restorable_count` is zero, the
+confirmation says nothing else in the backup can be restored and offers no confirm button.
+Cancel, or choosing another backup, drops the refusal; after a refusal, focus moves from the
+confirm button to Cancel, so a repeated Enter cannot confirm Restore the rest.
+Save current plan first works as usual and keeps the refused confirmation. A missing, empty,
+malformed or non-object request body is a normal restore. The ids must match the backup's
+refused rows exactly when the request arrives; every other outcome is decided before the first
+`DELETE` and changes nothing:
+
+| Request | Answer |
+|---|---|
+| `leave_out_item_ids` that is not a non-empty list of distinct positive integers | `VALIDATION_ERROR` 400 |
+| Ids that differ from the rows refused now | A fresh `RESTORE_REFUSED`; the confirmation shows the new list |
+| Ids while the backup has no refused row | `VALIDATION_ERROR` 400, `error.reason` `RESTORE_CONFIRMATION_STALE`; the ordinary confirmation returns |
+| The matching ids when no other row can be restored | `VALIDATION_ERROR` 400, `error.reason` `NOTHING_TO_RESTORE`; the confirm button is hidden |
 
 ### Startup snapshot
 

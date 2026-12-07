@@ -754,7 +754,8 @@ def test_restore_stays_replace_mode_while_skipping_an_invalid_row(
 
 _EN_DASH = "–"
 _REFUSAL_CLOSING = (
-    "The backup itself was left unchanged and cannot be restored until these values are corrected."
+    "The backup itself was left unchanged; it cannot be restored in full until these values are "
+    "corrected."
 )
 
 ExecutionFields = Tuple[Any, Any, Any, Any]
@@ -1506,7 +1507,7 @@ def test_refusal_message_is_pinned_exactly_for_several_rows(
 ):
     """The whole message, character for character, for three offending rows and four problems.
 
-    The Backup Center shows this text and nothing else, so its shape is part of the contract:
+    The Backup Center's refusal toast shows this text, so its shape is part of the contract:
     the row segments are joined by ``; ``, the last one ends with ``. `` before the closing
     sentence, a row with two problems is named twice but counted once, rows appear in backup
     order, and the valid row is not mentioned. ``error.rows`` holds the same four entries in
@@ -1589,8 +1590,8 @@ def test_refusal_message_is_pinned_exactly_for_several_rows(
         "the standard style; "
         "GYM - Full Body - Workout A / Fuzz Exact C Time Cap: time cap 601 is outside "
         "10–600. "
-        "The backup itself was left unchanged and cannot be restored until these values are "
-        "corrected."
+        "The backup itself was left unchanged; it cannot be restored in full until these values "
+        "are corrected."
     )
     assert error["rows"] == expected_rows
 

@@ -4,10 +4,15 @@ Program Backup / Program Library API routes.
 Provides endpoints for creating, listing, restoring, deleting, and browsing
 program backups.
 """
+from typing import Any, List, Optional
+
 from flask import Blueprint, request, jsonify, render_template
 from utils.errors import success_response, error_response, validation_error_response
 from utils.logger import get_logger
 from utils.program_backup import (
+    NOTHING_TO_RESTORE,
+    RESTORE_CONFIRMATION_STALE,
+    BackupLeaveOutRefused,
     BackupRestoreRefused,
     create_backup,
     list_backups,
@@ -142,49 +147,104 @@ def api_get_backup(backup_id: int):
         return error_response("INTERNAL_ERROR", "Failed to get backup details", 500)
 
 
+_LEAVE_OUT_ITEM_IDS_MESSAGE = "leave_out_item_ids must be a non-empty list of distinct backup item ids"
+
+_LEAVE_OUT_REFUSED_ENDINGS = {
+    RESTORE_CONFIRMATION_STALE: (
+        "The backup no longer has rows that restore refuses, so confirm the restore again."
+    ),
+    NOTHING_TO_RESTORE: (
+        "Every row that could be restored holds execution settings that cannot be restored, "
+        "so leaving them out would restore nothing."
+    ),
+}
+
+
+def _not_restored_opening(backup_name: str) -> str:
+    return (
+        f"Backup '{backup_name}' was not restored. Your current plan and workout "
+        "log were preserved; nothing was changed. "
+    )
+
+
 def _restore_refused_message(refused: BackupRestoreRefused) -> str:
-    """Build the refusal message; it names every problem because the Backup Center shows nothing else."""
+    """Build the refusal message; it names every problem, so it is complete without ``error.rows``."""
     named_rows = "; ".join(
         f"{row['routine']} / {row['exercise']}: {row['problem']}" for row in refused.rows
     )
     return (
-        f"Backup '{refused.backup_name}' was not restored. Your current plan and workout "
-        "log were preserved; nothing was changed. "
-        f"{refused.row_count} row(s) hold execution settings that cannot be restored: "
+        _not_restored_opening(refused.backup_name)
+        + f"{refused.row_count} row(s) hold execution settings that cannot be restored: "
         f"{named_rows}. "
-        "The backup itself was left unchanged and cannot be restored until these values "
-        "are corrected."
+        "The backup itself was left unchanged; it cannot be restored in full until these "
+        "values are corrected."
     )
+
+
+def _parse_leave_out_item_ids(value: Any) -> Optional[List[int]]:
+    """Return the ids if ``value`` is a non-empty list of distinct positive integers, else ``None``."""
+    if not isinstance(value, list) or not value:
+        return None
+    if not all(isinstance(item, int) and not isinstance(item, bool) and item > 0 for item in value):
+        return None
+    if len(set(value)) != len(value):
+        return None
+    return value
 
 
 @program_backup_bp.route('/api/backups/<int:backup_id>/restore', methods=['POST'])
 def api_restore_backup(backup_id: int):
     """
     Restore a backup to the active program (replace mode).
-    
+
     This will clear the current active program and load the backup.
     Any exercises that no longer exist in the catalog will be skipped.
     A backup holding an execution value restore cannot interpret is refused
-    whole, with nothing changed (ADR-015).
-    
+    whole, with nothing changed (ADR-015), unless the request leaves out
+    exactly the refused rows (#819).
+
     Args:
         backup_id: The ID of the backup to restore
-    
+
+    Request body (optional; a missing, malformed or non-object body is a normal restore):
+        {"leave_out_item_ids": [<id>, ...]} -- the refused backup item ids to leave
+        out, as returned in error.refused_item_ids. Anything but a non-empty list of
+        distinct positive integers is a 400 VALIDATION_ERROR.
+
     Returns:
         JSON with restore results:
         - restored_count: Number of items successfully restored
         - skipped: List of exercises that were skipped
-        - invalid: List of rows skipped for an out-of-bounds value
+        - invalid: List of rows skipped for an out-of-bounds value, then the
+          rows left out, each with its joined problems as the reason
         - backup_name: Name of the restored backup
         - backup_id: ID of the restored backup
 
-        400 VALIDATION_ERROR with error.reason "RESTORE_REFUSED" and error.rows
-        when the restore is refused.
+        400 VALIDATION_ERROR with error.reason "RESTORE_REFUSED", error.rows,
+        error.refused_item_ids and error.restorable_count when the restore is
+        refused, including when leave_out_item_ids does not match the refused rows.
+        400 VALIDATION_ERROR with error.reason "RESTORE_CONFIRMATION_STALE" when
+        leave_out_item_ids is sent but nothing is refused, or "NOTHING_TO_RESTORE"
+        when leaving the refused rows out would restore no row. Nothing is
+        changed in any of these cases.
     """
     try:
         logger.info(f"Restoring backup {backup_id}")
-        
-        result, missing_count, invalid_count = restore_backup_with_counts(backup_id)
+
+        leave_out_item_ids: Optional[List[int]] = None
+        body = request.get_json(silent=True)
+        if isinstance(body, dict) and 'leave_out_item_ids' in body:
+            leave_out_item_ids = _parse_leave_out_item_ids(body['leave_out_item_ids'])
+            if leave_out_item_ids is None:
+                logger.warning(
+                    "Invalid leave_out_item_ids in restore request",
+                    extra={'backup_id': backup_id},
+                )
+                return error_response("VALIDATION_ERROR", _LEAVE_OUT_ITEM_IDS_MESSAGE, 400)
+
+        result, missing_count, invalid_count = restore_backup_with_counts(
+            backup_id, leave_out_item_ids=leave_out_item_ids
+        )
         message = f"Restored {result['restored_count']} exercises from '{result['backup_name']}'"
         skipped_count = missing_count + invalid_count
         if skipped_count:
@@ -215,6 +275,16 @@ def api_restore_backup(backup_id: int):
             400,
             reason="RESTORE_REFUSED",
             rows=refused.rows,
+            refused_item_ids=refused.item_ids,
+            restorable_count=refused.restorable_count,
+        )
+    except BackupLeaveOutRefused as refused:
+        return error_response(
+            "VALIDATION_ERROR",
+            _not_restored_opening(refused.backup_name)
+            + _LEAVE_OUT_REFUSED_ENDINGS[refused.reason],
+            400,
+            reason=refused.reason,
         )
     except ValueError as e:
         logger.warning(f"Validation error restoring backup: {e}")

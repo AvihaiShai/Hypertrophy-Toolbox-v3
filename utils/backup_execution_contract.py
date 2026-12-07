@@ -69,7 +69,8 @@ def check_execution_fields(row: Mapping[str, Any]) -> List[Dict[str, str]]:
     """Return one ``{"field", "value", "problem"}`` entry per execution field restore refuses.
 
     A missing value (absent key or ``None``) is never a problem, and an
-    unrecognized style is the only problem reported for its row.
+    unrecognized style is the only problem reported for its row. A problem text
+    quotes any value that is not an integer, so an empty string stays visible.
     """
     style = row.get(_STYLE_FIELD)
     if style is None:
@@ -93,11 +94,13 @@ def check_execution_fields(row: Mapping[str, Any]) -> List[Dict[str, str]]:
 
         label = _TIMING_LABELS[field]
         rendered = render_value(value)
+        is_integer = isinstance(value, int) and not isinstance(value, bool)
         if field not in used_fields:
+            shown = rendered if is_integer else f'"{rendered}"'
             problems.append(
-                _problem(field, rendered, f"{label} {rendered} is not used by the {style} style")
+                _problem(field, rendered, f"{label} {shown} is not used by the {style} style")
             )
-        elif isinstance(value, bool) or not isinstance(value, int):
+        elif not is_integer:
             problems.append(
                 _problem(field, rendered, f'{label} "{rendered}" is not a whole number')
             )

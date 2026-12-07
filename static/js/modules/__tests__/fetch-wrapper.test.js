@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
 
-import { apiFetch, withLoadingIndicator } from '../fetch-wrapper.js';
+import { apiErrorDetails, apiFetch, withLoadingIndicator } from '../fetch-wrapper.js';
 
 describe('apiFetch request compatibility options', () => {
     beforeEach(() => {
@@ -66,6 +66,52 @@ describe('apiFetch request compatibility options', () => {
             code: 'NETWORK_ERROR',
             message: 'Connection lost',
         });
+    });
+
+    it('keeps the server error object beside the normalized error without widening it', async () => {
+        const serverError = {
+            code: 'VALIDATION_ERROR',
+            message: 'Refused',
+            requestId: 'req_server',
+            reason: 'RESTORE_REFUSED',
+            refused_item_ids: [7],
+        };
+        vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+            ok: false,
+            status: 400,
+            headers: { get: () => 'application/json' },
+            json: vi.fn().mockResolvedValue({
+                ok: false, status: 'error', message: 'Refused', error: serverError,
+            }),
+        });
+
+        const error = await apiFetch('/example', {
+            showLoading: false,
+            showErrorToast: false,
+            retries: 0,
+        }).catch((caught) => caught);
+
+        expect(error).toEqual({ code: 'VALIDATION_ERROR', message: 'Refused', requestId: 'req_server' });
+        expect(apiErrorDetails(error)).toBe(serverError);
+        expect(apiErrorDetails({ ...error })).toBeUndefined();
+
+        // A response outside the standard envelope keeps no details.
+        fetch.mockResolvedValue({
+            ok: false,
+            status: 400,
+            headers: { get: () => 'application/json' },
+            json: vi.fn().mockResolvedValue({
+                ok: false, status: 'error', message: 'Outer', error: { ...serverError, message: 'Inner' },
+            }),
+        });
+        const nonStandard = await apiFetch('/example', {
+            showLoading: false,
+            showErrorToast: false,
+            retries: 0,
+        }).catch((caught) => caught);
+
+        expect(nonStandard.code).toBe('VALIDATION_ERROR');
+        expect(apiErrorDetails(nonStandard)).toBeUndefined();
     });
 });
 

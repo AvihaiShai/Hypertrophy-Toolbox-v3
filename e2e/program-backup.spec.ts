@@ -575,18 +575,55 @@ const TOLERATED_CONSOLE_DIAGNOSTIC_BY_ARM: Record<string, string> = {
   'u12 ': 'Error restoring backup:',
   'u13 ': 'Error restoring backup:',
   'u14 ': 'Error restoring backup:',
+  'u15 ': 'Error restoring backup:',
 };
-/**
- * The server's refusal message for a backup row holding an execution style restore cannot
- * interpret (#567), in the fixed shape `routes/program_backup.py` builds. The browser client
- * keeps only `code`, `message` and `requestId` of an error, so this text is everything the
- * user is told.
- */
+/** The server's refusal message for the `refused` fixture (#567); the toast shows it verbatim. */
 const RESTORE_REFUSED_MESSAGE =
   "Backup 'Refused Program' was not restored. Your current plan and workout log were " +
   'preserved; nothing was changed. 1 row(s) hold execution settings that cannot be restored: ' +
   'GYM - Full Body - Workout A / Bench Press: execution style "tabata" is not recognized. ' +
-  'The backup itself was left unchanged and cannot be restored until these values are corrected.';
+  'The backup itself was left unchanged; it cannot be restored in full until these values are corrected.';
+/** The same refusal for the `refused-with-rest` fixture, whose other rows can still be restored (#819). */
+const PARTLY_REFUSED_MESSAGE =
+  "Backup 'Partly Refused Program' was not restored. Your current plan and workout log were " +
+  'preserved; nothing was changed. 1 row(s) hold execution settings that cannot be restored: ' +
+  'GYM - Full Body - Workout A / Bench Press: execution style "tabata" is not recognized. ' +
+  'The backup itself was left unchanged; it cannot be restored in full until these values are corrected.';
+const TABATA_REFUSED_ROW = 'GYM - Full Body - Workout A / Bench Press: execution style "tabata" is not recognized';
+const actionTitle = (page: Page) => page.locator('#backup-action-title');
+const actionText = (page: Page) => page.locator('#backup-action-text');
+const refusedList = (page: Page) => page.locator('#backup-action-refused-list');
+const refusedNote = (page: Page) => page.locator('#backup-action-refused-note');
+const RESTORE_REST_NOTE =
+  'Restore the rest to replace the current workout plan and clear all logged sessions, leaving these rows out.';
+const NOTHING_ELSE_NOTE = 'Nothing else in this backup can be restored.';
+
+/**
+ * The refused panel for a refusal of the one tabata row. The note says whether anything else
+ * can be restored, and the confirm button is offered as "Restore the rest" exactly then.
+ */
+async function expectRefusedState(
+  page: Page,
+  name: string,
+  note: typeof RESTORE_REST_NOTE | typeof NOTHING_ELSE_NOTE,
+): Promise<void> {
+  await expect(panel(page)).toBeVisible();
+  await expect(actionTitle(page)).toHaveText('Restore refused');
+  await expect(actionText(page)).toHaveText(
+    `1 row(s) of "${name}" hold execution settings that cannot be restored:`,
+  );
+  await expect(refusedList(page)).toBeVisible();
+  await expect(refusedList(page).locator('li')).toHaveText([TABATA_REFUSED_ROW]);
+  await expect(refusedNote(page)).toHaveText(note);
+  if (note === RESTORE_REST_NOTE) {
+    await expect(confirm(page)).toBeVisible();
+    await expect(confirm(page)).toHaveText(/^\s*Restore the rest\s*$/);
+    await expect(confirm(page)).toBeEnabled();
+  } else {
+    await expect(confirm(page)).toBeHidden();
+  }
+  await expect(cancel(page)).toBeEnabled();
+}
 
 async function saveBackupFromForm(page: Page, backupName: string): Promise<void> {
   await page.locator('#backup-center-name').fill(backupName);
@@ -1023,6 +1060,109 @@ test.describe('Backup Center save-first confirmation continuity', () => {
 
     await expect(toast).toBeVisible();
     await expect(toastBody).toContainText(RESTORE_REFUSED_MESSAGE);
+  });
+
+  test('u15 Restore the rest follows a stale, a fresh and a nothing-to-restore answer, and focus never stays on the confirm button', async ({ page, request }) => {
+    const backupName = `U2 Restore The Rest ${Date.now()}`;
+    await saveBackupFromForm(page, backupName);
+    await openRestoreFor(page, backupName);
+    const planBefore = await readPlan(request);
+    const logBefore = await readLog(request);
+
+    const notRestored =
+      `Backup '${backupName}' was not restored. Your current plan and workout log were preserved; nothing was changed.`;
+    const tabataProblem = 'execution style "tabata" is not recognized';
+    const timeCapProblem = 'time cap 60 is not used by the standard style';
+    const timeCapRow = `${routine} / Bench Press: ${timeCapProblem}`;
+    const refusal = (itemId: number, field: string, value: string, problem: string) => ({
+      message:
+        `${notRestored} 1 row(s) hold execution settings that cannot be restored: ${routine} / Bench Press: ` +
+        `${problem}. The backup itself was left unchanged; it cannot be restored in full until these values are corrected.`,
+      reason: 'RESTORE_REFUSED',
+      rows: [{ routine, exercise: 'Bench Press', field, value, problem }],
+      refused_item_ids: [itemId],
+      restorable_count: 2,
+    });
+    const answers = [
+      refusal(11, 'execution_style', 'tabata', tabataProblem),
+      {
+        message: `${notRestored} The backup no longer has rows that restore refuses, so confirm the restore again.`,
+        reason: 'RESTORE_CONFIRMATION_STALE',
+      },
+      refusal(12, 'time_cap_seconds', '60', timeCapProblem),
+      {
+        message:
+          `${notRestored} Every row that could be restored holds execution settings that cannot be restored, ` +
+          'so leaving them out would restore nothing.',
+        reason: 'NOTHING_TO_RESTORE',
+      },
+    ];
+    const toastFor = (answer: number) => `Failed to restore backup: ${answers[answer].message}`;
+
+    // Every restore POST is answered here, in order, so the plan and log are never touched.
+    const bodies: unknown[] = [];
+    await page.route('**/api/backups/*/restore', async (route) => {
+      const error = answers[bodies.length];
+      bodies.push(route.request().postDataJSON());
+      await route.fulfill({
+        status: error ? 400 : 500,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: false,
+          status: 'error',
+          message: error?.message ?? 'Unexpected restore request',
+          error: error
+            ? { code: 'VALIDATION_ERROR', requestId: `e2e-restore-${bodies.length}`, ...error }
+            : { code: 'SERVER_ERROR', message: 'Unexpected restore request' },
+        }),
+      });
+    });
+
+    // (a) A keyboard Confirm is refused with one row and two restorable: Enter again must not
+    // restore the rest, so focus leaves the confirm button.
+    await confirm(page).focus();
+    await expect(confirm(page)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expectToast(page, toastFor(0));
+    await expectRefusedState(page, backupName, RESTORE_REST_NOTE);
+    await expect(cancel(page)).toBeFocused();
+
+    // (b) The backup no longer refuses anything: the ordinary confirmation returns.
+    await confirm(page).click();
+    await expectToast(page, toastFor(1));
+    await expect(actionTitle(page)).toHaveText('Confirm restore');
+    await expect(actionText(page)).toHaveText(
+      `Restore "${backupName}"? The current workout plan and all logged sessions will be cleared.`,
+    );
+    await expect(refusedList(page)).toBeHidden();
+    await expect(refusedList(page).locator('li')).toHaveCount(0);
+    await expect(refusedNote(page)).toBeHidden();
+    await expect(confirm(page)).toBeVisible();
+    await expect(confirm(page)).toHaveText(/^\s*Confirm Restore\s*$/);
+    await expect(cancel(page)).toBeFocused();
+
+    // (c) The plain restore is refused again for a different row: only that row is listed.
+    await confirm(page).click();
+    await expectToast(page, toastFor(2));
+    await expect(actionTitle(page)).toHaveText('Restore refused');
+    await expect(refusedList(page).locator('li')).toHaveText([timeCapRow]);
+    await expect(refusedNote(page)).toHaveText(RESTORE_REST_NOTE);
+    await expect(confirm(page)).toBeVisible();
+    await expect(confirm(page)).toHaveText(/^\s*Restore the rest\s*$/);
+    await expect(cancel(page)).toBeFocused();
+
+    // (d) Leaving that row out would restore nothing: Restore the rest is withdrawn.
+    await confirm(page).click();
+    await expectToast(page, toastFor(3));
+    await expect(refusedNote(page)).toHaveText(NOTHING_ELSE_NOTE);
+    await expect(confirm(page)).toBeHidden();
+    await expect(refusedList(page).locator('li')).toHaveText([timeCapRow]);
+    await expect(cancel(page)).toBeFocused();
+
+    expect(bodies).toEqual([{}, { leave_out_item_ids: [11] }, {}, { leave_out_item_ids: [12] }]);
+    await expect(page.locator('#backup-restore-result')).toBeHidden();
+    expect(await readPlan(request)).toEqual(planBefore);
+    expect(await readLog(request)).toEqual(logBefore);
   });
 });
 
@@ -2155,7 +2295,9 @@ guardedTest.describe('Backup acceptance · actual refusal', () => {
     const shownAt = Number(await toast.getAttribute('data-acceptance-toast-shown-at'));
     await expect(panel(page)).toBeVisible();
     await expect(panel(page)).toContainText(source.name);
-    await expect(confirm(page)).toBeEnabled();
+    await expect(actionTitle(page)).toHaveText('Restore refused');
+    await expect(refusedList(page).locator('li')).toHaveText([TABATA_REFUSED_ROW]);
+    await expect(confirm(page)).toBeHidden();
     await expect(cancel(page)).toBeEnabled();
     await expect(activeCount(page)).toHaveText('1');
     expect(await readPlan(request)).toEqual(before.plan);
@@ -2202,7 +2344,8 @@ guardedTest.describe('Backup acceptance · actual refusal', () => {
     await expect(result(page)).toBeHidden();
     await expect(saveFirst(page)).toBeDisabled();
     await expect(saveFirst(page)).toContainText('Current plan saved');
-    await expect(confirm(page)).toBeEnabled();
+    await expect(actionTitle(page)).toHaveText('Restore refused');
+    await expect(confirm(page)).toBeHidden();
     await expect(cancel(page)).toBeEnabled();
     expect(writes).toEqual([
       { method: 'POST', path: backupApi, body: { name: snapshot.name, note: snapshot.note } },
@@ -2215,6 +2358,170 @@ guardedTest.describe('Backup acceptance · actual refusal', () => {
     expect(await detail(request, source.id)).toEqual(source);
     expect(await detail(request, snapshot.id)).toEqual(snapshot);
     expect(await notifications()).toEqual([]);
+  });
+
+  guardedTest('a real refusal with nothing else to restore offers no Restore the rest, survives Save First, and Cancel returns to the ordinary confirmation', async ({ page, request }) => {
+    await setPlan(request, [backupRow('Bench Press', 71)]);
+    const fixture = await makeSnapshot(request, 'Refused Program', `Backup acceptance fixture ${randomUUID()}`);
+    const source = await shapeLegacySnapshot(request, fixture, 'refused');
+    const storedSource = inspectLegacySnapshot(source);
+    expect(storedSource.items).toHaveLength(1);
+    const refusedId = storedSource.items[0].id;
+    expect(typeof refusedId).toBe('number');
+    const before = await setPlanAndLog(request);
+    const notifications = await captureVolumeEvents(page);
+    await openLibrary(page, source.name);
+    await selectBackup(page, source);
+    const writes = observeWrites(page);
+    const launcher = await launchAction(page, 'restore', source);
+    const refusal = waitForBackupResponse(page, 'POST', restorePath(source.id));
+    await confirm(page).click();
+    const response = await refusal;
+    expect(response.status()).toBe(400);
+    expect(await response.json()).toMatchObject({
+      ok: false,
+      status: 'error',
+      error: {
+        code: 'VALIDATION_ERROR',
+        reason: 'RESTORE_REFUSED',
+        message: RESTORE_REFUSED_MESSAGE,
+        rows: [{ routine, exercise: 'Bench Press', field: 'execution_style', value: 'tabata' }],
+        refused_item_ids: [refusedId],
+        restorable_count: 0,
+      },
+    });
+    await expectToast(page, RESTORE_REFUSED_MESSAGE);
+
+    await expectRefusedState(page, source.name, NOTHING_ELSE_NOTE);
+    await expect(saveFirst(page)).toBeEnabled();
+    await expect(saveFirst(page)).toContainText('Save current plan first');
+
+    // Save First behaves as before and re-renders the same refused state.
+    const saved = waitForBackupResponse(page, 'POST', backupApi);
+    await saveFirstAndAwaitReassert(page);
+    const savedResponse = await saved;
+    expect(savedResponse.ok()).toBe(true);
+    const snapshot = await detail(request, (await savedResponse.json()).data.id);
+    await expectRefusedState(page, source.name, NOTHING_ELSE_NOTE);
+    await expect(saveFirst(page)).toBeDisabled();
+    await expect(saveFirst(page)).toContainText('Current plan saved');
+
+    // Cancel drops the refusal: the next restore starts from the ordinary confirmation.
+    await cancel(page).click();
+    await expect(panel(page)).toBeHidden();
+    await expect(launcher).toBeFocused();
+    await launchAction(page, 'restore', source);
+    await expect(actionTitle(page)).toHaveText('Confirm restore');
+    await expect(actionText(page)).toHaveText(
+      `Restore "${source.name}"? The current workout plan and all logged sessions will be cleared.`,
+    );
+    await expect(refusedList(page)).toBeHidden();
+    await expect(refusedList(page).locator('li')).toHaveCount(0);
+    await expect(refusedNote(page)).toBeHidden();
+    await expect(confirm(page)).toBeVisible();
+    await expect(confirm(page)).toBeEnabled();
+    await expect(confirm(page)).toContainText('Confirm Restore');
+    await expect(saveFirst(page)).toBeEnabled();
+    await expect(saveFirst(page)).toContainText('Save current plan first');
+
+    expect(writes).toEqual([
+      { method: 'POST', path: restorePath(source.id), body: {} },
+      { method: 'POST', path: backupApi, body: { name: snapshot.name, note: snapshot.note } },
+    ]);
+    expect(await readPlan(request)).toEqual(before.plan);
+    expect(await readLog(request)).toEqual(before.log);
+    expect(await detail(request, source.id)).toEqual(source);
+    expect(inspectLegacySnapshot(source)).toEqual(storedSource);
+    expect(await notifications()).toEqual([]);
+  });
+});
+
+guardedTest.describe('Backup acceptance · restore the rest', () => {
+  guardedTest.use({
+    consoleAllowlist: backupFailureDiagnostics('POST', '/api/backups/[0-9]+/restore', 400, 'Error restoring backup', PARTLY_REFUSED_MESSAGE),
+  });
+
+  guardedTest('a real refusal that leaves restorable rows lists the refused row, and Restore the rest restores everything else', async ({ page, request }) => {
+    const retiredExercise = 'Acceptance fixture retired exercise';
+    const tabataProblem = 'execution style "tabata" is not recognized';
+    await setPlan(request, [backupRow('Bench Press', 71)]);
+    const fixture = await makeSnapshot(request, 'Partly Refused Program', `Backup acceptance fixture ${randomUUID()}`);
+    const source = await shapeLegacySnapshot(request, fixture, 'refused-with-rest');
+    expect(source.item_count).toBe(3);
+    const storedSource = inspectLegacySnapshot(source);
+    expect(storedSource.items.map(item => [item.exercise, item.execution_style])).toEqual([
+      ['Bench Press', 'tabata'], [retiredExercise, null], ['Dumbbell Bench Press', null],
+    ]);
+    const refusedId = storedSource.items[0].id;
+    expect(typeof refusedId).toBe('number');
+    const before = await setPlanAndLog(request);
+    const notifications = await captureVolumeEvents(page);
+    await openLibrary(page, source.name);
+    await selectBackup(page, source);
+    const writes = observeWrites(page);
+    await launchAction(page, 'restore', source);
+
+    const refusal = waitForBackupResponse(page, 'POST', restorePath(source.id));
+    await confirm(page).click();
+    const refused = await refusal;
+    expect(refused.status()).toBe(400);
+    expect(await refused.json()).toMatchObject({
+      ok: false,
+      status: 'error',
+      error: {
+        code: 'VALIDATION_ERROR',
+        reason: 'RESTORE_REFUSED',
+        message: PARTLY_REFUSED_MESSAGE,
+        rows: [{ routine, exercise: 'Bench Press', field: 'execution_style', value: 'tabata', problem: tabataProblem }],
+        refused_item_ids: [refusedId],
+        restorable_count: 1,
+      },
+    });
+    await expectToast(page, PARTLY_REFUSED_MESSAGE);
+    await expectRefusedState(page, source.name, RESTORE_REST_NOTE);
+    expect(await readPlan(request)).toEqual(before.plan);
+    expect(await readLog(request)).toEqual(before.log);
+    expect(await notifications()).toEqual([]);
+
+    const restored = waitForBackupResponse(page, 'POST', restorePath(source.id));
+    await confirm(page).click();
+    const response = await restored;
+    const message =
+      `Restored 1 exercise from '${source.name}'. Skipped 2 rows (1 missing from the catalog, 1 with invalid values).`;
+    expect(response.ok()).toBe(true);
+    expect(await response.json()).toMatchObject({
+      ok: true,
+      status: 'success',
+      message,
+      data: {
+        backup_id: source.id,
+        backup_name: source.name,
+        restored_count: 1,
+        skipped: [retiredExercise],
+        invalid: [{ routine, exercise: 'Bench Press', reason: tabataProblem }],
+      },
+    });
+    await awaitBackupUi(page);
+    expect(writes).toEqual([
+      { method: 'POST', path: restorePath(source.id), body: {} },
+      { method: 'POST', path: restorePath(source.id), body: { leave_out_item_ids: [refusedId] } },
+    ]);
+    expectPlanRows(await readPlan(request), source.items.filter(item => item.exercise === 'Dumbbell Bench Press'));
+    expect(await readLog(request)).toEqual([]);
+    expect(await detail(request, source.id)).toEqual(source);
+    expect(inspectLegacySnapshot(source)).toEqual(storedSource);
+    await expect(activeCount(page)).toHaveText('1');
+    expect(await notifications()).toEqual(['program-backup-restore']);
+    await expect(panel(page)).toBeHidden();
+    await expectToast(page, message);
+    await expect(result(page)).toBeVisible();
+    await expect(page.locator('#backup-restore-result-title')).toHaveText(message);
+    const groups = page.locator('#backup-restore-result-list > li');
+    await expect(groups).toHaveCount(2);
+    await expect(groups.nth(0)).toContainText('Missing from the catalog:');
+    await expect(groups.nth(0).locator('li')).toHaveText([retiredExercise]);
+    await expect(groups.nth(1)).toContainText('Invalid values:');
+    await expect(groups.nth(1).locator('li')).toHaveText([`Bench Press (${routine}) - ${tabataProblem}`]);
   });
 });
 

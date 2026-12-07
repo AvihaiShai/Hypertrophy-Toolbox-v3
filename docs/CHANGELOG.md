@@ -4,6 +4,10 @@ All notable changes to Hypertrophy Toolbox v3.
 
 ## Unreleased - 2026-12-07
 
+### Retired documentation
+
+- Retired the fatigue meter's Phase 1 [plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/37ae8388557ab0cb7b482ec438db7d994700c3cf/docs/fatigue_meter/PLANNING.md) and [brainstorm](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/37ae8388557ab0cb7b482ec438db7d994700c3cf/docs/fatigue_meter/BRAINSTORM.md), on the owner's request. Each link opens the file at `37ae8388`. Phase 1 shipped on 2026-05-03 (PR #7), and the Phase 1 and Phase 2 calibration windows both closed with no threshold change. [`fatigue_meter/PHASE2_PLANNING.md`](fatigue_meter/PHASE2_PLANNING.md) keeps the live calibration guardrails, the deferred Phase 3 work and the brainstorm's non-goals, now including the three it lacked: no sleep or nutrition tracking, no new daily input loops, and hypertrophy-relevant fatigue only. Its parking lot also records the brainstorm's unadopted proposal to exclude cardio entries, which the shipped queries score. That file, `calibration-notes.md`, `data-audit.md` and the `utils/fatigue.py` docstring now link the copies for the sections they cite.
+
 ### Page frame
 
 - All eleven pages now use up to 2560 px of width when the browser window is wider than 1800 px, instead of stopping at 1800 px (#848). Wider windows centre the frame, the gutters are unchanged, and nothing changes at 1800 px or narrower. The cap is in CSS pixels, so app scales below 100% bring side margins back on a 2560 px screen.
@@ -15,6 +19,10 @@ All notable changes to Hypertrophy Toolbox v3.
 - From 1360 px the Plan table stacks related fields into four grouped cells in both Simple and Scientific mode (#848): Muscles (Primary, Secondary, Tertiary and Isolated), Movement (pattern above subpattern), Supporting muscles (Stabilizers and Synergists) and Reps (Min and Max side by side). Scientific shows 16 columns instead of 22 and fits a 1920 px window without sideways scrolling; Simple shows 13 instead of 16. Each value keeps its own label for screen readers, and Min and Max keep their own edit buttons. Phone and tablet cards are unchanged, as are the Excel export, the API, the schema and every calculation.
 - After a swap, the row's muscles now show in the current naming mode and stay correct through a Simple/Scientific switch (#848). Before, they showed the raw catalog names, and a switch brought back the replaced exercise's muscles.
 - The Style badge is now announced by its visible text followed by "change execution style" (for example "STD, change execution style" or "AMRAP90s, change execution style"), instead of "Click to change execution style" (#848).
+
+### Backup Center
+
+- A refused restore now stays open as **Restore refused**, lists each refused row and offers **Restore the rest**, which restores every other restorable row and lists the left-out ones with their problems in the result; the backup is unchanged (#819). `POST /api/backups/<id>/restore` accepts an optional `leave_out_item_ids`, which must equal the refusal's new `error.refused_item_ids`. A "not used by the style" problem now quotes a value that is not an integer, so an empty string shows as `""`. The schema and stored data are unchanged.
 
 ### CI and quality gates
 
