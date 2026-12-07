@@ -20,10 +20,10 @@ import {
 import type { Locator, Page } from '@playwright/test';
 import { test as guardedTest } from './console-guard';
 import {
-  BENCH, DEADLIFT, ROUTINE_A, ROUTINE_B, ROW, SQUAT, addPlanRow, loadPlan, planData,
+  BENCH, DEADLIFT, ROUTINE_A, ROUTINE_B, ROW, SQUAT, addPlanRow, details, loadPlan, planData,
   planPost, planRow, planRows, routineTab,
 } from './workout-plan-fixture';
-import { filterToggle, setDetails, setPlanView } from './workout-plan-redesign';
+import { filterToggle, setDetails, setPlanView, setSupersetChoice } from './workout-plan-redesign';
 import { armMotion, noNamedMotion, observed, ordinaryWitness, readMotion } from './motion-feedback';
 
 const TEST_ROUTINE = 'GYM - Full Body - Workout A';
@@ -326,6 +326,9 @@ const MOVEMENT_SWAP_ORIGINAL = 'Machine Reverse Fly';
 const MOVEMENT_SWAP_REPLACEMENT = 'Machine Overhand Row';
 const MOVEMENT_SWAP_VALUES = ['horizontal_pull', 'row'];
 
+const volumeLoaded = (page: Page) =>
+  page.waitForResponse(response => new URL(response.url()).pathname === '/api/volume_progress');
+
 guardedTest.describe('Swap refreshes the row movement values', () => {
   guardedTest('a swapped row shows the replacement Movement Pattern and Subpattern before any reload', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -338,9 +341,7 @@ guardedTest.describe('Swap refreshes the row movement values', () => {
       for (const cell of cells) await expect(cell).toBeVisible();
       return Promise.all(cells.map(async cell => (await cell.innerText()).replace(/\s+/g, ' ').trim()));
     };
-    const volumeLoaded = () =>
-      page.waitForResponse(response => new URL(response.url()).pathname === '/api/volume_progress');
-    const firstVolume = volumeLoaded();
+    const firstVolume = volumeLoaded(page);
     await loadPlan(page);
     await firstVolume;
     await setPlanView(page, 'advanced');
@@ -348,7 +349,7 @@ guardedTest.describe('Swap refreshes the row movement values', () => {
     const original = await shown();
 
     const swapped = page.waitForResponse(response => new URL(response.url()).pathname === '/replace_exercise');
-    const swapVolume = volumeLoaded();
+    const swapVolume = volumeLoaded(page);
     await row.getByRole('button', { name: 'Swap exercise' }).click();
     const response = await swapped;
     expect(response.ok()).toBe(true);
@@ -379,6 +380,126 @@ guardedTest.describe('Swap refreshes the row movement values', () => {
 
     expect(afterSwap, 'the swapped row, before any reload').toEqual(fresh);
     expect(afterTab, 'the swapped row rebuilt from the cached plan, before any reload').toEqual(fresh);
+  });
+});
+
+/**
+ * #865. The two Middle-Shoulder machines are likewise each other's only
+ * alternative. Measured on 2026-12-07 on the catalog the E2E server serves:
+ * Machine Reverse Fly has an image and a curated video and Machine Overhand
+ * Row has neither; the two Middle-Shoulder machines have different images, and
+ * only the Lateral Raise has a curated video. No such pair has two curated
+ * videos.
+ */
+const MEDIA_SWAPS = [
+  [MOVEMENT_SWAP_ORIGINAL, MOVEMENT_SWAP_REPLACEMENT],
+  [MOVEMENT_SWAP_REPLACEMENT, MOVEMENT_SWAP_ORIGINAL],
+  ['Machine Plate Loaded Front Military Press', 'Machine Standing Lateral Raise'],
+];
+
+async function swapPlanRow(page: Page, id: number, replacement: string) {
+  const row = planRow(page, id);
+  const swap = row.getByRole('button', { name: 'Swap exercise' });
+  const swapped = page.waitForResponse(response => new URL(response.url()).pathname === '/replace_exercise');
+  const volume = volumeLoaded(page);
+  await swap.click();
+  const response = await swapped;
+  expect(response.ok()).toBe(true);
+  expect((await response.json()).data.new_exercise, 'precondition: the only same-muscle, same-equipment alternative')
+    .toBe(replacement);
+  await expect(row.locator('.exercise-name')).toHaveText(replacement);
+  await expect(swap, 'the swap has finished updating the row').toBeEnabled();
+  // The swap refreshes the volume panel after 150 ms. Let that fetch finish so a later reload cannot interrupt it.
+  await volume;
+}
+
+/** The parts of a plan row, besides its name, that show or name its exercise. */
+const readExerciseParts = (page: Page, id: number) => planRow(page, id).evaluate(row => ({
+  image: row.querySelector('.exercise-thumbnail')?.getAttribute('src') ?? null,
+  videoId: row.querySelector<HTMLElement>('.btn-video')?.dataset.videoId ?? null,
+  thumbnail: row.querySelector('.exercise-thumbnail')?.outerHTML ?? null,
+  videoButtons: [...row.querySelectorAll('.btn-video')].map(button => button.outerHTML),
+  headingOrder: [...row.querySelector('.exercise-cell-content')!.children].map(node => node.className),
+  actionOrder: [...row.querySelector('.plan-card-actions')!.children].map(node => node.className),
+  checkboxName: row.querySelector('.superset-checkbox')!.getAttribute('aria-label'),
+}));
+
+guardedTest.describe('Swap refreshes the row image, video button and superset checkbox name', () => {
+  for (const [original, replacement] of MEDIA_SWAPS) {
+    guardedTest(`${original} to ${replacement}: the card matches a fresh render before any reload`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await planPost(page.request, '/clear_workout_plan');
+      await addPlanRow(page.request, ROUTINE_A, original);
+      const [record] = await planData(page.request);
+      const row = planRow(page, record.id);
+      const firstVolume = volumeLoaded(page);
+      await loadPlan(page);
+      await firstVolume;
+      await setDetails(page, record.id, true);
+      await setSupersetChoice(row, true);
+      const before = await readExerciseParts(page, record.id);
+
+      await swapPlanRow(page, record.id, replacement);
+      const afterSwap = await readExerciseParts(page, record.id);
+      await expect(details(page, record.id), 'Details stays open through the swap').toHaveAttribute('aria-expanded', 'true');
+      await expect(row.locator('.superset-checkbox'), 'the superset selection is kept through the swap').toBeChecked();
+      // A routine tab rebuilds the rows from the page's cached plan, not from the server.
+      await routineTab(page, ROUTINE_A).click();
+      await expect(details(page, record.id), 'the routine tab rebuilt the card').toHaveAttribute('aria-expanded', 'false');
+      await expect(row.locator('.exercise-name')).toHaveText(replacement);
+      const afterTab = await readExerciseParts(page, record.id);
+
+      // Oracle: a fresh render of the stored replacement.
+      await loadPlan(page, true);
+      await expect(row.locator('.exercise-name')).toHaveText(replacement);
+      const fresh = await readExerciseParts(page, record.id);
+      expect(fresh.image, 'precondition: the replacement has another image than the original, or none')
+        .not.toBe(before.image);
+      expect(fresh.videoId, 'precondition: the replacement has another curated video than the original, or none')
+        .not.toBe(before.videoId);
+      expect(fresh.videoButtons).toHaveLength(1);
+      expect(fresh.checkboxName).toBe(`Select ${replacement} for superset`);
+
+      expect(afterSwap, 'the swapped card, before any reload').toEqual(fresh);
+      expect(afterTab, 'the swapped card rebuilt from the cached plan, before any reload').toEqual(fresh);
+    });
+  }
+
+  guardedTest('after a swap the video button opens the replacement, not the replaced exercise', async ({ page }) => {
+    // Keep the run off the network: the YouTube player gets an empty page and no tab opens.
+    await page.route('https://www.youtube.com/**', route => route.fulfill({ contentType: 'text/html', body: '' }));
+    await page.addInitScript(() => {
+      window.open = url => {
+        document.documentElement.dataset.openedUrl = String(url);
+        return null;
+      };
+    });
+    const [curated, uncurated] = [MOVEMENT_SWAP_ORIGINAL, MOVEMENT_SWAP_REPLACEMENT];
+    await planPost(page.request, '/clear_workout_plan');
+    await addPlanRow(page.request, ROUTINE_A, curated);
+    const [record] = await planData(page.request) as unknown as Record<string, unknown>[];
+    expect(record.youtube_video_id, `precondition: ${curated} has a curated video`).toBeTruthy();
+    const id = record.id as number;
+    const videoButton = planRow(page, id).locator('.btn-video');
+    const modal = page.locator('#exerciseVideoModal');
+    const firstVolume = volumeLoaded(page);
+    await loadPlan(page);
+    await firstVolume;
+
+    await swapPlanRow(page, id, uncurated);
+    await videoButton.click();
+    await expect(page.locator('html'), `a swap to ${uncurated} searches YouTube for it`).toHaveAttribute(
+      'data-opened-url',
+      'https://www.youtube.com/results?search_query=' + encodeURIComponent(`${uncurated} exercise form`),
+    );
+    await expect(modal).toBeHidden();
+
+    await swapPlanRow(page, id, curated);
+    await videoButton.click();
+    await expect(modal).toBeVisible();
+    await expect(page.locator('#exerciseVideoModalExerciseName')).toHaveText(curated);
+    await expect(page.locator('#exerciseVideoIframe'), `a swap back to ${curated} plays its curated video`)
+      .toHaveAttribute('src', `https://www.youtube.com/embed/${record.youtube_video_id}`);
   });
 });
 

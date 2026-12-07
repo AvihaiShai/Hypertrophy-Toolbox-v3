@@ -12,10 +12,10 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1168** |
+| Playwright tests (chromium) | **1172** |
 | Playwright spec files | **35** |
-| Required functional gate — `E2E Functional (Chromium)` | **911** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **5250** across 155 files |
+| Required functional gate — `E2E Functional (Chromium)` | **915** tests across 25 specs |
+| pytest collected nodes (deterministic subset) | **5252** across 155 files |
 | pytest test files (all) | **156** |
 | JS unit cases (Vitest) | **297** across 17 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
@@ -35,7 +35,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `erase-flow.spec.ts` | 32 | — |
 | `error-handling.spec.ts` | 13 | yes |
 | `exercise-catalog-fetch.spec.ts` | 2 | — |
-| `exercise-interactions.spec.ts` | 32 | yes |
+| `exercise-interactions.spec.ts` | 36 | yes |
 | `fatigue-context.spec.ts` | 6 | — |
 | `fatigue-stage4-smokes.spec.ts` | 5 | yes |
 | `fatigue.spec.ts` | 20 | yes |
@@ -180,7 +180,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_release_workflow_contracts.py` | 128 |
 | `tests/test_remove_exercise_characterization.py` | 45 |
 | `tests/test_rep_range_integrity.py` | 50 |
-| `tests/test_replace_exercise.py` | 18 |
+| `tests/test_replace_exercise.py` | 20 |
 | `tests/test_runtime_init.py` | 28 |
 | `tests/test_runtime_migration.py` | 24 |
 | `tests/test_runtime_paths.py` | 23 |

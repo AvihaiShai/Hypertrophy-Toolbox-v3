@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from utils.database import DatabaseHandler
+from utils.exercise_media import resolve_exercise_media_path
 from utils.logger import get_logger
 
 logger = get_logger()
@@ -151,7 +152,8 @@ def _perform_exercise_swap(
             e.primary_muscle_group, e.secondary_muscle_group,
             e.tertiary_muscle_group, e.advanced_isolated_muscles,
             e.utility, e.grips, e.stabilizers, e.synergists, e.equipment,
-            e.movement_pattern, e.movement_subpattern
+            e.movement_pattern, e.movement_subpattern,
+            e.youtube_video_id, e.media_path
         FROM user_selection us
         LEFT JOIN exercises e ON us.exercise = e.exercise_name
         WHERE us.id = ?
@@ -160,6 +162,11 @@ def _perform_exercise_swap(
     updated_row: dict[str, Any] = (
         dict(updated_row_result) if updated_row_result else {}
     )
+    if updated_row:
+        # Resolve as get_workout_plan does, so a swap shows the image a reload would.
+        updated_row['media_path'] = resolve_exercise_media_path(
+            updated_row['exercise'], updated_row['media_path']
+        )
 
     if _column_exists(db, 'user_selection', 'exercise_order'):
         order_row = db.fetch_one(

@@ -32,3 +32,11 @@ export function appendExerciseVideoButton(row, exercise) {
         cellContent.insertBefore(playBtn, cellContent.querySelector('.plan-details-toggle'));
     }
 }
+
+export function refreshExerciseMedia(row, exercise) {
+    row.querySelector('.exercise-thumbnail')?.remove();
+    row.querySelector('.plan-exercise-heading')
+        ?.insertAdjacentHTML('beforebegin', buildExerciseThumbnailHtml(exercise));
+    row.querySelector('.btn-video')?.remove();
+    appendExerciseVideoButton(row, exercise);
+}
