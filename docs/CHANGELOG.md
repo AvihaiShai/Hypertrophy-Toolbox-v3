@@ -20,6 +20,10 @@ All notable changes to Hypertrophy Toolbox v3.
 - After a swap, the row's muscles now show in the current naming mode and stay correct through a Simple/Scientific switch (#848). Before, they showed the raw catalog names, and a switch brought back the replaced exercise's muscles.
 - The Style badge is now announced by its visible text followed by "change execution style" (for example "STD, change execution style" or "AMRAP90s, change execution style"), instead of "Click to change execution style" (#848).
 
+### Backup Center
+
+- A refused restore now stays open as **Restore refused**, lists each refused row and offers **Restore the rest**, which restores every other restorable row and lists the left-out ones with their problems in the result; the backup is unchanged (#819). `POST /api/backups/<id>/restore` accepts an optional `leave_out_item_ids`, which must equal the refusal's new `error.refused_item_ids`. A "not used by the style" problem now quotes a value that is not an integer, so an empty string shows as `""`. The schema and stored data are unchanged.
+
 ## Unreleased - 2026-12-06
 
 ### Backup Center

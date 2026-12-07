@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import datetime
-from typing import Any, Dict, List, NamedTuple, Optional, Set
+from typing import Any, Collection, Dict, List, NamedTuple, Optional, Set
 
 from utils.backup_execution_contract import MISSING_STYLE, check_execution_fields, render_value
 from utils.database import DatabaseHandler
@@ -67,10 +67,20 @@ class BackupRestoreRefused(Exception):
 
     Raised before any write. Must not derive from ValueError, which the restore
     route answers as NOT_FOUND. ``rows`` has one entry per problem; ``row_count``
-    counts backup rows, so a row with two problems counts once.
+    counts backup rows, so a row with two problems counts once. ``item_ids`` has
+    one backup item id per offending row, in backup order, and ``restorable_count``
+    is how many rows a restore leaving those rows out would write.
     """
 
-    def __init__(self, backup_name: str, rows: List[Dict[str, str]], row_count: int) -> None:
+    def __init__(
+        self,
+        backup_name: str,
+        rows: List[Dict[str, str]],
+        row_count: int,
+        *,
+        item_ids: List[int],
+        restorable_count: int,
+    ) -> None:
         super().__init__(
             f"Backup '{backup_name}' was not restored: {row_count} row(s) hold "
             "execution settings that cannot be restored"
@@ -78,6 +88,34 @@ class BackupRestoreRefused(Exception):
         self.backup_name = backup_name
         self.rows = rows
         self.row_count = row_count
+        self.item_ids = item_ids
+        self.restorable_count = restorable_count
+
+
+RESTORE_CONFIRMATION_STALE = "RESTORE_CONFIRMATION_STALE"
+NOTHING_TO_RESTORE = "NOTHING_TO_RESTORE"
+
+
+class BackupLeaveOutRefused(Exception):
+    """A restore leaving out the refused rows cannot go ahead (#819).
+
+    Raised before any write. ``reason`` is ``RESTORE_CONFIRMATION_STALE`` when
+    ids were sent but the backup no longer has refused rows, or
+    ``NOTHING_TO_RESTORE`` when leaving them out would write no row. Like
+    ``BackupRestoreRefused``, it must not derive from ValueError.
+    """
+
+    def __init__(self, backup_name: str, reason: str) -> None:
+        super().__init__(f"Backup '{backup_name}' was not restored: {reason}")
+        self.backup_name = backup_name
+        self.reason = reason
+
+
+class _RefusedItem(NamedTuple):
+    item_id: int
+    routine: str
+    exercise: str
+    problems: List[Dict[str, str]]
 
 
 class BackupRestoreResult(NamedTuple):
@@ -512,30 +550,41 @@ def restore_backup(backup_id: int) -> Dict[str, Any]:
     return restore_backup_with_counts(backup_id).data
 
 
-def restore_backup_with_counts(backup_id: int) -> BackupRestoreResult:
+def restore_backup_with_counts(
+    backup_id: int,
+    leave_out_item_ids: Optional[Collection[int]] = None,
+) -> BackupRestoreResult:
     """
     Restore a backup to the active program (replace mode).
-    
+
     Every item is classified before anything is written. If an item that would
     be restored holds an execution value the contract refuses, the whole restore
-    is refused (ADR-015). Otherwise this will:
+    is refused (ADR-015), unless ``leave_out_item_ids`` names exactly the refused
+    items: those are then left out and reported in ``invalid`` (#819). Otherwise
+    this will:
     1. Clear the current workout_log and user_selection entries
     2. Insert restorable backup items, skipping missing exercises and invalid bounds
-    
+
     Args:
         backup_id: The ID of the backup to restore
-    
+        leave_out_item_ids: The refused backup item ids to leave out, as reported
+            by ``BackupRestoreRefused.item_ids``; ``None`` for a normal restore
+
     Returns:
         Restore data and actual skipped row counts. The data contains:
         - restored_count: Number of items successfully restored
         - skipped: List of exercises that were skipped (missing from catalog)
-        - invalid: List of rows skipped for invalid workout bounds
+        - invalid: List of rows skipped for invalid workout bounds, then the
+          rows left out
         - backup_name: Name of the restored backup
         - backup_id: ID of the restored backup
-    
+
     Raises:
         ValueError: If backup_id is invalid
         BackupRestoreRefused: Before any write, if a restorable item is refused
+            and ``leave_out_item_ids`` does not name exactly the refused items
+        BackupLeaveOutRefused: Before any write, if ``leave_out_item_ids`` is
+            given but nothing is refused, or leaving the rows out restores nothing
     """
     with DatabaseHandler() as db:
         # Verify backup exists
@@ -552,7 +601,7 @@ def restore_backup_with_counts(backup_id: int) -> BackupRestoreResult:
         
         # Get backup items
         items = db.fetch_all("""
-            SELECT routine, exercise, sets, min_rep_range, max_rep_range, 
+            SELECT id, routine, exercise, sets, min_rep_range, max_rep_range,
                    rir, rpe, weight, exercise_order, superset_group,
                    execution_style, time_cap_seconds, emom_interval_seconds, emom_rounds
             FROM program_backup_items
@@ -581,8 +630,7 @@ def restore_backup_with_counts(backup_id: int) -> BackupRestoreResult:
         restorable = []
         skipped = []
         invalid = []
-        refused_rows: List[Dict[str, str]] = []
-        refused_row_count = 0
+        refused_items: List[_RefusedItem] = []
 
         for item in items:
             exercise_name = item.get('exercise')
@@ -615,32 +663,72 @@ def restore_backup_with_counts(backup_id: int) -> BackupRestoreResult:
             # Only a row that would be written can refuse the restore.
             problems = check_execution_fields(item)
             if problems:
-                refused_row_count += 1
                 routine = item.get('routine')
-                routine_name = render_value(routine) if isinstance(routine, bytes) else str(routine)
-                for problem in problems:
-                    refused_rows.append({
-                        'routine': routine_name,
-                        'exercise': str(exercise_name),
-                        **problem,
-                    })
+                refused_items.append(_RefusedItem(
+                    item_id=item['id'],
+                    routine=render_value(routine) if isinstance(routine, bytes) else str(routine),
+                    exercise=str(exercise_name),
+                    problems=problems,
+                ))
                 continue
 
             restorable.append(item)
 
-        if refused_rows:
-            # Before BEGIN IMMEDIATE, so no write statement has been issued.
+        # Every refusal below is raised before BEGIN IMMEDIATE, so no write
+        # statement has been issued. Leaving rows out is bound to the refused
+        # item ids, never to a count, so it cannot leave out a different row.
+        refused_ids = [refused.item_id for refused in refused_items]
+        leaves_out_refused = (
+            leave_out_item_ids is not None and set(leave_out_item_ids) == set(refused_ids)
+        )
+        if not leaves_out_refused and refused_items:
+            refused_rows = [
+                {'routine': refused.routine, 'exercise': refused.exercise, **problem}
+                for refused in refused_items
+                for problem in refused.problems
+            ]
             logger.warning(
                 "Backup restore refused: execution values cannot be restored",
                 extra={
                     'backup_id': backup_id,
                     'backup_name': backup_name,
-                    'refused_row_count': refused_row_count,
+                    'refused_row_count': len(refused_items),
                     'problem_count': len(refused_rows),
                 },
             )
-            raise BackupRestoreRefused(backup_name, refused_rows, refused_row_count)
-        
+            raise BackupRestoreRefused(
+                backup_name,
+                refused_rows,
+                len(refused_items),
+                item_ids=refused_ids,
+                restorable_count=len(restorable),
+            )
+        if not leaves_out_refused and leave_out_item_ids is not None:
+            logger.warning(
+                "Backup restore refused: the backup has no refused rows to leave out",
+                extra={'backup_id': backup_id, 'backup_name': backup_name},
+            )
+            raise BackupLeaveOutRefused(backup_name, RESTORE_CONFIRMATION_STALE)
+        if leaves_out_refused and not restorable:
+            logger.warning(
+                "Backup restore refused: leaving rows out would restore nothing",
+                extra={
+                    'backup_id': backup_id,
+                    'backup_name': backup_name,
+                    'left_out_count': len(refused_ids),
+                },
+            )
+            raise BackupLeaveOutRefused(backup_name, NOTHING_TO_RESTORE)
+
+        # Refused items reach this point only when the caller left exactly them
+        # out. The rendered routine is reported: a blob would not serialize.
+        for refused in refused_items:
+            invalid.append({
+                'routine': refused.routine,
+                'exercise': refused.exercise,
+                'reason': "; ".join(problem['problem'] for problem in refused.problems),
+            })
+
         try:
             db.execute_query("BEGIN IMMEDIATE", commit=False)
 
@@ -677,6 +765,7 @@ def restore_backup_with_counts(backup_id: int) -> BackupRestoreResult:
                 'restored_count': restored_count,
                 'skipped_count': missing_row_count,
                 'invalid_count': invalid_row_count,
+                'left_out_count': len(refused_items),
             }
         )
 

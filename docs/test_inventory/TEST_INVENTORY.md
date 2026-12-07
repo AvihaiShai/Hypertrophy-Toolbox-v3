@@ -12,12 +12,12 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1172** |
+| Playwright tests (chromium) | **1175** |
 | Playwright spec files | **35** |
 | Required functional gate — `E2E Functional (Chromium)` | **915** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **5252** across 155 files |
-| pytest test files (all) | **156** |
-| JS unit cases (Vitest) | **297** across 17 files |
+| pytest collected nodes (deterministic subset) | **5301** across 156 files |
+| pytest test files (all) | **157** |
+| JS unit cases (Vitest) | **298** across 17 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
 
 The required-functional figure is derived from the `e2e-functional-shard` job in `.github/workflows/ci.yml`, not typed in, so it cannot disagree with what CI runs.
@@ -44,7 +44,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `nav-dropdown.spec.ts` | 42 | yes |
 | `profile-native-geometry.spec.ts` | 3 | — |
 | `profile-review-state.spec.ts` | 23 | — |
-| `program-backup.spec.ts` | 88 | — |
+| `program-backup.spec.ts` | 91 | — |
 | `progression.spec.ts` | 84 | yes |
 | `replace-exercise-errors.spec.ts` | 3 | yes |
 | `smoke-navigation.spec.ts` | 34 | yes |
@@ -74,7 +74,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_app_factory.py` | 46 |
 | `tests/test_auto_backup.py` | 43 |
 | `tests/test_axe_contracts.py` | 8 |
-| `tests/test_backup_execution_contract.py` | 100 |
+| `tests/test_backup_execution_contract.py` | 101 |
 | `tests/test_body_composition_history_busy_signal_contracts.py` | 13 |
 | `tests/test_body_composition_routes.py` | 20 |
 | `tests/test_body_fat.py` | 43 |
@@ -169,6 +169,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_program_backup.py` | 48 |
 | `tests/test_program_backup_execution_fields.py` | 17 |
 | `tests/test_program_backup_restore_fuzz.py` | 58 |
+| `tests/test_program_backup_restore_the_rest.py` | 48 |
 | `tests/test_progression_plan_routes.py` | 24 |
 | `tests/test_progression_plan_utils.py` | 46 |
 | `tests/test_puppeteer_summary_regression.py` | 3 |
@@ -229,7 +230,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 
 ## Vitest test files
 
-Collected with `vitest list --staticParse=false --json=<path>`, which lists cases without running them. `.skip`, `.todo` and `describe.skip` cases are omitted by the lister entirely, so a disabled case is indistinguishable here from a deleted one and **no status is recorded**: a count of 297 means 297 cases that would run.
+Collected with `vitest list --staticParse=false --json=<path>`, which lists cases without running them. `.skip`, `.todo` and `describe.skip` cases are omitted by the lister entirely, so a disabled case is indistinguishable here from a deleted one and **no status is recorded**: a count of 298 means 298 cases that would run.
 
 The per-case identity list -- what detects a case being renamed rather than removed -- lives in `TEST_INVENTORY.json` under `vitest.cases`, not here.
 
@@ -239,7 +240,7 @@ The per-case identity list -- what detects a case being renamed rather than remo
 | `static/js/modules/__tests__/exercises.test.js` | 29 |
 | `static/js/modules/__tests__/exports.test.js` | 17 |
 | `static/js/modules/__tests__/fatigue-heatmap.test.js` | 15 |
-| `static/js/modules/__tests__/fetch-wrapper.test.js` | 4 |
+| `static/js/modules/__tests__/fetch-wrapper.test.js` | 5 |
 | `static/js/modules/__tests__/recovery-notice.test.js` | 6 |
 | `static/js/modules/__tests__/session-summary-helpers.test.js` | 7 |
 | `static/js/modules/__tests__/summary-helpers.test.js` | 22 |
