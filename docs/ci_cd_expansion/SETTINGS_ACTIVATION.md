@@ -299,7 +299,7 @@ Expected selected/SHA true and both broad flags false with exactly reviewed patt
 
 ### Required-check promotions — declined for now, 2026-11-19
 
-Dependency Review, Visual Regression (Windows baselines) and Workflow Lint run on every pull request and are **not** required checks. On 2026-11-19 a delegated team decision under [#588](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/588), not the owner's signature, declined for now making them required (AUD-0090, AUD-0096, AUD-0098), together with the native proofs, which matter only if the checks become required. A later promotion needs a new issue, the owner's own approval and its native proof first; what each proof still lacks is in the [#589 disposition record](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/589#issuecomment-7012487421). The JS Unit promotion is separate and stays with [#592](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/592).
+Dependency Review, Visual Regression (Windows baselines) and Workflow Lint run on every pull request and are **not** required checks. On 2026-11-19 a delegated team decision under [#588](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/588), not the owner's signature, declined for now making them required (AUD-0090, AUD-0096, AUD-0098), together with the native proofs, which matter only if the checks become required. A later promotion needs a new issue, the owner's own approval and its native proof first; what each proof still lacks is in the [#589 disposition record](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/589#issuecomment-7012487421). The JS Unit promotion was separate: [#801](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/801) decided it, and `JS Unit (Vitest)` has been a required check since 2026-12-07 (see the C4 section below).
 
 ### C5 orphan — authorized root execution only
 
@@ -583,6 +583,13 @@ C4 code/contracts implementation is **not approved**. Q4's rename and D2's
 conditional ruling do not authorize that stage. Later settings activation needs
 its own owner decision, readbacks and live merge-blocking proof.
 
+**Status, 2026-12-07:** the paragraph above and the *Current* stage row below are the
+2026-10-22 reading. The JS-only
+code/contracts landed in [#562](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/562),
+and the settings were activated on 2026-12-07 under
+[#801](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/801); the receipt is
+under the activation sheet below.
+
 ### Qualification and native proof
 
 Q4 [#554](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/554), reviewed
@@ -668,7 +675,19 @@ matching `/verify-suite` gate for uncovered behavior, milestones or root configs
 G7's one-PR E2E exception grants C4 no waiver. Reserve host resources separately;
 respect S3/WS5's workflow slot if any workflow change becomes necessary.
 
-### Future owner activation and rollback sheet — not executed
+### Owner activation and rollback sheet — executed 2026-12-07 (#801)
+
+**C4 activation — 2026-12-07.** The owner delegated the decision to the AI consulting
+team, which voted 3:0 on
+[#801](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/801#issuecomment-7468553526)
+to activate. The scoped PATCH ran at 2026-12-07T01:22:47Z and added exactly
+`{"context":"JS Unit (Vitest)","app_id":15368}`: 13 required contexts, all bound to
+app 15368, `strict: false` and `enforce_admins: false` unchanged. Proof PR
+[#872](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/872) shows GitHub's
+native merge blocking on a failing J and its recovery. The proof read merge state
+passively on the owner's token, with no merge attempt, instead of using the
+non-bypass actor the sheet below names; #801 records that deviation, the rollback
+triggers, the readbacks and the run links. The sheet below is the 2026-10-22 procedure.
 
 The reviewed snapshot has 12 exact `(context, app_id)` pairs, all app 15368,
 `strict: false`, and JS absent. The complete first-stage body is the existing

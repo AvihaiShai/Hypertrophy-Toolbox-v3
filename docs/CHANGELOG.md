@@ -16,6 +16,10 @@ All notable changes to Hypertrophy Toolbox v3.
 - After a swap, the row's muscles now show in the current naming mode and stay correct through a Simple/Scientific switch (#848). Before, they showed the raw catalog names, and a switch brought back the replaced exercise's muscles.
 - The Style badge is now announced by its visible text followed by "change execution style" (for example "STD, change execution style" or "AMRAP90s, change execution style"), instead of "Click to change execution style" (#848).
 
+### CI and quality gates
+
+- `JS Unit (Vitest)` is now a required check on `main` (#801), so a failing Vitest case blocks a merge; coverage stays report-only. `/run-tests` and `/verify-suite` do not run Vitest; use `npm run test:js`.
+
 ## Unreleased - 2026-12-06
 
 ### Backup Center

@@ -1482,8 +1482,10 @@ jobs:
 
   # Plain-JS helper and jsdom tests under static/js/**/*.test.js. Owner Q4
   # (2026-10-21) approves this standalone rename before any protection change.
-  # D2 readiness follows the canonical cycle ledger; the job stays unprotected
-  # until C4 settings activation receives separate owner approval.
+  #
+  # REQUIRED since 2026-12-07 (#801). DO NOT RENAME this
+  # job, convert it to `uses:`, or add `if:`/`needs:`/`continue-on-error` — the
+  # name is the protection context.
   js-unit:
     name: JS Unit (Vitest)
     runs-on: ubuntu-latest
