@@ -89,7 +89,7 @@ def fixture_header(
 
 def seed(connection: sqlite3.Connection, args: dict[str, str | int]) -> None:
     case = args["case"]
-    if case not in {"partial", "all-skipped", "refused", "legacy-auto"}:
+    if case not in {"partial", "all-skipped", "refused", "refused-with-rest", "legacy-auto"}:
         raise ValueError("Unrecognized acceptance fixture case")
     fixture_id, note, header = fixture_header(connection, args)
     if header[3] != "manual" or header[5] != 1:
@@ -129,6 +129,13 @@ def seed(connection: sqlite3.Connection, args: dict[str, str | int]) -> None:
         )
         if changed.rowcount != 1:
             raise ValueError("Expected one legacy row with an invalid set count")
+    if case == "refused-with-rest":
+        changed = connection.execute(
+            "UPDATE program_backup_items SET execution_style = 'tabata' WHERE backup_id = ?",
+            (fixture_id,),
+        )
+        if changed.rowcount != 1:
+            raise ValueError("Expected one invalid legacy execution style")
     connection.execute(
         """INSERT INTO program_backup_items
            (backup_id, routine, exercise, sets, min_rep_range, max_rep_range, weight, exercise_order)
@@ -141,6 +148,16 @@ def seed(connection: sqlite3.Connection, args: dict[str, str | int]) -> None:
             """INSERT INTO program_backup_items
                (backup_id, routine, exercise, sets, min_rep_range, max_rep_range, weight, exercise_order)
                VALUES (?, ?, 'Dumbbell Bench Press', 0, 6, 8, 56, 3)""",
+            (fixture_id, ROUTINE),
+        )
+        item_count += 1
+    if case == "refused-with-rest":
+        # The one row a "Restore the rest" can write: valid bounds, NULL (missing) execution values.
+        connection.execute(
+            """INSERT INTO program_backup_items
+               (backup_id, routine, exercise, sets, min_rep_range, max_rep_range, rir, rpe, weight,
+                exercise_order)
+               VALUES (?, ?, 'Dumbbell Bench Press', 3, 6, 8, 2, 8, 58, 3)""",
             (fixture_id, ROUTINE),
         )
         item_count += 1

@@ -1,4 +1,5 @@
 import { showToast } from './toast.js';
+import { apiErrorDetails } from './fetch-wrapper.js';
 import {
     fetchBackups,
     fetchBackupDetails,
@@ -35,6 +36,9 @@ const SAVING_LABEL = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> 
 const SAVE_METADATA_LABEL = '<i class="fas fa-check" aria-hidden="true"></i> Save';
 const RESTORE_TARGET_GONE_MESSAGE =
     'The backup you were restoring is no longer available. Please choose it again.';
+const RESTORE_REST_NOTE = 'Restore the rest to replace the current workout plan and clear all ' +
+    'logged sessions, leaving these rows out.';
+const NOTHING_ELSE_NOTE = 'Nothing else in this backup can be restored.';
 
 const byId = (id) => document.getElementById(id);
 
@@ -418,8 +422,9 @@ function renderActionButtons() {
 
     confirm.className = restore ? 'ui-btn ui-btn--primary' : 'ui-btn ui-btn--danger-fill';
     confirm.innerHTML = working ? WORKING_LABEL : restore
-        ? '<i class="fas fa-undo" aria-hidden="true"></i> Confirm Restore'
+        ? `<i class="fas fa-undo" aria-hidden="true"></i> ${action.refusal ? 'Restore the rest' : 'Confirm Restore'}`
         : '<i class="fas fa-trash" aria-hidden="true"></i> Confirm Delete';
+    confirm.hidden = Boolean(action.refusal) && !canRestoreRest(action.refusal);
     confirm.setAttribute('aria-disabled', String(Boolean(destructiveAction) || saving || renaming));
 
     saveFirst.hidden = !restore;
@@ -428,16 +433,69 @@ function renderActionButtons() {
     saveFirst.innerHTML = saving ? SAVING_LABEL : saveFirst.disabled ? SAVE_FIRST_SAVED_LABEL : SAVE_FIRST_LABEL;
 }
 
+function canRestoreRest(refusal) {
+    return refusal.restorableCount > 0;
+}
+
 function renderPendingAction() {
-    const { type, name } = pendingAction;
+    const { type, name, refusal } = pendingAction;
     const restore = type === 'restore';
-    byId('backup-action-title').textContent = restore ? 'Confirm restore' : 'Confirm delete';
-    byId('backup-action-text').textContent = restore
-        ? `Restore "${name}"? The current workout plan and all logged sessions will be cleared.`
-        : `Delete "${name}" permanently from the library?`;
+    const refusedList = byId('backup-action-refused-list');
+    const refusedNote = byId('backup-action-refused-note');
+    if (refusal) {
+        byId('backup-action-title').textContent = 'Restore refused';
+        byId('backup-action-text').textContent =
+            `${refusal.itemIds.length} row(s) of "${name}" hold execution settings that cannot be restored:`;
+        refusedList.innerHTML = refusal.rows.map((row) =>
+            `<li>${escapeHtml(row?.routine)} / ${escapeHtml(row?.exercise)}: ${escapeHtml(row?.problem)}</li>`
+        ).join('');
+        refusedNote.textContent = canRestoreRest(refusal) ? RESTORE_REST_NOTE : NOTHING_ELSE_NOTE;
+    } else {
+        byId('backup-action-title').textContent = restore ? 'Confirm restore' : 'Confirm delete';
+        byId('backup-action-text').textContent = restore
+            ? `Restore "${name}"? The current workout plan and all logged sessions will be cleared.`
+            : `Delete "${name}" permanently from the library?`;
+        refusedList.replaceChildren();
+        refusedNote.textContent = '';
+    }
+    refusedList.hidden = refusedList.childElementCount === 0;
+    refusedNote.hidden = !refusal;
     byId('backup-action-snapshot-note').hidden = !restore;
     renderActionButtons();
     byId('backup-action-confirm').hidden = false;
+}
+
+function readRestoreRefusal(details) {
+    return {
+        itemIds: Array.isArray(details.refused_item_ids) ? details.refused_item_ids : [],
+        rows: Array.isArray(details.rows) ? details.rows : [],
+        restorableCount: Number(details.restorable_count) || 0
+    };
+}
+
+// The refusal lives on the action, so Cancel, another backup or a new action starts clean.
+function applyRestoreFailure(action, details) {
+    switch (details?.reason) {
+        case 'RESTORE_REFUSED': {
+            const refusal = readRestoreRefusal(details);
+            if (refusal.itemIds.length === 0) return;
+            action.refusal = refusal;
+            break;
+        }
+        case 'RESTORE_CONFIRMATION_STALE':
+            delete action.refusal;
+            break;
+        case 'NOTHING_TO_RESTORE':
+            if (!action.refusal) return;
+            action.refusal = { ...action.refusal, restorableCount: 0 };
+            break;
+        default:
+            return;
+    }
+
+    const focused = document.activeElement;
+    renderPendingAction();
+    focusIfRemoved(focused, byId('backup-action-cancel'));
 }
 
 function getActionLauncher(action) {
@@ -498,7 +556,8 @@ function renderRestoreGroup(label, itemsHtml) {
 async function handleConfirmAction() {
     const action = getCurrentAction();
     if (!action || byId('backup-action-confirm').hidden || destructiveAction ||
-        saveFirstAction === action || isRenamePending(action.selection.id)) return;
+        saveFirstAction === action || isRenamePending(action.selection.id) ||
+        (action.refusal && !canRestoreRest(action.refusal))) return;
 
     destructiveAction = action;
     renderActionButtons();
@@ -507,7 +566,8 @@ async function handleConfirmAction() {
     const { type, selection: { id }, name } = action;
     try {
         if (type === 'restore') {
-            const { data: result, message } = await restoreBackup(id, { includeEnvelope: true });
+            const leaveOutItemIds = action.refusal?.itemIds;
+            const { data: result, message } = await restoreBackup(id, { includeEnvelope: true, leaveOutItemIds });
             const count = Number(result.restored_count) || 0;
             updateActiveProgramCount(count);
             notifyVolumeAffectingPlanChange('program-backup-restore');
@@ -535,6 +595,7 @@ async function handleConfirmAction() {
         const subject = ownsAction(action) ? 'backup' : `backup "${name}"`;
         const duration = type === 'restore' && error.code === 'VALIDATION_ERROR' ? { duration: 30000 } : {};
         showToast('error', `Failed to ${type} ${subject}: ${error.message}`, duration);
+        if (type === 'restore' && ownsAction(action)) applyRestoreFailure(action, apiErrorDetails(error));
     } finally {
         destructiveAction = null;
         renderActionButtons();
