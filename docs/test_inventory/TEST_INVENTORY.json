@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 889
+      "tests": 893
     },
     "specs": [
       {
@@ -119,7 +119,7 @@
       {
         "in_required_functional_set": true,
         "spec": "exercise-interactions.spec.ts",
-        "tests": 31
+        "tests": 35
       },
       {
         "in_required_functional_set": false,
@@ -248,10 +248,10 @@
       }
     ],
     "total_spec_files": 35,
-    "total_tests": 1146
+    "total_tests": 1150
   },
   "pytest": {
-    "collected_deterministic": 5250,
+    "collected_deterministic": 5252,
     "deterministic_files": 155,
     "environment_dependent_files": [
       {
@@ -702,7 +702,7 @@
       },
       {
         "file": "tests/test_replace_exercise.py",
-        "tests": 18
+        "tests": 20
       },
       {
         "file": "tests/test_runtime_init.py",

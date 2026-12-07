@@ -2,6 +2,7 @@ import { showToast } from './toast.js';
 import { api } from './fetch-wrapper.js';
 import { notifyVolumeAffectingPlanChange } from './workout-plan-events.js';
 import { updateCachedExercise, updateRowMetadata } from './workout-plan-table.js';
+import { refreshExerciseMedia } from './workout-plan-media.js';
 import { buildReplacePayload, resolveSwapErrorToast } from './workout-plan-helpers.js';
 
 function getSwapButtonLoadingMarkup() {
@@ -55,7 +56,11 @@ export async function handleSwapExercise(exerciseId, currentExerciseName) {
             
             // Update other metadata cells
             updateRowMetadata(row, updatedRow);
-            
+
+            refreshExerciseMedia(row, updatedRow);
+            row.querySelector('.superset-checkbox')
+                ?.setAttribute('aria-label', `Select ${newExercise} for superset`);
+
             // Update the cached data
             updateCachedExercise(exerciseId, updatedRow);
             

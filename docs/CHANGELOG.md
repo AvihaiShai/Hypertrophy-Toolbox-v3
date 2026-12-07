@@ -7,6 +7,7 @@ All notable changes to Hypertrophy Toolbox v3.
 ### Workout Plan
 
 - After a swap, the row's **Movement Pattern** and **Movement Subpattern** now show the replacement exercise's values at once (#863). They used to keep the replaced exercise's values until the page reloaded. `POST /replace_exercise` adds `movement_pattern` and `movement_subpattern` to `updated_row`: the replacement's catalog values, or `null`. Its other fields, the schema and stored data are unchanged.
+- After a swap, the row's thumbnail, reference-video button and the superset checkbox's screen-reader label now belong to the replacement exercise at once (#865). They used to stay with the replaced exercise until the page reloaded or a routine tab was clicked, and that tab click showed the replaced exercise's image and video under the replacement's name. `POST /replace_exercise` adds `media_path` and `youtube_video_id` to `updated_row`: the image path `GET /get_workout_plan` returns for the same row, and the replacement's curated video id. Each is `null` when the replacement has none. Its other fields, the schema and stored data are unchanged.
 
 ## Unreleased - 2026-12-06
 

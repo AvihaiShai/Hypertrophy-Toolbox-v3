@@ -496,3 +496,76 @@ class TestReplaceExerciseResponseFormat:
         assert back_row['exercise'] == "Machine Reverse Fly"
         assert back_row['movement_pattern'] == "upper_isolation"
         assert back_row['movement_subpattern'] == "rear_delt"
+
+    def test_updated_row_carries_the_replacement_media_fields(
+        self, client, exercise_factory, workout_plan_factory, monkeypatch
+    ):
+        """updated_row names the replacement's image and video, null included (#865)."""
+        import utils.exercise_media as exercise_media
+        from utils.database import DatabaseHandler
+
+        # No bundled fallback image, so only the stored media_path counts here.
+        monkeypatch.setattr(exercise_media, "_load_fallback_media_map", lambda: {})
+        monkeypatch.setattr(exercise_media, "_load_catalog_media_entries", lambda: ())
+        current = exercise_factory(
+            "Media Swap Alpha",
+            primary_muscle_group="Rear-Shoulder",
+            equipment="Machine",
+        )
+        exercise_factory(
+            "Media Swap Beta",
+            primary_muscle_group="Rear-Shoulder",
+            equipment="Machine",
+        )
+        with DatabaseHandler() as db:
+            db.execute_query(
+                "UPDATE exercises SET media_path = ?, youtube_video_id = ? "
+                "WHERE exercise_name = ?",
+                ("Reverse_Machine_Flyes/0.jpg", "v0rJuhEa59c", current),
+            )
+        plan_id = workout_plan_factory(exercise_name=current, routine="Pull Day")
+
+        there = client.post('/replace_exercise', json={"id": plan_id})
+        assert there.status_code == 200
+        there_row = there.get_json()['data']['updated_row']
+        assert there_row['exercise'] == "Media Swap Beta"
+        assert there_row['media_path'] is None
+        assert there_row['youtube_video_id'] is None
+
+        back = client.post('/replace_exercise', json={"id": plan_id})
+        assert back.status_code == 200
+        back_row = back.get_json()['data']['updated_row']
+        assert back_row['exercise'] == "Media Swap Alpha"
+        assert back_row['media_path'] == "Reverse_Machine_Flyes/0.jpg"
+        assert back_row['youtube_video_id'] == "v0rJuhEa59c"
+
+    def test_updated_row_media_path_falls_back_as_the_plan_does(
+        self, client, exercise_factory, workout_plan_factory, monkeypatch
+    ):
+        """Without a stored media_path, updated_row gives the image get_workout_plan gives (#865)."""
+        import utils.exercise_media as exercise_media
+
+        replacement = "Media Swap Beta"
+        monkeypatch.setattr(
+            exercise_media,
+            "_load_fallback_media_map",
+            lambda: {exercise_media._match_key(replacement): "Bundled_Fallback/0.jpg"},
+        )
+        current = exercise_factory(
+            "Media Swap Alpha",
+            primary_muscle_group="Rear-Shoulder",
+            equipment="Machine",
+        )
+        exercise_factory(
+            replacement,
+            primary_muscle_group="Rear-Shoulder",
+            equipment="Machine",
+        )
+        plan_id = workout_plan_factory(exercise_name=current, routine="Pull Day")
+
+        response = client.post('/replace_exercise', json={"id": plan_id})
+        assert response.status_code == 200
+        updated_row = response.get_json()['data']['updated_row']
+        [plan_row] = client.get('/get_workout_plan').get_json()['data']
+        assert plan_row['exercise'] == replacement
+        assert updated_row['media_path'] == plan_row['media_path'] == "Bundled_Fallback/0.jpg"
