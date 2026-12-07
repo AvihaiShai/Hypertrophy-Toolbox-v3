@@ -91,7 +91,8 @@ test('ordinary populated Summary and Fatigue frame, typography and field geometr
   const audits: unknown[] = [];
   const modes = ['total','direct'] as const;
   const record = (name: string, passed: boolean) => checks.push({name, passed});
-  const widths = [320, 360, 375, 390, 767, 768, 1440, 2160];
+  // 2560 is the widest uncapped frame and 3440 a capped one (#848: the cap is 2560 px).
+  const widths = [320, 360, 375, 390, 767, 768, 1440, 2560, 3440];
   for (const width of widths) {
     const scales = width < 375 ? [8] : [390,768,1440].includes(width) ? [6,8] : [6];
     for (const scale of scales) for (const theme of THEMES) {
@@ -154,13 +155,17 @@ test('ordinary populated Summary and Fatigue frame, typography and field geometr
       record(label + ' title and icons', read.titleText === titles[key] && read.titleVisible && read.icons.every(Boolean));
       if (scale === 6) record(label + ' title and readouts', read.title === 24 &&
         read.readouts.length === (fatigue ? 2 : 1) && read.readouts.every(r => r.size === '24px' && /^\d+(\.\d+)?$/.test(r.value)));
-      if (width === 2160) record(label + ' centered 1800px cap', read.frame[1] === 1800 &&
-        read.frame[0] === read.frame[2] && read.edges.every(pair => pair.every(n => n === 212)));
+      if (width === 2560) record(label + ' uncapped 2560px frame', read.frame[1] === 2560 &&
+        read.frame[0] === 0 && read.frame[2] === 0 && read.edges.every(pair => pair.every(n => n === 32)));
+      if (width === 3440) record(label + ' centered 2560px cap', read.frame[1] === 2560 &&
+        read.frame[0] === 440 && read.frame[2] === 440 && read.edges.every(pair => pair.every(n => n === 472)));
       if (width < 768 && !fatigue) record(label + ' 44px help target', read.infoTarget.length === 2 && read.infoTarget.every(n => n >= 44));
       if (width <= 390 && scale === 8) record(label + ' first and last focus', await phoneFocus(page));
     }
   }
-  const common = sharedChecks(entries.filter(e => e.width !== 2160));
+  // The capped 3440 pass has wider side margins by design, so it leaves C1 only;
+  // C2 to C5 still judge it, and the 2560 pass stays in every shared check.
+  const common = { ...sharedChecks(entries), C1: sharedChecks(entries.filter(e => e.width !== 3440)).C1 };
   writeMetrics(run.run, [...entries, {common,checks,audits}]);
   expectNoThemedUiSelectors(readStylesheets(run.source));
   if (fatigue) checkFatigueCss(run.source);

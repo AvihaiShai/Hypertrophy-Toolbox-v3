@@ -12,6 +12,7 @@ import {
   eraseTrigger, followHomeWeekly, HOME_FEATURES, HOME_H1, HOME_LINKS,
   HOME_QUICK_START, HOME_SCIENCE, HOME_SECTIONS, HOME_TITLE, welcome,
 } from './home-fixture';
+import { addPlanRow, BENCH, planPost, ROUTINE_A } from './workout-plan-fixture';
 
 const ANALYZE_TOGGLE = '#navbar .dropdown-toggle:has-text("Analyze")';
 
@@ -330,6 +331,121 @@ test.describe('Global Smoke and Navigation', () => {
       ).toContain(required);
     }
   });
+});
+
+/*
+ * Wide screens (#848). All eleven routes share `main.ui-page-frame`, which is
+ * min(viewport, 2560) CSS px wide and centred, with the 32 px desktop gutters as
+ * the only side margins.
+ */
+const FRAME_CAP = 2560;
+const DESKTOP_GUTTER = 32;
+/** App scale level to the zoom `static/js/accessibility.js` applies to <html>. */
+const SCALE_ZOOM: Record<number, number> = { 1: 0.75, 2: 0.8, 3: 0.85, 4: 0.9, 5: 0.95, 6: 1, 7: 1.1, 8: 1.2 };
+
+/** The shared frame, the navbar and the page heading, in viewport pixels, in one task. */
+function readWideFrame(page: Page) {
+  return page.evaluate(() => {
+    const frame = document.querySelector('main#main-content.ui-page-frame');
+    const navbar = document.querySelector('#navbar')!.getBoundingClientRect();
+    const zoom = Number(getComputedStyle(document.documentElement).zoom) || 1;
+    if (!frame) return { found: false as const, zoom };
+    const box = frame.getBoundingClientRect();
+    const style = getComputedStyle(frame);
+    const heading = frame.querySelector('h1');
+    const headingBox = heading?.getBoundingClientRect();
+    const headingHit = headingBox &&
+      document.elementFromPoint(headingBox.left + headingBox.width / 2, headingBox.top + headingBox.height / 2);
+    // Visible content of the frame that leaves the frame sideways. Fixed layers
+    // (toasts, drawers) are positioned against the viewport, not the frame.
+    const outside = [...frame.children].filter(child => {
+      const css = getComputedStyle(child);
+      const rect = child.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && css.visibility === 'visible' && css.position !== 'fixed' &&
+        (rect.left < box.left - 1 || rect.right > box.right + 1);
+    }).map(child => child.id || child.className || child.tagName);
+    return {
+      found: true as const,
+      zoom,
+      viewport: window.innerWidth,
+      left: box.left,
+      width: box.width,
+      right: window.innerWidth - box.right,
+      contentLeft: box.left + parseFloat(style.paddingLeft) * zoom,
+      contentRight: window.innerWidth - (box.right - parseFloat(style.paddingRight) * zoom),
+      navbar: [navbar.left, window.innerWidth - navbar.right],
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      headingClear: !!heading && !!headingHit && heading.contains(headingHit),
+      outside,
+    };
+  });
+}
+
+test.describe('Wide-screen shared frame', () => {
+  for (const [name, route] of Object.entries(ROUTES)) {
+    test(`${name.toLowerCase()}: the frame is min(viewport, 2560 px) wide, centred, with 32 px gutters at 1800, 2560 and 3440 px`, async ({ page }) => {
+      for (const viewport of [{ width: 1800, height: 1080 }, { width: 2560, height: 1440 }, { width: 3440, height: 1440 }]) {
+        await page.setViewportSize(viewport);
+        await page.goto(route);
+        await waitForPageReady(page);
+        const read = await readWideFrame(page);
+        const where = `${route} at ${viewport.width} px`;
+        expect(read.found, `${where}: main is the shared frame`).toBe(true);
+        if (!read.found) continue;
+        expect(read.zoom, `${where}: default app scale`).toBe(1);
+        const margin = (viewport.width - Math.min(viewport.width, FRAME_CAP)) / 2;
+        expect(Math.abs(read.width - Math.min(viewport.width, FRAME_CAP)), `${where}: frame width ${read.width}`)
+          .toBeLessThanOrEqual(1);
+        expect(Math.abs(read.left - margin), `${where}: left margin ${read.left}`).toBeLessThanOrEqual(1);
+        expect(Math.abs(read.right - margin), `${where}: right margin ${read.right}`).toBeLessThanOrEqual(1);
+        expect(Math.abs(read.contentLeft - margin - DESKTOP_GUTTER), `${where}: content starts ${read.contentLeft} px in`)
+          .toBeLessThanOrEqual(1);
+        expect(Math.abs(read.contentRight - margin - DESKTOP_GUTTER), `${where}: content ends ${read.contentRight} px in`)
+          .toBeLessThanOrEqual(1);
+        expect(read.overflow, `${where}: the document does not scroll sideways`).toBeLessThanOrEqual(0);
+        expect(read.outside, `${where}: frame content stays inside the frame`).toEqual([]);
+      }
+    });
+  }
+
+  for (const [name, route] of [['workout_plan', ROUTES.WORKOUT_PLAN], ['weekly_summary', ROUTES.WEEKLY_SUMMARY]] as const) {
+    test(`${name}: every app scale keeps a centred, unclipped frame on a 2560 px screen`, async ({ page, baseURL }) => {
+      await page.setViewportSize({ width: 2560, height: 1440 });
+      // The server renders the scale from its cookie; the page script reads localStorage.
+      await page.addInitScript(() => {
+        const level = document.cookie.match(/ui-scale-level=(\d)/)?.[1];
+        if (level) localStorage.setItem('ui-scale-level', level);
+      });
+      await planPost(page.request, '/clear_workout_plan');
+      try {
+        if (route === ROUTES.WORKOUT_PLAN) await addPlanRow(page.request, ROUTINE_A, BENCH);
+        for (const level of [1, 2, 3, 4, 5, 6, 7, 8]) {
+          await page.context().addCookies([{ name: 'ui-scale-level', value: String(level), url: baseURL! }]);
+          await page.goto(route);
+          await waitForPageReady(page);
+          await expect(page.locator('html')).toHaveAttribute('data-scale', String(level));
+          if (route === ROUTES.WORKOUT_PLAN) {
+            await expect(page.locator('#workout_plan_table_body tr[data-exercise-id]')).toHaveCount(1);
+          }
+          const read = await readWideFrame(page);
+          const where = `${route} at scale ${level}`;
+          expect(read.found, `${where}: main is the shared frame`).toBe(true);
+          if (!read.found) continue;
+          expect(read.zoom, `${where}: zoom`).toBe(SCALE_ZOOM[level]);
+          // min(2560, CSS viewport width) CSS px, measured here in viewport pixels.
+          const width = Math.min(FRAME_CAP * read.zoom, read.viewport);
+          expect(Math.abs(read.width - width), `${where}: frame width ${read.width}, expected ${width}`).toBeLessThanOrEqual(1);
+          expect(Math.abs(read.left - read.right), `${where}: centred (${read.left} / ${read.right})`).toBeLessThanOrEqual(1);
+          expect(read.navbar.map(edge => Math.abs(edge) <= 1), `${where}: the navbar spans the viewport`).toEqual([true, true]);
+          expect(read.overflow, `${where}: the document does not scroll sideways`).toBeLessThanOrEqual(0);
+          expect(read.outside, `${where}: frame content stays inside the frame`).toEqual([]);
+          expect(read.headingClear, `${where}: the page heading is not covered`).toBe(true);
+        }
+      } finally {
+        await planPost(page.request, '/clear_workout_plan');
+      }
+    });
+  }
 });
 
 /** Fetch `path` from inside the page and return the browser-side response. */

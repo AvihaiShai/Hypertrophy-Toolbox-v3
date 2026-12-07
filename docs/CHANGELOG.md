@@ -4,10 +4,17 @@ All notable changes to Hypertrophy Toolbox v3.
 
 ## Unreleased - 2026-12-07
 
+### Page frame
+
+- All eleven pages now use up to 2560 px of width when the browser window is wider than 1800 px, instead of stopping at 1800 px (#848). Wider windows centre the frame, the gutters are unchanged, and nothing changes at 1800 px or narrower. The cap is in CSS pixels, so app scales below 100% bring side margins back on a 2560 px screen.
+
 ### Workout Plan
 
 - After a swap, the row's **Movement Pattern** and **Movement Subpattern** now show the replacement exercise's values at once (#863). They used to keep the replaced exercise's values until the page reloaded. `POST /replace_exercise` adds `movement_pattern` and `movement_subpattern` to `updated_row`: the replacement's catalog values, or `null`. Its other fields, the schema and stored data are unchanged.
 - After a swap, the row's thumbnail, reference-video button and the superset checkbox's screen-reader label now belong to the replacement exercise at once (#865). They used to stay with the replaced exercise until the page reloaded or a routine tab was clicked, and that tab click showed the replaced exercise's image and video under the replacement's name. `POST /replace_exercise` adds `media_path` and `youtube_video_id` to `updated_row`: the image path `GET /get_workout_plan` returns for the same row, and the replacement's curated video id. Each is `null` when the replacement has none. Its other fields, the schema and stored data are unchanged.
+- From 1360 px the Plan table stacks related fields into four grouped cells in both Simple and Scientific mode (#848): Muscles (Primary, Secondary, Tertiary and Isolated), Movement (pattern above subpattern), Supporting muscles (Stabilizers and Synergists) and Reps (Min and Max side by side). Scientific shows 16 columns instead of 22 and fits a 1920 px window without sideways scrolling; Simple shows 13 instead of 16. Each value keeps its own label for screen readers, and Min and Max keep their own edit buttons. Phone and tablet cards are unchanged, as are the Excel export, the API, the schema and every calculation.
+- After a swap, the row's muscles now show in the current naming mode and stay correct through a Simple/Scientific switch (#848). Before, they showed the raw catalog names, and a switch brought back the replaced exercise's muscles.
+- The Style badge is now announced by its visible text followed by "change execution style" (for example "STD, change execution style" or "AMRAP90s, change execution style"), instead of "Click to change execution style" (#848).
 
 ## Unreleased - 2026-12-06
 

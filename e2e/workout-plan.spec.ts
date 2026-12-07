@@ -25,11 +25,11 @@ import {
 } from './fixtures';
 import {
   BENCH, DEADLIFT, ROUTINE_A, ROUTINE_B, ROW, SQUAT, addPlanRow, addTheWidePhoneValues,
-  details, loadPlan, planData, planPost, planRow, planRows, routineTab,
+  details, loadPlan, planData, planPost, planRow, planRows, routineTab, type PlanRow,
 } from './workout-plan-fixture';
 import {
   addPanel, filledPlanActions, filterToggle, moreButton, phonePlanProblems, planHeader, planPanel,
-  setDetails, setPlanView, setSupersetChoice, singleAddAction,
+  planViewToggle, setDetails, setPlanView, setSupersetChoice, singleAddAction,
 } from './workout-plan-redesign';
 
 /**
@@ -432,21 +432,27 @@ test.describe('Workout Plan Page', () => {
     await addPlanRow(page.request, ROUTINE_A, BENCH);
     await loadPlan(page, true);
     const tableModeToggle = page.locator('.tbl-view-mode-toggle[data-table-key="workout_plan"]');
-    const advancedOnlyHeader = page.locator('th[data-label="Tertiary Muscle"]');
+    // The grouped desktop table (#848) shows Scientific-only data as a whole
+    // Movement column and as a Tertiary line inside the Muscles cell.
+    const advancedOnlyHeader = page.locator('th[data-group="movement"]');
+    const advancedOnlyLine = planRows(page).first().locator('[data-label="Tertiary Muscle"]');
 
     await expect(tableModeToggle).toBeVisible();
     await expect(tableModeToggle).toContainText('Simple');
     await expect(advancedOnlyHeader).toBeHidden();
+    await expect(advancedOnlyLine).toBeHidden();
 
     await clickMuscleModeToggle(page);
 
     await expect(tableModeToggle).toContainText('Advanced');
     await expect(advancedOnlyHeader).toBeVisible();
+    await expect(advancedOnlyLine).toBeVisible();
 
     await clickMuscleModeToggle(page);
 
     await expect(tableModeToggle).toContainText('Simple');
     await expect(advancedOnlyHeader).toBeHidden();
+    await expect(advancedOnlyLine).toBeHidden();
   });
 
   test('muscle filter selections survive simple-to-scientific toggle', async ({ page }) => {
@@ -2705,8 +2711,10 @@ async function planTableScroll(port: Locator) {
     }
     return { distance, immediate, frames, originalLeft, portRight, finalLeft: cell.getBoundingClientRect().left };
   });
-  expect(result.distance, 'Plan Advanced table has real horizontal overflow').toBeGreaterThan(100);
-  expect(result.originalLeft, 'Actions starts outside the scrollport').toBeGreaterThan(result.portRight);
+  // If the table ever fits at 1440 px, move the callers to a width where it overflows.
+  expect(result.distance, 'precondition: the populated Advanced table overflows its region at this width')
+    .toBeGreaterThan(100);
+  expect(result.originalLeft, 'precondition: Actions starts outside the scrollport').toBeGreaterThan(result.portRight);
   expect(result.finalLeft, 'Actions enters the same scrollport').toBeLessThan(result.portRight);
   expect(Math.abs(result.frames.at(-1)! - result.distance), 'native scroll reaches its real destination').toBeLessThanOrEqual(1);
   return result;
@@ -2718,6 +2726,439 @@ function assertPlanTableInstant(trace: Awaited<ReturnType<typeof planTableScroll
   expect(Math.abs(trace.immediate - trace.distance), 'reduced-motion-scroll-css scrolls within the action task')
     .toBeLessThanOrEqual(1);
 }
+
+/*
+ * Grouped desktop Plan table (#848). From 1360 px the table groups four sets of
+ * fields into stacked cells: Muscles, Movement, Supporting muscles and Reps.
+ * These tests follow its DOM and accessibility contract: one `td[data-group]`
+ * per group, one `.plan-group-item[data-label]` child per field, an aria-hidden
+ * `.plan-group-key` whose `title` is the full label, a visually hidden full
+ * label, and the value in `.plan-group-value`.
+ */
+
+const CURL = 'Barbell Curl';
+type ViewMode = 'simple' | 'advanced';
+
+const GROUPED_HEADERS: Record<ViewMode, string[]> = {
+  simple: [
+    'Select for Superset', '', 'Routine', 'Exercise', 'Muscles',
+    'Sets', 'Reps', 'RIR', 'RPE', 'Weight', 'Style', 'Grips', 'Actions',
+  ],
+  advanced: [
+    'Select for Superset', '', 'Routine', 'Exercise', 'Muscles', 'Utility', 'Movement',
+    'Sets', 'Reps', 'RIR', 'RPE', 'Weight', 'Style', 'Grips', 'Supporting muscles', 'Actions',
+  ],
+};
+
+/** Each line's full label and the key shown before it. Movement lines have no key. */
+const GROUP_KEYS: Record<'muscles' | 'movement' | 'supporting', [string, string][]> = {
+  muscles: [['Primary Muscle', 'P'], ['Secondary Muscle', 'S'], ['Tertiary Muscle', 'T'], ['Isolated Muscles', 'I']],
+  movement: [['Movement Pattern', ''], ['Movement Subpattern', '']],
+  supporting: [['Stabilizers', 'Stab'], ['Synergists', 'Syn']],
+};
+
+type RawMuscles = {
+  primary_muscle_group: string; secondary_muscle_group: string;
+  tertiary_muscle_group: string; advanced_isolated_muscles: string;
+};
+/** Catalog fields /get_workout_plan joins onto each plan row. */
+type CatalogField = keyof RawMuscles | 'stabilizers' | 'synergists' | 'movement_pattern' | 'movement_subpattern';
+type CatalogRow = PlanRow & Partial<Record<CatalogField, string | null>>;
+
+/**
+ * Text the ungrouped columns rendered at 69a155ae (visual seed, 1440 px), per
+ * column and mode. Each grouped line must show the same string, including "N/A"
+ * for an empty value. `raw` is the catalog value behind each muscle column,
+ * checked against the API so a catalog change fails as a precondition rather than
+ * as a display mismatch.
+ */
+const UNGROUPED_TEXT: Record<string, {
+  raw: RawMuscles;
+  simple: [string, string][];
+  advanced: [string, string][];
+  movement: [string, string][];
+  supporting: [string, string][];
+}> = {
+  [BENCH]: {
+    raw: {
+      primary_muscle_group: 'Chest', secondary_muscle_group: 'Triceps', tertiary_muscle_group: 'Front-Shoulder',
+      advanced_isolated_muscles: 'Chest; Lateral Head Triceps; Medial Head Triceps',
+    },
+    simple: [
+      ['Primary Muscle', 'Chest'],
+      ['Secondary Muscle', 'Triceps'],
+      ['Isolated Muscles', 'Chest; Lateral Head Triceps; Medial Head Triceps'],
+    ],
+    advanced: [
+      ['Primary Muscle', 'Upper / Lower Pectoralis'],
+      ['Secondary Muscle', 'Chest; lateral head triceps; medial head triceps'],
+      ['Tertiary Muscle', 'Anterior Deltoid'],
+      ['Isolated Muscles', 'Chest; Lateral Head Triceps; Medial Head Triceps'],
+    ],
+    movement: [['Movement Pattern', 'horizontal_push'], ['Movement Subpattern', 'press']],
+    supporting: [['Stabilizers', 'biceps brachii short head'], ['Synergists', 'triceps brachii']],
+  },
+  [CURL]: {
+    raw: {
+      primary_muscle_group: 'Biceps', secondary_muscle_group: '', tertiary_muscle_group: '',
+      advanced_isolated_muscles: '',
+    },
+    simple: [['Primary Muscle', 'Biceps'], ['Secondary Muscle', 'N/A'], ['Isolated Muscles', 'N/A']],
+    advanced: [
+      ['Primary Muscle', 'Long / Short Head Bicep'],
+      ['Secondary Muscle', 'N/A'],
+      ['Tertiary Muscle', 'N/A'],
+      ['Isolated Muscles', 'N/A'],
+    ],
+    movement: [['Movement Pattern', 'upper_isolation'], ['Movement Subpattern', 'curl']],
+    supporting: [['Stabilizers', 'N/A'], ['Synergists', 'N/A']],
+  },
+};
+
+type GroupLine = {
+  label: string; key: string; keyTitle: string | null; keyHidden: boolean;
+  value: string; spoken: string; top: number; bottom: number;
+};
+
+/** The rendered lines of each grouped cell in one row, read in one browser task. */
+function readGroupLines(row: Locator) {
+  return row.evaluate(tr => {
+    const shown = (node: Element) => node.getClientRects().length > 0 && getComputedStyle(node).visibility === 'visible';
+    // What assistive technology reads for a line: every text node outside aria-hidden.
+    const spoken = (node: Element) => {
+      let text = '';
+      const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      for (let current = walker.nextNode(); current; current = walker.nextNode()) {
+        if (!current.parentElement?.closest('[aria-hidden="true"]')) text += current.textContent ?? '';
+      }
+      return text.replace(/\s+/g, ' ').trim();
+    };
+    const groups: Record<string, GroupLine[]> = {};
+    for (const cell of tr.querySelectorAll('td[data-group]')) {
+      groups[cell.getAttribute('data-group') ?? ''] = [...cell.querySelectorAll('.plan-group-item')].filter(shown).map(item => {
+        const key = item.querySelector('.plan-group-key');
+        const box = item.getBoundingClientRect();
+        return {
+          label: item.getAttribute('data-label') ?? '',
+          key: key && shown(key) ? key.textContent?.trim() ?? '' : '',
+          keyTitle: key?.getAttribute('title') ?? null,
+          keyHidden: !key || !!key.closest('[aria-hidden="true"]'),
+          value: item.querySelector('.plan-group-value')?.textContent?.trim() ?? '',
+          spoken: spoken(item),
+          top: box.top,
+          bottom: box.bottom,
+        };
+      });
+    }
+    return groups;
+  });
+}
+
+/** A line as a screen reader hears it: "<full label>: <value>". */
+const spokenLine = (line: GroupLine) => line.spoken.replace(/^([^:]+?)\s*:\s*/, '$1: ');
+
+/** The keyed, labelled lines a group must render for one exercise in one mode. */
+function expectGroupLines(lines: GroupLine[] | undefined, expected: [string, string][], group: keyof typeof GROUP_KEYS, where: string) {
+  const keys = new Map(GROUP_KEYS[group]);
+  expect(lines?.map(line => [line.label, line.value]), `${where}: ${group} lines and values`).toEqual(expected);
+  expect(lines?.map(line => line.key), `${where}: ${group} keys`).toEqual(expected.map(([label]) => keys.get(label)));
+  expect(lines?.map(spokenLine), `${where}: ${group} full labels as read aloud`)
+    .toEqual(expected.map(([label, value]) => `${label}: ${value}`));
+  for (const line of lines ?? []) {
+    if (!line.key) continue;
+    expect(line.keyHidden, `${where}: the ${line.key} key is hidden from assistive technology`).toBe(true);
+    expect(line.keyTitle, `${where}: the ${line.key} key names its full label on hover`).toBe(line.label);
+  }
+  for (const [index, line] of (lines ?? []).entries()) {
+    if (index) {
+      expect(line.top, `${where}: ${line.label} is stacked below the line before it`)
+        .toBeGreaterThanOrEqual(lines![index - 1].bottom - 0.5);
+    }
+  }
+}
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** A grouped cell's accessible name: each full label, then its value, in order. */
+const groupCellName = (lines: [string, string][]) =>
+  new RegExp('^' + lines.map(([label, value]) => escapeRegExp(label) + ':? ' + escapeRegExp(value)).join(' ') + '$');
+
+async function visibleHeaders(page: Page) {
+  return page.getByTestId('exercise-table').locator('thead th').evaluateAll(headers => headers
+    .filter(header => header.getClientRects().length > 0 && getComputedStyle(header).visibility === 'visible')
+    .map(header => (header.textContent ?? '').trim().replace(/\s+/g, ' ')));
+}
+
+/** Each visible group header, and whether every body cell of that group sits in its column. */
+function readGroupColumns(page: Page) {
+  return page.getByTestId('exercise-table').evaluate(table => {
+    const shown = (node: Element) => node.getClientRects().length > 0 && getComputedStyle(node).visibility === 'visible';
+    return [...table.querySelectorAll<HTMLTableCellElement>('thead th[data-group]')].filter(shown).map(header => {
+      const box = header.getBoundingClientRect();
+      const cells = [...table.querySelectorAll<HTMLTableCellElement>(`tbody td[data-group="${header.dataset.group}"]`)];
+      return {
+        group: header.dataset.group,
+        scope: header.getAttribute('scope'),
+        inColumn: cells.length > 0 && cells.every(cell => {
+          const cellBox = cell.getBoundingClientRect();
+          return shown(cell) && cell.cellIndex === header.cellIndex &&
+            Math.abs(cellBox.left - box.left) <= 1 && Math.abs(cellBox.right - box.right) <= 1;
+        }),
+      };
+    });
+  });
+}
+
+/** Min and Max sit side by side in the Reps cell, and nothing outside them is read aloud. */
+function readRepsCell(row: Locator) {
+  return row.locator('td[data-group="reps"]').evaluate(cell => {
+    const fields = [...cell.querySelectorAll('[data-field]')];
+    const [min, max] = fields.map(field => field.getBoundingClientRect());
+    const spokenExtras: string[] = [];
+    const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+    for (let current = walker.nextNode(); current; current = walker.nextNode()) {
+      const text = current.textContent?.trim();
+      if (text && !current.parentElement?.closest('[data-field], [aria-hidden="true"]')) spokenExtras.push(text);
+    }
+    return {
+      fields: fields.map(field => field.getAttribute('data-field')),
+      sideBySide: !!min && !!max && min.right <= max.left + 0.5 && Math.abs(min.top - max.top) <= 1,
+      spokenExtras,
+    };
+  });
+}
+
+/**
+ * The catalog's longest muscle, movement and supporting-muscle values, by the
+ * exercise that carries each one and its length. Measured on 2026-12-07 from the
+ * catalog in e2e/fixtures/database.visual.seed.db (the catalog both seeds serve).
+ * The lengths are asserted from /get_workout_plan, so a catalog that loses one of
+ * these values fails here instead of passing on shorter text.
+ */
+const LONGEST_VALUES: [string, CatalogField, number][] = [
+  ['Medicine Ball Chest Press Slam', 'advanced_isolated_muscles', 105],
+  ['Dumbbell Guillotine Incline Bench Press', 'synergists', 29],
+  [BENCH, 'stabilizers', 25],
+  ['Band Crunch', 'primary_muscle_group', 17],
+  ['Abductor Leg Raise Side Lying', 'secondary_muscle_group', 17],
+  ['Kettlebell Gorilla Row', 'tertiary_muscle_group', 17],
+  ['Assisted Bulgarian Split Squat', 'movement_subpattern', 16],
+  ['Band Bayesian Curl', 'movement_pattern', 15],
+];
+/** The catalog's longest exercise name (78 characters). */
+const LONGEST_NAME = 'Core Stability 5 Crosslateral Limb Raise Into Knee Elbow Tuck Push Up Position';
+/** The widest numbers the server accepts on a row; it sets no upper bound on reps. */
+const WIDEST_NUMBERS = { sets: 10, min_rep_range: 1000, max_rep_range: 1000, weight: 999.5, rir: 10, rpe: 9.5 };
+
+/** Whether the table fits its region, measured at scrollLeft 0 in one browser task. */
+function measurePlanFit(page: Page) {
+  return page.locator('.plan-table-region').evaluate(region => {
+    region.scrollLeft = 0;
+    const shown = (node: Element) => node.getClientRects().length > 0 && getComputedStyle(node).visibility === 'visible';
+    const fits = (inner: DOMRect, outer: DOMRect) => inner.left >= outer.left - 0.5 && inner.right <= outer.right + 0.5 &&
+      inner.top >= outer.top - 0.5 && inner.bottom <= outer.bottom + 0.5;
+    const textBoxes = (node: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return [...range.getClientRects()].filter(box => box.width > 0 && box.height > 0);
+    };
+    const name = (node: Element) => [node.closest('tr')?.querySelector('.exercise-name')?.textContent?.trim(),
+      node.closest('[data-label]')?.getAttribute('data-label'), node.textContent?.trim()].join(' / ');
+    const left = region.getBoundingClientRect().left + region.clientLeft;
+    const right = left + region.clientWidth;
+    const insideRegion = (node: Element) => {
+      const box = node.getBoundingClientRect();
+      return box.width > 0 && box.left >= left - 0.5 && box.right <= right + 0.5;
+    };
+    const problems: string[] = [];
+    const values = [...region.querySelectorAll('tbody .plan-group-value')].filter(shown);
+    for (const value of values) {
+      const item = value.closest('.plan-group-item');
+      const cell = value.closest('td');
+      const boxes = textBoxes(value);
+      if (!item || !cell || !boxes.length ||
+          boxes.some(box => !fits(box, item.getBoundingClientRect()) || !fits(box, cell.getBoundingClientRect()))) {
+        problems.push('grouped value leaves its line or cell: ' + name(value));
+      }
+    }
+    const numbers = [...region.querySelectorAll(
+      'tbody :is([data-field="min_rep_range"], [data-field="max_rep_range"], [data-field="weight"], [data-field="rpe"]) .ui-field',
+    )].filter(shown);
+    for (const control of numbers) {
+      const field = control.closest('[data-field]')!;
+      const cell = control.closest('td')!;
+      const boxes = textBoxes(control);
+      if (!boxes.length || boxes.some(box => !fits(box, control.getBoundingClientRect()) ||
+          !fits(box, field.getBoundingClientRect()) || !fits(box, cell.getBoundingClientRect()))) {
+        problems.push('number leaves its control, field or cell: ' + name(control));
+      }
+      if (new Set(boxes.map(box => Math.round(box.top))).size > 1) problems.push('number wraps: ' + name(control));
+    }
+    const actions = region.querySelector('thead th[data-label="Actions"]');
+    return {
+      overflow: region.scrollWidth - region.clientWidth,
+      actionsHeader: !!actions && shown(actions) && insideRegion(actions),
+      removes: [...region.querySelectorAll('tbody [data-action="delete"]')].map(insideRegion),
+      exerciseWidth: region.querySelector('thead th[data-label="Exercise"]')?.getBoundingClientRect().width ?? 0,
+      groupValues: values.length,
+      numbers: numbers.length,
+      problems,
+    };
+  });
+}
+
+test.describe('Grouped desktop Plan table', () => {
+  test('groups the columns into keyed, labelled lines and keeps the Reps names in both modes at 1440 px', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await addPlanRow(page.request, ROUTINE_A, BENCH);
+    await addPlanRow(page.request, ROUTINE_A, CURL);
+    const records = await planData(page.request);
+    await loadPlan(page);
+    await expect(planRows(page)).toHaveCount(2);
+
+    for (const mode of ['simple', 'advanced'] as const) {
+      await setPlanView(page, mode);
+      expect(await visibleHeaders(page), `${mode}: visible headers in order`).toEqual(GROUPED_HEADERS[mode]);
+      expect(await readGroupColumns(page), `${mode}: each group cell sits under its own column header`).toEqual(
+        (mode === 'simple' ? ['muscles', 'reps'] : ['muscles', 'movement', 'reps', 'supporting'])
+          .map(group => ({ group, scope: 'col', inColumn: true })),
+      );
+      for (const record of records) {
+        const where = `${record.exercise} in ${mode}`;
+        const text = UNGROUPED_TEXT[record.exercise];
+        const row = planRow(page, record.id);
+        const groups = await readGroupLines(row);
+        expectGroupLines(groups.muscles, text[mode], 'muscles', where);
+        await expect(row.locator('td[data-group="muscles"]'), `${where}: Muscles cell accessible name`)
+          .toHaveAccessibleName(groupCellName(text[mode]));
+        if (mode === 'advanced') {
+          expectGroupLines(groups.movement, text.movement, 'movement', where);
+          expectGroupLines(groups.supporting, text.supporting, 'supporting', where);
+          await expect(row.locator('td[data-group="supporting"]'), `${where}: Supporting muscles cell accessible name`)
+            .toHaveAccessibleName(groupCellName(text.supporting));
+          await expect(row.locator('td[data-label="Utility"]')).toBeVisible();
+        } else {
+          expect(groups.movement ?? [], `${where}: no Movement lines in Simple`).toEqual([]);
+          expect(groups.supporting ?? [], `${where}: no Supporting muscles lines in Simple`).toEqual([]);
+          await expect(row.locator('td[data-group="movement"]')).toBeHidden();
+          await expect(row.locator('td[data-group="supporting"]')).toBeHidden();
+          await expect(row.locator('td[data-label="Utility"]')).toBeHidden();
+          await expect(row.locator('[data-label="Tertiary Muscle"]')).toBeHidden();
+        }
+
+        for (const [field, label, value] of [
+          ['min_rep_range', 'Min Rep', record.min_rep_range], ['max_rep_range', 'Max Rep', record.max_rep_range],
+        ] as const) {
+          const control = row.locator(`[data-field="${field}"]`);
+          await expect(control, `${where}: ${label} shows the bare value`).toHaveText(String(value));
+          await expect(control.getByRole('button'), `${where}: ${label} button name`)
+            .toHaveAccessibleName(`Edit ${label}: ${value}`);
+        }
+        expect(await readRepsCell(row), `${where}: Min and Max side by side, separator not read aloud`).toEqual({
+          fields: ['min_rep_range', 'max_rep_range'], sideBySide: true, spokenExtras: [],
+        });
+      }
+    }
+  });
+
+  test('shows the ungrouped columns\' muscle text in each mode on first render and after each toggle', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await addPlanRow(page.request, ROUTINE_A, BENCH);
+    await addPlanRow(page.request, ROUTINE_A, CURL);
+    const records: CatalogRow[] = await planData(page.request);
+    for (const record of records) {
+      const raw = Object.fromEntries(Object.keys(UNGROUPED_TEXT[record.exercise].raw)
+        .map(key => [key, record[key as keyof RawMuscles] ?? '']));
+      expect(raw, `precondition: ${record.exercise} has the catalog muscles the ungrouped text was rendered from`)
+        .toEqual(UNGROUPED_TEXT[record.exercise].raw);
+    }
+    const expectMuscleText = async (mode: ViewMode, moment: string) => {
+      await expect(planViewToggle(page)).toHaveAttribute('data-view-mode', mode);
+      for (const record of records) {
+        const groups = await readGroupLines(planRow(page, record.id));
+        const where = `${record.exercise}, ${mode} ${moment}`;
+        expect(groups.muscles?.map(line => [line.label, line.value]), where)
+          .toEqual(UNGROUPED_TEXT[record.exercise][mode]);
+        expect(groups.muscles?.map(spokenLine), `${where}: full labels as read aloud`)
+          .toEqual(UNGROUPED_TEXT[record.exercise][mode].map(([label, value]) => `${label}: ${value}`));
+      }
+    };
+
+    await loadPlan(page);
+    await expect(planRows(page)).toHaveCount(2);
+    await expectMuscleText('simple', 'first render');
+    await setPlanView(page, 'advanced');
+    await expectMuscleText('advanced', 'after a toggle');
+    await setPlanView(page, 'simple');
+    await expectMuscleText('simple', 'after toggling back');
+
+    // The chosen mode persists, so a reload renders Scientific first.
+    await setPlanView(page, 'advanced');
+    await loadPlan(page, true);
+    await expect(planRows(page)).toHaveCount(2);
+    await expect(page.getByTestId('exercise-table')).toHaveClass(/\btbl--view-advanced\b/);
+    await expectMuscleText('advanced', 'first render');
+    await setPlanView(page, 'simple');
+    await expectMuscleText('simple', 'after a toggle from a Scientific first render');
+  });
+
+  for (const viewport of [{ width: 1903, height: 1080 }, { width: 1920, height: 1080 }, { width: 2560, height: 1440 }]) {
+    // 1903 px is 1920 px less a classic 17 px Windows page scrollbar, which headless Chromium hides.
+    test(`fits the long-value Plan without sideways scrolling at ${viewport.width} px in both modes`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      const exercises = [...new Set([...LONGEST_VALUES.map(([exercise]) => exercise), LONGEST_NAME])];
+      for (const exercise of exercises) await addPlanRow(page.request, ROUTINE_A, exercise, WIDEST_NUMBERS);
+      const records: CatalogRow[] = await planData(page.request);
+      expect(records.map(record => record.exercise).sort()).toEqual([...exercises].sort());
+      for (const record of records) expect(record, record.exercise).toMatchObject(WIDEST_NUMBERS);
+      for (const [exercise, field, length] of LONGEST_VALUES) {
+        const carrier = records.find(record => record.exercise === exercise)!;
+        expect(String(carrier[field] ?? '').length, `${exercise} carries the catalog's longest ${field}`).toBe(length);
+        expect(Math.max(...records.map(record => String(record[field] ?? '').length)), `longest ${field} in the fixture`)
+          .toBe(length);
+      }
+
+      await loadPlan(page);
+      await expect(planRows(page)).toHaveCount(records.length);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      for (const mode of ['simple', 'advanced'] as const) {
+        await setPlanView(page, mode);
+        const fit = await measurePlanFit(page);
+        const where = `${mode} at ${viewport.width} px`;
+        const linesPerRow = mode === 'simple' ? 3 : 8;
+        expect(fit.groupValues, `${where}: every grouped value was measured`).toBe(records.length * linesPerRow);
+        expect(fit.numbers, `${where}: every Reps, Weight and RPE value was measured`).toBe(records.length * 4);
+        expect.soft(fit.overflow, `${where}: the table region does not scroll sideways`).toBeLessThanOrEqual(1);
+        expect.soft(fit.actionsHeader, `${where}: the Actions header is inside the region at scrollLeft 0`).toBe(true);
+        expect.soft(fit.removes, `${where}: every Remove is inside the region at scrollLeft 0`)
+          .toEqual(records.map(() => true));
+        expect.soft(fit.problems, `${where}: values stay inside their own boxes`).toEqual([]);
+        expect.soft(fit.exerciseWidth, `${where}: Exercise header width`).toBeGreaterThanOrEqual(220);
+      }
+    });
+  }
+
+  test('the overflowing Scientific table scrolls right from the keyboard at 1440 px', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await addPlanRow(page.request, ROUTINE_A, BENCH);
+    await loadPlan(page);
+    await expect(planRows(page)).toHaveCount(1);
+    await setPlanView(page, 'advanced');
+    const region = page.getByRole('region', { name: 'Workout plan exercises table' });
+    const overflow = await region.evaluate(element => {
+      element.scrollLeft = 0;
+      return element.scrollWidth - element.clientWidth;
+    });
+    // If the table ever fits at 1440 px, move this test to a width where it overflows.
+    expect(overflow, 'precondition: the populated Scientific table is wider than its region at 1440 px').toBeGreaterThan(0);
+    await region.focus();
+    await expect(region).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => region.evaluate(element => element.scrollLeft), {
+      message: 'ArrowRight scrolls the focused table region',
+    }).toBeGreaterThan(0);
+  });
+});
 
 
 

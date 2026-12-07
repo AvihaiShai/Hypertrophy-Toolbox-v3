@@ -20,8 +20,9 @@ const HEADER = '.volume-splitter-header, .ui-page-header';
 const FRAME = { header: HEADER, panels: '.volume-toolbar, .volume-dashboard__body' };
 const INSIGHTS = '.results-section, .ai-suggestions-section, .volume-history-section';
 const WIDTHS = [390, 767, 768, 1359, 1360, 1440];
+// 2560 px at scale 6 is the widest uncapped frame (#848); C1 to C5 judge it like the rest.
 const PASSES: FramePass[] = THEMES.flatMap(theme => [
-  ...WIDTHS.map(width => ({ width, scale: 6, theme })),
+  ...[...WIDTHS, 2560].map(width => ({ width, scale: 6, theme })),
   ...[320, 360, 390].map(width => ({ width, scale: 8, theme })),
 ]);
 

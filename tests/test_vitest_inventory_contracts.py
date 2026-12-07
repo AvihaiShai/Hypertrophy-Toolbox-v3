@@ -1,8 +1,8 @@
 """Contracts for the Vitest surface of the generated test inventory.
 
 `Test Inventory Drift` is a required branch-protection context, and after this
-packet it also pins the JS-unit suite: 16 files, 293 cases, and every case's
-identity. (287 in 15 files until #822 added the six recovery-notice cases; 278 until #784 added nine export busy-indicator cases; 273 until #712
+packet it also pins the JS-unit suite: 17 files, 297 cases, and every case's
+identity. (293 in 16 files until #848 added the four grouped Plan table cases; 287 in 15 files until #822 added the six recovery-notice cases; 278 until #784 added nine export busy-indicator cases; 273 until #712
 added five Excel-export failure cases; 271 until
 #754 added two export-precheck cases; 270 until #596
 added the stored-count display case to workout-plan-seams; 245 before
@@ -60,8 +60,8 @@ MARKDOWN_PATH = REPO_ROOT / "docs" / "test_inventory" / "TEST_INVENTORY.md"
 # are the point of the file: if the artifact and these disagree, one of them is
 # wrong and a human decides which -- regenerating is only the right repair when
 # the JS suite really did change.
-EXPECTED_TOTAL_CASES = 293
-EXPECTED_TOTAL_FILES = 16
+EXPECTED_TOTAL_CASES = 297
+EXPECTED_TOTAL_FILES = 17
 EXPECTED_PER_FILE = {
     "static/js/modules/__tests__/exercise-helpers.test.js": 15,
     "static/js/modules/__tests__/exercises.test.js": 29,
@@ -79,6 +79,7 @@ EXPECTED_PER_FILE = {
     "static/js/modules/__tests__/workout-plan-helpers.test.js": 13,
     "static/js/modules/__tests__/workout-plan-seams.test.js": 30,
     "static/js/modules/__tests__/workout-plan-state.test.js": 2,
+    "static/js/modules/__tests__/workout-plan-table.test.js": 4,
 }
 
 # A root that exists on neither platform, built the same way the payload's file

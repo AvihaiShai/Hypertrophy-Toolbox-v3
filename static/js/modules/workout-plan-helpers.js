@@ -115,7 +115,7 @@ export function renderExecutionStyleBadge(exercise) {
     let badgeClass = 'execution-badge';
     let icon = '';
     let label = '';
-    let details = '';
+    let detailText = '';
 
     switch (style) {
         case 'amrap':
@@ -123,7 +123,7 @@ export function renderExecutionStyleBadge(exercise) {
             icon = '<i class="fas fa-stopwatch"></i>';
             label = 'AMRAP';
             if (timeCap) {
-                details = `<span class="execution-details">${timeCap}s</span>`;
+                detailText = `${timeCap}s`;
             }
             break;
         case 'emom':
@@ -131,7 +131,7 @@ export function renderExecutionStyleBadge(exercise) {
             icon = '<i class="fas fa-clock"></i>';
             label = 'EMOM';
             if (emomInterval && emomRounds) {
-                details = `<span class="execution-details">${emomRounds}×${emomInterval}s</span>`;
+                detailText = `${emomRounds}×${emomInterval}s`;
             }
             break;
         default:
@@ -140,7 +140,10 @@ export function renderExecutionStyleBadge(exercise) {
             label = 'STD';
     }
 
-    return `<button type="button" class="badge ui-badge ui-badge--neutral ${badgeClass}" aria-label="Click to change execution style">
+    const details = detailText ? `<span class="execution-details">${detailText}</span>` : '';
+    // The spoken name starts with the visible text, which has no space between the label and
+    // the details (WCAG 2.5.3, axe label-content-name-mismatch).
+    return `<button type="button" class="badge ui-badge ui-badge--neutral ${badgeClass}" aria-label="${label}${detailText}, change execution style">
         ${icon} <span class="execution-label">${label}</span>${details}
     </button>`;
 }

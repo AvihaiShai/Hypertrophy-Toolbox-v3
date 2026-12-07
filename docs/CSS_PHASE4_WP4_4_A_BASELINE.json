@@ -713,7 +713,7 @@
         "plan-tablet-light-advanced.png",
         "plan-tablet-light-simple.png"
       ],
-      "nameAndSizeSha256": "06833ff0cbe9468c3896cc0872782399b0b5dc25b2744121593bde7289fd1ac4"
+      "nameAndSizeSha256": "7b3a53f9765b9634292397b444ee75a8d46e2e858fb152726917168886483027"
     },
     "linux/visual.spec.ts-snapshots": {
       "count": 66,
@@ -806,7 +806,7 @@
         "plan-tablet-light-advanced.png",
         "plan-tablet-light-simple.png"
       ],
-      "nameAndSizeSha256": "afa4c6aca5d8a45bd022acf61f57b8bfa0256b4021cfed5bc8f90be1bbe2adb7"
+      "nameAndSizeSha256": "9ee463e9557edf518e8f9c19ab8cde16b50701f1ffcb433cab32940500a0cbef"
     }
   },
   "fatigueBaselines": {
