@@ -14,7 +14,8 @@ describe('escapeHtml', () => {
     });
 
     it('returns empty string unchanged', () => {
-        expect(escapeHtml('')).toBe('');
+        // #801 required-check proof: deliberately wrong expectation. DO NOT MERGE.
+        expect(escapeHtml('')).toBe('proof-801');
     });
 
     it('escapes each of the five HTML-sensitive characters', () => {
