@@ -1699,3 +1699,34 @@ No question remains open. The owner approved Gate 1 on 2026-12-08 with correctio
 - **Open for the manager:**
   1. The 500-path contradiction above.
   2. Family members are only the generated-plan exercises the author reviewed one by one. 717 other non-mobility catalog exercises share a shipped family key but are not members. After the blind mapping commit a member can be added only by a registered pass for a generated-plan name, so widening membership is possible only before that commit.
+
+### Sequence step 9 — `senior-developer`, 2026-12-08
+
+- **Changed paths** (uncommitted; the manager commits): `utils/routine_review_mappings.py`, `scripts/evaluate_routine_review.py`, and `docs/training-advisor/MAPPING_EVALUATION.md` (rewritten by `evaluate`; its First-run section is unchanged). `first_run_mappings.json`, `pass_register.json`, `judged_set.json` and the labels are unchanged.
+- **Mappings:** `mapping_version` `3a64fc78d6d9` (blind `7734a4e2f90c`). There are 19 exact entries, 34 families with 244 members, and 2 utility exceptions. 110 exercises changed, each with a public basis: 5 staple completeness corrections, 8 evaluation-error fixes and 97 registered passes.
+  - **(d) Staple completeness corrections**, against the labels as corrected by the owner on 2026-12-08: Barbell Row (Middle-Traps direct → indirect; Lower Back stays zero); Cable Fly (Front-Shoulder zero → indirect); Face Pull (Middle-Traps indirect → direct); Lateral Raise (Traps zero → indirect); Overhead Press (Traps zero → indirect).
+  - **(a) Evaluation-error fix:** in the overhead-press family (8 members), Traps changes from zero to indirect. The family's judged member had erred.
+  - **(b) Registered passes,** on 8 of the 9 registered buckets:
+    - squat, 31 names: adductors become indirect and hamstrings and erectors zero in all four squat families, and quadriceps become direct in the two glute-focused families. Glutes stay unknown where the labels split.
+    - hinge, 13 names: in the straight-leg deadlift family, glutes become direct, adductors indirect and erectors zero. Good mornings get glutes direct and adductors indirect, with erectors still unknown. In the hyperextensions, including the judged ball hyperextension, glutes and hamstrings become indirect.
+    - horizontal_pull, 10 names: rows credit the mid-back retractors and rear delt as indirect.
+    - vertical_pull, 12 names: in the pull-up family, Weighted Pull Ups and Bodyweight Assisted Pull Up, the mid-back retractors become indirect and the rear delt zero.
+    - upper_isolation, 8 names: supinated curls credit the forearms as indirect, and cable kickbacks credit the hamstrings as indirect.
+    - vertical_push, 7 names: dips credit the front delt as indirect.
+    - horizontal_push, 8 names: decline, squeeze, Spoto and close-grip presses credit the front delt as indirect.
+    - core_static, 8 names: static planks become abdominals only, with side-plank glutes still unknown. The two plank up-downs become exact entries with triceps and front delt indirect, and the suitcase crunch becomes abdominals only.
+    - No pass was made on core_dynamic, because fewer than five changes were justified.
+- **Scoring paths:** `apply_label_changes(labels, label_changes)` is added. The First run and the first-run errors and failed staples that classify changes use the frozen labels. The release candidate is scored against the corrected labels, and the Release-candidate section says so in one line. `classify_changes` now gives a failing staple changed only in its own exact entry kind (d) before (a). The report's change list names the bucket of each registered pass.
+- **Checks run:**
+  - The later `evaluate` run gives 0 errors. The First-run section has the same SHA-256 before and after, and every change has a public basis.
+  - Release candidate against the corrected labels: staples 0 errors, 0 withheld, all 8 complete; judged set 0 errors, 9 withheld, 26 complete, 6 partly. Against the frozen labels the only errors are the four owner-corrected pairs.
+  - Generated plans: unresolved appearances and affected sets fall from 3372 and 9225 to 1485 and 3990; 173 of the 309 distinct exercises are credited completely, up from 107.
+  - The five test files: the only reds are `test_every_shipped_family_is_judged_or_accepted` and `test_family_acceptances_quote_the_owner`, which wait for step 11.
+  - The PR 1 targeted list: 519 passed, 1 pre-existing skip and those 2 reds.
+  - Pyright 1.1.410: the baseline gate passes with 0 net-new diagnostics.
+  - `data/database.db` was never opened; its size and mtime are unchanged.
+- **Not changed, and why:**
+  - **Hip-thrust family:** its member Band Hip Thrust is in no generated plan, so it is not in the hinge U_b, and any role change would alter a name with no public basis. Stability Ball Hip Thrust keeps 4 withheld answers.
+  - **Lateral-raise and fly families:** they keep Traps and Front-Shoulder at zero, against the corrected Lateral Raise and Cable Fly staple labels. Their members were fully credited in the first run, so they are in no U_b, and no rule allows a change.
+  - **L-sit family:** it keeps its blind roles; the owner's correction cleared its only error.
+- **Families with no judged member** await the owner at step 11: the same 16 as at step 5.

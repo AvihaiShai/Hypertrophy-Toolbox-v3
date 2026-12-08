@@ -348,8 +348,8 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
             ExactEntry(
                 name="Barbell Row",
                 roles=_roles(
-                    direct=("Latissimus-Dorsi", "Middle-Traps"),
-                    indirect=("Biceps", "Rear-Shoulder"),
+                    direct=("Latissimus-Dorsi",),
+                    indirect=("Biceps", "Rear-Shoulder", "Middle-Traps"),
                     zero=("Front-Shoulder",),
                 ),
                 remaining="zero",
@@ -358,10 +358,10 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
                 ),
                 source=_BASIS
                 + (
-                    "Staple (criterion 23). Bent-over row: lats and mid-back retractors are prime movers, "
-                    "biceps and rear delt synergists; the erectors hold the hinge isometrically and earn no "
-                    "credit. The catalog's broad 'Shoulders' rolls up to Front-Shoulder, which a row does not "
-                    "train."
+                    "Staple (criterion 23). Staple completeness correction (C2), 2026-12-08, against the "
+                    "labels as corrected in label_changes: lats prime mover; biceps, rear delt and mid-back "
+                    "retractors synergists; the erectors hold the hinge isometrically and earn no credit. The "
+                    "catalog's broad 'Shoulders' rolls up to Front-Shoulder, which a row does not train."
                 ),
             ),
             ExactEntry(
@@ -380,15 +380,16 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
             ),
             ExactEntry(
                 name="Cable Fly",
-                roles=_roles(direct=("Chest",), zero=("Front-Shoulder",)),
+                roles=_roles(direct=("Chest",), indirect=("Front-Shoulder",)),
                 remaining="zero",
                 fingerprints=(
                     _fp("Chest", "Shoulders", None, "Cables", "Isolation", None, "horizontal_push", "fly"),
                 ),
                 source=_BASIS
                 + (
-                    "Staple (criterion 23). Fly: horizontal adduction isolates the chest; isolation work "
-                    "credits only its target (#794 fixture B)."
+                    "Staple (criterion 23). Staple completeness correction (C2), 2026-12-08, against the "
+                    "frozen labels: horizontal adduction with the chest as prime mover and the front delt as "
+                    "synergist."
                 ),
             ),
             ExactEntry(
@@ -410,8 +411,7 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
             ExactEntry(
                 name="Face Pull",
                 roles=_roles(
-                    direct=("Rear-Shoulder",),
-                    indirect=("Middle-Traps",),
+                    direct=("Rear-Shoulder", "Middle-Traps"),
                     zero=("Front-Shoulder", "Latissimus-Dorsi"),
                 ),
                 remaining="zero",
@@ -420,10 +420,11 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
                 ),
                 source=_BASIS
                 + (
-                    "Staple (criterion 23). Face pull: horizontal abduction and external rotation (rear delt; "
-                    "the rotator cuff rolls up to Rear-Shoulder) with scapular retraction as the synergist. "
-                    "The catalog's 'Shoulders' and 'Back' roll up to Front-Shoulder and Latissimus-Dorsi, "
-                    "neither of which a face pull trains."
+                    "Staple (criterion 23). Staple completeness correction (C2), 2026-12-08, against the "
+                    "frozen labels: horizontal abduction and external rotation (rear delt; the rotator cuff "
+                    "rolls up to Rear-Shoulder) and scapular retraction (mid-back) are both prime movers. The "
+                    "catalog's 'Shoulders' and 'Back' roll up to Front-Shoulder and Latissimus-Dorsi, neither "
+                    "of which a face pull trains."
                 ),
             ),
             ExactEntry(
@@ -444,23 +445,24 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
             ),
             ExactEntry(
                 name="Lateral Raise",
-                roles=_roles(direct=("Middle-Shoulder",), zero=("Front-Shoulder",)),
+                roles=_roles(direct=("Middle-Shoulder",), indirect=("Traps",), zero=("Front-Shoulder",)),
                 remaining="zero",
                 fingerprints=(
                     _fp("Shoulders", None, None, "Dumbbells", "Isolation", None, "upper_isolation", "raise"),
                 ),
                 source=_BASIS
                 + (
-                    "Staple (criterion 23). Lateral raise: shoulder abduction isolates the side delt; the "
-                    "catalog's broad 'Shoulders' rolls up to Front-Shoulder, which is the misplacement "
-                    "Section 0 describes."
+                    "Staple (criterion 23). Staple completeness correction (C2), 2026-12-08, against the "
+                    "frozen labels: shoulder abduction with the side delt as prime mover and the upper traps "
+                    "as synergist; the catalog's broad 'Shoulders' rolls up to Front-Shoulder, which is the "
+                    "misplacement Section 0 describes."
                 ),
             ),
             ExactEntry(
                 name="Overhead Press",
                 roles=_roles(
                     direct=("Front-Shoulder",),
-                    indirect=("Triceps", "Middle-Shoulder"),
+                    indirect=("Triceps", "Middle-Shoulder", "Traps"),
                     zero=("Chest",),
                 ),
                 remaining="zero",
@@ -472,17 +474,17 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
                 ),
                 source=_BASIS
                 + (
-                    "Staple (criterion 23). Overhead press: front delt prime mover, triceps and side delt "
-                    "synergists (#794 fixture B); the chest does not press overhead."
+                    "Staple (criterion 23). Staple completeness correction (C2), 2026-12-08, against the "
+                    "frozen labels: front delt prime mover; triceps, side delt and the upper traps (scapular "
+                    "upward rotation) synergists; the chest does not press overhead."
                 ),
             ),
             ExactEntry(
                 name="Weighted Pull Ups",
                 roles=_roles(
                     direct=("Latissimus-Dorsi",),
-                    indirect=("Biceps",),
-                    zero=("Forearms",),
-                    unknown=("Middle-Traps", "Rear-Shoulder"),
+                    indirect=("Biceps", "Middle-Traps"),
+                    zero=("Forearms", "Rear-Shoulder"),
                 ),
                 remaining="zero",
                 fingerprints=(
@@ -493,8 +495,11 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
                 ),
                 source=_BASIS
                 + (
-                    "Signed (criterion 10): biceps indirect. Vertical pull: lats prime mover; the scapular "
-                    "retractors' and rear delt's share is not established. Grip earns no credit (#794)."
+                    "Signed (criterion 10): biceps indirect. Vertical pull: lats prime mover. Grip earns no "
+                    "credit (#794). Registered pass on bucket vertical_pull (pass_register.json), 2026-12-08: "
+                    "the frozen labels of the judged vertical pulls credit the mid-back retractors as "
+                    "synergists and give the rear delt no credit; every pull-up and chin-up variant repeats "
+                    "the same scapular depression and retraction."
                 ),
             ),
             ExactEntry(
@@ -514,8 +519,8 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
                 name="Bodyweight Assisted Pull Up",
                 roles=_roles(
                     direct=("Latissimus-Dorsi",),
-                    indirect=("Biceps",),
-                    unknown=("Middle-Traps", "Rear-Shoulder"),
+                    indirect=("Biceps", "Middle-Traps"),
+                    zero=("Rear-Shoulder",),
                 ),
                 remaining="zero",
                 fingerprints=(
@@ -527,14 +532,18 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
                 source=_BASIS
                 + (
                     "Ambiguous variant: the catalog lists biceps as its primary, but an assisted pull-up is a "
-                    "vertical pull reviewed like the pull-up family (lats prime mover, biceps synergist)."
+                    "vertical pull reviewed like the pull-up family (lats prime mover, biceps synergist). "
+                    "Registered pass on bucket vertical_pull (pass_register.json), 2026-12-08: the frozen "
+                    "labels of the judged vertical pulls credit the mid-back retractors as synergists and "
+                    "give the rear delt no credit; every pull-up and chin-up variant repeats the same "
+                    "scapular depression and retraction."
                 ),
             ),
             ExactEntry(
                 name="Dumbbell Suitcase Crunch",
                 roles=_roles(
                     direct=("Abdominals",),
-                    unknown=("Quadriceps", "Latissimus-Dorsi", "Front-Shoulder"),
+                    zero=("Quadriceps", "Latissimus-Dorsi", "Front-Shoulder"),
                 ),
                 remaining="zero",
                 fingerprints=(
@@ -546,8 +555,10 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
                 source=_BASIS
                 + (
                     "Ambiguous variant: filed as a carry, it is a supine crunch that brings the knees and a "
-                    "dumbbell together. Abdominals prime mover; the hip flexors' and shoulder muscles' share "
-                    "is not established."
+                    "dumbbell together, with the abdominals as prime mover. Registered pass on bucket "
+                    "core_static (pass_register.json), 2026-12-08: the frozen labels credit core holds and "
+                    "crunches to the abdominals only; the suitcase crunch's own label confirms that its arm "
+                    "and hip movement earns no credit."
                 ),
             ),
             ExactEntry(
@@ -568,7 +579,7 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
             ),
             ExactEntry(
                 name="Bodyweight Stability Ball Hyperextension",
-                roles=_roles(direct=("Lower Back",), zero=("Abdominals",), unknown=("Glutes", "Hamstrings")),
+                roles=_roles(direct=("Lower Back",), indirect=("Glutes", "Hamstrings"), zero=("Abdominals",)),
                 remaining="zero",
                 fingerprints=(
                     _fp(
@@ -579,13 +590,15 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
                 source=_BASIS
                 + (
                     "Ambiguous variant: the catalog's primary is 'Unassigned', which rolls up to Abdominals. "
-                    "A back extension trains the spinal erectors; the hip extensors' share is not "
-                    "established."
+                    "A back extension trains the spinal erectors, with the hip extensors as synergists. "
+                    "Registered pass on bucket hinge (pass_register.json), 2026-12-08: the frozen label of "
+                    "the judged back extension credits the glutes and hamstrings as synergists of the "
+                    "erectors; every loaded hyperextension repeats that movement."
                 ),
             ),
             ExactEntry(
                 name="Dumbbell Decline Bench Press",
-                roles=_roles(direct=("Chest",), indirect=("Triceps",), unknown=("Front-Shoulder",)),
+                roles=_roles(direct=("Chest",), indirect=("Triceps", "Front-Shoulder")),
                 remaining="zero",
                 fingerprints=(
                     _fp(
@@ -595,13 +608,14 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
                 ),
                 source=_BASIS
                 + (
-                    "Ambiguous variant of the horizontal press family: on a decline the front delt's share is "
-                    "not established."
+                    "Ambiguous variant of the horizontal press family (decline). Registered pass on bucket "
+                    "horizontal_push (pass_register.json), 2026-12-08: the frozen label of the judged decline "
+                    "press credits the front delt as a synergist, as on flat and incline presses."
                 ),
             ),
             ExactEntry(
                 name="Barbell Decline Bench Press",
-                roles=_roles(direct=("Chest",), indirect=("Triceps",), unknown=("Front-Shoulder",)),
+                roles=_roles(direct=("Chest",), indirect=("Triceps", "Front-Shoulder")),
                 remaining="zero",
                 fingerprints=(
                     _fp(
@@ -611,13 +625,14 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
                 ),
                 source=_BASIS
                 + (
-                    "Ambiguous variant of the horizontal press family: on a decline the front delt's share is "
-                    "not established."
+                    "Ambiguous variant of the horizontal press family (decline). Registered pass on bucket "
+                    "horizontal_push (pass_register.json), 2026-12-08: the frozen label of the judged decline "
+                    "press credits the front delt as a synergist, as on flat and incline presses."
                 ),
             ),
             ExactEntry(
                 name="Dumbbell Decline Neutral Bench Press",
-                roles=_roles(direct=("Chest",), indirect=("Triceps",), unknown=("Front-Shoulder",)),
+                roles=_roles(direct=("Chest",), indirect=("Triceps", "Front-Shoulder")),
                 remaining="zero",
                 fingerprints=(
                     _fp(
@@ -627,8 +642,47 @@ EXACT: Mapping[str, ExactEntry] = MappingProxyType(
                 ),
                 source=_BASIS
                 + (
-                    "Ambiguous variant of the horizontal press family: on a decline the front delt's share is "
-                    "not established."
+                    "Ambiguous variant of the horizontal press family (decline). Registered pass on bucket "
+                    "horizontal_push (pass_register.json), 2026-12-08: the frozen label of the judged decline "
+                    "press credits the front delt as a synergist, as on flat and incline presses."
+                ),
+            ),
+            ExactEntry(
+                name="Bodyweight Knee Plank Up Down",
+                roles=_roles(direct=("Abdominals",), indirect=("Triceps", "Front-Shoulder")),
+                remaining="zero",
+                fingerprints=(
+                    _fp(
+                        "Rectus Abdominis", "External Obliques", None,
+                        "Bodyweight", "Compound", "Strength", "core_static", "plank",
+                    ),
+                ),
+                source=_BASIS
+                + (
+                    "Plank up-down, split from the plank family: each rep presses from the forearms to the "
+                    "hands, so the triceps and front delt are synergists. Registered pass on bucket "
+                    "core_static (pass_register.json), 2026-12-08: the frozen labels separate static planks "
+                    "(abdominals only) from plank up-downs (triceps and front delt synergists); side planks "
+                    "keep the glutes unknown."
+                ),
+            ),
+            ExactEntry(
+                name="Bodyweight Plank Up Down",
+                roles=_roles(direct=("Abdominals",), indirect=("Triceps", "Front-Shoulder")),
+                remaining="zero",
+                fingerprints=(
+                    _fp(
+                        "Rectus Abdominis", "External Obliques", None,
+                        "Bodyweight", "Compound", "Strength", "core_static", "plank",
+                    ),
+                ),
+                source=_BASIS
+                + (
+                    "Plank up-down, split from the plank family: each rep presses from the forearms to the "
+                    "hands, so the triceps and front delt are synergists. Registered pass on bucket "
+                    "core_static (pass_register.json), 2026-12-08: the frozen labels separate static planks "
+                    "(abdominals only) from plank up-downs (triceps and front delt synergists); side planks "
+                    "keep the glutes unknown."
                 ),
             ),
         )
@@ -640,16 +694,18 @@ FAMILIES: tuple[Family, ...] = (
         key=("vertical_pull", "pullup", "Latissimus-Dorsi"),
         roles=_roles(
             direct=("Latissimus-Dorsi",),
-            indirect=("Biceps",),
-            zero=("Forearms",),
-            unknown=("Middle-Traps", "Rear-Shoulder"),
+            indirect=("Biceps", "Middle-Traps"),
+            zero=("Forearms", "Rear-Shoulder"),
         ),
         remaining="zero",
         source=_BASIS
         + (
             "Vertical pulls (pull-ups and chin-ups, assisted or loaded): lats prime mover, biceps "
-            "synergist as for Weighted Pull Ups (criterion 10); the scapular retractors' and rear "
-            "delt's share is not established. Grip earns no credit (#794)."
+            "synergist as for Weighted Pull Ups (criterion 10). Grip earns no credit (#794). "
+            "Registered pass on bucket vertical_pull (pass_register.json), 2026-12-08: the frozen "
+            "labels of the judged vertical pulls credit the mid-back retractors as synergists and "
+            "give the rear delt no credit; every pull-up and chin-up variant repeats the same "
+            "scapular depression and retraction."
         ),
         members={
             "Bodyweight Assisted Chin Up": (
@@ -718,16 +774,18 @@ FAMILIES: tuple[Family, ...] = (
         key=("horizontal_pull", "row", "Latissimus-Dorsi"),
         roles=_roles(
             direct=("Latissimus-Dorsi",),
-            indirect=("Biceps",),
+            indirect=("Biceps", "Middle-Traps", "Rear-Shoulder"),
             zero=("Forearms",),
-            unknown=("Middle-Traps", "Rear-Shoulder"),
         ),
         remaining="zero",
         source=_BASIS
         + (
-            "Rows the catalog files under the lats: lats prime mover, biceps synergist; the scapular "
-            "retractors' and rear delt's share varies with grip and elbow path and is not "
-            "established. Grip earns no credit (#794)."
+            "Rows the catalog files under the lats: lats prime mover; biceps, mid-back retractors and "
+            "rear delt synergists; holding a hinge earns no credit. Grip earns no credit (#794). "
+            "Registered pass on bucket horizontal_pull (pass_register.json), 2026-12-08: the frozen "
+            "labels of the three judged rows, and the Barbell Row label, credit the rear delt and the "
+            "mid-back retractors as synergists; every member is a row with the same scapular "
+            "retraction."
         ),
         members={
             "Dumbbell Kneeling Single Arm Row": (
@@ -794,13 +852,22 @@ FAMILIES: tuple[Family, ...] = (
     ),
     Family(
         key=("squat", "bilateral_squat", "Quadriceps"),
-        roles=_roles(direct=("Quadriceps",), unknown=("Glutes", "Hamstrings", "Hip-Adductors", "Lower Back")),
+        roles=_roles(
+            direct=("Quadriceps",),
+            indirect=("Hip-Adductors",),
+            zero=("Hamstrings", "Lower Back"),
+            unknown=("Glutes",),
+        ),
         remaining="zero",
         source=_BASIS
         + (
-            "Quadriceps-focused bilateral squats and leg presses: quadriceps prime mover; the "
-            "glutes', adductors', hamstrings' and erectors' shares depend on depth and stance and are "
-            "not established."
+            "Quadriceps-focused bilateral squats and leg presses: quadriceps prime mover, adductors "
+            "synergists; whether the glutes are a prime mover or a synergist depends on depth and "
+            "stance. Registered pass on bucket squat (pass_register.json), 2026-12-08: the frozen "
+            "labels of the four judged squat-pattern exercises credit the adductors as synergists and "
+            "give the hamstrings and erectors no credit (#794: a squat does not cover knee flexion); "
+            "quadriceps are a prime mover even in the glute-focused variants. Where the labels split "
+            "between direct and indirect, the role stays unknown."
         ),
         members={
             "Barbell Low Bar Squat - Quadriceps focused": (
@@ -909,12 +976,20 @@ FAMILIES: tuple[Family, ...] = (
     ),
     Family(
         key=("squat", "bilateral_squat", "Glutes"),
-        roles=_roles(direct=("Glutes",), unknown=("Quadriceps", "Hamstrings", "Hip-Adductors", "Lower Back")),
+        roles=_roles(
+            direct=("Glutes", "Quadriceps"),
+            indirect=("Hip-Adductors",),
+            zero=("Hamstrings", "Lower Back"),
+        ),
         remaining="zero",
         source=_BASIS
         + (
-            "Glute-focused bilateral squats: glutes prime mover; the quadriceps', adductors', "
-            "hamstrings' and erectors' shares are not established."
+            "Glute-focused bilateral squats: glutes and quadriceps prime movers, adductors "
+            "synergists. Registered pass on bucket squat (pass_register.json), 2026-12-08: the frozen "
+            "labels of the four judged squat-pattern exercises credit the adductors as synergists and "
+            "give the hamstrings and erectors no credit (#794: a squat does not cover knee flexion); "
+            "quadriceps are a prime mover even in the glute-focused variants. Where the labels split "
+            "between direct and indirect, the role stays unknown."
         ),
         members={
             "Barbell Low Bar Squat - glutes focused": (
@@ -1426,16 +1501,20 @@ FAMILIES: tuple[Family, ...] = (
     Family(
         key=("hinge", "deadlift", "Hamstrings"),
         roles=_roles(
-            direct=("Hamstrings",),
-            zero=("Forearms",),
-            unknown=("Glutes", "Lower Back", "Hip-Adductors"),
+            direct=("Hamstrings", "Glutes"),
+            indirect=("Hip-Adductors",),
+            zero=("Forearms", "Lower Back"),
         ),
         remaining="zero",
         source=_BASIS
         + (
-            "Romanian and stiff-leg deadlifts: hamstrings prime mover through hip extension with "
-            "straight knees; the glutes', erectors' and adductors' shares are not established. Grip "
-            "earns no credit (#794)."
+            "Romanian and stiff-leg deadlifts: hamstrings and glutes prime movers through hip "
+            "extension with straight knees, adductors synergists; the erectors hold the spine "
+            "isometrically and earn no credit. Grip earns no credit (#794). Registered pass on bucket "
+            "hinge (pass_register.json), 2026-12-08: the labels of both judged straight-leg hinges, "
+            "as corrected in label_changes, credit the glutes as a prime mover and the adductors as "
+            "synergists and give the erectors no credit; every member is a Romanian or stiff-leg "
+            "deadlift."
         ),
         members={
             "Dumbbell Straight-back Straight-leg Deadlift": (
@@ -1574,12 +1653,15 @@ FAMILIES: tuple[Family, ...] = (
     ),
     Family(
         key=("upper_isolation", "bicep_curl", "Biceps"),
-        roles=_roles(direct=("Biceps",), unknown=("Forearms",)),
+        roles=_roles(direct=("Biceps",), indirect=("Forearms",)),
         remaining="zero",
         source=_BASIS
         + (
-            "Biceps curls with a supinated grip: elbow flexion with the biceps as prime mover; the "
-            "brachioradialis's share is not established. Hammer and reverse curls are left out."
+            "Biceps curls with a supinated grip: elbow flexion with the biceps as prime mover and the "
+            "brachioradialis (Forearms) as synergist. Hammer and reverse curls are left out. "
+            "Registered pass on bucket upper_isolation (pass_register.json), 2026-12-08: the frozen "
+            "label of the judged preacher curl credits the brachioradialis (Forearms) as a synergist "
+            "of supinated elbow flexion, which every member performs."
         ),
         members={
             "Dumbbell Single Arm Preacher Curl": (
@@ -1622,12 +1704,19 @@ FAMILIES: tuple[Family, ...] = (
     ),
     Family(
         key=("vertical_push", "press", "Front-Shoulder"),
-        roles=_roles(direct=("Front-Shoulder",), indirect=("Triceps", "Middle-Shoulder"), zero=("Chest",)),
+        roles=_roles(
+            direct=("Front-Shoulder",),
+            indirect=("Triceps", "Middle-Shoulder", "Traps"),
+            zero=("Chest",),
+        ),
         remaining="zero",
         source=_BASIS
         + (
-            "Overhead presses: front delt prime mover, triceps and side delt synergists (#794 fixture "
-            "B); the chest does not press overhead."
+            "Overhead presses: front delt prime mover; triceps, side delt (#794 fixture B) and the "
+            "upper traps (scapular upward rotation, which every overhead press needs) synergists; the "
+            "chest does not press overhead. Evaluation-error fix (criterion 26), 2026-12-08: the "
+            "family credited no Traps, where the frozen label of its judged member, Dumbbell Seated "
+            "Overhead Press, expects the upper traps as a synergist."
         ),
         members={
             "Dumbbell Seated Overhead Press": (
@@ -1808,15 +1897,19 @@ FAMILIES: tuple[Family, ...] = (
     Family(
         key=("squat", "unilateral_squat", "Glutes"),
         roles=_roles(
-            direct=("Glutes",),
-            zero=("Calves",),
-            unknown=("Quadriceps", "Hamstrings", "Hip-Adductors"),
+            direct=("Glutes", "Quadriceps"),
+            indirect=("Hip-Adductors",),
+            zero=("Calves", "Hamstrings"),
         ),
         remaining="zero",
         source=_BASIS
         + (
-            "Glute-focused step-ups, lunges and split squats: glutes prime mover through hip "
-            "extension; the quadriceps', hamstrings' and adductors' shares are not established."
+            "Glute-focused step-ups, lunges and split squats: glutes and quadriceps prime movers, "
+            "adductors synergists. Registered pass on bucket squat (pass_register.json), 2026-12-08: "
+            "the frozen labels of the four judged squat-pattern exercises credit the adductors as "
+            "synergists and give the hamstrings and erectors no credit (#794: a squat does not cover "
+            "knee flexion); quadriceps are a prime mover even in the glute-focused variants. Where "
+            "the labels split between direct and indirect, the role stays unknown."
         ),
         members={
             "Dumbbell Step-up": (
@@ -1865,12 +1958,14 @@ FAMILIES: tuple[Family, ...] = (
     ),
     Family(
         key=("vertical_push", "dip", "Chest"),
-        roles=_roles(direct=("Chest",), indirect=("Triceps",), unknown=("Front-Shoulder",)),
+        roles=_roles(direct=("Chest",), indirect=("Triceps", "Front-Shoulder")),
         remaining="zero",
         source=_BASIS
         + (
-            "Chest-focused dips on parallel bars: chest prime mover, triceps synergist; the front "
-            "delt's share is not established. Bench and box dips are left out."
+            "Chest-focused dips on parallel bars: chest prime mover, triceps and front delt "
+            "synergists. Bench and box dips are left out. Registered pass on bucket vertical_push "
+            "(pass_register.json), 2026-12-08: the frozen labels of both judged dips credit the front "
+            "delt as a synergist; every member is a parallel-bar dip."
         ),
         members={
             "Dumbbell Weighted Dip - Chest focused.": (
@@ -1892,12 +1987,13 @@ FAMILIES: tuple[Family, ...] = (
     ),
     Family(
         key=("vertical_push", "dip", "Triceps"),
-        roles=_roles(direct=("Triceps",), indirect=("Chest",), unknown=("Front-Shoulder",)),
+        roles=_roles(direct=("Triceps",), indirect=("Chest", "Front-Shoulder")),
         remaining="zero",
         source=_BASIS
         + (
-            "Triceps-focused dips: triceps prime mover, chest synergist; the front delt's share is "
-            "not established."
+            "Triceps-focused dips: triceps prime mover, chest and front delt synergists. Registered "
+            "pass on bucket vertical_push (pass_register.json), 2026-12-08: the frozen labels of both "
+            "judged dips credit the front delt as a synergist; every member is a parallel-bar dip."
         ),
         members={
             "Dumbbell Weighted Dip - Triceps focused.": (
@@ -1934,24 +2030,21 @@ FAMILIES: tuple[Family, ...] = (
     ),
     Family(
         key=("core_static", "plank", "Abdominals"),
-        roles=_roles(direct=("Abdominals",), unknown=("Triceps", "Front-Shoulder", "Chest", "Glutes")),
+        roles=_roles(direct=("Abdominals",), zero=("Triceps", "Front-Shoulder", "Chest"), unknown=("Glutes",)),
         remaining="zero",
         source=_BASIS
         + (
-            "Front and side planks, including up-downs: the abdominals resist trunk extension and "
-            "lateral flexion; the arm and hip muscles' share is not established."
+            "Static front and side planks: the abdominals resist trunk extension and lateral flexion "
+            "and the arms only hold; in side planks the hip abductors' share (Glutes) is not "
+            "established. Registered pass on bucket core_static (pass_register.json), 2026-12-08: the "
+            "frozen labels separate static planks (abdominals only) from plank up-downs (triceps and "
+            "front delt synergists); side planks keep the glutes unknown."
         ),
         members={
             "Hand Plank": (
                 _fp(
                     "Rectus Abdominis", "External Obliques", None,
                     "Bodyweight", "Isolation", "Strength", "core_static", "plank",
-                ),
-            ),
-            "Bodyweight Knee Plank Up Down": (
-                _fp(
-                    "Rectus Abdominis", "External Obliques", None,
-                    "Bodyweight", "Compound", "Strength", "core_static", "plank",
                 ),
             ),
             "Medicine Ball Plank": (
@@ -1976,12 +2069,6 @@ FAMILIES: tuple[Family, ...] = (
                 _fp(
                     "Abs/Core", "External Obliques", None,
                     "Smith_Machine", "Isolation", "Strength", "core_static", "plank",
-                ),
-            ),
-            "Bodyweight Plank Up Down": (
-                _fp(
-                    "Rectus Abdominis", "External Obliques", None,
-                    "Bodyweight", "Compound", "Strength", "core_static", "plank",
                 ),
             ),
         },
@@ -2114,12 +2201,14 @@ FAMILIES: tuple[Family, ...] = (
     ),
     Family(
         key=("horizontal_push", None, "Chest"),
-        roles=_roles(direct=("Chest",), indirect=("Triceps",), unknown=("Front-Shoulder",)),
+        roles=_roles(direct=("Chest",), indirect=("Triceps", "Front-Shoulder")),
         remaining="zero",
         source=_BASIS
         + (
-            "Squeeze and Spoto presses: chest prime mover, triceps synergist; the front delt's share "
-            "is not established."
+            "Squeeze and Spoto presses: chest prime mover, triceps and front delt synergists. "
+            "Registered pass on bucket horizontal_push (pass_register.json), 2026-12-08: the frozen "
+            "labels of every judged horizontal press credit the front delt as a synergist, on flat, "
+            "incline and decline benches alike."
         ),
         members={
             "Barbell Spoto Press": (
@@ -2138,12 +2227,15 @@ FAMILIES: tuple[Family, ...] = (
     ),
     Family(
         key=("horizontal_push", "press", "Triceps"),
-        roles=_roles(direct=("Triceps",), unknown=("Chest", "Front-Shoulder")),
+        roles=_roles(direct=("Triceps",), indirect=("Front-Shoulder",), unknown=("Chest",)),
         remaining="zero",
         source=_BASIS
         + (
-            "Close-grip bench presses: triceps prime mover; the chest's and front delt's shares are "
-            "not established."
+            "Close-grip bench presses: triceps prime mover, front delt synergist; whether the chest "
+            "is a prime mover or a synergist on a close grip is not established. Registered pass on "
+            "bucket horizontal_push (pass_register.json), 2026-12-08: the frozen labels of every "
+            "judged horizontal press credit the front delt as a synergist, on flat, incline and "
+            "decline benches alike."
         ),
         members={
             "smith-machine Close Grip Bench Press": (
@@ -2224,12 +2316,14 @@ FAMILIES: tuple[Family, ...] = (
     ),
     Family(
         key=("hinge", "goodmorning", "Lower Back"),
-        roles=_roles(direct=("Lower Back",), unknown=("Glutes", "Hamstrings")),
+        roles=_roles(direct=("Lower Back",), indirect=("Glutes", "Hamstrings")),
         remaining="zero",
         source=_BASIS
         + (
-            "Loaded back extensions: the spinal erectors are the prime movers; the hip extensors' "
-            "share is not established."
+            "Loaded back extensions: the spinal erectors are the prime movers, the hip extensors "
+            "synergists. Registered pass on bucket hinge (pass_register.json), 2026-12-08: the frozen "
+            "label of the judged back extension credits the glutes and hamstrings as synergists of "
+            "the erectors; every loaded hyperextension repeats that movement."
         ),
         members={
             "Weighted 45 degrees Hyperextension": (
@@ -2260,12 +2354,16 @@ FAMILIES: tuple[Family, ...] = (
     ),
     Family(
         key=("hinge", "goodmorning", "Hamstrings"),
-        roles=_roles(direct=("Hamstrings",), unknown=("Glutes", "Lower Back", "Hip-Adductors")),
+        roles=_roles(direct=("Hamstrings", "Glutes"), indirect=("Hip-Adductors",), unknown=("Lower Back",)),
         remaining="zero",
         source=_BASIS
         + (
-            "Good mornings filed under the hamstrings: hip extension with near-straight knees; the "
-            "glutes', erectors' and adductors' shares are not established."
+            "Good mornings filed under the hamstrings: hip extension with near-straight knees, with "
+            "the hamstrings and glutes as prime movers and the adductors as synergists. Registered "
+            "pass on bucket hinge (pass_register.json), 2026-12-08: a good morning is the same "
+            "straight-leg hip hinge as the judged Romanian deadlifts, whose labels credit the glutes "
+            "as a prime mover and the adductors as synergists; the erectors carry the bar on a much "
+            "longer lever, so their role stays unknown."
         ),
         members={
             "Barbell Zercher Good Morning": (
@@ -2292,14 +2390,20 @@ FAMILIES: tuple[Family, ...] = (
         key=("squat", "unilateral_squat", "Quadriceps"),
         roles=_roles(
             direct=("Quadriceps",),
-            zero=("Calves",),
-            unknown=("Glutes", "Hamstrings", "Hip-Adductors"),
+            indirect=("Hip-Adductors",),
+            zero=("Calves", "Hamstrings"),
+            unknown=("Glutes",),
         ),
         remaining="zero",
         source=_BASIS
         + (
-            "Quadriceps-focused split squats, lunges and step-ups: quadriceps prime mover; the "
-            "glutes', hamstrings' and adductors' shares are not established."
+            "Quadriceps-focused split squats, lunges and step-ups: quadriceps prime mover, adductors "
+            "synergists; whether the glutes are a prime mover or a synergist is not established. "
+            "Registered pass on bucket squat (pass_register.json), 2026-12-08: the frozen labels of "
+            "the four judged squat-pattern exercises credit the adductors as synergists and give the "
+            "hamstrings and erectors no credit (#794: a squat does not cover knee flexion); "
+            "quadriceps are a prime mover even in the glute-focused variants. Where the labels split "
+            "between direct and indirect, the role stays unknown."
         ),
         members={
             "Dumbbell Split Squat - quadriceps focused": (
@@ -2446,12 +2550,15 @@ FAMILIES: tuple[Family, ...] = (
     ),
     Family(
         key=("upper_isolation", "tricep_extension", "Glutes"),
-        roles=_roles(direct=("Glutes",), zero=("Lower Back",), unknown=("Hamstrings",)),
+        roles=_roles(direct=("Glutes",), indirect=("Hamstrings",), zero=("Lower Back",)),
         remaining="zero",
         source=_BASIS
         + (
-            "Cable glute kickbacks: hip extension with the glutes as prime mover; the hamstrings' "
-            "share is not established."
+            "Cable glute kickbacks: hip extension with the glutes as prime mover and the hamstrings "
+            "as synergist. Registered pass on bucket upper_isolation (pass_register.json), "
+            "2026-12-08: the frozen labels of the judged hip-extension exercises (hip thrust, back "
+            "extension) credit the hamstrings as synergists of the glutes; a cable kickback is the "
+            "same hip extension."
         ),
         members={
             "Cable Glute Kickback": (

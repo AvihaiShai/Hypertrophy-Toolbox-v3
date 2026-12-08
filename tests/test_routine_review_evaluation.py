@@ -1,9 +1,20 @@
 """``scripts/evaluate_routine_review.py`` and its committed outputs (#871, Plan v2 D4).
 
 Written before the script exists. Under the Option A rule (D8) the tests that
-read ``judged_labels.json`` or the report are written from the plan alone and
-contain no labels; they stay red until Sequence steps 6-10. The scorer is
-tested on synthetic labels only.
+read ``judged_labels.json`` or the report were written from the plan alone and
+contained no labels; they stayed red until Sequence steps 6-10. The scorer is
+tested on synthetic labels only. One exception was added on the owner's
+decision of 2026-12-08, after the labels and the first run were committed: the
+first run's eight errors and its failed staples, already published in the
+report, are pinned literally (``FIRST_RUN_ERRORS``).
+
+Two scoring paths read the labels (the owner's decision of 2026-12-08):
+
+* The first run is always scored against the frozen ``labels`` section, never
+  against ``label_changes``. The first-run errors and failed staples that feed
+  ``classify_changes()`` come from that path.
+* The release candidate, its staple completeness check (criterion 23)
+  included, is scored against ``apply_label_changes(labels, label_changes)``.
 
 Where Plan v2 leaves an interface or a file format open, these tests read it
 as follows:
@@ -30,9 +41,16 @@ as follows:
   order, items with ``movement_pattern`` and ``candidates``) and
   ``utility_candidates``; ``judged_labels.json`` holds ``labels`` with
   ``exercises`` and ``utility`` (``"counted"`` or ``"excluded"``) and
-  ``label_changes`` items with ``exercise``, ``before``, ``after``, ``date`` and
+  ``label_changes`` items with ``exercise``, ``before`` and ``after`` (the
+  exercise's whole label, as it was and as it becomes), ``date`` and
   ``owner_decision``; ``pass_register.json`` holds ``buckets`` items with
   ``movement_pattern``, ``names`` and ``affected_sets``.
+* ``apply_label_changes(labels, label_changes) -> dict`` (the developer's
+  interface) takes the ``labels`` section and returns a deep copy with each
+  change applied in list order, never mutating its input. A change whose
+  ``before`` differs from the current label, or whose exercise is in neither
+  table, raises ``ValueError``; for a differing ``before`` the message names
+  the exercise.
 * The report's sections are level-2 Markdown headings, in D4 order: "Inputs",
   "First run", "Release candidate", "Family coverage", "Older-catalog drift"
   and "Generated plans", with the closing line last. A version is written as
@@ -58,6 +76,7 @@ as follows:
 """
 from __future__ import annotations
 
+import copy
 import json
 import re
 import shutil
@@ -106,6 +125,29 @@ HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 VERSION_MENTION = re.compile(r"(?<!\w)mapping_version\W*([0-9a-f]{12})(?![0-9a-f])")
 CLOSING_LINE = "No number in this report is computed from the owner's plan."
 
+# The first run as it ran and as the committed report records it, scored against
+# the frozen labels (the owner's decision of 2026-12-08: "Preserve ... the
+# original first-run result of 8 errors").
+FIRST_RUN_ERRORS = [
+    ("Barbell Row", "Lower Back", "zero_where_credit"),
+    ("Barbell Row", "Middle-Traps", "direct_indirect"),
+    ("Cable Fly", "Front-Shoulder", "zero_where_credit"),
+    ("Face Pull", "Middle-Traps", "direct_indirect"),
+    ("Lateral Raise", "Traps", "zero_where_credit"),
+    ("Overhead Press", "Traps", "zero_where_credit"),
+    ("Dumbbell Seated Overhead Press", "Traps", "zero_where_credit"),
+    ("Hanging L Sit", "Forearms", "zero_where_credit"),
+]
+FIRST_RUN_FAILED_STAPLES = {"Barbell Row", "Cable Fly", "Face Pull", "Lateral Raise", "Overhead Press"}
+# The two first-run errors that the owner's label corrections remove.
+CORRECTED_PAIRS = {("Barbell Row", "Lower Back"), ("Hanging L Sit", "Forearms")}
+# The error wording in the committed First-run section.
+FIRST_RUN_ERROR_WORDS = {
+    "credit_where_zero": "credit where the label expects zero",
+    "zero_where_credit": "zero where the label expects credit",
+    "direct_indirect": "direct in place of indirect, or the reverse",
+}
+
 
 def _refused(call: Callable[[], object]) -> None:
     with pytest.raises(BaseException) as caught:
@@ -143,6 +185,21 @@ def judged_set() -> dict[str, Any]:
 @pytest.fixture(scope="module")
 def judged_labels() -> dict[str, Any]:
     return load_fixture("judged_labels.json", "Sequence step 6")
+
+
+@pytest.fixture(scope="module")
+def frozen_labels(judged_labels) -> dict[str, Any]:
+    return judged_labels["labels"]
+
+
+@pytest.fixture(scope="module")
+def corrected_labels(judged_labels) -> dict[str, Any]:
+    return evaluate.apply_label_changes(judged_labels["labels"], judged_labels["label_changes"])
+
+
+@pytest.fixture(scope="module")
+def first_run_mappings() -> Any:
+    return from_canonical(load_fixture("first_run_mappings.json", "Sequence step 7"))
 
 
 @pytest.fixture(scope="module")
@@ -187,6 +244,27 @@ def _reviewed(names: Iterable[str], rows: Mapping[str, Mapping[str, Any]], mappi
     reviewed = {item["exercise"]: item for item in data["exercises"]}
     assert sorted(reviewed) == sorted(wanted), "an exercise was excluded or listed as an unsupported format"
     return reviewed
+
+
+def _scored(
+    exercise_labels: Mapping[str, Any], mappings: Any, rows: Mapping[str, Mapping[str, Any]]
+) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+    """``score()`` of ``mappings`` against ``exercise_labels``, and each exercise's review."""
+    reviewed = _reviewed(exercise_labels, rows, mappings)
+    result = evaluate.score(exercise_labels, {name: item["roles"] for name, item in reviewed.items()})
+    return result, reviewed
+
+
+def _errors(result: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+    return sorted((item["exercise"], item["muscle"], item["type"]) for item in result["errors"])
+
+
+def _table_rows(text: str) -> list[list[str]]:
+    return [
+        [cell.strip() for cell in line.strip().strip("|").split("|")]
+        for line in text.splitlines()
+        if line.lstrip().startswith("|")
+    ]
 
 
 # --------------------------------------------------------------------------- script safety
@@ -568,6 +646,75 @@ def test_the_scorer_counts_completeness_per_exercise():
     assert _summary(result) == ([("Synthetic Fly", "Front-Shoulder", "credit_where_zero")], 19, 1, 1, 1)
 
 
+# --------------------------------------------------------------------------- label changes (synthetic)
+
+
+PRESS_FROZEN = {"direct": ["Chest"], "indirect": ["Triceps", "Front-Shoulder"]}
+PRESS_CORRECTED = {"direct": ["Chest"], "indirect": ["Triceps"]}
+PRESS_RECORRECTED = {"direct": ["Chest", "Triceps"], "indirect": []}
+SYNTHETIC_LABELS = {
+    "exercises": {"Synthetic Press": PRESS_FROZEN, "Synthetic Row": {"direct": ["Latissimus-Dorsi"], "indirect": []}},
+    "utility": {"Synthetic Stretch": "excluded"},
+}
+
+
+def _label_change(exercise: str, before: Any, after: Any) -> dict[str, Any]:
+    return {"exercise": exercise, "before": before, "after": after, "date": "2026-12-08",
+            "owner_decision": "Synthetic decision."}
+
+
+def test_apply_label_changes_applies_after_and_leaves_its_input_alone():
+    labels = copy.deepcopy(SYNTHETIC_LABELS)
+    changes = [_label_change("Synthetic Press", PRESS_FROZEN, PRESS_CORRECTED)]
+    labels_before, changes_before = copy.deepcopy(labels), copy.deepcopy(changes)
+
+    result = evaluate.apply_label_changes(labels, changes)
+
+    assert result == {
+        "exercises": {"Synthetic Press": PRESS_CORRECTED, "Synthetic Row": SYNTHETIC_LABELS["exercises"]["Synthetic Row"]},
+        "utility": {"Synthetic Stretch": "excluded"},
+    }
+    assert (labels, changes) == (labels_before, changes_before)
+    result["exercises"]["Synthetic Press"]["indirect"].append("Biceps")
+    result["exercises"]["Synthetic Row"]["indirect"].append("Biceps")
+    result["utility"]["Synthetic Stretch"] = "counted"
+    assert (labels, changes) == (labels_before, changes_before)
+
+
+def test_apply_label_changes_applies_changes_in_list_order():
+    first = _label_change("Synthetic Press", PRESS_FROZEN, PRESS_CORRECTED)
+    second = _label_change("Synthetic Press", PRESS_CORRECTED, PRESS_RECORRECTED)
+
+    result = evaluate.apply_label_changes(SYNTHETIC_LABELS, [first, second])
+
+    assert result["exercises"]["Synthetic Press"] == PRESS_RECORRECTED
+    with pytest.raises(ValueError, match="Synthetic Press"):
+        evaluate.apply_label_changes(SYNTHETIC_LABELS, [second, first])
+
+
+def test_apply_label_changes_changes_a_utility_label():
+    result = evaluate.apply_label_changes(
+        SYNTHETIC_LABELS, [_label_change("Synthetic Stretch", "excluded", "counted")]
+    )
+
+    assert result["utility"] == {"Synthetic Stretch": "counted"}
+    assert result["exercises"] == SYNTHETIC_LABELS["exercises"]
+
+
+def test_apply_label_changes_refuses_a_before_that_is_not_the_current_label():
+    stale = _label_change("Synthetic Press", PRESS_CORRECTED, PRESS_RECORRECTED)
+
+    with pytest.raises(ValueError, match="Synthetic Press"):
+        evaluate.apply_label_changes(SYNTHETIC_LABELS, [stale])
+
+
+def test_apply_label_changes_refuses_an_exercise_in_neither_table():
+    with pytest.raises(ValueError):
+        evaluate.apply_label_changes(
+            SYNTHETIC_LABELS, [_label_change("Synthetic Unlabelled Fly", PRESS_FROZEN, PRESS_CORRECTED)]
+        )
+
+
 # --------------------------------------------------------------------------- change classification (synthetic)
 
 
@@ -778,6 +925,40 @@ def test_every_label_change_quotes_the_owner(judged_labels):
         assert change["owner_decision"].strip()
 
 
+def test_the_committed_label_changes_start_from_the_frozen_labels_and_apply(frozen_labels, judged_labels):
+    first_before: dict[str, Any] = {}
+    for change in judged_labels["label_changes"]:
+        first_before.setdefault(change["exercise"], change["before"])
+    frozen = {**frozen_labels["exercises"], **frozen_labels["utility"]}
+
+    corrected = evaluate.apply_label_changes(frozen_labels, judged_labels["label_changes"])
+
+    assert {name: frozen.get(name) for name in first_before} == first_before
+    assert set(corrected["exercises"]) == set(frozen_labels["exercises"])
+    assert set(corrected["utility"]) == set(frozen_labels["utility"])
+
+
+# --------------------------------------------------------------------------- the two scoring paths
+
+
+def test_the_first_run_against_the_frozen_labels_keeps_its_eight_errors(
+    judged_labels, frozen_labels, first_run_mappings, reference_rows
+):
+    assert judged_labels["label_changes"], "the owner's label corrections are not recorded"
+
+    result, _reviewed_rows = _scored(frozen_labels["exercises"], first_run_mappings, reference_rows)
+
+    assert _errors(result) == sorted(FIRST_RUN_ERRORS)
+
+
+def test_the_label_corrections_remove_only_the_two_corrected_first_run_errors(
+    corrected_labels, first_run_mappings, reference_rows
+):
+    result, _reviewed_rows = _scored(corrected_labels["exercises"], first_run_mappings, reference_rows)
+
+    assert _errors(result) == sorted(error for error in FIRST_RUN_ERRORS if error[:2] not in CORRECTED_PAIRS)
+
+
 # --------------------------------------------------------------------------- the committed report and records
 
 
@@ -803,6 +984,29 @@ def test_the_report_states_that_no_number_comes_from_the_owners_plan(report_sect
     assert CLOSING_LINE in REPORT.read_text(encoding="utf-8")
 
 
+def test_the_report_first_run_section_still_lists_the_eight_original_errors(report_sections):
+    wording = set(FIRST_RUN_ERROR_WORDS.values())
+    listed = [tuple(cells) for cells in _table_rows(report_sections["First run"]) if len(cells) == 3 and cells[2] in wording]
+
+    assert sorted(listed) == sorted((exercise, muscle, FIRST_RUN_ERROR_WORDS[kind]) for exercise, muscle, kind in FIRST_RUN_ERRORS)
+
+
+def test_the_report_lists_each_label_change_with_the_owners_decision(judged_labels, report_sections):
+    expected = Counter((change["exercise"], change["owner_decision"]) for change in judged_labels["label_changes"])
+    rows = [
+        line for line in report_sections["Release candidate"].splitlines() if line.lstrip().startswith("|")
+    ]
+    found: Counter[tuple[str, str]] = Counter()
+    for row in rows:
+        cells = _table_rows(row)[0]
+        for exercise, decision in expected:
+            if exercise in cells and decision in row:
+                found[(exercise, decision)] += 1
+
+    assert expected, "no label change is recorded; the check would be vacuous"
+    assert found == expected
+
+
 def test_the_pass_register_is_consistent(reference_rows):
     register = load_fixture("pass_register.json", "Sequence step 7")
     buckets = register["buckets"]
@@ -825,20 +1029,16 @@ def test_the_pass_register_is_consistent(reference_rows):
 # --------------------------------------------------------------------------- the release candidate
 
 
-def test_the_release_candidate_has_zero_errors(judged_labels, reference_rows):
-    labels = judged_labels["labels"]["exercises"]
-    reviewed = _reviewed(labels, reference_rows)
+def test_the_release_candidate_has_zero_errors(corrected_labels, reference_rows):
+    result, _reviewed_rows = _scored(corrected_labels["exercises"], SHIPPED_MAPPINGS, reference_rows)
 
-    result = evaluate.score(labels, {name: item["roles"] for name, item in reviewed.items()})
-
-    assert sorted((e["exercise"], e["muscle"], e["type"]) for e in result["errors"]) == []
+    assert _errors(result) == []
 
 
-def test_every_staple_resolves_exactly_and_completely(judged_labels, reference_rows):
-    labels = {name: judged_labels["labels"]["exercises"][name] for name in STAPLES}
-    reviewed = _reviewed(STAPLES, reference_rows)
+def test_every_staple_resolves_exactly_and_completely(corrected_labels, reference_rows):
+    labels = {name: corrected_labels["exercises"][name] for name in STAPLES}
 
-    result = evaluate.score(labels, {name: item["roles"] for name, item in reviewed.items()})
+    result, reviewed = _scored(labels, SHIPPED_MAPPINGS, reference_rows)
 
     assert {name: item["resolution"] for name, item in reviewed.items()} == dict.fromkeys(STAPLES, "exact")
     assert _summary(result) == ([], 0, len(STAPLES), 0, 0)
@@ -851,30 +1051,33 @@ def _accepted_family_keys() -> set[tuple[Any, ...]]:
     return {tuple(item["key"]) for item in json.loads(path.read_text(encoding="utf-8"))["accepted"]}
 
 
-def test_every_change_since_the_first_run_has_a_public_basis(judged_set, judged_labels, reference_rows):
-    first_run = from_canonical(load_fixture("first_run_mappings.json", "Sequence step 7"))
+def test_every_change_since_the_first_run_has_a_public_basis(
+    judged_set, frozen_labels, first_run_mappings, reference_rows
+):
     register = load_fixture("pass_register.json", "Sequence step 7")
-    labels = judged_labels["labels"]["exercises"]
-    reviewed = _reviewed(labels, reference_rows, first_run)
+    labels = frozen_labels["exercises"]
+    first_result, reviewed = _scored(labels, first_run_mappings, reference_rows)
     answers = {name: item["roles"] for name, item in reviewed.items()}
-    errors = {item["exercise"] for item in evaluate.score(labels, answers)["errors"]}
+    errors = {item["exercise"] for item in first_result["errors"]}
     failed: set[str] = set()
     for staple in STAPLES:
         staple_result = evaluate.score({staple: labels[staple]}, {staple: answers[staple]})
         if reviewed[staple]["resolution"] != "exact" or staple_result["errors"] or staple_result["withheld"]:
             failed.add(staple)
+    assert errors == {exercise for exercise, _muscle, _kind in FIRST_RUN_ERRORS}
+    assert failed == FIRST_RUN_FAILED_STAPLES
     judged = {item["name"] for item in judged_set["exercises"]}
     shipped_keys = {family.key for family in SHIPPED_MAPPINGS.families}
     removed = {
         family.key
-        for family in first_run.families
+        for family in first_run_mappings.families
         if family.key not in shipped_keys
         and not set(family.members) & judged
         and tuple(family.key) not in _accepted_family_keys()
     }
 
     kinds = evaluate.classify_changes(
-        first_run,
+        first_run_mappings,
         SHIPPED_MAPPINGS,
         register=register,
         first_run_errors=errors,

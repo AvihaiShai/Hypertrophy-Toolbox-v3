@@ -30,6 +30,7 @@ Script safety (D4):
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
 import os
@@ -444,6 +445,27 @@ def labels_hash(labels: Any) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def apply_label_changes(labels: Mapping[str, Any], label_changes: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """The ``labels`` section with each recorded label change applied, in list order (D4 labels step 7).
+
+    ``labels`` holds ``exercises`` and ``utility``. Each change names an
+    ``exercise`` of either; its current value must equal ``before``, and it
+    becomes ``after``. Returns a new deep copy; the input is never changed.
+    Raises ``ValueError`` naming the exercise when a change does not apply.
+    """
+    corrected: dict[str, Any] = copy.deepcopy(dict(labels))
+    for change in label_changes:
+        name = change["exercise"]
+        tables = [title for title in ("exercises", "utility") if isinstance(corrected.get(title), dict)]
+        section = next((title for title in tables if name in corrected[title]), None)
+        if section is None:
+            raise ValueError(f"label change for {name!r}: it is not a labelled exercise or utility candidate")
+        if corrected[section][name] != change["before"]:
+            raise ValueError(f"label change for {name!r}: its current label differs from the change's 'before'")
+        corrected[section][name] = copy.deepcopy(change["after"])
+    return corrected
+
+
 def _detail_line(row: Mapping[str, Any]) -> str:
     return "; ".join(
         f"{label}: {_text(row.get(column)) or 'none'}"
@@ -716,6 +738,8 @@ def classify_changes(
     ``"c"``: it only lost membership of an unjudged family the owner did not accept.
     ``"b"``: it is in a registered bucket's U_b, which has at least five changed names.
     ``None``: no public basis.
+
+    A failing staple changed only in its own exact entry is ``"d"`` even when it also erred.
     """
     empty: dict[str, Any] = {"exact": None, "families": {}, "utility": None}
     before, after = _mapping_states(first_run), _mapping_states(shipped)
@@ -740,10 +764,10 @@ def classify_changes(
         erred = (name in first_run_errors and (old["exact"] is not None or old["utility"] is not None)) or any(
             first_members.get(key, set()) & first_run_errors for key in old["families"]
         )
-        if erred:
-            kinds[name] = "a"
-        elif name in failed_staples and differing == ["exact"]:
+        if name in failed_staples and differing == ["exact"]:
             kinds[name] = "d"
+        elif erred:
+            kinds[name] = "a"
         elif differing and all(
             isinstance(item, tuple) and item[1] in removed and item[1] not in new["families"] for item in differing
         ):
@@ -1156,6 +1180,7 @@ def report_sections(
     drift: Mapping[str, Any],
     families: Sequence[Mapping[str, Any]],
     seed_sha256: str,
+    pass_buckets: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
     """Every section's Markdown body. ``first_scores`` and ``register`` are given only on the first run."""
     sections: dict[str, str] = {}
@@ -1178,9 +1203,18 @@ def report_sections(
             f"### Synthetic cases\n\n{_cases_text(cases)}\n\n"
             f"### Pre-registered passes\n\n{_register_text(register)}"
         )
-    change_rows = [[name, CHANGE_BASIS[kind] if kind else "NO PUBLIC BASIS"] for name, kind in sorted(changes.items())]
+    def basis(name: str, kind: str | None) -> str:
+        if kind is None:
+            return "NO PUBLIC BASIS"
+        if kind == "b" and pass_buckets and name in pass_buckets:
+            return f"{CHANGE_BASIS[kind]} on bucket {pass_buckets[name]}"
+        return CHANGE_BASIS[kind]
+
+    change_rows = [[name, basis(name, kind)] for name, kind in sorted(changes.items())]
     label_changes = labels_doc.get("label_changes") or []
     sections["Release candidate"] = (
+        f"Scored against the labels with {len(label_changes)} label change(s) applied from label_changes, listed "
+        "below with the owner's decision; the First run used the frozen labels.\n\n"
         f"### Judged exercises\n\n{_scores_text(scores)}\n\n"
         f"### Synthetic cases\n\n{_cases_text(cases)}\n\n"
         "### Changes since the first run\n\n"
@@ -1456,6 +1490,22 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
     )
     if problems:
         return _refuse("The labels do not fit the judged set:\n" + "\n".join(f"  - {p}" for p in problems))
+    label_changes = labels_doc.get("label_changes") or []
+    try:
+        corrected = apply_label_changes(labels_doc["labels"], label_changes)
+    except ValueError as problem:
+        return _refuse(f"label_changes cannot be applied to the frozen labels: {problem}")
+    problems = validate_labels(
+        corrected,
+        muscles=BASIC_MUSCLE_GROUPS,
+        exercises=[*STAPLES, *(item["name"] for item in judged_set["exercises"])],
+        utility=judged_set["utility_candidates"],
+    )
+    if problems:
+        return _refuse("The corrected labels do not fit the judged set:\n" + "\n".join(f"  - {p}" for p in problems))
+    # Two scoring paths: the first run (and the first-run errors and failed staples that classify the changes)
+    # always uses the frozen labels; the release candidate uses the labels with label_changes applied.
+    corrected_doc = {**labels_doc, "labels": corrected}
 
     run_dir = _start_run(repo_root)
     seed = repo_root.joinpath(*CATALOG_SEED_PARTS)
@@ -1471,7 +1521,7 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
     first_run = (
         SHIPPED_MAPPINGS if args.first_run else from_canonical(json.loads(first_run_path.read_text(encoding="utf-8")))
     )
-    scores = judged_scores(labels_doc, judged_set, reference, SHIPPED_MAPPINGS)
+    scores = judged_scores(corrected_doc, judged_set, reference, SHIPPED_MAPPINGS)
     first_scores = judged_scores(labels_doc, judged_set, reference, first_run)
     coverage = generated_plan_coverage(plans, reference, SHIPPED_MAPPINGS)
     if args.first_run:
@@ -1511,6 +1561,9 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
         drift=older_catalog_drift(e2e, SHIPPED_MAPPINGS),
         families=family_coverage(SHIPPED_MAPPINGS, first_run, judged_names, acceptance),
         seed_sha256=hashlib.sha256(seed.read_bytes()).hexdigest(),
+        pass_buckets={
+            name: bucket["movement_pattern"] or "(no pattern)" for bucket in register["buckets"] for name in bucket["names"]
+        },
     )
     if args.first_run:
         report = render_first_run(sections)
