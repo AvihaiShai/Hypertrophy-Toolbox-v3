@@ -410,5 +410,58 @@
       "Bodyweight Butterfly Stretch": "excluded"
     }
   },
-  "label_changes": []
+  "label_changes": [
+    {
+      "exercise": "Barbell Row",
+      "before": {
+        "direct": ["Latissimus-Dorsi"],
+        "indirect": ["Biceps", "Rear-Shoulder", "Middle-Traps", "Lower Back"]
+      },
+      "after": {
+        "direct": ["Latissimus-Dorsi"],
+        "indirect": ["Biceps", "Rear-Shoulder", "Middle-Traps"]
+      },
+      "date": "2026-12-08",
+      "owner_decision": "I approve four label corrections. Change Lower Back from indirect to zero on Barbell Row, Barbell Romanian Deadlift, and Dumbbell Straight-back Straight-leg Deadlift. Change Forearms from indirect to zero on Hanging L Sit."
+    },
+    {
+      "exercise": "Barbell Romanian Deadlift",
+      "before": {
+        "direct": ["Hamstrings", "Glutes"],
+        "indirect": ["Lower Back", "Hip-Adductors"]
+      },
+      "after": {
+        "direct": ["Hamstrings", "Glutes"],
+        "indirect": ["Hip-Adductors"]
+      },
+      "date": "2026-12-08",
+      "owner_decision": "I approve four label corrections. Change Lower Back from indirect to zero on Barbell Row, Barbell Romanian Deadlift, and Dumbbell Straight-back Straight-leg Deadlift. Change Forearms from indirect to zero on Hanging L Sit."
+    },
+    {
+      "exercise": "Dumbbell Straight-back Straight-leg Deadlift",
+      "before": {
+        "direct": ["Hamstrings", "Glutes"],
+        "indirect": ["Lower Back", "Hip-Adductors"]
+      },
+      "after": {
+        "direct": ["Hamstrings", "Glutes"],
+        "indirect": ["Hip-Adductors"]
+      },
+      "date": "2026-12-08",
+      "owner_decision": "I approve four label corrections. Change Lower Back from indirect to zero on Barbell Row, Barbell Romanian Deadlift, and Dumbbell Straight-back Straight-leg Deadlift. Change Forearms from indirect to zero on Hanging L Sit."
+    },
+    {
+      "exercise": "Hanging L Sit",
+      "before": {
+        "direct": ["Abdominals"],
+        "indirect": ["Quadriceps", "Forearms"]
+      },
+      "after": {
+        "direct": ["Abdominals"],
+        "indirect": ["Quadriceps"]
+      },
+      "date": "2026-12-08",
+      "owner_decision": "I approve four label corrections. Change Lower Back from indirect to zero on Barbell Row, Barbell Romanian Deadlift, and Dumbbell Straight-back Straight-leg Deadlift. Change Forearms from indirect to zero on Hanging L Sit."
+    }
+  ]
 }
