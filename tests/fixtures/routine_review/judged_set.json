@@ -366,5 +366,7 @@
     "Band Hip Thrust",
     "Bodyweight Butterfly Stretch"
   ],
-  "labels_sha256": "db4ce68d58c7233be4f2aede6cf63a56b63d72fcba7b9055c54358257ab8a4a2"
+  "labels_sha256": "db4ce68d58c7233be4f2aede6cf63a56b63d72fcba7b9055c54358257ab8a4a2",
+  "blind_mapping_commit": "097ff04c7f3cc7ead4a4e28bcebbf9805c5beda8",
+  "blind_mapping_version": "7734a4e2f90c"
 }
