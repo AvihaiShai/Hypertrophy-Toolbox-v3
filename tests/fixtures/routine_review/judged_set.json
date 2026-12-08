@@ -1,0 +1,369 @@
+{
+  "issue": 871,
+  "rule": [
+    "1. Scratch catalog. Build the reference catalog with build_scratch_catalog(): a copy of data/catalog.seed.db run through run_all_initializers(force_base=True).",
+    "2. Generated plans. The matrix is environment {gym, home} x training days {1-5} x experience {novice, intermediate, advanced} x goal {hypertrophy, strength, general}, which is 90 configurations. Each runs with random.seed(s) for s in {0, 1, 2}, because the generator breaks ties with unseeded random.uniform (utils/plan_generator.py:514). That makes 270 plans. If generation is slow, the seed count is reduced before the list is generated, and the reduction is recorded.",
+    "3. Candidates. Take the distinct exercise names in those plans and remove: the eight staples; Weighted Pull Ups and Barbell Curl, whose roles criteria 10-11 already fix (Q7); and every exercise whose catalog utility is Mobility/Recovery, which becomes a utility candidate instead.",
+    "4. Buckets. Group candidates by catalog movement_pattern in MovementPattern enum order, with exercises that have no pattern in a last bucket. Within a bucket, rank by how often the exercise appears across the 270 plans, then by name.",
+    "5. Choice. Take one exercise from each non-empty bucket in turn until 32 are chosen.",
+    "6. Utility candidates. Every Mobility/Recovery exercise removed in step 3, plus Band Hip Thrust and Bodyweight Butterfly Stretch (criterion 4)."
+  ],
+  "readings": [
+    "Each plan is generated with generate_starter_plan(persist=False), called with the configuration's four values and every other argument at its default, immediately after random.seed(s).",
+    "Mobility/Recovery is the catalog utility compared trimmed and case-insensitively (D3 step 2).",
+    "No pattern: a catalog movement_pattern that is NULL, blank or the literal 'unassigned' after trimming. Those exercises form the one no-pattern bucket, recorded last with movement_pattern null. Every other bucket is a MovementPattern member.",
+    "How often an exercise appears: the number of generated plan rows that name it, summed over the 270 plans, so an exercise in two routines of one plan counts twice. Higher ranks first.",
+    "Then by name: ascending in Unicode code-point order.",
+    "Only non-empty buckets are listed. 'candidates' is a bucket's candidate count and 'chosen' how many of the 32 came from it.",
+    "Each exercise records its catalog equipment, its bucket as movement_pattern, its trimmed movement_subpattern (null when blank), from_plans (gym, home or both) and appearances. The catalog's muscle columns are left out so the judge is not anchored on them."
+  ],
+  "matrix": {
+    "environment": [
+      "gym",
+      "home"
+    ],
+    "training_days": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "experience_level": [
+      "novice",
+      "intermediate",
+      "advanced"
+    ],
+    "goal": [
+      "hypertrophy",
+      "strength",
+      "general"
+    ]
+  },
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "seed_reduction": null,
+  "seed_catalog_sha256": "50d4597086c45a4520616a9a61446b0d5de39fdee63cd1b43976c420437d188d",
+  "repository_commit": "bfd1345fb2725f18964fdd038882266acd0e7e14",
+  "uncommitted_inputs": [],
+  "plans": 270,
+  "distinct_exercises": 309,
+  "candidates": 307,
+  "buckets": [
+    {
+      "movement_pattern": "squat",
+      "candidates": 40,
+      "chosen": 4
+    },
+    {
+      "movement_pattern": "hinge",
+      "candidates": 50,
+      "chosen": 4
+    },
+    {
+      "movement_pattern": "horizontal_push",
+      "candidates": 27,
+      "chosen": 3
+    },
+    {
+      "movement_pattern": "vertical_push",
+      "candidates": 19,
+      "chosen": 3
+    },
+    {
+      "movement_pattern": "horizontal_pull",
+      "candidates": 17,
+      "chosen": 3
+    },
+    {
+      "movement_pattern": "vertical_pull",
+      "candidates": 12,
+      "chosen": 3
+    },
+    {
+      "movement_pattern": "core_static",
+      "candidates": 18,
+      "chosen": 3
+    },
+    {
+      "movement_pattern": "core_dynamic",
+      "candidates": 28,
+      "chosen": 3
+    },
+    {
+      "movement_pattern": "upper_isolation",
+      "candidates": 48,
+      "chosen": 3
+    },
+    {
+      "movement_pattern": "lower_isolation",
+      "candidates": 48,
+      "chosen": 3
+    }
+  ],
+  "exercises": [
+    {
+      "name": "Barbell Low Bar Squat - glutes focused",
+      "equipment": "Barbell",
+      "movement_pattern": "squat",
+      "movement_subpattern": "bilateral_squat",
+      "from_plans": "gym",
+      "appearances": 75
+    },
+    {
+      "name": "Dumbbell Straight-back Straight-leg Deadlift",
+      "equipment": "Dumbbells",
+      "movement_pattern": "hinge",
+      "movement_subpattern": "deadlift",
+      "from_plans": "both",
+      "appearances": 162
+    },
+    {
+      "name": "Dumbbell Incline Bench Press",
+      "equipment": "Dumbbells",
+      "movement_pattern": "horizontal_push",
+      "movement_subpattern": "press",
+      "from_plans": "both",
+      "appearances": 72
+    },
+    {
+      "name": "Dumbbell Seated Overhead Press",
+      "equipment": "Dumbbells",
+      "movement_pattern": "vertical_push",
+      "movement_subpattern": "press",
+      "from_plans": "both",
+      "appearances": 54
+    },
+    {
+      "name": "Dumbbell Kneeling Single Arm Row",
+      "equipment": "Dumbbells",
+      "movement_pattern": "horizontal_pull",
+      "movement_subpattern": "row",
+      "from_plans": "both",
+      "appearances": 117
+    },
+    {
+      "name": "Bodyweight Assisted Pull Up",
+      "equipment": "Bodyweight",
+      "movement_pattern": "vertical_pull",
+      "movement_subpattern": "pullup",
+      "from_plans": "both",
+      "appearances": 63
+    },
+    {
+      "name": "Dumbbell Suitcase Crunch",
+      "equipment": "Dumbbells",
+      "movement_pattern": "core_static",
+      "movement_subpattern": "carry",
+      "from_plans": "both",
+      "appearances": 144
+    },
+    {
+      "name": "Hanging L Sit",
+      "equipment": "Bodyweight",
+      "movement_pattern": "core_dynamic",
+      "movement_subpattern": "leg_raise",
+      "from_plans": "both",
+      "appearances": 30
+    },
+    {
+      "name": "Dumbbell Tricep Kickback",
+      "equipment": "Dumbbells",
+      "movement_pattern": "upper_isolation",
+      "movement_subpattern": "tricep_extension",
+      "from_plans": "both",
+      "appearances": 66
+    },
+    {
+      "name": "Dumbbell Leg Extension",
+      "equipment": "Dumbbells",
+      "movement_pattern": "lower_isolation",
+      "movement_subpattern": "leg_extension",
+      "from_plans": "both",
+      "appearances": 60
+    },
+    {
+      "name": "Barbell Low Bar Squat - Quadriceps focused",
+      "equipment": "Barbell",
+      "movement_pattern": "squat",
+      "movement_subpattern": "bilateral_squat",
+      "from_plans": "gym",
+      "appearances": 48
+    },
+    {
+      "name": "Stability Ball Hip Thrust",
+      "equipment": "Bodyweight",
+      "movement_pattern": "hinge",
+      "movement_subpattern": "hip_thrust",
+      "from_plans": "both",
+      "appearances": 30
+    },
+    {
+      "name": "Dumbbell Decline Bench Press",
+      "equipment": "Dumbbells",
+      "movement_pattern": "horizontal_push",
+      "movement_subpattern": "press",
+      "from_plans": "both",
+      "appearances": 69
+    },
+    {
+      "name": "Dumbbell Weighted Dip - Triceps focused.",
+      "equipment": "Dumbbells",
+      "movement_pattern": "vertical_push",
+      "movement_subpattern": "dip",
+      "from_plans": "both",
+      "appearances": 42
+    },
+    {
+      "name": "Dumbbell Laying Incline Row",
+      "equipment": "Dumbbells",
+      "movement_pattern": "horizontal_pull",
+      "movement_subpattern": "row",
+      "from_plans": "both",
+      "appearances": 69
+    },
+    {
+      "name": "Bodyweight Assisted Chin Up",
+      "equipment": "Bodyweight",
+      "movement_pattern": "vertical_pull",
+      "movement_subpattern": "pullup",
+      "from_plans": "both",
+      "appearances": 54
+    },
+    {
+      "name": "Bodyweight Knee Plank Up Down",
+      "equipment": "Bodyweight",
+      "movement_pattern": "core_static",
+      "movement_subpattern": "plank",
+      "from_plans": "gym",
+      "appearances": 6
+    },
+    {
+      "name": "Dumbbell Side Bend",
+      "equipment": "Dumbbells",
+      "movement_pattern": "core_dynamic",
+      "movement_subpattern": null,
+      "from_plans": "both",
+      "appearances": 24
+    },
+    {
+      "name": "Dumbbell Single Arm Preacher Curl",
+      "equipment": "Dumbbells",
+      "movement_pattern": "upper_isolation",
+      "movement_subpattern": "bicep_curl",
+      "from_plans": "both",
+      "appearances": 54
+    },
+    {
+      "name": "Band Leg Extension",
+      "equipment": "Band",
+      "movement_pattern": "lower_isolation",
+      "movement_subpattern": "leg_extension",
+      "from_plans": "both",
+      "appearances": 42
+    },
+    {
+      "name": "Dumbbell Step-up",
+      "equipment": "Dumbbells",
+      "movement_pattern": "squat",
+      "movement_subpattern": "unilateral_squat",
+      "from_plans": "both",
+      "appearances": 42
+    },
+    {
+      "name": "Barbell Romanian Deadlift",
+      "equipment": "Barbell",
+      "movement_pattern": "hinge",
+      "movement_subpattern": "deadlift",
+      "from_plans": "gym",
+      "appearances": 27
+    },
+    {
+      "name": "Dumbbell Bench Press",
+      "equipment": "Dumbbells",
+      "movement_pattern": "horizontal_push",
+      "movement_subpattern": "press",
+      "from_plans": "both",
+      "appearances": 51
+    },
+    {
+      "name": "Dumbbell Weighted Dip - Chest focused.",
+      "equipment": "Dumbbells",
+      "movement_pattern": "vertical_push",
+      "movement_subpattern": "dip",
+      "from_plans": "home",
+      "appearances": 39
+    },
+    {
+      "name": "Dumbbell Lying Row",
+      "equipment": "Dumbbells",
+      "movement_pattern": "horizontal_pull",
+      "movement_subpattern": "row",
+      "from_plans": "both",
+      "appearances": 63
+    },
+    {
+      "name": "Dumbbell Weighted Chin Ups",
+      "equipment": "Dumbbells",
+      "movement_pattern": "vertical_pull",
+      "movement_subpattern": "pullup",
+      "from_plans": "home",
+      "appearances": 54
+    },
+    {
+      "name": "Hand Plank",
+      "equipment": "Bodyweight",
+      "movement_pattern": "core_static",
+      "movement_subpattern": "plank",
+      "from_plans": "home",
+      "appearances": 6
+    },
+    {
+      "name": "Frog Crunch",
+      "equipment": "Bodyweight",
+      "movement_pattern": "core_dynamic",
+      "movement_subpattern": "crunch",
+      "from_plans": "both",
+      "appearances": 24
+    },
+    {
+      "name": "Dumbbell Skullcrusher",
+      "equipment": "Dumbbells",
+      "movement_pattern": "upper_isolation",
+      "movement_subpattern": "tricep_extension",
+      "from_plans": "both",
+      "appearances": 48
+    },
+    {
+      "name": "TRX Calf Raise",
+      "equipment": "Trx",
+      "movement_pattern": "lower_isolation",
+      "movement_subpattern": "calf_raise",
+      "from_plans": "both",
+      "appearances": 27
+    },
+    {
+      "name": "Barbell Full Squat - quadriceps focused",
+      "equipment": "Barbell",
+      "movement_pattern": "squat",
+      "movement_subpattern": "bilateral_squat",
+      "from_plans": "gym",
+      "appearances": 39
+    },
+    {
+      "name": "Bodyweight Stability Ball Hyperextension",
+      "equipment": "Bodyweight",
+      "movement_pattern": "hinge",
+      "movement_subpattern": "goodmorning",
+      "from_plans": "home",
+      "appearances": 24
+    }
+  ],
+  "utility_candidates": [
+    "Band Hip Thrust",
+    "Bodyweight Butterfly Stretch"
+  ]
+}
