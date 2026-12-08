@@ -274,7 +274,7 @@ def _fail_after_building(monkeypatch) -> None:
     monkeypatch.setattr(routes.workout_plan, "build_routine_review", failing)
 
 
-def test_an_unexpected_failure_is_a_500_with_one_fixed_log_message(client, clean_db, monkeypatch, caplog):
+def test_an_unexpected_failure_is_a_500_with_only_fixed_error_records(client, clean_db, monkeypatch, caplog):
     _fail_after_building(monkeypatch)
     caplog.set_level(logging.DEBUG)
 
@@ -287,7 +287,10 @@ def test_an_unexpected_failure_is_a_500_with_one_fixed_log_message(client, clean
         (record.getMessage(), record.exc_info is not None)
         for record in caplog.records
         if record.levelno >= logging.ERROR
-    ] == [("Error building routine review", True)]
+    ] == [
+        ("Error building routine review", True),
+        ("API error: INTERNAL_ERROR - Failed to build routine review", False),
+    ]
 
 
 def test_review_requests_log_no_exercise_or_routine_name(client, clean_db, monkeypatch, caplog):
