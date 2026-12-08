@@ -20,6 +20,7 @@ from typing import Any, Literal
 from utils.database import DatabaseHandler
 from utils.routine_review_mappings import (
     FINGERPRINT_FIELDS,
+    ROLES,
     SHIPPED_MAPPINGS,
     CatalogFingerprint,
     Remaining,
@@ -30,11 +31,12 @@ from utils.schema_registry import column_exists
 from utils.volume_taxonomy import BASIC_MUSCLE_GROUPS
 
 # A stored NULL, or a plan table without the column, reads as this style. It is
-# the column default (`utils/db_initializer.py:210`, `execution_style TEXT
-# DEFAULT 'standard'`) and the plan route's default (`routes/workout_plan.py:865`,
-# `data.get('execution_style', 'standard')`). Any other stored value counts as
-# standard only when it equals "standard" exactly, the same exact comparison the
-# route makes (`routes/workout_plan.py:875`).
+# the column default (the `execution_style TEXT DEFAULT 'standard'` column that
+# `utils/db_initializer.py` adds) and the plan route's default
+# (`data.get('execution_style', 'standard')` in
+# `_validate_and_normalize_execution_params()`, `routes/workout_plan.py`). Any
+# other stored value counts as standard only when it equals "standard" exactly,
+# the same exact comparison that function makes against its valid styles.
 REVIEW_DEFAULT_STYLE = "standard"
 
 MOBILITY_RECOVERY = "mobility/recovery"
@@ -51,7 +53,6 @@ FINGERPRINT_COLUMNS: Mapping[str, str] = {
     "movement_subpattern": "movement_subpattern",
 }
 _CREDIT_PER_SET: Mapping[str, float] = {"direct": 1.0, "indirect": 0.5}
-_ROLE_ORDER: tuple[Role, ...] = ("direct", "indirect", "zero", "unknown")
 
 Resolution = Literal["exact", "family", "none"]
 
@@ -145,7 +146,13 @@ def _utility_decision(
 
 def _sets(row: Mapping[str, Any]) -> int:
     value = row.get("sets")
-    return int(value) if value is not None else 0
+    if value is None:
+        return 0
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        # The stored value must never reach a log message (D1), so it is not quoted.
+        raise ValueError("plan row has a non-numeric sets value") from None
 
 
 def review_rows(
@@ -191,7 +198,7 @@ def review_rows(
 
         prescribed_sets += sets
         resolved = resolve_roles(row, mappings)
-        listed = {role: [m for m in BASIC_MUSCLE_GROUPS if resolved.roles.get(m) == role] for role in _ROLE_ORDER}
+        listed = {role: [m for m in BASIC_MUSCLE_GROUPS if resolved.roles.get(m) == role] for role in ROLES}
         if resolved.resolution == "none":
             status = "not_counted"
             not_counted["rows"] += 1

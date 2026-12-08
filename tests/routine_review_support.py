@@ -229,12 +229,5 @@ def canonical_sha256(value: Any) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def load_fixture(name: str, written_at: str) -> Any:
-    path = FIXTURES / name
-    if not path.is_file():
-        pytest.fail(
-            f"tests/fixtures/routine_review/{name} does not exist yet. "
-            f"Plan v2 has it written at {written_at} (docs/training-advisor/PLANNING.md).",
-            pytrace=False,
-        )
-    return json.loads(path.read_text(encoding="utf-8"))
+def load_fixture(name: str) -> Any:
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))

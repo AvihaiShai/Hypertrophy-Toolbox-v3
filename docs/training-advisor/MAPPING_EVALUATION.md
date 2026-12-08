@@ -115,7 +115,9 @@ Staples that fail the completeness check (criterion 23): Barbell Row, Cable Fly,
 
 ## Release candidate
 
-Scored against the labels with 4 label change(s) applied from label_changes, listed below with the owner's decision; the First run used the frozen labels.
+Scored against the labels with 4 label change(s) applied from label_changes, listed below with the owner's decision; the First run used the frozen labels. The mappings were tuned after the labels were revealed, so these numbers are not a blind measure; the First run is the only blind measure.
+
+Against the frozen labels alone the release candidate has 4 error(s): Barbell Row / Lower Back; Dumbbell Straight-back Straight-leg Deadlift / Lower Back; Hanging L Sit / Forearms; Barbell Romanian Deadlift / Lower Back. These are exactly the exercise–muscle pairs changed in label_changes.
 
 ### Judged exercises
 
@@ -361,22 +363,22 @@ Staples that fail the completeness check (criterion 23): none.
 | vertical_push / dip / Triceps | 2 | 1 | judged |
 | core_dynamic / leg_raise / Abdominals | 2 | 1 | judged |
 | core_static / plank / Abdominals | 5 | 1 | judged |
-| upper_isolation / rear_delt / Rear-Shoulder | 3 | 0 | accepted: “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
-| horizontal_push / (none) / Chest | 3 | 0 | accepted: “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
-| horizontal_push / press / Triceps | 2 | 0 | accepted: “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
-| upper_isolation / bicep_curl / Forearms | 4 | 0 | accepted: “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
-| horizontal_pull / (none) / Traps | 3 | 0 | accepted: “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
-| hinge / goodmorning / Lower Back | 4 | 0 | accepted: “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
-| hinge / goodmorning / Hamstrings | 3 | 0 | accepted: “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
-| squat / unilateral_squat / Quadriceps | 4 | 0 | accepted: “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
-| upper_isolation / (none) / Triceps | 2 | 0 | accepted: “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
-| horizontal_pull / row / Middle-Shoulder | 2 | 0 | accepted: “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
-| core_dynamic / (none) / Abdominals | 7 | 0 | accepted: “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
-| core_static / hollow / Abdominals | 3 | 0 | accepted: “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
-| upper_isolation / tricep_extension / Glutes | 2 | 0 | accepted: “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
-| lower_isolation / leg_curl / Hamstrings | 16 | 0 | removed |
-| upper_isolation / lateral_raise / Middle-Shoulder | 7 | 0 | removed |
-| horizontal_push / fly / Chest | 6 | 0 | removed |
+| upper_isolation / rear_delt / Rear-Shoulder | 3 | 0 | accepted (no. 3 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
+| horizontal_push / (none) / Chest | 3 | 0 | accepted (no. 5 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
+| horizontal_push / press / Triceps | 2 | 0 | accepted (no. 6 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
+| upper_isolation / bicep_curl / Forearms | 4 | 0 | accepted (no. 7 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
+| horizontal_pull / (none) / Traps | 3 | 0 | accepted (no. 8 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
+| hinge / goodmorning / Lower Back | 4 | 0 | accepted (no. 9 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
+| hinge / goodmorning / Hamstrings | 3 | 0 | accepted (no. 10 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
+| squat / unilateral_squat / Quadriceps | 4 | 0 | accepted (no. 11 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
+| upper_isolation / (none) / Triceps | 2 | 0 | accepted (no. 12 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
+| horizontal_pull / row / Middle-Shoulder | 2 | 0 | accepted (no. 13 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
+| core_dynamic / (none) / Abdominals | 7 | 0 | accepted (no. 14 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
+| core_static / hollow / Abdominals | 3 | 0 | accepted (no. 15 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
+| upper_isolation / tricep_extension / Glutes | 2 | 0 | accepted (no. 16 in the PR's family table): “I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.” (2026-12-08) |
+| lower_isolation / leg_curl / Hamstrings | 16 | 0 | removed (no. 1 in the PR's family table) |
+| upper_isolation / lateral_raise / Middle-Shoulder | 7 | 0 | removed (no. 2 in the PR's family table) |
+| horizontal_push / fly / Chest | 6 | 0 | removed (no. 4 in the PR's family table) |
 
 Families with no independently judged member that await the owner's decision: 0.
 

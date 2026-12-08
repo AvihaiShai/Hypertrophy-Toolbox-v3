@@ -1,7 +1,6 @@
 """``scripts/routine_review_owner_check.py`` (#871, Plan v2 D5).
 
-Written before the script exists. Where Plan v2 leaves the interface open,
-these tests read it as follows:
+Where Plan v2 leaves the interface open, these tests read it as follows:
 
 * ``main()`` parses ``sys.argv``; its exit status is its return value, or the
   code of the ``SystemExit`` it raises.
@@ -10,6 +9,11 @@ these tests read it as follows:
   nothing reaches the network.
 * An unresolved row is an ``exercises[]`` entry whose ``status`` is
   ``not_counted`` or ``partly_credited`` (D3 step 6).
+* The run ends with two summary lines after the per-row lines. Only the first
+  may leave the owner's terminal (C3)::
+
+      unresolved_appearances=N affected_sets=M
+      local only: unaccepted=K mapping_version=V
 """
 from __future__ import annotations
 
@@ -27,9 +31,8 @@ from tests.routine_review_support import add_exercise, add_plan_row
 VERSION = "abc123def456"
 OTHER_VERSION = "000000000000"
 ROUTINE = "Synthetic Routine A"
-AGGREGATE = re.compile(
-    r"^unresolved_appearances=(\d+) affected_sets=(\d+) unaccepted=(\d+) mapping_version=(\S+)$"
-)
+COUNTS_LINE = re.compile(r"^unresolved_appearances=(\d+) affected_sets=(\d+)$")
+LOCAL_LINE = re.compile(r"^local only: unaccepted=(\d+) mapping_version=(\S+)$")
 
 
 def _exercise(
@@ -107,6 +110,9 @@ def _run(monkeypatch, capsys, body: dict[str, Any], *args: str) -> tuple[int, li
 
     monkeypatch.setattr(owner_check, "fetch_review", fetch_review)
     monkeypatch.setattr(sys, "argv", ["routine_review_owner_check.py", *args])
+    # Drop what the test printed before the run, such as the app's logging errors
+    # when another process holds logs/app.log during a rollover.
+    capsys.readouterr()
     code: object
     try:
         code = owner_check.main()
@@ -125,10 +131,18 @@ def _accepted(tmp_path: Path, *names: str) -> Path:
     return path
 
 
-def _aggregate(lines: list[str]) -> re.Match[str]:
-    matches = [match for match in map(AGGREGATE.match, lines) if match]
-    assert len(matches) == 1, lines
-    return matches[0]
+def _summary(lines: list[str]) -> tuple[str, str, str, str]:
+    """(appearances, affected sets, unaccepted, mapping_version) from the two closing lines."""
+    assert len(lines) >= 2, lines
+    counts, local = COUNTS_LINE.match(lines[-2]), LOCAL_LINE.match(lines[-1])
+    assert counts and local, lines[-2:]
+    appearances, affected_sets = counts.groups()
+    unaccepted, version = local.groups()
+    return appearances, affected_sets, unaccepted, version
+
+
+def _has_summary(lines: list[str]) -> bool:
+    return any(COUNTS_LINE.match(line) or LOCAL_LINE.match(line) for line in lines)
 
 
 def test_the_script_imports_only_the_standard_library():
@@ -152,7 +166,7 @@ def test_expected_version_is_required(monkeypatch, capsys):
 
     assert status == 2
     assert fetched == []
-    assert not any(AGGREGATE.match(line) for line in lines)
+    assert not _has_summary(lines)
 
 
 def test_a_version_mismatch_exits_2_with_one_line_and_no_counts(monkeypatch, capsys):
@@ -165,6 +179,7 @@ def test_a_version_mismatch_exits_2_with_one_line_and_no_counts(monkeypatch, cap
     assert len(lines) == 1, lines
     assert VERSION in lines[0] and OTHER_VERSION in lines[0]
     assert "unresolved_appearances" not in lines[0] and "affected_sets" not in lines[0]
+    assert "unaccepted" not in lines[0]
     assert not any(name in lines[0] for name in ALL_NAMES)
 
 
@@ -190,14 +205,14 @@ def test_exit_status_is_0_only_when_every_unresolved_exercise_is_accepted(
         assert status != 0
     else:
         assert status == expected_status
-    assert int(_aggregate(lines).group(3)) == unaccepted
+    assert int(_summary(lines)[2]) == unaccepted
 
 
 def test_a_matching_plan_with_nothing_unresolved_exits_0(monkeypatch, capsys):
     status, lines, _ = _run(monkeypatch, capsys, _body(CREDITED), "--expected-version", VERSION)
 
     assert status == 0
-    assert _aggregate(lines).groups() == ("0", "0", "0", VERSION)
+    assert _summary(lines) == ("0", "0", "0", VERSION)
 
 
 @pytest.mark.parametrize("missing", ["mapping_version", "unresolved"])
@@ -208,7 +223,7 @@ def test_a_body_without_the_fields_the_check_reads_is_rejected(monkeypatch, caps
     status, lines, _ = _run(monkeypatch, capsys, body, "--expected-version", VERSION)
 
     assert status != 0
-    assert not any(AGGREGATE.match(line) for line in lines)
+    assert not _has_summary(lines)
 
 
 def test_the_aggregate_line_carries_the_counts_and_no_names(monkeypatch, capsys):
@@ -217,9 +232,24 @@ def test_the_aggregate_line_carries_the_counts_and_no_names(monkeypatch, capsys)
         "--expected-version", VERSION,
     )
 
-    match = _aggregate(lines)
-    assert match.groups() == ("3", "9", "3", VERSION)
-    assert not any(name in match.group(0) for name in ALL_NAMES)
+    assert _summary(lines) == ("3", "9", "3", VERSION)
+    assert not any(name in line for line in lines[-2:] for name in ALL_NAMES)
+
+
+def test_only_the_two_counts_are_on_the_publishable_summary_line(monkeypatch, capsys, tmp_path):
+    accepted = _accepted(tmp_path, "Synthetic Unmapped Lunge")
+    _, lines, _ = _run(
+        monkeypatch, capsys, _body(CREDITED, NO_ENTRY, FIELDS_DIFFER, PARTLY),
+        "--expected-version", VERSION, "--accepted", str(accepted),
+    )
+
+    counts_line, local_line = lines[-2:]
+    assert COUNTS_LINE.fullmatch(counts_line), counts_line
+    assert "unaccepted" not in counts_line
+    assert "mapping_version" not in counts_line and VERSION not in counts_line
+    assert not any(name in counts_line for name in ALL_NAMES)
+    assert [line for line in lines if "unaccepted" in line] == [local_line]
+    assert local_line.startswith("local only:")
 
 
 def test_each_unresolved_row_names_its_reason_without_catalog_values(monkeypatch, capsys):
@@ -283,6 +313,6 @@ def test_a_real_review_body_passes_through_the_check(client, clean_db, monkeypat
     )
 
     assert status != 0
-    assert _aggregate(lines).groups() == ("2", "5", "2", version)
+    assert _summary(lines) == ("2", "5", "2", version)
     assert accepted_status == 0
-    assert _aggregate(accepted_lines).groups() == ("2", "5", "0", version)
+    assert _summary(accepted_lines) == ("2", "5", "0", version)

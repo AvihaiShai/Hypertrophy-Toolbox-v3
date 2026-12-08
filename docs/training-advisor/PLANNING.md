@@ -1025,11 +1025,11 @@ To the session, afterwards:
 *C5. Recorded by `product-manager` (`a93660c619ccc8e8e`, resumed), as relayed by the manager. This is an owner decision made after the first run.*
 
 **Where things stood.** These facts are as the manager relayed them; the product-manager did not verify them.
-- Steps 5–8 happened.
+- Steps 5–7 happened.
 - The blind mapping commit is `097ff04c7f3cc7ead4a4e28bcebbf9805c5beda8`, and its `mapping_version` is `7734a4e2f90c`.
 - The labels were committed unchanged in `a0092f39`, and the hash was verified.
 - The first run is commit `0bb3f2395a55f3a542aab72be32b1a2135f3a7a6`, and it scored 8 errors.
-- The owner ran his local check.
+- *The manager's note, not the owner's reason:* when the first run was reported, the manager pointed out that two of the frozen labels credited bracing or grip (Lower Back on Barbell Row, Forearms on Hanging L Sit), which the mapping sources read #794's mapping notes as giving no credit.
 
 **The owner's words (verbatim)**
 
@@ -1285,7 +1285,11 @@ The check is `scripts/routine_review_owner_check.py`. It uses only the standard 
   - At step 8, the expected version is the blind mapping version. `senior-developer` states it, and the owner checks it against the value he received at the blind-mapping handover (D4) and against the report's Inputs.
   - At step 15, it is the version shipped on `main`. `senior-developer` states it, and the owner reads it independently from the Inputs section of `docs/training-advisor/MAPPING_EVALUATION.md` on `main`.
 - **Target.** `--base-url` defaults to `http://127.0.0.1:5000`. The script also rejects a response that lacks `mapping_version` or `unresolved`.
-- **Output, for the owner only.** For each unresolved row it prints the exercise, the routine, the sets, and one of: "no reviewed entry"; "catalog fields differ: <field names>", taken from `mismatch_fields` and never including values [PR-7]; or the unknown muscles. One aggregate line follows: `unresolved_appearances=N affected_sets=M unaccepted=K mapping_version=…`.
+- **Output, for the owner only.** For each unresolved row it prints the exercise, the routine, the sets, and one of: "no reviewed entry"; "catalog fields differ: <field names>", taken from `mismatch_fields` and never including values [PR-7]; or the unknown muscles. A two-line summary follows, so that the line he can share carries only the two publishable counts [C3]:
+  - `unresolved_appearances=N affected_sets=M`
+  - `local only: unaccepted=K mapping_version=…`
+
+  Only the first line leaves his terminal [C3].
 - **Accepted exercises.** `--accepted <file>` optionally names exercises the owner accepts as unresolved, one per line. He keeps that file outside the repository.
 - **Ship check.** The script writes no file. It exits 0 only when the version matches and every unresolved exercise is accepted. The exit code is the owner's local ship check: it stays in his terminal, and `senior-developer` is not told it [C3].
 - **Mapping passes are pre-registered, not driven by the check** [A6]. This replaces the earlier fix path, in which the owner shared names from his check. Which passes PR 1 makes is decided by the pass register alone (D4 "Pre-registered mapping passes"), written from generated-plan evidence before the owner's check. Nothing his check shows changes which passes are made, so no exercise name from the check reaches the implementing agent (the manager's reading). The five-entry minimum stays: a pass adds or changes at least five entries (exact entries, family members or fingerprints), and only for names the register lists for that bucket. A variant fingerprint must equal a row of a named public catalog and pass the per-catalog test (D2) [A2]. Anything outside the register stays unknown in PR 1. Later it can change only through independently justified public work in its own PR (D7): justified by public evidence, never attributed to the owner's plan, and never in PR 2.
@@ -1650,6 +1654,7 @@ No question remains open. The owner approved Gate 1 on 2026-12-08 with correctio
 - Note: the Gate 1 amendments A1–A6 (2026-12-08) were written on the owner's instruction after the council finished and were NOT reviewed by the three council reviewers. The same applies to the Gate 1 corrections C1–C3 (2026-12-08).
 - Note: C4, the owner's decision of 2026-12-08 to appoint an independent judge for step 4, is recorded in Plan v2 and was not reviewed by the three council reviewers.
 - Note: C5, the owner's four label corrections of 2026-12-08 (applied to the release-candidate scoring only), is recorded in Plan v2 and was not reviewed by the three council reviewers.
+- Note: two edits on 2026-12-09 follow the diff-time product-risk review of PR #876 (non-blocking findings): the C5 "Where things stood" list, and the D5 two-line summary [C3]. They were not council-reviewed.
 - [x] Owner approved Plan v2 (Gate 1). — owner, 2026-12-08, "with corrections C1–C3, recorded in Plan v2".
 - [x] Ready to implement — proceed to code, then `/unslop` or `/verify-and-polish` for the diff-time gate.
 
@@ -1746,3 +1751,21 @@ No question remains open. The owner approved Gate 1 on 2026-12-08 with correctio
   - The five test files are all green: 46, 13, 23, 73 and 15 passed. The PR 1 targeted list: 521 passed and 1 pre-existing skip.
   - Pyright 1.1.410: the baseline gate passes with 0 net-new diagnostics.
   - `data/database.db` was never opened; its size and mtime are unchanged.
+
+### Gate fix round — senior-developer, 2026-12-09
+
+- **Changed paths** (uncommitted; the manager commits): `utils/routine_review.py`, `scripts/routine_review_owner_check.py`, `scripts/evaluate_routine_review.py`, `docs/DECISIONS.md` (ADR-016 Decision 1) and `docs/training-advisor/MAPPING_EVALUATION.md` (rewritten by `evaluate`). `utils/routine_review_mappings.py` is byte-identical to HEAD `314a047c`, so `mapping_version` stays `a24d21962fad`.
+- **Fixes:**
+  - `_sets` no longer quotes a non-numeric stored value: it raises `ValueError("plan row has a non-numeric sets value") from None`. `None` still reads as 0, and numeric values are unchanged.
+  - The comment on `REVIEW_DEFAULT_STYLE` cites the column default and `_validate_and_normalize_execution_params()` by name, not by line number. `_ROLE_ORDER` is replaced by the imported `ROLES`.
+  - The owner check closes with two lines, `unresolved_appearances=N affected_sets=M` and `local only: unaccepted=K mapping_version=V`. Its docstrings now say which line may leave the terminal, and the `except` is narrowed to `(OSError, ValueError)`.
+  - The Release-candidate preface adds the not-blind sentence and a computed line listing the release candidate's errors against the frozen labels alone. Family coverage shows each family's number in the PR's family table, for the accepted and the removed families.
+  - The `_start_run` docstring is corrected. The evaluation script now imports `FINGERPRINT_COLUMNS` and, for `labels_hash`, `canonical_sha256` from their utils modules instead of keeping copies.
+  - ADR-016 Decision 1 gains the two sentences on rows with no mapping and on `remaining`.
+- **Checks run:**
+  - The later `evaluate` run gives 0 errors. The First-run section, `first_run_mappings.json` and `pass_register.json` have the same SHA-256 before and after.
+  - The frozen-labels line lists 4 errors, exactly the four label_changes pairs.
+  - The five test files: 46, 14, 23, 75 and 16 passed. One owner-check run was red while automation-qa's edit was landing, and it passed on every rerun. The PR 1 targeted list: 525 passed and 1 pre-existing skip.
+  - Pyright 1.1.410: the baseline gate passes with 0 net-new diagnostics.
+  - `data/database.db` was never opened; its size and mtime are unchanged.
+- **Left as is:** the mobility literal in `is_mobility_recovery`. It belongs to the frozen selection rule, and importing the database-backed `utils.routine_review` into that pure selection helper would add import side effects.

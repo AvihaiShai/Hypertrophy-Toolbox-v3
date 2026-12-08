@@ -1,8 +1,7 @@
 """Counting rules of the Routine Review credit count (#871, Plan v2 D1-D3).
 
-Written before ``utils/routine_review.py`` exists. Pure cases call
-``review_rows()`` with synthetic rows and injected mappings; the shipped-data
-cases read the reference catalog. The only shipped roles asserted are the ones
+Pure cases call ``review_rows()`` with synthetic rows and injected mappings;
+the shipped-data cases read the reference catalog. The only shipped roles asserted are the ones
 the signed criteria state: Bench Press credits chest directly and triceps
 indirectly (criterion 1), and Weighted Pull Ups credits biceps indirectly
 (criterion 10).

@@ -243,9 +243,11 @@ def build_e2e_scratch_catalog(target: Path | str, repo_root: Path | str) -> Path
 def _start_run(repo_root: Path) -> Path:
     """Create this run's scratch directory and point the runtime environment at it.
 
-    Called before the first ``utils`` import of a catalog-building subcommand,
-    so ``utils.config`` reads the scratch ``DB_FILE`` and logs go under the
-    scratch directory.
+    Called before a catalog-building subcommand imports any module that reads
+    ``utils.config`` or creates the logger, so ``utils.config`` reads the
+    scratch ``DB_FILE`` and logs go under the scratch directory. Pure data
+    modules (``utils.routine_review_mappings``, ``utils.volume_taxonomy``) may
+    already be imported; they touch neither.
     """
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     run_dir = repo_root.joinpath(*SCRATCH_PARTS, stamp)
@@ -273,28 +275,16 @@ def _catalog_fields(repo_root: Path) -> dict[str, dict[str, Any]]:
     return {row["exercise_name"]: dict(row) for row in rows}
 
 
-FINGERPRINT_COLUMNS = (
-    "primary_muscle_group",
-    "secondary_muscle_group",
-    "tertiary_muscle_group",
-    "equipment",
-    "mechanic",
-    "utility",
-    "movement_pattern",
-    "movement_subpattern",
-)
-
-
 def _catalog_rows(repo_root: Path) -> dict[str, dict[str, Any]]:
     """Each scratch-catalog exercise's eight fingerprint columns, read from the guarded ``DB_FILE``."""
     import utils.config
     from utils.database import DatabaseHandler
+    from utils.routine_review import FINGERPRINT_COLUMNS
 
     database = assert_scratch_database(Path(utils.config.DB_FILE), repo_root)
+    columns = ", ".join(FINGERPRINT_COLUMNS.values())
     with DatabaseHandler(str(database)) as db:
-        rows = db.fetch_all(
-            f"SELECT exercise_name, {', '.join(FINGERPRINT_COLUMNS)} FROM exercises WHERE exercise_name IS NOT NULL"
-        )
+        rows = db.fetch_all(f"SELECT exercise_name, {columns} FROM exercises WHERE exercise_name IS NOT NULL")
     return {row["exercise_name"]: dict(row) for row in rows}
 
 
@@ -441,8 +431,9 @@ def select_judged_set(
 
 def labels_hash(labels: Any) -> str:
     """SHA-256 of the ``labels`` section as canonical JSON: sorted keys, no whitespace, UTF-8."""
-    text = json.dumps(labels, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+    from utils.routine_review_mappings import canonical_sha256  # pure data module: no database, no logger
+
+    return canonical_sha256(labels)
 
 
 def apply_label_changes(labels: Mapping[str, Any], label_changes: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
@@ -896,6 +887,8 @@ def _review_row(
     name: str, catalog_row: Mapping[str, Any] | None, *, row_id: int, sets: int = 3, routine: str = EVALUATION_ROUTINE
 ) -> dict[str, Any]:
     """A standard-format plan row as ``review_rows()`` takes it, joined to its catalog row."""
+    from utils.routine_review import FINGERPRINT_COLUMNS
+
     row: dict[str, Any] = {
         "id": row_id,
         "routine": routine,
@@ -906,7 +899,7 @@ def _review_row(
         "emom_interval_seconds": None,
         "emom_rounds": None,
     }
-    for column in FINGERPRINT_COLUMNS:
+    for column in FINGERPRINT_COLUMNS.values():
         row[column] = (catalog_row or {}).get(column)
     return row
 
@@ -1079,13 +1072,22 @@ def family_coverage(
         if judged:
             status = "judged"
         elif key in accepted:
-            status = f"accepted: “{accepted[key]['owner_words']}” ({accepted[key]['date']})"
+            item = accepted[key]
+            number = item.get("pr_table_number")
+            where = f" (no. {number} in the PR's family table)" if number is not None else ""
+            status = f"accepted{where}: “{item['owner_words']}” ({item['date']})"
         else:
             status = "pending the owner's decision"
         rows.append({"key": key, "members": len(family.members), "judged": len(judged), "status": status})
+    not_accepted = {
+        tuple(item["key"]): item.get("pr_table_number") for item in (acceptance or {}).get("not_accepted", [])
+    }
     for family in first_run.families if first_run is not None else ():
-        if tuple(family.key) not in shipped_keys:
-            rows.append({"key": tuple(family.key), "members": len(family.members), "judged": 0, "status": "removed"})
+        key = tuple(family.key)
+        if key not in shipped_keys:
+            number = not_accepted.get(key)
+            status = f"removed (no. {number} in the PR's family table)" if number is not None else "removed"
+            rows.append({"key": key, "members": len(family.members), "judged": 0, "status": status})
     return rows
 
 
@@ -1093,6 +1095,50 @@ def _table(headers: Sequence[str], rows: Iterable[Sequence[object]]) -> str:
     lines = ["| " + " | ".join(headers) + " |", "|" + "|".join("---" for _ in headers) + "|"]
     lines += ["| " + " | ".join(str(cell).replace("|", "\\|") for cell in row) + " |" for row in rows]
     return "\n".join(lines)
+
+
+NOT_BLIND_SENTENCE = (
+    "The mappings were tuned after the labels were revealed, so these numbers are not a blind measure; "
+    "the First run is the only blind measure."
+)
+
+
+def _label_role(label: Mapping[str, Any], muscle: str) -> str:
+    if muscle in (label.get("direct") or ()):
+        return "direct"
+    return "indirect" if muscle in (label.get("indirect") or ()) else "zero"
+
+
+def label_change_pairs(label_changes: Sequence[Mapping[str, Any]]) -> set[tuple[str, str]]:
+    """The exercise-muscle pairs whose expected role a recorded label change altered.
+
+    A utility candidate's change is the pair ``(exercise, "utility")``.
+    """
+    from utils.volume_taxonomy import BASIC_MUSCLE_GROUPS
+
+    pairs: set[tuple[str, str]] = set()
+    for change in label_changes:
+        before, after = change.get("before"), change.get("after")
+        if isinstance(before, Mapping) and isinstance(after, Mapping):
+            pairs |= {
+                (change["exercise"], muscle)
+                for muscle in BASIC_MUSCLE_GROUPS
+                if _label_role(before, muscle) != _label_role(after, muscle)
+            }
+        elif before != after:
+            pairs.add((change["exercise"], "utility"))
+    return pairs
+
+
+def frozen_errors_line(frozen_scores: Mapping[str, Any], label_changes: Sequence[Mapping[str, Any]]) -> str:
+    """One line: the release candidate's errors against the frozen labels, and whether label_changes explains them."""
+    pairs = [(e["exercise"], e["muscle"]) for e in (*frozen_scores["staples"]["errors"], *frozen_scores["judged"]["errors"])]
+    listed = "; ".join(f"{exercise} / {muscle}" for exercise, muscle in pairs)
+    head = f"Against the frozen labels alone the release candidate has {len(pairs)} error(s)" + (
+        f": {listed}." if pairs else "."
+    )
+    exact = len(set(pairs)) == len(pairs) and set(pairs) == label_change_pairs(label_changes)
+    return f"{head} These are {'' if exact else 'not '}exactly the exercise–muscle pairs changed in label_changes."
 
 
 def _key_text(key: Sequence[Any]) -> str:
@@ -1172,6 +1218,7 @@ def report_sections(
     shipped: Any,
     first_run: Any,
     scores: Mapping[str, Any],
+    frozen_scores: Mapping[str, Any],
     first_scores: Mapping[str, Any] | None,
     cases: Sequence[Mapping[str, Any]],
     register: Mapping[str, Any] | None,
@@ -1182,7 +1229,11 @@ def report_sections(
     seed_sha256: str,
     pass_buckets: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
-    """Every section's Markdown body. ``first_scores`` and ``register`` are given only on the first run."""
+    """Every section's Markdown body. ``first_scores`` and ``register`` are given only on the first run.
+
+    ``scores`` is the release candidate against the corrected labels; ``frozen_scores`` is the same
+    mappings against the frozen labels alone.
+    """
     sections: dict[str, str] = {}
     sections["Inputs"] = "\n".join(
         [
@@ -1214,7 +1265,9 @@ def report_sections(
     label_changes = labels_doc.get("label_changes") or []
     sections["Release candidate"] = (
         f"Scored against the labels with {len(label_changes)} label change(s) applied from label_changes, listed "
-        "below with the owner's decision; the First run used the frozen labels.\n\n"
+        "below with the owner's decision; the First run used the frozen labels. "
+        f"{NOT_BLIND_SENTENCE}\n\n"
+        f"{frozen_errors_line(frozen_scores, label_changes)}\n\n"
         f"### Judged exercises\n\n{_scores_text(scores)}\n\n"
         f"### Synthetic cases\n\n{_cases_text(cases)}\n\n"
         "### Changes since the first run\n\n"
@@ -1553,6 +1606,7 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
         shipped=SHIPPED_MAPPINGS,
         first_run=first_run,
         scores=scores,
+        frozen_scores=judged_scores(labels_doc, judged_set, reference, SHIPPED_MAPPINGS),
         first_scores=first_scores if args.first_run else None,
         cases=synthetic_cases(reference, SHIPPED_MAPPINGS),
         register=register if args.first_run else None,

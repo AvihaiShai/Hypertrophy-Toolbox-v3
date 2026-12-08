@@ -5,24 +5,27 @@ Run it in your own terminal against the app you already started, for example::
     .venv/Scripts/python.exe scripts/routine_review_owner_check.py --expected-version <mapping_version>
 
 It reads ``GET /api/routine_review`` for all routines, prints one line for each
-unresolved plan row and then one aggregate line::
+unresolved plan row and then two summary lines::
 
-    unresolved_appearances=N affected_sets=M unaccepted=K mapping_version=V
+    unresolved_appearances=N affected_sets=M
+    local only: unaccepted=K mapping_version=V
+
+Only the first summary line, the two aggregate counts, is meant to leave your
+terminal (C3). The per-row lines and the ``local only:`` line stay local.
 
 It exits 0 only when the served ``mapping_version`` equals ``--expected-version``
 and every unresolved exercise is listed in the optional ``--accepted`` file
 (one exercise name per line, kept outside the repository). On a version
 mismatch it prints one line naming both versions, no counts and no exercise,
-and exits 2. The exit status is your local ship check; only the two aggregate
-counts are published. The script writes no file and uses only the standard
-library, so it imports nothing from the app.
+and exits 2. The exit status is your local ship check and is not published.
+The script writes no file and uses only the standard library, so it imports
+nothing from the app.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import sys
-import urllib.error
 import urllib.request
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -57,9 +60,11 @@ def _reason(row: Mapping[str, Any]) -> str:
 
 
 def summarize(payload: Mapping[str, Any], accepted: set[str], expected_version: str) -> tuple[int, list[str]]:
-    """``(exit status, output lines)`` for one review body; pure, so it is tested directly.
+    """``(exit status, output lines)`` for one review body. Pure: it reads nothing and writes nothing.
 
-    Raises ``BodyError`` when the body lacks the fields the check reads.
+    The last two lines are the summary: the aggregate counts, then the
+    ``local only:`` line. Raises ``BodyError`` when the body lacks the fields
+    the check reads.
     """
     data = payload.get("data") if isinstance(payload, Mapping) else None
     if not isinstance(data, Mapping) or "mapping_version" not in data or "unresolved" not in data:
@@ -75,10 +80,8 @@ def summarize(payload: Mapping[str, Any], accepted: set[str], expected_version: 
         f"{row.get('exercise')} | {row.get('routine')} | {row.get('sets')} sets | {_reason(row)}" for row in rows
     ]
     unaccepted = sorted({str(row.get("exercise")) for row in rows} - accepted)
-    lines.append(
-        f"unresolved_appearances={unresolved['appearances']} affected_sets={unresolved['affected_sets']} "
-        f"unaccepted={len(unaccepted)} mapping_version={served}"
-    )
+    lines.append(f"unresolved_appearances={unresolved['appearances']} affected_sets={unresolved['affected_sets']}")
+    lines.append(f"local only: unaccepted={len(unaccepted)} mapping_version={served}")
     return (0 if not unaccepted else 1), lines
 
 
@@ -99,7 +102,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     accepted = _accepted_names(args.accepted)
     try:
         payload = fetch_review(args.base_url)
-    except (urllib.error.URLError, OSError, ValueError) as problem:
+    except (OSError, ValueError) as problem:
         print(f"Could not read {args.base_url}{REVIEW_PATH}: {problem}", file=sys.stderr)
         return 1
     try:

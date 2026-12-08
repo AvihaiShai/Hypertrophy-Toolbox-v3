@@ -1,13 +1,9 @@
 """The reviewed mapping data in ``utils/routine_review_mappings.py`` (#871, Plan v2 D2, D8).
 
-Written before the module exists. Under the Option A rule the only roles
-asserted are the signed ones: Bench Press credits chest directly and triceps
-indirectly (criterion 1), Weighted Pull Ups credits biceps indirectly
-(criterion 10) and Barbell Curl credits biceps directly (criterion 11).
-
-The family test is red by design until the owner's family decision at Sequence
-step 11; its failure names the pending families. The utility test reads the
-labels and is red until step 6.
+Under the Option A rule the only roles asserted are the signed ones: Bench
+Press credits chest directly and triceps indirectly (criterion 1), Weighted
+Pull Ups credits biceps indirectly (criterion 10) and Barbell Curl credits
+biceps directly (criterion 11).
 
 Where Plan v2 leaves the shape open, these tests read ``EXACT`` and
 ``UTILITY_EXCEPTIONS`` as mappings keyed by exercise name, ``FAMILIES`` as a
@@ -368,7 +364,7 @@ def _acceptance() -> dict[str, Any] | None:
 
 
 def test_every_shipped_family_is_judged_or_accepted():
-    judged = {item["name"] for item in load_fixture("judged_set.json", "Sequence step 3")["exercises"]}
+    judged = {item["name"] for item in load_fixture("judged_set.json")["exercises"]}
     acceptance = _acceptance()
     accepted = {tuple(item["key"]) for item in (acceptance or {"accepted": []})["accepted"]}
 
@@ -386,7 +382,7 @@ def test_every_shipped_family_is_judged_or_accepted():
 
 
 def test_family_acceptances_quote_the_owner():
-    acceptance = load_fixture("family_acceptance.json", "Sequence step 11")
+    acceptance = load_fixture("family_acceptance.json")
 
     for item in acceptance["accepted"]:
         assert len(item["key"]) == 3, item
@@ -396,7 +392,7 @@ def test_family_acceptances_quote_the_owner():
 
 
 def test_the_shipped_utility_decisions_match_the_labels(reference_rows):
-    labels = load_fixture("judged_labels.json", "Sequence step 6")["labels"]["utility"]
+    labels = load_fixture("judged_labels.json")["labels"]["utility"]
     names = list(labels)
     assert {"Band Hip Thrust", "Bodyweight Butterfly Stretch"} <= set(names)
     assert [name for name in names if name not in reference_rows] == []

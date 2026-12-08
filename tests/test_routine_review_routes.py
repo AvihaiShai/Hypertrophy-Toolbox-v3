@@ -1,9 +1,6 @@
 """``GET /api/routine_review`` (#871, Plan v2 D1): contract, the two counting
 methods side by side, read-only behaviour and logging.
 
-Written before the route exists. The mock-parity test that Plan v2 D8 also
-places in this file belongs to step 13 and is not here yet.
-
 The only shipped roles asserted are the signed ones: Bench Press credits chest
 directly (criterion 1), Weighted Pull Ups credits biceps indirectly and Barbell
 Curl credits biceps directly (criteria 10 and 11).
@@ -54,6 +51,7 @@ UNSUPPORTED_KEYS = {
 SENTINEL_EXERCISE = "Quillfeather Incline Press"
 SENTINEL_MOBILITY = "Quillfeather Hip Opener"
 SENTINEL_ROUTINE = "Larkspur Routine"
+SENTINEL_SETS = "Marigold-sets-7731"
 
 
 @pytest.fixture(scope="module")
@@ -307,10 +305,33 @@ def test_review_requests_log_no_exercise_or_routine_name(client, clean_db, monke
     _fail_after_building(monkeypatch)
     assert client.get("/api/routine_review", query_string={"routine": SENTINEL_ROUTINE}).status_code == 500
 
-    formatter = logging.Formatter("%(name)s %(levelname)s %(message)s")
-    rendered = [formatter.format(record) for record in caplog.records]
-    assert rendered, "no record captured; the check would be vacuous"
+    rendered = _rendered_log(caplog.records)
     assert [
         text for text in rendered
         if any(name in text for name in (SENTINEL_EXERCISE, SENTINEL_MOBILITY, SENTINEL_ROUTINE))
     ] == []
+
+
+def test_a_non_numeric_sets_value_is_a_500_that_logs_no_value(client, poisoned_plan_row, caplog):
+    poisoned_plan_row("Synthetic Unmapped Lunge", ROUTINE, columns={"sets": SENTINEL_SETS})
+    caplog.set_level(logging.DEBUG)
+    caplog.clear()
+
+    response = client.get("/api/routine_review")
+
+    assert response.status_code == 500
+    error = response.get_json()["error"]
+    assert (error["code"], error["message"]) == ("INTERNAL_ERROR", "Failed to build routine review")
+    assert SENTINEL_SETS not in response.get_data(as_text=True)
+    assert [text for text in _rendered_log(caplog.records) if SENTINEL_SETS in text] == []
+
+
+def _rendered_log(records: list[logging.LogRecord]) -> list[str]:
+    """Each record as a handler writes it: message, then any traceback and stack."""
+    formatter = logging.Formatter("%(name)s %(levelname)s %(message)s")
+    rendered = [formatter.format(record) for record in records]
+    assert rendered, "no record captured; the check would be vacuous"
+    assert any("Traceback (most recent call last)" in text for text in rendered), (
+        "no traceback was rendered; a value inside one would go unseen"
+    )
+    return rendered

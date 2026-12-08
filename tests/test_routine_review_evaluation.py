@@ -1,12 +1,10 @@
 """``scripts/evaluate_routine_review.py`` and its committed outputs (#871, Plan v2 D4).
 
-Written before the script exists. Under the Option A rule (D8) the tests that
-read ``judged_labels.json`` or the report were written from the plan alone and
-contained no labels; they stayed red until Sequence steps 6-10. The scorer is
-tested on synthetic labels only. One exception was added on the owner's
-decision of 2026-12-08, after the labels and the first run were committed: the
-first run's eight errors and its failed staples, already published in the
-report, are pinned literally (``FIRST_RUN_ERRORS``).
+Under the Option A rule (D8) the tests that read ``judged_labels.json`` or the
+report contain no labels, and the scorer is tested on synthetic labels only.
+One exception rests on the owner's decision of 2026-12-08: the first run's
+eight errors and its failed staples, already published in the report, are
+pinned literally (``FIRST_RUN_ERRORS``).
 
 Two scoring paths read the labels (the owner's decision of 2026-12-08):
 
@@ -139,6 +137,10 @@ FIRST_RUN_ERRORS = [
     ("Hanging L Sit", "Forearms", "zero_where_credit"),
 ]
 FIRST_RUN_FAILED_STAPLES = {"Barbell Row", "Cable Fly", "Face Pull", "Lateral Raise", "Overhead Press"}
+NOT_BLIND_SENTENCE = (
+    "The mappings were tuned after the labels were revealed, so these numbers are not a blind measure; "
+    "the First run is the only blind measure."
+)
 # The two first-run errors that the owner's label corrections remove.
 CORRECTED_PAIRS = {("Barbell Row", "Lower Back"), ("Hanging L Sit", "Forearms")}
 # The error wording in the committed First-run section.
@@ -179,12 +181,12 @@ def reference_rows(tmp_path_factory) -> dict[str, dict[str, Any]]:
 
 @pytest.fixture(scope="module")
 def judged_set() -> dict[str, Any]:
-    return load_fixture("judged_set.json", "Sequence step 3")
+    return load_fixture("judged_set.json")
 
 
 @pytest.fixture(scope="module")
 def judged_labels() -> dict[str, Any]:
-    return load_fixture("judged_labels.json", "Sequence step 6")
+    return load_fixture("judged_labels.json")
 
 
 @pytest.fixture(scope="module")
@@ -199,7 +201,7 @@ def corrected_labels(judged_labels) -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def first_run_mappings() -> Any:
-    return from_canonical(load_fixture("first_run_mappings.json", "Sequence step 7"))
+    return from_canonical(load_fixture("first_run_mappings.json"))
 
 
 @pytest.fixture(scope="module")
@@ -257,6 +259,28 @@ def _scored(
 
 def _errors(result: Mapping[str, Any]) -> list[tuple[str, str, str]]:
     return sorted((item["exercise"], item["muscle"], item["type"]) for item in result["errors"])
+
+
+def _label_role(label: Mapping[str, Any], muscle: str) -> str:
+    if muscle in label["direct"]:
+        return "direct"
+    return "indirect" if muscle in label["indirect"] else "zero"
+
+
+def _changed_pairs(frozen_labels: Mapping[str, Any], label_changes: Iterable[Mapping[str, Any]]) -> list[tuple[str, str]]:
+    """Every (exercise, muscle) whose role the label changes alter, from the first ``before`` to the last ``after``."""
+    first_before: dict[str, Any] = {}
+    last_after: dict[str, Any] = {}
+    for change in label_changes:
+        if change["exercise"] in frozen_labels["exercises"]:
+            first_before.setdefault(change["exercise"], change["before"])
+            last_after[change["exercise"]] = change["after"]
+    return sorted(
+        (exercise, muscle)
+        for exercise, before in first_before.items()
+        for muscle in BASIC_MUSCLE_GROUPS
+        if _label_role(before, muscle) != _label_role(last_after[exercise], muscle)
+    )
 
 
 def _table_rows(text: str) -> list[list[str]]:
@@ -963,7 +987,7 @@ def test_the_label_corrections_remove_only_the_two_corrected_first_run_errors(
 
 
 def test_the_first_run_used_the_blind_mapping(judged_set, report_sections):
-    first_run = load_fixture("first_run_mappings.json", "Sequence step 7")
+    first_run = load_fixture("first_run_mappings.json")
     blind = judged_set["blind_mapping_version"]
 
     assert _version_in(report_sections, "First run") == blind
@@ -1007,8 +1031,21 @@ def test_the_report_lists_each_label_change_with_the_owners_decision(judged_labe
     assert found == expected
 
 
+def test_the_report_says_the_release_candidate_is_not_blind_and_counts_it_on_the_frozen_labels(
+    frozen_labels, judged_labels, report_sections
+):
+    changed = _changed_pairs(frozen_labels, judged_labels["label_changes"])
+    section = report_sections["Release candidate"]
+    prefix = f"Against the frozen labels alone the release candidate has {len(changed)} error(s)"
+    frozen_lines = [line for line in section.splitlines() if line.lstrip().startswith(prefix)]
+
+    assert NOT_BLIND_SENTENCE in section
+    assert len(frozen_lines) == 1, frozen_lines
+    assert [f"{exercise} / {muscle}" for exercise, muscle in changed if f"{exercise} / {muscle}" not in frozen_lines[0]] == []
+
+
 def test_the_pass_register_is_consistent(reference_rows):
-    register = load_fixture("pass_register.json", "Sequence step 7")
+    register = load_fixture("pass_register.json")
     buckets = register["buckets"]
     patterns = [bucket["movement_pattern"] for bucket in buckets]
 
@@ -1035,6 +1072,17 @@ def test_the_release_candidate_has_zero_errors(corrected_labels, reference_rows)
     assert _errors(result) == []
 
 
+def test_the_release_candidate_errs_against_the_frozen_labels_only_where_they_were_corrected(
+    frozen_labels, judged_labels, reference_rows
+):
+    changed = _changed_pairs(frozen_labels, judged_labels["label_changes"])
+
+    result, _reviewed_rows = _scored(frozen_labels["exercises"], SHIPPED_MAPPINGS, reference_rows)
+
+    assert changed, "no label change alters a role; the check would be vacuous"
+    assert [(exercise, muscle) for exercise, muscle, _kind in _errors(result)] == changed
+
+
 def test_every_staple_resolves_exactly_and_completely(corrected_labels, reference_rows):
     labels = {name: corrected_labels["exercises"][name] for name in STAPLES}
 
@@ -1054,7 +1102,7 @@ def _accepted_family_keys() -> set[tuple[Any, ...]]:
 def test_every_change_since_the_first_run_has_a_public_basis(
     judged_set, frozen_labels, first_run_mappings, reference_rows
 ):
-    register = load_fixture("pass_register.json", "Sequence step 7")
+    register = load_fixture("pass_register.json")
     labels = frozen_labels["exercises"]
     first_result, reviewed = _scored(labels, first_run_mappings, reference_rows)
     answers = {name: item["roles"] for name, item in reviewed.items()}
