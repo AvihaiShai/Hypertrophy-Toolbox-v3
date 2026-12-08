@@ -1,0 +1,4177 @@
+{
+  "exact": {
+    "Barbell Curl": {
+      "roles": {
+        "Biceps": "direct",
+        "Forearms": "unknown"
+      },
+      "remaining": "zero",
+      "fingerprints": [
+        {
+          "catalog": "reference",
+          "primary": "Biceps",
+          "secondary": null,
+          "tertiary": null,
+          "equipment": "Barbell",
+          "mechanic": "Isolation",
+          "utility": null,
+          "movement_pattern": "upper_isolation",
+          "movement_subpattern": "curl"
+        }
+      ],
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Signed (criterion 11): biceps direct. Brachioradialis also flexes the elbow; its share under a supinated grip is not established."
+    },
+    "Barbell Decline Bench Press": {
+      "roles": {
+        "Chest": "direct",
+        "Front-Shoulder": "unknown",
+        "Triceps": "indirect"
+      },
+      "remaining": "zero",
+      "fingerprints": [
+        {
+          "catalog": "reference",
+          "primary": "Chest",
+          "secondary": "Triceps",
+          "tertiary": "Front-Shoulder",
+          "equipment": "Barbell",
+          "mechanic": "compound",
+          "utility": "basic",
+          "movement_pattern": "horizontal_push",
+          "movement_subpattern": "press"
+        }
+      ],
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Ambiguous variant of the horizontal press family: on a decline the front delt's share is not established."
+    },
+    "Barbell Row": {
+      "roles": {
+        "Biceps": "indirect",
+        "Front-Shoulder": "zero",
+        "Latissimus-Dorsi": "direct",
+        "Middle-Traps": "direct",
+        "Rear-Shoulder": "indirect"
+      },
+      "remaining": "zero",
+      "fingerprints": [
+        {
+          "catalog": "reference",
+          "primary": "Back",
+          "secondary": "Biceps",
+          "tertiary": "Shoulders",
+          "equipment": "Barbell",
+          "mechanic": "Compound",
+          "utility": null,
+          "movement_pattern": "horizontal_pull",
+          "movement_subpattern": "row"
+        }
+      ],
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Staple (criterion 23). Bent-over row: lats and mid-back retractors are prime movers, biceps and rear delt synergists; the erectors hold the hinge isometrically and earn no credit. The catalog's broad 'Shoulders' rolls up to Front-Shoulder, which a row does not train."
+    },
+    "Bench Press": {
+      "roles": {
+        "Chest": "direct",
+        "Front-Shoulder": "indirect",
+        "Triceps": "indirect"
+      },
+      "remaining": "zero",
+      "fingerprints": [
+        {
+          "catalog": "reference",
+          "primary": "Chest",
+          "secondary": "Triceps",
+          "tertiary": "Shoulders",
+          "equipment": "Barbell",
+          "mechanic": null,
+          "utility": null,
+          "movement_pattern": "horizontal_push",
+          "movement_subpattern": "press"
+        }
+      ],
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Staple (criterion 23); chest direct and triceps indirect as criterion 1 states. Horizontal press: chest is the prime mover, triceps and front delt are synergists (#794 fixture B)."
+    },
+    "Bodyweight Assisted Pull Up": {
+      "roles": {
+        "Biceps": "indirect",
+        "Latissimus-Dorsi": "direct",
+        "Middle-Traps": "unknown",
+        "Rear-Shoulder": "unknown"
+      },
+      "remaining": "zero",
+      "fingerprints": [
+        {
+          "catalog": "reference",
+          "primary": "Biceps",
+          "secondary": "Biceps",
+          "tertiary": "Upper Back",
+          "equipment": "Bodyweight",
+          "mechanic": "Compound",
+          "utility": "basic",
+          "movement_pattern": "vertical_pull",
+          "movement_subpattern": "pullup"
+        }
+      ],
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Ambiguous variant: the catalog lists biceps as its primary, but an assisted pull-up is a vertical pull reviewed like the pull-up family (lats prime mover, biceps synergist)."
+    },
+    "Bodyweight Stability Ball Hyperextension": {
+      "roles": {
+        "Abdominals": "zero",
+        "Glutes": "unknown",
+        "Hamstrings": "unknown",
+        "Lower Back": "direct"
+      },
+      "remaining": "zero",
+      "fingerprints": [
+        {
+          "catalog": "reference",
+          "primary": "Unassigned",
+          "secondary": null,
+          "tertiary": null,
+          "equipment": "Bodyweight",
+          "mechanic": "Isolation",
+          "utility": "Strength",
+          "movement_pattern": "hinge",
+          "movement_subpattern": "goodmorning"
+        }
+      ],
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Ambiguous variant: the catalog's primary is 'Unassigned', which rolls up to Abdominals. A back extension trains the spinal erectors; the hip extensors' share is not established."
+    },
+    "Cable Fly": {
+      "roles": {
+        "Chest": "direct",
+        "Front-Shoulder": "zero"
+      },
+      "remaining": "zero",
+      "fingerprints": [
+        {
+          "catalog": "reference",
+          "primary": "Chest",
+          "secondary": "Shoulders",
+          "tertiary": null,
+          "equipment": "Cables",
+          "mechanic": "Isolation",
+          "utility": null,
+          "movement_pattern": "horizontal_push",
+          "movement_subpattern": "fly"
+        }
+      ],
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Staple (criterion 23). Fly: horizontal adduction isolates the chest; isolation work credits only its target (#794 fixture B)."
+    },
+    "Dumbbell Decline Bench Press": {
+      "roles": {
+        "Chest": "direct",
+        "Front-Shoulder": "unknown",
+        "Triceps": "indirect"
+      },
+      "remaining": "zero",
+      "fingerprints": [
+        {
+          "catalog": "reference",
+          "primary": "Chest",
+          "secondary": "Triceps",
+          "tertiary": "Front-Shoulder",
+          "equipment": "Dumbbells",
+          "mechanic": "Compound",
+          "utility": "basic",
+          "movement_pattern": "horizontal_push",
+          "movement_subpattern": "press"
+        }
+      ],
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Ambiguous variant of the horizontal press family: on a decline the front delt's share is not established."
+    },
+    "Dumbbell Decline Neutral Bench Press": {
+      "roles": {
+        "Chest": "direct",
+        "Front-Shoulder": "unknown",
+        "Triceps": "indirect"
+      },
+      "remaining": "zero",
+      "fingerprints": [
+        {
+          "catalog": "reference",
+          "primary": "Chest",
+          "secondary": "Triceps",
+          "tertiary": "Front-Shoulder",
+          "equipment": "Dumbbells",
+          "mechanic": "Compound",
+          "utility": "auxiliary",
+          "movement_pattern": "horizontal_push",
+          "movement_subpattern": "press"
+        }
+      ],
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Ambiguous variant of the horizontal press family: on a decline the front delt's share is not established."
+    },
+    "Dumbbell Press": {
+      "roles": {
+        "Chest": "direct",
+        "Front-Shoulder": "indirect",
+        "Triceps": "indirect"
+      },
+      "remaining": "zero",
+      "fingerprints": [
+        {
+          "catalog": "reference",
+          "primary": "Chest",
+          "secondary": "Triceps",
+          "tertiary": "Shoulders",
+          "equipment": "Dumbbells",
+          "mechanic": "Compound",
+          "utility": "Basic",
+          "movement_pattern": "horizontal_push",
+          "movement_subpattern": null
+        }
+      ],
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Staple (criterion 23); the catalog files it as a horizontal push. Horizontal press: chest is the prime mover, triceps and front delt are synergists (#794 fixture B)."
+    },
+    "Dumbbell Side Bend": {
+      "roles": {
+        "Abdominals": "direct",
+        "Forearms": "zero",
+        "Lower Back": "unknown"
+      },
+      "remaining": "zero",
+      "fingerprints": [
+        {
+          "catalog": "reference",
+          "primary": "External Obliques",
+          "secondary": null,
+          "tertiary": null,
+          "equipment": "Dumbbells",
+          "mechanic": "Isolation",
+          "utility": "auxiliary",
+          "movement_pattern": "core_dynamic",
+          "movement_subpattern": null
+        }
+      ],
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Ambiguous variant: lateral flexion trains the obliques (Abdominals); the quadratus lumborum's share (Lower Back) is not established. Grip earns no credit (#794)."
+    },
+    "Dumbbell Suitcase Crunch": {
+      "roles": {
+        "Abdominals": "direct",
+        "Front-Shoulder": "unknown",
+        "Latissimus-Dorsi": "unknown",
+        "Quadriceps": "unknown"
+      },
+      "remaining": "zero",
+      "fingerprints": [
+        {
+          "catalog": "reference",
+          "primary": "Rectus Abdominis",
+          "secondary": "External Obliques",
+          "tertiary": null,
+          "equipment": "Dumbbells",
+          "mechanic": "Isolation",
+          "utility": "auxiliary",
+          "movement_pattern": "core_static",
+          "movement_subpattern": "carry"
+        }
+      ],
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Ambiguous variant: filed as a carry, it is a supine crunch that brings the knees and a dumbbell together. Abdominals prime mover; the hip flexors' and shoulder muscles' share is not established."
+    },
+    "Face Pull": {
+      "roles": {
+        "Front-Shoulder": "zero",
+        "Latissimus-Dorsi": "zero",
+        "Middle-Traps": "indirect",
+        "Rear-Shoulder": "direct"
+      },
+      "remaining": "zero",
+      "fingerprints": [
+        {
+          "catalog": "reference",
+          "primary": "Shoulders",
+          "secondary": "Back",
+          "tertiary": null,
+          "equipment": "Cables",
+          "mechanic": "Isolation",
+          "utility": null,
+          "movement_pattern": "horizontal_pull",
+          "movement_subpattern": "pull"
+        }
+      ],
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Staple (criterion 23). Face pull: horizontal abduction and external rotation (rear delt; the rotator cuff rolls up to Rear-Shoulder) with scapular retraction as the synergist. The catalog's 'Shoulders' and 'Back' roll up to Front-Shoulder and Latissimus-Dorsi, neither of which a face pull trains."
+    },
+    "Incline Dumbbell Press": {
+      "roles": {
+        "Chest": "direct",
+        "Front-Shoulder": "indirect",
+        "Triceps": "indirect"
+      },
+      "remaining": "zero",
+      "fingerprints": [
+        {
+          "catalog": "reference",
+          "primary": "Chest",
+          "secondary": "Shoulders",
+          "tertiary": "Triceps",
+          "equipment": "Dumbbells",
+          "mechanic": "Compound",
+          "utility": null,
+          "movement_pattern": "horizontal_push",
+          "movement_subpattern": "press"
+        }
+      ],
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Staple (criterion 23). Horizontal press: chest is the prime mover, triceps and front delt are synergists (#794 fixture B)."
+    },
+    "Lateral Raise": {
+      "roles": {
+        "Front-Shoulder": "zero",
+        "Middle-Shoulder": "direct"
+      },
+      "remaining": "zero",
+      "fingerprints": [
+        {
+          "catalog": "reference",
+          "primary": "Shoulders",
+          "secondary": null,
+          "tertiary": null,
+          "equipment": "Dumbbells",
+          "mechanic": "Isolation",
+          "utility": null,
+          "movement_pattern": "upper_isolation",
+          "movement_subpattern": "raise"
+        }
+      ],
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Staple (criterion 23). Lateral raise: shoulder abduction isolates the side delt; the catalog's broad 'Shoulders' rolls up to Front-Shoulder, which is the misplacement Section 0 describes."
+    },
+    "Overhead Press": {
+      "roles": {
+        "Chest": "zero",
+        "Front-Shoulder": "direct",
+        "Middle-Shoulder": "indirect",
+        "Triceps": "indirect"
+      },
+      "remaining": "zero",
+      "fingerprints": [
+        {
+          "catalog": "reference",
+          "primary": "Shoulders",
+          "secondary": "Triceps",
+          "tertiary": "Chest",
+          "equipment": "Barbell",
+          "mechanic": "Compound",
+          "utility": null,
+          "movement_pattern": "vertical_push",
+          "movement_subpattern": "press"
+        }
+      ],
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Staple (criterion 23). Overhead press: front delt prime mover, triceps and side delt synergists (#794 fixture B); the chest does not press overhead."
+    },
+    "Weighted Pull Ups": {
+      "roles": {
+        "Biceps": "indirect",
+        "Forearms": "zero",
+        "Latissimus-Dorsi": "direct",
+        "Middle-Traps": "unknown",
+        "Rear-Shoulder": "unknown"
+      },
+      "remaining": "zero",
+      "fingerprints": [
+        {
+          "catalog": "reference",
+          "primary": "Latissimus Dorsi",
+          "secondary": "Biceps",
+          "tertiary": "Biceps",
+          "equipment": "Plate",
+          "mechanic": "Compound",
+          "utility": "basic",
+          "movement_pattern": "vertical_pull",
+          "movement_subpattern": "pullup"
+        }
+      ],
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Signed (criterion 10): biceps indirect. Vertical pull: lats prime mover; the scapular retractors' and rear delt's share is not established. Grip earns no credit (#794)."
+    }
+  },
+  "families": [
+    {
+      "key": [
+        "vertical_pull",
+        "pullup",
+        "Latissimus-Dorsi"
+      ],
+      "roles": {
+        "Biceps": "indirect",
+        "Forearms": "zero",
+        "Latissimus-Dorsi": "direct",
+        "Middle-Traps": "unknown",
+        "Rear-Shoulder": "unknown"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Vertical pulls (pull-ups and chin-ups, assisted or loaded): lats prime mover, biceps synergist as for Weighted Pull Ups (criterion 10); the scapular retractors' and rear delt's share is not established. Grip earns no credit (#794).",
+      "members": {
+        "Bodyweight Assisted Chin Up": [
+          {
+            "catalog": "reference",
+            "primary": "Latissimus Dorsi",
+            "secondary": "Biceps",
+            "tertiary": "Upper Back",
+            "equipment": "Bodyweight",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "vertical_pull",
+            "movement_subpattern": "pullup"
+          }
+        ],
+        "Dumbbell Weighted Chin Ups": [
+          {
+            "catalog": "reference",
+            "primary": "Latissimus Dorsi",
+            "secondary": "Biceps",
+            "tertiary": "Forearms",
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "vertical_pull",
+            "movement_subpattern": "pullup"
+          }
+        ],
+        "Chin Ups": [
+          {
+            "catalog": "reference",
+            "primary": "Latissimus Dorsi",
+            "secondary": "Biceps",
+            "tertiary": "Forearms",
+            "equipment": "Bodyweight",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "vertical_pull",
+            "movement_subpattern": "pullup"
+          }
+        ],
+        "Pull Ups": [
+          {
+            "catalog": "reference",
+            "primary": "Latissimus Dorsi",
+            "secondary": "Middle-Traps",
+            "tertiary": "Biceps",
+            "equipment": "Bodyweight",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "vertical_pull",
+            "movement_subpattern": "pullup"
+          }
+        ],
+        "Bodyweight Assisted Gironda Chin Up": [
+          {
+            "catalog": "reference",
+            "primary": "Latissimus Dorsi",
+            "secondary": "Biceps",
+            "tertiary": "Upper Back",
+            "equipment": "Bodyweight",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "vertical_pull",
+            "movement_subpattern": "pullup"
+          }
+        ],
+        "Machine Assisted Pull Up": [
+          {
+            "catalog": "reference",
+            "primary": "Latissimus Dorsi",
+            "secondary": "Biceps",
+            "tertiary": "Upper Back",
+            "equipment": "Machine",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "vertical_pull",
+            "movement_subpattern": "pullup"
+          }
+        ],
+        "Machine Assisted Narrow Pull Up": [
+          {
+            "catalog": "reference",
+            "primary": "Latissimus Dorsi",
+            "secondary": "Biceps",
+            "tertiary": "Biceps",
+            "equipment": "Machine",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "vertical_pull",
+            "movement_subpattern": "pullup"
+          }
+        ],
+        "Machine Assisted Neutral Chin Up": [
+          {
+            "catalog": "reference",
+            "primary": "Latissimus Dorsi",
+            "secondary": "Biceps",
+            "tertiary": "Upper Back",
+            "equipment": "Machine",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "vertical_pull",
+            "movement_subpattern": "pullup"
+          }
+        ],
+        "Weighted Chin Ups": [
+          {
+            "catalog": "reference",
+            "primary": "Latissimus Dorsi",
+            "secondary": "Biceps",
+            "tertiary": "Forearms",
+            "equipment": "Plate",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "vertical_pull",
+            "movement_subpattern": "pullup"
+          }
+        ],
+        "Machine Assisted Chin Up": [
+          {
+            "catalog": "reference",
+            "primary": "Latissimus Dorsi",
+            "secondary": "Biceps",
+            "tertiary": "Upper Back",
+            "equipment": "Machine",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "vertical_pull",
+            "movement_subpattern": "pullup"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "horizontal_pull",
+        "row",
+        "Latissimus-Dorsi"
+      ],
+      "roles": {
+        "Biceps": "indirect",
+        "Forearms": "zero",
+        "Latissimus-Dorsi": "direct",
+        "Middle-Traps": "unknown",
+        "Rear-Shoulder": "unknown"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Rows the catalog files under the lats: lats prime mover, biceps synergist; the scapular retractors' and rear delt's share varies with grip and elbow path and is not established. Grip earns no credit (#794).",
+      "members": {
+        "Dumbbell Kneeling Single Arm Row": [
+          {
+            "catalog": "reference",
+            "primary": "Latissimus Dorsi",
+            "secondary": "Biceps",
+            "tertiary": "Biceps",
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "horizontal_pull",
+            "movement_subpattern": "row"
+          }
+        ],
+        "Dumbbell Laying Incline Row": [
+          {
+            "catalog": "reference",
+            "primary": "Latissimus Dorsi",
+            "secondary": "Biceps",
+            "tertiary": "Biceps",
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "horizontal_pull",
+            "movement_subpattern": "row"
+          }
+        ],
+        "Dumbbell Lying Row": [
+          {
+            "catalog": "reference",
+            "primary": "Latissimus Dorsi",
+            "secondary": "Biceps",
+            "tertiary": "Biceps",
+            "equipment": "Dumbbells",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "horizontal_pull",
+            "movement_subpattern": "row"
+          }
+        ],
+        "Lever Narrow Grip Seated Row": [
+          {
+            "catalog": "reference",
+            "primary": "Latissimus Dorsi",
+            "secondary": "Biceps",
+            "tertiary": "Middle-Traps",
+            "equipment": "Machine",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "horizontal_pull",
+            "movement_subpattern": "row"
+          }
+        ],
+        "Cable Straight Back Seated Row": [
+          {
+            "catalog": "reference",
+            "primary": "Latissimus Dorsi",
+            "secondary": "Biceps",
+            "tertiary": "Middle-Traps",
+            "equipment": "Cables",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "horizontal_pull",
+            "movement_subpattern": "row"
+          }
+        ],
+        "Barbell Underhand Bent over Row": [
+          {
+            "catalog": "reference",
+            "primary": "Latissimus Dorsi",
+            "secondary": "Biceps",
+            "tertiary": "Forearms",
+            "equipment": "Barbell",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "horizontal_pull",
+            "movement_subpattern": "row"
+          }
+        ],
+        "Cable Wide Grip Seated Row": [
+          {
+            "catalog": "reference",
+            "primary": "Latissimus Dorsi",
+            "secondary": "Biceps",
+            "tertiary": "Middle-Traps",
+            "equipment": "Cables",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "horizontal_pull",
+            "movement_subpattern": "row"
+          }
+        ],
+        "Cable One Arm Straight Back Seated High Row": [
+          {
+            "catalog": "reference",
+            "primary": "Latissimus Dorsi",
+            "secondary": "Biceps",
+            "tertiary": "Middle-Traps",
+            "equipment": "Cables",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "horizontal_pull",
+            "movement_subpattern": "row"
+          }
+        ],
+        "Barbell Bent Over Row": [
+          {
+            "catalog": "reference",
+            "primary": "Latissimus Dorsi",
+            "secondary": "Biceps",
+            "tertiary": "Forearms",
+            "equipment": "Barbell",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "horizontal_pull",
+            "movement_subpattern": "row"
+          }
+        ],
+        "Cable Wide Grip Straight Back Seated Row": [
+          {
+            "catalog": "reference",
+            "primary": "Latissimus Dorsi",
+            "secondary": "Biceps",
+            "tertiary": "Middle-Traps",
+            "equipment": "Cables",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "horizontal_pull",
+            "movement_subpattern": "row"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "squat",
+        "bilateral_squat",
+        "Quadriceps"
+      ],
+      "roles": {
+        "Glutes": "unknown",
+        "Hamstrings": "unknown",
+        "Hip-Adductors": "unknown",
+        "Lower Back": "unknown",
+        "Quadriceps": "direct"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Quadriceps-focused bilateral squats and leg presses: quadriceps prime mover; the glutes', adductors', hamstrings' and erectors' shares depend on depth and stance and are not established.",
+      "members": {
+        "Barbell Low Bar Squat - Quadriceps focused": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Hamstrings",
+            "equipment": "Barbell",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "squat",
+            "movement_subpattern": "bilateral_squat"
+          }
+        ],
+        "Barbell Full Squat - quadriceps focused": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Lower Back",
+            "equipment": "Barbell",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "squat",
+            "movement_subpattern": "bilateral_squat"
+          }
+        ],
+        "Bodyweight Kickstand Squat": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Hamstrings",
+            "equipment": "Bodyweight",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "squat",
+            "movement_subpattern": "bilateral_squat"
+          }
+        ],
+        "Dumbbell Goblet Pulse Squat": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Hamstrings",
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "squat",
+            "movement_subpattern": "bilateral_squat"
+          }
+        ],
+        "Heels Up Squat": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Hamstrings",
+            "equipment": "Bodyweight",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "squat",
+            "movement_subpattern": "bilateral_squat"
+          }
+        ],
+        "Safety Barbell Squat - quadriceps focused": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Lower Back",
+            "equipment": "Barbell",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "squat",
+            "movement_subpattern": "bilateral_squat"
+          }
+        ],
+        "Dumbbell Goblet Squat": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Hamstrings",
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "squat",
+            "movement_subpattern": "bilateral_squat"
+          }
+        ],
+        "Barbell Squat - Quadriceps focused": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Hamstrings",
+            "equipment": "Barbell",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "squat",
+            "movement_subpattern": "bilateral_squat"
+          }
+        ],
+        "Dumbbell Stability Ball Wall Squat": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Hamstrings",
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "squat",
+            "movement_subpattern": "bilateral_squat"
+          }
+        ],
+        "TRX Squat": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Hamstrings",
+            "equipment": "Trx",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "squat",
+            "movement_subpattern": "bilateral_squat"
+          }
+        ],
+        "Kettlebell Kickstand Squat": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Hamstrings",
+            "equipment": "Kettlebells",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "squat",
+            "movement_subpattern": "bilateral_squat"
+          }
+        ],
+        "Kettlebell Box Squat": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Hamstrings",
+            "equipment": "Kettlebells",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "squat",
+            "movement_subpattern": "bilateral_squat"
+          }
+        ],
+        "Stability Ball Wall Squat": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Hamstrings",
+            "equipment": "Bodyweight",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "squat",
+            "movement_subpattern": "bilateral_squat"
+          }
+        ],
+        "Dumbbell Kickstand Squat": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Hamstrings",
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "squat",
+            "movement_subpattern": "bilateral_squat"
+          }
+        ],
+        "Dumbbell Box Squat": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Hamstrings",
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "squat",
+            "movement_subpattern": "bilateral_squat"
+          }
+        ],
+        "Bosu Ball Squat": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Hamstrings",
+            "equipment": "Bosu_Ball",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "squat",
+            "movement_subpattern": "bilateral_squat"
+          }
+        ],
+        "Band Leg Press": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Hamstrings",
+            "equipment": "Band",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "squat",
+            "movement_subpattern": "bilateral_squat"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "squat",
+        "bilateral_squat",
+        "Glutes"
+      ],
+      "roles": {
+        "Glutes": "direct",
+        "Hamstrings": "unknown",
+        "Hip-Adductors": "unknown",
+        "Lower Back": "unknown",
+        "Quadriceps": "unknown"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Glute-focused bilateral squats: glutes prime mover; the quadriceps', adductors', hamstrings' and erectors' shares are not established.",
+      "members": {
+        "Barbell Low Bar Squat - glutes focused": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Quadriceps",
+            "tertiary": "Hamstrings",
+            "equipment": "Barbell",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "squat",
+            "movement_subpattern": "bilateral_squat"
+          }
+        ],
+        "Safety Barbell Squat - glutes focused": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Quadriceps",
+            "tertiary": "Hamstrings",
+            "equipment": "Barbell",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "squat",
+            "movement_subpattern": "bilateral_squat"
+          }
+        ],
+        "Barbell Full Squat - glutes focused": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Quadriceps",
+            "tertiary": "Hamstrings",
+            "equipment": "Barbell",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "squat",
+            "movement_subpattern": "bilateral_squat"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "lower_isolation",
+        "calf_raise",
+        "Calves"
+      ],
+      "roles": {
+        "Calves": "direct",
+        "Glutes": "zero",
+        "Hamstrings": "zero"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Calf raises: ankle plantar flexion isolates the calves.",
+      "members": {
+        "TRX Calf Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Trx",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ],
+        "Band Calf Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Band",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ],
+        "Dumbbell Calf Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ],
+        "Dumbbell Seated Calf Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ],
+        "Kettlebell Single Leg Single Arm Calf Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Kettlebells",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ],
+        "Kettlebell Goblet Calf Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Kettlebells",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ],
+        "Kettlebell Calf Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Kettlebells",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ],
+        "Machine Horizontal Leg Press Calf Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Hamstrings",
+            "equipment": "Machine",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ],
+        "Bodyweight Single Leg Calf Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ],
+        "Kettlebell Seated Calf Raise Double": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Kettlebells",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ],
+        "Barbell Toes Up Calf Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Barbell",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ],
+        "Landmine Calf Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Barbell",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ],
+        "Kettlebell Seated Calf Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Kettlebells",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ],
+        "Bodyweight Donkey Calf Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ],
+        "Kettlebell Single Arm Calf Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Kettlebells",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ],
+        "Dumbbell Single Leg Calf Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ],
+        "Machine 45 Degree Calf Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Machine",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ],
+        "Machine Standing Calf Raises": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Machine",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ],
+        "Barbell Calf Raises": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Barbell",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ],
+        "Smith Machine Seated Calf Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Smith_Machine",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ],
+        "Smith Machine Calf Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Smith_Machine",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ],
+        "Kettlebell Single Leg Calf Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Kettlebells",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ],
+        "Machine Donkey Calf Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Machine",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ],
+        "Machine Plate Loaded Calf Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Machine",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ],
+        "Vitruvian Standing Calf Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Vitruvian",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ],
+        "Walking Calf Raises": [
+          {
+            "catalog": "reference",
+            "primary": "Calves",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "calf_raise"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "horizontal_push",
+        "press",
+        "Chest"
+      ],
+      "roles": {
+        "Abdominals": "zero",
+        "Chest": "direct",
+        "Front-Shoulder": "indirect",
+        "Triceps": "indirect"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Flat and incline horizontal presses and push-ups. Horizontal press: chest is the prime mover, triceps and front delt are synergists (#794 fixture B). Bracing earns no credit (#794).",
+      "members": {
+        "Dumbbell Incline Bench Press": [
+          {
+            "catalog": "reference",
+            "primary": "Chest",
+            "secondary": "Triceps",
+            "tertiary": "Front-Shoulder",
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "horizontal_push",
+            "movement_subpattern": "press"
+          }
+        ],
+        "Dumbbell Bench Press": [
+          {
+            "catalog": "reference",
+            "primary": "Chest",
+            "secondary": "Triceps",
+            "tertiary": "Front-Shoulder",
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "horizontal_push",
+            "movement_subpattern": "press"
+          }
+        ],
+        "Barbell Reverse Grip Bench Press": [
+          {
+            "catalog": "reference",
+            "primary": "Chest",
+            "secondary": "Triceps",
+            "tertiary": "Front-Shoulder",
+            "equipment": "Barbell",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "horizontal_push",
+            "movement_subpattern": "press"
+          }
+        ],
+        "Barbell Bench Press": [
+          {
+            "catalog": "reference",
+            "primary": "Chest",
+            "secondary": "Triceps",
+            "tertiary": "Front-Shoulder",
+            "equipment": "Barbell",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "horizontal_push",
+            "movement_subpattern": "press"
+          }
+        ],
+        "Barbell Incline Bench Press": [
+          {
+            "catalog": "reference",
+            "primary": "Chest",
+            "secondary": "Triceps",
+            "tertiary": "Front-Shoulder",
+            "equipment": "Barbell",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "horizontal_push",
+            "movement_subpattern": "press"
+          }
+        ],
+        "Dumbbell Neutral Incline Bench Press": [
+          {
+            "catalog": "reference",
+            "primary": "Chest",
+            "secondary": "Triceps",
+            "tertiary": "Front-Shoulder",
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "auxiliary",
+            "movement_pattern": "horizontal_push",
+            "movement_subpattern": "press"
+          }
+        ],
+        "Dumbbell Reverse Grip Bench Press": [
+          {
+            "catalog": "reference",
+            "primary": "Chest",
+            "secondary": "Triceps",
+            "tertiary": "Front-Shoulder",
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "auxiliary",
+            "movement_pattern": "horizontal_push",
+            "movement_subpattern": "press"
+          }
+        ],
+        "Barbell Larsen Bench Press": [
+          {
+            "catalog": "reference",
+            "primary": "Chest",
+            "secondary": "Triceps",
+            "tertiary": "Rectus Abdominis",
+            "equipment": "Barbell",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "horizontal_push",
+            "movement_subpattern": "press"
+          }
+        ],
+        "Push Up": [
+          {
+            "catalog": "reference",
+            "primary": "Chest",
+            "secondary": "Triceps",
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Compound",
+            "utility": "auxiliary",
+            "movement_pattern": "horizontal_push",
+            "movement_subpattern": "press"
+          }
+        ],
+        "Band Standing Chest Press": [
+          {
+            "catalog": "reference",
+            "primary": "Chest",
+            "secondary": "Triceps",
+            "tertiary": null,
+            "equipment": "Band",
+            "mechanic": "Compound",
+            "utility": "auxiliary",
+            "movement_pattern": "horizontal_push",
+            "movement_subpattern": "press"
+          }
+        ],
+        "Dumbbell Neutral Bench Press": [
+          {
+            "catalog": "reference",
+            "primary": "Chest",
+            "secondary": "Triceps",
+            "tertiary": "Front-Shoulder",
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "auxiliary",
+            "movement_pattern": "horizontal_push",
+            "movement_subpattern": "press"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "hinge",
+        "hip_thrust",
+        "Glutes"
+      ],
+      "roles": {
+        "Glutes": "direct",
+        "Hamstrings": "unknown",
+        "Hip-Adductors": "unknown",
+        "Lower Back": "unknown",
+        "Quadriceps": "unknown"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Hip thrusts and glute bridges: glutes prime mover; the hamstrings', quadriceps', adductors' and erectors' shares are not established.",
+      "members": {
+        "Stability Ball Hip Thrust": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Hamstrings",
+            "tertiary": "Erectors",
+            "equipment": "Bodyweight",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Bosu Ball Feet Elevated Glute Bridge": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Bosu_Ball",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Bodyweight Feet Elevated Figure Four Glute Bridge": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Dumbbell Figure Four Hip Thrust": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Hamstrings",
+            "tertiary": "Erectors",
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Bosu Ball Hip Thrust": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Hamstrings",
+            "tertiary": "Erectors",
+            "equipment": "Bosu_Ball",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Barbell Hip Thrust": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Quadriceps",
+            "tertiary": "Erectors",
+            "equipment": "Barbell",
+            "mechanic": "Compound",
+            "utility": "auxiliary",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Dumbbell Staggered Hip thrust": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Hamstrings",
+            "tertiary": "Erectors",
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "TRX Glute Bridge": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Trx",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Dumbbell Feet Elevated Single Leg Glute Bridge": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Glute Bridge Isometric Hold Single Alternate": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Barbell Feet Elevated Staggered Glute Bridge": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Barbell",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Dumbbell Figure Four Heels Elevated Hip Thrust": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Hamstrings",
+            "tertiary": "Erectors",
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Bodyweight Feet Elevated Glute Bridge": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Dumbbell Single Leg Glute Bridge": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Dumbbell Single Leg Hip Thrust": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Hamstrings",
+            "tertiary": "Erectors",
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Bodyweight Heels Elevated Hip Thrust": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Hamstrings",
+            "tertiary": "Erectors",
+            "equipment": "Bodyweight",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Dumbbell Feet Elevated Staggered Glute Bridge": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Glute Bridge Eccentric Unilateral": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Barbell Feet Elevated Figure Four Glute Bridge": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Barbell",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Barbell Figure Four Hip Thrust": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Hamstrings",
+            "tertiary": "Erectors",
+            "equipment": "Barbell",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Kettlebell Hip Thrust": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Hamstrings",
+            "tertiary": "Erectors",
+            "equipment": "Kettlebells",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Barbell Figure Four Heels Elevated Hip Thrust": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Hamstrings",
+            "tertiary": "Erectors",
+            "equipment": "Barbell",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Bosu Ball Single Leg Hip Thrust": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Hamstrings",
+            "tertiary": "Erectors",
+            "equipment": "Bosu_Ball",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Kettlebell Single Leg Hip Thrust": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Hamstrings",
+            "tertiary": "Erectors",
+            "equipment": "Kettlebells",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Smith Machine Hip Thrust": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Hamstrings",
+            "tertiary": "Erectors",
+            "equipment": "Smith_Machine",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Machine Hip Thrust": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Hamstrings",
+            "tertiary": "Erectors",
+            "equipment": "Machine",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Dumbbell Figure Four Glute Bridge": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Bodyweight Feet Elevated Staggered Glute Bridge": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Bodyweight Single Leg Heels Elevated Hip Thrust": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Hamstrings",
+            "tertiary": "Erectors",
+            "equipment": "Bodyweight",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ],
+        "Band Hip Thrust": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Hamstrings",
+            "tertiary": "Erectors",
+            "equipment": "Recovery",
+            "mechanic": "Isolation",
+            "utility": "Mobility/Recovery",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "hip_thrust"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "upper_isolation",
+        "tricep_extension",
+        "Triceps"
+      ],
+      "roles": {
+        "Forearms": "zero",
+        "Front-Shoulder": "zero",
+        "Triceps": "direct"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Triceps extensions and pushdowns: elbow extension isolates the triceps; grip earns no credit (#794).",
+      "members": {
+        "Dumbbell Tricep Kickback": [
+          {
+            "catalog": "reference",
+            "primary": "Triceps",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "tricep_extension"
+          }
+        ],
+        "Dumbbell Skullcrusher": [
+          {
+            "catalog": "reference",
+            "primary": "Triceps",
+            "secondary": "Forearms",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "tricep_extension"
+          }
+        ],
+        "TRX Skullcrusher": [
+          {
+            "catalog": "reference",
+            "primary": "Triceps",
+            "secondary": "Forearms",
+            "tertiary": null,
+            "equipment": "Trx",
+            "mechanic": "Isolation",
+            "utility": "basic",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "tricep_extension"
+          }
+        ],
+        "Dumbbell Seated Overhead Tricep Extension": [
+          {
+            "catalog": "reference",
+            "primary": "Triceps",
+            "secondary": "Forearms",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "tricep_extension"
+          }
+        ],
+        "Dumbbell Decline Skullcrusher": [
+          {
+            "catalog": "reference",
+            "primary": "Triceps",
+            "secondary": "Forearms",
+            "tertiary": "Front-Shoulder",
+            "equipment": "Dumbbells",
+            "mechanic": "Isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "tricep_extension"
+          }
+        ],
+        "Cable Pushdown with V-bar": [
+          {
+            "catalog": "reference",
+            "primary": "Triceps",
+            "secondary": "Forearms",
+            "tertiary": null,
+            "equipment": "Cables",
+            "mechanic": "isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "tricep_extension"
+          }
+        ],
+        "Cable Pushdown": [
+          {
+            "catalog": "reference",
+            "primary": "Triceps",
+            "secondary": "Forearms",
+            "tertiary": null,
+            "equipment": "Cables",
+            "mechanic": "isolation",
+            "utility": "basic",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "tricep_extension"
+          }
+        ],
+        "Cable One Arm Pushdown": [
+          {
+            "catalog": "reference",
+            "primary": "Triceps",
+            "secondary": "Forearms",
+            "tertiary": null,
+            "equipment": "Cables",
+            "mechanic": "isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "tricep_extension"
+          }
+        ],
+        "Barbell Skullcrusher": [
+          {
+            "catalog": "reference",
+            "primary": "Triceps",
+            "secondary": "Forearms",
+            "tertiary": null,
+            "equipment": "Barbell",
+            "mechanic": "isolation",
+            "utility": "basic",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "tricep_extension"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "hinge",
+        "deadlift",
+        "Hamstrings"
+      ],
+      "roles": {
+        "Forearms": "zero",
+        "Glutes": "unknown",
+        "Hamstrings": "direct",
+        "Hip-Adductors": "unknown",
+        "Lower Back": "unknown"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Romanian and stiff-leg deadlifts: hamstrings prime mover through hip extension with straight knees; the glutes', erectors' and adductors' shares are not established. Grip earns no credit (#794).",
+      "members": {
+        "Dumbbell Straight-back Straight-leg Deadlift": [
+          {
+            "catalog": "reference",
+            "primary": "Hamstrings",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Lower Back",
+            "equipment": "Dumbbells",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "deadlift"
+          }
+        ],
+        "Barbell Romanian Deadlift": [
+          {
+            "catalog": "reference",
+            "primary": "Hamstrings",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Lower Back",
+            "equipment": "Barbell",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "deadlift"
+          }
+        ],
+        "Barbell Staggered Deadlift": [
+          {
+            "catalog": "reference",
+            "primary": "Hamstrings",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Lower Back",
+            "equipment": "Barbell",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "deadlift"
+          }
+        ],
+        "Barbell Straight-back Straight-leg Deadlift": [
+          {
+            "catalog": "reference",
+            "primary": "Hamstrings",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Lower Back",
+            "equipment": "Barbell",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "deadlift"
+          }
+        ],
+        "Barbell Straight Leg Deadlift": [
+          {
+            "catalog": "reference",
+            "primary": "Hamstrings",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Lower Back",
+            "equipment": "Barbell",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "deadlift"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "lower_isolation",
+        "leg_curl",
+        "Hamstrings"
+      ],
+      "roles": {
+        "Hamstrings": "direct",
+        "Lower Back": "zero"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Leg curls: knee flexion isolates the hamstrings; holding a bridge or a hip position earns no credit.",
+      "members": {
+        "TRX Hamstring Curl": [
+          {
+            "catalog": "reference",
+            "primary": "Hamstrings",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Trx",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "leg_curl"
+          }
+        ],
+        "Dumbbell Leg Curl": [
+          {
+            "catalog": "reference",
+            "primary": "Hamstrings",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "leg_curl"
+          }
+        ],
+        "Single Leg Slider Hamstring Curl 2": [
+          {
+            "catalog": "reference",
+            "primary": "Hamstrings",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "leg_curl"
+          }
+        ],
+        "Slider Hamstring Curl Single Leg": [
+          {
+            "catalog": "reference",
+            "primary": "Hamstrings",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "leg_curl"
+          }
+        ],
+        "Stability Ball Hamstring Curl": [
+          {
+            "catalog": "reference",
+            "primary": "Hamstrings",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "leg_curl"
+          }
+        ],
+        "Nordic Hamstring Curl": [
+          {
+            "catalog": "reference",
+            "primary": "Hamstrings",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "leg_curl"
+          }
+        ],
+        "Slider Hamstring Curl Eccentric": [
+          {
+            "catalog": "reference",
+            "primary": "Hamstrings",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "leg_curl"
+          }
+        ],
+        "Slider Hamstring Curl": [
+          {
+            "catalog": "reference",
+            "primary": "Hamstrings",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "leg_curl"
+          }
+        ],
+        "Machine Seated Hamstring Curl": [
+          {
+            "catalog": "reference",
+            "primary": "Hamstrings",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Machine",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "leg_curl"
+          }
+        ],
+        "Seated Leg Curl": [
+          {
+            "catalog": "reference",
+            "primary": "Hamstrings",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Machine",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "leg_curl"
+          }
+        ],
+        "Cable Single Leg Laying Leg Curl": [
+          {
+            "catalog": "reference",
+            "primary": "Hamstrings",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Cables",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "leg_curl"
+          }
+        ],
+        "Cable Hamstring Curl": [
+          {
+            "catalog": "reference",
+            "primary": "Hamstrings",
+            "secondary": null,
+            "tertiary": "Lower Back",
+            "equipment": "Cables",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "leg_curl"
+          }
+        ],
+        "Bodyweight Standing Hamstring Curl": [
+          {
+            "catalog": "reference",
+            "primary": "Hamstrings",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "leg_curl"
+          }
+        ],
+        "Band Leg Curl": [
+          {
+            "catalog": "reference",
+            "primary": "Hamstrings",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Band",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "leg_curl"
+          }
+        ],
+        "Bodyweight Standing Hamstring Curl Isometric": [
+          {
+            "catalog": "reference",
+            "primary": "Hamstrings",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "leg_curl"
+          }
+        ],
+        "Machine Plate Loaded Kneeling Hamstring Curl": [
+          {
+            "catalog": "reference",
+            "primary": "Hamstrings",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Machine",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "leg_curl"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "upper_isolation",
+        "bicep_curl",
+        "Biceps"
+      ],
+      "roles": {
+        "Biceps": "direct",
+        "Forearms": "unknown"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Biceps curls with a supinated grip: elbow flexion with the biceps as prime mover; the brachioradialis's share is not established. Hammer and reverse curls are left out.",
+      "members": {
+        "Dumbbell Single Arm Preacher Curl": [
+          {
+            "catalog": "reference",
+            "primary": "Biceps",
+            "secondary": "Forearms",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "bicep_curl"
+          }
+        ],
+        "Dumbbell Concentration Curl": [
+          {
+            "catalog": "reference",
+            "primary": "Biceps",
+            "secondary": "Forearms",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "bicep_curl"
+          }
+        ],
+        "Dumbbell Preacher Curl": [
+          {
+            "catalog": "reference",
+            "primary": "Biceps",
+            "secondary": "Forearms",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "bicep_curl"
+          }
+        ],
+        "Dumbbell Curl": [
+          {
+            "catalog": "reference",
+            "primary": "Biceps",
+            "secondary": "Forearms",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Isolation",
+            "utility": "basic",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "bicep_curl"
+          }
+        ],
+        "Cable Concentration Curl": [
+          {
+            "catalog": "reference",
+            "primary": "Biceps",
+            "secondary": "Forearms",
+            "tertiary": null,
+            "equipment": "Cables",
+            "mechanic": "isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "bicep_curl"
+          }
+        ],
+        "Cable Bar Curl": [
+          {
+            "catalog": "reference",
+            "primary": "Biceps",
+            "secondary": "Forearms",
+            "tertiary": null,
+            "equipment": "Cables",
+            "mechanic": "Isolation",
+            "utility": "basic",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "bicep_curl"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "vertical_push",
+        "press",
+        "Front-Shoulder"
+      ],
+      "roles": {
+        "Chest": "zero",
+        "Front-Shoulder": "direct",
+        "Middle-Shoulder": "indirect",
+        "Triceps": "indirect"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Overhead presses: front delt prime mover, triceps and side delt synergists (#794 fixture B); the chest does not press overhead.",
+      "members": {
+        "Dumbbell Seated Overhead Press": [
+          {
+            "catalog": "reference",
+            "primary": "Front-Shoulder",
+            "secondary": "Triceps",
+            "tertiary": "Upper Chest",
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "vertical_push",
+            "movement_subpattern": "press"
+          }
+        ],
+        "Barbell Overhead Press": [
+          {
+            "catalog": "reference",
+            "primary": "Front-Shoulder",
+            "secondary": "Triceps",
+            "tertiary": "Upper Chest",
+            "equipment": "Barbell",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "vertical_push",
+            "movement_subpattern": "press"
+          }
+        ],
+        "Cable Standing Shoulder Press": [
+          {
+            "catalog": "reference",
+            "primary": "Front-Shoulder",
+            "secondary": "Triceps",
+            "tertiary": "Upper Chest",
+            "equipment": "Cables",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "vertical_push",
+            "movement_subpattern": "press"
+          }
+        ],
+        "Dumbbell Neutral Seated Overhead Press": [
+          {
+            "catalog": "reference",
+            "primary": "Front-Shoulder",
+            "secondary": "Triceps",
+            "tertiary": "Upper Chest",
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "vertical_push",
+            "movement_subpattern": "press"
+          }
+        ],
+        "Dumbbell Seated Arnold Press": [
+          {
+            "catalog": "reference",
+            "primary": "Front-Shoulder",
+            "secondary": "Triceps",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "vertical_push",
+            "movement_subpattern": "press"
+          }
+        ],
+        "Dumbbell Arnold Press": [
+          {
+            "catalog": "reference",
+            "primary": "Front-Shoulder",
+            "secondary": "Triceps",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "vertical_push",
+            "movement_subpattern": "press"
+          }
+        ],
+        "Dumbbell Shoulder Press": [
+          {
+            "catalog": "reference",
+            "primary": "Front-Shoulder",
+            "secondary": "Triceps",
+            "tertiary": "Upper Chest",
+            "equipment": "Dumbbells",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "vertical_push",
+            "movement_subpattern": "press"
+          }
+        ],
+        "Barbell Seated Military Press": [
+          {
+            "catalog": "reference",
+            "primary": "Front-Shoulder",
+            "secondary": "Triceps",
+            "tertiary": "Upper Chest",
+            "equipment": "Barbell",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "vertical_push",
+            "movement_subpattern": "press"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "lower_isolation",
+        "leg_extension",
+        "Quadriceps"
+      ],
+      "roles": {
+        "Quadriceps": "direct"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Leg extensions: knee extension isolates the quadriceps.",
+      "members": {
+        "Dumbbell Leg Extension": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "leg_extension"
+          }
+        ],
+        "Band Leg Extension": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Band",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "leg_extension"
+          }
+        ],
+        "Machine Plate Loaded Leg Extension": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Machine",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "leg_extension"
+          }
+        ],
+        "Machine Leg Extension": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Machine",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "leg_extension"
+          }
+        ],
+        "Cable Seated Leg Extension": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Cables",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "leg_extension"
+          }
+        ],
+        "Cable Standing Leg Extension": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Cables",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "lower_isolation",
+            "movement_subpattern": "leg_extension"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "core_dynamic",
+        "crunch",
+        "Abdominals"
+      ],
+      "roles": {
+        "Abdominals": "direct",
+        "Biceps": "zero",
+        "Latissimus-Dorsi": "zero"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Crunches and sit-up crunches: trunk flexion isolates the abdominals; arms holding a cable earn no credit.",
+      "members": {
+        "Frog Crunch": [
+          {
+            "catalog": "reference",
+            "primary": "Rectus Abdominis",
+            "secondary": "External Obliques",
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "core_dynamic",
+            "movement_subpattern": "crunch"
+          }
+        ],
+        "Dumbbell Push Crunch": [
+          {
+            "catalog": "reference",
+            "primary": "Rectus Abdominis",
+            "secondary": "External Obliques",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "core_dynamic",
+            "movement_subpattern": "crunch"
+          }
+        ],
+        "Frog Sit Up": [
+          {
+            "catalog": "reference",
+            "primary": "Rectus Abdominis",
+            "secondary": "External Obliques",
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Isolation",
+            "utility": "basic",
+            "movement_pattern": "core_dynamic",
+            "movement_subpattern": "crunch"
+          }
+        ],
+        "Cable Rope Kneeling Crunch": [
+          {
+            "catalog": "reference",
+            "primary": "Rectus Abdominis",
+            "secondary": "External Obliques",
+            "tertiary": null,
+            "equipment": "Cables",
+            "mechanic": "Isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "core_dynamic",
+            "movement_subpattern": "crunch"
+          }
+        ],
+        "Dumbbell Crunch": [
+          {
+            "catalog": "reference",
+            "primary": "Rectus Abdominis",
+            "secondary": "External Obliques",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "core_dynamic",
+            "movement_subpattern": "crunch"
+          }
+        ],
+        "Cable Standing Overhead Crunch": [
+          {
+            "catalog": "reference",
+            "primary": "Rectus Abdominis",
+            "secondary": "External Obliques",
+            "tertiary": null,
+            "equipment": "Cables",
+            "mechanic": "isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "core_dynamic",
+            "movement_subpattern": "crunch"
+          }
+        ],
+        "Cable Row Bar Kneeling Crunch": [
+          {
+            "catalog": "reference",
+            "primary": "Rectus Abdominis",
+            "secondary": "Latissimus Dorsi",
+            "tertiary": "Biceps",
+            "equipment": "Cables",
+            "mechanic": "Isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "core_dynamic",
+            "movement_subpattern": "crunch"
+          }
+        ],
+        "Cable Seated Crunch": [
+          {
+            "catalog": "reference",
+            "primary": "Rectus Abdominis",
+            "secondary": "External Obliques",
+            "tertiary": null,
+            "equipment": "Cables",
+            "mechanic": "isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "core_dynamic",
+            "movement_subpattern": "crunch"
+          }
+        ],
+        "Cable Kneeling Crunch": [
+          {
+            "catalog": "reference",
+            "primary": "Rectus Abdominis",
+            "secondary": "External Obliques",
+            "tertiary": null,
+            "equipment": "Cables",
+            "mechanic": "isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "core_dynamic",
+            "movement_subpattern": "crunch"
+          }
+        ],
+        "Crunches": [
+          {
+            "catalog": "reference",
+            "primary": "Rectus Abdominis",
+            "secondary": "External Obliques",
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "core_dynamic",
+            "movement_subpattern": "crunch"
+          }
+        ],
+        "Barbell Push Crunch": [
+          {
+            "catalog": "reference",
+            "primary": "Rectus Abdominis",
+            "secondary": "External Obliques",
+            "tertiary": null,
+            "equipment": "Barbell",
+            "mechanic": "isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "core_dynamic",
+            "movement_subpattern": "crunch"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "squat",
+        "unilateral_squat",
+        "Glutes"
+      ],
+      "roles": {
+        "Calves": "zero",
+        "Glutes": "direct",
+        "Hamstrings": "unknown",
+        "Hip-Adductors": "unknown",
+        "Quadriceps": "unknown"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Glute-focused step-ups, lunges and split squats: glutes prime mover through hip extension; the quadriceps', hamstrings' and adductors' shares are not established.",
+      "members": {
+        "Dumbbell Step-up": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Quadriceps",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "squat",
+            "movement_subpattern": "unilateral_squat"
+          }
+        ],
+        "Dumbbell Forward Lunge": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Quadriceps",
+            "tertiary": "Calves",
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "auxiliary",
+            "movement_pattern": "squat",
+            "movement_subpattern": "unilateral_squat"
+          }
+        ],
+        "Dumbbell Split Squat - glutes focused": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Quadriceps",
+            "tertiary": "Calves",
+            "equipment": "Dumbbells",
+            "mechanic": "compound",
+            "utility": "auxiliary",
+            "movement_pattern": "squat",
+            "movement_subpattern": "unilateral_squat"
+          }
+        ],
+        "Dumbbell Reverse Lunge": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Quadriceps",
+            "tertiary": "Calves",
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "auxiliary",
+            "movement_pattern": "squat",
+            "movement_subpattern": "unilateral_squat"
+          }
+        ],
+        "Barbell Step-up - glutes focused": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Quadriceps",
+            "tertiary": "Calves",
+            "equipment": "Barbell",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "squat",
+            "movement_subpattern": "unilateral_squat"
+          }
+        ],
+        "Barbell Split Squat - glutes focused": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Quadriceps",
+            "tertiary": "Hamstrings",
+            "equipment": "Barbell",
+            "mechanic": "compound",
+            "utility": "auxiliary",
+            "movement_pattern": "squat",
+            "movement_subpattern": "unilateral_squat"
+          }
+        ],
+        "Barbell Single Leg Split Squat - glutes focused": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Quadriceps",
+            "tertiary": "Hamstrings",
+            "equipment": "Barbell",
+            "mechanic": "compound",
+            "utility": "auxiliary",
+            "movement_pattern": "squat",
+            "movement_subpattern": "unilateral_squat"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "vertical_push",
+        "dip",
+        "Chest"
+      ],
+      "roles": {
+        "Chest": "direct",
+        "Front-Shoulder": "unknown",
+        "Triceps": "indirect"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Chest-focused dips on parallel bars: chest prime mover, triceps synergist; the front delt's share is not established. Bench and box dips are left out.",
+      "members": {
+        "Dumbbell Weighted Dip - Chest focused.": [
+          {
+            "catalog": "reference",
+            "primary": "Chest",
+            "secondary": "Triceps",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "vertical_push",
+            "movement_subpattern": "dip"
+          }
+        ],
+        "Plate Weighted Dip - Chest focused.": [
+          {
+            "catalog": "reference",
+            "primary": "Chest",
+            "secondary": "Triceps",
+            "tertiary": null,
+            "equipment": "Machine",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "vertical_push",
+            "movement_subpattern": "dip"
+          }
+        ],
+        "Parralel Bar Dips": [
+          {
+            "catalog": "reference",
+            "primary": "Chest",
+            "secondary": "Triceps",
+            "tertiary": null,
+            "equipment": "Machine",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "vertical_push",
+            "movement_subpattern": "dip"
+          }
+        ],
+        "Chest Dip": [
+          {
+            "catalog": "reference",
+            "primary": "Chest",
+            "secondary": "Triceps",
+            "tertiary": null,
+            "equipment": "Machine",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "vertical_push",
+            "movement_subpattern": "dip"
+          }
+        ],
+        "Weighted Chest Dip": [
+          {
+            "catalog": "reference",
+            "primary": "Chest",
+            "secondary": "Triceps",
+            "tertiary": null,
+            "equipment": "Machine",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "vertical_push",
+            "movement_subpattern": "dip"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "vertical_push",
+        "dip",
+        "Triceps"
+      ],
+      "roles": {
+        "Chest": "indirect",
+        "Front-Shoulder": "unknown",
+        "Triceps": "direct"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Triceps-focused dips: triceps prime mover, chest synergist; the front delt's share is not established.",
+      "members": {
+        "Dumbbell Weighted Dip - Triceps focused.": [
+          {
+            "catalog": "reference",
+            "primary": "Triceps",
+            "secondary": "Chest",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "vertical_push",
+            "movement_subpattern": "dip"
+          }
+        ],
+        "Plate Weighted Dip - Triceps focused.": [
+          {
+            "catalog": "reference",
+            "primary": "Triceps",
+            "secondary": "Chest",
+            "tertiary": null,
+            "equipment": "Machine",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "vertical_push",
+            "movement_subpattern": "dip"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "core_dynamic",
+        "leg_raise",
+        "Abdominals"
+      ],
+      "roles": {
+        "Abdominals": "direct",
+        "Forearms": "zero",
+        "Quadriceps": "unknown"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Hanging L-sits: the abdominals hold the trunk and pelvis; the hip flexors' share (rectus femoris, Quadriceps) is not established. Grip earns no credit (#794).",
+      "members": {
+        "Hanging L Sit": [
+          {
+            "catalog": "reference",
+            "primary": "Rectus Abdominis",
+            "secondary": "Forearms",
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Isolation",
+            "utility": "basic",
+            "movement_pattern": "core_dynamic",
+            "movement_subpattern": "leg_raise"
+          }
+        ],
+        "Bodyweight Hanging L Sit": [
+          {
+            "catalog": "reference",
+            "primary": "Rectus Abdominis",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Isolation",
+            "utility": "basic",
+            "movement_pattern": "core_dynamic",
+            "movement_subpattern": "leg_raise"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "core_static",
+        "plank",
+        "Abdominals"
+      ],
+      "roles": {
+        "Abdominals": "direct",
+        "Chest": "unknown",
+        "Front-Shoulder": "unknown",
+        "Glutes": "unknown",
+        "Triceps": "unknown"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Front and side planks, including up-downs: the abdominals resist trunk extension and lateral flexion; the arm and hip muscles' share is not established.",
+      "members": {
+        "Hand Plank": [
+          {
+            "catalog": "reference",
+            "primary": "Rectus Abdominis",
+            "secondary": "External Obliques",
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "core_static",
+            "movement_subpattern": "plank"
+          }
+        ],
+        "Bodyweight Knee Plank Up Down": [
+          {
+            "catalog": "reference",
+            "primary": "Rectus Abdominis",
+            "secondary": "External Obliques",
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "core_static",
+            "movement_subpattern": "plank"
+          }
+        ],
+        "Medicine Ball Plank": [
+          {
+            "catalog": "reference",
+            "primary": "Abs/Core",
+            "secondary": "External Obliques",
+            "tertiary": null,
+            "equipment": "Medicine_Ball",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "core_static",
+            "movement_subpattern": "plank"
+          }
+        ],
+        "Hand Side Plank": [
+          {
+            "catalog": "reference",
+            "primary": "Abs/Core",
+            "secondary": "External Obliques",
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "core_static",
+            "movement_subpattern": "plank"
+          }
+        ],
+        "Side Plank Up Down": [
+          {
+            "catalog": "reference",
+            "primary": "Abs/Core",
+            "secondary": "External Obliques",
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "core_static",
+            "movement_subpattern": "plank"
+          }
+        ],
+        "Smith Machine Side Plank Up Down": [
+          {
+            "catalog": "reference",
+            "primary": "Abs/Core",
+            "secondary": "External Obliques",
+            "tertiary": null,
+            "equipment": "Smith_Machine",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "core_static",
+            "movement_subpattern": "plank"
+          }
+        ],
+        "Bodyweight Plank Up Down": [
+          {
+            "catalog": "reference",
+            "primary": "Rectus Abdominis",
+            "secondary": "External Obliques",
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "core_static",
+            "movement_subpattern": "plank"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "upper_isolation",
+        "lateral_raise",
+        "Middle-Shoulder"
+      ],
+      "roles": {
+        "Front-Shoulder": "zero",
+        "Middle-Shoulder": "direct",
+        "Traps": "zero",
+        "Triceps": "zero"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Lateral raises: shoulder abduction isolates the side delt; isolation work credits only its target (#794 fixture B). Front, rear, full-can and full-range variants are left out.",
+      "members": {
+        "Dumbbell Lateral Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Middle-Shoulder",
+            "secondary": "Upper Traps",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "lateral_raise"
+          }
+        ],
+        "Dumbbell Incline Lateral Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Middle-Shoulder",
+            "secondary": "Upper Traps",
+            "tertiary": "Front-Shoulder",
+            "equipment": "Dumbbells",
+            "mechanic": "isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "lateral_raise"
+          }
+        ],
+        "Dumbbell Standing Bayesian Lateral Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Middle-Shoulder",
+            "secondary": "Upper Traps",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "lateral_raise"
+          }
+        ],
+        "Dumbbell Bayesian Lateral Raise - bench supported": [
+          {
+            "catalog": "reference",
+            "primary": "Middle-Shoulder",
+            "secondary": "Triceps",
+            "tertiary": "Front-Shoulder",
+            "equipment": "Dumbbells",
+            "mechanic": "isolation",
+            "utility": "basic",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "lateral_raise"
+          }
+        ],
+        "Cable Low Bilateral Lateral Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Middle-Shoulder",
+            "secondary": "Upper Traps",
+            "tertiary": null,
+            "equipment": "Cables",
+            "mechanic": "Isolation",
+            "utility": "basic",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "lateral_raise"
+          }
+        ],
+        "Cable Low Single Arm Lateral Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Middle-Shoulder",
+            "secondary": "Upper Traps",
+            "tertiary": null,
+            "equipment": "Cables",
+            "mechanic": "Isolation",
+            "utility": "basic",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "lateral_raise"
+          }
+        ],
+        "Dumbbell Bent Arm Lateral Raise": [
+          {
+            "catalog": "reference",
+            "primary": "Middle-Shoulder",
+            "secondary": "Upper Traps",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "lateral_raise"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "upper_isolation",
+        "rear_delt",
+        "Rear-Shoulder"
+      ],
+      "roles": {
+        "Middle-Traps": "unknown",
+        "Rear-Shoulder": "direct"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Reverse flies: horizontal abduction isolates the rear delt; the scapular retractors' share is not established.",
+      "members": {
+        "Dumbbell Rear Delt Fly": [
+          {
+            "catalog": "reference",
+            "primary": "Rear-Shoulder",
+            "secondary": "Rotator Cuff",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "rear_delt"
+          }
+        ],
+        "Dumbbell Seated Rear Delt Fly": [
+          {
+            "catalog": "reference",
+            "primary": "Rear-Shoulder",
+            "secondary": "Rotator Cuff",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "rear_delt"
+          }
+        ],
+        "Cable High Reverse Fly": [
+          {
+            "catalog": "reference",
+            "primary": "Rear-Shoulder",
+            "secondary": "Rotator Cuff",
+            "tertiary": null,
+            "equipment": "Cables",
+            "mechanic": "Isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "rear_delt"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "horizontal_push",
+        "fly",
+        "Chest"
+      ],
+      "roles": {
+        "Chest": "direct",
+        "Front-Shoulder": "zero",
+        "Triceps": "zero"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Chest flies: horizontal adduction isolates the chest; isolation work credits only its target (#794 fixture B).",
+      "members": {
+        "Cable Lying Fly": [
+          {
+            "catalog": "reference",
+            "primary": "Chest",
+            "secondary": "Triceps",
+            "tertiary": null,
+            "equipment": "Cables",
+            "mechanic": "isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "horizontal_push",
+            "movement_subpattern": "fly"
+          }
+        ],
+        "Dumbbell Internally Rotated Chest Fly": [
+          {
+            "catalog": "reference",
+            "primary": "Chest",
+            "secondary": "Front-Shoulder",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "horizontal_push",
+            "movement_subpattern": "fly"
+          }
+        ],
+        "Dumbbell Chest Fly": [
+          {
+            "catalog": "reference",
+            "primary": "Chest",
+            "secondary": "Triceps",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "auxiliary",
+            "movement_pattern": "horizontal_push",
+            "movement_subpattern": "fly"
+          }
+        ],
+        "Dumbbell Internally Rotated Incline Chest Fly": [
+          {
+            "catalog": "reference",
+            "primary": "Chest",
+            "secondary": "Front-Shoulder",
+            "tertiary": "Front-Shoulder",
+            "equipment": "Dumbbells",
+            "mechanic": "Isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "horizontal_push",
+            "movement_subpattern": "fly"
+          }
+        ],
+        "Dumbbell Incline Chest Fly": [
+          {
+            "catalog": "reference",
+            "primary": "Chest",
+            "secondary": "Triceps",
+            "tertiary": "Front-Shoulder",
+            "equipment": "Dumbbells",
+            "mechanic": "Isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "horizontal_push",
+            "movement_subpattern": "fly"
+          }
+        ],
+        "Dumbbell Decline Chest Fly": [
+          {
+            "catalog": "reference",
+            "primary": "Chest",
+            "secondary": "Triceps",
+            "tertiary": "Front-Shoulder",
+            "equipment": "Dumbbells",
+            "mechanic": "Isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "horizontal_push",
+            "movement_subpattern": "fly"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "horizontal_push",
+        null,
+        "Chest"
+      ],
+      "roles": {
+        "Chest": "direct",
+        "Front-Shoulder": "unknown",
+        "Triceps": "indirect"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Squeeze and Spoto presses: chest prime mover, triceps synergist; the front delt's share is not established.",
+      "members": {
+        "Barbell Spoto Press": [
+          {
+            "catalog": "reference",
+            "primary": "Chest",
+            "secondary": "Triceps",
+            "tertiary": null,
+            "equipment": "Barbell",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "horizontal_push",
+            "movement_subpattern": null
+          }
+        ],
+        "Dumbbell Squeeze Press": [
+          {
+            "catalog": "reference",
+            "primary": "Chest",
+            "secondary": "Triceps",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "auxiliary",
+            "movement_pattern": "horizontal_push",
+            "movement_subpattern": null
+          }
+        ],
+        "Dumbbell Decline Squeeze Press": [
+          {
+            "catalog": "reference",
+            "primary": "Chest",
+            "secondary": "Triceps",
+            "tertiary": "Front-Shoulder",
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "auxiliary",
+            "movement_pattern": "horizontal_push",
+            "movement_subpattern": null
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "horizontal_push",
+        "press",
+        "Triceps"
+      ],
+      "roles": {
+        "Chest": "unknown",
+        "Front-Shoulder": "unknown",
+        "Triceps": "direct"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Close-grip bench presses: triceps prime mover; the chest's and front delt's shares are not established.",
+      "members": {
+        "smith-machine Close Grip Bench Press": [
+          {
+            "catalog": "reference",
+            "primary": "Triceps",
+            "secondary": "Chest",
+            "tertiary": "Front-Shoulder",
+            "equipment": "Smith_Machine",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "horizontal_push",
+            "movement_subpattern": "press"
+          }
+        ],
+        "Barbell Close Grip Bench Press": [
+          {
+            "catalog": "reference",
+            "primary": "Triceps",
+            "secondary": "Chest",
+            "tertiary": "Front-Shoulder",
+            "equipment": "Barbell",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "horizontal_push",
+            "movement_subpattern": "press"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "upper_isolation",
+        "bicep_curl",
+        "Forearms"
+      ],
+      "roles": {
+        "Forearms": "direct"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Wrist curls and reverse wrist curls: wrist flexion or extension isolates the forearms.",
+      "members": {
+        "Dumbbell Reverse Wrist Curl": [
+          {
+            "catalog": "reference",
+            "primary": "Forearms",
+            "secondary": "Forearms",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "bicep_curl"
+          }
+        ],
+        "Dumbbell Wrist Curl": [
+          {
+            "catalog": "reference",
+            "primary": "Forearms",
+            "secondary": "Forearms",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "bicep_curl"
+          }
+        ],
+        "Barbell Reverse Wrist Curl": [
+          {
+            "catalog": "reference",
+            "primary": "Forearms",
+            "secondary": "Forearms",
+            "tertiary": null,
+            "equipment": "Barbell",
+            "mechanic": "isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "bicep_curl"
+          }
+        ],
+        "Barbell Wrist Curl": [
+          {
+            "catalog": "reference",
+            "primary": "Forearms",
+            "secondary": "Forearms",
+            "tertiary": null,
+            "equipment": "Barbell",
+            "mechanic": "isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "bicep_curl"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "horizontal_pull",
+        null,
+        "Traps"
+      ],
+      "roles": {
+        "Forearms": "zero",
+        "Middle-Traps": "unknown",
+        "Traps": "direct"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Shrugs: scapular elevation trains the upper traps; on an incline the middle traps' share is not established. Grip earns no credit (#794).",
+      "members": {
+        "Dumbbell Laying 30 Degree Shrug": [
+          {
+            "catalog": "reference",
+            "primary": "Trapezius",
+            "secondary": "Forearms",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Isolation",
+            "utility": "basic",
+            "movement_pattern": "horizontal_pull",
+            "movement_subpattern": null
+          }
+        ],
+        "Dumbbell Seated Shrug": [
+          {
+            "catalog": "reference",
+            "primary": "Trapezius",
+            "secondary": "Forearms",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "Isolation",
+            "utility": "basic",
+            "movement_pattern": "horizontal_pull",
+            "movement_subpattern": null
+          }
+        ],
+        "Cable Single Arm 30 Degree Shrug": [
+          {
+            "catalog": "reference",
+            "primary": "Trapezius",
+            "secondary": "Forearms",
+            "tertiary": null,
+            "equipment": "Cables",
+            "mechanic": "Isolation",
+            "utility": "basic",
+            "movement_pattern": "horizontal_pull",
+            "movement_subpattern": null
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "hinge",
+        "goodmorning",
+        "Lower Back"
+      ],
+      "roles": {
+        "Glutes": "unknown",
+        "Hamstrings": "unknown",
+        "Lower Back": "direct"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Loaded back extensions: the spinal erectors are the prime movers; the hip extensors' share is not established.",
+      "members": {
+        "Weighted 45 degrees Hyperextension": [
+          {
+            "catalog": "reference",
+            "primary": "Lower Back",
+            "secondary": "Hamstrings",
+            "tertiary": "Gluteus Maximus",
+            "equipment": "Barbell",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "goodmorning"
+          }
+        ],
+        "Weighted Hyperextension": [
+          {
+            "catalog": "reference",
+            "primary": "Lower Back",
+            "secondary": "Hamstrings",
+            "tertiary": "Gluteus Maximus",
+            "equipment": "Plate",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "goodmorning"
+          }
+        ],
+        "Barbell Hyperextension": [
+          {
+            "catalog": "reference",
+            "primary": "Lower Back",
+            "secondary": "Hamstrings",
+            "tertiary": "Gluteus Maximus",
+            "equipment": "Barbell",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "goodmorning"
+          }
+        ],
+        "Barbell 45 degrees Hyperextension": [
+          {
+            "catalog": "reference",
+            "primary": "Lower Back",
+            "secondary": "Hamstrings",
+            "tertiary": "Gluteus Maximus",
+            "equipment": "Barbell",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "goodmorning"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "hinge",
+        "goodmorning",
+        "Hamstrings"
+      ],
+      "roles": {
+        "Glutes": "unknown",
+        "Hamstrings": "direct",
+        "Hip-Adductors": "unknown",
+        "Lower Back": "unknown"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Good mornings filed under the hamstrings: hip extension with near-straight knees; the glutes', erectors' and adductors' shares are not established.",
+      "members": {
+        "Barbell Zercher Good Morning": [
+          {
+            "catalog": "reference",
+            "primary": "Hamstrings",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Lower Back",
+            "equipment": "Barbell",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "goodmorning"
+          }
+        ],
+        "Barbell High Bar Good Morning": [
+          {
+            "catalog": "reference",
+            "primary": "Hamstrings",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Lower Back",
+            "equipment": "Barbell",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "goodmorning"
+          }
+        ],
+        "Dumbbell Goblet Good Morning": [
+          {
+            "catalog": "reference",
+            "primary": "Hamstrings",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Lower Back",
+            "equipment": "Dumbbells",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "hinge",
+            "movement_subpattern": "goodmorning"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "squat",
+        "unilateral_squat",
+        "Quadriceps"
+      ],
+      "roles": {
+        "Calves": "zero",
+        "Glutes": "unknown",
+        "Hamstrings": "unknown",
+        "Hip-Adductors": "unknown",
+        "Quadriceps": "direct"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Quadriceps-focused split squats, lunges and step-ups: quadriceps prime mover; the glutes', hamstrings' and adductors' shares are not established.",
+      "members": {
+        "Dumbbell Split Squat - quadriceps focused": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Calves",
+            "equipment": "Dumbbells",
+            "mechanic": "compound",
+            "utility": "auxiliary",
+            "movement_pattern": "squat",
+            "movement_subpattern": "unilateral_squat"
+          }
+        ],
+        "Barbell Step Up - Quadriceps focused": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": "Gluteus Maximus",
+            "tertiary": null,
+            "equipment": "Barbell",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "squat",
+            "movement_subpattern": "unilateral_squat"
+          }
+        ],
+        "Barbell Forward Lunge": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": "Gluteus Maximus",
+            "tertiary": "Hamstrings",
+            "equipment": "Barbell",
+            "mechanic": "Compound",
+            "utility": "auxiliary",
+            "movement_pattern": "squat",
+            "movement_subpattern": "unilateral_squat"
+          }
+        ],
+        "Barbell Side Step Up - Quadriceps focused": [
+          {
+            "catalog": "reference",
+            "primary": "Quadriceps",
+            "secondary": "Gluteus Maximus",
+            "tertiary": null,
+            "equipment": "Barbell",
+            "mechanic": "compound",
+            "utility": "basic",
+            "movement_pattern": "squat",
+            "movement_subpattern": "unilateral_squat"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "upper_isolation",
+        null,
+        "Triceps"
+      ],
+      "roles": {
+        "Forearms": "zero",
+        "Triceps": "direct"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Triceps extensions: elbow extension isolates the triceps; grip earns no credit (#794).",
+      "members": {
+        "Cable Bent-over Triceps Extension": [
+          {
+            "catalog": "reference",
+            "primary": "Triceps",
+            "secondary": "Forearms",
+            "tertiary": null,
+            "equipment": "Cables",
+            "mechanic": "isolation",
+            "utility": "basic",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": null
+          }
+        ],
+        "Dumbbell Seated One Arm Triceps Extension": [
+          {
+            "catalog": "reference",
+            "primary": "Triceps",
+            "secondary": "Forearms",
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": "isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": null
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "horizontal_pull",
+        "row",
+        "Middle-Shoulder"
+      ],
+      "roles": {
+        "Biceps": "unknown",
+        "Front-Shoulder": "unknown",
+        "Middle-Shoulder": "direct",
+        "Traps": "unknown"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Upright rows: shoulder abduction with the side delt as prime mover; the upper traps', front delt's and biceps' shares are not established.",
+      "members": {
+        "Cable Upright Row": [
+          {
+            "catalog": "reference",
+            "primary": "Middle-Shoulder",
+            "secondary": "Trapezius",
+            "tertiary": "Biceps",
+            "equipment": "Cables",
+            "mechanic": "Compound",
+            "utility": "basic",
+            "movement_pattern": "horizontal_pull",
+            "movement_subpattern": "row"
+          }
+        ],
+        "Barbell Upright Row": [
+          {
+            "catalog": "reference",
+            "primary": "Middle-Shoulder",
+            "secondary": "Trapezius",
+            "tertiary": "Biceps",
+            "equipment": "Barbell",
+            "mechanic": "Isolation",
+            "utility": "basic",
+            "movement_pattern": "horizontal_pull",
+            "movement_subpattern": "row"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "core_dynamic",
+        null,
+        "Abdominals"
+      ],
+      "roles": {
+        "Abdominals": "direct",
+        "Quadriceps": "unknown"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Sit-ups, twists and jack-knives: the abdominals flex or rotate the trunk; the hip flexors' share (rectus femoris, Quadriceps) is not established. Side bends are left out.",
+      "members": {
+        "TRX Twisting Jack-knife": [
+          {
+            "catalog": "reference",
+            "primary": "External Obliques",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Trx",
+            "mechanic": "isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "core_dynamic",
+            "movement_subpattern": null
+          }
+        ],
+        "Plate Situp": [
+          {
+            "catalog": "reference",
+            "primary": "Rectus Abdominis",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Plate",
+            "mechanic": "Isolation",
+            "utility": "basic",
+            "movement_pattern": "core_dynamic",
+            "movement_subpattern": null
+          }
+        ],
+        "Dumbbell Situp": [
+          {
+            "catalog": "reference",
+            "primary": "Rectus Abdominis",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Dumbbells",
+            "mechanic": null,
+            "utility": "basic",
+            "movement_pattern": "core_dynamic",
+            "movement_subpattern": null
+          }
+        ],
+        "Kettlebell Situp": [
+          {
+            "catalog": "reference",
+            "primary": "Rectus Abdominis",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Kettlebells",
+            "mechanic": null,
+            "utility": "basic",
+            "movement_pattern": "core_dynamic",
+            "movement_subpattern": null
+          }
+        ],
+        "Smith Machine Situp": [
+          {
+            "catalog": "reference",
+            "primary": "Rectus Abdominis",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Smith_Machine",
+            "mechanic": "Isolation",
+            "utility": "basic",
+            "movement_pattern": "core_dynamic",
+            "movement_subpattern": null
+          }
+        ],
+        "Cable Twist": [
+          {
+            "catalog": "reference",
+            "primary": "External Obliques",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Cables",
+            "mechanic": "isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "core_dynamic",
+            "movement_subpattern": null
+          }
+        ],
+        "Cable Seated Twist": [
+          {
+            "catalog": "reference",
+            "primary": "External Obliques",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Cables",
+            "mechanic": "isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "core_dynamic",
+            "movement_subpattern": null
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "core_static",
+        "hollow",
+        "Abdominals"
+      ],
+      "roles": {
+        "Abdominals": "direct",
+        "Quadriceps": "unknown"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Hollow holds and dead bugs: the abdominals resist trunk extension; the hip flexors' share is not established.",
+      "members": {
+        "Hollow Hold": [
+          {
+            "catalog": "reference",
+            "primary": "Rectus Abdominis",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Bodyweight",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "core_static",
+            "movement_subpattern": "hollow"
+          }
+        ],
+        "Medicine Ball Dead Bug": [
+          {
+            "catalog": "reference",
+            "primary": "Unassigned",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Medicine_Ball",
+            "mechanic": "Compound",
+            "utility": "Strength",
+            "movement_pattern": "core_static",
+            "movement_subpattern": "hollow"
+          }
+        ],
+        "Medicine Ball Hollow Hold": [
+          {
+            "catalog": "reference",
+            "primary": "Unassigned",
+            "secondary": null,
+            "tertiary": null,
+            "equipment": "Medicine_Ball",
+            "mechanic": "Isolation",
+            "utility": "Strength",
+            "movement_pattern": "core_static",
+            "movement_subpattern": "hollow"
+          }
+        ]
+      }
+    },
+    {
+      "key": [
+        "upper_isolation",
+        "tricep_extension",
+        "Glutes"
+      ],
+      "roles": {
+        "Glutes": "direct",
+        "Hamstrings": "unknown",
+        "Lower Back": "zero"
+      },
+      "remaining": "zero",
+      "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Cable glute kickbacks: hip extension with the glutes as prime mover; the hamstrings' share is not established.",
+      "members": {
+        "Cable Glute Kickback": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Lower Back",
+            "tertiary": null,
+            "equipment": "Cables",
+            "mechanic": "isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "tricep_extension"
+          }
+        ],
+        "Cable Standing Straight Leg Glute Kickback": [
+          {
+            "catalog": "reference",
+            "primary": "Gluteus Maximus",
+            "secondary": "Lower Back",
+            "tertiary": null,
+            "equipment": "Cables",
+            "mechanic": "Isolation",
+            "utility": "auxiliary",
+            "movement_pattern": "upper_isolation",
+            "movement_subpattern": "tricep_extension"
+          }
+        ]
+      }
+    }
+  ],
+  "utility_exceptions": {
+    "Band Hip Thrust": {
+      "counted": true,
+      "fingerprints": [
+        {
+          "catalog": "reference",
+          "primary": "Gluteus Maximus",
+          "secondary": "Hamstrings",
+          "tertiary": "Erectors",
+          "equipment": "Recovery",
+          "mechanic": "Isolation",
+          "utility": "Mobility/Recovery",
+          "movement_pattern": "hinge",
+          "movement_subpattern": "hip_thrust"
+        }
+      ],
+      "source": "Criterion 4: the shipped seed labels this banded hip thrust Mobility/Recovery, but it is loaded hip-extension resistance work for the glutes, so it is counted (and reviewed in the hip-thrust family)."
+    },
+    "Bodyweight Butterfly Stretch": {
+      "counted": false,
+      "fingerprints": [
+        {
+          "catalog": "reference",
+          "primary": "Chest",
+          "secondary": "Front-Shoulder",
+          "tertiary": null,
+          "equipment": "Bodyweight",
+          "mechanic": "Isolation",
+          "utility": "Strength",
+          "movement_pattern": "horizontal_push",
+          "movement_subpattern": "fly"
+        }
+      ],
+      "source": "Criterion 4: a static groin and chest-opening stretch that the shipped seed labels Strength, so it is excluded."
+    }
+  }
+}
