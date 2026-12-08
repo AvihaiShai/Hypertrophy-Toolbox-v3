@@ -5,9 +5,12 @@ Run from the repository root with the project interpreter::
     .venv/Scripts/python.exe scripts/evaluate_routine_review.py select
     .venv/Scripts/python.exe scripts/evaluate_routine_review.py labels-template --out <path outside the repository>
     .venv/Scripts/python.exe scripts/evaluate_routine_review.py hash-labels <path>
+    .venv/Scripts/python.exe scripts/evaluate_routine_review.py list-family <pattern> <subpattern> <basic primary>
+    .venv/Scripts/python.exe scripts/evaluate_routine_review.py evaluate --first-run --expected-version <version>
+    .venv/Scripts/python.exe scripts/evaluate_routine_review.py evaluate
 
-``evaluate`` and ``list-family`` belong to Sequence step 5 and refuse to run
-until then.
+``evaluate`` refuses, writing nothing, until the frozen labels are committed
+(``tests/fixtures/routine_review/judged_labels.json``, Sequence step 6).
 
 Script safety (D4):
 
@@ -269,6 +272,31 @@ def _catalog_fields(repo_root: Path) -> dict[str, dict[str, Any]]:
     return {row["exercise_name"]: dict(row) for row in rows}
 
 
+FINGERPRINT_COLUMNS = (
+    "primary_muscle_group",
+    "secondary_muscle_group",
+    "tertiary_muscle_group",
+    "equipment",
+    "mechanic",
+    "utility",
+    "movement_pattern",
+    "movement_subpattern",
+)
+
+
+def _catalog_rows(repo_root: Path) -> dict[str, dict[str, Any]]:
+    """Each scratch-catalog exercise's eight fingerprint columns, read from the guarded ``DB_FILE``."""
+    import utils.config
+    from utils.database import DatabaseHandler
+
+    database = assert_scratch_database(Path(utils.config.DB_FILE), repo_root)
+    with DatabaseHandler(str(database)) as db:
+        rows = db.fetch_all(
+            f"SELECT exercise_name, {', '.join(FINGERPRINT_COLUMNS)} FROM exercises WHERE exercise_name IS NOT NULL"
+        )
+    return {row["exercise_name"]: dict(row) for row in rows}
+
+
 def _generate_plans(repo_root: Path) -> list[dict[str, Any]]:
     """The 270 generated plans, none of them persisted."""
     import utils.config
@@ -291,6 +319,11 @@ def _generate_plans(repo_root: Path) -> list[dict[str, Any]]:
                         )
                         if result.get("persisted"):
                             raise RuntimeError("generate_starter_plan reported a persisted plan")
+                        rows = [
+                            {"routine": routine, "exercise": row["exercise"], "sets": row["sets"]}
+                            for routine, routine_rows in result["routines"].items()
+                            for row in routine_rows
+                        ]
                         plans.append(
                             {
                                 "environment": environment,
@@ -298,9 +331,8 @@ def _generate_plans(repo_root: Path) -> list[dict[str, Any]]:
                                 "experience_level": experience,
                                 "goal": goal,
                                 "seed": seed,
-                                "exercises": [
-                                    row["exercise"] for rows in result["routines"].values() for row in rows
-                                ],
+                                "exercises": [row["exercise"] for row in rows],
+                                "rows": rows,
                             }
                         )
     return plans
@@ -552,6 +584,213 @@ def validate_labels(
     return problems
 
 
+# --------------------------------------------------------------------------- scoring, change classification, pass register
+
+ERROR_TYPES = ("credit_where_zero", "zero_where_credit", "direct_indirect")
+ERROR_WORDS = {
+    "credit_where_zero": "credit where the label expects zero",
+    "zero_where_credit": "zero where the label expects credit",
+    "direct_indirect": "direct in place of indirect, or the reverse",
+}
+PASS_MINIMUM_NAMES = 5
+PASS_RULE = (
+    "1. A group is a catalog movement_pattern bucket in the reference catalog, the same buckets as the selection "
+    "rule; exercises with no pattern form the last bucket.",
+    "2. For each bucket b, U_b is the set of distinct exercise names in b that appear in an unresolved row "
+    "(criterion 27) of any generated plan, and S_b is the sum of those rows' affected sets over all generated plans.",
+    "3. Bucket b qualifies when U_b holds at least five names: the five-entry minimum.",
+    "4. The register lists each qualifying bucket with its U_b and S_b, in descending S_b, ties broken in "
+    "MovementPattern enum order. No other bucket qualifies.",
+    "5. A pass on bucket b may add or change entries only for names in U_b: exact entries, family members, or "
+    "fingerprints that meet the per-catalog rule (D2). It must add or change at least five entries; otherwise no "
+    "pass is made on b.",
+    "6. During tuning, PR 1 makes no mapping change except: evaluation-error fixes; registered passes; staple "
+    "completeness corrections; and, at PR 1 review, the removal of unjudged families the owner did not accept.",
+)
+
+
+def _answer(roles: Mapping[str, Any] | None, muscle: str) -> str | None:
+    """The mapping's answer for one muscle: ``direct``, ``indirect``, ``zero`` or ``None`` (withheld)."""
+    if not roles or roles.get("remaining") is None:
+        return None
+    for key, answer in (("direct", "direct"), ("indirect", "indirect"), ("reviewed_zero", "zero"), ("unknown", None)):
+        if muscle in (roles.get(key) or ()):
+            return answer
+    return "zero" if roles["remaining"] == "zero" else None
+
+
+def score(labels: Mapping[str, Mapping[str, Any]], answers: Mapping[str, Mapping[str, Any] | None]) -> dict[str, Any]:
+    """Score each labelled exercise's 18 Basic-muscle answers against its label (D4 scoring).
+
+    ``labels`` maps exercise -> ``{"direct": [...], "indirect": [...]}``; every
+    unlisted Basic muscle is an expected zero. ``answers`` maps exercise -> the
+    D1 ``roles`` object (``remaining`` is ``None`` for no mapping); a missing
+    exercise is answered as no mapping. An ``unknown`` answer is withheld, not an
+    error.
+    """
+    from utils.volume_taxonomy import BASIC_MUSCLE_GROUPS
+
+    errors: list[dict[str, str]] = []
+    withheld_pairs: list[dict[str, str]] = []
+    per_exercise: dict[str, dict[str, Any]] = {}
+    completeness = Counter[str]()
+    for exercise, label in labels.items():
+        direct, indirect = set(label.get("direct") or ()), set(label.get("indirect") or ())
+        roles = answers.get(exercise)
+        exercise_errors = exercise_withheld = 0
+        for muscle in BASIC_MUSCLE_GROUPS:
+            expected = "direct" if muscle in direct else "indirect" if muscle in indirect else "zero"
+            answer = _answer(roles, muscle)
+            if answer is None:
+                exercise_withheld += 1
+                withheld_pairs.append({"exercise": exercise, "muscle": muscle})
+                continue
+            if answer == expected:
+                continue
+            if expected == "zero":
+                kind = "credit_where_zero"
+            elif answer == "zero":
+                kind = "zero_where_credit"
+            else:
+                kind = "direct_indirect"
+            exercise_errors += 1
+            errors.append({"exercise": exercise, "muscle": muscle, "type": kind})
+        if exercise_withheld == 0:
+            answered = "complete"
+        elif exercise_withheld == len(BASIC_MUSCLE_GROUPS):
+            answered = "not_at_all"
+        else:
+            answered = "partly"
+        completeness[answered] += 1
+        per_exercise[exercise] = {"errors": exercise_errors, "withheld": exercise_withheld, "answered": answered}
+    return {
+        "errors": errors,
+        "withheld": len(withheld_pairs),
+        "complete": completeness["complete"],
+        "partly": completeness["partly"],
+        "not_at_all": completeness["not_at_all"],
+        "withheld_pairs": withheld_pairs,
+        "per_exercise": per_exercise,
+    }
+
+
+def _mapping_states(mappings: Any) -> dict[str, dict[str, Any]]:
+    """Each mapped exercise's state: its exact entry, family memberships and utility exception, as JSON values."""
+    from utils.routine_review_mappings import to_canonical
+
+    data = to_canonical(mappings)
+    states: dict[str, dict[str, Any]] = {}
+
+    def state(name: str) -> dict[str, Any]:
+        return states.setdefault(name, {"exact": None, "families": {}, "utility": None})
+
+    for name, item in data["exact"].items():
+        state(name)["exact"] = item
+    for family in data["families"]:
+        key = tuple(family["key"])
+        for name, fingerprints in family["members"].items():
+            state(name)["families"][key] = {
+                "roles": family["roles"],
+                "remaining": family["remaining"],
+                "source": family["source"],
+                "fingerprints": fingerprints,
+            }
+    for name, item in data["utility_exceptions"].items():
+        state(name)["utility"] = item
+    return states
+
+
+def classify_changes(
+    first_run: Any,
+    shipped: Any,
+    *,
+    register: Mapping[str, Any],
+    first_run_errors: set[str],
+    failed_staples: set[str],
+    removed_families: set[tuple[Any, ...]],
+) -> dict[str, str | None]:
+    """The public basis of every exercise whose mapping changed since the first run (D4).
+
+    ``"a"``: it was under a family or entry that erred in the first run.
+    ``"d"``: a staple that failed the completeness check, changed only in its own exact entry.
+    ``"c"``: it only lost membership of an unjudged family the owner did not accept.
+    ``"b"``: it is in a registered bucket's U_b, which has at least five changed names.
+    ``None``: no public basis.
+    """
+    empty: dict[str, Any] = {"exact": None, "families": {}, "utility": None}
+    before, after = _mapping_states(first_run), _mapping_states(shipped)
+    changed = sorted(name for name in {*before, *after} if before.get(name, empty) != after.get(name, empty))
+    first_members: dict[tuple[Any, ...], set[str]] = {}
+    for name, item in before.items():
+        for key in item["families"]:
+            first_members.setdefault(key, set()).add(name)
+    removed = {tuple(key) for key in removed_families}
+    buckets = [set(bucket["names"]) for bucket in register.get("buckets", [])]
+    changed_set = set(changed)
+
+    kinds: dict[str, str | None] = {}
+    for name in changed:
+        old, new = before.get(name, empty), after.get(name, empty)
+        differing: list[Any] = [component for component in ("exact", "utility") if old[component] != new[component]]
+        differing += [
+            ("family", key)
+            for key in {*old["families"], *new["families"]}
+            if old["families"].get(key) != new["families"].get(key)
+        ]
+        erred = (name in first_run_errors and (old["exact"] is not None or old["utility"] is not None)) or any(
+            first_members.get(key, set()) & first_run_errors for key in old["families"]
+        )
+        if erred:
+            kinds[name] = "a"
+        elif name in failed_staples and differing == ["exact"]:
+            kinds[name] = "d"
+        elif differing and all(
+            isinstance(item, tuple) and item[1] in removed and item[1] not in new["families"] for item in differing
+        ):
+            kinds[name] = "c"
+        elif any(name in names and len(names & changed_set) >= PASS_MINIMUM_NAMES for names in buckets):
+            kinds[name] = "b"
+        else:
+            kinds[name] = None
+    return kinds
+
+
+def select_pass_buckets(
+    unresolved_rows: Iterable[tuple[str, int]],
+    catalog: Mapping[str, Mapping[str, Any]],
+    *,
+    pattern_order: Sequence[str],
+    minimum: int = PASS_MINIMUM_NAMES,
+) -> dict[str, Any]:
+    """The pass register (D4 "Pre-registered mapping passes") from generated-plan evidence only.
+
+    ``unresolved_rows`` holds ``(exercise, affected sets)`` for every unresolved
+    row of every generated plan.
+    """
+    names: dict[str | None, set[str]] = {}
+    affected: Counter[str | None] = Counter()
+    for exercise, sets in unresolved_rows:
+        key = bucket_key(catalog[exercise].get("movement_pattern"))
+        if key is not None and key not in pattern_order:
+            raise ValueError(f"Catalog movement_pattern outside MovementPattern: {key!r}")
+        names.setdefault(key, set()).add(exercise)
+        affected[key] += sets
+
+    def rank(key: str | None) -> int:
+        return pattern_order.index(key) if key is not None else len(pattern_order)
+
+    qualifying = sorted((key for key in names if len(names[key]) >= minimum), key=lambda k: (-affected[k], rank(k)))
+    return {
+        "rule": list(PASS_RULE),
+        "minimum_names": minimum,
+        "evidence": "The first run's generated-plans evaluation: 270 plans on the reference catalog, reviewed with "
+        "the blind mappings. Nothing from the owner's plan enters it.",
+        "buckets": [
+            {"movement_pattern": key, "names": sorted(names[key]), "affected_sets": affected[key]} for key in qualifying
+        ],
+    }
+
+
 # --------------------------------------------------------------------------- report rendering (bytes)
 
 
@@ -604,15 +843,395 @@ def render_later_run(previous: bytes, sections: Mapping[str, str]) -> bytes:
     expected = [title for title in REPORT_SECTIONS if title != FIRST_RUN_TITLE]
     if sorted(sections) != sorted(expected):
         raise ValueError(f"A later run renders exactly these sections: {expected}; got {sorted(sections)}.")
-    parts = [
-        f"# {REPORT_TITLE}\n\nWritten by `scripts/evaluate_routine_review.py evaluate`; do not edit by hand.\n\n".encode(
-            "utf-8"
-        )
+    return _report({title: first_run if title == FIRST_RUN_TITLE else _section(title, sections[title])
+                    for title in REPORT_SECTIONS})
+
+
+def render_first_run(sections: Mapping[str, str]) -> bytes:
+    """The whole report of the first run: every section rendered from ``sections``, keyed by title."""
+    if sorted(sections) != sorted(REPORT_SECTIONS):
+        raise ValueError(f"The first run renders exactly these sections: {list(REPORT_SECTIONS)}; got {sorted(sections)}.")
+    return _report({title: _section(title, sections[title]) for title in REPORT_SECTIONS})
+
+
+def _report(rendered: Mapping[str, bytes]) -> bytes:
+    header = f"# {REPORT_TITLE}\n\nWritten by `scripts/evaluate_routine_review.py evaluate`; do not edit by hand.\n\n"
+    body = b"".join(rendered[title] for title in REPORT_SECTIONS)
+    return header.encode("utf-8") + body + f"{CLOSING_LINE}\n".encode("utf-8")
+
+
+# --------------------------------------------------------------------------- evaluation
+
+REPORT_PARTS = ("docs", "training-advisor", "MAPPING_EVALUATION.md")
+FIXTURE_PARTS = ("tests", "fixtures", "routine_review")
+EVALUATION_ROUTINE = "Evaluation"
+SYNTHETIC_UNMAPPED = "Synthetic Unmapped Exercise"
+
+
+def _review_row(
+    name: str, catalog_row: Mapping[str, Any] | None, *, row_id: int, sets: int = 3, routine: str = EVALUATION_ROUTINE
+) -> dict[str, Any]:
+    """A standard-format plan row as ``review_rows()`` takes it, joined to its catalog row."""
+    row: dict[str, Any] = {
+        "id": row_id,
+        "routine": routine,
+        "exercise": name,
+        "sets": sets,
+        "execution_style": None,
+        "time_cap_seconds": None,
+        "emom_interval_seconds": None,
+        "emom_rounds": None,
+    }
+    for column in FINGERPRINT_COLUMNS:
+        row[column] = (catalog_row or {}).get(column)
+    return row
+
+
+def _reviewed(names: Sequence[str], catalog: Mapping[str, Mapping[str, Any]], mappings: Any) -> dict[str, Any]:
+    """``review_rows()`` over one three-set row of each named exercise, on its catalog row."""
+    from utils.routine_review import review_rows
+
+    rows = [_review_row(name, catalog.get(name), row_id=index) for index, name in enumerate(names, start=1)]
+    return review_rows(rows, scope=None, mappings=mappings)
+
+
+def _credits(data: Mapping[str, Any], muscle: str) -> float:
+    return next((item["credits"] for item in data["muscles"] if item["muscle"] == muscle), 0.0)
+
+
+def synthetic_cases(catalog: Mapping[str, Mapping[str, Any]], mappings: Any) -> list[dict[str, Any]]:
+    """Criteria 1, 10 and 11 on reference-catalog rows: each case's expected and actual result."""
+    from utils.routine_review import review_rows
+
+    def review(*rows: tuple[str, int]) -> dict[str, Any]:
+        built = [
+            _review_row(name, catalog.get(name), row_id=index, sets=sets)
+            for index, (name, sets) in enumerate(rows, start=1)
+        ]
+        return review_rows(built, scope=None, mappings=mappings)
+
+    one = review(("Bench Press", 3), (SYNTHETIC_UNMAPPED, 2))
+    ten = review(("Weighted Pull Ups", 4))
+    eleven = review(("Barbell Curl", 3), ("Weighted Pull Ups", 1))
+    cases = [
+        (
+            "Criterion 1: 3 Bench Press sets and 2 sets of an unmapped exercise",
+            (5, 3.0, 1.5, 1, 2),
+            (one["prescribed_sets"], _credits(one, "Chest"), _credits(one, "Triceps"),
+             one["not_counted"]["rows"], one["not_counted"]["sets"]),
+            "prescribed sets, chest credits, triceps credits, rows and sets not counted",
+        ),
+        ("Criterion 10: 4 Weighted Pull Ups sets", (2.0,), (_credits(ten, "Biceps"),), "biceps credits"),
+        (
+            "Criterion 11: 3 Barbell Curl sets and 1 Weighted Pull Ups set",
+            (3.5,),
+            (_credits(eleven, "Biceps"),),
+            "biceps credits",
+        ),
     ]
-    for title in REPORT_SECTIONS:
-        parts.append(first_run if title == FIRST_RUN_TITLE else _section(title, sections[title]))
-    parts.append(f"{CLOSING_LINE}\n".encode("utf-8"))
-    return b"".join(parts)
+    return [
+        {"case": case, "measures": measures, "expected": list(expected), "actual": list(actual),
+         "passed": tuple(actual) == tuple(expected)}
+        for case, expected, actual, measures in cases
+    ]
+
+
+def judged_scores(
+    labels_doc: Mapping[str, Any],
+    judged_set: Mapping[str, Any],
+    catalog: Mapping[str, Mapping[str, Any]],
+    mappings: Any,
+) -> dict[str, Any]:
+    """Score the staples, the 32 and the utility candidates under ``mappings`` (D4 scoring)."""
+    labels = labels_doc["labels"]["exercises"]
+    judged = [item["name"] for item in judged_set["exercises"]]
+    names = [*STAPLES, *judged]
+    data = _reviewed(names, catalog, mappings)
+    items = {item["exercise"]: item for item in data["exercises"]}
+    answers = {name: items[name]["roles"] if name in items else None for name in names}
+    staples = score({name: labels[name] for name in STAPLES}, answers)
+    judged_result = score({name: labels[name] for name in judged}, answers)
+
+    utility_labels = labels_doc["labels"]["utility"]
+    utility_data = _reviewed(list(utility_labels), catalog, mappings)
+    excluded = {item["exercise"] for item in utility_data["excluded"]}
+    utility = [
+        {"exercise": name, "label": label, "mapping": "excluded" if name in excluded else "counted"}
+        for name, label in utility_labels.items()
+    ]
+    failed_staples = sorted(
+        name
+        for name in STAPLES
+        if items.get(name, {}).get("resolution") != "exact"
+        or staples["per_exercise"][name]["errors"]
+        or staples["per_exercise"][name]["withheld"]
+    )
+    erred = {error["exercise"] for error in (*staples["errors"], *judged_result["errors"])}
+    erred |= {item["exercise"] for item in utility if item["label"] != item["mapping"]}
+    return {
+        "staples": staples,
+        "judged": judged_result,
+        "resolution": {name: items[name]["resolution"] if name in items else "excluded" for name in names},
+        "utility": utility,
+        "failed_staples": failed_staples,
+        "erred": sorted(erred),
+    }
+
+
+def generated_plan_coverage(
+    plans: Sequence[Mapping[str, Any]], catalog: Mapping[str, Mapping[str, Any]], mappings: Any
+) -> dict[str, Any]:
+    """Criterion 27 over the generated plans: unresolved appearances and affected sets, per configuration."""
+    from utils.routine_review import review_rows
+
+    per_config: dict[tuple[Any, ...], list[int]] = {}
+    unresolved_rows: list[tuple[str, int]] = []
+    resolutions: dict[str, set[str]] = {}
+    statuses: dict[str, set[str]] = {}
+    for plan in plans:
+        rows = [
+            _review_row(row["exercise"], catalog.get(row["exercise"]), row_id=index, sets=row["sets"],
+                        routine=row["routine"])
+            for index, row in enumerate(plan["rows"], start=1)
+        ]
+        data = review_rows(rows, scope=None, mappings=mappings)
+        key = (plan["environment"], plan["training_days"], plan["experience_level"], plan["goal"])
+        totals = per_config.setdefault(key, [0, 0])
+        totals[0] += data["unresolved"]["appearances"]
+        totals[1] += data["unresolved"]["affected_sets"]
+        for item in data["exercises"]:
+            resolutions.setdefault(item["exercise"], set()).add(item["resolution"])
+            statuses.setdefault(item["exercise"], set()).add(item["status"])
+            if item["status"] != "credited":
+                unresolved_rows.append((item["exercise"], item["sets"]))
+    return {
+        "per_config": per_config,
+        "appearances": sum(totals[0] for totals in per_config.values()),
+        "affected_sets": sum(totals[1] for totals in per_config.values()),
+        "unresolved_rows": unresolved_rows,
+        "distinct": len(resolutions),
+        "resolved": sum(1 for found in resolutions.values() if found != {"none"}),
+        "credited": sum(1 for found in statuses.values() if found == {"credited"}),
+    }
+
+
+def older_catalog_drift(e2e: Mapping[str, Mapping[str, Any]], mappings: Any) -> dict[str, Any]:
+    """Shipped exact entries and family members that match no stored fingerprint on the E2E-fixture catalog."""
+    from utils.routine_review import row_fingerprint_values
+    from utils.routine_review_mappings import FINGERPRINT_FIELDS as FIELDS
+
+    holders = [(name, entry.fingerprints) for name, entry in mappings.exact.items()]
+    holders += [(name, fingerprints) for family in mappings.families for name, fingerprints in family.members.items()]
+    fields: Counter[str] = Counter()
+    unmatched = absent = 0
+    for name, fingerprints in holders:
+        row = e2e.get(name)
+        if row is None:
+            unmatched += 1
+            absent += 1
+            continue
+        values = row_fingerprint_values(row)
+        if any(values == fingerprint.values() for fingerprint in fingerprints):
+            continue
+        unmatched += 1
+
+        def differing(fingerprint: Any) -> list[str]:
+            return [field for field, a, b in zip(FIELDS, values, fingerprint.values()) if a != b]
+
+        fields.update(differing(min(fingerprints, key=lambda fingerprint: len(differing(fingerprint)))))
+    return {"holders": len(holders), "unmatched": unmatched, "absent": absent, "fields": dict(fields)}
+
+
+def family_coverage(
+    shipped: Any, first_run: Any, judged_names: set[str], acceptance: Mapping[str, Any] | None
+) -> list[dict[str, Any]]:
+    """Each family's members and judged members, and the owner's decision on unjudged ones (A5)."""
+    accepted = {tuple(item["key"]): item for item in (acceptance or {}).get("accepted", [])}
+    shipped_keys = {tuple(family.key) for family in shipped.families}
+    rows: list[dict[str, Any]] = []
+    for family in shipped.families:
+        key = tuple(family.key)
+        judged = sorted(set(family.members) & judged_names)
+        if judged:
+            status = "judged"
+        elif key in accepted:
+            status = f"accepted: “{accepted[key]['owner_words']}” ({accepted[key]['date']})"
+        else:
+            status = "pending the owner's decision"
+        rows.append({"key": key, "members": len(family.members), "judged": len(judged), "status": status})
+    for family in first_run.families if first_run is not None else ():
+        if tuple(family.key) not in shipped_keys:
+            rows.append({"key": tuple(family.key), "members": len(family.members), "judged": 0, "status": "removed"})
+    return rows
+
+
+def _table(headers: Sequence[str], rows: Iterable[Sequence[object]]) -> str:
+    lines = ["| " + " | ".join(headers) + " |", "|" + "|".join("---" for _ in headers) + "|"]
+    lines += ["| " + " | ".join(str(cell).replace("|", "\\|") for cell in row) + " |" for row in rows]
+    return "\n".join(lines)
+
+
+def _key_text(key: Sequence[Any]) -> str:
+    return " / ".join("(none)" if part is None else str(part) for part in key)
+
+
+def _scores_text(scores: Mapping[str, Any]) -> str:
+    """The score tables for one mapping version: totals, errors by type, every erring pair, per exercise."""
+    staples, judged = scores["staples"], scores["judged"]
+    totals = _table(
+        ["Group", "Exercises", "Errors", "Withheld", "Complete", "Partly", "Not at all"],
+        [
+            [group, len(result["per_exercise"]), len(result["errors"]), result["withheld"],
+             result["complete"], result["partly"], result["not_at_all"]]
+            for group, result in (("Staples", staples), ("Judged set", judged))
+        ],
+    )
+    errors = [*staples["errors"], *judged["errors"]]
+    by_type = Counter(error["type"] for error in errors)
+    types = "; ".join(f"{ERROR_WORDS[kind]}: {by_type[kind]}" for kind in ERROR_TYPES)
+    pairs = (
+        _table(["Exercise", "Muscle", "Error"], [[e["exercise"], e["muscle"], ERROR_WORDS[e["type"]]] for e in errors])
+        if errors
+        else "No exercise-muscle pair erred."
+    )
+    per_exercise = _table(
+        ["Exercise", "Resolution", "Errors", "Withheld", "Answered"],
+        [
+            [name, scores["resolution"][name], result["errors"], result["withheld"], result["answered"].replace("_", " ")]
+            for group in (staples, judged)
+            for name, result in group["per_exercise"].items()
+        ],
+    )
+    utility = _table(
+        ["Utility candidate", "Label", "Mapping", "Result"],
+        [[u["exercise"], u["label"], u["mapping"], "correct" if u["label"] == u["mapping"] else "error"]
+         for u in scores["utility"]],
+    )
+    failed = ", ".join(scores["failed_staples"]) or "none"
+    return (
+        f"{totals}\n\nErrors by type: {types}.\n\n{pairs}\n\n"
+        f"Staples that fail the completeness check (criterion 23): {failed}.\n\n"
+        f"{per_exercise}\n\n{utility}"
+    )
+
+
+def _cases_text(cases: Sequence[Mapping[str, Any]]) -> str:
+    return _table(
+        ["Case", "Measures", "Expected", "Actual", "Result"],
+        [
+            [case["case"], case["measures"], ", ".join(map(str, case["expected"])),
+             ", ".join(map(str, case["actual"])), "pass" if case["passed"] else "FAIL"]
+            for case in cases
+        ],
+    )
+
+
+def _register_text(register: Mapping[str, Any]) -> str:
+    rule = "\n".join(f"> {line}" for line in register["rule"])
+    buckets = register["buckets"]
+    table = (
+        _table(
+            ["Bucket", "Names (U_b)", "Affected sets (S_b)", "Exercises"],
+            [[b["movement_pattern"] or "(no pattern)", len(b["names"]), b["affected_sets"], ", ".join(b["names"])]
+             for b in buckets],
+        )
+        if buckets
+        else "No bucket qualifies."
+    )
+    return f"{rule}\n\n{table}"
+
+
+def report_sections(
+    *,
+    judged_set: Mapping[str, Any],
+    labels_doc: Mapping[str, Any],
+    shipped: Any,
+    first_run: Any,
+    scores: Mapping[str, Any],
+    first_scores: Mapping[str, Any] | None,
+    cases: Sequence[Mapping[str, Any]],
+    register: Mapping[str, Any] | None,
+    changes: Mapping[str, str | None],
+    coverage: Mapping[str, Any],
+    drift: Mapping[str, Any],
+    families: Sequence[Mapping[str, Any]],
+    seed_sha256: str,
+) -> dict[str, str]:
+    """Every section's Markdown body. ``first_scores`` and ``register`` are given only on the first run."""
+    sections: dict[str, str] = {}
+    sections["Inputs"] = "\n".join(
+        [
+            f"- Labels: labels_sha256 `{judged_set['labels_sha256']}`, frozen on #871.",
+            f"- mapping_version: `{shipped.version}` (the mappings this run reviewed with).",
+            f"- Blind mapping: commit `{judged_set['blind_mapping_commit']}`, "
+            f"blind_mapping_version `{judged_set['blind_mapping_version']}`.",
+            f"- Seed catalog: `data/catalog.seed.db`, sha256 `{seed_sha256}`.",
+            "- Generated plans: environment {gym, home} x training days {1-5} x experience {novice, intermediate, "
+            "advanced} x goal {hypertrophy, strength, general}, each with random.seed(s) for s in {0, 1, 2}: "
+            f"{len(ENVIRONMENTS) * len(TRAINING_DAYS) * len(EXPERIENCE_LEVELS) * len(GOALS) * len(SEEDS)} plans.",
+        ]
+    )
+    if first_scores is not None and register is not None:
+        sections[FIRST_RUN_TITLE] = (
+            f"mapping_version: `{first_run.version}`, the blind mapping, scored as it ran.\n\n"
+            f"### Judged exercises\n\n{_scores_text(first_scores)}\n\n"
+            f"### Synthetic cases\n\n{_cases_text(cases)}\n\n"
+            f"### Pre-registered passes\n\n{_register_text(register)}"
+        )
+    change_rows = [[name, CHANGE_BASIS[kind] if kind else "NO PUBLIC BASIS"] for name, kind in sorted(changes.items())]
+    label_changes = labels_doc.get("label_changes") or []
+    sections["Release candidate"] = (
+        f"### Judged exercises\n\n{_scores_text(scores)}\n\n"
+        f"### Synthetic cases\n\n{_cases_text(cases)}\n\n"
+        "### Changes since the first run\n\n"
+        + (_table(["Exercise", "Public basis"], change_rows) if change_rows else "No mapping has changed since the first run.")
+        + "\n\n### Label changes\n\n"
+        + (
+            _table(
+                ["Exercise", "Before", "After", "Date", "Owner's decision"],
+                [[c["exercise"], json.dumps(c["before"]), json.dumps(c["after"]), c["date"], c["owner_decision"]]
+                 for c in label_changes],
+            )
+            if label_changes
+            else "No label has changed."
+        )
+    )
+    pending = [row for row in families if row["status"] == "pending the owner's decision"]
+    sections["Family coverage"] = (
+        _table(
+            ["Family (pattern / subpattern / Basic primary)", "Members", "Judged members", "Status"],
+            [[_key_text(row["key"]), row["members"], row["judged"], row["status"]] for row in families],
+        )
+        + f"\n\nFamilies with no independently judged member that await the owner's decision: {len(pending)}."
+    )
+    field_text = ", ".join(f"{field} {count}" for field, count in sorted(drift["fields"].items())) or "none"
+    sections["Older-catalog drift"] = (
+        f"{drift['unmatched']} of {drift['holders']} shipped exact entries and family members match no stored "
+        f"fingerprint on the initialized E2E-fixture catalog ({drift['absent']} are absent from it). "
+        f"Differing fields, against the closest stored fingerprint: {field_text}."
+    )
+    config_rows = [
+        [environment, days, experience, goal, totals[0], totals[1]]
+        for (environment, days, experience, goal), totals in coverage["per_config"].items()
+    ]
+    sections["Generated plans"] = (
+        f"Unresolved appearances {coverage['appearances']} and affected sets {coverage['affected_sets']} across "
+        f"all generated plans (criterion 27); there is no pass bar. {coverage['resolved']} of "
+        f"{coverage['distinct']} distinct generated exercises resolve through a reviewed mapping, and "
+        f"{coverage['credited']} are credited completely.\n\n"
+        + _table(
+            ["Environment", "Days", "Experience", "Goal", "Unresolved appearances", "Affected sets"], config_rows
+        )
+    )
+    return sections
+
+
+CHANGE_BASIS = {
+    "a": "evaluation-error fix",
+    "b": "registered pass",
+    "c": "removal of an unjudged family the owner did not accept",
+    "d": "staple completeness correction",
+}
 
 
 # --------------------------------------------------------------------------- subcommands
@@ -764,13 +1383,183 @@ def _cmd_hash_labels(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_not_in_this_step(args: argparse.Namespace) -> int:
-    print(
-        f"`{args.command}` is not implemented in this step: it is written in Sequence step 5 of the "
-        "#871 plan, after the labels hash is recorded.",
-        file=sys.stderr,
-    )
+def _refuse(message: str) -> int:
+    print(message, file=sys.stderr)
     return 1
+
+
+def _json_text(value: Any) -> str:
+    return json.dumps(value, indent=2, ensure_ascii=False) + "\n"
+
+
+def _cmd_evaluate(args: argparse.Namespace) -> int:
+    """Score the mappings against the frozen labels and write the report (D4).
+
+    ``--first-run`` runs once, with the blind mapping: it refuses, writing
+    nothing, unless ``--expected-version`` equals the shipped version and no
+    first run is recorded. It writes the whole report, ``first_run_mappings.json``
+    and ``pass_register.json``. A later run rewrites every section but the
+    First-run section, which it copies forward byte for byte.
+    """
+    repo_root = REPO_ROOT
+    if args.first_run and not args.expected_version:
+        print("evaluate --first-run requires --expected-version <blind_mapping_version>.", file=sys.stderr)
+        return 2
+
+    from utils.routine_review_mappings import SHIPPED_MAPPINGS, from_canonical, to_canonical
+
+    if args.expected_version is not None and args.expected_version != SHIPPED_MAPPINGS.version:
+        print(
+            f"mapping_version mismatch: the shipped mappings are {SHIPPED_MAPPINGS.version}, "
+            f"--expected-version is {args.expected_version}.",
+            file=sys.stderr,
+        )
+        return 2
+
+    report_path = repo_root.joinpath(*REPORT_PARTS)
+    fixtures = repo_root.joinpath(*FIXTURE_PARTS)
+    first_run_path = fixtures / "first_run_mappings.json"
+    register_path = fixtures / "pass_register.json"
+    acceptance_path = fixtures / "family_acceptance.json"
+    previous = report_path.read_bytes() if report_path.is_file() else None
+    recorded = previous is not None and first_run_section(previous) is not None
+    if args.first_run and (recorded or first_run_path.exists() or register_path.exists()):
+        return _refuse("The first run is already recorded; it is written once. Run `evaluate` without --first-run.")
+    if not args.first_run and not (recorded and first_run_path.is_file() and register_path.is_file()):
+        return _refuse("No first run is recorded; run `evaluate --first-run --expected-version <version>` first.")
+
+    judged_path, labels_path = fixtures / "judged_set.json", fixtures / "judged_labels.json"
+    if not labels_path.is_file():
+        return _refuse(
+            "tests/fixtures/routine_review/judged_labels.json is absent: the labels are committed at Sequence step 6, "
+            "and evaluate does not run without them."
+        )
+    if not judged_path.is_file():
+        return _refuse("tests/fixtures/routine_review/judged_set.json is absent; run `select` first.")
+    judged_set = json.loads(judged_path.read_text(encoding="utf-8"))
+    labels_doc = json.loads(labels_path.read_text(encoding="utf-8"))
+    missing = [key for key in ("labels_sha256", "blind_mapping_commit", "blind_mapping_version") if key not in judged_set]
+    if missing:
+        return _refuse(f"judged_set.json does not record {', '.join(missing)} yet (Sequence steps 5-6).")
+    if labels_hash(labels_doc.get("labels")) != judged_set["labels_sha256"]:
+        return _refuse("The labels' hash differs from labels_sha256 in judged_set.json; the labels are not the frozen ones.")
+    if args.first_run and judged_set["blind_mapping_version"] != args.expected_version:
+        return _refuse("--expected-version differs from blind_mapping_version in judged_set.json.")
+
+    from utils.volume_taxonomy import BASIC_MUSCLE_GROUPS
+
+    problems = validate_labels(
+        labels_doc["labels"],
+        muscles=BASIC_MUSCLE_GROUPS,
+        exercises=[*STAPLES, *(item["name"] for item in judged_set["exercises"])],
+        utility=judged_set["utility_candidates"],
+    )
+    if problems:
+        return _refuse("The labels do not fit the judged set:\n" + "\n".join(f"  - {p}" for p in problems))
+
+    run_dir = _start_run(repo_root)
+    seed = repo_root.joinpath(*CATALOG_SEED_PARTS)
+    build_scratch_catalog(run_dir / REFERENCE_DB_NAME, repo_root, source=seed)
+    reference = _catalog_rows(repo_root)
+    plans = _generate_plans(repo_root)
+    build_e2e_scratch_catalog(run_dir / "e2e.db", repo_root)
+    e2e = _catalog_rows(repo_root)
+
+    from utils.movement_patterns import MovementPattern
+
+    pattern_order = [pattern.value for pattern in MovementPattern]
+    first_run = (
+        SHIPPED_MAPPINGS if args.first_run else from_canonical(json.loads(first_run_path.read_text(encoding="utf-8")))
+    )
+    scores = judged_scores(labels_doc, judged_set, reference, SHIPPED_MAPPINGS)
+    first_scores = judged_scores(labels_doc, judged_set, reference, first_run)
+    coverage = generated_plan_coverage(plans, reference, SHIPPED_MAPPINGS)
+    if args.first_run:
+        register = select_pass_buckets(coverage["unresolved_rows"], reference, pattern_order=pattern_order)
+    else:
+        register = json.loads(register_path.read_text(encoding="utf-8"))
+    acceptance = json.loads(acceptance_path.read_text(encoding="utf-8")) if acceptance_path.is_file() else None
+    judged_names = {item["name"] for item in judged_set["exercises"]}
+    accepted_keys = {tuple(item["key"]) for item in (acceptance or {}).get("accepted", [])}
+    shipped_keys = {tuple(family.key) for family in SHIPPED_MAPPINGS.families}
+    removed = {
+        tuple(family.key)
+        for family in first_run.families
+        if tuple(family.key) not in shipped_keys
+        and not set(family.members) & judged_names
+        and tuple(family.key) not in accepted_keys
+    }
+    changes = classify_changes(
+        first_run,
+        SHIPPED_MAPPINGS,
+        register=register,
+        first_run_errors=set(first_scores["erred"]),
+        failed_staples=set(first_scores["failed_staples"]),
+        removed_families=removed,
+    )
+    sections = report_sections(
+        judged_set=judged_set,
+        labels_doc=labels_doc,
+        shipped=SHIPPED_MAPPINGS,
+        first_run=first_run,
+        scores=scores,
+        first_scores=first_scores if args.first_run else None,
+        cases=synthetic_cases(reference, SHIPPED_MAPPINGS),
+        register=register if args.first_run else None,
+        changes=changes,
+        coverage=coverage,
+        drift=older_catalog_drift(e2e, SHIPPED_MAPPINGS),
+        families=family_coverage(SHIPPED_MAPPINGS, first_run, judged_names, acceptance),
+        seed_sha256=hashlib.sha256(seed.read_bytes()).hexdigest(),
+    )
+    if args.first_run:
+        report = render_first_run(sections)
+    else:
+        assert previous is not None
+        report = render_later_run(previous, {title: body for title, body in sections.items() if title != FIRST_RUN_TITLE})
+
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_bytes(report)
+    if args.first_run:
+        first_run_path.parent.mkdir(parents=True, exist_ok=True)
+        first_run_path.write_bytes(_json_text(to_canonical(SHIPPED_MAPPINGS)).encode("utf-8"))
+        register_path.write_bytes(_json_text(register).encode("utf-8"))
+
+    errors = len(scores["staples"]["errors"]) + len(scores["judged"]["errors"])
+    unclassified = sorted(name for name, kind in changes.items() if kind is None)
+    print(f"Wrote {report_path}; scratch directory {run_dir}")
+    print(f"mapping_version {SHIPPED_MAPPINGS.version}: {errors} errors; "
+          f"generated plans: {coverage['appearances']} unresolved appearances, {coverage['affected_sets']} affected sets")
+    if unclassified:
+        print(f"{len(unclassified)} changed exercise(s) have no public basis; see the report.", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _cmd_list_family(args: argparse.Namespace) -> int:
+    """Print the reference-catalog exercises with a family key, and their fingerprint values."""
+    pattern, subpattern, primary = (None if part.lower() == "none" else part for part in args.key)
+    run_dir = _start_run(REPO_ROOT)
+    build_scratch_catalog(run_dir / REFERENCE_DB_NAME, REPO_ROOT, source=REPO_ROOT.joinpath(*CATALOG_SEED_PARTS))
+    rows = _catalog_rows(REPO_ROOT)
+
+    from utils.routine_review import row_fingerprint_values
+    from utils.routine_review_mappings import SHIPPED_MAPPINGS
+    from utils.volume_taxonomy import COARSE_TO_BASIC, canonical_pst
+
+    found = 0
+    for name in sorted(rows):
+        values = row_fingerprint_values(rows[name])
+        coarse = canonical_pst(values[0] if isinstance(values[0], str) else None)
+        if (values[6], values[7], COARSE_TO_BASIC.get(coarse) if coarse else None) != (pattern, subpattern, primary):
+            continue
+        found += 1
+        mapped = "exact entry" if name in SHIPPED_MAPPINGS.exact else (
+            "family member" if name in SHIPPED_MAPPINGS.memberships else "unmapped"
+        )
+        print(f"{name} [{mapped}]: {json.dumps(list(values), ensure_ascii=False)}")
+    print(f"{found} exercise(s) with key ({pattern}, {subpattern}, {primary}) in the reference catalog.")
+    return 0
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -789,14 +1578,19 @@ def _parser() -> argparse.ArgumentParser:
     hashing.add_argument("path")
     hashing.set_defaults(handler=_cmd_hash_labels)
 
-    family = commands.add_parser("list-family", help="Not implemented in this step (Sequence step 5).")
-    family.add_argument("key", nargs="*")
-    family.set_defaults(handler=_cmd_not_in_this_step)
+    family = commands.add_parser(
+        "list-family", help="List the reference-catalog exercises with a family key and their fingerprint values."
+    )
+    family.add_argument(
+        "key", nargs=3, metavar=("MOVEMENT_PATTERN", "MOVEMENT_SUBPATTERN", "BASIC_PRIMARY"),
+        help="Use 'none' for a blank value.",
+    )
+    family.set_defaults(handler=_cmd_list_family)
 
-    evaluate = commands.add_parser("evaluate", help="Not implemented in this step (Sequence step 5).")
-    evaluate.add_argument("--first-run", action="store_true")
-    evaluate.add_argument("--expected-version")
-    evaluate.set_defaults(handler=_cmd_not_in_this_step)
+    evaluate = commands.add_parser("evaluate", help="Score the mappings against the frozen labels and write the report.")
+    evaluate.add_argument("--first-run", action="store_true", help="The one first run, with the blind mapping.")
+    evaluate.add_argument("--expected-version", help="Required with --first-run: the blind mapping_version.")
+    evaluate.set_defaults(handler=_cmd_evaluate)
     return parser
 
 

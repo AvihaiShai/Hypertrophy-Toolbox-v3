@@ -17,6 +17,7 @@ from utils.filter_values import fetch_filter_values
 from utils.plan_generator import GENERATOR_ROUTINE_PROGRAMS, generate_starter_plan
 from utils import schema_registry
 from utils.volume_progress import get_volume_progress
+from utils.routine_review import build_routine_review
 from utils.workout_validation import (
     UNSET,
     parse_workout_count,
@@ -81,6 +82,20 @@ def volume_progress():
     except Exception:
         logger.exception("Error fetching volume progress")
         return error_response("INTERNAL_ERROR", "Failed to fetch volume progress", 500)
+
+
+@workout_plan_bp.route("/api/routine_review")
+def routine_review():
+    """Return the read-only Routine Review of one routine, or of all routines once each (#871)."""
+    routine = request.args.get("routine")
+    if routine is not None and not routine.strip():
+        return error_response("VALIDATION_ERROR", "routine must not be blank", 400)
+    try:
+        return jsonify(success_response(data=build_routine_review(routine)))
+    except Exception:
+        # A fixed message only: exercise and routine names never reach the log.
+        logger.exception("Error building routine review")
+        return error_response("INTERNAL_ERROR", "Failed to build routine review", 500)
 
 @workout_plan_bp.route("/add_exercise", methods=["POST"])
 def add_exercise():

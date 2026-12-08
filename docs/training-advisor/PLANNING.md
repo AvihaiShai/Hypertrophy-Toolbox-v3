@@ -1639,3 +1639,24 @@ No question remains open. The owner approved Gate 1 on 2026-12-08 with correctio
   3. Of the ten excluded names, only `Dumbbell Press` and `Weighted Pull Ups` appear in generated plans. No generated exercise lacks a pattern, so there is no null bucket.
   4. `hash-labels` also checks the file against what the frozen-label tests require: the names, muscle spellings, one role per muscle, the utility values and no BOM. It prints the paste-ready line only when every check passes.
 - **Blockers:** none. Step 4 (label, hash and post on #871) is the owner's.
+
+### Sequence step 5 — `senior-developer`, 2026-12-08
+
+- **Changed paths** (uncommitted; the manager commits): `utils/routine_review_mappings.py` (new), `utils/routine_review.py` (new), `scripts/routine_review_owner_check.py` (new), `routes/workout_plan.py` (one import and `GET /api/routine_review`), `scripts/evaluate_routine_review.py` (`score`, `classify_changes`, `select_pass_buckets`, the report and first-run writers, `evaluate`, `list-family`; generated plans now keep each row's routine and sets), `docs/DECISIONS.md` (ADR-016). Nothing under `tests/` or `e2e/`.
+- **Blind mappings:** `mapping_version` `7734a4e2f90c`. There are 17 exact entries: the eight staples, Weighted Pull Ups, Barbell Curl and seven ambiguous variants. There are 34 families with 246 members and 2 utility exceptions. All 265 fingerprints name the reference catalog; after initialization the staples and the three browser-test exercises are identical in both catalogs. Every entry declares `remaining="zero"` and lists each muscle whose share is not established as `unknown`. The labels were not seen; roles come from the reference catalog rows, #794's mapping notes and fixture B, and the author's exercise-science judgement.
+- **Checks run:**
+  - The five new test files: `test_routine_review.py` 46 passed; `test_routine_review_routes.py` 12 passed, 1 failed; `test_routine_review_mappings.py` 20 passed, 3 failed; `test_routine_review_evaluation.py` 52 passed, 2 failed, 9 errors; `test_routine_review_owner_check.py` 15 passed.
+  - The PR 1 targeted list (the five files plus the ten named in Expected gates, `-n 8 --dist loadfile`): 496 passed, 1 skipped (a pre-existing skip in `test_priority7_error_handling.py`), and only the reds below.
+  - Pyright 1.1.410 over the repository: 0 errors, 0 warnings; `scripts/pyright_baseline_diff.py`: PASS, 0 net-new.
+  - `evaluate` was not run. Against a scratch repository root with no labels it refuses and writes nothing: the absent labels (exit 1), a mismatched version (exit 2), `--first-run` without a version (exit 2), and a later run with no first run (exit 1).
+  - The evaluation's pure parts, run in memory on public data with synthetic labels: the three synthetic cases pass, and the rendered report has the six sections in order with one `mapping_version` each in Inputs and First run.
+  - `data/database.db` was never opened: 839680 bytes, mtime 2026-12-03 17:14:55.1262569 +0200, before and after.
+- **Known reds:**
+  - Later-step fixtures: `judged_labels.json` (step 6; 6 errors and 1 failure), `blind_mapping_commit` (step 6; 1 failure), `MAPPING_EVALUATION.md` (step 7; 3 errors), `pass_register.json` (step 7; 1 failure) and `family_acceptance.json` (step 11; 1 failure).
+  - The family test (step 11): 16 families have no judged member.
+  - A contradiction between a test and D1: `test_an_unexpected_failure_is_a_500_with_one_fixed_log_message` expects exactly one ERROR record, but D1's `error_response("INTERNAL_ERROR", …, 500)` always logs its own `API error: INTERNAL_ERROR - Failed to build routine review` at ERROR (`utils/errors.py:128`). The route follows D1; neither the test nor the code was bent.
+- **Generated plans** (public data, the blind mappings): 3372 unresolved appearances and 9225 affected sets of 5130 rows and 13230 sets. 254 of the 309 distinct exercises resolve, and 107 are credited completely.
+- **Migration notes:** adds a read-only `GET /api/routine_review` on the existing blueprint and a new count (ADR-016). No existing calculation, response shape, schema or stored value changes.
+- **Open for the manager:**
+  1. The 500-path contradiction above.
+  2. Family members are only the generated-plan exercises the author reviewed one by one. 717 other non-mobility catalog exercises share a shipped family key but are not members. After the blind mapping commit a member can be added only by a registered pass for a generated-plan name, so widening membership is possible only before that commit.
