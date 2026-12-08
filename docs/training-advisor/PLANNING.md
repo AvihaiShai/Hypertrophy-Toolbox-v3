@@ -986,6 +986,40 @@ PR-1 status: **cleared on the reviewer's stated condition, which is applied. No 
 
 **Decisions recorded.** The owner accepted the remainder rule, the expected-version checks and the selection of mapping passes from generated-plan evidence before his private check, in the words quoted under "The manager's readings" above. He accepted the recommended answers to Q1, Q2, Q7, Q8, Q9, Q11 and Q13, and keeping Plan v1 verbatim (Q6's sub-question). The Questions table marks each as decided, and no question remains open.
 
+### Step 4 change — independent judge, 2026-12-08
+
+*C4. Recorded by `product-manager` (`a93660c619ccc8e8e`, resumed), as relayed by the manager. This is an owner decision made after Gate 1.*
+
+**The owner's words (verbatim)**
+
+To the session:
+
+> "I want to approve the feature, but I don't want to author the exercise answer key. Please propose an independent reviewer for the 40 exercises, separate from whoever writes the app's mappings."
+
+On #871, from his account, at 2026-12-08T19:54:27Z:
+
+> "The owner appointed Codex as the independent mapping judge for step 4. Codex prepared the expected labels before Fable authored the blind mappings. The labels stay private until Fable provides the blind mapping commit ID and `mapping_version`.
+>
+> Routine Review labels frozen: sha256 `db4ce68d58c7233be4f2aede6cf63a56b63d72fcba7b9055c54358257ab8a4a2`"
+
+To the session, afterwards:
+
+> "The independent answer key is frozen on #871. Proceed with step 5. Send me the blind mapping commit ID and mapping_version before asking for the labels."
+
+**What changes**
+- The labels for the 8 staples, the 32 judged exercises and the 2 utility candidates were authored by Codex, another vendor's model, which the owner appointed. The owner did not author them himself.
+- Wherever Plan v2, or Section 0 and Plan v1 by reference, says the owner labels or speaks of "the owner's labels", read "the independent judge's labels, appointed and frozen by the owner". This also replaces the Gate 0 decision that the owner judges independently (Section 0, open question 2), by the owner's own later decision. Section 0 and Plan v1 are not edited.
+
+**What does not change**
+- Option A and the whole freeze order: the hash on #871 first, then the blind mapping commit ID and `mapping_version` to the owner, and only then are the labels revealed.
+- The owner still holds the labels file privately and hands it over at step 6.
+- `label_changes` still needs the owner's decision, quoted verbatim.
+- Scoring, the zero-errors bar, family acceptance, the owner's private plan check, and C1–C3 are untouched.
+
+**Independence rule** (the manager's reading of "separate from whoever writes the app's mappings"). The mapping author, `senior-developer` (a Claude model), never sees the labels before the step-6 handover. At no step does it use `/consult` or any other-vendor model for mapping content, because that is the judge's vendor.
+
+**Review status and evidence.** Like A1–A6 and C1–C3, C4 was not reviewed by the three council reviewers. The session did not see the labels or how they were prepared; the only evidence is the owner's #871 comment and its hash.
+
 **Goal**: On Workout Plan, a trainee opens **Review this routine** below the routine tabs. For the selected routine, or for all routines once each, it shows how many sets are prescribed, how those sets are credited to each Basic muscle and by which exercises, and which sets the app could not credit and why. A new read-only count produces these numbers from reviewed exercise mappings and leaves every existing number unchanged.
 
 **Scope**
@@ -1065,7 +1099,7 @@ Mappings are hand-authored Python data in `utils/routine_review_mappings.py`, no
 - **Packaging.** `routes/workout_plan.py` imports `utils/routine_review.py`, which imports `utils/routine_review_mappings.py`. PyInstaller follows that static chain and bundles the module like every other `utils` module. Criterion 35 applies only to a data file, so it does not arise, and `Hypertrophy-Toolbox.spec`, `tests/test_packaging_contract.py` and `scripts/smoke_packaged_app.py` stay untouched.
 - **Runtime safety.** Nothing resolves a path, reads a file or parses data at request time. Importing the module does no database or file work. The tests that can see import-time work are `tests/test_real_app_db_isolation.py` and `tests/test_runtime_init.py`, through `stage_probe_installation` (`tests/app_factory_support.py`), and both run in PR 1's gates [TS-5].
 - **Types.** The entries are frozen dataclasses, so Pyright checks them.
-- **Cost.** Python data is harder for a non-developer to edit. The owner judges through the labels file and the evaluation report (D4) and never edits this module.
+- **Cost.** Python data is harder for a non-developer to edit. Judging happens through the labels file, written by the independent judge the owner appointed, and through the evaluation report (D4); neither the judge nor the owner edits this module [C4].
 
 Representation:
 
@@ -1137,7 +1171,7 @@ The list file is `tests/fixtures/routine_review/judged_set.json`. It records the
 *Labels and freeze.* **Option A**, decided by the owner (Q4), with the blind-mapping handover [A3]: the hash is published first, the blind mapping's commit ID and version are given to the owner next, and only then are the labels revealed.
 
 1. `scripts/evaluate_routine_review.py labels-template --out <path outside the repository>` writes a blank labels file. Each staple and judged exercise gets empty `direct` and `indirect` lists, and every Basic muscle left unlisted is an expected zero. Each utility candidate gets `counted` or `excluded`. Labels carry no remainder declaration: criterion 24 makes every Basic muscle a label leaves unlisted an expected zero. The mapping's `remaining` (D2) is separate, and it is what the scorer reads for the mapping's answer [A1].
-2. The owner fills the file outside the repository and runs `scripts/evaluate_routine_review.py hash-labels <path>`. The hash is a SHA-256 of the `labels` section as canonical JSON: sorted keys, no whitespace, UTF-8. He posts it on #871 as "Routine Review labels frozen: sha256 `<hash>`". Nobody gives the path to the implementing agent.
+2. The independent judge appointed by the owner fills the file outside the repository, and the file is hashed with `scripts/evaluate_routine_review.py hash-labels <path>`. The hash is a SHA-256 of the `labels` section as canonical JSON: sorted keys, no whitespace, UTF-8. The owner posts it on #871 as "Routine Review labels frozen: sha256 `<hash>`". Nobody gives the path to the implementing agent [C4].
 3. The implementer records the hash as `labels_sha256` in `judged_set.json`. That commit comes before the first commit that contains `utils/routine_review_mappings.py`.
 4. The implementer writes the mappings without seeing the labels and commits them as the **blind mapping commit**. They then give the owner that commit's full ID and its `mapping_version` (`SHIPPED_MAPPINGS.version`). Nothing changes the mapping file between this commit and the first run [A3].
 5. Only after receiving both values does the owner hand over the labels. They are committed unchanged as `tests/fixtures/routine_review/judged_labels.json`. In the same commit, `judged_set.json` records `blind_mapping_commit` and `blind_mapping_version`, the two values given to the owner [A3]. A test pins the hash of the labels' `labels` section to `labels_sha256`.
@@ -1371,7 +1405,7 @@ PR 1:
 | `scripts/evaluate_routine_review.py` | new | Import-safe; `assert_scratch_database()`; subcommands `select`, `labels-template`, `hash-labels`, `list-family` and `evaluate [--first-run --expected-version <v>]` (D4) [A3]. |
 | `scripts/routine_review_owner_check.py` | new | Standard library only; requires `--expected-version` (D5) [A3]. |
 | `tests/fixtures/routine_review/judged_set.json` | new | The list, the rule, its inputs and `labels_sha256`, plus `blind_mapping_commit` and `blind_mapping_version`, recorded in the step-6 commit [A3]. |
-| `tests/fixtures/routine_review/judged_labels.json` | new | The owner's labels, committed at the reveal, with `label_changes`. |
+| `tests/fixtures/routine_review/judged_labels.json` | new | The independent judge's labels, frozen by the owner, committed at the reveal, with `label_changes` [C4]. |
 | `tests/fixtures/routine_review/first_run_mappings.json` | new | The canonical mapping the first run used, written by `evaluate --first-run` in the step-7 commit [A3, A6]. |
 | `tests/fixtures/routine_review/pass_register.json` | new | The pre-registered passes, written by `evaluate --first-run` in the step-7 commit (D4) [A6]. |
 | `tests/fixtures/routine_review/family_acceptance.json` | new | The owner's acceptance of unjudged families: family key, his words quoted, the date and a link to his PR 1 comment, recorded at step 11 [A5]. |
@@ -1412,12 +1446,12 @@ PR 2:
 **Owner**:
 - `automation-qa` writes the pytest and Playwright acceptance tests (D8).
 - `senior-developer` writes everything else, including the Vitest cases.
-- The owner judges the mappings, receives the blind mapping commit and version before he reveals his labels, runs his check, decides which unjudged families ship and which gaps to accept, and approves the visuals and the merges.
+- The owner appointed the independent judge who labelled the judged set [C4]. He receives the blind mapping commit and version before he reveals the judge's labels, runs his check, decides which unjudged families ship and which gaps to accept, and approves the visuals and the merges.
 
 **Depends on**:
 - Gate 1: approved by the owner on 2026-12-08 with corrections C1–C3, and no question remains open. The blocking-finding recheck is recorded: TS-1 and TS-2 are cleared, and PR-1 is cleared on the reviewer's stated condition, which is applied. Neither the A1–A6 amendments nor the C1–C3 corrections were reviewed by the council reviewers.
 - #848 (merged, `37ae8388`) and #865 (merged, `ecf81340`).
-- The blind mapping handover before the owner reveals his labels; the labels before the first evaluation; and his first check after the first-run commit, which holds the pass register, and before the tuning [PR-1, R-PR-b, A3, A6].
+- The blind mapping handover before the owner reveals the independent judge's labels [C4]; the labels before the first evaluation; and his first check after the first-run commit, which holds the pass register, and before the tuning [PR-1, R-PR-b, A3, A6].
 - The owner's family decision while PR 1 is a draft, before the full gate and before PR 1 is marked ready [A5, C1].
 - PR 1's merge before PR 2 is verified on a base rebased onto `main`, and any post-PR 1 mapping PR (D7) merged before PR 2 ships.
 
@@ -1430,7 +1464,7 @@ All work happens sequentially in the existing checkout, with no worktree. Commit
 | 1 | manager / owner | Record the blocking-finding recheck; Gate 1. |
 | 2 | automation-qa | Write the failing PR 1 pytest files and the helper (D8), before any production code exists. |
 | 3 | senior-developer | Write `scripts/evaluate_routine_review.py`, guard first; run `select`, and run `labels-template` with an output path outside the repository; commit `judged_set.json` locally. Nothing is pushed. |
-| 4 | owner | Label outside the repository, hash the labels, and post the hash on #871 (Option A). |
+| 4 | independent judge (Codex) / owner | The independent judge labels outside the repository; the labels are hashed, and the owner posts the hash on #871 (Option A) [C4]. |
 | 5 | senior-developer → owner | Commit `labels_sha256`. Write `utils/routine_review.py`, the route, the mappings (without the labels; every entry declares `remaining`), ADR-016 and the owner-check script, until the step-2 tests pass, apart from those that read the labels or the report. Commit the mappings as the **blind mapping commit**, then give the owner its full commit ID and `mapping_version`. The mapping file does not change again before step 7 [A1, A3]. |
 | 6 | owner → senior-developer | Only after receiving both values, hand over the labels. Commit `judged_labels.json`, and record `blind_mapping_commit` and `blind_mapping_version` in `judged_set.json` in the same commit; the hash pin passes [A3]. |
 | 7 | senior-developer | Run `evaluate --first-run --expected-version <blind_mapping_version>`. It writes the First-run section, `first_run_mappings.json` and the pass register (`pass_register.json`). Commit them as they ran, in a commit of their own, before any tuning; this commit precedes the owner's check [A3, A6]. |
@@ -1576,6 +1610,7 @@ No question remains open. The owner approved Gate 1 on 2026-12-08 with correctio
 - [x] Every finding has a disposition. — 30 rows in the response matrix (AR-1–6, TS-1–14, PR-1–8, M-1–2), and 14 recheck points (R-TS-a–i, R-PR-a–e), all accepted. All are proposals for Gate 1. The blocking-finding recheck is recorded: TS-1 is cleared, TS-2 is cleared, and PR-1 is cleared on the reviewer's stated condition, which is applied.
 - [x] Agent provenance complete — both `product-manager` IDs, same-PM-resumed `yes`, the three reviewer IDs, and an evidence-gap line (`none`).
 - Note: the Gate 1 amendments A1–A6 (2026-12-08) were written on the owner's instruction after the council finished and were NOT reviewed by the three council reviewers. The same applies to the Gate 1 corrections C1–C3 (2026-12-08).
+- Note: C4, the owner's decision of 2026-12-08 to appoint an independent judge for step 4, is recorded in Plan v2 and was not reviewed by the three council reviewers.
 - [x] Owner approved Plan v2 (Gate 1). — owner, 2026-12-08, "with corrections C1–C3, recorded in Plan v2".
 - [x] Ready to implement — proceed to code, then `/unslop` or `/verify-and-polish` for the diff-time gate.
 
