@@ -51,9 +51,9 @@ UNSUPPORTED_KEYS = {
     "emom_rounds", "emom_interval_seconds", "time_cap_seconds",
 }
 
-SECRET_EXERCISE = "Quillfeather Incline Press"
-SECRET_MOBILITY = "Quillfeather Hip Opener"
-SECRET_ROUTINE = "Larkspur Routine"
+SENTINEL_EXERCISE = "Quillfeather Incline Press"
+SENTINEL_MOBILITY = "Quillfeather Hip Opener"
+SENTINEL_ROUTINE = "Larkspur Routine"
 
 
 @pytest.fixture(scope="module")
@@ -294,23 +294,23 @@ def test_an_unexpected_failure_is_a_500_with_only_fixed_error_records(client, cl
 
 
 def test_review_requests_log_no_exercise_or_routine_name(client, clean_db, monkeypatch, caplog):
-    add_exercise(clean_db, SECRET_EXERCISE)
-    add_exercise(clean_db, SECRET_MOBILITY, utility="Mobility/Recovery")
-    add_plan_row(clean_db, SECRET_ROUTINE, SECRET_EXERCISE, 3)
-    add_plan_row(clean_db, SECRET_ROUTINE, SECRET_EXERCISE, 4, execution_style="emom", emom_rounds=10)
-    add_plan_row(clean_db, SECRET_ROUTINE, SECRET_MOBILITY, 2)
+    add_exercise(clean_db, SENTINEL_EXERCISE)
+    add_exercise(clean_db, SENTINEL_MOBILITY, utility="Mobility/Recovery")
+    add_plan_row(clean_db, SENTINEL_ROUTINE, SENTINEL_EXERCISE, 3)
+    add_plan_row(clean_db, SENTINEL_ROUTINE, SENTINEL_EXERCISE, 4, execution_style="emom", emom_rounds=10)
+    add_plan_row(clean_db, SENTINEL_ROUTINE, SENTINEL_MOBILITY, 2)
     caplog.set_level(logging.DEBUG)
     caplog.clear()
 
-    for query in ({}, {"routine": SECRET_ROUTINE}, {"routine": ""}):
+    for query in ({}, {"routine": SENTINEL_ROUTINE}, {"routine": ""}):
         assert client.get("/api/routine_review", query_string=query).status_code in (200, 400)
     _fail_after_building(monkeypatch)
-    assert client.get("/api/routine_review", query_string={"routine": SECRET_ROUTINE}).status_code == 500
+    assert client.get("/api/routine_review", query_string={"routine": SENTINEL_ROUTINE}).status_code == 500
 
     formatter = logging.Formatter("%(name)s %(levelname)s %(message)s")
     rendered = [formatter.format(record) for record in caplog.records]
     assert rendered, "no record captured; the check would be vacuous"
     assert [
         text for text in rendered
-        if any(name in text for name in (SECRET_EXERCISE, SECRET_MOBILITY, SECRET_ROUTINE))
+        if any(name in text for name in (SENTINEL_EXERCISE, SENTINEL_MOBILITY, SENTINEL_ROUTINE))
     ] == []
