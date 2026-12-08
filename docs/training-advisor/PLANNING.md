@@ -1578,3 +1578,29 @@ No question remains open. The owner approved Gate 1 on 2026-12-08 with correctio
 - Note: the Gate 1 amendments A1–A6 (2026-12-08) were written on the owner's instruction after the council finished and were NOT reviewed by the three council reviewers. The same applies to the Gate 1 corrections C1–C3 (2026-12-08).
 - [x] Owner approved Plan v2 (Gate 1). — owner, 2026-12-08, "with corrections C1–C3, recorded in Plan v2".
 - [x] Ready to implement — proceed to code, then `/unslop` or `/verify-and-polish` for the diff-time gate.
+
+---
+
+## Implementation evidence
+
+### Sequence step 3 — `senior-developer`, 2026-12-08
+
+- **Changed paths** (uncommitted; the manager commits): `scripts/evaluate_routine_review.py` (new) and `tests/fixtures/routine_review/judged_set.json` (new, written by `select`).
+- **Written:** `assert_scratch_database`, `build_scratch_catalog`, `build_e2e_scratch_catalog`, `select_judged_set`, `labels_hash`, `labels_template`, `render_labels_template`, `validate_labels`, `first_run_section` and `render_later_run`; the subcommands `select`, `labels-template` and `hash-labels`. `evaluate` and `list-family` exit 1 with "not implemented in this step". Left for step 5: `score`, `classify_changes`, `select_pass_buckets`, the first-run writer and both of those subcommands.
+- **Checks run:**
+  - Import probe (the step-2 test's command): no `app`, `routes` or `utils` module is loaded.
+  - Guard proof: both builders refuse the live `data/database.db`, a path outside the scratch directory, a `..` traversal and a repository-root path. No file is created, `utils.config.DB_FILE` is unchanged, and no database module is imported. The step-2 test's five parametrized guard cases are refused on a temporary root, and its scratch path is accepted without being created.
+  - `data/database.db` metadata (never opened) before and after every run: 839680 bytes, mtime 2026-12-03 17:14:55.1262569 +0200, unchanged.
+  - Report helpers: the step-2 copy-forward cases (LF, CRLF and both mixes) and both refusal cases, replayed in memory, pass.
+  - `select`: 270 plans in 61.9 s (61.5 s on the repeat), so the seed-reduction clause was not applied. A second run, to `artifacts/routine-review-eval/select-repeat/`, is byte-identical, and a third, in memory, selects the same 32.
+  - The step-2 judged-set structural assertions, replayed on the fixture, pass.
+  - `labels-template` wrote outside the repository. `hash-labels` on the blank template prints a SHA-256 and exits 1 because the utility values are blank. A label or utility change moves the hash; edits outside `labels` and a CRLF re-layout do not. `labels_hash` equals the tests' `canonical_sha256`.
+  - Pyright 1.1.410, from the offline npm cache, on the script: 0 errors, 0 warnings.
+- **Known reds:** the five step-2 pytest files cannot collect until `utils.routine_review` and `utils.routine_review_mappings` exist (step 5), as expected. flake8 is not installed locally; an AST check found no unused import.
+- **Migration notes:** none. This step adds a script and a fixture; no runtime behaviour, schema, response shape or calculation changes.
+- **Readings for the manager:**
+  1. "How often the exercise appears" is read as plan rows, so an exercise in two routines of one plan counts twice. Counting plans instead swaps the fourth squat pick, `Barbell Full Squat - quadriceps focused`, for `Safety Barbell Squat - glutes focused`. The reading is recorded in the file's `readings`.
+  2. No generated plan holds a Mobility/Recovery exercise, although the reference catalog has 345, so the utility candidates are only `Band Hip Thrust` and `Bodyweight Butterfly Stretch`. Neither appears in a generated plan.
+  3. Of the ten excluded names, only `Dumbbell Press` and `Weighted Pull Ups` appear in generated plans. No generated exercise lacks a pattern, so there is no null bucket.
+  4. `hash-labels` also checks the file against what the frozen-label tests require: the names, muscle spellings, one role per muscle, the utility values and no BOM. It prints the paste-ready line only when every check passes.
+- **Blockers:** none. Step 4 (label, hash and post on #871) is the owner's.
