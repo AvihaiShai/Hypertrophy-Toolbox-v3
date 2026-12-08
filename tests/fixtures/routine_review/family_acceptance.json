@@ -1,0 +1,102 @@
+{
+  "issue": 871,
+  "note": "The owner's decision on the mapping families that have no independently judged member. The numbers are the rows of the family table in the description of pull request 876. Every family that is not accepted is removed from the shipped mappings.",
+  "accepted": [
+    {
+      "pr_table_number": 3,
+      "key": ["upper_isolation", "rear_delt", "Rear-Shoulder"],
+      "owner_words": "I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.",
+      "date": "2026-12-08",
+      "comment_url": "https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/876#issuecomment-7532699469"
+    },
+    {
+      "pr_table_number": 5,
+      "key": ["horizontal_push", null, "Chest"],
+      "owner_words": "I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.",
+      "date": "2026-12-08",
+      "comment_url": "https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/876#issuecomment-7532699469"
+    },
+    {
+      "pr_table_number": 6,
+      "key": ["horizontal_push", "press", "Triceps"],
+      "owner_words": "I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.",
+      "date": "2026-12-08",
+      "comment_url": "https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/876#issuecomment-7532699469"
+    },
+    {
+      "pr_table_number": 7,
+      "key": ["upper_isolation", "bicep_curl", "Forearms"],
+      "owner_words": "I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.",
+      "date": "2026-12-08",
+      "comment_url": "https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/876#issuecomment-7532699469"
+    },
+    {
+      "pr_table_number": 8,
+      "key": ["horizontal_pull", null, "Traps"],
+      "owner_words": "I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.",
+      "date": "2026-12-08",
+      "comment_url": "https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/876#issuecomment-7532699469"
+    },
+    {
+      "pr_table_number": 9,
+      "key": ["hinge", "goodmorning", "Lower Back"],
+      "owner_words": "I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.",
+      "date": "2026-12-08",
+      "comment_url": "https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/876#issuecomment-7532699469"
+    },
+    {
+      "pr_table_number": 10,
+      "key": ["hinge", "goodmorning", "Hamstrings"],
+      "owner_words": "I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.",
+      "date": "2026-12-08",
+      "comment_url": "https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/876#issuecomment-7532699469"
+    },
+    {
+      "pr_table_number": 11,
+      "key": ["squat", "unilateral_squat", "Quadriceps"],
+      "owner_words": "I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.",
+      "date": "2026-12-08",
+      "comment_url": "https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/876#issuecomment-7532699469"
+    },
+    {
+      "pr_table_number": 12,
+      "key": ["upper_isolation", null, "Triceps"],
+      "owner_words": "I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.",
+      "date": "2026-12-08",
+      "comment_url": "https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/876#issuecomment-7532699469"
+    },
+    {
+      "pr_table_number": 13,
+      "key": ["horizontal_pull", "row", "Middle-Shoulder"],
+      "owner_words": "I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.",
+      "date": "2026-12-08",
+      "comment_url": "https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/876#issuecomment-7532699469"
+    },
+    {
+      "pr_table_number": 14,
+      "key": ["core_dynamic", null, "Abdominals"],
+      "owner_words": "I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.",
+      "date": "2026-12-08",
+      "comment_url": "https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/876#issuecomment-7532699469"
+    },
+    {
+      "pr_table_number": 15,
+      "key": ["core_static", "hollow", "Abdominals"],
+      "owner_words": "I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.",
+      "date": "2026-12-08",
+      "comment_url": "https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/876#issuecomment-7532699469"
+    },
+    {
+      "pr_table_number": 16,
+      "key": ["upper_isolation", "tricep_extension", "Glutes"],
+      "owner_words": "I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them.",
+      "date": "2026-12-08",
+      "comment_url": "https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/876#issuecomment-7532699469"
+    }
+  ],
+  "not_accepted": [
+    {"pr_table_number": 1, "key": ["lower_isolation", "leg_curl", "Hamstrings"]},
+    {"pr_table_number": 2, "key": ["upper_isolation", "lateral_raise", "Middle-Shoulder"]},
+    {"pr_table_number": 4, "key": ["horizontal_push", "fly", "Chest"]}
+  ]
+}

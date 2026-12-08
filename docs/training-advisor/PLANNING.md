@@ -1730,3 +1730,19 @@ No question remains open. The owner approved Gate 1 on 2026-12-08 with correctio
   - **Lateral-raise and fly families:** they keep Traps and Front-Shoulder at zero, against the corrected Lateral Raise and Cable Fly staple labels. Their members were fully credited in the first run, so they are in no U_b, and no rule allows a change.
   - **L-sit family:** it keeps its blind roles; the owner's correction cleared its only error.
 - **Families with no judged member** await the owner at step 11: the same 16 as at step 5.
+
+### Sequence step 11(iii) — `senior-developer`, 2026-12-09
+
+- **Owner's decision** (PR #876 comment 7532699469): "I accept families 3 and 5–16 for #871 in PR #876. Families 1, 2 and 4 are not accepted; remove them." The manager recorded it in `tests/fixtures/routine_review/family_acceptance.json`.
+- **Changed paths** (uncommitted; the manager commits): `utils/routine_review_mappings.py` loses three Family entries and nothing else; the diff is 198 deletions and no insertions. `docs/training-advisor/MAPPING_EVALUATION.md` is rewritten by `evaluate`; its First-run section is unchanged.
+- **Removed (kind c):** `lower_isolation / leg_curl / Hamstrings` (16 members), `upper_isolation / lateral_raise / Middle-Shoulder` (7) and `horizontal_push / fly / Chest` (6). These 29 exercises now have no mapping.
+- **Mappings:** `mapping_version` `a24d21962fad`. There are 19 exact entries, 31 families with 215 members, and 2 utility exceptions.
+- **Checks run:**
+  - The later `evaluate` run gives 0 errors against the corrected labels. The First-run section, `first_run_mappings.json` and `pass_register.json` have the same SHA-256 before and after.
+  - Every change has a public basis: 5 staple completeness corrections, 8 evaluation-error fixes, 97 registered passes and 29 removals of an unjudged family the owner did not accept.
+  - Family coverage: 18 judged, 13 accepted with the owner's words quoted, 3 removed, and none pending.
+  - Release candidate: staples 0 errors, 0 withheld, 8 complete; judged set 0 errors, 9 withheld, 26 complete, 6 partly.
+  - Generated plans: unresolved appearances and affected sets rise from 1485 and 3990 to 1815 and 4650. 225 of the 309 distinct exercises resolve (254 before), and 144 are credited completely.
+  - The five test files are all green: 46, 13, 23, 73 and 15 passed. The PR 1 targeted list: 521 passed and 1 pre-existing skip.
+  - Pyright 1.1.410: the baseline gate passes with 0 net-new diagnostics.
+  - `data/database.db` was never opened; its size and mtime are unchanged.
