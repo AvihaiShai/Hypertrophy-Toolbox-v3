@@ -974,3 +974,67 @@ motionTest.describe('Motion follow-up · persisted drawer before module startup'
             await expect.poll(() => state(false)).toEqual(expected(false));
         });
 });
+
+/*
+ * Routine Review beside Volume targets (#871 criteria 10 and 13). `motionTest` is this file's
+ * strict test with the volume-plan fixture, which Plan v2 D8 asks new tests here to take.
+ */
+const REVIEW_TWO_METHODS = 'Routine review gives full credit for direct work and half credit for indirect work. ' +
+    'Volume targets uses a different counting method, so the totals can differ.';
+
+/** Whole text only, so "3 prescribed sets" never matches inside "13 prescribed sets". */
+const reviewPhrase = (text: string) =>
+    new RegExp('(?<![\\w.])' + text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?!\\w)');
+
+async function openRoutineReview(page: Page) {
+    const toggle = page.locator('#routine-review-toggle');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const region = page.locator('#routine-review');
+    await expect(region).toBeVisible();
+    await expect(region).toHaveAttribute('data-review-state', 'ready');
+    return region;
+}
+
+motionTest.describe('Routine Review beside Volume targets', () => {
+    motionTest.beforeEach(async ({ page }) => {
+        await resetWorkoutPlan(page);
+        await clearActivePlans(page);
+    });
+
+    motionTest('four Weighted Pull Ups sets read 3 / 3 in Volume targets and 2 biceps credits in the review',
+        async ({ page, volumePlans }) => {
+            await volumePlans.saveAndActivate({
+                mode: 'basic', training_days: 3, volumes: { Biceps: { weekly_sets: 3, status: 'optimal' } },
+            });
+            await addExerciseToPlan(page, 'Weighted Pull Ups', 4);
+            await page.goto(ROUTES.WORKOUT_PLAN);
+            await waitForPageReady(page);
+
+            const drawer = page.locator('#vpDrawer');
+            await page.locator('#vpToggle').click();
+            await expect(drawer).toHaveAttribute('aria-hidden', 'false');
+            await expect.poll(() => getDrawerRowText(page, 'Biceps')).toBe('3 / 3');
+            await drawer.locator('.vp-close').click();
+            await expect(drawer).toHaveAttribute('aria-hidden', 'true');
+
+            const region = await openRoutineReview(page);
+            await expect(region).toContainText(reviewPhrase('Biceps — 2 credits'));
+            await expect(region).toContainText(reviewPhrase('Weighted Pull Ups · 4 sets · indirect · 2 credits'));
+            await expect(region).toContainText(REVIEW_TWO_METHODS);
+        });
+
+    motionTest('the review works with no active Volume Splitter plan', async ({ page }) => {
+        await addExerciseToPlan(page, 'Bench Press', 3);
+        await page.goto(ROUTES.WORKOUT_PLAN);
+        await waitForPageReady(page);
+        await expect(page.locator('#vpActiveSummary')).toContainText('No active plan');
+
+        const region = await openRoutineReview(page);
+        await expect(region).toContainText(reviewPhrase('3 prescribed sets'));
+        await expect(region).toContainText(reviewPhrase('Chest — 3 credits'));
+        await expect(region).toContainText(REVIEW_TWO_METHODS);
+        await expect(region).not.toContainText('Review unavailable');
+    });
+});

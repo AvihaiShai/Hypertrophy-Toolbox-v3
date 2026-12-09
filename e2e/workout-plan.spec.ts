@@ -12,8 +12,9 @@ import {
   noNamedMotion, observed, ordinaryWitness, readMotion, readScroll, stationaryHover,
 } from './motion-feedback';
 import { armMotionTrace, nextMotionFrames, targetPaint, targetPosition } from './motion-interactions';
-import type { Locator, Page, Route } from '@playwright/test';
+import type { Locator, Page, Request, Route } from '@playwright/test';
 import { test, expect } from './console-guard';
+import reviewMocks from './fixtures/routine-review-mocks.json';
 import {
   API_ENDPOINTS,
   ROUTES,
@@ -1755,6 +1756,31 @@ test.describe('Plan redesign characterization', () => {
     await expect(routineTab(page, 'all')).toHaveAttribute('aria-selected', 'true');
     await expect(planRows(page).locator('.exercise-name')).toHaveText([DEADLIFT]);
   });
+
+  test('returns to All with the Routine Review still open when the selected routine loses its last exercise', async ({ page }) => {
+    // #871 criterion 14: the characterization above, with the review open.
+    await addPlanRow(page.request, ROUTINE_A, SQUAT);
+    await addPlanRow(page.request, ROUTINE_B, DEADLIFT);
+    await loadPlan(page);
+    await routineTab(page, ROUTINE_A).click();
+    await openReview(page);
+    const region = reviewRegion(page);
+    await expect(region.getByRole('button', { name: `${SQUAT} · 3 sets`, exact: true })).toBeVisible();
+    const deleted = page.waitForResponse(response => new URL(response.url()).pathname === '/remove_exercise');
+    await planRows(page).getByRole('button', { name: 'Remove' }).click();
+    expect((await deleted).ok()).toBe(true);
+    await expect(routineTab(page, ROUTINE_A)).toHaveCount(0);
+    await expect(routineTab(page, 'all')).toHaveAttribute('aria-selected', 'true');
+    await expect(planRows(page).locator('.exercise-name')).toHaveText([DEADLIFT]);
+
+    await expect(reviewToggle(page)).toHaveAttribute('aria-expanded', 'true');
+    await expect(region).toBeVisible();
+    await expect(region).toContainText(ALL_ROUTINES);
+    await expect(region).toHaveAttribute('data-review-state', 'ready');
+    await expect(region).toContainText(phrase('3 prescribed sets'));
+    await expect(region.getByRole('button', { name: `${DEADLIFT} · 3 sets`, exact: true })).toBeVisible();
+    await expect(region.getByRole('button', { name: `${SQUAT} · 3 sets`, exact: true })).toHaveCount(0);
+  });
 });
 
 test.describe('Plan redesign acceptance', () => {
@@ -3102,9 +3128,12 @@ test.describe('Grouped desktop Plan table', () => {
     await expectMuscleText('simple', 'after a toggle from a Scientific first render');
   });
 
-  for (const viewport of [{ width: 1903, height: 1080 }, { width: 1920, height: 1080 }, { width: 2560, height: 1440 }]) {
+  // Each width runs twice: as #848 measured it, and with the Routine Review open (#871 criterion 32).
+  for (const [viewport, reviewOpen] of [{ width: 1903, height: 1080 }, { width: 1920, height: 1080 }, { width: 2560, height: 1440 }]
+    .flatMap(viewport => [[viewport, false], [viewport, true]] as const)) {
     // 1903 px is 1920 px less a classic 17 px Windows page scrollbar, which headless Chromium hides.
-    test(`fits the long-value Plan without sideways scrolling at ${viewport.width} px in both modes`, async ({ page }) => {
+    test(`fits the long-value Plan without sideways scrolling at ${viewport.width} px in both modes` +
+      (reviewOpen ? ' with the Routine Review open' : ''), async ({ page }) => {
       await page.setViewportSize(viewport);
       const exercises = [...new Set([...LONGEST_VALUES.map(([exercise]) => exercise), LONGEST_NAME])];
       for (const exercise of exercises) await addPlanRow(page.request, ROUTINE_A, exercise, WIDEST_NUMBERS);
@@ -3121,10 +3150,11 @@ test.describe('Grouped desktop Plan table', () => {
       await loadPlan(page);
       await expect(planRows(page)).toHaveCount(records.length);
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      if (reviewOpen) await openReview(page);
       for (const mode of ['simple', 'advanced'] as const) {
         await setPlanView(page, mode);
         const fit = await measurePlanFit(page);
-        const where = `${mode} at ${viewport.width} px`;
+        const where = `${mode} at ${viewport.width} px` + (reviewOpen ? ' with the review open' : '');
         const linesPerRow = mode === 'simple' ? 3 : 8;
         expect(fit.groupValues, `${where}: every grouped value was measured`).toBe(records.length * linesPerRow);
         expect(fit.numbers, `${where}: every Reps, Weight and RPE value was measured`).toBe(records.length * 4);
@@ -3134,6 +3164,13 @@ test.describe('Grouped desktop Plan table', () => {
           .toEqual(records.map(() => true));
         expect.soft(fit.problems, `${where}: values stay inside their own boxes`).toEqual([]);
         expect.soft(fit.exerciseWidth, `${where}: Exercise header width`).toBeGreaterThanOrEqual(220);
+        if (reviewOpen) {
+          await expect(reviewRegion(page)).toHaveAttribute('data-review-state', 'ready');
+          expect.soft(await reviewRegion(page).evaluate(region => region.scrollWidth - region.clientWidth),
+            `${where}: the review does not scroll sideways`).toBeLessThanOrEqual(1);
+          expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+            `${where}: the page does not scroll sideways`).toBeLessThanOrEqual(0);
+        }
       }
     });
   }
@@ -3348,4 +3385,700 @@ test.describe('Motion acceptance · Execution Style footer held paint', () => {
       }
     });
   }
+});
+
+/*
+ * Routine Review (#871): Plan v2 D6 and D8 in docs/training-advisor/PLANNING.md, with the
+ * owner's C7 request contract. The All tab sends GET /api/routine_review; a routine tab sends
+ * POST /api/routine_review with { routine } in its JSON body, so no URL carries a routine name.
+ *
+ * Real-data credits are asserted only for Bench Press and Weighted Pull Ups, which
+ * E2E_REAL_DATA_EXERCISES in tests/test_routine_review_mappings.py pins across both catalogs.
+ * Every other state comes from e2e/fixtures/routine-review-mocks.json, whose payloads
+ * tests/test_routine_review_routes.py holds to a real review's key sets, types and consistency.
+ */
+const REVIEW_BENCH = 'Bench Press';
+const REVIEW_PULL_UPS = 'Weighted Pull Ups';
+// Each other's only same-muscle, same-equipment alternative, so the swap is deterministic
+// (exercise-interactions.spec.ts). Their review credits are never asserted.
+const SWAP_FROM = 'Machine Reverse Fly';
+const SWAP_TO = 'Machine Overhand Row';
+const MOCK_A = reviewMocks.routines.a;
+const MOCK_B = reviewMocks.routines.b;
+const ALL_ROUTINES = 'All routines, once each';
+const INCOMPLETE = 'Incomplete review — the muscle totals leave out sets the app could not credit.';
+const TWO_METHODS = 'Routine review gives full credit for direct work and half credit for indirect work. ' +
+  'Volume targets uses a different counting method, so the totals can differ.';
+// C7: a space and a non-ASCII letter, so its encoded forms differ from it; the ASCII token survives every encoding.
+const URL_SENTINEL_ROUTINE = 'Wrenfield Ølstue Day';
+const URL_SENTINEL_TOKEN = 'Wrenfield';
+const REVIEW_FAILURE = {
+  ok: false, status: 'error', message: 'Failed to build routine review',
+  error: { code: 'INTERNAL_ERROR', message: 'Failed to build routine review' },
+};
+
+function reviewToggle(page: Page) {
+  return page.locator('#routine-review-toggle');
+}
+
+function reviewRegion(page: Page) {
+  return page.locator('#routine-review');
+}
+
+function isReviewUrl(url: URL) {
+  return url.pathname === API_ENDPOINTS.ROUTINE_REVIEW;
+}
+
+function reviewBody(data: object) {
+  return { ok: true, status: 'success', data };
+}
+
+/** The routine a review request names in its JSON body, or undefined for a GET or a body without one. */
+function reviewedRoutine(request: Request): unknown {
+  if (request.method() !== 'POST') return undefined;
+  try {
+    return (request.postDataJSON() as { routine?: unknown } | null)?.routine;
+  } catch {
+    return undefined;
+  }
+}
+
+function reviewCall(request: Request) {
+  return { method: request.method(), search: new URL(request.url()).search, routine: reviewedRoutine(request) };
+}
+
+/** Whole text only: "5 prescribed sets" must not match inside "15 prescribed sets", nor "1 set" inside "1 sets". */
+function phrase(text: string) {
+  return new RegExp('(?<![\\w.])' + escapeRegExp(text) + '(?!\\w)');
+}
+
+async function reviewHandled(page: Page) {
+  return Number(await reviewRegion(page).getAttribute('data-review-handled'));
+}
+
+async function openReview(page: Page, state: 'ready' | 'empty' | 'error' = 'ready') {
+  const toggle = reviewToggle(page);
+  await expect(toggle).toHaveText('Review this routine');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(reviewRegion(page)).toBeVisible();
+  await expect(reviewRegion(page)).toHaveAttribute('data-review-state', state);
+}
+
+function collectReviewRequests(page: Page) {
+  const requests: Request[] = [];
+  page.on('request', request => {
+    if (isReviewUrl(new URL(request.url()))) requests.push(request);
+  });
+  return requests;
+}
+
+async function mockReview(page: Page, data: object) {
+  await page.route(isReviewUrl, route => route.fulfill({ json: reviewBody(data) }));
+}
+
+/** Hold the next review request until `release()`, then answer it with `respond` (the server by default). */
+async function holdNextReview(page: Page, respond: (route: Route) => Promise<void> = route => route.continue()) {
+  let open: () => void = () => {};
+  const gate = new Promise<void>(resolve => { open = resolve; });
+  const requests: Request[] = [];
+  await page.route(isReviewUrl, async route => {
+    requests.push(route.request());
+    await gate;
+    await respond(route);
+  }, { times: 1 });
+  return { release: () => open(), requests };
+}
+
+function readStorageKeys(page: Page) {
+  return page.evaluate(() => {
+    const keys = (storage: Storage) => Array.from({ length: storage.length }, (_, index) => storage.key(index) ?? '').sort();
+    return { local: keys(localStorage), session: keys(sessionStorage) };
+  });
+}
+
+function markSamePage(page: Page) {
+  return page.evaluate(() => { (window as unknown as { routineReviewSamePage?: boolean }).routineReviewSamePage = true; });
+}
+
+function isSamePage(page: Page) {
+  return page.evaluate(() => (window as unknown as { routineReviewSamePage?: boolean }).routineReviewSamePage === true);
+}
+
+async function editPlanSets(page: Page, id: number, sets: number) {
+  const field = planRow(page, id).locator('[data-field="sets"]');
+  await field.getByRole('button').click();
+  const editor = field.getByRole('spinbutton');
+  await editor.fill(String(sets));
+  const update = page.waitForResponse(response => new URL(response.url()).pathname === API_ENDPOINTS.UPDATE_EXERCISE);
+  await editor.press('Enter');
+  expect((await update).ok()).toBe(true);
+  await expect(field).toHaveText(String(sets));
+}
+
+async function savePlanExecutionStyle(page: Page, id: number, style: 'EMOM' | 'AMRAP' | 'Standard') {
+  await planRow(page, id).locator('.execution-style-cell .badge').click();
+  const picker = page.locator('.execution-style-picker');
+  await picker.getByText(style, { exact: true }).click();
+  const saved = page.waitForResponse(response => new URL(response.url()).pathname === '/api/execution_style' &&
+    response.request().method() === 'POST');
+  await picker.getByRole('button', { name: 'Apply' }).click();
+  const response = await saved;
+  expect(response.ok()).toBe(true);
+  await expect(picker).toHaveCount(0);
+  return response.request().postDataJSON() as { emom_rounds?: number };
+}
+
+async function addThroughForm(page: Page, exercise: string, sets: number) {
+  await page.locator('#routine-env').selectOption('GYM');
+  await page.locator('#routine-program').selectOption('Full Body');
+  const catalog = page.waitForResponse(response => new URL(response.url()).pathname.startsWith('/get_routine_exercises/'));
+  await page.locator('#routine-day').selectOption('Workout A');
+  expect((await catalog).ok()).toBe(true);
+  const estimates = page.waitForResponse(response => new URL(response.url()).pathname === '/api/user_profile/estimate');
+  await page.locator('#exercise').selectOption(exercise, { force: true });
+  expect((await estimates).ok()).toBe(true);
+  await waitForWorkoutPlanReady(page);
+  await page.locator('#sets').fill(String(sets));
+  const added = page.waitForResponse(response => new URL(response.url()).pathname === API_ENDPOINTS.ADD_EXERCISE);
+  await page.locator('#add_exercise_btn').click();
+  expect((await added).ok()).toBe(true);
+  await expect(planRows(page).locator('.exercise-name').filter({ hasText: new RegExp('^' + escapeRegExp(exercise) + '$') }))
+    .toHaveCount(1);
+}
+
+async function swapPlanRowTo(page: Page, id: number, replacement: string) {
+  const swapped = page.waitForResponse(response => new URL(response.url()).pathname === API_ENDPOINTS.REPLACE_EXERCISE);
+  await planRow(page, id).getByRole('button', { name: 'Swap exercise' }).click();
+  const response = await swapped;
+  expect(response.ok()).toBe(true);
+  expect((await response.json()).data.new_exercise, 'precondition: the only same-muscle, same-equipment alternative')
+    .toBe(replacement);
+  await expect(planRow(page, id).locator('.exercise-name')).toHaveText(replacement);
+}
+
+async function removePlanRow(page: Page, id: number) {
+  const removed = page.waitForResponse(response => new URL(response.url()).pathname === API_ENDPOINTS.REMOVE_EXERCISE);
+  await planRow(page, id).getByRole('button', { name: 'Remove' }).click();
+  expect((await removed).ok()).toBe(true);
+  await expect(planRow(page, id)).toHaveCount(0);
+}
+
+async function clearPlanFromMore(page: Page) {
+  await moreButton(page).click();
+  await page.getByRole('menuitem', { name: 'Clear Plan' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Clear Workout Plan' });
+  await expect(dialog).toBeVisible();
+  const cleared = page.waitForResponse(response => new URL(response.url()).pathname === '/clear_workout_plan');
+  await dialog.locator('#confirmClearPlanBtn').click();
+  expect((await cleared).ok()).toBe(true);
+  await expect(planRows(page)).toHaveCount(0);
+}
+
+/** Words a detail line states next to one muscle and no other listed muscle (criterion 9, D6 Exercise detail). */
+function exclusiveRoleWords(panel: Locator, muscles: string[], words: string[]) {
+  return panel.evaluate((root, { muscles, words }) => {
+    const text = (node: Element) => node.textContent ?? '';
+    const nodes = [root, ...root.querySelectorAll('*')];
+    return Object.fromEntries(muscles.map(muscle => [muscle, words.filter(phrase => {
+      const holders = nodes.filter(node => text(node).includes(muscle) && text(node).includes(phrase));
+      const smallest = holders.filter(node => !holders.some(other => other !== node && node.contains(other)));
+      return smallest.some(node => muscles.every(other => other === muscle || !text(node).includes(other)));
+    })]));
+  }, { muscles, words });
+}
+
+test.describe('Routine Review', () => {
+  test('starts closed, sends nothing while closed, opens with one POST and starts collapsed after a reload', async ({ page }) => {
+    // Criteria 19 and 36; D6 Markup and Persistence; the C7 request form.
+    await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+    const [bench] = await planData(page.request);
+    const requests = collectReviewRequests(page);
+    const initialDrawer = page.waitForResponse(response => new URL(response.url()).pathname === '/api/volume_progress');
+    await loadPlan(page);
+    await waitForWorkoutPlanReady(page);
+    expect((await initialDrawer).ok()).toBe(true);
+    const toggle = reviewToggle(page);
+    const region = reviewRegion(page);
+    await expect(toggle).toHaveText('Review this routine');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle).toHaveAttribute('aria-controls', 'routine-review');
+    await expect(region).toBeHidden();
+    await expect(region).toHaveAttribute('aria-labelledby', 'routine-review-heading');
+    await expect(region).toHaveAttribute('data-review-state', 'closed');
+    await expect(region).toHaveAttribute('data-review-handled', '0');
+
+    // A tab click and a set edit while closed. The drawer refetches 150 ms after the edit's
+    // event, so once its response is in, a closed review that reacted would have sent a request.
+    await routineTab(page, 'all').click();
+    await routineTab(page, ROUTINE_A).click();
+    const drawer = page.waitForResponse(response => new URL(response.url()).pathname === '/api/volume_progress');
+    await editPlanSets(page, bench.id, 4);
+    expect((await drawer).ok()).toBe(true);
+    expect(requests.map(reviewCall), 'no review request while the review is closed').toEqual([]);
+
+    const storage = await readStorageKeys(page);
+    await openReview(page);
+    expect(requests.map(reviewCall)).toEqual([{ method: 'POST', search: '', routine: ROUTINE_A }]);
+    expect(requests[0].postDataJSON()).toEqual({ routine: ROUTINE_A });
+    await expect(region).toContainText(phrase('4 prescribed sets'));
+    expect(await readStorageKeys(page), 'opening the review stores nothing').toEqual(storage);
+
+    const drawerAfterReload = page.waitForResponse(response => new URL(response.url()).pathname === '/api/volume_progress');
+    await loadPlan(page, true);
+    expect((await drawerAfterReload).ok()).toBe(true);
+    await expect(reviewToggle(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(reviewRegion(page)).toBeHidden();
+    await expect(reviewRegion(page)).toHaveAttribute('data-review-state', 'closed');
+    await expect(reviewRegion(page)).toHaveAttribute('data-review-handled', '0');
+    expect(requests, 'the reload sent no review request').toHaveLength(1);
+    expect(await readStorageKeys(page), 'the reload finds no stored review state').toEqual(storage);
+  });
+
+  test('shows the real Bench Press credits, contribution rows and the two-methods line', async ({ page }) => {
+    // Criterion 1 (real credits) and criterion 10's line; D6 Content and Exercise detail.
+    await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+    const [bench] = await planData(page.request);
+    await loadPlan(page);
+    await openReview(page);
+    const region = reviewRegion(page);
+    for (const text of [
+      '3 prescribed sets', 'Chest — 3 credits', 'Triceps — 1.5 credits',
+      'Bench Press · 3 sets · direct · 3 credits', 'Bench Press · 3 sets · indirect · 1.5 credits', TWO_METHODS,
+    ]) {
+      await expect(region).toContainText(phrase(text));
+    }
+    await expect(region).not.toContainText(INCOMPLETE);
+    await expect(region).not.toContainText('not counted toward muscle credits');
+    const detail = region.getByRole('button', { name: 'Bench Press · 3 sets', exact: true });
+    await expect(detail).toHaveAttribute('aria-expanded', 'false');
+    await expect(detail).toHaveAttribute('aria-controls', `routine-review-exercise-${bench.id}`);
+  });
+
+  test('a populated review lists credits, lower bounds, uncounted sets, exclusions and formats', async ({ page }) => {
+    // Criteria 1 (the not-counted line), 2, 7 and 8, from a mock.
+    await addPlanRow(page.request, MOCK_A, REVIEW_BENCH);
+    await mockReview(page, reviewMocks.payloads.populated);
+    await loadPlan(page);
+    await openReview(page);
+    const region = reviewRegion(page);
+    for (const text of [
+      MOCK_A, '12 prescribed sets', INCOMPLETE,
+      '2 sets not counted toward muscle credits — exercise mapping unavailable.',
+      'Chest — 3 credits', 'Triceps — 1.5 credits', 'Latissimus-Dorsi — 4 credits', 'Middle-Traps — 3 credits',
+      'Biceps — at least 2 credits', 'Forearms — credit unknown',
+      'Synthetic Weighted Pulldown · 4 sets · indirect · 2 credits',
+      'Synthetic Cable Row · 3 sets · role not yet reviewed',
+      'Not counted: mobility or recovery', 'Not counted: format not supported', TWO_METHODS,
+    ]) {
+      await expect(region).toContainText(phrase(text));
+    }
+    // Criterion 7: only the muscles with an unknown contribution are marked.
+    for (const muscle of ['Chest', 'Triceps', 'Latissimus-Dorsi', 'Middle-Traps']) {
+      await expect(region).not.toContainText(`${muscle} — at least`);
+      await expect(region).not.toContainText(`${muscle} — credit unknown`);
+    }
+    // Criterion 2: each excluded and unsupported row is listed with its sets or rounds.
+    for (const [name, prescribed] of [
+      ['Synthetic Hip Opener', '2 sets'], ['Synthetic Butterfly Stretch', '1 set'],
+      ['Synthetic Burpee Ladder', 'EMOM · 10 rounds'], ['Synthetic Push-up Finisher', 'AMRAP · 3 sets'],
+      ['Synthetic Legacy Dip', 'Unrecognized format · 3 sets'],
+    ]) {
+      const item = region.getByRole('listitem').filter({ hasText: name });
+      await expect(item, `${name} is listed once`).toHaveCount(1);
+      await expect(item).toContainText(phrase(prescribed));
+      await expect(region.getByRole('button', { name: new RegExp('^' + escapeRegExp(name)) }), `${name} is not counted`)
+        .toHaveCount(0);
+    }
+    for (const [id, name] of [
+      [101, 'Synthetic Flat Press · 3 sets'], [102, 'Synthetic Unmapped Lunge · 2 sets'],
+      [103, 'Synthetic Cable Row · 3 sets'], [104, 'Synthetic Weighted Pulldown · 4 sets'],
+    ] as const) {
+      const detail = region.getByRole('button', { name, exact: true });
+      await expect(detail).toHaveAttribute('aria-expanded', 'false');
+      await expect(detail).toHaveAttribute('aria-controls', `routine-review-exercise-${id}`);
+    }
+  });
+
+  test('an exercise detail states each role in words and exactly one remainder line', async ({ page }) => {
+    // Criterion 9 and the remainder line for both `remaining` values (A1), from a mock.
+    await addPlanRow(page.request, MOCK_A, REVIEW_BENCH);
+    await mockReview(page, reviewMocks.payloads.details);
+    await loadPlan(page);
+    await openReview(page);
+    const region = reviewRegion(page);
+    const remainder = (panel: Locator) => panel.getByText(/^All other muscles — /);
+    const openDetail = async (name: string, id: number) => {
+      const button = region.getByRole('button', { name, exact: true });
+      await expect(button).toHaveAttribute('aria-controls', `routine-review-exercise-${id}`);
+      await button.click();
+      await expect(button).toHaveAttribute('aria-expanded', 'true');
+      const panel = page.locator(`#routine-review-exercise-${id}`);
+      await expect(panel).toBeVisible();
+      return panel;
+    };
+
+    const incline = await openDetail('Synthetic Incline Press · 3 sets', 201);
+    const roleWords = ['Direct — 1 credit per set', 'Indirect — 0.5 credit per set', 'Reviewed: no credit', 'Not yet reviewed'];
+    await expect.poll(() => exclusiveRoleWords(incline, ['Chest', 'Triceps', 'Forearms', 'Rear-Shoulder'], roleWords), {
+      message: 'each listed muscle shares a line with its own role words, and a reviewed zero reads differently from an unknown',
+    }).toEqual({
+      Chest: ['Direct — 1 credit per set'], Triceps: ['Indirect — 0.5 credit per set'],
+      Forearms: ['Reviewed: no credit'], 'Rear-Shoulder': ['Not yet reviewed'],
+    });
+    await expect(remainder(incline)).toHaveCount(1);
+    await expect(remainder(incline)).toHaveText('All other muscles — reviewed: no credit');
+
+    const landmine = await openDetail('Synthetic Landmine Press · 2 sets', 202);
+    await expect(remainder(landmine)).toHaveCount(1);
+    await expect(remainder(landmine)).toHaveText('All other muscles — not yet reviewed');
+
+    const lunge = await openDetail('Synthetic Unmapped Lunge · 2 sets', 203);
+    await expect(lunge).toContainText('Exercise mapping unavailable.');
+    await expect(remainder(lunge)).toHaveCount(0);
+
+    // Open details stay open across an in-page refresh (D6).
+    const handled = await reviewHandled(page);
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent('workout-plan:volume-affecting-change', {
+      detail: { reason: 'e2e-routine-review-refresh' },
+    })));
+    await expect.poll(() => reviewHandled(page), { message: 'the refresh was handled' }).toBeGreaterThan(handled);
+    await expect(region).toHaveAttribute('data-review-state', 'ready');
+    for (const name of ['Synthetic Incline Press · 3 sets', 'Synthetic Landmine Press · 2 sets', 'Synthetic Unmapped Lunge · 2 sets']) {
+      await expect(region.getByRole('button', { name, exact: true })).toHaveAttribute('aria-expanded', 'true');
+    }
+    // D6 Focus: the last-clicked detail held focus inside the region, so the re-render returns it there.
+    await expect(region.getByRole('button', { name: 'Synthetic Unmapped Lunge · 2 sets', exact: true })).toBeFocused();
+  });
+
+  test('a scope with no exercises shows the empty state, not an error', async ({ page }) => {
+    // Criterion 15, from a mock; the real Clear Plan path is in the refresh test below.
+    await addPlanRow(page.request, MOCK_A, REVIEW_BENCH);
+    await mockReview(page, reviewMocks.payloads.empty);
+    await loadPlan(page);
+    await openReview(page, 'empty');
+    const region = reviewRegion(page);
+    await expect(region).toContainText('No exercises to review.');
+    await expect(region).not.toContainText('Review unavailable');
+    await expect(region.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
+  });
+
+  test('switching tabs changes the scope at once and labels All as all routines once each', async ({ page }) => {
+    // Criterion 12; D6 Scope change. Each next response is held, so the scope line must change before it returns.
+    await addPlanRow(page.request, MOCK_A, REVIEW_BENCH);
+    await addPlanRow(page.request, MOCK_B, REVIEW_PULL_UPS, { sets: 4 });
+    const requests = collectReviewRequests(page);
+    await loadPlan(page);
+    await routineTab(page, MOCK_A).click();
+    await openReview(page);
+    const region = reviewRegion(page);
+    await expect(region).toContainText(MOCK_A);
+    await expect(region).toContainText(phrase('Chest — 3 credits'));
+
+    let previous = ['3 prescribed sets', 'Chest — 3 credits'];
+    for (const [tab, label, settled] of [
+      [MOCK_B, MOCK_B, ['4 prescribed sets', 'Biceps — 2 credits']],
+      ['all', ALL_ROUTINES, ['7 prescribed sets', 'Chest — 3 credits', 'Biceps — 2 credits']],
+    ] as const) {
+      const gate = await holdNextReview(page);
+      try {
+        await routineTab(page, tab).click();
+        await expect.poll(() => gate.requests.length, { message: `${label}: one review request is held` }).toBe(1);
+        await expect(region).toHaveAttribute('data-review-state', 'loading');
+        await expect(region).toContainText(label);
+        await expect(region).toContainText('Loading review…');
+        for (const text of previous) await expect(region, `${label}: the previous result is cleared`).not.toContainText(phrase(text));
+      } finally {
+        gate.release();
+      }
+      await expect(region).toHaveAttribute('data-review-state', 'ready');
+      for (const text of settled) await expect(region).toContainText(phrase(text));
+      previous = [...settled];
+    }
+    expect(requests.map(reviewCall)).toEqual([
+      { method: 'POST', search: '', routine: MOCK_A },
+      { method: 'POST', search: '', routine: MOCK_B },
+      { method: 'GET', search: '', routine: undefined },
+    ]);
+  });
+
+  test('an open review refreshes in place after a set edit, an add and a swap', async ({ page }) => {
+    // Criterion 16 (set edit, add, swap); D6 "same scope keeps the current result" and Updating….
+    await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+    await addPlanRow(page.request, ROUTINE_A, SWAP_FROM);
+    const rows = await planData(page.request);
+    const bench = rows.find(row => row.exercise === REVIEW_BENCH)!;
+    const fly = rows.find(row => row.exercise === SWAP_FROM)!;
+    await loadPlan(page);
+    await routineTab(page, ROUTINE_A).click();
+    await markSamePage(page);
+    await openReview(page);
+    const region = reviewRegion(page);
+    await expect(region).toContainText(phrase('6 prescribed sets'));
+    await expect(region).toContainText(phrase('Chest — 3 credits'));
+
+    const gate = await holdNextReview(page);
+    try {
+      await editPlanSets(page, bench.id, 4);
+      await expect.poll(() => gate.requests.length, { message: 'the set edit sent a review request' }).toBe(1);
+      await expect(region).toHaveAttribute('data-review-state', 'updating');
+      await expect(region).toHaveAttribute('aria-busy', 'true');
+      await expect(region).toContainText('Updating…');
+      await expect(region, 'the current result stays visible while it updates').toContainText(phrase('6 prescribed sets'));
+    } finally {
+      gate.release();
+    }
+    await expect(region).toHaveAttribute('data-review-state', 'ready');
+    await expect(region).not.toHaveAttribute('aria-busy', 'true');
+    for (const text of ['7 prescribed sets', 'Chest — 4 credits', 'Triceps — 2 credits']) {
+      await expect(region).toContainText(phrase(text));
+    }
+
+    await addThroughForm(page, REVIEW_PULL_UPS, 4);
+    await expect(region).toContainText(phrase('11 prescribed sets'));
+    await expect(region).toContainText(phrase('Biceps — 2 credits'));
+    await expect(region.getByRole('button', { name: `${REVIEW_PULL_UPS} · 4 sets`, exact: true })).toBeVisible();
+
+    await swapPlanRowTo(page, fly.id, SWAP_TO);
+    await expect(region.getByRole('button', { name: `${SWAP_TO} · 3 sets`, exact: true })).toBeVisible();
+    await expect(region.getByRole('button', { name: `${SWAP_FROM} · 3 sets`, exact: true })).toHaveCount(0);
+    await expect(region).toHaveAttribute('data-review-state', 'ready');
+    await expect(reviewToggle(page)).toHaveAttribute('aria-expanded', 'true');
+    expect(await isSamePage(page), 'no page reload').toBe(true);
+  });
+
+  test('an execution-style change, a remove and Clear Plan update an open review', async ({ page }) => {
+    // Criteria 5, 15 and 16 (execution style, remove, clear).
+    await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+    await addPlanRow(page.request, ROUTINE_A, REVIEW_PULL_UPS, { sets: 4 });
+    const rows = await planData(page.request);
+    const bench = rows.find(row => row.exercise === REVIEW_BENCH)!;
+    const pullUps = rows.find(row => row.exercise === REVIEW_PULL_UPS)!;
+    await loadPlan(page);
+    // The Execution Style badge is a Scientific-view column at this width.
+    await setPlanView(page, 'advanced');
+    await routineTab(page, ROUTINE_A).click();
+    await markSamePage(page);
+    await openReview(page);
+    const region = reviewRegion(page);
+    await expect(region).toContainText(phrase('7 prescribed sets'));
+    await expect(region).toContainText(phrase('Chest — 3 credits'));
+
+    const saved = await savePlanExecutionStyle(page, bench.id, 'EMOM');
+    expect(saved.emom_rounds, 'precondition: the picker saved a round count').toEqual(expect.any(Number));
+    await expect(region).toContainText(phrase('4 prescribed sets'));
+    await expect(region).not.toContainText('Chest — ');
+    await expect(region).toContainText('Not counted: format not supported');
+    await expect(region.getByRole('listitem').filter({ hasText: REVIEW_BENCH })).toContainText(`EMOM · ${saved.emom_rounds} rounds`);
+    await expect(region.getByRole('button', { name: `${REVIEW_BENCH} · 3 sets`, exact: true })).toHaveCount(0);
+
+    await removePlanRow(page, pullUps.id);
+    await expect(region.getByRole('button', { name: `${REVIEW_PULL_UPS} · 4 sets`, exact: true })).toHaveCount(0);
+    await expect(region).not.toContainText('Biceps — ');
+    await expect(region).toContainText(`EMOM · ${saved.emom_rounds} rounds`);
+    await expect(region).toHaveAttribute('data-review-state', 'ready');
+
+    await clearPlanFromMore(page);
+    await expect(region).toHaveAttribute('data-review-state', 'empty');
+    await expect(region).toContainText('No exercises to review.');
+    await expect(region).not.toContainText('Review unavailable');
+    await expect(reviewToggle(page)).toHaveAttribute('aria-expanded', 'true');
+    expect(await isSamePage(page), 'no page reload').toBe(true);
+  });
+
+  test('a late response for routine A never replaces the result for routine B', async ({ page }) => {
+    // Criterion 17; D8 late-response technique. A's response is held and carries a visibly different body.
+    await addPlanRow(page.request, MOCK_A, REVIEW_BENCH);
+    await addPlanRow(page.request, MOCK_B, REVIEW_PULL_UPS, { sets: 4 });
+    let releaseA: () => void = () => {};
+    const heldA = new Promise<void>(resolve => { releaseA = resolve; });
+    const requestsForA: Request[] = [];
+    await page.route(isReviewUrl, async route => {
+      const routine = reviewedRoutine(route.request());
+      if (routine === MOCK_A) {
+        requestsForA.push(route.request());
+        await heldA;
+        await route.fulfill({ json: reviewBody(reviewMocks.payloads.lateA) });
+      } else if (routine === MOCK_B) {
+        await route.fulfill({ json: reviewBody(reviewMocks.payloads.lateB) });
+      } else {
+        await route.continue();
+      }
+    });
+    const region = reviewRegion(page);
+    try {
+      await loadPlan(page);
+      await routineTab(page, MOCK_A).click();
+      await expect(reviewToggle(page)).toHaveAttribute('aria-expanded', 'false');
+      await reviewToggle(page).click();
+      await expect.poll(() => requestsForA.length, { message: "A's request is held" }).toBe(1);
+      await expect(region).toHaveAttribute('data-review-state', 'loading');
+      await routineTab(page, MOCK_B).click();
+      await expect(region).toHaveAttribute('data-review-state', 'ready');
+      await expect(region).toContainText(phrase('6 prescribed sets'));
+      const handled = await reviewHandled(page);
+      const late = page.waitForResponse(response => response.request() === requestsForA[0]);
+      releaseA();
+      expect((await late).ok()).toBe(true);
+      await expect.poll(() => reviewHandled(page), { message: "A's late response was handled" }).toBeGreaterThan(handled);
+    } finally {
+      releaseA();
+    }
+    await expect(region).toHaveAttribute('data-review-state', 'ready');
+    await expect(region).toContainText(MOCK_B);
+    await expect(region).toContainText(phrase('6 prescribed sets'));
+    await expect(region.getByRole('button', { name: 'Synthetic Fresh Marker Row · 6 sets', exact: true })).toBeVisible();
+    await expect(region).not.toContainText('Synthetic Stale Marker Press');
+    await expect(region).not.toContainText(phrase('9 prescribed sets'));
+  });
+
+  test('an earlier response for routine A never replaces the result that includes a newer edit', async ({ page }) => {
+    // Criterion 18: the opening request is held and answered with a visibly different body
+    // after the set edit's own request has rendered the real result.
+    await addPlanRow(page.request, MOCK_A, REVIEW_BENCH);
+    const [bench] = await planData(page.request);
+    await loadPlan(page);
+    const gate = await holdNextReview(page, route => route.fulfill({ json: reviewBody(reviewMocks.payloads.lateA) }));
+    const region = reviewRegion(page);
+    try {
+      await expect(reviewToggle(page)).toHaveAttribute('aria-expanded', 'false');
+      await reviewToggle(page).click();
+      await expect.poll(() => gate.requests.length, { message: 'the opening request is held' }).toBe(1);
+      await expect(region).toHaveAttribute('data-review-state', 'loading');
+      await editPlanSets(page, bench.id, 4);
+      await expect(region).toHaveAttribute('data-review-state', 'ready');
+      await expect(region).toContainText(phrase('4 prescribed sets'));
+      await expect(region).toContainText(phrase('Chest — 4 credits'));
+      const handled = await reviewHandled(page);
+      const earlier = page.waitForResponse(response => response.request() === gate.requests[0]);
+      gate.release();
+      expect((await earlier).ok()).toBe(true);
+      await expect.poll(() => reviewHandled(page), { message: 'the earlier response was handled' }).toBeGreaterThan(handled);
+    } finally {
+      gate.release();
+    }
+    await expect(region).toHaveAttribute('data-review-state', 'ready');
+    await expect(region).toContainText(phrase('4 prescribed sets'));
+    await expect(region).toContainText(phrase('Chest — 4 credits'));
+    await expect(region).not.toContainText('Synthetic Stale Marker Press');
+    await expect(region).not.toContainText(phrase('9 prescribed sets'));
+  });
+
+  test('no request URL carries the routine name while the review is used', async ({ page }) => {
+    // C7: select a synthetic routine's tab, open the review, switch to All and back, refresh in place.
+    await addPlanRow(page.request, URL_SENTINEL_ROUTINE, REVIEW_BENCH);
+    await addPlanRow(page.request, 'Aster Review Day', REVIEW_PULL_UPS, { sets: 4 });
+    const sentinelRow = (await planData(page.request)).find(row => row.routine === URL_SENTINEL_ROUTINE)!;
+    await loadPlan(page);
+    const sent: Request[] = [];
+    page.on('request', request => sent.push(request));
+    const region = reviewRegion(page);
+
+    await routineTab(page, URL_SENTINEL_ROUTINE).click();
+    await openReview(page);
+    await expect(region).toContainText(URL_SENTINEL_ROUTINE);
+    await expect(region).toContainText(phrase('3 prescribed sets'));
+    await routineTab(page, 'all').click();
+    await expect(region).toContainText(ALL_ROUTINES);
+    await expect(region).toHaveAttribute('data-review-state', 'ready');
+    await expect(region).toContainText(phrase('7 prescribed sets'));
+    await routineTab(page, URL_SENTINEL_ROUTINE).click();
+    await expect(region).toHaveAttribute('data-review-state', 'ready');
+    await expect(region).toContainText(phrase('3 prescribed sets'));
+    await editPlanSets(page, sentinelRow.id, 4);
+    await expect(region).toContainText(phrase('4 prescribed sets'));
+    await expect(region).toHaveAttribute('data-review-state', 'ready');
+
+    const reviews = sent.filter(request => isReviewUrl(new URL(request.url())));
+    const posts = reviews.filter(request => request.method() === 'POST');
+    const gets = reviews.filter(request => request.method() === 'GET');
+    expect(reviews.length - posts.length - gets.length, 'review requests are GET or POST only').toBe(0);
+    expect(posts.length, 'opening, returning to the routine and the set edit each send a POST').toBeGreaterThanOrEqual(3);
+    expect(gets.length, 'the All tab sends a GET').toBeGreaterThanOrEqual(1);
+    for (const post of posts) {
+      expect(new URL(post.url()).search, 'a routine review POST has no query string').toBe('');
+      expect(post.postDataJSON(), 'a routine review POST names the routine in its body').toEqual({ routine: URL_SENTINEL_ROUTINE });
+    }
+    for (const get of gets) {
+      expect(new URL(get.url()).search, 'the All review GET has no query string').toBe('');
+    }
+    const carriesName = (url: string) => {
+      let decoded = url;
+      try {
+        decoded = decodeURIComponent(url.replace(/\+/g, ' '));
+      } catch {
+        // A URL that does not decode is checked as sent.
+      }
+      return url.includes(URL_SENTINEL_TOKEN) || decoded.includes(URL_SENTINEL_ROUTINE) || decoded.includes(URL_SENTINEL_TOKEN);
+    };
+    expect(sent.map(request => request.method() + ' ' + request.url()).filter(carriesName),
+      'request URLs that carry the routine name').toEqual([]);
+  });
+
+  test.describe('failure', () => {
+    // These three errors are the stimulus of the test: every review request is answered with a 500.
+    // The review sends no retries, so each failed request logs each line once.
+    test.use({
+      consoleAllowlist: {
+        expected: [
+          {
+            match: 'Failed to load resource: the server responded with a status of 500 (Internal Server Error)',
+            reason: 'Chromium reports the deliberately mocked 500 from /api/routine_review',
+          },
+          {
+            match: /^\[req_\d+_[a-z0-9]+\] API Error: \{url: \/api\/routine_review, method: POST, status: 500, error: Object\}$/,
+            reason: 'fetch-wrapper.js reports the mocked 500 for the routine review',
+          },
+          {
+            match: /^\[req_\d+_[a-z0-9]+\] API Error \(final\): \{url: \/api\/routine_review, method: POST, error: Object\}$/,
+            reason: 'fetch-wrapper.js reports the final failure of the routine review request',
+          },
+        ],
+      },
+    });
+
+    test('a failed review shows Review unavailable · Retry, keeps focus, leaves the plan editable and recovers', async ({ page }) => {
+      // Criterion 20; D6 Failure and Focus.
+      await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+      const [bench] = await planData(page.request);
+      let failing = true;
+      await page.route(isReviewUrl, route => failing
+        ? route.fulfill({ status: 500, json: REVIEW_FAILURE })
+        : route.continue());
+      await loadPlan(page);
+      const toggle = reviewToggle(page);
+      const region = reviewRegion(page);
+      const retry = region.getByRole('button', { name: 'Retry', exact: true });
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await toggle.focus();
+      await page.keyboard.press('Enter');
+      await expect(region).toHaveAttribute('data-review-state', 'error');
+      await expect(region).toContainText('Review unavailable · Retry');
+      await expect(retry).toBeVisible();
+      await expect(toggle, 'focus outside the region stays where it was').toBeFocused();
+      await expect(page.locator(SELECTORS.TOAST), 'no toast').toBeHidden();
+      await expect(page.locator('.modal.show'), 'no modal').toHaveCount(0);
+
+      let handled = await reviewHandled(page);
+      await retry.focus();
+      await page.keyboard.press('Enter');
+      await expect.poll(() => reviewHandled(page), { message: 'the failed Retry was handled' }).toBeGreaterThan(handled);
+      await expect(region).toHaveAttribute('data-review-state', 'error');
+      await expect(retry, 'focus inside the re-rendered failure goes to Retry').toBeFocused();
+
+      handled = await reviewHandled(page);
+      await editPlanSets(page, bench.id, 4);
+      expect((await planData(page.request))[0].sets, 'the edit saved while the review failed').toBe(4);
+      await expect.poll(() => reviewHandled(page), { message: "the edit's refresh was handled" }).toBeGreaterThan(handled);
+      await expect(region).toHaveAttribute('data-review-state', 'error');
+
+      failing = false;
+      await retry.click();
+      await expect(region).toHaveAttribute('data-review-state', 'ready');
+      await expect(region).toContainText(phrase('Chest — 4 credits'));
+      await expect(retry).toHaveCount(0);
+      await expect(page.locator('#routine-review-heading'), 'focus moves to the heading, never to <body>').toBeFocused();
+    });
+  });
 });

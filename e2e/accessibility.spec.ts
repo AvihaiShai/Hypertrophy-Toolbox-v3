@@ -37,6 +37,7 @@ import { summaryResponse } from './summary-records';
 import { LONG_EXERCISE, PROFILE_DASHBOARD, serveProfileDashboard } from './profile-view-fixture';
 import { moreButton, planHeader, setDetails, setPlanView } from './workout-plan-redesign';
 import { requireIsolatedFixtureServer } from './body-composition-fixture';
+import reviewMocks from './fixtures/routine-review-mocks.json';
 import {
   CALCULATE_VOLUME, calculateVolume, deleteVolumeFixtures, expectDistributionKeyboardScroll, historyDelete, observeVolumeModal,
   readVolumeTextContrast, renderVolume, saveVolumeFixture, VOLUMES,
@@ -1187,6 +1188,146 @@ test.describe('Grouped Workout Plan accessibility', () => {
       }
     });
   }
+});
+
+/**
+ * Routine Review (#871 criterion 31; Plan v2 traceability row 31). The bar is zero violations,
+ * and nothing is added to AXE_REGISTER. State 1 is the mocked populated review with a lower
+ * bound, the incomplete marker, the not-counted line, the excluded and unsupported lists and one
+ * exercise detail open; state 2 is the error state with Retry. The route scan covers the closed toggle.
+ */
+const ROUTINE_REVIEW_FAILURE = {
+  ok: false, status: 'error', message: 'Failed to build routine review',
+  error: { code: 'INTERNAL_ERROR', message: 'Failed to build routine review' },
+};
+// The detail with an unknown role in the populated mock (plan row 103).
+const REVIEW_DETAIL = 'Synthetic Cable Row · 3 sets';
+const REVIEW_DETAIL_PANEL = '#routine-review-exercise-103';
+
+/** Serve the mocked populated review, or a 500 while `failing()` is true. */
+async function serveRoutineReview(page: Page, failing: () => boolean) {
+  await page.route(url => url.pathname === API_ENDPOINTS.ROUTINE_REVIEW, route => failing()
+    ? route.fulfill({ status: 500, json: ROUTINE_REVIEW_FAILURE })
+    : route.fulfill({ json: { ok: true, status: 'success', data: reviewMocks.payloads.populated } }));
+}
+
+/** Press `key` until `target` holds focus, as a keyboard user reaches it, and fail if it never does. */
+async function pressUntilFocused(page: Page, target: Locator, key: 'Tab' | 'Shift+Tab') {
+  for (let presses = 0; presses < 40; presses += 1) {
+    if (await target.evaluate(node => node === document.activeElement)) break;
+    await page.keyboard.press(key);
+  }
+  await expect(target).toBeFocused();
+}
+
+test.describe('Routine Review accessibility', () => {
+  // The error state is reached by answering the review with a mocked 500. The review sends no
+  // retries, so each failed request logs each line once.
+  test.use({ consoleAllowlist: { expected: [
+    {
+      match: 'Failed to load resource: the server responded with a status of 500 (Internal Server Error)',
+      reason: 'Chromium reports the deliberately mocked 500 from /api/routine_review',
+    }, {
+      match: /^\[req_\d+_[a-z0-9]+\] API Error: \{url: \/api\/routine_review, method: POST, status: 500, error: Object\}$/,
+      reason: 'fetch-wrapper.js reports the mocked 500 for the routine review',
+    }, {
+      match: /^\[req_\d+_[a-z0-9]+\] API Error \(final\): \{url: \/api\/routine_review, method: POST, error: Object\}$/,
+      reason: 'fetch-wrapper.js reports the final failure of the routine review request',
+    },
+  ] } });
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`axe: Routine Review populated with an exercise detail open, and its error state with Retry (${theme})`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.addInitScript(active => localStorage.setItem('darkMode', String(active === 'dark')), theme);
+      let failing = false;
+      await serveRoutineReview(page, () => failing);
+      await planPost(page.request, '/clear_workout_plan');
+      try {
+        await addPlanRow(page.request, reviewMocks.routines.a, 'Bench Press');
+        await loadPlan(page);
+        await waitForWorkoutPlanReady(page);
+        await setThemeAndSettle(page, theme);
+        const toggle = page.locator('#routine-review-toggle');
+        const region = page.locator('#routine-review');
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        await toggle.click();
+        await expect(region).toHaveAttribute('data-review-state', 'ready');
+        for (const text of [
+          'Biceps — at least 2 credits', 'Incomplete review', 'not counted toward muscle credits',
+          'Not counted: mobility or recovery', 'Not counted: format not supported',
+        ]) {
+          await expect(region).toContainText(text);
+        }
+        const detail = region.getByRole('button', { name: REVIEW_DETAIL, exact: true });
+        await detail.click();
+        await expect(detail).toHaveAttribute('aria-expanded', 'true');
+        await expect(page.locator(REVIEW_DETAIL_PANEL)).toBeVisible();
+        await setThemeAndSettle(page, theme);
+        await scanCleanState(page, 'Routine Review populated with an exercise detail open', theme);
+
+        // State 2: an in-page refresh that fails.
+        failing = true;
+        await page.evaluate(() => document.dispatchEvent(new CustomEvent('workout-plan:volume-affecting-change', {
+          detail: { reason: 'e2e-routine-review-error' },
+        })));
+        await expect(region).toHaveAttribute('data-review-state', 'error');
+        await expect(region.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
+        await setThemeAndSettle(page, theme);
+        await scanCleanState(page, 'Routine Review error with Retry', theme);
+      } finally {
+        await planPost(page.request, '/clear_workout_plan');
+      }
+    });
+  }
+
+  test('keyboard: open the review, open and close an exercise detail, close the review, and Retry', async ({ page }) => {
+    let failing = false;
+    await serveRoutineReview(page, () => failing);
+    await planPost(page.request, '/clear_workout_plan');
+    try {
+      await addPlanRow(page.request, reviewMocks.routines.a, 'Bench Press');
+      await loadPlan(page);
+      await waitForWorkoutPlanReady(page);
+      const toggle = page.locator('#routine-review-toggle');
+      const region = page.locator('#routine-review');
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await toggle.focus();
+      await page.keyboard.press('Enter');
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      await expect(region).toHaveAttribute('data-review-state', 'ready');
+      await expect(toggle).toBeFocused();
+
+      const detail = region.getByRole('button', { name: REVIEW_DETAIL, exact: true });
+      const panel = page.locator(REVIEW_DETAIL_PANEL);
+      await pressUntilFocused(page, detail, 'Tab');
+      await page.keyboard.press('Enter');
+      await expect(detail).toHaveAttribute('aria-expanded', 'true');
+      await expect(panel).toBeVisible();
+      await expect(detail).toBeFocused();
+      await page.keyboard.press('Space');
+      await expect(detail).toHaveAttribute('aria-expanded', 'false');
+      await expect(panel).toBeHidden();
+
+      await pressUntilFocused(page, toggle, 'Shift+Tab');
+      await page.keyboard.press('Enter');
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await expect(region).toBeHidden();
+      await expect(toggle).toBeFocused();
+
+      failing = true;
+      await page.keyboard.press('Enter');
+      await expect(region).toHaveAttribute('data-review-state', 'error');
+      const retry = region.getByRole('button', { name: 'Retry', exact: true });
+      await pressUntilFocused(page, retry, 'Tab');
+      failing = false;
+      await page.keyboard.press('Enter');
+      await expect(region).toHaveAttribute('data-review-state', 'ready');
+      await expect(page.locator('#routine-review-heading'), 'focus moves to the heading, never to <body>').toBeFocused();
+    } finally {
+      await planPost(page.request, '/clear_workout_plan');
+    }
+  });
 });
 
 test.describe('Home revealed Erase accessibility', () => {
