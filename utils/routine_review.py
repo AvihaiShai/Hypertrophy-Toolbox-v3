@@ -13,6 +13,7 @@ adds the one database read. Nothing here writes, and nothing logs per row.
 """
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -151,8 +152,9 @@ def _sets(row: Mapping[str, Any]) -> int:
     try:
         return int(value)
     except (TypeError, ValueError):
-        # The stored value must never reach a log message (D1), so it is not quoted.
-        raise ValueError("plan row has a non-numeric sets value") from None
+        pass
+    # Raised outside the handler so no exception chain leads back to the error that quotes the stored value (D1).
+    raise ValueError("plan row has a non-numeric sets value")
 
 
 def review_rows(
@@ -272,7 +274,8 @@ def read_plan_rows(db: DatabaseHandler, routine: str | None = None) -> list[dict
     """The one read: plan rows joined to their catalog rows, in the plan table's order.
 
     Uses the clauses and column guards of ``get_workout_plan()``
-    (``routes/workout_plan.py``). Parameterized; writes nothing.
+    (``routes/workout_plan.py``). Parameterized; writes nothing. The routine is
+    bound as ``_MaskedText``, so no log record shows its name.
     """
     columns = ["us.id", "us.routine", "us.exercise", "us.sets"]
     if column_exists(db, "user_selection", "execution_style"):
@@ -287,15 +290,60 @@ def read_plan_rows(db: DatabaseHandler, routine: str | None = None) -> list[dict
         f"SELECT {', '.join(columns)} FROM user_selection us "
         f"LEFT JOIN exercises e ON us.exercise = e.exercise_name {where} {order_by}"
     )
-    params = (routine,) if routine is not None else None
+    # The routine is bound masked: the shared slow-query warning attaches str(params) to its log record.
+    params = (_MaskedText(routine),) if routine is not None else None
     return [dict(row) for row in db.fetch_all(query, params)]
 
 
+MASKED_PARAMETER = "<routine>"
+READ_FAILURE_MESSAGE = "The plan could not be read for the routine review"
+
+
+class _MaskedText(str):
+    """A routine name bound as an SQL parameter that never shows its text when formatted.
+
+    ``DatabaseHandler`` logs ``str(params)`` with a slow query, and a tuple formats
+    its items with ``repr()``, so both ``repr()`` and ``str()`` return a fixed token.
+    sqlite3 binds the underlying text, so the query matches exactly as it would
+    with a plain string. Used only at the SQL call site.
+    """
+
+    __slots__ = ()
+
+    def __repr__(self) -> str:
+        return MASKED_PARAMETER
+
+    def __str__(self) -> str:
+        return MASKED_PARAMETER
+
+
+class RoutineReviewReadError(RuntimeError):
+    """Reading the plan failed. The message is fixed: it never holds a stored value or an SQL parameter."""
+
+
+def _read_failure(error: sqlite3.Error) -> str:
+    code = getattr(error, "sqlite_errorname", None)
+    kind = f"{type(error).__name__} {code}" if code else type(error).__name__
+    return f"{READ_FAILURE_MESSAGE} (sqlite3 {kind})."
+
+
 def build_routine_review(routine: str | None = None, *, db: DatabaseHandler | None = None) -> dict[str, Any]:
-    """Read the plan (one routine, or all routines when ``routine`` is ``None``) and review it."""
-    if db is None:
-        with DatabaseHandler() as handle:
-            rows = read_plan_rows(handle, routine)
+    """Read the plan (one routine, or all routines when ``routine`` is ``None``) and review it.
+
+    Any ``sqlite3.Error`` from the read becomes a ``RoutineReviewReadError`` with a
+    fixed message, raised after the handler has ended so it has no ``__context__``
+    and no ``__cause__``: sqlite3's own message can quote a stored value (text that
+    is not valid UTF-8, for example), and the route logs the exception.
+    """
+    try:
+        if db is None:
+            with DatabaseHandler() as handle:
+                rows = read_plan_rows(handle, routine)
+        else:
+            rows = read_plan_rows(db, routine)
+    except sqlite3.Error as error:
+        failure = RoutineReviewReadError(_read_failure(error))
     else:
-        rows = read_plan_rows(db, routine)
-    return review_rows(rows, scope=routine, mappings=SHIPPED_MAPPINGS)
+        return review_rows(rows, scope=routine, mappings=SHIPPED_MAPPINGS)
+    # Raised outside the handler so no exception chain leads back to the sqlite3 error and its stored value.
+    raise failure

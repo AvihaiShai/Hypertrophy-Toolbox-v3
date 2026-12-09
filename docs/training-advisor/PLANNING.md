@@ -1058,6 +1058,38 @@ To the session, afterwards:
 
 **Review status.** Like A1–A6 and C1–C4, C5 was not reviewed by the three council reviewers.
 
+### Logging paths — 2026-12-09
+
+*C6. Recorded by `product-manager` (`a93660c619ccc8e8e`, resumed), as relayed by the manager. This is an owner decision made after PR 1's full gate.*
+
+**Where things stood.** These facts are as the manager relayed them; the product-manager did not verify them.
+- PR 1 is PR #876.
+- After the full gate, the owner asked whether `code-reviewer` and then `unslop-reviewer` had checked the final diff at head `1f010d52`, after the browser suite had run.
+- They had reviewed only the previous revision, so both re-reviewed `1f010d52`. Neither found a blocking defect.
+- The second code review reported two logging paths.
+
+**The owner's words (verbatim)**
+
+> "Hold the merge. Please fix the two Routine Review logging paths: malformed database text appearing in a traceback, and a routine name being attached to a slow-query warning. Keep the fix scoped to Routine Review and test both cases with synthetic names. Defer the utility-label report fix and infinity handling. Run the gate on the new head and send me the reviewed commit for merge approval."
+
+**The two paths**
+- **Malformed text in a traceback.** A TEXT value that is not valid UTF-8 makes SQLite's decode error quote the stored text, and the route's `logger.exception` wrote that error into the traceback.
+- **Routine name on a slow-query warning.** The shared slow-query warning in `DatabaseHandler.fetch_all` attaches the SQL parameters to its log record, so `?routine=<name>` put the routine name on that record.
+
+**The rule**
+- The fix lives in `utils/routine_review.py` only. The shared database and logging modules are unchanged.
+- A failed plan read raises a fixed message that carries no stored value.
+- No log record of a review request carries the routine name in its message, its exception text or its attributes.
+- Route tests pin both cases with synthetic names.
+
+**Deferred by the owner**
+- The report line's miscount for a future utility-label change.
+- An infinite `sets` value.
+
+**Gate order the owner asked for.** First the suites run on the new head. Then `code-reviewer` reviews it, then `unslop-reviewer`. Then the reviewed commit is sent to the owner for merge approval.
+
+**Review status.** Like A1–A6 and C1–C5, C6 was not reviewed by the three council reviewers.
+
 **Goal**: On Workout Plan, a trainee opens **Review this routine** below the routine tabs. For the selected routine, or for all routines once each, it shows how many sets are prescribed, how those sets are credited to each Basic muscle and by which exercises, and which sets the app could not credit and why. A new read-only count produces these numbers from reviewed exercise mappings and leaves every existing number unchanged.
 
 **Scope**
@@ -1089,7 +1121,7 @@ To the session, afterwards:
 | Read [AR-5] | One `SELECT` joins `user_selection us` to `exercises e` on `us.exercise = e.exercise_name`. It reads `us.id, us.routine, us.exercise, us.sets`, the execution columns and the eight fingerprint fields (D2). It filters `WHERE us.routine = ?` when a routine is given. It orders with `ORDER BY us.exercise_order, us.routine, us.exercise` when `column_exists(db, "user_selection", "exercise_order")`, otherwise with `ORDER BY us.routine, us.exercise`. These are the clauses and the guard `get_workout_plan()` uses (`routes/workout_plan.py:184-206`). The four execution columns (`execution_style`, `time_cap_seconds`, `emom_interval_seconds`, `emom_rounds`) are selected only when `column_exists(db, "user_selection", "execution_style")`, again as in `get_workout_plan()`; without them, every row reads as having no stored style. `column_exists` comes from `utils.schema_registry`. |
 | Route | `GET /api/routine_review` on `workout_plan_bp` in `routes/workout_plan.py`, next to `GET /api/volume_progress`. With no `routine` parameter it reviews all routines once each; `?routine=<name>` reviews that routine. |
 | Errors | A `routine` parameter that is present but blank returns `error_response("VALIDATION_ERROR", "routine must not be blank", 400)`. An unexpected failure is logged with `logger.exception` and returns `error_response("INTERNAL_ERROR", "Failed to build routine review", 500)`. A routine with no rows is not an error: it returns 200 with empty totals and `scope.routines: []`. |
-| Logging [R-PR-d] | Neither `utils/routine_review.py` nor the new route ever logs exercise names, routine names or row values, because agents working in this checkout can read `logs/app.log`. The route's only log call is the fixed `logger.exception("Error building routine review")` message, and the module logs nothing per row. A route test asserts this (D8). |
+| Logging [R-PR-d] | Neither `utils/routine_review.py` nor the new route ever logs exercise names, routine names or row values, because agents working in this checkout can read `logs/app.log`. The route's only log call is the fixed `logger.exception("Error building routine review")` message, and the module logs nothing per row. A route test asserts this (D8). A failed plan read raises a fixed message, and the routine name is kept out of every log record of the request, including the attributes of the shared slow-query warning [C6]. |
 | Success | `jsonify(success_response(data=build_routine_review(routine)))`, the same form `/api/volume_progress` uses. |
 
 Public functions in `utils/routine_review.py`:
@@ -1392,7 +1424,7 @@ Each test module that needs real rows builds the catalogs once through module-sc
 |---|---|---|---|
 | `tests/routine_review_support.py` | automation-qa | 2 | The catalog builders and the row copier. |
 | `tests/test_routine_review.py` | automation-qa | 2 | Criteria 1–9, 12, 27 (the unit case) and 28. The remainder declaration [A1]: for `remaining="zero"` and `remaining="unknown"`, the credits, lower bounds, contributions, status and unresolved counts; and a row with no mapping has `roles.remaining` `null` and adds no lower bound. Boundary tests: subprocess import-order checks importing `utils.routine_review` and `routes.workout_plan` in either order (the pattern in `tests/test_workout_plan_service.py:149-178`). A syntax-tree check that `utils/routine_review.py` and `utils/routine_review_mappings.py` import nothing from `routes`, and that `utils/routine_review.py` imports none of the five modules named in D3 [TS-5]. |
-| `tests/test_routine_review_routes.py` | automation-qa | 2 | Criteria 5, 10 (the API half), 11, 13, 15 and 21; the exact key sets, including `roles.remaining` [TS-7, A1]; the E2E-catalog assertion: four Weighted Pull Ups sets copied from the E2E catalog give 3.0 planned biceps sets on `/api/volume_progress` against a Basic target and 2.0 credits on `/api/routine_review` [TS-2]; the logging check, in which no log record emitted during review requests on a synthetic plan contains any of its exercise or routine names, including on the 500 path [R-PR-d]. |
+| `tests/test_routine_review_routes.py` | automation-qa | 2 | Criteria 5, 10 (the API half), 11, 13, 15 and 21; the exact key sets, including `roles.remaining` [TS-7, A1]; the E2E-catalog assertion: four Weighted Pull Ups sets copied from the E2E catalog give 3.0 planned biceps sets on `/api/volume_progress` against a Basic target and 2.0 credits on `/api/routine_review` [TS-2]; the logging check, in which no log record emitted during review requests on a synthetic plan contains any of its exercise or routine names, including on the 500 path [R-PR-d]; and two cases with synthetic names [C6]: stored text that is not valid UTF-8 makes the review fail with a fixed message, and no log record carries that text; a `?routine=<name>` request whose plan read triggers the slow-query warning leaves the routine name out of every record's message, exception text and attributes. |
 | `tests/test_routine_review_mappings.py` | automation-qa | 2 | The data rules: valid muscles, one role per muscle, the catalog-named-muscle rule, non-empty sources, a deterministic version. The remainder declaration [A1]: every exact entry and family declares `remaining`, the value is one of the two, and constructing an entry without it fails. The per-catalog fingerprint test [A2]: each stored fingerprint's eight values equal that exercise's row in the initialized catalog it names (reference or E2E fixture, built with the helpers above); every exact entry, family member and utility exception keeps at least one `catalog="reference"` fingerprint. The family test [A5]: every shipped family has a member among the 32 judged exercises in `judged_set.json`, or its key is on the accepted list in `family_acceptance.json`. It is red, by design, until the owner's family decision at Sequence step 11, and its failure message names the pending families. Family members satisfying their keys; `resolution == "exact"` for the eight staples, Weighted Pull Ups and Barbell Curl in both catalogs [AR-4, AR-1]; the upgrade pin, which builds the reference catalog, copies it, runs `upgrade_catalog_from_seed()` and then `run_all_initializers(force_base=True)` on the copy, and asserts that all eight fingerprint fields are unchanged for every row [R-TS-f]; shipped utility exceptions against the labels, which reads the labels. |
 | `tests/test_routine_review_evaluation.py` | automation-qa | 2 | The guard and build-path tests on `build_scratch_catalog()` and `build_e2e_scratch_catalog()`: they refuse the live path and an outside path while writing nothing and leaving `DB_FILE` unchanged, and accept a temporary scratch path (D4) [TS-1, R-TS-a, R-TS-b]. Structural checks on the committed `judged_set.json`: 32 distinct exercises, no staple, Weighted Pull Ups, Barbell Curl or Mobility/Recovery exercise, every name in the reference catalog, bucket counts consistent with the recorded rule, with no `select` re-run and no seed-hash pin [TS-4(a)]. Scorer unit tests on synthetic labels, including unlisted muscles read from `remaining`, scored as an answer under `"zero"` and withheld under `"unknown"` [A1]. First-run refusal and byte-for-byte copy-forward [TS-4(b)]. `--first-run` refuses a mismatched `--expected-version` and writes nothing [A3]. The labels pin, zero errors, and whether the report matches the shipped `mapping_version`; these read the labels and the report. The version pin [A3]: the First-run section's `mapping_version`, `blind_mapping_version` in `judged_set.json`, and the version computed from `first_run_mappings.json` are equal. The pass register's consistency, and the change-classification check, including kind (d), the staple completeness correction, which must touch only the failing staple's own exact entry and must leave the First-run section and `first_run_mappings.json` unchanged (D4 "Pre-registered mapping passes") [A6, C2]. |
 | `tests/test_routine_review_owner_check.py` | automation-qa | 2 | D5, including the required `--expected-version` and the mismatch exit [TS-13, A3]. |
@@ -1655,6 +1687,7 @@ No question remains open. The owner approved Gate 1 on 2026-12-08 with correctio
 - Note: C4, the owner's decision of 2026-12-08 to appoint an independent judge for step 4, is recorded in Plan v2 and was not reviewed by the three council reviewers.
 - Note: C5, the owner's four label corrections of 2026-12-08 (applied to the release-candidate scoring only), is recorded in Plan v2 and was not reviewed by the three council reviewers.
 - Note: two edits on 2026-12-09 follow the diff-time product-risk review of PR #876 (non-blocking findings): the C5 "Where things stood" list, and the D5 two-line summary [C3]. They were not council-reviewed.
+- Note: C6, the owner's decision of 2026-12-09 to hold PR #876's merge and fix two Routine Review logging paths, is recorded in Plan v2 and was not reviewed by the three council reviewers.
 - [x] Owner approved Plan v2 (Gate 1). — owner, 2026-12-08, "with corrections C1–C3, recorded in Plan v2".
 - [x] Ready to implement — proceed to code, then `/unslop` or `/verify-and-polish` for the diff-time gate.
 
@@ -1769,3 +1802,18 @@ No question remains open. The owner approved Gate 1 on 2026-12-08 with correctio
   - Pyright 1.1.410: the baseline gate passes with 0 net-new diagnostics.
   - `data/database.db` was never opened; its size and mtime are unchanged.
 - **Left as is:** the mobility literal in `is_mobility_recovery`. It belongs to the frozen selection rule, and importing the database-backed `utils.routine_review` into that pure selection helper would add import side effects.
+
+### Logging-path fix — senior-developer, 2026-12-09
+
+- **Owner's instruction:** "Please fix the two Routine Review logging paths: malformed database text appearing in a traceback, and a routine name being attached to a slow-query warning. Keep the fix scoped to Routine Review and test both cases with synthetic names. Defer the utility-label report fix and infinity handling."
+- **Changed path** (uncommitted; the manager commits): `utils/routine_review.py` only. `utils/database.py`, `utils/logger.py`, `routes/workout_plan.py`, `utils/routine_review_mappings.py` (`mapping_version` `a24d21962fad`), `docs/training-advisor/MAPPING_EVALUATION.md` and every `tests/fixtures/routine_review/` file are byte-identical to HEAD `1f010d52`. `evaluate` was not re-run.
+- **A, malformed text:** `build_routine_review()` turns any `sqlite3.Error` from the plan read into `RoutineReviewReadError("The plan could not be read for the routine review (sqlite3 <class>[ <sqlite_errorname>]).")`, raised after the `except` block has ended, so it has no `__context__` and no `__cause__` and the sqlite3 error is not reachable from the log record. For non-UTF-8 text the message is `The plan could not be read for the routine review (sqlite3 OperationalError).` The route still logs its one fixed `logger.exception` and returns the fixed 500. `_sets` likewise raises its fixed `ValueError("plan row has a non-numeric sets value")` after its handler has ended, so that error also has no `__context__` and no `__cause__`.
+- **B, slow-query warning:** the read binds the routine as a private `str` subclass, `_MaskedText`, whose `repr()` and `str()` return `<routine>`. The shared warning's `str(params)` therefore shows `(<routine>,)`, while sqlite3 binds the real text. The masked value is used only at the SQL call site, and D1's `WHERE us.routine = ?` is kept.
+- **Checks run:**
+  - On Python 3.15.1 with SQLite 3.53.4 under `-W error`, the subclass binds its real text.
+  - A scratch probe through the route returned the same response with and without masking, and the filter matched only the named routine. With the slow branch forced, three slow-query records were emitted; the plan read's record carries `params` `(<routine>,)`, and the synthetic name is in no record.
+  - A malformed row returns the fixed 500 with exactly the two fixed ERROR records, and no record holds the stored text or sqlite3's decode message.
+  - The five test files, including automation-qa's three new logging tests: 46, 17, 23, 75 and 16 passed. The PR 1 targeted list: 528 passed and 1 pre-existing skip.
+  - Pyright 1.1.410: the baseline gate passes with 0 net-new diagnostics.
+  - `data/database.db` was never opened; its size and mtime are unchanged.
+- **Deferred, as instructed:** the report's utility-label miscount in the frozen-labels line, and the OverflowError for an infinite `sets` value.

@@ -8,12 +8,14 @@ Curl credits biceps directly (criteria 10 and 11).
 from __future__ import annotations
 
 import logging
+import time
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 import routes.workout_plan
+import utils.database
 from tests.routine_review_support import (
     add_exercise,
     add_plan_row,
@@ -52,6 +54,10 @@ SENTINEL_EXERCISE = "Quillfeather Incline Press"
 SENTINEL_MOBILITY = "Quillfeather Hip Opener"
 SENTINEL_ROUTINE = "Larkspur Routine"
 SENTINEL_SETS = "Marigold-sets-7731"
+# Stored with a trailing 0xFF byte, so it is TEXT that is not valid UTF-8.
+SENTINEL_UNDECODABLE = "Thistledown Undecodable Routine"
+SENTINEL_SLOW_ROUTINE = "Juniper Slowpath Routine"
+SLOW_FETCH_ALL = "Slow query detected (fetch_all)"
 
 
 @pytest.fixture(scope="module")
@@ -323,7 +329,8 @@ def test_a_non_numeric_sets_value_is_a_500_that_logs_no_value(client, poisoned_p
     error = response.get_json()["error"]
     assert (error["code"], error["message"]) == ("INTERNAL_ERROR", "Failed to build routine review")
     assert SENTINEL_SETS not in response.get_data(as_text=True)
-    assert [text for text in _rendered_log(caplog.records) if SENTINEL_SETS in text] == []
+    _rendered_log(caplog.records)
+    assert _carrying(caplog.records, SENTINEL_SETS) == []
 
 
 def _rendered_log(records: list[logging.LogRecord]) -> list[str]:
@@ -335,3 +342,116 @@ def _rendered_log(records: list[logging.LogRecord]) -> list[str]:
         "no traceback was rendered; a value inside one would go unseen"
     )
     return rendered
+
+
+def _carried(record: logging.LogRecord) -> list[str]:
+    """Everything a record carries: its rendering, traceback included, and the text of every attribute.
+
+    Handlers here print no ``extra`` field, but a record still holds one, such as
+    the shared slow-query warning's ``params``. Strings are searched as stored, so
+    a ``str`` subclass that formats as a placeholder still counts. Every exception
+    reached, through ``exc_info`` or any attribute, is followed along
+    ``__context__`` and ``__cause__`` to the end of its chain: ``from None`` hides
+    an earlier exception when rendered but leaves it on ``__context__``.
+    """
+    texts = [logging.Formatter("%(name)s %(levelname)s %(message)s").format(record)]
+    pending: list[object] = list(vars(record).values())
+    seen_exceptions: set[int] = set()
+    while pending:
+        value = pending.pop()
+        if isinstance(value, str):
+            texts.append(value)
+        elif isinstance(value, BaseException):
+            if id(value) in seen_exceptions:
+                continue
+            seen_exceptions.add(id(value))
+            texts.append(str(value))
+            pending.extend([*value.args, value.__context__, value.__cause__])
+        elif isinstance(value, dict):
+            pending.extend([*value.keys(), *value.values()])
+        elif isinstance(value, (list, tuple, set, frozenset)):
+            pending.extend(value)
+        else:
+            texts.append(repr(value))
+    return texts
+
+
+def _carrying(records: list[logging.LogRecord], text: str) -> list[str]:
+    return [record.getMessage() for record in records if any(text in carried for carried in _carried(record))]
+
+
+def test_an_undecodable_stored_routine_is_a_500_that_logs_no_part_of_it(client, clean_db, caplog):
+    add_exercise(clean_db, "Synthetic Unmapped Lunge")
+    clean_db.execute_query(
+        "INSERT INTO user_selection (routine, exercise, sets, min_rep_range, max_rep_range, rir, rpe, weight) "
+        "VALUES (CAST(? AS TEXT), ?, 3, 8, 12, 2, 8.0, 50.0)",
+        (SENTINEL_UNDECODABLE.encode("ascii") + b"\xff", "Synthetic Unmapped Lunge"),
+    )
+    caplog.set_level(logging.DEBUG)
+    caplog.clear()
+
+    response = client.get("/api/routine_review")
+
+    assert response.status_code == 500
+    error = response.get_json()["error"]
+    assert (error["code"], error["message"]) == ("INTERNAL_ERROR", "Failed to build routine review")
+    assert SENTINEL_UNDECODABLE not in response.get_data(as_text=True)
+    _rendered_log(caplog.records)
+    assert _carrying(caplog.records, SENTINEL_UNDECODABLE) == []
+
+
+class _SlowClock:
+    """``utils.database``'s ``time``: each reading is 200 ms after the last, so every query is slow."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def time(self) -> float:
+        self.now += 0.2
+        return self.now
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(time, name)
+
+
+def _slow_routine_review(client, clean_db, monkeypatch, caplog) -> Any:
+    """Seed one row under ``SENTINEL_SLOW_ROUTINE`` and review that routine with every query slow."""
+    add_exercise(clean_db, "Synthetic Unmapped Lunge")
+    add_plan_row(clean_db, SENTINEL_SLOW_ROUTINE, "Synthetic Unmapped Lunge", 3)
+    monkeypatch.setattr(utils.database, "time", _SlowClock())
+    caplog.set_level(logging.DEBUG)
+    caplog.clear()
+    return client.get("/api/routine_review", query_string={"routine": SENTINEL_SLOW_ROUTINE})
+
+
+def _slow_review_reads(records: list[logging.LogRecord]) -> list[logging.LogRecord]:
+    """The slow-query warnings for the review's read: every slow ``fetch_all`` but the PRAGMA column checks."""
+    return [
+        record for record in records
+        if record.getMessage() == SLOW_FETCH_ALL
+        and not str(getattr(record, "query", "")).lstrip().upper().startswith("PRAGMA")
+    ]
+
+
+def test_a_slow_routine_read_puts_the_routine_name_in_no_log_record(client, clean_db, monkeypatch, caplog):
+    response = _slow_routine_review(client, clean_db, monkeypatch, caplog)
+
+    assert response.status_code == 200
+    data = response.get_json()["data"]
+    assert data["scope"] == {
+        "kind": "routine", "routine": SENTINEL_SLOW_ROUTINE, "routines": [SENTINEL_SLOW_ROUTINE],
+    }
+    assert data["prescribed_sets"] == 3
+    assert [record for record in caplog.records if record.getMessage() == SLOW_FETCH_ALL], (
+        "no slow-query warning was emitted; the check would be vacuous"
+    )
+    assert _carrying(caplog.records, SENTINEL_SLOW_ROUTINE) == []
+
+
+def test_the_review_reads_slow_query_warning_still_carries_params(client, clean_db, monkeypatch, caplog):
+    _slow_routine_review(client, clean_db, monkeypatch, caplog)
+
+    review_reads = _slow_review_reads(caplog.records)
+
+    assert review_reads, "no slow-query warning for the review's read"
+    assert all("params" in vars(record) for record in review_reads)
