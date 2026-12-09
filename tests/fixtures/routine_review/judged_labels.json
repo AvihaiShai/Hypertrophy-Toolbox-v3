@@ -1,0 +1,467 @@
+{
+  "instructions": "For each exercise under labels.exercises, list in \"direct\" the Basic muscles it trains directly and in \"indirect\" those it trains indirectly, spelled exactly as in allowed_muscles; every Basic muscle you do not list is an expected zero. For each exercise under labels.utility, replace \"\" with \"counted\" if its sets should earn muscle credit or \"excluded\" if it is mobility or recovery work. Change nothing outside labels: exercise_details only helps tell variants apart. Then run scripts/evaluate_routine_review.py hash-labels <this file> and post the line it prints.",
+  "allowed_muscles": [
+    "Neck",
+    "Front-Shoulder",
+    "Middle-Shoulder",
+    "Rear-Shoulder",
+    "Biceps",
+    "Triceps",
+    "Chest",
+    "Forearms",
+    "Abdominals",
+    "Quadriceps",
+    "Hamstrings",
+    "Calves",
+    "Latissimus-Dorsi",
+    "Glutes",
+    "Hip-Adductors",
+    "Lower Back",
+    "Traps",
+    "Middle-Traps"
+  ],
+  "exercise_details": {
+    "Barbell Row": "equipment: Barbell; movement pattern: horizontal_pull; subpattern: row",
+    "Bench Press": "equipment: Barbell; movement pattern: horizontal_push; subpattern: press",
+    "Cable Fly": "equipment: Cables; movement pattern: horizontal_push; subpattern: fly",
+    "Dumbbell Press": "equipment: Dumbbells; movement pattern: horizontal_push; subpattern: none",
+    "Face Pull": "equipment: Cables; movement pattern: horizontal_pull; subpattern: pull",
+    "Incline Dumbbell Press": "equipment: Dumbbells; movement pattern: horizontal_push; subpattern: press",
+    "Lateral Raise": "equipment: Dumbbells; movement pattern: upper_isolation; subpattern: raise",
+    "Overhead Press": "equipment: Barbell; movement pattern: vertical_push; subpattern: press",
+    "Barbell Low Bar Squat - glutes focused": "equipment: Barbell; movement pattern: squat; subpattern: bilateral_squat",
+    "Dumbbell Straight-back Straight-leg Deadlift": "equipment: Dumbbells; movement pattern: hinge; subpattern: deadlift",
+    "Dumbbell Incline Bench Press": "equipment: Dumbbells; movement pattern: horizontal_push; subpattern: press",
+    "Dumbbell Seated Overhead Press": "equipment: Dumbbells; movement pattern: vertical_push; subpattern: press",
+    "Dumbbell Kneeling Single Arm Row": "equipment: Dumbbells; movement pattern: horizontal_pull; subpattern: row",
+    "Bodyweight Assisted Pull Up": "equipment: Bodyweight; movement pattern: vertical_pull; subpattern: pullup",
+    "Dumbbell Suitcase Crunch": "equipment: Dumbbells; movement pattern: core_static; subpattern: carry",
+    "Hanging L Sit": "equipment: Bodyweight; movement pattern: core_dynamic; subpattern: leg_raise",
+    "Dumbbell Tricep Kickback": "equipment: Dumbbells; movement pattern: upper_isolation; subpattern: tricep_extension",
+    "Dumbbell Leg Extension": "equipment: Dumbbells; movement pattern: lower_isolation; subpattern: leg_extension",
+    "Barbell Low Bar Squat - Quadriceps focused": "equipment: Barbell; movement pattern: squat; subpattern: bilateral_squat",
+    "Stability Ball Hip Thrust": "equipment: Bodyweight; movement pattern: hinge; subpattern: hip_thrust",
+    "Dumbbell Decline Bench Press": "equipment: Dumbbells; movement pattern: horizontal_push; subpattern: press",
+    "Dumbbell Weighted Dip - Triceps focused.": "equipment: Dumbbells; movement pattern: vertical_push; subpattern: dip",
+    "Dumbbell Laying Incline Row": "equipment: Dumbbells; movement pattern: horizontal_pull; subpattern: row",
+    "Bodyweight Assisted Chin Up": "equipment: Bodyweight; movement pattern: vertical_pull; subpattern: pullup",
+    "Bodyweight Knee Plank Up Down": "equipment: Bodyweight; movement pattern: core_static; subpattern: plank",
+    "Dumbbell Side Bend": "equipment: Dumbbells; movement pattern: core_dynamic; subpattern: none",
+    "Dumbbell Single Arm Preacher Curl": "equipment: Dumbbells; movement pattern: upper_isolation; subpattern: bicep_curl",
+    "Band Leg Extension": "equipment: Band; movement pattern: lower_isolation; subpattern: leg_extension",
+    "Dumbbell Step-up": "equipment: Dumbbells; movement pattern: squat; subpattern: unilateral_squat",
+    "Barbell Romanian Deadlift": "equipment: Barbell; movement pattern: hinge; subpattern: deadlift",
+    "Dumbbell Bench Press": "equipment: Dumbbells; movement pattern: horizontal_push; subpattern: press",
+    "Dumbbell Weighted Dip - Chest focused.": "equipment: Dumbbells; movement pattern: vertical_push; subpattern: dip",
+    "Dumbbell Lying Row": "equipment: Dumbbells; movement pattern: horizontal_pull; subpattern: row",
+    "Dumbbell Weighted Chin Ups": "equipment: Dumbbells; movement pattern: vertical_pull; subpattern: pullup",
+    "Hand Plank": "equipment: Bodyweight; movement pattern: core_static; subpattern: plank",
+    "Frog Crunch": "equipment: Bodyweight; movement pattern: core_dynamic; subpattern: crunch",
+    "Dumbbell Skullcrusher": "equipment: Dumbbells; movement pattern: upper_isolation; subpattern: tricep_extension",
+    "TRX Calf Raise": "equipment: Trx; movement pattern: lower_isolation; subpattern: calf_raise",
+    "Barbell Full Squat - quadriceps focused": "equipment: Barbell; movement pattern: squat; subpattern: bilateral_squat",
+    "Bodyweight Stability Ball Hyperextension": "equipment: Bodyweight; movement pattern: hinge; subpattern: goodmorning",
+    "Band Hip Thrust": "equipment: Recovery; movement pattern: hinge; subpattern: hip_thrust",
+    "Bodyweight Butterfly Stretch": "equipment: Bodyweight; movement pattern: horizontal_push; subpattern: fly"
+  },
+  "labels": {
+    "exercises": {
+      "Barbell Row": {
+        "direct": [
+          "Latissimus-Dorsi"
+        ],
+        "indirect": [
+          "Biceps",
+          "Rear-Shoulder",
+          "Middle-Traps",
+          "Lower Back"
+        ]
+      },
+      "Bench Press": {
+        "direct": [
+          "Chest"
+        ],
+        "indirect": [
+          "Front-Shoulder",
+          "Triceps"
+        ]
+      },
+      "Cable Fly": {
+        "direct": [
+          "Chest"
+        ],
+        "indirect": [
+          "Front-Shoulder"
+        ]
+      },
+      "Dumbbell Press": {
+        "direct": [
+          "Chest"
+        ],
+        "indirect": [
+          "Front-Shoulder",
+          "Triceps"
+        ]
+      },
+      "Face Pull": {
+        "direct": [
+          "Rear-Shoulder",
+          "Middle-Traps"
+        ],
+        "indirect": []
+      },
+      "Incline Dumbbell Press": {
+        "direct": [
+          "Chest"
+        ],
+        "indirect": [
+          "Front-Shoulder",
+          "Triceps"
+        ]
+      },
+      "Lateral Raise": {
+        "direct": [
+          "Middle-Shoulder"
+        ],
+        "indirect": [
+          "Traps"
+        ]
+      },
+      "Overhead Press": {
+        "direct": [
+          "Front-Shoulder"
+        ],
+        "indirect": [
+          "Middle-Shoulder",
+          "Triceps",
+          "Traps"
+        ]
+      },
+      "Barbell Low Bar Squat - glutes focused": {
+        "direct": [
+          "Glutes",
+          "Quadriceps"
+        ],
+        "indirect": [
+          "Hip-Adductors"
+        ]
+      },
+      "Dumbbell Straight-back Straight-leg Deadlift": {
+        "direct": [
+          "Hamstrings",
+          "Glutes"
+        ],
+        "indirect": [
+          "Lower Back",
+          "Hip-Adductors"
+        ]
+      },
+      "Dumbbell Incline Bench Press": {
+        "direct": [
+          "Chest"
+        ],
+        "indirect": [
+          "Front-Shoulder",
+          "Triceps"
+        ]
+      },
+      "Dumbbell Seated Overhead Press": {
+        "direct": [
+          "Front-Shoulder"
+        ],
+        "indirect": [
+          "Middle-Shoulder",
+          "Triceps",
+          "Traps"
+        ]
+      },
+      "Dumbbell Kneeling Single Arm Row": {
+        "direct": [
+          "Latissimus-Dorsi"
+        ],
+        "indirect": [
+          "Biceps",
+          "Rear-Shoulder",
+          "Middle-Traps"
+        ]
+      },
+      "Bodyweight Assisted Pull Up": {
+        "direct": [
+          "Latissimus-Dorsi"
+        ],
+        "indirect": [
+          "Biceps",
+          "Middle-Traps"
+        ]
+      },
+      "Dumbbell Suitcase Crunch": {
+        "direct": [
+          "Abdominals"
+        ],
+        "indirect": []
+      },
+      "Hanging L Sit": {
+        "direct": [
+          "Abdominals"
+        ],
+        "indirect": [
+          "Quadriceps",
+          "Forearms"
+        ]
+      },
+      "Dumbbell Tricep Kickback": {
+        "direct": [
+          "Triceps"
+        ],
+        "indirect": []
+      },
+      "Dumbbell Leg Extension": {
+        "direct": [
+          "Quadriceps"
+        ],
+        "indirect": []
+      },
+      "Barbell Low Bar Squat - Quadriceps focused": {
+        "direct": [
+          "Quadriceps"
+        ],
+        "indirect": [
+          "Glutes",
+          "Hip-Adductors"
+        ]
+      },
+      "Stability Ball Hip Thrust": {
+        "direct": [
+          "Glutes"
+        ],
+        "indirect": [
+          "Hamstrings"
+        ]
+      },
+      "Dumbbell Decline Bench Press": {
+        "direct": [
+          "Chest"
+        ],
+        "indirect": [
+          "Front-Shoulder",
+          "Triceps"
+        ]
+      },
+      "Dumbbell Weighted Dip - Triceps focused.": {
+        "direct": [
+          "Triceps"
+        ],
+        "indirect": [
+          "Chest",
+          "Front-Shoulder"
+        ]
+      },
+      "Dumbbell Laying Incline Row": {
+        "direct": [
+          "Latissimus-Dorsi"
+        ],
+        "indirect": [
+          "Biceps",
+          "Rear-Shoulder",
+          "Middle-Traps"
+        ]
+      },
+      "Bodyweight Assisted Chin Up": {
+        "direct": [
+          "Latissimus-Dorsi"
+        ],
+        "indirect": [
+          "Biceps",
+          "Middle-Traps"
+        ]
+      },
+      "Bodyweight Knee Plank Up Down": {
+        "direct": [
+          "Abdominals"
+        ],
+        "indirect": [
+          "Triceps",
+          "Front-Shoulder"
+        ]
+      },
+      "Dumbbell Side Bend": {
+        "direct": [
+          "Abdominals"
+        ],
+        "indirect": [
+          "Lower Back"
+        ]
+      },
+      "Dumbbell Single Arm Preacher Curl": {
+        "direct": [
+          "Biceps"
+        ],
+        "indirect": [
+          "Forearms"
+        ]
+      },
+      "Band Leg Extension": {
+        "direct": [
+          "Quadriceps"
+        ],
+        "indirect": []
+      },
+      "Dumbbell Step-up": {
+        "direct": [
+          "Quadriceps",
+          "Glutes"
+        ],
+        "indirect": [
+          "Hip-Adductors"
+        ]
+      },
+      "Barbell Romanian Deadlift": {
+        "direct": [
+          "Hamstrings",
+          "Glutes"
+        ],
+        "indirect": [
+          "Lower Back",
+          "Hip-Adductors"
+        ]
+      },
+      "Dumbbell Bench Press": {
+        "direct": [
+          "Chest"
+        ],
+        "indirect": [
+          "Front-Shoulder",
+          "Triceps"
+        ]
+      },
+      "Dumbbell Weighted Dip - Chest focused.": {
+        "direct": [
+          "Chest"
+        ],
+        "indirect": [
+          "Triceps",
+          "Front-Shoulder"
+        ]
+      },
+      "Dumbbell Lying Row": {
+        "direct": [
+          "Latissimus-Dorsi"
+        ],
+        "indirect": [
+          "Biceps",
+          "Rear-Shoulder",
+          "Middle-Traps"
+        ]
+      },
+      "Dumbbell Weighted Chin Ups": {
+        "direct": [
+          "Latissimus-Dorsi"
+        ],
+        "indirect": [
+          "Biceps",
+          "Middle-Traps"
+        ]
+      },
+      "Hand Plank": {
+        "direct": [
+          "Abdominals"
+        ],
+        "indirect": []
+      },
+      "Frog Crunch": {
+        "direct": [
+          "Abdominals"
+        ],
+        "indirect": []
+      },
+      "Dumbbell Skullcrusher": {
+        "direct": [
+          "Triceps"
+        ],
+        "indirect": []
+      },
+      "TRX Calf Raise": {
+        "direct": [
+          "Calves"
+        ],
+        "indirect": []
+      },
+      "Barbell Full Squat - quadriceps focused": {
+        "direct": [
+          "Quadriceps",
+          "Glutes"
+        ],
+        "indirect": [
+          "Hip-Adductors"
+        ]
+      },
+      "Bodyweight Stability Ball Hyperextension": {
+        "direct": [
+          "Lower Back"
+        ],
+        "indirect": [
+          "Glutes",
+          "Hamstrings"
+        ]
+      }
+    },
+    "utility": {
+      "Band Hip Thrust": "counted",
+      "Bodyweight Butterfly Stretch": "excluded"
+    }
+  },
+  "label_changes": [
+    {
+      "exercise": "Barbell Row",
+      "before": {
+        "direct": ["Latissimus-Dorsi"],
+        "indirect": ["Biceps", "Rear-Shoulder", "Middle-Traps", "Lower Back"]
+      },
+      "after": {
+        "direct": ["Latissimus-Dorsi"],
+        "indirect": ["Biceps", "Rear-Shoulder", "Middle-Traps"]
+      },
+      "date": "2026-12-08",
+      "owner_decision": "I approve four label corrections. Change Lower Back from indirect to zero on Barbell Row, Barbell Romanian Deadlift, and Dumbbell Straight-back Straight-leg Deadlift. Change Forearms from indirect to zero on Hanging L Sit."
+    },
+    {
+      "exercise": "Barbell Romanian Deadlift",
+      "before": {
+        "direct": ["Hamstrings", "Glutes"],
+        "indirect": ["Lower Back", "Hip-Adductors"]
+      },
+      "after": {
+        "direct": ["Hamstrings", "Glutes"],
+        "indirect": ["Hip-Adductors"]
+      },
+      "date": "2026-12-08",
+      "owner_decision": "I approve four label corrections. Change Lower Back from indirect to zero on Barbell Row, Barbell Romanian Deadlift, and Dumbbell Straight-back Straight-leg Deadlift. Change Forearms from indirect to zero on Hanging L Sit."
+    },
+    {
+      "exercise": "Dumbbell Straight-back Straight-leg Deadlift",
+      "before": {
+        "direct": ["Hamstrings", "Glutes"],
+        "indirect": ["Lower Back", "Hip-Adductors"]
+      },
+      "after": {
+        "direct": ["Hamstrings", "Glutes"],
+        "indirect": ["Hip-Adductors"]
+      },
+      "date": "2026-12-08",
+      "owner_decision": "I approve four label corrections. Change Lower Back from indirect to zero on Barbell Row, Barbell Romanian Deadlift, and Dumbbell Straight-back Straight-leg Deadlift. Change Forearms from indirect to zero on Hanging L Sit."
+    },
+    {
+      "exercise": "Hanging L Sit",
+      "before": {
+        "direct": ["Abdominals"],
+        "indirect": ["Quadriceps", "Forearms"]
+      },
+      "after": {
+        "direct": ["Abdominals"],
+        "indirect": ["Quadriceps"]
+      },
+      "date": "2026-12-08",
+      "owner_decision": "I approve four label corrections. Change Lower Back from indirect to zero on Barbell Row, Barbell Romanian Deadlift, and Dumbbell Straight-back Straight-leg Deadlift. Change Forearms from indirect to zero on Hanging L Sit."
+    }
+  ]
+}
