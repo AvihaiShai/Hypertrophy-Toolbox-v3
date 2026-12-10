@@ -99,7 +99,7 @@ application stylesheets and exclude comments and the compiled Bootstrap bundle.
 | Token | Light | Dark | Role | `var()` refs |
 |---|---|---|---|---:|
 | `--surface-0` | `#eef1f6` | `#101419` | Page background / inset dark controls | 12 |
-| `--surface-1` | `#f4f6fa` | `#192028` | Recessed / secondary surface | 62 |
+| `--surface-1` | `#f4f6fa` | `#192028` | Recessed / secondary surface | 63 |
 | `--surface-2` | `#ffffff` | `#26313d` | Raised surface for cards, panels and navigation | 58 |
 | `--ink-1` | `#0f1220` | `#f3f6fa` | Primary text | 120 |
 | `--ink-2` | `#4a5170` | `#c3ccd7` | Secondary text, table headers | 129 |
