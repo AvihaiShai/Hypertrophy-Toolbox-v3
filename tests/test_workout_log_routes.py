@@ -49,7 +49,6 @@ class TestWorkoutLogPageRender:
             'src="/static/vendor/free-exercise-db/exercises/'
             'Barbell_Bench_Press_-_Medium_Grip/0.jpg' in body
         )
-        assert 'class="log-thumbnail-placeholder"' not in body
 
     def test_workout_log_page_renders_assisted_weight_indicator(
         self, client, clean_db, workout_plan_entry

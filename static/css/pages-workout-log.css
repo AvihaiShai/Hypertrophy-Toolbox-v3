@@ -35,12 +35,14 @@
   /* The native date control fits its column at the caption size. */
   .date-input { padding-inline: 2px; font-size: 12px; }
   .date-input::-webkit-calendar-picker-indicator { margin: 0; padding: 0; }
+  /* The other columns' 1052px, the Exercise column's 221px floor and the two
+     border pixels. It fits a 1360px window beside a 17px scrollbar. */
   .ui-data-table { min-width: 1275px; }
   .ui-data-table [headers^="log-planned"] { color: var(--ink-2); }
   .ui-data-table [data-key="planned_sets"], .ui-data-table [data-key="scored_min_reps"] { border-left: 1px solid var(--ui-hairline); }
-  /* Group headings and number columns are centred, so each value sits under its heading. */
   .ui-data-table :is(th[scope="colgroup"], [headers^="log-planned"], th[id^="log-planned_"], th[id^="log-scored_"]) { text-align: center; }
-  /* Two-word labels always take two lines. The sort mark takes no width, so the label alone is centred. */
+  /* Two-word labels always take two lines. The sort mark takes no layout width (it
+     overhangs the label), so the label alone is centred. */
   :is(th[id^="log-planned_"], th[id^="log-scored_"]) .log-sort { gap: 0; inline-size: min-content; }
   :is(th[id^="log-planned_"], th[id^="log-scored_"]) .log-sort i { width: 0; position: relative; left: 1px; }
   /* The comparison mark has its own 12px column at the field's left edge. An equal
@@ -50,12 +52,10 @@
   .scored-value-container .ui-field { display: grid; grid-template-columns: 12px 1fr 12px; gap: 0; justify-content: start; justify-items: center; padding-inline: 2px; }
   .scored-value-container .progression-indicator { grid-area: 1 / 1; }
   .scored-value-container .editable-text { grid-area: 1 / 2; }
-  /* The region is the size container for the widths below. The Exercise column
-     takes what the other columns leave, up to 320px. Past that, the eleven
-     number columns share the extra width. 1056px is the other columns' 1052px,
-     the table's two border pixels and 2px of slack, so rounding at a smaller
-     text size never makes the table scroll. The table's 1275px minimum fits a
-     1360px window beside a 17px scrollbar. */
+  /* The Exercise column takes what the other columns leave, up to 320px. Past
+     that, the eleven number columns share the extra width. 1056px is the other
+     columns' 1052px, the table's two border pixels and 2px of slack, so rounding
+     at a smaller text size never makes the table scroll. */
   [role="region"]:has(> .workout-log-table) { container-type: inline-size; }
   col[data-column="number"] { width: 34px; }
   col[data-column="routine"] { width: 102px; }

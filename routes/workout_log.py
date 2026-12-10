@@ -25,8 +25,6 @@ logger = get_logger()
 def workout_log():
     """Render the workout log page."""
     try:
-        # The same thumbnail lookup as the Workout Plan, so a row without a
-        # stored picture still shows its bundled one.
         workout_logs = [
             {**log, "media_path": resolve_exercise_media_path(log["exercise"], log["media_path"])}
             for log in get_workout_logs()
