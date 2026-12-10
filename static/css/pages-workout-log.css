@@ -45,13 +45,19 @@
      overhangs the label), so the label alone is centred. */
   :is(th[id^="log-planned_"], th[id^="log-scored_"]) .log-sort { gap: 0; inline-size: min-content; }
   :is(th[id^="log-planned_"], th[id^="log-scored_"]) .log-sort i { width: 0; position: relative; left: 1px; }
-  /* The comparison mark has its own 12px column at the field's left edge. An equal
-     empty column on the right keeps the value centred under its heading. A value
-     wider than the middle column runs past the field's right edge, never into the mark. */
+  /* Equal space on either side centres values. Wider values can use the empty
+     track on the right, then wrap within the field. */
   .scored-value-container { max-width: 80px; margin-inline: auto; }
-  .scored-value-container .ui-field { display: grid; grid-template-columns: 12px 1fr 12px; gap: 0; justify-content: start; justify-items: center; padding-inline: 2px; }
+  .scored-value-container .ui-field { display: grid; grid-template-columns: 12px minmax(0, 1fr) 12px; gap: 0; justify-content: start; justify-items: center; padding-inline: 2px; }
   .scored-value-container .progression-indicator { grid-area: 1 / 1; }
-  .scored-value-container .editable-text { grid-area: 1 / 2; }
+  .scored-value-container .editable-text {
+    grid-area: 1 / 2;
+    justify-self: safe center;
+    inline-size: max-content;
+    max-inline-size: calc(100% + 12px);
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
   /* The Exercise column takes what the other columns leave, up to 320px. Past
      that, the eleven number columns share the extra width. 1056px is the other
      columns' 1052px, the table's two border pixels and 2px of slack, so rounding

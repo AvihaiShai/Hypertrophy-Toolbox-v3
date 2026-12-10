@@ -1362,9 +1362,13 @@ test('wrapped four-field phone card fits two and two at 320 px at scale 8', asyn
 test('desktop table centres every value under its heading, keeps each mark clear and fits from 1360 to 2560 px', async ({ page, request }) => {
   // The widest values the fields are sized for: 100 reps, RIR 10, RPE 10.0 and 1000.0 kg.
   // The logged row has an equals mark on weight and arrows on the other four fields. The
-  // second row is imported but not logged, so its five fields show -- without a mark.
+  // second row is imported but not logged. The third has rep counts wider than the fields' usual values.
   const base = `GYM - Log alignment ${Date.now()}`;
-  const routines = { logged: `${base} - Workout A`, empty: `${base} - Workout B` };
+  const routines = {
+    logged: `${base} - Workout A`,
+    empty: `${base} - Workout B`,
+    wide: `${base} - Workout C`,
+  };
   const planIds: number[] = [];
   try {
     for (const routine of Object.values(routines)) {
@@ -1387,9 +1391,12 @@ test('desktop table centres every value under its heading, keeps each mark clear
     const logged = { scored_min_reps: 100, scored_max_reps: 100, scored_weight: 1000, scored_rir: 10, scored_rpe: 10 };
     const written = await request.post('/update_workout_log', { data: { id: logId(routines.logged), updates: logged } });
     expect(written.ok()).toBe(true);
+    const wide = { scored_min_reps: 10_000, scored_max_reps: 1_000_000 };
+    expect((await request.post('/update_workout_log', { data: { id: logId(routines.wide), updates: wide } })).ok()).toBe(true);
     const rows = {
       logged: page.locator(`tr[data-log-id="${logId(routines.logged)}"]`),
       empty: page.locator(`tr[data-log-id="${logId(routines.empty)}"]`),
+      wide: page.locator(`tr[data-log-id="${logId(routines.wide)}"]`),
     };
     const read = (row: Locator) => row.evaluate(tr => {
       const textBox = (node: Node) => {
@@ -1484,6 +1491,14 @@ test('desktop table centres every value under its heading, keeps each mark clear
         });
         expect.soft(beside.overflow, `table scrolls sideways beside a scrollbar ${where}`).toBeLessThanOrEqual(0);
         expect.soft(beside.exercise, `Exercise column beside a scrollbar ${where}`).toBeGreaterThanOrEqual(220);
+      }
+      await expect(rows.wide.locator('.scored-cell .progression-indicator')).toHaveCount(2);
+      const wideReps = (await read(rows.wide)).values.slice(6, 8);
+      expect(wideReps.map(value => value.text)).toEqual(['10000', '1000000']);
+      for (const value of wideReps) {
+        const what = `wide ${value.field} ${where}`;
+        expect.soft(value.valueInField, `${what}: inside its field`).toBe(true);
+        expect.soft(value.markGap!, `${what}: visible gap from the mark`).toBeGreaterThanOrEqual(3);
       }
     }
   } finally {

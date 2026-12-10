@@ -30,9 +30,12 @@ width and saved-value changes. Opening an editor immediately reserves space belo
 row so the input and spinner buttons clear Details. With a draft active, pressing another
 card's Details keeps the editor focused until release. A completed click saves the edited
 row once and opens the chosen card. Dragging off Details leaves the draft active.
-From 1360 px, the grouped table has a
-1275 px minimum width inside its own scroll region. The Clear Log dialog uses the shared
-confirmation style. [Log styles](../../static/css/pages-workout-log.css) ·
+From 1360 px, the grouped table has a 1275 px minimum width inside its own scroll region.
+Planned and Logged headings sit over their columns, and numeric values align with their
+individual headings. The comparison mark has a 12 px track to the left of the logged value.
+Wide values can use the space to the right and wrap within the field. The reference video
+button sits beside the exercise name in the table and at the end of the name row on cards.
+The Clear Log dialog uses the shared confirmation style. [Log styles](../../static/css/pages-workout-log.css) ·
 [Field fitting](../../static/js/modules/workout-log.js#L300) ·
 [Frame checks](../../e2e/workout-log-frame.check.ts) ·
 [Ordinary interaction checks](../../e2e/workout-log-ordinary.check.ts)
