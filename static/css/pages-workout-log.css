@@ -65,8 +65,8 @@
     width: calc(var(--log-width) + var(--log-share));
   }
   /* A Planned column fits its heading, its sort mark and its widest value. A Logged
-     column fits the mark column and its widest value: 100 reps, RIR 10, RPE 10.0
-     and 1000.0 kg. The first column of each group also holds the group's 1px border. */
+     column fits the mark column and three-digit reps, RIR 10, RPE 10.0 or 1000.0 kg.
+     The first column of each group also holds the group's 1px border. */
   col[data-column="planned_sets"] { --log-width: 48px; }
   col:is([data-column="planned_min_reps"], [data-column="planned_max_reps"]) { --log-width: 52px; }
   col[data-column="planned_rir"] { --log-width: 42px; }

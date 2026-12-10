@@ -1360,9 +1360,9 @@ test('wrapped four-field phone card fits two and two at 320 px at scale 8', asyn
 });
 
 test('desktop table centres every value under its heading, keeps each mark clear and fits from 1360 to 2560 px', async ({ page, request }) => {
-  // The widest supported values: 100 reps, RIR 10, RPE 10.0 and 1000.0 kg. The logged row
-  // has an equals mark on weight and arrows on the other four fields. The second row is
-  // imported but not logged, so its five fields show -- without a mark.
+  // The widest values the fields are sized for: 100 reps, RIR 10, RPE 10.0 and 1000.0 kg.
+  // The logged row has an equals mark on weight and arrows on the other four fields. The
+  // second row is imported but not logged, so its five fields show -- without a mark.
   const base = `GYM - Log alignment ${Date.now()}`;
   const routines = { logged: `${base} - Workout A`, empty: `${base} - Workout B` };
   const planIds: number[] = [];
