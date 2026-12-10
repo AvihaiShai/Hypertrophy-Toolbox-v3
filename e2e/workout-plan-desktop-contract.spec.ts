@@ -303,6 +303,20 @@ for (const theme of THEMES) {
       test(`row media and controls: ${theme} ${mode}`, async ({ page }) => {
         await openPlan(page, theme, mode);
 
+        const review = page.getByRole('button', { name: 'Review this routine' });
+        await expect(review).toHaveCSS('border-top-style', 'solid');
+        await expect(review).toHaveCSS('border-top-width', '1px');
+        await expect(review).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+
+        const sets = page.getByTestId('exercise-table').locator('[data-field="sets"]').first();
+        const value = sets.getByRole('button');
+        await expect(value).toHaveCSS('justify-content', 'center');
+        await value.click();
+        const editor = sets.getByRole('spinbutton');
+        await expect(editor).toHaveCSS('text-align', 'center');
+        await editor.press('Escape');
+        await expect(value).toBeVisible();
+
         const thumbnails = page.getByTestId('exercise-table').locator('img.exercise-thumbnail');
         await expect.poll(() => thumbnails.evaluateAll((images) => images.filter((image) => {
           const thumbnail = image as HTMLImageElement;

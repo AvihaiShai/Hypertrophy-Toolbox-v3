@@ -343,6 +343,8 @@ at 1382 px, so at default app scale both fit a 1920 px window, Simple from about
 Rows grow with the stacked lines. Below 1360 px each grouped value is laid out as its own
 labelled card field.
 
+The outlined **Review this routine** button sits below the routine tabs. Sets, both rep
+bounds, RIR, RPE and weight are centered within their controls in display and edit mode.
 Cards show the routine, exercise and prescription at a glance. Details reveals the
 remaining row fields and actions. Cards and table rows share the same data and editing
 controls. Linked exercises use a neutral rail and a Superset badge in both themes.

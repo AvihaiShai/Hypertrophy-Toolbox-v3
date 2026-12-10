@@ -1528,11 +1528,18 @@ svg[id^="body-posterior-hypertrophy-advanced"] .muscle-region.partial {
 
 .plan-form-field input[type="number"],
 .workout-plan-table .editable input {
-    text-align: end;
+    position: relative;
+    text-align: center;
     font-variant-numeric: tabular-nums;
 }
 
-.plan-prescription-grid input[type="number"] { text-align: center; }
+/* Keep the native stepper clickable without pushing the number off center. */
+.plan-form-field input[type="number"]::-webkit-inner-spin-button,
+.workout-plan-table .editable input::-webkit-inner-spin-button {
+    position: absolute;
+    inset-block: 2px;
+    inset-inline-end: 1px;
+}
 
 .plan-add .cascade-dropdown:focus {
     box-shadow: none;
@@ -1658,7 +1665,7 @@ svg[id^="body-posterior-hypertrophy-advanced"] .muscle-region.partial {
 .workout-plan-table .superset-header-icon { color: var(--ink-2); }
 .workout-plan-table .is-num { text-align: end; }
 
-.workout-plan-table .ui-field { justify-content: flex-end; }
+.workout-plan-table .ui-field { text-align: center; }
 .workout-plan-table .editable input {
     width: 100%;
     min-width: 0;

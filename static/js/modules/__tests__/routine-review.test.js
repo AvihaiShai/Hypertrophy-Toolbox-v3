@@ -31,7 +31,7 @@ const TWO_METHODS = 'Routine review gives full credit for direct work and half c
 // Copied from templates/workout_plan.html (the toggle and region after #routine-tabs).
 // The trailing button stands for any focusable control outside the region.
 const FIXTURE = `
-    <button type="button" id="routine-review-toggle" class="ui-btn ui-btn--ghost" aria-expanded="false" aria-controls="routine-review">Review this routine</button>
+    <button type="button" id="routine-review-toggle" class="ui-btn" aria-expanded="false" aria-controls="routine-review">Review this routine</button>
     <section id="routine-review" class="routine-review" aria-labelledby="routine-review-heading" data-review-state="closed" data-review-handled="0" hidden>
         <h3 id="routine-review-heading" class="routine-review__heading" tabindex="-1"><span class="visually-hidden">Routine review: </span><span data-review-scope></span></h3>
         <p class="routine-review__status" role="status" data-review-status></p>
