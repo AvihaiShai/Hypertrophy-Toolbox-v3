@@ -685,10 +685,6 @@ test.describe('Volume Splitter Page', () => {
     const fitted = {
       partial: 0, columnInWindow: true, roomForNextRow: false, save: true, saveAndActivate: true,
     };
-    const readFit = async () => {
-      const { partial, columnInWindow, roomForNextRow, save, saveAndActivate } = await readVolumeColumns(page);
-      return { partial, columnInWindow, roomForNextRow, save, saveAndActivate };
-    };
     for (const scale of ['6', '8']) {
       if (scale === '8') {
         // A live scale change refits the list without a reload.
@@ -702,7 +698,8 @@ test.describe('Volume Splitter Page', () => {
       // Page top, part way down before the column sticks, and the end of the page.
       for (const top of [0, 120, 100_000]) {
         await page.evaluate(y => scrollTo({ top: y, behavior: 'instant' }), top);
-        await expect.poll(readFit, `scale ${scale}, page scrolled to ${top}`).toEqual(fitted);
+        await expect.poll(() => readVolumeColumns(page), `scale ${scale}, page scrolled to ${top}`)
+          .toMatchObject(fitted);
         const reading = await readVolumeColumns(page);
         expect(reading.overflow, 'the 32 Advanced rows still overflow').toBeGreaterThan(0);
         shownAt.push(reading.shown);
