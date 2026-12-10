@@ -1359,71 +1359,123 @@ test('wrapped four-field phone card fits two and two at 320 px at scale 8', asyn
   });
 });
 
-test('desktop table centres each value under its heading and fits the window from 1360 to 2560 px', async ({ page, request }) => {
-  const logged = { scored_min_reps: 10, scored_max_reps: 10, scored_weight: 100, scored_rir: 1, scored_rpe: 10 };
-  await withLoggedSquat(request, 'Log alignment', logged, async ({ id }) => {
-    const row = page.locator(`tr[data-log-id="${id}"]`);
+test('desktop table centres every value under its heading, keeps each mark clear and fits from 1360 to 2560 px', async ({ page, request }) => {
+  // The widest supported values: 100 reps, RIR 10, RPE 10.0 and 1000.0 kg. The logged row
+  // has an equals mark on weight and arrows on the other four fields. The second row is
+  // imported but not logged, so its five fields show -- without a mark.
+  const base = `GYM - Log alignment ${Date.now()}`;
+  const routines = { logged: `${base} - Workout A`, empty: `${base} - Workout B` };
+  const planIds: number[] = [];
+  try {
+    for (const routine of Object.values(routines)) {
+      const added = await request.post('/add_exercise', {
+        data: {
+          routine, exercise: 'Barbell Squat', sets: 3, min_rep_range: 6, max_rep_range: 10, rir: 2, rpe: 8, weight: 1000,
+        },
+      });
+      expect(added.ok()).toBe(true);
+    }
+    const plan = (await (await request.get('/get_workout_plan')).json()).data as { id: number; routine: string }[];
+    for (const routine of Object.values(routines)) {
+      const entry = plan.find(row => row.routine === routine);
+      expect(entry, `the ${routine} plan row`).toBeDefined();
+      planIds.push(entry!.id);
+    }
+    expect((await request.post('/export_to_workout_log')).ok()).toBe(true);
+    const logs = (await (await request.get('/get_workout_logs')).json()).data as { id: number; routine: string }[];
+    const logId = (routine: string) => logs.find(row => row.routine === routine)!.id;
+    const logged = { scored_min_reps: 100, scored_max_reps: 100, scored_weight: 1000, scored_rir: 10, scored_rpe: 10 };
+    const written = await request.post('/update_workout_log', { data: { id: logId(routines.logged), updates: logged } });
+    expect(written.ok()).toBe(true);
+    const rows = {
+      logged: page.locator(`tr[data-log-id="${logId(routines.logged)}"]`),
+      empty: page.locator(`tr[data-log-id="${logId(routines.empty)}"]`),
+    };
+    const read = (row: Locator) => row.evaluate(tr => {
+      const textBox = (node: Node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return range.getBoundingClientRect();
+      };
+      const middle = (box: DOMRect) => box.left + box.width / 2;
+      const cells = tr.querySelectorAll<HTMLElement>('td[headers^="log-planned "], td[headers^="log-scored "]');
+      const values = Array.from(cells).map(cell => {
+        const field = cell.dataset.key!;
+        const label = document.querySelector(`#log-${field} .log-sort`)!.firstChild!;
+        const value = cell.querySelector(field.startsWith('planned_') ? '.log-plan-value' : '.editable-text')!;
+        const box = textBox(value);
+        const mark = cell.querySelector('.progression-indicator')?.getBoundingClientRect();
+        const trigger = cell.querySelector('.log-trigger')?.getBoundingClientRect();
+        return {
+          field,
+          text: value.textContent!.trim(),
+          offset: middle(box) - middle(textBox(label)),
+          overflow: cell.scrollWidth - cell.clientWidth,
+          markGap: mark ? box.left - mark.right : null,
+          markInField: mark && trigger ? mark.left >= trigger.left : null,
+          valueInField: trigger ? box.left >= trigger.left && box.right <= trigger.right : null,
+        };
+      });
+      const region = tr.closest<HTMLElement>('[role="region"]')!;
+      const headings = Array.from(document.querySelectorAll<HTMLElement>('#workout-log-table thead th'));
+      return {
+        values,
+        groups: Array.from(document.querySelectorAll('th[scope="colgroup"]')).map(th => ({
+          group: th.textContent!.trim(),
+          offset: middle(textBox(th)) - middle(th.getBoundingClientRect()),
+        })),
+        clippedHeadings: headings.filter(th => th.scrollWidth > th.clientWidth).map(th => th.id),
+        videoGap: tr.querySelector('.log-play-video-btn')!.getBoundingClientRect().left -
+          textBox(tr.querySelector('.exercise-name')!).right,
+        exerciseWidth: document.getElementById('log-exercise')!.getBoundingClientRect().width,
+        regionOverflow: region.scrollWidth - region.clientWidth,
+        pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    });
+
     for (const width of [1360, 1440, 2560]) {
       const where = `at ${width} px`;
       await page.setViewportSize({ width, height: 900 });
       await page.goto(ROUTES.WORKOUT_LOG);
-      await expect(row).toHaveCount(1);
-      // The page script places the marks, so their presence means the row is laid out.
-      await expect(row.locator('.scored-cell .progression-indicator')).toHaveCount(5);
+      // The page script places the marks, so their presence means the rows are laid out.
+      await expect(rows.logged.locator('.scored-cell .progression-indicator')).toHaveCount(5);
+      await expect(rows.logged.locator('[data-field="scored_weight"] .progression-indicator')).toHaveClass(/fa-equals/);
+      await expect(rows.empty.locator('.scored-cell .progression-indicator')).toHaveCount(0);
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      const read = await row.evaluate(tr => {
-        const textBox = (node: Node) => {
-          const range = document.createRange();
-          range.selectNodeContents(node);
-          return range.getBoundingClientRect();
-        };
-        const middle = (box: DOMRect) => box.left + box.width / 2;
-        const cells = tr.querySelectorAll<HTMLElement>('td[headers^="log-planned "], td[headers^="log-scored "]');
-        const values = Array.from(cells).map(cell => {
-          const field = cell.dataset.key!;
-          const label = document.querySelector(`#log-${field} .log-sort`)!.firstChild!;
-          const value = cell.querySelector(field.startsWith('planned_') ? '.log-plan-value' : '.editable-text')!;
-          return { field, offset: middle(textBox(value)) - middle(textBox(label)) };
-        });
-        const groups = Array.from(document.querySelectorAll('th[scope="colgroup"]')).map(th => ({
-          group: th.textContent!.trim(),
-          offset: middle(textBox(th)) - middle(th.getBoundingClientRect()),
-        }));
-        const weight = tr.querySelector('[data-field="scored_weight"]')!;
-        const mark = weight.querySelector('.progression-indicator')!.getBoundingClientRect();
-        const field = weight.querySelector('.log-trigger')!.getBoundingClientRect();
-        const digits = textBox(weight.querySelector('.editable-text')!);
-        const name = textBox(tr.querySelector('.exercise-name')!);
-        const video = tr.querySelector('.log-play-video-btn')!.getBoundingClientRect();
-        const region = tr.closest<HTMLElement>('[role="region"]')!;
-        return {
-          values, groups,
-          markInField: mark.left >= field.left && mark.right <= field.right,
-          markClearance: digits.left - mark.right,
-          videoGap: video.left - name.right,
-          exerciseWidth: document.getElementById('log-exercise')!.getBoundingClientRect().width,
-          regionOverflow: region.scrollWidth - region.clientWidth,
-          pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        };
-      });
-      expect(read.values).toHaveLength(11);
-      for (const { field, offset } of read.values) {
-        expect.soft(Math.abs(offset), `${field} value centred under its heading ${where}`).toBeLessThanOrEqual(1);
+      const layout = { logged: await read(rows.logged), empty: await read(rows.empty) };
+      expect(layout.logged.values.map(value => value.text)).toEqual([
+        '3', '6', '10', '2', '8.0', '1000.0', '100', '100', '10', '10.0', '1000.0',
+      ]);
+      expect(layout.empty.values.slice(6).map(value => value.text)).toEqual(['--', '--', '--', '--', '--']);
+      for (const [name, { values }] of Object.entries(layout)) {
+        for (const value of values) {
+          const what = `${name} ${value.field} ${value.text} ${where}`;
+          expect.soft(Math.abs(value.offset), `${what}: centred under its heading`).toBeLessThanOrEqual(1);
+          expect.soft(value.overflow, `${what}: fits its cell`).toBeLessThanOrEqual(0);
+          if (value.valueInField !== null) expect.soft(value.valueInField, `${what}: inside its field`).toBe(true);
+        }
       }
-      expect(read.groups.map(group => group.group)).toEqual(['Planned', 'Logged']);
-      for (const { group, offset } of read.groups) {
+      for (const value of layout.logged.values.slice(6)) {
+        const what = `logged ${value.field} ${value.text} ${where}`;
+        expect.soft(value.markInField, `${what}: mark inside its field`).toBe(true);
+        expect.soft(value.markGap!, `${what}: visible gap from the mark`).toBeGreaterThanOrEqual(3);
+      }
+      const { groups, clippedHeadings, videoGap, exerciseWidth, regionOverflow, pageOverflow } = layout.logged;
+      expect(groups.map(group => group.group)).toEqual(['Planned', 'Logged']);
+      for (const { group, offset } of groups) {
         expect.soft(Math.abs(offset), `${group} centred over its columns ${where}`).toBeLessThanOrEqual(1);
       }
-      expect.soft(read.markInField, `weight mark inside its field ${where}`).toBe(true);
-      expect.soft(read.markClearance, `weight mark clears the digits ${where}`).toBeGreaterThan(0);
+      expect.soft(clippedHeadings, `clipped headings ${where}`).toEqual([]);
       // The video button follows the name at the 8 px flex gap instead of sitting at the cell's end.
-      expect.soft(read.videoGap, `video button beside the name ${where}`).toBeLessThanOrEqual(8.5);
-      expect.soft(read.exerciseWidth, `Exercise column ${where}`).toBeGreaterThanOrEqual(220);
-      expect.soft(read.exerciseWidth, `Exercise column ${where}`).toBeLessThanOrEqual(321);
-      expect.soft(read.regionOverflow, `table scrolls sideways ${where}`).toBeLessThanOrEqual(0);
-      expect.soft(read.pageOverflow, `page scrolls sideways ${where}`).toBeLessThanOrEqual(0);
+      expect.soft(videoGap, `video button beside the name ${where}`).toBeLessThanOrEqual(8.5);
+      expect.soft(exerciseWidth, `Exercise column ${where}`).toBeGreaterThanOrEqual(220);
+      expect.soft(exerciseWidth, `Exercise column ${where}`).toBeLessThanOrEqual(321);
+      expect.soft(regionOverflow, `table scrolls sideways ${where}`).toBeLessThanOrEqual(0);
+      expect.soft(pageOverflow, `page scrolls sideways ${where}`).toBeLessThanOrEqual(0);
     }
-  });
+  } finally {
+    for (const id of planIds) expect((await request.post('/remove_exercise', { data: { id } })).ok()).toBe(true);
+  }
 });
 
 test.describe('Workout Log Details on a phone', () => {

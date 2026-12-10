@@ -43,23 +43,39 @@
   /* Two-word labels always take two lines. The sort mark takes no width, so the label alone is centred. */
   :is(th[id^="log-planned_"], th[id^="log-scored_"]) .log-sort { gap: 0; inline-size: min-content; }
   :is(th[id^="log-planned_"], th[id^="log-scored_"]) .log-sort i { width: 0; position: relative; left: 1px; }
-  /* The comparison mark sits at the field's left edge and leaves the value centred. */
-  .scored-value-container { max-width: 72px; margin-inline: auto; }
-  .scored-value-container .ui-field { position: relative; justify-content: center; }
-  .scored-value-container .progression-indicator { position: absolute; top: 50%; left: 4px; translate: 0 -50%; }
+  /* The comparison mark has its own 12px column at the field's left edge. An equal
+     empty column on the right keeps the value centred under its heading. A value
+     wider than the middle column runs past the field's right edge, never into the mark. */
+  .scored-value-container { max-width: 82px; margin-inline: auto; }
+  .scored-value-container .ui-field { display: grid; grid-template-columns: 12px 1fr 12px; gap: 0; justify-content: start; justify-items: center; }
+  .scored-value-container .progression-indicator { grid-area: 1 / 1; }
+  .scored-value-container .editable-text { grid-area: 1 / 2; }
   /* The region is the size container for the widths below. The Exercise column
      takes what the other columns leave, up to 320px. Past that, the eleven
-     number columns share the extra width. 1056px is the other columns' 1052px,
+     number columns share the extra width. 1071px is the other columns' 1067px,
      the table's two border pixels and 2px of slack, so rounding at a smaller
      text size never makes the table scroll. */
   [role="region"]:has(> .workout-log-table) { container-type: inline-size; }
   col[data-column="number"] { width: 34px; }
   col[data-column="routine"] { width: 102px; }
-  col[data-column="exercise"] { width: clamp(221px, 100cqi - 1056px, 320px); }
-  col:is([data-column^="planned_"], [data-column^="scored_"]) { --log-share: max(0px, (100cqi - 1376px) / 11); }
-  col[data-column^="planned_"] { width: calc(54px + var(--log-share)); }
-  col[data-column^="scored_"] { width: calc(62px + var(--log-share)); }
-  col[data-column="scored_weight"] { width: calc(80px + var(--log-share)); }
+  col[data-column="exercise"] { width: clamp(221px, 100cqi - 1071px, 320px); }
+  col:is([data-column^="planned_"], [data-column^="scored_"]) {
+    --log-share: max(0px, (100cqi - 1391px) / 11);
+    width: calc(var(--log-width) + var(--log-share));
+  }
+  /* A Planned column fits its heading and sort mark. A Logged column fits the mark
+     column and its widest value: 100 reps, RIR 10, RPE 10.0 and 1000.0 kg. The
+     first column of each group also holds the group's 1px border. */
+  col[data-column="planned_sets"] { --log-width: 48px; }
+  col:is([data-column="planned_min_reps"], [data-column="planned_max_reps"]) { --log-width: 52px; }
+  col[data-column="planned_rir"] { --log-width: 44px; }
+  col[data-column="planned_rpe"] { --log-width: 48px; }
+  col[data-column="planned_weight"] { --log-width: 64px; }
+  col[data-column="scored_min_reps"] { --log-width: 69px; }
+  col[data-column="scored_max_reps"] { --log-width: 68px; }
+  col[data-column="scored_rir"] { --log-width: 60px; }
+  col[data-column="scored_rpe"] { --log-width: 72px; }
+  col[data-column="scored_weight"] { --log-width: 90px; }
   col[data-column="last_progression_date"] { width: 122px; }
   col[data-column="status"] { width: 86px; }
   col[data-column="actions"] { width: 56px; }
