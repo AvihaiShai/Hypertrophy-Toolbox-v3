@@ -35,8 +35,8 @@
   /* The native date control fits its column at the caption size. */
   .date-input { padding-inline: 2px; font-size: 12px; }
   .date-input::-webkit-calendar-picker-indicator { margin: 0; padding: 0; }
-  /* The other columns' 1052px, the Exercise column's 221px floor and the two
-     border pixels. It fits a 1360px window beside a 17px scrollbar. */
+  /* 1275px is the other columns' 1052px, the Exercise column's 221px floor and the
+     two border pixels. It fits a 1360px window beside a 17px scrollbar. */
   .ui-data-table { min-width: 1275px; }
   .ui-data-table [headers^="log-planned"] { color: var(--ink-2); }
   .ui-data-table [data-key="planned_sets"], .ui-data-table [data-key="scored_min_reps"] { border-left: 1px solid var(--ui-hairline); }
