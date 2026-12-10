@@ -60,27 +60,25 @@
             <div class="profile-panel-content" id="profile-insights-content" data-profile-insights="true">
                 <div class="profile-insights-band" data-insights-band data-band-key="{{ band.band }}" role="status" aria-live="polite">
                     <div class="profile-insights-donut" data-insights-donut aria-hidden="true">
-                        <svg class="profile-insights-donut-svg" viewBox="0 0 36 36" role="img" aria-label="{{ donut.filled_count }} of {{ donut.total_count }} reference lifts saved">
+                        <svg class="profile-insights-donut-svg" viewBox="0 0 36 36">
                             <circle class="profile-insights-donut-track" cx="18" cy="18" r="15.915" fill="none" stroke-width="3.4"></circle>
                             <circle class="profile-insights-donut-fill" cx="18" cy="18" r="15.915" fill="none" stroke-width="3.4" data-donut-fill style="stroke-dasharray: {{ donut.percent }} {{ 100 - donut.percent }}; stroke-dashoffset: 25;"></circle>
                         </svg>
-                        <div class="profile-insights-donut-label">
-                            <span class="profile-insights-donut-count" data-donut-count>{{ donut.filled_count }}<span class="profile-insights-donut-of">/{{ donut.total_count }}</span></span>
-                            <span class="profile-insights-donut-caption">usable lifts</span>
-                        </div>
+                        <span class="profile-insights-donut-count" data-donut-count>{{ donut.filled_count }}/{{ donut.total_count }}</span>
                     </div>
                     <div class="profile-insights-band-text">
+                        <span class="profile-insights-band-label"><span class="visually-hidden" data-band-count>{{ band.filled_count }} of {{ band.total_count }}</span> Usable reference lifts</span>
                         <span class="profile-insights-band-pill" data-band-pill>
                             {% if band.band == 'fully' %}Fully personalised
                             {% elif band.band == 'mostly' %}Mostly personalised
                             {% elif band.band == 'partial' %}Partially personalised
                             {% else %}No reference lifts{% endif %}
                         </span>
-                        <span class="profile-insights-band-count" data-band-count>{{ band.filled_count }} / {{ band.total_count }} reference lifts</span>
                         <p class="profile-insights-band-copy" data-band-copy>{{ band['copy'] }}</p>
                     </div>
                 </div>
 
+                <div class="profile-insights-group">
                 <div class="profile-insights-tiles" data-insights-tiles role="group" aria-label="Estimator cohort context">
                     {% for tile_key, tile_label in [('bodyweight','Bodyweight'),('height','Height'),('age','Age'),('experience','Experience')] %}
                     {% set tile = tiles[tile_key] %}
@@ -122,7 +120,9 @@
                     {% endif %}
                 </p>
                 {% endif %}
+                </div>
 
+                <div class="profile-insights-group profile-insights-lists">
                 <div class="profile-insights-section" data-insights-bars{% if not profile_insights.cohort_bars %} hidden{% endif %}>
                     <span class="profile-insights-label">Strength vs. cohort (per filled lift)</span>
                     <ul class="profile-insights-bar-list" data-bar-list>
@@ -185,7 +185,7 @@
                         {% endfor %}
                     </ul>
                 </div>
-
+                </div>
             </div>
         </section>
 
