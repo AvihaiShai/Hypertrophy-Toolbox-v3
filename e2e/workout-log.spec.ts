@@ -1472,6 +1472,19 @@ test('desktop table centres every value under its heading, keeps each mark clear
       expect.soft(exerciseWidth, `Exercise column ${where}`).toBeLessThanOrEqual(321);
       expect.soft(regionOverflow, `table scrolls sideways ${where}`).toBeLessThanOrEqual(0);
       expect.soft(pageOverflow, `page scrolls sideways ${where}`).toBeLessThanOrEqual(0);
+      if (width < 2560) {
+        // Chrome on Windows reserves 17 px for a classic vertical scrollbar, which headless hides.
+        const beside = await page.evaluate(() => {
+          document.body.style.marginRight = '17px';
+          const region = document.querySelector<HTMLElement>('[role="region"]:has(> .workout-log-table)')!;
+          return {
+            overflow: region.scrollWidth - region.clientWidth,
+            exercise: document.getElementById('log-exercise')!.getBoundingClientRect().width,
+          };
+        });
+        expect.soft(beside.overflow, `table scrolls sideways beside a scrollbar ${where}`).toBeLessThanOrEqual(0);
+        expect.soft(beside.exercise, `Exercise column beside a scrollbar ${where}`).toBeGreaterThanOrEqual(220);
+      }
     }
   } finally {
     for (const id of planIds) expect((await request.post('/remove_exercise', { data: { id } })).ok()).toBe(true);
