@@ -338,9 +338,12 @@ Movement (144 px) holds the pattern above the subpattern in `--ink-2`; Supportin
 (160 px) holds Stabilizers and Synergists keyed Stab and Syn; and Reps (136 px) holds the Min
 and Max buttons side by side, 52 px each. Keys are Inter 500 at 12 / 16 px in `--ink-2`,
 hidden from assistive technology, and each line carries its full field name as hidden text.
-Scientific mode shows 16 columns with a 1782 px minimum table width and Simple mode shows 13
-at 1382 px, so at default app scale both fit a 1920 px window, Simple from about 1500 px.
-Rows grow with the stacked lines. Below 1360 px each grouped value is laid out as its own
+Scientific mode shows 16 columns with a 1782 px minimum table width, which fits a 1920 px
+window at default app scale. Simple mode shows 13 at 1322 px, so at that scale the whole row,
+Remove included, fits a 1440 px window that has a vertical scrollbar. To get there its Select
+(40 px), Sets, RIR and RPE (64 px), Reps (128 px, 48 px buttons), Weight (80 px), Style
+(96 px), Grips (92 px) and Actions (104 px) columns are 4 to 16 px narrower than in Scientific
+mode. Rows grow with the stacked lines. Below 1360 px each grouped value is laid out as its own
 labelled card field.
 
 The outlined **Review this routine** button sits below the routine tabs. Sets, both rep

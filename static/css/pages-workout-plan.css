@@ -1905,6 +1905,16 @@ svg[id^="body-posterior-hypertrophy-advanced"] .muscle-region.partial {
     .workout-plan-table th[data-label="Execution Style"] { width: 112px; }
     .workout-plan-table th[data-label="Actions"] { width: 108px; }
 
+    /* Simple view is narrower, so it fits a 1440 px window beside a vertical scrollbar. */
+    .workout-plan-table.tbl--view-simple { min-width: 1322px; }
+    .workout-plan-table.tbl--view-simple th[data-label="Select"] { width: 40px; }
+    .workout-plan-table.tbl--view-simple th[data-label="Grips"] { width: 92px; }
+    .workout-plan-table.tbl--view-simple th.is-num { width: 64px; }
+    .workout-plan-table.tbl--view-simple th.is-num[data-group="reps"] { width: 128px; }
+    .workout-plan-table.tbl--view-simple th.is-num[data-label="Weight"] { width: 80px; }
+    .workout-plan-table.tbl--view-simple th[data-label="Execution Style"] { width: 96px; }
+    .workout-plan-table.tbl--view-simple th[data-label="Actions"] { width: 104px; }
+
     .workout-plan-table :is(th, td).is-num { text-align: end; }
     .workout-plan-table .is-num .ui-field,
     .workout-plan-table td[data-label="Actions"] [data-action="delete"] { white-space: nowrap; }
@@ -1922,13 +1932,16 @@ svg[id^="body-posterior-hypertrophy-advanced"] .muscle-region.partial {
     .workout-plan-table [data-group="supporting"] .plan-group-item { grid-template-columns: 28px minmax(0, 1fr); }
     .workout-plan-table .plan-group-key { color: var(--ink-2); font: 500 12px/16px Inter, sans-serif; }
 
-    /* Min and Max sit side by side, each 52 px wide. */
+    /* Min and Max sit side by side, each 52 px wide (48 px in Simple view). */
     .workout-plan-table td[data-group="reps"] { text-align: end; white-space: nowrap; }
     .workout-plan-table [data-group="reps"] .plan-group-item {
         display: inline-block;
         width: 52px;
         vertical-align: middle;
     }
+
+    /* The shared 6ch minimum on numeric cells would hold each item at about 53 px. */
+    .workout-plan-table.tbl--view-simple [data-group="reps"] .plan-group-item { width: 48px; min-width: 0; }
 
     .workout-plan-table .plan-group-sep {
         display: inline-block;
