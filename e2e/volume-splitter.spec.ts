@@ -15,7 +15,7 @@ import type { Locator, Page, Response, Route } from '@playwright/test';
 import { test as dataSafetyTest } from './console-guard';
 import { heldReply } from './held-reply';
 import { expectEarlyModalDismissal, expectHeldPress, expectModalMotion, heldPress, nextMotionFrames, traceModalAction } from './motion-interactions';
-import { calculateVolume, distribution, expectDistributionKeyboardScroll, expectRangeTarget, rangeHitTarget, readVolumeTextContrast, renderVolume, VOLUME_INPUT } from './volume-layout';
+import { calculateVolume, distribution, expectDistributionKeyboardScroll, expectRangeTarget, rangeHitTarget, readVolumeColumns, readVolumeTextContrast, renderVolume, VOLUME_INPUT } from './volume-layout';
 import {
   test,
   expect,
@@ -643,6 +643,77 @@ test.describe('Volume Splitter Page', () => {
       await renderVolume(page, mode);
       await expect.soft(distribution(page)).toHaveAccessibleName(/Volume distribution/i);
       await expectDistributionKeyboardScroll(page);
+    }
+  });
+
+  test('desktop keeps Suggestions and History under Muscle Volume, beside Distribution', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // Before the first result the empty results column is hidden; History stays left.
+    await expect(page.locator('.volume-insights-panel')).toBeHidden();
+    const before = (await readVolumeColumns(page)).panels;
+    expect(Math.abs(before.history.left - before.input.left)).toBeLessThanOrEqual(1);
+    expect(before.history.top).toBeGreaterThan(before.input.bottom);
+    await renderVolume(page, 'advanced');
+    await expect(page.locator('.ai-suggestions-section')).toBeVisible();
+    const { input, distribution: results, suggestions, history } = (await readVolumeColumns(page)).panels;
+    expect(Math.abs(suggestions.left - input.left)).toBeLessThanOrEqual(1);
+    expect(Math.abs(history.left - input.left)).toBeLessThanOrEqual(1);
+    expect(suggestions.top).toBeGreaterThan(input.bottom);
+    expect(history.top).toBeGreaterThan(suggestions.bottom);
+    expect(results.left).toBeGreaterThan(input.right);
+    expect(Math.abs(results.top - input.top)).toBeLessThanOrEqual(1);
+  });
+
+  for (const width of [390, 1024]) {
+    test(`at ${width} px Distribution comes straight after Muscle Volume`, async ({ page }) => {
+      await page.setViewportSize({ width, height: width < 768 ? 844 : 768 });
+      await renderVolume(page, 'advanced');
+      await expect(page.locator('.ai-suggestions-section')).toBeVisible();
+      const { input, distribution: results, suggestions, history } = (await readVolumeColumns(page)).panels;
+      for (const panel of [results, suggestions, history]) {
+        expect(Math.abs(panel.left - input.left)).toBeLessThanOrEqual(1);
+      }
+      expect(results.top).toBeGreaterThan(input.bottom);
+      expect(suggestions.top).toBeGreaterThan(results.bottom);
+      expect(history.top).toBeGreaterThan(suggestions.bottom);
+    });
+  }
+
+  test('desktop Distribution fits complete rows to the window, before and after a scale change', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await renderVolume(page, 'advanced');
+    const fitted = {
+      partial: 0, columnInWindow: true, roomForNextRow: false, save: true, saveAndActivate: true,
+    };
+    const readFit = async () => {
+      const { partial, columnInWindow, roomForNextRow, save, saveAndActivate } = await readVolumeColumns(page);
+      return { partial, columnInWindow, roomForNextRow, save, saveAndActivate };
+    };
+    for (const scale of ['6', '8']) {
+      if (scale === '8') {
+        // A live scale change refits the list without a reload.
+        await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+        await distribution(page).evaluate(port => { port.scrollTop = 0; });
+        await page.locator('#scale-increase').click();
+        await page.locator('#scale-increase').click();
+      }
+      await expect(page.locator('html')).toHaveAttribute('data-scale', scale);
+      const shownAt: number[] = [];
+      // Page top, part way down before the column sticks, and the end of the page.
+      for (const top of [0, 120, 100_000]) {
+        await page.evaluate(y => scrollTo({ top: y, behavior: 'instant' }), top);
+        await expect.poll(readFit, `scale ${scale}, page scrolled to ${top}`).toEqual(fitted);
+        const reading = await readVolumeColumns(page);
+        expect(reading.overflow, 'the 32 Advanced rows still overflow').toBeGreaterThan(0);
+        shownAt.push(reading.shown);
+      }
+      expect(shownAt[0], 'a few rows show even before the column sticks').toBeGreaterThanOrEqual(3);
+      expect(shownAt[2], 'the list grows as the page scrolls').toBeGreaterThan(shownAt[0]);
+
+      await distribution(page).evaluate(port => { port.scrollTop = (port.scrollHeight - port.clientHeight) / 2; });
+      const middle = await readVolumeColumns(page);
+      expect(middle.headingsPinned, 'column headings stay at the top of the scrolled list').toBe(true);
+      expect([middle.save, middle.saveAndActivate], 'both save buttons stay in view').toEqual([true, true]);
     }
   });
 });
