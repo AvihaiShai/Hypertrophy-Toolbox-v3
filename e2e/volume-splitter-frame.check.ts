@@ -57,8 +57,9 @@ function measureWorkspace(main: Element) {
   const envelope = bounding(workspace);
   const editorBox = bounding(editor);
   const asideBox = bounding(aside);
-  const panels = Array.from(aside.querySelectorAll('.results-section, .ai-suggestions-section, .volume-history-section'));
-  const panelBoxes = panels.map(bounding);
+  const panels = Array.from(workspace.querySelectorAll('.results-section, .ai-suggestions-section, .volume-history-section'));
+  // Distribution fills the aside; Suggestions and History share the input's column.
+  const columns = panels.map(panel => aside.contains(panel) ? asideBox : editorBox);
   const setup = main.querySelector('.volume-toolbar')!;
   const probe = document.createElement('span');
   probe.style.cssText = 'position:absolute;visibility:hidden;background:var(--surface-2);color:var(--ink-1)';
@@ -76,11 +77,12 @@ function measureWorkspace(main: Element) {
     workspace: [envelope.width, editorBox.width, asideBox.width],
     sideBySide: editorBox.right + 1 < asideBox.left && Math.abs(editorBox.top - asideBox.top) <= 1,
     stacked: editorBox.bottom <= asideBox.top + 1 && Math.abs(editorBox.left - asideBox.left) <= 1,
-    panels: panelBoxes.length,
+    panels: panels.length,
     panelSkin,
     contained: [editorBox, asideBox].every(box => fits(box, envelope)) &&
-      panelBoxes.every(box => Math.abs(box.left - asideBox.left) <= 1 && Math.abs(box.right - asideBox.right) <= 1 &&
-        fits(box, asideBox)) && panels.every(contentFits) && contentFits(editor),
+      panels.map(bounding).every((box, index) => Math.abs(box.left - columns[index].left) <= 1 &&
+        Math.abs(box.right - columns[index].right) <= 1 && fits(box, columns[index])) &&
+      panels.every(contentFits) && contentFits(editor),
   };
 }
 
@@ -168,7 +170,7 @@ test('ordinary Volume frame, contained columns and single responsive row sources
       entries.push({ ...pass, ...read });
       evidence.push({ ...pass, initial, populated: read });
       record('header, setup and workspace envelopes', initial.edges.length === 3 && read.edges.length === 3);
-      record('input column and all three aligned insights panels fit', read.contained && read.panels === 3);
+      record('input column and all three insights panels fit, each aligned with its column', read.contained && read.panels === 3);
       record('setup, input and insight surfaces use the shared panel theme',
         read.panelSkin.length === 5 && read.panelSkin.every(panel => panel.shared && panel.surface && panel.ink));
       record('the aside is sticky only at the large viewport breakpoint',

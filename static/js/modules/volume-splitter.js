@@ -17,6 +17,8 @@ const modeRangeState = {
 const DEFAULT_SLIDER_MAX = 60;
 const VOLUME_HISTORY_BUSY_ATTR = 'data-volume-history-busy';
 const VOLUME_HISTORY_KEY_LIMIT = 100;
+// A very short window still shows a few Distribution rows; the column then runs past it.
+const MIN_FITTED_DISTRIBUTION_ROWS = 3;
 const JSON_REQUEST_HEADERS = {
     'Accept': 'application/json',
     'X-Requested-With': 'XMLHttpRequest'
@@ -37,6 +39,7 @@ let focusInteraction = 0;
 let visibleSliderTooltip = null;
 let sliderTooltipFromPointer = false;
 let deleteModal = null;
+let distributionFitFrame = 0;
 let historyActivity = null;
 let activityRevision = 0;
 const activityChanges = new Map();
@@ -394,6 +397,7 @@ function displayResults(results) {
 
     tbody.replaceChildren(rows);
     document.querySelector('.results-section')?.classList.toggle('d-none', !entries.length);
+    fitDistributionToWindow();
     syncDistributionTabStop();
 }
 
@@ -402,15 +406,70 @@ function syncDistributionTabStop() {
     if (!region) return;
     const canScroll = getComputedStyle(region).overflowY === 'auto' && region.scrollHeight > region.clientHeight;
     if (canScroll) region.tabIndex = 0;
-    else region.removeAttribute('tabindex');
+    // A fitted list can stop overflowing while it has focus. Dropping its tab stop
+    // then would send focus to the page, so the stop goes when focus leaves.
+    else if (region !== document.activeElement) region.removeAttribute('tabindex');
+}
+
+// From 1360 px the results column is sticky (pages-volume-splitter.css). Its list
+// then shows as many complete rows as fit between the column's current top and the
+// bottom of the window, at the page's scale.
+function fitDistributionToWindow() {
+    const region = document.getElementById('volume-distribution-region');
+    const column = region?.closest('.volume-insights-panel');
+    if (!column) return;
+    const style = getComputedStyle(column);
+    const rows = region.querySelectorAll('tbody > tr');
+    if (style.position !== 'sticky' || !rows.length || region.closest('.d-none')) {
+        region.style.removeProperty('max-height');
+        return;
+    }
+    // Client rects include the app's CSS zoom; max-height is set in the region's own pixels.
+    const zoom = region.currentCSSZoom;
+    const columnBox = column.getBoundingClientRect();
+    // At the end of the page the grid pushes the column above its sticky top. Measuring
+    // from there would let each fit add rows that push it higher still.
+    const top = Math.max(columnBox.top, parseFloat(style.top) * zoom);
+    const room = innerHeight - parseFloat(style.getPropertyValue('--s-3')) * zoom - top
+        - (columnBox.height - region.getBoundingClientRect().height);
+    const listTop = region.firstElementChild.getBoundingClientRect().top;
+    const heights = Array.from(rows, row => row.getBoundingClientRect().bottom - listTop);
+    if (heights.at(-1) <= room + 0.5) {
+        region.style.removeProperty('max-height');
+        return;
+    }
+    const fitted = heights.findLast(height => height <= room + 0.5) ?? 0;
+    const floor = heights[Math.min(MIN_FITTED_DISTRIBUTION_ROWS, heights.length) - 1];
+    region.style.maxHeight = `${Math.max(fitted, floor) / zoom}px`;
+}
+
+function scheduleDistributionFit() {
+    if (distributionFitFrame) return;
+    distributionFitFrame = requestAnimationFrame(() => {
+        distributionFitFrame = 0;
+        fitDistributionToWindow();
+        syncDistributionTabStop();
+    });
 }
 
 function observeDistributionOverflow() {
     const region = document.getElementById('volume-distribution-region');
-    if (!region || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(syncDistributionTabStop);
+    if (!region) return;
+    region.addEventListener('focusout', syncDistributionTabStop);
+    // The column's top moves until it sticks, and the window's height has no element to observe.
+    addEventListener('scroll', scheduleDistributionFit, { passive: true });
+    addEventListener('resize', scheduleDistributionFit);
+    if (typeof ResizeObserver === 'undefined') return;
+    // Fitting runs on the next frame: resizing observed boxes inside this callback
+    // would leave notifications undelivered.
+    const observer = new ResizeObserver(() => {
+        syncDistributionTabStop();
+        scheduleDistributionFit();
+    });
     observer.observe(region);
     observer.observe(region.firstElementChild);
+    // A scale change resizes the column; a calculation-failure notice lengthens it.
+    observer.observe(region.closest('.volume-insights-panel'));
 }
 
 function resetValues() {

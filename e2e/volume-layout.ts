@@ -330,6 +330,47 @@ export async function readVolumePort(port: Locator) {
   });
 }
 
+/** Where the four Volume panels sit, and how much of Distribution's list the window shows. */
+export async function readVolumeColumns(page: Page) {
+  return page.evaluate(() => {
+    const box = (selector: string) => {
+      const { left, right, top, bottom } = document.querySelector(selector)!.getBoundingClientRect();
+      return { left, right, top, bottom };
+    };
+    const inView = (selector: string) => {
+      const node = document.querySelector(selector)!;
+      const { left, top, bottom, width, height } = node.getBoundingClientRect();
+      const atCenter = document.elementFromPoint(left + width / 2, top + height / 2);
+      return top >= 0 && bottom <= innerHeight && !!atCenter && node.contains(atCenter);
+    };
+    const region = document.querySelector<HTMLElement>('#volume-distribution-region')!;
+    const zoom = region.currentCSSZoom;
+    const port = region.getBoundingClientRect();
+    const portTop = port.top + region.clientTop * zoom;
+    const portBottom = portTop + region.clientHeight * zoom;
+    const headings = region.querySelector('thead th')!.getBoundingClientRect();
+    const rows = Array.from(region.querySelectorAll('tbody > tr'), row => row.getBoundingClientRect());
+    const shown = rows.filter(row => row.bottom > headings.bottom + 0.5 && row.top < portBottom - 0.5);
+    const next = rows.find(row => row.top >= portBottom - 0.5);
+    const column = document.querySelector('.volume-insights-panel')!.getBoundingClientRect();
+    const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--s-3')) * zoom;
+    return {
+      panels: {
+        input: box('.volume-input-section'), distribution: box('.results-section'),
+        suggestions: box('.ai-suggestions-section'), history: box('.volume-history-section'),
+      },
+      overflow: region.scrollHeight - region.clientHeight,
+      shown: shown.length,
+      partial: shown.filter(row => row.top < headings.bottom - 0.5 || row.bottom > portBottom + 0.5).length,
+      headingsPinned: Math.abs(headings.top - portTop) <= 1,
+      columnInWindow: column.top >= 0 && column.bottom <= innerHeight - gap + 0.5,
+      roomForNextRow: !!next && column.bottom + next.height <= innerHeight - gap + 0.5,
+      save: inView('#export-volume'),
+      saveAndActivate: inView('#save-activate-volume'),
+    };
+  });
+}
+
 /** The last native control before Distribution in the current document order. */
 export async function focusBeforeDistribution(page: Page) {
   const preceding = await distribution(page).evaluateHandle(region => {
@@ -364,7 +405,11 @@ export async function expectDistributionKeyboardScroll(page: Page) {
     await expect.poll(async () => (await readVolumePort(port)).offset).toBeGreaterThan(initial.offset);
     await page.keyboard.press('End');
     await expect.poll(async () => (await readVolumePort(port)).lastInside).toBe(true);
-    expect((await readVolumePort(port)).offset).toBeGreaterThan(initial.offset);
+    // From 1360 px, End can also scroll the page; the list then grows to fit and may show every row.
+    const end = await readVolumePort(port);
+    expect(end.offset > initial.offset || end.maximum <= 0, 'End scrolled the list or the list grew to show every row')
+      .toBe(true);
+    expect(end.focused, 'focus stays in the list after End').toBe(true);
   }
 }
 

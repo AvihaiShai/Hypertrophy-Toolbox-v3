@@ -48,6 +48,8 @@
     margin: 0;
     color: var(--ink-1);
     font: 600 16px/24px var(--font-sans);
+    /* A heading scrolled or focused into view stays clear of the fixed navbar. */
+    scroll-margin-block-start: calc(var(--nav-height, 64px) + var(--s-4));
 }
 
 .volume-toolbar__field {
@@ -149,13 +151,21 @@
     background: var(--ui-primary);
 }
 
-.volume-insights-panel > section {
+/* Before the first calculation the results column has nothing to show. */
+.volume-insights-panel:not(:has(> :not(.d-none))) {
+    display: none;
+}
+
+.volume-insights-panel > section,
+.ai-suggestions-section,
+.volume-history-section {
     min-width: 0;
 }
 
-.volume-insights-panel h2,
-#volume-history-note,
-#volume-distribution-region {
+.volume-calculate-error h2,
+.ai-suggestions-section h2,
+.volume-history-section h2,
+#volume-history-note {
     margin-block-end: var(--s-3);
 }
 
@@ -264,15 +274,43 @@
         max-height: min(45vh, 320px);
         overflow: auto;
     }
+
+    #volume-distribution-region thead th {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+    }
 }
 
+/* Muscle Volume, Suggestions and History share the left column. Distribution
+   holds the right column, and volume-splitter.js sizes its list to the window. */
 @media (min-width: 1360px) {
     .volume-dashboard__body {
         grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+        grid-template-rows: auto auto 1fr;
+        row-gap: 0;
+    }
+
+    /* Placed explicitly so they stay left while the empty results column is hidden. */
+    .volume-input-section,
+    .ai-suggestions-section,
+    .volume-history-section {
+        grid-column: 1;
+    }
+
+    .ai-suggestions-section,
+    .volume-history-section {
+        margin-block-start: var(--s-4);
     }
 
     .volume-insights-panel {
+        grid-column: 2;
+        grid-row: 1 / -1;
         position: sticky;
         top: calc(var(--nav-height, 64px) + var(--s-3));
+    }
+
+    #volume-distribution-region {
+        max-height: none;
     }
 }
