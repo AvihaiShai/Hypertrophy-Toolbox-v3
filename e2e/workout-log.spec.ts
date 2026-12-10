@@ -1359,6 +1359,73 @@ test('wrapped four-field phone card fits two and two at 320 px at scale 8', asyn
   });
 });
 
+test('desktop table centres each value under its heading and fits the window from 1360 to 2560 px', async ({ page, request }) => {
+  const logged = { scored_min_reps: 10, scored_max_reps: 10, scored_weight: 100, scored_rir: 1, scored_rpe: 10 };
+  await withLoggedSquat(request, 'Log alignment', logged, async ({ id }) => {
+    const row = page.locator(`tr[data-log-id="${id}"]`);
+    for (const width of [1360, 1440, 2560]) {
+      const where = `at ${width} px`;
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(ROUTES.WORKOUT_LOG);
+      await expect(row).toHaveCount(1);
+      // The page script places the marks, so their presence means the row is laid out.
+      await expect(row.locator('.scored-cell .progression-indicator')).toHaveCount(5);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const read = await row.evaluate(tr => {
+        const textBox = (node: Node) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          return range.getBoundingClientRect();
+        };
+        const middle = (box: DOMRect) => box.left + box.width / 2;
+        const cells = tr.querySelectorAll<HTMLElement>('td[headers^="log-planned "], td[headers^="log-scored "]');
+        const values = Array.from(cells).map(cell => {
+          const field = cell.dataset.key!;
+          const label = document.querySelector(`#log-${field} .log-sort`)!.firstChild!;
+          const value = cell.querySelector(field.startsWith('planned_') ? '.log-plan-value' : '.editable-text')!;
+          return { field, offset: middle(textBox(value)) - middle(textBox(label)) };
+        });
+        const groups = Array.from(document.querySelectorAll('th[scope="colgroup"]')).map(th => ({
+          group: th.textContent!.trim(),
+          offset: middle(textBox(th)) - middle(th.getBoundingClientRect()),
+        }));
+        const weight = tr.querySelector('[data-field="scored_weight"]')!;
+        const mark = weight.querySelector('.progression-indicator')!.getBoundingClientRect();
+        const field = weight.querySelector('.log-trigger')!.getBoundingClientRect();
+        const digits = textBox(weight.querySelector('.editable-text')!);
+        const name = textBox(tr.querySelector('.exercise-name')!);
+        const video = tr.querySelector('.log-play-video-btn')!.getBoundingClientRect();
+        const region = tr.closest<HTMLElement>('[role="region"]')!;
+        return {
+          values, groups,
+          markInField: mark.left >= field.left && mark.right <= field.right,
+          markClearance: digits.left - mark.right,
+          videoGap: video.left - name.right,
+          exerciseWidth: document.getElementById('log-exercise')!.getBoundingClientRect().width,
+          regionOverflow: region.scrollWidth - region.clientWidth,
+          pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+      expect(read.values).toHaveLength(11);
+      for (const { field, offset } of read.values) {
+        expect.soft(Math.abs(offset), `${field} value centred under its heading ${where}`).toBeLessThanOrEqual(1);
+      }
+      expect(read.groups.map(group => group.group)).toEqual(['Planned', 'Logged']);
+      for (const { group, offset } of read.groups) {
+        expect.soft(Math.abs(offset), `${group} centred over its columns ${where}`).toBeLessThanOrEqual(1);
+      }
+      expect.soft(read.markInField, `weight mark inside its field ${where}`).toBe(true);
+      expect.soft(read.markClearance, `weight mark clears the digits ${where}`).toBeGreaterThan(0);
+      // The video button follows the name at the 8 px flex gap instead of sitting at the cell's end.
+      expect.soft(read.videoGap, `video button beside the name ${where}`).toBeLessThanOrEqual(8.5);
+      expect.soft(read.exerciseWidth, `Exercise column ${where}`).toBeGreaterThanOrEqual(220);
+      expect.soft(read.exerciseWidth, `Exercise column ${where}`).toBeLessThanOrEqual(321);
+      expect.soft(read.regionOverflow, `table scrolls sideways ${where}`).toBeLessThanOrEqual(0);
+      expect.soft(read.pageOverflow, `page scrolls sideways ${where}`).toBeLessThanOrEqual(0);
+    }
+  });
+});
+
 test.describe('Workout Log Details on a phone', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 

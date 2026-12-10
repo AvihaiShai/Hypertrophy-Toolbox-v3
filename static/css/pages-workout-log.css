@@ -9,7 +9,7 @@
 .log-exercise .exercise-name { overflow-wrap: anywhere; font-weight: 600; }
 .log-exercise img, .log-thumbnail-placeholder { width: 32px; height: 32px; flex: none; border-radius: var(--ui-control-radius); background: var(--surface-1); }
 .log-exercise img { object-fit: cover; }
-.log-exercise button { margin-left: auto; padding-inline: 4px; min-height: 32px; }
+.log-exercise button { padding-inline: 4px; min-height: 32px; }
 .log-card-only, .log-details, .log-prescription, .log-field-label { display: none; }
 .log-sort { display: inline-flex; align-items: center; gap: 2px; background: none; border: 0; padding: 0; font: inherit; color: inherit; }
 .log-sort i { font-size: 10px; }
@@ -36,13 +36,30 @@
   .date-input { padding-inline: 2px; font-size: 12px; }
   .date-input::-webkit-calendar-picker-indicator { margin: 0; padding: 0; }
   .ui-data-table { min-width: 1275px; }
-  .ui-data-table [headers^="log-planned"] { color: var(--ink-2); text-align: right; }
+  .ui-data-table [headers^="log-planned"] { color: var(--ink-2); }
   .ui-data-table [data-key="planned_sets"], .ui-data-table [data-key="scored_min_reps"] { border-left: 1px solid var(--ui-hairline); }
+  /* Group headings and number columns are centred, so each value sits under its heading. */
+  .ui-data-table :is(th[scope="colgroup"], [headers^="log-planned"], th[id^="log-planned_"], th[id^="log-scored_"]) { text-align: center; }
+  /* Two-word labels always take two lines. The sort mark takes no width, so the label alone is centred. */
+  :is(th[id^="log-planned_"], th[id^="log-scored_"]) .log-sort { gap: 0; inline-size: min-content; }
+  :is(th[id^="log-planned_"], th[id^="log-scored_"]) .log-sort i { width: 0; position: relative; left: 1px; }
+  /* The comparison mark sits at the field's left edge and leaves the value centred. */
+  .scored-value-container { max-width: 72px; margin-inline: auto; }
+  .scored-value-container .ui-field { position: relative; justify-content: center; }
+  .scored-value-container .progression-indicator { position: absolute; top: 50%; left: 4px; translate: 0 -50%; }
+  /* The region is the size container for the widths below. The Exercise column
+     takes what the other columns leave, up to 320px. Past that, the eleven
+     number columns share the extra width. 1056px is the other columns' 1052px,
+     the table's two border pixels and 2px of slack, so rounding at a smaller
+     text size never makes the table scroll. */
+  [role="region"]:has(> .workout-log-table) { container-type: inline-size; }
   col[data-column="number"] { width: 34px; }
   col[data-column="routine"] { width: 102px; }
-  col[data-column^="planned_"] { width: 54px; }
-  col[data-column^="scored_"] { width: 62px; }
-  col[data-column="scored_weight"] { width: 76px; }
+  col[data-column="exercise"] { width: clamp(221px, 100cqi - 1056px, 320px); }
+  col:is([data-column^="planned_"], [data-column^="scored_"]) { --log-share: max(0px, (100cqi - 1376px) / 11); }
+  col[data-column^="planned_"] { width: calc(54px + var(--log-share)); }
+  col[data-column^="scored_"] { width: calc(62px + var(--log-share)); }
+  col[data-column="scored_weight"] { width: calc(80px + var(--log-share)); }
   col[data-column="last_progression_date"] { width: 122px; }
   col[data-column="status"] { width: 86px; }
   col[data-column="actions"] { width: 56px; }
@@ -87,6 +104,7 @@
   /* The routine caption and the status share the second row, under the name.
      The thumbnail hangs 18px below the 22px name line, beside that row. */
   .ui-record-card .log-exercise { align-items: flex-start; gap: 12px; }
+  .log-exercise button { margin-left: auto; }
   .log-exercise .exercise-name { font-size: 16px; line-height: 22px; }
   .log-exercise img, .log-thumbnail-placeholder { width: 40px; height: 40px; margin-bottom: -18px; }
   .ui-record-card [data-key="routine"] {

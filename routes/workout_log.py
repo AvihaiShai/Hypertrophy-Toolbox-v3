@@ -7,6 +7,7 @@ from utils.workout_log import (
     is_assisted_bodyweight_exercise,
 )
 from utils.errors import error_response, is_xhr_request, success_response
+from utils.exercise_media import resolve_exercise_media_path
 from utils.export_utils import create_excel_workbook, generate_timestamped_filename
 from utils.logger import get_logger
 from utils.workout_log_service import (
@@ -24,7 +25,12 @@ logger = get_logger()
 def workout_log():
     """Render the workout log page."""
     try:
-        workout_logs = get_workout_logs()
+        # The same thumbnail lookup as the Workout Plan, so a row without a
+        # stored picture still shows its bundled one.
+        workout_logs = [
+            {**log, "media_path": resolve_exercise_media_path(log["exercise"], log["media_path"])}
+            for log in get_workout_logs()
+        ]
         return render_template(
             "workout_log.html",
             page_title="Workout Log",

@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 915
+      "tests": 916
     },
     "specs": [
       {
@@ -234,7 +234,7 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-log.spec.ts",
-        "tests": 36
+        "tests": 37
       },
       {
         "in_required_functional_set": false,
@@ -248,10 +248,10 @@
       }
     ],
     "total_spec_files": 35,
-    "total_tests": 1175
+    "total_tests": 1176
   },
   "pytest": {
-    "collected_deterministic": 5478,
+    "collected_deterministic": 5479,
     "deterministic_files": 161,
     "environment_dependent_files": [
       {
@@ -874,7 +874,7 @@
       },
       {
         "file": "tests/test_workout_log_routes.py",
-        "tests": 92
+        "tests": 93
       },
       {
         "file": "tests/test_workout_log_utils.py",
