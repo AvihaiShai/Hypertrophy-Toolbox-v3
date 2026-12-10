@@ -15,7 +15,7 @@ import {
   goalRows, goalsPanel, removeGoals, SAVE_GOAL, selectExercise, SIX_SUGGESTION_TYPES,
   suggestionCards, SUGGESTIONS, withScoredBench,
 } from './progression-fixture';
-import type { Suggestion } from './progression-fixture';
+import type { Goal, Suggestion } from './progression-fixture';
 import { BENCH, LONG_EXERCISE, planPost, ROW } from './workout-plan-fixture';
 
 const GOAL_TITLES = {
@@ -99,6 +99,7 @@ async function expectOwnedDialog(page: Page, exercise: string, suggestion: Sugge
   const dialog = page.getByRole('dialog', { name: GOAL_TITLES[type], exact: true });
   await expect(dialog.getByText(exercise, { exact: true })).toBeVisible();
   await expect(dialog.locator('#goalType')).toHaveValue(type);
+  await expect(dialog.locator('#progressionOption')).toHaveValue(suggestion.title);
   await expect(dialog.locator('#exerciseName')).toHaveValue(exercise);
   for (const [name, value] of [
     ['Current Value', suggestion.current_value], ['Target Value', suggestion.suggested_value],
@@ -121,6 +122,7 @@ async function expectSuggestionCards(page: Page, exercise: string, suggestions: 
     const action = cards.nth(index).getByRole('button');
     await expect(action).toHaveAttribute('data-exercise', exercise);
     await expect(action).toHaveAttribute('data-goal-type', item.type);
+    await expect(action).toHaveAttribute('data-progression-option', item.title);
     await expect(action).toHaveAttribute('data-current-value', item.current_value == null ? '' : String(item.current_value));
     await expect(action).toHaveAttribute('data-target-value', item.suggested_value == null ? '' : String(item.suggested_value));
   }
@@ -234,8 +236,8 @@ dataSafetyTest.describe('Progression suggestion data safety', () => {
       json: {
         ok: true, status: 'success', data: [
           suggestion,
-          { type: 'weight', title: 'Add weight', description: 'Keep your form', action: 'Set goal', current_value: 0, suggested_value: 2.5 },
-          { type: 'reps', title: 'Add reps', description: 'No values yet', action: 'Set goal', current_value: null, suggested_value: null },
+          { type: 'weight', title: 'Increase Weight', description: 'Keep your form', action: 'Set goal', current_value: 0, suggested_value: 2.5 },
+          { type: 'reps', title: 'Increase Repetitions', description: 'No values yet', action: 'Set goal', current_value: null, suggested_value: null },
         ],
       },
     }));
@@ -254,6 +256,7 @@ dataSafetyTest.describe('Progression suggestion data safety', () => {
     await expect(button).toHaveText(suggestion.action);
     await expect(cards.first()).toHaveAttribute('data-goal-type', suggestion.type);
     await expect(button).toHaveAttribute('data-goal-type', suggestion.type);
+    await expect(button).toHaveAttribute('data-progression-option', suggestion.title);
     await expect(button).toHaveAttribute('data-exercise', exercise);
     await expect(button).toHaveAttribute('data-current-value', suggestion.current_value);
     await expect(button).toHaveAttribute('data-target-value', suggestion.suggested_value);
@@ -352,7 +355,7 @@ guardedTest.describe('Progression real suggestion layout and ownership', () => {
 });
 
 const staleSuggestion = {
-  type: 'weight', title: 'Old Bench press suggestion', description: 'Old choice', action: 'Old goal',
+  type: 'weight', title: 'Increase Weight', description: 'Old choice', action: 'Old goal',
   current_value: 25, suggested_value: 27.5,
 };
 
@@ -422,7 +425,7 @@ guardedTest.describe('Progression suggestion request ordering', () => {
     guardedTest(`a stale exercise goal prefill cannot reopen or replace the dialog after ${next}`, async ({ page }) => {
       await withScoredBench(page.request, async () => {
         const supplied: Suggestion = {
-          type: 'sets', title: 'Another set', description: 'Change this goal instead', action: 'Set volume goal',
+          type: 'sets', title: 'Add Another Set', description: 'Change this goal instead', action: 'Set volume goal',
           current_value: 3, suggested_value: 4,
         };
         await page.route('**' + SUGGESTIONS, route => route.fulfill({
@@ -1216,7 +1219,7 @@ async function measureGoalsTable(page: Page) {
 
 function brokenTableWords(region: Locator) {
   return region.evaluate(element => {
-    const content = element.querySelectorAll('thead th, tbody [data-label="Exercise"], tbody .goal-actions button');
+    const content = element.querySelectorAll('thead th, tbody [data-label="Exercise"], tbody [data-label="Goal Type"], tbody .goal-actions button');
     const problems = new Set<string>();
     const range = document.createRange();
     for (const field of content) {
@@ -1238,11 +1241,17 @@ function brokenTableWords(region: Locator) {
 }
 
 guardedTest.describe('Progression goals table responsive contract (#716)', () => {
+  const layoutGoals: Goal[] = [
+    { exercise: BENCH, goal_type: 'weight', current_value: 60, target_value: 70, goal_date: '2026-03-02',
+      progression_option: 'Increase Weight (Double Progression)' },
+    ...CONTROL_GOALS.slice(1, 3),
+  ];
+  const expectedLabels = ['Increase Weight (Double Progression)', 'Weight · strategy not recorded', 'Reps · strategy not recorded'];
   let goalIds: number[] = [];
 
   guardedTest.beforeEach(async ({ page }) => {
     goalIds = [];
-    for (const goal of CONTROL_GOALS.slice(0, 3)) goalIds.push(await addGoal(page.request, goal));
+    for (const goal of layoutGoals) goalIds.push(await addGoal(page.request, goal));
   });
 
   guardedTest.afterEach(async ({ page }) => {
@@ -1275,11 +1284,11 @@ guardedTest.describe('Progression goals table responsive contract (#716)', () =>
           }
         }
         for (const [index, id] of goalIds.entries()) {
-          const { exercise, goal_type, current_value, target_value, goal_date } = CONTROL_GOALS[index];
+          const { exercise, current_value, target_value, goal_date } = layoutGoals[index];
           const row = m.rows.find(candidate => candidate.goalId === String(id))!;
-          const expected = [exercise, goal_type, current_value!.toFixed(1), target_value!.toFixed(1),
+          const expected = [exercise, expectedLabels[index], current_value!.toFixed(1), target_value!.toFixed(1),
             goal_date.split('-').reverse().join('-'), 'In Progress'];
-          expected.forEach((value, i) => expect(row.cells[i].text.toLowerCase()).toContain(value.toLowerCase()));
+          expect(row.cells.slice(0, 6).map(cell => cell.text)).toEqual(expected);
           expect(row.cells[6].text).toMatch(/Complete\s+Remove/);
         }
 
@@ -1320,7 +1329,7 @@ guardedTest.describe('Progression goals table responsive contract (#716)', () =>
         expect(m.region.role).toBe('region');
         expect(m.region.label).toBe('Current progression goals table');
         const scrolls = m.region.scrollWidth > m.region.clientWidth + 1;
-        if (band.layout === 'cards' || band.name === 'desktop') {
+        if (band.layout === 'cards' || band.name === 'tablet' || band.name === 'desktop') {
           expect(scrolls, `region ${m.region.scrollWidth}/${m.region.clientWidth} should fit`).toBe(false);
         }
         expect(m.hint.present, 'scroll hint element is missing').toBe(true);
@@ -1658,7 +1667,9 @@ async function expectDeleteSubject(page: Page, dialog: Locator, id: number) {
   await expect(dialog.getByText(question, { exact: true })).toBeVisible();
   await expect(subject).toBeVisible();
   for (const field of [exercise, type, date]) await expect(subject).toContainText(field);
-  if (type !== 'technique') {
+  if (await row.getAttribute('data-goal-metric') === 'technique') {
+    await expect(subject).not.toContainText(/Current|Target/);
+  } else {
     await expect(subject).toContainText(pairedValue('Current', current));
     await expect(subject).toContainText(pairedValue('Target', target));
   }
@@ -1983,7 +1994,7 @@ async function expectCentreHit(button: Locator) {
 
 function goalWireValues(response: Response) {
   return response.request().postDataJSON() as {
-    exercise: string; goal_type: string; goal_date: string;
+    exercise: string; goal_type: string; goal_date: string; progression_option?: string;
     current_value: string | number | null; target_value: string | number | null;
   };
 }
@@ -2353,5 +2364,80 @@ guardedTest.describe('Progression Plan date picker', () => {
         }
       });
     }
+  }
+});
+
+
+goalOperationTest('same-metric weight options stay distinct after cancel, save and reload', async ({ page, ownedGoalIds }) => {
+  await page.clock.setFixedTime(FIXED_CLOCK);
+  await withScoredBench(page.request, async () => {
+    await page.goto(ROUTES.PROGRESSION);
+    const double = 'Increase Weight (Double Progression)';
+    await selectExercise(page, BENCH);
+    const first = await openSuggestion(page, 'double_progression_weight');
+    await first.dialog.locator('.modal-footer').getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(first.dialog).toBeHidden();
+
+    for (const [type, title] of [['weight', 'Increase Weight'], ['double_progression_weight', double]]) {
+      const { dialog } = await openSuggestion(page, type);
+      await saveAndReadGoal(page, dialog.getByRole('button', { name: 'Save Goal' }), ownedGoalIds, response => {
+        expect(goalWireValues(response)).toMatchObject({ progression_option: title, goal_type: 'weight' });
+      });
+      if (type === 'weight') await selectExercise(page, BENCH);
+    }
+    for (const [index, title] of ['Increase Weight', double].entries()) {
+      const row = goalRow(page, ownedGoalIds[index]);
+      await expect(row).toHaveAttribute('data-goal-metric', 'weight');
+      await expect(row.locator('td').nth(1)).toHaveText(title);
+      await expect(row.locator('td').nth(2)).toHaveText('60.0');
+      await expect(row.locator('td').nth(3)).toHaveText('62.5');
+      await expect(row.locator('td').nth(4)).toHaveText(DEFAULT_GOAL_DATE);
+    }
+  }, undefined, { scored_weight: 60, scored_min_reps: 12, scored_max_reps: 12, scored_rir: 2 });
+});
+
+goalOperationTest('each suggestion title survives a real goal save and reload', async ({ page, ownedGoalIds }, testInfo) => {
+  testInfo.setTimeout(90_000);
+  const options = [
+    ['double_progression_weight', 'Increase Weight (Double Progression)', 'weight'],
+    ['reduce_weight', 'Reduce Weight', 'weight'],
+    ['double_progression_reps', 'Push Reps Into Range', 'reps'],
+    ['maintain_progress', 'Continue Current Load', 'reps'],
+    ['technique', 'Technique Improvement', 'technique'],
+    ['sets', 'Add Volume', 'sets'],
+    ['weight', 'Increase Weight', 'weight'],
+    ['reps', 'Increase Repetitions', 'reps'],
+    ['sets', 'Add Another Set', 'sets'],
+  ];
+  await withScoredBench(page.request, async () => {
+    await page.route('**' + SUGGESTIONS, route => route.fulfill({
+      json: { ok: true, data: options.map(([type, title]) => ({
+        type, title, action: title, description: title, current_value: 3, suggested_value: 4,
+      })) },
+    }));
+    await page.goto(ROUTES.PROGRESSION);
+    for (const [, title, metric] of options) {
+      await selectExercise(page, BENCH);
+      await suggestionCards(page).getByRole('button', { name: title, exact: true }).click();
+      const row = await saveAndReadGoal(page, page.getByRole('button', { name: 'Save Goal' }), ownedGoalIds, response => {
+        expect(goalWireValues(response)).toMatchObject({ goal_type: metric, progression_option: title });
+      });
+      await expect(row.locator('[data-label="Goal Type"]')).toHaveText(title);
+      await expect(row).toHaveAttribute('data-goal-metric', metric);
+    }
+  });
+});
+
+goalOperationTest('technique delete subjects omit values for both recorded and older goals', async ({ page, ownedGoalIds }) => {
+  for (const fields of [{}, { progression_option: 'Technique Improvement' }]) {
+    ownedGoalIds.push(await addGoal(page.request, { ...CONTROL_GOALS[3], ...fields }));
+  }
+  await page.goto(ROUTES.PROGRESSION);
+  for (const id of ownedGoalIds) {
+    const dialog = await openDelete(page, id);
+    await expect(dialog.locator('#deleteGoalSubject')).toContainText('Technique Improvement');
+    await expect(dialog.locator('#deleteGoalSubject')).not.toContainText(/Current|Target/);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
   }
 });

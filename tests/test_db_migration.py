@@ -178,3 +178,35 @@ def test_erase_data_recreates_body_composition_snapshots_table(client, clean_db)
         count = db.fetch_one(f"SELECT COUNT(*) AS count FROM {BODY_COMP_TABLE}")
         assert count is not None
         assert count["count"] == 0
+
+
+def test_existing_progression_goals_gain_nullable_option_idempotently(clean_db):
+    from utils.database import add_progression_goals_table
+
+    clean_db.execute_query("DROP TABLE progression_goals")
+    clean_db.execute_query("""
+        CREATE TABLE progression_goals (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, exercise TEXT NOT NULL, goal_type TEXT NOT NULL,
+            current_value REAL, target_value REAL, goal_date DATE NOT NULL, created_at DATETIME NOT NULL,
+            completed BOOLEAN DEFAULT 0, completed_at DATETIME
+        )
+    """)
+    clean_db.execute_query("""
+        INSERT INTO progression_goals (exercise, goal_type, current_value, target_value, goal_date, created_at)
+        VALUES ('Example Bench Press', 'weight', 60, 62.5, '2027-01-15', '2026-12-10 12:00:00')
+    """)
+    old_rows = clean_db.fetch_all("SELECT * FROM progression_goals")
+    for _ in range(2):
+        add_progression_goals_table()
+        columns = _columns(clean_db, "progression_goals")
+        assert list(columns)[-1] == "progression_option"
+        assert columns["progression_option"]["notnull"] == 0
+        assert clean_db.fetch_all("SELECT * FROM progression_goals") == [
+            row | {"progression_option": None} for row in old_rows
+        ]
+
+
+def test_erase_recreates_progression_option(client, clean_db):
+    response = client.post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
+    assert response.status_code == 200
+    assert list(_columns(clean_db, "progression_goals"))[-1] == "progression_option"

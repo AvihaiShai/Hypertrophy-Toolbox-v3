@@ -1,6 +1,63 @@
-from .database import DatabaseHandler
 from datetime import datetime
+from enum import Enum
 from typing import List, Dict, Any, Optional
+
+from .database import DatabaseHandler
+from .errors import ValidationError
+
+
+class ProgressionOption(Enum):
+    """The displayed title is also the persisted identifier of a clicked option."""
+
+    DOUBLE_PROGRESSION_WEIGHT = ("Increase Weight (Double Progression)", "double_progression_weight", "weight")
+    REDUCE_WEIGHT = ("Reduce Weight", "reduce_weight", "weight")
+    PUSH_REPS = ("Push Reps Into Range", "double_progression_reps", "reps")
+    CONTINUE_LOAD = ("Continue Current Load", "maintain_progress", "reps")
+    TECHNIQUE = ("Technique Improvement", "technique", "technique")
+    ADD_VOLUME = ("Add Volume", "sets", "sets")
+    INCREASE_WEIGHT = ("Increase Weight", "weight", "weight")
+    INCREASE_REPS = ("Increase Repetitions", "reps", "reps")
+    ADD_SET = ("Add Another Set", "sets", "sets")
+
+
+    def __init__(self, title: str, suggestion_type: str, metric: str):
+        self.title = title
+        self.suggestion_type = suggestion_type
+        self.metric = metric
+
+
+PROGRESSION_OPTIONS = {option.title: option for option in ProgressionOption}
+# These older clients stored the suggestion type directly. Only the four
+# strategy-specific types identify a card independently of its metric.
+_LEGACY_TITLES = {option.suggestion_type: option.title for option in ProgressionOption
+                  if option.suggestion_type != option.metric}
+
+
+def resolve_progression_option(raw: object, goal_type: str) -> str | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, str):
+        raise ValidationError("Invalid progression option")
+    title = raw.strip()
+    if not title:
+        return None
+    option = PROGRESSION_OPTIONS.get(title)
+    if option is None:
+        raise ValidationError("Invalid progression option")
+    if option.metric != goal_type:
+        raise ValidationError("progression_option does not match goal_type")
+    return option.title
+
+
+def progression_goal_label(goal_type: str, progression_option: str | None) -> str:
+    if progression_option and progression_option.strip():
+        return progression_option
+    metric = goal_type.strip().lower()
+    if metric == "technique":
+        return ProgressionOption.TECHNIQUE.title
+    if metric in ("weight", "reps", "sets"):
+        return f"{metric.capitalize()} · strategy not recorded"
+    return _LEGACY_TITLES.get(metric, goal_type)
 
 
 def get_exercise_history(exercise: str) -> List[Dict[str, Any]]:
@@ -192,8 +249,8 @@ def _build_primary_weight_suggestion(scored_weight, planned_min_reps, planned_ma
         priority = "medium"
     
     return {
-        "type": "double_progression_weight",
-        "title": "Increase Weight (Double Progression)",
+        "type": ProgressionOption.DOUBLE_PROGRESSION_WEIGHT.suggestion_type,
+        "title": ProgressionOption.DOUBLE_PROGRESSION_WEIGHT.title,
         "description": (
             f"You've {confidence} hit the top of your rep range ({planned_max_reps} reps) "
             f"on {exercise}. Increase weight from {scored_weight}kg to {new_weight}kg "
@@ -212,8 +269,8 @@ def _build_primary_rep_suggestion(scored_weight, scored_max_reps, planned_min_re
         if scored_weight and scored_weight > 5:
             reduced_weight = scored_weight - _calculate_weight_increment(scored_weight, is_novice)
             return {
-                "type": "reduce_weight",
-                "title": "Reduce Weight",
+                "type": ProgressionOption.REDUCE_WEIGHT.suggestion_type,
+                "title": ProgressionOption.REDUCE_WEIGHT.title,
                 "description": (
                     f"You've been below the minimum rep range ({planned_min_reps} reps) "
                     f"for {consistency.get('consecutive_below_min')} sessions. Consider reducing "
@@ -227,8 +284,8 @@ def _build_primary_rep_suggestion(scored_weight, scored_max_reps, planned_min_re
             }
     
     return {
-        "type": "double_progression_reps",
-        "title": "Push Reps Into Range",
+        "type": ProgressionOption.PUSH_REPS.suggestion_type,
+        "title": ProgressionOption.PUSH_REPS.title,
         "description": (
             f"Your reps ({scored_max_reps}) are below the target range "
             f"({planned_min_reps}-{planned_max_reps}) on {exercise}. "
@@ -246,8 +303,8 @@ def _build_maintenance_suggestion(scored_weight, scored_max_reps, planned_min_re
         reps_to_top = planned_max_reps - scored_max_reps
         if reps_to_top > 0:
             return {
-                "type": "maintain_progress",
-                "title": "Continue Current Load",
+                "type": ProgressionOption.CONTINUE_LOAD.suggestion_type,
+                "title": ProgressionOption.CONTINUE_LOAD.title,
                 "description": (
                     f"You're within your rep range on {exercise}. "
                     f"Add {reps_to_top} more rep(s) to hit the top of the range "
@@ -263,8 +320,8 @@ def _build_maintenance_suggestion(scored_weight, scored_max_reps, planned_min_re
 
 def _build_technique_and_volume_suggestions(exercise, planned_sets, status, consistency) -> List[Dict[str, Any]]:
     suggestions = [{
-        "type": "technique",
-        "title": "Technique Improvement",
+        "type": ProgressionOption.TECHNIQUE.suggestion_type,
+        "title": ProgressionOption.TECHNIQUE.title,
         "description": f"Focus on improving your {exercise} form and mobility for better results.",
         "action": "Set a goal date for mastering proper technique",
         "priority": "low"
@@ -272,8 +329,8 @@ def _build_technique_and_volume_suggestions(exercise, planned_sets, status, cons
     
     if planned_sets and status == "maintain" and consistency.get("consecutive_at_top", 0) == 0:
         suggestions.append({
-            "type": "sets",
-            "title": "Add Volume",
+            "type": ProgressionOption.ADD_VOLUME.suggestion_type,
+            "title": ProgressionOption.ADD_VOLUME.title,
             "description": (
                 f"If you're comfortable at {planned_sets} sets, consider adding one more set "
                 f"for increased volume on {exercise}."
@@ -300,8 +357,8 @@ def _build_manual_progression_options(exercise, current_weight, current_reps, pl
         weight_action = "Set weight goal"
     
     options.append({
-        "type": "weight",
-        "title": "Increase Weight",
+        "type": ProgressionOption.INCREASE_WEIGHT.suggestion_type,
+        "title": ProgressionOption.INCREASE_WEIGHT.title,
         "description": weight_description,
         "action": weight_action,
         "priority": "medium",
@@ -320,8 +377,8 @@ def _build_manual_progression_options(exercise, current_weight, current_reps, pl
         reps_action = "Set reps goal"
     
     options.append({
-        "type": "reps",
-        "title": "Increase Repetitions",
+        "type": ProgressionOption.INCREASE_REPS.suggestion_type,
+        "title": ProgressionOption.INCREASE_REPS.title,
         "description": reps_description,
         "action": reps_action,
         "priority": "medium",
@@ -340,8 +397,8 @@ def _build_manual_progression_options(exercise, current_weight, current_reps, pl
         sets_action = "Set volume goal"
     
     options.append({
-        "type": "sets",
-        "title": "Add Another Set",
+        "type": ProgressionOption.ADD_SET.suggestion_type,
+        "title": ProgressionOption.ADD_SET.title,
         "description": sets_description,
         "action": sets_action,
         "priority": "medium",
@@ -359,8 +416,8 @@ def generate_plan_based_progression_suggestions(
 ) -> List[Dict[str, Any]]:
     """Generate starter suggestions from the current plan before log history exists."""
     suggestions = [{
-        "type": "technique",
-        "title": "Technique Improvement",
+        "type": ProgressionOption.TECHNIQUE.suggestion_type,
+        "title": ProgressionOption.TECHNIQUE.title,
         "description": f"Focus on improving your {exercise} form and mobility for better results.",
         "action": "Set a goal date for mastering proper technique",
         "priority": "low",
@@ -460,16 +517,18 @@ def save_progression_goal(data: Dict[str, Any]) -> int:
     INSERT INTO progression_goals (
         exercise,
         goal_type,
+        progression_option,
         current_value,
         target_value,
         goal_date,
         created_at
-    ) VALUES (?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?)
     """
     
     params = (
         data['exercise'],
         data['goal_type'],
+        data.get('progression_option'),
         data['current_value'],
         data['target_value'],
         data['goal_date'],
