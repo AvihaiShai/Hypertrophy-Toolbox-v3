@@ -251,7 +251,7 @@
     "total_tests": 1204
   },
   "pytest": {
-    "collected_deterministic": 5533,
+    "collected_deterministic": 5535,
     "deterministic_files": 162,
     "environment_dependent_files": [
       {
@@ -326,7 +326,7 @@
       },
       {
         "file": "tests/test_ci_retry_report.py",
-        "tests": 228
+        "tests": 230
       },
       {
         "file": "tests/test_compiled_css_drift_gate_contracts.py",
