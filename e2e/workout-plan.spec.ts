@@ -3483,7 +3483,10 @@ async function holdNextReview(page: Page, respond: (route: Route) => Promise<voi
   let open: () => void = () => {};
   const gate = new Promise<void>(resolve => { open = resolve; });
   const requests: Request[] = [];
-  await page.route(isReviewUrl, async route => {
+  const endpoint = new URL(API_ENDPOINTS.ROUTINE_REVIEW, page.url());
+  // A function matcher installs a wildcard interceptor. Keep static requests outside this one-shot route.
+  const matcher = new RegExp('^' + escapeRegExp(endpoint.href) + '(?:\\?.*)?$');
+  await page.route(matcher, async route => {
     requests.push(route.request());
     await gate;
     await respond(route);
