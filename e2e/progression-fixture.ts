@@ -18,6 +18,7 @@ export type Goal = {
   current_value: number | null;
   target_value: number | null;
   goal_date: string;
+  progression_option?: string;
 };
 export type Suggestion = {
   type: string;
@@ -91,6 +92,7 @@ export async function withScoredBench<T>(
   request: APIRequestContext,
   run: () => Promise<T>,
   longOption?: { routine: string; exercise: string },
+  scoredValues = { scored_weight: 60, scored_min_reps: 10, scored_max_reps: 10, scored_rir: 1 },
 ): Promise<T> {
   const routine = 'Progression acceptance workout ' + randomUUID().slice(0, 8);
   const originalPlanIds = new Set((await planData(request)).map(row => row.id));
@@ -116,7 +118,7 @@ export async function withScoredBench<T>(
     expect(benchLog, 'real Bench Press log entry').toBeDefined();
     await planPost(request, '/update_workout_log', {
       id: benchLog!.id,
-      updates: { scored_weight: 60, scored_min_reps: 10, scored_max_reps: 10, scored_rir: 1 },
+      updates: scoredValues,
     });
     return await run();
   } finally {

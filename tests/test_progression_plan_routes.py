@@ -1,6 +1,8 @@
 """Route contract tests for the Tier 4A progression endpoint wrappers."""
 from datetime import datetime
 
+import pytest
+
 from utils.database import DatabaseHandler
 
 XHR_HEADERS = {
@@ -307,7 +309,7 @@ def test_save_progression_goal_returns_wrapped_json_for_xhr_and_creates_goal(cli
     with DatabaseHandler() as db:
         saved_goal = db.fetch_one(
             """
-            SELECT exercise, goal_type, current_value, target_value, goal_date, completed
+            SELECT exercise, goal_type, progression_option, current_value, target_value, goal_date, completed
             FROM progression_goals
             ORDER BY id DESC
             LIMIT 1
@@ -321,6 +323,7 @@ def test_save_progression_goal_returns_wrapped_json_for_xhr_and_creates_goal(cli
     assert saved_goal["target_value"] == 82.5
     assert saved_goal["goal_date"].isoformat() == "2026-12-31"
     assert saved_goal["completed"] == 0
+    assert saved_goal["progression_option"] is None
 
 
 def test_save_progression_goal_redirects_for_form_post_success(client, clean_db):
@@ -329,6 +332,7 @@ def test_save_progression_goal_redirects_for_form_post_success(client, clean_db)
         data={
             "exercise": "Bench Press",
             "goal_type": "weight",
+            "progression_option": "Increase Weight",
             "current_value": "80.0",
             "target_value": "82.5",
             "goal_date": "2026-12-31",
@@ -339,6 +343,9 @@ def test_save_progression_goal_redirects_for_form_post_success(client, clean_db)
 
     assert response.status_code == 302
     assert response.headers["Location"].endswith("/progression")
+    assert clean_db.fetch_all("SELECT progression_option FROM progression_goals") == [
+        {"progression_option": "Increase Weight"}
+    ]
 
 
 def test_save_progression_goal_returns_validation_error_for_missing_required_data(client, clean_db):
@@ -540,3 +547,48 @@ def test_poisoned_min_rep_range_still_succeeds(
     response = client.post("/get_exercise_suggestions", json={"exercise": "Min Poisoned Press"})
 
     assert response.status_code == 200
+
+
+@pytest.mark.parametrize(("option", "expected"), [
+    (" Increase Weight ", "Increase Weight"), (None, None), ("  ", None),
+])
+def test_save_optional_progression_option(client, clean_db, option, expected):
+    payload = dict(exercise="Example Bench Press", goal_type="WEIGHT", goal_date="2027-01-15",
+                   current_value=60, target_value=62.5, progression_option=option)
+    result = client.post("/save_progression_goal", json=payload, headers=XHR_HEADERS)
+    assert result.status_code == 200
+    assert clean_db.fetch_all("SELECT goal_type, progression_option FROM progression_goals") == [
+        {"goal_type": "weight", "progression_option": expected}
+    ]
+
+
+@pytest.mark.parametrize(("fields", "message"), [
+    ({"progression_option": "Technique Improvement"}, "progression_option does not match goal_type"),
+    ({"goal_type": "technique", "progression_option": "Increase Weight"}, "progression_option does not match goal_type"),
+    ({"progression_option": "increase weight"}, "Invalid progression option"),
+    ({"progression_option": 0}, "Invalid progression option"),
+    ({"goal_date": "", "progression_option": "invalid"}, "Missing required data"),
+])
+def test_invalid_progression_option_does_not_write(client, clean_db, fields, message):
+    payload = dict(exercise="Example Bench Press", goal_type="weight", goal_date="2027-01-15",
+                   current_value=60, target_value=62.5)
+    response = client.post("/save_progression_goal", json=payload | fields, headers=XHR_HEADERS)
+    assert response.status_code == 400
+    assert_error_envelope(response.get_json(), "VALIDATION_ERROR", message)
+    assert clean_db.fetch_all("SELECT id FROM progression_goals") == []
+
+
+@pytest.mark.parametrize(("stored_type", "option", "label"), [
+    ("sets", "Add Volume", "Add Volume"),
+    ("sets", None, "Sets · strategy not recorded"),
+    (" Technique ", None, "Technique Improvement"),
+    (" Reduce_Weight ", None, "Reduce Weight"),
+])
+def test_progression_goal_row_displays_label_and_stored_metric(client, clean_db, stored_type, option, label):
+    goal = insert_progression_goal("Example Bench Press", stored_type, 60, 62.5, "2027-01-15")
+    clean_db.execute_query("UPDATE progression_goals SET progression_option = ? WHERE id = ?", (option, goal))
+    response = client.get("/progression")
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert f'data-goal-metric="{stored_type.strip().lower()}"' in html
+    assert f'data-label="Goal Type"><span>{label}</span>' in html

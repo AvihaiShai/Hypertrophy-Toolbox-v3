@@ -372,8 +372,13 @@ User-created targets. Written only by explicit user action; nothing writes here 
 | `created_at` | DATETIME | no | — |
 | `completed` | BOOLEAN | yes | `0` |
 | `completed_at` | DATETIME | yes | — |
+| `progression_option` | TEXT | yes | — |
 
-**PK** `id`. No FK, no index. `goal_type` is validated in application code, not by a CHECK.
+**PK** `id`. No FK, no index. New goals store the metric in `goal_type` and optionally the clicked
+card's exact title in `progression_option`. Application code validates the title against its metric.
+The nine titles are stored values, so a rename requires migration notes. Some older rows hold a suggestion
+type in `goal_type` (`double_progression_weight`, `reduce_weight`, `double_progression_reps` or
+`maintain_progress`). Startup adds the nullable column to existing databases and preserves those rows.
 
 ### Volume planning
 

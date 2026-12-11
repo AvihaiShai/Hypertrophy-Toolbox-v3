@@ -514,3 +514,60 @@ def many_workout_logs(clean_db, exercise_factory):
             """, ("Push", "Volume Exercise", 3, 10 + (i % 3), plan_id, f"-{i}"))
     
     return {"exercise": "Volume Exercise", "count": 15}
+
+
+def test_option_registry_matches_the_offered_titles_and_metrics():
+    from utils.progression_plan import PROGRESSION_OPTIONS
+
+    assert {title: option.metric for title, option in PROGRESSION_OPTIONS.items()} == {
+        "Increase Weight (Double Progression)": "weight",
+        "Reduce Weight": "weight",
+        "Push Reps Into Range": "reps",
+        "Continue Current Load": "reps",
+        "Technique Improvement": "technique",
+        "Add Volume": "sets",
+        "Increase Weight": "weight",
+        "Increase Repetitions": "reps",
+        "Add Another Set": "sets",
+    }
+
+
+def test_suggestion_types_titles_and_prescriptions_match_the_worked_example():
+    from utils.progression_plan import generate_plan_based_progression_suggestions
+
+    top = dict(exercise="Example Bench Press", scored_weight=60, scored_max_reps=12,
+               planned_min_reps=8, planned_max_reps=12, scored_rir=2, planned_sets=3)
+    options = generate_progression_suggestions([top])
+    assert [(s["type"], s["title"], s.get("current_value"), s.get("suggested_value")) for s in options] == [
+        ("double_progression_weight", "Increase Weight (Double Progression)", 60, 62.5),
+        ("technique", "Technique Improvement", None, None),
+        ("weight", "Increase Weight", 60, 62.5),
+        ("reps", "Increase Repetitions", 12, 14),
+        ("sets", "Add Another Set", 3, 4),
+    ]
+    below = top | {"scored_max_reps": 6}
+    assert generate_progression_suggestions([below])[0]["title"] == "Push Reps Into Range"
+    assert generate_progression_suggestions([below, below])[0]["title"] == "Reduce Weight"
+    within = generate_progression_suggestions([top | {"scored_max_reps": 10}])
+    assert [s["title"] for s in within[:3]] == ["Continue Current Load", "Technique Improvement", "Add Volume"]
+    assert [s["title"] for s in generate_plan_based_progression_suggestions("Example Bench Press", top)] == [
+        "Technique Improvement", "Increase Weight", "Increase Repetitions", "Add Another Set",
+    ]
+
+
+@pytest.mark.parametrize(("metric", "option", "label"), [
+    ("sets", "Add Volume", "Add Volume"),
+    ("weight", None, "Weight · strategy not recorded"),
+    ("reps", "", "Reps · strategy not recorded"),
+    (" SETS ", None, "Sets · strategy not recorded"),
+    (" Technique ", None, "Technique Improvement"),
+    ("DOUBLE_PROGRESSION_WEIGHT", None, "Increase Weight (Double Progression)"),
+    ("reduce_weight", None, "Reduce Weight"),
+    (" double_progression_reps ", None, "Push Reps Into Range"),
+    ("maintain_progress", None, "Continue Current Load"),
+    ("Unknown Type", None, "Unknown Type"),
+])
+def test_progression_goal_labels(metric, option, label):
+    from utils.progression_plan import progression_goal_label
+
+    assert progression_goal_label(metric, option) == label

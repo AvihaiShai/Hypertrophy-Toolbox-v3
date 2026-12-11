@@ -399,7 +399,8 @@ two columns from 768 px and four from 1360 px. Fatigue advice sits below the sug
 
 Current Goals shows labelled cards below 768 px. Complete and Remove use the full width
 of the Actions field and wrap when their 44 px targets need more room. From 768 px, all
-seven columns share a horizontally scrollable region. The region has a 2 px focus outline
+seven columns share a horizontally scrollable region. Goal Type wraps between words and
+Goal Date stays on one line. The region has a 2 px focus outline
 and an associated hint while the table overflows. The shared `--ink-3` edge defines the
 card outlines and table dividers. Pending and achieved badges display “In Progress” and
 “Completed”. The date field supports typing and a Flatpickr calendar inside the goal dialog.

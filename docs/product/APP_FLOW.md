@@ -618,11 +618,18 @@ logged sets, and it ignores the Counting Mode toggle.
 |---|---|---|
 | Exercise `<select>` | API | `POST /get_exercise_suggestions` |
 | Current value lookup | API | `POST /get_current_value` with `{exercise, goal_type}` |
-| Goal form (type, current, target, date) | API | `POST /save_progression_goal`. An empty body is `VALIDATION_ERROR` 400 — verified live |
+| Goal form (option, metric, current, target, date) | API | `POST /save_progression_goal` accepts the clicked card title in the optional `progression_option` field. An unknown title, a title paired with the wrong metric, or an empty body returns HTTP 400 (`VALIDATION_ERROR`). Metric-only requests still work. |
 | Date field | Presentation | flatpickr picker, vendored locally |
 | Complete goal | API | `POST /complete_progression_goal/<id>` |
 | Delete goal | Presentation → API | Modal, then `DELETE /delete_progression_goal/<id>` |
 | Current Goals table | Presentation | Labelled cards below 768 px and a seven-column table from 768 px. The focusable table region scrolls horizontally when its contents overflow. The “Scroll sideways to see all goal columns.” hint appears and describes the region only while it overflows. |
+
+**Goal Type** identifies the card the trainee chose. Two goals can have identical values and different titles.
+Older goals show their original title when the stored type identifies a single option, including **Technique Improvement**.
+Older metric-only weight, reps and sets goals show **Weight · strategy not recorded**, **Reps · strategy not recorded**
+or **Sets · strategy not recorded**. The delete dialog shows the same label and uses the stored metric to decide
+whether to show Current and Target. In the Excel **Progression Goals** sheet, **Progression Option** carries the
+same label beside the existing `goal_type` column.
 
 ### What the suggestion is, and is not
 

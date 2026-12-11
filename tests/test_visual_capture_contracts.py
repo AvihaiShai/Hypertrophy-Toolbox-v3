@@ -503,3 +503,15 @@ def test_final_segment_is_compared_first_and_reports_only_an_existing_success():
     assert "[visual-tail-compared]" in message
     assert "${segmentName}" in message and " of ${segments}" in message
     assert re.search(r"retry=\$\{[^}]+\.retry\}", message)
+
+
+def test_visual_progression_goals_cover_recorded_and_unrecorded_options(prepared_visual_db):
+    assert "progression_option" in _columns(prepared_visual_db, "progression_goals")
+    with sqlite3.connect(prepared_visual_db) as connection:
+        assert connection.execute(
+            "SELECT goal_type, progression_option FROM progression_goals ORDER BY id"
+        ).fetchall() == [
+            ("weight", "Increase Weight (Double Progression)"),
+            ("weight", None),
+            ("reps", "Push Reps Into Range"),
+        ]

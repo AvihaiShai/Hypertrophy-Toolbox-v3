@@ -12,11 +12,11 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1180** |
+| Playwright tests (chromium) | **1183** |
 | Playwright spec files | **35** |
-| Required functional gate — `E2E Functional (Chromium)` | **920** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **5479** across 161 files |
-| pytest test files (all) | **162** |
+| Required functional gate — `E2E Functional (Chromium)` | **923** tests across 25 specs |
+| pytest collected nodes (deterministic subset) | **5508** across 162 files |
+| pytest test files (all) | **163** |
 | JS unit cases (Vitest) | **298** across 17 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
 
@@ -45,7 +45,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `profile-native-geometry.spec.ts` | 3 | — |
 | `profile-review-state.spec.ts` | 23 | — |
 | `program-backup.spec.ts` | 91 | — |
-| `progression.spec.ts` | 84 | yes |
+| `progression.spec.ts` | 87 | yes |
 | `replace-exercise-errors.spec.ts` | 3 | yes |
 | `smoke-navigation.spec.ts` | 34 | yes |
 | `summary-pages.spec.ts` | 39 | yes |
@@ -110,7 +110,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_css_wp4_4_theme_dark_contracts.py` | 7 |
 | `tests/test_database_dispatch.py` | 25 |
 | `tests/test_database_user_profile.py` | 4 |
-| `tests/test_db_migration.py` | 7 |
+| `tests/test_db_migration.py` | 9 |
 | `tests/test_double_progression.py` | 30 |
 | `tests/test_downstream_normalization.py` | 5 |
 | `tests/test_drive_root_monitor.py` | 49 |
@@ -124,7 +124,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_export_blank_rep_bounds_contract.py` | 5 |
 | `tests/test_export_blank_rep_bounds_gate0.py` | 12 |
 | `tests/test_export_weekly_summary_sheet.py` | 4 |
-| `tests/test_exports.py` | 91 |
+| `tests/test_exports.py` | 92 |
 | `tests/test_fatigue.py` | 134 |
 | `tests/test_fatigue_context.py` | 33 |
 | `tests/test_fatigue_golden.py` | 1 |
@@ -170,8 +170,9 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_program_backup_execution_fields.py` | 17 |
 | `tests/test_program_backup_restore_fuzz.py` | 58 |
 | `tests/test_program_backup_restore_the_rest.py` | 48 |
-| `tests/test_progression_plan_routes.py` | 24 |
-| `tests/test_progression_plan_utils.py` | 46 |
+| `tests/test_progression_option_contracts.py` | 1 |
+| `tests/test_progression_plan_routes.py` | 36 |
+| `tests/test_progression_plan_utils.py` | 58 |
 | `tests/test_puppeteer_summary_regression.py` | 3 |
 | `tests/test_pyright_baseline_diff.py` | 13 |
 | `tests/test_python_version_contract.py` | 20 |
@@ -206,7 +207,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_user_profile_routes.py` | 30 |
 | `tests/test_utils_package.py` | 1 |
 | `tests/test_version.py` | 25 |
-| `tests/test_visual_capture_contracts.py` | 18 |
+| `tests/test_visual_capture_contracts.py` | 19 |
 | `tests/test_visual_selector_contracts.py` | 19 |
 | `tests/test_vitest_inventory_contracts.py` | 48 |
 | `tests/test_volume_ai.py` | 26 |

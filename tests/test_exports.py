@@ -1245,3 +1245,34 @@ class TestExportFilenameSpecialCharacters:
 
         expected = (prefix if keeps_prefix else "") + name
         assert re.fullmatch(re.escape(expected) + r"_\d{8}_\d{6}\.xlsx", filename), filename
+
+
+def test_progression_options_distinguish_identical_goals_in_workbook(client, clean_db):
+    headers = {"X-Requested-With": "XMLHttpRequest"}
+    goal = dict(exercise="Example Bench Press", goal_type="weight", current_value=60,
+                target_value=62.5, goal_date="2027-01-15")
+    for option in ["Increase Weight (Double Progression)", "Increase Weight", None]:
+        fields = {"progression_option": option} if option else {}
+        result = client.post("/save_progression_goal", json=goal | fields, headers=headers)
+        assert result.status_code == 200
+        if option == "Increase Weight":
+            goal_id = result.get_json()["data"]["goal_id"]
+            assert client.post(f"/complete_progression_goal/{goal_id}", headers=headers).status_code == 200
+    assert client.post("/save_progression_goal", json=goal | {"goal_type": "technique"}, headers=headers).status_code == 200
+
+    response = client.get("/export_to_excel")
+    assert response.status_code == 200
+    workbook = load_workbook(BytesIO(response.data), read_only=True, data_only=True)
+    try:
+        rows = iter(workbook["Progression Goals"].values)
+        columns = next(rows)
+        assert columns[:3] == ("exercise", "goal_type", "Progression Option")
+        records = [dict(zip(columns, row)) for row in rows]
+        assert {(row["goal_type"], row["Progression Option"], row["completed"]) for row in records} == {
+            ("weight", "Increase Weight (Double Progression)", 0),
+            ("weight", "Increase Weight", 1),
+            ("weight", "Weight · strategy not recorded", 0),
+            ("technique", "Technique Improvement", 0),
+        }
+    finally:
+        workbook.close()
