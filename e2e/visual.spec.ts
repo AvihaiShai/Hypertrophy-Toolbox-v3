@@ -72,3 +72,69 @@ for (const appPage of pages) {
     }
   });
 }
+
+// ---------------------------------------------------------------------------
+// TEMPORARY (#885 Plan v2 D6, G1-2). One-off open-preview screenshots for the
+// owner's by-eye sign-off. This block exists only on the throwaway branch
+// scratch/885-open-preview-capture and on a local working copy while it runs;
+// it is never merged. It writes plain PNGs with page.screenshot (no snapshot
+// name), so it adds no baseline. It adds one synthetic home-alternative row
+// through the app's API and removes it again, so later specs see the seed.
+// ---------------------------------------------------------------------------
+import { expect as weekExpect } from './strict-fixtures';
+
+const WEEK_SHOT_DIR = process.platform === 'linux'
+  ? 'e2e/__screenshots__/linux/week-preview-885'
+  : 'artifacts/885-gate/week-preview-win32';
+const WEEK_HOME_ROUTINE = 'Home Workout - Full Body - Workout A';
+
+test.describe('one-off week preview capture (#885, never merged)', () => {
+  for (const viewport of [{ name: '390', width: 390, height: 844 }, { name: '1440', width: 1440, height: 900 }] as const) {
+    for (const theme of themes) {
+      test(`week-preview ${viewport.name} ${theme}`, async ({ page }) => {
+        const added = await page.request.post('/add_exercise', {
+          data: {
+            routine: WEEK_HOME_ROUTINE, exercise: 'Barbell Curl', sets: 2,
+            min_rep_range: 10, max_rep_range: 15, rir: 1, weight: 30,
+          },
+        });
+        weekExpect(added.ok(), await added.text()).toBe(true);
+        try {
+          await page.setViewportSize({ width: viewport.width, height: viewport.height });
+          await installDeterminism(page, { theme });
+          await page.goto(ROUTES.WORKOUT_PLAN);
+          await waitForPageReady(page);
+          await page.locator('#routine-tabs [data-routine="all"]').click();
+          await page.locator('#routine-review-toggle').click();
+          const region = page.locator('#routine-review');
+          await weekExpect(region).toHaveAttribute('data-review-state', 'ready');
+          await region.getByRole('button', { name: 'Preview a week', exact: true }).click();
+          const counts = region.getByRole('spinbutton', { name: /^Times this week: / });
+          await weekExpect(counts).toHaveCount(2);
+          await prepareForScreenshot(page);
+          const shot = (state: string) => region.screenshot({
+            path: `${WEEK_SHOT_DIR}/week-preview-${viewport.name}-${theme}-${state}.png`,
+            animations: 'disabled',
+            caret: 'hide',
+          });
+          await shot('1-opening');
+          for (const [index, value] of [[0, 2], [1, 1]] as const) {
+            await counts.nth(index).fill(String(value));
+            await counts.nth(index).press('Enter');
+            await weekExpect(counts.nth(index)).toHaveValue(String(value));
+          }
+          await weekExpect(region.getByRole('status')).toHaveText(/^Week preview updated: \d+ prescribed sets?\.$/);
+          await shot('2-counts');
+        } finally {
+          const plan = await (await page.request.get('/get_workout_plan')).json();
+          for (const row of plan.data as { id: number; routine: string }[]) {
+            if (row.routine === WEEK_HOME_ROUTINE) {
+              const removed = await page.request.post('/remove_exercise', { data: { id: row.id } });
+              weekExpect(removed.ok(), await removed.text()).toBe(true);
+            }
+          }
+        }
+      });
+    }
+  }
+});
