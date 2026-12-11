@@ -67,9 +67,15 @@
                 <div id="sliders" class="volume-sliders"></div>
             </section>
 
-            <aside class="volume-insights-panel" aria-label="Volume insights">
+            <aside class="volume-insights-panel" aria-label="Volume results">
                 <section class="ui-panel results-section volume-distribution-section d-none" aria-labelledby="volume-distribution-heading" data-visual-surface>
-                    <h2 id="volume-distribution-heading" tabindex="-1">Distribution</h2>
+                    <div class="volume-section-heading">
+                        <h2 id="volume-distribution-heading" tabindex="-1">Distribution</h2>
+                        <div class="volume-actions">
+                            <button type="button" id="export-volume" class="ui-btn">Save Volume Plan</button>
+                            <button type="button" id="save-activate-volume" class="ui-btn">Save &amp; Activate</button>
+                        </div>
+                    </div>
                     <div id="volume-distribution-region" class="summary-table-region" role="region" aria-label="Volume distribution table">
                         <table class="ui-summary-table"
                                role="table"
@@ -87,44 +93,40 @@
                             </tbody>
                         </table>
                     </div>
-                    <div class="volume-actions">
-                        <button type="button" id="export-volume" class="ui-btn">Save Volume Plan</button>
-                        <button type="button" id="save-activate-volume" class="ui-btn">Save &amp; Activate</button>
-                    </div>
-                </section>
-
-                <section class="ui-panel ai-suggestions-section d-none" aria-labelledby="volume-suggestions-heading" data-visual-surface>
-                    <h2 id="volume-suggestions-heading">Suggestions</h2>
-                    <ul class="suggestions-container">
-                        <!-- Populated by JavaScript -->
-                    </ul>
-                </section>
-
-                <section class="ui-panel volume-history-section" aria-labelledby="volume-history-heading" data-visual-surface>
-                    <h2 id="volume-history-heading" tabindex="-1">Volume History</h2>
-                    <p id="volume-history-note">Total Volume reflects the muscle rows shown in History.</p>
-                    <p id="volume-delete-feedback" role="status"></p>
-                    <div class="history-container">
-                        <table class="ui-summary-table" role="table"
-                               aria-label="Volume plan history" aria-describedby="volume-history-note">
-                            <thead role="rowgroup" hidden>
-                                <tr role="row">
-                                    <th scope="col" role="columnheader">Date</th>
-                                    <th scope="col" role="columnheader">Active</th>
-                                    <th scope="col" role="columnheader" class="is-num">Training Days</th>
-                                    <th scope="col" role="columnheader" class="is-num">Total Volume</th>
-                                    <th scope="col" role="columnheader">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody id="history-body" role="rowgroup">
-                                <tr class="volume-history-state" role="row">
-                                    <td colspan="5" role="cell"><p role="status">Loading saved volume plans…</p></td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
                 </section>
             </aside>
+
+            <section class="ui-panel ai-suggestions-section d-none" aria-labelledby="volume-suggestions-heading" data-visual-surface>
+                <h2 id="volume-suggestions-heading">Suggestions</h2>
+                <ul class="suggestions-container">
+                    <!-- Populated by JavaScript -->
+                </ul>
+            </section>
+
+            <section class="ui-panel volume-history-section" aria-labelledby="volume-history-heading" data-visual-surface>
+                <h2 id="volume-history-heading" tabindex="-1">Volume History</h2>
+                <p id="volume-history-note">Total Volume reflects the muscle rows shown in History.</p>
+                <p id="volume-delete-feedback" role="status"></p>
+                <div class="history-container">
+                    <table class="ui-summary-table" role="table"
+                           aria-label="Volume plan history" aria-describedby="volume-history-note">
+                        <thead role="rowgroup" hidden>
+                            <tr role="row">
+                                <th scope="col" role="columnheader">Date</th>
+                                <th scope="col" role="columnheader">Active</th>
+                                <th scope="col" role="columnheader" class="is-num">Training Days</th>
+                                <th scope="col" role="columnheader" class="is-num">Total Volume</th>
+                                <th scope="col" role="columnheader">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="history-body" role="rowgroup">
+                            <tr class="volume-history-state" role="row">
+                                <td colspan="5" role="cell"><p role="status">Loading saved volume plans…</p></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
         </div>
     </div>
 </div>

@@ -57,9 +57,9 @@
                 </thead>
                 <tbody role="rowgroup">
                     {% for goal in goals %}
-                    <tr role="row">
+                    <tr role="row" data-goal-metric="{{ goal.goal_metric }}">
                         <td role="cell" data-label="Exercise"><span>{{ goal.exercise }}</span></td>
-                        <td role="cell" data-label="Goal Type"><span>{{ goal.goal_type }}</span></td>
+                        <td role="cell" data-label="Goal Type"><span>{{ goal.goal_label }}</span></td>
                         <td role="cell" data-label="Current Value" class="is-num"><span>{{ goal.current_value if goal.current_value is not none else 'Not applicable' }}</span></td>
                         <td role="cell" data-label="Target Value" class="is-num"><span>{{ goal.target_value if goal.target_value is not none else 'Not applicable' }}</span></td>
                         <td role="cell" data-label="Goal Date"><span>{{ goal.goal_date|datetime('%d-%m-%Y') }}</span></td>
@@ -125,6 +125,7 @@
                 <p id="goalSettingExercise"></p>
                 <form id="goalForm" role="form" novalidate>
                     <input type="hidden" id="goalType">
+                    <input type="hidden" id="progressionOption">
                     <input type="hidden" id="exerciseName">
                     <div class="goal-number-fields">
                         <div class="goal-field">

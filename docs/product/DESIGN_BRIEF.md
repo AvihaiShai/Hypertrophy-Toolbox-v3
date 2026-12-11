@@ -30,9 +30,12 @@ width and saved-value changes. Opening an editor immediately reserves space belo
 row so the input and spinner buttons clear Details. With a draft active, pressing another
 card's Details keeps the editor focused until release. A completed click saves the edited
 row once and opens the chosen card. Dragging off Details leaves the draft active.
-From 1360 px, the grouped table has a
-1275 px minimum width inside its own scroll region. The Clear Log dialog uses the shared
-confirmation style. [Log styles](../../static/css/pages-workout-log.css) ·
+From 1360 px, the grouped table has a 1275 px minimum width inside its own scroll region.
+Planned and Logged headings sit over their columns, and numeric values align with their
+individual headings. The comparison mark has a 12 px track to the left of the logged value.
+Wide values can use the space to the right and wrap within the field. The reference video
+button sits beside the exercise name in the table and at the end of the name row on cards.
+The Clear Log dialog uses the shared confirmation style. [Log styles](../../static/css/pages-workout-log.css) ·
 [Field fitting](../../static/js/modules/workout-log.js#L300) ·
 [Frame checks](../../e2e/workout-log-frame.check.ts) ·
 [Ordinary interaction checks](../../e2e/workout-log-ordinary.check.ts)
@@ -401,7 +404,8 @@ two columns from 768 px and four from 1360 px. Fatigue advice sits below the sug
 
 Current Goals shows labelled cards below 768 px. Complete and Remove use the full width
 of the Actions field and wrap when their 44 px targets need more room. From 768 px, all
-seven columns share a horizontally scrollable region. The region has a 2 px focus outline
+seven columns share a horizontally scrollable region. Goal Type wraps between words and
+Goal Date stays on one line. The region has a 2 px focus outline
 and an associated hint while the table overflows. The shared `--ink-3` edge defines the
 card outlines and table dividers. Pending and achieved badges display “In Progress” and
 “Completed”. The date field supports typing and a Flatpickr calendar inside the goal dialog.
@@ -413,11 +417,11 @@ Template icons must have a glyph in the bundled Font Awesome Free 5 solid font.
 
 ### Volume Splitter
 
-Setup spans the page. The sliders and insights stack below 1360 px and sit side by side from 1360 px, where the insights column becomes sticky. Basic and Advanced use the shared segmented radio control. Its visible labels show the checked and keyboard-focus states. Calculate uses the filled indigo button.
+Setup spans the page. Below 1360 px the panels stack as Muscle Volume, Distribution, Suggestions and Volume History, so the calculation result follows the sliders. From 1360 px Muscle Volume, Suggestions and Volume History stack in the left column, and Distribution sits at the top of a sticky right column that stays empty until the first calculation. Basic and Advanced use the shared segmented radio control. Its visible labels show the checked and keyboard-focus states. Calculate uses the filled indigo button.
 
 Each slider displays a numeric value next to the muscle name. The recommendation is an indigo interval on the **native track**. The input accepts a pointer across a 44 px height below 768 px and 24 px from 768 px. Distribution pairs each status pill with the text Low, Optimal, High or Excessive.
 
-Distribution and Volume History use labelled cards below 768 px and native table headings from 768 px. Numeric columns use tabular figures aligned to the right. The phone History card keeps the star with the Active field and gives Load and Delete a labelled Actions field. History grows with its rows. When Distribution overflows at table widths, Tab enters the named region and Page Down or End reaches the remaining rows.
+Distribution and Volume History use labelled cards below 768 px and native table headings from 768 px. Numeric columns use tabular figures aligned to the right. The phone History card keeps the star with the Active field and gives Load and Delete a labelled Actions field. History grows with its rows. Distribution's column headings stay at the top of its list while it scrolls. On phones the Distribution cards grow in page flow. From 768 px to below 1360 px, the list is capped at the smaller of 320 px and 45% of the window height. From 1360 px it shows as many complete rows as fit between the column's top and the bottom of the window at the current scale, and refits when the page scrolls, the window resizes or the scale changes. Save Volume Plan and Save & Activate sit beside the Distribution heading at every width, where a save toast cannot cover them. When Distribution overflows at table widths, Tab enters the named region and Page Down or End reaches the remaining rows.
 
 Delete Volume Plan uses the shared confirmation dialog, starts focus on Cancel and shows a filled danger action for confirmation. Keyboard focus has an indigo outline on each action. The shared Bootstrap modal animates opening and closing in ordinary motion and reaches its endpoints immediately with reduced motion. Recovering from a keyboard Retry places focus on the Distribution heading without adding a Tab stop.
 
@@ -490,10 +494,11 @@ The close buttons have declared dimensions of 40 × 40 px, increasing to 44 × 4
   patterns, chart paint and native lift-promotion confirmation. [Analyze decisions](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/summary_fatigue_redesign/PLANNING.md) ·
   [Body and Backup decisions](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/body_backup_redesign/PLANNING.md) · [Profile decisions](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/profile_redesign/PLANNING.md)
 - Volume Splitter paints the recommendation interval on the native range track. Its gradient
-  belongs to the track pseudo-elements. The wide insights column sticks from 1360 px.
-  Distribution gets a named scroll region when needed. History grows in page flow.
+  belongs to the track pseudo-elements. From 1360 px Distribution's column sticks and its list
+  shows only complete rows that fit the window. Distribution gets a named scroll region when
+  needed. History grows in page flow.
   [Volume decisions](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f771e18f7e9d9b1e289cf10f7c965f017f56293a/docs/volume_splitter_redesign/PLANNING.md) ·
-  [Track paint](../../static/css/pages-volume-splitter.css#L108)
+  [Track paint](../../static/css/pages-volume-splitter.css#L111)
 
 ---
 

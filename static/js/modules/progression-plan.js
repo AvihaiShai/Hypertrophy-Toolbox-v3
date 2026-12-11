@@ -119,6 +119,7 @@ export function initializeProgressionPlan() {
     const saveButton = document.getElementById('saveGoal');
     const exerciseNameInput = document.getElementById('exerciseName');
     const goalTypeInput = document.getElementById('goalType');
+    const progressionOptionInput = document.getElementById('progressionOption');
     const currentValueInput = document.getElementById('currentValue');
     const targetValueInput = document.getElementById('targetValue');
     const goalDateInput = document.getElementById('goalDate');
@@ -236,6 +237,7 @@ export function initializeProgressionPlan() {
             ? GOAL_TITLES[goalType] : 'Set Progression Goal';
         document.getElementById('goalSettingExercise').textContent = exercise;
         goalTypeInput.value = goalType;
+        progressionOptionInput.value = button.dataset.progressionOption ?? '';
         exerciseNameInput.value = exercise;
         currentValueInput.value = currentValue ?? '';
         targetValueInput.value = targetValue ?? '';
@@ -267,6 +269,7 @@ export function initializeProgressionPlan() {
         const formData = {
             exercise,
             goal_type: goalType,
+            progression_option: progressionOptionInput.value,
             current_value: currentValueInput.value,
             target_value: targetValueInput.value,
             goal_date: date ? goalDatePicker.formatDate(date, 'Y-m-d') : '',
@@ -317,6 +320,7 @@ export function initializeProgressionPlan() {
                 <p class="card-text">${escapeHtml(suggestion.description)}</p>
                 <button type="button" class="ui-btn ui-btn--secondary set-goal-btn"
                         data-goal-type="${escapeHtml(suggestion.type)}"
+                        data-progression-option="${escapeHtml(suggestion.title)}"
                         data-exercise="${escapeHtml(exercise)}"
                         data-current-value="${escapeHtml(suggestion.current_value ?? '')}"
                         data-target-value="${escapeHtml(suggestion.suggested_value ?? '')}">
@@ -387,9 +391,9 @@ export function initializeProgressionPlan() {
         if (!button || deletingIds.has(button.dataset.goalId)) return;
 
         const row = button.closest('tr');
-        const [exercise, type, current, target, date] = Array.from(row.cells, cell => cell.textContent.trim());
-        const prescription = type === 'technique' ? '' : ` · Current ${current} · Target ${target}`;
-        deleteSubject.textContent = `${exercise} · ${type} · ${date}${prescription}`;
+        const [exercise, label, current, target, date] = Array.from(row.cells, cell => cell.textContent.trim());
+        const prescription = row.dataset.goalMetric === 'technique' ? '' : ` · Current ${current} · Target ${target}`;
+        deleteSubject.textContent = `${exercise} · ${label} · ${date}${prescription}`;
         const rows = [...goalRows.rows];
         const index = row.sectionRowIndex;
         const focusRows = [...rows.slice(index), ...rows.slice(0, index).reverse()];

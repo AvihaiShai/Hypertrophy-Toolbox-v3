@@ -21,7 +21,9 @@ from utils.progression_plan import (
     get_exercise_plan_defaults,
     generate_progression_suggestions,
     generate_plan_based_progression_suggestions,
-    save_progression_goal
+    progression_goal_label,
+    resolve_progression_option,
+    save_progression_goal,
 )
 
 progression_plan_bp = Blueprint('progression_plan', __name__)
@@ -105,6 +107,7 @@ def _normalize_progression_goal_payload(data):
     return {
         "exercise": exercise,
         "goal_type": goal_type,
+        "progression_option": resolve_progression_option(data.get("progression_option"), goal_type),
         "current_value": current_value,
         "target_value": target_value,
         "goal_date": normalized_goal_date,
@@ -132,6 +135,9 @@ def progression_plan():
             ORDER BY goal_date
             """
             goals = db.fetch_all(goals_query)
+            for goal in goals:
+                goal["goal_label"] = progression_goal_label(goal["goal_type"], goal["progression_option"])
+                goal["goal_metric"] = goal["goal_type"].strip().lower()
             logger.debug("Loaded progression goals: %s", goals)
             
         return render_template(

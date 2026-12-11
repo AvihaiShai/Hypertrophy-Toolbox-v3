@@ -136,10 +136,10 @@ def _upgrade_catalog(database_path: Path) -> None:
 # only in the throwaway visual snapshot -- this seeder never writes the live DB
 # (see assert_safe_output) and nothing in the application creates them.
 VISUAL_PROGRESSION_GOALS = (
-    # id, exercise, goal_type, current, target, goal_date, created_at
-    (1, "Barbell Bench Press", "weight", 60.0, 70.0, "2026-03-02", "2026-01-05 09:00:00"),
-    (2, "Barbell Squat", "weight", 100.0, 120.0, "2026-03-16", "2026-01-05 09:00:00"),
-    (3, "Barbell Deadlift", "reps", 5.0, 8.0, "2026-04-06", "2026-01-05 09:00:00"),
+    # id, exercise, goal_type, current, target, goal_date, created_at, progression_option
+    (1, "Barbell Bench Press", "weight", 60.0, 70.0, "2026-03-02", "2026-01-05 09:00:00", "Increase Weight (Double Progression)"),
+    (2, "Barbell Squat", "weight", 100.0, 120.0, "2026-03-16", "2026-01-05 09:00:00", None),
+    (3, "Barbell Deadlift", "reps", 5.0, 8.0, "2026-04-06", "2026-01-05 09:00:00", "Push Reps Into Range"),
 )
 
 VISUAL_BODY_COMPOSITION_SNAPSHOTS = (
@@ -166,8 +166,8 @@ def seed_visual_rows(database_path: Path) -> None:
             """
             INSERT INTO progression_goals (
                 id, exercise, goal_type, current_value, target_value,
-                goal_date, created_at, completed, completed_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULL)
+                goal_date, created_at, progression_option, completed, completed_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, NULL)
             """,
             VISUAL_PROGRESSION_GOALS,
         )

@@ -31,6 +31,25 @@ class TestWorkoutLogPageRender:
         assert f'data-log-id="{workout_log_entry["id"]}"' in body
         assert workout_log_entry["exercise"] in body
 
+    def test_row_without_stored_picture_uses_the_plan_thumbnail_lookup(
+        self, client, clean_db, workout_log_entry, monkeypatch
+    ):
+        """A logged exercise with no stored picture shows its bundled one, as on the Plan."""
+        import utils.exercise_media as exercise_media
+
+        monkeypatch.setattr(
+            exercise_media,
+            "_load_fallback_media_map",
+            lambda: {"bench press": "Barbell_Bench_Press_-_Medium_Grip/0.jpg"},
+        )
+
+        body = client.get("/workout_log").get_data(as_text=True)
+
+        assert (
+            'src="/static/vendor/free-exercise-db/exercises/'
+            'Barbell_Bench_Press_-_Medium_Grip/0.jpg' in body
+        )
+
     def test_workout_log_page_renders_assisted_weight_indicator(
         self, client, clean_db, workout_plan_entry
     ):
