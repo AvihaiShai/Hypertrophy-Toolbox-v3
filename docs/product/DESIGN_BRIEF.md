@@ -369,7 +369,12 @@ The shared component stylesheet owns the flush panel, text-and-chevron disclosur
 |---|---|
 | Below 768 px | Insights, Coverage Map, Demographics, Reference Lifts, Rep-Range Preferences, Learned Calibration and Fatigue Context stack. Anterior lifts appear above Posterior lifts |
 | 768 px to below 1360 px | Insights stays above Coverage Map. Reference Lifts spans two rows to the right of Demographics and Rep-Range Preferences. Learned Calibration and Fatigue Context share a row below |
-| From 1360 px | Insights and Coverage Map sit side by side. Demographics and Rep-Range Preferences share the next row, followed by a full-width lift form with Anterior and Posterior side by side. Learned Calibration and Fatigue Context share the final row |
+| From 1360 px | Insights and Coverage Map sit side by side. Insights shows its list sections two per row; a lone visible section keeps the full width. An expanded Insights card shorter than Coverage Map ends level with it, and its summary, profile fields and suggested lifts share the extra height; a collapsed card keeps its own height. Demographics and Rep-Range Preferences share the next row, followed by a full-width lift form with Anterior and Posterior side by side. Learned Calibration and Fatigue Context share the final row |
+
+The Insights ring is 88 px and holds only the count, such as 0/64, in Inter 600 at
+16 / 20 px; 64/64 clears the ring's inner edge by about 9 px. **Usable reference lifts** sits
+beside the ring, above the personalisation pill and its note. The count is not repeated there
+on screen; screen readers hear it with the label, for example "0 of 64 Usable reference lifts".
 
 The Coverage Map pairs Front and Back controls with a patterned legend and muscle details.
 Details flow below the illustration on phones. Activating a region with a lift target

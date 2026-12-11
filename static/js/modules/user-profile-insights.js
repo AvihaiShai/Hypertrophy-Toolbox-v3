@@ -331,18 +331,11 @@ function renderProfileInsights() {
     const pill = card.querySelector('[data-band-pill]');
     if (pill) pill.textContent = bandPillLabel(summary.band);
     const count = card.querySelector('[data-band-count]');
-    if (count) count.textContent = `${summary.filledCount} / ${summary.totalSlugs} reference lifts`;
+    if (count) count.textContent = `${summary.filledCount} of ${summary.totalSlugs}`;
     const copy = card.querySelector('[data-band-copy]');
     if (copy) copy.textContent = summary.copy;
     const donutCount = card.querySelector('[data-donut-count]');
-    if (donutCount) {
-        donutCount.innerHTML = '';
-        donutCount.appendChild(document.createTextNode(String(summary.filledCount)));
-        const ofSpan = document.createElement('span');
-        ofSpan.className = 'profile-insights-donut-of';
-        ofSpan.textContent = `/${summary.totalSlugs}`;
-        donutCount.appendChild(ofSpan);
-    }
+    if (donutCount) donutCount.textContent = `${summary.filledCount}/${summary.totalSlugs}`;
     const donutFill = card.querySelector('[data-donut-fill]');
     if (donutFill) {
         const totalSlugs = summary.totalSlugs || 1;

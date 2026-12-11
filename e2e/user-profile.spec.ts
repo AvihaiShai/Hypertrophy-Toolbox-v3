@@ -81,7 +81,7 @@ guardedTest.describe('Profile coverage while a lift save is rejected', () => {
       await saveBodyweightFixture(page, null);
       const first = await profileServerReading(page);
       expect(first.band).toBe('population_only');
-      expect(first.count).toMatch(/^0\s*\//);
+      expect(first.count).toMatch(/^0 of \d+$/);
       expect.soft(first.copy).toMatch(NO_REFERENCE);
       expect.soft(first.copy).not.toMatch(/(?:no|empty).*demographic|numbers come from population/i);
       expect(first.map).not.toContain(BODYWEIGHT_NAME);
@@ -94,7 +94,7 @@ guardedTest.describe('Profile coverage while a lift save is rejected', () => {
       const copy = band.locator('[data-band-copy]');
       const summary = map.locator('[data-sr-muscle="Upper Back"]');
       await expect.soft(band).toHaveAttribute('data-band-key', 'population_only', { timeout: 750 });
-      await expect.soft(count).toHaveText(/^0\s*\//, { timeout: 750 });
+      await expect.soft(count).toHaveText(/^0 of \d+$/, { timeout: 750 });
       await expect.soft(copy).toHaveText(first.copy, { timeout: 750 });
       await expect.soft(summary).toContainText(/no usable reference.*population estimate may be available/i, { timeout: 750 });
       await expect(map.getByText(BODYWEIGHT_NAME, { exact: true })).toHaveCount(0);
@@ -112,20 +112,20 @@ guardedTest.describe('Profile coverage while a lift save is rejected', () => {
       const zeroText = /Bodyweight Pull-ups.*8\s*reps.*(?:0\s*kg|no added (?:weight|load))|Bodyweight Pull-ups.*(?:0\s*kg|no added (?:weight|load)).*8\s*reps/i;
       await expect.soft(map).toContainText(zeroText, { timeout: 750 });
       await expect(band).toHaveAttribute('data-band-key', 'partial');
-      await expect(count).toHaveText(/^1\s*\//);
+      await expect(count).toHaveText(/^1 of \d+$/);
       const zero = await profileServerReading(page);
       expect(zero.band).toBe('partial');
-      expect(zero.count).toMatch(/^1\s*\//);
+      expect(zero.count).toMatch(/^1 of \d+$/);
       expect.soft(zero.map).toMatch(zeroText);
 
       await weight.fill('');
       await expect(status).toHaveAttribute('data-autosave-status', 'pending');
       await expect.soft(band).toHaveAttribute('data-band-key', 'population_only', { timeout: 750 });
-      await expect.soft(count).toHaveText(/^0\s*\//, { timeout: 750 });
+      await expect.soft(count).toHaveText(/^0 of \d+$/, { timeout: 750 });
       await expect(reps).toHaveValue('8');
       await expect(map.getByText(BODYWEIGHT_NAME, { exact: true })).toHaveCount(0);
       await expect(status).toHaveAttribute('data-autosave-status', 'saved');
-      expect((await profileServerReading(page)).count).toMatch(/^0\s*\//);
+      expect((await profileServerReading(page)).count).toMatch(/^0 of \d+$/);
       await weight.fill('0');
       await expect(status).toHaveAttribute('data-autosave-status', 'saved');
 
@@ -166,7 +166,7 @@ guardedTest.describe('Profile coverage while a lift save is rejected', () => {
       await expect(weight).toHaveValue('12.5');
       await expect(reps).toHaveValue('8');
       await expect.soft(map).toContainText(addedText, { timeout: 750 });
-      await expect(count).toHaveText(/^1\s*\//);
+      await expect(count).toHaveText(/^1 of \d+$/);
       await expect(summary).toHaveAttribute('data-sr-state', 'cold_start_only');
       expect.soft((await profileServerReading(page)).map).toMatch(addedText);
     } finally {
@@ -1613,6 +1613,46 @@ test.describe('User Profile', () => {
     // Anchors hidden until demographics are complete.
     await expect(card.locator('[data-insights-anchors]')).toBeHidden();
 
+    // Only the count sits in the ring; the label beside it does not repeat it on screen.
+    await expect(card.locator('[data-donut-count]')).toHaveText(/^0\/\d+$/);
+    await expect(card.locator('.profile-insights-band-label')).toHaveText(/^0 of \d+ Usable reference lifts$/);
+    await expect(card.locator('.profile-insights-band-text')).not.toContainText(/\d+ ?\/ ?\d+/);
+    // The widest count, total/total, stays clear of the ring's inner edge.
+    expect(await card.locator('[data-insights-donut]').evaluate(ring => {
+      const count = ring.querySelector('[data-donut-count]')!;
+      const shown = count.textContent!;
+      const total = shown.split('/')[1];
+      count.textContent = `${total}/${total}`;
+      const range = document.createRange();
+      range.selectNodeContents(count);
+      const text = range.getBoundingClientRect();
+      count.textContent = shown;
+      const svg = ring.querySelector('svg')!;
+      const track = svg.querySelector('circle')!;
+      const box = svg.getBoundingClientRect();
+      const scale = box.width / svg.viewBox.baseVal.width;
+      const inner = (track.r.baseVal.value - Number(track.getAttribute('stroke-width')) / 2) * scale;
+      const cx = box.left + box.width / 2;
+      const cy = box.top + box.height / 2;
+      return Math.max(...[text.left, text.right].flatMap(x =>
+        [text.top, text.bottom].map(y => Math.hypot(x - cx, y - cy)))) < inner;
+    }), 'total/total touches the ring').toBe(true);
+
+    // On a wide desktop the expanded card ends level with Coverage map; collapsed, it stays compact.
+    const viewport = page.viewportSize()!;
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    const bottomGap = () => page.evaluate(() => {
+      const box = (name: string) => document.querySelector(`[data-section="${name}"]`)!.getBoundingClientRect();
+      return Math.round(box('muscle coverage').bottom - box('profile insights').bottom);
+    });
+    await expect.poll(bottomGap).toBe(0);
+    const insightsToggle = card.locator('[aria-controls="profile-insights-content"]');
+    await insightsToggle.click();
+    await expect.poll(bottomGap).toBeGreaterThan(200);
+    await insightsToggle.click();
+    await expect.poll(bottomGap).toBe(0);
+    await page.setViewportSize(viewport);
+
     // Fill demographics — cold-start anchors should appear with non-empty values.
     await page.locator('#profile-gender').selectOption('M');
     await page.locator('#profile-weight').fill('75');
@@ -1638,6 +1678,21 @@ test.describe('User Profile', () => {
     await expect(
       card.locator('[data-missing-list] li[data-missing-slug="barbell_bench_press"]')
     ).toHaveCount(0);
+
+    // A wide desktop lays the list sections out two per row; a phone keeps one column.
+    const sectionBoxes = () => card.locator('.profile-insights-lists > .profile-insights-section:visible').evaluateAll(
+      sections => sections.map(section => {
+        const box = section.getBoundingClientRect();
+        return { left: Math.round(box.left), top: Math.round(box.top) };
+      }));
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await expect.poll(async () => {
+      const [first, second] = await sectionBoxes();
+      return second.top === first.top && second.left > first.left;
+    }).toBe(true);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(async () => new Set((await sectionBoxes()).map(box => box.left)).size).toBe(1);
+    await page.setViewportSize(viewport);
   });
 
   test('Accuracy band advances from population-only to mostly-personalised after saving 5+ reference lifts (Issue #17)', async ({ page }) => {
@@ -1669,7 +1724,7 @@ test.describe('User Profile', () => {
       ]) {
         await expect(band).toHaveAttribute('data-band-key', 'partial');
         await fillRow(leg, '60', '5');
-        await expect(card.locator('[data-band-count]')).toHaveText(/^6\s*\//);
+        await expect(card.locator('[data-band-count]')).toHaveText(/^6 of \d+$/);
         await expect(liftStatus(page)).toHaveAttribute('data-autosave-status', 'saved');
         const saved = await profileServerReading(page);
         expect.soft({
@@ -2018,8 +2073,8 @@ test.describe('User Profile', () => {
     await expect(benchBar).toContainText(/cohort upper ≈ 90/);
 
     // (c) Donut count matches the accuracy band count.
-    await expect(card.locator('[data-band-count]')).toContainText(/^1 \//);
-    await expect(card.locator('[data-donut-count]')).toContainText(/^1\b/);
+    await expect(card.locator('[data-band-count]')).toHaveText(/^1 of \d+$/);
+    await expect(card.locator('[data-donut-count]')).toHaveText(/^1\/\d+$/);
   });
 
   test('Body Composition snapshot surfaces BFP/ACE line and Lean Mass sub-line on Profile (Issues #17 + #18)', async ({ page }) => {

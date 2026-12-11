@@ -555,11 +555,13 @@ def test_profile_page_donut_count_matches_accuracy_band(client, clean_db):
 
     response = client.get("/user_profile")
     html = response.get_data(as_text=True)
-    # Donut SVG mounted with the count in the centre label.
+    # The ring shows the count; the label beside it carries the same count for
+    # screen readers only, so the visible text does not repeat it.
     assert "data-insights-donut" in html
-    assert "data-donut-count" in html
-    # Linear band-meter still renders the same count.
-    assert "2 / " in html  # band count uses "{filled} / {total} reference lifts"
+    assert re.search(r"data-donut-count>2/\d+</span>", html)
+    assert re.search(r"data-band-count>2 of \d+</span> Usable reference lifts", html)
+    band_text = html[html.index("profile-insights-band-text"):html.index("data-insights-tiles")]
+    assert not re.search(r"\d+ ?/ ?\d+", band_text)
 
 
 # Issue #19 — bodymap coverage view in the page context.
