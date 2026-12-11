@@ -785,7 +785,7 @@
         "workout-plan-tablet-dark.png",
         "workout-plan-tablet-light.png"
       ],
-      "nameAndSizeSha256": "8f298664314c9c2106b81bd9191493a6a0043e994ec8eb1ed923572bccd3e66c"
+      "nameAndSizeSha256": "cf52c099fbbb5601f896599569c1da01a4d4b402c4a55c129fc215075588f781"
     },
     "linux/visual-baseline-thumbnails.spec.ts-snapshots": {
       "count": 15,
@@ -806,7 +806,7 @@
         "plan-tablet-light-advanced.png",
         "plan-tablet-light-simple.png"
       ],
-      "nameAndSizeSha256": "12dbc85b2fbe59d84531e5eb1594af0b8535a36a0ae6c146589172d068421f19"
+      "nameAndSizeSha256": "42590d49c43c0bb2bc738896468a3bd8773543f189504c07805b79ef2a650c8f"
     }
   },
   "fatigueBaselines": {
