@@ -1,0 +1,794 @@
+{
+  "description": "Mocked Routine Review response data for the browser tests (#871, Plan v2 D8, TS-7). Each payload is the data object of a 200 response. They were produced by utils.routine_review.review_rows() from synthetic plan rows and synthetic injected mappings, so they are internally consistent; tests/test_routine_review_routes.py pins their key sets, value types and consistency. Every name is synthetic. routines.a and routines.b are the routine names the payloads are scoped to.",
+  "routines": {
+    "a": "Yarrow Review Day",
+    "b": "Zinnia Review Day"
+  },
+  "payloads": {
+    "populated": {
+      "mapping_version": "96ad42c97ac0",
+      "scope": {
+        "kind": "routine",
+        "routine": "Yarrow Review Day",
+        "routines": [
+          "Yarrow Review Day"
+        ]
+      },
+      "prescribed_sets": 12,
+      "incomplete": true,
+      "not_counted": {
+        "rows": 1,
+        "sets": 2
+      },
+      "unresolved": {
+        "appearances": 2,
+        "affected_sets": 5
+      },
+      "muscles": [
+        {
+          "muscle": "Biceps",
+          "credits": 2.0,
+          "lower_bound": true,
+          "contributions": [
+            {
+              "plan_row_id": 103,
+              "exercise": "Synthetic Cable Row",
+              "routine": "Yarrow Review Day",
+              "role": "unknown",
+              "sets": 3,
+              "credits": 0.0
+            },
+            {
+              "plan_row_id": 104,
+              "exercise": "Synthetic Weighted Pulldown",
+              "routine": "Yarrow Review Day",
+              "role": "indirect",
+              "sets": 4,
+              "credits": 2.0
+            }
+          ]
+        },
+        {
+          "muscle": "Triceps",
+          "credits": 1.5,
+          "lower_bound": false,
+          "contributions": [
+            {
+              "plan_row_id": 101,
+              "exercise": "Synthetic Flat Press",
+              "routine": "Yarrow Review Day",
+              "role": "indirect",
+              "sets": 3,
+              "credits": 1.5
+            }
+          ]
+        },
+        {
+          "muscle": "Chest",
+          "credits": 3.0,
+          "lower_bound": false,
+          "contributions": [
+            {
+              "plan_row_id": 101,
+              "exercise": "Synthetic Flat Press",
+              "routine": "Yarrow Review Day",
+              "role": "direct",
+              "sets": 3,
+              "credits": 3.0
+            }
+          ]
+        },
+        {
+          "muscle": "Forearms",
+          "credits": 0.0,
+          "lower_bound": true,
+          "contributions": [
+            {
+              "plan_row_id": 103,
+              "exercise": "Synthetic Cable Row",
+              "routine": "Yarrow Review Day",
+              "role": "unknown",
+              "sets": 3,
+              "credits": 0.0
+            }
+          ]
+        },
+        {
+          "muscle": "Latissimus-Dorsi",
+          "credits": 4.0,
+          "lower_bound": false,
+          "contributions": [
+            {
+              "plan_row_id": 104,
+              "exercise": "Synthetic Weighted Pulldown",
+              "routine": "Yarrow Review Day",
+              "role": "direct",
+              "sets": 4,
+              "credits": 4.0
+            }
+          ]
+        },
+        {
+          "muscle": "Middle-Traps",
+          "credits": 3.0,
+          "lower_bound": false,
+          "contributions": [
+            {
+              "plan_row_id": 103,
+              "exercise": "Synthetic Cable Row",
+              "routine": "Yarrow Review Day",
+              "role": "direct",
+              "sets": 3,
+              "credits": 3.0
+            }
+          ]
+        }
+      ],
+      "exercises": [
+        {
+          "plan_row_id": 101,
+          "exercise": "Synthetic Flat Press",
+          "routine": "Yarrow Review Day",
+          "sets": 3,
+          "status": "credited",
+          "resolution": "exact",
+          "mismatch_fields": [],
+          "source": "synthetic browser fixture",
+          "utility_basis": "catalog",
+          "roles": {
+            "direct": [
+              "Chest"
+            ],
+            "indirect": [
+              "Triceps"
+            ],
+            "reviewed_zero": [
+              "Forearms"
+            ],
+            "unknown": [],
+            "remaining": "zero"
+          }
+        },
+        {
+          "plan_row_id": 102,
+          "exercise": "Synthetic Unmapped Lunge",
+          "routine": "Yarrow Review Day",
+          "sets": 2,
+          "status": "not_counted",
+          "resolution": "none",
+          "mismatch_fields": [],
+          "source": null,
+          "utility_basis": "catalog",
+          "roles": {
+            "direct": [],
+            "indirect": [],
+            "reviewed_zero": [],
+            "unknown": [],
+            "remaining": null
+          }
+        },
+        {
+          "plan_row_id": 103,
+          "exercise": "Synthetic Cable Row",
+          "routine": "Yarrow Review Day",
+          "sets": 3,
+          "status": "partly_credited",
+          "resolution": "exact",
+          "mismatch_fields": [],
+          "source": "synthetic browser fixture",
+          "utility_basis": "catalog",
+          "roles": {
+            "direct": [
+              "Middle-Traps"
+            ],
+            "indirect": [],
+            "reviewed_zero": [],
+            "unknown": [
+              "Biceps",
+              "Forearms"
+            ],
+            "remaining": "zero"
+          }
+        },
+        {
+          "plan_row_id": 104,
+          "exercise": "Synthetic Weighted Pulldown",
+          "routine": "Yarrow Review Day",
+          "sets": 4,
+          "status": "credited",
+          "resolution": "exact",
+          "mismatch_fields": [],
+          "source": "synthetic browser fixture",
+          "utility_basis": "catalog",
+          "roles": {
+            "direct": [
+              "Latissimus-Dorsi"
+            ],
+            "indirect": [
+              "Biceps"
+            ],
+            "reviewed_zero": [],
+            "unknown": [],
+            "remaining": "zero"
+          }
+        }
+      ],
+      "excluded": [
+        {
+          "plan_row_id": 105,
+          "exercise": "Synthetic Hip Opener",
+          "routine": "Yarrow Review Day",
+          "sets": 2,
+          "basis": "catalog_utility"
+        },
+        {
+          "plan_row_id": 106,
+          "exercise": "Synthetic Butterfly Stretch",
+          "routine": "Yarrow Review Day",
+          "sets": 1,
+          "basis": "reviewed_exception"
+        }
+      ],
+      "unsupported_format": [
+        {
+          "plan_row_id": 107,
+          "exercise": "Synthetic Burpee Ladder",
+          "routine": "Yarrow Review Day",
+          "execution_style": "emom",
+          "sets": 3,
+          "emom_rounds": 10,
+          "emom_interval_seconds": 60,
+          "time_cap_seconds": null
+        },
+        {
+          "plan_row_id": 108,
+          "exercise": "Synthetic Push-up Finisher",
+          "routine": "Yarrow Review Day",
+          "execution_style": "amrap",
+          "sets": 3,
+          "emom_rounds": null,
+          "emom_interval_seconds": null,
+          "time_cap_seconds": 60
+        },
+        {
+          "plan_row_id": 109,
+          "exercise": "Synthetic Legacy Dip",
+          "routine": "Yarrow Review Day",
+          "execution_style": "",
+          "sets": 3,
+          "emom_rounds": null,
+          "emom_interval_seconds": null,
+          "time_cap_seconds": null
+        }
+      ]
+    },
+    "details": {
+      "mapping_version": "96ad42c97ac0",
+      "scope": {
+        "kind": "routine",
+        "routine": "Yarrow Review Day",
+        "routines": [
+          "Yarrow Review Day"
+        ]
+      },
+      "prescribed_sets": 7,
+      "incomplete": true,
+      "not_counted": {
+        "rows": 1,
+        "sets": 2
+      },
+      "unresolved": {
+        "appearances": 3,
+        "affected_sets": 7
+      },
+      "muscles": [
+        {
+          "muscle": "Neck",
+          "credits": 0.0,
+          "lower_bound": true,
+          "contributions": [
+            {
+              "plan_row_id": 202,
+              "exercise": "Synthetic Landmine Press",
+              "routine": "Yarrow Review Day",
+              "role": "unknown",
+              "sets": 2,
+              "credits": 0.0
+            }
+          ]
+        },
+        {
+          "muscle": "Front-Shoulder",
+          "credits": 2.0,
+          "lower_bound": false,
+          "contributions": [
+            {
+              "plan_row_id": 202,
+              "exercise": "Synthetic Landmine Press",
+              "routine": "Yarrow Review Day",
+              "role": "direct",
+              "sets": 2,
+              "credits": 2.0
+            }
+          ]
+        },
+        {
+          "muscle": "Middle-Shoulder",
+          "credits": 0.0,
+          "lower_bound": true,
+          "contributions": [
+            {
+              "plan_row_id": 202,
+              "exercise": "Synthetic Landmine Press",
+              "routine": "Yarrow Review Day",
+              "role": "unknown",
+              "sets": 2,
+              "credits": 0.0
+            }
+          ]
+        },
+        {
+          "muscle": "Rear-Shoulder",
+          "credits": 0.0,
+          "lower_bound": true,
+          "contributions": [
+            {
+              "plan_row_id": 201,
+              "exercise": "Synthetic Incline Press",
+              "routine": "Yarrow Review Day",
+              "role": "unknown",
+              "sets": 3,
+              "credits": 0.0
+            },
+            {
+              "plan_row_id": 202,
+              "exercise": "Synthetic Landmine Press",
+              "routine": "Yarrow Review Day",
+              "role": "unknown",
+              "sets": 2,
+              "credits": 0.0
+            }
+          ]
+        },
+        {
+          "muscle": "Biceps",
+          "credits": 0.0,
+          "lower_bound": true,
+          "contributions": [
+            {
+              "plan_row_id": 202,
+              "exercise": "Synthetic Landmine Press",
+              "routine": "Yarrow Review Day",
+              "role": "unknown",
+              "sets": 2,
+              "credits": 0.0
+            }
+          ]
+        },
+        {
+          "muscle": "Triceps",
+          "credits": 1.5,
+          "lower_bound": true,
+          "contributions": [
+            {
+              "plan_row_id": 201,
+              "exercise": "Synthetic Incline Press",
+              "routine": "Yarrow Review Day",
+              "role": "indirect",
+              "sets": 3,
+              "credits": 1.5
+            },
+            {
+              "plan_row_id": 202,
+              "exercise": "Synthetic Landmine Press",
+              "routine": "Yarrow Review Day",
+              "role": "unknown",
+              "sets": 2,
+              "credits": 0.0
+            }
+          ]
+        },
+        {
+          "muscle": "Chest",
+          "credits": 3.0,
+          "lower_bound": true,
+          "contributions": [
+            {
+              "plan_row_id": 201,
+              "exercise": "Synthetic Incline Press",
+              "routine": "Yarrow Review Day",
+              "role": "direct",
+              "sets": 3,
+              "credits": 3.0
+            },
+            {
+              "plan_row_id": 202,
+              "exercise": "Synthetic Landmine Press",
+              "routine": "Yarrow Review Day",
+              "role": "unknown",
+              "sets": 2,
+              "credits": 0.0
+            }
+          ]
+        },
+        {
+          "muscle": "Forearms",
+          "credits": 0.0,
+          "lower_bound": true,
+          "contributions": [
+            {
+              "plan_row_id": 202,
+              "exercise": "Synthetic Landmine Press",
+              "routine": "Yarrow Review Day",
+              "role": "unknown",
+              "sets": 2,
+              "credits": 0.0
+            }
+          ]
+        },
+        {
+          "muscle": "Abdominals",
+          "credits": 0.0,
+          "lower_bound": true,
+          "contributions": [
+            {
+              "plan_row_id": 202,
+              "exercise": "Synthetic Landmine Press",
+              "routine": "Yarrow Review Day",
+              "role": "unknown",
+              "sets": 2,
+              "credits": 0.0
+            }
+          ]
+        },
+        {
+          "muscle": "Quadriceps",
+          "credits": 0.0,
+          "lower_bound": true,
+          "contributions": [
+            {
+              "plan_row_id": 202,
+              "exercise": "Synthetic Landmine Press",
+              "routine": "Yarrow Review Day",
+              "role": "unknown",
+              "sets": 2,
+              "credits": 0.0
+            }
+          ]
+        },
+        {
+          "muscle": "Hamstrings",
+          "credits": 0.0,
+          "lower_bound": true,
+          "contributions": [
+            {
+              "plan_row_id": 202,
+              "exercise": "Synthetic Landmine Press",
+              "routine": "Yarrow Review Day",
+              "role": "unknown",
+              "sets": 2,
+              "credits": 0.0
+            }
+          ]
+        },
+        {
+          "muscle": "Calves",
+          "credits": 0.0,
+          "lower_bound": true,
+          "contributions": [
+            {
+              "plan_row_id": 202,
+              "exercise": "Synthetic Landmine Press",
+              "routine": "Yarrow Review Day",
+              "role": "unknown",
+              "sets": 2,
+              "credits": 0.0
+            }
+          ]
+        },
+        {
+          "muscle": "Latissimus-Dorsi",
+          "credits": 0.0,
+          "lower_bound": true,
+          "contributions": [
+            {
+              "plan_row_id": 202,
+              "exercise": "Synthetic Landmine Press",
+              "routine": "Yarrow Review Day",
+              "role": "unknown",
+              "sets": 2,
+              "credits": 0.0
+            }
+          ]
+        },
+        {
+          "muscle": "Glutes",
+          "credits": 0.0,
+          "lower_bound": true,
+          "contributions": [
+            {
+              "plan_row_id": 202,
+              "exercise": "Synthetic Landmine Press",
+              "routine": "Yarrow Review Day",
+              "role": "unknown",
+              "sets": 2,
+              "credits": 0.0
+            }
+          ]
+        },
+        {
+          "muscle": "Hip-Adductors",
+          "credits": 0.0,
+          "lower_bound": true,
+          "contributions": [
+            {
+              "plan_row_id": 202,
+              "exercise": "Synthetic Landmine Press",
+              "routine": "Yarrow Review Day",
+              "role": "unknown",
+              "sets": 2,
+              "credits": 0.0
+            }
+          ]
+        },
+        {
+          "muscle": "Lower Back",
+          "credits": 0.0,
+          "lower_bound": true,
+          "contributions": [
+            {
+              "plan_row_id": 202,
+              "exercise": "Synthetic Landmine Press",
+              "routine": "Yarrow Review Day",
+              "role": "unknown",
+              "sets": 2,
+              "credits": 0.0
+            }
+          ]
+        },
+        {
+          "muscle": "Traps",
+          "credits": 0.0,
+          "lower_bound": true,
+          "contributions": [
+            {
+              "plan_row_id": 202,
+              "exercise": "Synthetic Landmine Press",
+              "routine": "Yarrow Review Day",
+              "role": "unknown",
+              "sets": 2,
+              "credits": 0.0
+            }
+          ]
+        },
+        {
+          "muscle": "Middle-Traps",
+          "credits": 0.0,
+          "lower_bound": true,
+          "contributions": [
+            {
+              "plan_row_id": 202,
+              "exercise": "Synthetic Landmine Press",
+              "routine": "Yarrow Review Day",
+              "role": "unknown",
+              "sets": 2,
+              "credits": 0.0
+            }
+          ]
+        }
+      ],
+      "exercises": [
+        {
+          "plan_row_id": 201,
+          "exercise": "Synthetic Incline Press",
+          "routine": "Yarrow Review Day",
+          "sets": 3,
+          "status": "partly_credited",
+          "resolution": "exact",
+          "mismatch_fields": [],
+          "source": "synthetic browser fixture",
+          "utility_basis": "catalog",
+          "roles": {
+            "direct": [
+              "Chest"
+            ],
+            "indirect": [
+              "Triceps"
+            ],
+            "reviewed_zero": [
+              "Forearms"
+            ],
+            "unknown": [
+              "Rear-Shoulder"
+            ],
+            "remaining": "zero"
+          }
+        },
+        {
+          "plan_row_id": 202,
+          "exercise": "Synthetic Landmine Press",
+          "routine": "Yarrow Review Day",
+          "sets": 2,
+          "status": "partly_credited",
+          "resolution": "exact",
+          "mismatch_fields": [],
+          "source": "synthetic browser fixture",
+          "utility_basis": "catalog",
+          "roles": {
+            "direct": [
+              "Front-Shoulder"
+            ],
+            "indirect": [],
+            "reviewed_zero": [],
+            "unknown": [],
+            "remaining": "unknown"
+          }
+        },
+        {
+          "plan_row_id": 203,
+          "exercise": "Synthetic Unmapped Lunge",
+          "routine": "Yarrow Review Day",
+          "sets": 2,
+          "status": "not_counted",
+          "resolution": "none",
+          "mismatch_fields": [],
+          "source": null,
+          "utility_basis": "catalog",
+          "roles": {
+            "direct": [],
+            "indirect": [],
+            "reviewed_zero": [],
+            "unknown": [],
+            "remaining": null
+          }
+        }
+      ],
+      "excluded": [],
+      "unsupported_format": []
+    },
+    "empty": {
+      "mapping_version": "96ad42c97ac0",
+      "scope": {
+        "kind": "routine",
+        "routine": "Yarrow Review Day",
+        "routines": []
+      },
+      "prescribed_sets": 0,
+      "incomplete": false,
+      "not_counted": {
+        "rows": 0,
+        "sets": 0
+      },
+      "unresolved": {
+        "appearances": 0,
+        "affected_sets": 0
+      },
+      "muscles": [],
+      "exercises": [],
+      "excluded": [],
+      "unsupported_format": []
+    },
+    "lateA": {
+      "mapping_version": "96ad42c97ac0",
+      "scope": {
+        "kind": "routine",
+        "routine": "Yarrow Review Day",
+        "routines": [
+          "Yarrow Review Day"
+        ]
+      },
+      "prescribed_sets": 9,
+      "incomplete": false,
+      "not_counted": {
+        "rows": 0,
+        "sets": 0
+      },
+      "unresolved": {
+        "appearances": 0,
+        "affected_sets": 0
+      },
+      "muscles": [
+        {
+          "muscle": "Chest",
+          "credits": 9.0,
+          "lower_bound": false,
+          "contributions": [
+            {
+              "plan_row_id": 301,
+              "exercise": "Synthetic Stale Marker Press",
+              "routine": "Yarrow Review Day",
+              "role": "direct",
+              "sets": 9,
+              "credits": 9.0
+            }
+          ]
+        }
+      ],
+      "exercises": [
+        {
+          "plan_row_id": 301,
+          "exercise": "Synthetic Stale Marker Press",
+          "routine": "Yarrow Review Day",
+          "sets": 9,
+          "status": "credited",
+          "resolution": "exact",
+          "mismatch_fields": [],
+          "source": "synthetic browser fixture",
+          "utility_basis": "catalog",
+          "roles": {
+            "direct": [
+              "Chest"
+            ],
+            "indirect": [],
+            "reviewed_zero": [],
+            "unknown": [],
+            "remaining": "zero"
+          }
+        }
+      ],
+      "excluded": [],
+      "unsupported_format": []
+    },
+    "lateB": {
+      "mapping_version": "96ad42c97ac0",
+      "scope": {
+        "kind": "routine",
+        "routine": "Zinnia Review Day",
+        "routines": [
+          "Zinnia Review Day"
+        ]
+      },
+      "prescribed_sets": 6,
+      "incomplete": false,
+      "not_counted": {
+        "rows": 0,
+        "sets": 0
+      },
+      "unresolved": {
+        "appearances": 0,
+        "affected_sets": 0
+      },
+      "muscles": [
+        {
+          "muscle": "Latissimus-Dorsi",
+          "credits": 6.0,
+          "lower_bound": false,
+          "contributions": [
+            {
+              "plan_row_id": 401,
+              "exercise": "Synthetic Fresh Marker Row",
+              "routine": "Zinnia Review Day",
+              "role": "direct",
+              "sets": 6,
+              "credits": 6.0
+            }
+          ]
+        }
+      ],
+      "exercises": [
+        {
+          "plan_row_id": 401,
+          "exercise": "Synthetic Fresh Marker Row",
+          "routine": "Zinnia Review Day",
+          "sets": 6,
+          "status": "credited",
+          "resolution": "exact",
+          "mismatch_fields": [],
+          "source": "synthetic browser fixture",
+          "utility_basis": "catalog",
+          "roles": {
+            "direct": [
+              "Latissimus-Dorsi"
+            ],
+            "indirect": [],
+            "reviewed_zero": [],
+            "unknown": [],
+            "remaining": "zero"
+          }
+        }
+      ],
+      "excluded": [],
+      "unsupported_format": []
+    }
+  }
+}

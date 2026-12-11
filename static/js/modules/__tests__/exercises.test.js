@@ -40,10 +40,15 @@
 // ki005_controls_persistence/PLANNING.md:448), pinned by C19's ordering and
 // decisively by C25. EVERY OTHER RELATION IS CHARACTERIZATION of current call
 // order: fetchWorkoutPlan() touches no workout control (workout-plan.js:90-117)
-// and the sole workout-plan:volume-affecting-change listener is 150 ms-debounced
-// (plan_volume_panel.js:244-247), so no ordering among fetchWorkoutPlan,
-// notifyVolume and resetControls is observable in production. A red on one of
-// those means "confirm intent", never "a user-visible defect".
+// and the Volume targets drawer's workout-plan:volume-affecting-change listener is
+// 150 ms-debounced (plan_volume_panel.js:244-247). The Routine Review (#871,
+// routine-review.js) adds an undebounced listener for the same event, but its
+// correctness rests on its request ticket (the latest response wins), not on the
+// order of these calls: the order can change what the review shows for a moment,
+// never what it settles on. So no ordering among fetchWorkoutPlan, notifyVolume and
+// resetControls changes a settled production result, and none of these relations
+// becomes a contract. A red on one of those means "confirm intent", never "a
+// user-visible defect".
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

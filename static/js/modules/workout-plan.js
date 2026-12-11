@@ -38,6 +38,7 @@ import {
     updateSupersetActionButtons,
 } from './workout-plan-supersets.js';
 import { initializeWorkoutPlanMedia } from './workout-plan-media.js';
+import { notifyPlanViewChange } from './workout-plan-events.js';
 import {
     applyWorkoutControlDefaults,
     beginHydration,
@@ -67,7 +68,10 @@ export { handleAddExercise };
 // module load so the public renderer works before page handlers initialize.
 configureWorkoutPlanTable({
     onSwap: handleSwapExercise,
-    onRoutineTabSelect: () => { openingRoutineSelected = true; },
+    onRoutineTabSelect: () => {
+        openingRoutineSelected = true;
+        notifyPlanViewChange(workoutPlanState.currentRoutineTabFilter);
+    },
     onSupersetToggle: handleSupersetCheckboxChange,
     onExecutionStyleClick: showExecutionStylePicker,
     updateSupersetActionButtons,
@@ -102,6 +106,9 @@ function renderWorkoutPlan(exercises) {
     updateWorkoutPlanUI(exercises);
     const page = document.getElementById('workout');
     if (page) page.dataset.planState = exercises.length ? 'populated' : 'empty';
+    // Every refetch-and-render ends here: an execution-style save, add, remove, clear,
+    // superset link and the fallback to All. Tab clicks notify from onRoutineTabSelect.
+    notifyPlanViewChange(workoutPlanState.currentRoutineTabFilter);
 }
 
 export async function fetchWorkoutPlan() {

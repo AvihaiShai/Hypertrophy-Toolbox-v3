@@ -1528,11 +1528,18 @@ svg[id^="body-posterior-hypertrophy-advanced"] .muscle-region.partial {
 
 .plan-form-field input[type="number"],
 .workout-plan-table .editable input {
-    text-align: end;
+    position: relative;
+    text-align: center;
     font-variant-numeric: tabular-nums;
 }
 
-.plan-prescription-grid input[type="number"] { text-align: center; }
+/* Keep the native stepper clickable without pushing the number off center. */
+.plan-form-field input[type="number"]::-webkit-inner-spin-button,
+.workout-plan-table .editable input::-webkit-inner-spin-button {
+    position: absolute;
+    inset-block: 2px;
+    inset-inline-end: 1px;
+}
 
 .plan-add .cascade-dropdown:focus {
     box-shadow: none;
@@ -1658,7 +1665,7 @@ svg[id^="body-posterior-hypertrophy-advanced"] .muscle-region.partial {
 .workout-plan-table .superset-header-icon { color: var(--ink-2); }
 .workout-plan-table .is-num { text-align: end; }
 
-.workout-plan-table .ui-field { justify-content: flex-end; }
+.workout-plan-table .ui-field { text-align: center; }
 .workout-plan-table .editable input {
     width: 100%;
     min-width: 0;
@@ -1898,6 +1905,16 @@ svg[id^="body-posterior-hypertrophy-advanced"] .muscle-region.partial {
     .workout-plan-table th[data-label="Execution Style"] { width: 112px; }
     .workout-plan-table th[data-label="Actions"] { width: 108px; }
 
+    /* Simple view is narrower, so it fits a 1440 px window beside a vertical scrollbar. */
+    .workout-plan-table.tbl--view-simple { min-width: 1322px; }
+    .workout-plan-table.tbl--view-simple th[data-label="Select"] { width: 40px; }
+    .workout-plan-table.tbl--view-simple th[data-label="Grips"] { width: 92px; }
+    .workout-plan-table.tbl--view-simple th.is-num { width: 64px; }
+    .workout-plan-table.tbl--view-simple th.is-num[data-group="reps"] { width: 128px; }
+    .workout-plan-table.tbl--view-simple th.is-num[data-label="Weight"] { width: 80px; }
+    .workout-plan-table.tbl--view-simple th[data-label="Execution Style"] { width: 96px; }
+    .workout-plan-table.tbl--view-simple th[data-label="Actions"] { width: 104px; }
+
     .workout-plan-table :is(th, td).is-num { text-align: end; }
     .workout-plan-table .is-num .ui-field,
     .workout-plan-table td[data-label="Actions"] [data-action="delete"] { white-space: nowrap; }
@@ -1915,13 +1932,16 @@ svg[id^="body-posterior-hypertrophy-advanced"] .muscle-region.partial {
     .workout-plan-table [data-group="supporting"] .plan-group-item { grid-template-columns: 28px minmax(0, 1fr); }
     .workout-plan-table .plan-group-key { color: var(--ink-2); font: 500 12px/16px Inter, sans-serif; }
 
-    /* Min and Max sit side by side, each 52 px wide. */
+    /* Min and Max sit side by side, each 52 px wide (48 px in Simple view). */
     .workout-plan-table td[data-group="reps"] { text-align: end; white-space: nowrap; }
     .workout-plan-table [data-group="reps"] .plan-group-item {
         display: inline-block;
         width: 52px;
         vertical-align: middle;
     }
+
+    /* The shared 6ch minimum on numeric cells would hold each item at about 53 px. */
+    .workout-plan-table.tbl--view-simple [data-group="reps"] .plan-group-item { width: 48px; min-width: 0; }
 
     .workout-plan-table .plan-group-sep {
         display: inline-block;
@@ -2026,3 +2046,133 @@ svg[id^="body-posterior-hypertrophy-advanced"] .muscle-region.partial {
 @media (prefers-reduced-motion: reduce) {
     .plan-table-region { scroll-behavior: auto; }
 }
+
+/* ==========================================================================
+   Routine Review disclosure (#871): the toggle and region below the routine tabs.
+   Every colour is a theme token, so one rule set serves both themes.
+   ========================================================================== */
+#routine-review-toggle {
+    justify-self: start;
+    max-width: 100%;
+    text-align: start;
+    overflow-wrap: anywhere;
+}
+
+[data-plan-state="loading"] #routine-review-toggle { display: none; }
+
+/* The disclosure chevron points down when closed and up when open. */
+:is(#routine-review-toggle, .routine-review__detail-toggle)::after {
+    content: "";
+    flex: 0 0 auto;
+    width: 6px;
+    height: 6px;
+    border-right: 2px solid currentcolor;
+    border-bottom: 2px solid currentcolor;
+    transform: translateY(-2px) rotate(45deg);
+}
+
+:is(#routine-review-toggle, .routine-review__detail-toggle)[aria-expanded="true"]::after {
+    transform: translateY(2px) rotate(-135deg);
+}
+
+.routine-review {
+    padding: 12px 16px;
+    color: var(--ink-1);
+    background: var(--surface-1);
+    border: 1px solid var(--ui-hairline);
+    border-radius: var(--ui-panel-radius);
+    font: 400 14px/20px Inter, sans-serif;
+    overflow-wrap: anywhere;
+}
+
+.routine-review__heading {
+    margin: 0;
+    font: 600 16px/24px Inter, sans-serif;
+}
+
+/* base.css sizes every paragraph with --type-body; the review keeps one text size. */
+.routine-review :where(p) { font-size: inherit; }
+
+.routine-review :is(.routine-review__status, .routine-review__headline, .routine-review__incomplete,
+    .routine-review__note, .routine-review__muscle-total, .routine-review__detail-line, .routine-review__roles) {
+    margin: 0;
+}
+
+.routine-review__status { color: var(--ink-2); }
+.routine-review__status:not(:empty) { margin-top: 4px; }
+.routine-review[data-review-state="error"] .routine-review__status { color: var(--ink-1); }
+.routine-review__retry { vertical-align: middle; }
+
+.routine-review__body:not(:empty) {
+    display: grid;
+    gap: 12px;
+    margin-top: 12px;
+}
+
+.routine-review__body > * { min-width: 0; }
+.routine-review__headline { font: 600 18px/24px Inter, sans-serif; }
+
+.routine-review__incomplete {
+    padding-inline-start: 8px;
+    border-inline-start: 3px solid var(--ui-pending);
+}
+
+.routine-review :is(.routine-review__note, .routine-review__contributions, .routine-review__detail-line, .routine-review__role dd) {
+    color: var(--ink-2);
+}
+
+.routine-review__subheading {
+    margin: 0 0 4px;
+    font: 600 12px/16px Inter, sans-serif;
+}
+
+.routine-review :is(.routine-review__list, .routine-review__contributions) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.routine-review__list {
+    display: grid;
+    gap: 4px;
+}
+
+.routine-review__list--muscles {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+    gap: 8px 24px;
+}
+
+.routine-review__list > * { min-width: 0; }
+.routine-review__muscle-total { font-weight: 600; }
+.routine-review .routine-review__contributions { padding-inline-start: 12px; }
+
+.routine-review__detail-toggle {
+    max-width: 100%;
+    justify-content: flex-start;
+    color: var(--ink-1);
+    text-align: start;
+    overflow-wrap: anywhere;
+}
+
+.routine-review__detail {
+    margin-block: 4px;
+    margin-inline-start: 6px;
+    padding-block: 4px;
+    padding-inline-start: 12px;
+    border-inline-start: 2px solid var(--ui-hairline);
+}
+
+.routine-review__roles {
+    display: grid;
+    gap: 2px;
+}
+
+.routine-review__role {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 8px;
+}
+
+.routine-review__role dt { font-weight: 600; }
+.routine-review .routine-review__role dd { margin: 0; }
+.routine-review .routine-review__roles + .routine-review__detail-line { margin-top: 4px; }

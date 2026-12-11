@@ -577,11 +577,17 @@ def add_progression_goals_table() -> None:
             goal_date DATE NOT NULL,
             created_at DATETIME NOT NULL,
             completed BOOLEAN DEFAULT 0,
-            completed_at DATETIME
+            completed_at DATETIME,
+            progression_option TEXT
         )
     """
-    with DatabaseHandler() as db:
-        db.execute_query(ddl)
+    # Serialize the column check and ALTER across simultaneous app startups.
+    with _DB_LOCK, DatabaseHandler() as db:
+        db.execute_query("BEGIN IMMEDIATE", commit=False)
+        db.execute_query(ddl, commit=False)
+        columns = db.fetch_all("PRAGMA table_info(progression_goals)")
+        if not any(column["name"] == "progression_option" for column in columns):
+            db.execute_query("ALTER TABLE progression_goals ADD COLUMN progression_option TEXT", commit=False)
 
 
 def add_volume_tracking_tables() -> None:

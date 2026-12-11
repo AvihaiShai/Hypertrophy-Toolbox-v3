@@ -13,6 +13,7 @@ from utils.database import DatabaseHandler
 from utils.export_utils import MAX_EXPORT_ROWS
 from utils.fatigue import reporting_day
 from utils.logger import get_logger
+from utils.progression_plan import progression_goal_label
 from utils.weekly_summary import (
     calculate_exercise_categories,
     calculate_isolated_muscles_stats,
@@ -363,10 +364,13 @@ def fetch_all_sheets(db, view_mode):
     # 5. Progression Goals
     logger.info("Fetching progression goals")
     progression_goals = db.fetch_all("""
-        SELECT exercise, goal_type, current_value, target_value, goal_date, completed, created_at
+        SELECT exercise, goal_type, progression_option AS "Progression Option",
+               current_value, target_value, goal_date, completed, created_at
         FROM progression_goals ORDER BY created_at DESC
     """)
     if progression_goals:
+        for goal in progression_goals:
+            goal["Progression Option"] = progression_goal_label(goal["goal_type"], goal["Progression Option"])
         sheets_data['Progression Goals'] = progression_goals
         logger.info(f"Fetched {len(progression_goals)} progression goals")
 

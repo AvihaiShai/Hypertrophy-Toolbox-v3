@@ -50,6 +50,31 @@ async function showToastViaModule(
   );
 }
 
+/**
+ * Bootstrap's reboot sets `:root { scroll-behavior: smooth }` when no reduced motion is requested,
+ * so keyboard focus on a control below the fold starts a document scroll that lasts several hundred
+ * milliseconds. Arm this before the keys. The returned wait resolves once no scroll is in flight
+ * (`scroll` seen and its `scrollend` not yet), the focused element sits fully inside the viewport,
+ * and `scrollY` holds across two animation frames.
+ */
+async function trackPageScroll(page: Page): Promise<() => Promise<void>> {
+  await page.evaluate(() => {
+    const state = { scrolling: false };
+    addEventListener('scroll', () => { state.scrolling = true; }, { capture: true, passive: true });
+    addEventListener('scrollend', () => { state.scrolling = false; }, { capture: true });
+    (window as unknown as { pageScrollState: typeof state }).pageScrollState = state;
+  });
+  return () => expect.poll(() => page.evaluate(() => new Promise<boolean>(resolve => {
+    const { scrolling } = (window as unknown as { pageScrollState: { scrolling: boolean } }).pageScrollState;
+    const focused = document.activeElement;
+    const box = focused && focused !== document.body ? focused.getBoundingClientRect() : null;
+    const root = document.documentElement;
+    const inView = !box || (box.top >= 0 && box.left >= 0 && box.bottom <= root.clientHeight && box.right <= root.clientWidth);
+    const start = scrollY;
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve(!scrolling && inView && scrollY === start)));
+  })), { message: 'the page behind the toast has stopped scrolling' }).toBe(true);
+}
+
 /* ------------------------------------------------------------------------- *
  * KI-005 — Workout Controls persistence helpers
  *
@@ -373,11 +398,14 @@ test.describe('UI Hardening — Toast Stacking', () => {
     await expect(close).toBeVisible();
     await toast.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)).then(() => {}));
 
+    const scrollSettled = await trackPageScroll(page);
     await close.focus();
     await page.keyboard.press('Shift+Tab');
     await expect(close).not.toBeFocused();
+    await scrollSettled();
     const button = (await close.boundingBox())!;
-    // Crop the same viewport pixels after capture. Native Tab can scroll the page behind the fixed toast.
+    // Crop the same viewport pixels after capture. Native Tab can scroll the page behind the fixed,
+    // translucent toast, so each capture waits for that scroll to stop.
     const x = Math.floor(button.x) - 8;
     const y = Math.floor(button.y) - 8;
     const clip = { x, y, width: Math.ceil(button.x + button.width) + 8 - x,
@@ -388,10 +416,12 @@ test.describe('UI Hardening — Toast Stacking', () => {
     await expect(close).toBeFocused();
     expect(await close.evaluate(node => node.matches(':focus-visible'))).toBe(true);
     await close.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)).then(() => {}));
+    await scrollSettled();
     expect(await close.boundingBox()).toEqual(button);
     const focused = await viewport();
     await page.keyboard.press('Shift+Tab');
     await expect(close).not.toBeFocused();
+    await scrollSettled();
     const after = await viewport();
 
     const painted = await page.evaluate(async ({ rasters, clip }) => {

@@ -53,6 +53,14 @@
             </li>
         </ul>
 
+        {# Routine Review (#871): closed on every page load; nothing about it is stored. #}
+        <button type="button" id="routine-review-toggle" class="ui-btn" aria-expanded="false" aria-controls="routine-review">Review this routine</button>
+        <section id="routine-review" class="routine-review" aria-labelledby="routine-review-heading" data-review-state="closed" data-review-handled="0" hidden>
+            <h3 id="routine-review-heading" class="routine-review__heading" tabindex="-1"><span class="visually-hidden">Routine review: </span><span data-review-scope></span></h3>
+            <p class="routine-review__status" role="status" data-review-status></p>
+            <div class="routine-review__body" data-review-body></div>
+        </section>
+
         <div id="superset-actions" class="plan-superset-actions" style="display: none;">
             <button id="link-superset-btn" class="ui-btn" type="button" disabled>
                 <i class="fas fa-link" aria-hidden="true"></i> Link as Superset

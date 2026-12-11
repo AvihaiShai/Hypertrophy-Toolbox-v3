@@ -1,5 +1,11 @@
-"""``GET /api/routine_review`` (#871, Plan v2 D1): contract, the two counting
-methods side by side, read-only behaviour and logging.
+"""``/api/routine_review`` (#871, Plan v2 D1 and C7): contract, the two counting
+methods side by side, read-only behaviour, logging and the browser mocks.
+
+The request contract is C7's: ``GET /api/routine_review`` reviews all routines
+once each and takes no ``routine`` parameter; ``POST /api/routine_review`` with
+the JSON body ``{"routine": "<name>"}`` reviews one routine, so no request puts a
+routine name in its URL, where the development server's request line would
+print it.
 
 The only shipped roles asserted are the signed ones: Bench Press credits chest
 directly (criterion 1), Weighted Pull Ups credits biceps indirectly and Barbell
@@ -7,28 +13,50 @@ Curl credits biceps directly (criteria 10 and 11).
 """
 from __future__ import annotations
 
+import json
 import logging
+import re
+import threading
 import time
+import urllib.error
+import urllib.request
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote, quote_plus
 
 import pytest
+from werkzeug.serving import make_server
+from werkzeug.urls import uri_to_iri
 
 import routes.workout_plan
 import utils.database
 from tests.routine_review_support import (
+    FINGERPRINT_COLUMNS,
+    REPO_ROOT,
     add_exercise,
     add_plan_row,
     build_e2e_catalog,
     build_reference_catalog,
+    catalog_rows,
     copy_catalog_rows,
+    review_row,
 )
 from utils.database import DatabaseHandler
+from utils.routine_review import review_rows
 from utils.routine_review_mappings import SHIPPED_MAPPINGS
 from utils.volume_export import export_volume_plan
 from utils.volume_progress import activate_volume_plan
+from utils.volume_taxonomy import BASIC_MUSCLE_GROUPS
 
+REVIEW = "/api/routine_review"
 ROUTINE = "Synthetic Routine A"
+OTHER_ROUTINE = "Synthetic Routine B"
+QUERY_REFUSED = "Send the routine in the request body"
+ROUTINE_REQUIRED = "routine is required"
+ROUTINE_BLANK = "routine must not be blank"
+BROWSER_MOCKS = REPO_ROOT / "e2e" / "fixtures" / "routine-review-mocks.json"
 
 DATA_KEYS = {
     "mapping_version", "scope", "prescribed_sets", "incomplete", "not_counted",
@@ -58,6 +86,12 @@ SENTINEL_SETS = "Marigold-sets-7731"
 SENTINEL_UNDECODABLE = "Thistledown Undecodable Routine"
 SENTINEL_SLOW_ROUTINE = "Juniper Slowpath Routine"
 SLOW_FETCH_ALL = "Slow query detected (fetch_all)"
+# Sent only in a refused query string; the response must not echo it.
+SENTINEL_QUERY_ROUTINE = "Tamarack Query Routine"
+# A space and a non-ASCII letter, so its percent-encoded forms differ from it (C7).
+SENTINEL_REQUEST_LINE_ROUTINE = "Quillon Ærie Session"
+# The ASCII part survives every URL encoding, so it finds the name however a URL carried it.
+SENTINEL_REQUEST_LINE_TOKEN = "Quillon"
 
 
 @pytest.fixture(scope="module")
@@ -70,12 +104,24 @@ def e2e_catalog(tmp_path_factory) -> Path:
     return build_e2e_catalog(tmp_path_factory.mktemp("routine-review-e2e") / "database.e2e.db")
 
 
-def _review(client, **query: str) -> dict[str, Any]:
-    response = client.get("/api/routine_review", query_string=query)
+def _request(client, routine: str | None = None):
+    """The request the interface sends: GET for all routines, POST with the routine in the body for one."""
+    if routine is None:
+        return client.get(REVIEW)
+    return client.post(REVIEW, json={"routine": routine})
+
+
+def _review(client, routine: str | None = None) -> dict[str, Any]:
+    response = _request(client, routine)
     assert response.status_code == 200, response.get_data(as_text=True)
     payload = response.get_json()
     assert payload["ok"] is True
     return payload["data"]
+
+
+def _error(response) -> tuple[int, str, str]:
+    error = response.get_json()["error"]
+    return response.status_code, error["code"], error["message"]
 
 
 def _muscle(data: dict[str, Any], name: str) -> dict[str, Any] | None:
@@ -121,29 +167,119 @@ def _mixed_plan(db: DatabaseHandler, test_db_path: str, reference_catalog: Path)
     add_plan_row(db, ROUTINE, "Bench Press", 4, execution_style="emom", emom_interval_seconds=60, emom_rounds=10)
 
 
+def _assert_key_sets(data: dict[str, Any], where: str = "response") -> None:
+    """The D1 key sets, at every level that is present."""
+    assert set(data) == DATA_KEYS, where
+    assert set(data["scope"]) == SCOPE_KEYS, where
+    assert set(data["not_counted"]) == NOT_COUNTED_KEYS, where
+    assert set(data["unresolved"]) == UNRESOLVED_KEYS, where
+    for muscle in data["muscles"]:
+        assert set(muscle) == MUSCLE_KEYS, (where, muscle["muscle"])
+        assert muscle["contributions"], (where, muscle["muscle"])
+        for contribution in muscle["contributions"]:
+            assert set(contribution) == CONTRIBUTION_KEYS, (where, muscle["muscle"])
+    for exercise in data["exercises"]:
+        assert set(exercise) == EXERCISE_KEYS, (where, exercise["plan_row_id"])
+        assert set(exercise["roles"]) == ROLES_KEYS, (where, exercise["plan_row_id"])
+    for excluded in data["excluded"]:
+        assert set(excluded) == EXCLUDED_KEYS, (where, excluded["plan_row_id"])
+    for unsupported in data["unsupported_format"]:
+        assert set(unsupported) == UNSUPPORTED_KEYS, (where, unsupported["plan_row_id"])
+
+
 def test_the_response_has_exactly_the_planned_key_sets(client, clean_db, test_db_path, reference_catalog):
     _mixed_plan(clean_db, test_db_path, reference_catalog)
 
     data = _review(client)
 
-    assert set(data) == DATA_KEYS
-    assert set(data["scope"]) == SCOPE_KEYS
-    assert set(data["not_counted"]) == NOT_COUNTED_KEYS
-    assert set(data["unresolved"]) == UNRESOLVED_KEYS
+    _assert_key_sets(data)
     assert data["muscles"] and data["exercises"] and data["excluded"] and data["unsupported_format"]
-    for muscle in data["muscles"]:
-        assert set(muscle) == MUSCLE_KEYS
-        assert muscle["contributions"], muscle["muscle"]
-        for contribution in muscle["contributions"]:
-            assert set(contribution) == CONTRIBUTION_KEYS
-    for exercise in data["exercises"]:
-        assert set(exercise) == EXERCISE_KEYS
-        assert set(exercise["roles"]) == ROLES_KEYS
-    for excluded in data["excluded"]:
-        assert set(excluded) == EXCLUDED_KEYS
-    for unsupported in data["unsupported_format"]:
-        assert set(unsupported) == UNSUPPORTED_KEYS
     assert data["mapping_version"] == SHIPPED_MAPPINGS.version
+
+
+# --------------------------------------------------------------------------- request contract (C7)
+
+
+def test_the_get_reviews_every_routine_once(client, clean_db, test_db_path, reference_catalog):
+    copy_catalog_rows(reference_catalog, test_db_path, ["Bench Press"])
+    add_plan_row(clean_db, OTHER_ROUTINE, "Bench Press", 4)
+    add_plan_row(clean_db, ROUTINE, "Bench Press", 3)
+
+    data = _review(client)
+
+    assert data["scope"] == {"kind": "all", "routine": None, "routines": [ROUTINE, OTHER_ROUTINE]}
+    assert data["prescribed_sets"] == 7
+    assert sorted((item["routine"], item["sets"]) for item in data["exercises"]) == [(ROUTINE, 3), (OTHER_ROUTINE, 4)]
+
+
+def test_a_post_reviews_the_routine_in_its_body_with_the_same_data_shape(
+    client, clean_db, test_db_path, reference_catalog
+):
+    copy_catalog_rows(reference_catalog, test_db_path, ["Bench Press"])
+    add_plan_row(clean_db, ROUTINE, "Bench Press", 3)
+    add_plan_row(clean_db, OTHER_ROUTINE, "Bench Press", 4)
+
+    data = _review(client, ROUTINE)
+
+    _assert_key_sets(data)
+    assert data["scope"] == {"kind": "routine", "routine": ROUTINE, "routines": [ROUTINE]}
+    assert data["prescribed_sets"] == 3
+    chest = _muscle(data, "Chest")
+    assert chest is not None and chest["credits"] == 3.0
+    assert {item["routine"] for item in data["exercises"]} == {ROUTINE}
+
+
+@pytest.mark.parametrize("method", ["GET", "POST"])
+@pytest.mark.parametrize(
+    "query",
+    [f"routine={quote(SENTINEL_QUERY_ROUTINE)}", "routine=", "routine=%20%20", "routine"],
+    ids=["named", "empty", "blank", "bare-key"],
+)
+def test_a_routine_query_parameter_is_refused_without_echoing_it(method, query, client, clean_db):
+    add_exercise(clean_db, "Synthetic Unmapped Lunge")
+    add_plan_row(clean_db, SENTINEL_QUERY_ROUTINE, "Synthetic Unmapped Lunge", 3)
+    # A POST also carries a valid body: the query string is refused whatever the body says.
+    body = {"routine": SENTINEL_QUERY_ROUTINE} if method == "POST" else None
+
+    response = client.open(f"{REVIEW}?{query}", method=method, json=body)
+
+    assert _error(response) == (400, "VALIDATION_ERROR", QUERY_REFUSED)
+    assert SENTINEL_QUERY_ROUTINE not in response.get_data(as_text=True)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {},
+        {"json": ["Synthetic Routine A"]},
+        {"json": "Synthetic Routine A"},
+        {"json": {}},
+        {"json": {"routines": "Synthetic Routine A"}},
+        {"json": {"routine": 7}},
+        {"json": {"routine": None}},
+        {"json": {"routine": ["Synthetic Routine A"]}},
+        {"data": "{", "content_type": "application/json"},
+        {"data": "routine=Synthetic Routine A", "content_type": "application/x-www-form-urlencoded"},
+    ],
+    ids=[
+        "no-body", "json-array", "json-string", "empty-object", "other-key", "number", "null", "list",
+        "malformed-json", "form-body",
+    ],
+)
+def test_a_post_without_a_string_routine_is_refused(kwargs, client, clean_db):
+    response = client.post(REVIEW, **kwargs)
+
+    assert _error(response) == (400, "VALIDATION_ERROR", ROUTINE_REQUIRED)
+
+
+@pytest.mark.parametrize("routine", ["", "   ", "\t\n"], ids=["empty", "spaces", "whitespace"])
+def test_a_blank_body_routine_is_refused(routine, client, clean_db):
+    response = client.post(REVIEW, json={"routine": routine})
+
+    assert _error(response) == (400, "VALIDATION_ERROR", ROUTINE_BLANK)
+
+
+# --------------------------------------------------------------------------- the two counting methods
 
 
 def test_criterion_5_saving_emom_moves_the_row_out_of_the_headline(
@@ -214,6 +350,9 @@ def test_criterion_13_the_review_works_without_an_active_volume_plan(
     assert chest is not None and chest["credits"] == 3.0
 
 
+# --------------------------------------------------------------------------- empty states
+
+
 def test_criterion_15_an_empty_plan_is_a_200_with_empty_totals(client, clean_db):
     assert _review(client) == _empty({"kind": "all", "routine": None, "routines": []})
 
@@ -230,17 +369,12 @@ def test_criterion_15_a_cleared_plan_returns_the_empty_state(client, clean_db, t
 def test_a_routine_with_no_rows_is_not_an_error(client, clean_db, test_db_path, reference_catalog):
     _mixed_plan(clean_db, test_db_path, reference_catalog)
 
-    data = _review(client, routine="Synthetic Missing Routine")
+    data = _review(client, "Synthetic Missing Routine")
 
     assert data == _empty({"kind": "routine", "routine": "Synthetic Missing Routine", "routines": []})
 
 
-def test_a_blank_routine_parameter_is_a_validation_error(client, clean_db):
-    response = client.get("/api/routine_review", query_string={"routine": ""})
-
-    assert response.status_code == 400
-    error = response.get_json()["error"]
-    assert (error["code"], error["message"]) == ("VALIDATION_ERROR", "routine must not be blank")
+# --------------------------------------------------------------------------- read-only (criterion 21)
 
 
 def _snapshot(db: DatabaseHandler) -> dict[str, list[dict[str, Any]]]:
@@ -262,10 +396,23 @@ def test_criterion_21_reads_change_no_table(
     before = _snapshot(clean_db)
     assert before["user_selection"] and before["workout_log"] and before["muscle_volumes"]
 
-    for query in ({}, {}, {"routine": ROUTINE}, {"routine": "Synthetic Missing Routine"}, {"routine": ""}):
-        client.get("/api/routine_review", query_string=query)
+    statuses = [
+        client.get(REVIEW).status_code,
+        client.get(REVIEW).status_code,
+        client.post(REVIEW, json={"routine": ROUTINE}).status_code,
+        client.post(REVIEW, json={"routine": ROUTINE}).status_code,
+        client.post(REVIEW, json={"routine": "Synthetic Missing Routine"}).status_code,
+        client.post(REVIEW, json={"routine": ""}).status_code,
+        client.post(REVIEW, json={}).status_code,
+        client.get(REVIEW, query_string={"routine": ROUTINE}).status_code,
+        client.post(REVIEW, query_string={"routine": ROUTINE}, json={"routine": ROUTINE}).status_code,
+    ]
 
+    assert statuses == [200, 200, 200, 200, 200, 400, 400, 400, 400]
     assert _snapshot(clean_db) == before
+
+
+# --------------------------------------------------------------------------- failure and logging
 
 
 def _fail_after_building(monkeypatch) -> None:
@@ -282,7 +429,7 @@ def test_an_unexpected_failure_is_a_500_with_only_fixed_error_records(client, cl
     _fail_after_building(monkeypatch)
     caplog.set_level(logging.DEBUG)
 
-    response = client.get("/api/routine_review")
+    response = client.get(REVIEW)
 
     assert response.status_code == 500
     error = response.get_json()["error"]
@@ -306,11 +453,16 @@ def test_review_requests_log_no_exercise_or_routine_name(client, clean_db, monke
     caplog.set_level(logging.DEBUG)
     caplog.clear()
 
-    for query in ({}, {"routine": SENTINEL_ROUTINE}, {"routine": ""}):
-        assert client.get("/api/routine_review", query_string=query).status_code in (200, 400)
+    statuses = [
+        client.get(REVIEW).status_code,
+        client.post(REVIEW, json={"routine": SENTINEL_ROUTINE}).status_code,
+        client.post(REVIEW, json={"routine": ""}).status_code,
+        client.get(REVIEW, query_string={"routine": SENTINEL_ROUTINE}).status_code,
+    ]
     _fail_after_building(monkeypatch)
-    assert client.get("/api/routine_review", query_string={"routine": SENTINEL_ROUTINE}).status_code == 500
+    statuses.append(client.post(REVIEW, json={"routine": SENTINEL_ROUTINE}).status_code)
 
+    assert statuses == [200, 200, 400, 400, 500]
     rendered = _rendered_log(caplog.records)
     assert [
         text for text in rendered
@@ -323,7 +475,7 @@ def test_a_non_numeric_sets_value_is_a_500_that_logs_no_value(client, poisoned_p
     caplog.set_level(logging.DEBUG)
     caplog.clear()
 
-    response = client.get("/api/routine_review")
+    response = client.get(REVIEW)
 
     assert response.status_code == 500
     error = response.get_json()["error"]
@@ -390,7 +542,7 @@ def test_an_undecodable_stored_routine_is_a_500_that_logs_no_part_of_it(client, 
     caplog.set_level(logging.DEBUG)
     caplog.clear()
 
-    response = client.get("/api/routine_review")
+    response = client.get(REVIEW)
 
     assert response.status_code == 500
     error = response.get_json()["error"]
@@ -415,13 +567,13 @@ class _SlowClock:
 
 
 def _slow_routine_review(client, clean_db, monkeypatch, caplog) -> Any:
-    """Seed one row under ``SENTINEL_SLOW_ROUTINE`` and review that routine with every query slow."""
+    """Seed one row under ``SENTINEL_SLOW_ROUTINE`` and review that routine, by POST, with every query slow."""
     add_exercise(clean_db, "Synthetic Unmapped Lunge")
     add_plan_row(clean_db, SENTINEL_SLOW_ROUTINE, "Synthetic Unmapped Lunge", 3)
     monkeypatch.setattr(utils.database, "time", _SlowClock())
     caplog.set_level(logging.DEBUG)
     caplog.clear()
-    return client.get("/api/routine_review", query_string={"routine": SENTINEL_SLOW_ROUTINE})
+    return client.post(REVIEW, json={"routine": SENTINEL_SLOW_ROUTINE})
 
 
 def _slow_review_reads(records: list[logging.LogRecord]) -> list[logging.LogRecord]:
@@ -455,3 +607,254 @@ def test_the_review_reads_slow_query_warning_still_carries_params(client, clean_
 
     assert review_reads, "no slow-query warning for the review's read"
     assert all("params" in vars(record) for record in review_reads)
+
+
+# --------------------------------------------------------------------------- the development server's request log (C7)
+
+
+class _Collector(logging.Handler):
+    def __init__(self) -> None:
+        super().__init__(logging.DEBUG)
+        self.records: list[logging.LogRecord] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.records.append(record)
+
+
+@contextmanager
+def _werkzeug_request_log() -> Iterator[list[logging.LogRecord]]:
+    """Collect the ``werkzeug`` logger's records at INFO, where the request lines are; restore it afterwards."""
+    logger = logging.getLogger("werkzeug")
+    saved_level, saved_disabled = logger.level, logger.disabled
+    collector = _Collector()
+    logger.addHandler(collector)
+    logger.setLevel(logging.INFO)
+    logger.disabled = False
+    try:
+        yield collector.records
+    finally:
+        logger.removeHandler(collector)
+        logger.setLevel(saved_level)
+        logger.disabled = saved_disabled
+
+
+@contextmanager
+def _development_server(app) -> Iterator[str]:
+    """Serve ``app`` with ``make_server``, which builds the ``WSGIRequestHandler`` server ``app.run`` uses."""
+    server = make_server("127.0.0.1", 0, app)
+    thread = threading.Thread(target=server.serve_forever, name="routine-review-dev-server", daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}"
+    finally:
+        server.shutdown()
+        thread.join(timeout=10)
+        server.server_close()
+
+
+def _send(url: str, *, method: str, body: object = None) -> tuple[int, str]:
+    data = None if body is None else json.dumps(body).encode("utf-8")
+    request = urllib.request.Request(
+        url, data=data, method=method,
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+    )
+    # No proxy: the request must reach the server on 127.0.0.1 and nothing else.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(request, timeout=30) as response:
+            return response.status, response.read().decode("utf-8")
+    except urllib.error.HTTPError as error:
+        return error.code, error.read().decode("utf-8", errors="replace")
+
+
+def _url_forms(name: str, token: str) -> list[str]:
+    """The name as a URL or a request line could carry it, and a token every such form keeps.
+
+    The request line is not the URL as sent: ``log_request`` passes the path
+    through ``uri_to_iri``, which decodes the non-ASCII letter and keeps ``%20``.
+    """
+    encoded = quote(name)
+    return [
+        name,
+        encoded,
+        re.sub(r"%[0-9A-F]{2}", lambda match: match.group(0).lower(), encoded),
+        quote_plus(name),
+        quote(name, safe=" "),
+        uri_to_iri(encoded),
+        token,
+    ]
+
+
+def test_the_development_server_request_log_never_shows_the_routine_name(app, clean_db, caplog):
+    add_exercise(clean_db, "Synthetic Unmapped Lunge")
+    add_plan_row(clean_db, SENTINEL_REQUEST_LINE_ROUTINE, "Synthetic Unmapped Lunge", 3)
+    caplog.set_level(logging.DEBUG)
+    caplog.clear()
+
+    with _werkzeug_request_log() as request_log, _development_server(app) as base:
+        status, text = _send(base + REVIEW, method="POST", body={"routine": SENTINEL_REQUEST_LINE_ROUTINE})
+
+    assert status == 200, text
+    assert json.loads(text)["data"]["scope"] == {
+        "kind": "routine",
+        "routine": SENTINEL_REQUEST_LINE_ROUTINE,
+        "routines": [SENTINEL_REQUEST_LINE_ROUTINE],
+    }
+    lines = [record.getMessage() for record in request_log]
+    assert any(f'"POST {REVIEW} HTTP/1.1" 200' in line for line in lines), (
+        f"the capture saw no request line for the review, so the check would be vacuous: {lines}"
+    )
+    records = [*request_log, *caplog.records]
+    assert {
+        form: _carrying(records, form)
+        for form in _url_forms(SENTINEL_REQUEST_LINE_ROUTINE, SENTINEL_REQUEST_LINE_TOKEN)
+    } == dict.fromkeys(_url_forms(SENTINEL_REQUEST_LINE_ROUTINE, SENTINEL_REQUEST_LINE_TOKEN), [])
+
+
+# --------------------------------------------------------------------------- browser mocks (D8, TS-7)
+
+
+def _browser_mocks() -> dict[str, dict[str, Any]]:
+    document = json.loads(BROWSER_MOCKS.read_text(encoding="utf-8"))
+    payloads = document["payloads"]
+    assert payloads, f"{BROWSER_MOCKS.name} holds no payload"
+    return payloads
+
+
+def _json_type(value: object) -> str:
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "bool"
+    for kind, name in ((int, "int"), (float, "float"), (str, "str"), (list, "list"), (dict, "object")):
+        if isinstance(value, kind):
+            return name
+    raise TypeError(f"not a JSON value: {value!r}")
+
+
+def _value_types(value: object, path: str = "data", found: dict[str, set[str]] | None = None) -> dict[str, set[str]]:
+    """Every path in ``value`` (``a.b`` for a key, ``a[]`` for list items) and the JSON types seen there."""
+    found = {} if found is None else found
+    found.setdefault(path, set()).add(_json_type(value))
+    if isinstance(value, dict):
+        for key, item in value.items():
+            _value_types(item, f"{path}.{key}", found)
+    elif isinstance(value, list):
+        for item in value:
+            _value_types(item, f"{path}[]", found)
+    return found
+
+
+def _real_reviews(reference_catalog: Path) -> list[dict[str, Any]]:
+    """Real ``review_rows()`` results, JSON round-tripped as the browser receives them.
+
+    The rows cover every value shape a response can take: credited, partly
+    credited and unmapped rows, a fingerprint mismatch, listed zeros and
+    unknowns, both exclusion bases, the three unsupported styles, and both scopes.
+    """
+    rows = catalog_rows(reference_catalog)
+    blank = dict.fromkeys(FINGERPRINT_COLUMNS.values())
+    unmapped = {**blank, "primary_muscle_group": "Quadriceps", "utility": "Strength", "movement_pattern": "squat"}
+    mobility = {**blank, "primary_muscle_group": "Glutes", "utility": "Mobility/Recovery"}
+    edited = {**rows["Bench Press"], "equipment": "Synthetic Edited Equipment"}
+
+    def planned(row_id: int, name: str, sets: int = 3, fields: dict[str, Any] | None = None, **plan: Any):
+        return review_row(name, rows[name] if fields is None else fields, row_id=row_id, routine=ROUTINE, sets=sets, **plan)
+
+    plan = [
+        planned(1, "Bench Press"),
+        planned(2, "Weighted Pull Ups", 4),
+        planned(3, "Barbell Curl"),
+        planned(4, "Bench Press", fields=edited),
+        planned(5, "Synthetic Unmapped Lunge", 2, fields=unmapped),
+        planned(6, "Synthetic Hip Opener", 2, fields=mobility),
+        planned(7, "Bodyweight Butterfly Stretch", 1),
+        planned(8, "Bench Press", execution_style="emom", emom_interval_seconds=60, emom_rounds=10),
+        planned(9, "Bench Press", execution_style="amrap", time_cap_seconds=60),
+        planned(10, "Bench Press", execution_style=""),
+    ]
+    results = [review_rows(plan, scope=None), review_rows(plan, scope=ROUTINE)]
+    covered = _value_types(results)
+    for path in ("data[].exercises[].mismatch_fields[]", "data[].exercises[].roles.reviewed_zero[]",
+                 "data[].exercises[].roles.unknown[]", "data[].excluded[].basis"):
+        assert path in covered, f"precondition: the real rows exercise {path}"
+    return json.loads(json.dumps(results))
+
+
+def test_every_browser_mock_has_the_key_sets_and_value_types_of_a_real_review(reference_catalog):
+    real: dict[str, set[str]] = {}
+    for result in _real_reviews(reference_catalog):
+        _assert_key_sets(result, "real review_rows() result")
+        _value_types(result, found=real)
+
+    for name, data in _browser_mocks().items():
+        _assert_key_sets(data, name)
+        unexpected = {
+            path: sorted(types - real.get(path, set()))
+            for path, types in _value_types(data).items()
+            if not types <= real.get(path, set())
+        }
+        assert unexpected == {}, f"{name}: paths or JSON types a real review never produces"
+
+
+def _expected_contributions(exercise: dict[str, Any]) -> dict[str, str]:
+    """The muscle -> role contributions a counted row produces (Plan v2 D3 step 5)."""
+    roles = exercise["roles"]
+    if exercise["resolution"] == "none":
+        return {}
+    expected = {muscle: "direct" for muscle in roles["direct"]}
+    expected.update({muscle: "indirect" for muscle in roles["indirect"]})
+    expected.update({muscle: "unknown" for muscle in roles["unknown"]})
+    if roles["remaining"] == "unknown":
+        listed = {*roles["direct"], *roles["indirect"], *roles["reviewed_zero"], *roles["unknown"]}
+        expected.update({muscle: "unknown" for muscle in BASIC_MUSCLE_GROUPS if muscle not in listed})
+    return expected
+
+
+def test_every_browser_mock_is_internally_consistent():
+    credit_per_set = {"direct": 1.0, "indirect": 0.5, "unknown": 0.0}
+    for name, data in _browser_mocks().items():
+        exercises = {item["plan_row_id"]: item for item in data["exercises"]}
+        listed_rows = [*data["exercises"], *data["excluded"], *data["unsupported_format"]]
+        assert len({item["plan_row_id"] for item in listed_rows}) == len(listed_rows), f"{name}: a plan row is listed twice"
+
+        assert [item["muscle"] for item in data["muscles"]] == [
+            muscle for muscle in BASIC_MUSCLE_GROUPS if muscle in {item["muscle"] for item in data["muscles"]}
+        ], f"{name}: muscles out of BASIC_MUSCLE_GROUPS order, repeated or not Basic"
+        produced: dict[int, dict[str, str]] = {plan_row_id: {} for plan_row_id in exercises}
+        for muscle in data["muscles"]:
+            where = f"{name} {muscle['muscle']}"
+            assert muscle["credits"] * 2 == int(muscle["credits"] * 2), where
+            assert muscle["credits"] == sum(item["credits"] for item in muscle["contributions"]), where
+            assert muscle["lower_bound"] == any(item["role"] == "unknown" for item in muscle["contributions"]), where
+            for contribution in muscle["contributions"]:
+                exercise = exercises[contribution["plan_row_id"]]
+                assert (contribution["exercise"], contribution["routine"], contribution["sets"]) == (
+                    exercise["exercise"], exercise["routine"], exercise["sets"]
+                ), where
+                assert contribution["credits"] == contribution["sets"] * credit_per_set[contribution["role"]], where
+                produced[contribution["plan_row_id"]][muscle["muscle"]] = contribution["role"]
+
+        for plan_row_id, exercise in exercises.items():
+            where = f"{name} plan row {plan_row_id}"
+            expected = _expected_contributions(exercise)
+            assert produced[plan_row_id] == expected, where
+            partly = "unknown" in expected.values()
+            status = "not_counted" if exercise["resolution"] == "none" else "partly_credited" if partly else "credited"
+            assert exercise["status"] == status, where
+            assert (exercise["roles"]["remaining"] is None) == (exercise["resolution"] == "none"), where
+
+        uncounted = [item for item in data["exercises"] if item["status"] == "not_counted"]
+        unresolved = [item for item in data["exercises"] if item["status"] != "credited"]
+        assert data["prescribed_sets"] == sum(item["sets"] for item in data["exercises"]), name
+        assert data["not_counted"] == {"rows": len(uncounted), "sets": sum(item["sets"] for item in uncounted)}, name
+        assert data["incomplete"] == bool(uncounted), name
+        assert data["unresolved"] == {
+            "appearances": len(unresolved), "affected_sets": sum(item["sets"] for item in unresolved),
+        }, name
+        routines = sorted({item["routine"] for item in listed_rows})
+        assert data["scope"]["routines"] == routines, name
+        if data["scope"]["kind"] == "routine":
+            assert set(routines) <= {data["scope"]["routine"]}, name
+        else:
+            assert data["scope"]["routine"] is None, name

@@ -63,7 +63,7 @@ The runtime CSS surface is organized around the target bundles below.
 | `theme-dark.css` | Shared dark theme token overrides and dark component styling |
 | `a11y.css` | UI scaling, focus states, and browser-specific accessibility fallbacks |
 | `pages-welcome.css` | Welcome route presentation |
-| `pages-workout-plan.css` | Add exercise layout, exercise picker and previews, exercise card and table layout, superset row placement and Volume targets drawer content |
+| `pages-workout-plan.css` | Add exercise layout, exercise picker and previews, exercise card and table layout, superset row placement, Volume targets drawer content and Routine Review disclosure |
 | `pages-workout-log.css` | Workout Log card placement, keyed column widths and editor positioning |
 | `pages-weekly-summary.css` | Weekly summary route visuals |
 | `pages-session-summary.css` | Session summary route visuals |

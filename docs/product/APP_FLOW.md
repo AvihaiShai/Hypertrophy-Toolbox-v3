@@ -235,6 +235,10 @@ filter when a selected value is translated, and the two summary pages — as the
 | Weekly Summary and Session Summary | The page refetches its summary (`GET /weekly_summary` or `GET /session_summary`) and re-renders the muscle-group rows in the new naming. The server-rendered isolated-muscle cells are relabelled in place from their stored raw value |
 | Excel export | The value is sent as `view_mode` on `GET /export_to_excel`. `advanced` renames the Workout Plan columns (for example `Primary Muscle` becomes `Primary Muscle Group`) and swaps muscle names for the scientific ones; any other value is treated as `simple`. Both modes append `Time Cap (sec)`, `EMOM Interval (sec)` and `EMOM Rounds` after `Exercise Order` (columns V–X), preserving columns A–U. Timing values are exported as stored, with empty cells for missing values |
 
+Two Plan surfaces do not follow the toggle: the Volume targets drawer and Review this routine
+show the Basic muscle-group names (for example Front-Shoulder) in both modes, so their rows can be
+compared one for one.
+
 **Server-side filter expansion.** `POST /filter_exercises` accepts either naming and expands it in
 `routes/filters.py`. A simple key becomes every database value it covers, matched with OR —
 `glutes` covers `Gluteus Maximus` and `Hip-Adductors` for the primary filter, and `biceps` covers
@@ -313,7 +317,7 @@ Each tab shows its exercise count. An empty plan offers Generate Starter Plan an
 exercise, which moves focus to the environment field.
 
 **Initialization.** `initializeWorkoutPlan()` wires filters, the routine cascade, plan handlers,
-the volume panel, and the controls animation. It deliberately does **not** call
+the volume panel, the Routine Review disclosure, and the controls animation. It deliberately does **not** call
 `handleRoutineSelection()` separately; doing so once left two live listeners on the hidden
 `#routine` field and produced a duplicate `/get_all_exercises` fetch per navigation.
 
@@ -344,8 +348,8 @@ the subpattern in a Movement column, and Stabilizers and Synergists in a Support
 column, and shows Min and Max side by side under Reps. Each value keeps its own label for
 screen readers, and Min and Max keep their own **Edit Min Rep** and **Edit Max Rep** buttons.
 The table scrolls horizontally only while it is wider than the list panel; at default app
-scale it fits a 1920 px window in Scientific mode and, in Simple mode, windows from about
-1500 px.
+scale it fits a 1920 px window in Scientific mode and, in Simple mode, windows from
+1440 px.
 
 | Control | Action type | Endpoint / behavior |
 |---|---|---|
@@ -360,6 +364,7 @@ scale it fits a 1920 px window in Scientific mode and, in Simple mode, windows f
 | Video / image preview | Presentation | Curated videos open in a modal. The video button opens a YouTube search in a new tab when the exercise lacks a valid video ID. Thumbnails show a preview on hover or focus. The plan table is built client-side, so its media path is validated in JavaScript by `resolveExerciseMediaSrc()` — a mirror of the server-side shape rules in `utils/media_path.py`. The video itself loads from YouTube and needs internet ([third-party assets](#third-party-assets--all-served-locally)) |
 | Routine tabs | Presentation | Filters displayed rows |
 | Volume targets | Presentation → API | Opens the right-hand drawer. The page loads `GET /api/volume_progress` on initialization and refreshes after changes that affect volume. Use the close button, Escape or the backdrop to dismiss it. The open state is stored locally |
+| Review this routine | Presentation → API | Opens a read-only review below the routine tabs. It starts closed on every page load and nothing about it is stored. On the All tab it sends `GET /api/routine_review`, which reviews all routines once each; on a routine tab it sends `POST /api/routine_review` with `{"routine": "<name>"}` in the JSON body, so no routine name appears in a URL. A request whose query string carries `routine` gets HTTP 400 `VALIDATION_ERROR`. Success shows the prescribed sets, the credits per Basic muscle with the exercises that earn them, a detail per exercise, and the sets that were not counted and why. A scope with no rows shows "No exercises to review." A failed request shows "Review unavailable · Retry" in place, with no toast, and the plan stays editable. While open, the review reloads after a tab change and after every saved plan change; while closed it sends nothing. Its credits are a separate count from Volume targets and from the Analyze views of planned volume, [Weekly Summary](#weekly-summary--weekly_summary) and [Session Summary](#session-summary--session_summary) ([ADR-016](../DECISIONS.md)) |
 
 Plan sets and rep bounds must be whole numbers of at least 1, within SQLite's integer range.
 Inline edits apply these bounds to the submitted count fields. Minimum reps must be at most
@@ -412,7 +417,7 @@ in both directions.
 | Progression status check | API | `GET /check_progression/<log_id>` |
 | Delete row | API | `POST /delete_workout_log` |
 | Clear Log | Presentation → API | Modal, then `POST /clear_workout_log` |
-| Reference video / thumbnail | Presentation | A curated video opens the shared video modal. The video button opens a YouTube search in a new tab when the exercise lacks a valid video ID. This page is server-rendered, so its media path is revalidated at render by the `safe_media_path` Jinja filter — the only template in the application that uses it. The video itself loads from YouTube and needs internet ([third-party assets](#third-party-assets--all-served-locally)) |
+| Reference video / thumbnail | Presentation | A curated video opens the shared video modal. The video button opens a YouTube search in a new tab when the exercise lacks a valid video ID. The Workout Plan's lookup (`resolve_exercise_media_path()`) uses a stored media path when it passes validation and otherwise looks for a bundled picture. This page is server-rendered, so its media path is revalidated at render by the `safe_media_path` Jinja filter — the only template in the application that uses it. The video itself loads from YouTube and needs internet ([third-party assets](#third-party-assets--all-served-locally)) |
 
 Logged reps accept whole numbers of at least 0 within SQLite's integer range. The minimum cannot
 exceed a usable maximum. A saved value displays as the stored number, so a zero displays as `0`,
@@ -618,11 +623,18 @@ logged sets, and it ignores the Counting Mode toggle.
 |---|---|---|
 | Exercise `<select>` | API | `POST /get_exercise_suggestions` |
 | Current value lookup | API | `POST /get_current_value` with `{exercise, goal_type}` |
-| Goal form (type, current, target, date) | API | `POST /save_progression_goal`. An empty body is `VALIDATION_ERROR` 400 — verified live |
+| Goal form (option, metric, current, target, date) | API | `POST /save_progression_goal` accepts the clicked card title in the optional `progression_option` field. An unknown title, a title paired with the wrong metric, or an empty body returns HTTP 400 (`VALIDATION_ERROR`). Metric-only requests still work. |
 | Date field | Presentation | flatpickr picker, vendored locally |
 | Complete goal | API | `POST /complete_progression_goal/<id>` |
 | Delete goal | Presentation → API | Modal, then `DELETE /delete_progression_goal/<id>` |
 | Current Goals table | Presentation | Labelled cards below 768 px and a seven-column table from 768 px. The focusable table region scrolls horizontally when its contents overflow. The “Scroll sideways to see all goal columns.” hint appears and describes the region only while it overflows. |
+
+**Goal Type** identifies the card the trainee chose. Two goals can have identical values and different titles.
+Older goals show their original title when the stored type identifies a single option, including **Technique Improvement**.
+Older metric-only weight, reps and sets goals show **Weight · strategy not recorded**, **Reps · strategy not recorded**
+or **Sets · strategy not recorded**. The delete dialog shows the same label and uses the stored metric to decide
+whether to show Current and Target. In the Excel **Progression Goals** sheet, **Progression Option** carries the
+same label beside the existing `goal_type` column.
 
 ### What the suggestion is, and is not
 
