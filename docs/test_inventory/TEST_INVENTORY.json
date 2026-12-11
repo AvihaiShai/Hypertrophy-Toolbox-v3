@@ -68,13 +68,13 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 923
+      "tests": 944
     },
     "specs": [
       {
         "in_required_functional_set": true,
         "spec": "accessibility.spec.ts",
-        "tests": 61
+        "tests": 64
       },
       {
         "in_required_functional_set": true,
@@ -224,7 +224,7 @@
       {
         "in_required_functional_set": true,
         "spec": "volume-progress.spec.ts",
-        "tests": 22
+        "tests": 24
       },
       {
         "in_required_functional_set": true,
@@ -244,14 +244,14 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 96
+        "tests": 112
       }
     ],
     "total_spec_files": 35,
-    "total_tests": 1183
+    "total_tests": 1204
   },
   "pytest": {
-    "collected_deterministic": 5508,
+    "collected_deterministic": 5533,
     "deterministic_files": 162,
     "environment_dependent_files": [
       {
@@ -730,7 +730,7 @@
       },
       {
         "file": "tests/test_routine_review_routes.py",
-        "tests": 17
+        "tests": 42
       },
       {
         "file": "tests/test_runtime_init.py",
@@ -1265,6 +1265,106 @@
       {
         "file": "static/js/modules/__tests__/recovery-notice.test.js",
         "name": "initializeRecoveryNotice > stays visible when storage throws, and Dismiss still hides it for this view"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "failure and focus > Retry reloads, keeps focus on Retry when it fails again, and moves it to the heading when it recovers"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "failure and focus > a failed request shows Review unavailable \u00b7 Retry, counts as handled and logs nothing itself"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "failure and focus > a refresh keeps open details open and returns focus to the same detail"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "opening and the request form > initializeRoutineReview reviews the selected routine tab through the page api"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "opening and the request form > opening on a routine tab sends one POST with the routine in its body and the no-toast options"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "opening and the request form > opening on the All tab sends one parameterless GET with the no-toast options"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "opening and the request form > reads and writes no browser storage while opening, refreshing and closing"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "opening and the request form > starts closed and sends nothing for either plan event while closed"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "pure helpers > formatCredits keeps whole numbers whole, gives anything else one decimal, and always names the unit"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "pure helpers > reviewRequest sends All as a parameterless GET and a routine in a POST body, never in the URL"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "pure helpers > scopeLabel reads All as all routines once each and a routine as its tab shows it"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "refresh and sequencing > a scope change shows the new scope at once and clears the previous result"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "refresh and sequencing > drops a response that returns after the review was closed"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "refresh and sequencing > drops an earlier response for the same routine once a newer edit has rendered"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "refresh and sequencing > drops routine A's late failure after routine B's result, and still counts it as handled"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "refresh and sequencing > drops routine A's late response after routine B's result, and still counts it as handled"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "refresh and sequencing > shows the empty state, not an error, for a scope with no rows"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "refresh and sequencing > workout-plan:view-change reloads an open review in place, keeping the result visible while it updates"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "refresh and sequencing > workout-plan:volume-affecting-change reloads an open review in place, keeping the result visible while it updates"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "wording > a row with no mapping says so and shows no remainder line"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "wording > an entry whose other muscles are unknown says so in its one remainder line"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "wording > an exercise detail states each listed role in words, a reviewed zero apart from an unknown, and one remainder line"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "wording > lists excluded rows with their sets and unsupported rows with rounds or sets, blank and unrecognized styles alike"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "wording > reads \"at least N credits\" when a positive amount is known and \"credit unknown\" when none is"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "wording > renders the headline, the incomplete marker, the not-counted line and the two-methods line"
       },
       {
         "file": "static/js/modules/__tests__/session-summary-helpers.test.js",
@@ -2138,6 +2238,10 @@
         "file": "static/js/modules/__tests__/recovery-notice.test.js"
       },
       {
+        "cases": 25,
+        "file": "static/js/modules/__tests__/routine-review.test.js"
+      },
+      {
         "cases": 7,
         "file": "static/js/modules/__tests__/session-summary-helpers.test.js"
       },
@@ -2182,7 +2286,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 298,
-    "total_files": 17
+    "total_cases": 323,
+    "total_files": 18
   }
 }

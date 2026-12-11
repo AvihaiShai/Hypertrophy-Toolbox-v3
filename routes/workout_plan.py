@@ -84,12 +84,25 @@ def volume_progress():
         return error_response("INTERNAL_ERROR", "Failed to fetch volume progress", 500)
 
 
-@workout_plan_bp.route("/api/routine_review")
+@workout_plan_bp.route("/api/routine_review", methods=["GET", "POST"])
 def routine_review():
-    """Return the read-only Routine Review of one routine, or of all routines once each (#871)."""
-    routine = request.args.get("routine")
-    if routine is not None and not routine.strip():
-        return error_response("VALIDATION_ERROR", "routine must not be blank", 400)
+    """Return the read-only Routine Review (#871): GET for all routines once each, POST for one.
+
+    The one routine travels in the JSON body ``{"routine": "<name>"}``, never in the
+    URL, so the development server's request line never prints a routine name (C7).
+    Neither form writes anything.
+    """
+    if "routine" in request.args:
+        # The value is never echoed.
+        return error_response("VALIDATION_ERROR", "Send the routine in the request body", 400)
+    routine = None
+    if request.method == "POST":
+        body = request.get_json(silent=True)
+        routine = body.get("routine") if isinstance(body, dict) else None
+        if not isinstance(routine, str):
+            return error_response("VALIDATION_ERROR", "routine is required", 400)
+        if not routine.strip():
+            return error_response("VALIDATION_ERROR", "routine must not be blank", 400)
     try:
         return jsonify(success_response(data=build_routine_review(routine)))
     except Exception:

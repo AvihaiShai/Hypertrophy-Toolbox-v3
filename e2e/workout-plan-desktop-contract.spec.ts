@@ -219,6 +219,30 @@ for (const theme of THEMES) {
             'precondition for the keyboard scroll: the advanced table overflows the region at 1440px',
           ).toBeGreaterThan(0);
         }
+        if (mode === 'simple') {
+          // A vertical scrollbar takes up to 17 px of a 1440 px window. Headless Chromium
+          // draws none, so the region gives up that width before it is measured.
+          const fit = await region.evaluate((element, scrollbar) => {
+            const widthBefore = element.clientWidth;
+            element.style.marginInlineEnd = `${scrollbar}px`;
+            const left = element.getBoundingClientRect().left + element.clientLeft;
+            const right = left + element.clientWidth;
+            const measured = {
+              narrowedBy: widthBefore - element.clientWidth,
+              maxScroll: element.scrollWidth - element.clientWidth,
+              cutRemoves: Array.from(element.querySelectorAll('tbody [data-action="delete"]'))
+                .filter((control) => {
+                  const rect = control.getBoundingClientRect();
+                  return rect.width === 0 || rect.left < left || rect.right > right;
+                }).length,
+            };
+            element.style.marginInlineEnd = '';
+            return measured;
+          }, 17);
+          expect(fit.narrowedBy, 'the region did not give up the scrollbar width').toBe(17);
+          expect(fit.maxScroll, 'the Simple table scrolls sideways at 1440px beside a scrollbar').toBe(0);
+          expect(fit.cutRemoves, 'the region edge cuts a Remove control at 1440px').toBe(0);
+        }
         if (tableLayout.maxScroll > 0) {
           await region.focus();
           await expect(region).toBeFocused();
@@ -302,6 +326,20 @@ for (const theme of THEMES) {
 
       test(`row media and controls: ${theme} ${mode}`, async ({ page }) => {
         await openPlan(page, theme, mode);
+
+        const review = page.getByRole('button', { name: 'Review this routine' });
+        await expect(review).toHaveCSS('border-top-style', 'solid');
+        await expect(review).toHaveCSS('border-top-width', '1px');
+        await expect(review).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+
+        const sets = page.getByTestId('exercise-table').locator('[data-field="sets"]').first();
+        const value = sets.getByRole('button');
+        await expect(value).toHaveCSS('justify-content', 'center');
+        await value.click();
+        const editor = sets.getByRole('spinbutton');
+        await expect(editor).toHaveCSS('text-align', 'center');
+        await editor.press('Escape');
+        await expect(value).toBeVisible();
 
         const thumbnails = page.getByTestId('exercise-table').locator('img.exercise-thumbnail');
         await expect.poll(() => thumbnails.evaluateAll((images) => images.filter((image) => {

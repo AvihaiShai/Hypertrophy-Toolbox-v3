@@ -124,6 +124,8 @@ export const API_ENDPOINTS = {
   REMOVE_EXERCISE: '/remove_exercise',
   UPDATE_EXERCISE: '/update_exercise',
   REPLACE_EXERCISE: '/replace_exercise',
+  // GET reviews all routines once each; POST carries one routine in its JSON body (#871, C7).
+  ROUTINE_REVIEW: '/api/routine_review',
   
   // Exports
   EXPORT_EXCEL: '/export_to_excel',

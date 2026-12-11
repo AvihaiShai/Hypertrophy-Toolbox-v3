@@ -28,6 +28,7 @@ import { initializeRoutineCascade } from './modules/routine-cascade.js';
 import { showAutoBackupBanner } from './modules/program-backup.js';
 import { initializeBackupCenter } from './modules/backup-center.js';
 import { initializePlanVolumePanel } from './modules/plan_volume_panel.js';
+import { initializeRoutineReview } from './modules/routine-review.js';
 import { notifyVolumeAffectingPlanChange } from './modules/workout-plan-events.js';
 import { api } from './modules/fetch-wrapper.js';
 import { initializeRecoveryNotice } from './modules/recovery-notice.js';
@@ -184,6 +185,7 @@ function initializeWorkoutPlan() {
     initializeRoutineCascade(); // Initialize cascading routine selector
     initializeWorkoutPlanHandlers();
     initializePlanVolumePanel();
+    initializeRoutineReview();
     initializeWorkoutControlsAnimation();
     // fetchWorkoutPlan and handleRoutineSelection are both already called inside
     // initializeWorkoutPlanHandlers. Calling handleRoutineSelection here too left

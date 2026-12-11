@@ -692,7 +692,7 @@
         "workout-plan-tablet-dark.png",
         "workout-plan-tablet-light.png"
       ],
-      "nameAndSizeSha256": "1414671ee19de5d899d8377f4d58b67c479097333209a1132090bccd0186c523"
+      "nameAndSizeSha256": "2307ce7d861da87516c51cf0ec9b7edd3cf286946f062e1967f562a6f06a42ea"
     },
     "win32/visual-baseline-thumbnails.spec.ts-snapshots": {
       "count": 15,
@@ -713,7 +713,7 @@
         "plan-tablet-light-advanced.png",
         "plan-tablet-light-simple.png"
       ],
-      "nameAndSizeSha256": "74ed16d4801322f683bdb18d00120e094dd93d79c129fd4b7b7ae699eb5c879b"
+      "nameAndSizeSha256": "0ed1f524ed5a3eb23b8b4280198d5dee24964bd847375115688d728ebfc653da"
     },
     "linux/visual.spec.ts-snapshots": {
       "count": 66,
@@ -785,7 +785,7 @@
         "workout-plan-tablet-dark.png",
         "workout-plan-tablet-light.png"
       ],
-      "nameAndSizeSha256": "a99f7c149ab194e231a37663a36877699e4f3ef2789b0da5366a1f8b7e0850d4"
+      "nameAndSizeSha256": "c896327a3dac725a5bea4037f7fd16e95a3bbb125ddd90f6c0b48c547b8de16f"
     },
     "linux/visual-baseline-thumbnails.spec.ts-snapshots": {
       "count": 15,
@@ -806,7 +806,7 @@
         "plan-tablet-light-advanced.png",
         "plan-tablet-light-simple.png"
       ],
-      "nameAndSizeSha256": "db83f2c86acc4042361209d8b485dd4f89f1d01380a6ddae46df338370ed1a06"
+      "nameAndSizeSha256": "12dbc85b2fbe59d84531e5eb1594af0b8535a36a0ae6c146589172d068421f19"
     }
   },
   "fatigueBaselines": {
