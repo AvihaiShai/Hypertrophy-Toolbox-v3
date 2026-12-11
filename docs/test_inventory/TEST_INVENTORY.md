@@ -12,10 +12,10 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1179** |
+| Playwright tests (chromium) | **1180** |
 | Playwright spec files | **35** |
-| Required functional gate — `E2E Functional (Chromium)` | **919** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **5478** across 161 files |
+| Required functional gate — `E2E Functional (Chromium)` | **920** tests across 25 specs |
+| pytest collected nodes (deterministic subset) | **5479** across 161 files |
 | pytest test files (all) | **162** |
 | JS unit cases (Vitest) | **298** across 17 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
@@ -58,7 +58,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `visual.spec.ts` | 66 | — |
 | `volume-progress.spec.ts` | 22 | yes |
 | `volume-splitter.spec.ts` | 124 | yes |
-| `workout-log.spec.ts` | 36 | yes |
+| `workout-log.spec.ts` | 37 | yes |
 | `workout-plan-desktop-contract.spec.ts` | 16 | — |
 | `workout-plan.spec.ts` | 96 | yes |
 
@@ -223,7 +223,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_workout_controls_busy_signal_contracts.py` | 9 |
 | `tests/test_workout_log_calibration_route.py` | 7 |
 | `tests/test_workout_log_frame_runner.py` | 214 |
-| `tests/test_workout_log_routes.py` | 92 |
+| `tests/test_workout_log_routes.py` | 93 |
 | `tests/test_workout_log_utils.py` | 30 |
 | `tests/test_workout_plan_routes.py` | 139 |
 | `tests/test_workout_plan_service.py` | 11 |
