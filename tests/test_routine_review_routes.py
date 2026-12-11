@@ -20,7 +20,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -45,7 +45,7 @@ from tests.routine_review_support import (
 )
 from utils.database import DatabaseHandler
 from utils.routine_review import review_rows
-from utils.routine_review_mappings import SHIPPED_MAPPINGS
+from utils.routine_review_mappings import SHIPPED_MAPPINGS, CatalogFingerprint, ExactEntry, RoutineReviewMappings
 from utils.volume_export import export_volume_plan
 from utils.volume_progress import activate_volume_plan
 from utils.volume_taxonomy import BASIC_MUSCLE_GROUPS
@@ -858,3 +858,166 @@ def test_every_browser_mock_is_internally_consistent():
             assert set(routines) <= {data["scope"]["routine"]}, name
         else:
             assert data["scope"]["routine"] is None, name
+
+
+# --------------------------------------------------------------------------- week preview payloads (#885, Plan v2 D5 P2)
+#
+# Three All payloads in the browser mock file feed the week preview's Vitest and
+# Playwright tests (docs/training-advisor-week-preview/PLANNING.md, D5). Each is
+# rebuilt here from its rows and pinned equal, with `mapping_version` set to
+# SHIPPED_MAPPINGS.version on both sides (AR-5), so a mapping edit that moves no
+# credit leaves them green and one that moves a credit reds them. The two tests
+# above cover their key sets, value types and the five re-derived aggregates (G1-1).
+
+WEEK_A = "Synthetic Routine A"
+WEEK_B = "Synthetic Routine B"
+WEEK_C = "Synthetic Routine C"
+# A whitespace-only name joins the blank rows in the preview's Unassigned entry (#885
+# criterion 14); a real routine named "Unassigned" stays a separate entry (criterion 15).
+WEEK_WHITESPACE = " \t "
+WEEK_LITERAL_UNASSIGNED = "Unassigned"
+WEEK_SOURCE = "synthetic browser fixture"
+
+
+def _synthetic_fields(**fields: str | None) -> dict[str, str | None]:
+    return {**dict.fromkeys(FINGERPRINT_COLUMNS.values()), "mechanic": "Compound", "utility": "Strength", **fields}
+
+
+WEEK_UNMAPPED = _synthetic_fields(primary_muscle_group="Quadriceps", movement_pattern="squat")
+WEEK_MOBILITY = _synthetic_fields(primary_muscle_group="Glutes", utility="Mobility/Recovery")
+WEEK_CURL = _synthetic_fields(primary_muscle_group="Biceps", equipment="Cable", mechanic="Isolation")
+WEEK_PREACHER = _synthetic_fields(primary_muscle_group="Biceps", equipment="Machine", mechanic="Isolation")
+WEEK_ROW = _synthetic_fields(primary_muscle_group="Latissimus Dorsi", secondary_muscle_group="Biceps", equipment="Machine")
+WEEK_LADDER = _synthetic_fields(primary_muscle_group="Quadriceps", equipment="Bodyweight", movement_pattern="squat")
+
+
+def _week_example_rows(rows: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """Section 0's example plan: A holds 3 Bench Press and 2 unmapped sets, B holds 2 Overhead Press."""
+    return [
+        review_row("Bench Press", rows["Bench Press"], row_id=501, routine=WEEK_A, sets=3),
+        review_row("Synthetic Unmapped Lunge", WEEK_UNMAPPED, row_id=502, routine=WEEK_A, sets=2),
+        review_row("Overhead Press", rows["Overhead Press"], row_id=503, routine=WEEK_B, sets=2),
+    ]
+
+
+def _week_unassigned_rows(rows: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """Criterion 16's plan, a whitespace-only routine and a real routine named "Unassigned".
+
+    The blank rows come first, so the preview's entry order cannot be the row order.
+    The whitespace-only row is excluded, so criterion 16's numbers hold with it in
+    the Unassigned entry; the "Unassigned" routine's 4 Bench Press sets show at once
+    if it ever merged with that entry.
+    """
+    return [
+        review_row("Overhead Press", rows["Overhead Press"], row_id=601, routine="", sets=2),
+        review_row("Bench Press", rows["Bench Press"], row_id=602, routine=WEEK_LITERAL_UNASSIGNED, sets=4),
+        review_row("Bench Press", rows["Bench Press"], row_id=603, routine=WEEK_A, sets=3),
+        review_row("Synthetic Hip Opener", WEEK_MOBILITY, row_id=604, routine=WEEK_WHITESPACE, sets=2),
+    ]
+
+
+def _week_bounds_rows() -> list[dict[str, Any]]:
+    """Criteria 10, 11 and 31: biceps from two routines with one unknown role, and a routine with no counted row."""
+    return [
+        review_row("Synthetic Cable Curl", WEEK_CURL, row_id=701, routine=WEEK_A, sets=2),
+        review_row("Synthetic Lever Row", WEEK_ROW, row_id=702, routine=WEEK_A, sets=3),
+        review_row("Synthetic Hip Opener", WEEK_MOBILITY, row_id=703, routine=WEEK_A, sets=2),
+        review_row("Synthetic Burpee Ladder", WEEK_LADDER, row_id=704, routine=WEEK_A, sets=3,
+                   execution_style="emom", emom_interval_seconds=60, emom_rounds=10),
+        review_row("Synthetic Preacher Curl", WEEK_PREACHER, row_id=705, routine=WEEK_B, sets=3),
+        review_row("Synthetic Couch Stretch", WEEK_MOBILITY, row_id=706, routine=WEEK_C, sets=1),
+        review_row("Synthetic Unmapped Lunge", WEEK_UNMAPPED, row_id=707, routine=WEEK_C, sets=2,
+                   execution_style="amrap", time_cap_seconds=60),
+    ]
+
+
+def _week_bounds_mappings() -> RoutineReviewMappings:
+    def entry(name: str, fields: dict[str, str | None], roles: dict[str, Any]) -> ExactEntry:
+        fingerprint = CatalogFingerprint(
+            catalog="reference", **{field: fields[column] for field, column in FINGERPRINT_COLUMNS.items()},
+        )
+        return ExactEntry(name=name, roles=roles, remaining="zero", fingerprints=(fingerprint,), source=WEEK_SOURCE)
+
+    entries = [
+        entry("Synthetic Cable Curl", WEEK_CURL, {"Biceps": "direct"}),
+        entry("Synthetic Lever Row", WEEK_ROW, {"Latissimus-Dorsi": "direct", "Biceps": "unknown"}),
+        entry("Synthetic Preacher Curl", WEEK_PREACHER, {"Biceps": "direct"}),
+    ]
+    return RoutineReviewMappings(exact={item.name: item for item in entries}, families=(), utility_exceptions={})
+
+
+_WEEK_REVIEWS: dict[str, Callable[[dict[str, dict[str, Any]]], dict[str, Any]]] = {
+    "week_example": lambda rows: review_rows(_week_example_rows(rows), scope=None),
+    "week_unassigned": lambda rows: review_rows(_week_unassigned_rows(rows), scope=None),
+    "week_bounds": lambda rows: review_rows(_week_bounds_rows(), scope=None, mappings=_week_bounds_mappings()),
+}
+
+
+def _week_review(name: str, catalog: Path) -> dict[str, Any]:
+    """The All review of a week payload's rows, JSON round-tripped as the mock file stores it."""
+    return json.loads(json.dumps(_WEEK_REVIEWS[name](catalog_rows(catalog))))
+
+
+def _comparable(data: dict[str, Any]) -> dict[str, Any]:
+    """The payload with the mapping set's hash and source notes neutral; roles, sets and credits stay exact (AR-5)."""
+    exercises = [
+        {**row, "source": None if row["source"] is None else "<mapping source>"} for row in data["exercises"]
+    ]
+    return {**data, "mapping_version": SHIPPED_MAPPINGS.version, "exercises": exercises}
+
+
+@pytest.mark.parametrize("name", sorted(_WEEK_REVIEWS))
+def test_885_each_week_payload_is_the_all_review_of_its_rows(name, reference_catalog):
+    mock = _browser_mocks().get(name)
+    assert mock is not None, f"{BROWSER_MOCKS.name} has no {name} payload"
+
+    expected = _week_review(name, reference_catalog)
+
+    assert expected["scope"]["kind"] == "all"
+    assert _comparable(mock) == _comparable(expected)
+
+
+def _credits(data: dict[str, Any]) -> dict[str, tuple[float, bool]]:
+    return {item["muscle"]: (item["credits"], item["lower_bound"]) for item in data["muscles"]}
+
+
+def test_885_the_week_payloads_hold_the_section_0_inputs():
+    """What the week preview's Vitest and Playwright cases rely on, stated once against the file."""
+    mocks = _browser_mocks()
+
+    example = mocks["week_example"]
+    # The worked example's "Before" column: Routine Review on All, once each (criteria 4, 8 and 9).
+    assert example["scope"] == {"kind": "all", "routine": None, "routines": [WEEK_A, WEEK_B]}
+    assert example["prescribed_sets"] == 7
+    assert _credits(example) == {
+        "Chest": (3.0, False), "Front-Shoulder": (3.5, False), "Triceps": (2.5, False),
+        "Middle-Shoulder": (1.0, False), "Traps": (1.0, False),
+    }
+    assert (example["incomplete"], example["not_counted"], example["unresolved"]) == (
+        True, {"rows": 1, "sets": 2}, {"appearances": 1, "affected_sets": 2},
+    )
+
+    unassigned = mocks["week_unassigned"]
+    assert unassigned["scope"]["routines"] == ["", WEEK_WHITESPACE, WEEK_A, WEEK_LITERAL_UNASSIGNED]
+    assert unassigned["prescribed_sets"] == 9
+    assert _credits(unassigned) == {
+        "Chest": (7.0, False), "Front-Shoulder": (5.5, False), "Triceps": (4.5, False),
+        "Middle-Shoulder": (1.0, False), "Traps": (1.0, False),
+    }
+    assert [(row["routine"], row["exercise"]) for row in unassigned["excluded"]] == [
+        (WEEK_WHITESPACE, "Synthetic Hip Opener"),
+    ]
+
+    bounds = mocks["week_bounds"]
+    biceps = next(item for item in bounds["muscles"] if item["muscle"] == "Biceps")
+    # Criterion 10: A has 2 known biceps credits beside an unknown role; B has 3 and none.
+    assert (biceps["credits"], biceps["lower_bound"]) == (5.0, True)
+    assert sorted((item["routine"], item["role"], item["credits"]) for item in biceps["contributions"]) == [
+        (WEEK_A, "direct", 2.0), (WEEK_A, "unknown", 0.0), (WEEK_B, "direct", 3.0),
+    ]
+    # Criterion 11: A's mobility row and EMOM row; criterion 31: C has no counted row.
+    assert [(row["routine"], row["sets"]) for row in bounds["excluded"]] == [(WEEK_A, 2), (WEEK_C, 1)]
+    assert [(row["routine"], row["execution_style"], row["sets"], row["emom_rounds"])
+            for row in bounds["unsupported_format"]] == [(WEEK_A, "emom", 3, 10), (WEEK_C, "amrap", 2, None)]
+    assert WEEK_C not in {row["routine"] for row in bounds["exercises"]}
+    assert bounds["incomplete"] is False
