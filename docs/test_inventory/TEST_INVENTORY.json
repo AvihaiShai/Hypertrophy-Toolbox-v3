@@ -68,13 +68,13 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 944
+      "tests": 962
     },
     "specs": [
       {
         "in_required_functional_set": true,
         "spec": "accessibility.spec.ts",
-        "tests": 64
+        "tests": 67
       },
       {
         "in_required_functional_set": true,
@@ -244,14 +244,14 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 112
+        "tests": 127
       }
     ],
     "total_spec_files": 35,
-    "total_tests": 1204
+    "total_tests": 1222
   },
   "pytest": {
-    "collected_deterministic": 5535,
+    "collected_deterministic": 5540,
     "deterministic_files": 162,
     "environment_dependent_files": [
       {
@@ -714,7 +714,7 @@
       },
       {
         "file": "tests/test_routine_review.py",
-        "tests": 46
+        "tests": 47
       },
       {
         "file": "tests/test_routine_review_evaluation.py",
@@ -730,7 +730,7 @@
       },
       {
         "file": "tests/test_routine_review_routes.py",
-        "tests": 42
+        "tests": 46
       },
       {
         "file": "tests/test_runtime_init.py",
@@ -1344,6 +1344,94 @@
       },
       {
         "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > controls and focus > destroy() removes the delegated change listener"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > controls and focus > focus stays on a count input through a refresh, follows its entry when the list changes, and goes to the heading when the entry leaves"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > controls and focus > the preview button opens and closes once per click and keeps focus; a clicked count input gains no aria-expanded (AR-1)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > counts > a committed count redraws the totals and announces once; typing changes and announces nothing (criteria 4, 32)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > counts > an entry that is not a whole number from 0 to 7 is not applied: the count keeps its value and nothing is announced (criterion 3)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > counts > each input is bound to its own entry: a routine named Unassigned and the rows with no routine name stay apart (AR-3; criteria 14-16)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > counts > every count back at 0 shows the prompt again and announces 0 prescribed sets"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > counts > opens with every count at 0, the week scope line and the prompt, sending nothing (criteria 2, 29)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > lifetime > a closed review sends nothing on plan events, and the preview reopens as it was (criterion 23)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > lifetime > a refreshed All result keeps the counts, adds a new routine at 0 and forgets a removed one (criteria 20, 21)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > lifetime > counts and the open preview survive a routine tab and closing the review; a one-routine result drops no count (AR-2; criteria 17, 18)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > lifetime > reads and writes no browser storage or cookie, and a fresh instance (a reload) starts collapsed at 0 (criteria 2, 19, 25)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > refresh and failure > a late All result never replaces a newer one, and never replaces routine A's review (criterion 22)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > refresh and failure > after a failed refresh no totals show, a count change draws none and keeps Retry, and a successful Retry shows the edited plan with the new count (PR-F1, G1-3; criteria 22, 24)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > refresh and failure > while an update is pending, a count change redraws the totals from the last result and keeps the busy state and Updating\u2026 (criterion 22)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > where it is offered > a failed All load with the preview closed shows the review's error state, with no preview control"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > where it is offered > a routine tab shows only its own review, with no preview control (criterion 17)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > where it is offered > an empty plan shows No exercises to review. and offers no preview (criterion 30)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > where it is offered > is offered on All once the result has rows, starts collapsed, and leaves the All review as it was (criteria 1, 17)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > wording > lines show each routine's count beside the scaled numbers and name the routine; the review's lines stay (criteria 4, 12; PR-F2, PR-F3)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > wording > mobility, unsupported and unknown-role lines read as in the review, with the count and the routine (criteria 10, 11, 31)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > wording > unrecognized formats and a muscle with no known credit keep the review's wording in the week"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
         "name": "wording > a row with no mapping says so and shows no remainder line"
       },
       {
@@ -1875,6 +1963,190 @@
         "name": "T-4 probes and dismiss guard > 5e a same-label button OUTSIDE #liveToast does not count as ours"
       },
       {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "parseCount > refuses anything else, so the count keeps its last valid value (criterion 3)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "parseCount > takes a whole number from 0 to 7, in any form the number input accepts as valid"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "reconciliation with Routine Review on All > details: every count at 1 equals the payload, field by field (criterion 8)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "reconciliation with Routine Review on All > details: every count at 2 doubles every amount and changes nothing else"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "reconciliation with Routine Review on All > empty: every count at 1 equals the payload, field by field (criterion 8)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "reconciliation with Routine Review on All > empty: every count at 2 doubles every amount and changes nothing else"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "reconciliation with Routine Review on All > lateA: every count at 1 equals the payload, field by field (criterion 8)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "reconciliation with Routine Review on All > lateA: every count at 2 doubles every amount and changes nothing else"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "reconciliation with Routine Review on All > lateB: every count at 1 equals the payload, field by field (criterion 8)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "reconciliation with Routine Review on All > lateB: every count at 2 doubles every amount and changes nothing else"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "reconciliation with Routine Review on All > populated: every count at 1 equals the payload, field by field (criterion 8)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "reconciliation with Routine Review on All > populated: every count at 2 doubles every amount and changes nothing else"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "reconciliation with Routine Review on All > week_bounds: every count at 1 equals the payload, field by field (criterion 8)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "reconciliation with Routine Review on All > week_bounds: every count at 2 doubles every amount and changes nothing else"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "reconciliation with Routine Review on All > week_example: every count at 1 equals the payload, field by field (criterion 8)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "reconciliation with Routine Review on All > week_example: every count at 2 doubles every amount and changes nothing else"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "reconciliation with Routine Review on All > week_unassigned: every count at 1 equals the payload, field by field (criterion 8)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "reconciliation with Routine Review on All > week_unassigned: every count at 2 doubles every amount and changes nothing else"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "the shared mock file > details carries exactly the response keys weekTotal() handles"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "the shared mock file > empty carries exactly the response keys weekTotal() handles"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "the shared mock file > lateA carries exactly the response keys weekTotal() handles"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "the shared mock file > lateB carries exactly the response keys weekTotal() handles"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "the shared mock file > loads through the JSON import with its three All payloads"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "the shared mock file > populated carries exactly the response keys weekTotal() handles"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "the shared mock file > week_bounds carries exactly the response keys weekTotal() handles"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "the shared mock file > week_example carries exactly the response keys weekTotal() handles"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "the shared mock file > week_unassigned carries exactly the response keys weekTotal() handles"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "weekEntries and entryLabel > labels a routine as its tab shows it, never as the All scope, and the Unassigned entry as Unassigned"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "weekEntries and entryLabel > lists each named routine in the tabs' order, then one Unassigned entry for blank and whitespace-only routines"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "weekEntries and entryLabel > lists no entry for a plan with no rows"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "weekTotal on lower bounds, mobility and unsupported rows > a routine of only mobility and unsupported rows adds no set, no credit and no incomplete mark (criterion 31)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "weekTotal on lower bounds, mobility and unsupported rows > adds a lower bound only from an included routine (criterion 10)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "weekTotal on lower bounds, mobility and unsupported rows > keeps a muscle whose only included contributions have unknown roles, at 0 credits as a lower bound"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "weekTotal on lower bounds, mobility and unsupported rows > lists mobility and EMOM rows once with doubled sets and rounds, adding no prescribed set or credit (criterion 11)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "weekTotal on the example plan > counts one plan row in a routine that occurs twice as two unresolved appearances (criterion 9)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "weekTotal on the example plan > criterion 4: A 1, B 1"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "weekTotal on the example plan > criterion 5: A 2, B 0"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "weekTotal on the example plan > criterion 6: A 2, B 1"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "weekTotal on the example plan > criterion 7: A 0, B 1"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "weekTotal on the example plan > is an empty week while every count is 0, which is how the preview opens (criterion 29)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "weekTotal on the example plan > lists each plan row once with its scaled numbers and its routine's count, and drops a skipped routine's rows (criterion 12)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "weekTotal with rows that have no routine name > criterion 16: A 0, Unassigned 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "weekTotal with rows that have no routine name > criterion 16: A 1, Unassigned 0"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "weekTotal with rows that have no routine name > criterion 16: A 1, Unassigned 1, equal to All for criterion 16's plan"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "weekTotal with rows that have no routine name > criterion 16: the routine named Unassigned at 1"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "weekTotal with rows that have no routine name > the Unassigned entry takes the blank and the whitespace-only rows, and no string key reaches them"
+      },
+      {
         "file": "static/js/modules/__tests__/workout-controls-persistence.test.js",
         "name": "A1-A2 exported constants > A1: WORKOUT_CONTROL_IDS is exactly the six controls, in order"
       },
@@ -2238,7 +2510,7 @@
         "file": "static/js/modules/__tests__/recovery-notice.test.js"
       },
       {
-        "cases": 25,
+        "cases": 47,
         "file": "static/js/modules/__tests__/routine-review.test.js"
       },
       {
@@ -2266,6 +2538,10 @@
         "file": "static/js/modules/__tests__/volume-splitter.test.js"
       },
       {
+        "cases": 46,
+        "file": "static/js/modules/__tests__/week-preview.test.js"
+      },
+      {
         "cases": 35,
         "file": "static/js/modules/__tests__/workout-controls-persistence.test.js"
       },
@@ -2286,7 +2562,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 323,
-    "total_files": 18
+    "total_cases": 391,
+    "total_files": 19
   }
 }

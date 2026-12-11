@@ -668,3 +668,56 @@ Nothing is missing, so no server addition is needed. Reasons for the browser:
 > Gate 1 approved for #885: I approve Plan v2 in docs/training-advisor-week-preview/PLANNING.md with all response-matrix dispositions including G1-1 to G1-3, the interface wording, D6 (no committed baseline; one-off synthetic screenshots on Windows and Linux via the scratch/885-open-preview-capture branch) and no product-risk-reviewer at the final gate. Proceed from step 2.
 
 *Recorded by `product-manager` from the manager's message, which reports that the owner wrote this directly in the manager's session. The product-manager did not see the owner's message first-hand.*
+
+---
+
+## Evidence — Sequence step 4 (implementation), 2026-12-12
+
+*By `senior-developer` on `feat/885-week-preview` at `e8e94565`, uncommitted. Gate 2 is not marked.*
+
+**Changed paths**
+- New: `static/js/modules/week-preview.js` (D2) and `static/js/modules/__tests__/week-preview.test.js` (V1, 46 cases, file payloads only through Vite's JSON import).
+- Modified:
+  - `static/js/modules/routine-review.js` (D3);
+  - `static/js/modules/__tests__/routine-review.test.js`: V2 adds 22 cases and one import line; the diff is additions only, so the 25 existing cases are unedited;
+  - `static/css/pages-workout-plan.css`: new `.routine-review__week*` rules after the Routine Review block (D4);
+  - `docs/DECISIONS.md` (ADR-017), `docs/product/APP_FLOW.md` and `docs/product/DESIGN_BRIEF.md` (D7);
+  - `tests/test_vitest_inventory_contracts.py`: 391 cases in 19 files, a `week-preview.test.js` row of 46, `routine-review.test.js` at 47, and the docstring history;
+  - `docs/test_inventory/*`, regenerated.
+- Unchanged: `templates/workout_plan.html`, all Python source, P1, P2, E1, E2 and the mock file.
+
+**Commands and results**
+
+| Command | Result |
+|---|---|
+| `npx vitest run` on V1 and V2, before any production code | Red. `week-preview.test.js` failed to load: `Cannot find module '../week-preview.js'`. `routine-review.test.js`: 19 of 47 failed for the missing **Preview a week** control. The 25 existing cases and 3 new absence-only cases passed. |
+| Mutations, each reverted | The 3 absence cases fail when the panel shows on a routine tab, on an empty plan, or in the error state with the preview closed. AR-1, the old `[data-review-focus]` dispatch, fails 2 cases. PR-F1, redrawing totals after a failure, fails 1. In V1, scaling not-counted rows per row, scaling `time_cap_seconds`, copying `lower_bound` and leaving blank routines untrimmed each fail 1 to 5 cases. |
+| `npm run test:js` | 391 passed, 19 files |
+| pytest: `test_routine_review.py`, `test_routine_review_routes.py`, `test_vitest_inventory_contracts.py`, `test_axe_contracts.py` and the three CSS contract files | 254 passed |
+| `scripts/generate_test_inventory.py --check` | Up to date |
+| `npx tsc --noEmit` | Clean |
+| Stylelint, `static/css/pages-workout-plan.css` | 0 errors. 58 warnings, the same as `HEAD`, none in the new rules. |
+| flake8 with CI's blocking selection; Pyright (local 1.1.414), on the edited test file | 0 and 0 |
+| Chromium: `workout-plan`, `accessibility`, `volume-progress`, `exercise-interactions` and `superset-edge-cases` specs, `PW_PORT=5070` | 271 passed, including the 18 new E1 and E2 tests, before and after the final CSS edit. |
+| Smoke on a scratch runtime: `DB_FILE` and `HT_RUNTIME_DIR` under `artifacts/885-smoke/`, synthetic routines and a blank-routine row | Light at 1440 px, dark at 390 px: totals correct, no sideways scroll, no console warning. The count labels then got the review's 14 px. |
+
+**Known reds**: none in the commands above. Not run here, left for the manager's gate: full pytest, full Chromium, `workout-plan-desktop-contract.spec.ts` with `PW_VISUAL_SEED=1`, the Windows visual specs, the Linux compare, the scratch-branch capture and the reviewers.
+
+**Migration notes**: no calculation, schema, route or response change. This adds an unsaved week preview and a week total computed in the browser (ADR-017). `GET` and `POST /api/routine_review` are unchanged. With every count at 1, the week equals the All review field by field (V1 over every payload in the mock file; P1). The All and single-routine reviews render as before, apart from the new control on All. `scopeLabel()` now calls `entryLabel()` and returns the same output.
+
+**Decisions where Plan v2 is silent** ⚠️ (for the owner's visual sign-off)
+1. `parseCount()` accepts what the number input itself accepts as valid with `min=0 max=7 step=1`: `"02"`, `"2.0"`, `"1e0"` and `"-0"` apply, and the field then shows `2`, `2`, `1` and `0`. `""`, `" 2 "`, `"7.5"`, `"+2"`, `"2."` and non-ASCII digits are refused. A refused entry restores the last value and announces nothing. Re-committing the same value does nothing.
+2. `occurrences` goes on every row-level item: exercises, contributions, excluded and unsupported rows. Muscles are aggregates and carry none. Scaled: `sets`, contribution `credits`, and `emom_rounds` when present. Every other field is copied, `emom_interval_seconds` and `time_cap_seconds` included.
+3. Week lines reuse the shipped wording with the count inserted. For example: "Synthetic Lever Row · 6 sets (3 × 2 sessions of A) · role not yet reviewed", "X · AMRAP · 6 sets (3 × 2 sessions of A)", "X · Unrecognized format · …" and "X · EMOM · 6 sets (…)" when there are no rounds. A muscle with only unknown roles still reads "credit unknown".
+4. When every count returns to 0, the prompt shows again and the status reads "Week preview updated: 0 prescribed sets." One set reads "1 prescribed set", following the review's singular rule.
+5. Focus: the count list is rebuilt only when the entries change. If they are unchanged, the same inputs stay, with focus and any typed value. On a rebuild, focus follows its entry's input. If the entry is gone, focus goes to the heading. In the error state, closing the preview moves focus to Retry, by #871's rule.
+6. The preview control and counts sit in a panel between the status line and the body, inserted by the module, so the template is unchanged. Tab order: Retry, **Preview a week**, the counts, then the body's controls. The button has no `aria-controls`, because the list is removed while closed.
+7. Error state: the panel stays only while the preview is open. With the preview closed, the error state is #871's, with no preview control. While loading on All with the preview open, the heading already reads "Week preview (not saved)", and the counts return when the result arrives.
+8. A count change during "Updating…" redraws the totals and keeps "Updating…". When the result arrives, the status clears as in #871, and that change is not announced afterwards. Closing or opening the preview in the ready state also clears the status.
+9. "<label> × N" is an `h5` under the Exercises `h4`. A routine with no counted exercise, only mobility or unsupported rows, gets no heading; its lines name the routine.
+10. Entries tied by `compareRoutines()` are ordered by code point. The tabs keep plan order for such ties.
+11. The open state survives Clear Plan: when rows return, the preview reappears open, with counts at 0.
+12. The visible count label sits in a `<label>` with a visually hidden "Times this week: " prefix, and the list has no group legend, so no string is added. The prompt uses the review's note style. `destroy()` removes listeners only, as before, and leaves the inserted panel.
+13. No user-visible string is added beyond the wording table, apart from forms derived from its templates: the singular "1 prescribed set", "0 prescribed sets", and "N rounds (R × N sessions of <label>)" for EMOM.
+
+**Blockers**: none.

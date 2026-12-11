@@ -11,14 +11,19 @@
 //   response never replaces a newer one (criteria 17-18).
 // - The review shows the Basic group names exactly as the Volume targets drawer
 //   does, in both naming modes, and does not follow the naming toggle.
+// - On All, "Preview a week" scales the loaded All review by how often each routine
+//   occurs this week (#885; docs/training-advisor-week-preview/PLANNING.md, Plan v2
+//   D3). The counts live in this instance only, and a count change sends nothing.
 import { api as fetchApi } from './fetch-wrapper.js';
-import { parseRoutine } from './workout-plan-helpers.js';
+import { entryLabel, entryOf, MAX_COUNT, parseCount, UNASSIGNED, weekEntries, weekTotal } from './week-preview.js';
 import { workoutPlanState } from './workout-plan-state.js';
 
 const REVIEW_URL = '/api/routine_review';
 // No toast, no global spinner and no retry: the region shows its own state and Retry.
 const REQUEST_OPTIONS = Object.freeze({ showErrorToast: false, showLoading: false, retries: 0 });
 const ALL_ROUTINES = 'All routines, once each';
+const WEEK_SCOPE = 'Week preview (not saved)';
+const WEEK_PROMPT = "Choose this week's routines: set how many times you'll do each one.";
 const TWO_METHODS = 'Routine review gives full credit for direct work and half credit for indirect work. '
     + 'Volume targets uses a different counting method, so the totals can differ.';
 const INCOMPLETE = 'Incomplete review — the muscle totals leave out sets the app could not credit.';
@@ -52,10 +57,7 @@ export function formatCredits(value) {
 
 /** The scope line: "All routines, once each", or the routine as its tab shows it. */
 export function scopeLabel(scope) {
-    if (scope === 'all') return ALL_ROUTINES;
-    const { env, program, workout } = parseRoutine(scope);
-    const parts = [env, program, workout].filter(Boolean);
-    return parts.length ? parts.join(' · ') : String(scope ?? '');
+    return scope === 'all' ? ALL_ROUTINES : entryLabel(scope);
 }
 
 /** The review request for a scope. A routine name goes in the body, never in the URL (C7). */
@@ -69,15 +71,36 @@ function muscleText({ muscle, credits, lower_bound: lowerBound }) {
     return Number(credits) > 0 ? `${muscle} — at least ${formatCredits(credits)}` : `${muscle} — credit unknown`;
 }
 
-function contributionText({ exercise, sets, role, credits }) {
-    const head = `${exercise} · ${setsText(sets)}`;
+/**
+ * An amount: "3 sets". A week-preview item carries `occurrences`, so it reads
+ * "6 sets (3 × 2 sessions of <routine>)", or without the routine for a line listed
+ * under its routine's heading (#885 criterion 12).
+ */
+function amountText(item, amount, singular, { named = true } = {}) {
+    const total = countText(amount, singular);
+    if (item.occurrences === undefined) return total;
+    const routine = named ? ` of ${entryLabel(entryOf(item.routine))}` : '';
+    return `${total} (${amount / item.occurrences} × ${countText(item.occurrences, 'session')}${routine})`;
+}
+
+function contributionText(item) {
+    const { exercise, sets, role, credits } = item;
+    const head = `${exercise} · ${amountText(item, sets, 'set')}`;
     return role === 'unknown' ? `${head} · role not yet reviewed` : `${head} · ${role} · ${formatCredits(credits)}`;
 }
 
-function unsupportedText({ execution_style: style, sets, emom_rounds: rounds }) {
-    if (style === 'emom') return rounds == null ? `EMOM · ${setsText(sets)}` : `EMOM · ${countText(rounds, 'round')}`;
-    if (style === 'amrap') return `AMRAP · ${setsText(sets)}`;
-    return `Unrecognized format · ${setsText(sets)}`;
+function unsupportedText(row) {
+    const { execution_style: style, sets, emom_rounds: rounds } = row;
+    if (style === 'emom') {
+        return rounds == null ? `EMOM · ${amountText(row, sets, 'set')}` : `EMOM · ${amountText(row, rounds, 'round')}`;
+    }
+    if (style === 'amrap') return `AMRAP · ${amountText(row, sets, 'set')}`;
+    return `Unrecognized format · ${amountText(row, sets, 'set')}`;
+}
+
+/** Every listed plan row: counted, excluded and unsupported. */
+function rowCount(data) {
+    return data.exercises.length + data.excluded.length + data.unsupported_format.length;
 }
 
 function element(tag, className, text) {
@@ -103,7 +126,7 @@ function section(heading, items, listClass = 'routine-review__list') {
 
 /**
  * One review instance. It holds all state, wires its own toggle, region and the
- * two plan events, and `destroy()` removes the document listeners.
+ * two plan events, and `destroy()` removes the listeners.
  */
 export function createRoutineReview({ toggle, region, getScope, api }) {
     const doc = region.ownerDocument;
@@ -117,6 +140,25 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
     // The scope whose result the body shows, or null while it shows no result.
     let shownScope = null;
 
+    // The week preview (#885 D3). Its state lives here only and is never stored (criterion 19).
+    let weekOpen = false;
+    // Entry -> count. An entry with no count is at 0.
+    const counts = new Map();
+    // The entries of the last accepted All payload, and that payload, which a failed refresh drops (PR-F1).
+    let entries = [];
+    let allData = null;
+    // The entries the count inputs are bound to: input i counts listEntries[i] (AR-3).
+    let listEntries = [];
+    let countList = element('ul', 'routine-review__week-counts');
+    // The preview control and its counts sit between the status line and the body, and stay
+    // in place while the body redraws, so a count input keeps focus.
+    const weekPanel = element('div', 'routine-review__week');
+    weekPanel.hidden = true;
+    status.after(weekPanel);
+    const weekButton = element('button', 'ui-btn ui-btn--small routine-review__week-toggle', 'Preview a week');
+    weekButton.type = 'button';
+    weekButton.dataset.reviewFocus = 'week';
+
     function settle() {
         region.dataset.reviewHandled = String((Number(region.dataset.reviewHandled) || 0) + 1);
     }
@@ -127,24 +169,113 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
         return active.dataset.reviewFocus ?? 'heading';
     }
 
-    // Focus never falls to <body>: Retry in the failure state, else the same control, else the heading.
+    // Focus never falls to <body>: a control still in place keeps it; else Retry in the
+    // failure state, else the same control, else the heading.
     function restoreFocus(key) {
         const controls = [...region.querySelectorAll('[data-review-focus]')];
-        const target = controls.find(node => node.dataset.reviewFocus === 'retry')
-            ?? controls.find(node => node.dataset.reviewFocus === key)
-            ?? heading;
+        const same = controls.find(node => node.dataset.reviewFocus === key);
+        if (same && same === doc.activeElement) return;
+        const target = controls.find(node => node.dataset.reviewFocus === 'retry') ?? same ?? heading;
         if (doc.activeElement !== target) target.focus();
     }
 
-    function render(scope, state, { statusContent = [], bodyContent = [] } = {}) {
+    /** The scope line reads as the week preview on All while it is open and has entries. */
+    function weekMode(scope) {
+        return scope === 'all' && weekOpen && entries.length > 0;
+    }
+
+    /**
+     * Draw a state. `keepStatus` leaves the status line and `aria-busy` as they are, so a
+     * redraw during an update keeps "Updating…" and a redraw after a failure keeps Retry.
+     */
+    function render(scope, state, { statusContent = [], bodyContent = [], keepStatus = false } = {}) {
         const key = focusedKey();
-        scopeLine.textContent = scopeLabel(scope);
+        // A focused count input is found again by its entry, because a new list can move it.
+        const focusedEntry = key?.startsWith('count-') ? listEntries[Number(key.slice('count-'.length))] : undefined;
+        scopeLine.textContent = weekMode(scope) ? WEEK_SCOPE : scopeLabel(scope);
         region.dataset.reviewState = state;
-        region.removeAttribute('aria-busy');
-        status.replaceChildren(...statusContent);
+        if (!keepStatus) {
+            region.removeAttribute('aria-busy');
+            status.replaceChildren(...statusContent);
+        }
         body.replaceChildren();
         appendLines(body, bodyContent);
-        if (key !== null) restoreFocus(key);
+        showWeekPanel(scope, state);
+        if (key === null) return;
+        if (focusedEntry === undefined) {
+            restoreFocus(key);
+        } else {
+            const index = listEntries.indexOf(focusedEntry);
+            restoreFocus(index < 0 ? 'heading' : `count-${index}`);
+        }
+    }
+
+    // Each input is bound to its entry by its index in `listEntries`, and its id is built from
+    // that index, never from routine text (AR-3).
+    function countItem(entry, index) {
+        const id = `routine-review-week-count-${index}`;
+        const label = element('label', 'routine-review__week-label');
+        label.htmlFor = id;
+        label.append(element('span', 'visually-hidden', 'Times this week: '), entryLabel(entry));
+        const input = element('input', 'ui-field ui-field-input routine-review__week-input');
+        input.id = id;
+        input.type = 'number';
+        input.setAttribute('min', '0');
+        input.setAttribute('max', String(MAX_COUNT));
+        input.setAttribute('step', '1');
+        input.value = String(counts.get(entry) ?? 0);
+        input.dataset.reviewCount = String(index);
+        input.dataset.reviewFocus = `count-${index}`;
+        const item = appendLines(element('li', 'routine-review__week-count'), [label, input]);
+        if (entry === UNASSIGNED) {
+            // Criterion 14's label wins over the tab's "Unknown" for this entry; the note says what it holds.
+            const note = element('span', 'routine-review__week-note', 'rows with no routine name');
+            note.id = 'routine-review-week-unassigned-note';
+            input.setAttribute('aria-describedby', note.id);
+            appendLines(item, [note]);
+        }
+        return item;
+    }
+
+    /**
+     * The preview control shows on All while the review has a result with rows, and after a
+     * failed refresh while the preview is open, so the counts stay beside Retry (criterion 24).
+     * The count list is rebuilt only for a new list of entries; otherwise its inputs stay.
+     */
+    function showWeekPanel(scope, state) {
+        const shown = scope === 'all' && entries.length > 0
+            && (state === 'ready' || state === 'updating' || (state === 'error' && weekOpen));
+        if (!shown) {
+            weekPanel.hidden = true;
+            weekPanel.replaceChildren();
+            return;
+        }
+        if (listEntries !== entries) {
+            listEntries = entries;
+            const list = appendLines(element('ul', 'routine-review__week-counts'), entries.map(countItem));
+            countList.replaceWith(list);
+            countList = list;
+        }
+        weekButton.setAttribute('aria-expanded', String(weekOpen));
+        weekPanel.hidden = false;
+        // Line breaks keep its text apart from the status line's and the counts' (as appendLines does).
+        if (weekButton.parentNode !== weekPanel) weekPanel.replaceChildren('\n', weekButton, '\n');
+        if (!weekOpen) countList.remove();
+        else if (countList.parentNode !== weekPanel) weekPanel.append(countList);
+    }
+
+    /** A newly accepted All payload: a new entry joins at 0, and an entry it lacks loses its count (AR-2). */
+    function acceptAll(data) {
+        allData = data;
+        const next = weekEntries(data);
+        if (next.length === entries.length && next.every((entry, index) => entry === entries[index])) return;
+        entries = next;
+        [...counts.keys()].filter(entry => !next.includes(entry)).forEach(entry => counts.delete(entry));
+    }
+
+    /** The body for `week`: the criterion-29 prompt while it has no rows, else its totals. */
+    function weekContent(week) {
+        return rowCount(week) === 0 ? [element('p', 'routine-review__note', WEEK_PROMPT)] : resultContent(week, true);
     }
 
     function exerciseItem(row) {
@@ -152,7 +283,7 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
         const expanded = openDetails.has(id);
         const button = element(
             'button', 'ui-btn ui-btn--ghost ui-btn--small routine-review__detail-toggle',
-            `${row.exercise} · ${setsText(row.sets)}`,
+            `${row.exercise} · ${amountText(row, row.sets, 'set', { named: false })}`,
         );
         button.type = 'button';
         button.setAttribute('aria-expanded', String(expanded));
@@ -179,7 +310,21 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
         return appendLines(element('li'), [button, panel]);
     }
 
-    function resultContent(data) {
+    // The week lists each included routine's exercises under a plain-text "<routine> × N"
+    // heading, in the count list's order (criterion 12).
+    function exerciseGroups(exercises) {
+        return entries.flatMap(entry => {
+            const rows = exercises.filter(row => entryOf(row.routine) === entry);
+            if (!rows.length) return [];
+            return [appendLines(element('li', 'routine-review__week-group'), [
+                element('h5', 'routine-review__week-routine', `${entryLabel(entry)} × ${rows[0].occurrences}`),
+                appendLines(element('ul', 'routine-review__list'), rows.map(exerciseItem)),
+            ])];
+        });
+    }
+
+    /** The review of `data`; `week` groups its exercises by routine for the week preview. */
+    function resultContent(data, week = false) {
         const notCounted = data.not_counted ?? { rows: 0, sets: 0 };
         const muscles = data.muscles.map(muscle => appendLines(element('li', 'routine-review__muscle'), [
             element('p', 'routine-review__muscle-total', muscleText(muscle)),
@@ -196,9 +341,9 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
                     `${setsText(notCounted.sets)} not counted toward muscle credits — exercise mapping unavailable.`)
                 : null,
             section('Muscles', muscles, 'routine-review__list routine-review__list--muscles'),
-            section('Exercises', data.exercises.map(exerciseItem)),
+            section('Exercises', week ? exerciseGroups(data.exercises) : data.exercises.map(exerciseItem)),
             section('Not counted: mobility or recovery',
-                data.excluded.map(row => element('li', null, `${row.exercise} · ${setsText(row.sets)}`))),
+                data.excluded.map(row => element('li', null, `${row.exercise} · ${amountText(row, row.sets, 'set')}`))),
             section('Not counted: format not supported',
                 data.unsupported_format.map(row => element('li', null, `${row.exercise} · ${unsupportedText(row)}`))),
             element('p', 'routine-review__note', TWO_METHODS),
@@ -206,11 +351,11 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
     }
 
     function showResult(scope, data) {
-        const rows = data.exercises.length + data.excluded.length + data.unsupported_format.length;
-        if (rows === 0) {
+        if (scope === 'all') acceptAll(data);
+        if (rowCount(data) === 0) {
             render(scope, 'empty', { bodyContent: [element('p', 'routine-review__note', 'No exercises to review.')] });
         } else {
-            render(scope, 'ready', { bodyContent: resultContent(data) });
+            render(scope, 'ready', { bodyContent: weekMode(scope) ? weekContent(weekTotal(data, counts)) : resultContent(data) });
         }
         shownScope = scope;
     }
@@ -219,6 +364,8 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
         const retry = element('button', 'ui-btn ui-btn--small routine-review__retry', 'Retry');
         retry.type = 'button';
         retry.dataset.reviewFocus = 'retry';
+        // No week totals until a new All payload is accepted (PR-F1); the counts are kept.
+        if (scope === 'all') allData = null;
         render(scope, 'error', { statusContent: ['Review unavailable · ', retry] });
         shownScope = null;
     }
@@ -268,6 +415,8 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
         scopeLine.textContent = '';
         status.replaceChildren();
         body.replaceChildren();
+        // The preview's open state and counts are kept for the next opening (criterion 18).
+        showWeekPanel(null, 'closed');
     }
 
     /** The one stale signal: nothing while closed, a fresh load while open (criteria 16 and 19). */
@@ -275,8 +424,9 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
         if (open) load();
     }
 
+    // Retry and the exercise details share this listener; the preview button has its own (AR-1).
     function onRegionClick(event) {
-        const control = event.target.closest('[data-review-focus]');
+        const control = event.target.closest('[data-review-focus="retry"], [data-review-detail]');
         if (!control || !region.contains(control)) return;
         if (control.dataset.reviewFocus === 'retry') {
             load();
@@ -291,9 +441,45 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
         else openDetails.delete(id);
     }
 
+    // Opening or closing the preview redraws the All result from the cached payload and sends
+    // nothing. During an update the busy state stays; after a failure the body stays empty.
+    function onWeekToggle() {
+        weekOpen = !weekOpen;
+        const state = region.dataset.reviewState;
+        const result = shownScope === 'all' && allData !== null;
+        render('all', state, {
+            bodyContent: result ? (weekOpen ? weekContent(weekTotal(allData, counts)) : resultContent(allData)) : [],
+            keepStatus: state !== 'ready',
+        });
+    }
+
+    // A count commits on `change`, never on `input`, so nothing is announced while a value is
+    // typed (criterion 32). A count change sends nothing and redraws only the totals, from the
+    // last accepted All payload, and only while that result is shown: never after a failed
+    // refresh (PR-F1). During an update the busy state and "Updating…" stay.
+    function onRegionChange(event) {
+        const index = event.target.dataset?.reviewCount;
+        if (index === undefined) return;
+        const input = event.target;
+        const entry = listEntries[Number(index)];
+        const previous = counts.get(entry) ?? 0;
+        const count = parseCount(input.value);
+        // An entry that is not a whole number from 0 to 7 is not applied (criterion 3).
+        input.value = String(count ?? previous);
+        if (count === null || count === previous) return;
+        counts.set(entry, count);
+        if (shownScope !== 'all' || allData === null) return;
+        const state = region.dataset.reviewState;
+        const week = weekTotal(allData, counts);
+        render('all', state, { bodyContent: weekContent(week), keepStatus: true });
+        if (state === 'ready') status.textContent = `Week preview updated: ${countText(week.prescribed_sets, 'prescribed set')}.`;
+    }
+
     const onToggleClick = () => setOpen(!open);
     toggle.addEventListener('click', onToggleClick);
     region.addEventListener('click', onRegionClick);
+    region.addEventListener('change', onRegionChange);
+    weekButton.addEventListener('click', onWeekToggle);
     doc.addEventListener('workout-plan:view-change', invalidate);
     doc.addEventListener('workout-plan:volume-affecting-change', invalidate);
 
@@ -302,6 +488,8 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
         destroy() {
             toggle.removeEventListener('click', onToggleClick);
             region.removeEventListener('click', onRegionClick);
+            region.removeEventListener('change', onRegionChange);
+            weekButton.removeEventListener('click', onWeekToggle);
             doc.removeEventListener('workout-plan:view-change', invalidate);
             doc.removeEventListener('workout-plan:volume-affecting-change', invalidate);
         },
