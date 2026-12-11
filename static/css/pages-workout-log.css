@@ -9,7 +9,7 @@
 .log-exercise .exercise-name { overflow-wrap: anywhere; font-weight: 600; }
 .log-exercise img, .log-thumbnail-placeholder { width: 32px; height: 32px; flex: none; border-radius: var(--ui-control-radius); background: var(--surface-1); }
 .log-exercise img { object-fit: cover; }
-.log-exercise button { margin-left: auto; padding-inline: 4px; min-height: 32px; }
+.log-exercise button { padding-inline: 4px; min-height: 32px; }
 .log-card-only, .log-details, .log-prescription, .log-field-label { display: none; }
 .log-sort { display: inline-flex; align-items: center; gap: 2px; background: none; border: 0; padding: 0; font: inherit; color: inherit; }
 .log-sort i { font-size: 10px; }
@@ -35,14 +35,54 @@
   /* The native date control fits its column at the caption size. */
   .date-input { padding-inline: 2px; font-size: 12px; }
   .date-input::-webkit-calendar-picker-indicator { margin: 0; padding: 0; }
+  /* 1275px is the other columns' 1052px, the Exercise column's 221px floor and the
+     two border pixels. It fits a 1360px window beside a 17px scrollbar. */
   .ui-data-table { min-width: 1275px; }
-  .ui-data-table [headers^="log-planned"] { color: var(--ink-2); text-align: right; }
+  .ui-data-table [headers^="log-planned"] { color: var(--ink-2); }
   .ui-data-table [data-key="planned_sets"], .ui-data-table [data-key="scored_min_reps"] { border-left: 1px solid var(--ui-hairline); }
+  .ui-data-table :is(th[scope="colgroup"], [headers^="log-planned"], th[id^="log-planned_"], th[id^="log-scored_"]) { text-align: center; }
+  /* Two-word labels always take two lines. The sort mark takes no layout width (it
+     overhangs the label), so the label alone is centred. */
+  :is(th[id^="log-planned_"], th[id^="log-scored_"]) .log-sort { gap: 0; inline-size: min-content; }
+  :is(th[id^="log-planned_"], th[id^="log-scored_"]) .log-sort i { width: 0; position: relative; left: 1px; }
+  /* Equal space on either side centres values. Wider values can use the empty
+     track on the right, then wrap within the field. */
+  .scored-value-container { max-width: 80px; margin-inline: auto; }
+  .scored-value-container .ui-field { display: grid; grid-template-columns: 12px minmax(0, 1fr) 12px; gap: 0; justify-content: start; justify-items: center; padding-inline: 2px; }
+  .scored-value-container .progression-indicator { grid-area: 1 / 1; }
+  .scored-value-container .editable-text {
+    grid-area: 1 / 2;
+    justify-self: safe center;
+    inline-size: max-content;
+    max-inline-size: calc(100% + 12px);
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+  /* The Exercise column takes what the other columns leave, up to 320px. Past
+     that, the eleven number columns share the extra width. 1056px is the other
+     columns' 1052px, the table's two border pixels and 2px of slack, so rounding
+     at a smaller text size never makes the table scroll. */
+  [role="region"]:has(> .workout-log-table) { container-type: inline-size; }
   col[data-column="number"] { width: 34px; }
   col[data-column="routine"] { width: 102px; }
-  col[data-column^="planned_"] { width: 54px; }
-  col[data-column^="scored_"] { width: 62px; }
-  col[data-column="scored_weight"] { width: 76px; }
+  col[data-column="exercise"] { width: clamp(221px, 100cqi - 1056px, 320px); }
+  col:is([data-column^="planned_"], [data-column^="scored_"]) {
+    --log-share: max(0px, (100cqi - 1376px) / 11);
+    width: calc(var(--log-width) + var(--log-share));
+  }
+  /* A Planned column fits its heading, its sort mark and its widest value. A Logged
+     column fits the mark column and three-digit reps, RIR 10, RPE 10.0 or 1000.0 kg.
+     The first column of each group also holds the group's 1px border. */
+  col[data-column="planned_sets"] { --log-width: 48px; }
+  col:is([data-column="planned_min_reps"], [data-column="planned_max_reps"]) { --log-width: 52px; }
+  col[data-column="planned_rir"] { --log-width: 42px; }
+  col[data-column="planned_rpe"] { --log-width: 46px; }
+  col[data-column="planned_weight"] { --log-width: 63px; }
+  col[data-column="scored_min_reps"] { --log-width: 67px; }
+  col[data-column="scored_max_reps"] { --log-width: 66px; }
+  col[data-column="scored_rir"] { --log-width: 58px; }
+  col[data-column="scored_rpe"] { --log-width: 70px; }
+  col[data-column="scored_weight"] { --log-width: 88px; }
   col[data-column="last_progression_date"] { width: 122px; }
   col[data-column="status"] { width: 86px; }
   col[data-column="actions"] { width: 56px; }
@@ -87,6 +127,7 @@
   /* The routine caption and the status share the second row, under the name.
      The thumbnail hangs 18px below the 22px name line, beside that row. */
   .ui-record-card .log-exercise { align-items: flex-start; gap: 12px; }
+  .log-exercise button { margin-left: auto; }
   .log-exercise .exercise-name { font-size: 16px; line-height: 22px; }
   .log-exercise img, .log-thumbnail-placeholder { width: 40px; height: 40px; margin-bottom: -18px; }
   .ui-record-card [data-key="routine"] {

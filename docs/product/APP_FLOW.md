@@ -412,7 +412,7 @@ in both directions.
 | Progression status check | API | `GET /check_progression/<log_id>` |
 | Delete row | API | `POST /delete_workout_log` |
 | Clear Log | Presentation → API | Modal, then `POST /clear_workout_log` |
-| Reference video / thumbnail | Presentation | A curated video opens the shared video modal. The video button opens a YouTube search in a new tab when the exercise lacks a valid video ID. This page is server-rendered, so its media path is revalidated at render by the `safe_media_path` Jinja filter — the only template in the application that uses it. The video itself loads from YouTube and needs internet ([third-party assets](#third-party-assets--all-served-locally)) |
+| Reference video / thumbnail | Presentation | A curated video opens the shared video modal. The video button opens a YouTube search in a new tab when the exercise lacks a valid video ID. The Workout Plan's lookup (`resolve_exercise_media_path()`) uses a stored media path when it passes validation and otherwise looks for a bundled picture. This page is server-rendered, so its media path is revalidated at render by the `safe_media_path` Jinja filter — the only template in the application that uses it. The video itself loads from YouTube and needs internet ([third-party assets](#third-party-assets--all-served-locally)) |
 
 Logged reps accept whole numbers of at least 0 within SQLite's integer range. The minimum cannot
 exceed a usable maximum. A saved value displays as the stored number, so a zero displays as `0`,
