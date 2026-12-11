@@ -112,11 +112,20 @@ test.describe('one-off week preview capture (#885, never merged)', () => {
           const counts = region.getByRole('spinbutton', { name: /^Times this week: / });
           await weekExpect(counts).toHaveCount(2);
           await prepareForScreenshot(page);
-          const shot = (state: string) => region.screenshot({
-            path: `${WEEK_SHOT_DIR}/week-preview-${viewport.name}-${theme}-${state}.png`,
-            animations: 'disabled',
-            caret: 'hide',
-          });
+          // A full-page shot clipped to the region: an element shot scrolls the
+          // region under the fixed navbar, which then covers its heading.
+          const shot = async (state: string) => {
+            await page.evaluate(() => window.scrollTo(0, 0));
+            const box = await region.boundingBox();
+            if (!box) throw new Error('the review region has no box');
+            await page.screenshot({
+              path: `${WEEK_SHOT_DIR}/week-preview-${viewport.name}-${theme}-${state}.png`,
+              fullPage: true,
+              clip: { x: box.x, y: box.y, width: box.width, height: box.height },
+              animations: 'disabled',
+              caret: 'hide',
+            });
+          };
           await shot('1-opening');
           for (const [index, value] of [[0, 2], [1, 1]] as const) {
             await counts.nth(index).fill(String(value));
