@@ -1,7 +1,8 @@
 """G7: an attempt-preserving retry summary for one Playwright job.
 
-Reads the built-in JSON reporter of @playwright/test 1.61.0: top-level config, suites,
-errors and stats; one suite per spec file holding specs and nested describe suites;
+Reads the built-in JSON reporter of @playwright/test 1.61.0 and 1.66.0. The
+report contains config, suites, errors and stats, with one suite per spec file
+holding specs and nested describe suites;
 one test per project in each spec; one result per attempt, numbered by a 0-based
 `retry`. Every attempt is appended to the step summary. A missing, malformed,
 unsupported, partial or inconsistent report is stated as unavailable, never as zero
@@ -17,7 +18,7 @@ import sys
 from pathlib import Path
 from typing import Any, NamedTuple
 
-SUPPORTED_PLAYWRIGHT_VERSIONS: tuple[str, ...] = ("1.61.0",)
+SUPPORTED_PLAYWRIGHT_VERSIONS: tuple[str, ...] = ("1.61.0", "1.66.0")
 STATUSES = frozenset({"passed", "failed", "timedOut", "skipped", "interrupted"})
 OUTCOMES = ("expected", "skipped", "unexpected", "flaky")
 CLASSIFICATIONS = (

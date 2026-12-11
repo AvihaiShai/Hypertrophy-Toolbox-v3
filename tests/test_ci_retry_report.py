@@ -1,8 +1,8 @@
 """G7: attempt-preserving Playwright retry report and its CI wiring.
 
-Behaviour runs against tests/fixtures/ci_retry_report/: sanitized copies of real Playwright
-1.61.0 JSON reporter captures of browser-free synthetic specs, with machine paths replaced by
-placeholders. Their provenance is recorded in docs/ci_cd_expansion/PLANNING.md's G7 section.
+Behaviour runs against tests/fixtures/ci_retry_report/, which contains real Playwright
+1.61.0 and 1.66.0 JSON captures of browser-free synthetic specs with machine paths
+replaced by placeholders. See the original G7 plan and the #603 upgrade PR for provenance.
 Every malformed, partial or inconsistent report is derived from them in tmp_path.
 """
 from __future__ import annotations
@@ -401,6 +401,22 @@ def test_every_attempt_is_preserved(name):
     data = load(name)
     step = AVAILABLE[name].step if name in AVAILABLE else "failure"
     assert parsed(analyze(FIXTURES / name, step)) == observed(data)
+
+
+@pytest.mark.parametrize(
+    ("name", "step", "status", "expected_counts"),
+    (
+        ("1.66.0-clean.json", "success", "no-retries", counts(first_attempt=1)),
+        ("1.66.0-mixed.json", "failure", "retries", counts(first_attempt=1, recovered=1, exhausted=1)),
+    ),
+)
+def test_playwright_1_66_captures_preserve_attempts_and_outcomes(name, step, status, expected_counts):
+    result = analyze(FIXTURES / name, step)
+    assert result["reporter_version"] == "1.66.0"
+    assert result["retry_policy"] == {"chromium": 2}
+    assert result["status"] == status
+    assert result["counts"] == expected_counts
+    assert parsed(result) == observed(load(name))
 
 
 def test_failures_and_timeouts_that_pass_on_retry_are_recovered():

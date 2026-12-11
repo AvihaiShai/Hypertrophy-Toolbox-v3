@@ -34,7 +34,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 AXE_PACKAGE = "@axe-core/playwright"
 AXE_PINNED_VERSION = "4.14.1"
-PLAYWRIGHT_CORE_VERSION = "1.61.0"
+PLAYWRIGHT_CORE_VERSION = "1.66.0"
 
 SPEC = REPO_ROOT / "e2e" / "accessibility.spec.ts"
 FIXTURES = REPO_ROOT / "e2e" / "fixtures.ts"
