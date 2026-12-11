@@ -21,6 +21,7 @@ import {
     reviewRequest,
     scopeLabel,
 } from '../routine-review.js';
+import reviewMocks from '../../../../e2e/fixtures/routine-review-mocks.json';
 
 const ROUTINE_A = 'Yarrow Review Day';
 const ROUTINE_B = 'Zinnia Review Day';
@@ -476,5 +477,497 @@ describe('wording', () => {
 
         expect(text(panel)).toBe('Exercise mapping unavailable.');
         expect(remainderLines(panel)).toEqual([]);
+    });
+});
+
+/*
+ * Week preview (#885; docs/training-advisor-week-preview/PLANNING.md, Plan v2 D3 and D4, and the
+ * V2 rows of its criterion -> test table). The All payloads come from the shared mock file, whose
+ * arithmetic week-preview.test.js pins; these cases pin the wiring: where the preview is offered,
+ * index-bound inputs, commit on change, one announcement, focus, the ticket and the failure path.
+ */
+const { week_example: WEEK_EXAMPLE, week_unassigned: WEEK_UNASSIGNED, week_bounds: WEEK_BOUNDS } = reviewMocks.payloads;
+// The payloads' routines; tests/test_routine_review_routes.py pins them.
+const WEEK_A = 'Synthetic Routine A';
+const WEEK_B = 'Synthetic Routine B';
+const WEEK_C = 'Synthetic Routine C';
+const ALL_SCOPE = 'All routines, once each';
+const WEEK_SCOPE = 'Week preview (not saved)';
+const WEEK_PROMPT = "Choose this week's routines: set how many times you'll do each one.";
+const EMPTY_ALL = review({ scope: { kind: 'all', routine: null, routines: [] } });
+
+const previewButton = region => [...region.querySelectorAll('button')].find(button => text(button) === 'Preview a week');
+const countInputs = region => [...region.querySelectorAll('input')];
+const countName = input => text(document.querySelector(`label[for="${input.id}"]`));
+const countInput = (region, label) => countInputs(region).find(input => countName(input) === `Times this week: ${label}`);
+const countState = region => countInputs(region).map(input => [countName(input).replace('Times this week: ', ''), input.value]);
+const headingText = region => text(region.querySelector('#routine-review-heading'));
+const statusText = region => text(region.querySelector('[data-review-status]'));
+const headlines = region => lines(region, '.routine-review__headline');
+const retryButton = region => [...region.querySelectorAll('button')].find(button => text(button) === 'Retry');
+
+/** Type into a count without committing it: the `input` event only. */
+function typeCount(input, value) {
+    input.value = String(value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+/** Type a count and commit it, as Enter, an arrow key or leaving the field does (`change`). */
+function commitCount(input, value) {
+    typeCount(input, value);
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+/** The review on All with `data`, and the week preview opened. */
+async function openWeek(data = WEEK_EXAMPLE) {
+    scope = 'all';
+    const opened = await openWith(data);
+    previewButton(opened.region).click();
+    return opened;
+}
+
+/** Answer the latest request with `data` after a plan event, as a saved edit does. */
+async function refreshWith(api, data, event = 'workout-plan:volume-affecting-change') {
+    emit(event);
+    api.calls.at(-1).respond(data);
+    await flush();
+}
+
+const sectionLines = region => Object.fromEntries([...region.querySelectorAll('.routine-review__section')]
+    .map(node => [text(node.querySelector('h4')), lines(node, ':scope > ul > li')]));
+
+describe('week preview (#885)', () => {
+    describe('where it is offered', () => {
+        it('is offered on All once the result has rows, starts collapsed, and leaves the All review as it was (criteria 1, 17)', async () => {
+            scope = 'all';
+            const { api, region } = await openWith(WEEK_EXAMPLE);
+            const button = previewButton(region);
+
+            expect([button.type, button.getAttribute('aria-expanded')]).toEqual(['button', 'false']);
+            expect(countInputs(region)).toEqual([]);
+            expect(headingText(region)).toBe(`Routine review: ${ALL_SCOPE}`);
+            expect(headlines(region)).toEqual(['7 prescribed sets']);
+            expect(lines(region, '.routine-review__contributions li')[0]).toBe('Bench Press · 3 sets · indirect · 1.5 credits');
+            expect(lines(region, '.routine-review__detail-toggle')[0]).toBe('Bench Press · 3 sets');
+            expect(text(region)).not.toContain(WEEK_PROMPT);
+            expect(api.calls).toHaveLength(1);
+        });
+
+        it('a routine tab shows only its own review, with no preview control (criterion 17)', async () => {
+            const { region } = await openWith(POPULATED);
+
+            expect(headingText(region)).toBe(`Routine review: ${ROUTINE_A}`);
+            expect([previewButton(region), countInputs(region)]).toEqual([undefined, []]);
+            expect(text(region)).not.toContain('Preview a week');
+        });
+
+        it('an empty plan shows No exercises to review. and offers no preview (criterion 30)', async () => {
+            scope = 'all';
+            const { region } = await openWith(EMPTY_ALL);
+
+            expect(region.dataset.reviewState).toBe('empty');
+            expect(text(region)).toContain('No exercises to review.');
+            expect(text(region)).not.toContain('Preview a week');
+        });
+
+        it('a failed All load with the preview closed shows the review\'s error state, with no preview control', async () => {
+            scope = 'all';
+            const { api, region } = await openWith(WEEK_EXAMPLE);
+
+            emit('workout-plan:volume-affecting-change');
+            api.calls[1].fail();
+            await flush();
+
+            expect([region.dataset.reviewState, statusText(region)]).toEqual(['error', 'Review unavailable · Retry']);
+            expect(text(region)).not.toContain('Preview a week');
+            expect(countInputs(region)).toEqual([]);
+        });
+    });
+
+    describe('counts', () => {
+        it('opens with every count at 0, the week scope line and the prompt, sending nothing (criteria 2, 29)', async () => {
+            const { api, region } = await openWeek();
+
+            expect(previewButton(region).getAttribute('aria-expanded')).toBe('true');
+            expect(headingText(region)).toBe(`Routine review: ${WEEK_SCOPE}`);
+            expect(countState(region)).toEqual([[WEEK_A, '0'], [WEEK_B, '0']]);
+            countInputs(region).forEach(input => expect(['type', 'min', 'max', 'step'].map(name => input.getAttribute(name)))
+                .toEqual(['number', '0', '7', '1']));
+            expect(lines(region, '.routine-review__note')).toEqual([WEEK_PROMPT]);
+            expect(text(region)).not.toMatch(/prescribed set|No exercises to review|All routines, once each/);
+            expect([region.dataset.reviewState, statusText(region)]).toEqual(['ready', '']);
+            expect(api.calls).toHaveLength(1);
+        });
+
+        it('a committed count redraws the totals and announces once; typing changes and announces nothing (criteria 4, 32)', async () => {
+            const { region } = await openWeek();
+            const status = region.querySelector('[data-review-status]');
+            const mutations = [];
+            new MutationObserver(records => mutations.push(...records))
+                .observe(status, { childList: true, characterData: true, subtree: true });
+            const countA = countInput(region, WEEK_A);
+            countA.focus();
+
+            typeCount(countA, 1);
+            await flush();
+            expect([mutations.length, headlines(region), statusText(region)]).toEqual([0, [], '']);
+
+            countA.dispatchEvent(new Event('change', { bubbles: true }));
+            await flush();
+            expect([mutations.length, statusText(region)]).toEqual([1, 'Week preview updated: 5 prescribed sets.']);
+            expect(headlines(region)).toEqual(['5 prescribed sets']);
+            expect(document.activeElement).toBe(countA);
+
+            // Every count at 1 still reads as the unsaved week preview, never as All (criterion 2).
+            commitCount(countInput(region, WEEK_B), 1);
+            expect([headlines(region), statusText(region)]).toEqual([['7 prescribed sets'], 'Week preview updated: 7 prescribed sets.']);
+            expect(headingText(region)).toBe(`Routine review: ${WEEK_SCOPE}`);
+            expect(text(region)).not.toContain(ALL_SCOPE);
+        });
+
+        it('every count back at 0 shows the prompt again and announces 0 prescribed sets', async () => {
+            const { region } = await openWeek();
+            const countA = countInput(region, WEEK_A);
+
+            commitCount(countA, 2);
+            commitCount(countA, 0);
+
+            expect(lines(region, '.routine-review__note')).toEqual([WEEK_PROMPT]);
+            expect([headlines(region), region.dataset.reviewState]).toEqual([[], 'ready']);
+            expect(statusText(region)).toBe('Week preview updated: 0 prescribed sets.');
+        });
+
+        it('an entry that is not a whole number from 0 to 7 is not applied: the count keeps its value and nothing is announced (criterion 3)', async () => {
+            const { region } = await openWeek();
+            const countA = countInput(region, WEEK_A);
+            commitCount(countA, 1);
+
+            for (const value of ['8', '-1', '2.5', '']) {
+                commitCount(countA, value);
+                expect([value, countA.value, headlines(region), statusText(region)])
+                    .toEqual([value, '1', ['5 prescribed sets'], 'Week preview updated: 5 prescribed sets.']);
+            }
+            commitCount(countA, '02');
+            expect([countA.value, headlines(region)]).toEqual(['2', ['10 prescribed sets']]);
+        });
+
+        it('each input is bound to its own entry: a routine named Unassigned and the rows with no routine name stay apart (AR-3; criteria 14-16)', async () => {
+            const { region } = await openWeek(WEEK_UNASSIGNED);
+            const inputs = countInputs(region);
+            const [named, literal, unassigned] = inputs;
+
+            expect(inputs.map(countName)).toEqual([
+                `Times this week: ${WEEK_A}`, 'Times this week: Unassigned', 'Times this week: Unassigned',
+            ]);
+            expect(inputs.map(input => input.id)).toEqual([0, 1, 2].map(index => `routine-review-week-count-${index}`));
+            // Only the Unassigned entry is described, and the description is shown.
+            const note = document.getElementById(unassigned.getAttribute('aria-describedby'));
+            expect([text(note), note.hidden, region.contains(note)]).toEqual(['rows with no routine name', false, true]);
+            expect([named, literal].map(input => input.hasAttribute('aria-describedby'))).toEqual([false, false]);
+
+            commitCount(unassigned, 1);
+            expect([headlines(region), inputs.map(input => input.value)]).toEqual([['2 prescribed sets'], ['0', '0', '1']]);
+            commitCount(literal, 1);
+            expect([headlines(region), inputs.map(input => input.value)]).toEqual([['6 prescribed sets'], ['0', '1', '1']]);
+            commitCount(unassigned, 0);
+            expect([headlines(region), inputs.map(input => input.value)]).toEqual([['4 prescribed sets'], ['0', '1', '0']]);
+        });
+    });
+
+    describe('wording', () => {
+        it('lines show each routine\'s count beside the scaled numbers and name the routine; the review\'s lines stay (criteria 4, 12; PR-F2, PR-F3)', async () => {
+            const { region } = await openWeek();
+            commitCount(countInput(region, WEEK_A), 2);
+            commitCount(countInput(region, WEEK_B), 1);
+
+            expect(headlines(region)).toEqual(['12 prescribed sets']);
+            expect(lines(region, '.routine-review__muscle-total')).toEqual([
+                'Front-Shoulder — 5 credits', 'Middle-Shoulder — 1 credit', 'Triceps — 4 credits', 'Chest — 6 credits', 'Traps — 1 credit',
+            ]);
+            expect(lines(region, '.routine-review__contributions li').slice(0, 2)).toEqual([
+                `Bench Press · 6 sets (3 × 2 sessions of ${WEEK_A}) · indirect · 3 credits`,
+                `Overhead Press · 2 sets (2 × 1 session of ${WEEK_B}) · direct · 2 credits`,
+            ]);
+            // Each routine's exercises under a plain-text "<routine> × N" heading, in the count list's order.
+            const groups = [...region.querySelectorAll('.routine-review__section h5')]
+                .map(heading => [text(heading), lines(heading.parentElement, '.routine-review__detail-toggle')]);
+            expect(groups).toEqual([
+                [`${WEEK_A} × 2`, ['Bench Press · 6 sets (3 × 2 sessions)', 'Synthetic Unmapped Lunge · 4 sets (2 × 2 sessions)']],
+                [`${WEEK_B} × 1`, ['Overhead Press · 2 sets (2 × 1 session)']],
+            ]);
+            expect(text(region)).toContain('Incomplete review — the muscle totals leave out sets the app could not credit.');
+            expect(text(region)).toContain('4 sets not counted toward muscle credits — exercise mapping unavailable.');
+            expect(lines(region, '.routine-review__note').at(-1)).toBe(TWO_METHODS);
+
+            // An exercise detail still opens on its own.
+            detailButton(region, 501).click();
+            expect([detailButton(region, 501).getAttribute('aria-expanded'), document.getElementById('routine-review-exercise-501').hidden])
+                .toEqual(['true', false]);
+        });
+
+        it('mobility, unsupported and unknown-role lines read as in the review, with the count and the routine (criteria 10, 11, 31)', async () => {
+            const { region } = await openWeek(WEEK_BOUNDS);
+            commitCount(countInput(region, WEEK_A), 2);
+            commitCount(countInput(region, WEEK_B), 1);
+            commitCount(countInput(region, WEEK_C), 1);
+
+            const sections = sectionLines(region);
+            expect(sections['Not counted: mobility or recovery']).toEqual([
+                `Synthetic Hip Opener · 4 sets (2 × 2 sessions of ${WEEK_A})`,
+                `Synthetic Couch Stretch · 1 set (1 × 1 session of ${WEEK_C})`,
+            ]);
+            expect(sections['Not counted: format not supported']).toEqual([
+                `Synthetic Burpee Ladder · EMOM · 20 rounds (10 × 2 sessions of ${WEEK_A})`,
+                `Synthetic Unmapped Lunge · AMRAP · 2 sets (2 × 1 session of ${WEEK_C})`,
+            ]);
+            expect(lines(region, '.routine-review__muscle-total')).toEqual(['Biceps — at least 7 credits', 'Latissimus-Dorsi — 6 credits']);
+            expect(lines(region, '.routine-review__contributions li')).toContain(
+                `Synthetic Lever Row · 6 sets (3 × 2 sessions of ${WEEK_A}) · role not yet reviewed`);
+            expect(headlines(region)).toEqual(['13 prescribed sets']);
+            expect(text(region)).not.toContain('Incomplete review');
+        });
+
+        it('unrecognized formats and a muscle with no known credit keep the review\'s wording in the week', async () => {
+            const { region } = await openWeek(POPULATED);
+            commitCount(countInput(region, ROUTINE_A), 2);
+
+            expect(sectionLines(region)['Not counted: format not supported']).toEqual([
+                `Synthetic Burpee Ladder · EMOM · 20 rounds (10 × 2 sessions of ${ROUTINE_A})`,
+                `Synthetic Finisher · AMRAP · 6 sets (3 × 2 sessions of ${ROUTINE_A})`,
+                `Synthetic Legacy Dip · Unrecognized format · 6 sets (3 × 2 sessions of ${ROUTINE_A})`,
+                `Synthetic Cased Row · Unrecognized format · 2 sets (1 × 2 sessions of ${ROUTINE_A})`,
+            ]);
+            expect(lines(region, '.routine-review__muscle-total')).toEqual([
+                'Biceps — at least 4 credits', 'Triceps — 3 credits', 'Chest — 6 credits', 'Forearms — credit unknown',
+            ]);
+        });
+    });
+
+    describe('controls and focus', () => {
+        it('the preview button opens and closes once per click and keeps focus; a clicked count input gains no aria-expanded (AR-1)', async () => {
+            scope = 'all';
+            const { api, region } = await openWith(WEEK_EXAMPLE);
+            const button = previewButton(region);
+            button.focus();
+
+            button.click();
+            expect([button.getAttribute('aria-expanded'), countInputs(region).length, document.activeElement]).toEqual(['true', 2, button]);
+            const countA = countInput(region, WEEK_A);
+            countA.click();
+            expect(countA.hasAttribute('aria-expanded')).toBe(false);
+            commitCount(countA, 2);
+
+            button.click();
+            expect([button.getAttribute('aria-expanded'), countInputs(region), document.activeElement]).toEqual(['false', [], button]);
+            expect([headingText(region), headlines(region), statusText(region)])
+                .toEqual([`Routine review: ${ALL_SCOPE}`, ['7 prescribed sets'], '']);
+
+            button.click();
+            expect([button.getAttribute('aria-expanded'), countState(region), headlines(region)])
+                .toEqual(['true', [[WEEK_A, '2'], [WEEK_B, '0']], ['10 prescribed sets']]);
+            expect(api.calls).toHaveLength(1);
+        });
+
+        it('focus stays on a count input through a refresh, follows its entry when the list changes, and goes to the heading when the entry leaves', async () => {
+            const aster = 'Aster Week Day';
+            const withAster = {
+                ...WEEK_EXAMPLE,
+                exercises: [row(31, 'Synthetic Flat Press', 3, { direct: ['Chest'] }, { routine: aster }), ...WEEK_EXAMPLE.exercises],
+            };
+            const { api, region } = await openWeek();
+            commitCount(countInput(region, WEEK_B), 1);
+            const countB = countInput(region, WEEK_B);
+            countB.focus();
+            typeCount(countB, 3);
+
+            // The same entries: the same inputs stay, with focus and the value being typed.
+            await refreshWith(api, WEEK_EXAMPLE);
+            expect([countInput(region, WEEK_B), document.activeElement, countB.value]).toEqual([countB, countB, '3']);
+            commitCount(countB, 1);
+
+            // A routine that sorts first moves B's input to a new index; focus follows B.
+            await refreshWith(api, withAster);
+            expect(countState(region)).toEqual([[aster, '0'], [WEEK_A, '0'], [WEEK_B, '1']]);
+            expect(countInput(region, WEEK_B)).not.toBe(countB);
+            expect(document.activeElement).toBe(countInput(region, WEEK_B));
+
+            await refreshWith(api, WEEK_UNASSIGNED);
+            expect(document.activeElement.id).toBe('routine-review-heading');
+        });
+
+        it('destroy() removes the delegated change listener', async () => {
+            const { region } = await openWeek();
+            const countA = countInput(region, WEEK_A);
+
+            mounted.splice(0).forEach(instance => instance.destroy());
+            commitCount(countA, 2);
+
+            expect([headlines(region), statusText(region), lines(region, '.routine-review__note')]).toEqual([[], '', [WEEK_PROMPT]]);
+        });
+    });
+
+    describe('lifetime', () => {
+        it('counts and the open preview survive a routine tab and closing the review; a one-routine result drops no count (AR-2; criteria 17, 18)', async () => {
+            const { api, region, toggle } = await openWeek();
+            commitCount(countInput(region, WEEK_A), 2);
+            commitCount(countInput(region, WEEK_B), 1);
+
+            scope = WEEK_A;
+            await refreshWith(api, chestOnly('Bench Press', 3, { kind: 'routine', routine: WEEK_A, routines: [WEEK_A] }),
+                'workout-plan:view-change');
+            expect(api.calls.at(-1)).toMatchObject({ method: 'POST', body: { routine: WEEK_A } });
+            expect([headingText(region), headlines(region)]).toEqual([`Routine review: ${WEEK_A}`, ['3 prescribed sets']]);
+            expect([previewButton(region), countInputs(region)]).toEqual([undefined, []]);
+            expect(text(region)).not.toContain(WEEK_SCOPE);
+
+            scope = 'all';
+            await refreshWith(api, WEEK_EXAMPLE, 'workout-plan:view-change');
+            expect(previewButton(region).getAttribute('aria-expanded')).toBe('true');
+            expect([countState(region), headlines(region)]).toEqual([[[WEEK_A, '2'], [WEEK_B, '1']], ['12 prescribed sets']]);
+
+            toggle.click();
+            expect([region.hidden, region.dataset.reviewState]).toEqual([true, 'closed']);
+            toggle.click();
+            api.calls.at(-1).respond(WEEK_EXAMPLE);
+            await flush();
+            expect([headingText(region), countState(region), headlines(region)])
+                .toEqual([`Routine review: ${WEEK_SCOPE}`, [[WEEK_A, '2'], [WEEK_B, '1']], ['12 prescribed sets']]);
+        });
+
+        it('a refreshed All result keeps the counts, adds a new routine at 0 and forgets a removed one (criteria 20, 21)', async () => {
+            const { api, region } = await openWeek();
+            commitCount(countInput(region, WEEK_A), 2);
+            commitCount(countInput(region, WEEK_B), 1);
+
+            await refreshWith(api, WEEK_BOUNDS);
+            expect([countState(region), headlines(region)]).toEqual([[[WEEK_A, '2'], [WEEK_B, '1'], [WEEK_C, '0']], ['13 prescribed sets']]);
+
+            await refreshWith(api, WEEK_UNASSIGNED);
+            expect([countState(region), headlines(region)])
+                .toEqual([[[WEEK_A, '2'], ['Unassigned', '0'], ['Unassigned', '0']], ['6 prescribed sets']]);
+
+            // B left the list, so it comes back at 0.
+            await refreshWith(api, WEEK_EXAMPLE);
+            expect([countState(region), headlines(region)]).toEqual([[[WEEK_A, '2'], [WEEK_B, '0']], ['10 prescribed sets']]);
+            expect(api.calls.map(call => call.method)).toEqual(['GET', 'GET', 'GET', 'GET']);
+        });
+
+        it('reads and writes no browser storage or cookie, and a fresh instance (a reload) starts collapsed at 0 (criteria 2, 19, 25)', async () => {
+            const spies = ['getItem', 'setItem', 'removeItem', 'clear', 'key'].map(name => vi.spyOn(Storage.prototype, name));
+            const cookie = document.cookie;
+            const { api, region } = await openWeek();
+            commitCount(countInput(region, WEEK_A), 3);
+            commitCount(countInput(region, WEEK_B), 2);
+
+            expect(headlines(region)).toEqual(['19 prescribed sets']);
+            expect(api.calls).toHaveLength(1);
+            expect([spies.map(spy => spy.mock.calls.length), document.cookie]).toEqual([[0, 0, 0, 0, 0], cookie]);
+
+            // A reload: a new page and a new instance.
+            mounted.splice(0).forEach(instance => instance.destroy());
+            document.body.innerHTML = FIXTURE;
+            const reloaded = await openWith(WEEK_EXAMPLE);
+            expect(previewButton(reloaded.region).getAttribute('aria-expanded')).toBe('false');
+            previewButton(reloaded.region).click();
+            expect(countState(reloaded.region)).toEqual([[WEEK_A, '0'], [WEEK_B, '0']]);
+            expect(spies.map(spy => spy.mock.calls.length)).toEqual([0, 0, 0, 0, 0]);
+        });
+
+        it('a closed review sends nothing on plan events, and the preview reopens as it was (criterion 23)', async () => {
+            const { api, region, toggle } = await openWeek();
+            commitCount(countInput(region, WEEK_A), 1);
+
+            toggle.click();
+            emit('workout-plan:view-change');
+            emit('workout-plan:volume-affecting-change');
+            expect(api.calls).toHaveLength(1);
+
+            toggle.click();
+            api.calls[1].respond(WEEK_EXAMPLE);
+            await flush();
+            expect([countState(region), headlines(region)]).toEqual([[[WEEK_A, '1'], [WEEK_B, '0']], ['5 prescribed sets']]);
+        });
+    });
+
+    describe('refresh and failure', () => {
+        it('while an update is pending, a count change redraws the totals from the last result and keeps the busy state and Updating… (criterion 22)', async () => {
+            const { api, region } = await openWeek();
+            commitCount(countInput(region, WEEK_A), 1);
+
+            emit('workout-plan:volume-affecting-change');
+            commitCount(countInput(region, WEEK_B), 1);
+
+            expect([region.dataset.reviewState, region.getAttribute('aria-busy'), statusText(region)])
+                .toEqual(['updating', 'true', 'Updating…']);
+            expect(headlines(region)).toEqual(['7 prescribed sets']);
+            expect(api.calls).toHaveLength(2);
+            api.calls[1].respond(WEEK_EXAMPLE);
+            await flush();
+            expect([region.dataset.reviewState, region.hasAttribute('aria-busy'), headlines(region)])
+                .toEqual(['ready', false, ['7 prescribed sets']]);
+        });
+
+        it('a late All result never replaces a newer one, and never replaces routine A\'s review (criterion 22)', async () => {
+            const { api, region } = await openWeek();
+            commitCount(countInput(region, WEEK_A), 1);
+
+            emit('workout-plan:volume-affecting-change');
+            emit('workout-plan:volume-affecting-change');
+            api.calls[2].respond(WEEK_BOUNDS);
+            await flush();
+            api.calls[1].respond(WEEK_EXAMPLE);
+            await flush();
+            expect(countState(region)).toEqual([[WEEK_A, '1'], [WEEK_B, '0'], [WEEK_C, '0']]);
+            expect(text(region)).toContain('Synthetic Cable Curl');
+
+            // All -> routine A while a week result is pending.
+            emit('workout-plan:volume-affecting-change');
+            scope = WEEK_A;
+            emit('workout-plan:view-change');
+            api.calls[4].respond(chestOnly('Bench Press', 3, { kind: 'routine', routine: WEEK_A, routines: [WEEK_A] }));
+            await flush();
+            api.calls[3].respond(WEEK_UNASSIGNED);
+            await flush();
+            expect([headingText(region), headlines(region), countInputs(region)]).toEqual([`Routine review: ${WEEK_A}`, ['3 prescribed sets'], []]);
+
+            // The dropped All result pruned nothing.
+            scope = 'all';
+            await refreshWith(api, WEEK_BOUNDS, 'workout-plan:view-change');
+            expect(countState(region)).toEqual([[WEEK_A, '1'], [WEEK_B, '0'], [WEEK_C, '0']]);
+        });
+
+        it('after a failed refresh no totals show, a count change draws none and keeps Retry, and a successful Retry shows the edited plan with the new count (PR-F1, G1-3; criteria 22, 24)', async () => {
+            const { api, region } = await openWeek();
+            commitCount(countInput(region, WEEK_A), 1);
+            commitCount(countInput(region, WEEK_B), 1);
+            expect(headlines(region)).toEqual(['7 prescribed sets']);
+
+            // A saved edit, and its refresh fails.
+            emit('workout-plan:volume-affecting-change');
+            api.calls[1].fail();
+            await flush();
+            expect([region.dataset.reviewState, statusText(region), headingText(region)])
+                .toEqual(['error', 'Review unavailable · Retry', `Routine review: ${WEEK_SCOPE}`]);
+            expect(text(region)).not.toMatch(/prescribed set|credit/);
+            expect(countState(region)).toEqual([[WEEK_A, '1'], [WEEK_B, '1']]);
+
+            // A count change during the failure draws nothing from before the edit, and focus stays.
+            const countA = countInput(region, WEEK_A);
+            countA.focus();
+            commitCount(countA, 2);
+            expect([region.dataset.reviewState, statusText(region), document.activeElement])
+                .toEqual(['error', 'Review unavailable · Retry', countA]);
+            expect(text(region)).not.toMatch(/prescribed set|credit/);
+            expect([countA.value, api.calls.length]).toEqual(['2', 2]);
+
+            // Retry succeeds with the edited plan: its rows, and A's new count.
+            retryButton(region).click();
+            api.calls[2].respond(WEEK_BOUNDS);
+            await flush();
+            expect([region.dataset.reviewState, retryButton(region)]).toEqual(['ready', undefined]);
+            expect(countState(region)).toEqual([[WEEK_A, '2'], [WEEK_B, '1'], [WEEK_C, '0']]);
+            expect(headlines(region)).toEqual(['13 prescribed sets']);
+            expect(lines(region, '.routine-review__muscle-total')[0]).toBe('Biceps — at least 7 credits');
+        });
     });
 });
