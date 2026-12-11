@@ -22,7 +22,7 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
-        ref: 4c304df83b70f3169446645cd1a0aa5bb4a45467
+        ref: 4572f00c11fbb85797aeb1bec9ffa30f66388e29
         persist-credentials: false
 
     - name: Set up Python
