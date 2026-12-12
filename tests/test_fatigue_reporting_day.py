@@ -246,6 +246,26 @@ def test_builder_this_week_west_of_utc(clean_db, exercise_factory, created_at, c
     assert [bar["muscle"] for bar in context["muscles_logged"]] == (["Chest"] if counted else [])
 
 
+@pytest.mark.parametrize("start, zone, bounds, first_utc, next_utc", [
+    ("monday", WEST, ("2026-11-30", "2026-12-06"), datetime(2026, 11, 30, 5), datetime(2026, 12, 7, 5)),
+    ("saturday", EAST, ("2026-11-28", "2026-12-04"), datetime(2026, 11, 27, 22), datetime(2026, 12, 4, 22)),
+    # The spring clock change makes this a 167-hour week.
+    ("sunday", SwitchingZone(timedelta(hours=2), timedelta(hours=3), datetime(2026, 3, 27)),
+     ("2026-03-22", "2026-03-28"), datetime(2026, 3, 21, 22), datetime(2026, 3, 28, 21)),
+])
+def test_saved_week_includes_exactly_both_local_boundary_dates(
+    client, clean_db, exercise_factory, start, zone, bounds, first_utc, next_utc,
+):
+    assert client.post("/api/user_profile/week_start", json={"week_start": start}).status_code == 200
+    second = timedelta(seconds=1)
+    instants = [first_utc - second, first_utc, next_utc - second, next_utc]
+    for muscle, instant in zip(["Triceps", "Chest", "Biceps", "Quads"], instants):
+        log_row(clean_db, solo(exercise_factory, f"Test {muscle}", muscle), instant.isoformat(" "))
+    context = build_fatigue_page_context("this_week", today=date.fromisoformat(bounds[0]), tz=zone)
+    assert (context["window_start"], context["window_end"]) == bounds
+    assert {bar["muscle"] for bar in context["muscles_logged"]} == {"Chest", "Biceps"}
+
+
 def test_builder_most_recent_session_west_of_utc_joins_rows_on_one_local_day(clean_db, exercise_factory):
     # Both instants are local Sunday 29 November; their UTC dates are the 30th and the 29th.
     log_row(clean_db, solo(exercise_factory, "Press", "Chest"), "2026-11-30 04:30:00")
@@ -260,6 +280,19 @@ def test_builder_most_recent_session_west_of_utc_joins_rows_on_one_local_day(cle
 # --------------------------------------------------------------------------- #
 
 AS_OF = date(2026, 4, 15)
+
+
+def test_saved_saturday_is_forwarded_to_the_fixed_date_diagnostic(client, clean_db, monkeypatch):
+    assert client.post("/api/user_profile/week_start", json={"week_start": "saturday"}).status_code == 200
+
+    def stand_in(period, today=None, logged_dates=None, *, week_start="monday"):
+        return compute_period_window(period, today or AS_OF, logged_dates, week_start=week_start)
+
+    monkeypatch.setattr(fatigue_data, "compute_period_window", stand_in)
+    context = build_fatigue_page_context("this_week")
+    assert (context["window_start"], context["window_end"]) == ("2026-04-11", "2026-04-17")
+
+
 EXPLICIT_TODAY = MONDAY
 # Local Sunday 7 March in WEST; Monday 8 March in UTC and at UTC+02:00.
 PINNED_NOW = datetime(2027, 3, 8, 3, 0, tzinfo=UTC)

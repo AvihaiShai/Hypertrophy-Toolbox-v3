@@ -8,6 +8,7 @@ import {
 import {
     bindCalibrationSettings,
     bindFatigueContextSettings,
+    bindWeekStart,
 } from './user-profile-settings.js';
 import { bindCalibrationReview } from './user-profile-calibration-review.js';
 
@@ -19,6 +20,7 @@ function initializeUserProfile() {
     bindCalibrationSettings();
     bindCalibrationReview(referenceLifts, refreshLiftCoverage);
     bindFatigueContextSettings();
+    bindWeekStart();
     initializeBodymap();
 }
 

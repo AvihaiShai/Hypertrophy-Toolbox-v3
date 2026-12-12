@@ -3,6 +3,7 @@
 {% block title %}Workout Log - Hypertrophy Toolbox{% endblock %}
 
 {% block page_css %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/flatpickr/flatpickr.min.css') }}?v={{ app_version }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/pages-workout-log.css') }}?v={{ app_version }}">
 {% endblock %}
 
@@ -15,7 +16,7 @@
     <button class="log-sort" data-sort-field="{{ key }}" type="button" aria-label="Sort by {{ group }} {{ label }}">{{ label }}<i class="fas fa-sort" aria-hidden="true"></i></button>
 </th>
 {% endmacro %}
-<div class="workout-log-page">
+<div class="workout-log-page" data-first-day="{{ first_day }}">
     <header class="ui-page-header">
         <h1 class="ui-page-title">{{ page_title }}</h1>
         <div class="ui-page-actions">
@@ -116,7 +117,8 @@
                         data-sort-value="{{ log.last_progression_date if log.last_progression_date not in missing else '' }}">
                         <span class="log-field-label">Last Progression</span>
                         <input type="date" class="ui-field-input editable-input date-input" value="{{ log.last_progression_date if log.last_progression_date not in missing else '' }}"
-                               data-log-id="{{ id }}" aria-label="Last Progression for {{ log.exercise }}" style="display: none;">
+                               data-log-id="{{ id }}" aria-label="Last Progression for {{ log.exercise }}" style="display: none;"
+                               autocomplete="off" placeholder="YYYY-MM-DD" min="2020-01-01" max="2099-12-31">
                         <button type="button" class="ui-field editable-text date-display" aria-label="Edit Last Progression for {{ log.exercise }}, {{ progressed or 'Set Date' }}">
                             {% if progressed %}{{ progressed }}{% else %}<i class="fas fa-calendar-alt date-icon" aria-hidden="true"></i>Set Date{% endif %}
                         </button>
@@ -166,4 +168,8 @@
         </div>
     </div>
 </div>
-{% endblock %} 
+{% endblock %}
+
+{% block page_js %}
+<script src="{{ url_for('static', filename='vendor/flatpickr/flatpickr.min.js') }}?v={{ app_version }}"></script>
+{% endblock %}

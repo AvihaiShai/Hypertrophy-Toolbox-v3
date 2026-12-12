@@ -344,6 +344,13 @@ function buildFatigueContextSection(fatigue) {
     eyebrow.textContent = 'Fatigue context';
     section.appendChild(eyebrow);
 
+    if (fatigue.period === 'this_week' && fatigue.source !== 'planned' && fatigue.period_label) {
+        const period = document.createElement('p');
+        const plannedOnly = fatigue.source === 'both' && fatigue.planned?.band && !fatigue.logged?.band;
+        period.textContent = `${plannedOnly ? 'No logged reading' : 'Logged'} · ${fatigue.period_label}`;
+        section.appendChild(period);
+    }
+
     if (fatigue.headline) {
         const headline = document.createElement('p');
         headline.className = 'workout-estimate-fatigue-headline';

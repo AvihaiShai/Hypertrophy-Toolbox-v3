@@ -730,6 +730,7 @@ export async function deleteWorkoutLog(logId) {
         const row = document.querySelector(`tr[data-log-id="${logId}"]`);
         if (row) {
             const page = row.closest('.workout-log-page');
+            row.querySelector('input.date-input')?._flatpickr?.destroy();
             row.remove();
             if (page && !page.querySelector('tr[data-log-id]')) {
                 page.querySelector('.workout-log-frame [role="region"]').hidden = true;
@@ -746,16 +747,12 @@ export async function deleteWorkoutLog(logId) {
     }
 }
 
-/**
- * Format Date object to DD-MM-YY for display
- * @param {Date} date - Date object
- * @returns {string} - Date string in DD-MM-YY format
- */
-function formatToDDMMYY(date) {
-    const day = String(date.getDate()).padStart(2, '0');
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const year = String(date.getFullYear()).slice(-2);
-    return `${day}-${month}-${year}`;
+export function validateProgressionDate(value) {
+    if (value === '') return true;
+    // An exact round-trip rejects partial dates and rollovers such as February 30.
+    const parsed = new Date(value);
+    return /^20[2-9]\d-\d{2}-\d{2}$/.test(value) && !isNaN(parsed.getTime())
+        && parsed.toISOString().slice(0, 10) === value;
 }
 
 export function handleDateChange(event, logId) {
@@ -772,18 +769,17 @@ async function saveEditedDate(input, logId) {
         
         let displayDate = '';
         
-        // Validate date if provided
-        if (inputValue && inputValue.trim() !== '') {
-            const dateObj = new Date(inputValue);
-            const year = dateObj.getFullYear();
-            
-            if (isNaN(dateObj.getTime()) || year < 2020 || year > 2099) {
+        // Format directly so a western time zone cannot shift it back.
+        if (inputValue) {
+            if (!validateProgressionDate(inputValue)) {
                 showToast('error', 'Please select a valid date (2020-2099)');
                 return;
             }
-            
-            displayDate = formatToDDMMYY(dateObj);
+
+            const [year, month, day] = inputValue.split('-');
+            displayDate = `${day}-${month}-${year.slice(-2)}`;
         }
+        input._flatpickr?.close();
         
         await api.post('/update_progression_date', {
             id: id,
@@ -795,7 +791,7 @@ async function saveEditedDate(input, logId) {
         const display = cell.querySelector('.editable-text');
         if (display) {
             if (displayDate) {
-                display.innerHTML = displayDate;
+                display.textContent = displayDate;
             } else {
                 // Show the calendar icon and its prompt when no date is set
                 display.innerHTML = '<i class="fas fa-calendar-alt date-icon" aria-hidden="true"></i>Set Date';
@@ -821,6 +817,7 @@ async function saveEditedDate(input, logId) {
         showToast('success', 'Progression date updated successfully');
     } catch (error) {
         input.value = cell.dataset.sortValue;
+        input._flatpickr?.setDate(input.value, false);
         console.error('Error updating progression date:', error);
         showToast('error', 'Failed to update progression date');
     } finally {

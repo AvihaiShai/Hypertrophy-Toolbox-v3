@@ -28,12 +28,13 @@ from utils.errors import ValidationError
 from utils.fatigue import (
     DEFAULT_PERIOD,
     MUSCLE_VOLUME_LANDMARKS,
-    PERIOD_LABELS,
     VALID_PERIODS,
     canonicalize_muscle_for_fatigue,
+    period_labels,
 )
 from utils.fatigue_data import build_fatigue_page_context
 from utils.logger import get_logger
+from utils.week_start import get_week_start
 
 logger = get_logger()
 
@@ -143,7 +144,7 @@ def _side_payload(bar: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
     }
 
 
-def _neutral_block(muscle_label: str, source: str, period: str) -> dict[str, Any]:
+def _neutral_block(muscle_label: str, source: str, period: str, label: str) -> dict[str, Any]:
     """Neutral advisory block for a muscle that has no ranked landmarks.
 
     Used when the primary muscle is unknown / NULL — it can never resolve to a
@@ -157,7 +158,7 @@ def _neutral_block(muscle_label: str, source: str, period: str) -> dict[str, Any
         "has_landmarks": False,
         "source": source,
         "period": period,
-        "period_label": PERIOD_LABELS[period],
+        "period_label": label,
         "planned": None,
         "logged": None,
         "disagree": False,
@@ -173,6 +174,7 @@ def _block_from_page(
     has_landmarks: bool,
     source: str,
     period: str,
+    label: str,
     page: dict[str, Any],
 ) -> dict[str, Any]:
     """Assemble the advisory block for a resolved muscle from a prebuilt page.
@@ -212,6 +214,8 @@ def _block_from_page(
         headline = f"Fatigue context isn't ranked for {muscle_label} yet."
     elif not selected_band:
         headline = f"No fatigue tracked for {muscle_label} yet."
+    elif source == "both" and period == "this_week" and planned_band and not logged_band:
+        headline = f"{muscle_label} fatigue: {_BAND_LABELS.get(planned_band, planned_band)} (planned)."
     elif source == "both" and planned_band and logged_band:
         if disagree:
             headline = (
@@ -233,7 +237,7 @@ def _block_from_page(
         "has_landmarks": has_landmarks,
         "source": source,
         "period": period,
-        "period_label": PERIOD_LABELS[period],
+        "period_label": label,
         "planned": planned_payload,
         "logged": logged_payload,
         "disagree": disagree,
@@ -256,42 +260,8 @@ def build_fatigue_context(
     unranked / unknown / ``Unassigned`` muscles (never blocks, never invents a
     high/low classification without landmarks).
     """
-    settings = get_fatigue_context_settings(db=db)
-    if not settings["enabled"]:
-        return None
-
-    if not exercise_name or not exercise_name.strip():
-        return None
-    row = db.fetch_one(
-        """
-        SELECT primary_muscle_group
-        FROM exercises
-        WHERE exercise_name = ? COLLATE NOCASE
-        """,
-        (exercise_name.strip(),),
-    )
-    if not row:
-        return None
-
-    source = settings["context_source"]
-    period = settings["context_period"]
-    bucket = canonicalize_muscle_for_fatigue(row.get("primary_muscle_group"))
-    muscle_label = _humanize_muscle(bucket)
-
-    # Unknown / NULL primary muscle can never resolve to a fatigue bar, so the
-    # result is always the neutral advisory fallback — skip the page build.
-    if bucket is None:
-        return _neutral_block(muscle_label, source, period)
-
-    # Phase 2D-A intentionally reuses the shipped Fatigue Meter page builder
-    # rather than introducing a single-muscle query — it guarantees identical
-    # bands/percentages and zero new fatigue math. It does run the full
-    # planned + logged scan per estimate; if that ever shows on the hot path,
-    # a thin single-muscle read helper is the documented follow-up (see
-    # docs/user_profile/LEARNED_CALIBRATION_PLAN.md §"Phase 2D-A").
-    has_landmarks = bool(bucket in MUSCLE_VOLUME_LANDMARKS)
-    page = build_fatigue_page_context(period)
-    return _block_from_page(bucket, muscle_label, has_landmarks, source, period, page)
+    name = (exercise_name or "").strip()
+    return build_fatigue_context_batch([name], db=db).get(name)
 
 
 def build_fatigue_context_batch(
@@ -347,21 +317,25 @@ def build_fatigue_context_batch(
 
     source = settings["context_source"]
     period = settings["context_period"]
-    page: Optional[dict[str, Any]] = None  # built lazily, at most once
+    buckets = {
+        name: canonicalize_muscle_for_fatigue(muscle_by_lower[name.lower()])
+        for name in requested if name.lower() in muscle_by_lower
+    }
+    if not buckets:
+        return {}
+    # Even a neutral exercise listed first must use the same week as the
+    # rest of the batch. An entirely neutral batch needs only the preference.
+    page = build_fatigue_page_context(period) if any(buckets.values()) else {}
+    label = page.get("period_label") or period_labels(get_week_start(db))[period]
     result: dict[str, dict[str, Any]] = {}
-    for name in requested:
-        if name.lower() not in muscle_by_lower:
-            continue  # unknown exercise -> omit (parity with single None)
-        bucket = canonicalize_muscle_for_fatigue(muscle_by_lower[name.lower()])
+    for name, bucket in buckets.items():
         muscle_label = _humanize_muscle(bucket)
         if bucket is None:
-            result[name] = _neutral_block(muscle_label, source, period)
+            result[name] = _neutral_block(muscle_label, source, period, label)
             continue
-        if page is None:
-            page = build_fatigue_page_context(period)
         has_landmarks = bool(bucket in MUSCLE_VOLUME_LANDMARKS)
         result[name] = _block_from_page(
-            bucket, muscle_label, has_landmarks, source, period, page
+            bucket, muscle_label, has_landmarks, source, period, label, page
         )
     return result
 

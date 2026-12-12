@@ -22,6 +22,7 @@ import csv
 import io
 import json
 from contextlib import redirect_stdout
+from datetime import date
 
 from scripts.fatigue_stage4_observer import (
     CSV_FIELDS,
@@ -32,6 +33,14 @@ from scripts.fatigue_stage4_observer import (
     observe,
 )
 from scripts.fatigue_stage4_status import main as status_main
+
+
+def test_observer_week_label_matches_saved_saturday_window(client, clean_db, tmp_path, capsys):
+    assert client.post("/api/user_profile/week_start", json={"week_start": "saturday"}).status_code == 200
+    assert observe(tmp_path / "observer.csv", today=date(2026, 12, 13)) == 0
+    line = next(line for line in capsys.readouterr().out.splitlines() if "[this_week]" in line)
+    assert "This week (Sat–Fri)" in line
+    assert "2026-12-12 -> 2026-12-18" in line
 
 
 def _write_csv(path, rows):

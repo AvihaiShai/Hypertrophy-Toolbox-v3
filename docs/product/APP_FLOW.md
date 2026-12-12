@@ -77,7 +77,7 @@ a `NOTICE.md`, and a `VERSION` file recording the exact source it was taken from
 | Bootstrap JavaScript bundle | 5.3.9 | `static/vendor/bootstrap/` | `templates/base.html` — every page |
 | Font Awesome | 5.15.4 | `static/vendor/fontawesome/` | `templates/base.html` — every page |
 | Sortable | 1.14.0 | `static/vendor/sortable/` | `templates/workout_plan.html` |
-| flatpickr | 4.6.13 | `static/vendor/flatpickr/` | `templates/progression_plan.html` |
+| flatpickr | 4.6.13 | `static/vendor/flatpickr/` | `templates/progression_plan.html`, `templates/workout_log.html` |
 | Popper | 2.11.8 | `static/vendor/popperjs/` | `templates/volume_splitter.html` |
 | Tippy | 6.3.7 | `static/vendor/tippy/` | `templates/volume_splitter.html` |
 
@@ -413,7 +413,7 @@ in both directions.
 |---|---|---|
 | Import from Plan | API | `POST /export_to_workout_log`, same endpoint the Plan page uses |
 | Logged weight / min reps / max reps / RIR / RPE | API | `POST /update_workout_log` with `{id, updates: {field: value}}` per field. Enter or leaving the editor saves a changed value once. Escape discards the draft, including spinner changes. Clearing a saved score sends `null` |
-| Last Progression | API | `POST /update_progression_date` with `id` and `date`. An explicit empty string or JSON null clears the saved date and the editor shows **Set Date**. Omitting `date` returns HTTP 400. |
+| Last Progression | API | Pick a date in the calendar or enter YYYY-MM-DD and press Enter. The first column follows Profile. Escape cancels. `POST /update_progression_date` takes `id` and `date`. An explicit empty string or JSON null clears the saved date and the editor shows **Set Date**. Omitting `date` returns HTTP 400. |
 | Progression status check | API | `GET /check_progression/<log_id>` |
 | Delete row | API | `POST /delete_workout_log` |
 | Clear Log | Presentation → API | Modal, then `POST /clear_workout_log` |
@@ -591,8 +591,11 @@ Three details that would otherwise read as bugs, all stated in the page's own co
   time-decayed window — the plan source has no date column, so date bucketing is the caller's job
   and the aggregate is a plain sum.
 - Logged rows count on the calendar day, in this computer's time zone, on which they were added
-  to the Workout Log (Export to Workout Log or Import from Plan). Most recent session, This week
-  (Mon–Sun) and Last 4 weeks all use that day. Scored results use the day the workout was added.
+  to the Workout Log (Export to Workout Log or Import from Plan). Scored results use that same day.
+  **This week** starts on the weekday chosen in Profile on or before today and includes seven
+  consecutive local dates. Both endpoints appear even when the week is empty. Changing the
+  setting regroups existing workouts without moving dates. **Most recent session** still uses
+  the latest logged day and **Last 4 weeks** still covers today and the preceding 27 dates.
 - **A logged row whose `scored_*` fields are all NULL contributes zero.** With `this_session`
   selected and nothing logged, the window is empty rather than an error.
 - **Stimulus-to-fatigue ratio renders `—` when fatigue is zero**, rather than infinity.
@@ -624,7 +627,7 @@ logged sets, and it ignores the Counting Mode toggle.
 | Exercise `<select>` | API | `POST /get_exercise_suggestions` |
 | Current value lookup | API | `POST /get_current_value` with `{exercise, goal_type}` |
 | Goal form (option, metric, current, target, date) | API | `POST /save_progression_goal` accepts the clicked card title in the optional `progression_option` field. An unknown title, a title paired with the wrong metric, or an empty body returns HTTP 400 (`VALIDATION_ERROR`). Metric-only requests still work. |
-| Date field | Presentation | flatpickr picker, vendored locally |
+| Date field | Presentation | Goal Date is required and starts at four weeks from today. The calendar starts with the weekday selected in Profile and allows today or later. Both this field and Last Progression fall back to native date entry if Flatpickr is unavailable. |
 | Complete goal | API | `POST /complete_progression_goal/<id>` |
 | Delete goal | Presentation → API | Modal, then `DELETE /delete_progression_goal/<id>` |
 | Current Goals table | Presentation | Labelled cards below 768 px and a seven-column table from 768 px. The focusable table region scrolls horizontally when its contents overflow. The “Scroll sideways to see all goal columns.” hint appears and describes the region only while it overflows. |
@@ -685,6 +688,7 @@ sets can take priority. Suggestions can be overridden on the Plan page.
 
 | Form / control | Action type | Endpoint / behavior |
 |---|---|---|
+| First day of the week | API | Monday by default, with Sunday and Saturday available. `POST /api/user_profile/week_start` saves the choice independently of demographics and advice. While saving, the selector is disabled. Success updates the weekly label. Failure reports the error and restores the confirmed choice. The setting applies to calendar weeks and both date pickers. |
 | Demographics (gender, age, height, weight, experience) | API | `POST /api/user_profile`, autosaved. An unrecognized gender is `VALIDATION_ERROR` 400 with the message `gender must be one of M, F` — verified live |
 | Reference Lifts | API | One autosave form for Anterior and Posterior. `POST /api/user_profile/lifts` sends a bare array of `{lift_key, weight_kg, reps}` entries. The route also accepts `{"lifts": [...]}`. Weight and reps are individually nullable. Dumbbell weight is per hand and bodyweight fields show added load |
 | Rep-Range Preferences | API | `POST /api/user_profile/preferences` autosaves a preset for each tier (Complex, Accessory, Isolated). Heavy is 4–6 reps, Moderate is 6–8 and Light is 10–15 |
@@ -694,7 +698,7 @@ sets can take priority. Suggestions can be overridden on the Plan page.
 | Reset all learned calibration | API | `POST /api/user_profile/calibration/reset_all` after confirmation |
 | Remove one ignored transfer | API | `POST /api/user_profile/calibration/unignore_transfer` restores the pair's eligibility |
 | Clear all ignored transfers | API | `POST /api/user_profile/calibration/clear_ignored_transfers` after confirmation |
-| Fatigue Context | API | `GET`/`POST /api/user_profile/fatigue_context_settings`. This independent, default-off setting adds a read-only note to Workout Controls details and leaves suggested weight, reps and sets intact. The source can be Planned and logged, Planned only or Logged only. The window can be Most recent session, This week (Mon–Sun) or Last 4 weeks |
+| Fatigue Context | API | `GET`/`POST /api/user_profile/fatigue_context_settings`. This independent, default-off setting adds a read-only note to Workout Controls and Progression. The source can be Planned and logged, Planned only or Logged only. The window can be Most recent session, This week or Last 4 weeks. Weekly notes label the logged portion with the selected span, including when no logged data is available. Planned totals stay undated. |
 | Coverage map | Presentation | Front and Back show measured references, cross-muscle fallbacks, no usable reference and areas outside the map's assessment. Activating a region with a lift target opens the relevant section and focuses its weight field |
 | How does this work? | Presentation | Initially closed native disclosure above the lift fields. Shows the weighted-reference formula, presets and worked example |
 | Link to Plan | Navigation | → `/workout_plan` |

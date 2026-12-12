@@ -1,5 +1,6 @@
 from flask import Blueprint, render_template, request, jsonify
 from utils.database import DatabaseHandler
+from utils.week_start import get_week_start, picker_weekday
 from utils.workout_log import (
     check_progression,
     get_weight_progression_indicator,
@@ -31,6 +32,7 @@ def workout_log():
         ]
         return render_template(
             "workout_log.html",
+            first_day=picker_weekday(get_week_start()),
             page_title="Workout Log",
             workout_logs=workout_logs,
             enumerate=enumerate,

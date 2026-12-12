@@ -17,6 +17,7 @@ import {
 } from './progression-fixture';
 import type { Goal, Suggestion } from './progression-fixture';
 import { BENCH, LONG_EXERCISE, planPost, ROW } from './workout-plan-fixture';
+import { expectCalendar, withWeekStart } from './week-start-fixture';
 
 const GOAL_TITLES = {
   weight: 'Set Weight Goal',
@@ -2274,8 +2275,9 @@ guardedTest.describe('Progression Plan date picker', () => {
     for (const input of ['pointer', 'keyboard'] as const) {
       guardedTest(`choosing a calendar day by ${input} saves the displayed local date at ${width}px`, async ({ page, baseURL }) => {
         const ids: number[] = [];
+        const start = width === 390 ? 'saturday' : 'sunday';
         try {
-          await withScoredBench(page.request, async () => {
+          await withWeekStart(page, start, () => withScoredBench(page.request, async () => {
             await openGoalsAt(page, baseURL, { width, height: 844 }, 'light');
             const payload = await selectExercise(page, BENCH);
             const { dialog } = await openSuggestion(page, 'weight');
@@ -2285,6 +2287,7 @@ guardedTest.describe('Progression Plan date picker', () => {
             await date.click();
             const calendar = page.locator(CALENDAR);
             await expect(calendar).toBeVisible();
+            await expectCalendar(calendar, start, '2026-03-02');
             const day = calendar.locator('.flatpickr-day[aria-label="March 3, 2026"]');
             if (input === 'pointer') {
               await day.click();
@@ -2302,7 +2305,9 @@ guardedTest.describe('Progression Plan date picker', () => {
             });
             await expect(row.locator('[data-label="Goal Date"]')).toContainText('03-03-2026');
             await expect(goalRows(page)).toHaveCount(1);
-          });
+          }));
+          await page.reload();
+          await expect(goalRow(page, ids[0]).locator('[data-label="Goal Date"]')).toHaveText('03-03-2026');
         } finally {
           await removeGoals(page.request, ids);
         }

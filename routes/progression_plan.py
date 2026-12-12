@@ -10,6 +10,7 @@ from utils.errors import (
     validation_error_response,
 )
 from utils.fatigue_context import build_fatigue_context_batch
+from utils.week_start import get_week_start, picker_weekday
 from utils.logger import get_logger
 from utils.rep_range_integrity import (
     annotate,
@@ -135,6 +136,7 @@ def progression_plan():
             ORDER BY goal_date
             """
             goals = db.fetch_all(goals_query)
+            first_day = picker_weekday(get_week_start(db))
             for goal in goals:
                 goal["goal_label"] = progression_goal_label(goal["goal_type"], goal["progression_option"])
                 goal["goal_metric"] = goal["goal_type"].strip().lower()
@@ -142,6 +144,7 @@ def progression_plan():
             
         return render_template(
             "progression_plan.html",
+            first_day=first_day,
             exercises=exercises,
             goals=goals
         )

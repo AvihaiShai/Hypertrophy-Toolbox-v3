@@ -648,6 +648,12 @@ def add_user_profile_tables() -> None:
     """
     with DatabaseHandler() as db:
         db.execute_query(ddl_user_profile)
+        columns = {row["name"] for row in db.fetch_all("PRAGMA table_info(user_profile)")}
+        if "week_start" not in columns:
+            db.execute_query("""
+                ALTER TABLE user_profile ADD COLUMN week_start TEXT NOT NULL DEFAULT 'monday'
+                    CHECK (week_start IN ('monday', 'sunday', 'saturday'))
+            """)
         db.execute_query(ddl_user_profile_lifts)
         db.execute_query(ddl_user_profile_preferences)
 
