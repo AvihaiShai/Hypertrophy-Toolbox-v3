@@ -1368,7 +1368,7 @@
       },
       {
         "file": "static/js/modules/__tests__/routine-review.test.js",
-        "name": "week preview (#885) > counts > every count back at 0 shows the prompt again and announces 0 prescribed sets"
+        "name": "week preview (#885) > counts > every count back at 0 shows the prompt again and announces No routines selected., also after an update"
       },
       {
         "file": "static/js/modules/__tests__/routine-review.test.js",
@@ -1376,11 +1376,31 @@
       },
       {
         "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > lifetime > Clear Plan empties the visible count list, so a stale input edited while its refresh is pending cannot bring a count back (criterion 21)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > lifetime > Clear Plan while the review is closed forgets every count: a routine of the same name returns at 0 in its input and the totals (criterion 21)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > lifetime > Clear Plan whose refresh fails still forgets every count, so the next plan starts at 0 (criterion 21)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
         "name": "week preview (#885) > lifetime > a closed review sends nothing on plan events, and the preview reopens as it was (criterion 23)"
       },
       {
         "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > lifetime > a count committed while Clear Plan's refresh is pending is forgotten once the empty plan arrives (criterion 21)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
         "name": "week preview (#885) > lifetime > a refreshed All result keeps the counts, adds a new routine at 0 and forgets a removed one (criteria 20, 21)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > lifetime > a stale input edited around a failed Clear Plan refresh cannot bring a count back, and nothing is announced (criterion 21)"
       },
       {
         "file": "static/js/modules/__tests__/routine-review.test.js",
@@ -1392,11 +1412,19 @@
       },
       {
         "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > refresh and failure > a count change during an update that fails is announced once, after a successful Retry (criterion 32)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
         "name": "week preview (#885) > refresh and failure > a late All result never replaces a newer one, and never replaces routine A's review (criterion 22)"
       },
       {
         "file": "static/js/modules/__tests__/routine-review.test.js",
         "name": "week preview (#885) > refresh and failure > after a failed refresh no totals show, a count change draws none and keeps Retry, and a successful Retry shows the edited plan with the new count (PR-F1, G1-3; criteria 22, 24)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > refresh and failure > count changes during an update are announced once, with the totals of the latest result (criterion 32)"
       },
       {
         "file": "static/js/modules/__tests__/routine-review.test.js",
@@ -2072,7 +2100,7 @@
       },
       {
         "file": "static/js/modules/__tests__/week-preview.test.js",
-        "name": "weekEntries and entryLabel > labels a routine as its tab shows it, never as the All scope, and the Unassigned entry as Unassigned"
+        "name": "weekEntries and entryLabel > labels a routine as its tab shows it, never as the All scope, and the rows with no routine name as Unassigned (no routine name)"
       },
       {
         "file": "static/js/modules/__tests__/week-preview.test.js",
@@ -2510,7 +2538,7 @@
         "file": "static/js/modules/__tests__/recovery-notice.test.js"
       },
       {
-        "cases": 47,
+        "cases": 54,
         "file": "static/js/modules/__tests__/routine-review.test.js"
       },
       {
@@ -2562,7 +2590,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 391,
+    "total_cases": 398,
     "total_files": 19
   }
 }

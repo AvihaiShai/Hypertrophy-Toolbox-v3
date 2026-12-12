@@ -31,9 +31,12 @@ export function weekEntries(data) {
     return found.has(UNASSIGNED) ? [...named, UNASSIGNED] : named;
 }
 
-/** An entry as the routine tabs show it, or "Unassigned". Never the All scope's label, even for a routine named "all". */
+/**
+ * An entry as the routine tabs show it, or "Unassigned (no routine name)", which a routine
+ * named "Unassigned" never reads as. Never the All scope's label, even for a routine named "all".
+ */
 export function entryLabel(entry) {
-    if (entry === UNASSIGNED) return 'Unassigned';
+    if (entry === UNASSIGNED) return 'Unassigned (no routine name)';
     const { env, program, workout } = parseRoutine(entry);
     const parts = [env, program, workout].filter(Boolean);
     return parts.length ? parts.join(' · ') : String(entry ?? '');

@@ -625,8 +625,8 @@ describe('week preview (#885)', () => {
             expect(text(region)).not.toContain(ALL_SCOPE);
         });
 
-        it('every count back at 0 shows the prompt again and announces 0 prescribed sets', async () => {
-            const { region } = await openWeek();
+        it('every count back at 0 shows the prompt again and announces No routines selected., also after an update', async () => {
+            const { api, region } = await openWeek();
             const countA = countInput(region, WEEK_A);
 
             commitCount(countA, 2);
@@ -634,7 +634,16 @@ describe('week preview (#885)', () => {
 
             expect(lines(region, '.routine-review__note')).toEqual([WEEK_PROMPT]);
             expect([headlines(region), region.dataset.reviewState]).toEqual([[], 'ready']);
-            expect(statusText(region)).toBe('Week preview updated: 0 prescribed sets.');
+            // Changed after the outside review of PR #887: no zero total is announced.
+            expect(statusText(region)).toBe('No routines selected.');
+
+            // The same words when the result that ends an update announces the change (criterion 32).
+            commitCount(countA, 1);
+            emit('workout-plan:volume-affecting-change');
+            commitCount(countA, 0);
+            api.calls[1].respond(WEEK_EXAMPLE);
+            await flush();
+            expect([region.dataset.reviewState, statusText(region)]).toEqual(['ready', 'No routines selected.']);
         });
 
         it('an entry that is not a whole number from 0 to 7 is not applied: the count keeps its value and nothing is announced (criterion 3)', async () => {
@@ -657,7 +666,7 @@ describe('week preview (#885)', () => {
             const [named, literal, unassigned] = inputs;
 
             expect(inputs.map(countName)).toEqual([
-                `Times this week: ${WEEK_A}`, 'Times this week: Unassigned', 'Times this week: Unassigned',
+                `Times this week: ${WEEK_A}`, 'Times this week: Unassigned', 'Times this week: Unassigned (no routine name)',
             ]);
             expect(inputs.map(input => input.id)).toEqual([0, 1, 2].map(index => `routine-review-week-count-${index}`));
             // Only the Unassigned entry is described, and the description is shown.
@@ -844,7 +853,7 @@ describe('week preview (#885)', () => {
 
             await refreshWith(api, WEEK_UNASSIGNED);
             expect([countState(region), headlines(region)])
-                .toEqual([[[WEEK_A, '2'], ['Unassigned', '0'], ['Unassigned', '0']], ['6 prescribed sets']]);
+                .toEqual([[[WEEK_A, '2'], ['Unassigned', '0'], ['Unassigned (no routine name)', '0']], ['6 prescribed sets']]);
 
             // B left the list, so it comes back at 0.
             await refreshWith(api, WEEK_EXAMPLE);
@@ -922,15 +931,56 @@ describe('week preview (#885)', () => {
 
         it('a count committed while Clear Plan\'s refresh is pending is forgotten once the empty plan arrives (criterion 21)', async () => {
             const { api, region } = await openWeek();
+            // Clear Plan empties the visible list, so the commit goes to the input it had.
+            const staleA = countInput(region, WEEK_A);
 
             emit('workout-plan:volume-affecting-change', 'clear-workout-plan');
-            commitCount(countInput(region, WEEK_A), 3);
+            commitCount(staleA, 3);
             api.calls[1].respond(EMPTY_ALL);
             await flush();
             expect(region.dataset.reviewState).toBe('empty');
 
             await refreshWith(api, WEEK_EXAMPLE);
             expect(countState(region)).toEqual([[WEEK_A, '0'], [WEEK_B, '0']]);
+        });
+
+        it('Clear Plan empties the visible count list, so a stale input edited while its refresh is pending cannot bring a count back (criterion 21)', async () => {
+            const { api, region } = await openWeek();
+            const staleA = countInput(region, WEEK_A);
+            commitCount(staleA, 2);
+            staleA.focus();
+
+            emit('workout-plan:volume-affecting-change', 'clear-workout-plan');
+            // The focused input is gone, so focus goes to the heading, never to <body> (note 5).
+            expect([countInputs(region), document.activeElement]).toEqual([[], region.querySelector('#routine-review-heading')]);
+            commitCount(staleA, 3);
+            // A routine of the same name is added before the clear's refresh returns; the newer result wins.
+            emit('workout-plan:volume-affecting-change', 'add-exercise');
+            api.calls[2].respond(WEEK_EXAMPLE);
+            await flush();
+
+            expect(countState(region)).toEqual([[WEEK_A, '0'], [WEEK_B, '0']]);
+            expect([headlines(region), lines(region, '.routine-review__note'), statusText(region)]).toEqual([[], [WEEK_PROMPT], '']);
+        });
+
+        it('a stale input edited around a failed Clear Plan refresh cannot bring a count back, and nothing is announced (criterion 21)', async () => {
+            const { api, region } = await openWeek();
+            const staleA = countInput(region, WEEK_A);
+            commitCount(staleA, 2);
+            // A change during an update is still unannounced when Clear Plan forgets it.
+            emit('workout-plan:volume-affecting-change');
+            commitCount(countInput(region, WEEK_B), 1);
+
+            emit('workout-plan:volume-affecting-change', 'clear-workout-plan');
+            commitCount(staleA, 3);
+            api.calls[2].fail();
+            await flush();
+            expect(region.dataset.reviewState).toBe('error');
+            commitCount(staleA, 4);
+
+            await refreshWith(api, WEEK_EXAMPLE, 'workout-plan:view-change');
+            expect(countState(region)).toEqual([[WEEK_A, '0'], [WEEK_B, '0']]);
+            expect([headlines(region), lines(region, '.routine-review__note'), statusText(region)]).toEqual([[], [WEEK_PROMPT], '']);
         });
     });
 
@@ -1060,6 +1110,8 @@ describe('week preview (#885)', () => {
             expect([region.dataset.reviewState, retryButton(region)]).toEqual(['ready', undefined]);
             expect(countState(region)).toEqual([[WEEK_A, '2'], [WEEK_B, '1'], [WEEK_C, '0']]);
             expect(headlines(region)).toEqual(['13 prescribed sets']);
+            // The change made during the failure is announced once, now that totals show (criterion 32).
+            expect(statusText(region)).toBe('Week preview updated: 13 prescribed sets.');
             expect(lines(region, '.routine-review__muscle-total')[0]).toBe('Biceps — at least 7 credits');
         });
     });
