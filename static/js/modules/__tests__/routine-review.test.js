@@ -146,8 +146,8 @@ const lines = (region, selector) => [...region.querySelectorAll(selector)].map(t
 const remainderLines = panel => lines(panel, 'p').filter(line => line.startsWith('All other muscles — '));
 const detailButton = (region, id) => region.querySelector(`[aria-controls="routine-review-exercise-${id}"]`);
 
-function emit(name) {
-    document.dispatchEvent(new CustomEvent(name, { detail: { reason: 'vitest' } }));
+function emit(name, reason = 'vitest') {
+    document.dispatchEvent(new CustomEvent(name, { detail: { reason } }));
 }
 
 async function openWith(data) {
@@ -887,6 +887,51 @@ describe('week preview (#885)', () => {
             await flush();
             expect([countState(region), headlines(region)]).toEqual([[[WEEK_A, '1'], [WEEK_B, '0']], ['5 prescribed sets']]);
         });
+
+        it('Clear Plan while the review is closed forgets every count: a routine of the same name returns at 0 in its input and the totals (criterion 21)', async () => {
+            const { api, region, toggle } = await openWeek();
+            commitCount(countInput(region, WEEK_A), 2);
+            commitCount(countInput(region, WEEK_B), 1);
+
+            toggle.click();
+            emit('workout-plan:volume-affecting-change', 'clear-workout-plan');
+            emit('workout-plan:volume-affecting-change', 'add-exercise');
+            expect(api.calls).toHaveLength(1);
+
+            toggle.click();
+            api.calls[1].respond(WEEK_EXAMPLE);
+            await flush();
+            expect(previewButton(region).getAttribute('aria-expanded')).toBe('true');
+            expect(countState(region)).toEqual([[WEEK_A, '0'], [WEEK_B, '0']]);
+            expect([headlines(region), lines(region, '.routine-review__note')]).toEqual([[], [WEEK_PROMPT]]);
+        });
+
+        it('Clear Plan whose refresh fails still forgets every count, so the next plan starts at 0 (criterion 21)', async () => {
+            const { api, region } = await openWeek();
+            commitCount(countInput(region, WEEK_A), 2);
+
+            emit('workout-plan:volume-affecting-change', 'clear-workout-plan');
+            api.calls[1].fail();
+            await flush();
+            expect(region.dataset.reviewState).toBe('error');
+
+            await refreshWith(api, WEEK_EXAMPLE);
+            expect(countState(region)).toEqual([[WEEK_A, '0'], [WEEK_B, '0']]);
+            expect(lines(region, '.routine-review__note')).toEqual([WEEK_PROMPT]);
+        });
+
+        it('a count committed while Clear Plan\'s refresh is pending is forgotten once the empty plan arrives (criterion 21)', async () => {
+            const { api, region } = await openWeek();
+
+            emit('workout-plan:volume-affecting-change', 'clear-workout-plan');
+            commitCount(countInput(region, WEEK_A), 3);
+            api.calls[1].respond(EMPTY_ALL);
+            await flush();
+            expect(region.dataset.reviewState).toBe('empty');
+
+            await refreshWith(api, WEEK_EXAMPLE);
+            expect(countState(region)).toEqual([[WEEK_A, '0'], [WEEK_B, '0']]);
+        });
     });
 
     describe('refresh and failure', () => {
@@ -905,6 +950,54 @@ describe('week preview (#885)', () => {
             await flush();
             expect([region.dataset.reviewState, region.hasAttribute('aria-busy'), headlines(region)])
                 .toEqual(['ready', false, ['7 prescribed sets']]);
+        });
+
+        it('count changes during an update are announced once, with the totals of the latest result (criterion 32)', async () => {
+            const { api, region } = await openWeek();
+            commitCount(countInput(region, WEEK_A), 1);
+
+            emit('workout-plan:volume-affecting-change');
+            emit('workout-plan:volume-affecting-change');
+            commitCount(countInput(region, WEEK_B), 1);
+            commitCount(countInput(region, WEEK_B), 2);
+            expect(statusText(region)).toBe('Updating…');
+
+            const status = region.querySelector('[data-review-status]');
+            const announced = [];
+            new MutationObserver(() => announced.push(statusText(region)))
+                .observe(status, { childList: true, characterData: true, subtree: true });
+
+            // The older response is dropped; the latest one ends the update and is announced.
+            api.calls[1].respond(WEEK_BOUNDS);
+            await flush();
+            expect(announced).toEqual([]);
+            api.calls[2].respond(WEEK_EXAMPLE);
+            await flush();
+            expect([region.dataset.reviewState, headlines(region), announced])
+                .toEqual(['ready', ['9 prescribed sets'], ['Week preview updated: 9 prescribed sets.']]);
+
+            // The next refresh, with no count change, announces nothing.
+            await refreshWith(api, WEEK_EXAMPLE);
+            expect(statusText(region)).toBe('');
+        });
+
+        it('a count change during an update that fails is announced once, after a successful Retry (criterion 32)', async () => {
+            const { api, region } = await openWeek();
+            commitCount(countInput(region, WEEK_A), 1);
+
+            emit('workout-plan:volume-affecting-change');
+            commitCount(countInput(region, WEEK_B), 1);
+            api.calls[1].fail();
+            await flush();
+            expect(statusText(region)).toBe('Review unavailable · Retry');
+
+            retryButton(region).click();
+            api.calls[2].respond(WEEK_EXAMPLE);
+            await flush();
+            expect([region.dataset.reviewState, statusText(region)]).toEqual(['ready', 'Week preview updated: 7 prescribed sets.']);
+
+            await refreshWith(api, WEEK_EXAMPLE);
+            expect(statusText(region)).toBe('');
         });
 
         it('a late All result never replaces a newer one, and never replaces routine A\'s review (criterion 22)', async () => {
