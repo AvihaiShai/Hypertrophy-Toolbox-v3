@@ -275,6 +275,27 @@ New cross-cutting or durable project decisions should be added here as lightweig
   - The mapping is a Python module, so PyInstaller bundles it with the other `utils` modules and no packaging contract changes.
   - The two counts can differ on the same screen. The review's disclosure (#871 PR 2, criterion 10) always carries the line "Routine review gives full credit for direct work and half credit for indirect work. Volume targets uses a different counting method, so the totals can differ."
 
+### ADR-017: The week preview scales the All review in the browser
+- **Date**: 2026-12-12
+- **Status**: accepted (owner Gate 0 and Gate 1 on 2026-12-11, #885)
+- **Context**: #885 adds an unsaved week preview inside the Routine Review on All: the trainee sets how many times each routine occurs this week and sees that week's prescribed sets and muscle credits ([planning record](training-advisor-week-preview/PLANNING.md)). The plan stores no frequency. The All review (`GET /api/routine_review`) already carries each plan row's routine and its result, row by row. The week could be computed on the server, with a request per count change, or in the browser from the All review the page has loaded. CLAUDE.md §2 puts business logic in `utils/`.
+- **Decision**:
+  1. **Definition.** For counts *n*ₑ, week = Σₑ *n*ₑ × R(*e*). An entry *e* is one named routine, or the Unassigned entry: the rows whose routine is blank after trimming. R(*e*) is Routine Review's counting over that entry's rows alone. Each row-level item (counted exercise, contribution, excluded row, unsupported row) is scaled by its entry's count and carries that count. An entry at 0 adds nothing. `emom_interval_seconds` and `time_cap_seconds` describe one session and are not scaled.
+  2. **In the browser.** `static/js/modules/week-preview.js` computes the week from the last accepted All review. No route, request form or response changes, and a count change sends no request.
+  3. **The limit.** The browser re-derives exactly five aggregates from the scaled rows:
+     - prescribed sets, as the summed sets of the `exercises` rows (`utils/routine_review.py:201, 226`);
+     - not-counted rows and sets, with `incomplete` (`:204-207, 263`);
+     - unresolved appearances and affected sets (`:221-224`);
+     - `lower_bound`, as any included contribution with an unknown role (`:249`);
+     - muscle credits, as the summed contribution credits (`:248`).
+
+     Everything else is a server number scaled by a count. Roles, mappings, utility exclusions and formats stay in Python. This is no general licence for business logic in JavaScript: any other calculation in the browser needs its own recorded decision.
+  4. **Pinned from both languages.** `test_885_the_all_review_is_the_sum_of_its_week_entries` (`tests/test_routine_review.py`) pins the definition's premise: All equals the field-by-field sum of each entry's review. `tests/test_routine_review_routes.py` pins the three week payloads in `e2e/fixtures/routine-review-mocks.json` equal to `review_rows()`, and its consistency test checks the five relations on every payload. `static/js/modules/__tests__/week-preview.test.js` checks that, with every count at 1, the week equals each payload field by field, and fails on a response key `weekTotal()` does not handle.
+- **Consequences**:
+  - No existing calculation, response shape, schema or stored value changes. `GET` and `POST /api/routine_review` are unchanged. The counts live in page memory and reset on reload.
+  - A cross-row rule added to `review_rows()` would break the definition, and the premise test fails first. A new response field reds the Vitest key check until `weekTotal()` is reviewed for it.
+  - Weekly Summary, Session Summary and Volume targets count each routine once and ignore the preview's counts. The week's credits are Routine Review credits, a separate count from Volume targets and from the Analyze views of planned volume (ADR-016).
+
 ### ADR-NNN: <title>
 - **Date**: YYYY-MM-DD
 - **Status**: proposed | accepted | superseded by ADR-MMM

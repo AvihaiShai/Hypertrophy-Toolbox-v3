@@ -1,8 +1,8 @@
 """Contracts for the Vitest surface of the generated test inventory.
 
 `Test Inventory Drift` is a required branch-protection context, and after this
-packet it also pins the JS-unit suite: 18 files, 323 cases, and every case's
-identity. (298 in 17 files until #871 added the 25 Routine Review cases; 297 until #819 added one; 293 in 16 files until #848 added the four grouped Plan table cases; 287 in 15 files until #822 added the six recovery-notice cases; 278 until #784 added nine export busy-indicator cases; 273 until #712
+packet it also pins the JS-unit suite: 19 files, 391 cases, and every case's
+identity. (323 in 18 files until #885 added the 46 week-preview cases and 22 Routine Review cases; 298 in 17 files until #871 added the 25 Routine Review cases; 297 until #819 added one; 293 in 16 files until #848 added the four grouped Plan table cases; 287 in 15 files until #822 added the six recovery-notice cases; 278 until #784 added nine export busy-indicator cases; 273 until #712
 added five Excel-export failure cases; 271 until
 #754 added two export-precheck cases; 270 until #596
 added the stored-count display case to workout-plan-seams; 245 before
@@ -60,8 +60,8 @@ MARKDOWN_PATH = REPO_ROOT / "docs" / "test_inventory" / "TEST_INVENTORY.md"
 # are the point of the file: if the artifact and these disagree, one of them is
 # wrong and a human decides which -- regenerating is only the right repair when
 # the JS suite really did change.
-EXPECTED_TOTAL_CASES = 323
-EXPECTED_TOTAL_FILES = 18
+EXPECTED_TOTAL_CASES = 391
+EXPECTED_TOTAL_FILES = 19
 EXPECTED_PER_FILE = {
     "static/js/modules/__tests__/exercise-helpers.test.js": 15,
     "static/js/modules/__tests__/exercises.test.js": 29,
@@ -69,13 +69,14 @@ EXPECTED_PER_FILE = {
     "static/js/modules/__tests__/fatigue-heatmap.test.js": 15,
     "static/js/modules/__tests__/fetch-wrapper.test.js": 5,
     "static/js/modules/__tests__/recovery-notice.test.js": 6,
-    "static/js/modules/__tests__/routine-review.test.js": 25,
+    "static/js/modules/__tests__/routine-review.test.js": 47,
     "static/js/modules/__tests__/session-summary-helpers.test.js": 7,
     "static/js/modules/__tests__/summary-helpers.test.js": 22,
     "static/js/modules/__tests__/summary-tooltips.test.js": 1,
     "static/js/modules/__tests__/toast.test.js": 61,
     "static/js/modules/__tests__/user-profile-data.test.js": 12,
     "static/js/modules/__tests__/volume-splitter.test.js": 24,
+    "static/js/modules/__tests__/week-preview.test.js": 46,
     "static/js/modules/__tests__/workout-controls-persistence.test.js": 35,
     "static/js/modules/__tests__/workout-plan-helpers.test.js": 13,
     "static/js/modules/__tests__/workout-plan-seams.test.js": 30,

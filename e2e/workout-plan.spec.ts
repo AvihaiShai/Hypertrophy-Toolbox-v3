@@ -3129,11 +3129,13 @@ test.describe('Grouped desktop Plan table', () => {
   });
 
   // Each width runs twice: as #848 measured it, and with the Routine Review open (#871 criterion 32).
-  for (const [viewport, reviewOpen] of [{ width: 1903, height: 1080 }, { width: 1920, height: 1080 }, { width: 2560, height: 1440 }]
-    .flatMap(viewport => [[viewport, false], [viewport, true]] as const)) {
+  // 1920 and 2560 px run a third time with the week preview open and a count at 7 (#885 criterion 35).
+  for (const [viewport, reviewOpen, weekOpen] of [{ width: 1903, height: 1080 }, { width: 1920, height: 1080 }, { width: 2560, height: 1440 }]
+    .flatMap(viewport => [[viewport, false, false], [viewport, true, false], [viewport, true, true]] as const)
+    .filter(([viewport, , weekOpen]) => !weekOpen || viewport.width >= 1920)) {
     // 1903 px is 1920 px less a classic 17 px Windows page scrollbar, which headless Chromium hides.
     test(`fits the long-value Plan without sideways scrolling at ${viewport.width} px in both modes` +
-      (reviewOpen ? ' with the Routine Review open' : ''), async ({ page }) => {
+      (weekOpen ? ' with the week preview open' : reviewOpen ? ' with the Routine Review open' : ''), async ({ page }) => {
       await page.setViewportSize(viewport);
       const exercises = [...new Set([...LONGEST_VALUES.map(([exercise]) => exercise), LONGEST_NAME])];
       for (const exercise of exercises) await addPlanRow(page.request, ROUTINE_A, exercise, WIDEST_NUMBERS);
@@ -3150,11 +3152,22 @@ test.describe('Grouped desktop Plan table', () => {
       await loadPlan(page);
       await expect(planRows(page)).toHaveCount(records.length);
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      // The week preview lives in the review on All; every row is in routine A, so the table is the same.
+      if (weekOpen) await routineTab(page, 'all').click();
       if (reviewOpen) await openReview(page);
+      if (weekOpen) {
+        await openWeekPreview(page);
+        await setWeekCount(page, LABEL_A, 7);
+      }
       for (const mode of ['simple', 'advanced'] as const) {
         await setPlanView(page, mode);
+        if (weekOpen) {
+          await expect(weekCount(page, LABEL_A)).toHaveValue('7');
+          await expect(reviewRegion(page)).toContainText(`${LONGEST_NAME} · 70 sets (10 × 7 sessions`);
+        }
         const fit = await measurePlanFit(page);
-        const where = `${mode} at ${viewport.width} px` + (reviewOpen ? ' with the review open' : '');
+        const where = `${mode} at ${viewport.width} px` +
+          (weekOpen ? ' with the week preview open' : reviewOpen ? ' with the review open' : '');
         const linesPerRow = mode === 'simple' ? 3 : 8;
         expect(fit.groupValues, `${where}: every grouped value was measured`).toBe(records.length * linesPerRow);
         expect(fit.numbers, `${where}: every Reps, Weight and RPE value was measured`).toBe(records.length * 4);
@@ -3533,11 +3546,11 @@ async function savePlanExecutionStyle(page: Page, id: number, style: 'EMOM' | 'A
   return response.request().postDataJSON() as { emom_rounds?: number };
 }
 
-async function addThroughForm(page: Page, exercise: string, sets: number) {
+async function addThroughForm(page: Page, exercise: string, sets: number, day = 'Workout A') {
   await page.locator('#routine-env').selectOption('GYM');
   await page.locator('#routine-program').selectOption('Full Body');
   const catalog = page.waitForResponse(response => new URL(response.url()).pathname.startsWith('/get_routine_exercises/'));
-  await page.locator('#routine-day').selectOption('Workout A');
+  await page.locator('#routine-day').selectOption(day);
   expect((await catalog).ok()).toBe(true);
   const estimates = page.waitForResponse(response => new URL(response.url()).pathname === '/api/user_profile/estimate');
   await page.locator('#exercise').selectOption(exercise, { force: true });
@@ -3590,6 +3603,104 @@ function exclusiveRoleWords(panel: Locator, muscles: string[], words: string[]) 
       return smallest.some(node => muscles.every(other => other === muscle || !text(node).includes(other)));
     })]));
   }, { muscles, words });
+}
+
+/*
+ * Week preview (#885): Section 0 and Plan v2 in docs/training-advisor-week-preview/PLANNING.md.
+ * The preview lives inside the Routine Review on All, behind its own button, and builds the week
+ * in the browser from the All review the page already loaded, so a count change sends nothing (D1).
+ * Controls are found by role and accessible name from the Interface wording table; the region,
+ * heading and status line are #871's. The mocked states come from the week_example and
+ * week_unassigned payloads, which tests/test_routine_review_routes.py rebuilds from their rows.
+ */
+const WEEK_EXAMPLE = reviewMocks.payloads.week_example;
+const WEEK_UNASSIGNED = reviewMocks.payloads.week_unassigned;
+// The payloads' routines; tests/test_routine_review_routes.py pins them.
+const WEEK_A = 'Synthetic Routine A';
+const WEEK_B = 'Synthetic Routine B';
+const LABEL_A = 'GYM · Full Body · Workout A';
+const LABEL_B = 'GYM · Full Body · Workout B';
+const HOME_A = 'Home Workout - Full Body - Workout A';
+const HOME_A_LABEL = 'Home Workout · Full Body · Workout A';
+// The longest label the routine cascade can build (ROUTINE_CONFIG, static/js/modules/routine-cascade.js).
+const WIDEST_ROUTINE = 'Home Workout - 6 Days Split - Workout A';
+const WIDEST_LABEL = 'Home Workout · 6 Days Split · Workout A';
+const PREVIEW_A_WEEK = 'Preview a week';
+const WEEK_SCOPE = 'Week preview (not saved)';
+const WEEK_PROMPT = "Choose this week's routines: set how many times you'll do each one.";
+const UNASSIGNED = 'Unassigned';
+const UNASSIGNED_DESCRIPTION = 'rows with no routine name';
+
+function notCounted(sets: number) {
+  return `${sets} sets not counted toward muscle credits — exercise mapping unavailable.`;
+}
+
+function weekToggle(page: Page) {
+  return reviewRegion(page).getByRole('button', { name: PREVIEW_A_WEEK, exact: true });
+}
+
+/** Every count control, in the preview's order. */
+function weekCounts(page: Page) {
+  return reviewRegion(page).getByRole('spinbutton', { name: /^Times this week: / });
+}
+
+function weekCount(page: Page, label: string) {
+  return reviewRegion(page).getByRole('spinbutton', { name: `Times this week: ${label}`, exact: true });
+}
+
+/** Type a count and commit it with Enter, which fires the number input's `change` in Chromium (D3). */
+async function commitCount(input: Locator, count: number) {
+  await input.fill(String(count));
+  await input.press('Enter');
+  await expect(input).toHaveValue(String(count));
+}
+
+async function setWeekCount(page: Page, label: string, count: number) {
+  await commitCount(weekCount(page, label), count);
+}
+
+async function openWeekPreview(page: Page) {
+  const toggle = weekToggle(page);
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#routine-review-heading')).toHaveAccessibleName(`Routine review: ${WEEK_SCOPE}`);
+}
+
+async function openAllReview(page: Page) {
+  await routineTab(page, 'all').click();
+  await openReview(page);
+  await expect(reviewRegion(page)).toContainText(ALL_ROUTINES);
+}
+
+async function expectWeekCounts(page: Page, expected: [label: string, value: string][]) {
+  const counts = weekCounts(page);
+  await expect(counts).toHaveCount(expected.length);
+  for (const [index, [label, value]] of expected.entries()) {
+    await expect(counts.nth(index), `count control ${index + 1}`).toHaveAccessibleName(`Times this week: ${label}`);
+    await expect(counts.nth(index), label).toHaveValue(value);
+  }
+}
+
+/** Each `shown` text as a whole phrase, and no `absent` text anywhere in the region. */
+async function expectWeekText(page: Page, shown: string[], absent: string[] = []) {
+  const region = reviewRegion(page);
+  for (const text of shown) await expect(region, `shows "${text}"`).toContainText(phrase(text));
+  for (const text of absent) await expect(region, `does not show "${text}"`).not.toContainText(text);
+}
+
+function readStorageEntries(page: Page) {
+  return page.evaluate(() => {
+    const entries = (storage: Storage) => Array.from({ length: storage.length }, (_, index) => storage.key(index) ?? '')
+      .sort().map(key => [key, storage.getItem(key)]);
+    return { local: entries(localStorage), session: entries(sessionStorage) };
+  });
+}
+
+async function readCookies(page: Page) {
+  return (await page.context().cookies())
+    .map(({ name, value, domain, path }) => ({ name, value, domain, path }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 test.describe('Routine Review', () => {
@@ -4019,9 +4130,435 @@ test.describe('Routine Review', () => {
       'request URLs that carry the routine name').toEqual([]);
   });
 
+  test.describe('week preview', () => {
+    test('is offered on All only and lists each routine once, in tab order, at 0 with the opening prompt', async ({ page }) => {
+      // #885 criteria 1, 2, 17, 29 and 32 (accessible names); D3 Availability, D4.
+      // A lowercase routine sorts first by localeCompare, as the tabs do, but last by code point.
+      const lowercase = 'aster week day';
+      await addPlanRow(page.request, ROUTINE_B, REVIEW_PULL_UPS, { sets: 4 });
+      await addPlanRow(page.request, HOME_A, REVIEW_BENCH);
+      await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+      await addPlanRow(page.request, lowercase, REVIEW_BENCH);
+      await addPlanRow(page.request, ROUTINE_A, REVIEW_PULL_UPS);
+      await loadPlan(page);
+      const region = reviewRegion(page);
+
+      // Criterion 17: a routine tab shows #871's review of that routine, with no preview controls.
+      await routineTab(page, ROUTINE_A).click();
+      await openReview(page);
+      await expect(region).toContainText(LABEL_A);
+      await expect(region).toContainText(phrase('6 prescribed sets'));
+      await expect(weekToggle(page)).toHaveCount(0);
+      await expect(weekCounts(page)).toHaveCount(0);
+
+      // All, before the preview is opened, is the shipped review.
+      await routineTab(page, 'all').click();
+      await expect(region).toHaveAttribute('data-review-state', 'ready');
+      await expect(region).toContainText(ALL_ROUTINES);
+      await expect(region).toContainText(phrase('16 prescribed sets'));
+      await expect(weekToggle(page)).toHaveAttribute('aria-expanded', 'false');
+      await expect(weekCounts(page)).toHaveCount(0);
+      await expect(region).not.toContainText(WEEK_PROMPT);
+
+      // Criteria 1, 2 and 29: one count per routine, in the tabs' order, every count at 0, and a prompt.
+      await openWeekPreview(page);
+      const tabs = await page.locator('#routine-tabs button[data-routine]')
+        .evaluateAll(buttons => buttons.map(button => button.getAttribute('data-routine')).filter(routine => routine !== 'all'));
+      expect(tabs, 'precondition: the tab order').toEqual([lowercase, ROUTINE_A, ROUTINE_B, HOME_A]);
+      const labels = [lowercase, LABEL_A, LABEL_B, HOME_A_LABEL];
+      await expectWeekCounts(page, labels.map(label => [label, '0']));
+      for (const label of labels) {
+        // D4: a native number input that takes whole numbers from 0 to 7.
+        await expect(weekCount(page, label)).toHaveAttribute('type', 'number');
+        await expect(weekCount(page, label)).toHaveAttribute('min', '0');
+        await expect(weekCount(page, label)).toHaveAttribute('max', '7');
+        await expect(weekCount(page, label)).toHaveAttribute('step', '1');
+      }
+      await expect(region).toContainText(WEEK_SCOPE);
+      await expect(region).toContainText(WEEK_PROMPT);
+      await expectWeekText(page, [], [ALL_ROUTINES, 'prescribed set', 'No exercises to review.', 'Review unavailable']);
+      // No weekday and no control for a single occurrence.
+      for (const role of ['checkbox', 'combobox', 'radio', 'listbox'] as const) {
+        await expect(region.getByRole(role), `no ${role} in the preview`).toHaveCount(0);
+      }
+
+      // Criterion 2: every count at 1 still reads as the unsaved week preview, never as All.
+      for (const label of labels) await setWeekCount(page, label, 1);
+      await expectWeekText(page, ['16 prescribed sets'], [ALL_ROUTINES, WEEK_PROMPT]);
+      await expect(region).toContainText(WEEK_SCOPE);
+
+      // Criterion 17 again: another routine's tab shows only that routine's review.
+      await routineTab(page, ROUTINE_B).click();
+      await expect(region).toHaveAttribute('data-review-state', 'ready');
+      await expect(region).toContainText(LABEL_B);
+      await expect(region).toContainText(phrase('4 prescribed sets'));
+      await expect(weekToggle(page)).toHaveCount(0);
+      await expect(weekCounts(page)).toHaveCount(0);
+      await expect(region).not.toContainText(WEEK_SCOPE);
+    });
+
+    test('the example plan gives criteria 4 to 7 and shows each routine\'s count beside the scaled lines', async ({ page }) => {
+      // #885 criteria 4-7 and 12 from the week_example mock (Section 0's worked example); PR-F2, PR-F3.
+      await addPlanRow(page.request, WEEK_A, REVIEW_BENCH);
+      await addPlanRow(page.request, WEEK_B, REVIEW_BENCH, { sets: 2 });
+      await mockReview(page, WEEK_EXAMPLE);
+      await loadPlan(page);
+      await openAllReview(page);
+      const once = [
+        '7 prescribed sets', 'Chest — 3 credits', 'Front-Shoulder — 3.5 credits', 'Triceps — 2.5 credits',
+        'Middle-Shoulder — 1 credit', 'Traps — 1 credit', notCounted(2), INCOMPLETE,
+      ];
+      await expectWeekText(page, once);
+
+      await openWeekPreview(page);
+      await expectWeekCounts(page, [[WEEK_A, '0'], [WEEK_B, '0']]);
+      await expect(reviewRegion(page)).toContainText(WEEK_PROMPT);
+
+      // Criterion 4: A 1, B 1 equals Routine Review on All, number for number.
+      await setWeekCount(page, WEEK_A, 1);
+      await setWeekCount(page, WEEK_B, 1);
+      await expectWeekText(page, [
+        ...once, TWO_METHODS, `${WEEK_A} × 1`, 'Bench Press · 3 sets (3 × 1 session)',
+        `Bench Press · 3 sets (3 × 1 session of ${WEEK_A}) · direct · 3 credits`,
+        `Overhead Press · 2 sets (2 × 1 session of ${WEEK_B}) · direct · 2 credits`,
+      ], [WEEK_PROMPT, ALL_ROUTINES]);
+
+      // Criteria 5 and 12: A 2, B 0.
+      await setWeekCount(page, WEEK_B, 0);
+      await setWeekCount(page, WEEK_A, 2);
+      await expectWeekText(page, [
+        '10 prescribed sets', 'Chest — 6 credits', 'Front-Shoulder — 3 credits', 'Triceps — 3 credits', notCounted(4),
+        INCOMPLETE, TWO_METHODS, `${WEEK_A} × 2`, 'Bench Press · 6 sets (3 × 2 sessions)',
+        'Synthetic Unmapped Lunge · 4 sets (2 × 2 sessions)',
+        `Bench Press · 6 sets (3 × 2 sessions of ${WEEK_A}) · direct · 6 credits`,
+        `Bench Press · 6 sets (3 × 2 sessions of ${WEEK_A}) · indirect · 3 credits`,
+      ], ['Middle-Shoulder — ', 'Traps — ', 'Overhead Press', `${WEEK_B} ×`]);
+      await expect(reviewRegion(page).getByRole('status')).toContainText('Week preview updated: 10 prescribed sets.');
+
+      // Criterion 6: A 2, B 1.
+      await setWeekCount(page, WEEK_B, 1);
+      await expectWeekText(page, [
+        '12 prescribed sets', 'Chest — 6 credits', 'Front-Shoulder — 5 credits', 'Triceps — 4 credits',
+        'Middle-Shoulder — 1 credit', 'Traps — 1 credit', notCounted(4), `${WEEK_B} × 1`,
+        'Overhead Press · 2 sets (2 × 1 session)',
+      ]);
+
+      // Criterion 7: A 0, B 1. The unmapped row is in a skipped routine.
+      await setWeekCount(page, WEEK_A, 0);
+      await expectWeekText(page, [
+        '2 prescribed sets', 'Front-Shoulder — 2 credits', 'Triceps — 1 credit', 'Middle-Shoulder — 1 credit', 'Traps — 1 credit',
+      ], ['Chest — ', 'not counted toward muscle credits', INCOMPLETE, 'Bench Press', 'Synthetic Unmapped Lunge', `${WEEK_A} ×`]);
+    });
+
+    test('a gym routine and its home alternative are separate entries that count only once included', async ({ page }) => {
+      // #885 criterion 13 on the real server. Bench Press stands in for the unmapped exercise, so the
+      // prescribed sets carry the criterion; its Chest credits are pinned across both catalogs.
+      await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+      await addPlanRow(page.request, HOME_A, REVIEW_BENCH, { sets: 4 });
+      await loadPlan(page);
+      await openAllReview(page);
+      await expect(reviewRegion(page)).toContainText(phrase('7 prescribed sets'));
+
+      await openWeekPreview(page);
+      await expectWeekCounts(page, [[LABEL_A, '0'], [HOME_A_LABEL, '0']]);
+      await expect(reviewRegion(page)).toContainText(WEEK_PROMPT);
+      await expectWeekText(page, [], ['prescribed set', 'Chest — ']);
+      await setWeekCount(page, LABEL_A, 1);
+      await expectWeekText(page, ['3 prescribed sets', 'Chest — 3 credits'], [WEEK_PROMPT]);
+      await setWeekCount(page, HOME_A_LABEL, 1);
+      await expectWeekText(page, ['7 prescribed sets', 'Chest — 7 credits']);
+    });
+
+    test('rows with no routine name get one Unassigned entry, last and apart from a routine named Unassigned', async ({ page }) => {
+      // #885 criteria 14-16 from the week_unassigned mock: blank and whitespace-only routines form
+      // the Unassigned entry, and a real routine named "Unassigned" keeps its own (PR-F4, AR-3).
+      await addPlanRow(page.request, WEEK_A, REVIEW_BENCH);
+      await mockReview(page, WEEK_UNASSIGNED);
+      await loadPlan(page);
+      await openAllReview(page);
+      await expect(reviewRegion(page)).toContainText(phrase('9 prescribed sets'));
+
+      await openWeekPreview(page);
+      const counts = weekCounts(page);
+      await expect(counts).toHaveCount(3);
+      const [named, literal, unassigned] = [counts.nth(0), counts.nth(1), counts.nth(2)];
+      await expect(named).toHaveAccessibleName(`Times this week: ${WEEK_A}`);
+      await expect(literal).toHaveAccessibleName(`Times this week: ${UNASSIGNED}`);
+      await expect(unassigned).toHaveAccessibleName(`Times this week: ${UNASSIGNED}`);
+      await expect(unassigned).toHaveAccessibleDescription(new RegExp(escapeRegExp(UNASSIGNED_DESCRIPTION)));
+      await expect(literal).not.toHaveAccessibleDescription(new RegExp(escapeRegExp(UNASSIGNED_DESCRIPTION)));
+      await expect(reviewRegion(page)).toContainText(UNASSIGNED_DESCRIPTION);
+      for (const count of [named, literal, unassigned]) await expect(count).toHaveValue('0');
+
+      // Criterion 16: A 1, Unassigned 0.
+      await commitCount(named, 1);
+      await expectWeekText(page, ['3 prescribed sets', 'Chest — 3 credits', 'Front-Shoulder — 1.5 credits', 'Triceps — 1.5 credits'],
+        ['Middle-Shoulder — ', 'Traps — ', 'Overhead Press', 'Synthetic Hip Opener']);
+      // A 1, Unassigned 1 equals All for criterion 16's plan; the whitespace-only routine's row is Unassigned.
+      await commitCount(unassigned, 1);
+      await expectWeekText(page, [
+        '5 prescribed sets', 'Chest — 3 credits', 'Front-Shoulder — 3.5 credits', 'Triceps — 2.5 credits',
+        'Middle-Shoulder — 1 credit', 'Traps — 1 credit',
+        `Overhead Press · 2 sets (2 × 1 session of ${UNASSIGNED}) · direct · 2 credits`,
+        `Synthetic Hip Opener · 2 sets (2 × 1 session of ${UNASSIGNED})`,
+      ]);
+      // A 0, Unassigned 2.
+      await commitCount(named, 0);
+      await commitCount(unassigned, 2);
+      await expectWeekText(page, [
+        '4 prescribed sets', 'Front-Shoulder — 4 credits', 'Triceps — 2 credits', 'Middle-Shoulder — 2 credits',
+        'Traps — 2 credits', `Synthetic Hip Opener · 4 sets (2 × 2 sessions of ${UNASSIGNED})`,
+      ], ['Chest — ']);
+      // Criterion 15: the routine named "Unassigned" counts its own rows only, and the counts never merge.
+      await commitCount(unassigned, 0);
+      await commitCount(literal, 1);
+      await expectWeekText(page, ['4 prescribed sets', 'Chest — 4 credits', 'Front-Shoulder — 2 credits', 'Triceps — 2 credits'],
+        ['Middle-Shoulder — ', 'Traps — ', 'Overhead Press', 'Synthetic Hip Opener']);
+      await expect(unassigned).toHaveValue('0');
+      // Every count at 1 equals the All payload (criterion 8).
+      await commitCount(named, 1);
+      await commitCount(unassigned, 1);
+      await expectWeekText(page, [
+        '9 prescribed sets', 'Chest — 7 credits', 'Front-Shoulder — 5.5 credits', 'Triceps — 4.5 credits',
+        'Middle-Shoulder — 1 credit', 'Traps — 1 credit',
+      ]);
+    });
+
+    test('counts survive a routine tab and closing the review, and the tab shows its own review once', async ({ page }) => {
+      // #885 criteria 17 and 18; AR-2: a one-routine result never drops a count.
+      await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+      await addPlanRow(page.request, ROUTINE_B, REVIEW_PULL_UPS, { sets: 4 });
+      await loadPlan(page);
+      await markSamePage(page);
+      await openAllReview(page);
+      await openWeekPreview(page);
+      await setWeekCount(page, LABEL_A, 2);
+      await setWeekCount(page, LABEL_B, 1);
+      const week = ['10 prescribed sets', 'Chest — 6 credits', 'Biceps — 2 credits'];
+      await expectWeekText(page, week);
+      const region = reviewRegion(page);
+
+      await routineTab(page, ROUTINE_A).click();
+      await expect(region).toHaveAttribute('data-review-state', 'ready');
+      await expect(region).toContainText(LABEL_A);
+      await expectWeekText(page, ['3 prescribed sets', 'Bench Press · 3 sets · direct · 3 credits', 'Chest — 3 credits'],
+        [WEEK_SCOPE, 'Biceps — ']);
+      await expect(weekToggle(page)).toHaveCount(0);
+      await expect(weekCounts(page)).toHaveCount(0);
+
+      await routineTab(page, 'all').click();
+      await expect(weekToggle(page)).toHaveAttribute('aria-expanded', 'true');
+      await expectWeekCounts(page, [[LABEL_A, '2'], [LABEL_B, '1']]);
+      await expectWeekText(page, week);
+
+      await reviewToggle(page).click();
+      await expect(reviewToggle(page)).toHaveAttribute('aria-expanded', 'false');
+      await expect(region).toBeHidden();
+      await reviewToggle(page).click();
+      await expect(reviewToggle(page)).toHaveAttribute('aria-expanded', 'true');
+      await expectWeekCounts(page, [[LABEL_A, '2'], [LABEL_B, '1']]);
+      await expectWeekText(page, week);
+      expect(await isSamePage(page), 'no page reload').toBe(true);
+    });
+
+    test('counts live in page memory only: a reload starts collapsed at 0 and nothing is stored', async ({ page }) => {
+      // #885 criteria 2 and 19; TS-F4 (cookies). The routine's ASCII token finds it in any stored value.
+      const marked = 'Kestrelmoor Week Day';
+      await addPlanRow(page.request, marked, REVIEW_BENCH);
+      await addPlanRow(page.request, ROUTINE_B, REVIEW_PULL_UPS, { sets: 4 });
+      await loadPlan(page);
+      await openAllReview(page);
+      const storage = await readStorageEntries(page);
+      const cookies = await readCookies(page);
+
+      await openWeekPreview(page);
+      await setWeekCount(page, marked, 3);
+      await setWeekCount(page, LABEL_B, 2);
+      await expectWeekText(page, ['17 prescribed sets']);
+      expect(await readStorageEntries(page), 'changing counts stores nothing').toEqual(storage);
+      expect(await readCookies(page), 'changing counts sets no cookie').toEqual(cookies);
+
+      await loadPlan(page, true);
+      const region = reviewRegion(page);
+      await expect(reviewToggle(page)).toHaveAttribute('aria-expanded', 'false');
+      await expect(region).toBeHidden();
+      await expect(region).toHaveAttribute('data-review-state', 'closed');
+      const reloaded = await readStorageEntries(page);
+      expect({ local: reloaded.local.map(([key]) => key), session: reloaded.session.map(([key]) => key) },
+        'the reload finds no new stored key').toEqual({ local: storage.local.map(([key]) => key), session: storage.session.map(([key]) => key) });
+      expect(JSON.stringify(reloaded), 'no stored value names the routine').not.toContain('Kestrelmoor');
+      expect(await readCookies(page), 'the reload finds no new cookie').toEqual(cookies);
+
+      await openAllReview(page);
+      await expect(weekToggle(page)).toHaveAttribute('aria-expanded', 'false');
+      await expect(weekCounts(page)).toHaveCount(0);
+      await openWeekPreview(page);
+      await expectWeekCounts(page, [[LABEL_B, '0'], [marked, '0']]);
+      await expect(region).toContainText(WEEK_PROMPT);
+      await expect(region).not.toContainText('prescribed set');
+    });
+
+    test('opening the review on All sends one GET; the preview and its count changes send nothing', async ({ page }) => {
+      // #885 criteria 25 and 27; TS-F3: every request is logged, unfiltered. The routine name is C7's sentinel.
+      await addPlanRow(page.request, URL_SENTINEL_ROUTINE, REVIEW_BENCH);
+      await addPlanRow(page.request, 'Aster Review Day', REVIEW_PULL_UPS, { sets: 4 });
+      await loadPlan(page);
+      await routineTab(page, 'all').click();
+      await expect(reviewToggle(page)).toHaveAttribute('aria-expanded', 'false');
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      // Plan thumbnails load lazily, and opening the review moves them into view. Load them all first,
+      // so the log below holds only what the review and the preview send.
+      await page.evaluate(() => { for (const image of Array.from(document.images)) image.loading = 'eager'; });
+      await page.waitForFunction(() => Array.from(document.images).every(image => image.complete));
+      const sent: Request[] = [];
+      page.on('request', request => sent.push(request));
+      const described = () => sent.map(request => `${request.method()} ${new URL(request.url()).pathname}${new URL(request.url()).search}`);
+
+      await openReview(page);
+      await expect(reviewRegion(page)).toContainText(phrase('7 prescribed sets'));
+      expect(described(), 'opening the review on All sends only the parameterless GET').toEqual([`GET ${API_ENDPOINTS.ROUTINE_REVIEW}`]);
+
+      await openWeekPreview(page);
+      for (const [label, count] of [[URL_SENTINEL_ROUTINE, 2], ['Aster Review Day', 1], [URL_SENTINEL_ROUTINE, 7], [URL_SENTINEL_ROUTINE, 0]] as const) {
+        await setWeekCount(page, label, count);
+      }
+      await expectWeekText(page, ['4 prescribed sets', 'Biceps — 2 credits'], ['Chest — ']);
+      expect(described(), 'opening the preview and changing counts sent no request').toEqual([`GET ${API_ENDPOINTS.ROUTINE_REVIEW}`]);
+      const carriesName = (url: string) => {
+        let decoded = url;
+        try {
+          decoded = decodeURIComponent(url.replace(/\+/g, ' '));
+        } catch {
+          // A URL that does not decode is checked as sent.
+        }
+        return url.includes(URL_SENTINEL_TOKEN) || decoded.includes(URL_SENTINEL_ROUTINE) || decoded.includes(URL_SENTINEL_TOKEN);
+      };
+      expect(sent.map(request => request.method() + ' ' + request.url()).filter(carriesName),
+        'request URLs that carry the routine name').toEqual([]);
+    });
+
+    test('a set edit, an add, a swap and a new routine update the open preview and keep its counts', async ({ page }) => {
+      // #885 criteria 20 and 21 (set edit, add, swap, a routine that appears).
+      await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+      await addPlanRow(page.request, ROUTINE_A, SWAP_FROM);
+      await addPlanRow(page.request, ROUTINE_B, REVIEW_BENCH, { sets: 2 });
+      const rows = await planData(page.request);
+      const bench = rows.find(row => row.routine === ROUTINE_A && row.exercise === REVIEW_BENCH)!;
+      const fly = rows.find(row => row.exercise === SWAP_FROM)!;
+      await loadPlan(page);
+      await markSamePage(page);
+      await openAllReview(page);
+      await openWeekPreview(page);
+      await setWeekCount(page, LABEL_A, 2);
+      await expectWeekText(page, ['12 prescribed sets', 'Chest — 6 credits', 'Triceps — 3 credits']);
+
+      await editPlanSets(page, bench.id, 4);
+      await expectWeekText(page, ['14 prescribed sets', 'Chest — 8 credits', 'Triceps — 4 credits',
+        'Bench Press · 8 sets (4 × 2 sessions)']);
+      await expectWeekCounts(page, [[LABEL_A, '2'], [LABEL_B, '0']]);
+
+      await addThroughForm(page, REVIEW_PULL_UPS, 4);
+      await expectWeekText(page, ['22 prescribed sets', 'Biceps — 4 credits', `${REVIEW_PULL_UPS} · 8 sets (4 × 2 sessions)`]);
+
+      await swapPlanRowTo(page, fly.id, SWAP_TO);
+      await expectWeekText(page, ['22 prescribed sets', `${SWAP_TO} · 6 sets (3 × 2 sessions)`], [SWAP_FROM]);
+      await expectWeekCounts(page, [[LABEL_A, '2'], [LABEL_B, '0']]);
+
+      // Criterion 21: a routine that appears while the preview is open joins at 0 and adds nothing.
+      await addThroughForm(page, 'Barbell Curl', 3, 'Workout C');
+      await expectWeekCounts(page, [[LABEL_A, '2'], [LABEL_B, '0'], ['GYM · Full Body · Workout C', '0']]);
+      await expectWeekText(page, ['22 prescribed sets'], ['Barbell Curl']);
+      expect(await isSamePage(page), 'no page reload').toBe(true);
+    });
+
+    test('an execution-style change, a removed routine and Clear Plan update the open preview', async ({ page }) => {
+      // #885 criteria 20, 21 and 30 (execution style, remove, a routine that returns, clear).
+      await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+      await addPlanRow(page.request, ROUTINE_A, REVIEW_PULL_UPS, { sets: 4 });
+      await addPlanRow(page.request, ROUTINE_B, REVIEW_BENCH, { sets: 2 });
+      const rows = await planData(page.request);
+      const benchA = rows.find(row => row.routine === ROUTINE_A && row.exercise === REVIEW_BENCH)!;
+      const benchB = rows.find(row => row.routine === ROUTINE_B)!;
+      await loadPlan(page);
+      // The Execution Style badge is a Scientific-view column at this width.
+      await setPlanView(page, 'advanced');
+      await markSamePage(page);
+      await openAllReview(page);
+      await openWeekPreview(page);
+      await setWeekCount(page, LABEL_A, 2);
+      await setWeekCount(page, LABEL_B, 1);
+      await expectWeekText(page, ['16 prescribed sets', 'Chest — 8 credits', 'Biceps — 4 credits']);
+
+      const saved = await savePlanExecutionStyle(page, benchA.id, 'EMOM');
+      expect(saved.emom_rounds, 'precondition: the picker saved a round count').toEqual(expect.any(Number));
+      const rounds = saved.emom_rounds!;
+      await expectWeekText(page, [
+        '10 prescribed sets', 'Chest — 2 credits', 'Biceps — 4 credits',
+        `Bench Press · EMOM · ${rounds * 2} rounds (${rounds} × 2 sessions of ${LABEL_A})`,
+      ]);
+      await expectWeekCounts(page, [[LABEL_A, '2'], [LABEL_B, '1']]);
+
+      // Criterion 21: removing B's last exercise drops B and forgets its count; B comes back at 0.
+      await removePlanRow(page, benchB.id);
+      await expectWeekCounts(page, [[LABEL_A, '2']]);
+      await expectWeekText(page, ['8 prescribed sets'], ['Chest — ']);
+      await addThroughForm(page, 'Barbell Curl', 3, 'Workout B');
+      await expectWeekCounts(page, [[LABEL_A, '2'], [LABEL_B, '0']]);
+      await expectWeekText(page, ['8 prescribed sets'], ['Barbell Curl']);
+
+      // Criterion 30 after Clear Plan: the existing empty state and no week preview.
+      await clearPlanFromMore(page);
+      const region = reviewRegion(page);
+      await expect(region).toHaveAttribute('data-review-state', 'empty');
+      await expect(region).toContainText('No exercises to review.');
+      await expect(weekToggle(page)).toHaveCount(0);
+      await expect(weekCounts(page)).toHaveCount(0);
+      await expect(region).not.toContainText(WEEK_PROMPT);
+      expect(await isSamePage(page), 'no page reload').toBe(true);
+    });
+
+    test('an empty plan offers no week preview until the plan has rows', async ({ page }) => {
+      // #885 criterion 30.
+      await loadPlan(page);
+      await openReview(page, 'empty');
+      const region = reviewRegion(page);
+      await expect(region).toContainText('No exercises to review.');
+      await expect(weekToggle(page)).toHaveCount(0);
+
+      await addThroughForm(page, REVIEW_BENCH, 3);
+      await routineTab(page, 'all').click();
+      await expect(region).toHaveAttribute('data-review-state', 'ready');
+      await expect(region).toContainText(ALL_ROUTINES);
+      await expect(region).toContainText(phrase('3 prescribed sets'));
+      await expect(weekToggle(page)).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    for (const width of [320, 360]) {
+      test(`the open preview adds no sideways page scroll at ${width} px with the widest content`, async ({ page }) => {
+        // #885 criterion 35; TS-F11: the longest cascade label, a count of 7, the longest exercise name
+        // and a decimal credit (Bench Press gives Triceps 1.5 per session).
+        await page.setViewportSize({ width, height: 844 });
+        await addPlanRow(page.request, WIDEST_ROUTINE, REVIEW_BENCH);
+        await addPlanRow(page.request, WIDEST_ROUTINE, LONGEST_NAME, WIDEST_NUMBERS);
+        await loadPlan(page);
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        await openAllReview(page);
+        const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        expect(await sideways(), `precondition: the open review alone does not scroll sideways at ${width} px`).toBeLessThanOrEqual(0);
+
+        await openWeekPreview(page);
+        await setWeekCount(page, WIDEST_LABEL, 7);
+        await expectWeekText(page, [`${REVIEW_BENCH} · 21 sets (3 × 7 sessions of ${WIDEST_LABEL}) · indirect · 10.5 credits`]);
+        await expect(reviewRegion(page)).toContainText(`${LONGEST_NAME} · 70 sets (10 × 7 sessions`);
+        expect(await sideways(), `${width} px: the open preview adds no sideways page scroll`).toBeLessThanOrEqual(0);
+      });
+    }
+  });
+
   test.describe('failure', () => {
-    // These three errors are the stimulus of the test: every review request is answered with a 500.
-    // The review sends no retries, so each failed request logs each line once.
+    // These errors are the stimulus of the tests: every review request is answered with a 500.
+    // The review sends no retries, so each failed request logs each line once. A routine tab's
+    // review is a POST; the All review behind the week preview is a GET (#885, TS-F2).
     test.use({
       consoleAllowlist: {
         expected: [
@@ -4036,6 +4573,14 @@ test.describe('Routine Review', () => {
           {
             match: /^\[req_\d+_[a-z0-9]+\] API Error \(final\): \{url: \/api\/routine_review, method: POST, error: Object\}$/,
             reason: 'fetch-wrapper.js reports the final failure of the routine review request',
+          },
+          {
+            match: /^\[req_\d+_[a-z0-9]+\] API Error: \{url: \/api\/routine_review, method: GET, status: 500, error: Object\}$/,
+            reason: 'fetch-wrapper.js reports the mocked 500 for the All review behind the week preview',
+          },
+          {
+            match: /^\[req_\d+_[a-z0-9]+\] API Error \(final\): \{url: \/api\/routine_review, method: GET, error: Object\}$/,
+            reason: 'fetch-wrapper.js reports the final failure of the All review behind the week preview',
           },
         ],
       },
@@ -4082,6 +4627,54 @@ test.describe('Routine Review', () => {
       await expect(region).toContainText(phrase('Chest — 4 credits'));
       await expect(retry).toHaveCount(0);
       await expect(page.locator('#routine-review-heading'), 'focus moves to the heading, never to <body>').toBeFocused();
+    });
+
+    test('a failed week refresh keeps the counts and shows no totals until Retry succeeds with the edit and the new count', async ({ page }) => {
+      // #885 criteria 22 and 24 on All; PR-F1 and G1-3: a plan edit, a failed GET, a count change
+      // during the failure, then a successful Retry.
+      await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+      await addPlanRow(page.request, ROUTINE_B, REVIEW_PULL_UPS, { sets: 4 });
+      const bench = (await planData(page.request)).find(row => row.exercise === REVIEW_BENCH)!;
+      let failing = false;
+      await page.route(isReviewUrl, route => failing
+        ? route.fulfill({ status: 500, json: REVIEW_FAILURE })
+        : route.continue());
+      await loadPlan(page);
+      await openAllReview(page);
+      await openWeekPreview(page);
+      await setWeekCount(page, LABEL_A, 1);
+      await setWeekCount(page, LABEL_B, 1);
+      await expectWeekText(page, ['7 prescribed sets', 'Chest — 3 credits']);
+      const region = reviewRegion(page);
+      const retry = region.getByRole('button', { name: 'Retry', exact: true });
+
+      // The edit saves, its refresh fails: Retry, no totals, and the counts kept.
+      failing = true;
+      const handled = await reviewHandled(page);
+      await editPlanSets(page, bench.id, 4);
+      expect((await planData(page.request)).find(row => row.id === bench.id)?.sets, 'the edit saved while the review failed').toBe(4);
+      await expect.poll(() => reviewHandled(page), { message: "the edit's refresh was handled" }).toBeGreaterThan(handled);
+      await expect(region).toHaveAttribute('data-review-state', 'error');
+      await expect(region).toContainText('Review unavailable · Retry');
+      await expect(retry).toBeVisible();
+      await expectWeekText(page, [], ['prescribed set', 'Chest — ', 'Biceps — ']);
+      await expectWeekCounts(page, [[LABEL_A, '1'], [LABEL_B, '1']]);
+
+      // A count change during the failure keeps focus and Retry, and draws no totals from before the edit.
+      await setWeekCount(page, LABEL_A, 2);
+      await expect(weekCount(page, LABEL_A)).toBeFocused();
+      await expect(region).toHaveAttribute('data-review-state', 'error');
+      await expect(retry).toBeVisible();
+      await expectWeekText(page, [], ['prescribed set', 'Chest — ', 'Biceps — ']);
+
+      // Retry succeeds: the totals carry both the edit (4 Bench Press sets) and A's new count.
+      failing = false;
+      await retry.click();
+      await expect(region).toHaveAttribute('data-review-state', 'ready');
+      await expect(retry).toHaveCount(0);
+      await expectWeekCounts(page, [[LABEL_A, '2'], [LABEL_B, '1']]);
+      await expectWeekText(page, ['12 prescribed sets', 'Chest — 8 credits', 'Biceps — 2 credits',
+        `Bench Press · 8 sets (4 × 2 sessions of ${LABEL_A}) · direct · 8 credits`]);
     });
   });
 });

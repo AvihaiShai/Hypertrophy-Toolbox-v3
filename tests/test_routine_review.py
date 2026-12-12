@@ -35,6 +35,7 @@ from tests.routine_review_support import (
     add_exercise,
     add_plan_row,
     build_reference_catalog,
+    catalog_rows,
     copy_catalog_rows,
     review_row,
 )
@@ -260,6 +261,118 @@ def test_criterion_12_all_counts_a_gym_routine_and_its_home_alternative_once_eac
     assert gym_only["scope"] == {"kind": "routine", "routine": gym, "routines": [gym]}
     assert gym_only["prescribed_sets"] == 3
     assert [row["routine"] for row in gym_only["exercises"]] == [gym]
+
+
+# --------------------------------------------------------------------------- week preview premise (#885)
+
+
+def _week_entry(routine: str) -> str | None:
+    """The week preview's count entry for a row: its routine, or ``None`` (Unassigned) when blank after stripping."""
+    return routine if routine.strip() else None
+
+
+def _summed(reviews: list[dict[str, Any]]) -> dict[str, Any]:
+    """Per-entry reviews added field by field: counts add, flags OR, rows join in plan order.
+
+    Muscle credits and lower bounds are each entry's own totals added and ORed,
+    not recomputed from the joined contributions.
+    """
+    def by_row(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return sorted(items, key=lambda item: item["plan_row_id"])
+
+    def joined(key: str) -> list[dict[str, Any]]:
+        return by_row([item for review in reviews for item in review[key]])
+
+    def added(key: str, field: str) -> int:
+        return sum(review[key][field] for review in reviews)
+
+    muscles = []
+    for muscle in BASIC_MUSCLE_GROUPS:
+        parts = [item for review in reviews for item in review["muscles"] if item["muscle"] == muscle]
+        if parts:
+            muscles.append({
+                "muscle": muscle,
+                "credits": sum(part["credits"] for part in parts),
+                "lower_bound": any(part["lower_bound"] for part in parts),
+                "contributions": by_row([item for part in parts for item in part["contributions"]]),
+            })
+    versions = {review["mapping_version"] for review in reviews}
+    assert len(versions) == 1, versions
+    return {
+        "mapping_version": versions.pop(),
+        "scope": {
+            "kind": "all",
+            "routine": None,
+            "routines": sorted({name for review in reviews for name in review["scope"]["routines"]}, key=str),
+        },
+        "prescribed_sets": sum(review["prescribed_sets"] for review in reviews),
+        "incomplete": any(review["incomplete"] for review in reviews),
+        "not_counted": {"rows": added("not_counted", "rows"), "sets": added("not_counted", "sets")},
+        "unresolved": {
+            "appearances": added("unresolved", "appearances"),
+            "affected_sets": added("unresolved", "affected_sets"),
+        },
+        "muscles": muscles,
+        "exercises": joined("exercises"),
+        "excluded": joined("excluded"),
+        "unsupported_format": joined("unsupported_format"),
+    }
+
+
+def test_885_the_all_review_is_the_sum_of_its_week_entries(reference_catalog):
+    """#885 Plan v2 D5 P1: the premise of criterion 8, the all-ones week equals All.
+
+    The varied rows of ``_real_reviews()`` (``tests/test_routine_review_routes.py``)
+    are spread over named routines, blank and whitespace-only routines (the
+    Unassigned entry) and a real routine named "Unassigned", and Bench Press is
+    counted in several entries. A rule that looked across rows, such as counting
+    an exercise once per plan, would make the whole differ from the sum.
+    """
+    rows = catalog_rows(reference_catalog)
+    blank = dict.fromkeys(FINGERPRINT_COLUMNS.values())
+    unmapped = {**blank, "primary_muscle_group": "Quadriceps", "utility": "Strength", "movement_pattern": "squat"}
+    mobility = {**blank, "primary_muscle_group": "Glutes", "utility": "Mobility/Recovery"}
+    edited = {**rows["Bench Press"], "equipment": "Synthetic Edited Equipment"}
+    routine_a, routine_b, literal = "Synthetic Routine A", "Synthetic Routine B", "Unassigned"
+
+    def planned(row_id: int, routine: str, name: str, sets: int = 3,
+                fields: dict[str, Any] | None = None, **plan: Any) -> dict[str, Any]:
+        return review_row(name, rows[name] if fields is None else fields,
+                          row_id=row_id, routine=routine, sets=sets, **plan)
+
+    plan = [
+        planned(1, routine_a, "Bench Press"),
+        planned(2, "", "Weighted Pull Ups", 4),
+        planned(3, literal, "Barbell Curl"),
+        planned(4, "   ", "Bench Press", fields=edited),
+        planned(5, routine_a, "Synthetic Unmapped Lunge", 2, fields=unmapped),
+        planned(6, "\t", "Synthetic Hip Opener", 2, fields=mobility),
+        planned(7, literal, "Bodyweight Butterfly Stretch", 1),
+        planned(8, routine_b, "Bench Press", execution_style="emom", emom_interval_seconds=60, emom_rounds=10),
+        planned(9, "", "Bench Press", execution_style="amrap", time_cap_seconds=60),
+        planned(10, routine_b, "Bench Press", execution_style=""),
+        planned(11, routine_b, "Bench Press", 2),
+        planned(12, literal, "Bench Press", 4),
+    ]
+    entries: dict[str | None, list[dict[str, Any]]] = {}
+    for row in plan:
+        entries.setdefault(_week_entry(row["routine"]), []).append(row)
+
+    whole = review_rows(plan, scope=None)
+    parts = [review_rows(entry_rows, scope=None) for entry_rows in entries.values()]
+
+    # Every row belongs to exactly one entry (criterion 14), and each kind of entry is present.
+    assert list(entries) == [routine_a, None, literal, routine_b]
+    assert sorted(row["id"] for entry_rows in entries.values() for row in entry_rows) == [row["id"] for row in plan]
+    assert {row["routine"] for row in entries[None]} == {"", "   ", "\t"}
+    # The rows reach every field the sum must add, OR or join.
+    assert len({row["routine"] for row in whole["exercises"] if row["exercise"] == "Bench Press"}) >= 3
+    assert whole["incomplete"] and whole["not_counted"]["rows"] and whole["unresolved"]["appearances"]
+    assert any(item["lower_bound"] for item in whole["muscles"])
+    assert whole["excluded"] and whole["unsupported_format"]
+    assert all(part["exercises"] or part["excluded"] or part["unsupported_format"] for part in parts)
+
+    assert _summed(parts) == whole
 
 
 # --------------------------------------------------------------------------- formats and utility

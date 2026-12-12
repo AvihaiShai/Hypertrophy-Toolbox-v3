@@ -31,7 +31,7 @@ import {
   selectExercise, SIX_SUGGESTION_TYPES, suggestionCards, withScoredBench,
 } from './progression-fixture';
 import {
-  addPlanRow, BENCH, loadPlan, planData, planPost, planRow, planRows, ROUTINE_A, ROW, SQUAT,
+  addPlanRow, BENCH, loadPlan, planData, planPost, planRow, planRows, ROUTINE_A, routineTab, ROW, SQUAT,
 } from './workout-plan-fixture';
 import { summaryResponse } from './summary-records';
 import { LONG_EXERCISE, PROFILE_DASHBOARD, serveProfileDashboard } from './profile-view-fixture';
@@ -1211,6 +1211,35 @@ async function serveRoutineReview(page: Page, failing: () => boolean) {
     : route.fulfill({ json: { ok: true, status: 'success', data: reviewMocks.payloads.populated } }));
 }
 
+/*
+ * Week preview (#885 criteria 32 and 33; docs/training-advisor-week-preview/PLANNING.md Plan v2,
+ * TS-F12). The All review is served from the week_example mock, whose routines are WEEK_A and
+ * WEEK_B (tests/test_routine_review_routes.py pins them). Controls are found by role and accessible
+ * name from the plan's Interface wording table. Nothing is added to AXE_REGISTER.
+ */
+const WEEK_A = 'Synthetic Routine A';
+const WEEK_B = 'Synthetic Routine B';
+const WEEK_PROMPT = "Choose this week's routines: set how many times you'll do each one.";
+
+/** Serve the week_example All review, or a 500 while `failing()` is true. */
+async function serveWeekReview(page: Page, failing: () => boolean) {
+  await page.route(url => url.pathname === API_ENDPOINTS.ROUTINE_REVIEW, route => failing()
+    ? route.fulfill({ status: 500, json: ROUTINE_REVIEW_FAILURE })
+    : route.fulfill({ json: { ok: true, status: 'success', data: reviewMocks.payloads.week_example } }));
+}
+
+/** Load the Plan page with one row in each week_example routine, so both routines have tabs. */
+async function openWeekExampleReview(page: Page) {
+  await addPlanRow(page.request, WEEK_A, 'Bench Press');
+  await addPlanRow(page.request, WEEK_B, 'Bench Press');
+  await loadPlan(page);
+  await waitForWorkoutPlanReady(page);
+}
+
+function weekCount(region: Locator, routine: string) {
+  return region.getByRole('spinbutton', { name: `Times this week: ${routine}`, exact: true });
+}
+
 /** Press `key` until `target` holds focus, as a keyboard user reaches it, and fail if it never does. */
 async function pressUntilFocused(page: Page, target: Locator, key: 'Tab' | 'Shift+Tab') {
   for (let presses = 0; presses < 40; presses += 1) {
@@ -1222,7 +1251,8 @@ async function pressUntilFocused(page: Page, target: Locator, key: 'Tab' | 'Shif
 
 test.describe('Routine Review accessibility', () => {
   // The error state is reached by answering the review with a mocked 500. The review sends no
-  // retries, so each failed request logs each line once.
+  // retries, so each failed request logs each line once. A routine tab's review is a POST; the
+  // All review behind the week preview is a GET (#885, TS-F2).
   test.use({ consoleAllowlist: { expected: [
     {
       match: 'Failed to load resource: the server responded with a status of 500 (Internal Server Error)',
@@ -1233,8 +1263,141 @@ test.describe('Routine Review accessibility', () => {
     }, {
       match: /^\[req_\d+_[a-z0-9]+\] API Error \(final\): \{url: \/api\/routine_review, method: POST, error: Object\}$/,
       reason: 'fetch-wrapper.js reports the final failure of the routine review request',
+    }, {
+      match: /^\[req_\d+_[a-z0-9]+\] API Error: \{url: \/api\/routine_review, method: GET, status: 500, error: Object\}$/,
+      reason: 'fetch-wrapper.js reports the mocked 500 for the All review behind the week preview',
+    }, {
+      match: /^\[req_\d+_[a-z0-9]+\] API Error \(final\): \{url: \/api\/routine_review, method: GET, error: Object\}$/,
+      reason: 'fetch-wrapper.js reports the final failure of the All review behind the week preview',
     },
   ] } });
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`axe: the week preview's opening prompt, raised counts and a failed refresh (${theme})`, async ({ page }) => {
+      // #885 criterion 33; TS-F12: the prompt and a raised-count state with totals, from week_example.
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.addInitScript(active => localStorage.setItem('darkMode', String(active === 'dark')), theme);
+      let failing = false;
+      await serveWeekReview(page, () => failing);
+      await planPost(page.request, '/clear_workout_plan');
+      try {
+        await openWeekExampleReview(page);
+        await setThemeAndSettle(page, theme);
+        const toggle = page.locator('#routine-review-toggle');
+        const region = page.locator('#routine-review');
+        await routineTab(page, 'all').click();
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        await toggle.click();
+        await expect(region).toHaveAttribute('data-review-state', 'ready');
+        const preview = region.getByRole('button', { name: 'Preview a week', exact: true });
+        await expect(preview).toHaveAttribute('aria-expanded', 'false');
+        await preview.click();
+        await expect(preview).toHaveAttribute('aria-expanded', 'true');
+        await expect(region).toContainText(WEEK_PROMPT);
+        await expect(weekCount(region, WEEK_A)).toHaveValue('0');
+        await setThemeAndSettle(page, theme);
+        await scanCleanState(page, 'week preview opening prompt', theme);
+
+        // Raised counts: totals with the incomplete line, the not-counted line and the scaled row lines.
+        for (const [routine, count] of [[WEEK_A, 2], [WEEK_B, 1]] as const) {
+          await weekCount(region, routine).fill(String(count));
+          await weekCount(region, routine).press('Enter');
+        }
+        for (const text of ['12 prescribed sets', 'Incomplete review', '4 sets not counted toward muscle credits', `${WEEK_A} × 2`]) {
+          await expect(region).toContainText(text);
+        }
+        await setThemeAndSettle(page, theme);
+        await scanCleanState(page, 'week preview with raised counts', theme);
+
+        // A failed refresh on All keeps the counts beside Retry.
+        failing = true;
+        await page.evaluate(() => document.dispatchEvent(new CustomEvent('workout-plan:volume-affecting-change', {
+          detail: { reason: 'e2e-week-preview-error' },
+        })));
+        await expect(region).toHaveAttribute('data-review-state', 'error');
+        await expect(region.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
+        await expect(weekCount(region, WEEK_A)).toHaveValue('2');
+        await setThemeAndSettle(page, theme);
+        await scanCleanState(page, 'week preview after a failed refresh', theme);
+      } finally {
+        await planPost(page.request, '/clear_workout_plan');
+      }
+    });
+  }
+
+  test('keyboard: open the week preview, step and type counts with focus kept and nothing announced while typing', async ({ page }) => {
+    // #885 criterion 32; Plan v2 D3 "Commit and focus" and AR-1.
+    await serveWeekReview(page, () => false);
+    await planPost(page.request, '/clear_workout_plan');
+    try {
+      await openWeekExampleReview(page);
+      const toggle = page.locator('#routine-review-toggle');
+      const region = page.locator('#routine-review');
+      const status = region.getByRole('status');
+      await routineTab(page, 'all').focus();
+      await page.keyboard.press('Enter');
+      await expect(routineTab(page, 'all')).toHaveAttribute('aria-selected', 'true');
+      await pressUntilFocused(page, toggle, 'Tab');
+      await page.keyboard.press('Enter');
+      await expect(region).toHaveAttribute('data-review-state', 'ready');
+
+      const preview = region.getByRole('button', { name: 'Preview a week', exact: true });
+      await expect(preview).toHaveAttribute('aria-expanded', 'false');
+      await pressUntilFocused(page, preview, 'Tab');
+      await page.keyboard.press('Enter');
+      await expect(preview).toHaveAttribute('aria-expanded', 'true');
+      await expect(region).toContainText(WEEK_PROMPT);
+
+      // Each count is reached in the list's order and stepped with the arrow keys; focus stays put.
+      const countA = weekCount(region, WEEK_A);
+      const countB = weekCount(region, WEEK_B);
+      await pressUntilFocused(page, countA, 'Tab');
+      await page.keyboard.press('ArrowUp');
+      await expect(countA).toHaveValue('1');
+      await expect(status).toHaveText('Week preview updated: 5 prescribed sets.');
+      await expect(region).toContainText('5 prescribed sets');
+      await expect(countA).toBeFocused();
+      await expect(countA, 'a count input is not a disclosure (AR-1)').not.toHaveAttribute('aria-expanded');
+
+      // Typing changes no live text until the value is committed, then announces the new total.
+      await status.evaluate(node => {
+        const changes = { count: 0 };
+        (window as unknown as { weekStatusChanges?: typeof changes }).weekStatusChanges = changes;
+        new MutationObserver(records => { changes.count += records.length; })
+          .observe(node, { childList: true, characterData: true, subtree: true });
+      });
+      await page.keyboard.press('Control+A');
+      await page.keyboard.type('2');
+      await expect(countA).toHaveValue('2');
+      expect(await page.evaluate(() => (window as unknown as { weekStatusChanges: { count: number } }).weekStatusChanges.count),
+        'the status line does not change while a value is being typed').toBe(0);
+      await expect(status).toHaveText('Week preview updated: 5 prescribed sets.');
+      await page.keyboard.press('Enter');
+      await expect(status).toHaveText('Week preview updated: 10 prescribed sets.');
+      await expect(region).toContainText('10 prescribed sets');
+      await expect(countA).toBeFocused();
+
+      await pressUntilFocused(page, countB, 'Tab');
+      await page.keyboard.press('ArrowUp');
+      await expect(countB).toHaveValue('1');
+      await expect(status).toHaveText('Week preview updated: 12 prescribed sets.');
+      await expect(countB).toBeFocused();
+
+      // The preview closes and reopens from the keyboard with its counts.
+      await pressUntilFocused(page, preview, 'Shift+Tab');
+      await page.keyboard.press('Enter');
+      await expect(preview).toHaveAttribute('aria-expanded', 'false');
+      await expect(countA).toBeHidden();
+      await expect(preview).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(preview).toHaveAttribute('aria-expanded', 'true');
+      await expect(countA).toHaveValue('2');
+      await expect(countB).toHaveValue('1');
+      await expect(region).toContainText('12 prescribed sets');
+    } finally {
+      await planPost(page.request, '/clear_workout_plan');
+    }
+  });
 
   for (const theme of ['light', 'dark'] as const) {
     test(`axe: Routine Review populated with an exercise detail open, and its error state with Retry (${theme})`, async ({ page }) => {

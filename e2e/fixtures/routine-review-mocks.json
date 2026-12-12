@@ -1,5 +1,5 @@
 {
-  "description": "Mocked Routine Review response data for the browser tests (#871, Plan v2 D8, TS-7). Each payload is the data object of a 200 response. They were produced by utils.routine_review.review_rows() from synthetic plan rows and synthetic injected mappings, so they are internally consistent; tests/test_routine_review_routes.py pins their key sets, value types and consistency. Every name is synthetic. routines.a and routines.b are the routine names the payloads are scoped to.",
+  "description": "Mocked Routine Review response data for the browser tests (#871, Plan v2 D8, TS-7) and the week preview (#885, Plan v2 D5). Each payload is the data object of a 200 response, produced by utils.routine_review.review_rows(), so it is internally consistent; tests/test_routine_review_routes.py pins every payload's key sets, value types and consistency. populated, details, empty, lateA and lateB each review one routine and come from synthetic plan rows and synthetic injected mappings; routines.a and routines.b are the routine names they are scoped to. week_example, week_unassigned and week_bounds review all routines once each (scope kind all), and the same test file rebuilds each from its rows and pins it equal: week_example is the #885 example plan and week_unassigned is criterion 16's plan plus a whitespace-only routine and a real routine named Unassigned, both on reference-catalog rows with the shipped mappings; week_bounds comes from synthetic rows and synthetic injected mappings (criteria 10, 11 and 31). Every routine name and plan row is synthetic; Bench Press and Overhead Press are public reference-catalog exercises.",
   "routines": {
     "a": "Yarrow Review Day",
     "b": "Zinnia Review Day"
@@ -789,6 +789,587 @@
       ],
       "excluded": [],
       "unsupported_format": []
+    },
+    "week_example": {
+      "mapping_version": "a24d21962fad",
+      "scope": {
+        "kind": "all",
+        "routine": null,
+        "routines": [
+          "Synthetic Routine A",
+          "Synthetic Routine B"
+        ]
+      },
+      "prescribed_sets": 7,
+      "incomplete": true,
+      "not_counted": {
+        "rows": 1,
+        "sets": 2
+      },
+      "unresolved": {
+        "appearances": 1,
+        "affected_sets": 2
+      },
+      "muscles": [
+        {
+          "muscle": "Front-Shoulder",
+          "credits": 3.5,
+          "lower_bound": false,
+          "contributions": [
+            {
+              "plan_row_id": 501,
+              "exercise": "Bench Press",
+              "routine": "Synthetic Routine A",
+              "role": "indirect",
+              "sets": 3,
+              "credits": 1.5
+            },
+            {
+              "plan_row_id": 503,
+              "exercise": "Overhead Press",
+              "routine": "Synthetic Routine B",
+              "role": "direct",
+              "sets": 2,
+              "credits": 2.0
+            }
+          ]
+        },
+        {
+          "muscle": "Middle-Shoulder",
+          "credits": 1.0,
+          "lower_bound": false,
+          "contributions": [
+            {
+              "plan_row_id": 503,
+              "exercise": "Overhead Press",
+              "routine": "Synthetic Routine B",
+              "role": "indirect",
+              "sets": 2,
+              "credits": 1.0
+            }
+          ]
+        },
+        {
+          "muscle": "Triceps",
+          "credits": 2.5,
+          "lower_bound": false,
+          "contributions": [
+            {
+              "plan_row_id": 501,
+              "exercise": "Bench Press",
+              "routine": "Synthetic Routine A",
+              "role": "indirect",
+              "sets": 3,
+              "credits": 1.5
+            },
+            {
+              "plan_row_id": 503,
+              "exercise": "Overhead Press",
+              "routine": "Synthetic Routine B",
+              "role": "indirect",
+              "sets": 2,
+              "credits": 1.0
+            }
+          ]
+        },
+        {
+          "muscle": "Chest",
+          "credits": 3.0,
+          "lower_bound": false,
+          "contributions": [
+            {
+              "plan_row_id": 501,
+              "exercise": "Bench Press",
+              "routine": "Synthetic Routine A",
+              "role": "direct",
+              "sets": 3,
+              "credits": 3.0
+            }
+          ]
+        },
+        {
+          "muscle": "Traps",
+          "credits": 1.0,
+          "lower_bound": false,
+          "contributions": [
+            {
+              "plan_row_id": 503,
+              "exercise": "Overhead Press",
+              "routine": "Synthetic Routine B",
+              "role": "indirect",
+              "sets": 2,
+              "credits": 1.0
+            }
+          ]
+        }
+      ],
+      "exercises": [
+        {
+          "plan_row_id": 501,
+          "exercise": "Bench Press",
+          "routine": "Synthetic Routine A",
+          "sets": 3,
+          "status": "credited",
+          "resolution": "exact",
+          "mismatch_fields": [],
+          "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Staple (criterion 23); chest direct and triceps indirect as criterion 1 states. Horizontal press: chest is the prime mover, triceps and front delt are synergists (#794 fixture B).",
+          "utility_basis": "catalog",
+          "roles": {
+            "direct": [
+              "Chest"
+            ],
+            "indirect": [
+              "Front-Shoulder",
+              "Triceps"
+            ],
+            "reviewed_zero": [],
+            "unknown": [],
+            "remaining": "zero"
+          }
+        },
+        {
+          "plan_row_id": 502,
+          "exercise": "Synthetic Unmapped Lunge",
+          "routine": "Synthetic Routine A",
+          "sets": 2,
+          "status": "not_counted",
+          "resolution": "none",
+          "mismatch_fields": [],
+          "source": null,
+          "utility_basis": "catalog",
+          "roles": {
+            "direct": [],
+            "indirect": [],
+            "reviewed_zero": [],
+            "unknown": [],
+            "remaining": null
+          }
+        },
+        {
+          "plan_row_id": 503,
+          "exercise": "Overhead Press",
+          "routine": "Synthetic Routine B",
+          "sets": 2,
+          "status": "credited",
+          "resolution": "exact",
+          "mismatch_fields": [],
+          "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Staple (criterion 23). Staple completeness correction (C2), 2026-12-08, against the frozen labels: front delt prime mover; triceps, side delt and the upper traps (scapular upward rotation) synergists; the chest does not press overhead.",
+          "utility_basis": "catalog",
+          "roles": {
+            "direct": [
+              "Front-Shoulder"
+            ],
+            "indirect": [
+              "Middle-Shoulder",
+              "Triceps",
+              "Traps"
+            ],
+            "reviewed_zero": [
+              "Chest"
+            ],
+            "unknown": [],
+            "remaining": "zero"
+          }
+        }
+      ],
+      "excluded": [],
+      "unsupported_format": []
+    },
+    "week_unassigned": {
+      "mapping_version": "a24d21962fad",
+      "scope": {
+        "kind": "all",
+        "routine": null,
+        "routines": [
+          "",
+          " \t ",
+          "Synthetic Routine A",
+          "Unassigned"
+        ]
+      },
+      "prescribed_sets": 9,
+      "incomplete": false,
+      "not_counted": {
+        "rows": 0,
+        "sets": 0
+      },
+      "unresolved": {
+        "appearances": 0,
+        "affected_sets": 0
+      },
+      "muscles": [
+        {
+          "muscle": "Front-Shoulder",
+          "credits": 5.5,
+          "lower_bound": false,
+          "contributions": [
+            {
+              "plan_row_id": 601,
+              "exercise": "Overhead Press",
+              "routine": "",
+              "role": "direct",
+              "sets": 2,
+              "credits": 2.0
+            },
+            {
+              "plan_row_id": 602,
+              "exercise": "Bench Press",
+              "routine": "Unassigned",
+              "role": "indirect",
+              "sets": 4,
+              "credits": 2.0
+            },
+            {
+              "plan_row_id": 603,
+              "exercise": "Bench Press",
+              "routine": "Synthetic Routine A",
+              "role": "indirect",
+              "sets": 3,
+              "credits": 1.5
+            }
+          ]
+        },
+        {
+          "muscle": "Middle-Shoulder",
+          "credits": 1.0,
+          "lower_bound": false,
+          "contributions": [
+            {
+              "plan_row_id": 601,
+              "exercise": "Overhead Press",
+              "routine": "",
+              "role": "indirect",
+              "sets": 2,
+              "credits": 1.0
+            }
+          ]
+        },
+        {
+          "muscle": "Triceps",
+          "credits": 4.5,
+          "lower_bound": false,
+          "contributions": [
+            {
+              "plan_row_id": 601,
+              "exercise": "Overhead Press",
+              "routine": "",
+              "role": "indirect",
+              "sets": 2,
+              "credits": 1.0
+            },
+            {
+              "plan_row_id": 602,
+              "exercise": "Bench Press",
+              "routine": "Unassigned",
+              "role": "indirect",
+              "sets": 4,
+              "credits": 2.0
+            },
+            {
+              "plan_row_id": 603,
+              "exercise": "Bench Press",
+              "routine": "Synthetic Routine A",
+              "role": "indirect",
+              "sets": 3,
+              "credits": 1.5
+            }
+          ]
+        },
+        {
+          "muscle": "Chest",
+          "credits": 7.0,
+          "lower_bound": false,
+          "contributions": [
+            {
+              "plan_row_id": 602,
+              "exercise": "Bench Press",
+              "routine": "Unassigned",
+              "role": "direct",
+              "sets": 4,
+              "credits": 4.0
+            },
+            {
+              "plan_row_id": 603,
+              "exercise": "Bench Press",
+              "routine": "Synthetic Routine A",
+              "role": "direct",
+              "sets": 3,
+              "credits": 3.0
+            }
+          ]
+        },
+        {
+          "muscle": "Traps",
+          "credits": 1.0,
+          "lower_bound": false,
+          "contributions": [
+            {
+              "plan_row_id": 601,
+              "exercise": "Overhead Press",
+              "routine": "",
+              "role": "indirect",
+              "sets": 2,
+              "credits": 1.0
+            }
+          ]
+        }
+      ],
+      "exercises": [
+        {
+          "plan_row_id": 601,
+          "exercise": "Overhead Press",
+          "routine": "",
+          "sets": 2,
+          "status": "credited",
+          "resolution": "exact",
+          "mismatch_fields": [],
+          "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Staple (criterion 23). Staple completeness correction (C2), 2026-12-08, against the frozen labels: front delt prime mover; triceps, side delt and the upper traps (scapular upward rotation) synergists; the chest does not press overhead.",
+          "utility_basis": "catalog",
+          "roles": {
+            "direct": [
+              "Front-Shoulder"
+            ],
+            "indirect": [
+              "Middle-Shoulder",
+              "Triceps",
+              "Traps"
+            ],
+            "reviewed_zero": [
+              "Chest"
+            ],
+            "unknown": [],
+            "remaining": "zero"
+          }
+        },
+        {
+          "plan_row_id": 602,
+          "exercise": "Bench Press",
+          "routine": "Unassigned",
+          "sets": 4,
+          "status": "credited",
+          "resolution": "exact",
+          "mismatch_fields": [],
+          "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Staple (criterion 23); chest direct and triceps indirect as criterion 1 states. Horizontal press: chest is the prime mover, triceps and front delt are synergists (#794 fixture B).",
+          "utility_basis": "catalog",
+          "roles": {
+            "direct": [
+              "Chest"
+            ],
+            "indirect": [
+              "Front-Shoulder",
+              "Triceps"
+            ],
+            "reviewed_zero": [],
+            "unknown": [],
+            "remaining": "zero"
+          }
+        },
+        {
+          "plan_row_id": 603,
+          "exercise": "Bench Press",
+          "routine": "Synthetic Routine A",
+          "sets": 3,
+          "status": "credited",
+          "resolution": "exact",
+          "mismatch_fields": [],
+          "source": "Fractional set counting, the method #794 cites from Pelland et al.: direct = prime mover, indirect = meaningful synergist, zero = stabiliser only, and #794's mapping notes (grip and bracing earn no credit). Roles reviewed by the mapping author against the reference catalog row, 2026-12-08; a muscle whose share is not established is unknown. Staple (criterion 23); chest direct and triceps indirect as criterion 1 states. Horizontal press: chest is the prime mover, triceps and front delt are synergists (#794 fixture B).",
+          "utility_basis": "catalog",
+          "roles": {
+            "direct": [
+              "Chest"
+            ],
+            "indirect": [
+              "Front-Shoulder",
+              "Triceps"
+            ],
+            "reviewed_zero": [],
+            "unknown": [],
+            "remaining": "zero"
+          }
+        }
+      ],
+      "excluded": [
+        {
+          "plan_row_id": 604,
+          "exercise": "Synthetic Hip Opener",
+          "routine": " \t ",
+          "sets": 2,
+          "basis": "catalog_utility"
+        }
+      ],
+      "unsupported_format": []
+    },
+    "week_bounds": {
+      "mapping_version": "14e1b5f7ed26",
+      "scope": {
+        "kind": "all",
+        "routine": null,
+        "routines": [
+          "Synthetic Routine A",
+          "Synthetic Routine B",
+          "Synthetic Routine C"
+        ]
+      },
+      "prescribed_sets": 8,
+      "incomplete": false,
+      "not_counted": {
+        "rows": 0,
+        "sets": 0
+      },
+      "unresolved": {
+        "appearances": 1,
+        "affected_sets": 3
+      },
+      "muscles": [
+        {
+          "muscle": "Biceps",
+          "credits": 5.0,
+          "lower_bound": true,
+          "contributions": [
+            {
+              "plan_row_id": 701,
+              "exercise": "Synthetic Cable Curl",
+              "routine": "Synthetic Routine A",
+              "role": "direct",
+              "sets": 2,
+              "credits": 2.0
+            },
+            {
+              "plan_row_id": 702,
+              "exercise": "Synthetic Lever Row",
+              "routine": "Synthetic Routine A",
+              "role": "unknown",
+              "sets": 3,
+              "credits": 0.0
+            },
+            {
+              "plan_row_id": 705,
+              "exercise": "Synthetic Preacher Curl",
+              "routine": "Synthetic Routine B",
+              "role": "direct",
+              "sets": 3,
+              "credits": 3.0
+            }
+          ]
+        },
+        {
+          "muscle": "Latissimus-Dorsi",
+          "credits": 3.0,
+          "lower_bound": false,
+          "contributions": [
+            {
+              "plan_row_id": 702,
+              "exercise": "Synthetic Lever Row",
+              "routine": "Synthetic Routine A",
+              "role": "direct",
+              "sets": 3,
+              "credits": 3.0
+            }
+          ]
+        }
+      ],
+      "exercises": [
+        {
+          "plan_row_id": 701,
+          "exercise": "Synthetic Cable Curl",
+          "routine": "Synthetic Routine A",
+          "sets": 2,
+          "status": "credited",
+          "resolution": "exact",
+          "mismatch_fields": [],
+          "source": "synthetic browser fixture",
+          "utility_basis": "catalog",
+          "roles": {
+            "direct": [
+              "Biceps"
+            ],
+            "indirect": [],
+            "reviewed_zero": [],
+            "unknown": [],
+            "remaining": "zero"
+          }
+        },
+        {
+          "plan_row_id": 702,
+          "exercise": "Synthetic Lever Row",
+          "routine": "Synthetic Routine A",
+          "sets": 3,
+          "status": "partly_credited",
+          "resolution": "exact",
+          "mismatch_fields": [],
+          "source": "synthetic browser fixture",
+          "utility_basis": "catalog",
+          "roles": {
+            "direct": [
+              "Latissimus-Dorsi"
+            ],
+            "indirect": [],
+            "reviewed_zero": [],
+            "unknown": [
+              "Biceps"
+            ],
+            "remaining": "zero"
+          }
+        },
+        {
+          "plan_row_id": 705,
+          "exercise": "Synthetic Preacher Curl",
+          "routine": "Synthetic Routine B",
+          "sets": 3,
+          "status": "credited",
+          "resolution": "exact",
+          "mismatch_fields": [],
+          "source": "synthetic browser fixture",
+          "utility_basis": "catalog",
+          "roles": {
+            "direct": [
+              "Biceps"
+            ],
+            "indirect": [],
+            "reviewed_zero": [],
+            "unknown": [],
+            "remaining": "zero"
+          }
+        }
+      ],
+      "excluded": [
+        {
+          "plan_row_id": 703,
+          "exercise": "Synthetic Hip Opener",
+          "routine": "Synthetic Routine A",
+          "sets": 2,
+          "basis": "catalog_utility"
+        },
+        {
+          "plan_row_id": 706,
+          "exercise": "Synthetic Couch Stretch",
+          "routine": "Synthetic Routine C",
+          "sets": 1,
+          "basis": "catalog_utility"
+        }
+      ],
+      "unsupported_format": [
+        {
+          "plan_row_id": 704,
+          "exercise": "Synthetic Burpee Ladder",
+          "routine": "Synthetic Routine A",
+          "execution_style": "emom",
+          "sets": 3,
+          "emom_rounds": 10,
+          "emom_interval_seconds": 60,
+          "time_cap_seconds": null
+        },
+        {
+          "plan_row_id": 707,
+          "exercise": "Synthetic Unmapped Lunge",
+          "routine": "Synthetic Routine C",
+          "execution_style": "amrap",
+          "sets": 2,
+          "emom_rounds": null,
+          "emom_interval_seconds": null,
+          "time_cap_seconds": 60
+        }
+      ]
     }
   }
 }
