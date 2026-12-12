@@ -71,6 +71,14 @@ and medium work unless unresolved requirements make Gate 0 useful.*
 2. <step>
 3. <step>
 
+**State transitions** (required in every Large plan)
+
+*Acceptance criteria usually describe states one at a time. List the sequences that connect them: something that happens while the feature is closed or hidden, a failed request and its recovery, a change made while an update is still pending, an item removed and then recreated under the same name, and a return to the empty state. Give each row the test that covers it. Write "None — the feature keeps no client or session state." only when that is true.*
+
+| Start state → event | Expected result | Test |
+|---|---|---|
+| <state> → <event> | <what is shown, kept or reset> | <test> |
+
 **Expected gates** (filled in by `test-strategist`)
 - pytest: <files>
 - e2e: <specs>
@@ -141,6 +149,8 @@ Every finding gets a row. "Defer" requires a one-line reason and a note in `MAST
 
 **Sequence**
 1. <revised step>
+
+**State transitions**: <the revised table, or "unchanged from v1">
 
 ---
 
