@@ -12,11 +12,11 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1204** |
+| Playwright tests (chromium) | **1217** |
 | Playwright spec files | **35** |
-| Required functional gate — `E2E Functional (Chromium)` | **944** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **5535** across 162 files |
-| pytest test files (all) | **163** |
+| Required functional gate — `E2E Functional (Chromium)` | **957** tests across 25 specs |
+| pytest collected nodes (deterministic subset) | **5559** across 163 files |
+| pytest test files (all) | **164** |
 | JS unit cases (Vitest) | **323** across 18 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
 
@@ -38,7 +38,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `exercise-interactions.spec.ts` | 36 | yes |
 | `fatigue-context.spec.ts` | 6 | — |
 | `fatigue-stage4-smokes.spec.ts` | 5 | yes |
-| `fatigue.spec.ts` | 20 | yes |
+| `fatigue.spec.ts` | 27 | yes |
 | `learned-calibration.spec.ts` | 8 | yes |
 | `listener-cleanup.spec.ts` | 3 | — |
 | `nav-dropdown.spec.ts` | 42 | yes |
@@ -51,14 +51,14 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `summary-pages.spec.ts` | 39 | yes |
 | `superset-edge-cases.spec.ts` | 17 | yes |
 | `ui-hardening.spec.ts` | 47 | yes |
-| `user-profile.spec.ts` | 48 | yes |
+| `user-profile.spec.ts` | 50 | yes |
 | `validation-boundary.spec.ts` | 27 | yes |
 | `visual-baseline-thumbnails.spec.ts` | 18 | — |
 | `visual-field-separator.spec.ts` | 48 | yes |
 | `visual.spec.ts` | 66 | — |
 | `volume-progress.spec.ts` | 24 | yes |
 | `volume-splitter.spec.ts` | 124 | yes |
-| `workout-log.spec.ts` | 37 | yes |
+| `workout-log.spec.ts` | 41 | yes |
 | `workout-plan-desktop-contract.spec.ts` | 16 | — |
 | `workout-plan.spec.ts` | 112 | yes |
 
@@ -126,13 +126,13 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_export_weekly_summary_sheet.py` | 4 |
 | `tests/test_exports.py` | 92 |
 | `tests/test_fatigue.py` | 134 |
-| `tests/test_fatigue_context.py` | 33 |
+| `tests/test_fatigue_context.py` | 34 |
 | `tests/test_fatigue_golden.py` | 1 |
 | `tests/test_fatigue_heatmap_mapping.py` | 23 |
-| `tests/test_fatigue_log_timestamps.py` | 4 |
-| `tests/test_fatigue_reporting_day.py` | 96 |
+| `tests/test_fatigue_log_timestamps.py` | 6 |
+| `tests/test_fatigue_reporting_day.py` | 100 |
 | `tests/test_fatigue_routes.py` | 20 |
-| `tests/test_fatigue_stage4_observer.py` | 26 |
+| `tests/test_fatigue_stage4_observer.py` | 27 |
 | `tests/test_filter_predicates.py` | 38 |
 | `tests/test_filter_registry.py` | 10 |
 | `tests/test_filter_values.py` | 8 |
@@ -217,6 +217,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_volume_progress.py` | 37 |
 | `tests/test_volume_splitter_api.py` | 67 |
 | `tests/test_volume_taxonomy.py` | 8 |
+| `tests/test_week_start.py` | 16 |
 | `tests/test_weekly_summary.py` | 7 |
 | `tests/test_weekly_summary_golden.py` | 1 |
 | `tests/test_weekly_summary_routes.py` | 35 |

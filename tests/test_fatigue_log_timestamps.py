@@ -1,6 +1,6 @@
-"""The Fatigue fixture timestamp script puts logged rows on a known side of the local Monday.
+"""The Fatigue fixture timestamp script puts logged rows on a known side of local week starts.
 
-`e2e/scripts/set_fatigue_log_timestamps.py` gives the two week-boundary specs in
+`e2e/scripts/set_fatigue_log_timestamps.py` gives the week-boundary specs in
 `e2e/fatigue.spec.ts` (#765) their stored `created_at`. On a UTC host those specs cannot
 tell a wrong conversion from a right one, so the conversion is held here for both sides
 of UTC. The database checks are the Volume fixture's, called unchanged and covered by
@@ -42,6 +42,17 @@ def test_targets_are_the_local_week_boundary_stored_as_utc(hours, monday_0030, s
         for target in ("monday_0030", "sunday_2330")
     }
     assert stored == {"monday_0030": monday_0030, "sunday_2330": sunday_2330}
+
+
+@pytest.mark.parametrize("first, previous, hours, expected", [
+    ("sunday_0030", "saturday_2330", 2, "2026-11-28 22:30:00"),
+    ("saturday_0030", "friday_2330", -5, "2026-11-28 05:30:00"),
+])
+def test_weekend_boundary_targets(first, previous, hours, expected):
+    zone = timezone(timedelta(hours=hours))
+    inside = fatigue_fixture.boundary_instant(first, NOW, zone)
+    assert fatigue_fixture.stored_text(inside) == expected
+    assert inside - fatigue_fixture.boundary_instant(previous, NOW, zone) == timedelta(hours=1)
 
 
 def test_command_line_refusal_exits_one_before_opening_a_database(tmp_path):

@@ -10,6 +10,12 @@
             <h1 class="ui-page-title ui-page-title--analysis">Fatigue meter</h1>
             <p class="fatigue-page__subtitle">Per-muscle breakdown for your planned program and recent logs.
                 Descriptive only — nothing here blocks a session.</p>
+            {% if period == 'this_week' %}
+            <p class="fatigue-page__subtitle">Logged workouts ·
+                <span style="display: inline-block"><time datetime="{{ window_start }}">{{ window_start }}</time> to
+                    <time datetime="{{ window_end }}">{{ window_end }}</time></span>
+            </p>
+            {% endif %}
         </div>
         <form method="get" action="{{ url_for('fatigue.fatigue_page') }}"
               class="fatigue-page__period-form" data-testid="fatigue-period-form">

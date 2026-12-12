@@ -365,6 +365,42 @@ def _batch_block(db):
     return build_fatigue_context_batch(["Barbell Bench Press"], db=db).get("Barbell Bench Press")
 
 
+def test_saved_week_drives_real_logged_and_neutral_advice_in_one_batch(
+    client, clean_db, exercise_factory, monkeypatch,
+):
+    assert client.post("/api/user_profile/week_start", json={"week_start": "sunday"}).status_code == 200
+    press = exercise_factory("Press", primary_muscle_group="Chest")
+    curl = exercise_factory("Curl", primary_muscle_group="Biceps")
+    unknown = exercise_factory("Mystery", primary_muscle_group=None)
+    for exercise, at in [(press, "2026-12-12 22:00:00"), (curl, "2026-12-12 21:59:59")]:
+        clean_db.execute_query("""
+            INSERT INTO workout_log (routine, exercise, planned_sets, scored_min_reps, scored_weight, created_at)
+            VALUES ('A', ?, 4, 10, 50, ?)
+        """, (exercise, at))
+    pages = []
+
+    def build(*args, **kwargs):
+        page = build_fatigue_page_context(*args, **kwargs, today=date(2026, 12, 13), tz=timezone(timedelta(hours=2)))
+        pages.append(page)
+        return page
+
+    monkeypatch.setattr(fatigue_context_module, "build_fatigue_page_context", build)
+    names = [press, curl, unknown]
+    assert build_fatigue_context_batch(names, db=clean_db) == {}
+    assert build_fatigue_context(press, db=clean_db) is None
+    assert not pages
+    set_fatigue_context_settings(db=clean_db, enabled=True, context_source="logged", context_period="this_week")
+    batch = build_fatigue_context_batch(names, db=clean_db)
+    assert len(pages) == 1
+    assert pages[0]["period_label"] == "This week (Sun–Sat)"
+    assert batch[press]["logged"]["band"]
+    assert batch[curl]["logged"] is None
+    assert batch[unknown]["is_advisory_fallback"] is True
+    for name in names:
+        assert batch[name]["period_label"] == pages[0]["period_label"]
+        assert batch[name] == build_fatigue_context(name, db=clean_db)
+
+
 @pytest.mark.parametrize("build", [_single_block, _batch_block], ids=["single", "batch"])
 @pytest.mark.parametrize("created_at, in_this_week", [
     ("2026-11-29 21:30:00", False),  # Sunday 23:30 on a host at UTC+02:00

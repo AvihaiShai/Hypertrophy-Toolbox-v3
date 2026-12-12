@@ -420,7 +420,7 @@ none on `plan_id`, so the child lookup is a scan.
 
 #### `user_profile`
 
-Single row. Feeds the Workout Controls strength estimates.
+Single row. Holds demographics for Workout Controls strength estimates and the app's calendar preference.
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -431,9 +431,16 @@ Single row. Feeds the Workout Controls strength estimates.
 | `weight_kg` | REAL | yes | — |
 | `experience_years` | REAL | yes | — |
 | `updated_at` | DATETIME | yes | — |
+| `week_start` | TEXT | no | `'monday'` |
 
-**PK** `id`, `CHECK (id = 1)`. Every field is nullable — a partially filled profile is a
-supported state, and the estimator is written to degrade rather than fail.
+**PK** `id`, `CHECK (id = 1)`. All demographic fields are nullable.
+`CHECK (week_start IN ('monday', 'sunday', 'saturday'))` limits the calendar choice.
+
+At startup, `add_user_profile_tables()` adds the column only if missing. Existing rows default
+to Monday. Reading a missing row also returns Monday without creating a profile. A preference
+save changes only `week_start`, preserving demographics and their `updated_at`. Erasing data
+restores the default. A full database backup carries the setting, while program backups contain
+only plans. Restoring a database that predates this column uses Monday after initialization.
 
 #### `user_profile_lifts`
 

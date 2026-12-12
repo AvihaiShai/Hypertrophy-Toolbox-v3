@@ -1,6 +1,35 @@
 import { api } from './fetch-wrapper.js';
 import { showToast } from './toast.js';
 
+export function bindWeekStart() {
+    const select = document.getElementById('profile-week-start');
+    const weekly = document.querySelector('[name="fatigue_context_period"] option[value="this_week"]');
+    if (!select) return;
+    let confirmed = select.value;
+    select.addEventListener('change', async () => {
+        if (select.disabled) return;
+        const choice = select.value;
+        select.disabled = true;
+        try {
+            const { data } = await api.post('/api/user_profile/week_start', { week_start: choice },
+                { showLoading: false, showErrorToast: false });
+            if (data?.week_start !== choice || !data.period_label) {
+                throw new Error('Unable to confirm the first day of the week.');
+            }
+            confirmed = data.week_start;
+            if (weekly) weekly.textContent = data.period_label;
+            showToast('success', 'First day of the week saved');
+        } catch (error) {
+            showToast('error', error?.message || 'Unable to save the first day of the week.', {
+                requestId: error?.requestId,
+            });
+        } finally {
+            select.value = confirmed;
+            select.disabled = false;
+        }
+    });
+}
+
 const CALIBRATION_MODE_TEXT = {
     off: 'Off — learned suggestions are disabled',
     suggest: 'On — Workout Controls learns from your recent scored logs',

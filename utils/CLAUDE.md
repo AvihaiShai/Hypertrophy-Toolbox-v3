@@ -11,6 +11,7 @@ All business logic and DB access. Routes call into here; nothing in here imports
   and its batch-file callers need the message on stderr. Rationale in its docstring.
 - Normalize before persisting: `normalize_muscle()`, `normalize_equipment()`, etc. from `normalization.py`.
 - `utils/__init__.py` is **not** an authoritative facade for new code — import the concrete module (`from utils.db_initializer import ...`).
+- Every calendar-week total must read Profile's first day through `utils.week_start.get_week_start()` once per operation. Use that choice for `week_bounds(local_date, choice)`, `week_label(choice)` and `picker_weekday(choice)` as applicable. Test each new consumer across a non-Monday boundary. For example, with Sunday selected, a late Saturday workout and an early Sunday workout fall in different weeks. Keep rolling windows and undated plan totals independent of this setting.
 
 ## Gotchas
 - **Effective sets are informational only** (`effective_sets.py:6-7`). Never auto-adjust or block user actions on them.

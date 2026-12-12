@@ -125,6 +125,7 @@ export function initializeProgressionPlan() {
     const goalDateInput = document.getElementById('goalDate');
     const goalDatePicker = typeof flatpickr === 'undefined' ? null : flatpickr(goalDateInput, {
         dateFormat: 'd-m-Y',
+        locale: { firstDayOfWeek: Number(goalDateInput.dataset.firstDay) },
         minDate: 'today',
         allowInput: true,
         clickOpens: true,
@@ -134,6 +135,13 @@ export function initializeProgressionPlan() {
         // dialog buttons before the pointer click completes.
         ignoredFocusElements: [...goalModalElement.querySelectorAll('.modal-header, .modal-footer')],
     });
+    // Native date inputs take calendar dates in ISO order, without a timezone.
+    const localDate = date => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'),
+        String(date.getDate()).padStart(2, '0')].join('-');
+    if (!goalDatePicker) {
+        goalDateInput.type = 'date';
+        goalDateInput.min = localDate(new Date());
+    }
     goalDateInput.addEventListener('keydown', event => {
         // With allowInput enabled, Flatpickr handles day navigation only
         // after focus has entered the calendar.
@@ -255,7 +263,8 @@ export function initializeProgressionPlan() {
 
         const fourWeeksFromNow = new Date();
         fourWeeksFromNow.setDate(fourWeeksFromNow.getDate() + 28);
-        goalDatePicker?.setDate(fourWeeksFromNow);
+        if (goalDatePicker) goalDatePicker.setDate(fourWeeksFromNow);
+        else goalDateInput.value = localDate(fourWeeksFromNow);
         goalModal.show();
     });
 
@@ -272,7 +281,7 @@ export function initializeProgressionPlan() {
             progression_option: progressionOptionInput.value,
             current_value: currentValueInput.value,
             target_value: targetValueInput.value,
-            goal_date: date ? goalDatePicker.formatDate(date, 'Y-m-d') : '',
+            goal_date: goalDatePicker ? (date ? localDate(date) : '') : goalDateInput.value,
         };
         const missingValues = goalType !== 'technique' && (!formData.current_value || !formData.target_value);
         const validationError = !exercise || !goalType || !formData.goal_date
@@ -345,6 +354,13 @@ export function initializeProgressionPlan() {
         chip.className = 'badge ui-badge ui-badge--neutral';
         chip.textContent = 'Fatigue context';
         section.appendChild(chip);
+
+        if (fatigue.period === 'this_week' && fatigue.source !== 'planned' && fatigue.period_label) {
+            const period = document.createElement('p');
+            const plannedOnly = fatigue.source === 'both' && fatigue.planned?.band && !fatigue.logged?.band;
+            period.textContent = `${plannedOnly ? 'No logged reading' : 'Logged'} · ${fatigue.period_label}`;
+            section.appendChild(period);
+        }
 
         if (fatigue.headline) {
             const headline = document.createElement('p');

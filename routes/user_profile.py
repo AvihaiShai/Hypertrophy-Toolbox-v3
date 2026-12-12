@@ -25,6 +25,7 @@ from utils.fatigue_context import (
     set_fatigue_context_settings,
 )
 from utils.logger import get_logger
+from utils.week_start import DEFAULT_WEEK_START, WEEK_STARTS, save_week_start, week_label
 from utils.strength_calibration import (
     VALID_CALIBRATION_MODES,
     clear_ignored_transfers,
@@ -373,8 +374,12 @@ def _load_profile_context(db: DatabaseHandler) -> dict[str, Any]:
     latest_body_composition = _load_latest_body_composition(db)
     calibration_settings = get_calibration_settings(db=db)
     fatigue_context = get_fatigue_context_settings(db=db)
+    week_start = profile["week_start"] if profile else DEFAULT_WEEK_START
     return {
         "profile": profile or {},
+        "week_start": week_start,
+        "week_starts": WEEK_STARTS,
+        "week_label": week_label(week_start),
         "calibration_mode": calibration_settings["mode"],
         "calibration_allow_related": calibration_settings["allow_related_exercise_learning"],
         "fatigue_context_enabled": fatigue_context["enabled"],
@@ -508,7 +513,10 @@ def save_user_profile():
 
         with DatabaseHandler() as db:
             upsert_user_profile_demographics(**profile, db=db)
-            saved = db.fetch_one("SELECT * FROM user_profile WHERE id = 1")
+            saved = db.fetch_one("""
+                SELECT id, gender, age, height_cm, weight_kg, experience_years, updated_at
+                FROM user_profile WHERE id = 1
+            """)
 
         return jsonify(success_response(data=saved, message="Profile saved"))
     except ValueError as exc:
@@ -517,6 +525,22 @@ def save_user_profile():
     except Exception:
         logger.exception("Failed to save user profile", extra={"payload": data})
         return error_response("INTERNAL_ERROR", "Failed to save user profile", 500)
+
+
+@user_profile_bp.route("/api/user_profile/week_start", methods=["POST"])
+def update_week_start():
+    try:
+        data = _get_json_payload("update_week_start")
+        if not isinstance(data, dict):
+            raise ValidationError("Invalid JSON data")
+        with DatabaseHandler() as db:
+            saved = save_week_start(data.get("week_start"), db=db)
+        return jsonify(success_response(data={"week_start": saved, "period_label": week_label(saved)}))
+    except ValidationError as exc:
+        return validation_error_response(exc)
+    except Exception:
+        logger.exception("Failed to save first day of the week")
+        return error_response("INTERNAL_ERROR", "Unable to save the first day of the week", 500)
 
 
 @user_profile_bp.route("/api/user_profile/lifts", methods=["POST"])

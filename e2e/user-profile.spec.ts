@@ -1,6 +1,7 @@
 import { armScroll, expectImmediateDisclosure, expectInstantVertical, readScroll } from './motion-feedback';
 import type { Page } from '@playwright/test';
 import { test as guardedTest } from './console-guard';
+import { WEEK_LABELS, WEEK_START, weekChoice, withWeekStart } from './week-start-fixture';
 import { installFrameSettings, openFramePass } from './frame-check';
 import { test, expect, ROUTES, SELECTORS, waitForPageReady, resetWorkoutPlan } from './strict-fixtures';
 import {
@@ -33,6 +34,87 @@ test.beforeEach(async ({ page }) => {
   });
   await page.request.post('/api/user_profile/preferences', {
     data: { complex: 'heavy', accessory: 'moderate', isolated: 'light' },
+  });
+});
+
+guardedTest.describe('First day of the week', () => {
+  const weekly = (page: Page) => page.locator('[name="fatigue_context_period"] option[value="this_week"]');
+  const settings = '/api/user_profile/fatigue_context_settings';
+
+  guardedTest('independent of advice, persists through enabling advice and editing age', async ({ page }) => {
+    const original = await readSuccess<object>(await page.request.get(settings));
+    try {
+      await post(page.request, settings, { enabled: false, context_period: 'this_week' });
+      await withWeekStart(page, 'monday', async () => {
+        await page.reload();
+        const select = weekChoice(page);
+        const enabled = page.locator('[name="fatigue_context_enabled"]');
+        await expect(enabled).not.toBeChecked();
+        await expect(select).toBeEnabled();
+        expect((await select.locator('option').allTextContents()).map(s => s.trim()).sort())
+          .toEqual(['Monday', 'Saturday', 'Sunday']);
+        for (const day of ['sunday', 'saturday'] as const) {
+          const saved = reply(page, WEEK_START, 'POST');
+          await select.selectOption(day);
+          expect(await readSuccess(await saved)).toEqual({ week_start: day, period_label: WEEK_LABELS[day] });
+          await expect(weekly(page)).toHaveText(WEEK_LABELS[day]);
+          await page.reload();
+          await expect(select).toHaveValue(day);
+          if (day === 'sunday') {
+            await expect(enabled).not.toBeChecked();
+            const changed = reply(page, settings, 'POST');
+            await enabled.check();
+            await readSuccess(await changed);
+            await expect(weekly(page)).toHaveText(WEEK_LABELS.sunday);
+          }
+        }
+        const age = reply(page, '/api/user_profile', 'POST');
+        await page.locator('#profile-age').fill('34');
+        await readSuccess(await age);
+        await page.reload();
+        await expect(select).toHaveValue('saturday');
+        await expect(page.locator('#profile-age')).toHaveValue('34');
+      });
+    } finally {
+      await post(page.request, settings, original);
+    }
+  });
+
+  guardedTest.describe('save recovery', () => {
+    guardedTest.use({ consoleAllowlist: { expected: expectedHttpError('POST', 400, WEEK_START) } });
+    guardedTest('holds the last confirmed label and recovers from a rejected change', async ({ page }) => {
+      await withWeekStart(page, 'monday', async () => {
+        await page.reload();
+        const choice = weekChoice(page);
+        const writes = observeWrites(page, [WEEK_START]);
+        const held = signal();
+        await page.route('**' + WEEK_START, async route => {
+          await held.reached;
+          const message = 'Week save rejected';
+          await route.fulfill({ status: 400, json: {
+            ok: false, status: 'error', message, error: { code: 'VALIDATION_ERROR', message },
+          } });
+        }, { times: 1 });
+        try {
+          await choice.selectOption('saturday');
+          await expect(choice).toBeDisabled();
+          await expect(weekly(page)).toHaveText(WEEK_LABELS.monday);
+          await expect.poll(() => writes.length).toBe(1);
+        } finally {
+          held.release();
+        }
+        await expect(choice).toBeEnabled();
+        await expect(choice).toHaveValue('monday');
+        await expect(weekly(page)).toHaveText(WEEK_LABELS.monday);
+        await expect(page.locator('[role="alert"]:visible, [aria-live]:visible')
+          .filter({ hasText: /rejected|fail|could not|unable/i }).first()).toBeVisible();
+        await choice.selectOption('saturday');
+        await expect(weekly(page)).toHaveText(WEEK_LABELS.saturday);
+        await page.reload();
+        await expect(choice).toHaveValue('saturday');
+        expect(writes).toHaveLength(2);
+      });
+    });
   });
 });
 

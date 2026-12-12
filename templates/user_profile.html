@@ -23,6 +23,14 @@
 <div id="user-profile" class="user-profile-page ui-controls ui-controls--accent" data-page="user-profile" data-testid="user-profile-page">
         <header class="ui-page-header" data-visual-surface data-visual-header>
             <h1 class="ui-page-title">User Profile</h1>
+            <div class="ui-page-actions">
+                <label for="profile-week-start">First day of the week</label>
+                <select class="ui-select" id="profile-week-start" name="week_start">
+                    {% for day in week_starts %}
+                    <option value="{{ day }}"{% if day == week_start %} selected{% endif %}>{{ day | capitalize }}</option>
+                    {% endfor %}
+                </select>
+            </div>
             <span hidden data-visual-accent aria-hidden="true"></span>
         </header>
 
@@ -550,7 +558,7 @@
                             <legend>Fatigue window</legend>
                             <select name="fatigue_context_period" class="ui-select ui-select--disabled-outline" aria-label="Fatigue context window" {% if not fatigue_context_enabled %}disabled{% endif %}>
                                 <option value="this_session" {% if fatigue_context_period == 'this_session' %}selected{% endif %}>Most recent session</option>
-                                <option value="this_week" {% if fatigue_context_period == 'this_week' %}selected{% endif %}>This week (Mon&ndash;Sun)</option>
+                                <option value="this_week" {% if fatigue_context_period == 'this_week' %}selected{% endif %}>{{ week_label }}</option>
                                 <option value="last_4_weeks" {% if fatigue_context_period == 'last_4_weeks' %}selected{% endif %}>Last 4 weeks</option>
                             </select>
                         </fieldset>

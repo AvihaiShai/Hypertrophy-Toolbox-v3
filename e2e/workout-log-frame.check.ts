@@ -598,7 +598,7 @@ async function expectDateEditorInsideColumn(page: Page, where: string) {
   const tolerance = 0.5;
   const row = page.locator('tr[data-log-id]').first();
   const cell = row.locator('td[data-field="last_progression_date"]');
-  const input = cell.locator('input[type="date"]');
+  const input = cell.locator('input.date-input');
   const display = cell.getByRole('button', { name: /Last Progression/ });
   const saves: string[] = [];
   const countSave = (request: Request) => {
@@ -614,7 +614,7 @@ async function expectDateEditorInsideColumn(page: Page, where: string) {
     };
     const column = tr.querySelector('td[data-field="last_progression_date"]')!;
     return {
-      input: edges(column.querySelector('input[type="date"]')!),
+      input: edges(column.querySelector('input.date-input')!),
       cell: edges(column),
       badge: edges(tr.querySelector('[data-key="status"] .badge')!),
     };

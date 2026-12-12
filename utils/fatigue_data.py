@@ -32,7 +32,6 @@ from utils.effective_sets import (
 )
 from utils.fatigue import (
     MuscleFatigueResult,
-    PERIOD_LABELS,
     SessionFatigueResult,
     VALID_PERIODS,
     WeeklyFatigueResult,
@@ -46,10 +45,12 @@ from utils.fatigue import (
     filter_rows_by_date_window,
     local_today,
     normalize_period,
+    period_labels,
     reporting_day,
     summarize_muscle_bars,
 )
 from utils.logger import get_logger
+from utils.week_start import DEFAULT_WEEK_START, get_week_start
 
 logger = get_logger()
 
@@ -347,6 +348,8 @@ def build_fatigue_page_context(
     local zone when None.
     """
     period = normalize_period(period)
+    week_start = get_week_start()
+    labels = period_labels(week_start)
 
     planned_rows = load_planned_exercises_with_muscles()
     planned_muscle_totals = aggregate_muscles_for_session(planned_rows)
@@ -354,8 +357,8 @@ def build_fatigue_page_context(
     planned_fatigue = sum(planned_muscle_totals.values())
     planned_stimulus = _stimulus_from_rows(planned_rows, side="planned")
 
-    # Never pass `tz` to `compute_period_window`: scripts/collect_k62.py swaps in a
-    # three-parameter stand-in that fills a missing `today`.
+    # Keep the original three-argument diagnostic call for Monday. Localize
+    # the anchor and session dates here so the stand-in need not handle tz.
     if today is None and tz is not None:
         today = local_today(tz)
 
@@ -369,6 +372,8 @@ def build_fatigue_page_context(
         window_start, window_end = compute_period_window(
             period, today=today, logged_dates=logged_days
         )
+    elif period == "this_week" and week_start != DEFAULT_WEEK_START:
+        window_start, window_end = compute_period_window(period, today=today, week_start=week_start)
     else:
         window_start, window_end = compute_period_window(period, today=today)
 
@@ -386,9 +391,9 @@ def build_fatigue_page_context(
 
     return {
         "period": period,
-        "period_label": PERIOD_LABELS[period],
+        "period_label": labels[period],
         "valid_periods": list(VALID_PERIODS),
-        "period_labels": dict(PERIOD_LABELS),
+        "period_labels": labels,
         "window_start": window_start.isoformat() if window_start else None,
         "window_end": window_end.isoformat() if window_end else None,
         "muscles_planned": [_bar_to_dict(b) for b in planned_bars],

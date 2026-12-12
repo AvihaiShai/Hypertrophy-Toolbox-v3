@@ -39,7 +39,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from utils.fatigue import VALID_PERIODS, PERIOD_LABELS  # noqa: E402
+from utils.fatigue import VALID_PERIODS  # noqa: E402
 from utils.fatigue_data import build_fatigue_page_context  # noqa: E402
 
 DEFAULT_CSV = REPO_ROOT / "docs" / "fatigue_meter" / "stage4_calibration_log.csv"
@@ -126,7 +126,7 @@ def observe(csv_path: Path, today: Optional[date] = None) -> int:
 
     for period in VALID_PERIODS:
         ctx = build_fatigue_page_context(period, today=today)
-        print(f"\n[{period}] {PERIOD_LABELS[period]}  "
+        print(f"\n[{period}] {ctx['period_label']}  "
               f"(window {ctx['window_start']} -> {ctx['window_end']})")
         print(f"  planned fatigue: {ctx['planned_fatigue_score']:.1f} "
               f"({ctx['planned_fatigue_band']})   "
