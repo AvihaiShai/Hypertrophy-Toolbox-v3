@@ -1,8 +1,8 @@
 # Configuration and Profile
 
-**Draft for owner review · December 12, 2026**
+**Gate 0 approved by the owner on December 13, 2026 · Draft PR [#897](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/897)**
 
-This PR proposes a home for app settings. It changes documentation only. Gate 0 remains open by request.
+The owner approved the requirements only. This PR documents the move from Profile to Configuration. It stays in draft until the owner reviews the updated documents and separately confirms a merge. Implementation requires Gate 1 approval.
 
 [Design and migration notes](DESIGN.md) · [Test cases and release checks](VERIFICATION.md) · [Review process](../ai_workflow/QUALITY_GATE.md)
 
@@ -25,31 +25,31 @@ This PR proposes a home for app settings. It changes documentation only. Gate 0 
 
 People currently go to Profile both to describe their training and to change how the app behaves. Finding the start of the calendar week among personal details or finding advice settings below the reference lifts requires knowing where they were put. Moving the controls risks losing choices, breaking links and separating a learned lift from the unsaved reference it might replace.
 
-### Proposed experience
+### Approved experience
 
-Open **Configuration** beside **Profile**. Choose calendar and measurement preferences at the top, then how Workout Controls uses training history and shows fatigue. Each change saves independently. Profile remains the place to edit personal details, lifts and rep ranges and view insights and coverage.
+Open **Configuration** beside **Profile** to choose the first day of the week and measurement system, set up learned suggestions and adjust fatigue context. Each group saves independently. Profile keeps personal details, lifts, rep ranges, insights, coverage and learned records.
 
-![Proposed Configuration on desktop and mobile, including the future measurement system control](layout.svg)
+![Configuration on desktop and mobile, showing the General, Learned Calibration and Fatigue Context sections](layout.svg)
 
-*Illustration of the proposed final layout with [#893](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/893). The examples show different saved choices. The review link illustrates option A below. Until units work end to end, omit that row.*
+*The mockup illustrates the approved destinations. The layout and navigation spacing still need design review.*
 
-### Decisions for PR review
+### Gate 0 decisions
 
-| Decision | Recommendation and reason | Alternative and cost |
+| Decision | Owner’s choice | What this means |
 | --- | --- | --- |
-| Where is Configuration? | **A.** A dedicated `/configuration` destination after Profile, reachable in one click from every desktop page. A [width check](DESIGN.md#navigation-fit) shows the header needs adjustment. | **B.** A second tab within Profile avoids changing the shared header. It needs a stable deep link, tab keyboard behavior and history handling. |
-| Where do learned records and actions live? | **A.** Move the settings. Keep review, promotion, reset all and ignored transfers together on Profile, linked both ways. Promotion can still inspect the current draft and ongoing saves. | **B.** Move review too. Specify how to protect a dirty or unverified reference lift in another tab, how to resolve conflicts and how Profile refreshes after promotion before approving this option. |
-| How do units land? | **A.** Move the available controls after [#896](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/896) merges. Have #893 add its working selector directly here, with owner agreement on the location change. | **B.** If #893 lands on Profile first, relocate its working control and tests once. Never ship two independent editors or an inert switch. |
+| Navigation | **A. Separate page** | Put `/configuration` immediately after Profile in the main navigation. Keep it reachable in one click on desktop. The [width check](DESIGN.md#navigation-fit) shows where spacing needs work. |
+| Learned Calibration | **A. Settings only** | Move the settings to Configuration. Keep learned-record review, promotion, reset and ignored transfers on Profile so promotion can check unsaved reference lifts. Link **Review learned lifts** to Profile and **Calibration settings** back to Configuration. |
+| Measurement system | **B. Move the existing editor once** | [#898](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/898) shipped [#893](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/893) on Profile. Move that selector and its tests to Configuration in the same change that removes it from Profile. Keep one editor and one saved preference throughout. |
 
 ### Acceptance criteria
 
-1. Given any page, when I choose Configuration by keyboard or pointer, I can identify the current destination, return to Profile and use browser Back. A direct visit and reload show the saved state.
-2. Given an empty database, when I open Configuration, I see Monday, learned suggestions off and fatigue context off. Reading creates no preference or profile rows. Once #893 ships, Metric is the default.
+1. Given any page, when I choose Configuration beside Profile by keyboard or pointer, I reach `/configuration`, can identify the active page and can return using Profile or browser Back. A direct visit and reload show the saved state.
+2. Given an empty database, when I open Configuration, I see Monday, Metric, learned suggestions off and fatigue context off. Reading creates no preference or profile rows.
 3. Given saved choices, when I upgrade or edit demographics, all choices survive. Changing one setting leaves unrelated fields, exercise records, dates, measurements, goals and plan data intact.
 4. Given any allowed week start, when it saves, the weekly option reflects the confirmed seven-day span even with fatigue advice off. Reopened Fatigue, estimates and calendars agree with [#892](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/892).
-5. Given learned suggestions off, when I choose Suggest, related exercise learning becomes available. Switching off disables it and retains the learned records. I can find and review records even with suggestions off. Promotion cannot silently overwrite a newer lift.
+5. Given learned suggestions off, when I choose Suggest, related exercise learning becomes available. Switching off disables it and retains learned records. I can follow **Review learned lifts** to Profile even while suggestions are off, review records, promote or reset lifts, manage ignored transfers and return via **Calibration settings**. Promotion cannot silently overwrite a newer lift.
 6. Given fatigue context off, when I enable it, I can pick a source and window independently of calibration. The note can appear in Workout Controls and Progression. Suggested values and scoring remain unchanged by this switch.
-7. Given functional unit support in #893, when I change systems, entry, display and Excel exports agree. Previously saved values retain their physical meaning. A draft cannot silently change units.
+7. Given my saved unit choice on Profile, when I upgrade, Configuration shows that choice in the only measurement selector. Profile has no second editor. When I switch systems, entry, display and Excel exports agree. Saved values retain their physical meaning and drafts cannot silently change units.
 8. Given a rejected, delayed or unconfirmed write, when I retry or return, the UI distinguishes a confirmed value from an unknown outcome. Other settings stay usable. Reopening the page never resubmits an edit.
 9. Given either theme, a narrow screen, zoom or keyboard navigation, when I use the page, I can read every label, status and disabled choice, reach all controls and recover from errors without horizontal page scrolling.
 
@@ -63,14 +63,14 @@ Open **Configuration** beside **Profile**. Choose calendar and measurement prefe
 
 **Out of scope** — changes to scoring or learning rules, changes to the approved unit math, [CSV work](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/894), moving theme, scale or muscle naming, a global reset, new accounts or cloud sync.
 
-- ⚠️ The proposed route, navigation density, review placement and sequencing are open choices. The detailed design explores option A in each row.
-- ⚠️ Downstream pages use confirmed preferences on their next load or request. No continuous cross-tab synchronization is assumed. The draft and stale-page rules are in [Design](DESIGN.md).
-- ⚠️ The existing storage and API contracts are sufficient for the settings-only move. Moving the entire dashboard could require additional conflict protection.
+- The three choices above are settled. The exact navigation spacing remains a design question for Gate 1.
+- Downstream pages use confirmed preferences on load, on request or when an existing page rechecks them. No continuous cross-tab synchronization is assumed. The draft and stale-page rules are in [Design](DESIGN.md).
+- Reuse existing storage and API contracts. Moving the settings leaves the learned-record dashboard and reference-lift controller together on Profile.
 
 ### Section 0 sign-off — Gate 0
 
-- [ ] Owner confirms the acceptance criteria match intent.
-- [ ] Owner accepts or corrects the assumptions and answers the three decisions above.
-- [ ] Record any change to #893’s approved destination and coordinate visual work with [#895](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/895).
+- [x] Owner approved the acceptance criteria for the Configuration and Profile split.
+- [x] Owner approved the requirements and assumptions with choices **A / A / B** as recorded above.
+- [x] Recorded Profile as the shipped location in #898 and Configuration as the destination for the selector and its tests. [#895](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/895) remains separate. The [visual checks](VERIFICATION.md#coverage-that-is-easy-to-lose) require coordination before any overlapping reference updates.
 
-This is a Large change because it affects navigation on every page. After Gate 0, use the [plan review template](../ai_workflow/PLAN_REVIEW_TEMPLATE.md) for the council review, findings and Gate 1 decision. No council review or implementation approval is claimed here.
+**Next approval.** This is a Large change because it affects navigation on every page. Council review using the [plan review template](../ai_workflow/PLAN_REVIEW_TEMPLATE.md) and the owner’s Gate 1 decision are pending. Gate 0 authorizes neither implementation nor merge.
