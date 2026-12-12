@@ -95,7 +95,7 @@
                             <th scope="col" class="col--high is-num" data-group="reps">Reps</th>
                             <th scope="col" class="col--med is-num" data-label="RIR">RIR</th>
                             <th scope="col" class="col--med is-num" data-label="RPE">RPE</th>
-                            <th scope="col" class="col--high is-num" data-label="Weight">Weight</th>
+                            <th scope="col" class="col--high is-num" data-label="Weight">Weight (<span data-load-unit>kg</span>)</th>
                             <th scope="col" class="col--med" data-label="Execution Style">Style</th>
                             <th scope="col" class="col--low" data-label="Grips">Grips</th>
                             <th scope="col" class="col--low" data-group="supporting">Supporting muscles</th>
@@ -218,8 +218,8 @@
         </form>
         <div class="plan-prescription-grid" role="group" aria-label="Exercise parameters">
             <div class="plan-form-field">
-                <label for="weight" class="form-label">Weight<small id="weight-hand-hint" class="weight-hand-hint" hidden title="Per hand — one dumbbell"> (per hand)</small></label>
-                <input type="number" id="weight" name="weight" class="ui-field-input" min="0" step="any" value="25" aria-label="Weight in kilograms" aria-describedby="weight-hand-hint">
+                <label for="weight" class="form-label">Weight (<span data-entry-unit>kg</span>)<small id="weight-hand-hint" class="weight-hand-hint" hidden title="Per hand — one dumbbell"> (per hand)</small></label>
+                <input type="number" id="weight" data-measurement="weight" name="weight" class="ui-field-input" min="0" step="any" value="25" aria-label="Weight in kilograms" aria-describedby="weight-hand-hint">
             </div>
             <div class="plan-form-field">
                 <label for="sets" class="form-label">Sets</label>

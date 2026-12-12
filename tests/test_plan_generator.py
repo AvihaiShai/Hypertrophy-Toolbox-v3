@@ -25,6 +25,21 @@ from utils.plan_generator import (
 )
 
 
+def test_generated_barbell_load_uses_saved_imperial_grid_once(client, clean_db, exercise_factory):
+    name = exercise_factory("Barbell Bench Press", equipment="Barbell")
+    clean_db.execute_query("UPDATE exercises SET movement_pattern = 'horizontal_push'")
+    params = {"training_days": 3, "environment": "gym", "experience_level": "novice"}
+    assert client.post("/generate_starter_plan", json=params).status_code == 200
+    metric_rows = clean_db.fetch_all("SELECT weight FROM user_selection WHERE exercise = ?", (name,))
+    assert metric_rows and all(row["weight"] == 40 for row in metric_rows)
+    assert client.post("/api/user_profile/measurement_system", json={"measurement_system": "imperial"}).status_code == 200
+    assert client.post("/generate_starter_plan", json=params).status_code == 200
+    generated = clean_db.fetch_all("SELECT weight FROM user_selection WHERE exercise = ?", (name,))
+    assert generated
+    # The novice horizontal push starts at 40 kg (88.18 lb), so the nearest 2.5 lb is 87.5.
+    assert all(row["weight"] == pytest.approx(87.5 * 0.45359237, abs=1e-12) for row in generated)
+
+
 class TestMovementPatternClassification:
     """Tests for exercise classification into movement patterns."""
     

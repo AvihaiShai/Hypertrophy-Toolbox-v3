@@ -1,3 +1,4 @@
+import { imperial, weightUnit, weightValue } from './measurement-units.js';
 import { showToast } from './toast.js';
 import { api, isHandledApiError, logApiError } from './fetch-wrapper.js';
 import { openExerciseVideoModal } from './exercise-video-modal.js';
@@ -27,8 +28,10 @@ function isAssistedBodyweightRow(row) {
 
 function computeProgressionState(row) {
     function improved(metric, lowerIsBetter = false) {
-        const planned = parseFloat(row.querySelector(`[data-field="planned_${metric}"]`)?.textContent);
-        const scored = parseFloat(row.querySelector(`[data-field="scored_${metric}"] .editable-text`)?.textContent);
+        const plannedCell = row.querySelector(`[data-field="planned_${metric}"]`);
+        const planned = parseFloat(plannedCell?.closest('td')?.dataset.sortValue ?? plannedCell?.textContent);
+        const cell = row.querySelector(`[data-field="scored_${metric}"]`);
+        const scored = parseFloat(cell?.dataset.sortValue ?? cell?.querySelector('.editable-text')?.textContent);
         if (!Number.isFinite(planned) || !Number.isFinite(scored)) return false;
         return lowerIsBetter ? scored < planned : scored > planned;
     }
@@ -50,6 +53,27 @@ function updateProgressionBadge(row) {
     const isProgressive = computeProgressionState(row);
     setBadgeVariant(badge, isProgressive);
     badge.textContent = isProgressive ? 'Achieved' : 'Pending';
+}
+
+function renderLogWeights() {
+    for (const sort of document.querySelectorAll('[data-sort-field$="_weight"]')) {
+        const group = sort.dataset.sortField === 'planned_weight' ? 'Planned' : 'Logged';
+        sort.firstChild.textContent = `Weight (${weightUnit()})`;
+        sort.setAttribute('aria-label', `Sort by ${group} Weight (${weightUnit()})`);
+    }
+    for (const row of document.querySelectorAll('tr[data-log-id]')) {
+        const planned = row.querySelector('[data-key="planned_weight"]');
+        const scored = row.querySelector('[data-key="scored_weight"]');
+        const prescription = row.querySelector('[data-prescribed-kg]');
+        const exercise = row.querySelector('.exercise-name').textContent;
+        if (prescription) prescription.textContent = `${weightValue(prescription.dataset.prescribedKg)} ${weightUnit()}`;
+        const planValue = planned.querySelector('[data-field]');
+        planValue.dataset.label = `Planned Weight (${weightUnit()})`;
+        planValue.textContent = weightValue(planned.dataset.sortValue) || '--';
+        scored.querySelector('.editable-text').textContent = weightValue(scored.dataset.sortValue) || '--';
+        scored.querySelector('.visually-hidden').textContent = `Edit logged Weight for ${exercise} (${weightUnit()}) `;
+        updateProgressionIndicator(row, 'scored_weight', scored.dataset.sortValue);
+    }
 }
 
 export function initializeWorkoutLog() {
@@ -78,6 +102,8 @@ export function initializeWorkoutLog() {
     // Initialize simple table sorting
     const workoutLogTable = document.querySelector('.workout-log-table');
     if (workoutLogTable) {
+        renderLogWeights();
+        document.addEventListener('measurements:changed', renderLogWeights);
         initializeRecordLayouts(workoutLogTable);
         initializeFieldSorting(workoutLogTable);
     }
@@ -376,7 +402,7 @@ function initializeRecordLayouts(table) {
             details.setAttribute('aria-expanded', String(expanded));
         });
         for (const cell of row.querySelectorAll('.scored-cell')) {
-            updateProgressionIndicator(row, cell.dataset.field, cell.querySelector('.editable-text').textContent);
+            updateProgressionIndicator(row, cell.dataset.field, cell.dataset.sortValue ?? cell.querySelector('.editable-text').textContent);
         }
         placeRecordCells(row, media.matches);
     }
@@ -492,7 +518,10 @@ export async function updateScoredValue(logId, field, value) {
             const display = cell.querySelector('.editable-text');
             if (display) {
                 const cleared = value === '' || value == null;
-                display.textContent = cleared ? '--' : (isRep ? storedCountText(value) : value);
+                if (field === 'scored_weight') {
+                    cell.dataset.sortValue = value ?? '';
+                    display.textContent = cleared ? '--' : weightValue(value);
+                } else display.textContent = cleared ? '--' : (isRep ? storedCountText(value) : value);
             }
             
             // Update progression indicator for this cell
@@ -546,7 +575,7 @@ function updateProgressionIndicator(row, field, scoredValue) {
     
     if (!plannedCell || !scoredCell) return;
     
-    const plannedValue = parseFloat(plannedCell.textContent);
+    const plannedValue = parseFloat(plannedCell.closest("td").dataset.sortValue ?? plannedCell.textContent);
     const scored = parseFloat(scoredValue);
     
     // Remove existing indicator
@@ -603,21 +632,22 @@ function updateProgressionIndicator(row, field, scoredValue) {
         isImproved = isAssistedBodyweight ? scored < plannedValue : scored > plannedValue;
         isSame = scored === plannedValue;
         diff = (scored - plannedValue).toFixed(1);
-        const absDiff = Math.abs(scored - plannedValue).toFixed(1);
+        if (imperial()) diff = weightValue(scored - plannedValue);
+        const absDiff = imperial() ? weightValue(Math.abs(scored - plannedValue)) : Math.abs(scored - plannedValue).toFixed(1);
         
         if (isImproved) {
             indicator.classList.add('fa-arrow-up', 'log-improved');
             indicator.title = isAssistedBodyweight
-                ? `Assistance decreased! (-${absDiff}kg assistance)`
-                : `Weight increased! (+${diff}kg)`;
+                ? `Assistance decreased! (-${absDiff}${weightUnit()} assistance)`
+                : `Weight increased! (+${diff}${weightUnit()})`;
         } else if (isSame) {
             indicator.classList.add('fa-equals');
             indicator.title = isAssistedBodyweight ? 'Same assistance' : 'Same weight';
         } else {
             indicator.classList.add('fa-arrow-down', 'log-below');
             indicator.title = isAssistedBodyweight
-                ? `Assistance increased (+${absDiff}kg assistance)`
-                : `Weight decreased (${diff}kg)`;
+                ? `Assistance increased (+${absDiff}${weightUnit()} assistance)`
+                : `Weight decreased (${diff}${weightUnit()})`;
         }
     } else {
         // For reps (min/max), HIGHER is BETTER

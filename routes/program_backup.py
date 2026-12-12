@@ -8,6 +8,7 @@ from typing import Any, List, Optional
 
 from flask import Blueprint, request, jsonify, render_template
 from utils.errors import success_response, error_response, validation_error_response
+from utils.measurement_units import get_measurement_system
 from utils.logger import get_logger
 from utils.program_backup import (
     NOTHING_TO_RESTORE,
@@ -38,6 +39,7 @@ def backup_center():
 
         return render_template(
             'backup.html',
+            measurement_system=get_measurement_system(),
             active_program_count=get_active_program_count(),
             initial_backup_count=len(backups),
             initial_manual_count=len(manual_backups),

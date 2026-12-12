@@ -24,6 +24,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from utils.database import DatabaseHandler
+from utils.measurement_units import get_measurement_system
 from utils.logger import get_logger
 from utils.normalization import normalize_equipment, normalize_muscle
 
@@ -140,17 +141,18 @@ def estimate_for_exercise(exercise_name: str, *, db: DatabaseHandler) -> dict[st
 
         is_dumbbell = normalize_equipment(exercise_row.get("equipment")) == "Dumbbells"
 
-        learned = _lookup_learned_calibration(exercise_row["exercise_name"], db)
+        system = get_measurement_system(db)
+        learned = _lookup_learned_calibration(exercise_row["exercise_name"], db, system=system)
         if learned:
             learned["is_dumbbell"] = is_dumbbell
             return learned
 
-        logged = _lookup_last_logged(exercise_row["exercise_name"], db)
+        logged = _lookup_last_logged(exercise_row["exercise_name"], db, system=system)
         if logged:
             logged["is_dumbbell"] = is_dumbbell
             return logged
 
-        related = _lookup_related_learned_calibration(exercise_row, db)
+        related = _lookup_related_learned_calibration(exercise_row, db, measurement_system=system)
         if related:
             related["is_dumbbell"] = is_dumbbell
             return related
@@ -161,7 +163,7 @@ def estimate_for_exercise(exercise_name: str, *, db: DatabaseHandler) -> dict[st
         preferences = db.fetch_all(
             "SELECT tier, rep_range FROM user_profile_preferences"
         )
-        estimate = _estimate_from_profile(exercise_row, profile_lifts, preferences)
+        estimate = _estimate_from_profile(exercise_row, profile_lifts, preferences, measurement_system=system)
         if estimate:
             estimate["is_dumbbell"] = is_dumbbell
             return estimate
@@ -169,7 +171,7 @@ def estimate_for_exercise(exercise_name: str, *, db: DatabaseHandler) -> dict[st
         demographics = db.fetch_one(
             "SELECT gender, weight_kg, experience_years FROM user_profile WHERE id = 1"
         )
-        cold_start = _estimate_from_cold_start(exercise_row, demographics)
+        cold_start = _estimate_from_cold_start(exercise_row, demographics, measurement_system=system)
         if cold_start:
             cold_start["is_dumbbell"] = is_dumbbell
             return cold_start
@@ -182,7 +184,7 @@ def estimate_for_exercise(exercise_name: str, *, db: DatabaseHandler) -> dict[st
         return _default("default_missing")
 
 
-def _lookup_last_logged(exercise_name: str, db: DatabaseHandler) -> Optional[dict[str, Any]]:
+def _lookup_last_logged(exercise_name: str, db: DatabaseHandler, *, system: str = "metric") -> Optional[dict[str, Any]]:
     row = db.fetch_one(
         """
         SELECT
@@ -216,13 +218,13 @@ def _lookup_last_logged(exercise_name: str, db: DatabaseHandler) -> Optional[dic
         "source": "log",
         "reason": "log",
         "trace": _build_log_trace(
-            weight=weight, reps_low=min_rep, reps_high=max_rep
+            weight=weight, reps_low=min_rep, reps_high=max_rep, system=system
         ),
     }
 
 
 def _lookup_related_learned_calibration(
-    exercise_row: dict[str, Any], db: DatabaseHandler
+    exercise_row: dict[str, Any], db: DatabaseHandler, *, measurement_system: str = "metric"
 ) -> Optional[dict[str, Any]]:
     """Read-only related learned estimate, after exact learned/log fallbacks."""
     from utils.strength_calibration import get_related_calibration_candidate
@@ -256,6 +258,7 @@ def _lookup_related_learned_calibration(
         pre_round_weight,
         exercise_row.get("equipment"),
         target_tier,
+        measurement_system=measurement_system,
     )
     return {
         "weight": working_weight,
@@ -268,6 +271,7 @@ def _lookup_related_learned_calibration(
         "reason": "related_calibration",
         "trace": _build_related_learned_trace(
             candidate,
+            system=measurement_system,
             target_tier=target_tier,
             preset_key=preset_key,
             preset=preset,
@@ -279,7 +283,7 @@ def _lookup_related_learned_calibration(
 
 
 def _lookup_learned_calibration(
-    exercise_name: str, db: DatabaseHandler
+    exercise_name: str, db: DatabaseHandler, *, system: str = "metric"
 ) -> Optional[dict[str, Any]]:
     """Top-priority estimate from learned calibration, or None to fall through.
 
@@ -335,7 +339,7 @@ def _lookup_learned_calibration(
         "source": "learned",
         "reason": "learned_calibration",
         "trace": _build_learned_trace(
-            row, weight=weight, reps_low=min_rep, reps_high=max_rep
+            row, weight=weight, reps_low=min_rep, reps_high=max_rep, system=system
         ),
     }
 
@@ -348,6 +352,7 @@ def _estimate_from_profile(
     exercise_row: dict[str, Any],
     profile_lifts: list[dict[str, Any]],
     preferences: list[dict[str, Any]],
+    *, measurement_system: str = "metric",
 ) -> Optional[dict[str, Any]]:
     tier = classify_tier(exercise_row)
     if tier == "excluded":
@@ -432,6 +437,7 @@ def _estimate_from_profile(
             pre_round_weight,
             exercise_row.get("equipment"),
             tier,
+            measurement_system=measurement_system,
         )
         return {
             "weight": working_weight,
@@ -443,6 +449,7 @@ def _estimate_from_profile(
             "source": "profile",
             "reason": reason,
             "trace": _build_profile_trace(
+                system=measurement_system,
                 lift_key=lift_key,
                 reference_weight=weight,
                 reference_reps=reps,
@@ -470,6 +477,7 @@ def _estimate_from_profile(
 def _estimate_from_cold_start(
     exercise_row: dict[str, Any],
     demographics: Optional[dict[str, Any]],
+    *, measurement_system: str = "metric",
 ) -> Optional[dict[str, Any]]:
     """Wrap :func:`cold_start_1rm` into the standard estimate response shape.
 
@@ -492,6 +500,7 @@ def _estimate_from_cold_start(
         pre_round_weight,
         exercise_row.get("equipment"),
         target_tier,
+        measurement_system=measurement_system,
     )
 
     primary_muscle = normalize_muscle(exercise_row.get("primary_muscle_group")) or ""
@@ -512,6 +521,7 @@ def _estimate_from_cold_start(
         "source": "cold_start",
         "reason": "profile_cold_start",
         "trace": _build_cold_start_trace(
+            system=measurement_system,
             target_exercise_name=exercise_row.get("exercise_name", ""),
             target_tier=target_tier,
             target_primary_muscle=primary_muscle,

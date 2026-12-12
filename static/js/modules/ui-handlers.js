@@ -1,3 +1,4 @@
+import { imperial, measurementRange, metricValue, refreshSpinnerNames, setMeasurement } from './measurement-units.js';
 import { fetchWeeklySummary, fetchSessionSummary } from './summary.js';
 import { handleDateChange, isScoredRepField, saveEditedScore, validateProgressionDate, validateScoredValue } from './workout-log.js';
 import { showToast } from './toast.js';
@@ -23,26 +24,24 @@ function addCustomSpinnerButtons(input) {
     // Create minus button
     const minusBtn = document.createElement('button');
     minusBtn.type = 'button';
-    minusBtn.setAttribute('aria-label', 'Decrease ' + input.getAttribute('aria-label'));
     minusBtn.className = 'number-spinner-btn number-spinner-minus';
     minusBtn.innerHTML = '−'; // Use Unicode minus for better click area
     
     // Create plus button
     const plusBtn = document.createElement('button');
     plusBtn.type = 'button';
-    plusBtn.setAttribute('aria-label', 'Increase ' + input.getAttribute('aria-label'));
     plusBtn.className = 'number-spinner-btn number-spinner-plus';
     plusBtn.innerHTML = '+'; // Use plain text for better click area
     
     // Insert buttons
     wrapper.insertBefore(minusBtn, input);
     wrapper.appendChild(plusBtn);
+    refreshSpinnerNames(input);
     
     // Get step from input or default to 1
-    const step = parseFloat(input.step) || 1;
+    const step = input.dataset.measurement === 'weight' ? 0.5 : parseFloat(input.step) || 1;
     // Default min to 0 to prevent negative numbers for workout data
     const min = input.min !== '' ? parseFloat(input.min) : 0;
-    const max = input.max !== '' ? parseFloat(input.max) : null;
     
     // Set min attribute on input if not already set
     if (!input.hasAttribute('min')) {
@@ -51,6 +50,7 @@ function addCustomSpinnerButtons(input) {
     
     // Handler to change value
     function changeValue(delta) {
+        const max = input.max !== '' ? parseFloat(input.max) : null;
         let currentValue = parseFloat(input.value) || 0;
         let newValue = currentValue + delta;
         
@@ -197,20 +197,23 @@ export function initializeUIHandlers() {
             if (activeScoreEditor !== editor) return;
             activeScoreEditor = null;
 
-            const value = input.value;
+            const value = field === 'scored_weight' ? String(metricValue(input) ?? '') : input.value;
             const valid = !input.validity.badInput && validateScoredValue(value, field);
             const changed = save && edited;
-            const submit = changed && valid && value !== confirmedScore(cell);
+            const submit = changed && valid && value !== (cell.dataset.sortValue ?? confirmedScore(cell));
             edited = false;
             input.classList.remove('is-invalid', 'is-valid');
             if (submit) input.disabled = true;
             input.style.display = 'none';
+            if (field === 'scored_weight') setMeasurement(input, submit ? value : cell.dataset.sortValue);
             wrapper.hidden = true;
             const trigger = cell.querySelector('.log-trigger, .editable-text');
             trigger.disabled = false;
 
             if (changed && !valid) {
-                const message = isScoredRepField(field)
+                const message = field === 'scored_weight' && imperial()
+                    ? `Enter a weight between ${measurementRange(0, 1000)}.`
+                    : isScoredRepField(field)
                     ? 'Logged reps must be a whole number of at least 0.'
                     : `Enter a number from ${input.min} to ${input.max} for ${cell.dataset.label}.`;
                 showToast('warning', message);
@@ -233,7 +236,8 @@ export function initializeUIHandlers() {
         input.addEventListener('focus', () => { activeScoreEditor = editor; });
         input.addEventListener('input', () => {
             edited = true;
-            const valid = !input.validity.badInput && validateScoredValue(input.value, field);
+            const value = field === 'scored_weight' ? String(metricValue(input) ?? '') : input.value;
+            const valid = !input.validity.badInput && validateScoredValue(value, field);
             input.classList.toggle('is-invalid', !valid);
             input.classList.toggle('is-valid', valid);
         });
@@ -269,7 +273,8 @@ export function initializeUIHandlers() {
             if (input && !input.readOnly) {
                 if (this.classList.contains('scored-cell')) {
                     if (input.disabled || input.style.display !== 'none') return;
-                    input.value = confirmedScore(this);
+                    if (this.dataset.field === 'scored_weight') setMeasurement(input, this.dataset.sortValue);
+                    else input.value = confirmedScore(this);
                 }
                 input.style.display = 'block';
                 if (wrapper) {

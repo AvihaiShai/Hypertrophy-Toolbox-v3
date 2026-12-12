@@ -162,6 +162,7 @@ def _build_weekly_summary_output(
     global_sessions: set,
     counting_mode: CountingMode,
     contribution_mode: ContributionMode,
+    full_precision: bool,
 ) -> Dict[str, Dict[str, Any]]:
     """Assemble the per-muscle summary rows from the accumulated totals."""
     summary: Dict[str, Dict[str, Any]] = {}
@@ -207,9 +208,9 @@ def _build_weekly_summary_output(
 
             # Volume totals
             'total_reps': round(eff_aggregates['reps'], 2),
-            'total_volume': round(eff_aggregates['volume'], 2),
+            'total_volume': eff_aggregates['volume'] if full_precision else round(eff_aggregates['volume'], 2),
             'raw_total_reps': round(raw_aggregates['reps'], 2),
-            'raw_total_volume': round(raw_aggregates['volume'], 2),
+            'raw_total_volume': raw_aggregates['volume'] if full_precision else round(raw_aggregates['volume'], 2),
 
             # Mode indicators
             'counting_mode': counting_mode.value,
@@ -223,6 +224,7 @@ def calculate_weekly_summary(
     method: Optional[str] = None,
     counting_mode: CountingMode = CountingMode.EFFECTIVE,
     contribution_mode: ContributionMode = ContributionMode.TOTAL,
+    *, full_precision: bool = False,
 ) -> Dict[str, Dict[str, Any]]:
     """Aggregate weighted weekly set counts per muscle group with effective sets.
 
@@ -263,6 +265,7 @@ def calculate_weekly_summary(
         global_sessions,
         counting_mode,
         contribution_mode,
+        full_precision,
     )
 
 

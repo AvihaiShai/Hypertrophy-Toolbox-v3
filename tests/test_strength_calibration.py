@@ -7,6 +7,8 @@ invalidate-on-delete lifecycle, the settings default-off guard, and the
 """
 from datetime import timedelta
 
+import pytest
+
 from utils.profile_estimator import epley_1rm
 from utils.progression_plan import decide_progression_target
 from utils.strength_calibration import (
@@ -492,6 +494,31 @@ def test_resolve_promotion_target_requires_source_log(
     clean_db.execute_query("DELETE FROM workout_log WHERE id = ?", (log_id,))
 
     assert resolve_promotion_target(ex, db=clean_db) is None
+
+
+@pytest.mark.parametrize("name,equipment,factor", [
+    ("Barbell Bench Press", "Barbell", 1),
+    ("Incline Dumbbell Bench Press", "Dumbbells", 2),
+    ("Machine Dumbbell Bench Press", "Machine", 0.5),
+])
+def test_promote_and_overwrite_preserve_exact_logged_units(
+    clean_db, exercise_factory, workout_plan_factory, name, equipment, factor,
+):
+    exercise_factory(name, equipment=equipment)
+    plan = workout_plan_factory(name)
+    _log(clean_db, plan, name, scored_weight=45.359237)
+    update_calibration_for_exercise(name, db=clean_db)
+    result = promote_calibration_to_profile(name, db=clean_db)
+    assert result["status"] == "promoted"
+    assert result["weight_kg"] == 45.359237 * factor
+    previous = {"weight_kg": 45.359237 * factor, "reps": 8}
+    query = "SELECT weight_kg, reps FROM user_profile_lifts WHERE lift_key = ?"
+    assert clean_db.fetch_one(query, (result["lift_key"],)) == previous
+    clean_db.execute_query("UPDATE workout_log SET scored_weight = 45.994266318")
+    update_calibration_for_exercise(name, db=clean_db)
+    result = promote_calibration_to_profile(name, db=clean_db, overwrite=True)
+    assert result["previous"] == previous
+    assert clean_db.fetch_one(query, (result["lift_key"],)) == {"weight_kg": 45.994266318 * factor, "reps": 8}
 
 
 def test_promote_calibration_to_profile_writes_reference_and_keeps_learned_row(

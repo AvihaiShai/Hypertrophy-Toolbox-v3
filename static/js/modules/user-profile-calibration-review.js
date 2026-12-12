@@ -1,3 +1,4 @@
+import { weightText } from './measurement-units.js';
 import { api, apiErrorResponseStatus } from './fetch-wrapper.js';
 import { showToast } from './toast.js';
 import { formatReferenceLift, readSavedReferenceLifts } from './user-profile-forms.js';
@@ -33,10 +34,10 @@ const ACTIONS = {
 
 function formatSuggestion({ suggested_weight: weight, suggested_min_reps: min, suggested_max_reps: max }) {
     if (weight == null) return '—';
-    const weightText = `${Number(weight)} kg`;
-    if (min == null && max == null) return weightText;
+    const load = weightText(weight);
+    if (min == null && max == null) return load;
     const reps = min != null && max != null && min !== max ? `${min}–${max}` : max ?? min;
-    return `${weightText} × ${reps}`;
+    return `${load} × ${reps}`;
 }
 
 function learnedValues(row) {
@@ -44,7 +45,7 @@ function learnedValues(row) {
         row.exercise_name || '—',
         CONFIDENCE_LABELS[row.confidence] || row.confidence || '—',
         row.sample_count ?? '—',
-        row.estimated_1rm == null ? '—' : `${Number(row.estimated_1rm)} kg`,
+        row.estimated_1rm == null ? '—' : weightText(row.estimated_1rm),
         formatSuggestion(row),
         row.last_observed_day || '—',
     ];
@@ -256,6 +257,9 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
     const pendingActions = new Set();
     const unverifiedPromotions = new Set();
     let dashboard = null;
+    document.addEventListener('measurements:changed', () => {
+        if (dashboard) renderDashboard();
+    });
     let latestRead = null;
     let tableScroll = null;
     let retrying = false;

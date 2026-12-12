@@ -14,6 +14,7 @@ from __future__ import annotations
 import math
 from typing import Any, Optional
 
+from utils.measurement_units import KG_PER_LB
 from utils.normalization import normalize_equipment, normalize_muscle
 
 from utils._profile_estimator.constants import (
@@ -75,13 +76,30 @@ def epley_1rm(weight: float, reps: int) -> float:
     return float(weight) * (1 + capped_reps / 30)
 
 
-def round_weight(weight: float, equipment: Optional[str], tier: str) -> float:
+def imperial_load_grid(eq: Optional[str], tier: str, pounds: float) -> tuple[float, float]:
+    """Increment and minimum in pounds for normalized equipment."""
+    step = 2.5
+    if eq in {"Machine", "Machines", "Cables"} or (eq == "Dumbbells" and pounds > 25):
+        step = 5.0
+    barbell_group = {"Barbell", "Barbells", "Trapbar", "Trap_Bar", "Smith_Machine", "Plate", "Plates"}
+    floor = 45.0 if eq in barbell_group and tier == "complex" else step
+    return step, floor
+
+
+def round_weight(weight: float, equipment: Optional[str], tier: str, *, measurement_system: str = "metric") -> float:
     if weight <= 0:
         return 0.0
 
     normalized_equipment = normalize_equipment(equipment)
     if normalized_equipment == "Bodyweight":
         return 0.0
+
+    if measurement_system == "imperial":
+        pounds = weight / KG_PER_LB
+        step, floor = imperial_load_grid(normalized_equipment, tier, pounds)
+        # An exact half-step may lose one ulp in the kg round trip.
+        multiples = math.floor(math.nextafter(pounds / step, math.inf) + 0.5)
+        return max(multiples * step, floor) * KG_PER_LB
 
     if normalized_equipment in {"Barbell", "Trapbar", "Smith_Machine", "Plate"}:
         increment = 1.25

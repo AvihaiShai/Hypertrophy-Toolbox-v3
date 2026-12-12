@@ -1,3 +1,4 @@
+import { setMeasurement } from './measurement-units.js';
 import { showToast } from './toast.js';
 import { api } from './fetch-wrapper.js';
 import { beginExercisePickerUpdate, filterExercises, updateExerciseMatchCount } from './filters.js';
@@ -192,7 +193,7 @@ export async function updateExerciseForm(exercise) {
         document.getElementById('min_rep').value = info.min_reps || defaultValues.min_rep;
         document.getElementById('max_rep_range').value = info.max_reps || defaultValues.max_rep_range;
         document.getElementById('rir').value = info.recommended_rir || defaultValues.rir;
-        document.getElementById('weight').value = info.recommended_weight || defaultValues.weight;
+        setMeasurement(document.getElementById('weight'), info.recommended_weight ?? defaultValues.weight);
         document.getElementById('rpe').value = info.rpe_based ? (info.recommended_rpe || defaultValues.rpe) : defaultValues.rpe;
 
         // Restore the selected routine
@@ -208,7 +209,7 @@ export async function updateExerciseForm(exercise) {
         document.getElementById('min_rep').value = defaultValues.min_rep;
         document.getElementById('max_rep_range').value = defaultValues.max_rep_range;
         document.getElementById('rir').value = defaultValues.rir;
-        document.getElementById('weight').value = defaultValues.weight;
+        setMeasurement(document.getElementById('weight'), defaultValues.weight);
         document.getElementById('rpe').value = defaultValues.rpe;
     }
 
@@ -254,11 +255,8 @@ function handleExerciseSelection() {
         // the new estimate overwrites whatever the user typed for the previous
         // exercise.
         resetWeightUserDirty();
-        void applyUserProfileEstimateForSelectedExercise().then(() => {
-            // KI-005 (AR-1 × OWNER-1.3): a DELIBERATE selection's recommendation
-            // IS the intended displayed state, so persist it.
-            saveWorkoutControls();
-        });
+        // The winning estimate persists the six fields together.
+        void applyUserProfileEstimateForSelectedExercise();
     });
 }
 

@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
+from utils._profile_estimator.core_math import imperial_load_grid
+from utils.measurement_units import display_number, load_in_units
 from utils.normalization import normalize_equipment
 
 from utils._profile_estimator.constants import (
@@ -44,8 +46,26 @@ def _format_experience_label(tier: str, years: Optional[float]) -> str:
         return tier
 
 
-def _format_rounding_label(equipment: Optional[str]) -> str:
+def _trace_number(kg: float, system: str, digits: Optional[int] = None) -> str:
+    if system == "imperial":
+        return display_number(load_in_units(kg, system))
+    return f"{kg:g}" if digits is None else str(round(kg, digits))
+
+
+def _trace_load(kg: float, system: str, digits: Optional[int] = None) -> str:
+    unit = "lb" if system == "imperial" else "kg"
+    return f"{_trace_number(kg, system, digits)} {unit}"
+
+
+def _format_rounding_label(
+    equipment: Optional[str], system: str = "metric", tier: str = "", raw_kg: float = 0,
+) -> str:
     eq = normalize_equipment(equipment)
+    if system == "imperial" and eq != "Bodyweight":
+        step, floor = imperial_load_grid(eq, tier, load_in_units(raw_kg, system))
+        basis = "per hand, " if eq == "Dumbbells" else ""
+        minimum = f", {floor:g} lb minimum" if floor > step else ""
+        return f"{eq or 'Equipment'} ({basis}{step:g} lb increments{minimum})"
     if eq in {"Barbell", "Trapbar", "Smith_Machine", "Plate"}:
         return "barbell (1.25 kg increments)"
     if eq == "Dumbbells":
@@ -102,7 +122,7 @@ def _build_default_trace(reason: str) -> dict[str, Any]:
 
 
 def _build_log_trace(
-    *, weight: float, reps_low: int, reps_high: int
+    *, weight: float, reps_low: int, reps_high: int, system: str = "metric"
 ) -> dict[str, Any]:
     if reps_low == reps_high:
         rep_label = f"{reps_low}"
@@ -113,7 +133,7 @@ def _build_log_trace(
         "steps": [
             {
                 "label": "Most recent logged set wins",
-                "value": f"{weight:g} kg × {rep_label}",
+                "value": f"{_trace_load(weight, system)} × {rep_label}",
                 "detail": (
                     "Suggestion mirrors what you actually performed last time you "
                     "logged this exercise — measured data overrides reference-lift "
@@ -144,6 +164,7 @@ def _build_profile_trace(
     equipment: Optional[str],
     target_exercise_name: str,
     target_primary_muscle: Optional[str],
+    system: str = "metric",
 ) -> dict[str, Any]:
     label_friendly = KEY_LIFT_LABELS.get(lift_key, lift_key)
     pct = preset["pct_1rm"]
@@ -158,14 +179,14 @@ def _build_profile_trace(
     steps: list[dict[str, Any]] = [
         {
             "label": "Reference lift",
-            "value": f"{label_friendly} {reference_weight:g} kg × {reference_reps:g}",
+            "value": f"{label_friendly} {_trace_load(reference_weight, system)} × {reference_reps:g}",
             "detail": detail_for_reference,
         },
         {
             "label": "Estimated 1RM (Epley)",
-            "value": round(reference_1rm, 1),
+            "value": reference_1rm if system == "imperial" else round(reference_1rm, 1),
             "unit": "kg",
-            "detail": f"Epley({reference_weight:g}, {reference_reps:g}) ≈ {round(reference_1rm, 1)} kg",
+            "detail": f"Epley({_trace_number(reference_weight, system)}, {reference_reps:g}) ≈ {_trace_load(reference_1rm, system, 1)}",
         },
         {
             "label": f"Tier scaling: {reference_tier} → {target_tier}",
@@ -209,11 +230,11 @@ def _build_profile_trace(
         "label": "Working weight",
         "value": working_weight,
         "unit": "kg",
-        "detail": f"≈ {round(pre_round_weight, 2)} kg before rounding",
+        "detail": f"≈ {_trace_load(pre_round_weight, system, 2)} before rounding",
     })
     steps.append({
         "label": "Rounding",
-        "value": _format_rounding_label(equipment),
+        "value": _format_rounding_label(equipment, system, target_tier, pre_round_weight),
     })
 
     trace: dict[str, Any] = {"source": "profile", "steps": steps}
@@ -312,6 +333,7 @@ def _build_cold_start_trace(
     pre_round_weight: float,
     working_weight: float,
     equipment: Optional[str],
+    system: str = "metric",
 ) -> dict[str, Any]:
     gender_label = "male" if gender == "M" else "female"
     pct = preset["pct_1rm"]
@@ -339,9 +361,9 @@ def _build_cold_start_trace(
         },
         {
             "label": "Cold-start 1RM",
-            "value": round(base_1rm, 1),
+            "value": base_1rm if system == "imperial" else round(base_1rm, 1),
             "unit": "kg",
-            "detail": f"{round(ratio, 2)} × {bodyweight:g} kg × {round(experience_multiplier, 2)}",
+            "detail": f"{round(ratio, 2)} × {_trace_load(bodyweight, system)} × {round(experience_multiplier, 2)}",
         },
         {
             "label": f"Tier scaling: complex → {target_tier}",
@@ -359,11 +381,11 @@ def _build_cold_start_trace(
             "label": "Working weight",
             "value": working_weight,
             "unit": "kg",
-            "detail": f"≈ {round(pre_round_weight, 2)} kg before rounding",
+            "detail": f"≈ {_trace_load(pre_round_weight, system, 2)} before rounding",
         },
         {
             "label": "Rounding",
-            "value": _format_rounding_label(equipment),
+            "value": _format_rounding_label(equipment, system, target_tier, pre_round_weight),
         },
     ]
 
@@ -386,7 +408,7 @@ def _build_cold_start_trace(
 
 
 def _build_learned_trace(
-    row: dict[str, Any], *, weight: float, reps_low: int, reps_high: int
+    row: dict[str, Any], *, weight: float, reps_low: int, reps_high: int, system: str = "metric"
 ) -> dict[str, Any]:
     rep_label = f"{reps_low}" if reps_low == reps_high else f"{reps_low}–{reps_high}"
     sample_count = row.get("sample_count") or 0
@@ -395,7 +417,7 @@ def _build_learned_trace(
     steps: list[dict[str, Any]] = [
         {
             "label": "Learned from your logged sets",
-            "value": f"{weight:g} kg × {rep_label}",
+            "value": f"{_trace_load(weight, system)} × {rep_label}",
             "detail": (
                 f"Calibrated from {sample_count} scored "
                 f"{'log' if sample_count == 1 else 'logs'} for this exact "
@@ -406,7 +428,7 @@ def _build_learned_trace(
     if e1rm:
         steps.append({
             "label": "Estimated strength",
-            "value": f"~{float(e1rm):g} kg e1RM",
+            "value": f"~{_trace_load(float(e1rm), system)} e1RM",
             "detail": "Canonical Epley estimate from your best recent top set.",
         })
     return {
@@ -426,6 +448,7 @@ def _build_related_learned_trace(
     pre_round_weight: float,
     working_weight: float,
     equipment: Optional[str],
+    system: str = "metric",
 ) -> dict[str, Any]:
     source_e1rm = float(candidate.get("source_estimated_1rm") or 0)
     target_e1rm = float(candidate.get("target_estimated_1rm") or 0)
@@ -468,20 +491,20 @@ def _build_related_learned_trace(
             },
             {
                 "label": "Estimated strength",
-                "value": f"~{target_e1rm:g} kg e1RM",
+                "value": f"~{_trace_load(target_e1rm, system)} e1RM",
                 "detail": (
-                    f"Source e1RM ~{source_e1rm:g} kg × ratio {ratio:g} × "
+                    f"Source e1RM ~{_trace_load(source_e1rm, system)} × ratio {ratio:g} × "
                     f"basis factor {basis_factor:g}."
                 ),
             },
             {
                 "label": "Progression target",
-                "value": f"{working_weight:g} kg × {preset['min_rep']}–{preset['max_rep']}",
+                "value": f"{_trace_load(working_weight, system)} × {preset['min_rep']}–{preset['max_rep']}",
                 "detail": (
                     f"{preset_key.title()} preset for {target_tier} tier "
                     f"({preset['pct_1rm']:.0%} e1RM), then rounded for "
                     f"{normalize_equipment(equipment) or 'equipment'} from "
-                    f"{round(pre_round_weight, 2)} kg."
+                    f"{_trace_load(pre_round_weight, system, 2)}."
                 ),
             },
         ],

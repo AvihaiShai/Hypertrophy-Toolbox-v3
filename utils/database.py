@@ -654,6 +654,11 @@ def add_user_profile_tables() -> None:
                 ALTER TABLE user_profile ADD COLUMN week_start TEXT NOT NULL DEFAULT 'monday'
                     CHECK (week_start IN ('monday', 'sunday', 'saturday'))
             """)
+        if "measurement_system" not in columns:
+            db.execute_query("""
+                ALTER TABLE user_profile ADD COLUMN measurement_system TEXT NOT NULL DEFAULT 'metric'
+                    CHECK (measurement_system IN ('metric', 'imperial'))
+            """)
         db.execute_query(ddl_user_profile_lifts)
         db.execute_query(ddl_user_profile_preferences)
 

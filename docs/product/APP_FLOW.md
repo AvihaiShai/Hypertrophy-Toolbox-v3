@@ -100,11 +100,11 @@ click. Offline, the embedded player or search tab cannot load; the rest of the p
 
 ## Route surface
 
-79 rules are registered. Removing Flask's `static` endpoint leaves **78 application rules** over
-74 distinct URL paths — some paths carry several methods — which split into **11 page routes**
-that render HTML and **67 routes** that return JSON or a file.
+82 rules are registered. Removing Flask's `static` endpoint leaves **81 application rules** over
+77 distinct URL paths — some paths carry several methods — which split into **11 page routes**
+that render HTML and **70 routes** that return JSON or a file.
 
-Exactly one of those 78 is registered **directly on the app rather than on a blueprint**:
+Exactly one of those 81 is registered **directly on the app rather than on a blueprint**:
 `POST /erase-data` in `app.py`. That matters when enumerating the surface, because the test
 harness builds a blueprint-only application, so a taxonomy derived from it would silently omit
 the one route that destroys all data.
@@ -637,7 +637,9 @@ Older goals show their original title when the stored type identifies a single o
 Older metric-only weight, reps and sets goals show **Weight · strategy not recorded**, **Reps · strategy not recorded**
 or **Sets · strategy not recorded**. The delete dialog shows the same label and uses the stored metric to decide
 whether to show Current and Target. In the Excel **Progression Goals** sheet, **Progression Option** carries the
-same label beside the existing `goal_type` column.
+same label beside the existing `goal_type` column. For an assisted exercise, the saved
+row, delete confirmation and workbook describe the actual change in assistance. A move
+from 103 lb to 98 lb reads **Reduce Assistance**. The stored option identifier stays intact.
 
 ### What the suggestion is, and is not
 
@@ -646,11 +648,14 @@ same label beside the existing `goal_type` column.
   them.
 - **There are three statuses**: `increase_weight`, `increase_reps`, `maintain`. `reduce_weight`
   is not a status — it appears as a *suggestion* inside the `increase_reps` branch when the
-  lifter has been below the minimum twice consecutively and the weight exceeds 5.
+  lifter has been below the minimum twice consecutively. Metric also requires over 5 kg.
 - **Missing effort data counts as acceptable effort.** With both RIR and RPE absent, the effort
   check returns true, so a weight increase can be suggested from rep data alone.
-- **The increment is flat.** +2.5 kg for novices, +5.0 kg otherwise, at every load — the current
-  weight is passed in and not used. The unit "kg" is hardcoded in the copy.
+- **Progression starts at the actual load.** Metric keeps the existing 2.5 kg default and
+  5 kg experienced step. Imperial uses 5 lb for novices and 10 lb for experienced lifters,
+  following Profile experience unless the request specifies `is_novice`. Improvement adds
+  one step, or subtracts it for assisted lifts. Regression reverses the direction. Reductions
+  stop at zero. Explicit targets, including zero, take priority over suggestions.
 - **Nothing is written back to the plan.** Every write on this page lands in `progression_goals` —
   insert on save, update on complete, delete on delete — and all three are explicit user actions.
   `user_selection` is never touched, so acting on a suggestion means editing the plan yourself.
@@ -689,6 +694,7 @@ sets can take priority. Suggestions can be overridden on the Plan page.
 | Form / control | Action type | Endpoint / behavior |
 |---|---|---|
 | First day of the week | API | Monday by default, with Sunday and Saturday available. `POST /api/user_profile/week_start` saves the choice independently of demographics and advice. While saving, the selector is disabled. Success updates the weekly label. Failure reports the error and restores the confirmed choice. The setting applies to calendar weeks and both date pickers. |
+| Measurement system | API | Metric by default. `GET` and `POST /api/user_profile/measurement_system` read and save the choice independently of the calendar and demographics. The selector stays disabled during a save. Existing values and labels keep their confirmed units until success. A failed save reports the error, restores the selector and allows retry. |
 | Demographics (gender, age, height, weight, experience) | API | `POST /api/user_profile`, autosaved. An unrecognized gender is `VALIDATION_ERROR` 400 with the message `gender must be one of M, F` — verified live |
 | Reference Lifts | API | One autosave form for Anterior and Posterior. `POST /api/user_profile/lifts` sends a bare array of `{lift_key, weight_kg, reps}` entries. The route also accepts `{"lifts": [...]}`. Weight and reps are individually nullable. Dumbbell weight is per hand and bodyweight fields show added load |
 | Rep-Range Preferences | API | `POST /api/user_profile/preferences` autosaves a preset for each tier (Complex, Accessory, Isolated). Heavy is 4–6 reps, Moderate is 6–8 and Light is 10–15 |
@@ -736,6 +742,29 @@ preset and rounds for the equipment. A 100 kg × 5 Barbell Back Squat, with no s
 or higher-priority suggestion, gives a Moderate Leg Press estimate of 38 kg × 6–8 reps.
 Zero-added-load bodyweight references use their recorded reps. Cold-start estimates use Light.
 
+### Measurements throughout the app
+
+Imperial shows weight in pounds, height in feet and inches and tape measurements in inches.
+Values display up to two decimal places. Restored pages and tabs returning to the foreground
+check the saved preference. Valid edits convert from their original unit once. Incomplete edits
+keep their original controls until complete. Workout Controls store canonical kilograms in the
+tab draft and accept older metric drafts. Switching units or saving other fields preserves
+untouched values, including blank and zero. One pound equals 0.45359237 kg and one inch equals
+2.54 cm. Plan transfers, program backups and numeric API fields retain full metric precision.
+
+Fresh imperial starting estimates round to the nearest equipment increment, with ties upward
+and a minimum of one increment for positive loads. Barbells, Smith machines, trap bars and
+plates use 2.5 lb with a 45 lb minimum on complex lifts. Dumbbells use 2.5 lb per hand below
+25 lb and 5 lb above it. Exactly 25 lb stays unchanged. Machines and cables use 5 lb.
+Kettlebells and medicine balls use 2.5 lb. Bodyweight stays at zero. Manual entries,
+progression, history and saved reference lifts bypass this rounding.
+
+Summary tables and Excel label load × repetitions in kg·reps or lb·reps. Each workbook uses
+one measurement choice, keeps numbers numeric and writes user text literally. Progression
+Goals identifies units by row. With no data, `GET /export_to_excel` and `POST /export_summary`
+return a No Data sheet. `POST /export_large_dataset` skips empty sheets. An empty
+`GET /export_workout_log` returns HTTP 404 `NOT_FOUND`.
+
 A successful dashboard read shows one shared empty panel when either list is empty, with a
 message for each empty list. Single-exercise calibration reset and ignoring a transfer are
 Plan actions (`POST /api/user_profile/calibration/reset` and
@@ -749,7 +778,7 @@ Plan actions (`POST /api/user_profile/calibration/reset` and
 
 | Control | Action type | Endpoint / behavior |
 |---|---|---|
-| Neck / waist / hip / notes | Presentation | Local inputs. Height, weight, age, and gender come from Profile |
+| Neck / waist / hip / notes | Presentation | Local inputs. Height, weight, age, and gender come from Profile. Incomplete and out-of-range measurements block saving and show an error in the field’s entry unit. Clearing all tape fields allows the BMI fallback. |
 | Save snapshot | API | Adds the returned snapshot to the history. Incomplete Profile demographics block the write while keeping existing history visible. `POST /api/body_composition/snapshot` returns `VALIDATION_ERROR` 400 on invalid input |
 | History list | API | Starts with the newest saved snapshots, using descending IDs for equal dates. `GET /api/body_composition/snapshots` loads or refreshes the chronological trend using Navy estimates and BMI fallback. If the trend cannot be refreshed after a write, the saved rows still reflect the change |
 | Delete snapshot | API | One click removes only the chosen snapshot after a successful `DELETE /api/body_composition/snapshots/<id>`. The route returns `NOT_FOUND` 404 for an unknown ID. When the focused Delete control disappears, focus moves to an adjacent Delete control or the history heading |
@@ -757,8 +786,8 @@ Plan actions (`POST /api/user_profile/calibration/reset` and
 | Link to Profile | Navigation | → `/user_profile` |
 
 Each snapshot stores a BMI-based estimate and, when the required circumference measurements
-were supplied, a Navy estimate. The calculator and the history use the same one-decimal display
-format for percentages and masses. A previously saved value on an exact rounding boundary can
+were supplied, a Navy estimate. Percentages and metric masses use one decimal place.
+Imperial masses use up to two. A previously saved value on an exact rounding boundary can
 display 0.1 percentage point or 0.1 kg differently on reload. The saved measurements retain
 their original precision.
 
@@ -922,7 +951,7 @@ a documentation packet.
 |---|---|
 | `static/js/modules/exports.js` — `exportSummary()` | Builds `/export_weekly_summary` or `/export_session_summary`. **Neither route exists**; the real route is `POST /export_summary`. The function is exported and assigned to `window.exportSummary`, but no template or spec invokes it, so nothing currently calls the broken URL. Its unit test mocks `fetch`, so it passes without ever proving the route exists |
 | `static/js/app.js` — `initializeModules()` | Defined, contains a single case, and is never called |
-| Registered but unbound | **Six of the 78 routes have no caller anywhere** in `templates/` or `static/js/`: `GET /api/superset/suggest`, `GET /get_generator_options`, `GET /get_workout_logs`, `GET /export_workout_log`, `POST /export_summary`, `POST /export_large_dataset`. Established by censusing every registered rule against the whole frontend, matching each rule's static prefix so dynamically assembled URLs still count. They work when called directly; nothing in the UI calls them. Note the causal link: `/export_summary` is unreachable **because** its only intended caller, `exportSummary()`, builds a different URL — see the row above |
+| Registered but unbound | **Six of the 81 routes have no caller anywhere** in `templates/` or `static/js/`: `GET /api/superset/suggest`, `GET /get_generator_options`, `GET /get_workout_logs`, `GET /export_workout_log`, `POST /export_summary`, `POST /export_large_dataset`. Established by censusing every registered rule against the whole frontend, matching each rule's static prefix so dynamically assembled URLs still count. They work when called directly; nothing in the UI calls them. Note the causal link: `/export_summary` is unreachable **because** its only intended caller, `exportSummary()`, builds a different URL — see the row above |
 
 ---
 

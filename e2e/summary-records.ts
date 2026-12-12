@@ -46,7 +46,7 @@ export function expectedRecords(data: SummaryData, weekly: boolean): RecordSampl
   ];
   if (weekly) fields.push({name: 'Routines', value: String(muscle.frequency), numeric: true});
   else fields.unshift({name: 'Routine', value: muscle.routine!});
-  fields.push({name: 'Total Volume', value: muscle.total_volume.toFixed(0), numeric: true},
+  fields.push({name: 'Total Volume (kg·reps)', value: muscle.total_volume.toFixed(0), numeric: true},
     {name: weekly ? 'Volume Classification' : 'Volume Status', value: weekly ? 'Low Volume' : 'Low Volume OK'});
   return [
     {table: weekly ? '#weekly-summary-table' : '#session-summary-table', identity: 'Biceps', fields},
@@ -59,7 +59,7 @@ export function expectedRecords(data: SummaryData, weekly: boolean): RecordSampl
         {name: 'Exercise Count', value: String(isolated.exercise_count), numeric: true},
         {name: 'Total Sets', value: String(isolated.total_sets), numeric: true},
         {name: 'Total Reps', value: String(isolated.total_reps), numeric: true},
-        {name: 'Total Volume', value: String(isolated.total_volume), numeric: true},
+        {name: 'Total Volume (kg·reps)', value: String(isolated.total_volume), numeric: true},
         {name: 'Volume Classification', value: 'Low Volume'}]},
   ];
 }

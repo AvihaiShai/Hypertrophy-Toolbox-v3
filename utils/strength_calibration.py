@@ -37,7 +37,7 @@ from utils.profile_estimator import (
     classify_tier,
     epley_1rm,
 )
-from utils.progression_plan import decide_progression_target
+from utils.progression_plan import decide_progression_target, progression_preferences
 
 logger = get_logger()
 
@@ -597,7 +597,7 @@ def resolve_promotion_target(
         normalize_equipment((exercise_row or {}).get("equipment")) == "Dumbbells"
     )
     factor = _promotion_basis_factor(source_is_per_hand, lift_key in DUMBBELL_LIFT_KEYS)
-    weight_kg = round(scored_weight * factor, 2)
+    weight_kg = scored_weight * factor
 
     existing = db.fetch_one(
         "SELECT weight_kg, reps FROM user_profile_lifts WHERE lift_key = ?",
@@ -750,7 +750,11 @@ def update_calibration_for_exercise(
     scored_rir = latest.get("scored_rir")
     scored_rpe = latest.get("scored_rpe")
 
+    system, novice = progression_preferences(db)
     decision = decide_progression_target(
+        exercise=canonical_name,
+        measurement_system=system,
+        is_novice=novice,
         weight=weight,
         reps=reps,
         planned_min_reps=planned_min,

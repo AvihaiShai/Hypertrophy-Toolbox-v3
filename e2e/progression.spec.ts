@@ -1287,7 +1287,8 @@ guardedTest.describe('Progression goals table responsive contract (#716)', () =>
         for (const [index, id] of goalIds.entries()) {
           const { exercise, current_value, target_value, goal_date } = layoutGoals[index];
           const row = m.rows.find(candidate => candidate.goalId === String(id))!;
-          const expected = [exercise, expectedLabels[index], current_value!.toFixed(1), target_value!.toFixed(1),
+          const suffix = layoutGoals[index].goal_type === 'weight' ? ' kg' : '';
+          const expected = [exercise, expectedLabels[index], current_value!.toFixed(1) + suffix, target_value!.toFixed(1) + suffix,
             goal_date.split('-').reverse().join('-'), 'In Progress'];
           expect(row.cells.slice(0, 6).map(cell => cell.text)).toEqual(expected);
           expect(row.cells[6].text).toMatch(/Complete\s+Remove/);
@@ -2115,8 +2116,8 @@ guardedTest.describe('Progression Plan date picker', () => {
         expect(Number(values.current_value)).toBe(-2.5);
         expect(Number(values.target_value)).toBe(2.5);
       });
-      await expect(row.locator('[data-label="Current Value"]')).toHaveText('-2.5');
-      await expect(row.locator('[data-label="Target Value"]')).toHaveText('2.5');
+      await expect(row.locator('[data-label="Current Value"]')).toHaveText('-2.5 kg');
+      await expect(row.locator('[data-label="Target Value"]')).toHaveText('2.5 kg');
     });
   });
 
@@ -2394,8 +2395,8 @@ goalOperationTest('same-metric weight options stay distinct after cancel, save a
       const row = goalRow(page, ownedGoalIds[index]);
       await expect(row).toHaveAttribute('data-goal-metric', 'weight');
       await expect(row.locator('td').nth(1)).toHaveText(title);
-      await expect(row.locator('td').nth(2)).toHaveText('60.0');
-      await expect(row.locator('td').nth(3)).toHaveText('62.5');
+      await expect(row.locator('td').nth(2)).toHaveText('60.0 kg');
+      await expect(row.locator('td').nth(3)).toHaveText('62.5 kg');
       await expect(row.locator('td').nth(4)).toHaveText(DEFAULT_GOAL_DATE);
     }
   }, undefined, { scored_weight: 60, scored_min_reps: 12, scored_max_reps: 12, scored_rir: 2 });

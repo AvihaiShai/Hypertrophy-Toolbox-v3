@@ -19,10 +19,13 @@ from utils.rep_range_integrity import (
 )
 from utils.progression_plan import (
     get_exercise_history,
+    progression_preferences,
+    progression_step,
     get_exercise_plan_defaults,
     generate_progression_suggestions,
     generate_plan_based_progression_suggestions,
-    progression_goal_label,
+    saved_goal_label,
+    progression_goal_metric,
     resolve_progression_option,
     save_progression_goal,
 )
@@ -137,13 +140,18 @@ def progression_plan():
             """
             goals = db.fetch_all(goals_query)
             first_day = picker_weekday(get_week_start(db))
+            system, novice = progression_preferences(db, imperial_preview=True)
+            for item in exercises:
+                item["imperial_step"] = progression_step(item["exercise"], novice, "imperial")
             for goal in goals:
-                goal["goal_label"] = progression_goal_label(goal["goal_type"], goal["progression_option"])
+                goal["goal_label"] = saved_goal_label(goal, goal["progression_option"])
                 goal["goal_metric"] = goal["goal_type"].strip().lower()
+                goal["is_load"] = progression_goal_metric(goal["goal_type"]) == "weight"
             logger.debug("Loaded progression goals: %s", goals)
             
         return render_template(
             "progression_plan.html",
+            measurement_system=system,
             first_day=first_day,
             exercises=exercises,
             goals=goals
@@ -174,7 +182,10 @@ def get_suggestions():
     try:
         data = _get_json_payload("get_exercise_suggestions")
         exercise = _require_text_field(data, "exercise")
-        is_novice = _normalize_is_novice(data.get("is_novice"))
+        with DatabaseHandler() as db:
+            system, is_novice = progression_preferences(db)
+        if data.get("is_novice") is not None:
+            is_novice = _normalize_is_novice(data["is_novice"])
 
         history = get_exercise_history(exercise)
 
@@ -184,9 +195,10 @@ def get_suggestions():
                 exercise,
                 plan_defaults,
                 is_novice=is_novice,
+                measurement_system=system,
             )
         else:
-            suggestions = generate_progression_suggestions(history, is_novice=is_novice)
+            suggestions = generate_progression_suggestions(history, is_novice=is_novice, measurement_system=system)
 
         payload = success_response(data=suggestions)
         # Phase 2D-B: additive advisory fatigue context. Attached as a sibling

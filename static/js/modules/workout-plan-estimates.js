@@ -1,3 +1,4 @@
+import { imperial, setMeasurement, weightText } from './measurement-units.js';
 // Workout Controls profile-estimate / learned-calibration / fatigue-context /
 // trace / nudge cluster. Extracted from workout-plan.js (WP3.4c) as a
 // behavior-preserving move: the monolith imports the three entry points
@@ -23,7 +24,8 @@ function setWorkoutControlValue(id, value) {
     if (!field || value === undefined || value === null) {
         return;
     }
-    field.value = String(value);
+    if (id === 'weight') setMeasurement(field, value);
+    else field.value = String(value);
 }
 
 // Tracks whether the user has manually edited the Weight input since the last
@@ -44,6 +46,7 @@ export function initializeWeightDirtyTracking() {
     if (!weightInput || weightInput.dataset.dirtyTracked === 'true') return;
     weightInput.addEventListener('input', markWeightUserDirty);
     weightInput.dataset.dirtyTracked = 'true';
+    document.addEventListener('measurements:changed', refreshEstimateTrace);
 }
 
 function applyEstimateToWorkoutControls(estimate) {
@@ -94,6 +97,9 @@ function applyEstimateToWorkoutControls(estimate) {
 // provenance label stays visible it carries neutral wording ("current values") —
 // never a false source claim.
 export function neutralizeEstimateState() {
+    ++estimateVersion;
+    applyingControls = false;
+    document.documentElement.removeAttribute(CONTROLS_BUSY_ATTR);
     // Forget the remembered estimate so the learned Apply/Keep/Reset actions, the
     // ± nudges, and "Reset to suggestion" — all of which read latestTracePayload —
     // cannot act on the de-selected exercise even if a stray node lingered.
@@ -241,6 +247,15 @@ async function ignoreRelatedTransferForCurrentExercise() {
 // for the trace shape. This module just renders it on click — it never
 // reconstructs the math.
 let latestTracePayload = null;
+let estimateVersion = 0;
+let applyingControls = false;
+
+function beginEstimateRequest(exercise) {
+    const version = ++estimateVersion;
+    const pounds = imperial();
+    return () => version === estimateVersion && pounds === imperial()
+        && exercise === (document.getElementById('exercise')?.value || '');
+}
 
 function updateEstimateTraceUI(estimate) {
     latestTracePayload = estimate || null;
@@ -248,6 +263,7 @@ function updateEstimateTraceUI(estimate) {
     const container = document.getElementById('workout-estimate-trace');
     if (!toggle || !container) return;
 
+    toggle.disabled = false;
     const trace = estimate?.trace;
     const hasTrace = Boolean(trace && Array.isArray(trace.steps) && trace.steps.length > 0);
     if (!hasTrace) {
@@ -258,10 +274,39 @@ function updateEstimateTraceUI(estimate) {
         return;
     }
     toggle.hidden = false;
-    // Collapse on each new estimate so the user opts back in for the new exercise.
-    toggle.setAttribute('aria-expanded', 'false');
-    container.hidden = true;
-    container.innerHTML = '';
+    collapseEstimateTrace();
+    container.replaceChildren();
+}
+
+// Refresh the server's equipment rule and explanatory copy, without
+// applying an estimate over the draft or writing to session storage.
+async function refreshEstimateTrace() {
+    const exercise = document.getElementById('exercise')?.value;
+    if (!exercise) return;
+    if (applyingControls) {
+        // The earlier recommendation hasn't arrived. Resolve this selection
+        // in the new system and let only its current response update controls.
+        await applyUserProfileEstimateForSelectedExercise();
+        return;
+    }
+    if (!latestTracePayload) return;
+    const isCurrent = beginEstimateRequest(exercise);
+    const container = document.getElementById('workout-estimate-trace');
+    const toggle = document.getElementById('workout-estimate-trace-toggle');
+    container.replaceChildren();
+    toggle.disabled = true;
+    try {
+        const response = await api.get(`/api/user_profile/estimate?exercise=${encodeURIComponent(exercise)}`,
+            { showLoading: false, showErrorToast: false, retries: 0 });
+        if (!isCurrent()) return;
+        latestTracePayload = resolveProfileEstimate(response.data || response);
+        if (!latestTracePayload.trace?.steps?.length) updateEstimateTraceUI(null);
+        else if (!container.hidden) renderEstimateTrace(latestTracePayload);
+    } catch {
+        if (isCurrent()) updateEstimateTraceUI(null);
+    } finally {
+        if (isCurrent()) toggle.disabled = false;
+    }
 }
 
 function renderEstimateTrace(estimate) {
@@ -285,7 +330,8 @@ function renderEstimateTrace(estimate) {
         labelEl.textContent = step.label;
         li.appendChild(labelEl);
 
-        const valueText = traceStepValueText(step);
+        const valueText = imperial() && step.unit === 'kg'
+            ? weightText(step.value) : traceStepValueText(step);
         if (valueText) {
             const valueEl = document.createElement('span');
             valueEl.className = 'workout-estimate-trace-step-value';
@@ -394,7 +440,7 @@ function nudgeWorkoutControl(id, direction) {
     const min = resolveControlMin(field);
     const current = parseFloat(field.value);
     const next = computeNudgedValue(current, step, min, direction);
-    setWorkoutControlValue(id, next);
+    field.value = String(next);
     // KI-005 / OWNER-9: a nudge is one complete logical control update. It writes
     // `field.value` directly (no `input` event, deliberately), so persist here or
     // the nudged value is lost on reload.
@@ -532,7 +578,7 @@ export function bindEstimateTraceToggle() {
         const next = !expanded;
         toggle.setAttribute('aria-expanded', String(next));
         container.hidden = !next;
-        if (next && latestTracePayload && container.children.length === 0) {
+        if (next && latestTracePayload) {
             renderEstimateTrace(latestTracePayload);
         }
         const labelEl = toggle.querySelector('.workout-estimate-trace-toggle-label');
@@ -558,31 +604,32 @@ export function bindEstimateTraceToggle() {
  * first await so a caller that has just dispatched the change event already sees
  * it, and cleared in `finally` so a failed estimate cannot strand it.
  *
- * SCOPE: this is a boolean observable, not a refcount and not a request
- * generation. It is exact only while estimates are serialized, which is what the
- * E2E paths that consume it do. If two estimates ever overlap, the first to
- * settle clears the marker while the second is still in flight and a waiter is
- * released early. That is a known limitation, deliberately not addressed here:
- * making it exact under concurrency requires refcounting or generation tracking
- * plus cancellation, which is a production behavior change. Do not rely on this
- * attribute from a path that issues concurrent estimates.
+ * A superseded request cannot update the controls or clear the newest
+ * request's marker. Clearing the selection releases it immediately.
  */
 const CONTROLS_BUSY_ATTR = 'data-workout-controls-busy';
 
 export async function applyUserProfileEstimateForSelectedExercise() {
     const exerciseName = document.getElementById('exercise')?.value || '';
 
+    const isCurrent = beginEstimateRequest(exerciseName);
+    applyingControls = true;
+    updateEstimateTraceUI(null);
     document.documentElement.setAttribute(CONTROLS_BUSY_ATTR, '1');
     try {
         const response = await api.get(
             `/api/user_profile/estimate?exercise=${encodeURIComponent(exerciseName)}`,
             { showLoading: false, showErrorToast: false, retries: 0 }
         );
-        applyEstimateToWorkoutControls(response.data || response);
+        if (isCurrent()) applyEstimateToWorkoutControls(response.data || response);
     } catch (error) {
+        if (!isCurrent()) return;
         console.warn('Unable to apply user profile estimate:', error);
         applyEstimateToWorkoutControls(null);
     } finally {
-        document.documentElement.removeAttribute(CONTROLS_BUSY_ATTR);
+        if (isCurrent()) {
+            applyingControls = false;
+            document.documentElement.removeAttribute(CONTROLS_BUSY_ATTR);
+        }
     }
 }

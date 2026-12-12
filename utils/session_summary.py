@@ -235,7 +235,8 @@ def _build_summary_output(
     raw_totals: Dict[str, Dict[str, Dict[str, float]]],
     session_dates: Dict[str, Dict[str, set]],
     counting_mode: CountingMode,
-    contribution_mode: ContributionMode
+    contribution_mode: ContributionMode,
+    full_precision: bool,
 ) -> Dict[str, Dict[str, Dict[str, Any]]]:
     summary: Dict[str, Dict[str, Dict[str, Any]]] = {}
     
@@ -289,9 +290,9 @@ def _build_summary_output(
                 'is_excessive': has_logged_sessions and warning_level == VolumeWarningLevel.EXCESSIVE,
 
                 'total_reps': round(eff_aggregates['reps'], 2),
-                'total_volume': round(eff_aggregates['volume'], 2),
+                'total_volume': eff_aggregates['volume'] if full_precision else round(eff_aggregates['volume'], 2),
                 'raw_total_reps': round(raw_aggregates['reps'], 2),
-                'raw_total_volume': round(raw_aggregates['volume'], 2),
+                'raw_total_volume': raw_aggregates['volume'] if full_precision else round(raw_aggregates['volume'], 2),
 
                 'counting_mode': counting_mode.value,
                 'contribution_mode': contribution_mode.value,
@@ -305,6 +306,7 @@ def calculate_session_summary(
     time_window: Optional[Tuple[Optional[str], Optional[str]]] = None,
     counting_mode: CountingMode = CountingMode.EFFECTIVE,
     contribution_mode: ContributionMode = ContributionMode.TOTAL,
+    *, full_precision: bool = False,
 ) -> Dict[str, Dict[str, Dict[str, Any]]]:
     """Aggregate weighted sets per muscle, grouped by routine and optional date window.
     
@@ -347,5 +349,5 @@ def calculate_session_summary(
     session_dates = _aggregate_session_dates(log_rows, selection_to_muscles, start_day, end_day)
     
     return _build_summary_output(
-        effective_totals, raw_totals, session_dates, counting_mode, contribution_mode
+        effective_totals, raw_totals, session_dates, counting_mode, contribution_mode, full_precision
     )
