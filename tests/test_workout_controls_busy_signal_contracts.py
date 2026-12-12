@@ -21,10 +21,8 @@ waiter must name what it was waiting on when it times out. A bare
 `waitForFunction` timeout reads as a generic page hang and sends the reader to
 navigation instead of to the estimate.
 
-Scope, deliberately: the marker is a **boolean observable**, not a refcount and
-not a request generation. It is exact only while estimates are serialized, which
-is what the converted E2E paths do. Overlapping estimates would clear it on the
-first response to settle — a known limitation, not fixed here.
+The marker belongs to the latest active selection. A superseded response
+cannot write an old estimate or clear a newer selection's marker.
 
 Evidence and mechanism: `docs/E2E_PERFORMANCE_PROFILE.md` finding 1.
 """

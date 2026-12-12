@@ -22,6 +22,7 @@ from utils.effective_sets import (
     parse_contribution_mode as shared_parse_contribution_mode,
 )
 from utils.fatigue_data import compute_weekly_fatigue
+from utils.measurement_units import get_measurement_system, display_number, load_in_units
 from utils.logger import get_logger
 from utils.rep_range_integrity import annotate, scan_rep_ranges, suppressed_for
 from utils.errors import error_response, is_xhr_request, success_response
@@ -55,6 +56,7 @@ def weekly_summary():
             method=method,
             counting_mode=counting_mode,
             contribution_mode=contribution_mode,
+            full_precision=not is_xhr_request() or request.headers.get("X-Volume-Precision") == "full",
         )
         
         # Format for backward-compatible API response
@@ -113,6 +115,9 @@ def weekly_summary():
 
         return render_template(
             "weekly_summary.html",
+            measurement_system=get_measurement_system(),
+            load_in_units=load_in_units,
+            display_number=display_number,
             weekly_summary=results,
             categories=category_results,
             isolated_muscles=isolated_muscles_stats,

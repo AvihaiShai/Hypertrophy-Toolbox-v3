@@ -26,10 +26,10 @@ const DANGER_TEXT: Record<Theme, string> = { light: 'rgb(192, 54, 44)', dark: 'r
 // Section 0: the Achieved green, #0b7a55 light and #5fd3a6 dark. Improved marks share it.
 const ACHIEVED_TEXT: Record<Theme, string> = { light: 'rgb(11, 122, 85)', dark: 'rgb(95, 211, 166)' };
 // Section 0: the six planned fields and the five logged fields, in heading order.
-const PLANNED_HEADINGS = ['Sets', 'Min Reps', 'Max Reps', 'RIR', 'RPE', 'Weight'];
-const LOGGED_HEADINGS = ['Min Reps', 'Max Reps', 'RIR', 'RPE', 'Weight'];
+const PLANNED_HEADINGS = ['Sets', 'Min Reps', 'Max Reps', 'RIR', 'RPE', 'Weight (kg)'];
+const LOGGED_HEADINGS = ['Min Reps', 'Max Reps', 'RIR', 'RPE', 'Weight (kg)'];
 const FIELD_KEYS: Record<string, string> = {
-  Sets: 'sets', 'Min Reps': 'min_reps', 'Max Reps': 'max_reps', RIR: 'rir', RPE: 'rpe', Weight: 'weight',
+  Sets: 'sets', 'Min Reps': 'min_reps', 'Max Reps': 'max_reps', RIR: 'rir', RPE: 'rpe', 'Weight (kg)': 'weight',
 };
 const GROUPED_FIELDS = [
   ...PLANNED_HEADINGS.map(label => ({ field: `planned_${FIELD_KEYS[label]}`, group: 'Planned', label })),
@@ -39,7 +39,7 @@ const GROUPED_FIELDS = [
 const CARD_FIELDS = [
   { field: 'scored_min_reps', label: 'Min Reps' },
   { field: 'scored_max_reps', label: 'Max Reps' },
-  { field: 'scored_weight', label: 'Weight' },
+  { field: 'scored_weight', label: 'Weight (kg)' },
   { field: 'scored_rir', label: 'RIR' },
   { field: 'scored_rpe', label: 'RPE' },
 ];

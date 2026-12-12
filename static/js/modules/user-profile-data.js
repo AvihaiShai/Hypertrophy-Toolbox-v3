@@ -93,10 +93,12 @@ function formatYears(years) {
     return `${years} yrs`;
 }
 
+import { metricValue } from './measurement-units.js';
+
 function classificationFromForm() {
     const gender = document.getElementById('profile-gender')?.value || '';
-    const weightInput = document.getElementById('profile-weight')?.value || '';
-    const heightInput = document.getElementById('profile-height')?.value || '';
+    const weightInput = metricValue(document.getElementById('profile-weight')) || '';
+    const heightInput = metricValue(document.getElementById('profile-height')) || '';
     const ageInput = document.getElementById('profile-age')?.value || '';
     const experienceInput = document.getElementById('profile-experience')?.value || '';
     const weight = weightInput === '' ? null : Number(weightInput);
@@ -118,7 +120,7 @@ function classificationFromForm() {
 function liftRowsFromForm() {
     return Array.from(document.querySelectorAll('.reference-lift-row')).map(row => {
         const liftKey = row.dataset.liftKey;
-        const weightStr = row.querySelector('[name="weight_kg"]')?.value ?? '';
+        const weightStr = metricValue(row.querySelector('[name="weight_kg"]')) ?? '';
         const repsStr = row.querySelector('[name="reps"]')?.value ?? '';
         const weight = weightStr === '' ? null : Number(weightStr);
         const reps = repsStr === '' ? null : Number(repsStr);

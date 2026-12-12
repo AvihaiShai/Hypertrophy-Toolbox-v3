@@ -22,6 +22,7 @@ from utils.errors import (
     success_response,
     validation_error_response,
 )
+from utils.measurement_units import get_measurement_system
 from utils.logger import get_logger
 from utils.volume_classifier import format_volume_value
 
@@ -45,6 +46,7 @@ def body_composition():
         latest = snapshots[0] if snapshots else None
         return render_template(
             "body_composition.html",
+            measurement_system=get_measurement_system(),
             profile=profile,
             snapshots=snapshots,
             latest_snapshot=latest,

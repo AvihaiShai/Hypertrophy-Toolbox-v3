@@ -13,6 +13,8 @@ All business logic and DB access. Routes call into here; nothing in here imports
 - `utils/__init__.py` is **not** an authoritative facade for new code — import the concrete module (`from utils.db_initializer import ...`).
 - Every calendar-week total must read Profile's first day through `utils.week_start.get_week_start()` once per operation. Use that choice for `week_bounds(local_date, choice)`, `week_label(choice)` and `picker_weekday(choice)` as applicable. Test each new consumer across a non-Monday boundary. For example, with Sunday selected, a late Saturday workout and an early Sunday workout fall in different weeks. Keep rolling windows and undated plan totals independent of this setting.
 
+- Read the Profile measurement choice once per operation with `utils.measurement_units.get_measurement_system()`. Keep database values, API numbers, backups and Plan → Log transfers in full-precision kg/cm. Use the shared Python helpers at calculation and Excel boundaries and `static/js/modules/measurement-units.js` in browser views. Preserve original values for untouched fields. Only fresh estimates use the equipment grid. Progression uses one signed step from the actual load. Test each new consumer in both systems, including an off-grid edit and a unit switch.
+
 ## Gotchas
 - **Effective sets are informational only** (`effective_sets.py:6-7`). Never auto-adjust or block user actions on them.
 - **FLASK_DEBUG default mismatch**: `main()` in `app.py` defaults `'0'`, `database.py:88` defaults `'1'`. Result: `python app.py` runs Flask non-debug but DB uses DELETE-journal/FULL-sync (safe).

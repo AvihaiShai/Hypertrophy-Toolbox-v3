@@ -21,6 +21,8 @@ function initializeUserProfile() {
     bindCalibrationReview(referenceLifts, refreshLiftCoverage);
     bindFatigueContextSettings();
     bindWeekStart();
+    document.addEventListener('measurements:changed', refreshLiftCoverage);
+    if (document.documentElement.dataset.measurementSystem === 'imperial') refreshLiftCoverage();
     initializeBodymap();
 }
 

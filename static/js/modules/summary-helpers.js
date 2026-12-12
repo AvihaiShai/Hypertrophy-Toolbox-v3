@@ -1,3 +1,4 @@
+import { imperial, weightUnit, weightValue } from './measurement-units.js';
 // Shared presentation and refresh behavior for the two Plan volume summaries.
 import { api } from './fetch-wrapper.js';
 import { escapeHtml } from './exercise-helpers.js';
@@ -134,7 +135,7 @@ export function replaceSummaryRows(tableBody, html) {
 
 export async function fetchSummaryData(url) {
     const result = await api.get(url, {
-        headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        headers: { Accept: 'application/json', 'X-Volume-Precision': 'full', 'X-Requested-With': 'XMLHttpRequest' },
         showLoading: false,
         showErrorToast: false,
         useDefaultHeaders: false,
@@ -179,7 +180,7 @@ export function volumeRow(row, weekly, warning = null) {
         <td role="cell" data-label="Effective Sets" class="is-num">${effectiveSets.toFixed(1)}</td>
         <td role="cell" data-label="Raw Sets" class="is-num">${rawSets.toFixed(1)}</td>
         ${weekly ? `<td role="cell" data-label="Routines" class="is-num">${escapeHtml(row.frequency ?? 0)}</td>` : ''}
-        <td role="cell" data-label="Total Volume" class="is-num">${displayVolume.toFixed(0)}</td>
+        <td role="cell" data-label="Total Volume (${weightUnit()}·reps)" data-volume-kg="${Number(displayVolume)}" class="is-num">${imperial() ? weightValue(displayVolume) : displayVolume.toFixed(0)}</td>
         <td role="cell" data-label="${weekly ? 'Volume Classification' : 'Volume Status'}">
             <div class="summary-status">
                 <span class="volume-classification" data-bs-toggle="tooltip" title="${escapeHtml(volume.tooltip)}">

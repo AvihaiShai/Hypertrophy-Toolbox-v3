@@ -24,6 +24,13 @@
         <header class="ui-page-header" data-visual-surface data-visual-header>
             <h1 class="ui-page-title">User Profile</h1>
             <div class="ui-page-actions">
+                <label for="profile-measurement-system">Measurement system</label>
+                <select class="ui-select" id="profile-measurement-system" name="measurement_system">
+                    <option value="metric">Metric</option>
+                    <option value="imperial"{% if measurement_system == 'imperial' %} selected{% endif %}>Imperial</option>
+                </select>
+            </div>
+            <div class="ui-page-actions">
                 <label for="profile-week-start">First day of the week</label>
                 <select class="ui-select" id="profile-week-start" name="week_start">
                     {% for day in week_starts %}
@@ -108,7 +115,7 @@
                            Bodyweight tile. Display-only; never alters
                            estimator output. #}
                         {% if tile_key == 'bodyweight' and latest_body_composition and latest_body_composition.lean_mass_kg is not none %}
-                        <span class="profile-insights-tile-subline" data-tile-lean-mass>Lean mass: {{ latest_body_composition.lean_mass_kg | round(1) }} kg</span>
+                        <span class="profile-insights-tile-subline" data-tile-lean-mass data-mass-kg="{{ latest_body_composition.lean_mass_kg }}">Lean mass: {{ latest_body_composition.lean_mass_kg | round(1) }} kg</span>
                         {% endif %}
                     </div>
                     {% endfor %}
@@ -290,11 +297,19 @@
                         </div>
                         <div class="profile-field">
                             <label for="profile-height" class="form-label">Height (cm)</label>
-                            <input id="profile-height" name="height_cm" type="number" min="100" max="250" step="0.1" class="ui-field" value="{{ profile.height_cm or '' }}">
+                            <input data-measurement="height" id="profile-height" name="height_cm" type="number" min="100" max="250" step="0.1" class="ui-field" value="{{ profile.height_cm or '' }}">
+                        </div>
+                        <div class="profile-field" hidden>
+                            <label for="profile-feet" class="form-label">Height (ft)</label>
+                            <input id="profile-feet" type="number" min="3" max="8" step="1" class="ui-field" disabled>
+                        </div>
+                        <div class="profile-field" hidden>
+                            <label for="profile-inches" class="form-label">Height (inches)</label>
+                            <input id="profile-inches" type="number" min="0" step="any" class="ui-field" disabled>
                         </div>
                         <div class="profile-field">
-                            <label for="profile-weight" class="form-label">Weight (kg)</label>
-                            <input id="profile-weight" name="weight_kg" type="number" min="30" max="300" step="0.1" class="ui-field" value="{{ profile.weight_kg or '' }}">
+                            <label for="profile-weight" class="form-label">Weight (<span data-entry-unit>kg</span>)</label>
+                            <input id="profile-weight" name="weight_kg" type="number" data-measurement="weight" min="30" max="300" step="0.1" class="ui-field" value="{{ profile.weight_kg or '' }}">
                         </div>
                         <div class="profile-field">
                             <label for="profile-experience" class="form-label">Experience (years)</label>
@@ -350,7 +365,12 @@
                                 </ul>
                             </li>
                         </ol>
-                        <p class="profile-explainer-example">
+                        <p class="profile-explainer-example" data-unit-example="imperial" hidden>
+                            With a 220.46&nbsp;lb × 5 Barbell Back Squat, no saved Leg Press and no higher-priority suggestion,
+                            the Moderate Leg Press estimate is <strong>85&nbsp;lb × 6–8 reps</strong>.
+                            The machine load rounds from 257.2 × 0.70 × 0.60 × 0.77 ≈ 83.18&nbsp;lb.
+                        </p>
+                        <p class="profile-explainer-example" data-unit-example="metric">
                             With a 100&nbsp;kg &times; 5 Barbell Back Squat, no saved Leg Press and no higher-priority suggestion,
                             the Moderate Leg Press estimate is <strong>38&nbsp;kg &times; 6&ndash;8 reps</strong>.
                             The machine load rounds from 116.67 &times; 0.70 &times; 0.60 &times; 0.77 &asymp; 37.73&nbsp;kg.
@@ -385,10 +405,10 @@
                                     </div>
                                     <div class="profile-field">
                                         <label id="lift-{{ lift.lift_key }}-weight-label" for="lift-{{ lift.lift_key }}-weight" class="form-label">
-                                            {% if lift.lift_key.startswith('bodyweight_') %}Added load (kg){% else %}Weight (kg){% endif -%}
+                                            {% if lift.lift_key.startswith('bodyweight_') %}Added load{% else %}Weight{% endif %} (<span data-entry-unit>kg</span>)
                                             {% if lift.is_dumbbell %}<small id="lift-{{ lift.lift_key }}-hand-hint" class="reference-lift-hand-hint" title="Per hand — one dumbbell"> (per hand)</small>{% endif %}
                                         </label>
-                                        <input id="lift-{{ lift.lift_key }}-weight" name="weight_kg" type="number" min="0" max="1000" step="0.1" class="ui-field" value="{{ lift.weight_kg if lift.weight_kg is not none else '' }}"
+                                        <input id="lift-{{ lift.lift_key }}-weight" name="weight_kg" type="number" data-measurement="weight" min="0" max="1000" step="0.1" class="ui-field" value="{{ lift.weight_kg if lift.weight_kg is not none else '' }}"
                                                aria-labelledby="lift-{{ lift.lift_key }}-title lift-{{ lift.lift_key }}-weight-label"{% if lift.is_dumbbell %} aria-describedby="lift-{{ lift.lift_key }}-hand-hint"{% endif %}>
                                     </div>
                                     <div class="profile-field">

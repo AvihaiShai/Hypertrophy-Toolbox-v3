@@ -1,3 +1,4 @@
+import { imperial, measurementRange, metricValue, tapeEntryError, weightText } from './measurement-units.js';
 /**
  * Body Composition (Issue #21) page module.
  *
@@ -51,6 +52,10 @@ function log10(x) {
 }
 
 function checkRange(value, lo, hi, field) {
+    if (imperial() && (value == null || !Number.isFinite(value) || value < lo || value > hi)) {
+        const kind = ['waist', 'neck', 'hip'].includes(field) ? 'tape' : field;
+        throw new Error(`${field} must be between ${measurementRange(lo, hi, kind)}.`);
+    }
     if (value === null || value === undefined || Number.isNaN(value)) {
         throw new Error(`${field} must be a number in [${lo}, ${hi}]`);
     }
@@ -171,7 +176,7 @@ function formatPct(value) {
 
 function formatKg(value) {
     if (value === null || value === undefined || !Number.isFinite(value)) return '—';
-    return `${value.toFixed(1)} kg`;
+    return weightText(value, 1);
 }
 
 function readProfile(root) {
@@ -306,12 +311,13 @@ function renderResults(root, profile, tape) {
     }
 
     const { neckCm, waistCm, hipCm } = tape;
-    const requiredTape = profile.gender === 'M' ? [neckCm, waistCm] : [neckCm, waistCm, hipCm];
-    const anyTape = [neckCm, waistCm, hipCm].some((v) => v !== null);
-    const allTape = requiredTape.every((v) => v !== null);
+    const requiredTape = { neck_cm: neckCm, waist_cm: waistCm };
+    if (profile.gender === 'F') requiredTape.hip_cm = hipCm;
+    const anyTape = Object.values(requiredTape).some(value => value !== null);
+    const missing = Object.keys(requiredTape).find(name => requiredTape[name] === null);
 
     let bfpNavy = null;
-    if (allTape) {
+    if (!missing) {
         try {
             bfpNavy = computeNavy({
                 gender: profile.gender,
@@ -352,13 +358,16 @@ function renderResults(root, profile, tape) {
     const ideal = jacksonPollockIdeal(profile.ageYears, profile.gender);
     if (jpIdeal) jpIdeal.textContent = formatPct(ideal);
     if (jpCurrent) jpCurrent.textContent = formatPct(effectiveBfp);
+    // A blank tape set deliberately uses BMI. A partial set needs the
+    // missing field before Save can create the snapshot.
+    return anyTape ? missing : null;
 }
 
 function collectTape(form) {
     return {
-        neckCm: parseNumber(form.elements.neck_cm.value),
-        waistCm: parseNumber(form.elements.waist_cm.value),
-        hipCm: parseNumber(form.elements.hip_cm.value),
+        neckCm: parseNumber(metricValue(form.elements.neck_cm)),
+        waistCm: parseNumber(metricValue(form.elements.waist_cm)),
+        hipCm: parseNumber(metricValue(form.elements.hip_cm)),
     };
 }
 
@@ -388,10 +397,22 @@ function bindForm(root) {
     const pendingDeletes = new Set();
 
     function refreshResults() {
-        renderResults(root, profile, collectTape(form));
+        const missing = renderResults(root, profile, collectTape(form));
+        for (const name of ['neck', 'waist', 'hip']) {
+            const input = form.elements[name + '_cm'];
+            const message = tapeEntryError(input, name);
+            if (message) {
+                const error = root.querySelector('#bc-form-error');
+                error.textContent = message;
+                error.hidden = false;
+                return input;
+            }
+        }
+        return missing ? form.elements[missing] : null;
     }
 
     form.addEventListener('input', refreshResults);
+    document.addEventListener('measurements:changed', refreshResults);
     refreshResults();
 
     /**
@@ -453,6 +474,11 @@ function bindForm(root) {
             showToast('error', 'Complete your User Profile (gender, age, height, bodyweight) first.');
             return;
         }
+        const invalid = refreshResults();
+        if (invalid) {
+            invalid.focus();
+            return;
+        }
         const tape = collectTape(form);
         const payload = {
             neck_cm: tape.neckCm,
@@ -512,8 +538,8 @@ function prependHistoryRow(body, snap) {
         <td role="cell" data-label="Date"><span>${escapeHtml(snap.captured_at)}</span></td>
         <td role="cell" class="is-num" data-label="BFP (Navy)"><span>${formatPct(snap.bfp_navy)}</span></td>
         <td role="cell" class="is-num" data-label="BFP (BMI)"><span>${formatPct(snap.bfp_bmi)}</span></td>
-        <td role="cell" class="is-num" data-label="Lean Mass"><span>${formatKg(snap.lean_mass_kg)}</span></td>
-        <td role="cell" class="is-num" data-label="Fat Mass"><span>${formatKg(snap.fat_mass_kg)}</span></td>
+        <td role="cell" class="is-num" data-label="Lean Mass"><span data-mass-kg="${escapeHtml(snap.lean_mass_kg ?? '')}">${formatKg(snap.lean_mass_kg)}</span></td>
+        <td role="cell" class="is-num" data-label="Fat Mass"><span data-mass-kg="${escapeHtml(snap.fat_mass_kg ?? '')}">${formatKg(snap.fat_mass_kg)}</span></td>
         <td role="cell" data-label="Actions">
             <button type="button" class="ui-btn ui-btn--danger-outline ui-btn--icon"
                     data-bc-delete="${snap.id}"

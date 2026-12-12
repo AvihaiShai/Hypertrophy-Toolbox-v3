@@ -37,23 +37,23 @@
         <div class="bc-calculator">
             <form id="bc-form" class="bc-form" novalidate aria-describedby="bc-form-help">
                 <p id="bc-form-help" class="bc-caption">
-                    Enter tape measurements in centimeters. Leave the tape fields blank to use the BMI method.
+                    Enter tape measurements in <span data-tape-unit>centimeters</span>. Leave the tape fields blank to use the BMI method.
                 </p>
 
                 <div class="bc-form-grid">
                     <div class="bc-form-field">
-                        <label for="bc-neck">Neck (cm)</label>
-                        <input id="bc-neck" name="neck_cm" type="number" inputmode="decimal" step="0.1" min="20" max="250"
+                        <label for="bc-neck">Neck (<span data-entry-unit>cm</span>)</label>
+                        <input id="bc-neck" data-measurement="tape" name="neck_cm" type="number" inputmode="decimal" step="0.1" min="20" max="250"
                                class="ui-field" autocomplete="off">
                     </div>
                     <div class="bc-form-field">
-                        <label for="bc-waist">Waist (cm)</label>
-                        <input id="bc-waist" name="waist_cm" type="number" inputmode="decimal" step="0.1" min="20" max="250"
+                        <label for="bc-waist">Waist (<span data-entry-unit>cm</span>)</label>
+                        <input id="bc-waist" data-measurement="tape" name="waist_cm" type="number" inputmode="decimal" step="0.1" min="20" max="250"
                                class="ui-field" autocomplete="off">
                     </div>
                     <div class="bc-form-field" data-bc-hip-field {% if profile.get('gender') == 'M' %}hidden{% endif %}>
-                        <label for="bc-hip">Hip (cm)</label>
-                        <input id="bc-hip" name="hip_cm" type="number" inputmode="decimal" step="0.1" min="20" max="250"
+                        <label for="bc-hip">Hip (<span data-entry-unit>cm</span>)</label>
+                        <input id="bc-hip" data-measurement="tape" name="hip_cm" type="number" inputmode="decimal" step="0.1" min="20" max="250"
                                class="ui-field" autocomplete="off" {% if profile.get('gender') == 'M' %}disabled{% endif %}>
                     </div>
                 </div>
@@ -164,8 +164,8 @@
                         <td role="cell" data-label="Date"><span>{{ snap.captured_at }}</span></td>
                         <td role="cell" class="is-num" data-label="BFP (Navy)"><span>{{ snapshot_value(snap.bfp_navy, '%') }}</span></td>
                         <td role="cell" class="is-num" data-label="BFP (BMI)"><span>{{ snapshot_value(snap.bfp_bmi, '%') }}</span></td>
-                        <td role="cell" class="is-num" data-label="Lean Mass"><span>{{ snapshot_value(snap.lean_mass_kg, 'kg') }}</span></td>
-                        <td role="cell" class="is-num" data-label="Fat Mass"><span>{{ snapshot_value(snap.fat_mass_kg, 'kg') }}</span></td>
+                        <td role="cell" class="is-num" data-label="Lean Mass"><span{% if snap.lean_mass_kg is not none %} data-mass-kg="{{ snap.lean_mass_kg }}"{% endif %}>{{ snapshot_value(snap.lean_mass_kg, 'kg') }}</span></td>
+                        <td role="cell" class="is-num" data-label="Fat Mass"><span{% if snap.fat_mass_kg is not none %} data-mass-kg="{{ snap.fat_mass_kg }}"{% endif %}>{{ snapshot_value(snap.fat_mass_kg, 'kg') }}</span></td>
                         <td role="cell" data-label="Actions">
                             <button type="button" class="ui-btn ui-btn--danger-outline ui-btn--icon" data-bc-delete="{{ snap.id }}"
                                     aria-label="Delete snapshot from {{ snap.captured_at }}">

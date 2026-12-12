@@ -25,6 +25,7 @@ from utils.fatigue_context import (
     set_fatigue_context_settings,
 )
 from utils.logger import get_logger
+from utils.measurement_units import get_measurement_system, save_measurement_system
 from utils.week_start import DEFAULT_WEEK_START, WEEK_STARTS, save_week_start, week_label
 from utils.strength_calibration import (
     VALID_CALIBRATION_MODES,
@@ -377,6 +378,7 @@ def _load_profile_context(db: DatabaseHandler) -> dict[str, Any]:
     week_start = profile["week_start"] if profile else DEFAULT_WEEK_START
     return {
         "profile": profile or {},
+        "measurement_system": profile.get("measurement_system", "metric") if profile else "metric",
         "week_start": week_start,
         "week_starts": WEEK_STARTS,
         "week_label": week_label(week_start),
@@ -525,6 +527,25 @@ def save_user_profile():
     except Exception:
         logger.exception("Failed to save user profile", extra={"payload": data})
         return error_response("INTERNAL_ERROR", "Failed to save user profile", 500)
+
+
+@user_profile_bp.route("/api/user_profile/measurement_system", methods=["GET", "POST"])
+def measurement_system():
+    try:
+        if request.method == "POST":
+            data = _get_json_payload("measurement_system")
+            if not isinstance(data, dict):
+                raise ValidationError("Invalid JSON data")
+            with DatabaseHandler() as db:
+                system = save_measurement_system(data.get("measurement_system"), db=db)
+        else:
+            system = get_measurement_system()
+        return jsonify(success_response(data={"measurement_system": system}))
+    except ValidationError as exc:
+        return validation_error_response(exc)
+    except Exception:
+        logger.exception("Failed to access the measurement system")
+        return error_response("INTERNAL_ERROR", "Unable to access the measurement system", 500)
 
 
 @user_profile_bp.route("/api/user_profile/week_start", methods=["POST"])

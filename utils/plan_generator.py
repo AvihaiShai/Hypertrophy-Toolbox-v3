@@ -10,6 +10,7 @@ import random
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+from utils._profile_estimator.core_math import classify_tier, round_weight
 from utils.database import DatabaseHandler
 from utils.errors import ValidationError
 from utils.logger import get_logger
@@ -257,6 +258,7 @@ class GeneratorConfig:
     beginner_consistency_mode: bool = True  # Keep same main lifts across sessions for novices
     persist: bool = True  # Insert into user_selection
     overwrite: bool = True  # Delete existing routines before inserting
+    measurement_system: str = "metric"
     
     def __post_init__(self):
         """Validate configuration after initialization."""
@@ -713,6 +715,7 @@ class PrescriptionCalculator:
         self,
         pattern: MovementPattern,
         subpattern: Optional[MovementSubpattern] = None,
+        *, exercise: Optional[Dict[str, Any]] = None,
     ) -> float:
         """
         Get estimated starting weight based on movement pattern and experience level.
@@ -738,6 +741,11 @@ class PrescriptionCalculator:
                 return 0.0  # Bodyweight
             base_weight *= multiplier
         
+        if self.config.measurement_system == "imperial":
+            row = exercise or {}
+            return round_weight(base_weight, row.get("equipment"), classify_tier(row),
+                                measurement_system=self.config.measurement_system)
+
         # Round to nearest 2.5 kg for practical gym use
         return round(base_weight / 2.5) * 2.5
     
@@ -745,6 +753,7 @@ class PrescriptionCalculator:
         self,
         slot: SlotDefinition,
         exercise_name: str,
+        *, exercise: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Calculate complete prescription for an exercise."""
         role = slot.role
@@ -757,7 +766,7 @@ class PrescriptionCalculator:
         min_reps, max_reps = self.get_rep_range(role, is_core)
         
         # Get estimated starting weight based on pattern, subpattern, and experience
-        estimated_weight = self.get_estimated_weight(slot.pattern, slot.subpattern_preference)
+        estimated_weight = self.get_estimated_weight(slot.pattern, slot.subpattern_preference, exercise=exercise)
         
         return {
             "sets": self.get_sets(sets_role),
@@ -837,6 +846,7 @@ class PlanGenerator:
             prescription = self.prescriber.calculate_prescription(
                 slot,
                 selected["exercise_name"],
+                exercise=selected,
             )
             
             row = ExerciseRow(
@@ -1549,6 +1559,7 @@ def generate_starter_plan(
     beginner_consistency_mode: bool = True,
     persist: bool = True,
     overwrite: bool = True,
+    measurement_system: str = "metric",
 ) -> Dict[str, Any]:
     """
     Generate a starter workout plan.
@@ -1575,6 +1586,7 @@ def generate_starter_plan(
         Dictionary containing the generated plan and metadata
     """
     config = GeneratorConfig(
+        measurement_system=measurement_system,
         training_days=training_days,
         environment=environment,
         experience_level=experience_level,

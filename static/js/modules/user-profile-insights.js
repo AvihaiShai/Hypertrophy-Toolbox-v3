@@ -1,3 +1,4 @@
+import { heightText, imperial, weightText, weightValue } from './measurement-units.js';
 import {
     COHORT_AGE_YEARS,
     COHORT_BODYWEIGHT_KG,
@@ -39,11 +40,11 @@ function renderTiles(card, classification) {
         const tier = classification.experienceTier;
         const cohortText = range
             ? (classification.rawGender && tier
-                ? `Cohort: ${range[0]}–${range[1]} kg (${classification.gender.toLowerCase()} ${tier})`
-                : `Cohort: ${range[0]}–${range[1]} kg (${classification.gender.toLowerCase()})`)
+                ? `Cohort: ${weightValue(range[0])}–${weightText(range[1])} (${classification.gender.toLowerCase()} ${tier})`
+                : `Cohort: ${weightValue(range[0])}–${weightText(range[1])} (${classification.gender.toLowerCase()})`)
             : 'Cohort range needs gender';
         setTile('bodyweight', {
-            value: `${classification.bodyweight} kg`,
+            value: weightText(classification.bodyweight),
             cohort: cohortText,
             empty: false,
         });
@@ -55,9 +56,9 @@ function renderTiles(card, classification) {
     if (classification.height) {
         const range = classification.rawGender ? COHORT_HEIGHT_CM[classification.rawGender] : null;
         setTile('height', {
-            value: `${classification.height} cm`,
+            value: heightText(classification.height),
             cohort: range
-                ? `Cohort: ${range[0]}–${range[1]} cm (${classification.gender.toLowerCase()})`
+                ? `Cohort: ${imperial() ? heightText(range[0]) : range[0]}–${heightText(range[1])} (${classification.gender.toLowerCase()})`
                 : 'Cohort range needs gender',
             empty: false,
         });
@@ -121,7 +122,7 @@ function renderCohortSummary(card, classification) {
     const ageText = `age ${COHORT_AGE_YEARS[0]}–${COHORT_AGE_YEARS[1]}`;
     const range = classification.rawGender ? COHORT_BODYWEIGHT_KG[classification.rawGender] : null;
     const bodyweightText = range
-        ? `bodyweight ${range[0]}–${range[1]} kg`
+        ? `bodyweight ${weightValue(range[0])}–${weightText(range[1])}`
         : 'bodyweight unknown';
     const tier = classification.experienceTier;
     const yearsText = formatYears(classification.experienceYears);
@@ -190,7 +191,7 @@ function renderCohortBars(card, classification, liftRows) {
         strong.textContent = row.anchor.label;
         const userSpan = document.createElement('span');
         userSpan.className = 'profile-insights-bar-user';
-        userSpan.textContent = `≈ ${row.userOneRm.toFixed(1)} kg 1RM`;
+        userSpan.textContent = `≈ ${weightText(row.userOneRm, 1)} 1RM`;
         head.appendChild(strong);
         head.appendChild(userSpan);
 
@@ -199,7 +200,7 @@ function renderCohortBars(card, classification, liftRows) {
         track.setAttribute('role', 'img');
         track.setAttribute(
             'aria-label',
-            `${row.anchor.label}: cold-start ${row.coldStart.toFixed(1)} kg, you ${row.userOneRm.toFixed(1)} kg, cohort upper ${row.cohortUpper.toFixed(1)} kg`,
+            `${row.anchor.label}: cold-start ${weightText(row.coldStart, 1)}, you ${weightText(row.userOneRm, 1)}, cohort upper ${weightText(row.cohortUpper, 1)}`,
         );
         const fill = document.createElement('span');
         fill.className = 'profile-insights-bar-fill';
@@ -220,9 +221,9 @@ function renderCohortBars(card, classification, liftRows) {
         const foot = document.createElement('div');
         foot.className = 'profile-insights-bar-foot';
         const csSpan = document.createElement('span');
-        csSpan.textContent = `cold-start ≈ ${row.coldStart.toFixed(1)} kg`;
+        csSpan.textContent = `cold-start ≈ ${weightText(row.coldStart, 1)}`;
         const cuSpan = document.createElement('span');
-        cuSpan.textContent = `cohort upper ≈ ${row.cohortUpper.toFixed(1)} kg`;
+        cuSpan.textContent = `cohort upper ≈ ${weightText(row.cohortUpper, 1)}`;
         foot.appendChild(csSpan);
         foot.appendChild(cuSpan);
 
@@ -263,7 +264,7 @@ function renderProfileInsights() {
             label.textContent = anchor.label;
             const value = document.createElement('span');
             value.dataset.anchorValue = '';
-            value.textContent = seed && seed > 0 ? `≈ ${seed.toFixed(1)} kg 1RM` : '—';
+            value.textContent = seed && seed > 0 ? `≈ ${weightText(seed, 1)} 1RM` : '—';
             li.appendChild(label);
             li.appendChild(document.createTextNode(' '));
             li.appendChild(value);
@@ -290,7 +291,7 @@ function renderProfileInsights() {
             const strong = document.createElement('strong');
             strong.textContent = anchor.label;
             const span = document.createElement('span');
-            span.textContent = ` (entered ${weight} kg × ${reps} → 1RM ≈ ${oneRm.toFixed(1)} kg)`;
+            span.textContent = ` (entered ${weightText(weight)} × ${reps} → 1RM ≈ ${weightText(oneRm, 1)})`;
             li.appendChild(strong);
             li.appendChild(span);
             replacedList.appendChild(li);

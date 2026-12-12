@@ -1,7 +1,10 @@
 <!DOCTYPE html>
-<html lang="en" data-scale="{{ ui_scale_level }}" style="zoom: {{ ui_zoom_value }};">
+<html lang="en"{% if measurement_system %} data-measurement-system="{{ measurement_system }}"{% endif %} data-scale="{{ ui_scale_level }}" style="zoom: {{ ui_zoom_value }};">
 
 <head>
+    {% if measurement_system %}
+    <script type="module" src="{{ url_for('static', filename='js/modules/measurement-settings.js') }}?v={{ app_version }}"></script>
+    {% endif %}
     <!-- Meta Information -->
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">

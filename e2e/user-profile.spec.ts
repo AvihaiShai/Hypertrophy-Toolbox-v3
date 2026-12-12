@@ -1334,7 +1334,8 @@ test.describe('User Profile', () => {
     await expect(body).toContainText('Heavy');
     await expect(body).toContainText('Moderate');
     await expect(body).toContainText('Light');
-    const example = body.locator('.profile-explainer-example');
+    const example = body.locator('.profile-explainer-example:visible');
+    await expect(example).toHaveAttribute('data-unit-example', 'metric');
     await expect.soft(example).toContainText(/38\s*kg\s*×\s*6[–-]8/i, { timeout: 750 });
     await expect(example).toContainText('Barbell Back Squat');
     await expect(example).toContainText('Leg Press');
