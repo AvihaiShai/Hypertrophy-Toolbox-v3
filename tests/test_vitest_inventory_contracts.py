@@ -1,24 +1,7 @@
 """Contracts for the Vitest surface of the generated test inventory.
 
-`Test Inventory Drift` is a required branch-protection context, and after this
-packet it also pins the JS-unit suite: 20 files, 354 cases, and every case's
-identity. (298 in 17 files until #871 added the 25 Routine Review cases; 297 until #819 added one; 293 in 16 files until #848 added the four grouped Plan table cases; 287 in 15 files until #822 added the six recovery-notice cases; 278 until #784 added nine export busy-indicator cases; 273 until #712
-added five Excel-export failure cases; 271 until
-#754 added two export-precheck cases; 270 until #596
-added the stored-count display case to workout-plan-seams; 245 before
-U1-FOLLOWUP-1; 231 until the KI-010 toast fix of 2026-08-27,
-which inverted two characterization cases and added fourteen -- see
-https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/toast_type_word_collision/PLANNING.md.) Two things can quietly unpin it, and `--check` sees neither, because
-`--check` only compares a committed artifact with what the generator produces
-right now:
-
-  * a renderer that stops emitting a section, against a committed file that
-    never contained it -- green forever;
-  * a parser that stops validating, against a tree that happens to be clean.
-
-So the numbers are pinned here as literals, the parser is exercised as a pure
-function, and the committed Markdown is asserted to actually contain the section
-the generator claims to write.
+The inventory check compares generated and committed output. These tests also pin
+the suite counts, validate the parser and check the rendered Markdown section.
 
 Two authoring rules this file must keep obeying:
 
@@ -60,10 +43,10 @@ MARKDOWN_PATH = REPO_ROOT / "docs" / "test_inventory" / "TEST_INVENTORY.md"
 # are the point of the file: if the artifact and these disagree, one of them is
 # wrong and a human decides which -- regenerating is only the right repair when
 # the JS suite really did change.
-EXPECTED_TOTAL_CASES = 354
+EXPECTED_TOTAL_CASES = 356
 EXPECTED_TOTAL_FILES = 20
 EXPECTED_PER_FILE = {
-    "static/js/modules/__tests__/configuration.test.js": 13,
+    "static/js/modules/__tests__/configuration.test.js": 15,
     "static/js/modules/__tests__/exercise-helpers.test.js": 15,
     "static/js/modules/__tests__/exercises.test.js": 29,
     "static/js/modules/__tests__/exports.test.js": 17,

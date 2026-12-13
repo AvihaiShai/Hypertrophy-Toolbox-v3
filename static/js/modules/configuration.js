@@ -3,6 +3,10 @@ import { api, apiErrorResponseStatus, apiSuccessResponseStatus } from './fetch-w
 const SAVE_TIMEOUT_MS = 10_000;
 const options = { showLoading: false, showErrorToast: false, retries: 0 };
 const caution = 'An earlier save may still finish and replace this value.';
+export const movedProfileFragments = new Set([
+    '#profile-week-start', '#profile-measurement-system', '#profile-calibration-form',
+    '#profile-fatigue-context-form', '#profile-fatigue-context-title', '#profile-fatigue-context-content',
+]);
 
 function settingsForPage(applyUnits) {
     const week = document.querySelector('[name="week_start"]');
@@ -74,12 +78,14 @@ function settingsForPage(applyUnits) {
 // establish whether a previous write is still running on the server.
 function marker(group) {
     const key = 'configuration.pending.' + group;
-    let pending = false;
     let volatile = false;
     function read() {
-        if (pending || history.state?.[key]) return true;
+        if (history.state?.[key]) return true;
         try {
-            return sessionStorage.getItem(key) === '1';
+            if (sessionStorage.getItem(key) === '1') return true;
+            // A quota can allow reads but prevent a new warning from surviving reload.
+            sessionStorage.setItem(key, '');
+            sessionStorage.removeItem(key);
         } catch {
             // A return with both stores blocked cannot recover an earlier warning.
             try {
@@ -87,17 +93,16 @@ function marker(group) {
             } catch {
                 volatile = true;
             }
-            return false;
         }
+        return false;
     }
     function set(value) {
-        pending = value;
         try {
             if (value) sessionStorage.setItem(key, '1');
             else sessionStorage.removeItem(key);
             if (value || !history.state?.[key]) return;
         } catch {
-            // Quota errors can block writes even when reads still work.
+            // Keep the warning on this history entry instead.
         }
         if (value || history.state?.[key]) {
             try {
@@ -288,12 +293,18 @@ export function guardNavigation(hasDraft) {
         const link = event.target.closest('a[href]');
         if (!link || link.target === '_blank' || event.defaultPrevented || event.button ||
             event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !hasDraft()) return;
+        const localAnchor = link.href.includes('#') && link.href.split('#')[0] === location.href.split('#')[0];
+        if (localAnchor && !(link.pathname === '/user_profile' && movedProfileFragments.has(link.hash))) return;
         leaving = window.confirm('Some changes may not be saved. Leave this page?');
         if (!leaving) event.preventDefault();
     });
     window.addEventListener('pageshow', () => { leaving = false; });
     window.addEventListener('beforeunload', event => {
-        if (!leaving && hasDraft()) {
+        if (leaving) {
+            leaving = false;
+            return;
+        }
+        if (hasDraft()) {
             event.preventDefault();
             event.returnValue = true;
         }

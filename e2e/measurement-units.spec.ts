@@ -115,7 +115,7 @@ test.describe('Unconfirmed measurement saves', () => {
         if (route.request().method() !== 'POST') return route.fallback();
         if (outcome !== 'never arrived') {
           const committed = await route.fetch();
-          expect(await readSuccess(await committed)).toEqual({ measurement_system: 'imperial' });
+          expect(await readSuccess(committed)).toEqual({ measurement_system: 'imperial' });
         }
         if (outcome === 'malformed reply') {
           return route.fulfill({ json: { ok: true, status: 'success', data: { measurement_system: 'metric' } } });

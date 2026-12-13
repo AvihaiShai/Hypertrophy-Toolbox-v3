@@ -532,6 +532,11 @@ guardedTest.describe('Profile reference lift persistence', () => {
         expect(writes[1].data).toEqual(expect.arrayContaining([expect.objectContaining({ lift_key: SQUAT_KEY })]));
         expect(writes[1].data).not.toEqual(expect.arrayContaining([expect.objectContaining({ lift_key: BENCH_KEY })]));
         await expectLift(page, savedLift(BENCH_KEY, 117, 5));
+        await expect(liftStatus(page)).toHaveAttribute('data-autosave-status', 'saved');
+        const settings = page.getByRole('link', { name: 'Calibration settings' });
+        expect(await confirmFrom(page, settings, false)).toContain('Leave this page?');
+        await expect(page).toHaveURL(PROFILE_PAGE);
+        await expectLift(page, savedLift(BENCH_KEY, 117, 5));
 
         for (const outcome of ['failed', 'missing'] as const) {
           verification = outcome;

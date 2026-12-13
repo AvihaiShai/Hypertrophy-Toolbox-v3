@@ -185,9 +185,11 @@ def test_save_user_profile_lifts_accepts_new_split_and_added_slugs(
 
 def test_opening_profile_and_configuration_never_creates_settings(client, clean_db):
     def assert_empty():
-        for table in ("user_profile", "user_profile_preferences", "user_profile_lifts",
-                      "user_calibration_settings", "fatigue_context_settings"):
-            assert clean_db.fetch_one(f"SELECT * FROM {table}") is None, table
+        assert clean_db.fetch_one("SELECT 1 FROM user_profile") is None
+        assert clean_db.fetch_one("SELECT 1 FROM user_profile_preferences") is None
+        assert clean_db.fetch_one("SELECT 1 FROM user_profile_lifts") is None
+        assert clean_db.fetch_one("SELECT 1 FROM user_calibration_settings") is None
+        assert clean_db.fetch_one("SELECT 1 FROM fatigue_context_settings") is None
 
     assert_empty()
     for path in ("/user_profile", "/configuration", "/configuration"):

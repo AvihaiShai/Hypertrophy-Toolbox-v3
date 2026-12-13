@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { initializeConfiguration } from '../configuration.js';
+import { guardNavigation, initializeConfiguration } from '../configuration.js';
 
 const week = 'week_start';
 const units = 'measurement_system';
@@ -183,9 +183,9 @@ it('retains the marker in history when only storage writes are blocked', async (
     expect(status(units)).toContain('Editing resumed');
 });
 
-it('warns about lost markers when session and history storage are both blocked', async () => {
+it.each([true, false])('warns on return when both stores reject writes (readable: %s)', async readable => {
     const deny = () => { throw new DOMException('Blocked'); };
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(deny);
+    if (!readable) vi.spyOn(Storage.prototype, 'getItem').mockImplementation(deny);
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(deny);
     vi.spyOn(history, 'replaceState').mockImplementation(deny);
     mount();
@@ -196,4 +196,22 @@ it('warns about lost markers when session and history storage are both blocked',
     expect(form(units).querySelector('[data-check]').hidden).toBe(false);
     mount();
     expect(status(units)).toContain('warnings may have been lost');
+});
+
+it('skips local anchors and limits confirmation to one departure', () => {
+    document.body.innerHTML = '<a href="#main-content">Skip</a><main id="main-content"><a href="/configuration">Settings</a></main>';
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    guardNavigation(() => true);
+    const unload = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    const click = selector => {
+        window.addEventListener('click', event => event.preventDefault(), { once: true });
+        query(selector).click();
+    };
+    click('a');
+    expect(confirm).not.toHaveBeenCalled();
+    expect(unload()).toBe(false);
+    click('main a');
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(unload()).toBe(true);
+    expect(unload()).toBe(false);
 });

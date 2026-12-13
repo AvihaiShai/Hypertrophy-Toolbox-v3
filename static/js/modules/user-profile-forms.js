@@ -162,6 +162,7 @@ function bindAutosaveForm(form, buildPayload, endpoint, options = {}) {
     form.querySelector('[data-autosave-retry]')?.addEventListener('click', saveNow);
 
     return {
+        get reserved() { return reserved; },
         saveSoon() {
             schedule(0);
         },
@@ -405,6 +406,7 @@ function bindReferenceLiftAutosave() {
     return {
         reserve: autosave.reserve,
         saveSoon: autosave.saveSoon,
+        hasPendingChanges: () => autosave.reserved || Array.from(edits.keys()).some(hasDraft),
         read(liftKey) {
             const row = rows.get(liftKey);
             if (!row) return null;
@@ -479,8 +481,8 @@ export function initializeProfileForms() {
         '/api/user_profile/preferences',
         { changeImmediate: true },
     );
-    // The status covers the debounce window as well as active and failed saves.
-    guardNavigation(() => document.querySelector(
+    // A protected draft can remain even after the other lifts have saved.
+    guardNavigation(() => referenceLifts.hasPendingChanges() || document.querySelector(
         '[data-autosave-status="pending"], [data-autosave-status="saving"], [data-autosave-status="error"]',
     ));
     initializeCollapseToggles();

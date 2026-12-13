@@ -973,7 +973,15 @@
       },
       {
         "file": "static/js/modules/__tests__/configuration.test.js",
-        "name": "warns about lost markers when session and history storage are both blocked"
+        "name": "skips local anchors and limits confirmation to one departure"
+      },
+      {
+        "file": "static/js/modules/__tests__/configuration.test.js",
+        "name": "warns on return when both stores reject writes (readable: false)"
+      },
+      {
+        "file": "static/js/modules/__tests__/configuration.test.js",
+        "name": "warns on return when both stores reject writes (readable: true)"
       },
       {
         "file": "static/js/modules/__tests__/configuration.test.js",
@@ -2351,7 +2359,7 @@
     "collector": "vitest list --staticParse=false --json=<path>",
     "files": [
       {
-        "cases": 13,
+        "cases": 15,
         "file": "static/js/modules/__tests__/configuration.test.js"
       },
       {
@@ -2431,7 +2439,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 354,
+    "total_cases": 356,
     "total_files": 20
   }
 }

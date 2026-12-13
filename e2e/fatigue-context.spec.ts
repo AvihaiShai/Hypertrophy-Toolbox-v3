@@ -93,11 +93,11 @@ test.describe('Fatigue Context — Configuration settings', () => {
       (r) => r.url().includes(FATIGUE_CONTEXT_SETTINGS) && r.request().method() === 'POST',
     );
     await enabled.check();
-    await enableResp;
+    const enabledResponse = await enableResp;
     await expect(source).toBeEnabled();
     await expect(period).toBeEnabled();
     await expect(section.locator('[data-fatigue-context-text]')).toContainText('On');
-    expect((await enableResp).request().postDataJSON()).toEqual({
+    expect(enabledResponse.request().postDataJSON()).toEqual({
       enabled: true, context_source: await source.inputValue(), context_period: await period.inputValue(),
     });
 

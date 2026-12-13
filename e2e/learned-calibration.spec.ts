@@ -56,10 +56,10 @@ test.describe('Learned Calibration — Configuration settings', () => {
       (r) => r.url().includes(CALIBRATION_SETTINGS) && r.request().method() === 'POST',
     );
     await section.locator('.segmented-option', { hasText: 'Suggest' }).click();
-    await enableResp;
+    const enabledResponse = await enableResp;
     await expect(suggestRadio).toBeChecked();
     await expect(relatedCheckbox).toBeEnabled();
-    expect((await enableResp).request().postDataJSON()).toEqual({ mode: 'suggest', allow_related_exercise_learning: false });
+    expect(enabledResponse.request().postDataJSON()).toEqual({ mode: 'suggest', allow_related_exercise_learning: false });
     await expect(section.locator('[data-calibration-text]')).toContainText('On');
 
     const relatedResp = page.waitForResponse(
@@ -75,12 +75,12 @@ test.describe('Learned Calibration — Configuration settings', () => {
       (r) => r.url().includes(CALIBRATION_SETTINGS) && r.request().method() === 'POST',
     );
     await section.locator('.segmented-option', { hasText: 'Off' }).click();
-    await disableResp;
+    const disabledResponse = await disableResp;
     await expect(offRadio).toBeChecked();
     await expect(relatedCheckbox).toBeDisabled();
     await expect(relatedCheckbox).not.toBeChecked();
     await expect(section.locator('[data-calibration-text]')).toContainText('Off');
-    expect((await disableResp).request().postDataJSON()).toEqual({ mode: 'off', allow_related_exercise_learning: false });
+    expect(disabledResponse.request().postDataJSON()).toEqual({ mode: 'off', allow_related_exercise_learning: false });
     await page.reload();
     await expect(offRadio).toBeChecked();
     const resumed = reply(page, CALIBRATION_SETTINGS, 'POST');
