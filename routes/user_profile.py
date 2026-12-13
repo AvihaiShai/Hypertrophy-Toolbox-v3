@@ -25,6 +25,8 @@ from utils.fatigue_context import (
     set_fatigue_context_settings,
 )
 from utils.logger import get_logger
+from utils.measurement_units import get_measurement_system, save_measurement_system
+from utils.week_start import WEEK_STARTS, get_week_start, save_week_start, week_label
 from utils.strength_calibration import (
     VALID_CALIBRATION_MODES,
     clear_ignored_transfers,
@@ -371,15 +373,9 @@ def _load_profile_context(db: DatabaseHandler) -> dict[str, Any]:
     filled_keys = filled_lift_keys(reference_lifts)
     insights = _build_profile_insights(profile or {}, lift_rows)
     latest_body_composition = _load_latest_body_composition(db)
-    calibration_settings = get_calibration_settings(db=db)
-    fatigue_context = get_fatigue_context_settings(db=db)
     return {
         "profile": profile or {},
-        "calibration_mode": calibration_settings["mode"],
-        "calibration_allow_related": calibration_settings["allow_related_exercise_learning"],
-        "fatigue_context_enabled": fatigue_context["enabled"],
-        "fatigue_context_source": fatigue_context["context_source"],
-        "fatigue_context_period": fatigue_context["context_period"],
+        "measurement_system": profile.get("measurement_system", "metric") if profile else "metric",
         "reference_lifts": reference_lifts,
         "bodyweight_references": [
             lift for lift in reference_lifts
@@ -468,6 +464,37 @@ def _build_profile_insights(
     }
 
 
+@user_profile_bp.route("/configuration")
+def configuration():
+    """Load the four preferences without creating a profile or computing lift coverage."""
+    try:
+        with DatabaseHandler() as db:
+            week_start = get_week_start(db)
+            units = get_measurement_system(db)
+            calibration = get_calibration_settings(db=db)
+            fatigue = get_fatigue_context_settings(db=db)
+        return render_template(
+            "configuration.html",
+            week_start=week_start,
+            week_labels={day: week_label(day) for day in WEEK_STARTS},
+            measurement_system=units,
+            calibration_mode=calibration["mode"],
+            calibration_allow_related=calibration["allow_related_exercise_learning"],
+            fatigue_context_enabled=fatigue["enabled"],
+            fatigue_context_source=fatigue["context_source"],
+            fatigue_context_period=fatigue["context_period"],
+        )
+    except Exception:
+        logger.exception("Error rendering configuration")
+        return render_template(
+            "error.html",
+            error_title="Server Error",
+            error_code=500,
+            error_message="Unable to load configuration.",
+            retry_url="/configuration",
+        ), 500
+
+
 @user_profile_bp.route("/user_profile")
 def user_profile():
     try:
@@ -508,7 +535,10 @@ def save_user_profile():
 
         with DatabaseHandler() as db:
             upsert_user_profile_demographics(**profile, db=db)
-            saved = db.fetch_one("SELECT * FROM user_profile WHERE id = 1")
+            saved = db.fetch_one("""
+                SELECT id, gender, age, height_cm, weight_kg, experience_years, updated_at
+                FROM user_profile WHERE id = 1
+            """)
 
         return jsonify(success_response(data=saved, message="Profile saved"))
     except ValueError as exc:
@@ -517,6 +547,41 @@ def save_user_profile():
     except Exception:
         logger.exception("Failed to save user profile", extra={"payload": data})
         return error_response("INTERNAL_ERROR", "Failed to save user profile", 500)
+
+
+@user_profile_bp.route("/api/user_profile/measurement_system", methods=["GET", "POST"])
+def measurement_system():
+    try:
+        if request.method == "POST":
+            data = _get_json_payload("measurement_system")
+            if not isinstance(data, dict):
+                raise ValidationError("Invalid JSON data")
+            with DatabaseHandler() as db:
+                system = save_measurement_system(data.get("measurement_system"), db=db)
+        else:
+            system = get_measurement_system()
+        return jsonify(success_response(data={"measurement_system": system}))
+    except ValidationError as exc:
+        return validation_error_response(exc)
+    except Exception:
+        logger.exception("Failed to access the measurement system")
+        return error_response("INTERNAL_ERROR", "Unable to access the measurement system", 500)
+
+
+@user_profile_bp.route("/api/user_profile/week_start", methods=["POST"])
+def update_week_start():
+    try:
+        data = _get_json_payload("update_week_start")
+        if not isinstance(data, dict):
+            raise ValidationError("Invalid JSON data")
+        with DatabaseHandler() as db:
+            saved = save_week_start(data.get("week_start"), db=db)
+        return jsonify(success_response(data={"week_start": saved, "period_label": week_label(saved)}))
+    except ValidationError as exc:
+        return validation_error_response(exc)
+    except Exception:
+        logger.exception("Failed to save first day of the week")
+        return error_response("INTERNAL_ERROR", "Unable to save the first day of the week", 500)
 
 
 @user_profile_bp.route("/api/user_profile/lifts", methods=["POST"])

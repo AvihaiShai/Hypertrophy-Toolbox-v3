@@ -1,3 +1,4 @@
+import { metricValue, setMeasurement, weightUnit, workoutError } from './measurement-units.js';
 // Workout plan Add Exercise form module (Refactor Plan v3 WP3.4f).
 //
 // Mechanical feature-split extracted from workout-plan.js: required-field
@@ -257,8 +258,13 @@ export function handleAddExercise(e) {
     const minRepRange = document.getElementById('min_rep')?.value;
     const maxRepRange = document.getElementById('max_rep_range')?.value;
     const rir = document.getElementById('rir')?.value;
-    const weight = document.getElementById('weight')?.value;
+    const weight = String(metricValue(document.getElementById('weight')) ?? '');
     const rpe = document.getElementById('rpe')?.value;
+
+    if (!Number.isFinite(Number(weight))) {
+        showToast('warning', `Enter a valid weight in ${weightUnit()}.`);
+        return;
+    }
 
     // Detailed validation
     const missingFields = collectMissingAddFields({ exercise, routine, sets, minRepRange, maxRepRange, weight });
@@ -332,7 +338,7 @@ async function sendExerciseData(exerciseData) {
         neutralizeEstimateState();
     } catch (error) {
         logApiError('Error adding exercise:', error);
-        showToast(isHandledApiError(error) ? 'warning' : 'error', error.message || 'Failed to add exercise');
+        showToast(isHandledApiError(error) ? 'warning' : 'error', workoutError(error.message) || 'Failed to add exercise');
     } finally {
         isExerciseSubmissionPending = false;
         setAddExerciseButtonLoading(false);
@@ -348,7 +354,8 @@ export function initializeDefaultValues() {
     Object.entries(WORKOUT_CONTROL_DEFAULTS).forEach(([id, value]) => {
         const input = document.getElementById(id);
         if (!input) return;
-        input.value = value;
+        if (id === 'weight') setMeasurement(input, value);
+        else input.value = value;
 
         // Counts are sent as typed so the server can reject them, never clamped.
         if (Object.hasOwn(COUNT_INPUT_LABELS, id)) return;

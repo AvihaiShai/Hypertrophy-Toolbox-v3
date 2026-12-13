@@ -1,3 +1,4 @@
+import { imperial, metricValue, resetMeasurement, setMeasurement, weightText } from './measurement-units.js';
 import { showToast } from './toast.js';
 import { api } from './fetch-wrapper.js';
 import { escapeHtml } from './exercise-helpers.js';
@@ -125,6 +126,7 @@ export function initializeProgressionPlan() {
     const goalDateInput = document.getElementById('goalDate');
     const goalDatePicker = typeof flatpickr === 'undefined' ? null : flatpickr(goalDateInput, {
         dateFormat: 'd-m-Y',
+        locale: { firstDayOfWeek: Number(goalDateInput.dataset.firstDay) },
         minDate: 'today',
         allowInput: true,
         clickOpens: true,
@@ -134,6 +136,13 @@ export function initializeProgressionPlan() {
         // dialog buttons before the pointer click completes.
         ignoredFocusElements: [...goalModalElement.querySelectorAll('.modal-header, .modal-footer')],
     });
+    // Native date inputs take calendar dates in ISO order, without a timezone.
+    const localDate = date => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'),
+        String(date.getDate()).padStart(2, '0')].join('-');
+    if (!goalDatePicker) {
+        goalDateInput.type = 'date';
+        goalDateInput.min = localDate(new Date());
+    }
     goalDateInput.addEventListener('keydown', event => {
         // With allowInput enabled, Flatpickr handles day navigation only
         // after focus has entered the calendar.
@@ -165,6 +174,20 @@ export function initializeProgressionPlan() {
     goalModalElement.addEventListener('shown.bs.modal', () => {
         if (!goalInvoker || !goalModalElement.classList.contains('show')) return;
         (currentValueInput.disabled ? goalDateInput : currentValueInput).focus();
+    });
+
+    function labelGoalValues() {
+        if (goalTypeInput.value !== 'weight') {
+            for (const span of document.querySelectorAll('[data-goal-unit]')) span.textContent = '';
+        }
+        for (const span of document.querySelectorAll('[data-goal-kg]')) {
+            span.textContent = weightText(span.dataset.goalKg);
+        }
+    }
+    labelGoalValues();
+    document.addEventListener('measurements:changed', () => {
+        labelGoalValues();
+        if (exerciseSelect.value) exerciseSelect.dispatchEvent(new Event('change'));
     });
 
     exerciseSelect.addEventListener('change', async () => {
@@ -209,10 +232,15 @@ export function initializeProgressionPlan() {
         const goalType = Object.hasOwn(GOAL_TYPES, rawType) ? GOAL_TYPES[rawType] : rawType;
         const technique = goalType === 'technique';
         let { currentValue, targetValue } = button.dataset;
+        const poundGoal = imperial() && goalType === 'weight';
+        const step = poundGoal ? Number(exerciseSelect.selectedOptions[0].dataset.imperialStep)
+            * (rawType === 'reduce_weight' ? -1 : 1) : GOAL_INCREMENTS[goalType];
 
         if (technique) {
             currentValue = '';
             targetValue = '';
+        } else if (poundGoal && currentValue && currentValue !== 'null' && (!targetValue || targetValue === 'null')) {
+            targetValue = Math.max(0, Number(currentValue) + step);
         } else if (!currentValue || !targetValue || currentValue === 'null' || targetValue === 'null') {
             try {
                 const response = await api.post('/get_current_value', { exercise, goal_type: goalType },
@@ -222,13 +250,15 @@ export function initializeProgressionPlan() {
                 const data = unwrapProgressionResponseData(response);
                 if (data?.error) throw new Error(data.error);
                 currentValue = data.current_value;
-                targetValue = (parseFloat(currentValue) || 0) + GOAL_INCREMENTS[goalType];
+                if (!targetValue || targetValue === 'null') {
+                    targetValue = Math.max(0, (parseFloat(currentValue) || 0) + step);
+                }
             } catch (error) {
                 if (!isCurrent()) return;
 
                 console.error('Error fetching current value:', error);
                 currentValue = 0;
-                targetValue = FALLBACK_TARGETS[goalType] ?? 0;
+                targetValue = poundGoal ? Math.max(0, step) : FALLBACK_TARGETS[goalType] ?? 0;
             }
         }
 
@@ -239,8 +269,14 @@ export function initializeProgressionPlan() {
         goalTypeInput.value = goalType;
         progressionOptionInput.value = button.dataset.progressionOption ?? '';
         exerciseNameInput.value = exercise;
-        currentValueInput.value = currentValue ?? '';
-        targetValueInput.value = targetValue ?? '';
+        labelGoalValues();
+        for (const [input, value] of [[currentValueInput, currentValue], [targetValueInput, targetValue]]) {
+            if (goalType === 'weight') setMeasurement(input, value);
+            else {
+                resetMeasurement(input);
+                input.value = value ?? '';
+            }
+        }
         currentValueInput.disabled = technique;
         targetValueInput.disabled = technique;
         document.getElementById('currentValueHelp').hidden = technique;
@@ -255,7 +291,8 @@ export function initializeProgressionPlan() {
 
         const fourWeeksFromNow = new Date();
         fourWeeksFromNow.setDate(fourWeeksFromNow.getDate() + 28);
-        goalDatePicker?.setDate(fourWeeksFromNow);
+        if (goalDatePicker) goalDatePicker.setDate(fourWeeksFromNow);
+        else goalDateInput.value = localDate(fourWeeksFromNow);
         goalModal.show();
     });
 
@@ -270,9 +307,9 @@ export function initializeProgressionPlan() {
             exercise,
             goal_type: goalType,
             progression_option: progressionOptionInput.value,
-            current_value: currentValueInput.value,
-            target_value: targetValueInput.value,
-            goal_date: date ? goalDatePicker.formatDate(date, 'Y-m-d') : '',
+            current_value: String(metricValue(currentValueInput) ?? ''),
+            target_value: String(metricValue(targetValueInput) ?? ''),
+            goal_date: goalDatePicker ? (date ? localDate(date) : '') : goalDateInput.value,
         };
         const missingValues = goalType !== 'technique' && (!formData.current_value || !formData.target_value);
         const validationError = !exercise || !goalType || !formData.goal_date
@@ -310,13 +347,22 @@ export function initializeProgressionPlan() {
             return;
         }
 
+        // Keep the persisted option title stable, including for older clients.
+        const assisted = imperial() && Number(exerciseSelect.selectedOptions[0].dataset.imperialStep) < 0;
+        const assistedTitles = {
+            double_progression_weight: 'Reduce Assistance (Double Progression)',
+            weight: 'Reduce Assistance',
+            reduce_weight: 'Increase Assistance',
+        };
         for (const suggestion of suggestions) {
+            const heading = assisted && Object.hasOwn(assistedTitles, suggestion.type)
+                ? assistedTitles[suggestion.type] : suggestion.title;
             const card = document.createElement('article');
             card.className = 'suggestion-card';
             card.setAttribute('data-visual-surface', '');
             card.dataset.goalType = suggestion.type;
             card.innerHTML = `
-                <h3 class="card-title">${escapeHtml(suggestion.title)}</h3>
+                <h3 class="card-title">${escapeHtml(heading)}</h3>
                 <p class="card-text">${escapeHtml(suggestion.description)}</p>
                 <button type="button" class="ui-btn ui-btn--secondary set-goal-btn"
                         data-goal-type="${escapeHtml(suggestion.type)}"
@@ -345,6 +391,13 @@ export function initializeProgressionPlan() {
         chip.className = 'badge ui-badge ui-badge--neutral';
         chip.textContent = 'Fatigue context';
         section.appendChild(chip);
+
+        if (fatigue.period === 'this_week' && fatigue.source !== 'planned' && fatigue.period_label) {
+            const period = document.createElement('p');
+            const plannedOnly = fatigue.source === 'both' && fatigue.planned?.band && !fatigue.logged?.band;
+            period.textContent = `${plannedOnly ? 'No logged reading' : 'Logged'} · ${fatigue.period_label}`;
+            section.appendChild(period);
+        }
 
         if (fatigue.headline) {
             const headline = document.createElement('p');

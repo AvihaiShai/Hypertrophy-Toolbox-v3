@@ -148,13 +148,14 @@ describe('weekEntries and entryLabel', () => {
         expect(weekEntries(reviewMocks.payloads.empty)).toEqual([]);
     });
 
-    it('labels a routine as its tab shows it, never as the All scope, and the Unassigned entry as Unassigned', () => {
+    it('labels a routine as its tab shows it, never as the All scope, and the rows with no routine name as Unassigned (no routine name)', () => {
         expect(entryLabel('GYM - Full Body - Workout A')).toBe('GYM · Full Body · Workout A');
         expect(entryLabel('Home Workout - 6 Days Split - Workout A')).toBe('Home Workout · 6 Days Split · Workout A');
         expect(entryLabel(A)).toBe(A);
         expect(entryLabel('all')).toBe('all');
+        // A routine named "Unassigned" keeps its name; the blank rows' entry says what it holds (PR #887 review).
         expect(entryLabel(LITERAL_UNASSIGNED)).toBe('Unassigned');
-        expect(entryLabel(UNASSIGNED)).toBe('Unassigned');
+        expect(entryLabel(UNASSIGNED)).toBe('Unassigned (no routine name)');
     });
 });
 

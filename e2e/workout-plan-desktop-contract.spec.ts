@@ -54,7 +54,7 @@ const MIN_TEXT_CONTRAST = 4.5; // WCAG 2.2 SC 1.4.3
  */
 const SIMPLE_COLUMNS = [
   'Select for Superset', '', 'Routine', 'Exercise', 'Muscles',
-  'Sets', 'Reps', 'RIR', 'RPE', 'Weight', 'Style', 'Grips',
+  'Sets', 'Reps', 'RIR', 'RPE', 'Weight (kg)', 'Style', 'Grips',
   'Actions',
 ] as const;
 
@@ -63,7 +63,7 @@ const ADVANCED_ONLY_COLUMNS = ['Utility', 'Movement', 'Supporting muscles'] as c
 
 const ADVANCED_COLUMNS = [
   'Select for Superset', '', 'Routine', 'Exercise', 'Muscles', 'Utility', 'Movement',
-  'Sets', 'Reps', 'RIR', 'RPE', 'Weight', 'Style', 'Grips',
+  'Sets', 'Reps', 'RIR', 'RPE', 'Weight (kg)', 'Style', 'Grips',
   'Supporting muscles', 'Actions',
 ] as const;
 

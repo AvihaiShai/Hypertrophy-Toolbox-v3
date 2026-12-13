@@ -591,4 +591,7 @@ def test_progression_goal_row_displays_label_and_stored_metric(client, clean_db,
     assert response.status_code == 200
     html = response.get_data(as_text=True)
     assert f'data-goal-metric="{stored_type.strip().lower()}"' in html
+    if stored_type.strip().lower() == "reduce_weight":
+        assert 'data-goal-kg="60.0"' in html
+        assert 'data-goal-kg="62.5"' in html
     assert f'data-label="Goal Type"><span>{label}</span>' in html

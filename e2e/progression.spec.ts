@@ -17,6 +17,7 @@ import {
 } from './progression-fixture';
 import type { Goal, Suggestion } from './progression-fixture';
 import { BENCH, LONG_EXERCISE, planPost, ROW } from './workout-plan-fixture';
+import { expectCalendar, withWeekStart } from './week-start-fixture';
 
 const GOAL_TITLES = {
   weight: 'Set Weight Goal',
@@ -1286,7 +1287,8 @@ guardedTest.describe('Progression goals table responsive contract (#716)', () =>
         for (const [index, id] of goalIds.entries()) {
           const { exercise, current_value, target_value, goal_date } = layoutGoals[index];
           const row = m.rows.find(candidate => candidate.goalId === String(id))!;
-          const expected = [exercise, expectedLabels[index], current_value!.toFixed(1), target_value!.toFixed(1),
+          const suffix = layoutGoals[index].goal_type === 'weight' ? ' kg' : '';
+          const expected = [exercise, expectedLabels[index], current_value!.toFixed(1) + suffix, target_value!.toFixed(1) + suffix,
             goal_date.split('-').reverse().join('-'), 'In Progress'];
           expect(row.cells.slice(0, 6).map(cell => cell.text)).toEqual(expected);
           expect(row.cells[6].text).toMatch(/Complete\s+Remove/);
@@ -2114,8 +2116,8 @@ guardedTest.describe('Progression Plan date picker', () => {
         expect(Number(values.current_value)).toBe(-2.5);
         expect(Number(values.target_value)).toBe(2.5);
       });
-      await expect(row.locator('[data-label="Current Value"]')).toHaveText('-2.5');
-      await expect(row.locator('[data-label="Target Value"]')).toHaveText('2.5');
+      await expect(row.locator('[data-label="Current Value"]')).toHaveText('-2.5 kg');
+      await expect(row.locator('[data-label="Target Value"]')).toHaveText('2.5 kg');
     });
   });
 
@@ -2274,8 +2276,9 @@ guardedTest.describe('Progression Plan date picker', () => {
     for (const input of ['pointer', 'keyboard'] as const) {
       guardedTest(`choosing a calendar day by ${input} saves the displayed local date at ${width}px`, async ({ page, baseURL }) => {
         const ids: number[] = [];
+        const start = width === 390 ? 'saturday' : 'sunday';
         try {
-          await withScoredBench(page.request, async () => {
+          await withWeekStart(page, start, () => withScoredBench(page.request, async () => {
             await openGoalsAt(page, baseURL, { width, height: 844 }, 'light');
             const payload = await selectExercise(page, BENCH);
             const { dialog } = await openSuggestion(page, 'weight');
@@ -2285,6 +2288,7 @@ guardedTest.describe('Progression Plan date picker', () => {
             await date.click();
             const calendar = page.locator(CALENDAR);
             await expect(calendar).toBeVisible();
+            await expectCalendar(calendar, start, '2026-03-02');
             const day = calendar.locator('.flatpickr-day[aria-label="March 3, 2026"]');
             if (input === 'pointer') {
               await day.click();
@@ -2302,7 +2306,9 @@ guardedTest.describe('Progression Plan date picker', () => {
             });
             await expect(row.locator('[data-label="Goal Date"]')).toContainText('03-03-2026');
             await expect(goalRows(page)).toHaveCount(1);
-          });
+          }));
+          await page.reload();
+          await expect(goalRow(page, ids[0]).locator('[data-label="Goal Date"]')).toHaveText('03-03-2026');
         } finally {
           await removeGoals(page.request, ids);
         }
@@ -2389,8 +2395,8 @@ goalOperationTest('same-metric weight options stay distinct after cancel, save a
       const row = goalRow(page, ownedGoalIds[index]);
       await expect(row).toHaveAttribute('data-goal-metric', 'weight');
       await expect(row.locator('td').nth(1)).toHaveText(title);
-      await expect(row.locator('td').nth(2)).toHaveText('60.0');
-      await expect(row.locator('td').nth(3)).toHaveText('62.5');
+      await expect(row.locator('td').nth(2)).toHaveText('60.0 kg');
+      await expect(row.locator('td').nth(3)).toHaveText('62.5 kg');
       await expect(row.locator('td').nth(4)).toHaveText(DEFAULT_GOAL_DATE);
     }
   }, undefined, { scored_weight: 60, scored_min_reps: 12, scored_max_reps: 12, scored_rir: 2 });

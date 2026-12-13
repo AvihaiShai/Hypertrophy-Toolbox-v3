@@ -260,8 +260,9 @@ def test_the_navbar_layer_contains_only_frame_and_theme_tokens() -> None:
 def test_navbar_rule_count_matches_contract() -> None:
     rules = _rules(_css())
     # Motion adds a held-press rule and one Collapse phase rule at each viewport band.
-    assert len(rules) == 40
-    assert sum(rule["layer"] is None for rule in rules) == 36
+    # Configuration adds one unlayered desktop spacing rule for the longer row.
+    assert len(rules) == 41
+    assert sum(rule["layer"] is None for rule in rules) == 37
 
 
 def test_compact_motion_uses_a_transition_and_respects_reduced_motion() -> None:
@@ -311,7 +312,7 @@ def test_base_html_renders_the_navbar_unconditionally(client) -> None:
     """Every destination that loads navbar.css renders exactly one header."""
     routes = (
         "/", "/workout_plan", "/workout_log", "/weekly_summary", "/session_summary",
-        "/fatigue", "/progression", "/user_profile", "/body_composition",
+        "/fatigue", "/progression", "/user_profile", "/configuration", "/body_composition",
         "/volume_splitter", "/backup",
     )
     for route in routes:

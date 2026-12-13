@@ -485,7 +485,7 @@ guardedTest('Weekly and Session keep fractional volume readings from initial HTM
         function values(doc: Document) {
           const row = Array.from(doc.querySelectorAll(table + ' tr')).find(tr =>
             tr.querySelector('[data-label="Muscle Group"]')?.getAttribute('data-raw-value') === muscle);
-          return ['Effective Sets', 'Raw Sets', 'Total Volume'].map(label =>
+          return ['Effective Sets', 'Raw Sets', 'Total Volume (kg·reps)'].map(label =>
             row?.querySelector('[data-label="' + label + '"]')?.textContent?.trim());
         }
         return [values(new DOMParser().parseFromString(initialHtml, 'text/html')), values(document)];

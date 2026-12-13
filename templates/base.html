@@ -1,7 +1,10 @@
 <!DOCTYPE html>
-<html lang="en" data-scale="{{ ui_scale_level }}" style="zoom: {{ ui_zoom_value }};">
+<html lang="en"{% if measurement_system %} data-measurement-system="{{ measurement_system }}"{% endif %} data-scale="{{ ui_scale_level }}" style="zoom: {{ ui_zoom_value }};">
 
 <head>
+    {% if measurement_system %}
+    <script type="module" src="{{ url_for('static', filename='js/modules/measurement-settings.js') }}?v={{ app_version }}"></script>
+    {% endif %}
     <!-- Meta Information -->
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -78,6 +81,7 @@
                     </li>
                     <li class="nav-item">{{ destination('nav-progression-plan', '/progression', 'level-up-alt', 'Progress') }}</li>
                     <li class="nav-item">{{ destination('nav-user-profile', '/user_profile', 'user-circle', 'Profile') }}</li>
+                    <li class="nav-item">{{ destination('nav-configuration', '/configuration', 'cog', 'Configuration') }}</li>
                     <li class="nav-item">{{ destination('nav-body-composition', '/body_composition', 'ruler', 'Body Composition') }}</li>
                     <li class="nav-item">{{ destination('nav-volume-splitter', '/volume_splitter', 'sliders-h', 'Distribute') }}</li>
                     <li class="nav-item">{{ destination('nav-backup', '/backup', 'folder-open', 'Backup') }}</li>

@@ -420,7 +420,7 @@ none on `plan_id`, so the child lookup is a scan.
 
 #### `user_profile`
 
-Single row. Feeds the Workout Controls strength estimates.
+Single row. Holds demographics for Workout Controls strength estimates and the app's calendar preference.
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -431,9 +431,28 @@ Single row. Feeds the Workout Controls strength estimates.
 | `weight_kg` | REAL | yes | — |
 | `experience_years` | REAL | yes | — |
 | `updated_at` | DATETIME | yes | — |
+| `week_start` | TEXT | no | `'monday'` |
+| `measurement_system` | TEXT | no | `'metric'` |
 
-**PK** `id`, `CHECK (id = 1)`. Every field is nullable — a partially filled profile is a
-supported state, and the estimator is written to degrade rather than fail.
+**PK** `id`, `CHECK (id = 1)`. All demographic fields are nullable.
+`CHECK (week_start IN ('monday', 'sunday', 'saturday'))` limits the calendar choice.
+
+At startup, `add_user_profile_tables()` adds `week_start` only if missing. Existing rows default
+to Monday. Reading a missing row also returns Monday without creating a profile. A preference
+save changes only `week_start`, preserving demographics and their `updated_at`. Erasing data
+restores the default. A full database backup carries the setting, while program backups contain
+only plans. Restoring a database that predates this column uses Monday after initialization.
+
+`CHECK (measurement_system IN ('metric', 'imperial'))` limits the measurement choice.
+The same initializer checks for this column separately before adding it. Both migrations
+can run repeatedly in either order. Existing profiles default to Metric. Reading a missing
+profile returns Metric without inserting a row. Saving the preference upserts only the
+choice, preserving `week_start`, demographic values and their timestamp.
+
+The migration leaves measurements untouched. Stored loads and lengths retain full precision
+in kilograms and centimeters. Program backups carry the original loads and leave the Profile
+setting alone on restore. Full database backups include the setting. Erase and pre-upgrade
+database restores start in Metric.
 
 #### `user_profile_lifts`
 

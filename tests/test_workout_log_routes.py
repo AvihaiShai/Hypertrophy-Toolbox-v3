@@ -748,7 +748,7 @@ class TestExportWorkoutLog:
             wb.close()
 
     def test_export_workout_log_workbook_header_row_matches_keys(self, client, clean_db, workout_log_entry):
-        """First row of the 'Workout Log' sheet must be the column keys from get_workout_logs()."""
+        """First row of the 'Workout Log' sheet preserves the API columns and labels the weights."""
         from io import BytesIO
         from openpyxl import load_workbook
 
@@ -756,7 +756,9 @@ class TestExportWorkoutLog:
 
         logs = get_workout_logs()
         assert logs, "fixture should have produced at least one log row"
-        expected_headers = list(logs[0].keys())
+        expected_headers = [
+            f"{key} (kg)" if key in ("planned_weight", "scored_weight") else key for key in logs[0]
+        ]
 
         resp = client.get("/export_workout_log")
         assert resp.status_code == 200

@@ -9,8 +9,14 @@
  */
 import { test, expect, ROUTES, SELECTORS, expectToast, waitForPageReady } from './fixtures';
 import { test as guardedTest } from './console-guard';
+import { expectCalendar, withWeekStart } from './week-start-fixture';
 import { ROUTINE_A, SQUAT, addPlanRow, planPost } from './workout-plan-fixture';
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
+
+async function enterDate(input: Locator, value: string) {
+  await input.fill(value);
+  await input.press('Enter');
+}
 
 // Section 0: the filled primary is #4263eb in the light theme this suite runs in.
 const PRIMARY_FILL_LIGHT = 'rgb(66, 99, 235)';
@@ -841,6 +847,11 @@ test.describe('Workout Log with Data', () => {
       const deleteButton = target.getByRole('button', { name: `Delete Entry for ${SQUAT}`, exact: true });
       await expect(deleteButton).toBeVisible();
       const initialCount = await rows.count();
+      const calendars = page.locator('.flatpickr-calendar');
+      const initialCalendars = await calendars.count();
+      await target.locator('.date-display').click();
+      await expect(calendars).toHaveCount(initialCalendars + 1);
+      await page.keyboard.press('Escape');
 
       const [deleted] = await Promise.all([
         page.waitForResponse(response =>
@@ -850,6 +861,7 @@ test.describe('Workout Log with Data', () => {
       expect(deleted.ok()).toBe(true);
       expect(Number(deleted.request().postDataJSON().id)).toBe(id);
       await expect(target).toHaveCount(0);
+      await expect(calendars).toHaveCount(initialCalendars);
       await expect(rows).toHaveCount(initialCount - 1);
 
       await page.reload();
@@ -931,7 +943,7 @@ test.describe('Workout Log with Data', () => {
       });
 
       const dateCell = row.locator('td[data-field="last_progression_date"]');
-      const dateInput = dateCell.locator('input[type="date"]');
+      const dateInput = dateCell.locator('input.date-input');
       await dateCell.click();
       await expect(dateInput).toBeVisible();
 
@@ -939,7 +951,7 @@ test.describe('Workout Log with Data', () => {
         new URL(response.url()).pathname === '/update_progression_date'
           && response.request().method() === 'POST',
       );
-      await dateInput.fill('2026-07-04');
+      await enterDate(dateInput, '2026-07-04');
       expect((await dateUpdate).ok()).toBeTruthy();
 
       await expect(dateCell.locator('.date-display')).toHaveText('04-07-26');
@@ -1708,8 +1720,98 @@ guardedTest.describe('Workout Log sorting', () => {
 
   async function editDate(cell: Locator, value: string) {
     await cell.locator('.date-display').click();
-    await cell.locator('input').fill(value);
+    await enterDate(cell.locator('input.date-input'), value);
   }
+
+  for (const start of ['saturday', 'sunday'] as const) {
+    guardedTest(`Last Progression respects ${start}, cancel, focus and a single ISO save`, async ({ page }) => {
+      await withWeekStart(page, start, async () => {
+        const phone = start === 'sunday';
+        if (phone) await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto(ROUTES.WORKOUT_LOG);
+        const row = rows(page).filter({ hasText: bench });
+        if (phone) await row.getByRole('button', { name: 'Details', exact: true }).click();
+        const cell = dateCell(page, bench);
+        const trigger = cell.locator('.date-display');
+        const calendar = page.locator('.flatpickr-calendar.open');
+        const saved: string[] = [];
+        page.on('request', request => {
+          if (new URL(request.url()).pathname === '/update_progression_date') saved.push(request.postDataJSON().date);
+        });
+        await trigger.press('Enter');
+        await expectCalendar(calendar, start, '2026-12-03');
+        await page.keyboard.press('Escape');
+        await expect(calendar).toBeHidden();
+        await expect(trigger).toBeFocused();
+        await trigger.click();
+        await expect(calendar).toBeVisible();
+        await page.getByRole('heading', { name: 'Workout Log', exact: true }).click();
+        await expect(calendar).toBeHidden();
+        await expect(trigger).toHaveText('03-12-26');
+        expect(saved).toEqual([]);
+        await trigger.click();
+        const next = calendar.locator('[aria-label="December 4, 2026"]');
+        await expect(next).toBeVisible();
+        if (phone) {
+          await next.click();
+        } else {
+          await calendar.locator('.flatpickr-day.selected').focus();
+          await page.keyboard.press('ArrowRight');
+          await expect(next).toBeFocused();
+          await page.keyboard.press('Enter');
+        }
+        await expect(trigger).toHaveText('04-12-26');
+        await expect(cell).toHaveAttribute('data-sort-value', '2026-12-04');
+        expect(saved).toEqual(['2026-12-04']);
+      });
+      await page.reload();
+      await expect(dateCell(page, bench)).toHaveAttribute('data-sort-value', '2026-12-04');
+    });
+  }
+
+  guardedTest('Last Progression never saves a cancelled, partial or invalid manual date', async ({ page }) => {
+    const cell = dateCell(page, bench);
+    const display = cell.locator('.date-display');
+    const input = cell.locator('input.date-input');
+    const writes: string[] = [];
+    page.on('request', request => {
+      if (new URL(request.url()).pathname === '/update_progression_date') writes.push(request.postDataJSON().date);
+    });
+    for (const [date, action] of [
+      ['2026-12-14', 'calendar'],
+      ['2026-12-14', 'Escape'], ['2026-02-30', 'outside'], ['2026-12-', 'Tab'], ['abc', 'outside'],
+    ]) {
+      await display.click();
+      await input.fill(date);
+      if (action === 'calendar') {
+        await input.press('ArrowDown');
+        await expect(page.locator('.flatpickr-calendar.open .flatpickr-day.selected')).toBeFocused();
+        await page.keyboard.press('Escape');
+      } else if (action === 'outside') await page.getByRole('heading', { name: 'Workout Log', exact: true }).click();
+      else await input.press(action);
+      await expect(display).toBeVisible();
+      await expect(input).toHaveValue('2026-12-03');
+      await expect(cell).toHaveAttribute('data-sort-value', '2026-12-03');
+      expect(writes).toEqual([]);
+    }
+    await page.reload();
+    await expect(display).toHaveText('03-12-26');
+  });
+
+  guardedTest('Last Progression still saves by hand without the picker library', async ({ page }) => {
+    await page.route('**/flatpickr.min.js*', route => route.fulfill({ contentType: 'text/javascript', body: '' }));
+    await page.reload();
+    const cell = dateCell(page, bench);
+    await cell.locator('.date-display').click();
+    const input = cell.locator('input.date-input');
+    await expect(input).toBeEditable();
+    await expect(input).toHaveAttribute('type', 'date');
+    await expect(page.locator('.flatpickr-calendar.open')).toHaveCount(0);
+    await input.fill('2026-11-19');
+    await expect(cell.locator('.date-display')).toHaveText('19-11-26');
+    await page.reload();
+    await expect(cell).toHaveAttribute('data-sort-value', '2026-11-19');
+  });
 
   guardedTest('one sort waits for both date editors to finish saving', async ({ page }) => {
     const benchDate = dateCell(page, bench);
@@ -1806,7 +1908,7 @@ guardedTest.describe('Workout Log sorting', () => {
 
       await display.click();
       await expect(input).toHaveValue('2026-12-03');
-      await input.fill('');
+      await enterDate(input, '');
       await expect.poll(clear.count).toBe(2);
       await expect(display).toHaveText('Set Date');
       await expect(display).toBeFocused();

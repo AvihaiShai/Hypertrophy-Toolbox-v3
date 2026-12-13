@@ -1,5 +1,6 @@
 from flask import Blueprint, render_template, request, jsonify
 from utils.database import DatabaseHandler
+from utils.week_start import get_week_start, picker_weekday
 from utils.workout_log import (
     check_progression,
     get_weight_progression_indicator,
@@ -8,7 +9,9 @@ from utils.workout_log import (
 )
 from utils.errors import error_response, is_xhr_request, success_response
 from utils.exercise_media import resolve_exercise_media_path
+from utils.export_service import measurement_rows
 from utils.export_utils import create_excel_workbook, generate_timestamped_filename
+from utils.measurement_units import get_measurement_system
 from utils.logger import get_logger
 from utils.workout_log_service import (
     WorkoutLogServiceError,
@@ -31,6 +34,8 @@ def workout_log():
         ]
         return render_template(
             "workout_log.html",
+            measurement_system=get_measurement_system(),
+            first_day=picker_weekday(get_week_start()),
             page_title="Workout Log",
             workout_logs=workout_logs,
             enumerate=enumerate,
@@ -174,7 +179,7 @@ def export_workout_log():
 
         filename = generate_timestamped_filename('workout_log')
         logger.info(f"Exporting {len(logs)} workout log rows to {filename}")
-        return create_excel_workbook({'Workout Log': logs}, filename)
+        return create_excel_workbook({'Workout Log': measurement_rows(logs, get_measurement_system())}, filename)
 
     except Exception as e:
         logger.exception("Error exporting workout log")

@@ -2768,11 +2768,11 @@ type ViewMode = 'simple' | 'advanced';
 const GROUPED_HEADERS: Record<ViewMode, string[]> = {
   simple: [
     'Select for Superset', '', 'Routine', 'Exercise', 'Muscles',
-    'Sets', 'Reps', 'RIR', 'RPE', 'Weight', 'Style', 'Grips', 'Actions',
+    'Sets', 'Reps', 'RIR', 'RPE', 'Weight (kg)', 'Style', 'Grips', 'Actions',
   ],
   advanced: [
     'Select for Superset', '', 'Routine', 'Exercise', 'Muscles', 'Utility', 'Movement',
-    'Sets', 'Reps', 'RIR', 'RPE', 'Weight', 'Style', 'Grips', 'Supporting muscles', 'Actions',
+    'Sets', 'Reps', 'RIR', 'RPE', 'Weight (kg)', 'Style', 'Grips', 'Supporting muscles', 'Actions',
   ],
 };
 
@@ -3629,6 +3629,8 @@ const PREVIEW_A_WEEK = 'Preview a week';
 const WEEK_SCOPE = 'Week preview (not saved)';
 const WEEK_PROMPT = "Choose this week's routines: set how many times you'll do each one.";
 const UNASSIGNED = 'Unassigned';
+// The entry for rows with no routine name; a routine named "Unassigned" reads as UNASSIGNED.
+const UNASSIGNED_ENTRY = 'Unassigned (no routine name)';
 const UNASSIGNED_DESCRIPTION = 'rows with no routine name';
 
 function notCounted(sets: number) {
@@ -4284,7 +4286,7 @@ test.describe('Routine Review', () => {
       const [named, literal, unassigned] = [counts.nth(0), counts.nth(1), counts.nth(2)];
       await expect(named).toHaveAccessibleName(`Times this week: ${WEEK_A}`);
       await expect(literal).toHaveAccessibleName(`Times this week: ${UNASSIGNED}`);
-      await expect(unassigned).toHaveAccessibleName(`Times this week: ${UNASSIGNED}`);
+      await expect(unassigned).toHaveAccessibleName(`Times this week: ${UNASSIGNED_ENTRY}`);
       await expect(unassigned).toHaveAccessibleDescription(new RegExp(escapeRegExp(UNASSIGNED_DESCRIPTION)));
       await expect(literal).not.toHaveAccessibleDescription(new RegExp(escapeRegExp(UNASSIGNED_DESCRIPTION)));
       await expect(reviewRegion(page)).toContainText(UNASSIGNED_DESCRIPTION);
@@ -4299,15 +4301,15 @@ test.describe('Routine Review', () => {
       await expectWeekText(page, [
         '5 prescribed sets', 'Chest — 3 credits', 'Front-Shoulder — 3.5 credits', 'Triceps — 2.5 credits',
         'Middle-Shoulder — 1 credit', 'Traps — 1 credit',
-        `Overhead Press · 2 sets (2 × 1 session of ${UNASSIGNED}) · direct · 2 credits`,
-        `Synthetic Hip Opener · 2 sets (2 × 1 session of ${UNASSIGNED})`,
+        `Overhead Press · 2 sets (2 × 1 session of ${UNASSIGNED_ENTRY}) · direct · 2 credits`,
+        `Synthetic Hip Opener · 2 sets (2 × 1 session of ${UNASSIGNED_ENTRY})`,
       ]);
       // A 0, Unassigned 2.
       await commitCount(named, 0);
       await commitCount(unassigned, 2);
       await expectWeekText(page, [
         '4 prescribed sets', 'Front-Shoulder — 4 credits', 'Triceps — 2 credits', 'Middle-Shoulder — 2 credits',
-        'Traps — 2 credits', `Synthetic Hip Opener · 4 sets (2 × 2 sessions of ${UNASSIGNED})`,
+        'Traps — 2 credits', `Synthetic Hip Opener · 4 sets (2 × 2 sessions of ${UNASSIGNED_ENTRY})`,
       ], ['Chest — ']);
       // Criterion 15: the routine named "Unassigned" counts its own rows only, and the counts never merge.
       await commitCount(unassigned, 0);

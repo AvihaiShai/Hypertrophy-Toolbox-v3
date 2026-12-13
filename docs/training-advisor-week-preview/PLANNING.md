@@ -504,7 +504,7 @@ Nothing is missing, so no server addition is needed. Reasons for the browser:
 
 **D2 — The week-total module**, `static/js/modules/week-preview.js`, pure (v2: TS-F7, PR-F4)
 - `weekEntries(data)`: each named routine in `compareRoutines()` order (`static/js/modules/workout-plan-helpers.js:89-100`, the tab order), then one Unassigned entry when any routine is blank after `trim()`. The Unassigned entry's key is a module `Symbol`, so a routine named "Unassigned" never merges with it (criterion 15).
-- `entryLabel(entry)`: a named routine's parts joined by " · ", as `scopeLabel()` shows a routine, but never through the `'all'` sentinel (`routine-review.js:54-55`); "Unassigned" for the Unassigned entry.
+- `entryLabel(entry)`: a named routine's parts joined by " · ", as `scopeLabel()` shows a routine, but never through the `'all'` sentinel (`routine-review.js:54-55`); "Unassigned (no routine name)" for the Unassigned entry (changed 2026-12-12; see the wording table).
 - `weekTotal(data, counts)`: copies `mapping_version` and `scope` from the All payload unchanged and keeps its item order. It scales each row-level item by its entry's count and adds `occurrences`, drops items at 0, and re-derives only the five aggregates ADR-017 names (D7), prescribed sets among them (v2: G1-1).
 - `parseCount(text)`: a whole number from 0 to 7, else `null` (criterion 3).
 
@@ -553,13 +553,13 @@ Nothing is missing, so no server addition is needed. Reasons for the browser:
 |---|---|
 | Preview control | **Preview a week**: a button with `aria-expanded` |
 | Scope line | **Week preview (not saved)**; the heading reads "Routine review: Week preview (not saved)" |
-| Count control | Visible label from `entryLabel()`; accessible name "Times this week: <label>". The Unassigned entry reads **Unassigned**, described as "rows with no routine name". For that entry only, criterion 14's label takes precedence over criterion 32's "as the tab shows it" (the tab says "Unknown", `static/js/modules/workout-plan-table.js:166`). |
+| Count control | Visible label from `entryLabel()`; accessible name "Times this week: <label>". The entry for rows with no routine name reads **Unassigned (no routine name)**, in its visible label, its accessible name and the week's lines, and keeps the description "rows with no routine name". A routine named "Unassigned" reads **Unassigned**. For that entry only, criterion 14's label takes precedence over criterion 32's "as the tab shows it" (the tab says "Unknown", `static/js/modules/workout-plan-table.js:166`). (Changed 2026-12-12 on the owner's instruction, after an outside review of PR #887: the entry read **Unassigned**, the same name as a real routine.) |
 | Contribution line | "Bench Press · 6 sets (3 × 2 sessions of <label>) · direct · 6 credits" |
 | Exercise line | Under the heading "<label> × 2": "Bench Press · 6 sets (3 × 2 sessions)" |
 | Excluded and unsupported lines | "Synthetic Hip Opener · 4 sets (2 × 2 sessions of <label>)"; "Bench Press · EMOM · 20 rounds (10 × 2 sessions of <label>)" (PR-F3's reason, applied to these lists too) |
 | Singular | "1 session" |
 | Opening state (criterion 29) | "Choose this week's routines: set how many times you'll do each one." |
-| Announcement after a change | "Week preview updated: 10 prescribed sets." |
+| Announcement after a change | "Week preview updated: 10 prescribed sets." When every count is 0: "No routines selected." (Changed 2026-12-12 on the owner's instruction, after an outside review of PR #887: the first version announced "Week preview updated: 0 prescribed sets.") |
 
 **Artifacts**
 
@@ -709,15 +709,55 @@ Nothing is missing, so no server addition is needed. Reasons for the browser:
 1. `parseCount()` accepts what the number input itself accepts as valid with `min=0 max=7 step=1`: `"02"`, `"2.0"`, `"1e0"` and `"-0"` apply, and the field then shows `2`, `2`, `1` and `0`. `""`, `" 2 "`, `"7.5"`, `"+2"`, `"2."` and non-ASCII digits are refused. A refused entry restores the last value and announces nothing. Re-committing the same value does nothing.
 2. `occurrences` goes on every row-level item: exercises, contributions, excluded and unsupported rows. Muscles are aggregates and carry none. Scaled: `sets`, contribution `credits`, and `emom_rounds` when present. Every other field is copied, `emom_interval_seconds` and `time_cap_seconds` included.
 3. Week lines reuse the shipped wording with the count inserted. For example: "Synthetic Lever Row · 6 sets (3 × 2 sessions of A) · role not yet reviewed", "X · AMRAP · 6 sets (3 × 2 sessions of A)", "X · Unrecognized format · …" and "X · EMOM · 6 sets (…)" when there are no rounds. A muscle with only unknown roles still reads "credit unknown".
-4. When every count returns to 0, the prompt shows again and the status reads "Week preview updated: 0 prescribed sets." One set reads "1 prescribed set", following the review's singular rule.
+4. When every count returns to 0, the prompt shows again and the status reads "No routines selected.", also when the result that ends an update announces it. A week whose included routines hold only mobility or unsupported rows still reads "Week preview updated: 0 prescribed sets." One set reads "1 prescribed set", following the review's singular rule. (Changed 2026-12-12 on the owner's instruction, after an outside review of PR #887: every count at 0 announced "Week preview updated: 0 prescribed sets.")
 5. Focus: the count list is rebuilt only when the entries change. If they are unchanged, the same inputs stay, with focus and any typed value. On a rebuild, focus follows its entry's input. If the entry is gone, focus goes to the heading. In the error state, closing the preview moves focus to Retry, by #871's rule.
 6. The preview control and counts sit in a panel between the status line and the body, inserted by the module, so the template is unchanged. Tab order: Retry, **Preview a week**, the counts, then the body's controls. The button has no `aria-controls`, because the list is removed while closed.
 7. Error state: the panel stays only while the preview is open. With the preview closed, the error state is #871's, with no preview control. While loading on All with the preview open, the heading already reads "Week preview (not saved)", and the counts return when the result arrives.
-8. A count change during "Updating…" redraws the totals and keeps "Updating…". When the result arrives, the status clears as in #871, and that change is not announced afterwards. Closing or opening the preview in the ready state also clears the status.
+8. A count change during "Updating…" redraws the totals and keeps "Updating…". The result that ends the update announces the change once, with that result's totals; after a failure, a successful Retry does. Closing the review drops an unannounced change. Closing or opening the preview in the ready state clears the status. (Changed 2026-12-12 on the owner's instruction, after an outside review of PR #887: the first version cleared the status without announcing the change, which criterion 32 does not allow.)
 9. "<label> × N" is an `h5` under the Exercises `h4`. A routine with no counted exercise, only mobility or unsupported rows, gets no heading; its lines name the routine.
 10. Entries tied by `compareRoutines()` are ordered by code point. The tabs keep plan order for such ties.
-11. The open state survives Clear Plan: when rows return, the preview reappears open, with counts at 0.
+11. Clear Plan forgets every count, with the review open or closed, so a routine of the same name returns at 0 in its input and in the totals (criterion 21). It also empties the visible count list at once, so an input left on screen while the clear's refresh is pending, or after it fails, cannot set a count again; a focused input hands focus to the heading (note 5). A change not yet announced is dropped with the counts. The open state survives: when rows return, the preview reappears open. (Changed 2026-12-12 on the owner's instruction, after an outside review of PR #887: the first version reset the counts only when the review was open and its refresh succeeded.)
 12. The visible count label sits in a `<label>` with a visually hidden "Times this week: " prefix, and the list has no group legend, so no string is added. The prompt uses the review's note style. `destroy()` removes listeners only, as before, and leaves the inserted panel.
-13. No user-visible string is added beyond the wording table, apart from forms derived from its templates: the singular "1 prescribed set", "0 prescribed sets", and "N rounds (R × N sessions of <label>)" for EMOM.
+13. No user-visible string is added beyond the wording table, apart from forms derived from its templates: the singular "1 prescribed set", "0 prescribed sets", and "N rounds (R × N sessions of <label>)" for EMOM. The entry for rows with no routine name reads "Unassigned (no routine name)" wherever its label appears: its count, the "<label> × N" heading and "sessions of <label>" (wording table, changed 2026-12-12).
+
+**Blockers**: none.
+
+---
+
+## Evidence — PR #887 outside-review fixes, 2026-12-12
+
+*By `senior-developer` on `feat/885-week-preview` at `53f228b4`, uncommitted. This completes the earlier session's uncommitted fix for findings 1 and 2. Gate 2 is not marked.*
+
+**Findings**
+1. Clear Plan, then a routine of the same name (criterion 21). The earlier session made Clear Plan forget every count, open or closed, and covered it with 3 red-first cases in `53f228b4`. A gap remained: an input still on screen during the clear's refresh, or after the refresh failed, could set a count again. Fixed now: Clear Plan also empties the visible list, focus moves from a focused input to the heading, and an unannounced change is dropped. Two cases, red first: "Clear Plan empties the visible count list, so a stale input edited while its refresh is pending cannot bring a count back" and "a stale input edited around a failed Clear Plan refresh cannot bring a count back, and nothing is announced". The existing pending-refresh case now commits to the input it captured before the clear. The fix forgets counts on the `clear-workout-plan` signal and does not read `workoutPlanState.allExercisesCache`: mocked review payloads in the browser specs name routines that are not in the real plan, and that cache is still stale when the plan-change event fires.
+2. An announcement for a change made during "Updating…" (criterion 32, note 8). Done by the earlier session: 2 red-first cases in `53f228b4`, plus one assertion in the PR-F1 Retry case. Verified here: removing the pending announcement fails 4 cases.
+3. "No routines selected." when every count is 0. Fixed now. The case "every count back at 0 … announces No routines selected., also after an update" was red first.
+4. "Unassigned (no routine name)" as the label of the entry for rows with no routine name. Fixed now in `entryLabel()`, so the label also appears in the heading and "sessions of" lines. A routine named "Unassigned" keeps **Unassigned**. The renamed `entryLabel` case in V1 and two V2 assertions were red first.
+
+**Changed paths**: `static/js/modules/routine-review.js`, `static/js/modules/week-preview.js`, `static/js/modules/__tests__/routine-review.test.js` (54 cases), `static/js/modules/__tests__/week-preview.test.js` (1 case renamed), `e2e/workout-plan.spec.ts` (asserted strings only: a new `UNASSIGNED_ENTRY` constant is used in 4 assertions of the Unassigned test), `tests/test_vitest_inventory_contracts.py` (398 cases), `docs/test_inventory/*` (regenerated), and this file: the wording table and notes 4, 8, 11 and 13.
+
+**Commands and results**
+
+| Command | Result |
+|---|---|
+| Red first, both Vitest files | 6 failed, 94 passed, for the reasons above |
+| Mutations, each reverted | Without emptying the list, 2 cases fail. Without dropping the pending announcement, 1 fails. Without the focus move, 1 fails. Without "No routines selected.", 1 fails. Without the Clear Plan signal, 4 fail. Without the announce-on-result path, 4 fail. Not resetting `listEntries` is an equivalent mutant: the next payload rebuilds the list either way. |
+| `npm run test:js` | 398 passed, 19 files |
+| `npx tsc --noEmit` | Clean |
+| pytest: `test_vitest_inventory_contracts.py`, `test_routine_review_routes.py`, `test_routine_review.py` | 141 passed |
+| pytest: `test_axe_contracts.py`, `test_agent_workflow_contracts.py` | 8 and 108 passed |
+| `scripts/generate_test_inventory.py --check` | Up to date |
+| Chromium, `PW_PORT=5070`: `workout-plan.spec.ts --grep "week preview\|Routine Review"` | 31 passed |
+| Chromium, `PW_PORT=5070`: `accessibility.spec.ts`, same grep | 6 passed |
+
+**Known reds**: none. Not run: full pytest, full Chromium, the visual specs and the reviewers.
+
+**Migration notes**: no calculation, schema, route or response change. Three user-visible strings change:
+- With every count at 0, the status reads "No routines selected." instead of "Week preview updated: 0 prescribed sets.".
+- The entry for rows with no routine name reads "Unassigned (no routine name)".
+- Clear Plan forgets the counts and removes the inputs at once.
+
+**Open for the owner** ⚠️
+- The entry still has the description "rows with no routine name" (D4), which now repeats its label. Removing it would remove the description and its two e2e assertions.
 
 **Blockers**: none.

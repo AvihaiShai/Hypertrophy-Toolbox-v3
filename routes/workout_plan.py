@@ -12,6 +12,7 @@ from utils.exercise_media import resolve_exercise_media_path
 from utils import exercise_replacement as replacement_service
 from utils import supersets as superset_service
 from utils import workout_plan_service as plan_service
+from utils.measurement_units import get_measurement_system
 from utils.logger import get_logger
 from utils.filter_values import fetch_filter_values
 from utils.plan_generator import GENERATOR_ROUTINE_PROGRAMS, generate_starter_plan
@@ -71,7 +72,7 @@ def workout_plan():
     # Fetch initial exercises for the dropdown
     exercises = get_exercises()
     
-    return render_template("workout_plan.html", filters=filters, exercises=exercises)
+    return render_template("workout_plan.html", measurement_system=get_measurement_system(), filters=filters, exercises=exercises)
 
 
 @workout_plan_bp.route("/api/volume_progress")
@@ -573,6 +574,7 @@ def generate_starter_plan_route():
         
         # Generate the plan
         result = generate_starter_plan(
+            measurement_system=get_measurement_system(),
             training_days=training_days,
             environment=environment,
             experience_level=experience_level,

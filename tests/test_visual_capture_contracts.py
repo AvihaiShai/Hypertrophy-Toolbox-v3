@@ -122,6 +122,16 @@ def prepared_e2e_db(tmp_path_factory) -> Path:
 # --------------------------------------------------------------------------
 
 
+def test_profile_and_configuration_measure_their_own_terminal_content():
+    helper = VISUAL_HELPER.read_text(encoding="utf-8")
+    assert "'user-profile': PROFILE_REVIEW_END" in helper
+    assert "[data-ignored-empty]:visible, [data-clear-ignored-transfers]:visible" in helper
+    assert "page.locator(PROFILE_REVIEW_END)" in helper
+    assert "configuration: '[data-fatigue-context-text]:not(:empty)'" in helper
+    assert "page.locator('[data-fatigue-context-text]')" in helper
+    assert "expect(bottom).toBeLessThanOrEqual(documentHeight)" in helper
+
+
 def test_no_committed_visual_baseline_exceeds_the_chromium_surface_limit():
     """A capture over 16,384 px truncates to a blank tail instead of failing.
 

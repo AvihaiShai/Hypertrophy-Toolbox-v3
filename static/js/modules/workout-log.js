@@ -1,3 +1,4 @@
+import { imperial, weightUnit, weightValue } from './measurement-units.js';
 import { showToast } from './toast.js';
 import { api, isHandledApiError, logApiError } from './fetch-wrapper.js';
 import { openExerciseVideoModal } from './exercise-video-modal.js';
@@ -27,8 +28,10 @@ function isAssistedBodyweightRow(row) {
 
 function computeProgressionState(row) {
     function improved(metric, lowerIsBetter = false) {
-        const planned = parseFloat(row.querySelector(`[data-field="planned_${metric}"]`)?.textContent);
-        const scored = parseFloat(row.querySelector(`[data-field="scored_${metric}"] .editable-text`)?.textContent);
+        const plannedCell = row.querySelector(`[data-field="planned_${metric}"]`);
+        const planned = parseFloat(plannedCell?.closest('td')?.dataset.sortValue ?? plannedCell?.textContent);
+        const cell = row.querySelector(`[data-field="scored_${metric}"]`);
+        const scored = parseFloat(cell?.dataset.sortValue ?? cell?.querySelector('.editable-text')?.textContent);
         if (!Number.isFinite(planned) || !Number.isFinite(scored)) return false;
         return lowerIsBetter ? scored < planned : scored > planned;
     }
@@ -50,6 +53,27 @@ function updateProgressionBadge(row) {
     const isProgressive = computeProgressionState(row);
     setBadgeVariant(badge, isProgressive);
     badge.textContent = isProgressive ? 'Achieved' : 'Pending';
+}
+
+function renderLogWeights() {
+    for (const sort of document.querySelectorAll('[data-sort-field$="_weight"]')) {
+        const group = sort.dataset.sortField === 'planned_weight' ? 'Planned' : 'Logged';
+        sort.firstChild.textContent = `Weight (${weightUnit()})`;
+        sort.setAttribute('aria-label', `Sort by ${group} Weight (${weightUnit()})`);
+    }
+    for (const row of document.querySelectorAll('tr[data-log-id]')) {
+        const planned = row.querySelector('[data-key="planned_weight"]');
+        const scored = row.querySelector('[data-key="scored_weight"]');
+        const prescription = row.querySelector('[data-prescribed-kg]');
+        const exercise = row.querySelector('.exercise-name').textContent;
+        if (prescription) prescription.textContent = `${weightValue(prescription.dataset.prescribedKg)} ${weightUnit()}`;
+        const planValue = planned.querySelector('[data-field]');
+        planValue.dataset.label = `Planned Weight (${weightUnit()})`;
+        planValue.textContent = weightValue(planned.dataset.sortValue) || '--';
+        scored.querySelector('.editable-text').textContent = weightValue(scored.dataset.sortValue) || '--';
+        scored.querySelector('.visually-hidden').textContent = `Edit logged Weight for ${exercise} (${weightUnit()}) `;
+        updateProgressionIndicator(row, 'scored_weight', scored.dataset.sortValue);
+    }
 }
 
 export function initializeWorkoutLog() {
@@ -78,6 +102,8 @@ export function initializeWorkoutLog() {
     // Initialize simple table sorting
     const workoutLogTable = document.querySelector('.workout-log-table');
     if (workoutLogTable) {
+        renderLogWeights();
+        document.addEventListener('measurements:changed', renderLogWeights);
         initializeRecordLayouts(workoutLogTable);
         initializeFieldSorting(workoutLogTable);
     }
@@ -376,7 +402,7 @@ function initializeRecordLayouts(table) {
             details.setAttribute('aria-expanded', String(expanded));
         });
         for (const cell of row.querySelectorAll('.scored-cell')) {
-            updateProgressionIndicator(row, cell.dataset.field, cell.querySelector('.editable-text').textContent);
+            updateProgressionIndicator(row, cell.dataset.field, cell.dataset.sortValue ?? cell.querySelector('.editable-text').textContent);
         }
         placeRecordCells(row, media.matches);
     }
@@ -492,7 +518,10 @@ export async function updateScoredValue(logId, field, value) {
             const display = cell.querySelector('.editable-text');
             if (display) {
                 const cleared = value === '' || value == null;
-                display.textContent = cleared ? '--' : (isRep ? storedCountText(value) : value);
+                if (field === 'scored_weight') {
+                    cell.dataset.sortValue = value ?? '';
+                    display.textContent = cleared ? '--' : weightValue(value);
+                } else display.textContent = cleared ? '--' : (isRep ? storedCountText(value) : value);
             }
             
             // Update progression indicator for this cell
@@ -546,7 +575,7 @@ function updateProgressionIndicator(row, field, scoredValue) {
     
     if (!plannedCell || !scoredCell) return;
     
-    const plannedValue = parseFloat(plannedCell.textContent);
+    const plannedValue = parseFloat(plannedCell.closest("td").dataset.sortValue ?? plannedCell.textContent);
     const scored = parseFloat(scoredValue);
     
     // Remove existing indicator
@@ -603,21 +632,22 @@ function updateProgressionIndicator(row, field, scoredValue) {
         isImproved = isAssistedBodyweight ? scored < plannedValue : scored > plannedValue;
         isSame = scored === plannedValue;
         diff = (scored - plannedValue).toFixed(1);
-        const absDiff = Math.abs(scored - plannedValue).toFixed(1);
+        if (imperial()) diff = weightValue(scored - plannedValue);
+        const absDiff = imperial() ? weightValue(Math.abs(scored - plannedValue)) : Math.abs(scored - plannedValue).toFixed(1);
         
         if (isImproved) {
             indicator.classList.add('fa-arrow-up', 'log-improved');
             indicator.title = isAssistedBodyweight
-                ? `Assistance decreased! (-${absDiff}kg assistance)`
-                : `Weight increased! (+${diff}kg)`;
+                ? `Assistance decreased! (-${absDiff}${weightUnit()} assistance)`
+                : `Weight increased! (+${diff}${weightUnit()})`;
         } else if (isSame) {
             indicator.classList.add('fa-equals');
             indicator.title = isAssistedBodyweight ? 'Same assistance' : 'Same weight';
         } else {
             indicator.classList.add('fa-arrow-down', 'log-below');
             indicator.title = isAssistedBodyweight
-                ? `Assistance increased (+${absDiff}kg assistance)`
-                : `Weight decreased (${diff}kg)`;
+                ? `Assistance increased (+${absDiff}${weightUnit()} assistance)`
+                : `Weight decreased (${diff}${weightUnit()})`;
         }
     } else {
         // For reps (min/max), HIGHER is BETTER
@@ -730,6 +760,7 @@ export async function deleteWorkoutLog(logId) {
         const row = document.querySelector(`tr[data-log-id="${logId}"]`);
         if (row) {
             const page = row.closest('.workout-log-page');
+            row.querySelector('input.date-input')?._flatpickr?.destroy();
             row.remove();
             if (page && !page.querySelector('tr[data-log-id]')) {
                 page.querySelector('.workout-log-frame [role="region"]').hidden = true;
@@ -746,16 +777,12 @@ export async function deleteWorkoutLog(logId) {
     }
 }
 
-/**
- * Format Date object to DD-MM-YY for display
- * @param {Date} date - Date object
- * @returns {string} - Date string in DD-MM-YY format
- */
-function formatToDDMMYY(date) {
-    const day = String(date.getDate()).padStart(2, '0');
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const year = String(date.getFullYear()).slice(-2);
-    return `${day}-${month}-${year}`;
+export function validateProgressionDate(value) {
+    if (value === '') return true;
+    // An exact round-trip rejects partial dates and rollovers such as February 30.
+    const parsed = new Date(value);
+    return /^20[2-9]\d-\d{2}-\d{2}$/.test(value) && !isNaN(parsed.getTime())
+        && parsed.toISOString().slice(0, 10) === value;
 }
 
 export function handleDateChange(event, logId) {
@@ -772,18 +799,17 @@ async function saveEditedDate(input, logId) {
         
         let displayDate = '';
         
-        // Validate date if provided
-        if (inputValue && inputValue.trim() !== '') {
-            const dateObj = new Date(inputValue);
-            const year = dateObj.getFullYear();
-            
-            if (isNaN(dateObj.getTime()) || year < 2020 || year > 2099) {
+        // Format directly so a western time zone cannot shift it back.
+        if (inputValue) {
+            if (!validateProgressionDate(inputValue)) {
                 showToast('error', 'Please select a valid date (2020-2099)');
                 return;
             }
-            
-            displayDate = formatToDDMMYY(dateObj);
+
+            const [year, month, day] = inputValue.split('-');
+            displayDate = `${day}-${month}-${year.slice(-2)}`;
         }
+        input._flatpickr?.close();
         
         await api.post('/update_progression_date', {
             id: id,
@@ -795,7 +821,7 @@ async function saveEditedDate(input, logId) {
         const display = cell.querySelector('.editable-text');
         if (display) {
             if (displayDate) {
-                display.innerHTML = displayDate;
+                display.textContent = displayDate;
             } else {
                 // Show the calendar icon and its prompt when no date is set
                 display.innerHTML = '<i class="fas fa-calendar-alt date-icon" aria-hidden="true"></i>Set Date';
@@ -821,6 +847,7 @@ async function saveEditedDate(input, logId) {
         showToast('success', 'Progression date updated successfully');
     } catch (error) {
         input.value = cell.dataset.sortValue;
+        input._flatpickr?.setDate(input.value, false);
         console.error('Error updating progression date:', error);
         showToast('error', 'Failed to update progression date');
     } finally {

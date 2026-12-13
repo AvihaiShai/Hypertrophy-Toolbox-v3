@@ -3,6 +3,7 @@
 {% block title %}Workout Log - Hypertrophy Toolbox{% endblock %}
 
 {% block page_css %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/flatpickr/flatpickr.min.css') }}?v={{ app_version }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/pages-workout-log.css') }}?v={{ app_version }}">
 {% endblock %}
 
@@ -12,10 +13,10 @@
 {% set metrics = [('sets', 'Sets'), ('min_reps', 'Min Reps'), ('max_reps', 'Max Reps'), ('rir', 'RIR'), ('rpe', 'RPE'), ('weight', 'Weight')] %}
 {% macro heading(key, label, group='') %}
 <th scope="col" id="log-{{ key }}" data-label="{{ label }}">
-    <button class="log-sort" data-sort-field="{{ key }}" type="button" aria-label="Sort by {{ group }} {{ label }}">{{ label }}<i class="fas fa-sort" aria-hidden="true"></i></button>
+    <button class="log-sort" data-sort-field="{{ key }}" type="button" aria-label="Sort by {{ group }} {{ label }}">{{ label }}{% if key in ('planned_weight', 'scored_weight') %} (kg){% endif %}<i class="fas fa-sort" aria-hidden="true"></i></button>
 </th>
 {% endmacro %}
-<div class="workout-log-page">
+<div class="workout-log-page" data-first-day="{{ first_day }}">
     <header class="ui-page-header">
         <h1 class="ui-page-title">{{ page_title }}</h1>
         <div class="ui-page-actions">
@@ -86,7 +87,7 @@
                         {% set field = 'planned_' ~ key %}
                         <td headers="log-planned log-{{ field }}" data-key="{{ field }}" data-sort-value="{{ log[field] }}">
                             {% if key == 'sets' %}
-                            <span class="log-prescription">{{ log.planned_sets }} sets × {{ log.planned_min_reps }}–{{ log.planned_max_reps }} reps{% if log.planned_weight not in missing %} · {{ log.planned_weight }} kg{% endif %}{% if log.planned_rir not in missing %} · RIR {{ log.planned_rir }}{% endif %}{% if log.planned_rpe not in missing %} · RPE {{ log.planned_rpe }}{% endif %}</span>
+                            <span class="log-prescription">{{ log.planned_sets }} sets × {{ log.planned_min_reps }}–{{ log.planned_max_reps }} reps{% if log.planned_weight not in missing %} · <span data-prescribed-kg="{{ log.planned_weight }}">{{ log.planned_weight }} kg</span>{% endif %}{% if log.planned_rir not in missing %} · RIR {{ log.planned_rir }}{% endif %}{% if log.planned_rpe not in missing %} · RPE {{ log.planned_rpe }}{% endif %}</span>
                             {% endif %}
                             <span id="plan-{{ id }}-{{ key }}" class="log-plan-value" data-label="Planned {{ label }}" data-field="{{ field }}">{{ log[field] if log[field] not in missing else '--' }}</span>
                         </td>
@@ -94,11 +95,12 @@
                     {% for key, label in metrics if key != 'sets' %}
                         {% set field = 'scored_' ~ key %}
                         <td headers="log-scored log-{{ field }}" data-key="{{ field }}" data-field="{{ field }}" data-label="Logged {{ label }}" class="editable scored-cell"
+                            {% if key == 'weight' %}data-sort-value="{{ log[field] if log[field] not in missing else '' }}"{% endif %}
                             {% if key == 'rpe' %}id="rpe-{{ id }}"{% endif %}>
-                            <span class="log-field-label">{{ label }}</span>
+                            <span class="log-field-label">{{ label }}{% if key == 'weight' %} (kg){% endif %}</span>
                             <div class="scored-value-container">
                                 <input type="number" class="ui-field-input editable-input number-input" min="0" aria-label="Logged {{ label }} for {{ log.exercise }}"
-                                       {% if key in ('rir', 'rpe') %}max="10"{% elif key == 'weight' %}step="0.5" max="1000"{% endif %}
+                                       {% if key in ('rir', 'rpe') %}max="10"{% elif key == 'weight' %}data-measurement="weight" step="0.5" max="1000"{% endif %}
                                        value="{{ log[field] if log[field] not in missing else '' }}" style="display: none;">
                                 <button type="button" class="ui-field log-trigger">
                                     <span class="visually-hidden">Edit logged {{ label }} for {{ log.exercise }} </span>
@@ -116,7 +118,8 @@
                         data-sort-value="{{ log.last_progression_date if log.last_progression_date not in missing else '' }}">
                         <span class="log-field-label">Last Progression</span>
                         <input type="date" class="ui-field-input editable-input date-input" value="{{ log.last_progression_date if log.last_progression_date not in missing else '' }}"
-                               data-log-id="{{ id }}" aria-label="Last Progression for {{ log.exercise }}" style="display: none;">
+                               data-log-id="{{ id }}" aria-label="Last Progression for {{ log.exercise }}" style="display: none;"
+                               autocomplete="off" placeholder="YYYY-MM-DD" min="2020-01-01" max="2099-12-31">
                         <button type="button" class="ui-field editable-text date-display" aria-label="Edit Last Progression for {{ log.exercise }}, {{ progressed or 'Set Date' }}">
                             {% if progressed %}{{ progressed }}{% else %}<i class="fas fa-calendar-alt date-icon" aria-hidden="true"></i>Set Date{% endif %}
                         </button>
@@ -166,4 +169,8 @@
         </div>
     </div>
 </div>
-{% endblock %} 
+{% endblock %}
+
+{% block page_js %}
+<script src="{{ url_for('static', filename='vendor/flatpickr/flatpickr.min.js') }}?v={{ app_version }}"></script>
+{% endblock %}

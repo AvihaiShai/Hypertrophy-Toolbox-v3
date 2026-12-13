@@ -24,6 +24,7 @@ from utils.fatigue_data import (
     compute_session_fatigue_for_routine,
     load_planned_exercises,
 )
+from utils.measurement_units import get_measurement_system, display_number, load_in_units
 from utils.logger import get_logger
 from utils.rep_range_integrity import annotate, scan_rep_ranges, suppressed_for
 from utils.errors import error_response, is_xhr_request, success_response
@@ -60,6 +61,7 @@ def session_summary():
             time_window=time_window,
             counting_mode=counting_mode,
             contribution_mode=contribution_mode,
+            full_precision=not is_xhr_request() or request.headers.get("X-Volume-Precision") == "full",
         )
         results = [
             {
@@ -134,6 +136,9 @@ def session_summary():
 
         return render_template(
             "session_summary.html",
+            measurement_system=get_measurement_system(),
+            load_in_units=load_in_units,
+            display_number=display_number,
             session_summary=results,
             categories=category_results,
             isolated_muscles=isolated_muscles_stats,

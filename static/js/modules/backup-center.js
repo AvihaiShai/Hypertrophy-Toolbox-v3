@@ -1,3 +1,4 @@
+import { weightUnit, weightValue } from './measurement-units.js';
 import { showToast } from './toast.js';
 import { apiErrorDetails } from './fetch-wrapper.js';
 import {
@@ -264,7 +265,7 @@ const previewFields = [
         if (min == null && max == null) return null;
         return `${min ?? '—'}-${max ?? '—'}`;
     }],
-    ['Weight', true, (item) => item.weight],
+    ['Weight', true, (item) => weightValue(item.weight)],
     ['RIR', true, (item) => item.rir],
     ['RPE', true, (item) => item.rpe],
     ['Superset', false, (item) => item.superset_group]
@@ -272,13 +273,17 @@ const previewFields = [
 
 function renderBackupDetails(backup) {
     renderDetailMetadata(backup);
+    renderPreview(backup);
+}
+
+function renderPreview(backup) {
     const items = Array.isArray(backup.items) ? backup.items : [];
     const itemsBody = byId('backup-detail-items-body');
     itemsBody.innerHTML = items.map((item) => `
         <tr role="row">
             ${previewFields.map(([label, numeric, getValue]) => {
                 const value = getValue(item);
-                return `<td role="cell" data-label="${label}"${numeric ? ' class="is-num"' : ''}><span>${escapeHtml(value == null || value === '' ? '—' : value)}</span></td>`;
+                return `<td role="cell" data-label="${label === 'Weight' ? `Weight (${weightUnit()})` : label}"${numeric ? ' class="is-num"' : ''}><span>${escapeHtml(value == null || value === '' ? '—' : value)}</span></td>`;
             }).join('')}
         </tr>
     `).join('');
@@ -847,6 +852,9 @@ export function initializeBackupCenter() {
     backupCenterInitialized = true;
 
     const sort = byId('backup-sort');
+    document.addEventListener('measurements:changed', () => {
+        if (selectedBackupDetails) renderPreview(selectedBackupDetails);
+    });
     const storedSort = window.localStorage.getItem(SORT_PREF_KEY);
     const allowedSorts = new Set(['newest', 'oldest', 'name-asc', 'name-desc']);
     sort.value = allowedSorts.has(storedSort) ? storedSort : 'newest';

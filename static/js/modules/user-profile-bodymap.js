@@ -1,3 +1,4 @@
+import { imperial, weightText } from './measurement-units.js';
 import {
     annotateBodymapPolygons,
     COVERAGE_LIFT_LABELS,
@@ -44,7 +45,8 @@ function computeMuscleCoverage(lifts) {
                 entry.weight_kg = weight;
                 entry.reps = reps;
                 if (!slug.startsWith('bodyweight_') && weight > 0 && reps > 0) {
-                    entry.estimated_1rm = Math.round(epley1rm(weight, reps) * 10) / 10;
+                    const estimate = epley1rm(weight, reps);
+                    entry.estimated_1rm = imperial() ? estimate : Math.round(estimate * 10) / 10;
                 }
                 if (firstFilledIdx === null) firstFilledIdx = idx;
                 filledEntries.push(entry);
@@ -192,8 +194,8 @@ function showPopover(card, region) {
             const item = document.createElement('li');
             const name = document.createElement('strong');
             name.textContent = lift.label;
-            const oneRm = lift.estimated_1rm === undefined ? '' : ` · 1RM ≈ ${lift.estimated_1rm} kg`;
-            item.append(name, ` — ${lift.weight_kg} kg × ${lift.reps}${oneRm}`);
+            const oneRm = lift.estimated_1rm === undefined ? '' : ` · 1RM ≈ ${weightText(lift.estimated_1rm)}`;
+            item.append(name, ` — ${weightText(lift.weight_kg)} × ${lift.reps}${oneRm}`);
             list.append(item);
         }
         body.append(list);
@@ -256,7 +258,7 @@ function renderBodyweightReferences(card, lifts) {
             const item = document.createElement('li');
             const label = document.createElement('strong');
             label.textContent = COVERAGE_LIFT_LABELS[lift.lift_key];
-            item.append(label, ` · ${lift.weight_kg} kg added × ${lift.reps} reps`);
+            item.append(label, ` · ${weightText(lift.weight_kg)} added × ${lift.reps} reps`);
             return item;
         });
     details.querySelector('[data-bodymap-bodyweight-list]').replaceChildren(...items);

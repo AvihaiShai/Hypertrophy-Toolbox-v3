@@ -174,7 +174,7 @@ export function phonePlanProblems(page: Page) {
         const layout = rows.sort((a, b) => a.top - b.top).map(row =>
           row.fields.sort((a, b) => a.left - b.left).map(field => field.label).join(', '),
         ).join(' / ');
-        if (layout !== 'Sets, Min Rep / Max Rep, RIR / RPE, Weight') {
+        if (layout !== 'Sets, Min Rep / Max Rep, RIR / RPE, Weight (kg)') {
           problems.push(`${exercise}: Details needs two numeric fields per row (rendered: ${layout || 'none'})`);
         }
       }

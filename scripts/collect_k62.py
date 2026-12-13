@@ -231,8 +231,8 @@ def collect_raw(repo, run, source, identity):
     original_window = fatigue_data.compute_period_window
     as_of = date.fromisoformat(AS_OF[:10])
 
-    def period_window(period, today=None, logged_dates=None):
-        return original_window(period, today if today is not None else as_of, logged_dates)
+    def period_window(period, today=None, logged_dates=None, **overrides):
+        return original_window(period, today if today is not None else as_of, logged_dates, **overrides)
 
     fatigue_data.compute_period_window = period_window
     application = create_app()

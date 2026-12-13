@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="810" viewBox="0 0 1200 810" role="img" aria-labelledby="title desc">
+  <title id="title">Configuration layout proposal</title>
+  <desc id="desc">A light desktop content area with General above two advice panels. A dark phone stacks the same settings and demonstrates disabled controls. Both include the proposed measurement system integration.</desc>
+  <style>
+    text { font-family: Inter, Arial, sans-serif; font-size: 15px }
+    .heading { font-size: 25px; font-weight: 700 }
+    .panel { font-size: 18px; font-weight: 700 }
+    .caption { font-size: 12px; font-weight: 700; letter-spacing: 1.6px }
+    .label { font-size: 14px; font-weight: 600 }
+    .small { font-size: 14px }
+  </style>
+  <rect x="0" y="0" width="1200" height="810" rx="16" fill="#eef1f6" stroke="none"/>
+  <text x="30" y="44" class="caption" fill="#4a5170">DESKTOP   /   CONTENT AREA</text>
+  <text x="30" y="102" class="heading" fill="#0f1220">Configuration</text>
+  <text x="30" y="130" class="small" fill="#4a5170">Changes save automatically.</text>
+  <rect x="30" y="158" width="714" height="177" rx="12" fill="#fff" stroke="#dfe3ec"/>
+  <text x="48" y="189" class="panel" fill="#0f1220">General</text>
+  <path d="M30 205h714" stroke="#dfe3ec"/>
+  <text x="50" y="239" class="label" fill="#0f1220">First day of the week</text>
+  <rect x="50" y="252" width="310" height="39" rx="6" fill="#fff" stroke="#8a90a8"/>
+  <text x="62" y="277" class="small" fill="#0f1220">Sunday</text>
+  <path d="M334 269l5 5 5 -5" stroke="#4a5170" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <text x="399" y="239" class="label" fill="#0f1220">Measurement system</text>
+  <rect x="399" y="252" width="324" height="40" rx="8" fill="#f4f6fa" stroke="#dfe3ec"/>
+  <rect x="402" y="255" width="158" height="34" rx="6" fill="#fff" stroke="#324fca"/>
+  <text x="413" y="277" class="label" fill="#324fca">Metric</text>
+  <text x="573" y="277" class="label" fill="#4a5170">Imperial</text>
+  <text x="50" y="316" class="small" fill="#4a5170">Used in Fatigue and date pickers.</text>
+  <text x="399" y="316" class="small" fill="#4a5170">Used for entry, display and Excel exports.</text>
+  <rect x="30" y="356" width="347" height="355" rx="12" fill="#fff" stroke="#dfe3ec"/>
+  <text x="48" y="387" class="panel" fill="#0f1220">Learned Calibration</text>
+  <path d="M30 403h347" stroke="#dfe3ec"/>
+  <text x="49" y="433" class="small" fill="#4a5170">Use recent scored sets to suggest a</text>
+  <text x="49" y="453" class="small" fill="#4a5170">starting weight and rep range.</text>
+  <text x="49" y="492" class="label" fill="#0f1220">Learned suggestions</text>
+  <rect x="49" y="505" width="309" height="40" rx="8" fill="#f4f6fa" stroke="#dfe3ec"/>
+  <rect x="204.5" y="508" width="150.5" height="34" rx="6" fill="#fff" stroke="#324fca"/>
+  <text x="63" y="530" class="label" fill="#4a5170">Off</text>
+  <text x="215.5" y="530" class="label" fill="#324fca">Suggest</text>
+  <rect x="49" y="569" width="18" height="18" rx="4" fill="#324fca" stroke="#324fca"/>
+  <path d="M53 578l3 3 7 -7" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <text x="76" y="583" class="small" fill="#0f1220">Use related lifts when there’s no</text>
+  <text x="76" y="604" class="small" fill="#0f1220">exact log.</text>
+  <text x="49" y="644" class="label" fill="#324fca">Review learned lifts →</text>
+  <text x="49" y="687" class="label" fill="#176b4a">Saved</text>
+  <rect x="397" y="356" width="347" height="355" rx="12" fill="#fff" stroke="#dfe3ec"/>
+  <text x="415" y="387" class="panel" fill="#0f1220">Fatigue Context</text>
+  <path d="M397 403h347" stroke="#dfe3ec"/>
+  <rect x="416" y="420" width="18" height="18" rx="4" fill="#324fca" stroke="#324fca"/>
+  <path d="M420 429l3 3 7 -7" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <text x="443" y="434" class="small" fill="#0f1220">Show fatigue context</text>
+  <text x="416" y="463" class="small" fill="#4a5170">Adds a note in Workout Controls and</text>
+  <text x="416" y="483" class="small" fill="#4a5170">Progression. Suggestions stay the same.</text>
+  <text x="416" y="520" class="label" fill="#0f1220">Source</text>
+  <rect x="416" y="532" width="309" height="39" rx="6" fill="#fff" stroke="#8a90a8"/>
+  <text x="428" y="557" class="small" fill="#0f1220">Planned and logged</text>
+  <path d="M699 549l5 5 5 -5" stroke="#4a5170" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <text x="416" y="603" class="label" fill="#0f1220">Window</text>
+  <rect x="416" y="615" width="309" height="39" rx="6" fill="#fff" stroke="#8a90a8"/>
+  <text x="428" y="640" class="small" fill="#0f1220">This week (Sun–Sat)</text>
+  <path d="M699 632l5 5 5 -5" stroke="#4a5170" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <text x="416" y="687" class="label" fill="#176b4a">Saved</text>
+  <text x="30" y="763" class="small" fill="#4a5170">Concept for review  ·  Includes measurement system after #893</text>
+  <rect x="774" y="0" width="426" height="810" rx="16" fill="#101419" stroke="none"/>
+  <text x="798" y="36" class="caption" fill="#c3ccd7">MOBILE   /   DARK MODE</text>
+  <text x="798" y="76" class="heading" fill="#f3f6fa">Configuration</text>
+  <text x="798" y="100" class="small" fill="#c3ccd7">Changes save automatically.</text>
+  <rect x="798" y="119" width="378" height="220" rx="12" fill="#26313d" stroke="#3a4654"/>
+  <text x="816" y="150" class="panel" fill="#f3f6fa">General</text>
+  <path d="M798 166h378" stroke="#3a4654"/>
+  <text x="816" y="191" class="label" fill="#f3f6fa">First day of the week</text>
+  <rect x="816" y="200" width="342" height="39" rx="6" fill="#26313d" stroke="#96a2b1"/>
+  <text x="828" y="225" class="small" fill="#f3f6fa">Monday</text>
+  <path d="M1132 217l5 5 5 -5" stroke="#c3ccd7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <text x="816" y="270" class="label" fill="#f3f6fa">Measurement system</text>
+  <rect x="816" y="280" width="342" height="40" rx="8" fill="#192028" stroke="#3a4654"/>
+  <rect x="988" y="283" width="167" height="34" rx="6" fill="#26313d" stroke="#adc1ff"/>
+  <text x="830" y="305" class="label" fill="#c3ccd7">Metric</text>
+  <text x="999" y="305" class="label" fill="#adc1ff">Imperial</text>
+  <rect x="798" y="353" width="378" height="195" rx="12" fill="#26313d" stroke="#3a4654"/>
+  <text x="816" y="384" class="panel" fill="#f3f6fa">Learned Calibration</text>
+  <path d="M798 400h378" stroke="#3a4654"/>
+  <rect x="816" y="413" width="342" height="40" rx="8" fill="#192028" stroke="#3a4654"/>
+  <rect x="819" y="416" width="167" height="34" rx="6" fill="#26313d" stroke="#adc1ff"/>
+  <text x="830" y="438" class="label" fill="#adc1ff">Off</text>
+  <text x="999" y="438" class="label" fill="#c3ccd7">Suggest</text>
+  <rect x="816" y="469" width="18" height="18" rx="4" fill="#26313d" stroke="#96a2b1"/>
+  <text x="843" y="483" class="small" fill="#c3ccd7">Use related lifts when there’s no exact log.</text>
+  <text x="816" y="523" class="label" fill="#adc1ff">Review learned lifts →</text>
+  <rect x="798" y="562" width="378" height="230" rx="12" fill="#26313d" stroke="#3a4654"/>
+  <text x="816" y="593" class="panel" fill="#f3f6fa">Fatigue Context</text>
+  <path d="M798 609h378" stroke="#3a4654"/>
+  <rect x="816" y="622" width="18" height="18" rx="4" fill="#26313d" stroke="#96a2b1"/>
+  <text x="843" y="636" class="small" fill="#f3f6fa">Show fatigue context</text>
+  <text x="816" y="667" class="label" fill="#c3ccd7">Source</text>
+  <rect x="816" y="675" width="342" height="39" rx="6" fill="#192028" stroke="#96a2b1" stroke-dasharray="4 3"/>
+  <text x="828" y="700" class="small" fill="#c3ccd7">Planned and logged</text>
+  <path d="M1132 692l5 5 5 -5" stroke="#c3ccd7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <text x="816" y="738" class="label" fill="#c3ccd7">Window</text>
+  <rect x="816" y="746" width="342" height="39" rx="6" fill="#192028" stroke="#96a2b1" stroke-dasharray="4 3"/>
+  <text x="828" y="771" class="small" fill="#c3ccd7">This week (Mon–Sun)</text>
+  <path d="M1132 763l5 5 5 -5" stroke="#c3ccd7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>

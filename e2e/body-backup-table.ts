@@ -1,6 +1,6 @@
 import type { Locator } from '@playwright/test';
 
-export const BACKUP_FIELDS = ['Routine', 'Exercise', 'Sets', 'Rep Range', 'Weight', 'RIR', 'RPE', 'Superset'];
+export const BACKUP_FIELDS = ['Routine', 'Exercise', 'Sets', 'Rep Range', 'Weight (kg)', 'RIR', 'RPE', 'Superset'];
 
 /** Measure the production table after its data rows settle. A status row is never a data row. */
 export function readSmallTable(table: Locator, fields: string[], expectedRows: number, cards: boolean, numeric: number[]) {

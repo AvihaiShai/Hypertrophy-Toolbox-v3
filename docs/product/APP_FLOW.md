@@ -48,13 +48,15 @@ Three consequences that shape everything below:
    | `/body_composition` | `body-composition.js` | 1 |
    | `/` | `welcome.js` | 1 |
 
+   The shared `measurement-settings.js` entry loads `configuration.js` when the measurement selector is present on `/configuration`. Profile imports its navigation guard.
+
    `base.html` separately loads `filter-view-mode.js` and `modal-focus-trap.js` as classic
    scripts — outside the module graph, so they add one file each on every page.
 
 2. **Membership in `pageInitializers` is not the same as having page JavaScript.** `/weekly_summary`,
    `/session_summary`, and `/workout_plan` appear in the map *and* load their own module; the
    live render path for the two summaries is the page module, not `app.js`. Conversely
-   `/user_profile`, `/body_composition`, and `/fatigue` are absent from the map and load a module
+   `/user_profile`, `/configuration`, `/body_composition`, and `/fatigue` are absent from the map and load a module
    anyway. Only four pages run on `app.js` alone — `/workout_log`, `/progression`,
    `/volume_splitter`, and `/backup` — and all four reach it through the map.
 
@@ -77,7 +79,7 @@ a `NOTICE.md`, and a `VERSION` file recording the exact source it was taken from
 | Bootstrap JavaScript bundle | 5.3.9 | `static/vendor/bootstrap/` | `templates/base.html` — every page |
 | Font Awesome | 5.15.4 | `static/vendor/fontawesome/` | `templates/base.html` — every page |
 | Sortable | 1.14.0 | `static/vendor/sortable/` | `templates/workout_plan.html` |
-| flatpickr | 4.6.13 | `static/vendor/flatpickr/` | `templates/progression_plan.html` |
+| flatpickr | 4.6.13 | `static/vendor/flatpickr/` | `templates/progression_plan.html`, `templates/workout_log.html` |
 | Popper | 2.11.8 | `static/vendor/popperjs/` | `templates/volume_splitter.html` |
 | Tippy | 6.3.7 | `static/vendor/tippy/` | `templates/volume_splitter.html` |
 
@@ -100,11 +102,11 @@ click. Offline, the embedded player or search tab cannot load; the rest of the p
 
 ## Route surface
 
-79 rules are registered. Removing Flask's `static` endpoint leaves **78 application rules** over
-74 distinct URL paths — some paths carry several methods — which split into **11 page routes**
-that render HTML and **67 routes** that return JSON or a file.
+82 rules are registered. Removing Flask's `static` endpoint leaves **81 application rules** over
+77 distinct URL paths — some paths carry several methods — which split into **11 page routes**
+that render HTML and **70 routes** that return JSON or a file.
 
-Exactly one of those 78 is registered **directly on the app rather than on a blueprint**:
+Exactly one of those 81 is registered **directly on the app rather than on a blueprint**:
 `POST /erase-data` in `app.py`. That matters when enumerating the surface, because the test
 harness builds a blueprint-only application, so a taxonomy derived from it would silently omit
 the one route that destroys all data.
@@ -124,7 +126,7 @@ with the reason.
 | `fatigue` | **Product surface** — Fatigue | Renders `/fatigue`, a first-class navbar destination |
 | `progression_plan` | **Product surface** — Progress | Renders `/progression`; owns goals and suggestions |
 | `volume_splitter` | **Product surface** — Distribute | Renders `/volume_splitter`; owns volume plans |
-| `user_profile` | **Product surface** — Profile | Renders `/user_profile`; owns profile, lifts, preferences, calibration, fatigue settings |
+| `user_profile` | **Product surface** — Profile | Renders `/user_profile` and `/configuration`. Owns profile, lifts, preferences, calibration and fatigue settings |
 | `body_composition` | **Product surface** — Body Composition | Renders `/body_composition`, a first-class navbar destination |
 | `program_backup` | **Product surface** — Backup | Renders `/backup`, the Backup Center |
 | `filters` | **Supporting infrastructure** | Renders no page. Two endpoints serving the Plan page's exercise filtering |
@@ -207,7 +209,7 @@ the hamburger opens the panel.
 | **Plan**, **Log** | Navigation | → `/workout_plan`, `/workout_log` |
 | **Analyze** ▾ | Presentation | Button opens **Weekly**, **Session** and **Fatigue**. It responds to Enter and Space, and opens on hover with a desktop pointer. It expands inline within the hamburger panel |
 | **Progress** | Navigation | → `/progression` |
-| **Profile**, **Body Composition** | Navigation | → `/user_profile`, `/body_composition` |
+| **Profile**, **Configuration**, **Body Composition** | Navigation | → `/user_profile`, `/configuration`, `/body_composition` |
 | **Distribute** | Navigation | → `/volume_splitter` |
 | **Backup** | Navigation | → `/backup` |
 | Menu toggle (hamburger, below 1360 px) | Presentation | Opens an independently scrolling panel from the header to the bottom of the viewport. The destinations and utilities remain reachable on short screens. The toggle, Escape and clicks in empty panel space close it and restore focus to the toggle. Widening to 1360 px closes the panel and releases the scroll lock and focus trap |
@@ -414,7 +416,7 @@ in both directions.
 |---|---|---|
 | Import from Plan | API | `POST /export_to_workout_log`, same endpoint the Plan page uses |
 | Logged weight / min reps / max reps / RIR / RPE | API | `POST /update_workout_log` with `{id, updates: {field: value}}` per field. Enter or leaving the editor saves a changed value once. Escape discards the draft, including spinner changes. Clearing a saved score sends `null` |
-| Last Progression | API | `POST /update_progression_date` with `id` and `date`. An explicit empty string or JSON null clears the saved date and the editor shows **Set Date**. Omitting `date` returns HTTP 400. |
+| Last Progression | API | Pick a date in the calendar or enter YYYY-MM-DD and press Enter. The first column follows Configuration. Escape cancels. `POST /update_progression_date` takes `id` and `date`. An explicit empty string or JSON null clears the saved date and the editor shows **Set Date**. Omitting `date` returns HTTP 400. |
 | Progression status check | API | `GET /check_progression/<log_id>` |
 | Delete row | API | `POST /delete_workout_log` |
 | Clear Log | Presentation → API | Modal, then `POST /clear_workout_log` |
@@ -592,8 +594,11 @@ Three details that would otherwise read as bugs, all stated in the page's own co
   time-decayed window — the plan source has no date column, so date bucketing is the caller's job
   and the aggregate is a plain sum.
 - Logged rows count on the calendar day, in this computer's time zone, on which they were added
-  to the Workout Log (Export to Workout Log or Import from Plan). Most recent session, This week
-  (Mon–Sun) and Last 4 weeks all use that day. Scored results use the day the workout was added.
+  to the Workout Log (Export to Workout Log or Import from Plan). Scored results use that same day.
+  **This week** starts on the weekday chosen in Configuration on or before today and includes seven
+  consecutive local dates. Both endpoints appear even when the week is empty. Changing the
+  setting regroups existing workouts without moving dates. **Most recent session** still uses
+  the latest logged day and **Last 4 weeks** still covers today and the preceding 27 dates.
 - **A logged row whose `scored_*` fields are all NULL contributes zero.** With `this_session`
   selected and nothing logged, the window is empty rather than an error.
 - **Stimulus-to-fatigue ratio renders `—` when fatigue is zero**, rather than infinity.
@@ -605,7 +610,7 @@ Three details that would otherwise read as bugs, all stated in the page's own co
 | Surface | Where | Gated? |
 |---|---|---|
 | **Projected fatigue badge** | Weekly Summary and Session Summary | The badge renders on every HTML page request. It uses the current plan and has no settings check. |
-| **Fatigue context block** | Progression estimates and suggestions | **Yes.** Controlled from Profile by `fatigue_context_settings.enabled`, which is **off by default** |
+| **Fatigue context block** | Progression estimates and suggestions | **Yes.** Controlled from Configuration by `fatigue_context_settings.enabled`, which is **off by default** |
 
 Only the second is the opt-in one. Both are independent of `CountingMode` and `ContributionMode`.
 
@@ -625,7 +630,7 @@ logged sets, and it ignores the Counting Mode toggle.
 | Exercise `<select>` | API | `POST /get_exercise_suggestions` |
 | Current value lookup | API | `POST /get_current_value` with `{exercise, goal_type}` |
 | Goal form (option, metric, current, target, date) | API | `POST /save_progression_goal` accepts the clicked card title in the optional `progression_option` field. An unknown title, a title paired with the wrong metric, or an empty body returns HTTP 400 (`VALIDATION_ERROR`). Metric-only requests still work. |
-| Date field | Presentation | flatpickr picker, vendored locally |
+| Date field | Presentation | Goal Date is required and starts at four weeks from today. The calendar starts with the weekday selected in Configuration and allows today or later. Both this field and Last Progression fall back to native date entry if Flatpickr is unavailable. |
 | Complete goal | API | `POST /complete_progression_goal/<id>` |
 | Delete goal | Presentation → API | Modal, then `DELETE /delete_progression_goal/<id>` |
 | Current Goals table | Presentation | Labelled cards below 768 px and a seven-column table from 768 px. The focusable table region scrolls horizontally when its contents overflow. The “Scroll sideways to see all goal columns.” hint appears and describes the region only while it overflows. |
@@ -635,7 +640,9 @@ Older goals show their original title when the stored type identifies a single o
 Older metric-only weight, reps and sets goals show **Weight · strategy not recorded**, **Reps · strategy not recorded**
 or **Sets · strategy not recorded**. The delete dialog shows the same label and uses the stored metric to decide
 whether to show Current and Target. In the Excel **Progression Goals** sheet, **Progression Option** carries the
-same label beside the existing `goal_type` column.
+same label beside the existing `goal_type` column. For an assisted exercise, the saved
+row, delete confirmation and workbook describe the actual change in assistance. A move
+from 103 lb to 98 lb reads **Reduce Assistance**. The stored option identifier stays intact.
 
 ### What the suggestion is, and is not
 
@@ -644,11 +651,14 @@ same label beside the existing `goal_type` column.
   them.
 - **There are three statuses**: `increase_weight`, `increase_reps`, `maintain`. `reduce_weight`
   is not a status — it appears as a *suggestion* inside the `increase_reps` branch when the
-  lifter has been below the minimum twice consecutively and the weight exceeds 5.
+  lifter has been below the minimum twice consecutively. Metric also requires over 5 kg.
 - **Missing effort data counts as acceptable effort.** With both RIR and RPE absent, the effort
   check returns true, so a weight increase can be suggested from rep data alone.
-- **The increment is flat.** +2.5 kg for novices, +5.0 kg otherwise, at every load — the current
-  weight is passed in and not used. The unit "kg" is hardcoded in the copy.
+- **Progression starts at the actual load.** Metric keeps the existing 2.5 kg default and
+  5 kg experienced step. Imperial uses 5 lb for novices and 10 lb for experienced lifters,
+  following Profile experience unless the request specifies `is_novice`. Improvement adds
+  one step, or subtracts it for assisted lifts. Regression reverses the direction. Reductions
+  stop at zero. Explicit targets, including zero, take priority over suggestions.
 - **Nothing is written back to the plan.** Every write on this page lands in `progression_goals` —
   insert on save, update on complete, delete on delete — and all three are explicit user actions.
   `user_selection` is never touched, so acting on a suggestion means editing the plan yourself.
@@ -678,6 +688,19 @@ History totals count the muscle rows returned for each plan. The query limits th
 
 ---
 
+## Configuration — `/configuration`
+
+The link follows Profile. General contains the calendar and measurement settings. **Review learned lifts** opens the review on Profile, even with suggestions off. **Calibration settings** returns here. Old Profile bookmarks to the four editors open the matching control here.
+
+| Control | Action type | Endpoint / behavior |
+|---|---|---|
+| First day of the week | API | Monday by default, with Sunday and Saturday available. `POST /api/user_profile/week_start` saves the choice independently of demographics and advice. While saving, the selector is disabled. Success updates the weekly label. The setting applies to calendar weeks and both date pickers. |
+| Measurement system | API | Metric by default. `GET` and `POST /api/user_profile/measurement_system` read and save the choice independently of the calendar and demographics. The selector stays disabled during a save. Existing values and labels keep their confirmed units until success. Excel exports follow the same choice. |
+| Learned Calibration | API | `GET`/`POST /api/user_profile/calibration_settings`. Off (`off`) is the default. Suggest (`suggest`) allows eligible recent scored logs to supply starting suggestions and enables the optional related-lift setting |
+| Fatigue Context | API | `GET`/`POST /api/user_profile/fatigue_context_settings`. This independent, default-off setting adds a read-only note to Workout Controls and Progression. The source can be Planned and logged, Planned only or Logged only. The window can be Most recent session, This week or Last 4 weeks. Weekly notes label the logged portion with the selected span, including when no logged data is available. Planned totals stay undated. |
+
+Each group saves independently. Validation errors restore the previous values. An interrupted request, an invalid reply or a ten-second timeout pauses the group with **Save unconfirmed**. **Check saved value** reads the currently stored choice. An earlier write could still finish. **Check again** repeats the read. **Resume editing** accepts that risk without writing anything. A failed page read offers a retry without editable defaults.
+
 ## Profile — `/user_profile`
 
 **Purpose.** Demographics, reference lifts and rep-range preferences help Workout Controls
@@ -689,13 +712,11 @@ sets can take priority. Suggestions can be overridden on the Plan page.
 | Demographics (gender, age, height, weight, experience) | API | `POST /api/user_profile`, autosaved. An unrecognized gender is `VALIDATION_ERROR` 400 with the message `gender must be one of M, F` — verified live |
 | Reference Lifts | API | One autosave form for Anterior and Posterior. `POST /api/user_profile/lifts` sends a bare array of `{lift_key, weight_kg, reps}` entries. The route also accepts `{"lifts": [...]}`. Weight and reps are individually nullable. Dumbbell weight is per hand and bodyweight fields show added load |
 | Rep-Range Preferences | API | `POST /api/user_profile/preferences` autosaves a preset for each tier (Complex, Accessory, Isolated). Heavy is 4–6 reps, Moderate is 6–8 and Light is 10–15 |
-| Learned Calibration | API | `GET`/`POST /api/user_profile/calibration_settings`. Off (`off`) is the default. Suggest (`suggest`) allows eligible recent scored logs to supply starting suggestions and enables the optional related-lift setting |
 | Calibration review | API | `GET /api/user_profile/calibration/dashboard` loads learned calibrations and ignored related transfers. Loading and failure have their own feedback. Retry reloads the dashboard. Failed refresh keeps the last loaded records with confirmed changes applied. **Last observed** is the day the latest scored log was added, in the computer's time zone, the same local calendar as Fatigue |
 | Promote | API | `POST /api/user_profile/calibration/promote` explicitly saves a learned set as a reference lift. The confirmation shows the proposed set and, when replacing a baseline, the current set. The route can return `NOT_PROMOTABLE` or `REFERENCE_LIFT_EXISTS` (both 400) |
 | Reset all learned calibration | API | `POST /api/user_profile/calibration/reset_all` after confirmation |
 | Remove one ignored transfer | API | `POST /api/user_profile/calibration/unignore_transfer` restores the pair's eligibility |
 | Clear all ignored transfers | API | `POST /api/user_profile/calibration/clear_ignored_transfers` after confirmation |
-| Fatigue Context | API | `GET`/`POST /api/user_profile/fatigue_context_settings`. This independent, default-off setting adds a read-only note to Workout Controls details and leaves suggested weight, reps and sets intact. The source can be Planned and logged, Planned only or Logged only. The window can be Most recent session, This week (Mon–Sun) or Last 4 weeks |
 | Coverage map | Presentation | Front and Back show measured references, cross-muscle fallbacks, no usable reference and areas outside the map's assessment. Activating a region with a lift target opens the relevant section and focuses its weight field |
 | How does this work? | Presentation | Initially closed native disclosure above the lift fields. Shows the weighted-reference formula, presets and worked example |
 | Link to Plan | Navigation | → `/workout_plan` |
@@ -718,8 +739,7 @@ and **Check saved lift** can read it again. A read confirms the promotion if the
 values match the proposal and differ from the previous saved values. A confirmed
 promotion rejection leaves the draft available to save.
 
-Learned Calibration and Fatigue Context settings restore their previous values if saving
-fails.
+Use **Configuration** for the four settings. Leaving with unsaved changes prompts for confirmation.
 Insights and the map start from saved inputs and update from the form while edits are
 pending or after a save fails. The outlined map state indicates that the muscle's chain
 has no usable reference. A population estimate may be available. The separate Bodyweight
@@ -732,6 +752,29 @@ for a cross-lift fallback. It converts per-hand load as needed, applies the targ
 preset and rounds for the equipment. A 100 kg × 5 Barbell Back Squat, with no saved Leg Press
 or higher-priority suggestion, gives a Moderate Leg Press estimate of 38 kg × 6–8 reps.
 Zero-added-load bodyweight references use their recorded reps. Cold-start estimates use Light.
+
+### Measurements throughout the app
+
+Imperial shows weight in pounds, height in feet and inches and tape measurements in inches.
+Values display up to two decimal places. Restored pages and tabs returning to the foreground
+check the saved preference. Valid edits convert from their original unit once. Incomplete edits
+keep their original controls until complete. Workout Controls store canonical kilograms in the
+tab draft and accept older metric drafts. Switching units or saving other fields preserves
+untouched values, including blank and zero. One pound equals 0.45359237 kg and one inch equals
+2.54 cm. Plan transfers, program backups and numeric API fields retain full metric precision.
+
+Fresh imperial starting estimates round to the nearest equipment increment, with ties upward
+and a minimum of one increment for positive loads. Barbells, Smith machines, trap bars and
+plates use 2.5 lb with a 45 lb minimum on complex lifts. Dumbbells use 2.5 lb per hand below
+25 lb and 5 lb above it. Exactly 25 lb stays unchanged. Machines and cables use 5 lb.
+Kettlebells and medicine balls use 2.5 lb. Bodyweight stays at zero. Manual entries,
+progression, history and saved reference lifts bypass this rounding.
+
+Summary tables and Excel label load × repetitions in kg·reps or lb·reps. Each workbook uses
+one measurement choice, keeps numbers numeric and writes user text literally. Progression
+Goals identifies units by row. With no data, `GET /export_to_excel` and `POST /export_summary`
+return a No Data sheet. `POST /export_large_dataset` skips empty sheets. An empty
+`GET /export_workout_log` returns HTTP 404 `NOT_FOUND`.
 
 A successful dashboard read shows one shared empty panel when either list is empty, with a
 message for each empty list. Single-exercise calibration reset and ignoring a transfer are
@@ -746,7 +789,7 @@ Plan actions (`POST /api/user_profile/calibration/reset` and
 
 | Control | Action type | Endpoint / behavior |
 |---|---|---|
-| Neck / waist / hip / notes | Presentation | Local inputs. Height, weight, age, and gender come from Profile |
+| Neck / waist / hip / notes | Presentation | Local inputs. Height, weight, age, and gender come from Profile. Incomplete and out-of-range measurements block saving and show an error in the field’s entry unit. Clearing all tape fields allows the BMI fallback. |
 | Save snapshot | API | Adds the returned snapshot to the history. Incomplete Profile demographics block the write while keeping existing history visible. `POST /api/body_composition/snapshot` returns `VALIDATION_ERROR` 400 on invalid input |
 | History list | API | Starts with the newest saved snapshots, using descending IDs for equal dates. `GET /api/body_composition/snapshots` loads or refreshes the chronological trend using Navy estimates and BMI fallback. If the trend cannot be refreshed after a write, the saved rows still reflect the change |
 | Delete snapshot | API | One click removes only the chosen snapshot after a successful `DELETE /api/body_composition/snapshots/<id>`. The route returns `NOT_FOUND` 404 for an unknown ID. When the focused Delete control disappears, focus moves to an adjacent Delete control or the history heading |
@@ -754,8 +797,8 @@ Plan actions (`POST /api/user_profile/calibration/reset` and
 | Link to Profile | Navigation | → `/user_profile` |
 
 Each snapshot stores a BMI-based estimate and, when the required circumference measurements
-were supplied, a Navy estimate. The calculator and the history use the same one-decimal display
-format for percentages and masses. A previously saved value on an exact rounding boundary can
+were supplied, a Navy estimate. Percentages and metric masses use one decimal place.
+Imperial masses use up to two. A previously saved value on an exact rounding boundary can
 display 0.1 percentage point or 0.1 kg differently on reload. The saved measurements retain
 their original precision.
 
@@ -919,7 +962,7 @@ a documentation packet.
 |---|---|
 | `static/js/modules/exports.js` — `exportSummary()` | Builds `/export_weekly_summary` or `/export_session_summary`. **Neither route exists**; the real route is `POST /export_summary`. The function is exported and assigned to `window.exportSummary`, but no template or spec invokes it, so nothing currently calls the broken URL. Its unit test mocks `fetch`, so it passes without ever proving the route exists |
 | `static/js/app.js` — `initializeModules()` | Defined, contains a single case, and is never called |
-| Registered but unbound | **Six of the 78 routes have no caller anywhere** in `templates/` or `static/js/`: `GET /api/superset/suggest`, `GET /get_generator_options`, `GET /get_workout_logs`, `GET /export_workout_log`, `POST /export_summary`, `POST /export_large_dataset`. Established by censusing every registered rule against the whole frontend, matching each rule's static prefix so dynamically assembled URLs still count. They work when called directly; nothing in the UI calls them. Note the causal link: `/export_summary` is unreachable **because** its only intended caller, `exportSummary()`, builds a different URL — see the row above |
+| Registered but unbound | **Six of the 81 routes have no caller anywhere** in `templates/` or `static/js/`: `GET /api/superset/suggest`, `GET /get_generator_options`, `GET /get_workout_logs`, `GET /export_workout_log`, `POST /export_summary`, `POST /export_large_dataset`. Established by censusing every registered rule against the whole frontend, matching each rule's static prefix so dynamically assembled URLs still count. They work when called directly; nothing in the UI calls them. Note the causal link: `/export_summary` is unreachable **because** its only intended caller, `exportSummary()`, builds a different URL — see the row above |
 
 ---
 

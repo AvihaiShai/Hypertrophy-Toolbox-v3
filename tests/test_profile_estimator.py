@@ -141,6 +141,32 @@ def test_round_weight_uses_tier_aware_barbell_floor_and_dumbbell_floor():
     assert round_weight(8.24, "Dumbbells", "isolated") == 8.0
 
 
+def test_imperial_estimate_rounds_only_a_new_target(client, clean_db, workout_plan_factory, workout_log_factory):
+    name = _create_exercise(clean_db, "EZ Bar Preacher Curl", primary="Biceps", equipment="Barbell",
+                            mechanic="Isolation", movement_pattern="upper_isolation")
+    # Direct reference: Epley(120 lb, 9) × the light 65% preset = 101.4 lb exactly.
+    kg = 0.45359237
+    upsert_user_profile_lift("preacher_curl", 120 * kg, 9, db=clean_db)
+    assert client.post("/api/user_profile/measurement_system", json={"measurement_system": "imperial"}).status_code == 200
+
+    def estimate():
+        return client.get("/api/user_profile/estimate", query_string={"exercise": name}).get_json()["data"]
+
+    fresh = estimate()
+    assert fresh["source"] == "profile"
+    assert fresh["weight"] == pytest.approx(102.5 * kg, abs=1e-12)
+    steps = {step["label"]: step for step in fresh["trace"]["steps"]}
+    assert steps["Working weight"]["value"] == fresh["weight"]
+    assert "101.4 lb before rounding" in steps["Working weight"]["detail"]
+    assert "2.5 lb increments" in str(steps["Rounding"])
+    measured = 101.4 * kg
+    plan_id = workout_plan_factory(name, weight=measured)
+    workout_log_factory(plan_id, exercise=name, scored_weight=measured)
+    logged = estimate()
+    assert logged["source"] == "log"
+    assert logged["weight"] == measured
+
+
 def test_estimate_for_exercise_uses_profile_lift_for_isolated_barbell(clean_db):
     _create_exercise(
         clean_db,

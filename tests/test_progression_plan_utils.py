@@ -19,6 +19,44 @@ from utils.progression_plan import (
 )
 
 
+@pytest.mark.parametrize("novice,step", [(True, 5), (False, 10)])
+@pytest.mark.parametrize("name,load,regression", [
+    ("Barbell Bench Press", 100, False),
+    ("Barbell Bench Press", 103, False),
+    ("Barbell Bench Press", 103, True),
+    ("Machine Assisted Pull Up", 103, False),
+    ("Machine Assisted Pull Up", 103, True),
+    ("Machine Assisted Pull Up", 3, False),
+])
+def test_imperial_steps_use_experience_and_direction_once(
+    client, clean_db, exercise_factory, workout_plan_factory, workout_log_factory, novice, step, name, load, regression,
+):
+    assert client.post("/api/user_profile/measurement_system", json={"measurement_system": "imperial"}).status_code == 200
+    kg = 0.45359237
+    exercise_factory(name, equipment="Machine" if "Assisted" in name else "Barbell")
+    plan_id = workout_plan_factory(name, weight=load * kg)
+
+    def suggestions():
+        result = client.post("/get_exercise_suggestions", json={"exercise": name, "is_novice": novice})
+        assert result.status_code == 200
+        return {item["type"]: item for item in result.get_json()["data"]}
+
+    change = -step if "Assisted" in name else step
+    target = max(0, load + change)
+    assert suggestions()["weight"]["suggested_value"] == pytest.approx(target * kg, abs=1e-12)
+    for _ in range(2 if regression else 1):
+        workout_log_factory(plan_id, exercise=name, scored_min_reps=4 if regression else 8,
+                            scored_max_reps=4 if regression else 8, planned_weight=load * kg, scored_weight=load * kg)
+    response = suggestions()
+    manual = response["weight"]
+    assert manual["current_value"] == pytest.approx(load * kg, abs=1e-12)
+    assert manual["suggested_value"] == pytest.approx(target * kg, abs=1e-12)
+    primary = response["reduce_weight" if regression else "double_progression_weight"]
+    expected = max(0, load - change) if regression else target
+    assert primary["suggested_value"] == primary["suggested_weight"] == pytest.approx(expected * kg, abs=1e-12)
+    assert response["reps"]["suggested_value"] == (6 if regression else 10)
+
+
 class TestCalculateWeightIncrement:
     """Tests for weight increment calculation rules."""
 

@@ -149,6 +149,8 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
     let allData = null;
     // The entries the count inputs are bound to: input i counts listEntries[i] (AR-3).
     let listEntries = [];
+    // A committed count change the status line has not announced yet (criterion 32).
+    let announcePending = false;
     let countList = element('ul', 'routine-review__week-counts');
     // The preview control and its counts sit between the status line and the body, and stay
     // in place while the body redraws, so a count input keeps focus.
@@ -268,9 +270,15 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
     function acceptAll(data) {
         allData = data;
         const next = weekEntries(data);
+        [...counts.keys()].filter(entry => !next.includes(entry)).forEach(entry => counts.delete(entry));
         if (next.length === entries.length && next.every((entry, index) => entry === entries[index])) return;
         entries = next;
-        [...counts.keys()].filter(entry => !next.includes(entry)).forEach(entry => counts.delete(entry));
+    }
+
+    // A week with no rows is every count at 0, because each entry comes from a row.
+    function updatedText(week) {
+        if (rowCount(week) === 0) return 'No routines selected.';
+        return `Week preview updated: ${countText(week.prescribed_sets, 'prescribed set')}.`;
     }
 
     /** The body for `week`: the criterion-29 prompt while it has no rows, else its totals. */
@@ -352,10 +360,17 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
 
     function showResult(scope, data) {
         if (scope === 'all') acceptAll(data);
+        // A change made during an update or after a failure is announced once, with this
+        // result's totals, and only when this result shows the week (criterion 32).
+        const announce = announcePending;
+        announcePending = false;
         if (rowCount(data) === 0) {
             render(scope, 'empty', { bodyContent: [element('p', 'routine-review__note', 'No exercises to review.')] });
+        } else if (weekMode(scope)) {
+            const week = weekTotal(data, counts);
+            render(scope, 'ready', { statusContent: announce ? [updatedText(week)] : [], bodyContent: weekContent(week) });
         } else {
-            render(scope, 'ready', { bodyContent: weekMode(scope) ? weekContent(weekTotal(data, counts)) : resultContent(data) });
+            render(scope, 'ready', { bodyContent: resultContent(data) });
         }
         shownScope = scope;
     }
@@ -410,6 +425,7 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
             return;
         }
         shownScope = null;
+        announcePending = false;
         region.dataset.reviewState = 'closed';
         region.removeAttribute('aria-busy');
         scopeLine.textContent = '';
@@ -419,8 +435,25 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
         showWeekPanel(null, 'closed');
     }
 
+    /**
+     * Clear Plan forgets every count and every entry, open or closed, so a routine of the same
+     * name returns at 0 (criterion 21). The visible inputs go too, so a stale one cannot set a
+     * count again while the refresh is pending or after it fails; the next All payload with
+     * rows rebuilds them. A focused input hands focus to the heading, by note 5's rule.
+     */
+    function forgetCounts() {
+        const key = focusedKey();
+        counts.clear();
+        announcePending = false;
+        entries = [];
+        listEntries = entries;
+        countList.replaceChildren();
+        if (key?.startsWith('count-')) heading.focus();
+    }
+
     /** The one stale signal: nothing while closed, a fresh load while open (criteria 16 and 19). */
-    function invalidate() {
+    function invalidate(event) {
+        if (event?.detail?.reason === 'clear-workout-plan') forgetCounts();
         if (open) load();
     }
 
@@ -456,7 +489,8 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
     // A count commits on `change`, never on `input`, so nothing is announced while a value is
     // typed (criterion 32). A count change sends nothing and redraws only the totals, from the
     // last accepted All payload, and only while that result is shown: never after a failed
-    // refresh (PR-F1). During an update the busy state and "Updating…" stay.
+    // refresh (PR-F1). During an update the busy state and "Updating…" stay, and the next
+    // accepted result announces the change.
     function onRegionChange(event) {
         const index = event.target.dataset?.reviewCount;
         if (index === undefined) return;
@@ -468,11 +502,15 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
         input.value = String(count ?? previous);
         if (count === null || count === previous) return;
         counts.set(entry, count);
-        if (shownScope !== 'all' || allData === null) return;
+        if (shownScope !== 'all' || allData === null) {
+            announcePending = true;
+            return;
+        }
         const state = region.dataset.reviewState;
         const week = weekTotal(allData, counts);
         render('all', state, { bodyContent: weekContent(week), keepStatus: true });
-        if (state === 'ready') status.textContent = `Week preview updated: ${countText(week.prescribed_sets, 'prescribed set')}.`;
+        if (state === 'ready') status.textContent = updatedText(week);
+        else announcePending = true;
     }
 
     const onToggleClick = () => setOpen(!open);

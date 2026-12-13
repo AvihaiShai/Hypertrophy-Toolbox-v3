@@ -180,6 +180,7 @@ def test_axe_register_covers_every_route_in_both_themes_and_all_three_states() -
         f"{route}:{theme}" for route in _route_names() for theme in ("light", "dark")
     } | set(REGISTERED_STATES)
 
+    assert {"configuration:light", "configuration:dark"} <= expected
     assert set(_registered_keys()) == expected, (
         "AXE_REGISTER must hold exactly one entry per route per theme, plus the "
         "three deterministic states"

@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+
+{% block title %}Configuration - Hypertrophy Toolbox{% endblock %}
+{% block main_class %}ui-page-frame{% endblock %}
+
+{% block page_css %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/pages-user-profile.css') }}?v={{ app_version }}">
+{% endblock %}
+
+{% macro feedback(group) %}
+<div class="configuration-feedback">
+    <p role="status" aria-live="polite" aria-atomic="true" data-setting-status data-{{ group }}-text></p>
+    <button type="button" class="ui-btn ui-btn--small" data-check hidden>Check saved value</button>
+    <button type="button" class="ui-btn ui-btn--small" data-resume hidden>Resume editing</button>
+</div>
+{% endmacro %}
+
+{% block content %}
+<div id="configuration" class="user-profile-page ui-controls ui-controls--accent" data-page="configuration" data-testid="configuration-page">
+    <header class="ui-page-header" data-visual-surface data-visual-header>
+        <div>
+            <h1 class="ui-page-title">Configuration</h1>
+            <p>Changes save automatically.</p>
+        </div>
+    </header>
+    <section class="profile-panel ui-panel ui-panel--flush" data-visual-surface data-section="general" aria-labelledby="general-title">
+        <div class="profile-panel-header"><h2 id="general-title">General</h2></div>
+        <div class="profile-panel-content configuration-grid">
+            <form class="profile-field" data-group="week_start" aria-label="Week start" autocomplete="off">
+                <label for="profile-week-start">First day of the week</label>
+                <select class="ui-select" id="profile-week-start" name="week_start" aria-describedby="week-help">
+                    {% for day, period in week_labels.items() %}
+                    <option value="{{ day }}" {% if day == week_start %}selected{% endif %} data-period-label="{{ period }}">{{ day | capitalize }}</option>
+                    {% endfor %}
+                </select>
+                <p id="week-help">Sets the start of each week in Fatigue and in date pickers.</p>
+                {{ feedback('week') }}
+            </form>
+            <form class="profile-field" data-group="measurement_system" aria-label="Units" autocomplete="off">
+                <label for="profile-measurement-system">Measurement system</label>
+                <select class="ui-select" id="profile-measurement-system" name="measurement_system" aria-describedby="units-help">
+                    <option value="metric"{% if measurement_system == 'metric' %} selected{% endif %}>Metric</option>
+                    <option value="imperial"{% if measurement_system == 'imperial' %} selected{% endif %}>Imperial</option>
+                </select>
+                <p id="units-help">Sets the units you enter, see and export to Excel. Metric uses kg and cm. Imperial uses lb, ft and in.</p>
+                {{ feedback('units') }}
+            </form>
+        </div>
+    </section>
+    <div class="configuration-grid">
+        <section class="profile-panel ui-panel ui-panel--flush profile-calibration" data-visual-surface data-section="learned calibration" aria-labelledby="learning-title">
+            <div class="profile-panel-header"><h2 id="learning-title">Learned Calibration</h2></div>
+            <div class="profile-panel-content">
+                <p>Use recent scored sets to suggest a starting weight and rep range.</p>
+                <form id="profile-calibration-form" data-group="calibration_settings" autocomplete="off" tabindex="-1" class="profile-form" aria-label="Learned calibration mode">
+                    <fieldset class="preference-group" data-setting="calibration-mode">
+                        <legend>Learned suggestions</legend>
+                        <div class="ui-segmented ui-segmented--inset">
+                            {% for mode, label in [('off', 'Off'), ('suggest', 'Suggest')] %}
+                            <label class="ui-segmented__option segmented-option">
+                                <input class="ui-segmented__input" type="radio" name="calibration_mode" value="{{ mode }}" {% if calibration_mode == mode %}checked{% endif %}>
+                                <span class="ui-segmented__label">{{ label }}</span>
+                            </label>
+                            {% endfor %}
+                        </div>
+                    </fieldset>
+                    <fieldset class="preference-group" data-setting="related-calibration">
+                        <legend>Related exercise suggestions</legend>
+                        <label class="profile-checkbox-option ui-checkbox">
+                            <input class="ui-checkbox__input" type="checkbox" name="allow_related_exercise_learning" {% if calibration_allow_related %}checked{% endif %} {% if calibration_mode != 'suggest' %}disabled{% endif %}>
+                            <span>Use related lifts when there’s no exact log</span>
+                        </label>
+                    </fieldset>
+                    <a href="/user_profile#profile-calibration-content">Review learned lifts</a>
+                    {{ feedback('calibration') }}
+                </form>
+            </div>
+        </section>
+        <section class="profile-panel ui-panel ui-panel--flush profile-fatigue-context" data-visual-surface data-section="fatigue context" aria-labelledby="profile-fatigue-context-title">
+            <div class="profile-panel-header"><h2 id="profile-fatigue-context-title" tabindex="-1">Fatigue Context</h2></div>
+            <div class="profile-panel-content" id="profile-fatigue-context-content" tabindex="-1">
+                <form id="profile-fatigue-context-form" data-group="fatigue_context_settings" autocomplete="off" tabindex="-1" class="profile-form" aria-label="Fatigue context settings">
+                    <fieldset class="preference-group" data-setting="fatigue-context-enabled">
+                        <legend>Fatigue context</legend>
+                        <label class="profile-checkbox-option ui-checkbox">
+                            <input class="ui-checkbox__input" type="checkbox" name="fatigue_context_enabled" {% if fatigue_context_enabled %}checked{% endif %}>
+                            <span>Show fatigue context</span>
+                        </label>
+                    </fieldset>
+                    <p>Adds a note in Workout Controls and Progression. Your suggested weight, reps and sets stay the same.</p>
+                    <fieldset class="preference-group" data-setting="fatigue-context-source">
+                        <legend>Fatigue source</legend>
+                        <select name="fatigue_context_source" class="ui-select ui-select--disabled-outline" aria-label="Fatigue context source" {% if not fatigue_context_enabled %}disabled{% endif %}>
+                            <option value="both" {% if fatigue_context_source == 'both' %}selected{% endif %}>Planned and logged</option>
+                            <option value="planned" {% if fatigue_context_source == 'planned' %}selected{% endif %}>Planned only</option>
+                            <option value="logged" {% if fatigue_context_source == 'logged' %}selected{% endif %}>Logged only</option>
+                        </select>
+                    </fieldset>
+                    <fieldset class="preference-group" data-setting="fatigue-context-period">
+                        <legend>Fatigue window</legend>
+                        <select name="fatigue_context_period" class="ui-select ui-select--disabled-outline" aria-label="Fatigue context window" {% if not fatigue_context_enabled %}disabled{% endif %}>
+                            <option value="this_session" {% if fatigue_context_period == 'this_session' %}selected{% endif %}>Most recent session</option>
+                            <option value="this_week" {% if fatigue_context_period == 'this_week' %}selected{% endif %}>{{ week_labels[week_start] }}</option>
+                            <option value="last_4_weeks" {% if fatigue_context_period == 'last_4_weeks' %}selected{% endif %}>Last 4 weeks</option>
+                        </select>
+                    </fieldset>
+                    {{ feedback('fatigue-context') }}
+                </form>
+            </div>
+        </section>
+    </div>
+</div>
+{% endblock %}
