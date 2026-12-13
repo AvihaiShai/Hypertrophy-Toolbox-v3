@@ -4,8 +4,14 @@
 Section 0 sign-off). **Gate 1 approved 2026-12-13 with ten amendments** (see
 "Gate 1 approval and amendments"). Tracking issue
 [#902](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/902). This
-document is packet P0 and ships by its own PR from a branch off `main`, separate
-from [#887](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/887). Every
+document is packet P0; it shipped by its own PR from a branch off `main`, separate
+from [#887](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/887), and
+merged as PR [#903](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/903).
+**P1 complete 2026-12-13**; its output is recorded in "Evidence — P1 offline
+baseline and instruction audit". On 2026-12-13 the owner accepted P1's findings
+in principle, with corrections, then gave final checkpoint approval the same day. The
+Evidence ships by PR [#904](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/904);
+no implementation packet starts until that PR is merged. Every
 packet stops for owner review (Gate 2) before its commit. This brief covers a
 future workflow refactor. No agent, instruction, permission or model selection
 changes here. Codex drafted Section 0 and Fable reviewed it. From Gate 0 onward,
@@ -848,10 +854,665 @@ Edits to the Owner checkpoint row, the Revised sequence note, the first added st
 
 ---
 
+## Evidence — P1 offline baseline and instruction audit (2026-12-13)
+
+The primary session ran P1 and `product-manager` recorded its output here. No
+instruction file was edited and no live model call was made. Every figure below
+comes from the pinned revision or from existing local records. The owner reviewed the
+findings on 2026-12-13 and accepted them in principle with corrections; this section
+applies those corrections, and the owner's message is recorded under "Owner checkpoint".
+Final approval followed on 2026-12-13.
+
+### 1. Pinned baseline
+
+- **Base revision:** `aecba2761e97bd9c1048dfafe4a9aeedfdda7c00` (`main` after PR #903). Every
+  size, citation check and duplicate count reads file blobs from this revision, never the
+  working tree. The per-file table in section 5 carries each blob id.
+- **Instruction set:** 52 files, 6,236 lines, 50,250 words, about 97,800 tokens (characters
+  divided by four). Without the five hooks, which run as programs and are not loaded as
+  context: 47 files, 3,637 lines, about 67,000 tokens.
+- **Usage records:** 406 local subagent transcripts from 63 sessions, 2026-11-12 to
+  2026-12-13, frozen at a cutoff: every record stamped after `2026-12-13T16:30:00Z` is
+  ignored. Each assistant message is counted once by message id. Local records keep
+  changing: older ones age out and new runs arrive. When this Evidence was corrected, the
+  same aggregation without a cutoff counted 412 runs; six began after P1 measured.
+  Re-running the snapshot script at the cutoff reproduced the recorded table (406 runs, 63
+  sessions, every median) and wrote a byte-identical file on two consecutive runs.
+- **Consult records:** 56 lines in the local consult log, 2026-09-03 to 2026-12-07. Every
+  consult appends to the log, so its first 56 lines were copied.
+- **Evaluation inputs:** five read-only scripts, the frozen usage snapshot, the copied
+  consult records and the audit outputs, pinned in "Pinned evaluation inputs" below.
+
+| Surface | Files | Lines | Est. tokens |
+|---|---:|---:|---:|
+| Workflow guides (`docs/ai_workflow/`) | 9 | 1,623 | 29,292 |
+| Hooks (read only) | 5 | 2,599 | 30,759 |
+| Subsystem rules | 6 | 632 | 10,246 |
+| Folder-level `CLAUDE.md` | 6 | 256 | 8,529 |
+| Commands | 8 | 424 | 7,489 |
+| Charters | 10 | 439 | 7,450 |
+| Root `CLAUDE.md` and `AGENTS.md` | 2 | 140 | 2,586 |
+| Skills | 6 | 123 | 1,456 |
+
+#### Usage baseline by agent type (medians per run)
+
+"New tokens" is uncached input plus cache writes plus output. "Total input" is uncached
+input plus cache writes plus cache reads; it leaves out output, so new tokens plus cache
+reads exceeds total input by the output tokens. "Active seconds" sums gaps of five minutes
+or less between records.
+
+| Agent type | Runs | Sessions | New tokens | Total input | Requests | Active s |
+|---|---:|---:|---:|---:|---:|---:|
+| `general-purpose` (built in) | 116 | 27 | 115,802 | 1,971,099 | 24 | 253 |
+| `code-reviewer` | 46 | 34 | 144,902 | 1,875,001 | 25 | 214 |
+| `product-risk-reviewer` | 45 | 29 | 110,223 | 1,537,611 | 19 | 173 |
+| `Explore` (built in) | 41 | 17 | 94,275 | 1,489,984 | 25 | 239 |
+| `architecture-reviewer` | 38 | 28 | 127,870 | 1,323,137 | 16 | 169 |
+| `unslop-reviewer` | 29 | 26 | 110,186 | 767,962 | 12 | 145 |
+| `test-strategist` | 26 | 22 | 161,587 | 2,300,900 | 23 | 275 |
+| `product-manager` | 20 | 16 | 890,321 | 12,456,318 | 60 | 1,567 |
+| `senior-developer` | 18 | 13 | 347,522 | 21,283,537 | 87 | 1,933 |
+| `automation-qa` | 17 | 10 | 436,836 | 11,542,610 | 65 | 1,396 |
+| `manual-qa-reviewer` | 6 | 5 | 181,554 | 6,146,143 | 52 | 445 |
+| `Plan` (built in) | 1 | 1 | 434,420 | 7,801,817 | 68 | 905 |
+| `claude-code-guide` (built in) | 1 | 1 | 133,024 | 415,946 | 6 | 137 |
+| `web-fetch` (built in) | 2 | 2 | 44,001 | 68,444 | 3 | 52 |
+| `manager` | 0 | 0 | — | — | — | — |
+
+The first version of this table left out the four runs of `Plan`, `claude-code-guide` and
+`web-fetch`. They were always inside the all-runs totals. Together they are 655,446 new
+tokens (0.6% of the total) and 8,354,652 total input (0.3%); the rows now sum to 406.
+`code-reviewer` and `manual-qa-reviewer` show one active second less than the first
+version, because the frozen snapshot truncates seconds per run; the table follows the
+snapshot.
+
+All 406 runs together, at the cutoff: 106,621,205 new tokens (about 106.6 million),
+2,396,826,318 cache-read tokens (about 2.4 billion), 2,487,199,376 total input and 60.9
+active hours. Since 2026-11-27, 193 of 243 runs answered on Opus, 46 on Sonnet, 1 on Haiku
+and 3 on Fable; all three Fable runs requested Fable explicitly.
+
+**What the baseline cannot show.** Review quality has no offline measure until P5's seeded
+cases exist, so it stays unknown. "Unnecessary agent calls" has no direct measure either;
+the cold resumes in F1 are the only instances identified.
+
+#### Pinned evaluation inputs
+
+- **Instruction baseline.** The blob ids at base revision
+  `aecba2761e97bd9c1048dfafe4a9aeedfdda7c00` listed in section 5 (shown abbreviated; the
+  base revision and the path give the full id). They are in Git, public and durable. They
+  are the "current" arm of any later comparison and stay retrievable after the files are
+  edited.
+- **Everything else** lives under the gitignored `artifacts/astra-fable-workflow/p1/` on the
+  owner's machine. A hash in this document detects a change to those files; it cannot
+  restore them. The folder must be kept, and left out of artifact cleanups, until P5
+  closes.
+- **Frozen usage table.** One row per run, numbers and identifiers only: no prompt,
+  description or answer text.
+- **Interpreter.** Python 3.15.1 from the repository `.venv`.
+
+| File | What | SHA-256 |
+|---|---|---|
+| `p1_audit.py` | Sizes, citations, duplicates, provenance, council records; reads blobs at the given revision | `a30ba8a044f4dee17c81719722e3f7074bd8275f52f58db438c8511e8ffa8047` |
+| `p1_usage.py` | Usage aggregation used for the first P1 table (no cutoff) | `ab155485f8172852993fe7ea1fcbdf605adfe5fd327f4f07720e30f952c08494` |
+| `p1_resume.py` | Per-invocation usage of one run, split at idle gaps | `61ac4fffd5b05c68166d65a4c91ac3004e2c1ba5f2ffda79f5fc9649ca7c34f0` |
+| `p1_table.py` | Per-file table generator as first submitted (the table in section 5 is the authority after the owner's rulings) | `01f57f4ed197171477c0e73e12a947e4452651d77d75611f65c0c9d86adb19f7` |
+| `p1_snapshot.py` | Usage aggregation with a cutoff; writes the frozen per-run table | `798c953c20687bdc69e71c9b2d83b98c630aac96c18240d7682f8de56df6d790` |
+| `usage-snapshot-20261213T1630Z.csv` | Frozen usage baseline: 406 runs, one row each | `bac68abe891d0a8ca119baeebbbedb4a83fdd11e3a5577d9336c12877c7bc6ed` |
+| `usage-summary-20261213T1630Z.txt` | Per-type medians and totals printed from that snapshot | `faf651685ecd1597193313c065010ffe3b6528f50e4a92a474fa4fe0a53fba0c` |
+| `consult-log-first56.jsonl` | The 56 consult records P1 measured | `e78eee57500e322f4c8e401dc78027ec059587578c6f4404fa20ffa09c9a7b48` |
+| `audit-manifest.txt` | 52 files with blob id, lines, words, estimated tokens | `798f8cfc54816a76903678b201ceadeb8127e6e70810d0dfbb7f36390348f374` |
+| `audit-citations.txt` | Path and line-number citation check | `b650bb5028f39c9c7cfd30a0aee27012da5aa45b24640e6ba37ddbb7019e1ad6` |
+| `audit-duplicates.txt` | Shared 12-word runs between files | `c4a93455032e54508f98853eab92396ed1376a0ada66465886ae1d63bd3cae59` |
+| `audit-provenance.txt` | Provenance share of four instruction files | `6f74893b9a8a6cad5d39812da33c10425ae29de3bf309a09da6d1f086c50f775` |
+| `audit-councils.txt` | Provenance blocks and whether each recorded ID still has a local record (moves as records age out) | `8efeadf77e4ba3a0ca3480fb981c07effcc021804a5afb67d68e530d73aa3674` |
+
+Commands that reproduce them (`<records>` stands for the local Claude project records
+folder):
+
+```
+python p1_audit.py <repo> aecba2761e97bd9c1048dfafe4a9aeedfdda7c00 manifest|citations|duplicates|provenance
+python p1_audit.py <repo> aecba2761e97bd9c1048dfafe4a9aeedfdda7c00 councils <records>
+python p1_snapshot.py <records> 2026-12-13T16:30:00Z usage-snapshot-20261213T1630Z.csv
+python p1_resume.py <records> <run id> 60
+```
+
+**What reproduces and what does not.** The four repository sections (manifest, citations,
+duplicates, provenance) reproduce from the base revision alone for as long as the script is
+kept. The usage snapshot reproduces only while the transcripts still exist locally (about a
+month); after that the frozen file is the record. `audit-councils.txt` depends on local
+records and is a dated observation.
+
+**Precondition for any instruction edit.** No instruction edit starts until these hold:
+- (a) this Evidence, with the pin table, is committed and merged (PR #904);
+- (b) every later comparison names its "current" arm by the blob ids in section 5;
+- (c) before any reviewer-behavior change is drafted or evaluated, P5's seeded cases are
+  committed and their commit is recorded here, and both arms run on that same commit of the
+  cases with the same model and limits. Gate 1 settled that the cases are tracked synthetic
+  cases (amendment 7); the artifact list plans them in `docs/astra-fable-workflow/eval-cases/`;
+- (d) each implementation PR states the base revision it measured against.
+
+**Open option for the owner.** The scripts and the frozen snapshot are local only.
+Tracking them in the repository would make the pin durable. That is the owner's call; this
+Evidence does not propose a change of plan. Decided 2026-12-13: the raw snapshot, consult
+records and identifiers stay private, the pinned files are preserved through P5, and
+sanitized tooling is a separate PR (see "Owner checkpoint").
+
+### 2. Findings, in priority order
+
+Priority reflects expected effect on reliability, quality and efficiency, and how cheaply the
+change can be made.
+
+#### F1 — Resuming an agent after its cache has expired re-sends its whole context (efficiency, high)
+
+- **Evidence.** Split at idle gaps over 60 seconds, this plan's council `product-manager`
+  shows six invocations:
+
+| Start (UTC) | Requests | First-request cache write | First-request cache read |
+|---|---:|---:|---:|
+| 13:25:26 | 12 | 21,989 | 5,243 |
+| 13:27:44 | 5 | 724 | 108,222 |
+| 13:33:09 | 3 | 8,400 | 131,091 |
+| 13:35:52 | 1 | 14,336 | 147,430 |
+| 14:42:54 | 7 | 165,473 | 0 |
+| 15:29:08 | 3 | 176,129 | 0 |
+
+- **Cold invocations.** The last two began 67 and 46 minutes after the previous invocation
+  began, read nothing from cache, and produced 7,833 and 1,675 output tokens. They used
+  182,958 and 182,066 of that agent's 568,651 new tokens, and 1,200,567 and 533,469 of its
+  3,778,643 total input. The cache entries in the records are five-minute entries.
+- **Why it happens by rule.** `council-plan.md` step 4 and the provenance block require
+  resuming the same `product-manager` for the response matrix and Plan v2, with no regard
+  for elapsed time. An owner gate almost always takes longer than five minutes.
+- **Size of the role.** `product-manager` is the most expensive role per run: a median of
+  890,321 new tokens against 110,000–162,000 for each reviewer.
+- **Recommendation.** Resume the same writer while the next step follows within minutes
+  (the matrix and Plan v2 straight after the reviews). After an owner gate or any long
+  pause, a fresh `product-manager` may take over, provided the planning document itself
+  carries what the writer needs: the decisions, dispositions, reviewers' findings and open
+  items. The lead then passes only the path, the task and the new owner decisions. If the
+  document does not carry that, bring it up to date first, or resume.
+- **Owner decision.** Made 2026-12-13: a fresh writer is allowed after a long pause when the
+  planning artifact contains sufficient context.
+- **Expected benefit.** From the subagent records, the council's `product-manager` used
+  568,651 new tokens and 3,778,643 total input; the three reviewers 206,723 and 1,534,263;
+  together 775,374 new tokens and 5,312,906 total input. The lead session's own tokens are
+  not in these records.
+  - *New tokens.* A fresh writer starts at about 27,000 tokens and reads the then 857-line
+    document for about 19,000 more, so each cold resume avoided saves roughly 120,000 new
+    tokens: about 240,000 of 775,374 on this council (about 31%).
+  - *Total input.* A fresh writer carrying about 46,000–50,000 tokens per request, with two
+    extra requests to read the document, would carry roughly 450,000 and 240,000 where the
+    cold invocations carried 1,200,567 and 533,469: a saving of about 1.0 million of
+    5,312,906 (about 20%).
+  - *One unpaired observation*, outside the frozen baseline because it ran after the cutoff:
+    the fresh `product-manager` that first wrote this Evidence used 97,554 new tokens and
+    555,361 total input over 10 requests to write 397 lines.
+  - Both shares are estimates from one council, not paired measurements. A3's target is
+    defined on median total input per task counting all participants, so it stays
+    unverified until P5.
+
+#### F2 — The gate skills do not run what the gates require (reliability, high)
+
+- **Evidence.** `/verify-suite` runs `pytest tests/ -q` and then
+  `npx playwright test --project=chromium`. It does not run Vitest, although
+  `JS Unit (Vitest)` has been a required check since 2026-12-07 and `QUALITY_GATE.md` says
+  "neither `/run-tests` nor `/verify-suite` runs Vitest". It does not set
+  `PW_VISUAL_SEED=1`, although `QUALITY_GATE.md` records that without it 36 of the 66 visual
+  tests fail on unmodified CSS. The repository's own runner, `npm run test:e2e`
+  (`scripts/run-playwright.ps1`), handles the seeded phase. `/run-tests` and `/verify-suite`
+  run pytest serially, while `tests/CLAUDE.md` names `-n 8 --dist loadfile` as the
+  recommended fast lane.
+- **Consequence.** The skill's instruction "declare success only if both are green" cannot
+  be met by a default run, and a green `/verify-suite` still leaves one required check
+  unrun.
+- **Recommendation.** Point `/run-tests`, `/run-e2e` and `/verify-suite` at the maintained
+  runners or the documented flags, and add the Vitest step to `/verify-suite` and
+  `/verify-and-polish`. Text PR; no reviewer behavior changes.
+- **Local verification is not CI coverage.** The 13 required checks on `main` are:
+  `Run Tests`, `E2E Functional (Chromium)`, `E2E Backup (Chromium, isolated)`,
+  `E2E Smoke (Chromium)`, `Type Check (tsc blocking + pyright measure-only)`,
+  `Code Linting`, `Frontend Build (npm ci + SCSS)`, `Security Audit`,
+  `E2E Fatigue Context (Chromium, non-required)`,
+  `E2E Erase Flow (Chromium, isolated, non-required)`, `Test Inventory Drift`,
+  `JS Supply Chain (npm audit, non-required)` and `JS Unit (Vitest)`. Three names carry a
+  deliberate "(non-required)" suffix and are required all the same. After F2 the three
+  skills run the test code behind seven of them (`Run Tests`, the five Chromium E2E checks
+  and `JS Unit (Vitest)`), but on Windows and in one Playwright project, where CI runs on
+  Ubuntu with its own baselines and isolated jobs. Six have no counterpart in these skills:
+  type check, linting, frontend build, security audit, test inventory drift and the npm
+  audit.
+- **Requirement of the F2 edit.** The skill text says "local verification passed" and names
+  CI as the authority for the required checks: a green local run is necessary, not
+  sufficient.
+- **Expected benefit.** One required check (`JS Unit (Vitest)`) no longer goes unrun
+  locally, and false reds from the missing visual seed stop. Not verified here: no suite was
+  run, and the timing figures in `tests/CLAUDE.md` and the "~7m" in `/run-e2e` were not
+  re-measured.
+- **Permissions.** Owner ruling 2026-12-13: the runner improvements are approved without
+  changing permissions. The project permission allowlist is not changed by this plan, so
+  `npm run test:*` commands will prompt.
+
+#### F3 — More than half of the line-number citations are stale (quality, high)
+
+- **Evidence.** The instruction set cites 931 file paths; none is broken. The 29 that do not
+  resolve are placeholders, examples or deliberately named retired files. Of 39 citations
+  that carry a line number, 22 no longer point at the thing they name, and in the reviewer
+  charters 7 of 8 are stale.
+
+| File | Stale citations | Example: cited → actual |
+|---|---:|---|
+| `.claude/agents/architecture-reviewer.md` | 4 | `utils/database.py:185` (class) → 290; `:414` (`__enter__`/`__exit__`) → 522, 525 |
+| `.claude/agents/code-reviewer.md` | 2 | `routes/filters.py:142-149` (validators) → `utils/filter_registry.py` 67, 72 |
+| `.claude/agents/test-strategist.md` | 1 | `e2e/program-backup.spec.ts:79` → a blank line |
+| `.claude/rules/database.md` | 5 | `_DB_LOCK` at `database.py:24` → 29; `FLASK_DEBUG` at `:88` → 93 |
+| `.claude/rules/debugging.md` | 1 | `_DB_LOCK` at `database.py:24` → 29 |
+| `.claude/rules/routes.md` | 2 | `POST /erase-data` at `app.py:157` → 166; XHR detection at `utils/errors.py:47-64` → 71 |
+| `.claude/rules/testing.md` | 1 | `DatabaseHandler.__init__` at `database.py:294` → 297 |
+| `utils/CLAUDE.md` | 2 | `database.py:285` (class) → 290 |
+| `docs/ai_workflow/DOC_RETENTION.md` | 2 | `read_text()` at `test_css_wp4_4_a_baseline_contracts.py:34` → 65 |
+| `docs/ai_workflow/PARALLEL_WORKFLOW.md` | 1 | WAL at `utils/database.py:90` → 95 |
+| `docs/ai_workflow/QUALITY_GATE.md` | 1 | `e2e/program-backup.spec.ts:79` → a blank line |
+
+- **Caveats.** One of the 22, the second citation in `DOC_RETENTION.md`, is judged stale
+  from its context. The script does not catch bare forms such as "(line 84)"; `database.md`
+  and `routes.md` hold at least eight more of those, and the ones checked have also drifted.
+- **Recommendation.** Replace line numbers with symbol names in these eleven files, and add
+  the path-existence contract already planned in P2. These are citation-only corrections,
+  which the owner ruled do not need P5.
+- **Expected benefit.** Reviewers and implementers stop being pointed at unrelated code. A
+  symbol name survives edits; 13 of these 22 citations drifted by ten lines or fewer, which
+  is ordinary editing.
+
+#### F4 — `code-reviewer` is the required reviewer for change types its charter does not cover (quality, high; needs P5)
+
+- **Evidence.** `QUALITY_GATE.md` names `code-reviewer` for tooling scripts, CI workflows
+  and AI workflow or agent configuration. Its charter has five rules, all for the Flask
+  application: SQL injection, response contract, database access, logging and blueprint
+  registration. For this plan's own packets it is the only required reviewer, and none of
+  the five rules addresses a charter, a workflow guide or the consult adapter. It is also
+  the most-run reviewer (46 runs).
+- **Recommendation.** Add a short section per assigned change type: scripts (argument
+  vectors, exit codes, a test that covers the change), workflow configuration (contract
+  tests, one canonical home per rule) and CI (required check names). This changes reviewer
+  behavior, so it ships only after it passes P5.
+- **Expected benefit.** A review that can find defects in three of the eight change types it
+  is assigned to.
+
+#### F5 — Agent-ID provenance takes half of the council instructions and loses its value in weeks (efficiency and process, medium; owner decision)
+
+- **Evidence, text.** Paragraphs about agent IDs, stamping, resuming and evidence gaps hold
+  52% of the 1,359 words in `council-plan.md`, 74% of `product-manager.md` and 35% of
+  `PLAN_REVIEW_TEMPLATE.md`. This is a keyword-by-paragraph measure and is approximate.
+- **Evidence, use.** Eleven planning documents carry the provenance block. Six hold agent
+  IDs, 28 in all. For the four older documents, 20 IDs, no transcript exists locally any
+  more, so those IDs can no longer be traced to anything. Five documents carry the block
+  with no ID.
+- **Replay.** With a successful resume, a failed resume or a missing ID, a compact record
+  (date; which roles ran; which model; same writer resumed or fresh; the IDs the lead has)
+  lets a reader reconstruct who wrote each section and whether all three reviews ran. Where
+  an ID is missing or its transcript has aged out, what is lost is the ability to open the
+  exact transcript, which exists only on this machine and only for a few weeks.
+- **Recommendation.** Replace the ID hand-back procedure with a compact record: date; which
+  roles ran; which model answered, where known; same writer resumed or fresh; and the agent
+  IDs the lead has, written as given, with `not recorded` where it has none. No hand-back,
+  stamping or evidence-gap procedure, and no rerun to obtain an ID. The existing hard rule
+  "never invent an agent ID" stays.
+- **Owner decision.** Made 2026-12-13: compact provenance, retaining available IDs, without
+  lengthy procedures. This was the decision the plan reserved for the owner after P1(c).
+- **Expected benefit.** Most of the earlier estimate of about 700 fewer words in
+  `council-plan.md` and about 330 in `product-manager.md`; those figures are now the upper
+  bound, because an ID line stays. In tokens this is small: a charter's 330 words is about
+  440 tokens, re-read on each of a median 60 requests, so about 26,000 total input per
+  `product-manager` run (0.2%). The real gain is that no rule forces a resume; F1 already
+  counts that saving, so it is not counted again here.
+
+#### F6 — Stale or conflicting guidance beyond line numbers (quality, medium)
+
+| Ref | Where | What |
+|---|---|---|
+| a | `.claude/commands/status.md` step 6 | Tells the reader to retain worktrees "under the signed cleanup-sequence hold". `AUTONOMY.md` records that the campaign closed on 2026-11-10 and that hold "impose[s] no current obligation". The same command says "CLAUDE.md calls this canonical" of the master handover, which `CLAUDE.md` no longer does |
+| b | `.claude/agents/product-risk-reviewer.md`, root `CLAUDE.md` | The charter cites `CLAUDE.md` §2 "Startup sequence" (the heading is "Startup") and §1 "Core workflows" (no such heading). Its rule that Effective and Raw sets are "always shown side-by-side, never one alone" is confirmed for the two summary pages, weekly and session (owner ruling 2026-12-13). Under Weekly Summary, `docs/product/APP_FLOW.md` says `counting_mode` "has no UI control" and that "the page renders both counts side by side instead of switching between them". At the base revision the shared partial `templates/partials/_summary_panels.html` renders an "Effective Sets" and a "Raw Sets" column for both the weekly and the session table. The imprecise text is root `CLAUDE.md`'s terminology row, which defines `CountingMode` as "which set number to display"; per the ruling, `CountingMode` determines the primary metric |
+| c | `.claude/agents/architecture-reviewer.md` | Lists "known legacy exceptions" to the response contract by line number. `routes.md` says those were cleaned up on 2026-05-21, and none of the cited lines holds such a shape |
+| d | `templates/CLAUDE.md`, `.claude/rules/frontend.md` | Neither matches the application. At the base revision `templates/base.html` has nine top-level destinations in this order: Plan (`/workout_plan`), Log (`/workout_log`), Analyze (a menu holding Weekly `/weekly_summary`, Session `/session_summary` and Fatigue `/fatigue`), Progress (`/progression`), Profile (`/user_profile`), Configuration (`/configuration`), Body Composition (`/body_composition`), Distribute (`/volume_splitter`), Backup (`/backup`). `templates/CLAUDE.md` lists five; `frontend.md` lists eight and lacks Configuration and Fatigue |
+| e | `QUALITY_GATE.md` "Known exceptions", repeated in `test-strategist.md` | A baseline dated 2026-05-10 whose one entry cites a line that is now blank |
+| f | `tests/CLAUDE.md`, `/run-e2e` | Timing figures with no date ("≈195s", "≈76s", "~7m"); not re-measured here |
+
+- **Recommendation.** Correct a, e and f and remove c as text corrections. Item b: correct
+  the charter's two section names (citation-only) and keep its side-by-side rule as
+  written; reword root `CLAUDE.md`'s `CountingMode` row to say it selects the primary
+  metric. Any rewording of what the reviewer flags, for example scoping the rule to the two
+  summary pages, changes reviewer behavior and goes through P5. Item d: correct both files
+  to `templates/base.html`, including Configuration, and name `base.html` as the source.
+- **Owner decision.** Made 2026-12-13: both summary pages keep Raw and Effective counts side
+  by side; `CountingMode` determines the primary metric; navigation guidance follows the
+  actual `base.html`, including Configuration.
+
+#### F7 — Fixed startup context is re-read on every request; instruction trimming alone cannot reach the 20% target (efficiency, medium)
+
+- **Evidence.** A reviewer's first request carries a median of 15,700–17,600 tokens before
+  it reads anything, and re-reading that on each later request is 17–28% of its total input.
+  For `general-purpose` the figures are 40,213 tokens and 49%. Of a reviewer's startup, the
+  repository contributes root `CLAUDE.md` (about 2,200 tokens) and the charter (300–1,200).
+  A user-level memory index of about 4,500 tokens is also injected into every subagent; it
+  sits outside the repository and outside this plan's scope.
+- **Reading.** The repository text loaded at startup is about a fifth of the startup
+  context, so halving it would save roughly 2–3% of a reviewer's input. The larger levers
+  are the number of requests per run, how much each agent is told to read, cold resumes
+  (F1) and which agent type is used.
+- **Recommendation.** Keep the handoff rule planned in P4 (name the section, not the file).
+  Add routing guidance, in this order: (1) a simple search, for a known file, symbol or
+  string, is done by the lead directly, with no agent; (2) a broad read-only search may go to
+  `Explore` where it is worth an agent and the delegation is authorized (root `CLAUDE.md`:
+  reasoning effort does not authorize additional agents, and optional agents need the
+  owner's authorization); (3) `general-purpose` is kept for work that must write.
+  `general-purpose` is the most-used type (116 runs, 4.3 per session) and starts with 2.4
+  times a reviewer's context.
+- **Owner decision.** Made 2026-12-13: direct lookup for simple searches first, then
+  authorized `Explore` delegation where worthwhile.
+- **Expected benefit.** `Explore` starts with 16,431 tokens of context against 40,213 for
+  `general-purpose`, about 24,000 fewer. All figures are estimates.
+  - *A run that fits `Explore`.* New tokens fall by about 24,000 once, because the startup
+    context is written to cache on the first request, against a median of 115,802 per
+    `general-purpose` run. Total input falls by about 24,000 on each of about 24 requests,
+    roughly 570,000 against a median of 1,971,099.
+  - *A search the lead does directly.* The whole run is avoided (median `Explore` run:
+    94,275 new tokens, 1,489,984 total input), at the price of the lookup's results entering
+    the lead's own context, which these records do not measure.
+  - How many of the 116 runs fit either route is unknown; their descriptions mix scans and
+    reviews with drafting.
+
+#### F8 — The same rule is written in several places (maintainability, medium)
+
+- **Evidence.** Shared 12-word runs between file pairs: `database.md` and `debugging.md` 38
+  (the "Typical failures" table, including the same stale `_DB_LOCK` citation in both);
+  `test-strategist.md` and `unslop.md` 45; `worktree.md` and `PARALLEL_WORKFLOW.md` 41;
+  `AUTONOMY.md` and `CONSULT_PROTOCOL.md` 23 (host limitations); `consult.md` and
+  `CONSULT_PROTOCOL.md` 11; `council-plan.md` and `PLAN_REVIEW_TEMPLATE.md` 11. The
+  blueprint-registration rule appears in 7 files, the `DatabaseHandler` rule in 9 and the
+  logger rule in 9.
+- **Recommendation.** One canonical home each, with pointers: the failures table in
+  `debugging.md`, the blueprint rule in `routes.md`, host limitations in
+  `CONSULT_PROTOCOL.md`, the worktree command in `worktree.md`. Leave the rule statements
+  inside reviewer charters in place: a reviewer needs them in its own charter, and removing
+  them would change reviewer behavior.
+- **Expected benefit.** Fewer places for a fact to go stale. Token savings are small, a few
+  hundred per affected file.
+
+#### F9 — History sits inside files that are loaded as guidance (efficiency, medium; handle with care)
+
+- **Evidence.** `e2e/CLAUDE.md` is the largest path-loaded instruction file at about 6,000
+  tokens, nearly three times root `CLAUDE.md`. Two sections hold two thirds of it: the CI
+  inclusion contract (1,181 words) and the visual spec contract (913 words). Elsewhere:
+  "Recorded dispositions" in `DOC_RETENTION.md` (555 words, assessed 2026-08-04), the
+  Operation A lifecycle section in `WORKSTREAM_OWNERSHIP.md` (406 words, for a campaign
+  closed on 2026-11-10), and `CROSS_MODEL_ORCHESTRATION_PLAN.md` (about 4,400 tokens, a
+  closed design record among live guides).
+- **Recommendation.** Only dated history moves: past measurements, closed-campaign narrative
+  and recorded dispositions. Every rule that is still in force stays where agents load it,
+  or is replaced by a pointer to a named owning document that states it. `e2e/CLAUDE.md`'s
+  CI inclusion contract and visual spec contract are active rules: their rule statements
+  stay, and only the history around them is a candidate. Each move is shown in its packet's
+  diff at Gate 2.
+- **Not decided by this ruling.** Retiring `CROSS_MODEL_ORCHESTRATION_PLAN.md` deletes a
+  file under `docs/ai_workflow/`, which changes the test inventory, and follows the
+  retention procedure. It is raised with the owner in its own packet. The owner deferred it
+  on 2026-12-13.
+- **Owner decision.** Made 2026-12-13: move historical material selectively, preserving
+  active contracts.
+- **Expected benefit.** Up to about 4,000 fewer new tokens once per agent that loads an
+  `e2e/` file, and the same amount again in total input on each later request of that run.
+  How often that happens was not measured. The "up to" depends on how much proves to be
+  history once the active rules are kept.
+
+#### F10 — Role evaluation (P1(d))
+
+| Role | Evidence over 31 days | Recommendation |
+|---|---|---|
+| `manager` | No `manager` run among the 406 subagent transcripts, and a text search of 199 session records found no `manager` dispatch. The primary session orchestrates instead. Its charter is almost entirely the provenance procedure | Keep, dormant (owner ruling 2026-12-13); no P7 for it, and the charter is not retired. Its provenance text follows F5: by the same keyword measure, 98% of its 406 words are provenance paragraphs, so that edit is most of the file. The charter must still describe a role the lead can dispatch |
+| `manual-qa-reviewer` | 6 runs in 5 sessions, none since 2026-11-28 | Keep; re-check at the next review. Evidence is thin either way |
+| `automation-qa` | 17 runs in 10 sessions; heavy per run | Keep. Its value (acceptance cases the developer's tests missed) cannot be measured offline |
+| `product-manager` | 20 runs; costliest per run | Keep; apply F1 |
+| `senior-developer` | 18 runs in 13 sessions | Keep |
+| Five reviewers | 26–46 runs each | Keep all five separate. `code-reviewer` and `unslop-reviewer` run as a pair, but they check different things; no merge is recommended |
+
+No role removal is recommended on this evidence, and the owner ruled that `manager` stays,
+dormant.
+
+#### F11 — Consult history (baseline for P3 and P6a; no new recommendation)
+
+- Claude asking Codex: 19 consults, 13 succeeded. The answering model and the cost were
+  recorded in none of the 13. Median 152 seconds.
+- Codex asking Claude: 37 consults, 35 succeeded, all requesting Claude Haiku 4.5. In 34 of
+  the 35 the record lists two answering models, Haiku 4.5 and Haiku 5.5. Known cost $5.18
+  in total, about $0.15 each. Median 46 seconds. The last one ran on 2026-11-29.
+- This confirms P3's three-way model check (a two-model answer is the normal case) and
+  P6a's change of defaults.
+
+#### Observation O1 — outside this plan's scope
+
+During this work the destructive-command guard rejected two read-only audit commands as
+"unbalanced quoting; the command cannot be classified". The two refusals named the hook at
+two different paths, the project copy and a user-level copy, so both registrations appear to
+run. Hooks and user-level settings are outside this plan; this is recorded for the owner
+only.
+
+### 3. Recommended order for P8 and its neighbours
+
+Every ruling below was given on 2026-12-13 and accepts the finding in principle; the
+owner's final approval of this corrected Evidence followed the same day.
+
+| Order | Change | Finding | Needs P5 | Owner decision |
+|---|---|---|---|---|
+| 1 | Gate skills run the required checks; their text reports local verification and names CI as the authority | F2 | No | Approved; permissions unchanged, so `npm run test:*` prompts |
+| 2 | Line numbers become symbol names (11 files) | F3 | No (citation-only) | Accepted as recommended |
+| 3 | Fresh planning writer after a long pause, when the document carries the context | F1 | No | Accepted: fresh writer allowed when the document carries sufficient context |
+| 4 | Compact provenance record, keeping available IDs | F5 | No | Accepted: compact record, available IDs kept, no lengthy procedure |
+| 5 | Stale and conflicting guidance corrected | F6 | Only a change to what the reviewer flags | Accepted: side-by-side kept on both summary pages; `CountingMode` sets the primary metric; nav follows `base.html` |
+| 6 | `code-reviewer` covers its assigned change types | F4 | Yes | Accepted; ships only after P5 |
+| 7 | Routing guidance: direct lookup, then `Explore`, `general-purpose` for writes | F7 | No | Accepted: direct lookup first, then authorized `Explore` |
+| 8 | One canonical home per repeated rule | F8 | No | Accepted as recommended |
+| 9 | Dated history moved out of loaded guidance; active rules stay | F9 | No | Accepted: selective moves, active contracts kept; the retirement of `CROSS_MODEL_ORCHESTRATION_PLAN.md` is deferred |
+| 10 | `manager` stays dormant; its provenance text follows F5 | F10 | — | Keep dormant; no P7 |
+
+### 4. The 20% target
+
+A3 defines meaningful savings as at least 20% lower median total input tokens per task on
+the context-heavy cases, with no increase in median elapsed time or measured spend in each
+task group, counting all participants. P1's figures cannot test that target: they come from
+subagent records only, the lead session's tokens are not in them, and none is a paired
+measurement. What they give is an estimate per finding in both measures.
+
+| Finding | New tokens | Total input |
+|---|---|---|
+| F1 | Estimate: about 120,000 per cold resume avoided; about 240,000 of 775,374 on this council (about 31%) | Estimate: about 1.0 million of 5,312,906 on this council (about 20%) |
+| F5 | Not measured; small. The resume saving is counted under F1 | Estimate: about 26,000 per `product-manager` run (0.2%) |
+| F7 | Estimate: about 24,000 once per run routed to `Explore`, against a median of 115,802; a direct lookup avoids a median `Explore` run of 94,275. Share of runs that fit: not measured | Estimate: about 570,000 per run routed to `Explore`, against a median of 1,971,099; a direct lookup avoids a median `Explore` run of 1,489,984, less the lead's added context (not measured) |
+| F9 | Estimate: up to about 4,000 once per agent that loads an `e2e/` file; frequency not measured | Estimate: up to about 4,000 on each later request of that run; frequency not measured |
+
+On this one council, F1's estimate is about 31% of new tokens and about 20% of total input,
+among subagents only. That is at the edge of A3's threshold, and it is not a paired
+measurement. Trimming instruction text contributes little in either measure: see F5 and F9
+above, and F7's reading of about 2–3% of a reviewer's input. The target stays unverified
+until P5.
+
+### 5. Per-file dispositions
+
+52 rows, each with its blob id at the base revision. 21 files need no change, are read only
+or are already covered by the plan; 31 have a proposed edit or an owner decision.
+
+| File | Blob | Lines | Est. tokens | Disposition | Finding |
+|---|---|---:|---:|---|---|
+| `.claude/agents/architecture-reviewer.md` | `736d89f1` | 45 | 1002 | Fix 4 stale line citations; remove the obsolete legacy-exception list | F3, F6c |
+| `.claude/agents/automation-qa.md` | `f8111177` | 43 | 559 | No change | F10 |
+| `.claude/agents/code-reviewer.md` | `76edea0e` | 15 | 334 | Fix 2 stale line citations; charter does not cover 3 change types it is required for (needs P5) | F3, F4 |
+| `.claude/agents/manager.md` | `a8ed0468` | 44 | 763 | Keep, dormant (owner ruling); provenance text becomes the compact record, most of the file; the charter still describes a role the lead can dispatch | F5, F10 |
+| `.claude/agents/manual-qa-reviewer.md` | `6925ee69` | 38 | 437 | No change; re-check use at the next review | F10 |
+| `.claude/agents/product-manager.md` | `773a3ed7` | 52 | 818 | Add the fresh-writer rule; provenance text becomes the compact record | F1, F5 |
+| `.claude/agents/product-risk-reviewer.md` | `e8fd4c76` | 62 | 1228 | Fix 2 section names (citation-only); the side-by-side rule stays as written (owner ruling); any change to what it flags needs P5 | F6b |
+| `.claude/agents/senior-developer.md` | `ce588c75` | 54 | 645 | No change | — |
+| `.claude/agents/test-strategist.md` | `a4f7ea79` | 48 | 874 | Fix the stale known-red citation | F3, F6e |
+| `.claude/agents/unslop-reviewer.md` | `defe303d` | 38 | 790 | No change | — |
+| `.claude/commands/consult.md` | `e058226d` | 93 | 1157 | No new finding; edits already planned in P4 and P6a | F11 |
+| `.claude/commands/council-plan.md` | `e46d9a73` | 88 | 2366 | Add the fresh-writer rule; provenance becomes the compact record; failure-handling edit already planned | F1, F5 |
+| `.claude/commands/fix-issue.md` | `672c249d` | 11 | 69 | No change | — |
+| `.claude/commands/handover.md` | `581ea544` | 31 | 664 | No change | — |
+| `.claude/commands/status.md` | `1ac8909e` | 97 | 1356 | Correct two stale statements | F6a |
+| `.claude/commands/unslop.md` | `d21d4163` | 30 | 560 | No change | F8 |
+| `.claude/commands/verify-and-polish.md` | `f0852b24` | 22 | 483 | Follow the verify-suite correction | F2 |
+| `.claude/commands/worktree.md` | `0f901484` | 52 | 834 | Keep the command here; the guide points to it | F8 |
+| `.claude/skills/build-css/SKILL.md` | `db5ab96b` | 5 | 29 | No change | — |
+| `.claude/skills/requirements/SKILL.md` | `71de66d6` | 32 | 484 | No change | — |
+| `.claude/skills/run-e2e/SKILL.md` | `9130d7b7` | 8 | 79 | Use the maintained runner or state the visual-seed requirement | F2 |
+| `.claude/skills/run-hypertrophy-toolbox/SKILL.md` | `5e1b9e01` | 57 | 699 | No change | — |
+| `.claude/skills/run-tests/SKILL.md` | `13ec78bb` | 8 | 77 | Use the maintained runner or the documented fast lane | F2 |
+| `.claude/skills/verify-suite/SKILL.md` | `8ec5610d` | 13 | 88 | Add the Vitest step and the visual seed; use the maintained runners; report "local verification passed" and name CI as the authority | F2 |
+| `.claude/rules/database.md` | `4f261fe6` | 175 | 2513 | Fix 5 stale line citations and 6 inline line numbers; one home for the failures table | F3, F8 |
+| `.claude/rules/debugging.md` | `3a59dc51` | 31 | 628 | Fix 1 stale line citation; canonical home for the failures table | F3, F8 |
+| `.claude/rules/frontend.md` | `f708061a` | 48 | 791 | Correct the nav order to `templates/base.html` (adds Configuration and Fatigue) and name it as the source | F6d |
+| `.claude/rules/routes.md` | `3c1cb054` | 99 | 1445 | Fix 2 stale line citations and 2 inline line numbers; canonical home for the blueprint rule | F3, F8 |
+| `.claude/rules/testing.md` | `bca24ac6` | 134 | 2864 | Fix 1 stale line citation; blueprint section becomes a pointer | F3, F8 |
+| `.claude/rules/verification.md` | `9d478318` | 145 | 2005 | No change | — |
+| `.claude/hooks/drive-root-monitor.ps1` | `6993a66d` | 872 | 10013 | Read only; no change | — |
+| `.claude/hooks/guard-destructive-command.ps1` | `427ae4c5` | 1694 | 20498 | Read only; no change. Observation O1 | O1 |
+| `.claude/hooks/guard-planning-write.ps1` | `03f238c6` | 9 | 78 | Read only; no change | — |
+| `.claude/hooks/guard-skill.ps1` | `9cc43f72` | 15 | 98 | Read only; no change | — |
+| `.claude/hooks/guard-test-write.ps1` | `629ebdaf` | 9 | 72 | Read only; no change | — |
+| `CLAUDE.md` | `0ac644a1` | 128 | 2193 | Reword the `CountingMode` terminology row: it sets the primary metric; Opus rule already planned in P6b | F6b |
+| `AGENTS.md` | `befe94c3` | 12 | 393 | No new finding; pointers already planned in P4 | — |
+| `e2e/CLAUDE.md` | `3b80487e` | 122 | 5995 | Move only the dated history around the CI inclusion and visual spec contracts; their rule statements stay | F9 |
+| `routes/CLAUDE.md` | `2f825d43` | 21 | 469 | No change | F8 |
+| `templates/CLAUDE.md` | `2c33b38f` | 20 | 334 | Correct the nav order to `templates/base.html` (nine destinations) and name it as the source | F6d |
+| `tests/CLAUDE.md` | `0ed8064f` | 48 | 637 | Re-measure or date the timing figures | F6f |
+| `utils/CLAUDE.md` | `58ffed41` | 27 | 840 | Fix 2 stale line citations | F3 |
+| `static/js/CLAUDE.md` | `87d89787` | 18 | 254 | No change | — |
+| `docs/ai_workflow/AUTONOMY.md` | `88b47691` | 161 | 2749 | Host-limitation paragraph becomes a pointer; handoff rule already planned in P4 | F8 |
+| `docs/ai_workflow/CONSULT_PROTOCOL.md` | `42bd8b62` | 301 | 4031 | No new finding; edits already planned in P3, P4 and P6a | F11 |
+| `docs/ai_workflow/CROSS_MODEL_ORCHESTRATION_PLAN.md` | `0d4ca0f9` | 236 | 4418 | Owner decision, deferred 2026-12-13: closed design record; candidate to retire under DOC_RETENTION, raised in its own packet | F9 |
+| `docs/ai_workflow/DOC_RETENTION.md` | `94f28042` | 139 | 3184 | Fix 2 stale line citations; recorded-dispositions history is a candidate to move | F3, F9 |
+| `docs/ai_workflow/INDEX.md` | `b1f7f586` | 92 | 2567 | Add this plan under active feature plans | — |
+| `docs/ai_workflow/PARALLEL_WORKFLOW.md` | `e278b4fb` | 172 | 2582 | Fix 1 stale citation; point to worktree.md for the command | F3, F8 |
+| `docs/ai_workflow/PLAN_REVIEW_TEMPLATE.md` | `fd56a11d` | 170 | 1715 | Provenance block becomes the compact record | F5 |
+| `docs/ai_workflow/QUALITY_GATE.md` | `84a2f794` | 254 | 6547 | Fix the stale known-exception citation; routing examples already planned in P4 | F3, F4, F6e |
+| `docs/ai_workflow/WORKSTREAM_OWNERSHIP.md` | `101bc849` | 98 | 1499 | Closed-campaign lifecycle section is a candidate to trim | F9 |
+
+52 files, 6236 lines, about 97807 tokens (characters divided by four).
+No change, read only or already planned: 21. With a new proposed edit or owner decision: 31.
+
+### Owner checkpoint
+
+Amendment 2 reads: "Stop after P1 for my approval of its findings table before
+any instruction edit."
+
+**Owner review of the P1 findings (2026-12-13)**, given to the primary Claude session and
+recorded verbatim as that session supplied it:
+
+> Accept P1's findings in principle, with the following corrections before final checkpoint approval:
+> - F1: allow fresh writers after long pauses when the planning artifact contains sufficient context.
+> - F2: approve the runner improvements without changing permissions. Distinguish local verification from full CI coverage.
+> - F5: adopt compact provenance, retaining available IDs without lengthy procedures.
+> - F6: preserve side-by-side Raw and Effective counts on both summary pages. CountingMode determines the primary metric. Align navigation guidance with the actual base.html, including Configuration.
+> - F7: prefer direct lookup for simple searches, then authorized Explore delegation where worthwhile.
+> - F9: move historical material selectively, preserving active contracts.
+> - F10: keep manager dormant.
+> - Reconcile the four omitted usage records and distinguish estimated new-token savings from total-input savings.
+> - Ensure the evaluation inputs are reproducibly pinned before instruction changes.
+> Accept the remaining recommendations, preserving P5 requirements for reviewer-behavior changes.
+>
+> Have product-manager update P1's evidence and present the corrected diff for my final review. Do not begin implementation or commit yet.
+
+The findings above apply these corrections.
+
+**Owner final approval of the P1 checkpoint (2026-12-13)**, given to the primary Claude
+session and recorded verbatim as that session supplied it:
+
+> Final P1 checkpoint approved. Correct the minor F2 reference from two to three required checks carrying the non-required suffix.
+>
+> Gate 2 approved for the P1 documentation-only PR, subject to that correction. Commit only PLANNING.md on a new branch from main, push, open the PR linked to #902, and monitor CI. Do not merge.
+>
+> Keep raw usage snapshots, consult logs and identifiers private. Preserve the pinned artifacts until P5 closes. Propose sanitized, reusable audit scripts separately. Remove the verified duplicate CSV.
+>
+> Defer retirement of CROSS_MODEL_ORCHESTRATION_PLAN.md. No implementation starts until the P1 PR is merged.
+
+**Owner reconciliation and tooling message (2026-12-13)**, given to the primary Claude
+session and recorded verbatim as that session supplied it:
+
+> Have product-manager reconcile the P1 document with my final approval, including the status paragraph, pending approval references, checkpoint table, Still open section and sign-off. Preserve the original decision history.
+>
+> Present the minimal diff for my review before committing.
+>
+> Approve the sanitized reusable audit tooling proposal in principle as a separate PR after #904 merges. Keep all raw records, snapshots and identifiers private. Preserve the pinned artifacts through P5.
+>
+> Do not merge or begin implementation yet.
+
+Each ruling below was first accepted in principle and then given final approval, both on
+2026-12-13.
+
+| Finding | Proposed change, as corrected | Needs P5 | Status |
+|---|---|---|---|
+| F1 | Resume the same `product-manager` while the next step follows within minutes; after an owner gate or a long pause a fresh one may take over when the planning document carries the decisions, dispositions, findings and open items; otherwise update the document first, or resume | No | Approved 2026-12-13: fresh writer allowed when the document carries sufficient context |
+| F2 | Point `/run-tests`, `/run-e2e` and `/verify-suite` at the maintained runners or documented flags; add the Vitest step to `/verify-suite` and `/verify-and-polish`; the skill text reports "local verification passed" and names CI as the authority for the required checks | No | Approved 2026-12-13: runner improvements approved, permissions unchanged |
+| F3 | Replace line numbers with symbol names in eleven files; add the path-existence contract planned in P2 | No (citation-only) | Approved 2026-12-13, as recommended |
+| F4 | Add a short `code-reviewer` section per assigned change type: scripts, workflow configuration, CI | Yes | Approved 2026-12-13; ships only after P5 |
+| F5 | Replace the agent-ID hand-back procedure with a compact record (date, roles, model where known, same writer or fresh, available IDs or `not recorded`); never invent an ID | No | Approved 2026-12-13: compact provenance, available IDs kept |
+| F6 | Correct items a, e and f and remove c; item b: fix the charter's section names, keep its side-by-side rule as written, reword root `CLAUDE.md`'s `CountingMode` row; item d: both files follow `templates/base.html` | Only a change to what the reviewer flags | Approved 2026-12-13: side-by-side on both summary pages; `CountingMode` sets the primary metric; nav follows `base.html` |
+| F7 | Keep P4's handoff rule; routing order: direct lookup for simple searches, then authorized `Explore` for broad read-only searches, `general-purpose` for work that must write | No | Approved 2026-12-13: direct lookup first, then authorized `Explore` |
+| F8 | One canonical home per repeated rule, with pointers; rule statements inside reviewer charters stay | No | Approved 2026-12-13, as recommended |
+| F9 | Move only dated history; active rules, including `e2e/CLAUDE.md`'s two contracts, stay or become pointers to a named owning document; each move shown at Gate 2 | No | Approved 2026-12-13: selective moves, active contracts kept |
+| F10 | Keep every role; `manager` stays dormant, no P7; its provenance text follows F5 | — | Approved 2026-12-13: `manager` kept dormant |
+| F11 | None; baseline for P3 and P6a | — | Approved 2026-12-13 |
+
+Any edit that changes what a reviewer flags goes through P5, whatever finding it comes from.
+
+**Pin precondition.** No instruction edit starts until conditions (a) to (d) in section 1,
+"Pinned evaluation inputs", hold: this Evidence and its pin table committed and merged
+(PR #904); later
+comparisons named by the section 5 blob ids; P5's seeded cases committed and recorded here
+before any reviewer-behavior change is drafted or evaluated; each implementation PR states
+its base revision.
+
+**Sanitized audit tooling (approved in principle 2026-12-13).** The proposal the owner
+approved in principle, as the primary session gave it:
+- Repository checks (sizes, stale citations, duplicated rules, provenance share) read only
+  Git blobs at a given revision, so they need no sanitizing beyond removing plan-specific
+  lists. Recommended: the citation check becomes the path-existence contract test P2
+  already plans, not a second standalone script.
+- Usage aggregator: one script that takes the records folder as an argument and prints only
+  per-type counts and medians; it never writes per-run rows, run or session identifiers,
+  descriptions or prompt text into the repository.
+- Consult history: counts, success rate, medians and cost only; the log is never copied.
+- Left out: the per-file disposition generator, which is plan content, not a tool.
+- Route: its own PR after #904 merges, under the tooling-scripts gate (tests on synthetic
+  fixtures, `code-reviewer`, regenerated test inventory), with its own Gate 2.
+
+It is approved in principle only and not started, and it has no packet number unless the
+owner assigns one. The pin table's local files are not part of it.
+
+**Open items at the first review, with outcomes:**
+1. **Final approval of this corrected Evidence.** The owner asked to see the corrected diff
+   first. Until then the findings are accepted in principle only, and no implementation
+   packet starts. *Given 2026-12-13.*
+2. **Gate 2 for committing this Evidence** (amendment 6: P1's evidence lands by PR).
+   *Approved 2026-12-13; the Evidence is PR #904. Merging it waits for the owner to name
+   the PR.*
+3. **Retirement of `CROSS_MODEL_ORCHESTRATION_PLAN.md`.** Not decided by the F9 ruling;
+   raised with the owner in its own packet. *Deferred by the owner 2026-12-13.*
+4. **Tracking the pinned scripts and frozen snapshot.** They are local only; tracking them
+   in the repository would make the pin durable. The owner's call (section 1). *Decided
+   2026-12-13: raw usage snapshots, consult logs, raw records and identifiers stay private
+   and are not tracked; the pinned artifacts are preserved through P5; sanitized, reusable
+   audit tooling is approved in principle as a separate PR after #904 merges.*
+
+**Still open:**
+1. Merging PR #904; it waits for the owner to name the PR.
+2. Everything downstream of that merge, starting with the first implementation packet.
+
+---
+
 ## Sign-off
 
 - [x] Gate 0 complete (2026-12-13).
 - [x] Every finding has a disposition.
 - [x] Agent provenance complete — both `product-manager` IDs, same-PM-resumed yes/no, the three reviewer IDs, and an evidence-gap line (or `none`).
 - [x] Owner approved Plan v2 (Gate 1) — 2026-12-13, with amendments 1–10.
-- [ ] Ready to implement — proceed to code, then `/unslop` or `/verify-and-polish` for the diff-time gate. P0 is prepared on its own branch; each packet stops at Gate 2 before its commit.
+- [x] P1 owner checkpoint approved — 2026-12-13 (accepted in principle with corrections, then final approval); Evidence in PR #904.
+- [ ] Ready to implement — proceed to code, then `/unslop` or `/verify-and-polish` for the diff-time gate. P0 is prepared on its own branch; each packet stops at Gate 2 before its commit. No implementation packet starts until PR #904 is merged.
