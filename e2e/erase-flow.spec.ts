@@ -6,6 +6,7 @@ import { addPlanRow, SQUAT } from './workout-plan-fixture';
 import type { Locator, Page, Route, TestInfo } from '@playwright/test';
 import { test, expect } from './console-guard';
 import { ROUTES } from './fixtures';
+import { setConfiguration, expectConfiguration } from './profile-state-fixture';
 import { expectEarlyModalDismissal } from './motion-interactions';
 import {
   cancelErase, clickEraseBackdrop, closeErase, confirmErase, documentBoot, ERASE_MESSAGE, ERASE_REFUSAL, ERASE_UNSENT,
@@ -203,6 +204,11 @@ test('one real reset preserves the post-startup marker in the exact returned scr
   const verifyFiles = await markScratchDatabase(page, baseURL, info);
   await loadHome(page, baseURL!, 1440, 900, 'light');
   await openErase(page);
+  await expect(eraseModal(page)).toContainText(/Configuration/i);
+  await eraseModalTransition(page, 'hidden', () => cancelErase(page).click());
+  await expectConfiguration(page);
+  await loadHome(page, baseURL!, 1440, 900, 'light');
+  await openErase(page);
   const sent: unknown[] = [];
   const documents = trackDocuments(page);
   const before = await documentBoot(page);
@@ -234,6 +240,7 @@ test('one real reset preserves the post-startup marker in the exact returned scr
     body: JSON.stringify({ filename, before, after, documents, requests: sent }), contentType: 'application/json',
   });
   await expectReceipt(page, filename);
+  await expectConfiguration(page, true);
 });
 
 for (const { width, height, theme } of [
@@ -902,6 +909,11 @@ function readEraseEvidence(file: string, scratch: string, routine: string) {
   const connection = new DatabaseSync(file, { readOnly: true, timeout: 5000 });
   try {
     return {
+      choices: connection.prepare(`
+        SELECT week_start, measurement_system, mode, allow_related_exercise_learning,
+               enabled, context_source, context_period
+        FROM user_profile CROSS JOIN user_calibration_settings CROSS JOIN fatigue_context_settings
+      `).all(),
       marker: connection.prepare('SELECT id, routine, exercise, sets FROM user_selection WHERE routine = ?').all(routine),
       catalog: connection.prepare('SELECT exercise_name, movement_pattern FROM exercises WHERE exercise_name = ?').all(SQUAT),
       exercisesCount: connection.prepare('SELECT COUNT(*) AS count FROM exercises').get()?.count,
@@ -922,7 +934,12 @@ async function markScratchDatabase(page: Page, baseURL: string | undefined, info
 
   // Plant the unique marker through the same API as the Plan UI after server startup.
   await addPlanRow(page.request, routine, SQUAT);
+  await setConfiguration(page.request);
   const before = readEraseEvidence(database, scratch, routine);
+  expect(before.choices).toEqual([{
+    week_start: 'saturday', measurement_system: 'imperial', mode: 'suggest', allow_related_exercise_learning: 1,
+    enabled: 1, context_source: 'logged', context_period: 'last_4_weeks',
+  }]);
   expect(before.marker, 'the API marker is in the pre-erase scratch database').toMatchObject([
     { id: expect.any(Number), routine, exercise: SQUAT, sets: 3 },
   ]);
@@ -938,7 +955,7 @@ async function markScratchDatabase(page: Page, baseURL: string | undefined, info
       contentType: 'application/json',
     });
     expect(copied, 'the exact returned snapshot contains the post-startup marker and catalog').toEqual(before);
-    expect(live, 'live user tables are recreated without the marker and the catalog survives').toEqual({ ...before, marker: [] });
+    expect(live, 'live user tables are recreated without the marker and the catalog survives').toEqual({ ...before, marker: [], choices: [] });
   };
 }
 

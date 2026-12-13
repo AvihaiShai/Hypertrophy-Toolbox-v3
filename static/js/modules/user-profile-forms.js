@@ -1,5 +1,6 @@
 import { imperial, metricValue, profileRangeError, setMeasurement, weightText } from './measurement-units.js';
 import { api, apiErrorResponseStatus } from './fetch-wrapper.js';
+import { guardNavigation } from './configuration.js';
 import { showToast } from './toast.js';
 
 function nullableValue(value) {
@@ -469,6 +470,10 @@ export function initializeProfileForms() {
         '/api/user_profile/preferences',
         { changeImmediate: true },
     );
+    // The status covers the debounce window as well as active and failed saves.
+    guardNavigation(() => document.querySelector(
+        '[data-autosave-status="pending"], [data-autosave-status="saving"], [data-autosave-status="error"]',
+    ));
     initializeCollapseToggles();
     return referenceLifts;
 }

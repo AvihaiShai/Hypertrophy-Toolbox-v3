@@ -65,6 +65,26 @@ test.describe('Profile review state', () => {
     await cleanReview(request);
   });
 
+  test('review and settings remain connected while learning is off', async ({ page, request }) => {
+    await seedLearnedBench(request);
+    await post(request, '/api/user_profile/calibration_settings', { mode: 'off' });
+    await page.goto(ROUTES.CONFIGURATION);
+    await expect(page.locator('[name="calibration_mode"][value="off"]')).toBeChecked();
+    await page.getByRole('link', { name: 'Review learned lifts' }).press('Enter');
+    await expect(page).toHaveURL(/\/user_profile#.+/);
+    await expect(page.locator('[aria-controls="profile-calibration-content"]')).toHaveAttribute('aria-expanded', 'true');
+    await expect(promote(page)).toBeVisible();
+    await expect(page.locator('[data-section="learned calibration"]')).toHaveCount(1);
+    await expect.poll(() => page.locator('[data-section="learned calibration"]').evaluate(el =>
+      el.contains(document.activeElement))).toBe(true);
+    await page.getByRole('link', { name: 'Calibration settings' }).press('Enter');
+    await expect(page).toHaveURL(/\/configuration#.+/);
+    await expect.poll(() => page.locator('.profile-calibration').evaluate(el =>
+      el.contains(document.activeElement))).toBe(true);
+    await expect(page.locator('[name="calibration_mode"][value="off"]')).toBeChecked();
+    expect((await dashboard(request)).learned).toHaveLength(1);
+  });
+
   for (const state of [
     { name: 'populated lists', learned: true, ignored: true },
     { name: 'empty learned list', learned: false, ignored: true },

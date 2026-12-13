@@ -3,7 +3,7 @@ import { test as base, expect } from './console-guard';
 import { API_ENDPOINTS, ROUTES, SELECTORS, waitForBodyCompositionReady, waitForWorkoutPlanReady } from './fixtures';
 import { SNAPSHOT, bodyRows, deleteBodySnapshots, requireIsolatedFixtureServer, saveProfile } from './body-composition-fixture';
 import {
-  BENCH_KEY, LIFTS, PROMOTE, clearScoredFixture, confirmFrom, expectedHttpError, liftField, observeWrites,
+  BENCH_KEY, LIFTS, PROMOTE, clearScoredFixture, confirmFrom, expectedHttpError, expectedNetworkFailure, liftField, observeWrites,
   openProfile, post, promote, readSuccess, reply, savedLift, seedLearnedBench, signal,
 } from './profile-state-fixture';
 import { BENCH, SQUAT, ROUTINE_A, addPlanRow, loadPlan, planData, planRow } from './workout-plan-fixture';
@@ -26,8 +26,15 @@ async function choose(page: Page, system: System) {
   await expect(choice(page)).toHaveValue(system);
 }
 
-async function switchFromOtherTab(page: Page, profile: Page, system: System) {
-  await choose(profile, system);
+async function configurationTab(page: Page) {
+  const settings = await page.context().newPage();
+  await settings.goto(ROUTES.CONFIGURATION);
+  await expect(choice(settings)).toHaveCount(1);
+  return settings;
+}
+
+async function switchFromOtherTab(page: Page, settings: Page, system: System) {
+  await choose(settings, system);
   await page.bringToFront();
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.locator('html')).toHaveAttribute('data-measurement-system', system);
@@ -57,8 +64,12 @@ test.describe('Preference recovery', () => {
   test.use({ consoleAllowlist: { expected: expectedHttpError('POST', 400, UNITS) } });
   test('a pending change keeps confirmed units and a failed save can be retried', async ({ page, request }) => {
     await saveProfile(request, { weight_kg: 45.359237 });
-    await openProfile(page);
+    const profile = await page.context().newPage();
+    await openProfile(profile);
+    await expect(choice(profile)).toHaveCount(0);
+    await page.goto(ROUTES.CONFIGURATION);
     const select = choice(page);
+    await expect(select).toHaveCount(1);
     await expect(select).toHaveValue('metric');
     expect((await select.locator('option').allTextContents()).map(s => s.trim()).sort()).toEqual(['Imperial', 'Metric']);
     const held = signal();
@@ -70,7 +81,7 @@ test.describe('Preference recovery', () => {
       await route.fulfill({ status: 400, json: { ok: false, status: 'error', message,
         error: { code: 'VALIDATION_ERROR', message } } });
     }, { times: 1 });
-    const weight = page.locator('#profile-weight');
+    const weight = profile.locator('#profile-weight');
     try {
       await select.selectOption('imperial');
       await expect(select).toBeDisabled();
@@ -83,13 +94,83 @@ test.describe('Preference recovery', () => {
     await expect(select).toHaveValue('metric');
     await expect(page.locator('[role="alert"]:visible, [aria-live]:visible')
       .filter({ hasText: /rejected|failed|could not|unable/i }).first()).toBeVisible();
-    await choose(page, 'imperial');
+    await switchFromOtherTab(profile, page, 'imperial');
     await expect(weight).toHaveValue('100');
     await expect(weight).toHaveAccessibleName(/lb/i);
     await page.reload();
     await expect(select).toHaveValue('imperial');
     expect(writes).toHaveLength(2);
   });
+});
+
+test.describe('Unconfirmed measurement saves', () => {
+  test.use({ consoleAllowlist: { expected: [
+    ...expectedNetworkFailure('POST', UNITS), ...expectedHttpError('GET', 503, UNITS),
+  ] } });
+  for (const outcome of ['never arrived', 'lost reply', 'malformed reply'] as const) {
+    test(outcome + ' requires a check, acknowledgement and explicit new edit', async ({ page }) => {
+      await page.goto(ROUTES.CONFIGURATION);
+      const writes = observeWrites(page, [UNITS]);
+      await page.route('**' + UNITS, async route => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        if (outcome !== 'never arrived') {
+          const committed = await route.fetch();
+          expect(await readSuccess(await committed)).toEqual({ measurement_system: 'imperial' });
+        }
+        if (outcome === 'malformed reply') {
+          return route.fulfill({ json: { ok: true, status: 'success', data: { measurement_system: 'metric' } } });
+        }
+        return route.abort('failed');
+      }, { times: 1 });
+      await choice(page).selectOption('imperial');
+      const main = page.getByRole('main');
+      await expect(main).toContainText(/Save unconfirmed/i);
+      await expect(choice(page)).toBeDisabled();
+      await expect(page.getByRole('combobox', { name: 'First day of the week' })).toBeEnabled();
+      await page.route('**' + UNITS, route => route.fulfill({ status: 503, json: {
+        ok: false, status: 'error', message: 'Unavailable', error: { code: 'INTERNAL_ERROR', message: 'Unavailable' },
+      } }), { times: 1 });
+      await page.getByRole('button', { name: /Check saved value/i }).press('Enter');
+      const again = page.getByRole('button', { name: /Check again/i });
+      await expect(again).toBeVisible();
+      await expect(main).toContainText(/Save unconfirmed/i);
+      const resume = page.getByRole('button', { name: /Resume editing/i });
+      await expect(resume).toBeHidden();
+      const checked = reply(page, UNITS, 'GET');
+      await again.click();
+      await readSuccess(await checked);
+      await expect(main).toContainText(/Currently stored/i);
+      await expect(choice(page)).toHaveValue(outcome === 'never arrived' ? 'metric' : 'imperial');
+      await expect(choice(page)).toBeDisabled();
+      await resume.click();
+      await expect(choice(page)).toBeEnabled();
+      await expect(main).toContainText(/earlier save may still finish/i);
+      expect(writes).toEqual([{ path: UNITS, data: { measurement_system: 'imperial' } }]);
+      await choose(page, outcome === 'never arrived' ? 'imperial' : 'metric');
+      expect(writes).toHaveLength(2);
+    });
+  }
+});
+
+test('storage and history failures leave an in-page recovery path and a visible warning', async ({ page }) => {
+  await page.goto(ROUTES.CONFIGURATION);
+  await page.evaluate(() => {
+    Object.defineProperty(window, 'sessionStorage', { get() { throw new DOMException('Blocked', 'SecurityError'); } });
+    history.replaceState = () => { throw new DOMException('Blocked', 'SecurityError'); };
+  });
+  const writes = observeWrites(page, [UNITS]);
+  await page.route('**' + UNITS, route => route.fulfill({
+    json: { ok: true, status: 'success', data: {} },
+  }), { times: 1 });
+  await choice(page).selectOption('imperial');
+  const main = page.getByRole('main');
+  await expect(main).toContainText(/Save unconfirmed/i);
+  await expect(main).toContainText(/leav|warning.*lost|lose.*warning/i);
+  await page.getByRole('button', { name: /Check saved value/i }).click();
+  await expect(main).toContainText(/Currently stored/i);
+  await page.getByRole('button', { name: /Resume editing/i }).click();
+  await expect(choice(page)).toBeEnabled();
+  expect(writes).toHaveLength(1);
 });
 
 test.describe('Restored pages', () => {
@@ -116,12 +197,40 @@ test.describe('Restored pages', () => {
   });
 });
 
+test('staying on Profile protects a partial metric weight when another tab switches units', async ({ page, request }) => {
+  await saveProfile(request, { weight_kg: 75 });
+  const settings = await configurationTab(page);
+  await openProfile(page);
+  const weight = page.locator('#profile-weight');
+  const writes = observeWrites(page, [PROFILE]);
+  await weight.fill('');
+  await weight.pressSequentially('1e');
+  await expect.poll(() => weight.evaluate((el: HTMLInputElement) => el.validity.badInput)).toBe(true);
+  const confirm = page.waitForEvent('dialog');
+  const leaving = page.locator(SELECTORS.NAV_CONFIGURATION).click();
+  const dialog = await confirm;
+  expect(dialog.type()).toBe('confirm');
+  await dialog.dismiss();
+  await leaving;
+  await expect(page).toHaveURL(ROUTES.USER_PROFILE);
+  await switchFromOtherTab(page, settings, 'imperial');
+  await expect(weight).toHaveAccessibleName(/kg/i);
+  await expect.poll(() => weight.evaluate((el: HTMLInputElement) => el.validity.badInput)).toBe(true);
+  expect(writes).toEqual([]);
+  const saved = reply(page, PROFILE, 'POST');
+  await weight.press('End');
+  await weight.pressSequentially('2');
+  await weight.blur();
+  expect(await readSuccess(await saved)).toMatchObject({ weight_kg: 100 });
+});
+
 test('rounded carry and untouched quantities survive switching and unrelated saves', async ({ page, request }) => {
   const height = cases.heights[2];
   const weight = cases.weights[4];
   await saveProfile(request, { weight_kg: weight.kg!, height_cm: height.cm });
   await openProfile(page);
-  for (const system of ['imperial', 'metric', 'imperial'] as const) await choose(page, system);
+  const settings = await configurationTab(page);
+  for (const system of ['imperial', 'metric', 'imperial'] as const) await switchFromOtherTab(page, settings, system);
   await expect(feet(page)).toHaveValue(String(height.feet));
   await expect(inches(page)).toHaveValue(String(height.inches));
   await expect(page.locator('#profile-weight')).toHaveValue(weight.display);
@@ -137,7 +246,7 @@ test('rounded carry and untouched quantities survive switching and unrelated sav
 test('rounded physical limits allow unrelated edits and reject out-of-range input', async ({ page, request }) => {
   await saveProfile(request, { height_cm: 100, weight_kg: 300 });
   await openProfile(page);
-  await choose(page, 'imperial');
+  await switchFromOtherTab(page, await configurationTab(page), 'imperial');
   const weight = page.locator('#profile-weight');
   await expect(weight).toHaveValue('661.39');
   await expect(weight).toHaveJSProperty('willValidate', true);
@@ -157,7 +266,7 @@ test('entered feet, inches, weight and per-hand values post canonical numbers an
     await saveProfile(request);
     await post(request, LIFTS, [savedLift('dumbbell_bench_press', null, null), savedLift('bodyweight_pullups', null, null)]);
     await openProfile(page);
-    await choose(page, 'imperial');
+    await switchFromOtherTab(page, await configurationTab(page), 'imperial');
     const weight = page.locator('#profile-weight');
     await feet(page).fill('5');
     await inches(page).fill('12');
@@ -186,27 +295,26 @@ test('entered feet, inches, weight and per-hand values post canonical numbers an
   });
 
 test('a second tab refreshes a legacy metric draft, then preserves a new pound edit across restores',
-  async ({ page, context }) => {
+  async ({ page }) => {
     await loadPlan(page);
     await page.evaluate(() => sessionStorage.setItem('hypertrophy_workout_controls_v1', JSON.stringify({
       weight: '45.359237', sets: '4', rir: '2', rpe: '8', min_rep: '6', max_rep_range: '9',
     })));
-    const profile = await context.newPage();
-    await openProfile(profile);
-    await choose(profile, 'imperial');
+    const settings = await configurationTab(page);
+    await choose(settings, 'imperial');
     await loadPlan(page, true);
     const weight = page.locator('#weight');
     await expect(weight).toHaveValue('100');
     await expect(page.locator('#sets')).toHaveValue('4');
     await weight.fill('101.4');
     await weight.blur();
-    await choose(profile, 'metric');
+    await choose(settings, 'metric');
     const checked = reply(page, UNITS, 'GET');
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
     await readSuccess(await checked);
     await expect(weight).toHaveAccessibleName(/kg|kilogram/i);
     await expect.poll(async () => Number(await weight.inputValue())).toBeCloseTo(45.994266318, 2);
-    await choose(profile, 'imperial');
+    await choose(settings, 'imperial');
     await page.bringToFront();
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await expect(weight).toHaveValue('101.4');
@@ -235,7 +343,7 @@ test('an older recheck cannot undo a confirmed preference or reinterpret a newer
     const newer = reply(page, UNITS, 'GET');
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await readSuccess(await newer);
-    await expect(choice(page)).toHaveValue('imperial');
+    await expect(page.locator('#profile-weight')).toHaveAccessibleName(/lb/i);
   } finally {
     held.release();
   }
@@ -243,7 +351,7 @@ test('an older recheck cannot undo a confirmed preference or reinterpret a newer
   const saved = reply(page, PROFILE, 'POST');
   await page.locator('#profile-weight').fill('101.4');
   expect(await readSuccess(await saved)).toMatchObject({ weight_kg: expect.closeTo(45.994266318, 10) });
-  await expect(choice(page)).toHaveValue('imperial');
+  await expect(page.locator('#profile-weight')).toHaveAccessibleName(/lb/i);
 });
 
 test('body composition converts tape entry, mass and history without changing the percentage',
@@ -332,10 +440,9 @@ test.describe('Imperial training workflows', () => {
     await clearScoredFixture(request);
   });
 
-  test('collapsed math refreshes and an older estimate cannot replace the latest exercise', async ({ page, request, context }) => {
+  test('collapsed math refreshes and an older estimate cannot replace the latest exercise', async ({ page, request }) => {
     await post(request, LIFTS, [savedLift(BENCH_KEY, 45.359237, 8), savedLift('barbell_back_squat', 100, 8)]);
-    const profile = await context.newPage();
-    await openProfile(profile);
+    const settings = await configurationTab(page);
     await loadPlan(page);
     await page.locator(SELECTORS.ROUTINE_ENV).selectOption('GYM');
     await page.locator(SELECTORS.ROUTINE_PROGRAM).selectOption('Full Body');
@@ -353,7 +460,7 @@ test.describe('Imperial training workflows', () => {
     await toggle.click();
     await page.locator('#weight').fill('101.4');
     const refresh = reply(page, endpoint, 'GET');
-    await switchFromOtherTab(page, profile, 'metric');
+    await switchFromOtherTab(page, settings, 'metric');
     await readSuccess(await refresh);
     await toggle.click();
     await expect(trace).toContainText(/45\.359\d*\s*kg/i);
@@ -372,7 +479,7 @@ test.describe('Imperial training workflows', () => {
     try {
       await select.selectOption(SQUAT);
       await began.reached;
-      await switchFromOtherTab(page, profile, 'imperial');
+      await switchFromOtherTab(page, settings, 'imperial');
       const next = page.waitForResponse(response => new URL(response.url()).pathname === endpoint &&
         new URL(response.url()).searchParams.get('exercise') === BENCH);
       await select.selectOption(BENCH);
@@ -478,7 +585,7 @@ test.describe('Imperial training workflows', () => {
       const chart = page.locator(`[data-bar-slug="${BENCH_KEY}"] .profile-insights-bar-track`);
       await expect(chart).toHaveAccessibleName(/lb/i);
       await expect(chart).not.toHaveAccessibleName(/kg/i);
-      await choose(page, 'metric');
+      await switchFromOtherTab(page, await configurationTab(page), 'metric');
       await page.reload();
       expect(Number(await liftField(page, BENCH_KEY, 'weight').inputValue())).toBeCloseTo(45.359237, 10);
     });
@@ -534,17 +641,16 @@ test.describe('Imperial training workflows', () => {
     }
   });
 
-  test('a partial pound target keeps its own label across a two-tab Metric switch', async ({ page, context, request }) => {
+  test('a partial pound target keeps its own label across a two-tab Metric switch', async ({ page, request }) => {
     await addPlanRow(request, ROUTINE_A, BENCH, { weight: 103 * KG });
-    const profile = await context.newPage();
-    await openProfile(profile);
+    const settings = await configurationTab(page);
     await page.goto(ROUTES.PROGRESSION);
     await selectExercise(page, BENCH);
     await suggestionCards(page).locator('button[data-goal-type="weight"]').click();
     const target = page.locator('#targetValue');
     await target.fill('');
     await target.pressSequentially('1e');
-    await switchFromOtherTab(page, profile, 'metric');
+    await switchFromOtherTab(page, settings, 'metric');
     await expect(page.locator('#currentValue')).toHaveAccessibleName(/kg/);
     await expect(target).toHaveAccessibleName(/lb/);
     await target.pressSequentially('2');
@@ -563,11 +669,10 @@ test.describe('Imperial training workflows', () => {
     }
   });
 
-  test('Log and Controls retain the entry label until partial numbers are complete', async ({ page, context, request }) => {
+  test('Log and Controls retain the entry label until partial numbers are complete', async ({ page, request }) => {
     await addPlanRow(request, ROUTINE_A, BENCH, { weight: 103 * KG });
     await post(request, API_ENDPOINTS.EXPORT_TO_LOG);
-    const profile = await context.newPage();
-    await openProfile(profile);
+    const settings = await configurationTab(page);
     await page.goto(ROUTES.WORKOUT_LOG);
     const cell = page.locator('[data-field="scored_weight"]').first();
     await cell.locator('.log-trigger').click();
@@ -580,7 +685,7 @@ test.describe('Imperial training workflows', () => {
     };
     await checkNames('lb');
     await editor.pressSequentially('1e');
-    await switchFromOtherTab(page, profile, 'metric');
+    await switchFromOtherTab(page, settings, 'metric');
     await checkNames('lb');
     await expect(cell.locator('.log-field-label')).toHaveText('Weight (lb)');
     await editor.pressSequentially('2');
@@ -591,15 +696,15 @@ test.describe('Imperial training workflows', () => {
     expect((await logs(request))[0].scored_weight).toBeCloseTo(45.359237, 10);
     await cell.locator('.log-trigger').click();
     await checkNames('kg');
-    await switchFromOtherTab(page, profile, 'imperial');
+    await switchFromOtherTab(page, settings, 'imperial');
     await checkNames('lb');
-    await switchFromOtherTab(page, profile, 'metric');
+    await switchFromOtherTab(page, settings, 'metric');
     await checkNames('kg');
     await loadPlan(page);
     const control = page.locator('#weight');
     await control.fill('');
     await control.pressSequentially('1e');
-    await switchFromOtherTab(page, profile, 'imperial');
+    await switchFromOtherTab(page, settings, 'imperial');
     await expect(control).toHaveAccessibleName(/kilograms/);
     await expect(page.locator('label[for="weight"]')).toContainText('kg');
     await control.pressSequentially('2');

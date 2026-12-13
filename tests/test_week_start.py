@@ -1,4 +1,4 @@
-"""A Profile choice changes calendar weeks without moving any workout."""
+"""A Configuration choice changes calendar weeks without moving any workout."""
 from datetime import date, timedelta
 import sqlite3
 
@@ -28,7 +28,7 @@ def save(client, day):
 
 def test_reading_an_empty_profile_does_not_create_one(client, clean_db):
     add_user_profile_tables()
-    assert "First day of the week" in client.get("/user_profile").get_data(as_text=True)
+    assert "First day of the week" in client.get("/configuration").get_data(as_text=True)
     assert build_fatigue_page_context("this_week")["period_label"] == LABELS["monday"]
     assert clean_db.fetch_one("SELECT * FROM user_profile") is None
 

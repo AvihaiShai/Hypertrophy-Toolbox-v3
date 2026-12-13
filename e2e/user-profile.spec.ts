@@ -68,17 +68,61 @@ guardedTest.describe('First day of the week', () => {
             await expect(weekly(page)).toHaveText(WEEK_LABELS.sunday);
           }
         }
+        await openProfile(page);
         const age = reply(page, '/api/user_profile', 'POST');
         await page.locator('#profile-age').fill('34');
         await readSuccess(await age);
         await page.reload();
-        await expect(select).toHaveValue('saturday');
         await expect(page.locator('#profile-age')).toHaveValue('34');
+        await page.goto(ROUTES.CONFIGURATION);
+        await expect(select).toHaveValue('saturday');
       });
     } finally {
       await post(page.request, settings, original);
     }
   });
+
+  for (const finishesFirst of ['week', 'fatigue']) {
+    guardedTest('week and fatigue save independently when ' + finishesFirst + ' finishes first', async ({ page }) => {
+      const original = await readSuccess<object>(await page.request.get(settings));
+      try {
+        await post(page.request, settings, { enabled: false, context_period: 'this_week' });
+        await withWeekStart(page, 'monday', async () => {
+          await page.reload();
+          const writes = observeWrites(page, [WEEK_START, settings]);
+          const slow = finishesFirst === 'week' ? settings : WEEK_START;
+          const held = signal();
+          const pending = signal();
+          await page.route('**' + slow, async route => {
+            const response = await route.fetch();
+            pending.release();
+            await held.reached;
+            await route.fulfill({ response });
+          }, { times: 1 });
+          const week = weekChoice(page);
+          const fatigue = page.locator('[name="fatigue_context_enabled"]');
+          try {
+            const startWeek = () => week.selectOption('saturday');
+            const startFatigue = () => fatigue.check();
+            await (slow === WEEK_START ? startWeek() : startFatigue());
+            await pending.reached;
+            await (slow === WEEK_START ? startFatigue() : startWeek());
+            await expect(slow === WEEK_START ? fatigue : week).toBeEnabled();
+            await expect(slow === WEEK_START ? week : fatigue).toBeDisabled();
+            await expect(weekly(page)).toHaveText(slow === WEEK_START ? WEEK_LABELS.monday : WEEK_LABELS.saturday);
+          } finally {
+            held.release();
+          }
+          await expect(week).toBeEnabled();
+          await expect(fatigue).toBeEnabled();
+          await expect(weekly(page)).toHaveText(WEEK_LABELS.saturday);
+          expect(writes.map(item => item.path).sort()).toEqual([WEEK_START, settings].sort());
+        });
+      } finally {
+        await post(page.request, settings, original);
+      }
+    });
+  }
 
   guardedTest.describe('save recovery', () => {
     guardedTest.use({ consoleAllowlist: { expected: expectedHttpError('POST', 400, WEEK_START) } });
@@ -100,13 +144,20 @@ guardedTest.describe('First day of the week', () => {
           await expect(choice).toBeDisabled();
           await expect(weekly(page)).toHaveText(WEEK_LABELS.monday);
           await expect.poll(() => writes.length).toBe(1);
+          const confirm = page.waitForEvent('dialog');
+          const leaving = page.locator(SELECTORS.NAV_USER_PROFILE).click();
+          const dialog = await confirm;
+          expect(dialog.type()).toBe('confirm');
+          await dialog.dismiss();
+          await leaving;
+          await expect(page).toHaveURL(ROUTES.CONFIGURATION);
         } finally {
           held.release();
         }
         await expect(choice).toBeEnabled();
         await expect(choice).toHaveValue('monday');
         await expect(weekly(page)).toHaveText(WEEK_LABELS.monday);
-        await expect(page.locator('[role="alert"]:visible, [aria-live]:visible')
+        await expect(page.locator('main [role="status"]:visible, main [aria-live]:visible')
           .filter({ hasText: /rejected|fail|could not|unable/i }).first()).toBeVisible();
         await choice.selectOption('saturday');
         await expect(weekly(page)).toHaveText(WEEK_LABELS.saturday);
@@ -768,7 +819,7 @@ test.describe('User Profile presentation', () => {
     expect((await reset()).ok()).toBe(true);
     try {
       await installFrameSettings(page);
-      await openFramePass(page, baseURL!, ROUTES.USER_PROFILE, { width: 360, scale: 8, theme: 'light' });
+      await openFramePass(page, baseURL!, ROUTES.CONFIGURATION, { width: 360, scale: 8, theme: 'light' });
       const form = page.locator('#profile-fatigue-context-form');
       const selects = form.getByRole('combobox');
       const enabled = form.getByRole('checkbox');
@@ -968,12 +1019,12 @@ test.describe('User Profile presentation', () => {
       await page.setViewportSize({ width: 768, height: 1024 });
       await expect(scrollRegion).toHaveCount(1);
       await scrollRegion.focus();
-      const fatigue = page.locator('[aria-controls="profile-fatigue-context-content"]');
-      await fatigue.focus();
-      await expect(fatigue).toBeFocused();
+      const settings = page.getByRole('link', { name: 'Calibration settings' });
+      await settings.focus();
+      await expect(settings).toBeFocused();
       await page.setViewportSize({ width: 1800, height: 1024 });
       await expect(scrollRegion).toHaveCount(0);
-      await expect(fatigue).toBeFocused();
+      await expect(settings).toBeFocused();
       await info.attach('profile-table-fit-focus', {
         body: JSON.stringify({ fittedFocus, expected: await action.getAttribute('aria-label') }),
         contentType: 'application/json',
@@ -1258,7 +1309,7 @@ test.describe('User Profile', () => {
     await expect(banner.locator('#profile-onboarding-content')).toBeVisible();
   });
 
-  test('all nine Profile disclosures work by keyboard and name their section', async ({ page }) => {
+  test('all Profile disclosures work by keyboard and name their section', async ({ page }) => {
     const sections: Array<[string, RegExp]> = [
       ['profile-onboarding-content', /About this page|onboarding/i],
       ['profile-insights-content', /How the system sees you|insights/i],
@@ -1268,7 +1319,6 @@ test.describe('User Profile', () => {
       ['profile-lifts-content-posterior', /Reference Lifts.*Posterior/i],
       ['profile-preferences-content', /Rep-Range Preferences/i],
       ['profile-calibration-content', /Learned Calibration/i],
-      ['profile-fatigue-context-content', /Fatigue Context/i],
     ];
     const profile = page.getByTestId('user-profile-page');
     await expect(profile.locator('.collapse-toggle')).toHaveCount(sections.length);

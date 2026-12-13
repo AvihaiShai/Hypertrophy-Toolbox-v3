@@ -24,19 +24,7 @@
         <header class="ui-page-header" data-visual-surface data-visual-header>
             <h1 class="ui-page-title">User Profile</h1>
             <div class="ui-page-actions">
-                <label for="profile-measurement-system">Measurement system</label>
-                <select class="ui-select" id="profile-measurement-system" name="measurement_system">
-                    <option value="metric">Metric</option>
-                    <option value="imperial"{% if measurement_system == 'imperial' %} selected{% endif %}>Imperial</option>
-                </select>
-            </div>
-            <div class="ui-page-actions">
-                <label for="profile-week-start">First day of the week</label>
-                <select class="ui-select" id="profile-week-start" name="week_start">
-                    {% for day in week_starts %}
-                    <option value="{{ day }}"{% if day == week_start %} selected{% endif %}>{{ day | capitalize }}</option>
-                    {% endfor %}
-                </select>
+                <a class="ui-btn" href="/configuration">Configuration</a>
             </div>
             <span hidden data-visual-accent aria-hidden="true"></span>
         </header>
@@ -474,45 +462,13 @@
                 </div>
             </section>
 
-            {# Learned Calibration — opt-in (default off). When set to "suggest",
-               Workout Controls prioritises suggestions learned from your recent
-               scored logs over the static Profile estimate. Per-exercise reset
-               lives on the Plan page where an exercise context exists. See
-               docs/user_profile/LEARNED_CALIBRATION_PLAN.md. #}
             <section class="profile-panel ui-panel ui-panel--flush profile-calibration" data-visual-surface data-section="learned calibration" aria-labelledby="profile-calibration-title">
                 {{ disclosure_header('Learned Calibration', 'profile-calibration-content', 'profile-calibration-title') }}
                 <div class="profile-panel-content" id="profile-calibration-content">
                     <p class="profile-calibration-copy">
-                        When enabled, Workout Controls can use your recent scored logs for starting suggestions.
-                        Promote explicitly saves a learned set as a reference lift.
+                        Promote a learned set to save it as a reference lift.
+                        <a href="/configuration#profile-calibration-form">Calibration settings</a>
                     </p>
-                    <form id="profile-calibration-form" class="profile-form" aria-label="Learned calibration mode">
-                        <fieldset class="preference-group" data-setting="calibration-mode">
-                            <legend>Learned suggestions</legend>
-                            <div class="ui-segmented ui-segmented--inset">
-                                {% for mode, label in [('off', 'Off'), ('suggest', 'Suggest')] %}
-                                <label class="ui-segmented__option segmented-option">
-                                    <input class="ui-segmented__input" type="radio" name="calibration_mode" value="{{ mode }}" {% if calibration_mode == mode %}checked{% endif %}>
-                                    <span class="ui-segmented__label">{{ label }}</span>
-                                </label>
-                                {% endfor %}
-                            </div>
-                        </fieldset>
-                        <fieldset class="preference-group" data-setting="related-calibration">
-                            <legend>Related exercise suggestions</legend>
-                            <label class="profile-checkbox-option ui-checkbox">
-                                <input class="ui-checkbox__input" type="checkbox" name="allow_related_exercise_learning" {% if calibration_allow_related %}checked{% endif %} {% if calibration_mode != 'suggest' %}disabled{% endif %}>
-                                <span>Use related learned lifts when this exercise has no exact log</span>
-                            </label>
-                        </fieldset>
-                        <div class="profile-actions profile-actions-end">
-                            <div class="profile-autosave-status" data-calibration-status="idle" role="status" aria-live="polite">
-                                <i class="fas fa-save profile-autosave-icon" aria-hidden="true"></i>
-                                <span class="profile-autosave-text" data-calibration-text>Off &mdash; learned suggestions are disabled</span>
-                            </div>
-                        </div>
-                    </form>
-
                     <div class="profile-calibration-review ui-controls" data-calibration-review>
                         <p class="profile-calibration-review-status" data-calibration-loading role="status">
                             Loading calibration review…
@@ -543,52 +499,6 @@
                             </div>
                         </div>
                     </div>
-                </div>
-            </section>
-
-            {# Fatigue Context — Phase 2D-A. An independent, default-off
-               advisory toggle, separate from Learned Calibration. When on,
-               Workout Controls shows a read-only fatigue note inside "show the
-               math"; it never changes the suggested weight/reps/sets. See
-               docs/user_profile/LEARNED_CALIBRATION_PLAN.md §"Phase 2D-A". #}
-            <section class="profile-panel ui-panel ui-panel--flush profile-fatigue-context" data-visual-surface data-section="fatigue context" aria-labelledby="profile-fatigue-context-title">
-                {{ disclosure_header('Fatigue Context', 'profile-fatigue-context-content', 'profile-fatigue-context-title') }}
-                <div class="profile-panel-content" id="profile-fatigue-context-content">
-                    <p class="profile-calibration-copy">
-                        When enabled, Workout Controls adds a read-only fatigue note to the exercise details.
-                        Suggested weight, reps and sets stay the same.
-                    </p>
-                    <form id="profile-fatigue-context-form" class="profile-form" aria-label="Fatigue context settings">
-                        <fieldset class="preference-group" data-setting="fatigue-context-enabled">
-                            <legend>Fatigue context</legend>
-                            <label class="profile-checkbox-option ui-checkbox">
-                                <input class="ui-checkbox__input" type="checkbox" name="fatigue_context_enabled" {% if fatigue_context_enabled %}checked{% endif %}>
-                                <span>Show fatigue context in Workout Controls details</span>
-                            </label>
-                        </fieldset>
-                        <fieldset class="preference-group" data-setting="fatigue-context-source">
-                            <legend>Fatigue source</legend>
-                            <select name="fatigue_context_source" class="ui-select ui-select--disabled-outline" aria-label="Fatigue context source" {% if not fatigue_context_enabled %}disabled{% endif %}>
-                                <option value="both" {% if fatigue_context_source == 'both' %}selected{% endif %}>Planned and logged</option>
-                                <option value="planned" {% if fatigue_context_source == 'planned' %}selected{% endif %}>Planned only</option>
-                                <option value="logged" {% if fatigue_context_source == 'logged' %}selected{% endif %}>Logged only</option>
-                            </select>
-                        </fieldset>
-                        <fieldset class="preference-group" data-setting="fatigue-context-period">
-                            <legend>Fatigue window</legend>
-                            <select name="fatigue_context_period" class="ui-select ui-select--disabled-outline" aria-label="Fatigue context window" {% if not fatigue_context_enabled %}disabled{% endif %}>
-                                <option value="this_session" {% if fatigue_context_period == 'this_session' %}selected{% endif %}>Most recent session</option>
-                                <option value="this_week" {% if fatigue_context_period == 'this_week' %}selected{% endif %}>{{ week_label }}</option>
-                                <option value="last_4_weeks" {% if fatigue_context_period == 'last_4_weeks' %}selected{% endif %}>Last 4 weeks</option>
-                            </select>
-                        </fieldset>
-                        <div class="profile-actions profile-actions-end">
-                            <div class="profile-autosave-status" data-fatigue-context-status="idle" role="status" aria-live="polite">
-                                <i class="fas fa-save profile-autosave-icon" aria-hidden="true"></i>
-                                <span class="profile-autosave-text" data-fatigue-context-text>Off &mdash; fatigue context is hidden</span>
-                            </div>
-                        </div>
-                    </form>
                 </div>
             </section>
         </div>
