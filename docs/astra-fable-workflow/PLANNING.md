@@ -9,8 +9,9 @@ from [#887](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/887), and
 merged as PR [#903](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/903).
 **P1 complete 2026-12-13**; its output is recorded in "Evidence — P1 offline
 baseline and instruction audit". On 2026-12-13 the owner accepted P1's findings
-in principle, with corrections; the corrected Evidence awaits the owner's final
-checkpoint approval, and no implementation packet has started. Every
+in principle, with corrections, then gave final checkpoint approval the same day. The
+Evidence ships by PR [#904](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/904);
+no implementation packet starts until that PR is merged. Every
 packet stops for owner review (Gate 2) before its commit. This brief covers a
 future workflow refactor. No agent, instruction, permission or model selection
 changes here. Codex drafted Section 0 and Fable reviewed it. From Gate 0 onward,
@@ -860,6 +861,7 @@ instruction file was edited and no live model call was made. Every figure below
 comes from the pinned revision or from existing local records. The owner reviewed the
 findings on 2026-12-13 and accepted them in principle with corrections; this section
 applies those corrections, and the owner's message is recorded under "Owner checkpoint".
+Final approval followed on 2026-12-13.
 
 ### 1. Pinned baseline
 
@@ -981,7 +983,7 @@ month); after that the frozen file is the record. `audit-councils.txt` depends o
 records and is a dated observation.
 
 **Precondition for any instruction edit.** No instruction edit starts until these hold:
-- (a) this Evidence, with the pin table, is committed;
+- (a) this Evidence, with the pin table, is committed and merged (PR #904);
 - (b) every later comparison names its "current" arm by the blob ids in section 5;
 - (c) before any reviewer-behavior change is drafted or evaluated, P5's seeded cases are
   committed and their commit is recorded here, and both arms run on that same commit of the
@@ -991,7 +993,9 @@ records and is a dated observation.
 
 **Open option for the owner.** The scripts and the frozen snapshot are local only.
 Tracking them in the repository would make the pin durable. That is the owner's call; this
-Evidence does not propose a change of plan.
+Evidence does not propose a change of plan. Decided 2026-12-13: the raw snapshot, consult
+records and identifiers stay private, the pinned files are preserved through P5, and
+sanitized tooling is a separate PR (see "Owner checkpoint").
 
 ### 2. Findings, in priority order
 
@@ -1251,7 +1255,8 @@ change can be made.
   diff at Gate 2.
 - **Not decided by this ruling.** Retiring `CROSS_MODEL_ORCHESTRATION_PLAN.md` deletes a
   file under `docs/ai_workflow/`, which changes the test inventory, and follows the
-  retention procedure. It is raised with the owner in its own packet.
+  retention procedure. It is raised with the owner in its own packet. The owner deferred it
+  on 2026-12-13.
 - **Owner decision.** Made 2026-12-13: move historical material selectively, preserving
   active contracts.
 - **Expected benefit.** Up to about 4,000 fewer new tokens once per agent that loads an
@@ -1294,7 +1299,7 @@ only.
 ### 3. Recommended order for P8 and its neighbours
 
 Every ruling below was given on 2026-12-13 and accepts the finding in principle; the
-owner's final approval of this corrected Evidence is still pending.
+owner's final approval of this corrected Evidence followed the same day.
 
 | Order | Change | Finding | Needs P5 | Owner decision |
 |---|---|---|---|---|
@@ -1306,7 +1311,7 @@ owner's final approval of this corrected Evidence is still pending.
 | 6 | `code-reviewer` covers its assigned change types | F4 | Yes | Accepted; ships only after P5 |
 | 7 | Routing guidance: direct lookup, then `Explore`, `general-purpose` for writes | F7 | No | Accepted: direct lookup first, then authorized `Explore` |
 | 8 | One canonical home per repeated rule | F8 | No | Accepted as recommended |
-| 9 | Dated history moved out of loaded guidance; active rules stay | F9 | No | Accepted: selective moves, active contracts kept; the retirement of `CROSS_MODEL_ORCHESTRATION_PLAN.md` stays open |
+| 9 | Dated history moved out of loaded guidance; active rules stay | F9 | No | Accepted: selective moves, active contracts kept; the retirement of `CROSS_MODEL_ORCHESTRATION_PLAN.md` is deferred |
 | 10 | `manager` stays dormant; its provenance text follows F5 | F10 | — | Keep dormant; no P7 |
 
 ### 4. The 20% target
@@ -1382,7 +1387,7 @@ or are already covered by the plan; 31 have a proposed edit or an owner decision
 | `static/js/CLAUDE.md` | `87d89787` | 18 | 254 | No change | — |
 | `docs/ai_workflow/AUTONOMY.md` | `88b47691` | 161 | 2749 | Host-limitation paragraph becomes a pointer; handoff rule already planned in P4 | F8 |
 | `docs/ai_workflow/CONSULT_PROTOCOL.md` | `42bd8b62` | 301 | 4031 | No new finding; edits already planned in P3, P4 and P6a | F11 |
-| `docs/ai_workflow/CROSS_MODEL_ORCHESTRATION_PLAN.md` | `0d4ca0f9` | 236 | 4418 | Owner decision, still open: closed design record; candidate to retire under DOC_RETENTION, raised in its own packet | F9 |
+| `docs/ai_workflow/CROSS_MODEL_ORCHESTRATION_PLAN.md` | `0d4ca0f9` | 236 | 4418 | Owner decision, deferred 2026-12-13: closed design record; candidate to retire under DOC_RETENTION, raised in its own packet | F9 |
 | `docs/ai_workflow/DOC_RETENTION.md` | `94f28042` | 139 | 3184 | Fix 2 stale line citations; recorded-dispositions history is a candidate to move | F3, F9 |
 | `docs/ai_workflow/INDEX.md` | `b1f7f586` | 92 | 2567 | Add this plan under active feature plans | — |
 | `docs/ai_workflow/PARALLEL_WORKFLOW.md` | `e278b4fb` | 172 | 2582 | Fix 1 stale citation; point to worktree.md for the command | F3, F8 |
@@ -1417,37 +1422,89 @@ recorded verbatim as that session supplied it:
 
 The findings above apply these corrections.
 
+**Owner final approval of the P1 checkpoint (2026-12-13)**, given to the primary Claude
+session and recorded verbatim as that session supplied it:
+
+> Final P1 checkpoint approved. Correct the minor F2 reference from two to three required checks carrying the non-required suffix.
+>
+> Gate 2 approved for the P1 documentation-only PR, subject to that correction. Commit only PLANNING.md on a new branch from main, push, open the PR linked to #902, and monitor CI. Do not merge.
+>
+> Keep raw usage snapshots, consult logs and identifiers private. Preserve the pinned artifacts until P5 closes. Propose sanitized, reusable audit scripts separately. Remove the verified duplicate CSV.
+>
+> Defer retirement of CROSS_MODEL_ORCHESTRATION_PLAN.md. No implementation starts until the P1 PR is merged.
+
+**Owner reconciliation and tooling message (2026-12-13)**, given to the primary Claude
+session and recorded verbatim as that session supplied it:
+
+> Have product-manager reconcile the P1 document with my final approval, including the status paragraph, pending approval references, checkpoint table, Still open section and sign-off. Preserve the original decision history.
+>
+> Present the minimal diff for my review before committing.
+>
+> Approve the sanitized reusable audit tooling proposal in principle as a separate PR after #904 merges. Keep all raw records, snapshots and identifiers private. Preserve the pinned artifacts through P5.
+>
+> Do not merge or begin implementation yet.
+
+Each ruling below was first accepted in principle and then given final approval, both on
+2026-12-13.
+
 | Finding | Proposed change, as corrected | Needs P5 | Status |
 |---|---|---|---|
-| F1 | Resume the same `product-manager` while the next step follows within minutes; after an owner gate or a long pause a fresh one may take over when the planning document carries the decisions, dispositions, findings and open items; otherwise update the document first, or resume | No | Accepted in principle 2026-12-13: fresh writer allowed when the document carries sufficient context |
-| F2 | Point `/run-tests`, `/run-e2e` and `/verify-suite` at the maintained runners or documented flags; add the Vitest step to `/verify-suite` and `/verify-and-polish`; the skill text reports "local verification passed" and names CI as the authority for the required checks | No | Accepted in principle 2026-12-13: runner improvements approved, permissions unchanged |
-| F3 | Replace line numbers with symbol names in eleven files; add the path-existence contract planned in P2 | No (citation-only) | Accepted in principle 2026-12-13, as recommended |
-| F4 | Add a short `code-reviewer` section per assigned change type: scripts, workflow configuration, CI | Yes | Accepted in principle 2026-12-13; ships only after P5 |
-| F5 | Replace the agent-ID hand-back procedure with a compact record (date, roles, model where known, same writer or fresh, available IDs or `not recorded`); never invent an ID | No | Accepted in principle 2026-12-13: compact provenance, available IDs kept |
-| F6 | Correct items a, e and f and remove c; item b: fix the charter's section names, keep its side-by-side rule as written, reword root `CLAUDE.md`'s `CountingMode` row; item d: both files follow `templates/base.html` | Only a change to what the reviewer flags | Accepted in principle 2026-12-13: side-by-side on both summary pages; `CountingMode` sets the primary metric; nav follows `base.html` |
-| F7 | Keep P4's handoff rule; routing order: direct lookup for simple searches, then authorized `Explore` for broad read-only searches, `general-purpose` for work that must write | No | Accepted in principle 2026-12-13: direct lookup first, then authorized `Explore` |
-| F8 | One canonical home per repeated rule, with pointers; rule statements inside reviewer charters stay | No | Accepted in principle 2026-12-13, as recommended |
-| F9 | Move only dated history; active rules, including `e2e/CLAUDE.md`'s two contracts, stay or become pointers to a named owning document; each move shown at Gate 2 | No | Accepted in principle 2026-12-13: selective moves, active contracts kept |
-| F10 | Keep every role; `manager` stays dormant, no P7; its provenance text follows F5 | — | Accepted in principle 2026-12-13: `manager` kept dormant |
-| F11 | None; baseline for P3 and P6a | — | Accepted in principle 2026-12-13 |
+| F1 | Resume the same `product-manager` while the next step follows within minutes; after an owner gate or a long pause a fresh one may take over when the planning document carries the decisions, dispositions, findings and open items; otherwise update the document first, or resume | No | Approved 2026-12-13: fresh writer allowed when the document carries sufficient context |
+| F2 | Point `/run-tests`, `/run-e2e` and `/verify-suite` at the maintained runners or documented flags; add the Vitest step to `/verify-suite` and `/verify-and-polish`; the skill text reports "local verification passed" and names CI as the authority for the required checks | No | Approved 2026-12-13: runner improvements approved, permissions unchanged |
+| F3 | Replace line numbers with symbol names in eleven files; add the path-existence contract planned in P2 | No (citation-only) | Approved 2026-12-13, as recommended |
+| F4 | Add a short `code-reviewer` section per assigned change type: scripts, workflow configuration, CI | Yes | Approved 2026-12-13; ships only after P5 |
+| F5 | Replace the agent-ID hand-back procedure with a compact record (date, roles, model where known, same writer or fresh, available IDs or `not recorded`); never invent an ID | No | Approved 2026-12-13: compact provenance, available IDs kept |
+| F6 | Correct items a, e and f and remove c; item b: fix the charter's section names, keep its side-by-side rule as written, reword root `CLAUDE.md`'s `CountingMode` row; item d: both files follow `templates/base.html` | Only a change to what the reviewer flags | Approved 2026-12-13: side-by-side on both summary pages; `CountingMode` sets the primary metric; nav follows `base.html` |
+| F7 | Keep P4's handoff rule; routing order: direct lookup for simple searches, then authorized `Explore` for broad read-only searches, `general-purpose` for work that must write | No | Approved 2026-12-13: direct lookup first, then authorized `Explore` |
+| F8 | One canonical home per repeated rule, with pointers; rule statements inside reviewer charters stay | No | Approved 2026-12-13, as recommended |
+| F9 | Move only dated history; active rules, including `e2e/CLAUDE.md`'s two contracts, stay or become pointers to a named owning document; each move shown at Gate 2 | No | Approved 2026-12-13: selective moves, active contracts kept |
+| F10 | Keep every role; `manager` stays dormant, no P7; its provenance text follows F5 | — | Approved 2026-12-13: `manager` kept dormant |
+| F11 | None; baseline for P3 and P6a | — | Approved 2026-12-13 |
 
 Any edit that changes what a reviewer flags goes through P5, whatever finding it comes from.
 
 **Pin precondition.** No instruction edit starts until conditions (a) to (d) in section 1,
-"Pinned evaluation inputs", hold: this Evidence and its pin table committed; later
+"Pinned evaluation inputs", hold: this Evidence and its pin table committed and merged
+(PR #904); later
 comparisons named by the section 5 blob ids; P5's seeded cases committed and recorded here
 before any reviewer-behavior change is drafted or evaluated; each implementation PR states
 its base revision.
 
-**Still open:**
+**Sanitized audit tooling (approved in principle 2026-12-13).** The proposal the owner
+approved in principle, as the primary session gave it:
+- Repository checks (sizes, stale citations, duplicated rules, provenance share) read only
+  Git blobs at a given revision, so they need no sanitizing beyond removing plan-specific
+  lists. Recommended: the citation check becomes the path-existence contract test P2
+  already plans, not a second standalone script.
+- Usage aggregator: one script that takes the records folder as an argument and prints only
+  per-type counts and medians; it never writes per-run rows, run or session identifiers,
+  descriptions or prompt text into the repository.
+- Consult history: counts, success rate, medians and cost only; the log is never copied.
+- Left out: the per-file disposition generator, which is plan content, not a tool.
+- Route: its own PR after #904 merges, under the tooling-scripts gate (tests on synthetic
+  fixtures, `code-reviewer`, regenerated test inventory), with its own Gate 2.
+
+It is approved in principle only and not started, and it has no packet number unless the
+owner assigns one. The pin table's local files are not part of it.
+
+**Open items at the first review, with outcomes:**
 1. **Final approval of this corrected Evidence.** The owner asked to see the corrected diff
    first. Until then the findings are accepted in principle only, and no implementation
-   packet starts.
+   packet starts. *Given 2026-12-13.*
 2. **Gate 2 for committing this Evidence** (amendment 6: P1's evidence lands by PR).
+   *Approved 2026-12-13; the Evidence is PR #904. Merging it waits for the owner to name
+   the PR.*
 3. **Retirement of `CROSS_MODEL_ORCHESTRATION_PLAN.md`.** Not decided by the F9 ruling;
-   raised with the owner in its own packet.
+   raised with the owner in its own packet. *Deferred by the owner 2026-12-13.*
 4. **Tracking the pinned scripts and frozen snapshot.** They are local only; tracking them
-   in the repository would make the pin durable. The owner's call (section 1).
+   in the repository would make the pin durable. The owner's call (section 1). *Decided
+   2026-12-13: raw usage snapshots, consult logs, raw records and identifiers stay private
+   and are not tracked; the pinned artifacts are preserved through P5; sanitized, reusable
+   audit tooling is approved in principle as a separate PR after #904 merges.*
+
+**Still open:**
+1. Merging PR #904; it waits for the owner to name the PR.
+2. Everything downstream of that merge, starting with the first implementation packet.
 
 ---
 
@@ -1457,4 +1514,5 @@ its base revision.
 - [x] Every finding has a disposition.
 - [x] Agent provenance complete — both `product-manager` IDs, same-PM-resumed yes/no, the three reviewer IDs, and an evidence-gap line (or `none`).
 - [x] Owner approved Plan v2 (Gate 1) — 2026-12-13, with amendments 1–10.
-- [ ] Ready to implement — proceed to code, then `/unslop` or `/verify-and-polish` for the diff-time gate. P0 is prepared on its own branch; each packet stops at Gate 2 before its commit.
+- [x] P1 owner checkpoint approved — 2026-12-13 (accepted in principle with corrections, then final approval); Evidence in PR #904.
+- [ ] Ready to implement — proceed to code, then `/unslop` or `/verify-and-polish` for the diff-time gate. P0 is prepared on its own branch; each packet stops at Gate 2 before its commit. No implementation packet starts until PR #904 is merged.
