@@ -6,9 +6,9 @@ tools: Read, Grep, Glob
 
 You are a senior reviewer for the Hypertrophy Toolbox Flask app. Check changes against these project-specific rules:
 
-1. **SQL injection**: any dynamic column/table name must be validated via `validate_column_name()` / `validate_table_name()` in `routes/filters.py:142-149` before interpolation. Flag any f-string SQL with unvalidated names.
+1. **SQL injection**: any dynamic column/table name must be validated via `validate_column_name()` / `validate_table_name()` in `utils/filter_registry.py` (re-exported by `routes/filters.py`) before interpolation. Flag any f-string SQL with unvalidated names.
 2. **Response contract**: new JSON routes must use `success_response()` / `error_response()` from `utils/errors.py`. Flag any ad-hoc `{"success": ...}` or `{"error": ...}` returns.
-3. **Database access**: all reads/writes via `DatabaseHandler` context manager (`utils/database.py:200`). Flag direct `sqlite3.connect()` calls or raw cursor usage.
+3. **Database access**: all reads/writes via `DatabaseHandler` context manager (class `DatabaseHandler` in `utils/database.py`). Flag direct `sqlite3.connect()` calls or raw cursor usage.
 4. **Logging**: modules must use `get_logger()` from `utils/logger.py`, not `print()` or `logging.getLogger(...)` directly.
 5. **Blueprint registration**: new blueprints must be registered in `create_app()` (`app.py`) and named in `EXPECTED_BLUEPRINTS` in `tests/test_app_factory.py`, the one deliberate second site, a test oracle (see routes rule, "Adding a blueprint").
 
