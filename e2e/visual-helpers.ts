@@ -593,7 +593,8 @@ export async function expectFullPageScreenshot(
   const testInfo = test.info();
   const { updateSnapshots } = testInfo.config;
 
-  // Compare the final band before an earlier failure can prevent it from running.
+  // Compare the final band first and retain evidence for every changed band.
+  const failures: unknown[] = [];
   for (let offset = 0; offset < segments; offset += 1) {
     const index = offset === 0 ? segments - 1 : offset - 1;
     const { y, height } = bands[index];
@@ -604,17 +605,22 @@ export async function expectFullPageScreenshot(
       existsSync(testInfo.snapshotPath(segmentName, { kind: 'screenshot' }));
 
     assertCaptureFits(segmentName, height);
-    await expect(page).toHaveScreenshot(segmentName, {
-      ...options,
-      // With `fullPage`, `clip` is document-relative, so this is the band at
-      // document y..y+height — including bands past the surface limit, which a
-      // single full-page capture returns unpainted.
-      clip: { x: 0, y, width: documentWidth, height },
-    });
+    try {
+      await expect(page).toHaveScreenshot(segmentName, {
+        ...options,
+        // With fullPage, clip is document-relative even beyond the surface limit.
+        clip: { x: 0, y, width: documentWidth, height },
+      });
+    } catch (error) {
+      failures.push(error);
+      continue;
+    }
     if (compareExistingFinalSegment) {
       console.log(`[visual-tail-compared] ${segmentName} segment ${index + 1} of ${segments} retry=${testInfo.retry}`);
     }
   }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length) throw new AggregateError(failures, `${name} failed in ${failures.length} segments`);
 }
 
 function assertCaptureFits(label: string, height: number): void {
