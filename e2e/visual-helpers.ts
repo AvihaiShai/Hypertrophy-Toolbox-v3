@@ -565,11 +565,12 @@ export async function expectFullPageScreenshot(
 
     // Comparison must leave missing references for explicit owner approval.
     const info = test.info();
-    if (['none', 'missing'].includes(info.config.updateSnapshots) &&
+    if (!['all', 'changed'].includes(info.config.updateSnapshots) &&
         !existsSync(info.snapshotPath(name, { kind: 'screenshot' }))) {
       const { animations, caret, fullPage, mask, stylePath } = options;
-      const body = await page.screenshot({ animations, caret, fullPage, mask, style: readFileSync(stylePath, 'utf8') });
-      await info.attach(name, { body, contentType: 'image/png' });
+      const actual = info.outputPath(name.replace(/\.png$/, '-actual.png'));
+      await page.screenshot({ path: actual, animations, caret, fullPage, mask, style: readFileSync(stylePath, 'utf8') });
+      await info.attach(name, { path: actual, contentType: 'image/png' });
       throw new Error('Missing approved Configuration reference for ' + name);
     }
   }
@@ -599,7 +600,7 @@ export async function expectFullPageScreenshot(
     const segmentName = `${base}-segment-${index + 1}.png`;
     const compareExistingFinalSegment = index === segments - 1 &&
       !testInfo.project.ignoreSnapshots &&
-      (updateSnapshots === 'none' || updateSnapshots === 'missing') &&
+      (updateSnapshots === 'none' || updateSnapshots === 'missing' || updateSnapshots === 'default') &&
       existsSync(testInfo.snapshotPath(segmentName, { kind: 'screenshot' }));
 
     assertCaptureFits(segmentName, height);

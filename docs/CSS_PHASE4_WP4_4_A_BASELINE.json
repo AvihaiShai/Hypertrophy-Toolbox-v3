@@ -819,25 +819,25 @@
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_tokens_load_before_every_local_consumer_bundle",
-      "startLine": 57,
-      "endLine": 62,
+      "startLine": 58,
+      "endLine": 63,
       "surfaces": [
         "tokens.css"
       ],
       "indirectBundleMaps": [],
       "assertionCount": 3,
       "assertionLines": [
-        60,
         61,
-        62
+        62,
+        63
       ],
       "firstLine": "def test_tokens_load_before_every_local_consumer_bundle() -> None:"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_runtime_bundle_cap_and_route_ownership_are_unchanged",
-      "startLine": 65,
-      "endLine": 82,
+      "startLine": 66,
+      "endLine": 83,
       "surfaces": [],
       "indirectBundleMaps": [
         "GLOBAL_BUNDLES",
@@ -845,55 +845,55 @@
       ],
       "assertionCount": 5,
       "assertionLines": [
-        69,
         70,
-        81,
+        71,
         82,
-        78
+        83,
+        79
       ],
       "firstLine": "def test_runtime_bundle_cap_and_route_ownership_are_unchanged() -> None:"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_deprecated_spacing_names_are_neutral_layout_aliases",
-      "startLine": 125,
-      "endLine": 135,
+      "startLine": 126,
+      "endLine": 136,
       "surfaces": [
         "tokens.css"
       ],
       "indirectBundleMaps": [],
       "assertionCount": 5,
       "assertionLines": [
-        133,
         134,
         135,
-        130,
-        131
+        136,
+        131,
+        132
       ],
       "firstLine": "def test_deprecated_spacing_names_are_neutral_layout_aliases() -> None:"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_only_exact_local_values_use_shared_aliases",
-      "startLine": 138,
-      "endLine": 143,
+      "startLine": 139,
+      "endLine": 144,
       "surfaces": [
         "navbar.css"
       ],
       "indirectBundleMaps": [],
       "assertionCount": 3,
       "assertionLines": [
-        141,
         142,
-        143
+        143,
+        144
       ],
       "firstLine": "def test_only_exact_local_values_use_shared_aliases() -> None:"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_shared_frame_and_route_surfaces_have_one_owner",
-      "startLine": 167,
-      "endLine": 208,
+      "startLine": 168,
+      "endLine": 209,
       "surfaces": [
         "components.css"
       ],
@@ -903,16 +903,15 @@
       ],
       "assertionCount": 19,
       "assertionLines": [
-        180,
         181,
         182,
-        185,
+        183,
         186,
         187,
         188,
         189,
         190,
-        195,
+        191,
         196,
         197,
         198,
@@ -921,76 +920,77 @@
         201,
         202,
         203,
-        208
+        204,
+        209
       ],
       "firstLine": "def test_shared_frame_and_route_surfaces_have_one_owner() -> None:"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_no_legacy_workout_plan_drawer_rule_returns_to_the_bootstrap_build",
-      "startLine": 254,
-      "endLine": 300,
+      "startLine": 255,
+      "endLine": 301,
       "surfaces": [
         "components.css"
       ],
       "indirectBundleMaps": [],
       "assertionCount": 5,
       "assertionLines": [
-        281,
         282,
-        287,
-        290,
-        300
+        283,
+        288,
+        291,
+        301
       ],
       "firstLine": "def test_no_legacy_workout_plan_drawer_rule_returns_to_the_bootstrap_build() -> None:"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_backup_uses_the_shared_frame_under_the_late_global_theme",
-      "startLine": 303,
-      "endLine": 316,
+      "startLine": 304,
+      "endLine": 317,
       "surfaces": [
         "theme-dark.css"
       ],
       "indirectBundleMaps": [],
       "assertionCount": 6,
       "assertionLines": [
-        311,
         312,
         313,
         314,
         315,
-        316
+        316,
+        317
       ],
       "firstLine": "def test_backup_uses_the_shared_frame_under_the_late_global_theme() -> None:"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_body_composition_uses_the_shared_frame_and_heading",
-      "startLine": 319,
-      "endLine": 334,
+      "startLine": 320,
+      "endLine": 335,
       "surfaces": [
         "theme-dark.css"
       ],
       "indirectBundleMaps": [],
       "assertionCount": 8,
       "assertionLines": [
-        327,
         328,
         329,
         330,
         331,
         332,
         333,
-        334
+        334,
+        335
       ],
       "firstLine": "def test_body_composition_uses_the_shared_frame_and_heading() -> None:"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_progression_uses_shared_components_and_preserves_asset_order",
-      "startLine": 337,
-      "endLine": 377,
+      "startLine": 338,
+      "endLine": 378,
       "surfaces": [
         "motion.css",
         "theme-dark.css"
@@ -998,12 +998,11 @@
       "indirectBundleMaps": [],
       "assertionCount": 15,
       "assertionLines": [
-        349,
-        352,
+        350,
         353,
         354,
         355,
-        369,
+        356,
         370,
         371,
         372,
@@ -1012,15 +1011,16 @@
         375,
         376,
         377,
-        359
+        378,
+        360
       ],
       "firstLine": "def test_progression_uses_shared_components_and_preserves_asset_order() -> None:"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_volume_splitter_tokens_preserve_runtime_ownership_and_dark_winners",
-      "startLine": 380,
-      "endLine": 436,
+      "startLine": 381,
+      "endLine": 437,
       "surfaces": [
         "a11y.css",
         "components.css",
@@ -1030,37 +1030,37 @@
       "indirectBundleMaps": [],
       "assertionCount": 23,
       "assertionLines": [
-        397,
         398,
         399,
         400,
         401,
         402,
-        408,
+        403,
         409,
         410,
         411,
         412,
         413,
         414,
-        425,
+        415,
         426,
-        428,
+        427,
         429,
         430,
-        434,
+        431,
         435,
         436,
-        422,
-        424
+        437,
+        423,
+        425
       ],
       "firstLine": "def test_volume_splitter_tokens_preserve_runtime_ownership_and_dark_winners() -> None:"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_home_inherits_shared_frame_surfaces_and_button_paint",
-      "startLine": 439,
-      "endLine": 475,
+      "startLine": 440,
+      "endLine": 476,
       "surfaces": [
         "a11y.css",
         "motion.css",
@@ -1069,32 +1069,32 @@
       "indirectBundleMaps": [],
       "assertionCount": 18,
       "assertionLines": [
-        446,
         447,
         448,
         449,
-        452,
+        450,
         453,
         454,
         455,
         456,
-        462,
+        457,
         463,
         464,
-        474,
+        465,
         475,
-        460,
-        470,
-        472,
-        473
+        476,
+        461,
+        471,
+        473,
+        474
       ],
       "firstLine": "def test_home_inherits_shared_frame_surfaces_and_button_paint() -> None:"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_session_summary_warning_paint_is_scoped_to_status_pills",
-      "startLine": 478,
-      "endLine": 491,
+      "startLine": 479,
+      "endLine": 492,
       "surfaces": [
         "a11y.css",
         "motion.css",
@@ -1103,20 +1103,20 @@
       "indirectBundleMaps": [],
       "assertionCount": 6,
       "assertionLines": [
-        481,
         482,
         483,
-        487,
-        490,
-        491
+        484,
+        488,
+        491,
+        492
       ],
       "firstLine": "def test_session_summary_warning_paint_is_scoped_to_status_pills() -> None:"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_weekly_summary_pattern_and_shared_record_styles_remain_separate",
-      "startLine": 494,
-      "endLine": 513,
+      "startLine": 495,
+      "endLine": 514,
       "surfaces": [
         "a11y.css",
         "components.css",
@@ -1126,65 +1126,68 @@
       "indirectBundleMaps": [],
       "assertionCount": 12,
       "assertionLines": [
-        497,
         498,
         499,
-        505,
+        500,
         506,
         507,
         508,
-        511,
+        509,
         512,
         513,
-        504,
-        510
+        514,
+        505,
+        511
       ],
       "firstLine": "def test_weekly_summary_pattern_and_shared_record_styles_remain_separate() -> None:"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_user_profile_uses_shared_frame_and_semantic_tokens",
-      "startLine": 516,
-      "endLine": 558,
+      "startLine": 517,
+      "endLine": 565,
       "surfaces": [
         "a11y.css",
         "motion.css",
         "theme-dark.css"
       ],
       "indirectBundleMaps": [],
-      "assertionCount": 23,
+      "assertionCount": 26,
       "assertionLines": [
-        521,
         522,
         523,
         524,
-        530,
-        532,
+        525,
+        531,
         533,
         534,
         535,
         536,
-        538,
+        537,
         539,
         540,
         541,
-        546,
-        547,
+        542,
         548,
+        549,
         553,
-        557,
-        558,
-        526,
-        545,
-        556
+        554,
+        555,
+        560,
+        564,
+        565,
+        527,
+        546,
+        552,
+        563
       ],
       "firstLine": "def test_user_profile_uses_shared_frame_and_semantic_tokens() -> None:"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_plan_wpdd_route_ownership_cleanup",
-      "startLine": 622,
-      "endLine": 704,
+      "startLine": 629,
+      "endLine": 711,
       "surfaces": [
         "a11y.css",
         "components.css"
@@ -1192,30 +1195,30 @@
       "indirectBundleMaps": [],
       "assertionCount": 16,
       "assertionLines": [
-        643,
-        644,
-        645,
-        646,
-        647,
-        648,
-        662,
-        664,
-        665,
-        666,
-        667,
-        691,
-        692,
-        661,
-        687,
-        704
+        650,
+        651,
+        652,
+        653,
+        654,
+        655,
+        669,
+        671,
+        672,
+        673,
+        674,
+        698,
+        699,
+        668,
+        694,
+        711
       ],
       "firstLine": "def test_workout_plan_wpdd_route_ownership_cleanup() -> None:"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_plan_page_header_and_collapsible_frame_ownership_cleanup",
-      "startLine": 707,
-      "endLine": 751,
+      "startLine": 714,
+      "endLine": 758,
       "surfaces": [
         "components.css",
         "theme-dark.css"
@@ -1223,86 +1226,86 @@
       "indirectBundleMaps": [],
       "assertionCount": 11,
       "assertionLines": [
-        731,
-        732,
-        744,
-        745,
-        746,
-        747,
-        748,
-        730,
-        742,
-        750,
-        751
+        738,
+        739,
+        751,
+        752,
+        753,
+        754,
+        755,
+        737,
+        749,
+        757,
+        758
       ],
       "firstLine": "def test_workout_plan_page_header_and_collapsible_frame_ownership_cleanup() -> None:"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_plan_muscle_selector_drops_dead_local_token_fallbacks",
-      "startLine": 754,
-      "endLine": 803,
+      "startLine": 761,
+      "endLine": 810,
       "surfaces": [
         "tokens.css"
       ],
       "indirectBundleMaps": [],
       "assertionCount": 7,
       "assertionLines": [
-        783,
-        796,
+        790,
         803,
-        776,
-        793,
-        799,
-        800
+        810,
+        783,
+        800,
+        806,
+        807
       ],
       "firstLine": "def test_workout_plan_muscle_selector_drops_dead_local_token_fallbacks() -> None:"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_plan_table_drops_dead_global_token_fallbacks",
-      "startLine": 841,
-      "endLine": 868,
+      "startLine": 848,
+      "endLine": 875,
       "surfaces": [
         "components.css"
       ],
       "indirectBundleMaps": [],
       "assertionCount": 8,
       "assertionLines": [
-        853,
-        855,
-        856,
-        859,
         860,
+        862,
+        863,
+        866,
         867,
-        868,
-        866
+        874,
+        875,
+        873
       ],
       "firstLine": "def test_workout_plan_table_drops_dead_global_token_fallbacks() -> None:"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_plan_drops_remaining_dead_defined_token_fallbacks",
-      "startLine": 871,
-      "endLine": 890,
+      "startLine": 878,
+      "endLine": 897,
       "surfaces": [
         "tokens.css"
       ],
       "indirectBundleMaps": [],
       "assertionCount": 4,
       "assertionLines": [
-        880,
-        881,
-        883,
-        890
+        887,
+        888,
+        890,
+        897
       ],
       "firstLine": "def test_workout_plan_drops_remaining_dead_defined_token_fallbacks() -> None:"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_plan_drops_overridden_rest_state_declarations",
-      "startLine": 948,
-      "endLine": 986,
+      "startLine": 955,
+      "endLine": 993,
       "surfaces": [
         "components.css",
         "layout.css",
@@ -1311,48 +1314,48 @@
       "indirectBundleMaps": [],
       "assertionCount": 7,
       "assertionLines": [
-        965,
-        968,
-        985,
-        986,
-        964,
-        981,
-        982
+        972,
+        975,
+        992,
+        993,
+        971,
+        988,
+        989
       ],
       "firstLine": "def test_workout_plan_drops_overridden_rest_state_declarations() -> None:"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_log_drops_inert_responsive_table_and_frame_families",
-      "startLine": 1045,
-      "endLine": 1052,
+      "startLine": 1052,
+      "endLine": 1059,
       "surfaces": [
         "components.css"
       ],
       "indirectBundleMaps": [],
       "assertionCount": 4,
       "assertionLines": [
-        1049,
-        1050,
-        1052,
-        1048
+        1056,
+        1057,
+        1059,
+        1055
       ],
       "firstLine": "def test_workout_log_drops_inert_responsive_table_and_frame_families() -> None:"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_log_drops_cascade_dead_header_and_cell_glass",
-      "startLine": 1055,
-      "endLine": 1061,
+      "startLine": 1062,
+      "endLine": 1068,
       "surfaces": [
         "components.css"
       ],
       "indirectBundleMaps": [],
       "assertionCount": 3,
       "assertionLines": [
-        1060,
-        1061,
-        1058
+        1067,
+        1068,
+        1065
       ],
       "firstLine": "def test_workout_log_drops_cascade_dead_header_and_cell_glass() -> None:"
     }
@@ -1361,504 +1364,511 @@
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_only_exact_local_values_use_shared_aliases",
-      "line": "141",
+      "line": "142",
       "pinnedString": "padding: 0 var(--ui-gutter);",
       "candidateSurfaces": "navbar.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_only_exact_local_values_use_shared_aliases",
-      "line": "142",
+      "line": "143",
       "pinnedString": "background: var(--surface-2);",
       "candidateSurfaces": "navbar.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_only_exact_local_values_use_shared_aliases",
-      "line": "143",
+      "line": "144",
       "pinnedString": "border-bottom: 1px solid var(--ui-hairline);",
       "candidateSurfaces": "navbar.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_shared_frame_and_route_surfaces_have_one_owner",
-      "line": "199",
+      "line": "200",
       "pinnedString": ".ui-summary-table",
       "candidateSurfaces": "components.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_no_legacy_workout_plan_drawer_rule_returns_to_the_bootstrap_build",
-      "line": "282",
+      "line": "283",
       "pinnedString": ".vp-drawer.ui-drawer {",
       "candidateSurfaces": "components.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_backup_uses_the_shared_frame_under_the_late_global_theme",
-      "line": "314",
+      "line": "315",
       "pinnedString": "data-page=\"backup-center\"",
       "candidateSurfaces": "theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_backup_uses_the_shared_frame_under_the_late_global_theme",
-      "line": "316",
+      "line": "317",
       "pinnedString": "document.querySelector('[data-page=\"backup-center\"]')",
       "candidateSurfaces": "theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_backup_uses_the_shared_frame_under_the_late_global_theme",
-      "line": "315",
+      "line": "316",
       "pinnedString": "ui-page-frame",
       "candidateSurfaces": "theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_backup_uses_the_shared_frame_under_the_late_global_theme",
-      "line": "315",
+      "line": "316",
       "pinnedString": "ui-page-header",
-      "candidateSurfaces": "theme-dark.css"
-    },
-    {
-      "file": "tests/test_css_cascade_contracts.py",
-      "test": "test_body_composition_uses_the_shared_frame_and_heading",
-      "line": "332",
-      "pinnedString": "data-page=\"body-composition\"",
       "candidateSurfaces": "theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_body_composition_uses_the_shared_frame_and_heading",
       "line": "333",
-      "pinnedString": "data-bc-app=\"true\"",
+      "pinnedString": "data-page=\"body-composition\"",
       "candidateSurfaces": "theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_body_composition_uses_the_shared_frame_and_heading",
       "line": "334",
+      "pinnedString": "data-bc-app=\"true\"",
+      "candidateSurfaces": "theme-dark.css"
+    },
+    {
+      "file": "tests/test_css_cascade_contracts.py",
+      "test": "test_body_composition_uses_the_shared_frame_and_heading",
+      "line": "335",
       "pinnedString": "document.querySelector('[data-bc-app]')",
       "candidateSurfaces": "theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_body_composition_uses_the_shared_frame_and_heading",
-      "line": "331",
+      "line": "332",
       "pinnedString": "ui-page-frame",
       "candidateSurfaces": "theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_body_composition_uses_the_shared_frame_and_heading",
-      "line": "331",
+      "line": "332",
       "pinnedString": "ui-page-header",
       "candidateSurfaces": "theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_progression_uses_shared_components_and_preserves_asset_order",
-      "line": "374",
+      "line": "375",
       "pinnedString": "ui-badge--achieved",
       "candidateSurfaces": "motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_progression_uses_shared_components_and_preserves_asset_order",
-      "line": "375",
+      "line": "376",
       "pinnedString": "document.getElementById('exerciseSelect')",
       "candidateSurfaces": "motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_progression_uses_shared_components_and_preserves_asset_order",
-      "line": "376",
+      "line": "377",
       "pinnedString": "id=\"suggestionsFatigueContext\" hidden",
       "candidateSurfaces": "motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_progression_uses_shared_components_and_preserves_asset_order",
-      "line": "377",
+      "line": "378",
       "pinnedString": "section.className = 'progression-fatigue'",
       "candidateSurfaces": "motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_progression_uses_shared_components_and_preserves_asset_order",
-      "line": "369",
+      "line": "370",
       "pinnedString": "ui-page-title",
       "candidateSurfaces": "motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_progression_uses_shared_components_and_preserves_asset_order",
-      "line": "370",
+      "line": "371",
       "pinnedString": "ui-select",
       "candidateSurfaces": "motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_progression_uses_shared_components_and_preserves_asset_order",
-      "line": "371",
+      "line": "372",
       "pinnedString": "ui-summary-table",
       "candidateSurfaces": "motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_progression_uses_shared_components_and_preserves_asset_order",
-      "line": "372",
+      "line": "373",
       "pinnedString": "summary-table-region",
       "candidateSurfaces": "motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_volume_splitter_tokens_preserve_runtime_ownership_and_dark_winners",
-      "line": "409",
+      "line": "410",
       "pinnedString": "background: var(--surface-2);",
       "candidateSurfaces": "a11y.css, components.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_volume_splitter_tokens_preserve_runtime_ownership_and_dark_winners",
-      "line": "410",
+      "line": "411",
       "pinnedString": "color: var(--ink-1);",
-      "candidateSurfaces": "a11y.css, components.css, motion.css, theme-dark.css"
-    },
-    {
-      "file": "tests/test_css_cascade_contracts.py",
-      "test": "test_volume_splitter_tokens_preserve_runtime_ownership_and_dark_winners",
-      "line": "435",
-      "pinnedString": "card.dataset.type = suggestion.type",
       "candidateSurfaces": "a11y.css, components.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_volume_splitter_tokens_preserve_runtime_ownership_and_dark_winners",
       "line": "436",
+      "pinnedString": "card.dataset.type = suggestion.type",
+      "candidateSurfaces": "a11y.css, components.css, motion.css, theme-dark.css"
+    },
+    {
+      "file": "tests/test_css_cascade_contracts.py",
+      "test": "test_volume_splitter_tokens_preserve_runtime_ownership_and_dark_winners",
+      "line": "437",
       "pinnedString": "var(--volume-track-bg)",
       "candidateSurfaces": "a11y.css, components.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_home_inherits_shared_frame_surfaces_and_button_paint",
-      "line": "475",
+      "line": "476",
       "pinnedString": "id=\"welcome\" data-page=\"welcome\"",
       "candidateSurfaces": "a11y.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_home_inherits_shared_frame_surfaces_and_button_paint",
-      "line": "460",
+      "line": "461",
       "pinnedString": "#welcome",
       "candidateSurfaces": "a11y.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_home_inherits_shared_frame_surfaces_and_button_paint",
-      "line": "460",
+      "line": "461",
       "pinnedString": "#eraseDataModal",
       "candidateSurfaces": "a11y.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_session_summary_warning_paint_is_scoped_to_status_pills",
-      "line": "481",
+      "line": "482",
       "pinnedString": "css/pages-session-summary.css",
       "candidateSurfaces": "a11y.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_weekly_summary_pattern_and_shared_record_styles_remain_separate",
-      "line": "497",
+      "line": "498",
       "pinnedString": "css/pages-weekly-summary.css",
       "candidateSurfaces": "a11y.css, components.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_weekly_summary_pattern_and_shared_record_styles_remain_separate",
-      "line": "505",
+      "line": "506",
       "pinnedString": ".pattern-groups { grid-template-columns:",
       "candidateSurfaces": "a11y.css, components.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_weekly_summary_pattern_and_shared_record_styles_remain_separate",
-      "line": "506",
+      "line": "507",
       "pinnedString": ".summary-page .method-selector",
       "candidateSurfaces": "a11y.css, components.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_weekly_summary_pattern_and_shared_record_styles_remain_separate",
-      "line": "507",
+      "line": "508",
       "pinnedString": "class=\"ui-summary-table\"",
       "candidateSurfaces": "a11y.css, components.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_weekly_summary_pattern_and_shared_record_styles_remain_separate",
-      "line": "512",
+      "line": "513",
       "pinnedString": ".ui-summary-table th, .ui-summary-table td",
       "candidateSurfaces": "a11y.css, components.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_weekly_summary_pattern_and_shared_record_styles_remain_separate",
-      "line": "513",
+      "line": "514",
       "pinnedString": "border-bottom: 1px solid var(--ink-3)",
       "candidateSurfaces": "a11y.css, components.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_weekly_summary_pattern_and_shared_record_styles_remain_separate",
-      "line": "508",
+      "line": "509",
       "pinnedString": "role=\"region\"",
       "candidateSurfaces": "a11y.css, components.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_weekly_summary_pattern_and_shared_record_styles_remain_separate",
-      "line": "508",
+      "line": "509",
       "pinnedString": "tabindex=\"0\"",
       "candidateSurfaces": "a11y.css, components.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_weekly_summary_pattern_and_shared_record_styles_remain_separate",
-      "line": "511",
+      "line": "512",
       "pinnedString": ".ui-summary-table tbody tr",
       "candidateSurfaces": "a11y.css, components.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_weekly_summary_pattern_and_shared_record_styles_remain_separate",
-      "line": "511",
+      "line": "512",
       "pinnedString": "border: 1px solid var(--ink-3)",
       "candidateSurfaces": "a11y.css, components.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_user_profile_uses_shared_frame_and_semantic_tokens",
-      "line": "530",
+      "line": "531",
       "pinnedString": "{% block main_class %}ui-page-frame{% endblock %}",
       "candidateSurfaces": "a11y.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_user_profile_uses_shared_frame_and_semantic_tokens",
-      "line": "534",
+      "line": "535",
       "pinnedString": "data-page=\"user-profile\"",
       "candidateSurfaces": "a11y.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_user_profile_uses_shared_frame_and_semantic_tokens",
-      "line": "535",
+      "line": "536",
       "pinnedString": "data-testid=\"user-profile-page\"",
       "candidateSurfaces": "a11y.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_user_profile_uses_shared_frame_and_semantic_tokens",
-      "line": "536",
+      "line": "537",
       "pinnedString": "id=\"profile-lifts-form\"",
       "candidateSurfaces": "a11y.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_user_profile_uses_shared_frame_and_semantic_tokens",
-      "line": "540",
+      "line": "541",
       "pinnedString": "class=\"ui-page-title\"",
       "candidateSurfaces": "a11y.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_user_profile_uses_shared_frame_and_semantic_tokens",
-      "line": "548",
+      "line": "549",
+      "pinnedString": "{% block main_class %}ui-page-frame{% endblock %}",
+      "candidateSurfaces": "a11y.css, motion.css, theme-dark.css"
+    },
+    {
+      "file": "tests/test_css_cascade_contracts.py",
+      "test": "test_user_profile_uses_shared_frame_and_semantic_tokens",
+      "line": "555",
       "pinnedString": "class=\"ui-segmented__label\"",
       "candidateSurfaces": "a11y.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_user_profile_uses_shared_frame_and_semantic_tokens",
-      "line": "557",
+      "line": "564",
       "pinnedString": "fill: url(\"#profile-coverage-stripe-front\");",
       "candidateSurfaces": "a11y.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_user_profile_uses_shared_frame_and_semantic_tokens",
-      "line": "558",
+      "line": "565",
       "pinnedString": "fill: url(\"#profile-coverage-stripe-back\");",
       "candidateSurfaces": "a11y.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_user_profile_uses_shared_frame_and_semantic_tokens",
-      "line": "539",
+      "line": "540",
       "pinnedString": "class=\"ui-page-header\"",
       "candidateSurfaces": "a11y.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_user_profile_uses_shared_frame_and_semantic_tokens",
-      "line": "539",
+      "line": "540",
       "pinnedString": "data-visual-surface",
       "candidateSurfaces": "a11y.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_user_profile_uses_shared_frame_and_semantic_tokens",
-      "line": "553",
+      "line": "560",
       "pinnedString": "var(--accent)",
       "candidateSurfaces": "a11y.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_user_profile_uses_shared_frame_and_semantic_tokens",
-      "line": "553",
+      "line": "560",
       "pinnedString": "var(--ink-1)",
       "candidateSurfaces": "a11y.css, motion.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_plan_wpdd_route_ownership_cleanup",
-      "line": "643",
+      "line": "650",
       "pinnedString": "document.body.appendChild(popover)",
       "candidateSurfaces": "a11y.css, components.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_plan_wpdd_route_ownership_cleanup",
-      "line": "647",
+      "line": "654",
       "pinnedString": ".wpdd-popover {",
       "candidateSurfaces": "a11y.css, components.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_plan_wpdd_route_ownership_cleanup",
-      "line": "648",
+      "line": "655",
       "pinnedString": "@media (max-width: 768px)",
       "candidateSurfaces": "a11y.css, components.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_plan_wpdd_route_ownership_cleanup",
-      "line": "664",
+      "line": "671",
       "pinnedString": "background: var(--ui-field-surface);",
       "candidateSurfaces": "a11y.css, components.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_plan_wpdd_route_ownership_cleanup",
-      "line": "665",
+      "line": "672",
       "pinnedString": "color: var(--ink-1);",
       "candidateSurfaces": "a11y.css, components.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_plan_wpdd_route_ownership_cleanup",
-      "line": "666",
+      "line": "673",
       "pinnedString": ".plan-form-field .wpdd-button:disabled {",
       "candidateSurfaces": "a11y.css, components.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_plan_wpdd_route_ownership_cleanup",
-      "line": "667",
+      "line": "674",
       "pinnedString": "*:focus-visible,",
       "candidateSurfaces": "a11y.css, components.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_plan_page_header_and_collapsible_frame_ownership_cleanup",
-      "line": "731",
+      "line": "738",
       "pinnedString": ":where([data-theme=\"dark\"] .frame-header) {",
       "candidateSurfaces": "components.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_plan_page_header_and_collapsible_frame_ownership_cleanup",
-      "line": "732",
+      "line": "739",
       "pinnedString": "backdrop-filter: blur(8px) !important;",
       "candidateSurfaces": "components.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_plan_page_header_and_collapsible_frame_ownership_cleanup",
-      "line": "744",
+      "line": "751",
       "pinnedString": "<header class=\"ui-page-header\">",
       "candidateSurfaces": "components.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_plan_page_header_and_collapsible_frame_ownership_cleanup",
-      "line": "745",
+      "line": "752",
       "pinnedString": "<h1 class=\"ui-page-title\">Workout Plan</h1>",
       "candidateSurfaces": "components.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_plan_page_header_and_collapsible_frame_ownership_cleanup",
-      "line": "746",
+      "line": "753",
       "pinnedString": "<h2 id=\"workout-plan-table-heading\"",
       "candidateSurfaces": "components.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_plan_page_header_and_collapsible_frame_ownership_cleanup",
-      "line": "747",
+      "line": "754",
       "pinnedString": "class=\"ui-panel plan-list\"",
       "candidateSurfaces": "components.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_plan_page_header_and_collapsible_frame_ownership_cleanup",
-      "line": "748",
+      "line": "755",
       "pinnedString": "class=\"ui-panel plan-add\"",
       "candidateSurfaces": "components.css, theme-dark.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_plan_table_drops_dead_global_token_fallbacks",
-      "line": "860",
+      "line": "867",
       "pinnedString": "row.classList.add('ui-record-card', 'ui-record-card--ruled');",
       "candidateSurfaces": "components.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_plan_table_drops_dead_global_token_fallbacks",
-      "line": "867",
+      "line": "874",
       "pinnedString": ".workout-plan-table th[data-label=\"Exercise\"] {",
       "candidateSurfaces": "components.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_log_drops_inert_responsive_table_and_frame_families",
-      "line": "1049",
+      "line": "1056",
       "pinnedString": "col[data-column=\"routine\"]",
       "candidateSurfaces": "components.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_log_drops_inert_responsive_table_and_frame_families",
-      "line": "1050",
+      "line": "1057",
       "pinnedString": "grid-template-columns: repeat(2, minmax(0, 1fr))",
       "candidateSurfaces": "components.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_log_drops_inert_responsive_table_and_frame_families",
-      "line": "1052",
+      "line": "1059",
       "pinnedString": "#workout[data-page=\"workout-plan\"], .workout-log-page, .summary-frame.frame-calm-glass",
       "candidateSurfaces": "components.css"
     },
     {
       "file": "tests/test_css_cascade_contracts.py",
       "test": "test_workout_log_drops_cascade_dead_header_and_cell_glass",
-      "line": "1061",
+      "line": "1068",
       "pinnedString": ".summary-frame.frame-calm-glass",
       "candidateSurfaces": "components.css"
     }
