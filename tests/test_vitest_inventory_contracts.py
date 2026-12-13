@@ -1,7 +1,7 @@
 """Contracts for the Vitest surface of the generated test inventory.
 
 `Test Inventory Drift` is a required branch-protection context, and after this
-packet it also pins the JS-unit suite: 19 files, 341 cases, and every case's
+packet it also pins the JS-unit suite: 20 files, 354 cases, and every case's
 identity. (298 in 17 files until #871 added the 25 Routine Review cases; 297 until #819 added one; 293 in 16 files until #848 added the four grouped Plan table cases; 287 in 15 files until #822 added the six recovery-notice cases; 278 until #784 added nine export busy-indicator cases; 273 until #712
 added five Excel-export failure cases; 271 until
 #754 added two export-precheck cases; 270 until #596
@@ -60,9 +60,10 @@ MARKDOWN_PATH = REPO_ROOT / "docs" / "test_inventory" / "TEST_INVENTORY.md"
 # are the point of the file: if the artifact and these disagree, one of them is
 # wrong and a human decides which -- regenerating is only the right repair when
 # the JS suite really did change.
-EXPECTED_TOTAL_CASES = 341
-EXPECTED_TOTAL_FILES = 19
+EXPECTED_TOTAL_CASES = 354
+EXPECTED_TOTAL_FILES = 20
 EXPECTED_PER_FILE = {
+    "static/js/modules/__tests__/configuration.test.js": 13,
     "static/js/modules/__tests__/exercise-helpers.test.js": 15,
     "static/js/modules/__tests__/exercises.test.js": 29,
     "static/js/modules/__tests__/exports.test.js": 17,

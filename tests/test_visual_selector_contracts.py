@@ -120,10 +120,12 @@ def test_border_preserve_hook_is_inert_and_used_only_by_the_visual_helper():
     ), "the unexcluded flattening rule was narrowed"
 
 
-def test_visual_matrix_covers_profile_and_backup():
+def test_visual_matrix_covers_profile_configuration_and_backup():
     visual_spec = read("e2e/visual.spec.ts")
 
     assert "{ name: 'user-profile', route: ROUTES.USER_PROFILE }" in visual_spec
+    assert "{ name: 'configuration', route: ROUTES.CONFIGURATION }" in visual_spec
+    assert 'data-testid="configuration-page"' in read("templates/configuration.html")
     assert "{ name: 'backup', route: ROUTES.BACKUP }" in visual_spec
     assert 'data-testid="user-profile-page"' in read("templates/user_profile.html")
     assert 'data-testid="backup-center-page"' in read("templates/backup.html")
@@ -190,6 +192,7 @@ NAVIGATION = (
     ("nav-fatigue", "/fatigue", "Fatigue", "battery-half", "f242", 393),
     ("nav-progression-plan", "/progression", "Progress", "level-up-alt", "f3bf", 495),
     ("nav-user-profile", "/user_profile", "Profile", "user-circle", "f2bd", 446),
+    ("nav-configuration", "/configuration", "Configuration", "cog", "f013", 53),
     ("nav-body-composition", "/body_composition", "Body Composition", "ruler", "f545", 655),
     ("nav-volume-splitter", "/volume_splitter", "Distribute", "sliders-h", "f1de", 338),
     ("nav-backup", "/backup", "Backup", "folder-open", "f07c", 141),

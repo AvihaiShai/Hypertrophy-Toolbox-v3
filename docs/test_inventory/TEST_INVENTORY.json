@@ -68,13 +68,13 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 957
+      "tests": 975
     },
     "specs": [
       {
         "in_required_functional_set": true,
         "spec": "accessibility.spec.ts",
-        "tests": 64
+        "tests": 65
       },
       {
         "in_required_functional_set": true,
@@ -89,7 +89,7 @@
       {
         "in_required_functional_set": true,
         "spec": "browser-navigation-state.spec.ts",
-        "tests": 3
+        "tests": 12
       },
       {
         "in_required_functional_set": true,
@@ -124,7 +124,7 @@
       {
         "in_required_functional_set": false,
         "spec": "fatigue-context.spec.ts",
-        "tests": 6
+        "tests": 7
       },
       {
         "in_required_functional_set": true,
@@ -139,7 +139,7 @@
       {
         "in_required_functional_set": true,
         "spec": "learned-calibration.spec.ts",
-        "tests": 8
+        "tests": 9
       },
       {
         "in_required_functional_set": false,
@@ -149,12 +149,12 @@
       {
         "in_required_functional_set": false,
         "spec": "measurement-units.spec.ts",
-        "tests": 20
+        "tests": 25
       },
       {
         "in_required_functional_set": true,
         "spec": "nav-dropdown.spec.ts",
-        "tests": 42
+        "tests": 44
       },
       {
         "in_required_functional_set": false,
@@ -164,12 +164,12 @@
       {
         "in_required_functional_set": false,
         "spec": "profile-review-state.spec.ts",
-        "tests": 23
+        "tests": 24
       },
       {
         "in_required_functional_set": false,
         "spec": "program-backup.spec.ts",
-        "tests": 91
+        "tests": 92
       },
       {
         "in_required_functional_set": true,
@@ -184,7 +184,7 @@
       {
         "in_required_functional_set": true,
         "spec": "smoke-navigation.spec.ts",
-        "tests": 34
+        "tests": 37
       },
       {
         "in_required_functional_set": true,
@@ -204,7 +204,7 @@
       {
         "in_required_functional_set": true,
         "spec": "user-profile.spec.ts",
-        "tests": 50
+        "tests": 52
       },
       {
         "in_required_functional_set": true,
@@ -224,7 +224,7 @@
       {
         "in_required_functional_set": false,
         "spec": "visual.spec.ts",
-        "tests": 66
+        "tests": 72
       },
       {
         "in_required_functional_set": true,
@@ -253,10 +253,10 @@
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1237
+    "total_tests": 1269
   },
   "pytest": {
-    "collected_deterministic": 5635,
+    "collected_deterministic": 5659,
     "deterministic_files": 164,
     "environment_dependent_files": [
       {
@@ -455,7 +455,7 @@
       },
       {
         "file": "tests/test_error_page_contract.py",
-        "tests": 11
+        "tests": 12
       },
       {
         "file": "tests/test_errors_utils.py",
@@ -807,7 +807,7 @@
       },
       {
         "file": "tests/test_user_profile_routes.py",
-        "tests": 30
+        "tests": 34
       },
       {
         "file": "tests/test_utils_package.py",
@@ -815,15 +815,15 @@
       },
       {
         "file": "tests/test_version.py",
-        "tests": 25
+        "tests": 26
       },
       {
         "file": "tests/test_visual_capture_contracts.py",
-        "tests": 19
+        "tests": 20
       },
       {
         "file": "tests/test_visual_selector_contracts.py",
-        "tests": 19
+        "tests": 20
       },
       {
         "file": "tests/test_vitest_inventory_contracts.py",
@@ -887,7 +887,7 @@
       },
       {
         "file": "tests/test_workout_log_frame_runner.py",
-        "tests": 214
+        "tests": 230
       },
       {
         "file": "tests/test_workout_log_routes.py",
@@ -931,6 +931,58 @@
   "schema_version": 2,
   "vitest": {
     "cases": [
+      {
+        "file": "static/js/modules/__tests__/configuration.test.js",
+        "name": "aborts at ten seconds, checks the rendered week uncached and resumes without replay"
+      },
+      {
+        "file": "static/js/modules/__tests__/configuration.test.js",
+        "name": "calibration_settings rolls back validation errors and accepts an intentional retry"
+      },
+      {
+        "file": "static/js/modules/__tests__/configuration.test.js",
+        "name": "calibration_settings sends only its own fields and pauses on an invalid echo"
+      },
+      {
+        "file": "static/js/modules/__tests__/configuration.test.js",
+        "name": "does not let a stale units read replace a newer write"
+      },
+      {
+        "file": "static/js/modules/__tests__/configuration.test.js",
+        "name": "fatigue_context_settings rolls back validation errors and accepts an intentional retry"
+      },
+      {
+        "file": "static/js/modules/__tests__/configuration.test.js",
+        "name": "fatigue_context_settings sends only its own fields and pauses on an invalid echo"
+      },
+      {
+        "file": "static/js/modules/__tests__/configuration.test.js",
+        "name": "keeps the week label when a concurrent fatigue reply includes an obsolete label"
+      },
+      {
+        "file": "static/js/modules/__tests__/configuration.test.js",
+        "name": "measurement_system rolls back validation errors and accepts an intentional retry"
+      },
+      {
+        "file": "static/js/modules/__tests__/configuration.test.js",
+        "name": "measurement_system sends only its own fields and pauses on an invalid echo"
+      },
+      {
+        "file": "static/js/modules/__tests__/configuration.test.js",
+        "name": "retains the marker in history when only storage writes are blocked"
+      },
+      {
+        "file": "static/js/modules/__tests__/configuration.test.js",
+        "name": "warns about lost markers when session and history storage are both blocked"
+      },
+      {
+        "file": "static/js/modules/__tests__/configuration.test.js",
+        "name": "week_start rolls back validation errors and accepts an intentional retry"
+      },
+      {
+        "file": "static/js/modules/__tests__/configuration.test.js",
+        "name": "week_start sends only its own fields and pauses on an invalid echo"
+      },
       {
         "file": "static/js/modules/__tests__/exercise-helpers.test.js",
         "name": "escapeHtml > coerces non-string values via String()"
@@ -2299,6 +2351,10 @@
     "collector": "vitest list --staticParse=false --json=<path>",
     "files": [
       {
+        "cases": 13,
+        "file": "static/js/modules/__tests__/configuration.test.js"
+      },
+      {
         "cases": 15,
         "file": "static/js/modules/__tests__/exercise-helpers.test.js"
       },
@@ -2375,7 +2431,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 341,
-    "total_files": 19
+    "total_cases": 354,
+    "total_files": 20
   }
 }

@@ -1,10 +1,10 @@
 # Configuration and Profile
 
-**Gate 0 approved by the owner on December 13, 2026 · Gate 1 pending**
+**Gate 0 approved by the owner on December 13, 2026 · [Gate 1 approved for Plan v2 at `1e98bdd1`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/899#issuecomment-7662571791)**
 
-The [signed requirements at `ad3c5231`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/commit/ad3c5231) merged in [#897](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/897) at `16012bf1`. This review covers the proposed plan only. Implementation and merge each need separate authorization.
+The [signed requirements at `ad3c5231`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/commit/ad3c5231) merged in [#897](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/897) at `16012bf1`. The owner separately authorized implementation. The Gate 1 conditions require an explicit client save timeout and preservation of the historical #736 probes. Merge requires separate confirmation.
 
-[Plan v2 for owner review](#plan-v2) · [Response matrix](#response-matrix) · [Sign-off](#sign-off) · [Design and migration notes](DESIGN.md) · [Test cases and release checks](VERIFICATION.md) · [Review process](../ai_workflow/QUALITY_GATE.md)
+[Approved Plan v2](#plan-v2) · [Response matrix](#response-matrix) · [Sign-off](#sign-off) · [Design and migration notes](DESIGN.md) · [Test cases and release checks](VERIFICATION.md) · [Review process](../ai_workflow/QUALITY_GATE.md)
 
 ## Section 0 — Requirements brief
 
@@ -313,10 +313,10 @@ These checks apply to future implementation. This planning PR changes documentat
 - [x] Gate 0 completed with owner choices A / A / B.
 - [x] Every finding has a proposed disposition.
 - [x] Agent provenance complete, including continuity and the evidence-gap entry.
-- [ ] Owner approved Plan v2 at Gate 1.
-- [ ] Ready to implement.
+- [x] [Owner approved Plan v2 at Gate 1](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/899#issuecomment-7662571791).
+- [x] Ready to implement.
 
-**Stop at Gate 1.** The owner’s decision is pending. No implementation or merge is authorized by this review.
+**Implementation authorized separately.** Visual reference changes and merge still require owner approval.
 
 ## See also
 

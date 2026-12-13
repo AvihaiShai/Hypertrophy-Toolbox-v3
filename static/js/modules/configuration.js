@@ -77,10 +77,17 @@ function marker(group) {
     let pending = false;
     let volatile = false;
     function read() {
+        if (pending || history.state?.[key]) return true;
         try {
-            return sessionStorage.getItem(key) === '1' || pending;
+            return sessionStorage.getItem(key) === '1';
         } catch {
-            return Boolean(history.state?.[key]) || pending;
+            // A return with both stores blocked cannot recover an earlier warning.
+            try {
+                history.replaceState(history.state, '');
+            } catch {
+                volatile = true;
+            }
+            return false;
         }
     }
     function set(value) {
@@ -88,7 +95,11 @@ function marker(group) {
         try {
             if (value) sessionStorage.setItem(key, '1');
             else sessionStorage.removeItem(key);
+            if (value || !history.state?.[key]) return;
         } catch {
+            // Quota errors can block writes even when reads still work.
+        }
+        if (value || history.state?.[key]) {
             try {
                 const state = { ...history.state };
                 if (value) state[key] = true;
@@ -144,13 +155,22 @@ function bindGroup(form, setting) {
 
     function display(message, state = 'idle') {
         form.dataset.state = state;
-        status.textContent = message + (acknowledged ? ' ' + caution : '');
+        status.textContent = message + (acknowledged && !message.includes(caution) ? ' ' + caution : '');
+    }
+
+    function showObservation() {
+        if (unresolved.volatile) {
+            display('Currently stored — ' + setting.describe() + '. Save warnings may have been lost on return.', 'uncertain');
+        } else {
+            display(form.classList.contains('profile-field') ? '' : setting.describe());
+        }
     }
 
     function render() {
         for (const field of fields) field.disabled = false;
         setting.render(current);
         if (paused) for (const field of fields) field.disabled = true;
+        check.disabled = false;
         check.hidden = !paused;
         resume.hidden = true;
     }
@@ -220,7 +240,7 @@ function bindGroup(form, setting) {
                 resume.hidden = false;
                 display('Currently stored — ' + setting.describe() + '. ' + caution, 'uncertain');
             } else {
-                display(setting.describe());
+                showObservation();
             }
         } catch {
             if (version !== revision) return;
@@ -230,6 +250,7 @@ function bindGroup(form, setting) {
             if (version === revision) {
                 check.disabled = false;
                 check.textContent = 'Check again';
+                if (!check.hidden && document.activeElement === document.body) check.focus({ preventScroll: true });
             }
         }
     }
@@ -248,13 +269,13 @@ function bindGroup(form, setting) {
     if (paused) pause();
     else {
         render();
-        display(setting.describe());
+        showObservation();
     }
     return {
         save,
         get saving() { return saving; },
         restore() {
-            if (saving) return;
+            if (saving || paused) return;
             if (unresolved.read()) pause();
             else void refresh();
         },

@@ -31,6 +31,7 @@ ROUTE_BUNDLES = {
     "weekly_summary.html": "pages-weekly-summary.css",
     "session_summary.html": "pages-session-summary.css",
     "progression_plan.html": "pages-progression.css",
+    "configuration.html": "pages-user-profile.css",
     "user_profile.html": "pages-user-profile.css",
     "body_composition.html": "pages-body-composition.css",
     "volume_splitter.html": "pages-volume-splitter.css",
@@ -540,8 +541,14 @@ def test_user_profile_uses_shared_frame_and_semantic_tokens() -> None:
     assert 'class="ui-page-title"' in template
     assert 'ui-btn--primary' not in template
 
-    for name in ("demographics", "rep preferences", "learned calibration", "fatigue context", "muscle coverage"):
+    for name in ("demographics", "rep preferences", "learned calibration", "muscle coverage"):
         panel = re.search(rf'<section\b[^>]*\bdata-section="{name}"[^>]*>', template)
+        assert panel is not None and re.search(r'\bclass="[^"]*\bui-panel\b[^"]*"', panel[0])
+    configuration = (ROOT / "templates/configuration.html").read_text(encoding="utf-8")
+    assert _css_links(configuration) == ["pages-user-profile.css"]
+    assert '{% block main_class %}ui-page-frame{% endblock %}' in configuration
+    for name in ("general", "learned calibration", "fatigue context"):
+        panel = re.search(rf'<section\b[^>]*\bdata-section="{name}"[^>]*>', configuration)
         assert panel is not None and re.search(r'\bclass="[^"]*\bui-panel\b[^"]*"', panel[0])
     assert re.search(r'<input\b[^>]*id="lift-\{\{ lift\.lift_key \}\}-weight"[^>]*class="ui-field"', template)
     assert re.search(r'<input\b[^>]*class="ui-segmented__input"[^>]*type="radio"', template)

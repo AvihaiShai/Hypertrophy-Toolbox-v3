@@ -221,7 +221,10 @@ test.describe('Global Smoke and Navigation', () => {
       page.on('request', request => {
         if (request.method() === 'POST' || request.url().includes('/calibration/dashboard')) unexpected.push(request.url());
       });
-      if (width < 1360) await page.locator('#navbar .navbar-toggler').click();
+      if (width < 1360) {
+        await page.locator('#navbar .navbar-toggler').click();
+        await expect(page.locator('#navbarNav')).toHaveClass(/show/);
+      }
       const profile = page.locator(SELECTORS.NAV_USER_PROFILE);
       const configuration = page.locator(SELECTORS.NAV_CONFIGURATION);
       await profile.focus();

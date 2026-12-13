@@ -29,13 +29,13 @@ function measureProfile(main: Element) {
   const panels = Object.fromEntries([
     'profile insights', 'muscle coverage', 'demographics', 'reference lifts',
     'reference lifts anterior', 'reference lifts posterior', 'rep preferences',
-    'learned calibration', 'fatigue context',
+    'learned calibration',
   ].map(name => [name, bounds(section(name))]));
   const {
     'profile insights': insights, 'muscle coverage': map, demographics,
     'reference lifts': lifts, 'reference lifts anterior': anterior,
     'reference lifts posterior': posterior, 'rep preferences': preferences,
-    'learned calibration': calibration, 'fatigue context': fatigue,
+    'learned calibration': calibration,
   } = panels;
   type Box = ReturnType<typeof bounds>;
   const above = (upper: Box, lower: Box) => upper.bottom <= lower.top + 1;
@@ -54,10 +54,6 @@ function measureProfile(main: Element) {
   };
   const overview = bounds(main.querySelector('.profile-overview-grid')!);
   const workspace = bounds(main.querySelector('.user-profile-layout')!);
-  const rowEnvelope = {
-    ...calibration, left: Math.min(calibration.left, fatigue.left),
-    right: Math.max(calibration.right, fatigue.right),
-  };
   const ordinaryControls = [...main.querySelectorAll('.collapse-toggle, [data-bodymap-side]')];
   const targets = ordinaryControls.map(node => {
     const { width, height } = node.getBoundingClientRect();
@@ -79,20 +75,20 @@ function measureProfile(main: Element) {
     },
     overviewStack: above(insights, map) && aligned(insights, map),
     overviewSplit: beside(insights, map),
-    mobile: [demographics, lifts, preferences, calibration, fatigue].every((panel, index, ordered) =>
+    mobile: [demographics, lifts, preferences, calibration].every((panel, index, ordered) =>
       index === 0 || (above(ordered[index - 1], panel) && aligned(ordered[0], panel))),
     tablet: beside(demographics, lifts) && above(demographics, preferences) &&
       aligned(demographics, preferences) && lifts.right > preferences.right &&
       lifts.bottom >= preferences.bottom - 1 && above(preferences, calibration) &&
-      above(lifts, fatigue) && beside(calibration, fatigue),
+      above(lifts, calibration) && aligned(workspace, calibration),
     desktop: beside(demographics, preferences) && above(demographics, lifts) &&
       above(preferences, lifts) && aligned(workspace, lifts) && above(lifts, calibration) &&
-      beside(calibration, fatigue),
+      aligned(workspace, calibration),
     liftsStack: above(anterior, posterior) && aligned(anterior, posterior),
     liftsSplit: beside(anterior, posterior),
     contained: [insights, map].every(panel => within(panel, overview)) &&
-      [demographics, lifts, preferences, calibration, fatigue].every(panel => within(panel, workspace)) &&
-      [anterior, posterior].every(panel => within(panel, lifts)) && aligned(workspace, rowEnvelope) &&
+      [demographics, lifts, preferences, calibration].every(panel => within(panel, workspace)) &&
+      [anterior, posterior].every(panel => within(panel, lifts)) && aligned(workspace, calibration) &&
       Object.keys(panels).every(childrenFit),
   };
 }
@@ -132,7 +128,7 @@ test('Profile follows shared frame and split-panel geometry at each breakpoint',
     record(phone ? reading.mobile : wide ? reading.desktop : reading.tablet, 'setup and review panel positions');
     record(wide ? reading.liftsSplit : reading.liftsStack, 'Anterior and Posterior positions');
     record(reading.contained, 'split panels and controls fit their frames');
-    record(reading.targets.length === 11 && reading.targets.every(size => size >= (phone ? 43.98 : 23.98)),
+    record(reading.targets.length === 10 && reading.targets.every(size => size >= (phone ? 43.98 : 23.98)),
       'disclosures and map sides have appropriate hit areas');
     record(reading.patternedFallback.swatch && reading.patternedFallback.region, 'fallback legend and region are striped');
     const table = profile.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Action' }) });

@@ -147,8 +147,17 @@ function bindAutosaveForm(form, buildPayload, endpoint, options = {}) {
     });
 
     const inputDelay = options.inputImmediate ? 0 : debounceMs;
-    form.addEventListener('input', () => schedule(inputDelay));
-    form.addEventListener('change', () => schedule(options.changeImmediate ? 0 : inputDelay));
+    // Blurring an already saved field fires change again just before a link click.
+    const inputs = new WeakMap();
+    form.addEventListener('input', ({ target }) => {
+        inputs.set(target, target.value);
+        schedule(inputDelay);
+    });
+    form.addEventListener('change', ({ target }) => {
+        const handled = inputs.get(target) === target.value;
+        inputs.delete(target);
+        if (options.changeImmediate || !handled) schedule(options.changeImmediate ? 0 : inputDelay);
+    });
 
     form.querySelector('[data-autosave-retry]')?.addEventListener('click', saveNow);
 

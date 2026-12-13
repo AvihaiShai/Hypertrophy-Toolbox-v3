@@ -18,7 +18,7 @@ function followProfileFragment() {
     } else if (['#profile-calibration-content', '#profile-calibration-title'].includes(hash)) {
         const toggle = document.querySelector('[aria-controls="profile-calibration-content"]');
         setProfileDisclosureExpanded(toggle, true);
-        toggle.focus({ preventScroll: true });
+        document.getElementById('profile-calibration-content').focus({ preventScroll: true });
         toggle.scrollIntoView({ block: 'center' });
     }
 }
