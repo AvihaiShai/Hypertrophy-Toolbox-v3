@@ -2,7 +2,7 @@
  * E2E Test: Advisory Fatigue Context (Phase 2D-A)
  *
  * Covers the two UI surfaces:
- * - Profile settings: an independent fatigue-context toggle (separate from
+ * - Configuration settings: an independent fatigue-context toggle (separate from
  *   Learned Calibration), persisted via the real backend.
  * - Workout Controls: a neutral "Fatigue context" chip + an advisory section
  *   rendered INSIDE "show the math", below the strength evidence. The estimate
@@ -13,7 +13,9 @@
  * and is hidden entirely when the estimate omits the block. See
  * docs/user_profile/LEARNED_CALIBRATION_PLAN.md §"Phase 2D-A".
  */
-import { test, expect, ROUTES, SELECTORS, waitForPageReady } from './fixtures';
+import { test, expect } from './console-guard';
+import { ROUTES, SELECTORS, waitForPageReady } from './fixtures';
+import { expectedHttpError, observeWrites, readSuccess, reply } from './profile-state-fixture';
 import type { Page } from '@playwright/test';
 
 const FATIGUE_CONTEXT_SETTINGS = '/api/user_profile/fatigue_context_settings';
@@ -69,10 +71,10 @@ async function selectFirstExercise(page: Page): Promise<void> {
   await estimateDone;
 }
 
-test.describe('Fatigue Context — Profile settings', () => {
-  test('enables independently of learned calibration', async ({ page, consoleErrors }) => {
-    consoleErrors.startCollecting();
-    await page.goto(ROUTES.USER_PROFILE);
+test.describe('Fatigue Context — Configuration settings', () => {
+  test('enables independently of learned calibration', async ({ page }) => {
+    await page.request.post(CALIBRATION_SETTINGS, { data: { mode: 'off' } });
+    await page.goto(ROUTES.CONFIGURATION);
     await waitForPageReady(page);
 
     const section = page.locator('.profile-fatigue-context');
@@ -91,29 +93,71 @@ test.describe('Fatigue Context — Profile settings', () => {
       (r) => r.url().includes(FATIGUE_CONTEXT_SETTINGS) && r.request().method() === 'POST',
     );
     await enabled.check();
-    await enableResp;
+    const enabledResponse = await enableResp;
     await expect(source).toBeEnabled();
     await expect(period).toBeEnabled();
     await expect(section.locator('[data-fatigue-context-text]')).toContainText('On');
-    await expect(page.locator(SELECTORS.TOAST_BODY)).toContainText('Fatigue context enabled');
+    expect(enabledResponse.request().postDataJSON()).toEqual({
+      enabled: true, context_source: await source.inputValue(), context_period: await period.inputValue(),
+    });
 
     // The Learned Calibration toggle is untouched — the two are independent.
     await expect(
       page.locator('.profile-calibration input[name="calibration_mode"][value="off"]'),
     ).toBeChecked();
-
-    consoleErrors.assertNoErrors();
   });
 
-  test('persists the selected lens across reload', async ({ page }) => {
-    await page.request.post(FATIGUE_CONTEXT_SETTINGS, {
-      data: { enabled: true, context_source: 'logged', context_period: 'last_4_weeks' },
+  test.describe('rejected fatigue setting', () => {
+    test.use({ consoleAllowlist: { expected: expectedHttpError('POST', 400, FATIGUE_CONTEXT_SETTINGS) } });
+    test('restores both disabled selects and allows one retry', async ({ page }) => {
+      await page.goto(ROUTES.CONFIGURATION);
+      const toggle = page.locator('[name="fatigue_context_enabled"]');
+      const writes = observeWrites(page, [FATIGUE_CONTEXT_SETTINGS]);
+      const message = 'Fatigue change rejected';
+      await page.route('**' + FATIGUE_CONTEXT_SETTINGS, route => route.fulfill({ status: 400, json: {
+        ok: false, status: 'error', message, error: { code: 'VALIDATION_ERROR', message },
+      } }), { times: 1 });
+      await toggle.check();
+      await expect(page.locator('main [aria-live], main [role="status"]').filter({ hasText: /rejected|failed|could not|unable/i }).first()).toBeVisible();
+      await expect(toggle).not.toBeChecked();
+      await expect(page.locator('[name="fatigue_context_source"]')).toBeDisabled();
+      await expect(page.locator('[name="fatigue_context_period"]')).toBeDisabled();
+      await toggle.check();
+      await expect(page.locator('[name="fatigue_context_source"]')).toBeEnabled();
+      await page.reload();
+      await expect(toggle).toBeChecked();
+      expect(writes).toHaveLength(2);
     });
-    await page.goto(ROUTES.USER_PROFILE);
+  });
+
+  test('persists the selected lens through turning off, reload and re-enabling', async ({ page }) => {
+    await page.request.post(FATIGUE_CONTEXT_SETTINGS, {
+      data: { enabled: true, context_source: 'both', context_period: 'this_week' },
+    });
+    await page.goto(ROUTES.CONFIGURATION);
     await waitForPageReady(page);
 
     const section = page.locator('.profile-fatigue-context');
-    await expect(section.locator('input[name="fatigue_context_enabled"]')).toBeChecked();
+    const enabled = section.locator('[name="fatigue_context_enabled"]');
+    const source = section.locator('[name="fatigue_context_source"]');
+    const period = section.locator('[name="fatigue_context_period"]');
+    await expect(enabled).toBeChecked();
+    for (const act of [() => source.selectOption('logged'), () => period.selectOption('last_4_weeks'), () => enabled.uncheck()]) {
+      const saved = reply(page, FATIGUE_CONTEXT_SETTINGS, 'POST');
+      await act();
+      await readSuccess(await saved);
+      await expect(enabled).toBeEnabled();
+    }
+    await page.reload();
+    await expect(enabled).not.toBeChecked();
+    await expect(source).toBeDisabled();
+    await expect(period).toBeDisabled();
+    const saved = reply(page, FATIGUE_CONTEXT_SETTINGS, 'POST');
+    await enabled.check();
+    expect(await readSuccess(await saved)).toMatchObject({
+      enabled: true, context_source: 'logged', context_period: 'last_4_weeks',
+    });
+    await expect(period).toBeEnabled();
     await expect(section.locator('select[name="fatigue_context_source"]')).toHaveValue('logged');
     await expect(section.locator('select[name="fatigue_context_period"]')).toHaveValue('last_4_weeks');
   });
@@ -122,9 +166,7 @@ test.describe('Fatigue Context — Profile settings', () => {
 test.describe('Fatigue Context — Workout Controls', () => {
   test('shows chip + advisory below the strength math, leaving inputs unchanged', async ({
     page,
-    consoleErrors,
   }) => {
-    consoleErrors.startCollecting();
     await page.route(`**${ESTIMATE}**`, async (route) => {
       await route.fulfill({
         status: 200,
@@ -177,15 +219,11 @@ test.describe('Fatigue Context — Workout Controls', () => {
     await expect(page.locator('#weight')).toHaveValue('60');
     await expect(page.locator('#min_rep')).toHaveValue('6');
     await expect(page.locator('#max_rep_range')).toHaveValue('8');
-
-    consoleErrors.assertNoErrors();
   });
 
   test('Phase 2D-C: neutral manual nudge edits only the intended input, no write, reset restores', async ({
     page,
-    consoleErrors,
   }) => {
-    consoleErrors.startCollecting();
     await page.route(`**${ESTIMATE}**`, async (route) => {
       await route.fulfill({
         status: 200,
@@ -251,12 +289,9 @@ test.describe('Fatigue Context — Workout Controls', () => {
 
     // No persistence: not a single write request fired across the whole cycle.
     expect(writes).toEqual([]);
-
-    consoleErrors.assertNoErrors();
   });
 
-  test('renders neutral advisory copy for an unranked muscle', async ({ page, consoleErrors }) => {
-    consoleErrors.startCollecting();
+  test('renders neutral advisory copy for an unranked muscle', async ({ page }) => {
     await page.route(`**${ESTIMATE}**`, async (route) => {
       await route.fulfill({
         status: 200,
@@ -289,15 +324,11 @@ test.describe('Fatigue Context — Workout Controls', () => {
     const fatigue = page.locator('#workout-estimate-trace [data-fatigue-context]');
     await expect(fatigue).toContainText("isn't ranked");
     await expect(fatigue).toContainText('This does not change your suggestion.');
-
-    consoleErrors.assertNoErrors();
   });
 
   test('hides chip and section when the estimate omits fatigue context', async ({
     page,
-    consoleErrors,
   }) => {
-    consoleErrors.startCollecting();
     await page.route(`**${ESTIMATE}**`, async (route) => {
       await route.fulfill({
         status: 200,
@@ -321,7 +352,5 @@ test.describe('Fatigue Context — Workout Controls', () => {
     await expect(
       page.locator('#workout-estimate-trace [data-fatigue-nudge]'),
     ).toHaveCount(0);
-
-    consoleErrors.assertNoErrors();
   });
 });

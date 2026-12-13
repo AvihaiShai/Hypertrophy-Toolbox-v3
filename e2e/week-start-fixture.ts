@@ -11,7 +11,7 @@ export const weekChoice = (page: Page) => page.getByRole('combobox', { name: 'Fi
 
 /** Keep the real preference scoped to the scenario, even when an assertion fails. */
 export async function withWeekStart(page: Page, start: Start, run: () => Promise<void>) {
-  await page.goto(ROUTES.USER_PROFILE);
+  await page.goto(ROUTES.CONFIGURATION);
   const original = await weekChoice(page).inputValue();
   try {
     expect(await post(page.request, WEEK_START, { week_start: start }))

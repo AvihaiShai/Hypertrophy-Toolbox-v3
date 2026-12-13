@@ -54,6 +54,7 @@ EXPECTED_BARBELL_MATCHES = 225
 
 PAGES = (
     "/",
+    "/configuration",
     "/workout_plan",
     "/workout_log",
     "/weekly_summary",
@@ -62,6 +63,7 @@ PAGES = (
     "/volume_splitter",
 )
 ASSETS = {
+    "/static/js/modules/configuration.js": "javascript",
     "/static/css/base.css": "text/css",
     "/static/css/bootstrap.custom.min.css": "text/css",
     "/static/js/app.js": "javascript",

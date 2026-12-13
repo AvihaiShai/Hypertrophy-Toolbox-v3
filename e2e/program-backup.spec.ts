@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto';
 import type { Page, Route, TestInfo } from '@playwright/test';
 import { test, expect, ROUTES, SELECTORS, waitForPageReady, expectToast } from './fixtures';
 import { test as guardedTest } from './console-guard';
+import { setConfiguration, expectConfiguration } from './profile-state-fixture';
 import {
   activeCount, apiData, awaitBackupUi, backupApi, backupPath, backupRow, blockUnexpectedBackupWrites,
   cancel, captureVolumeEvents, confirm, detail, dispatchIfPresent, expectDetail, expectPlanRows,
@@ -25,6 +26,21 @@ import { BACKUP_FIELDS, readSmallTable } from './body-backup-table';
 import { LONG_EXERCISE } from './workout-plan-fixture';
 
 test.beforeAll(({}, { config }) => requireIsolatedFixtureServer(config));
+
+guardedTest('program restore keeps the settings chosen after the snapshot', async ({ page, request }) => {
+  await setPlan(request, [backupRow('Bench Press', 80)]);
+  const snapshot = await makeSnapshot(request, 'Configuration ' + randomUUID(), 'Settings stay independent');
+  try {
+    await setConfiguration(request);
+    await setPlan(request, []);
+    await apiData(request, 'POST', restorePath(snapshot.id), {});
+    expect(await readPlan(request)).toMatchObject([{ exercise: 'Bench Press', weight: 80 }]);
+    await expectConfiguration(page);
+  } finally {
+    await setConfiguration(request, true);
+    await apiData(request, 'DELETE', backupPath(snapshot.id));
+  }
+});
 
 test.describe('Backup Center Entry Points', () => {
   test.beforeEach(async ({ page, consoleErrors }) => {

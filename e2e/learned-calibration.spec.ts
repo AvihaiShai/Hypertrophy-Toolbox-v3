@@ -2,7 +2,7 @@
  * E2E Test: Learned Calibration (MVP)
  *
  * Covers the UI surfaces added for learned strength calibration:
- * - Profile settings toggle (off/suggest) with persistence + toast (real backend).
+ * - Configuration settings toggle (off/suggest) with persistence and inline feedback (real backend).
  * - Workout Controls learned-source badge, "show the math" details, and the
  *   Apply / Keep / Reset-per-exercise affordances (estimate mocked so the flow
  *   is deterministic without seeding a scored-log history in the shared DB).
@@ -11,7 +11,9 @@
  * row and falls back to the prior estimate chain. See
  * docs/user_profile/LEARNED_CALIBRATION_PLAN.md.
  */
-import { test, expect, ROUTES, SELECTORS, waitForPageReady } from './fixtures';
+import { test, expect } from './console-guard';
+import { ROUTES, SELECTORS, waitForPageReady } from './fixtures';
+import { expectedHttpError, observeWrites, readSuccess, reply } from './profile-state-fixture';
 import type { Locator, Page } from '@playwright/test';
 
 const CALIBRATION_SETTINGS = '/api/user_profile/calibration_settings';
@@ -34,10 +36,9 @@ test.afterEach(async ({ page }) => {
   });
 });
 
-test.describe('Learned Calibration — Profile settings', () => {
-  test('enable then disable learned suggestions', async ({ page, consoleErrors }) => {
-    consoleErrors.startCollecting();
-    await page.goto(ROUTES.USER_PROFILE);
+test.describe('Learned Calibration — Configuration settings', () => {
+  test('enable then disable learned suggestions', async ({ page }) => {
+    await page.goto(ROUTES.CONFIGURATION);
     await waitForPageReady(page);
 
     const section = page.locator('.profile-calibration');
@@ -55,10 +56,10 @@ test.describe('Learned Calibration — Profile settings', () => {
       (r) => r.url().includes(CALIBRATION_SETTINGS) && r.request().method() === 'POST',
     );
     await section.locator('.segmented-option', { hasText: 'Suggest' }).click();
-    await enableResp;
+    const enabledResponse = await enableResp;
     await expect(suggestRadio).toBeChecked();
     await expect(relatedCheckbox).toBeEnabled();
-    await expect(page.locator(SELECTORS.TOAST_BODY)).toContainText('Learned suggestions enabled');
+    expect(enabledResponse.request().postDataJSON()).toEqual({ mode: 'suggest', allow_related_exercise_learning: false });
     await expect(section.locator('[data-calibration-text]')).toContainText('On');
 
     const relatedResp = page.waitForResponse(
@@ -74,20 +75,26 @@ test.describe('Learned Calibration — Profile settings', () => {
       (r) => r.url().includes(CALIBRATION_SETTINGS) && r.request().method() === 'POST',
     );
     await section.locator('.segmented-option', { hasText: 'Off' }).click();
-    await disableResp;
+    const disabledResponse = await disableResp;
     await expect(offRadio).toBeChecked();
     await expect(relatedCheckbox).toBeDisabled();
     await expect(relatedCheckbox).not.toBeChecked();
-    await expect(page.locator(SELECTORS.TOAST_BODY)).toContainText('turned off');
-
-    consoleErrors.assertNoErrors();
+    await expect(section.locator('[data-calibration-text]')).toContainText('Off');
+    expect(disabledResponse.request().postDataJSON()).toEqual({ mode: 'off', allow_related_exercise_learning: false });
+    await page.reload();
+    await expect(offRadio).toBeChecked();
+    const resumed = reply(page, CALIBRATION_SETTINGS, 'POST');
+    await offRadio.press('ArrowRight');
+    await readSuccess(await resumed);
+    await expect(relatedCheckbox).toBeEnabled();
+    await expect(relatedCheckbox).not.toBeChecked();
   });
 
   test('suggest mode persists across reload', async ({ page }) => {
     await page.request.post(CALIBRATION_SETTINGS, {
       data: { mode: 'suggest', allow_related_exercise_learning: true },
     });
-    await page.goto(ROUTES.USER_PROFILE);
+    await page.goto(ROUTES.CONFIGURATION);
     await waitForPageReady(page);
     await expect(
       page.locator('input[name="calibration_mode"][value="suggest"]'),
@@ -95,8 +102,32 @@ test.describe('Learned Calibration — Profile settings', () => {
     await expect(page.locator('input[name="allow_related_exercise_learning"]')).toBeChecked();
   });
 
-  test('promotes a learned row to a Profile reference lift', async ({ page, consoleErrors }) => {
-    consoleErrors.startCollecting();
+  test.describe('rejected calibration', () => {
+    test.use({ consoleAllowlist: { expected: expectedHttpError('POST', 400, CALIBRATION_SETTINGS) } });
+    test('restores Off and disabled related learning until a deliberate retry', async ({ page }) => {
+      await page.goto(ROUTES.CONFIGURATION);
+      const off = page.locator('[name="calibration_mode"][value="off"]');
+      const related = page.locator('[name="allow_related_exercise_learning"]');
+      const writes = observeWrites(page, [CALIBRATION_SETTINGS]);
+      const message = 'Learning rejected';
+      await page.route('**' + CALIBRATION_SETTINGS, route => route.fulfill({ status: 400, json: {
+        ok: false, status: 'error', message, error: { code: 'VALIDATION_ERROR', message },
+      } }), { times: 1 });
+      await off.press('ArrowRight');
+      await expect(page.locator('main [aria-live], main [role="status"]').filter({ hasText: /rejected|failed|could not|unable/i }).first()).toBeVisible();
+      await expect(off).toBeChecked();
+      await expect(related).toBeDisabled();
+      await off.press('ArrowRight');
+      await expect(related).toBeEnabled();
+      await page.reload();
+      await expect(page.locator('[name="calibration_mode"][value="suggest"]')).toBeChecked();
+      expect(writes).toHaveLength(2);
+    });
+  });
+});
+
+test.describe('Learned Calibration — Profile review', () => {
+  test('promotes a learned row to a Profile reference lift', async ({ page }) => {
     await page.route(`**${CALIBRATION_DASHBOARD}`, async (route) => {
       await route.fulfill({
         status: 200,
@@ -170,12 +201,9 @@ test.describe('Learned Calibration — Profile settings', () => {
     await expect(page.locator(SELECTORS.TOAST_BODY)).toContainText(
       'Promoted to Profile reference lift: Barbell Bench Press 100 kg × 8',
     );
-
-    consoleErrors.assertNoErrors();
   });
 
-  test('promote overwrite confirm shows old and new reference values', async ({ page, consoleErrors }) => {
-    consoleErrors.startCollecting();
+  test('promote overwrite confirm shows old and new reference values', async ({ page }) => {
     await page.route(`**${CALIBRATION_DASHBOARD}`, async (route) => {
       await route.fulfill({
         status: 200,
@@ -244,8 +272,6 @@ test.describe('Learned Calibration — Profile settings', () => {
     await expect(page.locator(SELECTORS.TOAST_BODY)).toContainText(
       'Promoted to Profile reference lift: Barbell Bench Press 100 kg × 8',
     );
-
-    consoleErrors.assertNoErrors();
   });
 });
 
@@ -357,8 +383,7 @@ test.describe('Learned Calibration — Workout Controls badge & actions', () => 
     await estimateDone;
   }
 
-  test('shows learned badge, details, Apply, and Reset fallback', async ({ page, consoleErrors }) => {
-    consoleErrors.startCollecting();
+  test('shows learned badge, details, Apply, and Reset fallback', async ({ page }) => {
 
     // Mutable mock: learned until a reset clears it, then fall back.
     let learnedActive = true;
@@ -412,12 +437,9 @@ test.describe('Learned Calibration — Workout Controls badge & actions', () => 
     await refetch;
     await expect(badge).toBeHidden();
     await expect(page.locator('#workout-estimate-provenance')).toContainText('from your last set');
-
-    consoleErrors.assertNoErrors();
   });
 
-  test('Keep current collapses details without changing the badge', async ({ page, consoleErrors }) => {
-    consoleErrors.startCollecting();
+  test('Keep current collapses details without changing the badge', async ({ page }) => {
     await page.route(`**${ESTIMATE}**`, async (route) => {
       await route.fulfill({
         status: 200,
@@ -440,12 +462,9 @@ test.describe('Learned Calibration — Workout Controls badge & actions', () => 
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     // Badge stays — Keep current does not dismiss the learned source.
     await expect(page.locator('#workout-estimate-learned-badge')).toBeVisible();
-
-    consoleErrors.assertNoErrors();
   });
 
-  test('shows related badge and Ignore source fallback', async ({ page, consoleErrors }) => {
-    consoleErrors.startCollecting();
+  test('shows related badge and Ignore source fallback', async ({ page }) => {
 
     let relatedActive = true;
     await page.route(`**${ESTIMATE}**`, async (route) => {
@@ -494,8 +513,6 @@ test.describe('Learned Calibration — Workout Controls badge & actions', () => 
     await refetch;
     await expect(badge).toBeHidden();
     await expect(page.locator('#workout-estimate-provenance')).toContainText('from your last set');
-
-    consoleErrors.assertNoErrors();
   });
 });
 
@@ -505,8 +522,7 @@ test.describe('Learned Calibration — Golden Path (Real Data)', () => {
   // 2. Import into Workout Log
   // 3. Edit scored metrics to simulate an aggressive set
   // 4. Return to Workout Plan and verify the real Learned Estimate is shown
-  test('end-to-end loop triggers auto-calibration on log save', async ({ page, consoleErrors }) => {
-    consoleErrors.startCollecting();
+  test('end-to-end loop triggers auto-calibration on log save', async ({ page }) => {
 
     // 1. Enable suggestion mode
     const settingsResponse = await page.request.post(CALIBRATION_SETTINGS, { data: { mode: 'suggest' } });
@@ -640,7 +656,5 @@ test.describe('Learned Calibration — Golden Path (Real Data)', () => {
     await expect(badge).toContainText('Learned');
     await expect(badge).toContainText('medium');
     await expect(page.locator('#workout-estimate-provenance')).toContainText('learned');
-
-    consoleErrors.assertNoErrors();
   });
 });

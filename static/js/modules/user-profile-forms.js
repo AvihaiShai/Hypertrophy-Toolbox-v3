@@ -1,5 +1,6 @@
 import { imperial, metricValue, profileRangeError, setMeasurement, weightText } from './measurement-units.js';
 import { api, apiErrorResponseStatus } from './fetch-wrapper.js';
+import { guardNavigation } from './configuration.js';
 import { showToast } from './toast.js';
 
 function nullableValue(value) {
@@ -146,12 +147,22 @@ function bindAutosaveForm(form, buildPayload, endpoint, options = {}) {
     });
 
     const inputDelay = options.inputImmediate ? 0 : debounceMs;
-    form.addEventListener('input', () => schedule(inputDelay));
-    form.addEventListener('change', () => schedule(options.changeImmediate ? 0 : inputDelay));
+    // Blurring an already saved field fires change again just before a link click.
+    const inputs = new WeakMap();
+    form.addEventListener('input', ({ target }) => {
+        inputs.set(target, target.value);
+        schedule(inputDelay);
+    });
+    form.addEventListener('change', ({ target }) => {
+        const handled = inputs.get(target) === target.value;
+        inputs.delete(target);
+        if (options.changeImmediate || !handled) schedule(options.changeImmediate ? 0 : inputDelay);
+    });
 
     form.querySelector('[data-autosave-retry]')?.addEventListener('click', saveNow);
 
     return {
+        get reserved() { return reserved; },
         saveSoon() {
             schedule(0);
         },
@@ -395,6 +406,7 @@ function bindReferenceLiftAutosave() {
     return {
         reserve: autosave.reserve,
         saveSoon: autosave.saveSoon,
+        hasPendingChanges: () => autosave.reserved || Array.from(edits.keys()).some(hasDraft),
         read(liftKey) {
             const row = rows.get(liftKey);
             if (!row) return null;
@@ -469,6 +481,10 @@ export function initializeProfileForms() {
         '/api/user_profile/preferences',
         { changeImmediate: true },
     );
+    // A protected draft can remain even after the other lifts have saved.
+    guardNavigation(() => referenceLifts.hasPendingChanges() || document.querySelector(
+        '[data-autosave-status="pending"], [data-autosave-status="saving"], [data-autosave-status="error"]',
+    ));
     initializeCollapseToggles();
     return referenceLifts;
 }

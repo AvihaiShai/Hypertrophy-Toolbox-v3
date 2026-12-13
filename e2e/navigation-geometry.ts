@@ -90,9 +90,11 @@ export async function expectCurrentMarker(link: Locator, mobile: boolean) {
   await expect(link).toHaveClass(/\bactive\b/);
   const marked = await link.evaluate((el, phone) => {
     const swatch = document.createElement('span');
-    swatch.style.cssText = 'position:absolute;color:var(--nav-current)';
+    // Chromium quantizes the marker and a 2px sample alike under navbar counter-zoom.
+    swatch.style.cssText = 'position:absolute;color:var(--nav-current);width:2px;height:2px';
     el.append(swatch);
     const accent = getComputedStyle(swatch).color;
+    const twoPixels = phone ? getComputedStyle(swatch).width : getComputedStyle(swatch).height;
     swatch.remove();
     const style = getComputedStyle(el);
     const label = el.querySelector('span');
@@ -106,7 +108,7 @@ export async function expectCurrentMarker(link: Locator, mobile: boolean) {
       const thickness = phone ? marker.width : marker.height;
       const length = parseFloat(phone ? marker.height : marker.width);
       return marker.content !== 'none' && marker.display !== 'none' && marker.visibility === 'visible'
-        && Number(marker.opacity) > 0 && thickness === '2px' && length > 3
+        && Number(marker.opacity) > 0 && thickness === twoPixels && length > 3
         && parseFloat(phone ? marker.left : marker.bottom) === 0 && marker.backgroundColor === accent;
     });
   }, mobile);

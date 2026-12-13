@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { Locator, Page, Response } from '@playwright/test';
@@ -486,7 +486,7 @@ export function captureBands(name: string, documentHeight: number): CaptureBand[
   });
 }
 
-const PROFILE_FATIGUE_STATUS = '[data-section="fatigue context"] [data-fatigue-context-text]';
+const PROFILE_REVIEW_END = '[data-ignored-empty]:visible, [data-clear-ignored-transfers]:visible';
 
 export async function renderedTextBounds(locator: Locator): Promise<number[]> {
   return locator.evaluate(node => {
@@ -513,7 +513,7 @@ export async function renderedTextBounds(locator: Locator): Promise<number[]> {
 async function reportProfileNativeGeometry(
   page: Page, name: string, documentWidth: number, documentHeight: number, bands: CaptureBand[],
 ) {
-  const status = page.locator(PROFILE_FATIGUE_STATUS);
+  const status = page.locator(PROFILE_REVIEW_END);
   await expect(status).toBeVisible();
   await expect(status).toContainText(/\S/);
   const terminalTextRect = await renderedTextBounds(status);
@@ -553,6 +553,27 @@ export async function expectFullPageScreenshot(
   }
 
   const profileMobile = PROFILE_MOBILE_CAPTURE.test(name);
+  if (name.startsWith('configuration-')) {
+    expect(scrollWidth, name).toBe(documentWidth);
+    const status = page.locator('[data-fatigue-context-text]');
+    await expect(status).toHaveText(/^(On|Off) — fatigue context/);
+    const [left, top, right, bottom] = await renderedTextBounds(status);
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(top).toBeGreaterThanOrEqual(0);
+    expect(right).toBeLessThanOrEqual(documentWidth);
+    expect(bottom).toBeLessThanOrEqual(documentHeight);
+
+    // Comparison must leave missing references for explicit owner approval.
+    const info = test.info();
+    if (!['all', 'changed'].includes(info.config.updateSnapshots) &&
+        !existsSync(info.snapshotPath(name, { kind: 'screenshot' }))) {
+      const { animations, caret, fullPage, mask, stylePath } = options;
+      const actual = info.outputPath(name.replace(/\.png$/, '-actual.png'));
+      await page.screenshot({ path: actual, animations, caret, fullPage, mask, style: readFileSync(stylePath, 'utf8') });
+      await info.attach(name, { path: actual, contentType: 'image/png' });
+      throw new Error('Missing approved Configuration reference for ' + name);
+    }
+  }
   if (profileMobile || PROFILE_SINGLE_CAPTURE.test(name)) {
     expect(scrollWidth, `${name} document width`).toBe(documentWidth);
     assertCaptureFits(name, documentWidth);
@@ -572,28 +593,34 @@ export async function expectFullPageScreenshot(
   const testInfo = test.info();
   const { updateSnapshots } = testInfo.config;
 
-  // Compare the final band before an earlier failure can prevent it from running.
+  // Compare the final band first and retain evidence for every changed band.
+  const failures: unknown[] = [];
   for (let offset = 0; offset < segments; offset += 1) {
     const index = offset === 0 ? segments - 1 : offset - 1;
     const { y, height } = bands[index];
     const segmentName = `${base}-segment-${index + 1}.png`;
     const compareExistingFinalSegment = index === segments - 1 &&
       !testInfo.project.ignoreSnapshots &&
-      (updateSnapshots === 'none' || updateSnapshots === 'missing') &&
+      (updateSnapshots === 'none' || updateSnapshots === 'missing' || updateSnapshots === 'default') &&
       existsSync(testInfo.snapshotPath(segmentName, { kind: 'screenshot' }));
 
     assertCaptureFits(segmentName, height);
-    await expect(page).toHaveScreenshot(segmentName, {
-      ...options,
-      // With `fullPage`, `clip` is document-relative, so this is the band at
-      // document y..y+height — including bands past the surface limit, which a
-      // single full-page capture returns unpainted.
-      clip: { x: 0, y, width: documentWidth, height },
-    });
+    try {
+      await expect(page).toHaveScreenshot(segmentName, {
+        ...options,
+        // With fullPage, clip is document-relative even beyond the surface limit.
+        clip: { x: 0, y, width: documentWidth, height },
+      });
+    } catch (error) {
+      failures.push(error);
+      continue;
+    }
     if (compareExistingFinalSegment) {
       console.log(`[visual-tail-compared] ${segmentName} segment ${index + 1} of ${segments} retry=${testInfo.retry}`);
     }
   }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length) throw new AggregateError(failures, `${name} failed in ${failures.length} segments`);
 }
 
 function assertCaptureFits(label: string, height: number): void {
@@ -641,7 +668,8 @@ export function elementScreenshotOptions(): {
  * resource guards below.
  */
 const TERMINAL_MARKERS: Record<string, string> = {
-  'user-profile': '[data-section="fatigue context"]',
+  'user-profile': PROFILE_REVIEW_END,
+  configuration: '[data-fatigue-context-text]:not(:empty)',
   progression: '.current-goals table tbody tr',
   'body-composition': '.bc-table tbody tr',
   backup: '#backup-detail-items-body tr:has(td[data-label="Exercise"]):visible',
@@ -682,8 +710,8 @@ export async function waitForProfileVisualContent(page: Page, response: Response
   }
   await expect(page.locator('[data-bodymap-pane="front"] svg')).toBeVisible();
   await expect(page.locator('[data-bodymap-pane="back"] svg')).toHaveCount(1);
-  await expect(page.locator(PROFILE_FATIGUE_STATUS)).toBeVisible();
-  await expect(page.locator(PROFILE_FATIGUE_STATUS)).toContainText(/\S/);
+  await expect(page.locator(PROFILE_REVIEW_END)).toBeVisible();
+  await expect(page.locator(PROFILE_REVIEW_END)).toContainText(/\S/);
 }
 
 export interface VisualReadyOptions {

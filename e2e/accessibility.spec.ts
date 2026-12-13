@@ -931,6 +931,8 @@ const AXE_REGISTER: Record<string, AxeFinding[]> = {
   // The Profile redesign clears the 84 light contrast nodes. Dark remains clean.
   'user_profile:light': [],
   'user_profile:dark': [],
+  'configuration:light': [],
+  'configuration:dark': [],
 
   // The merged control had four settled dark contrast nodes on Fatigue.
   'fatigue:light': [],

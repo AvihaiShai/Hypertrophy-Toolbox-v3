@@ -355,9 +355,15 @@ Cards show the routine, exercise and prescription at a glance. Details reveals t
 remaining row fields and actions. Cards and table rows share the same data and editing
 controls. Linked exercises use a neutral rail and a Superset badge in both themes.
 
+### Configuration
+
+Configuration follows Profile in the menu and desktop bar. From 1360 through 1535 px, destination and utility links use 13 px text with a 4 px icon gap and 4 px side padding. The compact rule adds one unlayered rule to `navbar.css`, bringing the count to 41 rules overall and 37 unlayered.
+
+General contains week start and units. Learned Calibration and Fatigue Context follow in a second row. Below 768 px each pair stacks in reading order. Each setting has its own live status and recovery controls. The Configuration page shares Profile’s page stylesheet.
+
 ### User Profile
 
-User Profile uses the shared page frame, opaque panels and indigo controls. The nine panel
+User Profile uses the shared page frame, opaque panels and indigo controls. The eight panel
 disclosures start open and toggle immediately with Hide or Show and a chevron. The native
 **How does this work?** disclosure starts closed. Reference lift inputs keep their own labels,
 including per-hand weight for dumbbells and added load for bodyweight sets. The shared image
@@ -367,9 +373,9 @@ The shared component stylesheet owns the flush panel, text-and-chevron disclosur
 
 | Viewport | Profile layout |
 |---|---|
-| Below 768 px | Insights, Coverage Map, Demographics, Reference Lifts, Rep-Range Preferences, Learned Calibration and Fatigue Context stack. Anterior lifts appear above Posterior lifts |
-| 768 px to below 1360 px | Insights stays above Coverage Map. Reference Lifts spans two rows to the right of Demographics and Rep-Range Preferences. Learned Calibration and Fatigue Context share a row below |
-| From 1360 px | Insights and Coverage Map sit side by side. Insights shows its list sections two per row; a lone visible section keeps the full width. An expanded Insights card shorter than Coverage Map ends level with it, and its summary, profile fields and suggested lifts share the extra height; a collapsed card keeps its own height. Demographics and Rep-Range Preferences share the next row, followed by a full-width lift form with Anterior and Posterior side by side. Learned Calibration and Fatigue Context share the final row |
+| Below 768 px | Insights, Coverage Map, Demographics, Reference Lifts, Rep-Range Preferences and learned-record review stack. Anterior lifts appear above Posterior lifts |
+| 768 px to below 1360 px | Insights stays above Coverage Map. Reference Lifts spans two rows to the right of Demographics and Rep-Range Preferences. Learned-record review spans the row below |
+| From 1360 px | Insights and Coverage Map sit side by side. Insights shows its list sections two per row; a lone visible section keeps the full width. An expanded Insights card shorter than Coverage Map ends level with it, and its summary, profile fields and suggested lifts share the extra height; a collapsed card keeps its own height. Demographics and Rep-Range Preferences share the next row, followed by a full-width lift form with Anterior and Posterior side by side. Learned-record review spans the final row |
 
 The Insights ring is 88 px and holds only the count, such as 0/64, in Inter 600 at
 16 / 20 px; 64/64 clears the ring's inner edge by about 9 px. **Usable reference lifts** sits

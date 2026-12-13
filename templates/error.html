@@ -19,6 +19,9 @@
         
         <!-- Action Buttons -->
         <div class="error-actions">
+            {% if retry_url %}
+            <a href="{{ retry_url }}" class="btn btn-primary">Retry</a>
+            {% endif %}
             <a href="/" class="btn btn-primary">
                 <i class="fas fa-home"></i> Return to Home
             </a>

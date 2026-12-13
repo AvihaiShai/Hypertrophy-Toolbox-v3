@@ -26,7 +26,7 @@ from utils.fatigue_context import (
 )
 from utils.logger import get_logger
 from utils.measurement_units import get_measurement_system, save_measurement_system
-from utils.week_start import DEFAULT_WEEK_START, WEEK_STARTS, save_week_start, week_label
+from utils.week_start import WEEK_STARTS, get_week_start, save_week_start, week_label
 from utils.strength_calibration import (
     VALID_CALIBRATION_MODES,
     clear_ignored_transfers,
@@ -373,20 +373,9 @@ def _load_profile_context(db: DatabaseHandler) -> dict[str, Any]:
     filled_keys = filled_lift_keys(reference_lifts)
     insights = _build_profile_insights(profile or {}, lift_rows)
     latest_body_composition = _load_latest_body_composition(db)
-    calibration_settings = get_calibration_settings(db=db)
-    fatigue_context = get_fatigue_context_settings(db=db)
-    week_start = profile["week_start"] if profile else DEFAULT_WEEK_START
     return {
         "profile": profile or {},
         "measurement_system": profile.get("measurement_system", "metric") if profile else "metric",
-        "week_start": week_start,
-        "week_starts": WEEK_STARTS,
-        "week_label": week_label(week_start),
-        "calibration_mode": calibration_settings["mode"],
-        "calibration_allow_related": calibration_settings["allow_related_exercise_learning"],
-        "fatigue_context_enabled": fatigue_context["enabled"],
-        "fatigue_context_source": fatigue_context["context_source"],
-        "fatigue_context_period": fatigue_context["context_period"],
         "reference_lifts": reference_lifts,
         "bodyweight_references": [
             lift for lift in reference_lifts
@@ -473,6 +462,37 @@ def _build_profile_insights(
         "coverage_donut": donut,
         "muscle_coverage": coverage,
     }
+
+
+@user_profile_bp.route("/configuration")
+def configuration():
+    """Load the four preferences without creating a profile or computing lift coverage."""
+    try:
+        with DatabaseHandler() as db:
+            week_start = get_week_start(db)
+            units = get_measurement_system(db)
+            calibration = get_calibration_settings(db=db)
+            fatigue = get_fatigue_context_settings(db=db)
+        return render_template(
+            "configuration.html",
+            week_start=week_start,
+            week_labels={day: week_label(day) for day in WEEK_STARTS},
+            measurement_system=units,
+            calibration_mode=calibration["mode"],
+            calibration_allow_related=calibration["allow_related_exercise_learning"],
+            fatigue_context_enabled=fatigue["enabled"],
+            fatigue_context_source=fatigue["context_source"],
+            fatigue_context_period=fatigue["context_period"],
+        )
+    except Exception:
+        logger.exception("Error rendering configuration")
+        return render_template(
+            "error.html",
+            error_title="Server Error",
+            error_code=500,
+            error_message="Unable to load configuration.",
+            retry_url="/configuration",
+        ), 500
 
 
 @user_profile_bp.route("/user_profile")

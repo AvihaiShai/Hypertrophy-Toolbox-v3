@@ -1,6 +1,8 @@
 import re
 from pathlib import Path
 
+import pytest
+
 
 XHR_HEADERS = {
     "Accept": "application/json",
@@ -181,10 +183,80 @@ def test_save_user_profile_lifts_accepts_new_split_and_added_slugs(
     assert len(payload["data"]) == len(new_slugs)
 
 
-def test_profile_page_renders_calibration_off_by_default(client, clean_db):
+def test_opening_profile_and_configuration_never_creates_settings(client, clean_db):
+    def assert_empty():
+        assert clean_db.fetch_one("SELECT 1 FROM user_profile") is None
+        assert clean_db.fetch_one("SELECT 1 FROM user_profile_preferences") is None
+        assert clean_db.fetch_one("SELECT 1 FROM user_profile_lifts") is None
+        assert clean_db.fetch_one("SELECT 1 FROM user_calibration_settings") is None
+        assert clean_db.fetch_one("SELECT 1 FROM fatigue_context_settings") is None
+
+    assert_empty()
+    for path in ("/user_profile", "/configuration", "/configuration"):
+        response = client.get(path)
+        assert response.status_code == 200
+        assert_empty()
+        html = response.get_data(as_text=True)
+        settings = path == "/configuration"
+        for field in ("week_start", "measurement_system", "allow_related_exercise_learning",
+                      "fatigue_context_enabled", "fatigue_context_source", "fatigue_context_period"):
+            assert html.count(f'name="{field}"') == int(settings), field
+        assert html.count('name="calibration_mode"') == (2 if settings else 0)
+        assert ("data-calibration-review" in html) is not settings
+        if settings:
+            for value in ("monday", "both", "this_week"):
+                assert re.search(fr'<option[^>]*value="{value}"[^>]*\bselected\b', html)
+            assert "This week (Mon–Sun)" in html
+            assert not re.search(r'name="fatigue_context_enabled"[^>]*\bchecked\b', html)
+            assert 'value="imperial" selected' not in html
+            assert "Review learned lifts" in html
+        else:
+            assert "Calibration settings" in html
+    assert client.post("/configuration").status_code == 405
+
+
+@pytest.mark.parametrize("getter", ["get_calibration_settings", "get_fatigue_context_settings"])
+def test_failed_advice_read_is_isolated_and_retry_shows_saved_values(client, clean_db, monkeypatch, getter):
+    def unavailable(*args, **kwargs):
+        raise RuntimeError("unavailable")
+
+    assert client.post("/api/user_profile/week_start", json={"week_start": "saturday"}).status_code == 200
+    with monkeypatch.context() as patch:
+        patch.setattr(f"routes.user_profile.{getter}", unavailable)
+        assert client.get("/user_profile").status_code == 200
+        response = client.get("/configuration")
+        assert response.status_code == 500
+        assert b'name="week_start"' not in response.data
+    assert "This week (Sat–Fri)" in client.get("/configuration").get_data(as_text=True)
+
+
+def test_configuration_skips_profile_coverage_and_preserves_choices_after_age_edit(client, clean_db, monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("Configuration should not compute lift coverage")
+
+    monkeypatch.setattr("routes.user_profile.muscle_coverage_state", unexpected)
+    for path, data in (
+        ("measurement_system", {"measurement_system": "imperial"}),
+        ("week_start", {"week_start": "saturday"}),
+        ("calibration_settings", {"mode": "suggest", "allow_related_exercise_learning": True}),
+        ("fatigue_context_settings", {"enabled": True, "context_source": "logged", "context_period": "last_4_weeks"}),
+    ):
+        assert client.post(f"/api/user_profile/{path}", json=data).status_code == 200
+    for age in (None, 34):
+        if age:
+            assert client.post("/api/user_profile", json={"age": age}).status_code == 200
+        html = client.get("/configuration").get_data(as_text=True)
+        for value in ("imperial", "saturday", "logged", "last_4_weeks"):
+            assert re.search(fr'<option[^>]*value="{value}"[^>]*\bselected\b', html)
+        for attr in ('value="suggest"', 'name="allow_related_exercise_learning"', 'name="fatigue_context_enabled"'):
+            assert re.search(fr'{attr}[^>]*\bchecked\b', html)
+        assert "This week (Sat–Fri)" in html
+
+
+def test_configuration_renders_calibration_off_by_default(client, clean_db):
     """The Learned Calibration section renders with `off` selected when no
     settings row exists (default-off regression guard)."""
-    response = client.get("/user_profile")
+    response = client.get("/configuration")
 
     assert response.status_code == 200
     html = response.get_data(as_text=True)
@@ -194,7 +266,7 @@ def test_profile_page_renders_calibration_off_by_default(client, clean_db):
     # `off` radio is checked, `suggest` is not.
     assert 'value="off" checked' in html
     assert 'value="suggest" checked' not in html
-    assert 'name="allow_related_exercise_learning"  disabled' in html
+    assert re.search(r'name="allow_related_exercise_learning"[^>]*\bdisabled\b', html)
 
 
 def test_profile_page_renders_calibration_review_surface(client, clean_db):
@@ -208,14 +280,14 @@ def test_profile_page_renders_calibration_review_surface(client, clean_db):
     assert "data-clear-ignored-transfers" in html
 
 
-def test_profile_page_reflects_suggest_mode(client, clean_db):
+def test_configuration_reflects_suggest_mode(client, clean_db):
     """Enabling `suggest` is reflected in the rendered control state."""
     client.post(
         "/api/user_profile/calibration_settings",
         json={"mode": "suggest", "allow_related_exercise_learning": True},
     )
 
-    html = client.get("/user_profile").get_data(as_text=True)
+    html = client.get("/configuration").get_data(as_text=True)
     assert 'value="suggest" checked' in html
     assert 'value="off" checked' not in html
     assert 'name="allow_related_exercise_learning" checked' in html

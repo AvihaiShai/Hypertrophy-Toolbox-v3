@@ -66,6 +66,7 @@ test.describe('Global Smoke and Navigation', () => {
     await expect(page.locator(SELECTORS.NAV_WORKOUT_LOG)).toBeVisible();
     await expect(page.locator(SELECTORS.NAV_PROGRESSION_PLAN)).toBeVisible();
     await expect(page.locator(SELECTORS.NAV_USER_PROFILE)).toBeVisible();
+    await expect(page.locator(SELECTORS.NAV_CONFIGURATION)).toBeVisible();
     await expect(page.locator(SELECTORS.NAV_BODY_COMPOSITION)).toBeVisible();
     await expect(page.locator(SELECTORS.NAV_VOLUME_SPLITTER)).toBeVisible();
     await expect(page.locator(SELECTORS.NAV_BACKUP)).toBeVisible();
@@ -209,6 +210,43 @@ test.describe('Global Smoke and Navigation', () => {
     await expect(page.locator('h1')).toContainText('Progression Plan');
   });
 
+  for (const width of [375, 1360]) {
+    test('Configuration opens beside Profile without writing or fetching learned records at ' + width, async ({ page }) => {
+      await page.setViewportSize({ width, height: 812 });
+      await page.goto(ROUTES.USER_PROFILE);
+      await waitForPageReady(page);
+      const edits = '[name="measurement_system"], [name="week_start"], [name="calibration_mode"], [name="fatigue_context_enabled"]';
+      await expect(page.locator(edits)).toHaveCount(0);
+      const unexpected: string[] = [];
+      page.on('request', request => {
+        if (request.method() === 'POST' || request.url().includes('/calibration/dashboard')) unexpected.push(request.url());
+      });
+      if (width < 1360) {
+        await page.locator('#navbar .navbar-toggler').click();
+        await expect(page.locator('#navbarNav')).toHaveClass(/show/);
+      }
+      const profile = page.locator(SELECTORS.NAV_USER_PROFILE);
+      const configuration = page.locator(SELECTORS.NAV_CONFIGURATION);
+      await profile.focus();
+      await page.keyboard.press('Tab');
+      await expect(configuration).toBeFocused();
+      await expect(configuration).toHaveAccessibleName('Configuration');
+      if (width < 1360) await configuration.click();
+      else await configuration.press('Enter');
+      for (const reload of [false, true]) {
+        if (reload) await page.reload();
+        await expect(page).toHaveURL(/\/configuration$/);
+        await expect(page.locator('#navbar [aria-current="page"]')).toHaveAttribute('id', 'nav-configuration');
+        await expect(page.getByRole('heading', { level: 1, name: 'Configuration' })).toBeVisible();
+        await expect(page.locator(edits)).toHaveCount(5);
+        await expect(page.locator('[data-calibration-review]')).toHaveCount(0);
+        expect(unexpected).toEqual([]);
+      }
+      await page.goBack();
+      await expect(page).toHaveURL(/\/user_profile$/);
+    });
+  }
+
   test('navigate to Volume Splitter via navbar', async ({ page }) => {
     await page.goto(ROUTES.HOME);
     await waitForPageReady(page);
@@ -246,6 +284,7 @@ test.describe('Global Smoke and Navigation', () => {
       { url: ROUTES.WORKOUT_LOG, selector: SELECTORS.PAGE_WORKOUT_LOG },
       { url: ROUTES.PROGRESSION, selector: SELECTORS.PAGE_PROGRESSION },
       { url: ROUTES.USER_PROFILE, selector: SELECTORS.PAGE_USER_PROFILE },
+      { url: ROUTES.CONFIGURATION, selector: SELECTORS.PAGE_CONFIGURATION },
       { url: ROUTES.BODY_COMPOSITION, selector: SELECTORS.PAGE_BODY_COMPOSITION },
       { url: ROUTES.VOLUME_SPLITTER, selector: SELECTORS.PAGE_VOLUME_SPLITTER },
     ];

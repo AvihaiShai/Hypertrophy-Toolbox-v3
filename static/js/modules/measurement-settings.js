@@ -9,7 +9,6 @@ const ENDPOINT = '/api/user_profile/measurement_system';
 const options = { showLoading: false, showErrorToast: false, retries: 0 };
 const root = document.documentElement;
 let revision = 0;
-let saving = false;
 
 function updateDisplays() {
     for (const span of document.querySelectorAll('[data-mass-kg]')) {
@@ -31,46 +30,27 @@ function updateDisplays() {
     }
 }
 
-async function confirmUnits(choice) {
+function applyUnits(next) {
+    if (next === root.dataset.measurementSystem) return;
+    root.dataset.measurementSystem = next;
+    for (const input of document.querySelectorAll('input[data-measurement]')) refreshMeasurement(input);
+    updateDisplays();
+    document.dispatchEvent(new Event('measurements:changed'));
+}
+
+async function recheck() {
     const version = ++revision;
     try {
-        const { data } = choice
-            ? await api.post(ENDPOINT, { measurement_system: choice }, options)
-            : await api.get(ENDPOINT, { ...options, cache: 'no-store' });
+        const { data } = await api.get(ENDPOINT, { ...options, cache: 'no-store' });
         if (version !== revision) return;
         const next = data?.measurement_system;
-        if (!['metric', 'imperial'].includes(next) || (choice && choice !== next)) {
-            throw new Error('Unable to confirm the measurement system.');
-        }
-        if (next !== root.dataset.measurementSystem) {
-            root.dataset.measurementSystem = next;
-            for (const input of document.querySelectorAll('input[data-measurement]')) refreshMeasurement(input);
-            updateDisplays();
-            document.dispatchEvent(new Event('measurements:changed'));
-        }
-        if (choice) showToast('success', 'Measurement system saved');
+        if (!['metric', 'imperial'].includes(next)) throw new Error('Unable to confirm the measurement system.');
+        applyUnits(next);
     } catch (error) {
         if (version === revision) {
             showToast('error', error?.message || 'Unable to confirm the measurement system.', { requestId: error?.requestId });
         }
-    } finally {
-        if (version === revision) {
-            const select = document.getElementById('profile-measurement-system');
-            if (select) select.value = root.dataset.measurementSystem;
-        }
     }
-}
-
-function bindMeasurementSystem(select) {
-    select.addEventListener('change', async () => {
-        if (saving) return;
-        select.disabled = saving = true;
-        try {
-            await confirmUnits(select.value);
-        } finally {
-            select.disabled = saving = false;
-        }
-    });
 }
 
 // Loaded before the feature modules initialize, so hydration sees the
@@ -85,10 +65,13 @@ if (root.dataset.measurementSystem) {
     height?.form.addEventListener('input', () => validateHeight(height), true);
     updateDisplays();
     const select = document.getElementById('profile-measurement-system');
-    if (select) bindMeasurementSystem(select);
-    const recheck = () => {
-        if (!saving) void confirmUnits();
-    };
-    window.addEventListener('pageshow', event => { if (event.persisted) recheck(); });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) recheck(); });
+    if (select) {
+        // Only the editor needs the per-group save and recovery controls.
+        const { initializeConfiguration } = await import('./configuration.js');
+        const units = initializeConfiguration(applyUnits);
+        select.addEventListener('change', units.save);
+    } else {
+        window.addEventListener('pageshow', event => { if (event.persisted) void recheck(); });
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) void recheck(); });
+    }
 }

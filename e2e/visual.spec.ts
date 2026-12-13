@@ -21,6 +21,7 @@ const pages = [
   { name: 'body-composition', route: ROUTES.BODY_COMPOSITION },
   { name: 'volume-splitter', route: ROUTES.VOLUME_SPLITTER },
   { name: 'user-profile', route: ROUTES.USER_PROFILE },
+  { name: 'configuration', route: ROUTES.CONFIGURATION },
   { name: 'backup', route: ROUTES.BACKUP },
   { name: 'fatigue', route: ROUTES.FATIGUE },
 ] as const;
