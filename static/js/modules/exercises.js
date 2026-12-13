@@ -30,7 +30,7 @@ export async function removeExercise(exerciseId) {
         });
         showToast(result.message || "Exercise removed successfully!");
         fetchWorkoutPlan();
-        notifyVolumeAffectingPlanChange('remove-exercise');
+        notifyVolumeAffectingPlanChange('remove-exercise', exerciseId);
     } catch (error) {
         console.error("Error removing exercise:", error);
         showToast(`Unable to remove exercise: ${error.message}`, true);

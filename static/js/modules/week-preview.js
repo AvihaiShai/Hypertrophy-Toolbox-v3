@@ -59,6 +59,7 @@ export function parseCount(text) {
  * row-level item is scaled by its entry's count and carries that count as `occurrences`;
  * items at 0 are dropped. Fields that describe one session, such as
  * `emom_interval_seconds` and `time_cap_seconds`, are copied unscaled.
+ * Returns null if a selected set or round count cannot be represented safely.
  */
 export function weekTotal(data, counts) {
     const scaled = (items, fields) => items.flatMap(item => {
@@ -69,6 +70,14 @@ export function weekTotal(data, counts) {
         return [copy];
     });
     const exercises = scaled(data.exercises, ['sets']);
+    const prescribedSets = sum(exercises.map(item => item.sets));
+    const excluded = scaled(data.excluded, ['sets']);
+    const unsupported = scaled(data.unsupported_format, ['sets', 'emom_rounds']);
+    // Nonnegative prescribed sets bound both the uncredited and unresolved subtotals.
+    if (!Number.isSafeInteger(prescribedSets)
+        || excluded.some(item => !Number.isSafeInteger(item.sets))
+        || unsupported.some(item => !Number.isSafeInteger(item.sets)
+            || (item.emom_rounds != null && !Number.isSafeInteger(item.emom_rounds)))) return null;
     const muscles = data.muscles.flatMap(muscle => {
         const contributions = scaled(muscle.contributions, ['sets', 'credits']);
         if (!contributions.length) return [];
@@ -84,7 +93,7 @@ export function weekTotal(data, counts) {
     return {
         mapping_version: data.mapping_version,
         scope: data.scope,
-        prescribed_sets: sum(exercises.map(item => item.sets)),
+        prescribed_sets: prescribedSets,
         incomplete: notCounted.length > 0,
         not_counted: { rows: sum(notCounted.map(item => item.occurrences)), sets: sum(notCounted.map(item => item.sets)) },
         unresolved: {
@@ -93,7 +102,7 @@ export function weekTotal(data, counts) {
         },
         muscles,
         exercises,
-        excluded: scaled(data.excluded, ['sets']),
-        unsupported_format: scaled(data.unsupported_format, ['sets', 'emom_rounds']),
+        excluded,
+        unsupported_format: unsupported,
     };
 }

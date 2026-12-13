@@ -146,8 +146,8 @@ const lines = (region, selector) => [...region.querySelectorAll(selector)].map(t
 const remainderLines = panel => lines(panel, 'p').filter(line => line.startsWith('All other muscles — '));
 const detailButton = (region, id) => region.querySelector(`[aria-controls="routine-review-exercise-${id}"]`);
 
-function emit(name, reason = 'vitest') {
-    document.dispatchEvent(new CustomEvent(name, { detail: { reason } }));
+function emit(name, reason = 'vitest', removedRowId) {
+    document.dispatchEvent(new CustomEvent(name, { detail: { reason, removedRowId } }));
 }
 
 async function openWith(data) {
@@ -168,6 +168,7 @@ beforeEach(() => {
 afterEach(() => {
     mounted.splice(0).forEach(instance => instance?.destroy());
     workoutPlanState.currentRoutineTabFilter = 'all';
+    workoutPlanState.allExercisesCache = [];
     vi.restoreAllMocks();
 });
 
@@ -634,7 +635,6 @@ describe('week preview (#885)', () => {
 
             expect(lines(region, '.routine-review__note')).toEqual([WEEK_PROMPT]);
             expect([headlines(region), region.dataset.reviewState]).toEqual([[], 'ready']);
-            // Changed after the outside review of PR #887: no zero total is announced.
             expect(statusText(region)).toBe('No routines selected.');
 
             // The same words when the result that ends an update announces the change (criterion 32).
@@ -843,6 +843,29 @@ describe('week preview (#885)', () => {
                 .toEqual([`Routine review: ${WEEK_SCOPE}`, [[WEEK_A, '2'], [WEEK_B, '1']], ['12 prescribed sets']]);
         });
 
+        it('warns instead of showing rounded totals and recovers when the count is reduced', async () => {
+            const data = structuredClone(WEEK_EXAMPLE);
+            data.exercises[0].sets = 2 ** 52;
+            const { api, region } = await openWeek(data);
+            const field = countInput(region, WEEK_A);
+            commitCount(field, 2);
+            const warning = 'Week totals are too large to calculate accurately. Reduce the counts.';
+            expect(statusText(region)).toBe(warning);
+            expect(headlines(region)).toEqual([]);
+            expect(sectionLines(region)).toEqual({});
+            await refreshWith(api, data);
+            expect(text(region)).toContain(warning);
+            expect(headlines(region)).toEqual([]);
+            previewButton(region).click();
+            expect(text(region)).not.toContain(warning);
+            previewButton(region).click();
+            expect(statusText(region)).toBe(warning);
+            commitCount(countInput(region, WEEK_A), 0);
+            commitCount(countInput(region, WEEK_B), 1);
+            expect(headlines(region)).toEqual(['2 prescribed sets']);
+            expect(text(region)).not.toContain(warning);
+        });
+
         it('a refreshed All result keeps the counts, adds a new routine at 0 and forgets a removed one (criteria 20, 21)', async () => {
             const { api, region } = await openWeek();
             commitCount(countInput(region, WEEK_A), 2);
@@ -895,6 +918,41 @@ describe('week preview (#885)', () => {
             api.calls[1].respond(WEEK_EXAMPLE);
             await flush();
             expect([countState(region), headlines(region)]).toEqual([[[WEEK_A, '1'], [WEEK_B, '0']], ['5 prescribed sets']]);
+        });
+
+        it('keeps counts for remaining routines and removes stale inputs before the refresh settles', async () => {
+            const { api, region } = await openWeek();
+            workoutPlanState.allExercisesCache = WEEK_EXAMPLE.exercises.map(row => ({
+                id: row.plan_row_id, routine: row.routine,
+            }));
+            commitCount(countInput(region, WEEK_A), 1);
+            const stale = countInput(region, WEEK_B);
+            commitCount(stale, 2);
+            for (const routine of [WEEK_A, WEEK_B]) {
+                const row = workoutPlanState.allExercisesCache.find(item => item.routine === routine);
+                emit('workout-plan:volume-affecting-change', 'remove-exercise', row.id);
+            }
+            commitCount(stale, 7);
+            expect(countState(region)).toEqual([[WEEK_A, '1']]);
+            api.calls.at(-1).fail();
+            await flush();
+            await refreshWith(api, WEEK_EXAMPLE);
+            expect(countState(region)).toEqual([[WEEK_A, '1'], [WEEK_B, '0']]);
+        });
+
+        it('forgets the count when both removals finish before the plan refetch', async () => {
+            const { region, toggle, api } = await openWeek();
+            commitCount(countInput(region, WEEK_A), 2);
+            toggle.click();
+            workoutPlanState.allExercisesCache = [1, 2].map(id => ({ id, routine: WEEK_A }));
+            for (const removedRowId of [1, 2]) {
+                emit('workout-plan:volume-affecting-change', 'remove-exercise', removedRowId);
+            }
+            expect(api.calls).toHaveLength(1);
+            toggle.click();
+            api.calls.at(-1).respond(WEEK_EXAMPLE);
+            await flush();
+            expect(countInput(region, WEEK_A).value).toBe('0');
         });
 
         it('Clear Plan while the review is closed forgets every count: a routine of the same name returns at 0 in its input and the totals (criterion 21)', async () => {

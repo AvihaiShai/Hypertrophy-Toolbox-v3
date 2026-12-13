@@ -1,6 +1,6 @@
 // Week preview total (#885; docs/training-advisor-week-preview/PLANNING.md, Plan v2 D2 and
-// D5 V1). Every payload comes from e2e/fixtures/routine-review-mocks.json through Vite's
-// JSON import. tests/test_routine_review_routes.py rebuilds each payload from its rows with
+// D5 V1). The shared payloads come from e2e/fixtures/routine-review-mocks.json.
+// tests/test_routine_review_routes.py rebuilds each payload from its rows with
 // review_rows() and pins it equal, so these cases compare the browser's week total with
 // server output. The numbers are Section 0's criteria 4-11, 16, 29 and 31.
 import { describe, expect, it } from 'vitest';
@@ -82,7 +82,7 @@ function withoutOccurrences(week) {
     };
 }
 
-const rowsOf = (items, field = 'exercise') => items.map(item => [item[field], item.sets, item.occurrences]);
+const rowsOf = items => items.map(item => [item.exercise, item.sets, item.occurrences]);
 
 describe('the shared mock file', () => {
     it('loads through the JSON import with its three All payloads', () => {
@@ -153,13 +153,31 @@ describe('weekEntries and entryLabel', () => {
         expect(entryLabel('Home Workout - 6 Days Split - Workout A')).toBe('Home Workout · 6 Days Split · Workout A');
         expect(entryLabel(A)).toBe(A);
         expect(entryLabel('all')).toBe('all');
-        // A routine named "Unassigned" keeps its name; the blank rows' entry says what it holds (PR #887 review).
+        // The literal name and the blank rows' label must stay distinct.
         expect(entryLabel(LITERAL_UNASSIGNED)).toBe('Unassigned');
         expect(entryLabel(UNASSIGNED)).toBe('Unassigned (no routine name)');
     });
 });
 
 describe('weekTotal on the example plan', () => {
+    it('rejects an unsafe sum or product without penalizing skipped routines', () => {
+        const rows = [Number.MAX_SAFE_INTEGER, 2, 1].map((sets, i) => ({
+            routine: i === 0 ? A : B, sets, status: 'not_counted',
+        }));
+        const data = { ...EXAMPLE, exercises: rows, muscles: [] };
+        expect(weekTotal(data, counts([A, 1], [B, 1]))).toBeNull();
+        expect(weekTotal(data, counts([A, 2]))).toBeNull();
+        expect(weekTotal(data, counts([A, 1])).prescribed_sets).toBe(Number.MAX_SAFE_INTEGER);
+        expect(weekTotal(data, counts([B, 1])).prescribed_sets).toBe(3);
+    });
+
+    it('rejects unsafe excluded sets and unsupported rounds even when prescribed sets are safe', () => {
+        const row = { routine: A, sets: Number.MAX_SAFE_INTEGER };
+        expect(weekTotal({ ...EXAMPLE, excluded: [row] }, counts([A, 2]))).toBeNull();
+        const emom = { routine: A, sets: 1, emom_rounds: Number.MAX_SAFE_INTEGER };
+        expect(weekTotal({ ...EXAMPLE, unsupported_format: [emom] }, counts([A, 2]))).toBeNull();
+    });
+
     it('is an empty week while every count is 0, which is how the preview opens (criterion 29)', () => {
         const week = weekTotal(EXAMPLE, new Map());
 
