@@ -761,3 +761,190 @@ Nothing is missing, so no server addition is needed. Reasons for the browser:
 - The entry still has the description "rows with no routine name" (D4), which now repeats its label. Removing it would remove the description and its two e2e assertions.
 
 **Blockers**: none.
+
+---
+
+## Count model amendment to #887 (2026-12-13)
+
+### Requirements and calculation surface
+
+The owner directed implementation of model v2.2 on `3f020349` following the #885 Section 0 approval and the decision to return the inserted row ID.
+
+Preserve criteria 18–24 with the review open or closed. A count lasts while its routine continues. Emptying or replacing the routine ends that count even if the name returns. T36, T48, the lost remove in C6/T49 and the separately approved T52 allow conservative resets for this release. No stale count may transfer to a replacement. No persistence, schema change, new endpoint or change to Routine Review GET/POST. Separate work covers request timeouts and [lost remove responses](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/905).
+
+The week arithmetic in `week-preview.js` stays unchanged. With a three-set bench and a two-set curl at count 2, removing the curl should change 10 prescribed sets to 6. A delayed confirmation currently can erase all 10. Recreating the routine must instead start at 0. The PR migration note must describe the count behavior and additive response below.
+
+### Amendment Plan v1 — model v2.2
+
+**Scope and effort.** Large, because the add response changes. Replace the tally and cached-table inference with one page-local record of membership and counts per generation. A generation is the lifetime of one routine, identified by a fresh page-local number. Assume plan row IDs remain unique and stable across in-place edits. Keep the existing handling of unnamed rows.
+
+| Path | Change |
+|---|---|
+| `utils/exercise_manager.py`, `routes/workout_plan.py` | Read the inserted ID on the same DatabaseHandler cursor for both insert paths. Keep existing utility callers compatible. On success only, `POST /add_exercise` returns the new integer `user_selection.id` as `data.id` through `success_response()`. Preserve the message, status and error behavior. |
+| `static/js/modules/` | Pure count state module, integrated with `routine-review.js`, `workout-plan.js`, `workout-plan-add-exercise.js`, `exercises.js`, event wiring and `static/js/app.js`. Replace `routineSizes`, `forgetRemovedRoutine` and overlapping count pruning. |
+| `tests/test_exercise_manager.py`, `tests/test_workout_plan_routes.py`, `static/js/modules/__tests__/`, `e2e/workout-plan.spec.ts` | Verify inserted row identity, existing errors, transitions, UI behavior and ordering. Refresh test pins and `docs/test_inventory/` as needed. |
+| `docs/product/APP_FLOW.md`, PR description | Explain the response field, lock, reset rules, limits and migration. No data conversion. |
+
+**Rules.** Track the most recent accepted membership snapshot (the anchor IDs), a working copy of each routine's IDs and generation, counts tagged by generation, queued edits and read order.
+
+1. **M1.** Register each membership edit at request start, then settle once. Record the routine for adds and row ID and routine for removes. Track Clear Plan and Starter Plan. In-place edits leave membership intact. A Backup page restore is external.
+2. **M2.** Apply settled edits across routines in start order, using actual results. Wait for earlier pending edits. Skip failed edits.
+3. **M3.** Add the returned ID, creating a generation when necessary. Remove by ID. Removing the last row ends that generation. Clear ends all. Starter Plan leaves membership to the next accepted read and locks count inputs from request start until that read.
+4. **M4.** Accept a table or All review read only when no queued edit overlapped it and it started after the last applied read. Reject a read even if the overlapping edit finished before the response.
+5. **M5.** Keep a generation if the routine is present and either (a) an ID from its previous accepted read survives or (b) every ID currently in its working copy survives. End absent generations. Assign new generations for new or replaced entries. Update working IDs and anchors from this read.
+6. **M6.** Bind a count only to a current generation. Refuse changes while Starter Plan awaits reconciliation, showing “Updating…” and retaining the stored value. A missing entry reads as 0.
+7. **M7.** Draw totals from an accepted All response only. Ensure a fresh read after success or failure, including after overlapping reads were ignored. The closed review sends no preview requests. Failed review reads retain Retry. A request that never settles can hold the queue until reload.
+
+**State transitions.** Each ID names its Vitest case. E starts at 2 unless stated. Letters identify distinct rows. “Keep” preserves that count, and 0 discards it. Each read is a table or All review response.
+
+| Test | Scenario | Sequence | Expected | Rules |
+|---|---|---|---|---|
+| T1 | Add to E | add x → ok → read | keep | M3, M5 |
+| T2 | Remove a non-last row | remove a2 → ok | keep | M3 |
+| T3 | Remove last row | remove a1 → ok | 0 | M3 |
+| T4 | Remove last, re-add same name | remove a1 → add y | 0 | M3, M6 |
+| T5 | Replace: add, then remove old | add x → remove a1 | keep | M2, M3 |
+| T6 | T5, add response late | remove confirms first | keep | M2 |
+| T7 | T5, add fails | add fails, remove ok | 0 | M2 |
+| T8 | Remove started before add | remove a1 (last), then add x, any response order | 0 | M2 (T27) |
+| T9 | **Finding 1:** late remove, read already reflects it | remove a2 pending, read lands | read ignored, remove applies, **keep, 6 sets** | M4, M3 |
+| T10 | **Finding 2:** read lands before the last remove, then add y | remove a1, a2, read, add y | 0 | M2, M3 |
+| T11 | **Finding 3:** Starter Plan overwrite, review closed | generate → table read with all-new `A_gen1` ids | 0 | M5 |
+| T12 | Starter Plan without overwrite | new `_gen2` family | E kept, new routine at 0 | M5 |
+| T13 | Clear Plan, then a late read | clear ok, older read lands | 0, read ignored | M3, M4 |
+| T14 | Clear Plan, re-add same name | clear → add y | 0 | M3 |
+| T15 | Swap | swap a1 (same id) | keep | M1 |
+| T16 | Sets, superset, execution style, reorder | any | keep | M1 |
+| T17 | Older read after a newer one | reads s1 < s2, s2 applied first | s1 ignored | M4 |
+| T18 | Duplicate response or event | remove a2 settles twice | keep, applied once | M2 (one queue entry per request) |
+| T19 | Failed read | read fails then Retry succeeds | preserve counts, show fresh totals on recovery | M4 |
+| T20 | Review closed throughout | T1–T19 with the review closed, then reopened | same results | M1–M7 |
+| T21 | Rapid run | add x, remove a1, add y, remove x, random response and server order | keep | M2 |
+| T22 | **Earlier round:** delayed table refresh | add curl, delete bench before the refresh | keep | M2, M4 |
+| T23 | **Earlier round:** remove last B row while closed, re-add B | | 0 | M3 |
+| T24 | **Earlier round (2f8f6c72):** Clear Plan while an update is pending | | 0, nothing revived | M3, M4 |
+| T25 | C1, add x then remove a1 | remove replies first, read shows x while add pending | ignore read, keep after add settles | M2, M4 |
+| T26 | C2, read starts before add x and remove a1 | read contains only x while both pending | ignore read, keep | M2, M4 |
+| T27 | C3, remove a1 then add x | server adds first | 0 | M2 |
+| T28 | C4, add x then clear | server clears first, x survives | 0 | M2, M3 |
+| T29 | C5, add duplicate then delete a1 | server accepts or rejects add | keep on successful add, 0 on rejection | M2 |
+| T30 | C6, committed edit loses reply | read after network error | extra row or surviving anchor keeps count, lost remove with no anchor resets it (#905) | M5 |
+| T31 | C7, last row removed | change count before redraw | refuse, show 0 | M6 |
+| T32 | C8, overlapping reads | no edits during either read | newest start wins | M4 |
+| T33 | C9, ordinary edit pending | change count | store on current generation, wait for fresh totals | M6, M7 |
+| T34 | C10, read rejected during edit | edit fails | fresh read recovers | M7 |
+| T35 | Another tab recreates E | applied read: E all new ids | 0 | M5 |
+| T36 | Another tab replaces E's rows one by one, never empty | applied read: E all new ids | **0 (owner-accepted limit, 2026-12-13)** | M5 |
+| T37 | Routine at 0 | any of the above | stays 0 | M6 |
+| T38 | **C11:** Starter Plan Overwrite, then add x to E before a read | generate ok → add x ok → read | 0 (new generation holds x) | M5 anchor |
+| T39 | Starter Plan *without* Overwrite, then add x to E before a read | | keep | M5(a) |
+| T40 | Another tab overwrites E, this page adds x before a read | | 0 | M5 anchor |
+| T41 | Starter Plan Overwrite, then this page removes a new row it never saw, then a read | | 0, no error | M3, M5 |
+| T42 | Starter Plan (either mode), user tries to set a count on E before the next read | | **refused** while `starterPending`, input keeps its stored value and shows "Updating…", after the read, a count set on E applies to E's current generation. Verify the lock and recovery | M6 (v2.2) |
+| T43 | T5 (add x, remove a1) followed by a second add y before the read | | keep (mirror {x, y} ⊆ read) | M5(b) |
+| T44 | C12, add x → remove a1 → Starter Plan Overwrite → add y, no applied read in between | read {n1, n2, y} | **0** (x vanished unexplained, new generation holds n1, n2, y) | M5(b) v2.2 |
+| T45 | T44 without Overwrite | read {x, y} | keep | M5(b) |
+| T46 | T44 with another tab's overwrite in place of the Starter Plan | | 0 | M5(b) |
+| T47 | Another tab removes a2, a1 survives, this page adds x | read {a1, x} | keep (anchor a1 survives) | M5(a) |
+| T48 | Another tab removes a1 (E's only anchor row) after this page added x, E never empty | read {x} | **0**: owner-accepted under T36, 2026-12-13 (no row from the last read survives, another tab removed one, E never empty) | M5, T36 |
+| T49 | Lost **remove** response for a1 after this page added x (C6) | read {x} | **0** (conservative, owner-accepted for this release, 2026-12-13, #905) | M5, C6 |
+| T50 | Lost remove response for E's **last** row, then this page adds x | read {x} | 0 (correct by intent, shows why C6 cannot be excused) | M5 |
+
+**Sequence and expected gates**
+
+1. Start with tests against `3f020349`. Record failures for missing behavior and passing controls separately. Check the route response against the inserted row, both utility paths, existing callers and errors, and run blueprint coverage in `tests/test_app_factory.py`. Check every membership-changing Workout Plan call uses M1.
+2. Run T1–T50 and at least 2,000 deterministic sequences of 4–12 operations across 2–3 routines. Vary start, server and reply order, read timing, count changes, failures and lost replies. Include external edits between page edits. An independent reference uses server rows for actual outcomes and successful edits in intent order for generation lifetimes. Check safety at every accepted read, preservation of live counts except the explicitly tallied limits, and convergence after a final successful read with no pending edits.
+3. Prove the generator detects all five broken variants. Record the first failing seed and minimized trace for each. Use v2's any-overlap rule (T38), v2.1's locally removed anchors (T44), accepting overlapping reads (T25), applying in reply order (T27), and permitting pending Starter Plan input (T42). Promote any new failure to a numbered regression.
+4. Cover T6, T9–T11, T22–T25, T38, T42, T44 and continuous edits in Chromium, open and closed where applicable. Verify recovery and the first settled redraw. Implement the contract and model, then repeat tests and verify T42 before marking it fixed.
+5. Retain the original Plan v2 full verification, inventory, lint, type checks, manual smoke, desktop contract, Windows and Linux comparisons and synthetic captures. Obtain fresh visual sign-off and any required exception for the exact head. Include `product-risk-reviewer` for the changed API and independent `code-reviewer` then `unslop-reviewer`. The PR stays draft pending handover and separate merge approval.
+
+### Amendment agent provenance
+
+| Role | Agent ID |
+|---|---|
+| Product manager, Plan v1 | `/root/pm` |
+| Product manager, matrix and Plan v2 | `/root/pm` |
+| Architecture reviewer | `/root/architecture` |
+| Test strategist | `/root/test_strategy` |
+| Product risk reviewer | `/root/product_risk` |
+
+**Same product manager resumed?** Yes, via follow-up to `/root/pm`.
+
+**Evidence gap** — none.
+
+### Amendment reviewer findings
+
+#### Architecture reviewer (`/root/architecture`)
+
+**Plan is sound.**
+
+#### Product risk reviewer (`/root/product_risk`)
+
+**Plan respects product invariants.** The amendment preserves week arithmetic and local-only counts, limits the input lock to Starter Plan reconciliation, and requires migration notes and regression coverage. T42 remains pending implementation and verification.
+
+#### Test strategist (`/root/test_strategy`)
+
+> ## Required gates
+> - pytest includes `tests/test_workout_plan_routes.py`, `tests/test_exercise_manager.py`, `tests/test_priority0_api_contract.py`, `tests/test_app_factory.py` and `tests/test_vitest_inventory_contracts.py`, then full pytest.
+> - Chromium adds `api-integration.spec.ts` for the response shape and `ui-hardening.spec.ts` for Clear Plan to the prior Workout Plan targets. Retain the remaining full verification and final-head reviewers in step 5.
+> - Run `npm run test:js`, regenerate the inventory and check it. The earlier Linux visual exception does not transfer. `program-backup.spec.ts:79` has a historical isolation flake.
+>
+> ## Existing coverage
+> `tests/test_workout_plan_routes.py` covers duplicate, validation and internal errors. `tests/test_priority0_api_contract.py` checks the success envelope. `routine-review.test.js` covers review failures and `exercises.test.js` covers failed mutations separately.
+>
+> ## Coverage gaps
+> - **T34 / M7, lines 837 and 860.** A pure state test that supplies its own recovery read cannot detect a missing refresh after a failed edit. Add an integration case in `routine-review.test.js` or `e2e/workout-plan.spec.ts` that rejects an overlapping read, fails the mutation, and observes a fresh request and settled totals without another user action. Verify no preview request while closed.
+> - **T42, line 845.** Verify both successful and failed Starter Plan requests release the lock after the next accepted read, including failure followed by Retry. Confirm the old count survives a failed mutation.
+>
+> ## Conftest / fixture work
+> None.
+>
+> ## Verdict
+> Full gate required (`/verify-suite`). Include both recovery checks in the amendment.
+
+### Amendment response matrix
+
+| Finding | Reviewer | Disposition | Action in Plan v2 |
+|---|---|---|---|
+| Architecture is sound | Architecture | Accept | Retain module boundaries and API contract. |
+| Product invariants preserved, T42 unverified | Product risk | Accept | Keep T42 pending until implementation and verification pass. |
+| Recovery after a failed edit needs integration coverage | Test strategy | Accept | Observe the actual refresh after failure and the closed-review request count. |
+| Starter Plan lock recovery needs success, failure and Retry coverage | Test strategy | Accept | Verify the stored count and lock through reconciliation. |
+| Broader route, browser and inventory checks required | Test strategy | Accept | Add the listed targets to the original full gate. |
+
+### Amendment Plan v2 — model v2.2
+
+Keep the goals, scope, files, API contract, M1–M7, T1–T50, owner-approved limits and sequence from amendment Plan v1. The council additions concern verification only.
+
+1. **T34** — in `routine-review.test.js` or `e2e/workout-plan.spec.ts`, let an overlapping read land during a mutation, then fail the mutation. Observe the automatic fresh request and settled totals without injecting a recovery read. Repeat with the review closed and assert zero preview requests.
+2. **T42** — exercise Starter Plan success and failure. Check the lock remains until the next accepted read, including a failed read followed by Retry. A failed mutation preserves the stored count. Confirm count input works after recovery.
+3. **Gates** — include the five pytest files and both additional Chromium targets named above. Run `npm run test:js`, regenerate and check the inventory, then complete the full verification and exact-head reviews in step 5. Keep backup tests isolated and report any failure. Previous visual exceptions do not transfer.
+
+The owner direction covers model v2.2. All amendment findings have dispositions and the council provenance is complete. Implementation evidence, visual approval and merge approval are separate.
+
+### Implementation evidence for the count model
+
+**Migration notes.** A successful `POST /add_exercise` includes the new integer row ID in `data.id`. The existing message and error responses stay the same. Both insert paths read the ID from the cursor that performed the insert. Existing Python callers can keep using the string-returning helper. Deploy the route and client together. There is no stored count to convert. There are no changes to the database layout, Routine Review responses or set and credit calculations.
+
+Each review keeps its own count state. The row ID identifies the removed row even when the table cache is stale. Each generation uses a fresh identity token and owns its own count. During Starter Plan generation, inputs remain focusable and read-only through the next accepted read. After a failed review read, Retry can release this lock. A closed review issues no requests.
+
+| Case | Request order | Server and reply order | Expected | Result |
+|---|---|---|---|---|
+| T51, seed 213 | Add x to A, overwrite A, remove its old row | The server removes the old row, overwrites A, then inserts x. Replies arrive in overwrite, add, remove order. | A starts at 0 | The initial M5 rule kept 2. M3 now marks routines named by a successful overwrite, so M5 retires the prior generation even if x survives. Other routines still use M5's row checks. |
+| T52, seed 2619 | Another tab adds x to A. Without refreshing, this page deletes the only row it saw in A. | The add completes before the delete. The next read contains only x. | A never emptied, but this page cannot establish continuity. | The count resets to 0 under the T52 limitation accepted on 2026-12-14. A two-tab Chromium test reproduced this result. With an intervening refresh the same test kept 2. The saved curl remained in both cases. |
+
+The two insert tests failed on the missing response data at `3f020349`. Chromium reproduced a count of 0 instead of 2 for a delayed reply and a count of 2 instead of 0 for a recreated routine. The new T34 and T42 integration cases failed before the review subscribed to membership changes. After integration, the focused route, state and browser checks passed. The fixture used for ordinary edits now retains a row ID for each continuing routine. Replacement tests use new IDs.
+
+The `week-counts-schedules.test.js` run checked seeds 1–50,000. It recorded 1,058 conservative resets for T36/T48, 705 after lost remove replies and 65 for T52. Every nonzero count had to match the reference history. Mutating only the model in memory and rerunning the generated schedules with the transform cache disabled gave these first failures.
+
+| Mutation | Seed | Reduced trace |
+|---|---|---|
+| v2 overlap rule | 13 | Another tab clears the plan, then this page adds to B before a read. |
+| v2.1 locally removed anchors | 1520 | Add to B and remove its original row. Lose the next remove reply, then add to B again. |
+| Accept overlapping reads | 1 | A read crosses Starter Plan generation. |
+| Apply edits in reply order | 82 | Remove B's last row, then add to B. The add reply arrives first. |
+| Allow input while Starter Plan is pending | 1 | Set a count during generation. |
+
+**T52 decision, 2026-12-14.** The owner accepted T52 for #887 separately from T36 and T48. Opus owns the follow-up issue at handover. When another tab adds a row before this page removes its last visible row, the next read is indistinguishable from an addition after the removal. Resetting an unsaved count avoids inheriting it after a genuine recreation. No saved exercises are changed by the reset. The regression covers both orders of refresh relative to deletion. The generator allows this reset only when an unseen addition to the same routine predates the local removal and survives the next read, with no prior row remaining. The 65 resets span the same 64 schedules found by the initial diagnostic. Seed 24866 triggered it twice. No unexplained count losses or stale counts were observed.
+
+**Local verification on the candidate based on `3f020349`.** Full pytest passed 7,911 with 8 skipped. Vitest passed 494 after adding T52. The targeted Chromium selection passed 394. The full Chromium run passed 1,305 across functional, backup, erase, fatigue, desktop contract and visual stages with one worker and no retries. These counts exclude the separate T52 diagnostic. TypeScript, Pyright baseline, blocking flake8 and inventory checks passed. Stylelint reported 58 warnings and no errors in the unchanged Workout Plan stylesheet. The synthetic smoke check returned 20 sets on All and 38 at counts 2 and 1, with no count requests or saved changes. All eight Windows open-preview images matched the previous capture bytes. Linux checks, fresh owner sign-off and independent implementation reviews remain pending.

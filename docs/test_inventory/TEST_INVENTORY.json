@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 996
+      "tests": 1011
     },
     "specs": [
       {
@@ -249,15 +249,15 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 130
+        "tests": 145
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1290
+    "total_tests": 1305
   },
   "pytest": {
-    "collected_deterministic": 5664,
-    "deterministic_files": 164,
+    "collected_deterministic": 5670,
+    "deterministic_files": 165,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -858,6 +858,10 @@
         "tests": 8
       },
       {
+        "file": "tests/test_week_preview_membership.py",
+        "tests": 4
+      },
+      {
         "file": "tests/test_week_start.py",
         "tests": 16
       },
@@ -899,7 +903,7 @@
       },
       {
         "file": "tests/test_workout_plan_routes.py",
-        "tests": 139
+        "tests": 141
       },
       {
         "file": "tests/test_workout_plan_service.py",
@@ -926,7 +930,7 @@
         "tests": 41
       }
     ],
-    "total_files": 165
+    "total_files": 166
   },
   "schema_version": 2,
   "vitest": {
@@ -1573,6 +1577,18 @@
       },
       {
         "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > plan edits during preview reads > T34 failed mutation recovers automatically, closed=false"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > plan edits during preview reads > T34 failed mutation recovers automatically, closed=true"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > plan edits during preview reads > T42 failed Starter Plan holds counts through a failed read and releases on Retry"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
         "name": "week preview (#885) > refresh and failure > a count change during an update that fails is announced once, after a successful Retry (criterion 32)"
       },
       {
@@ -2152,6 +2168,218 @@
         "name": "T-4 probes and dismiss guard > 5e a same-label button OUTSIDE #liveToast does not count as ours"
       },
       {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "checks count safety, liveness and convergence across 50000 deterministic schedules"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T1 adds to an existing routine"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T10 counts both deletions even if an empty table arrives first"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T11 regenerates while closed"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T12 preserves originals and starts copies at zero"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T13 rejects a pre-clear read"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T14 clears all routines before re-adding"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T15 swaps in place without changing row identity"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T16 ignores row order and non-membership edits"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T17 skips a read superseded by another source"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T18 ignores duplicate settlement"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T19 retains state when a read is abandoned"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T2 removes one of several rows"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T20 table reads preserve the same membership on reopen"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T21 drains rapid edits in intent order"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T22 retains a confirmed addition ahead of table refresh"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T23 retires only the routine removed while closed"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T24 clear waits for an earlier edit and invalidates its read"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T25 C1 ignores a replacement read during pending add"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T26 C2 rejects reads spanning a complete edit batch"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T27 C3 last removal wins even if server adds first"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T28 C4 a surviving concurrent add after clear starts at zero"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T29 C5 duplicate add uses the real outcome"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T3 forgets the last row immediately"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T30 C6 reconciles a lost response when a prior row survives"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T31 C7 rejects a stale input on a retired routine"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T32 C8 accepts reads in increasing start order"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T33 C9 changes counts during ordinary edits"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T34 C10 admits a recovery read after failure"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T35 another tab recreates the routine"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T36 conservatively resets after external row replacement"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T37 a new routine remains unselected"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T38 C11 overwrite then add before reconciliation"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T39 generate without overwrite then add"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T4 starts over after last remove and re-add"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T40 external overwrite then add before reconciliation"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T41 removing an unseen generated row cannot revive the count"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T42 rejects changes until Starter Plan is reconciled"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T43 keeps a continuous chain of additions"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T44 C12 overwrite after complete local substitution"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T45 no overwrite after complete local substitution"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T46 external overwrite after complete local substitution"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T47 another tab removes one row but an anchor survives"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T48 another tab removes the only anchor after an add"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T49 a lost deletion after add resets conservatively"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T5 keeps a replacement added before the removal"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T50 a lost deletion then re-add never inherits a count"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T51 seed 213: the add executes after overwrite and survives it"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T52 seed 2619: an external addition is visible only after a refresh"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T6 buffers a remove behind an earlier add"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T7 skips a failed add and releases the removal"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T8 removes before adding even when replies are reversed"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T9 does not subtract a delayed delete twice"
+      },
+      {
         "file": "static/js/modules/__tests__/week-preview.test.js",
         "name": "parseCount > refuses anything else, so the count keeps its last valid value (criterion 3)"
       },
@@ -2719,7 +2947,7 @@
         "file": "static/js/modules/__tests__/recovery-notice.test.js"
       },
       {
-        "cases": 58,
+        "cases": 61,
         "file": "static/js/modules/__tests__/routine-review.test.js"
       },
       {
@@ -2747,6 +2975,14 @@
         "file": "static/js/modules/__tests__/volume-splitter.test.js"
       },
       {
+        "cases": 1,
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js"
+      },
+      {
+        "cases": 52,
+        "file": "static/js/modules/__tests__/week-counts.test.js"
+      },
+      {
         "cases": 49,
         "file": "static/js/modules/__tests__/week-preview.test.js"
       },
@@ -2771,7 +3007,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 438,
-    "total_files": 21
+    "total_cases": 494,
+    "total_files": 23
   }
 }

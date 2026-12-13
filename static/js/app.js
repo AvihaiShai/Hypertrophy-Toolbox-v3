@@ -30,7 +30,7 @@ import { initializeBackupCenter } from './modules/backup-center.js';
 import { initializePlanVolumePanel } from './modules/plan_volume_panel.js';
 import { initializeRoutineReview } from './modules/routine-review.js';
 import { notifyVolumeAffectingPlanChange } from './modules/workout-plan-events.js';
-import { api } from './modules/fetch-wrapper.js';
+import { postPlanEdit } from './modules/plan-membership.js';
 import { initializeRecoveryNotice } from './modules/recovery-notice.js';
 
 // Make certain functions globally available
@@ -107,7 +107,7 @@ window.generateStarterPlan = async function() {
         }
         
         // Make API request
-        const result = await api.post('/generate_starter_plan', {
+        const result = await postPlanEdit('/generate_starter_plan', {
             training_days: trainingDays,
             environment: environment,
             experience_level: experienceLevel,

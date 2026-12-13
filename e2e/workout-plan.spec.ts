@@ -1338,15 +1338,15 @@ test.describe('Workout Plan drag-and-drop library', () => {
   });
 });
 
-test.describe('Plan redesign acceptance', () => {
-  // Hold one browser request until the test delivers the real Flask response.
-  async function holdNextRoute(page: Page, pattern: string) {
-    let capture!: (route: Route) => void;
-    const next = new Promise<Route>(resolve => { capture = resolve; });
-    await page.route(pattern, capture, { times: 1 });
-    return { next };
-  }
+// Hold one browser request until the test delivers the real Flask response.
+async function holdNextRoute(page: Page, pattern: string) {
+  let capture!: (route: Route) => void;
+  const next = new Promise<Route>(resolve => { capture = resolve; });
+  await page.route(pattern, capture, { times: 1 });
+  return { next };
+}
 
+test.describe('Plan redesign acceptance', () => {
   test('opens on the first routine, exposes All by pointer and keyboard, and never remembers the choice', async ({ page }) => {
     await addPlanRow(page.request, ROUTINE_B, DEADLIFT);
     await addPlanRow(page.request, ROUTINE_A, SQUAT);
@@ -3546,7 +3546,7 @@ async function savePlanExecutionStyle(page: Page, id: number, style: 'EMOM' | 'A
   return response.request().postDataJSON() as { emom_rounds?: number };
 }
 
-async function submitThroughForm(page: Page, exercise: string, sets: number, day: string) {
+async function fillExerciseForm(page: Page, exercise: string, sets: number, day: string) {
   await page.locator('#routine-env').selectOption('GYM');
   await page.locator('#routine-program').selectOption('Full Body');
   const catalog = page.waitForResponse(response => new URL(response.url()).pathname.startsWith('/get_routine_exercises/'));
@@ -3557,6 +3557,10 @@ async function submitThroughForm(page: Page, exercise: string, sets: number, day
   expect((await estimates).ok()).toBe(true);
   await waitForWorkoutPlanReady(page);
   await page.locator('#sets').fill(String(sets));
+}
+
+async function submitThroughForm(page: Page, exercise: string, sets: number, day: string) {
+  await fillExerciseForm(page, exercise, sets, day);
   const added = page.waitForResponse(response => new URL(response.url()).pathname === API_ENDPOINTS.ADD_EXERCISE);
   await page.locator('#add_exercise_btn').click();
   expect((await added).ok()).toBe(true);
@@ -4137,6 +4141,223 @@ test.describe('Routine Review', () => {
   });
 
   test.describe('week preview', () => {
+    test.describe('count continuity', () => {
+      // Capture the actual server result now, but let the browser see it only after later requests.
+      async function delayReply(page: Page, path: string, start: () => Promise<void>) {
+        const held = await holdNextRoute(page, '**' + path);
+        await start();
+        const route = await held.next;
+        const response = await route.fetch();
+        expect(response.ok()).toBe(true);
+        return () => route.fulfill({ response });
+      }
+
+      async function startPreview(page: Page, closed: boolean, label = LABEL_A, includeB = false) {
+        await openAllReview(page);
+        await openWeekPreview(page);
+        await setWeekCount(page, label, 2);
+        if (includeB) await setWeekCount(page, LABEL_B, 1);
+        if (closed) await reviewToggle(page).click();
+        const requests = collectReviewRequests(page);
+        return async () => {
+          // Drain all released requests, including earlier reads whose responses arrived last.
+          await page.waitForLoadState('networkidle');
+          if (closed) {
+            expect(requests, 'closed review made no preview request').toHaveLength(0);
+            await openReview(page);
+          }
+          await expect(reviewRegion(page)).toHaveAttribute('data-review-state', 'ready');
+        };
+      }
+
+      async function generate(page: Page, overwrite: boolean, days = '1') {
+        await moreButton(page).click();
+        await page.locator('#generate-plan-btn').click();
+        const modal = page.locator('#generatePlanModal');
+        await modal.locator('#gen-training-days').selectOption(days);
+        await modal.locator('#gen-overwrite').setChecked(overwrite);
+        const generated = page.waitForResponse('**/generate_starter_plan');
+        await modal.locator('#generatePlanSubmit').click();
+        expect((await generated).ok()).toBe(true);
+        await expect(modal).toBeHidden();
+      }
+
+      for (const closed of [false, true]) {
+        const state = closed ? 'closed' : 'open';
+
+        test(`T6/T25: add replies after removal and a table read, review ${state}`, async ({ page }) => {
+          await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+          const [bench] = await planData(page.request);
+          await loadPlan(page);
+          const finish = await startPreview(page, closed);
+          await fillExerciseForm(page, 'Barbell Curl', 2, 'Workout A');
+          const release = await delayReply(page, API_ENDPOINTS.ADD_EXERCISE,
+            () => page.locator('#add_exercise_btn').click());
+          try {
+            await removePlanRow(page, bench.id);
+            await expect(planRows(page).locator('.exercise-name')).toHaveText('Barbell Curl');
+          } finally {
+            await release();
+          }
+          await finish();
+          await expectWeekCounts(page, [[LABEL_A, '2']]);
+          await expectWeekText(page, ['4 prescribed sets']);
+        });
+
+        test(`T9: late remove after a read already lacks that row, review ${state}`, async ({ page }) => {
+          await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+          await addPlanRow(page.request, ROUTINE_A, 'Overhead Press', { sets: 2 });
+          const removed = (await planData(page.request)).find(row => row.sets === 2)!;
+          await loadPlan(page);
+          const finish = await startPreview(page, closed);
+          const release = await delayReply(page, API_ENDPOINTS.REMOVE_EXERCISE,
+            () => planRow(page, removed.id).getByRole('button', { name: 'Remove' }).click());
+          try {
+            if (closed) {
+              await page.evaluate(() => (window as unknown as { fetchWorkoutPlan(): Promise<void> }).fetchWorkoutPlan());
+              await expect(planRows(page).locator('.exercise-name')).toHaveText(REVIEW_BENCH);
+            } else {
+              // Reopen on All while the table still includes the deleted row.
+              const handled = await reviewHandled(page);
+              await reviewToggle(page).click();
+              await reviewToggle(page).click();
+              await expect.poll(() => reviewHandled(page)).toBeGreaterThan(handled);
+            }
+          } finally {
+            await release();
+          }
+          await finish();
+          await expectWeekCounts(page, [[LABEL_A, '2']]);
+          await expectWeekText(page, ['6 prescribed sets']);
+        });
+
+        test(`T10/T23: two removals and a same-name recreation, review ${state}`, async ({ page }) => {
+          await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+          await addPlanRow(page.request, ROUTINE_A, 'Overhead Press', { sets: 2 });
+          await addPlanRow(page.request, ROUTINE_B, REVIEW_BENCH, { sets: 2 });
+          const [first, second] = (await planData(page.request)).filter(row => row.routine === ROUTINE_A);
+          await loadPlan(page);
+          const finish = await startPreview(page, closed, LABEL_A, true);
+          const release = await delayReply(page, API_ENDPOINTS.REMOVE_EXERCISE,
+            () => planRow(page, first.id).getByRole('button', { name: 'Remove' }).click());
+          try {
+            await removePlanRow(page, second.id);
+            await expect(planRows(page)).toHaveCount(1);
+            await expect(planRow(page, first.id)).toHaveCount(0);
+          } finally {
+            await release();
+          }
+          await addThroughForm(page, 'Barbell Curl', 3);
+          await finish();
+          await expectWeekCounts(page, [[LABEL_A, '0'], [LABEL_B, '1']]);
+          await expectWeekText(page, ['2 prescribed sets'], ['Barbell Curl']);
+        });
+
+        test(`T11: Starter Plan regenerates a deleted copy, review ${state}`, async ({ page }) => {
+          await loadPlan(page);
+          const copy = 'GYM - 3 Days Split - Workout A_gen1';
+          await generate(page, true, '3');
+          await expect(routineTab(page, 'GYM - 3 Days Split - Workout A')).toBeVisible();
+          await generate(page, false, '3');
+          await expect(routineTab(page, copy)).toBeVisible();
+          const label = 'GYM · 3 Days Split · Workout A_gen1';
+          const finish = await startPreview(page, closed, label);
+          await generate(page, true, '3');
+          await expect(routineTab(page, copy)).toHaveCount(0);
+          await generate(page, false, '3');
+          await expect(routineTab(page, copy)).toBeVisible();
+          await finish();
+          await expect(weekCount(page, label)).toHaveValue('0');
+          await expectWeekText(page, [WEEK_PROMPT]);
+        });
+
+        test(`T22: replace a row before the first table refresh, review ${state}`, async ({ page }) => {
+          await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+          const [original] = await planData(page.request);
+          await loadPlan(page);
+          const finish = await startPreview(page, closed);
+          if (!closed) await expectWeekText(page, ['6 prescribed sets']);
+          const table = await holdRequest(page, '**/get_workout_plan', 'GET');
+          try {
+            await submitThroughForm(page, 'Barbell Curl', 2, 'Workout A');
+            if (!closed) await expectWeekText(page, ['10 prescribed sets']);
+            await expect(planRows(page)).toHaveCount(1);
+            const removed = page.waitForResponse('**/remove_exercise');
+            await planRow(page, original.id).getByRole('button', { name: 'Remove' }).click();
+            expect((await removed).ok()).toBe(true);
+            await expect.poll(table.count).toBe(2);
+          } finally {
+            table.release();
+          }
+          await finish();
+          await expect(planRow(page, original.id)).toHaveCount(0);
+          await expect(planRows(page).locator('.exercise-name')).toHaveText('Barbell Curl');
+          await expectWeekCounts(page, [[LABEL_A, '2']]);
+          await expectWeekText(page, ['4 prescribed sets']);
+        });
+
+        test(`T24: Clear Plan during an update cannot revive a count, review ${state}`, async ({ page }) => {
+          await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+          await loadPlan(page);
+          const finish = await startPreview(page, closed);
+          const release = await delayReply(page, API_ENDPOINTS.GET_WORKOUT_PLAN, () => page.evaluate(() => {
+            void (window as unknown as { fetchWorkoutPlan(): Promise<void> }).fetchWorkoutPlan();
+          }));
+          try {
+            await clearPlanFromMore(page);
+            await addThroughForm(page, 'Barbell Curl', 2);
+          } finally {
+            await release();
+          }
+          await finish();
+          await expectWeekCounts(page, [[LABEL_A, '0']]);
+          await expectWeekText(page, [WEEK_PROMPT]);
+        });
+
+        for (const replaceFirst of [false, true]) {
+          const trace = replaceFirst ? 'T44 continuous edits' : 'T38/T42';
+          test(`${trace}: overwrite then add before any read, review ${state}`, async ({ page }) => {
+            await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+            const [bench] = await planData(page.request);
+            await loadPlan(page);
+            const finish = await startPreview(page, closed);
+            const table = await holdRequest(page, '**/get_workout_plan', 'GET');
+            const review = await holdRequest(page, '**/api/routine_review', 'GET');
+            try {
+              if (replaceFirst) {
+                await submitThroughForm(page, 'Barbell Curl', 2, 'Workout A');
+                const deleted = page.waitForResponse('**/remove_exercise');
+                await planRow(page, bench.id).getByRole('button', { name: 'Remove' }).click();
+                expect((await deleted).ok()).toBe(true);
+                await expect.poll(table.count).toBe(2);
+              }
+              await generate(page, true);
+              await expect.poll(table.count).toBe(replaceFirst ? 3 : 1);
+              if (!closed) {
+                await expect(weekCount(page, LABEL_A)).not.toBeEditable();
+                await expect(weekCount(page, LABEL_A)).toHaveValue('2');
+                await expect(reviewRegion(page)).toContainText('Updating…');
+              }
+              const generated = await planData(page.request);
+              expect(generated.some(row => row.routine === ROUTINE_A && row.id !== bench.id)).toBe(true);
+              const addition = [REVIEW_PULL_UPS, REVIEW_BENCH, BENCH, ROW, DEADLIFT, SQUAT]
+                .find(exercise => !generated.some(row => row.exercise === exercise));
+              expect(addition).toBeDefined();
+              await submitThroughForm(page, addition!, 3, 'Workout A');
+            } finally {
+              table.release();
+              review.release();
+            }
+            await finish();
+            await expectWeekCounts(page, [[LABEL_A, '0']]);
+            await expectWeekText(page, [WEEK_PROMPT]);
+            await setWeekCount(page, LABEL_A, 1);
+            await expect(reviewRegion(page).locator('.routine-review__headline')).toBeVisible();
+          });
+        }
+      }
+    });
+
     test('is offered on All only and lists each routine once, in tab order, at 0 with the opening prompt', async ({ page }) => {
       // #885 criteria 1, 2, 17, 29 and 32 (accessible names); D3 Availability, D4.
       // A lowercase routine sorts first by localeCompare, as the tabs do, but last by code point.
@@ -4475,33 +4696,6 @@ test.describe('Routine Review', () => {
       await expectWeekCounts(page, [[LABEL_A, '2'], [LABEL_B, '0'], ['GYM · Full Body · Workout C', '0']]);
       await expectWeekText(page, ['22 prescribed sets'], ['Barbell Curl']);
       expect(await isSamePage(page), 'no page reload').toBe(true);
-    });
-
-    test('keeps the count when a new exercise reaches the review before the plan table', async ({ page }) => {
-      await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
-      const [original] = await planData(page.request);
-      await loadPlan(page);
-      await openAllReview(page);
-      await openWeekPreview(page);
-      await setWeekCount(page, LABEL_A, 2);
-      await expectWeekText(page, ['6 prescribed sets']);
-
-      const table = await holdRequest(page, '**/get_workout_plan', 'GET');
-      try {
-        await submitThroughForm(page, 'Barbell Curl', 2, 'Workout A');
-        await expectWeekText(page, ['10 prescribed sets']);
-        await expect(planRows(page)).toHaveCount(1);
-        const removed = page.waitForResponse(response => new URL(response.url()).pathname === API_ENDPOINTS.REMOVE_EXERCISE);
-        await planRow(page, original.id).getByRole('button', { name: 'Remove' }).click();
-        expect((await removed).ok()).toBe(true);
-        await expect.poll(table.count).toBe(2);
-      } finally {
-        table.release();
-      }
-      await expect(planRow(page, original.id)).toHaveCount(0);
-      await expect(planRows(page).locator('.exercise-name')).toHaveText('Barbell Curl');
-      await expectWeekCounts(page, [[LABEL_A, '2']]);
-      await expectWeekText(page, ['4 prescribed sets']);
     });
 
     for (const scenario of ['closed review', 'failed refresh']) {

@@ -17,6 +17,8 @@
 import { api as fetchApi } from './fetch-wrapper.js';
 import { entryLabel, entryOf, MAX_COUNT, parseCount, UNASSIGNED, weekEntries, weekTotal } from './week-preview.js';
 import { workoutPlanState } from './workout-plan-state.js';
+import { observeMembership } from './plan-membership.js';
+import { createWeekCounts } from './week-counts.js';
 
 const REVIEW_URL = '/api/routine_review';
 // No toast, no global spinner and no retry: the region shows its own state and Retry.
@@ -143,15 +145,13 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
 
     // The week preview (#885 D3). Its state lives here only and is never stored (criterion 19).
     let weekOpen = false;
-    // Entry -> count. An entry with no count is at 0.
-    const counts = new Map();
-    // The table can lag confirmed edits. Track routine sizes between accepted All responses.
-    const routineSizes = new Map();
+    const counts = createWeekCounts();
     // The current count list survives a failed refresh. The cached All result does not.
     let entries = [];
     let allData = null;
     // The entries the count inputs are bound to: input i counts listEntries[i] (AR-3).
     let listEntries = [];
+    const inputGeneration = new WeakMap();
     // A committed count change the status line has not announced yet (criterion 32).
     let announcePending = false;
     let countList = element('ul', 'routine-review__week-counts');
@@ -228,7 +228,9 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
         input.setAttribute('min', '0');
         input.setAttribute('max', String(MAX_COUNT));
         input.setAttribute('step', '1');
-        input.value = String(counts.get(entry) ?? 0);
+        input.value = String(counts.get(entry));
+        input.readOnly = counts.locked;
+        inputGeneration.set(input, counts.generation(entry));
         input.dataset.reviewCount = String(index);
         input.dataset.reviewFocus = `count-${index}`;
         const item = appendLines(element('li', 'routine-review__week-count'), [label, input]);
@@ -269,18 +271,26 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
         else if (countList.parentNode !== weekPanel) weekPanel.append(countList);
     }
 
-    /** A newly accepted All payload: a new entry joins at 0, and an entry it lacks loses its count (AR-2). */
+    function syncInputs() {
+        for (const input of countList.querySelectorAll('[data-review-count]')) {
+            const entry = listEntries[Number(input.dataset.reviewCount)];
+            const generation = counts.generation(entry);
+            if (counts.locked || inputGeneration.get(input) !== generation) {
+                input.value = String(counts.get(entry));
+                inputGeneration.set(input, generation);
+            }
+            input.readOnly = counts.locked;
+        }
+    }
+
     function acceptAll(data) {
         allData = data;
-        routineSizes.clear();
-        for (const row of [...data.exercises, ...data.excluded, ...data.unsupported_format]) {
-            const entry = entryOf(row.routine);
-            routineSizes.set(entry, (routineSizes.get(entry) ?? 0) + 1);
-        }
         const next = weekEntries(data);
-        [...counts.keys()].filter(entry => !next.includes(entry)).forEach(entry => counts.delete(entry));
-        if (next.length === entries.length && next.every((entry, index) => entry === entries[index])) return;
-        entries = next;
+        if (next.length === entries.length && next.every((entry, index) => entry === entries[index])) {
+            syncInputs();
+        } else {
+            entries = next;
+        }
     }
 
     // A week with no rows is every count at 0, because each entry comes from a row.
@@ -409,6 +419,7 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
             shownScope = null;
         }
 
+        const accept = scope === 'all' ? counts.beginRead() : null;
         const request = reviewRequest(scope);
         let data;
         try {
@@ -423,7 +434,12 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
             settle();
             return;
         }
-        if (ticket === latest && open) showResult(scope, data);
+        if (ticket === latest && open) {
+            const accepted = !accept || accept([...data.exercises, ...data.excluded, ...data.unsupported_format]
+                .map(row => [row.plan_row_id, entryOf(row.routine)]));
+            if (accepted) showResult(scope, data);
+            else if (!counts.pending) load();
+        }
         settle();
     }
 
@@ -446,49 +462,41 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
         showWeekPanel(null, 'closed');
     }
 
-    /**
-     * Clear Plan forgets every count and every entry, open or closed, so a routine of the same
-     * name returns at 0 (criterion 21). The visible inputs go too, so a stale one cannot set a
-     * count again while the refresh is pending or after it fails; the next All payload with
-     * rows rebuilds them. A focused input hands focus to the heading, by note 5's rule.
-     */
-    function forgetCounts() {
-        const key = focusedKey();
-        counts.clear();
-        routineSizes.clear();
-        announcePending = false;
-        entries = [];
-        listEntries = entries;
-        countList.replaceChildren();
-        if (key?.startsWith('count-')) heading.focus();
+    function beginEdit(kind, key) {
+        const finish = counts.beginEdit(kind, key);
+        if (open && shownScope === 'all') {
+            region.dataset.reviewState = 'updating';
+            region.setAttribute('aria-busy', 'true');
+            status.textContent = 'Updating…';
+            if (counts.locked) syncInputs();
+        }
+        return (ok, result) => {
+            finish(ok, result);
+            const remaining = entries.filter(entry => counts.has(entry));
+            if (remaining.length !== entries.length) {
+                entries = remaining;
+                if (!entries.length) announcePending = false;
+                if (open && shownScope === 'all' && weekOpen) {
+                    render('all', 'updating', { ...weekContent(allData), keepStatus: true });
+                }
+            }
+            // Successful edits already trigger a volume event and table refresh.
+            // A failure can also invalidate an overlapping read (T34).
+            if (!ok && open && getScope() === 'all' && !counts.pending) load();
+        };
     }
 
-    // A closed or failed review may never receive the All result between deletion and re-addition.
-    function forgetRemovedRoutine(id) {
-        const removed = workoutPlanState.allExercisesCache.find(row => row.id === id);
-        if (!removed) return;
-        const entry = entryOf(removed.routine);
-        const size = routineSizes.get(entry);
-        if (!size) return;
-        if (size > 1) {
-            routineSizes.set(entry, size - 1);
-            return;
-        }
-        routineSizes.delete(entry);
-        counts.delete(entry);
-        entries = entries.filter(item => item !== entry);
-        if (open && shownScope === 'all' && weekOpen) {
-            render('all', 'updating', { ...weekContent(allData), keepStatus: true });
-        }
-    }
+    const unsubscribe = observeMembership({
+        beginEdit,
+        beginRead() {
+            const accept = counts.beginRead();
+            return rows => {
+                if (accept(rows)) syncInputs();
+            };
+        },
+    });
 
-    function invalidate(event) {
-        if (event?.detail?.reason === 'clear-workout-plan') forgetCounts();
-        if (event?.detail?.reason === 'add-exercise') {
-            const entry = entryOf(event.detail.addedRoutine);
-            if (routineSizes.has(entry)) routineSizes.set(entry, routineSizes.get(entry) + 1);
-        }
-        if (event?.detail?.reason === 'remove-exercise') forgetRemovedRoutine(event.detail.removedRowId);
+    function invalidate() {
         if (open) load();
     }
 
@@ -530,12 +538,13 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
         if (index === undefined) return;
         const input = event.target;
         const entry = listEntries[Number(index)];
-        const previous = counts.get(entry) ?? 0;
+        const previous = counts.get(entry);
         const count = parseCount(input.value);
-        // An entry that is not a whole number from 0 to 7 is not applied (criterion 3).
-        input.value = String(count ?? previous);
-        if (count === null || count === previous) return;
-        counts.set(entry, count);
+        if (count === null || count === previous || !counts.set(entry, count)) {
+            input.value = String(previous);
+            return;
+        }
+        input.value = String(count);
         if (shownScope !== 'all' || allData === null) {
             announcePending = true;
             return;
@@ -556,6 +565,7 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
     return {
         invalidate,
         destroy() {
+            unsubscribe();
             toggle.removeEventListener('click', onToggleClick);
             region.removeEventListener('click', onRegionClick);
             region.removeEventListener('change', onRegionChange);
