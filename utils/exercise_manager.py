@@ -1,4 +1,4 @@
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Union
 
 from utils.database import DatabaseHandler
 from utils.filter_predicates import FilterPredicates
@@ -29,6 +29,22 @@ class ExerciseManager:
         weight: Optional[float],
         rpe: Optional[float] = None,
     ) -> str:
+        result = ExerciseManager.add_exercise_with_id(
+            routine, exercise, sets, min_rep_range, max_rep_range, rir, weight, rpe,
+        )
+        return "Exercise added successfully." if isinstance(result, int) else result
+
+    @staticmethod
+    def add_exercise_with_id(
+        routine: str,
+        exercise: str,
+        sets: int,
+        min_rep_range: int,
+        max_rep_range: int,
+        rir: Optional[int],
+        weight: Optional[float],
+        rpe: Optional[float] = None,
+    ) -> Union[int, str]:
         """Add a selection entry, preventing duplicate routine/exercise pairs."""
         # Zero weight is valid for bodyweight and assisted exercises.
         if not routine or not exercise or any(
@@ -106,7 +122,10 @@ class ExerciseManager:
                         "Inserted exercise '%s' without exercise_order (legacy schema detected)",
                         exercise,
                     )
-                return "Exercise added successfully."
+                row_id = db.cursor.lastrowid
+                if row_id is None:
+                    raise RuntimeError("Missing plan row id after insert")
+                return row_id
         except Exception:
             logger.exception("Database error while adding exercise")
             return "Failed to add exercise"

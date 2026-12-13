@@ -7,7 +7,8 @@ import { metricValue, setMeasurement, weightUnit, workoutError } from './measure
 // by workout-plan.js and is injected once at module load to avoid a circular
 // import.
 import { showToast } from './toast.js';
-import { api, isHandledApiError, logApiError } from './fetch-wrapper.js';
+import { isHandledApiError, logApiError } from './fetch-wrapper.js';
+import { postPlanEdit } from './plan-membership.js';
 import { notifyVolumeAffectingPlanChange } from './workout-plan-events.js';
 import {
     buildAddExercisePayload,
@@ -308,7 +309,7 @@ async function sendExerciseData(exerciseData) {
     setAddExerciseButtonLoading(true);
 
     try {
-        const data = await api.post('/add_exercise', exerciseData, { showErrorToast: false });
+        const data = await postPlanEdit('/add_exercise', exerciseData, { showErrorToast: false });
         const { routine } = exerciseData;
         const { currentRoutineTabFilter } = workoutPlanState;
         const exerciseHiddenByTab = currentRoutineTabFilter !== 'all' && currentRoutineTabFilter !== routine;

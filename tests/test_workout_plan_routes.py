@@ -24,6 +24,37 @@ class TestWorkoutPlanPage:
 class TestAddExercise:
     """Tests for POST /add_exercise endpoint."""
 
+    @pytest.mark.parametrize("legacy", [False, True], ids=["ordered", "legacy"])
+    def test_add_exercise_returns_inserted_row_id(
+        self, client, clean_db, exercise_factory, workout_plan_factory, legacy,
+    ):
+        exercise = exercise_factory("Bench Press")
+        workout_plan_factory(exercise_name=exercise, routine="Other")
+        if legacy:
+            clean_db.execute_query("ALTER TABLE user_selection DROP COLUMN exercise_order")
+        payload = {
+            "routine": "Push", "exercise": exercise, "sets": 3,
+            "min_rep_range": 8, "max_rep_range": 12, "rir": 2, "weight": 80,
+        }
+
+        response = client.post("/add_exercise", json=payload)
+        assert response.status_code == 200
+        body = response.get_json()
+        assert body["ok"] is True
+        assert body["message"] == "Exercise added successfully"
+        saved = clean_db.fetch_one(
+            "SELECT id FROM user_selection WHERE routine = ? AND exercise = ?", ("Push", exercise),
+        )
+        assert saved is not None
+        assert type(body["data"]["id"]) is int
+        assert body["data"]["id"] == saved["id"]
+
+        duplicate = client.post("/add_exercise", json=payload)
+        assert duplicate.status_code == 400
+        error = duplicate.get_json()
+        assert error["error"]["code"] == "VALIDATION_ERROR"
+        assert "id" not in (error.get("data") or {})
+
     def test_add_exercise_success(self, client, clean_db, exercise_factory):
         """Should add exercise to workout plan."""
         exercise_factory("Bench Press")

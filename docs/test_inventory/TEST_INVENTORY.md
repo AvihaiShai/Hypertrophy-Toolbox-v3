@@ -12,12 +12,12 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1290** |
+| Playwright tests (chromium) | **1305** |
 | Playwright spec files | **36** |
-| Required functional gate — `E2E Functional (Chromium)` | **996** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **5664** across 164 files |
-| pytest test files (all) | **165** |
-| JS unit cases (Vitest) | **438** across 21 files |
+| Required functional gate — `E2E Functional (Chromium)` | **1011** tests across 25 specs |
+| pytest collected nodes (deterministic subset) | **5670** across 165 files |
+| pytest test files (all) | **166** |
+| JS unit cases (Vitest) | **494** across 23 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
 
 The required-functional figure is derived from the `e2e-functional-shard` job in `.github/workflows/ci.yml`, not typed in, so it cannot disagree with what CI runs.
@@ -61,7 +61,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `volume-splitter.spec.ts` | 124 | yes |
 | `workout-log.spec.ts` | 41 | yes |
 | `workout-plan-desktop-contract.spec.ts` | 16 | — |
-| `workout-plan.spec.ts` | 130 | yes |
+| `workout-plan.spec.ts` | 145 | yes |
 
 ## pytest files
 
@@ -219,6 +219,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_volume_progress.py` | 37 |
 | `tests/test_volume_splitter_api.py` | 67 |
 | `tests/test_volume_taxonomy.py` | 8 |
+| `tests/test_week_preview_membership.py` | 4 |
 | `tests/test_week_start.py` | 16 |
 | `tests/test_weekly_summary.py` | 7 |
 | `tests/test_weekly_summary_golden.py` | 1 |
@@ -229,7 +230,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_workout_log_frame_runner.py` | 230 |
 | `tests/test_workout_log_routes.py` | 93 |
 | `tests/test_workout_log_utils.py` | 30 |
-| `tests/test_workout_plan_routes.py` | 139 |
+| `tests/test_workout_plan_routes.py` | 141 |
 | `tests/test_workout_plan_service.py` | 11 |
 | `tests/test_worktree_ci_contracts.py` | 12 |
 | `tests/test_worktree_environment_preflight.py` | 72 |
@@ -239,7 +240,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 
 ## Vitest test files
 
-Collected with `vitest list --staticParse=false --json=<path>`, which lists cases without running them. `.skip`, `.todo` and `describe.skip` cases are omitted by the lister entirely, so a disabled case is indistinguishable here from a deleted one and **no status is recorded**: a count of 438 means 438 cases that would run.
+Collected with `vitest list --staticParse=false --json=<path>`, which lists cases without running them. `.skip`, `.todo` and `describe.skip` cases are omitted by the lister entirely, so a disabled case is indistinguishable here from a deleted one and **no status is recorded**: a count of 494 means 494 cases that would run.
 
 The per-case identity list -- what detects a case being renamed rather than removed -- lives in `TEST_INVENTORY.json` under `vitest.cases`, not here.
 
@@ -253,13 +254,15 @@ The per-case identity list -- what detects a case being renamed rather than remo
 | `static/js/modules/__tests__/fetch-wrapper.test.js` | 5 |
 | `static/js/modules/__tests__/measurement-units.test.js` | 18 |
 | `static/js/modules/__tests__/recovery-notice.test.js` | 6 |
-| `static/js/modules/__tests__/routine-review.test.js` | 58 |
+| `static/js/modules/__tests__/routine-review.test.js` | 61 |
 | `static/js/modules/__tests__/session-summary-helpers.test.js` | 7 |
 | `static/js/modules/__tests__/summary-helpers.test.js` | 22 |
 | `static/js/modules/__tests__/summary-tooltips.test.js` | 1 |
 | `static/js/modules/__tests__/toast.test.js` | 61 |
 | `static/js/modules/__tests__/user-profile-data.test.js` | 12 |
 | `static/js/modules/__tests__/volume-splitter.test.js` | 24 |
+| `static/js/modules/__tests__/week-counts-schedules.test.js` | 1 |
+| `static/js/modules/__tests__/week-counts.test.js` | 52 |
 | `static/js/modules/__tests__/week-preview.test.js` | 49 |
 | `static/js/modules/__tests__/workout-controls-persistence.test.js` | 35 |
 | `static/js/modules/__tests__/workout-plan-helpers.test.js` | 13 |

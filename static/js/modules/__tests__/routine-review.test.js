@@ -15,6 +15,7 @@ vi.mock('../fetch-wrapper.js', () => ({ api: { get: vi.fn(), post: vi.fn() } }))
 import { api as pageApi } from '../fetch-wrapper.js';
 import { workoutPlanState } from '../workout-plan-state.js';
 import { notifyVolumeAffectingPlanChange } from '../workout-plan-events.js';
+import { beginPlanEdit } from '../plan-membership.js';
 import {
     createRoutineReview,
     formatCredits,
@@ -148,6 +149,8 @@ const remainderLines = panel => lines(panel, 'p').filter(line => line.startsWith
 const detailButton = (region, id) => region.querySelector(`[aria-controls="routine-review-exercise-${id}"]`);
 
 function emit(name, reason = 'vitest', removedRowId) {
+    if (reason === 'remove-exercise') beginPlanEdit('remove', removedRowId)(true);
+    if (reason === 'clear-workout-plan') beginPlanEdit('clear')(true);
     document.dispatchEvent(new CustomEvent(name, { detail: { reason, removedRowId } }));
 }
 
@@ -489,6 +492,25 @@ describe('wording', () => {
  * index-bound inputs, commit on change, one announcement, focus, the ticket and the failure path.
  */
 const { week_example: WEEK_EXAMPLE, week_unassigned: WEEK_UNASSIGNED, week_bounds: WEEK_BOUNDS } = reviewMocks.payloads;
+
+// The standalone fixtures have disjoint primary keys. For an edit (as opposed
+// to a replacement) retain one row id per continuing routine, including credits.
+function asEdit(data) {
+    const copy = structuredClone(data);
+    const prior = new Map(WEEK_EXAMPLE.exercises.map(row => [row.routine, row.plan_row_id]));
+    for (const row of copy.exercises) {
+        if (!prior.has(row.routine)) continue;
+        const id = prior.get(row.routine);
+        for (const muscle of copy.muscles) {
+            for (const item of muscle.contributions) {
+                if (item.plan_row_id === row.plan_row_id) item.plan_row_id = id;
+            }
+        }
+        row.plan_row_id = id;
+        prior.delete(row.routine);
+    }
+    return copy;
+}
 // The payloads' routines; tests/test_routine_review_routes.py pins them.
 const WEEK_A = 'Synthetic Routine A';
 const WEEK_B = 'Synthetic Routine B';
@@ -539,6 +561,56 @@ const sectionLines = region => Object.fromEntries([...region.querySelectorAll('.
     .map(node => [text(node.querySelector('h4')), lines(node, ':scope > ul > li')]));
 
 describe('week preview (#885)', () => {
+    describe('plan edits during preview reads', () => {
+        for (const closed of [false, true]) {
+            it(`T34 failed mutation recovers automatically, closed=${closed}`, async () => {
+                const { api, region, toggle } = await openWeek();
+                commitCount(countInput(region, WEEK_A), 2);
+                if (closed) toggle.click();
+                emit('workout-plan:view-change');
+                const finish = beginPlanEdit('remove', 1);
+                if (!closed) {
+                    api.calls.at(-1).respond(EMPTY_ALL);
+                    await flush();
+                    expect(region.dataset.reviewState).toBe('updating');
+                }
+                finish(false);
+                await flush();
+                if (closed) {
+                    expect(api.calls).toHaveLength(1);
+                    toggle.click();
+                }
+                expect(api.calls).toHaveLength(closed ? 2 : 3);
+                api.calls.at(-1).respond(WEEK_EXAMPLE);
+                await flush();
+                expect(region.dataset.reviewState).toBe('ready');
+                expect(headlines(region)).toEqual(['10 prescribed sets']);
+            });
+        }
+
+        it('T42 failed Starter Plan holds counts through a failed read and releases on Retry', async () => {
+            const { api, region } = await openWeek();
+            const input = countInput(region, WEEK_A);
+            commitCount(input, 2);
+            const finish = beginPlanEdit('starter');
+            expect(input.readOnly).toBe(true);
+            expect(statusText(region)).toBe('Updating…');
+            commitCount(input, 3);
+            expect(input.value).toBe('2');
+            finish(false);
+            api.calls.at(-1).fail();
+            await flush();
+            expect(input.readOnly).toBe(true);
+            region.querySelector('[data-review-focus="retry"]').click();
+            api.calls.at(-1).respond(WEEK_EXAMPLE);
+            await flush();
+            expect(input.readOnly).toBe(false);
+            expect(input.value).toBe('2');
+            commitCount(input, 3);
+            expect(headlines(region)).toEqual(['15 prescribed sets']);
+        });
+    });
+
     describe('where it is offered', () => {
         it('is offered on All once the result has rows, starts collapsed, and leaves the All review as it was (criteria 1, 17)', async () => {
             scope = 'all';
@@ -872,10 +944,10 @@ describe('week preview (#885)', () => {
             commitCount(countInput(region, WEEK_A), 2);
             commitCount(countInput(region, WEEK_B), 1);
 
-            await refreshWith(api, WEEK_BOUNDS);
+            await refreshWith(api, asEdit(WEEK_BOUNDS));
             expect([countState(region), headlines(region)]).toEqual([[[WEEK_A, '2'], [WEEK_B, '1'], [WEEK_C, '0']], ['13 prescribed sets']]);
 
-            await refreshWith(api, WEEK_UNASSIGNED);
+            await refreshWith(api, asEdit(WEEK_UNASSIGNED));
             expect([countState(region), headlines(region)])
                 .toEqual([[[WEEK_A, '2'], ['Unassigned', '0'], ['Unassigned (no routine name)', '0']], ['6 prescribed sets']]);
 
@@ -947,6 +1019,7 @@ describe('week preview (#885)', () => {
             toggle.click();
             const original = WEEK_EXAMPLE.exercises.find(item => item.routine === WEEK_B);
             workoutPlanState.allExercisesCache = [{ id: original.plan_row_id, routine: WEEK_B }];
+            beginPlanEdit('add', WEEK_B)(true, 99);
             notifyVolumeAffectingPlanChange('add-exercise', { addedRoutine: WEEK_B });
             emit('workout-plan:volume-affecting-change', 'remove-exercise', original.plan_row_id);
             expect(api.calls).toHaveLength(1);
@@ -963,8 +1036,8 @@ describe('week preview (#885)', () => {
             const { region, toggle, api } = await openWeek();
             commitCount(countInput(region, WEEK_A), 2);
             toggle.click();
-            workoutPlanState.allExercisesCache = [1, 2].map(id => ({ id, routine: WEEK_A }));
-            for (const removedRowId of [1, 2]) {
+            const ids = WEEK_EXAMPLE.exercises.filter(row => row.routine === WEEK_A).map(row => row.plan_row_id);
+            for (const removedRowId of ids) {
                 emit('workout-plan:volume-affecting-change', 'remove-exercise', removedRowId);
             }
             expect(api.calls).toHaveLength(1);
@@ -1133,7 +1206,7 @@ describe('week preview (#885)', () => {
 
             emit('workout-plan:volume-affecting-change');
             emit('workout-plan:volume-affecting-change');
-            api.calls[2].respond(WEEK_BOUNDS);
+            api.calls[2].respond(asEdit(WEEK_BOUNDS));
             await flush();
             api.calls[1].respond(WEEK_EXAMPLE);
             await flush();
@@ -1152,7 +1225,7 @@ describe('week preview (#885)', () => {
 
             // The dropped All result pruned nothing.
             scope = 'all';
-            await refreshWith(api, WEEK_BOUNDS, 'workout-plan:view-change');
+            await refreshWith(api, asEdit(WEEK_BOUNDS), 'workout-plan:view-change');
             expect(countState(region)).toEqual([[WEEK_A, '1'], [WEEK_B, '0'], [WEEK_C, '0']]);
         });
 
@@ -1182,7 +1255,7 @@ describe('week preview (#885)', () => {
 
             // Retry succeeds with the edited plan: its rows, and A's new count.
             retryButton(region).click();
-            api.calls[2].respond(WEEK_BOUNDS);
+            api.calls[2].respond(asEdit(WEEK_BOUNDS));
             await flush();
             expect([region.dataset.reviewState, retryButton(region)]).toEqual(['ready', undefined]);
             expect(countState(region)).toEqual([[WEEK_A, '2'], [WEEK_B, '1'], [WEEK_C, '0']]);
