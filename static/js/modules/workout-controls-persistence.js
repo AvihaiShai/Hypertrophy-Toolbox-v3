@@ -1,3 +1,4 @@
+import { imperial, metricValue, setMeasurement } from './measurement-units.js';
 // KI-005 — Workout Controls persistence across reload.
 //
 // Persists the six Workout Controls (weight, sets, RIR, RPE, min-rep, max-rep)
@@ -142,7 +143,23 @@ export function saveWorkoutControls() {
     for (const field of WORKOUT_CONTROL_IDS) {
         const input = document.getElementById(field);
         if (!input) continue;
-        record[field] = input.value;
+        if (field === 'weight') {
+            // v1 stored metric text. Keep that shape for metric tabs. A v2
+            // draft records an imperial entry while retaining canonical kg.
+            const weight = metricValue(input);
+            // Native number controls conceal badInput text. Leave that draft
+            // in its original control and keep the last restorable value.
+            if (Number.isNaN(weight)) {
+                const previous = readRecord();
+                if (previous) {
+                    record.weight = previous.weight;
+                    if (previous.version === 2) record.version = 2;
+                }
+            } else {
+                record.weight = String(weight ?? '');
+                if (imperial()) record.version = 2;
+            }
+        } else record[field] = input.value;
         found = true;
     }
     if (!found) return;
@@ -162,7 +179,8 @@ export function applyWorkoutControlDefaults() {
     for (const field of WORKOUT_CONTROL_IDS) {
         const input = document.getElementById(field);
         if (input) {
-            input.value = WORKOUT_CONTROL_DEFAULTS[field];
+            if (field === 'weight') setMeasurement(input, WORKOUT_CONTROL_DEFAULTS.weight);
+            else input.value = WORKOUT_CONTROL_DEFAULTS[field];
         }
     }
 }
@@ -186,9 +204,11 @@ export function restoreWorkoutControls() {
         if (!input) continue;
         const value = validateStoredValue(record[field], input);
         if (value === null) {
-            input.value = WORKOUT_CONTROL_DEFAULTS[field];
+            if (field === 'weight') setMeasurement(input, WORKOUT_CONTROL_DEFAULTS.weight);
+            else input.value = WORKOUT_CONTROL_DEFAULTS[field];
         } else {
-            input.value = value;
+            if (field === 'weight') setMeasurement(input, value);
+            else input.value = value;
             restored.push(field);
         }
     }

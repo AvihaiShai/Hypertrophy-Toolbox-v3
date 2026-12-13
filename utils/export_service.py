@@ -12,8 +12,9 @@ from typing import NamedTuple, Optional
 from utils.database import DatabaseHandler
 from utils.export_utils import MAX_EXPORT_ROWS
 from utils.fatigue import reporting_day
+from utils.measurement_units import get_measurement_system, load_in_units
 from utils.logger import get_logger
-from utils.progression_plan import progression_goal_label
+from utils.progression_plan import progression_goal_metric, saved_goal_label
 from utils.weekly_summary import (
     calculate_exercise_categories,
     calculate_isolated_muscles_stats,
@@ -313,6 +314,38 @@ def _apply_session_dates(rows):
         row['session_date'] = day.isoformat() if day is not None else None
 
 
+def _workbook_load(value: float | str | None, system: str) -> float | None:
+    # SQLite REAL columns can contain empty text after a score is cleared.
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    return load_in_units(float(value), system)
+
+
+def measurement_rows(rows, system):
+    """Project the workbook only. Source rows stay metric for other consumers."""
+    unit = "lb" if system == "imperial" else "kg"
+    projected = []
+    for row in rows:
+        result = {}
+        goal = progression_goal_metric(str(row.get("goal_type", "")))
+        for key, value in row.items():
+            if key in ("Weight", "planned_weight", "scored_weight"):
+                key = f"{key} ({unit})"
+                value = _workbook_load(value, system)
+            elif key in ("total_volume", "raw_total_volume"):
+                key = f"{key} ({unit}·reps)"
+                value = _workbook_load(value, system)
+                if value is not None:
+                    value = round(value, 2)
+            elif goal == "weight" and key in ("current_value", "target_value"):
+                value = _workbook_load(value, system)
+            result[key] = value
+        if "goal_type" in row:
+            result["unit"] = unit if goal == "weight" else goal if goal in ("reps", "sets") else ""
+        projected.append(result)
+    return projected
+
+
 def fetch_all_sheets(db, view_mode):
     """Fetch data for all export sheets and return a mapping of sheet name to data."""
     sheets_data = {}
@@ -334,7 +367,7 @@ def fetch_all_sheets(db, view_mode):
 
     # 3. Weekly Summary
     logger.info("Calculating weekly summary")
-    weekly_summary_raw = calculate_weekly_summary('Total')
+    weekly_summary_raw = calculate_weekly_summary('Total', full_precision=True)
     if weekly_summary_raw:
         weekly_summary = _weekly_summary_to_rows(weekly_summary_raw)
         sheets_data['Weekly Summary'] = weekly_summary
@@ -370,7 +403,7 @@ def fetch_all_sheets(db, view_mode):
     """)
     if progression_goals:
         for goal in progression_goals:
-            goal["Progression Option"] = progression_goal_label(goal["goal_type"], goal["Progression Option"])
+            goal["Progression Option"] = saved_goal_label(goal, goal["Progression Option"])
         sheets_data['Progression Goals'] = progression_goals
         logger.info(f"Fetched {len(progression_goals)} progression goals")
 
@@ -388,7 +421,8 @@ def fetch_all_sheets(db, view_mode):
         sheets_data['Isolated Muscles'] = isolated_muscles
         logger.info(f"Generated {len(isolated_muscles)} isolated muscle rows")
 
-    return sheets_data
+    system = get_measurement_system(db)
+    return {name: measurement_rows(rows, system) for name, rows in sheets_data.items()}
 
 
 def collect_excel_sheets(view_mode):
@@ -403,7 +437,7 @@ def build_summary_sheets(method):
 
     # Export Weekly Summary
     logger.info("Calculating weekly summary")
-    weekly_data_raw = calculate_weekly_summary(method)
+    weekly_data_raw = calculate_weekly_summary(method, full_precision=True)
     if weekly_data_raw:
         weekly_data = _weekly_summary_to_rows(weekly_data_raw)
         sheets_data['Weekly Summary'] = weekly_data
@@ -416,12 +450,14 @@ def build_summary_sheets(method):
         sheets_data['Categories'] = categories
         logger.info(f"Generated {len(categories)} category rows")
 
-    return sheets_data
+    system = get_measurement_system()
+    return {name: measurement_rows(rows, system) for name, rows in sheets_data.items()}
 
 
 def stream_export_rows(export_type):
     """Generator yielding (sheet_name, data) tuples for the streaming export."""
     with DatabaseHandler() as db:
+        system = get_measurement_system(db)
         if export_type in ['all', 'workout_log']:
             # Stream workout log in batches
             logger.info("Streaming workout log data")
@@ -432,7 +468,7 @@ def stream_export_rows(export_type):
             """
             workout_log = db.fetch_all(query)
             if workout_log:
-                yield ('Workout Log', workout_log)
+                yield ('Workout Log', measurement_rows(workout_log, system))
 
         if export_type in ['all', 'session_summary']:
             # Stream session summary
@@ -460,14 +496,14 @@ def stream_export_rows(export_type):
             session_data = db.fetch_all(query)
             if session_data:
                 _apply_session_dates(session_data)
-                yield ('Session Summary', session_data)
+                yield ('Session Summary', measurement_rows(session_data, system))
 
         if export_type == 'all':
             # Add summary sheets
             logger.info("Generating summary sheets")
-            weekly_raw = calculate_weekly_summary('Total')
+            weekly_raw = calculate_weekly_summary('Total', full_precision=True)
             if weekly_raw:
-                yield ('Weekly Summary', _weekly_summary_to_rows(weekly_raw))
+                yield ('Weekly Summary', measurement_rows(_weekly_summary_to_rows(weekly_raw), system))
 
             categories = calculate_exercise_categories()
             if categories:

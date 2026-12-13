@@ -133,7 +133,7 @@ test('ordinary populated Summary and Fatigue frame, typography and field geometr
           const data = await summaryData(response);
           const samples = expectedRecords(data, weekly);
           await expect(volume.locator('tr').filter({hasText:'Biceps'})).toContainText(
-            samples[0].fields.find(f => f.name === 'Total Volume')!.value);
+            samples[0].fields.find(f => f.name === 'Total Volume (kg·reps)')!.value);
           await expect(cats).toContainText('Compound');
           if (mode === 'total') openingFrame = await readFrame(page, selectors, measureGroup);
           if (inspect) {

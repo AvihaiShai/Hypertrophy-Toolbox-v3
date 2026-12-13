@@ -1,5 +1,6 @@
+import { imperial, measurementRange, metricValue, refreshSpinnerNames, setMeasurement } from './measurement-units.js';
 import { fetchWeeklySummary, fetchSessionSummary } from './summary.js';
-import { handleDateChange, isScoredRepField, saveEditedScore, validateScoredValue } from './workout-log.js';
+import { handleDateChange, isScoredRepField, saveEditedScore, validateProgressionDate, validateScoredValue } from './workout-log.js';
 import { showToast } from './toast.js';
 
 /**
@@ -23,26 +24,24 @@ function addCustomSpinnerButtons(input) {
     // Create minus button
     const minusBtn = document.createElement('button');
     minusBtn.type = 'button';
-    minusBtn.setAttribute('aria-label', 'Decrease ' + input.getAttribute('aria-label'));
     minusBtn.className = 'number-spinner-btn number-spinner-minus';
     minusBtn.innerHTML = '−'; // Use Unicode minus for better click area
     
     // Create plus button
     const plusBtn = document.createElement('button');
     plusBtn.type = 'button';
-    plusBtn.setAttribute('aria-label', 'Increase ' + input.getAttribute('aria-label'));
     plusBtn.className = 'number-spinner-btn number-spinner-plus';
     plusBtn.innerHTML = '+'; // Use plain text for better click area
     
     // Insert buttons
     wrapper.insertBefore(minusBtn, input);
     wrapper.appendChild(plusBtn);
+    refreshSpinnerNames(input);
     
     // Get step from input or default to 1
-    const step = parseFloat(input.step) || 1;
+    const step = input.dataset.measurement === 'weight' ? 0.5 : parseFloat(input.step) || 1;
     // Default min to 0 to prevent negative numbers for workout data
     const min = input.min !== '' ? parseFloat(input.min) : 0;
-    const max = input.max !== '' ? parseFloat(input.max) : null;
     
     // Set min attribute on input if not already set
     if (!input.hasAttribute('min')) {
@@ -51,6 +50,7 @@ function addCustomSpinnerButtons(input) {
     
     // Handler to change value
     function changeValue(delta) {
+        const max = input.max !== '' ? parseFloat(input.max) : null;
         let currentValue = parseFloat(input.value) || 0;
         let newValue = currentValue + delta;
         
@@ -86,6 +86,98 @@ function addCustomSpinnerButtons(input) {
     plusBtn.addEventListener('mousedown', (e) => e.preventDefault());
 }
 
+function initializeDateEditor(cell, input) {
+    const trigger = cell.querySelector('.date-display');
+    let picker;
+    let typedDate = null;
+
+    function cancel(restoreFocus = true) {
+        typedDate = null;
+        input.value = cell.dataset.sortValue;
+        picker?.setDate(input.value, false);
+        picker?.close();
+        input.style.display = 'none';
+        trigger.style.display = 'flex';
+        if (restoreFocus) trigger.focus();
+    }
+
+    function save() {
+        if (input.readOnly || input.style.display === 'none') return;
+        // On blur Flatpickr can turn a partial date into the first of the
+        // month or malformed text into a clear. Only save the exact draft.
+        if ((typedDate !== null && input.value !== typedDate) || !validateProgressionDate(input.value)) {
+            cancel(false);
+            showToast('error', 'Enter a valid date in YYYY-MM-DD format (2020–2099).');
+            return;
+        }
+        if (input.value === cell.dataset.sortValue) {
+            cancel();
+            return;
+        }
+        typedDate = null;
+        void handleDateChange({ target: input }, input.dataset.logId);
+    }
+
+    // Restore before focus leaves the input. A native change event can
+    // otherwise commit a typed draft before the calendar receives focus.
+    function useCalendar() {
+        if (typedDate !== null) input.value = cell.dataset.sortValue;
+        typedDate = null;
+    }
+
+    function handleKey(event) {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            cancel();
+        } else if (event.target === input && picker) {
+            if (event.key === 'Enter') {
+                // Keep focus in the editor until the save settles. Flatpickr's
+                // Enter handler would parse and blur even a partial ISO date.
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                save();
+            } else if (event.key === 'ArrowDown') {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                useCalendar();
+                picker.open();
+                const days = picker.daysContainer;
+                (days.querySelector('.selected') ?? days.querySelector('.today') ?? days.querySelector('.flatpickr-day'))?.focus();
+            }
+        }
+    }
+
+    input.addEventListener('keydown', handleKey, true);
+    input.addEventListener('input', event => {
+        if (picker && event.isTrusted) typedDate = input.value;
+    });
+    input.addEventListener('change', save);
+    cell.addEventListener('click', event => {
+        if (event.target === input || input.readOnly) return;
+        typedDate = null;
+        input.style.display = 'block';
+        trigger.style.display = 'none';
+        input.value = cell.dataset.sortValue;
+        if (!picker && typeof flatpickr === 'function') {
+            picker = flatpickr(input, {
+                locale: { firstDayOfWeek: Number(cell.closest('.workout-log-page').dataset.firstDay) },
+                disableMobile: true,
+                dateFormat: 'Y-m-d',
+                allowInput: true,
+                minDate: input.min,
+                maxDate: input.max,
+            });
+            picker.calendarContainer.addEventListener('pointerdown', useCalendar);
+            picker.calendarContainer.addEventListener('focusin', useCalendar);
+            picker.calendarContainer.addEventListener('keydown', handleKey, true);
+        }
+        picker?.setDate(input.value, false);
+        input.focus();
+        picker?.open();
+    });
+}
+
 export function initializeUIHandlers() {
     let activeScoreEditor = null;
     let detailsPress = null;
@@ -105,20 +197,23 @@ export function initializeUIHandlers() {
             if (activeScoreEditor !== editor) return;
             activeScoreEditor = null;
 
-            const value = input.value;
+            const value = field === 'scored_weight' ? String(metricValue(input) ?? '') : input.value;
             const valid = !input.validity.badInput && validateScoredValue(value, field);
             const changed = save && edited;
-            const submit = changed && valid && value !== confirmedScore(cell);
+            const submit = changed && valid && value !== (cell.dataset.sortValue ?? confirmedScore(cell));
             edited = false;
             input.classList.remove('is-invalid', 'is-valid');
             if (submit) input.disabled = true;
             input.style.display = 'none';
+            if (field === 'scored_weight') setMeasurement(input, submit ? value : cell.dataset.sortValue);
             wrapper.hidden = true;
             const trigger = cell.querySelector('.log-trigger, .editable-text');
             trigger.disabled = false;
 
             if (changed && !valid) {
-                const message = isScoredRepField(field)
+                const message = field === 'scored_weight' && imperial()
+                    ? `Enter a weight between ${measurementRange(0, 1000)}.`
+                    : isScoredRepField(field)
                     ? 'Logged reps must be a whole number of at least 0.'
                     : `Enter a number from ${input.min} to ${input.max} for ${cell.dataset.label}.`;
                 showToast('warning', message);
@@ -141,7 +236,8 @@ export function initializeUIHandlers() {
         input.addEventListener('focus', () => { activeScoreEditor = editor; });
         input.addEventListener('input', () => {
             edited = true;
-            const valid = !input.validity.badInput && validateScoredValue(input.value, field);
+            const value = field === 'scored_weight' ? String(metricValue(input) ?? '') : input.value;
+            const valid = !input.validity.badInput && validateScoredValue(value, field);
             input.classList.toggle('is-invalid', !valid);
             input.classList.toggle('is-valid', valid);
         });
@@ -158,6 +254,10 @@ export function initializeUIHandlers() {
 
     // Handle editable fields
     document.querySelectorAll('.editable').forEach(cell => {
+        if (cell.classList.contains('date-editable')) {
+            initializeDateEditor(cell, cell.querySelector('.date-input'));
+            return;
+        }
         cell.addEventListener('click', function(e) {
             // Don't trigger if clicking on the input or spinner buttons
             if (e.target.classList.contains('editable-input') || 
@@ -173,7 +273,8 @@ export function initializeUIHandlers() {
             if (input && !input.readOnly) {
                 if (this.classList.contains('scored-cell')) {
                     if (input.disabled || input.style.display !== 'none') return;
-                    input.value = confirmedScore(this);
+                    if (this.dataset.field === 'scored_weight') setMeasurement(input, this.dataset.sortValue);
+                    else input.value = confirmedScore(this);
                 }
                 input.style.display = 'block';
                 if (wrapper) {
@@ -183,25 +284,6 @@ export function initializeUIHandlers() {
                     text.style.display = 'none';
                 }
                 input.focus();
-                
-                // For date inputs, open the picker immediately
-                if (input.type === 'date' && typeof input.showPicker === 'function') {
-                    try {
-                        input.showPicker();
-                    } catch (err) {
-                        // Silently fail if not supported
-                    }
-                }
-            }
-        });
-    });
-    
-    // Initialize date input change handlers
-    document.querySelectorAll('.date-editable .date-input').forEach(input => {
-        input.addEventListener('change', function() {
-            const logId = this.dataset.logId;
-            if (logId) {
-                handleDateChange({ target: this }, logId);
             }
         });
     });
@@ -228,6 +310,8 @@ export function initializeUIHandlers() {
             // Releasing away from Details can send the click to a shared ancestor.
             if (activeScoreEditor === editor && e.target !== button && e.target.contains(button)) return;
         }
+        // Flatpickr appends its calendar outside the editable cell.
+        if (e.target.closest('.flatpickr-calendar')) return;
         // Don't hide if clicking on spinner buttons
         if (e.target.classList.contains('number-spinner-btn') || 
             e.target.closest('.number-spinner-btn')) {

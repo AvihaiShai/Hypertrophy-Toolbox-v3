@@ -64,6 +64,29 @@ export async function openProfile(page: Page) {
   await readSuccess<Dashboard>(await loaded);
 }
 
+export async function setConfiguration(request: APIRequestContext, useDefaults = false) {
+  await post(request, '/api/user_profile/measurement_system', { measurement_system: useDefaults ? 'metric' : 'imperial' });
+  await post(request, '/api/user_profile/week_start', { week_start: useDefaults ? 'monday' : 'saturday' });
+  await post(request, '/api/user_profile/calibration_settings', {
+    mode: useDefaults ? 'off' : 'suggest', allow_related_exercise_learning: !useDefaults,
+  });
+  await post(request, '/api/user_profile/fatigue_context_settings', {
+    enabled: !useDefaults, context_source: useDefaults ? 'both' : 'logged',
+    context_period: useDefaults ? 'this_week' : 'last_4_weeks',
+  });
+}
+
+export async function expectConfiguration(page: Page, defaults = false) {
+  await page.goto(ROUTES.CONFIGURATION);
+  await expect(page.getByRole('combobox', { name: 'Measurement system' })).toHaveValue(defaults ? 'metric' : 'imperial');
+  await expect(page.getByRole('combobox', { name: 'First day of the week' })).toHaveValue(defaults ? 'monday' : 'saturday');
+  await expect(page.locator('[name="calibration_mode"]:checked')).toHaveValue(defaults ? 'off' : 'suggest');
+  await expect(page.locator('[name="allow_related_exercise_learning"]')).toBeChecked({ checked: !defaults });
+  await expect(page.locator('[name="fatigue_context_enabled"]')).toBeChecked({ checked: !defaults });
+  await expect(page.locator('[name="fatigue_context_source"]')).toHaveValue(defaults ? 'both' : 'logged');
+  await expect(page.locator('[name="fatigue_context_period"]')).toHaveValue(defaults ? 'this_week' : 'last_4_weeks');
+}
+
 export async function seedLearnedBench(request: APIRequestContext, reps = 8) {
   await post(request, '/clear_workout_log');
   await post(request, '/clear_workout_plan');

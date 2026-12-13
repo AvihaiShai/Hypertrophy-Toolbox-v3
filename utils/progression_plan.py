@@ -4,10 +4,13 @@ from typing import List, Dict, Any, Optional
 
 from .database import DatabaseHandler
 from .errors import ValidationError
+from ._profile_estimator.core_math import _classify_experience_tier
+from .measurement_units import KG_PER_LB, format_load
+from .workout_log import is_assisted_bodyweight_exercise
 
 
 class ProgressionOption(Enum):
-    """The displayed title is also the persisted identifier of a clicked option."""
+    """Stable identifiers for saved options. Assisted lifts have their own display labels."""
 
     DOUBLE_PROGRESSION_WEIGHT = ("Increase Weight (Double Progression)", "double_progression_weight", "weight")
     REDUCE_WEIGHT = ("Reduce Weight", "reduce_weight", "weight")
@@ -47,6 +50,31 @@ def resolve_progression_option(raw: object, goal_type: str) -> str | None:
     if option.metric != goal_type:
         raise ValidationError("progression_option does not match goal_type")
     return option.title
+
+
+def progression_goal_metric(goal_type: str) -> str:
+    """Older goals used the suggestion type in place of the underlying metric."""
+    metric = goal_type.strip().lower()
+    title = _LEGACY_TITLES.get(metric)
+    return PROGRESSION_OPTIONS[title].metric if title else metric
+
+
+def saved_goal_label(goal: dict, option: str | None) -> str:
+    """Keep option identifiers stable and describe the actual change in assistance."""
+    label = progression_goal_label(goal["goal_type"], option)
+    if progression_goal_metric(goal["goal_type"]) != "weight" or not is_assisted_bodyweight_exercise(goal["exercise"]):
+        return label
+    current, target = goal.get("current_value"), goal.get("target_value")
+    if not isinstance(current, (int, float)) or not isinstance(target, (int, float)):
+        return label
+    if target == current:
+        return "Maintain Assistance"
+    direction = "Reduce Assistance" if target < current else "Increase Assistance"
+    if label == ProgressionOption.DOUBLE_PROGRESSION_WEIGHT.title:
+        return f"{direction} (Double Progression)"
+    if not option and goal["goal_type"].strip().lower() == "weight":
+        return f"{direction} · strategy not recorded"
+    return direction
 
 
 def progression_goal_label(goal_type: str, progression_option: str | None) -> str:
@@ -93,17 +121,37 @@ def get_exercise_plan_defaults(exercise: str) -> Optional[Dict[str, Any]]:
         return db.fetch_one(query, (exercise,))
 
 
-def _calculate_weight_increment(current_weight: float, is_novice: bool = True) -> float:
+def progression_preferences(db: DatabaseHandler, *, imperial_preview: bool = False) -> tuple[str, bool]:
+    """Keep the metric default unless preparing a page's imperial fallback."""
+    profile = db.fetch_one("SELECT * FROM user_profile WHERE id = 1") or {}
+    system = profile.get("measurement_system", "metric")
+    if system == "metric" and not imperial_preview:
+        return system, True
+    novice = _classify_experience_tier(profile.get("experience_years")) == "novice"
+    return system, novice
+
+
+def _calculate_weight_increment(
+    current_weight: float, is_novice: bool = True, *, measurement_system: str = "metric",
+) -> float:
     """
     Calculate appropriate weight increment based on double progression rules.
 
     Rules:
-    - Novices: always +2.5kg, regardless of weight (safety).
-    - Experienced lifters: +5kg at every weight, including under 20kg (OD5).
+    Novice and experienced steps are 2.5 and 5 kg in Metric, or 5 and 10 lb
+    in Imperial. Return canonical kg in both systems.
     """
+    if measurement_system == "imperial":
+        return (5 if is_novice else 10) * KG_PER_LB
     if is_novice:
         return 2.5
     return 5.0
+
+
+def progression_step(exercise: str, is_novice: bool, system: str) -> float:
+    """Signed improvement in canonical kilograms. Regression takes the opposite step."""
+    step = _calculate_weight_increment(0, is_novice, measurement_system=system)
+    return -step if system == "imperial" and is_assisted_bodyweight_exercise(exercise) else step
 
 
 def _check_acceptable_effort(scored_rir: Optional[int], scored_rpe: Optional[float]) -> bool:
@@ -162,6 +210,8 @@ def decide_progression_target(
     rir: Optional[int] = None,
     rpe: Optional[float] = None,
     is_novice: bool = True,
+    measurement_system: str = "metric",
+    exercise: str = "",
 ) -> Dict[str, Any]:
     """Public double-progression decision for a single observed top set.
 
@@ -178,7 +228,7 @@ def decide_progression_target(
     status = _get_progression_status(reps, planned_min_reps, planned_max_reps, rir, rpe)
     suggested_weight = weight
     if status == "increase_weight" and weight is not None:
-        suggested_weight = weight + _calculate_weight_increment(weight, is_novice)
+        suggested_weight = max(0.0, weight + progression_step(exercise, is_novice, measurement_system))
     return {
         "status": status,
         "suggested_weight": suggested_weight,
@@ -236,11 +286,12 @@ def _analyze_consistency(history: List[Dict[str, Any]], min_sessions: int = 2) -
     }
 
 
-def _build_primary_weight_suggestion(scored_weight, planned_min_reps, planned_max_reps, exercise, consistency, is_novice) -> Optional[Dict[str, Any]]:
+def _build_primary_weight_suggestion(scored_weight, planned_min_reps, planned_max_reps, exercise, consistency, is_novice, system="metric") -> Optional[Dict[str, Any]]:
     if scored_weight is None:
         return None
-    weight_increment = _calculate_weight_increment(scored_weight, is_novice)
-    new_weight = scored_weight + weight_increment
+    step = progression_step(exercise, is_novice, system)
+    new_weight = max(0.0, scored_weight + step)
+    direction = "Reduce assistance" if step < 0 else "Increase weight"
     if consistency.get("consecutive_at_top", 0) >= 2:
         confidence = "consistently"
         priority = "high"
@@ -253,10 +304,10 @@ def _build_primary_weight_suggestion(scored_weight, planned_min_reps, planned_ma
         "title": ProgressionOption.DOUBLE_PROGRESSION_WEIGHT.title,
         "description": (
             f"You've {confidence} hit the top of your rep range ({planned_max_reps} reps) "
-            f"on {exercise}. Increase weight from {scored_weight}kg to {new_weight}kg "
+            f"on {exercise}. {direction} from {format_load(scored_weight, system)} to {format_load(new_weight, system)} "
             f"and work back up through the rep range ({planned_min_reps}-{planned_max_reps})."
         ),
-        "action": f"Next session: {new_weight}kg × {planned_min_reps}-{planned_max_reps} reps",
+        "action": f"Next session: {format_load(new_weight, system)} × {planned_min_reps}-{planned_max_reps} reps",
         "priority": priority,
         "suggested_weight": new_weight,
         "current_value": scored_weight,
@@ -264,19 +315,21 @@ def _build_primary_weight_suggestion(scored_weight, planned_min_reps, planned_ma
     }
 
 
-def _build_primary_rep_suggestion(scored_weight, scored_max_reps, planned_min_reps, planned_max_reps, exercise, consistency, is_novice) -> Optional[Dict[str, Any]]:
+def _build_primary_rep_suggestion(scored_weight, scored_max_reps, planned_min_reps, planned_max_reps, exercise, consistency, is_novice, system="metric") -> Optional[Dict[str, Any]]:
     if consistency.get("consecutive_below_min", 0) >= 2:
-        if scored_weight and scored_weight > 5:
-            reduced_weight = scored_weight - _calculate_weight_increment(scored_weight, is_novice)
+        if scored_weight is not None and (system == "imperial" or scored_weight > 5):
+            step = progression_step(exercise, is_novice, system)
+            reduced_weight = max(0.0, scored_weight - step)
+            direction = "increasing assistance" if step < 0 else "reducing weight"
             return {
                 "type": ProgressionOption.REDUCE_WEIGHT.suggestion_type,
                 "title": ProgressionOption.REDUCE_WEIGHT.title,
                 "description": (
                     f"You've been below the minimum rep range ({planned_min_reps} reps) "
-                    f"for {consistency.get('consecutive_below_min')} sessions. Consider reducing "
-                    f"weight from {scored_weight}kg to {reduced_weight}kg to get reps back in range."
+                    f"for {consistency.get('consecutive_below_min')} sessions. Consider {direction} "
+                    f"from {format_load(scored_weight, system)} to {format_load(reduced_weight, system)} to get reps back in range."
                 ),
-                "action": f"Try {reduced_weight}kg and aim for {planned_min_reps}-{planned_max_reps} reps",
+                "action": f"Try {format_load(reduced_weight, system)} and aim for {planned_min_reps}-{planned_max_reps} reps",
                 "priority": "high",
                 "suggested_weight": reduced_weight,
                 "current_value": scored_weight,
@@ -289,28 +342,31 @@ def _build_primary_rep_suggestion(scored_weight, scored_max_reps, planned_min_re
         "description": (
             f"Your reps ({scored_max_reps}) are below the target range "
             f"({planned_min_reps}-{planned_max_reps}) on {exercise}. "
-            f"Keep the weight at {scored_weight}kg and focus on adding reps."
+            f"Keep the weight at {format_load(scored_weight, system)} and focus on adding reps."
         ),
-        "action": f"Target: {scored_weight}kg × {planned_min_reps}+ reps",
+        "action": f"Target: {format_load(scored_weight, system)} × {planned_min_reps}+ reps",
         "priority": "high",
         "current_value": scored_max_reps,
         "suggested_value": planned_min_reps
     }
 
 
-def _build_maintenance_suggestion(scored_weight, scored_max_reps, planned_min_reps, planned_max_reps, exercise) -> Optional[Dict[str, Any]]:
+def _build_maintenance_suggestion(scored_weight, scored_max_reps, planned_min_reps, planned_max_reps, exercise, system="metric") -> Optional[Dict[str, Any]]:
     if scored_max_reps and planned_min_reps and planned_max_reps:
         reps_to_top = planned_max_reps - scored_max_reps
         if reps_to_top > 0:
+            next_action = "increasing weight"
+            if system == "imperial" and is_assisted_bodyweight_exercise(exercise):
+                next_action = "reducing assistance"
             return {
                 "type": ProgressionOption.CONTINUE_LOAD.suggestion_type,
                 "title": ProgressionOption.CONTINUE_LOAD.title,
                 "description": (
                     f"You're within your rep range on {exercise}. "
                     f"Add {reps_to_top} more rep(s) to hit the top of the range "
-                    f"before increasing weight."
+                    f"before {next_action}."
                 ),
-                "action": f"Target: {scored_weight}kg × {planned_max_reps} reps",
+                "action": f"Target: {format_load(scored_weight, system)} × {planned_max_reps} reps",
                 "priority": "medium",
                 "current_value": scored_max_reps,
                 "suggested_value": planned_max_reps
@@ -343,14 +399,15 @@ def _build_technique_and_volume_suggestions(exercise, planned_sets, status, cons
     return suggestions
 
 
-def _build_manual_progression_options(exercise, current_weight, current_reps, planned_sets, is_novice) -> List[Dict[str, Any]]:
+def _build_manual_progression_options(exercise, current_weight, current_reps, planned_sets, is_novice, system="metric") -> List[Dict[str, Any]]:
     options = []
     
     if current_weight is not None:
-        weight_increment = _calculate_weight_increment(current_weight, is_novice)
-        new_weight = current_weight + weight_increment
-        weight_description = f"Increase the weight for {exercise} from {current_weight}kg to {new_weight}kg."
-        weight_action = f"Set weight goal: {new_weight}kg"
+        step = progression_step(exercise, is_novice, system)
+        new_weight = max(0.0, current_weight + step)
+        direction = "Reduce assistance" if step < 0 else "Increase the weight"
+        weight_description = f"{direction} for {exercise} from {format_load(current_weight, system)} to {format_load(new_weight, system)}."
+        weight_action = f"Set weight goal: {format_load(new_weight, system)}"
     else:
         new_weight = None
         weight_description = f"Set a weight goal for {exercise}."
@@ -413,6 +470,7 @@ def generate_plan_based_progression_suggestions(
     exercise: str,
     plan_defaults: Optional[Dict[str, Any]],
     is_novice: bool = True,
+    *, measurement_system: str = "metric",
 ) -> List[Dict[str, Any]]:
     """Generate starter suggestions from the current plan before log history exists."""
     suggestions = [{
@@ -432,13 +490,15 @@ def generate_plan_based_progression_suggestions(
         current_reps=plan_defaults.get("planned_max_reps"),
         planned_sets=plan_defaults.get("planned_sets"),
         is_novice=is_novice,
+        system=measurement_system,
     ))
     return suggestions
 
 
 def generate_progression_suggestions(
     history: List[Dict[str, Any]], 
-    is_novice: bool = True
+    is_novice: bool = True,
+    *, measurement_system: str = "metric",
 ) -> List[Dict[str, Any]]:
     """
     Generate progression suggestions using double progression methodology.
@@ -482,21 +542,21 @@ def generate_progression_suggestions(
     
     if status == "increase_weight":
         suggestion = _build_primary_weight_suggestion(
-            scored_weight, planned_min_reps, planned_max_reps, exercise, consistency, is_novice
+            scored_weight, planned_min_reps, planned_max_reps, exercise, consistency, is_novice, measurement_system
         )
         if suggestion:
             suggestions.append(suggestion)
             
     elif status == "increase_reps":
         suggestion = _build_primary_rep_suggestion(
-            scored_weight, scored_max_reps, planned_min_reps, planned_max_reps, exercise, consistency, is_novice
+            scored_weight, scored_max_reps, planned_min_reps, planned_max_reps, exercise, consistency, is_novice, measurement_system
         )
         if suggestion:
             suggestions.append(suggestion)
             
     elif status == "maintain":
         suggestion = _build_maintenance_suggestion(
-            scored_weight, scored_max_reps, planned_min_reps, planned_max_reps, exercise
+            scored_weight, scored_max_reps, planned_min_reps, planned_max_reps, exercise, measurement_system
         )
         if suggestion:
             suggestions.append(suggestion)
@@ -506,7 +566,7 @@ def generate_progression_suggestions(
     ))
     
     suggestions.extend(_build_manual_progression_options(
-        exercise, current_weight, current_reps, planned_sets, is_novice
+        exercise, current_weight, current_reps, planned_sets, is_novice, measurement_system
     ))
     
     return suggestions

@@ -4,7 +4,7 @@
 <thead role="rowgroup"><tr role="row">
     {% for field in fields %}
     <th scope="col" role="columnheader" data-label="{{ field }}"{% if field in numeric %} class="is-num"{% endif %}
-        {% if field == 'Routines' %}data-bs-toggle="tooltip" title="Planned routines that credit this muscle with at least 1 effective set"{% endif %}>{{ field }}</th>
+        {% if field == 'Routines' %}data-bs-toggle="tooltip" title="Planned routines that credit this muscle with at least 1 effective set"{% endif %}>{{ field }}{% if field == 'Total Volume' %} <span data-volume-unit>({{ 'lb' if measurement_system == 'imperial' else 'kg' }}·reps)</span>{% endif %}</th>
     {% endfor %}
 </tr></thead>
 {% endmacro %}
@@ -67,7 +67,7 @@
                         <td role="cell" class="is-num" data-label="Effective Sets">{{ format_volume_value(row.effective_sets, 1) }}</td>
                         <td role="cell" class="is-num" data-label="Raw Sets">{{ format_volume_value(row.raw_sets, 1) }}</td>
                         {% if weekly %}<td role="cell" class="is-num" data-label="Routines">{{ row.frequency }}</td>{% endif %}
-                        <td role="cell" class="is-num" data-label="Total Volume">{{ format_volume_value(row.total_volume, 0) }}</td>
+                        <td role="cell" class="is-num" data-label="Total Volume ({{ 'lb' if measurement_system == 'imperial' else 'kg' }}·reps)" data-volume-kg="{{ row.total_volume }}">{{ display_number(load_in_units(row.total_volume, measurement_system)) if measurement_system == 'imperial' else format_volume_value(row.total_volume, 0) }}</td>
                         <td role="cell" data-label="{{ fields[-1] }}"><div class="summary-status">{{ classification(row.effective_sets) }}
                             {% if not weekly %}<span class="session-warning" data-warning="{{ row.warning_level }}">{{ {'ok':'OK', 'borderline':'Borderline', 'excessive':'Excessive'}.get(row.warning_level, 'No Sessions') }}</span>{% endif %}
                         </div></td>
@@ -108,7 +108,7 @@
                         <td role="cell" class="is-num" data-label="Exercise Count">{{ muscle.exercise_count }}</td>
                         <td role="cell" class="is-num" data-label="Total Sets">{{ muscle.total_sets }}</td>
                         <td role="cell" class="is-num" data-label="Total Reps">{{ muscle.total_reps }}</td>
-                        <td role="cell" class="is-num" data-label="Total Volume">{{ muscle.total_volume }}</td>
+                        <td role="cell" class="is-num" data-label="Total Volume ({{ 'lb' if measurement_system == 'imperial' else 'kg' }}·reps)" data-volume-kg="{{ muscle.total_volume if muscle.total_volume is not none else '' }}" data-isolated>{{ display_number(load_in_units(muscle.total_volume, measurement_system)) if measurement_system == 'imperial' and muscle.total_volume is not none else muscle.total_volume }}</td>
                         <td role="cell" data-label="Volume Classification">{{ classification(muscle.total_sets) }}</td>
                     </tr>
                     {% endfor %}

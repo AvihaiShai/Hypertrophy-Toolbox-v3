@@ -168,6 +168,14 @@
   transform: none;
 }
 
+@media (1360px <= width < 1536px) {
+  .navbar .navbar-nav > .nav-item > .nav-link {
+    gap: 4px;
+    padding-inline: 4px;
+    font-size: 13px;
+  }
+}
+
 @media (min-width: 1360px) {
   .navbar .navbar-toggler {
     display: none;

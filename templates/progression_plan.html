@@ -19,7 +19,7 @@
         <select id="exerciseSelect" aria-labelledby="exerciseSelectLabel" class="ui-select">
             <option value="">Choose an exercise...</option>
             {% for exercise in exercises %}
-            <option value="{{ exercise.exercise }}" data-routine="{{ exercise.routine }}">
+            <option value="{{ exercise.exercise }}" data-routine="{{ exercise.routine }}" data-imperial-step="{{ exercise.imperial_step }}">
                 {{ exercise.routine }} - {{ exercise.exercise }}
             </option>
             {% endfor %}
@@ -60,8 +60,8 @@
                     <tr role="row" data-goal-metric="{{ goal.goal_metric }}">
                         <td role="cell" data-label="Exercise"><span>{{ goal.exercise }}</span></td>
                         <td role="cell" data-label="Goal Type"><span>{{ goal.goal_label }}</span></td>
-                        <td role="cell" data-label="Current Value" class="is-num"><span>{{ goal.current_value if goal.current_value is not none else 'Not applicable' }}</span></td>
-                        <td role="cell" data-label="Target Value" class="is-num"><span>{{ goal.target_value if goal.target_value is not none else 'Not applicable' }}</span></td>
+                        <td role="cell" data-label="Current Value" class="is-num"><span{% if goal.is_load and goal.current_value is not none %} data-goal-kg="{{ goal.current_value }}"{% endif %}>{{ goal.current_value if goal.current_value is not none else 'Not applicable' }}</span></td>
+                        <td role="cell" data-label="Target Value" class="is-num"><span{% if goal.is_load and goal.target_value is not none %} data-goal-kg="{{ goal.target_value }}"{% endif %}>{{ goal.target_value if goal.target_value is not none else 'Not applicable' }}</span></td>
                         <td role="cell" data-label="Goal Date"><span>{{ goal.goal_date|datetime('%d-%m-%Y') }}</span></td>
                         <td role="cell" data-label="Status">
                             <span class="badge ui-badge ui-badge--pending goal-status-badge">In Progress</span>
@@ -129,14 +129,14 @@
                     <input type="hidden" id="exerciseName">
                     <div class="goal-number-fields">
                         <div class="goal-field">
-                            <label for="currentValue">Current Value</label>
+                            <label for="currentValue">Current Value<span data-goal-unit></span></label>
                             <input type="number" class="ui-field" id="currentValue" required
                                    step="any" autocomplete="off" aria-describedby="currentValueHelp">
                             <small id="currentValueHelp" class="ui-modal__caption">Enter the current value for this goal</small>
                             <small id="currentValueNotApplicable" class="ui-modal__caption" hidden>Not applicable</small>
                         </div>
                         <div class="goal-field">
-                            <label for="targetValue">Target Value</label>
+                            <label for="targetValue">Target Value<span data-goal-unit></span></label>
                             <input type="number" class="ui-field" id="targetValue" required step="any" autocomplete="off">
                             <small id="targetValueNotApplicable" class="ui-modal__caption" hidden>Not applicable</small>
                         </div>
@@ -144,7 +144,7 @@
                     <div class="goal-field">
                         <label for="goalDate">Goal Date</label>
                         <input type="text" class="ui-field goal-date-input" id="goalDate" required
-                               autocomplete="off" placeholder="DD-MM-YYYY">
+                               data-first-day="{{ first_day }}" autocomplete="off" placeholder="DD-MM-YYYY">
                     </div>
                 </form>
             </div>

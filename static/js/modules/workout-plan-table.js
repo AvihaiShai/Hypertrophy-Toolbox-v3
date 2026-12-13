@@ -1,3 +1,4 @@
+import { metricValue, setMeasurement, weightUnit, weightValue, workoutError } from './measurement-units.js';
 // Workout plan table module (Refactor Plan v3 WP3.4b).
 //
 // The plan record renderer, routine tabs, muscle-column display transforms,
@@ -297,6 +298,17 @@ export function initializeRoutineTabs() {
 
 export function initializePlanDetails() {
     const tbody = document.getElementById('workout_plan_table_body');
+    document.addEventListener('measurements:changed', () => {
+        for (const row of tbody.querySelectorAll('tr[data-exercise-id]')) {
+            const exercise = workoutPlanState.allExercisesCache.find(item => String(item.id) === row.dataset.exerciseId);
+            if (!exercise) continue;
+            const button = row.querySelector('[data-field="weight"] button');
+            if (button) paintWeight(button, exercise.weight);
+            const cell = row.querySelector('[data-field="weight"]');
+            if (button && cell) cell.dataset.label = `Weight (${weightUnit()})`;
+            row.querySelector('.plan-prescription').textContent = formatPrescription(exercise);
+        }
+    });
     tbody?.addEventListener('click', event => {
         const button = event.target.closest('.plan-details-toggle');
         if (!button) return;
@@ -314,16 +326,22 @@ function formatPrescription({ sets, min_rep_range, max_rep_range, weight, rir, r
         ? min
         : `${min}–${max_rep_range}`;
     const perceivedExertion = rpe == null || rpe === '' ? '' : ` · RPE ${rpe}`;
-    return `${count} ${Number(count) === 1 ? 'set' : 'sets'} × ${reps} · ${weight ?? 'N/A'} kg · RIR ${rir ?? 'N/A'}${perceivedExertion}`;
+    return `${count} ${Number(count) === 1 ? 'set' : 'sets'} × ${reps} · ${weightValue(weight) || 'N/A'} ${weightUnit()} · RIR ${rir ?? 'N/A'}${perceivedExertion}`;
+}
+
+function paintWeight(button, kg) {
+    const value = weightValue(kg) || 'N/A';
+    button.textContent = value;
+    button.setAttribute('aria-label', `Edit Weight: ${value} ${weightUnit()}`);
 }
 
 function renderValueButton(label, value) {
-    const text = escapeHtml(value ?? 'N/A');
-    return `<button type="button" class="ui-field" aria-label="Edit ${label}: ${text}">${text}</button>`;
+    const text = escapeHtml(label === 'Weight' ? weightValue(value) || 'N/A' : value ?? 'N/A');
+    return `<button type="button" class="ui-field" aria-label="Edit ${label}: ${text}${label === 'Weight' ? ` ${weightUnit()}` : ''}">${text}</button>`;
 }
 
 function renderValueCell(field, label, value) {
-    return `<td role="cell" class="is-num editable" data-field="${field}" data-label="${label}">
+    return `<td role="cell" class="is-num editable" data-field="${field}" data-label="${field === 'weight' ? `Weight (${weightUnit()})` : label}">
         ${renderValueButton(label, value)}
     </td>`;
 }
@@ -652,7 +670,7 @@ function makeTableCellEditable(cell, exercise, fieldKey) {
             break;
         case 'weight':
             input.min = 0;
-            input.step = 0.5;
+            setMeasurement(input, exercise.weight);
             break;
     }
 
@@ -664,18 +682,27 @@ function makeTableCellEditable(cell, exercise, fieldKey) {
     const finishEditing = async (save, restoreFocus = false) => {
         if (!editing) return;
         editing = false;
-        const newValue = input.value.trim();
+        const isWeight = fieldName === 'weight';
+        const newValue = isWeight ? String(metricValue(input) ?? '') : input.value.trim();
+        if (isWeight) {
+            cell.dataset.label = `Weight (${weightUnit()})`;
+            paintWeight(button, exercise.weight);
+        }
         const badCountInput = countLabel && input.validity.badInput;
         input.replaceWith(button);
         if (restoreFocus) button.focus({ preventScroll: true });
 
+        if (save && isWeight && !Number.isFinite(Number(newValue))) {
+            showToast('warning', `Enter a valid weight in ${weightUnit()}.`);
+            return;
+        }
         if (save && badCountInput) {
             showToast('warning', `${countLabel} must be a whole number of at least 1.`);
             return;
         }
 
         // A blank draft reverts without a write, for counts as for other fields.
-        if (!save || !newValue || newValue === originalValue) return;
+        if (!save || !newValue || (isWeight ? Number(newValue) === exercise.weight : newValue === originalValue)) return;
 
         savingCells.set(fieldKey, cell);
         cell.setAttribute('aria-busy', 'true');
@@ -689,6 +716,7 @@ function makeTableCellEditable(cell, exercise, fieldKey) {
             savedButton.textContent = value;
             savedButton.setAttribute('aria-label', `Edit ${savedCell.dataset.label}: ${value}`);
             exercise[fieldName] = Number(value);
+            if (isWeight) paintWeight(savedButton, exercise.weight);
             const updatedExercise = updateCachedExercise(exercise.id, { [fieldName]: exercise[fieldName] });
             savedCell.closest('tr').querySelector('.plan-prescription').textContent = formatPrescription(updatedExercise ?? exercise);
             showToast('Exercise updated successfully');
@@ -697,7 +725,7 @@ function makeTableCellEditable(cell, exercise, fieldKey) {
             }
         } catch (error) {
             if (error.code === 'VALIDATION_ERROR') {
-                showToast('warning', error.message);
+                showToast('warning', workoutError(error.message));
             } else {
                 console.error('Error updating exercise:', error);
                 showToast('Failed to update exercise', true);

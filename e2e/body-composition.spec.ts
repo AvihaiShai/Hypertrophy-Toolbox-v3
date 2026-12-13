@@ -325,12 +325,16 @@ test('decimal tape edits, partial feedback, category band and references stay us
   await openBody(page);
   const waist = page.getByLabel('Waist (cm)');
   const hip = page.getByLabel('Hip (cm)');
+  const writes = countBodyWrites(page);
   await page.getByLabel('Neck (cm)').fill('32.2');
   await waist.fill('70.8');
   await expect(hip).toBeVisible();
   await expect(page.locator('#bc-form-error')).toContainText(/neck, waist, and hip/i);
   await expect(page.locator('#bc-form-error')).toBeVisible();
   await expect(page.locator('[data-bc-method-label]')).toHaveText('BMI method (fallback)');
+  await page.locator('#bc-save').click();
+  await expect(hip).toBeFocused();
+  expect(writes).toEqual([]);
   await hip.fill('95.4');
   await expect(page.locator('#bc-form-error')).toBeHidden();
   await expect(page.locator('[data-bc-bfp]')).toHaveText('25.4 %');

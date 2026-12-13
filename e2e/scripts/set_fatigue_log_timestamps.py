@@ -1,8 +1,8 @@
 """Store a week-boundary created_at on freshly API-minted workout_log rows in a disposable DB.
 
-The two week-boundary tests in e2e/fatigue.spec.ts export and score a plan through the
+The week-boundary tests in e2e/fatigue.spec.ts export and score a plan through the
 public routes, then call this script so the rows sit on a known side of the server host's
-local Monday. JSON on stdin names the rows and one target:
+local week boundary. JSON on stdin names the rows and one target:
 
     {"ids": [1, 2], "target": "monday_0030"}
 
@@ -32,15 +32,19 @@ import set_volume_fixture_timestamps as volume_fixture  # noqa: E402
 
 # What SQLite CURRENT_TIMESTAMP writes for workout_log.created_at (utils/export_service.py).
 STORED_FORMAT = "%Y-%m-%d %H:%M:%S"
-# Target name -> (days from this local week's Monday, local wall time).
-TARGETS = {"monday_0030": (0, time(0, 30)), "sunday_2330": (-1, time(23, 30))}
+# Target -> (weekday starting the week, day relative to its start, local wall time).
+TARGETS = {
+    "monday_0030": (0, 0, time(0, 30)), "sunday_2330": (0, -1, time(23, 30)),
+    "sunday_0030": (6, 0, time(0, 30)), "saturday_2330": (6, -1, time(23, 30)),
+    "saturday_0030": (5, 0, time(0, 30)), "friday_2330": (5, -1, time(23, 30)),
+}
 
 
 def boundary_instant(target: str, now: datetime, tz: tzinfo | None = None) -> datetime:
     """The target's instant, aware in `tz` (the host's zone when None), for the week containing `now`."""
-    days, wall_time = TARGETS[target]
+    weekday, days, wall_time = TARGETS[target]
     today = now.astimezone(tz).date()
-    day = today - timedelta(days=today.weekday()) + timedelta(days=days)
+    day = today - timedelta(days=(today.weekday() - weekday) % 7) + timedelta(days=days)
     # A naive datetime's astimezone() reads it as host-local time.
     local = datetime.combine(day, wall_time, tzinfo=tz).astimezone(tz)
     if (local.date(), local.time()) != (day, wall_time):

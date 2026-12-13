@@ -64,6 +64,7 @@ test.describe('P5 navbar dropdown and backup navigation', () => {
       'Analyze',
       'Progress',
       'Profile',
+      'Configuration',
       'Body Composition',
       'Distribute',
       'Backup',
@@ -77,7 +78,7 @@ test.describe('P5 navbar dropdown and backup navigation', () => {
     expect(overflowingLabels).toEqual([]);
 
     const theme = page.locator(SELECTORS.DARK_MODE_TOGGLE);
-    for (const width of [1360, 1440, 1501, 1601]) {
+    for (const width of [1360, 1440, 1501, 1535, 1536, 1601]) {
       await page.setViewportSize({ width, height: 900 });
       await expect.poll(() => theme.evaluate(button => {
         const { left, right, top, height } = button.getBoundingClientRect();
@@ -222,6 +223,7 @@ const MENU_CONTROLS = [
   '#nav-analyze-toggle',
   '#nav-progression-plan',
   '#nav-user-profile',
+  '#nav-configuration',
   '#nav-body-composition',
   '#nav-volume-splitter',
   '#nav-backup',
@@ -886,7 +888,7 @@ const NAV_GLYPHS = {
   'nav-brand': 'f44b', 'nav-workout-plan': 'f0ae', 'nav-workout-log': 'f518',
   'nav-analyze-toggle': 'f201', 'nav-weekly-summary': 'f784', 'nav-session-summary': 'f783',
   'nav-fatigue': 'f242', 'nav-progression-plan': 'f3bf', 'nav-user-profile': 'f2bd',
-  'nav-body-composition': 'f545', 'nav-volume-splitter': 'f1de', 'nav-backup': 'f07c',
+  'nav-configuration': 'f013', 'nav-body-composition': 'f545', 'nav-volume-splitter': 'f1de', 'nav-backup': 'f07c',
 };
 
 test.describe('Navigation on the fixed header', () => {
@@ -902,7 +904,7 @@ test.describe('Navigation on the fixed header', () => {
         for (const [id, codepoint] of Object.entries(NAV_GLYPHS)) {
           await expectGlyph(page.locator('#' + id), codepoint);
         }
-        for (const id of ['nav-workout-plan', 'nav-fatigue']) await expectReadableLink(page.locator('#' + id));
+        for (const id of ['nav-workout-plan', 'nav-configuration', 'nav-fatigue']) await expectReadableLink(page.locator('#' + id));
         for (const id of ['nav-analyze-toggle', 'nav-fatigue']) {
           await expectCurrentMarker(page.locator('#' + id), mobile);
         }
@@ -926,6 +928,24 @@ test.describe('Navigation on the fixed header', () => {
           await expect(strokes).toHaveCSS('stroke', await button.evaluate(el => getComputedStyle(el).color));
           await expect(strokes).toHaveCSS('stroke-linecap', 'round');
           await expect(strokes).toHaveCSS('stroke-width', '2.5px');
+        }
+      }
+    });
+
+    test('Configuration remains reachable in the Scientific mobile menu in ' + theme, async ({ page }) => {
+      test.setTimeout(90_000);
+      for (const scale of [6, 8]) {
+        for (const width of [320, 375, 768, 1359]) {
+          await prepareNavigation(page, width, theme, scale, 640, ROUTES.CONFIGURATION);
+          await openAndSettle(page);
+          const current = page.locator('#navbar [aria-current="page"]');
+          await expect(current).toHaveAttribute('id', 'nav-configuration');
+          await expectCurrentMarker(current, true);
+          expect(await visibleLabelFits(current)).toBe(true);
+          expect(await unreachableControls(page)).toEqual([]);
+          await page.keyboard.press('Escape');
+          await waitForMenuClosed(page);
+          expect(await menuIsReleased(page)).toEqual([]);
         }
       }
     });
@@ -966,13 +986,13 @@ test.describe('Navigation on the fixed header', () => {
 
     test(`all desktop operations fit one row at regular and compact sizes in ${theme}`, async ({ page }) => {
       test.setTimeout(150_000);
-      const selectors = ['#nav-brand', ...MENU_CONTROLS.slice(0, 8), '.nav-signature-link',
+      const selectors = ['#nav-brand', ...MENU_CONTROLS.filter(id => id.startsWith('#nav-')), '.nav-signature-link',
         '#scale-decrease', '#scale-indicator', '#scale-increase', '#muscleModeToggle', '#darkModeToggle'];
       for (const scale of [6, 8]) {
         await prepareNavigation(page, 1360, theme, scale, 540, ROUTES.USER_PROFILE);
         for (const compact of [false, true]) {
           if (compact) await scrollCompact(page);
-          for (const width of [1360, 1440, 1501, 1601]) {
+          for (const width of [1360, 1440, 1501, 1535, 1536, 1601]) {
             await page.setViewportSize({ width, height: 540 });
             const rects = [];
             for (const selector of selectors) {

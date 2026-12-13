@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta, timezone, tzinfo
 from typing import Any, Mapping, Optional, Sequence
 
 from utils.logger import get_logger
+from utils.week_start import DEFAULT_WEEK_START, week_bounds, week_label
 
 from utils._fatigue.core import _coerce_sets
 from utils._fatigue.per_muscle import aggregate_muscles_for_session
@@ -35,9 +36,14 @@ DEFAULT_PERIOD: str = "this_week"
 
 PERIOD_LABELS: dict[str, str] = {
     "this_session": "Most recent session",
-    "this_week": "This week (Mon–Sun)",
+    "this_week": week_label(DEFAULT_WEEK_START),
     "last_4_weeks": "Last 4 weeks",
 }
+
+
+def period_labels(week_start: str) -> dict[str, str]:
+    """Keep the default vocabulary intact across requests."""
+    return {**PERIOD_LABELS, "this_week": week_label(week_start)}
 
 
 def normalize_period(value: Optional[str]) -> str:
@@ -110,6 +116,8 @@ def compute_period_window(
     today: Optional[date] = None,
     logged_dates: Optional[Sequence[Any]] = None,
     tz: Optional[tzinfo] = None,
+    *,
+    week_start: str = DEFAULT_WEEK_START,
 ) -> tuple[Optional[date], Optional[date]]:
     """
     Resolve a period name to a (start, end) inclusive date window.
@@ -117,23 +125,21 @@ def compute_period_window(
     - `this_session`  → window covering the most-recent reporting day in
                         `logged_dates`. If that is None or empty, returns
                         (None, None) and the caller renders empty state.
-    - `this_week`     → Monday through Sunday of the ISO week that
-                        contains `today`.
+    - `this_week`     → seven dates beginning on the chosen weekday on or
+                        before `today`.
     - `last_4_weeks`  → trailing 28 days inclusive of `today`
                         (today − 27 .. today).
 
     Both bounds are inclusive calendar dates in `tz` (the host's local zone
     when None), the same calendar `reporting_day` assigns rows to. `today`
-    defaults to `local_today(tz)`. `tz` stays the last parameter: callers and
+    defaults to `local_today(tz)`. `tz` stays the last positional parameter: callers and
     stand-ins pass the first three by position.
     """
     period = normalize_period(period)
     anchor = today or local_today(tz)
 
     if period == "this_week":
-        start = anchor - timedelta(days=anchor.weekday())  # Monday
-        end = start + timedelta(days=6)                    # Sunday
-        return start, end
+        return week_bounds(anchor, week_start)
 
     if period == "last_4_weeks":
         start = anchor - timedelta(days=27)

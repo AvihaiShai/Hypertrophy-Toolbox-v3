@@ -1,5 +1,7 @@
 """Contract tests for route-level renders of the shared error page."""
 
+import re
+
 import pytest
 
 import routes.body_composition as body_composition_route
@@ -55,6 +57,12 @@ def _raise(*_args, **_kwargs):
             "Unable to load user profile.",
         ),
         (
+            user_profile_route,
+            "DatabaseHandler",
+            "/configuration",
+            "Unable to load configuration.",
+        ),
+        (
             fatigue_route,
             "build_fatigue_page_context",
             "/fatigue",
@@ -80,6 +88,11 @@ def test_route_error_page_uses_shared_template_contract(
     assert b'<h1 class="error-status-code">500</h1>' in response.data
     assert b'<h2 class="error-title">Server Error</h2>' in response.data
     assert expected_message.encode() in response.data
+    retry = re.findall(rb'<a\b[^>]*href="/configuration"[^>]*>[^<]*retry[^<]*</a>', response.data, re.I)
+    assert len(retry) == int(url == "/configuration")
+    if url == "/configuration":
+        for field in (b"measurement_system", b"week_start", b"calibration_mode", b"fatigue_context_enabled"):
+            assert b'name="' + field + b'"' not in response.data
 
 
 ROUTINE = "GYM - Full Body - Workout A"

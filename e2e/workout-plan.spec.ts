@@ -2768,11 +2768,11 @@ type ViewMode = 'simple' | 'advanced';
 const GROUPED_HEADERS: Record<ViewMode, string[]> = {
   simple: [
     'Select for Superset', '', 'Routine', 'Exercise', 'Muscles',
-    'Sets', 'Reps', 'RIR', 'RPE', 'Weight', 'Style', 'Grips', 'Actions',
+    'Sets', 'Reps', 'RIR', 'RPE', 'Weight (kg)', 'Style', 'Grips', 'Actions',
   ],
   advanced: [
     'Select for Superset', '', 'Routine', 'Exercise', 'Muscles', 'Utility', 'Movement',
-    'Sets', 'Reps', 'RIR', 'RPE', 'Weight', 'Style', 'Grips', 'Supporting muscles', 'Actions',
+    'Sets', 'Reps', 'RIR', 'RPE', 'Weight (kg)', 'Style', 'Grips', 'Supporting muscles', 'Actions',
   ],
 };
 

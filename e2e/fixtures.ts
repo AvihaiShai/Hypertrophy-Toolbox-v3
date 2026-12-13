@@ -97,6 +97,7 @@ export const ROUTES = {
   VOLUME_SPLITTER: '/volume_splitter',
   BACKUP: '/backup',
   USER_PROFILE: '/user_profile',
+  CONFIGURATION: '/configuration',
   // templates/fatigue.html links no page bundle at all, so this route is
   // painted entirely by the shared global bundles — the highest shared-CSS
   // exposure in the app. Added to the visual matrix by WP4.4-a under owner
@@ -153,6 +154,7 @@ export const SELECTORS = {
   NAV_BODY_COMPOSITION: '[data-testid="nav-body-composition"], #nav-body-composition',
   NAV_VOLUME_SPLITTER: '[data-testid="nav-volume-splitter"], #nav-volume-splitter',
   NAV_BACKUP: '[data-testid="nav-backup"], #nav-backup',
+  NAV_CONFIGURATION: '[data-testid="nav-configuration"], #nav-configuration',
   NAV_USER_PROFILE: '[data-testid="nav-user-profile"], #nav-user-profile',
   DARK_MODE_TOGGLE: '[data-testid="dark-mode-toggle"], #darkModeToggle',
   
@@ -171,6 +173,7 @@ export const SELECTORS = {
   PAGE_BODY_COMPOSITION: '[data-page="body-composition"]',
   PAGE_VOLUME_SPLITTER: '#volume-splitter-app',
   PAGE_BACKUP: '[data-testid="backup-center-page"], [data-page="backup-center"]',
+  PAGE_CONFIGURATION: '[data-page="configuration"]',
   PAGE_USER_PROFILE: '[data-page="user-profile"]',
   
   // Workout Plan page elements (use ID as fallback)

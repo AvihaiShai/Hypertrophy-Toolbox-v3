@@ -32,11 +32,11 @@ const SELECTORS = {
 
 const SIMPLE = [
   'Select for Superset', '', 'Routine', 'Exercise', 'Muscles',
-  'Sets', 'Reps', 'RIR', 'RPE', 'Weight', 'Style', 'Grips', 'Actions',
+  'Sets', 'Reps', 'RIR', 'RPE', 'Weight (kg)', 'Style', 'Grips', 'Actions',
 ];
 const ADVANCED = [
   'Select for Superset', '', 'Routine', 'Exercise', 'Muscles', 'Utility', 'Movement',
-  'Sets', 'Reps', 'RIR', 'RPE', 'Weight', 'Style', 'Grips', 'Supporting muscles', 'Actions',
+  'Sets', 'Reps', 'RIR', 'RPE', 'Weight (kg)', 'Style', 'Grips', 'Supporting muscles', 'Actions',
 ];
 
 /** Uses retained markup on the old page so the control measures real positions and CSS. */

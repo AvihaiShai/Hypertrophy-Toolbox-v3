@@ -119,14 +119,14 @@ class TestExecutionFieldExport:
             'Routine', 'Exercise', 'Primary Muscle', 'Secondary Muscle',
             'Tertiary Muscle', 'Isolated Muscles', 'Utility', 'Movement Pattern',
             'Movement Subpattern', 'Sets', 'Min Rep', 'Max Rep', 'RIR', 'RPE',
-            'Weight', 'Style', 'Grips', 'Stabilizers', 'Synergists',
+            'Weight (kg)', 'Style', 'Grips', 'Stabilizers', 'Synergists',
             'Superset Group', 'Exercise Order',
         ],
         'advanced': [
             'Routine', 'Exercise', 'Primary Muscle Group', 'Secondary Muscle Group',
             'Tertiary Muscle Group', 'Advanced Isolated Muscles', 'Utility',
             'Movement Pattern', 'Movement Subpattern', 'Sets', 'Min Rep Range',
-            'Max Rep Range', 'RIR', 'RPE', 'Weight', 'Execution Style', 'Grips',
+            'Max Rep Range', 'RIR', 'RPE', 'Weight (kg)', 'Execution Style', 'Grips',
             'Stabilizers', 'Synergists', 'Superset Group', 'Exercise Order',
         ],
     }
@@ -463,10 +463,10 @@ class TestExportsEndpoints:
             exported = dict(zip(rows[0], rows[1]))
             assert {
                 key: exported[key]
-                for key in ('Routine', 'Exercise', 'Sets', 'Min Rep', 'Max Rep', 'Weight')
+                for key in ('Routine', 'Exercise', 'Sets', 'Min Rep', 'Max Rep', 'Weight (kg)')
             } == {
                 'Routine': routine, 'Exercise': exercise, 'Sets': 3,
-                'Min Rep': 6, 'Max Rep': 8, 'Weight': 52.5,
+                'Min Rep': 6, 'Max Rep': 8, 'Weight (kg)': 52.5,
             }
         finally:
             workbook.close()
@@ -718,8 +718,8 @@ def test_excel_session_dates_keep_each_path_contract(
     workbook = _reporting_workbook(client, export_type)
     summary = workbook["Session Summary"]
     base = ("session_date", "routine", "exercise", "primary_muscle_group", "secondary_muscle_group")
-    planned = ("planned_sets", "planned_min_reps", "planned_max_reps", "planned_weight")
-    scored = ("scored_weight", "scored_max_reps")
+    planned = ("planned_sets", "planned_min_reps", "planned_max_reps", "planned_weight (kg)")
+    scored = ("scored_weight (kg)", "scored_max_reps")
     dates = [(west_day, "West boundary"), (east_day, "East boundary")]
     if export_type == "standard":
         headers = (
@@ -1175,10 +1175,150 @@ def test_rejected_plan_count_does_not_change_summary_or_excel_totals(
         headings = next(rows)
         chest = next(row for row in rows if row[headings.index("muscle_group")] == "Chest")
         assert tuple(chest[headings.index(metric)] for metric in (
-            "raw_weekly_sets", "raw_total_reps", "raw_total_volume",
+            "raw_weekly_sets", "raw_total_reps", "raw_total_volume (kg·reps)",
         )) == (2, 16, 800)
     finally:
         workbook.close()
+
+
+@pytest.mark.parametrize("routine", ["=1+1", "{=1+1}"])
+@pytest.mark.parametrize("system,unit", [("metric", "kg"), ("imperial", "lb")])
+def test_measurement_workbooks_have_numeric_units_and_unrounded_volume(
+    client, clean_db, exercise_factory, workout_plan_factory, workout_log_factory, system, unit, routine,
+):
+    name = exercise_factory("Bench Press", secondary_muscle_group=None, tertiary_muscle_group=None)
+    plan = workout_plan_factory(name, routine=routine, sets=1, min_rep_range=10, max_rep_range=10,
+                                rir=1, rpe=9, weight=45.359237)
+    workout_log_factory(plan, exercise=name, routine=routine, planned_weight=45.359237, scored_weight=45.994266318)
+    clean_db.execute_query("INSERT INTO exercise_isolated_muscles (exercise_name, muscle) VALUES (?, ?)",
+                           (name, "upper-pectoralis"))
+    for kind, current, target in [("weight", -45.359237, 45.994266318), ("reps", 8, 10)]:
+        result = client.post("/save_progression_goal", json={
+            "exercise": name, "goal_type": kind, "current_value": current, "target_value": target,
+            "goal_date": "2027-01-15",
+        }, headers={"X-Requested-With": "XMLHttpRequest"})
+        assert result.status_code == 200
+    assert client.post("/api/user_profile/measurement_system", json={"measurement_system": system}).status_code == 200
+    expected = 100 if unit == "lb" else 45.359237
+    scored = 101.4 if unit == "lb" else 45.994266318
+    week = {"Weekly Summary", "Categories"}
+    log = {"Workout Log"}
+    stream = week | log | {"Session Summary"}
+    full = stream | {"Workout Plan", "Isolated Muscles", "Progression Goals"}
+    for response, names in [
+        (client.get("/export_to_excel"), full),
+        (client.post("/export_summary", json={"method": "Total"}), week),
+        (client.post("/export_large_dataset", json={"type": "all"}), stream),
+        (client.get("/export_workout_log"), log),
+    ]:
+        assert response.status_code == 200
+        assert response.mimetype == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        assert "attachment" in response.headers["Content-Disposition"] and ".xlsx" in response.headers["Content-Disposition"]
+        workbook = load_workbook(BytesIO(response.data), read_only=True, data_only=False)
+        try:
+            assert set(workbook.sheetnames) == names
+            for sheet in workbook:
+                headers, *rows = sheet.values
+                assert rows
+                record = dict(zip(headers, rows[0]))
+                if sheet.title in ("Workout Log", "Session Summary", "Workout Plan"):
+                    # The routine must remain literal text, never an Excel formula.
+                    column = "Routine" if sheet.title == "Workout Plan" else "routine"
+                    assert sheet.cell(2, headers.index(column) + 1).data_type == "s"
+                    text = record[column]
+                    assert isinstance(text, str) and text.endswith(routine)
+                if sheet.title == "Workout Plan":
+                    assert record[f"Weight ({unit})"] == pytest.approx(expected, abs=1e-10)
+                elif sheet.title in ("Workout Log", "Session Summary"):
+                    assert record[f"planned_weight ({unit})"] == pytest.approx(expected, abs=1e-10)
+                    assert record[f"scored_weight ({unit})"] == pytest.approx(scored, abs=1e-10)
+                elif sheet.title in ("Weekly Summary", "Isolated Muscles"):
+                    if sheet.title == "Weekly Summary":
+                        record = next(dict(zip(headers, row)) for row in rows if row[headers.index("muscle_group")] == "Chest")
+                        assert record["raw_total_reps"] == 10
+                        assert record[f"raw_total_volume ({unit}·reps)"] == (1000 if unit == "lb" else 453.59)
+                    value = record[f"total_volume ({unit}·reps)"]
+                    assert isinstance(value, (int, float))
+                    if unit == "lb":
+                        assert value == pytest.approx(1000, abs=1e-10)
+                    else:
+                        assert round(value, 2) == 453.59
+                elif sheet.title == "Progression Goals":
+                    goals = {row[headers.index("goal_type")]: dict(zip(headers, row)) for row in rows}
+                    assert goals["weight"]["current_value"] == pytest.approx(-expected, abs=1e-10)
+                    assert goals["weight"]["target_value"] == pytest.approx(scored, abs=1e-10)
+                    assert goals["reps"]["target_value"] == 10
+                    unit_key = next(key for key in headers if isinstance(key, str) and "unit" in key.lower())
+                    assert goals["weight"][unit_key] == unit
+                    assert goals["reps"][unit_key] not in {"kg", "lb"}
+        finally:
+            workbook.close()
+
+
+@pytest.mark.parametrize("system,unit", [("metric", "kg"), ("imperial", "lb")])
+def test_measurement_workbooks_distinguish_blank_loads_from_numeric_zero(
+    client, clean_db, workout_plan_factory, workout_log_factory, system, unit,
+):
+    plan = workout_plan_factory()
+    for routine, weight in [("Cleared", ""), ("Unloaded", 0)]:
+        log_id = workout_log_factory(plan, routine=routine, planned_weight=weight)
+        response = client.post("/update_workout_log", json={"id": log_id, "updates": {"scored_weight": weight}})
+        assert response.status_code == 200
+    for kind, current, target in [("weight", "", 0), ("reduce_weight", 0, " ")]:
+        clean_db.execute_query("""
+            INSERT INTO progression_goals (exercise, goal_type, current_value, target_value, goal_date, created_at)
+            VALUES ('Machine Assisted Pull Up', ?, ?, ?, '2027-01-15', CURRENT_TIMESTAMP)
+        """, (kind, current, target))
+    assert client.post("/api/user_profile/measurement_system", json={"measurement_system": system}).status_code == 200
+
+    for response in (client.get("/export_to_excel"), client.post("/export_large_dataset", json={"type": "all"}),
+                     client.get("/export_workout_log")):
+        assert response.status_code == 200, response.request.path
+        workbook = load_workbook(BytesIO(response.data), read_only=True, data_only=False)
+        try:
+            sheets = ["Workout Log"]
+            if response.request.path != "/export_workout_log":
+                sheets.append("Session Summary")
+            for sheet in sheets:
+                headers, *rows = workbook[sheet].iter_rows()
+                names = [cell.value for cell in headers]
+                records = {row[names.index("routine")].value: dict(zip(names, row)) for row in rows}
+                for field in ("planned_weight", "scored_weight"):
+                    key = f"{field} ({unit})"
+                    assert records["Cleared"][key].value is None
+                    assert records["Unloaded"][key].data_type == "n"
+                    assert records["Unloaded"][key].value == 0
+            if response.request.path == "/export_to_excel":
+                headers, *rows = workbook["Progression Goals"].iter_rows()
+                names = [cell.value for cell in headers]
+                goals = {row[names.index("goal_type")].value: dict(zip(names, row)) for row in rows}
+                for kind, blank, zero in [("weight", "current_value", "target_value"),
+                                          ("reduce_weight", "target_value", "current_value")]:
+                    assert goals[kind]["unit"].value == unit
+                    assert goals[kind][blank].value is None
+                    assert goals[kind][zero].data_type == "n"
+                    assert goals[kind][zero].value == 0
+        finally:
+            workbook.close()
+
+
+@pytest.mark.parametrize("system", ["metric", "imperial"])
+def test_measurement_choice_does_not_change_empty_exports(client, clean_db, system):
+    assert client.post("/api/user_profile/measurement_system", json={"measurement_system": system}).status_code == 200
+    for response in (client.get("/export_to_excel"), client.post("/export_summary", json={}),
+                     client.post("/export_large_dataset", json={"type": "all"})):
+        assert response.status_code == 200
+        workbook = load_workbook(BytesIO(response.data), read_only=True)
+        try:
+            if response.request.path == "/export_large_dataset":
+                assert "Workout Log" not in workbook.sheetnames and "Session Summary" not in workbook.sheetnames
+            else:
+                assert workbook.sheetnames == ["No Data"]
+        finally:
+            workbook.close()
+    missing = client.get("/export_workout_log")
+    assert missing.status_code == 404
+    assert missing.get_json()["error"]["code"] == "NOT_FOUND"
 
 
 class TestExcelWorkbookStepFailures:
@@ -1245,6 +1385,29 @@ class TestExportFilenameSpecialCharacters:
 
         expected = (prefix if keeps_prefix else "") + name
         assert re.fullmatch(re.escape(expected) + r"_\d{8}_\d{6}\.xlsx", filename), filename
+
+
+def test_assisted_goals_preserve_option_and_export_the_assistance_direction(client, clean_db):
+    assert client.post("/api/user_profile/measurement_system", json={"measurement_system": "imperial"}).status_code == 200
+    for target, option in [(98, "Increase Weight"), (108, "Reduce Weight")]:
+        result = client.post("/save_progression_goal", json={
+            "exercise": "Machine Assisted Pull Up", "goal_type": "weight", "progression_option": option,
+            "current_value": 103 * 0.45359237, "target_value": target * 0.45359237, "goal_date": "2027-01-15",
+        }, headers={"X-Requested-With": "XMLHttpRequest"})
+        assert result.status_code == 200
+    workbook = load_workbook(BytesIO(client.get("/export_to_excel").data), read_only=True)
+    try:
+        columns, *rows = workbook["Progression Goals"].values
+        records = {row[columns.index("Progression Option")]: dict(zip(columns, row)) for row in rows}
+        for title, target in (("Reduce Assistance", 98), ("Increase Assistance", 108)):
+            assert records[title]["current_value"] == pytest.approx(103)
+            assert records[title]["target_value"] == pytest.approx(target)
+            assert records[title]["unit"] == "lb"
+    finally:
+        workbook.close()
+    assert {row["progression_option"] for row in clean_db.fetch_all("SELECT progression_option FROM progression_goals")} == {
+        "Increase Weight", "Reduce Weight"
+    }
 
 
 def test_progression_options_distinguish_identical_goals_in_workbook(client, clean_db):

@@ -8,8 +8,12 @@
  */
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { test, expect } from './fixtures';
+import { test, expect, ROUTES, SELECTORS, waitForWorkoutPlanReady } from './fixtures';
 import { Page } from '@playwright/test';
+import { WEEK_LABELS, weekChoice, withWeekStart } from './week-start-fixture';
+import { test as guardedTest } from './console-guard';
+import { FATIGUE_SETTINGS, selectExercise } from './progression-fixture';
+import { BENCH, planPost } from './workout-plan-fixture';
 
 const FATIGUE_URL = '/fatigue';
 
@@ -82,10 +86,11 @@ async function seedLoggedSession(page: Page): Promise<number[]> {
 }
 
 /**
- * Moves the rows just logged to one side of the server host's local Monday, in the
+ * Moves the rows just logged to one side of the server host's local week boundary, in the
  * disposable Playwright database. Returns the stored UTC text and the local instant it names.
  */
-function pinLoggedAt(ids: number[], target: 'monday_0030' | 'sunday_2330'): { stored: string; local: string } {
+type Boundary = 'monday_0030' | 'sunday_2330' | 'sunday_0030' | 'saturday_2330' | 'saturday_0030' | 'friday_2330';
+function pinLoggedAt(ids: number[], target: Boundary): { stored: string; local: string } {
   const python = process.platform === 'win32' ? path.resolve('.venv', 'Scripts', 'python.exe') : 'python';
   const result = spawnSync(python, ['-B', path.join('e2e', 'scripts', 'set_fatigue_log_timestamps.py')], {
     input: JSON.stringify({ ids, target }),
@@ -278,6 +283,37 @@ test.describe('/fatigue body heatmap', () => {
     await expect(page.getByTestId('fatigue-no-logged')).toBeVisible();
   });
 
+  for (const [start, inside, outside] of [
+    ['sunday', 'sunday_0030', 'saturday_2330'], ['saturday', 'saturday_0030', 'friday_2330'],
+  ] as const) {
+    test(`saved ${start} week splits workouts across local midnight`, async ({ page, consoleErrors }) => {
+      await withWeekStart(page, start, async () => {
+        await page.reload();
+        await expect(weekChoice(page)).toHaveValue(start);
+        const [first, second] = await seedLoggedSession(page);
+        const local = pinLoggedAt([first], inside).local.slice(0, 10);
+        pinLoggedAt([second], outside);
+        await gotoHeatmap(page, 'this_week');
+        await expect(page.getByTestId('fatigue-period-select').locator('option:checked')).toHaveText(WEEK_LABELS[start]);
+        const end = new Date(local + 'T00:00:00Z');
+        end.setUTCDate(end.getUTCDate() + 6);
+        for (const date of [local, end.toISOString().slice(0, 10)]) {
+          await expect(page.getByTestId('fatigue-page')).toContainText(date, { useInnerText: true });
+        }
+        const logged = page.getByTestId('fatigue-sfr-logged').locator('.fatigue-sfr-card__caption');
+        const single = await logged.innerText();
+        await expect(page.locator('[data-heatmap-control]')).toBeVisible();
+        pinLoggedAt([second], inside);
+        await gotoHeatmap(page);
+        await expect(logged).not.toHaveText(single);
+        pinLoggedAt([first, second], outside);
+        await gotoHeatmap(page);
+        await expect(page.getByTestId('fatigue-no-logged')).toBeVisible();
+        consoleErrors.assertNoErrors();
+      });
+    });
+  }
+
   test('painted bands still agree with the embedded data after a period change', async ({ page }) => {
     await gotoHeatmap(page);
     const select = page.locator('[data-testid="fatigue-period-select"]');
@@ -311,6 +347,61 @@ test.describe('/fatigue body heatmap', () => {
     expect(overflow).toBe(false);
   });
 });
+
+for (const mode of ['logged', 'both', 'planned', 'fallback', 'both without logs'] as const) {
+  guardedTest(`real ${mode} advice in Workout Controls and Progression after a Sunday save`, async ({ page }) => {
+    await resetPlan(page);
+    await withWeekStart(page, 'sunday', async () => {
+      await seedExercise(page, BENCH);
+      const ids = await seedLoggedSession(page);
+      const noLoggedReading = mode === 'both without logs';
+      pinLoggedAt(ids, mode === 'fallback' || noLoggedReading ? 'saturday_2330' : 'sunday_0030');
+      const source = mode === 'fallback' ? 'logged' : noLoggedReading ? 'both' : mode;
+      try {
+        await planPost(page.request, FATIGUE_SETTINGS, {
+          enabled: true, context_source: source, context_period: 'this_week',
+        });
+        await page.goto(ROUTES.WORKOUT_PLAN);
+        await waitForWorkoutPlanReady(page);
+        await page.locator(SELECTORS.ROUTINE_ENV).selectOption('GYM');
+        await page.locator(SELECTORS.ROUTINE_PROGRAM).selectOption('Full Body');
+        await page.locator(SELECTORS.ROUTINE_DAY).selectOption('Workout B');
+        const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/user_profile/estimate');
+        await page.locator(SELECTORS.EXERCISE_SEARCH).selectOption(BENCH);
+        const context = (await (await response).json()).data.fatigue_context;
+        expect(context).toMatchObject({ source, is_advisory_fallback: mode === 'fallback' });
+        if (mode === 'logged' || mode === 'both') expect(context.logged?.band).toBeTruthy();
+        await page.locator('#workout-estimate-trace-toggle').click();
+
+        for (const container of ['#workout-estimate-trace', '#suggestionsFatigueContext']) {
+          if (container === '#suggestionsFatigueContext') {
+            await page.goto(ROUTES.PROGRESSION);
+            const suggestions = await selectExercise(page, BENCH);
+            expect(suggestions.fatigue_context).toEqual(context);
+          }
+          const note = page.locator(container + ' [data-fatigue-context]');
+          await expect(note).toBeVisible();
+          await expect(note).toContainText(context.headline);
+          if (mode === 'planned') {
+            await expect(note).not.toContainText('This week');
+          } else {
+            expect(context.period_label).toBe(WEEK_LABELS.sunday);
+            await expect(note).toContainText(context.period_label, { useInnerText: true });
+            if (mode === 'both') await expect(note).toContainText(/logged/i);
+            if (noLoggedReading) {
+              expect(context.planned?.band).toBeTruthy();
+              expect(context.logged?.band).toBeFalsy();
+              await expect(note).toContainText('(planned)');
+              await expect(note).toContainText(`No logged reading · ${context.period_label}`);
+            }
+          }
+        }
+      } finally {
+        await planPost(page.request, FATIGUE_SETTINGS, { enabled: false, context_source: 'both' });
+      }
+    });
+  });
+}
 
 test.describe('/fatigue page', () => {
   test.beforeEach(async ({ consoleErrors }) => {
@@ -371,6 +462,12 @@ test.describe('/fatigue page', () => {
     await expect(empty).toContainText(/no planned exercises and no logged sessions in this period/i);
     await expect(empty.getByRole('link', {name: 'Plan'})).toHaveAttribute('href', '/workout_plan');
     await expect(page.getByTestId('fatigue-period-select')).toBeEnabled();
+    await withWeekStart(page, 'monday', async () => {
+      await expect(weekChoice(page)).toHaveValue('monday');
+      await gotoFatigue(page);
+      await expect(page.getByTestId('fatigue-page')).toContainText(/\d{4}-\d{2}-\d{2}.*\d{4}-\d{2}-\d{2}/s,
+        { useInnerText: true });
+    });
   });
 
   test('dark mode parity — page survives toggle without console errors', async ({ page, consoleErrors }) => {

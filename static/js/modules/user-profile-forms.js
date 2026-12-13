@@ -1,4 +1,6 @@
+import { imperial, metricValue, profileRangeError, setMeasurement, weightText } from './measurement-units.js';
 import { api, apiErrorResponseStatus } from './fetch-wrapper.js';
+import { guardNavigation } from './configuration.js';
 import { showToast } from './toast.js';
 
 function nullableValue(value) {
@@ -6,13 +8,22 @@ function nullableValue(value) {
     return trimmed === '' ? null : trimmed;
 }
 
+function measurementPayload(input) {
+    const value = metricValue(input);
+    if (value === null) return null;
+    if (!Number.isFinite(+value)) throw new Error('Enter a complete, valid measurement.');
+    const error = profileRangeError(input);
+    if (error) throw new Error(error);
+    return imperial() ? +value : String(value);
+}
+
 function profilePayload(form) {
     const formData = new FormData(form);
     return {
         gender: nullableValue(formData.get('gender')),
         age: nullableValue(formData.get('age')),
-        height_cm: nullableValue(formData.get('height_cm')),
-        weight_kg: nullableValue(formData.get('weight_kg')),
+        height_cm: measurementPayload(form.elements.height_cm),
+        weight_kg: measurementPayload(form.elements.weight_kg),
         experience_years: nullableValue(formData.get('experience_years')),
     };
 }
@@ -136,12 +147,22 @@ function bindAutosaveForm(form, buildPayload, endpoint, options = {}) {
     });
 
     const inputDelay = options.inputImmediate ? 0 : debounceMs;
-    form.addEventListener('input', () => schedule(inputDelay));
-    form.addEventListener('change', () => schedule(options.changeImmediate ? 0 : inputDelay));
+    // Blurring an already saved field fires change again just before a link click.
+    const inputs = new WeakMap();
+    form.addEventListener('input', ({ target }) => {
+        inputs.set(target, target.value);
+        schedule(inputDelay);
+    });
+    form.addEventListener('change', ({ target }) => {
+        const handled = inputs.get(target) === target.value;
+        inputs.delete(target);
+        if (options.changeImmediate || !handled) schedule(options.changeImmediate ? 0 : inputDelay);
+    });
 
     form.querySelector('[data-autosave-retry]')?.addEventListener('click', saveNow);
 
     return {
+        get reserved() { return reserved; },
         saveSoon() {
             schedule(0);
         },
@@ -160,11 +181,12 @@ function bindAutosaveForm(form, buildPayload, endpoint, options = {}) {
 }
 
 function liftFieldNumber(field) {
-    return field.value === '' ? null : field.valueAsNumber;
+    const value = metricValue(field);
+    return value === null ? null : Number(value);
 }
 
 export function formatReferenceLift({ weight_kg: weight, reps }) {
-    return `${weight == null ? 'blank weight' : `${weight} kg`} × ${reps ?? 'blank reps'}`;
+    return `${weight == null ? 'blank weight' : weightText(weight)} × ${reps ?? 'blank reps'}`;
 }
 
 export async function readSavedReferenceLifts(liftKeys) {
@@ -299,7 +321,7 @@ function bindReferenceLiftAutosave() {
             if (row.fields.some(field => field.validity.badInput)) {
                 throw new Error(`Enter a complete number for ${row.label}.`);
             }
-            payload.push({ lift_key: liftKey, weight_kg: nullableValue(weight.value), reps: nullableValue(reps.value) });
+            payload.push({ lift_key: liftKey, weight_kg: measurementPayload(weight), reps: nullableValue(reps.value) });
         }
         return payload;
     }
@@ -372,6 +394,11 @@ function bindReferenceLiftAutosave() {
             if (observedLifts.size) showCheckedValues();
         }
     };
+    document.addEventListener('measurements:changed', () => {
+        for (const [field, edit] of edits) edit.value = field.value;
+        if (observedLifts.size) showCheckedValues();
+        updateRowNotes();
+    });
     form.addEventListener('input', recordEdit);
     form.addEventListener('change', recordEdit);
     updateRowNotes();
@@ -379,6 +406,7 @@ function bindReferenceLiftAutosave() {
     return {
         reserve: autosave.reserve,
         saveSoon: autosave.saveSoon,
+        hasPendingChanges: () => autosave.reserved || Array.from(edits.keys()).some(hasDraft),
         read(liftKey) {
             const row = rows.get(liftKey);
             if (!row) return null;
@@ -405,7 +433,8 @@ function bindReferenceLiftAutosave() {
                 const edit = edits.get(field);
                 const value = lift[LIFT_FIELDS[index]];
                 if (edit.revision === revisions.get(field)) {
-                    field.value = value ?? '';
+                    if (field.name === 'weight_kg') setMeasurement(field, value);
+                    else field.value = value ?? '';
                     edit.value = field.value;
                     edit.badInput = false;
                     edit.savedRevision = edit.revision;
@@ -452,6 +481,10 @@ export function initializeProfileForms() {
         '/api/user_profile/preferences',
         { changeImmediate: true },
     );
+    // A protected draft can remain even after the other lifts have saved.
+    guardNavigation(() => referenceLifts.hasPendingChanges() || document.querySelector(
+        '[data-autosave-status="pending"], [data-autosave-status="saving"], [data-autosave-status="error"]',
+    ));
     initializeCollapseToggles();
     return referenceLifts;
 }

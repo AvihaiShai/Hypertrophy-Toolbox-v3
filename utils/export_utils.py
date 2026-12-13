@@ -103,6 +103,15 @@ def create_content_disposition_header(filename: str, attachment: bool = True) ->
     return header
 
 
+def _write_cell(worksheet, row, column, value, cell_format=None):
+    # XlsxWriter's generic write treats "{=...}" as an array formula even
+    # when strings_to_formulas is false. Preserve text and numeric types.
+    if isinstance(value, str) and value:
+        worksheet.write_string(row, column, value, cell_format)
+    else:
+        worksheet.write(row, column, value, cell_format)
+
+
 def _write_session_date_note(worksheet, sheet_name: str, headers: list[str]) -> None:
     if sheet_name == 'Session Summary' and 'session_date' in headers:
         worksheet.write_comment(
@@ -135,7 +144,7 @@ def stream_excel_response(
         from xlsxwriter import Workbook
         
         output = BytesIO()
-        workbook = Workbook(output, {'in_memory': True})
+        workbook = Workbook(output, {'in_memory': True, 'strings_to_formulas': False, 'strings_to_urls': False})
         
         try:
             for sheet_name, data in workbook_generator:
@@ -148,7 +157,7 @@ def stream_excel_response(
                 # Write headers
                 headers = list(data[0].keys()) if data else []
                 for col_idx, header in enumerate(headers):
-                    worksheet.write(0, col_idx, header)
+                    _write_cell(worksheet, 0, col_idx, header)
                 _write_session_date_note(worksheet, sheet_name, headers)
                 
                 # Write data in batches
@@ -159,7 +168,7 @@ def stream_excel_response(
                     
                     for col_idx, key in enumerate(headers):
                         value = row_data.get(key, '')
-                        worksheet.write(row_idx, col_idx, value)
+                        _write_cell(worksheet, row_idx, col_idx, value)
             
             workbook.close()
             output.seek(0)
@@ -264,7 +273,7 @@ def _write_worksheet(workbook, sheet_name: str, data: Any, header_format, cell_f
     
     for col_idx, header in enumerate(headers):
         worksheet.set_column(col_idx, col_idx, max(len(str(header)) + 2, 10))
-        worksheet.write(0, col_idx, header, header_format)
+        _write_cell(worksheet, 0, col_idx, header, header_format)
     _write_session_date_note(worksheet, sheet_name, headers)
         
     rows_written = 0
@@ -288,7 +297,7 @@ def _write_worksheet(workbook, sheet_name: str, data: Any, header_format, cell_f
             value = row_data.get(key, '')
             if value is None:
                 value = ''
-            worksheet.write(row_idx, col_idx, value, row_format)
+            _write_cell(worksheet, row_idx, col_idx, value, row_format)
             
         rows_written += 1
         
@@ -327,7 +336,7 @@ def create_excel_workbook(
     try:
         from xlsxwriter import Workbook
         
-        workbook = Workbook(temp_file_path)
+        workbook = Workbook(temp_file_path, {'strings_to_formulas': False, 'strings_to_urls': False})
         worksheets_created = 0
         
         header_format, cell_format, superset_formats = _setup_formats(workbook)
