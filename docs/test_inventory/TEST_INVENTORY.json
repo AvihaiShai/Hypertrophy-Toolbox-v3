@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 995
+      "tests": 996
     },
     "specs": [
       {
@@ -249,11 +249,11 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 129
+        "tests": 130
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1289
+    "total_tests": 1290
   },
   "pytest": {
     "collected_deterministic": 5664,
@@ -1557,6 +1557,10 @@
       },
       {
         "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > lifetime > keeps a confirmed addition while the review is closed and the plan table is behind"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
         "name": "week preview (#885) > lifetime > keeps counts for remaining routines and removes stale inputs before the refresh settles"
       },
       {
@@ -2321,6 +2325,10 @@
       },
       {
         "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "weekTotal on the example plan > warns when muscle totals lose half-credit precision even with safe prescribed sets"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
         "name": "weekTotal with rows that have no routine name > criterion 16: A 0, Unassigned 2"
       },
       {
@@ -2711,7 +2719,7 @@
         "file": "static/js/modules/__tests__/recovery-notice.test.js"
       },
       {
-        "cases": 57,
+        "cases": 58,
         "file": "static/js/modules/__tests__/routine-review.test.js"
       },
       {
@@ -2739,7 +2747,7 @@
         "file": "static/js/modules/__tests__/volume-splitter.test.js"
       },
       {
-        "cases": 48,
+        "cases": 49,
         "file": "static/js/modules/__tests__/week-preview.test.js"
       },
       {
@@ -2763,7 +2771,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 436,
+    "total_cases": 438,
     "total_files": 21
   }
 }

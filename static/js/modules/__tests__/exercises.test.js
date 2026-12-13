@@ -255,7 +255,7 @@ describe('removeExercise - success path', () => {
         await removeExercise(7);
 
         expect(h.notifyVolumeAffectingPlanChange).toHaveBeenCalledTimes(1);
-        expect(h.notifyVolumeAffectingPlanChange).toHaveBeenCalledWith('remove-exercise', 7);
+        expect(h.notifyVolumeAffectingPlanChange).toHaveBeenCalledWith('remove-exercise', { removedRowId: 7 });
     });
 
     it('C7: success call order', async () => {

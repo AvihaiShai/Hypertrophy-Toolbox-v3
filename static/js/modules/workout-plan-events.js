@@ -1,6 +1,6 @@
-export function notifyVolumeAffectingPlanChange(reason, removedRowId) {
+export function notifyVolumeAffectingPlanChange(reason, change = {}) {
     document.dispatchEvent(new CustomEvent('workout-plan:volume-affecting-change', {
-        detail: removedRowId === undefined ? { reason } : { reason, removedRowId }
+        detail: { reason, ...change }
     }));
 }
 

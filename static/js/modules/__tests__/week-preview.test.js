@@ -171,6 +171,22 @@ describe('weekTotal on the example plan', () => {
         expect(weekTotal(data, counts([B, 1])).prescribed_sets).toBe(3);
     });
 
+    it('warns when muscle totals lose half-credit precision even with safe prescribed sets', () => {
+        const exercises = [A, B, C].map(routine => ({
+            routine, sets: routine === A ? 2 ** 52 : 1, status: 'credited',
+        }));
+        const contributions = exercises.map(({ routine, sets }) => ({
+            routine, sets, role: routine === A ? 'direct' : 'indirect', credits: routine === A ? sets : 0.5,
+        }));
+        const data = { ...EXAMPLE, exercises, muscles: [{ muscle: 'Front-Shoulder', contributions }] };
+        expect(weekTotal(data, counts([A, 1], [B, 1], [C, 1]))).toBeNull();
+        expect(weekTotal(data, counts([B, 1], [C, 1])).muscles[0].credits).toBe(1);
+        exercises[0].sets -= 1;
+        contributions[0].sets -= 1;
+        contributions[0].credits -= 1;
+        expect(weekTotal(data, counts([A, 1], [B, 1])).muscles[0].credits).toBe(Number.MAX_SAFE_INTEGER / 2);
+    });
+
     it('rejects unsafe excluded sets and unsupported rounds even when prescribed sets are safe', () => {
         const row = { routine: A, sets: Number.MAX_SAFE_INTEGER };
         expect(weekTotal({ ...EXAMPLE, excluded: [row] }, counts([A, 2]))).toBeNull();

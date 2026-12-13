@@ -145,9 +145,9 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
     let weekOpen = false;
     // Entry -> count. An entry with no count is at 0.
     const counts = new Map();
-    // Several deletes can succeed against the same cached rows before the plan refetch finishes.
-    const removedRows = new WeakSet();
-    // The entries of the last accepted All payload, and that payload, which a failed refresh drops (PR-F1).
+    // The table can lag confirmed edits. Track routine sizes between accepted All responses.
+    const routineSizes = new Map();
+    // The current count list survives a failed refresh. The cached All result does not.
     let entries = [];
     let allData = null;
     // The entries the count inputs are bound to: input i counts listEntries[i] (AR-3).
@@ -272,6 +272,11 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
     /** A newly accepted All payload: a new entry joins at 0, and an entry it lacks loses its count (AR-2). */
     function acceptAll(data) {
         allData = data;
+        routineSizes.clear();
+        for (const row of [...data.exercises, ...data.excluded, ...data.unsupported_format]) {
+            const entry = entryOf(row.routine);
+            routineSizes.set(entry, (routineSizes.get(entry) ?? 0) + 1);
+        }
         const next = weekEntries(data);
         [...counts.keys()].filter(entry => !next.includes(entry)).forEach(entry => counts.delete(entry));
         if (next.length === entries.length && next.every((entry, index) => entry === entries[index])) return;
@@ -450,6 +455,7 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
     function forgetCounts() {
         const key = focusedKey();
         counts.clear();
+        routineSizes.clear();
         announcePending = false;
         entries = [];
         listEntries = entries;
@@ -459,12 +465,16 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
 
     // A closed or failed review may never receive the All result between deletion and re-addition.
     function forgetRemovedRoutine(id) {
-        const rows = workoutPlanState.allExercisesCache;
-        const removed = rows.find(row => row.id === id);
+        const removed = workoutPlanState.allExercisesCache.find(row => row.id === id);
         if (!removed) return;
-        removedRows.add(removed);
         const entry = entryOf(removed.routine);
-        if (rows.some(row => !removedRows.has(row) && entryOf(row.routine) === entry)) return;
+        const size = routineSizes.get(entry);
+        if (!size) return;
+        if (size > 1) {
+            routineSizes.set(entry, size - 1);
+            return;
+        }
+        routineSizes.delete(entry);
         counts.delete(entry);
         entries = entries.filter(item => item !== entry);
         if (open && shownScope === 'all' && weekOpen) {
@@ -474,6 +484,10 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
 
     function invalidate(event) {
         if (event?.detail?.reason === 'clear-workout-plan') forgetCounts();
+        if (event?.detail?.reason === 'add-exercise') {
+            const entry = entryOf(event.detail.addedRoutine);
+            if (routineSizes.has(entry)) routineSizes.set(entry, routineSizes.get(entry) + 1);
+        }
         if (event?.detail?.reason === 'remove-exercise') forgetRemovedRoutine(event.detail.removedRowId);
         if (open) load();
     }
