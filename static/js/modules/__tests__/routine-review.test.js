@@ -14,6 +14,7 @@ vi.mock('../fetch-wrapper.js', () => ({ api: { get: vi.fn(), post: vi.fn() } }))
 
 import { api as pageApi } from '../fetch-wrapper.js';
 import { workoutPlanState } from '../workout-plan-state.js';
+import { notifyVolumeAffectingPlanChange } from '../workout-plan-events.js';
 import {
     createRoutineReview,
     formatCredits,
@@ -938,6 +939,24 @@ describe('week preview (#885)', () => {
             await flush();
             await refreshWith(api, WEEK_EXAMPLE);
             expect(countState(region)).toEqual([[WEEK_A, '1'], [WEEK_B, '0']]);
+        });
+
+        it('keeps a confirmed addition while the review is closed and the plan table is behind', async () => {
+            const { api, region, toggle } = await openWeek();
+            commitCount(countInput(region, WEEK_B), 2);
+            toggle.click();
+            const original = WEEK_EXAMPLE.exercises.find(item => item.routine === WEEK_B);
+            workoutPlanState.allExercisesCache = [{ id: original.plan_row_id, routine: WEEK_B }];
+            notifyVolumeAffectingPlanChange('add-exercise', { addedRoutine: WEEK_B });
+            emit('workout-plan:volume-affecting-change', 'remove-exercise', original.plan_row_id);
+            expect(api.calls).toHaveLength(1);
+            toggle.click();
+            const latest = structuredClone(WEEK_EXAMPLE);
+            latest.exercises.find(item => item.routine === WEEK_B).plan_row_id = 99;
+            api.calls.at(-1).respond(latest);
+            await flush();
+            expect(countInput(region, WEEK_B).value).toBe('2');
+            expect(headlines(region)).toEqual(['4 prescribed sets']);
         });
 
         it('forgets the count when both removals finish before the plan refetch', async () => {

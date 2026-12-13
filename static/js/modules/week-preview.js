@@ -59,7 +59,7 @@ export function parseCount(text) {
  * row-level item is scaled by its entry's count and carries that count as `occurrences`;
  * items at 0 are dropped. Fields that describe one session, such as
  * `emom_interval_seconds` and `time_cap_seconds`, are copied unscaled.
- * Returns null if a selected set or round count cannot be represented safely.
+ * Returns null if sets, rounds or half-credit units exceed the safe integer range.
  */
 export function weekTotal(data, counts) {
     const scaled = (items, fields) => items.flatMap(item => {
@@ -88,6 +88,8 @@ export function weekTotal(data, counts) {
             contributions,
         }];
     });
+    // Each indirect set adds half a credit, even when the prescribed set total is safe.
+    if (muscles.some(muscle => !Number.isSafeInteger(muscle.credits * 2))) return null;
     const notCounted = exercises.filter(item => item.status === 'not_counted');
     const unresolved = exercises.filter(item => item.status !== 'credited');
     return {

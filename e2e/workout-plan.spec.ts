@@ -3546,7 +3546,7 @@ async function savePlanExecutionStyle(page: Page, id: number, style: 'EMOM' | 'A
   return response.request().postDataJSON() as { emom_rounds?: number };
 }
 
-async function addThroughForm(page: Page, exercise: string, sets: number, day = 'Workout A') {
+async function submitThroughForm(page: Page, exercise: string, sets: number, day: string) {
   await page.locator('#routine-env').selectOption('GYM');
   await page.locator('#routine-program').selectOption('Full Body');
   const catalog = page.waitForResponse(response => new URL(response.url()).pathname.startsWith('/get_routine_exercises/'));
@@ -3560,6 +3560,10 @@ async function addThroughForm(page: Page, exercise: string, sets: number, day = 
   const added = page.waitForResponse(response => new URL(response.url()).pathname === API_ENDPOINTS.ADD_EXERCISE);
   await page.locator('#add_exercise_btn').click();
   expect((await added).ok()).toBe(true);
+}
+
+async function addThroughForm(page: Page, exercise: string, sets: number, day = 'Workout A') {
+  await submitThroughForm(page, exercise, sets, day);
   await expect(planRows(page).locator('.exercise-name').filter({ hasText: new RegExp('^' + escapeRegExp(exercise) + '$') }))
     .toHaveCount(1);
 }
@@ -4471,6 +4475,33 @@ test.describe('Routine Review', () => {
       await expectWeekCounts(page, [[LABEL_A, '2'], [LABEL_B, '0'], ['GYM · Full Body · Workout C', '0']]);
       await expectWeekText(page, ['22 prescribed sets'], ['Barbell Curl']);
       expect(await isSamePage(page), 'no page reload').toBe(true);
+    });
+
+    test('keeps the count when a new exercise reaches the review before the plan table', async ({ page }) => {
+      await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+      const [original] = await planData(page.request);
+      await loadPlan(page);
+      await openAllReview(page);
+      await openWeekPreview(page);
+      await setWeekCount(page, LABEL_A, 2);
+      await expectWeekText(page, ['6 prescribed sets']);
+
+      const table = await holdRequest(page, '**/get_workout_plan', 'GET');
+      try {
+        await submitThroughForm(page, 'Barbell Curl', 2, 'Workout A');
+        await expectWeekText(page, ['10 prescribed sets']);
+        await expect(planRows(page)).toHaveCount(1);
+        const removed = page.waitForResponse(response => new URL(response.url()).pathname === API_ENDPOINTS.REMOVE_EXERCISE);
+        await planRow(page, original.id).getByRole('button', { name: 'Remove' }).click();
+        expect((await removed).ok()).toBe(true);
+        await expect.poll(table.count).toBe(2);
+      } finally {
+        table.release();
+      }
+      await expect(planRow(page, original.id)).toHaveCount(0);
+      await expect(planRows(page).locator('.exercise-name')).toHaveText('Barbell Curl');
+      await expectWeekCounts(page, [[LABEL_A, '2']]);
+      await expectWeekText(page, ['4 prescribed sets']);
     });
 
     for (const scenario of ['closed review', 'failed refresh']) {
