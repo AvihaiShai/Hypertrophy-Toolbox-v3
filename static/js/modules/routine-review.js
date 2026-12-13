@@ -24,6 +24,7 @@ const REQUEST_OPTIONS = Object.freeze({ showErrorToast: false, showLoading: fals
 const ALL_ROUTINES = 'All routines, once each';
 const WEEK_SCOPE = 'Week preview (not saved)';
 const WEEK_PROMPT = "Choose this week's routines: set how many times you'll do each one.";
+const WEEK_TOO_LARGE = 'Week totals are too large to calculate accurately. Reduce the counts.';
 const TWO_METHODS = 'Routine review gives full credit for direct work and half credit for indirect work. '
     + 'Volume targets uses a different counting method, so the totals can differ.';
 const INCOMPLETE = 'Incomplete review — the muscle totals leave out sets the app could not credit.';
@@ -144,6 +145,8 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
     let weekOpen = false;
     // Entry -> count. An entry with no count is at 0.
     const counts = new Map();
+    // Several deletes can succeed against the same cached rows before the plan refetch finishes.
+    const removedRows = new WeakSet();
     // The entries of the last accepted All payload, and that payload, which a failed refresh drops (PR-F1).
     let entries = [];
     let allData = null;
@@ -281,9 +284,13 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
         return `Week preview updated: ${countText(week.prescribed_sets, 'prescribed set')}.`;
     }
 
-    /** The body for `week`: the criterion-29 prompt while it has no rows, else its totals. */
-    function weekContent(week) {
-        return rowCount(week) === 0 ? [element('p', 'routine-review__note', WEEK_PROMPT)] : resultContent(week, true);
+    function weekContent(data, announce = false) {
+        const week = weekTotal(data, counts);
+        if (week === null) return { statusContent: [WEEK_TOO_LARGE] };
+        return {
+            statusContent: announce ? [updatedText(week)] : [],
+            bodyContent: rowCount(week) === 0 ? [element('p', 'routine-review__note', WEEK_PROMPT)] : resultContent(week, true),
+        };
     }
 
     function exerciseItem(row) {
@@ -367,8 +374,7 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
         if (rowCount(data) === 0) {
             render(scope, 'empty', { bodyContent: [element('p', 'routine-review__note', 'No exercises to review.')] });
         } else if (weekMode(scope)) {
-            const week = weekTotal(data, counts);
-            render(scope, 'ready', { statusContent: announce ? [updatedText(week)] : [], bodyContent: weekContent(week) });
+            render(scope, 'ready', weekContent(data, announce));
         } else {
             render(scope, 'ready', { bodyContent: resultContent(data) });
         }
@@ -451,9 +457,24 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
         if (key?.startsWith('count-')) heading.focus();
     }
 
-    /** The one stale signal: nothing while closed, a fresh load while open (criteria 16 and 19). */
+    // A closed or failed review may never receive the All result between deletion and re-addition.
+    function forgetRemovedRoutine(id) {
+        const rows = workoutPlanState.allExercisesCache;
+        const removed = rows.find(row => row.id === id);
+        if (!removed) return;
+        removedRows.add(removed);
+        const entry = entryOf(removed.routine);
+        if (rows.some(row => !removedRows.has(row) && entryOf(row.routine) === entry)) return;
+        counts.delete(entry);
+        entries = entries.filter(item => item !== entry);
+        if (open && shownScope === 'all' && weekOpen) {
+            render('all', 'updating', { ...weekContent(allData), keepStatus: true });
+        }
+    }
+
     function invalidate(event) {
         if (event?.detail?.reason === 'clear-workout-plan') forgetCounts();
+        if (event?.detail?.reason === 'remove-exercise') forgetRemovedRoutine(event.detail.removedRowId);
         if (open) load();
     }
 
@@ -480,10 +501,9 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
         weekOpen = !weekOpen;
         const state = region.dataset.reviewState;
         const result = shownScope === 'all' && allData !== null;
-        render('all', state, {
-            bodyContent: result ? (weekOpen ? weekContent(weekTotal(allData, counts)) : resultContent(allData)) : [],
-            keepStatus: state !== 'ready',
-        });
+        let content = {};
+        if (result) content = weekOpen ? weekContent(allData) : { bodyContent: resultContent(allData) };
+        render('all', state, { ...content, keepStatus: state !== 'ready' });
     }
 
     // A count commits on `change`, never on `input`, so nothing is announced while a value is
@@ -507,10 +527,8 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
             return;
         }
         const state = region.dataset.reviewState;
-        const week = weekTotal(allData, counts);
-        render('all', state, { bodyContent: weekContent(week), keepStatus: true });
-        if (state === 'ready') status.textContent = updatedText(week);
-        else announcePending = true;
+        render('all', state, { ...weekContent(allData, true), keepStatus: state !== 'ready' });
+        if (state !== 'ready') announcePending = true;
     }
 
     const onToggleClick = () => setOpen(!open);

@@ -4473,6 +4473,38 @@ test.describe('Routine Review', () => {
       expect(await isSamePage(page), 'no page reload').toBe(true);
     });
 
+    for (const scenario of ['closed review', 'failed refresh']) {
+      test(`recreating a routine resets only its count after a ${scenario}`, async ({ page }) => {
+        await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+        await addPlanRow(page.request, ROUTINE_B, REVIEW_BENCH, { sets: 2 });
+        const b = (await planData(page.request)).find(row => row.routine === ROUTINE_B)!;
+        await loadPlan(page);
+        await openAllReview(page);
+        await openWeekPreview(page);
+        await setWeekCount(page, LABEL_A, 1);
+        await setWeekCount(page, LABEL_B, 2);
+        await expectWeekText(page, ['7 prescribed sets']);
+
+        const closed = scenario === 'closed review';
+        if (closed) await reviewToggle(page).click();
+        else await page.route(isReviewUrl, route => route.fulfill({ status: 200, json: REVIEW_FAILURE }));
+        const requests = collectReviewRequests(page);
+        await removePlanRow(page, b.id);
+        if (!closed) {
+          await expect(reviewRegion(page)).toHaveAttribute('data-review-state', 'error');
+          await page.unroute(isReviewUrl);
+        }
+        await addThroughForm(page, 'Barbell Curl', 3, 'Workout B');
+        if (closed) {
+          expect(requests).toHaveLength(0);
+          await openReview(page);
+        }
+        await expect(reviewRegion(page)).toHaveAttribute('data-review-state', 'ready');
+        await expectWeekCounts(page, [[LABEL_A, '1'], [LABEL_B, '0']]);
+        await expectWeekText(page, ['3 prescribed sets'], ['Barbell Curl']);
+      });
+    }
+
     test('an execution-style change, a removed routine and Clear Plan update the open preview', async ({ page }) => {
       // #885 criteria 20, 21 and 30 (execution style, remove, a routine that returns, clear).
       await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);

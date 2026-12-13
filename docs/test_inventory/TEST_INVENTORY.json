@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 993
+      "tests": 995
     },
     "specs": [
       {
@@ -249,11 +249,11 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 127
+        "tests": 129
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1287
+    "total_tests": 1289
   },
   "pytest": {
     "collected_deterministic": 5664,
@@ -1141,7 +1141,7 @@
       },
       {
         "file": "static/js/modules/__tests__/exercises.test.js",
-        "name": "removeExercise - success path > C6: notifies with exactly the reason \"remove-exercise\""
+        "name": "removeExercise - success path > C6: notifies with the reason \"remove-exercise\" and the confirmed row ID"
       },
       {
         "file": "static/js/modules/__tests__/exercises.test.js",
@@ -1553,7 +1553,19 @@
       },
       {
         "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > lifetime > forgets the count when both removals finish before the plan refetch"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > lifetime > keeps counts for remaining routines and removes stale inputs before the refresh settles"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
         "name": "week preview (#885) > lifetime > reads and writes no browser storage or cookie, and a fresh instance (a reload) starts collapsed at 0 (criteria 2, 19, 25)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "week preview (#885) > lifetime > warns instead of showing rounded totals and recovers when the count is reduced"
       },
       {
         "file": "static/js/modules/__tests__/routine-review.test.js",
@@ -2301,6 +2313,14 @@
       },
       {
         "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "weekTotal on the example plan > rejects an unsafe sum or product without penalizing skipped routines"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
+        "name": "weekTotal on the example plan > rejects unsafe excluded sets and unsupported rounds even when prescribed sets are safe"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-preview.test.js",
         "name": "weekTotal with rows that have no routine name > criterion 16: A 0, Unassigned 2"
       },
       {
@@ -2691,7 +2711,7 @@
         "file": "static/js/modules/__tests__/recovery-notice.test.js"
       },
       {
-        "cases": 54,
+        "cases": 57,
         "file": "static/js/modules/__tests__/routine-review.test.js"
       },
       {
@@ -2719,7 +2739,7 @@
         "file": "static/js/modules/__tests__/volume-splitter.test.js"
       },
       {
-        "cases": 46,
+        "cases": 48,
         "file": "static/js/modules/__tests__/week-preview.test.js"
       },
       {
@@ -2743,7 +2763,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 431,
+    "total_cases": 436,
     "total_files": 21
   }
 }
