@@ -791,7 +791,7 @@ The owner confirmed all 26 proposed dispositions in the Response matrix.
 | Packet | What changed | Amendment |
 |---|---|---|
 | P1 | Pins the base revision and the evaluation inputs before any instruction change. Audits the complete instruction set with one recorded disposition per file ("no change" is valid): 10 charters, 8 commands, 6 skills, 6 rules and 5 hooks under `.claude/` (hooks read-only); root `CLAUDE.md` and `AGENTS.md`; the six folder-level `CLAUDE.md` files (`e2e/`, `routes/`, `static/js/`, `templates/`, `tests/`, `utils/`); the 9 tracked files in `docs/ai_workflow/`; task handoffs. Records the baseline of token usage, execution time, unnecessary agent calls and quality from existing records only; what cannot be measured offline stays unknown. Its Evidence lands by PR, written by `product-manager`. | 1, 6, 8 |
-| Owner checkpoint | After P1, the owner approves the findings table before any instruction edit. Waiting on it: P2, P4, P8, P6b, and the `CONSULT_PROTOCOL.md` part of P3. P3's code and tests and P6a do not wait. | 2 |
+| Owner checkpoint | After P1, the owner approves the findings table before any instruction edit. Every implementation packet waits for it: P2, P3 (code, tests and `CONSULT_PROTOCOL.md`), P4, P8, P6a and P6b. | 2 |
 | P8 (new) | Instruction refactor; see below. | 3, 8 |
 | P3 | Smoke checks are planned within A5; they run only on separate authorization. Actual model versions are recorded where verifiable; an unknown version stays `unverified`. | 5, 9 |
 | P5 | Benchmarks record the exact model version. Model quality is evaluated separately from instruction quality. | 4, 9 |
@@ -807,7 +807,9 @@ shared rule ends with one canonical home, with pointers elsewhere.
   rewrites. Charters go in priority order.
 - Guidance is removed only where P1 shows it duplicated or stale.
 - A change to reviewer behavior ships only after it passes P5. Until then it
-  stays unmerged; the rest of P8 does not wait for it.
+  stays unmerged; the rest of P8 does not wait for it. Citation-only corrections
+  that preserve reviewer behavior do not require P5; this covers P2's charter
+  reference corrections as well as P8.
 - Hook, permission and enforcement changes are out of P8 and need separate
   approval. P8 creates and deletes no file in the four globbed directories.
 - Results are measured against the P1 baseline.
@@ -817,12 +819,12 @@ shared rule ends with one canonical home, with pointers elsewhere.
 | Each P8 PR (`AI workflow / agent config` row) | `tests/test_agent_workflow_contracts.py`; `tests/test_consult_adapter.py` if `QUALITY_GATE.md` "Plan-stage routing", `CONSULT_PROTOCOL.md` or `manager.md` changes | manual dry-run; pyright baseline diff and inventory regen only if a `.py` or a test node changes | `code-reviewer` |
 
 **Revised sequence**: P0 → P1 → owner checkpoint → P2, P3, P4, P8 → P5 → P6a, P6b → P7.
-(P3's code part may start before the checkpoint; its `CONSULT_PROTOCOL.md` part waits.)
+No packet after P1 starts before the owner checkpoint.
 
 **State transitions added by the amendments**
 | Start state → event | Expected result | Test, or record / pass |
 |---|---|---|
-| P1 complete → owner checkpoint not yet given | No instruction edit starts; P3 code and P6a may proceed | Record: issue #902. Pass: no P2/P4/P8/P6b branch commits before the checkpoint |
+| P1 complete → owner checkpoint not yet given | No implementation packet starts, including P3 code and P6a | Record: issue #902. Pass: no P2/P3/P4/P8/P6a/P6b branch commits before the checkpoint |
 | Checkpoint → a P1 finding rejected | Finding marked rejected in P1 Evidence; no packet acts on it | Record: P1 Evidence. Pass: no P8 PR cites a rejected finding |
 | P8 removal candidate → neither duplicated nor shown stale | Guidance kept; disposition "no change" | Record: P8 PR description. Pass: each removal cites the P1 finding proving duplicate or stale |
 | P6a → `gpt-6.3-astra` live check fails | Default not changed; failure recorded; no fallback model substituted | Record: P6a PR description. Pass: `DEFAULT_CODEX_MODEL` unchanged on that branch |
@@ -834,6 +836,15 @@ shared rule ends with one canonical home, with pointers elsewhere.
 wider instruction scope added by amendments 1 and 3 (skills, folder-level
 `CLAUDE.md` files, task handoffs, P8) was not council-reviewed. Its review point
 is the owner checkpoint after P1, when the concrete findings table exists.
+
+**Owner decisions at Gate 2 for P0 (2026-12-13)**, recorded verbatim as the
+primary session supplied them:
+
+> All implementation packets, including P3 code and P6a, must wait for my approval of the P1 findings. Citation-only corrections that preserve reviewer behavior do not require P5.
+>
+> Keep all existing approval and spending boundaries unchanged.
+
+Edits to the Owner checkpoint row, the Revised sequence note, the first added state transition and the P8 P5 condition apply these decisions.
 
 ---
 
