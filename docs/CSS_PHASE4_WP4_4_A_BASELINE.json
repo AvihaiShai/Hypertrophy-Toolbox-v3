@@ -623,7 +623,7 @@
   },
   "snapshotManifest": {
     "win32/visual.spec.ts-snapshots": {
-      "count": 66,
+      "count": 72,
       "files": [
         "backup-desktop-dark.png",
         "backup-desktop-light.png",
@@ -637,6 +637,12 @@
         "body-composition-mobile-light.png",
         "body-composition-tablet-dark.png",
         "body-composition-tablet-light.png",
+        "configuration-desktop-dark.png",
+        "configuration-desktop-light.png",
+        "configuration-mobile-dark.png",
+        "configuration-mobile-light.png",
+        "configuration-tablet-dark.png",
+        "configuration-tablet-light.png",
         "fatigue-desktop-dark.png",
         "fatigue-desktop-light.png",
         "fatigue-mobile-dark.png",
@@ -692,7 +698,7 @@
         "workout-plan-tablet-dark.png",
         "workout-plan-tablet-light.png"
       ],
-      "nameAndSizeSha256": "1984196eba7e356646bdfb39c8adfb14491b2c29c5d66d2f7ef2d4e7d145433b"
+      "nameAndSizeSha256": "3635102267e82bef6ef6ecb7915e5c54210645e882b98afa7148a06a37de92d5"
     },
     "win32/visual-baseline-thumbnails.spec.ts-snapshots": {
       "count": 15,
@@ -716,7 +722,7 @@
       "nameAndSizeSha256": "6de75436099e4d2c949df4b233aa5f14d3f34a33ad118471ad668b319cf48ab6"
     },
     "linux/visual.spec.ts-snapshots": {
-      "count": 66,
+      "count": 72,
       "files": [
         "backup-desktop-dark.png",
         "backup-desktop-light.png",
@@ -730,6 +736,12 @@
         "body-composition-mobile-light.png",
         "body-composition-tablet-dark.png",
         "body-composition-tablet-light.png",
+        "configuration-desktop-dark.png",
+        "configuration-desktop-light.png",
+        "configuration-mobile-dark.png",
+        "configuration-mobile-light.png",
+        "configuration-tablet-dark.png",
+        "configuration-tablet-light.png",
         "fatigue-desktop-dark.png",
         "fatigue-desktop-light.png",
         "fatigue-mobile-dark.png",
@@ -785,7 +797,7 @@
         "workout-plan-tablet-dark.png",
         "workout-plan-tablet-light.png"
       ],
-      "nameAndSizeSha256": "cf52c099fbbb5601f896599569c1da01a4d4b402c4a55c129fc215075588f781"
+      "nameAndSizeSha256": "bb8aa41803025c35e5c59d92cc4a0b267d01c166bfeb9e5bf46402162b3a8e7a"
     },
     "linux/visual-baseline-thumbnails.spec.ts-snapshots": {
       "count": 15,
@@ -806,7 +818,7 @@
         "plan-tablet-light-advanced.png",
         "plan-tablet-light-simple.png"
       ],
-      "nameAndSizeSha256": "42590d49c43c0bb2bc738896468a3bd8773543f189504c07805b79ef2a650c8f"
+      "nameAndSizeSha256": "7557d840844714a24dfc830c034aa9288e26cc952333cbd0f4506d721c046591"
     }
   },
   "fatigueBaselines": {
