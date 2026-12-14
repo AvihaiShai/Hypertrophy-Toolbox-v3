@@ -2176,3 +2176,71 @@ svg[id^="body-posterior-hypertrophy-advanced"] .muscle-region.partial {
 .routine-review__role dt { font-weight: 600; }
 .routine-review .routine-review__role dd { margin: 0; }
 .routine-review .routine-review__roles + .routine-review__detail-line { margin-top: 4px; }
+
+/* Week preview (#885): the Preview a week disclosure, its count list and the routine headings
+   in its totals. The panel is hidden and empty outside the review on All. */
+.routine-review__week:not([hidden]) {
+    display: grid;
+    justify-items: start;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.routine-review__week > * { max-width: 100%; }
+
+.routine-review__week-toggle {
+    text-align: start;
+    overflow-wrap: anywhere;
+}
+
+.routine-review__week-toggle::after {
+    content: "";
+    flex: 0 0 auto;
+    width: 6px;
+    height: 6px;
+    border-right: 2px solid currentcolor;
+    border-bottom: 2px solid currentcolor;
+    transform: translateY(-2px) rotate(45deg);
+}
+
+.routine-review__week-toggle[aria-expanded="true"]::after {
+    transform: translateY(2px) rotate(-135deg);
+}
+
+.routine-review .routine-review__week-counts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+    gap: 8px 24px;
+    justify-self: stretch;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.routine-review__week-count {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 8px;
+    min-width: 0;
+}
+
+/* base.css sizes every label with --type-body; the review keeps one text size. */
+.routine-review__week-label {
+    min-width: 0;
+    margin: 0;
+    font-size: inherit;
+    overflow-wrap: anywhere;
+}
+
+.routine-review .routine-review__week-input { width: 64px; }
+
+.routine-review__week-note {
+    grid-column: 1 / -1;
+    color: var(--ink-2);
+}
+
+.routine-review .routine-review__week-routine {
+    margin: 0 0 4px;
+    font: 600 14px/20px Inter, sans-serif;
+}

@@ -1,7 +1,7 @@
 import { showToast } from './toast.js';
 import { fetchWorkoutPlan, resetWorkoutControlsToDefaults } from './workout-plan.js';
 import { notifyVolumeAffectingPlanChange } from './workout-plan-events.js';
-import { api } from './fetch-wrapper.js';
+import { postPlanEdit } from './plan-membership.js';
 
 // Track exercises being deleted to prevent double-delete
 const deletingExercises = new Set();
@@ -22,7 +22,7 @@ export async function removeExercise(exerciseId) {
     deletingExercises.add(exerciseId);
 
     try {
-        const result = await api.post("/remove_exercise", { id: exerciseId }, {
+        const result = await postPlanEdit("/remove_exercise", { id: exerciseId }, {
             headers: { "Content-Type": "application/json" },
             showLoading: false,
             showErrorToast: false,
@@ -50,7 +50,7 @@ export async function clearWorkoutPlan() {
             }
         }
 
-        const result = await api.post('/clear_workout_plan', null, {
+        const result = await postPlanEdit('/clear_workout_plan', null, {
             headers: { 'Content-Type': 'application/json' },
             showLoading: false,
             showErrorToast: false,

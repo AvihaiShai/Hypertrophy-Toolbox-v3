@@ -24,6 +24,76 @@ class TestWorkoutPlanPage:
 class TestAddExercise:
     """Tests for POST /add_exercise endpoint."""
 
+    @pytest.mark.parametrize("legacy", [False, True], ids=["ordered", "legacy"])
+    @pytest.mark.parametrize("with_peers", [False, True], ids=["first", "existing"])
+    def test_add_exercise_returns_inserted_row_id(
+        self, client, clean_db, exercise_factory, workout_plan_factory, legacy, with_peers,
+    ):
+        exercise = exercise_factory("Bench Press")
+        peers = []
+        if with_peers:
+            peers.append(workout_plan_factory(exercise_name=exercise_factory("Dips"), routine="Push"))
+        workout_plan_factory(exercise_name=exercise, routine="Other")
+        if with_peers:
+            peers.append(workout_plan_factory(exercise_name=exercise_factory("Shoulder Press"), routine="Push"))
+        if legacy:
+            clean_db.execute_query("ALTER TABLE user_selection DROP COLUMN exercise_order")
+        payload = {
+            "routine": "Push", "exercise": exercise, "sets": 3,
+            "min_rep_range": 8, "max_rep_range": 12, "rir": 2, "weight": 80,
+        }
+
+        response = client.post("/add_exercise", json=payload)
+        assert response.status_code == 200
+        body = response.get_json()
+        assert body["ok"] is True
+        assert body["message"] == "Exercise added successfully"
+        saved = clean_db.fetch_one(
+            "SELECT id FROM user_selection WHERE routine = ? AND exercise = ?", ("Push", exercise),
+        )
+        assert saved is not None
+        assert type(body["data"]["id"]) is int
+        assert body["data"]["id"] == saved["id"]
+        assert body["data"]["peer_ids"] == peers
+        assert all(type(row_id) is int for row_id in body["data"]["peer_ids"])
+
+        duplicate = client.post("/add_exercise", json=payload)
+        assert duplicate.status_code == 400
+        error = duplicate.get_json()
+        assert error["error"]["code"] == "VALIDATION_ERROR"
+        assert "id" not in (error.get("data") or {})
+        assert "peer_ids" not in (error.get("data") or {})
+
+    @pytest.mark.parametrize("legacy", [False, True], ids=["ordered", "legacy"])
+    def test_add_exercise_rolls_back_if_peer_lookup_fails(
+        self, client, clean_db, exercise_factory, monkeypatch, legacy,
+    ):
+        from utils.database import DatabaseHandler
+
+        exercise = exercise_factory("Bench Press")
+        if legacy:
+            clean_db.execute_query("ALTER TABLE user_selection DROP COLUMN exercise_order")
+        fetch_all = DatabaseHandler.fetch_all
+        inserted = []
+
+        def fail_peer_lookup(db, query, params=None):
+            if "from user_selection" in " ".join(query.lower().split()):
+                inserted.append(db.fetch_one("SELECT id FROM user_selection WHERE exercise = ?", (exercise,)))
+                raise RuntimeError("peer lookup failed")
+            return fetch_all(db, query, params)
+
+        monkeypatch.setattr(DatabaseHandler, "fetch_all", fail_peer_lookup)
+        response = client.post("/add_exercise", json={
+            "routine": "Push", "exercise": exercise, "sets": 3,
+            "min_rep_range": 8, "max_rep_range": 12, "rir": 2, "weight": 80,
+        })
+        assert len(inserted) == 1 and inserted[0] is not None
+        assert response.status_code == 500
+        error = response.get_json()
+        assert error["error"]["code"] == "INTERNAL_ERROR"
+        assert not {"id", "peer_ids"}.intersection(error.get("data") or {})
+        assert clean_db.fetch_one("SELECT id FROM user_selection WHERE exercise = ?", (exercise,)) is None
+
     def test_add_exercise_success(self, client, clean_db, exercise_factory):
         """Should add exercise to workout plan."""
         exercise_factory("Bench Press")

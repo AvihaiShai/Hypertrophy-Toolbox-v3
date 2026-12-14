@@ -1,4 +1,4 @@
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Union
 
 from utils.database import DatabaseHandler
 from utils.filter_predicates import FilterPredicates
@@ -29,6 +29,22 @@ class ExerciseManager:
         weight: Optional[float],
         rpe: Optional[float] = None,
     ) -> str:
+        result = ExerciseManager.add_exercise_with_id(
+            routine, exercise, sets, min_rep_range, max_rep_range, rir, weight, rpe,
+        )
+        return result if isinstance(result, str) else "Exercise added successfully."
+
+    @staticmethod
+    def add_exercise_with_id(
+        routine: str,
+        exercise: str,
+        sets: int,
+        min_rep_range: int,
+        max_rep_range: int,
+        rir: Optional[int],
+        weight: Optional[float],
+        rpe: Optional[float] = None,
+    ) -> Union[Dict[str, Any], str]:
         """Add a selection entry, preventing duplicate routine/exercise pairs."""
         # Zero weight is valid for bodyweight and assisted exercises.
         if not routine or not exercise or any(
@@ -89,6 +105,7 @@ class ExerciseManager:
                     db.execute_query(
                         insert_query_with_order,
                         (routine, exercise, parsed_sets, parsed_min_reps, parsed_max_reps, rir, weight, rpe, next_order),
+                        commit=False,
                     )
                     logger.debug(
                         "Inserted exercise '%s' into routine '%s' with order %d",
@@ -101,12 +118,21 @@ class ExerciseManager:
                     db.execute_query(
                         insert_query_without_order,
                         (routine, exercise, parsed_sets, parsed_min_reps, parsed_max_reps, rir, weight, rpe),
+                        commit=False,
                     )
                     logger.warning(
                         "Inserted exercise '%s' without exercise_order (legacy schema detected)",
                         exercise,
                     )
-                return "Exercise added successfully."
+                inserted = db.fetch_one("SELECT last_insert_rowid() AS id")
+                if not inserted or not isinstance(inserted.get("id"), int):
+                    raise RuntimeError("Missing plan row id after insert")
+                # A deletion in another tab must not separate this lookup from the insert.
+                peers = db.fetch_all(
+                    "SELECT id FROM user_selection WHERE routine = ? AND id != ? ORDER BY id",
+                    (routine, inserted["id"]),
+                )
+                return {"id": inserted["id"], "peer_ids": [row["id"] for row in peers]}
         except Exception:
             logger.exception("Database error while adding exercise")
             return "Failed to add exercise"

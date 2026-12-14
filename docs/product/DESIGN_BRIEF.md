@@ -355,6 +355,14 @@ Cards show the routine, exercise and prescription at a glance. Details reveals t
 remaining row fields and actions. Cards and table rows share the same data and editing
 controls. Linked exercises use a neutral rail and a Superset badge in both themes.
 
+Inside the open review on All, a small **Preview a week** button with the review's chevron
+sits below the status line. Opening it lists one count per routine in auto-filling columns
+of at least 280 px, as the muscle totals use: the routine as its tab shows it, then a 64 px
+native number field. The Unassigned entry carries the note "rows with no routine name" in
+`--ink-2` below its label. The week's totals reuse the review's type and colours, and its
+exercises sit under each routine's "<routine> × N" heading in Inter 600 at 14 / 20 px. Every
+colour is a theme token, so one rule set serves both themes.
+
 ### Configuration
 
 Configuration follows Profile in the menu and desktop bar. From 1360 through 1535 px, destination and utility links use 13 px text with a 4 px icon gap and 4 px side padding. The compact rule adds one unlayered rule to `navbar.css`, bringing the count to 41 rules overall and 37 unlayered.
