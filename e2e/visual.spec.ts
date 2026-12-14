@@ -4,12 +4,15 @@ import { PROFILE_DASHBOARD } from './profile-view-fixture';
 import {
   expectFullPageScreenshot,
   installDeterminism,
+  pinnedChromium,
   prepareForScreenshot,
   visualScreenshotOptions,
   waitForProfileVisualContent,
   waitForVisualReady,
   type VisualTheme,
 } from './visual-helpers';
+
+test.use(pinnedChromium);
 
 const pages = [
   { name: 'welcome', route: ROUTES.HOME },

@@ -16,7 +16,10 @@ export function frameConfig(check: string | undefined) {
   }
   const run = process.env.FRAME_RUN;
   const baseURL = process.env.FRAME_URL;
-  const chromium = defaults.projects?.filter(project => project.name === 'chromium');
+  // The legacy Log config can select a check without FRAME_CHECK or FRAME_RUN.
+  const chromium = defaults.projects
+    ?.filter(project => project.name === 'chromium')
+    .map(project => ({ ...project, use: { ...project.use, channel: undefined } }));
   return defineConfig({
     testDir: __dirname,
     testMatch: check ?? NO_CHECK,
