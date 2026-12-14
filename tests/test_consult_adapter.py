@@ -119,6 +119,32 @@ def read_log(log: Path) -> list[dict]:
     return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line]
 
 
+def _refuse_non_json_constant(token: str) -> None:
+    raise ValueError(f"the session log must be strict JSON; found {token}")
+
+
+def read_session_log(record_root: Path) -> list[dict]:
+    """The adapter's `consult-log.jsonl`, parsed as strict JSON (no NaN/Infinity)."""
+    text = (record_root / consult.CONSULT_LOG_NAME).read_text(encoding="utf-8")
+    return [
+        json.loads(line, parse_constant=_refuse_non_json_constant)
+        for line in text.splitlines()
+        if line
+    ]
+
+
+# The session log's allowlist, exactly. A key added here without a decision is
+# the failure this set exists to catch.
+LOG_KEYS = {
+    "schema_version", "at", "consult_id", "direction", "status",
+    "model_requested", "model_answered", "model_check", "cli_version",
+    "duration_ms", "cost_usd", "usage", "record",
+}
+USAGE_KEYS = {
+    "input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens",
+}
+
+
 # --------------------------------------------------------------------------
 # Success, both directions
 # --------------------------------------------------------------------------
@@ -167,18 +193,27 @@ def test_record_reports_the_model_that_answered_not_the_one_requested(tmp_path: 
 
     Echoing the `--model` argument back into the record could never do that, so
     the fixture deliberately answers as a different model than it was asked for.
+    The request is a full, dated ID, so its absence is a `mismatch`: a limitation
+    flagged on the record and the log line, while the answer stays an advisory
+    success with an unchanged exit code.
     """
     log = tmp_path / "fixture.log"
-    _, record = run_consult_cli(
+    record_root = tmp_path / "records"
+    code, record = run_consult_cli(
         "ask-claude",
         write_request(tmp_path),
-        tmp_path / "records",
+        record_root,
         env=fixture_env("claude", "success", log),
-        extra=["--model", "some-model-we-asked-for"],
+        extra=["--model", "some-model-we-asked-for-20990101"],
     )
 
-    assert record["callee"]["model_requested"] == "some-model-we-asked-for"
+    assert record["callee"]["model_requested"] == "some-model-we-asked-for-20990101"
     assert record["callee"]["model_answered"] == "fixture-model-that-answered"
+    assert record["callee"]["model_check"] == "mismatch"
+    assert read_session_log(record_root)[-1]["model_check"] == "mismatch"
+    assert code == consult.EXIT_SUCCESS
+    assert record["status"] == "success"
+    assert "Advisory until the caller verifies it" in record["advisory"]
 
 
 def test_a_rerun_cannot_return_the_previous_runs_answer(tmp_path: Path) -> None:
@@ -472,6 +507,1199 @@ def test_every_status_maps_to_a_distinct_exit_code() -> None:
         "cancelled": 5,
     }
     assert len(set(mapping.values())) == len(mapping)
+
+
+_SLEEP = {"CONSULT_FIXTURE_SLEEP": "30"}
+
+
+@pytest.mark.parametrize(
+    ("subcommand", "vendor", "mode", "extra", "env_extra",
+     "status", "kind", "exit_code", "children", "metadata_null"),
+    [
+        pytest.param("ask-claude", "claude", "success", [], {},
+                     "success", None, 0, 1, False, id="claude-success"),
+        pytest.param("ask-codex", "codex", "success", [], {},
+                     "success", None, 0, 1, True, id="codex-success"),
+        pytest.param("ask-claude", "claude", "needs_input", [], {},
+                     "needs_input", None, 3, 1, False, id="claude-needs-input"),
+        pytest.param("ask-claude", "claude", "nonzero_exit", [], {},
+                     "error", "nonzero_exit", 1, 1, True, id="claude-nonzero"),
+        pytest.param("ask-codex", "codex", "nonzero_exit", [], {},
+                     "error", "nonzero_exit", 1, 1, True, id="codex-nonzero"),
+        pytest.param("ask-claude", "claude", "sleep", ["--timeout", "2"], _SLEEP,
+                     "timeout", "timeout", 4, 1, True, id="claude-timeout"),
+        pytest.param("ask-codex", "codex", "sleep", ["--timeout", "2"], _SLEEP,
+                     "timeout", "timeout", 4, 1, True, id="codex-timeout"),
+        pytest.param("ask-claude", "claude", "oversize", ["--max-output-bytes", "1024"], {},
+                     "error", "output_limit_exceeded", 1, 1, True, id="claude-output-limit"),
+        pytest.param("ask-claude", "claude", "not_json", [], {},
+                     "error", "malformed_result", 1, 1, True, id="claude-not-json"),
+        pytest.param("ask-codex", "codex", "not_json", [], {},
+                     "error", "malformed_result", 1, 1, True, id="codex-not-json"),
+        pytest.param("ask-claude", "claude", "schema_violation", [], {},
+                     "error", "schema_violation", 1, 1, False, id="claude-schema-violation"),
+        pytest.param("ask-claude", "claude", "cli_unavailable", [], {},
+                     "error", "cli_unavailable", 1, 0, True, id="cli-unavailable"),
+        pytest.param("ask-claude", "claude", "bad_request", [], {},
+                     "error", "bad_request", 1, 0, True, id="bad-request"),
+    ],
+)
+def test_each_outcome_spawns_at_most_one_child_and_writes_one_v2_record_and_log_line(
+    tmp_path: Path,
+    subcommand: str,
+    vendor: str,
+    mode: str,
+    extra: list[str],
+    env_extra: dict[str, str],
+    status: str,
+    kind: str | None,
+    exit_code: int,
+    children: int,
+    metadata_null: bool,
+) -> None:
+    """A failure is reported, never papered over by a second attempt.
+
+    At most one consult child after the `--version` probe, one version-2 record
+    and exactly one version-2 session log line whose keys are exactly the
+    allowlist -- for every terminal outcome the adapter can reach, in both
+    directions. `cli_unavailable` and `bad_request` start no child at all, and
+    `bad_request` pins the callee that `main()` builds by hand.
+    """
+    log = tmp_path / "fixture.log"
+    record_root = tmp_path / "records"
+    env = {**fixture_env(vendor, mode, log), **env_extra}
+    request = write_request(tmp_path)
+    if mode == "cli_unavailable":
+        env["CONSULT_CLAUDE_CLI"] = str(tmp_path / "no-such-cli.py")
+    if mode == "bad_request":
+        request.write_text(json.dumps({"objective": "no question field"}), encoding="utf-8")
+    code, record = run_consult_cli(subcommand, request, record_root, env=env, extra=extra)
+
+    assert code == exit_code
+    assert record["status"] == status
+    assert (record["error"] or {}).get("kind") == kind
+    assert record["schema_version"] == 2
+
+    invocations = read_log(log)
+    consult_children = [entry for entry in invocations if "--version" not in entry["argv"]]
+    assert len(consult_children) == children, "never a second consult child"
+    assert len(invocations) == 2 * children, "one version probe per consult child"
+
+    lines = read_session_log(record_root)
+    assert len(lines) == 1
+    line = lines[0]
+    assert line["consult_id"] == "row"
+    assert line["schema_version"] == 2
+    assert set(line) == LOG_KEYS
+    assert line["status"] == status
+    assert line["model_check"] == record["callee"]["model_check"]
+    for usage in (record["usage"], line["usage"]):
+        assert usage is None or set(usage) == USAGE_KEYS
+    if metadata_null:
+        for evidence, callee in ((record, record["callee"]), (line, line)):
+            assert evidence["cost_usd"] is None
+            assert evidence["usage"] is None
+            assert callee["model_answered"] is None
+            assert callee["model_check"] == "unverified"
+
+
+@pytest.mark.parametrize(
+    ("subcommand", "vendor", "model_flag"),
+    [("ask-claude", "claude", "--model"), ("ask-codex", "codex", "-m")],
+)
+def test_a_rejected_model_is_a_typed_error_naming_it_and_the_adapter_makes_one_attempt(
+    tmp_path: Path, subcommand: str, vendor: str, model_flag: str
+) -> None:
+    """The CLI refuses the alias. The adapter names it and does not try again.
+
+    The fixture's refusal deliberately leaves the model out of its own stderr,
+    so the name in the error detail can only have come from the adapter. The
+    no-retry evidence is the invocation count at the end -- one consult child,
+    carrying the requested model once -- because what a CLI does internally the
+    adapter cannot see. The "one attempt" sentence is only a pin on the text.
+    """
+    requested = "fixture-alias-the-cli-refuses"
+    log = tmp_path / "fixture.log"
+    code, record = run_consult_cli(
+        subcommand,
+        write_request(tmp_path),
+        tmp_path / "records",
+        env=fixture_env(vendor, "model_rejected", log),
+        extra=["--model", requested],
+    )
+
+    assert code == consult.EXIT_ERROR
+    assert record["status"] == "error"
+    assert record["error"]["kind"] == "nonzero_exit"
+    assert repr(requested) in record["error"]["detail"]
+    # A text pin only; the invocation count below is what proves no retry.
+    assert (
+        "the adapter made one attempt and did not retry or request another model"
+        in record["error"]["detail"]
+    )
+    assert record["callee"]["model_requested"] == requested
+    assert record["callee"]["model_answered"] is None
+    assert record["callee"]["model_check"] == "unverified"
+
+    invocations = read_log(log)
+    assert len(invocations) == 2, "a refusal must not trigger a second consult child"
+    consult_argv = invocations[1]["argv"]
+    assert consult_argv.count(model_flag) == 1
+    assert consult_argv[consult_argv.index(model_flag) + 1] == requested
+
+
+@pytest.mark.parametrize(
+    ("mode", "stderr_text", "cost", "usage", "answered", "check"),
+    [
+        # A billed run that still exited non-zero: its envelope is read once,
+        # best effort, and what the CLI reported is kept.
+        pytest.param("nonzero_envelope", "fixture billed the run, then failed", 0.0123,
+                     {"input_tokens": 11, "output_tokens": 7,
+                      "cache_creation_input_tokens": 0, "cache_read_input_tokens": 5},
+                     "fixture-asked-20990101,fixture-second", "match", id="envelope"),
+        # Nothing parseable on stdout: nothing is kept.
+        pytest.param("nonzero_exit", "fixture failed on purpose", None, None, None,
+                     "unverified", id="no-envelope"),
+    ],
+)
+def test_a_nonzero_exit_keeps_envelope_metadata_without_moving_the_outcome(
+    tmp_path: Path,
+    mode: str,
+    stderr_text: str,
+    cost: float | None,
+    usage: dict | None,
+    answered: str | None,
+    check: str,
+) -> None:
+    log = tmp_path / "fixture.log"
+    record_root = tmp_path / "records"
+    code, record = run_consult_cli(
+        "ask-claude",
+        write_request(tmp_path),
+        record_root,
+        env=fixture_env(
+            "claude", mode, log,
+            CONSULT_FIXTURE_ANSWERED="fixture-asked-20990101,fixture-second",
+        ),
+        extra=["--model", "fixture-asked-20990101"],
+    )
+
+    assert code == consult.EXIT_ERROR
+    assert record["status"] == "error"
+    assert record["result"] is None
+    assert record["error"]["kind"] == "nonzero_exit"
+    assert record["error"]["detail"].endswith(f"stderr: {stderr_text}")
+    assert len(read_log(log)) == 2, "one version probe, then exactly one consult child"
+    lines = read_session_log(record_root)
+    assert len(lines) == 1
+    for evidence, callee in ((record, record["callee"]), (lines[0], lines[0])):
+        assert evidence["status"] == "error"
+        assert evidence["cost_usd"] == cost
+        assert evidence["usage"] == usage
+        assert callee["model_answered"] == answered
+        assert callee["model_check"] == check
+
+
+@pytest.mark.parametrize(
+    ("subcommand", "vendor", "present", "absent"),
+    [
+        ("ask-claude", "claude",
+         [("--max-budget-usd", "1.0"), ("--permission-mode", "plan")], ["--json"]),
+        ("ask-codex", "codex", [("-s", "read-only")], ["--json"]),
+    ],
+)
+def test_the_consult_child_argv_keeps_its_budget_and_read_only_bounds(
+    tmp_path: Path,
+    subcommand: str,
+    vendor: str,
+    present: list[tuple[str, str]],
+    absent: list[str],
+) -> None:
+    """Read from what the child actually received, not from the builder.
+
+    P3 adds observability only: the default budget, the read-only bound and
+    the absence of `--json` are what the child sees before and after it.
+    """
+    log = tmp_path / "fixture.log"
+    code, _ = run_consult_cli(
+        subcommand, write_request(tmp_path), tmp_path / "records",
+        env=fixture_env(vendor, "success", log),
+    )
+    assert code == consult.EXIT_SUCCESS
+    consult_argv = read_log(log)[1]["argv"]
+    for flag, value in present:
+        assert consult_argv[consult_argv.index(flag) + 1] == value
+    for flag in absent:
+        assert flag not in consult_argv
+
+
+# --------------------------------------------------------------------------
+# Model and usage observability
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("requested", "answered", "expected"),
+    [
+        ("fixture-a-1-20990101", ["fixture-a-1-20990101"], "match"),
+        # A two-model answer is the normal `claude` case and still a match.
+        ("fixture-a-1-20990101", ["fixture-a-1-20990101", "fixture-b-2"], "match"),
+        # The requested ID need not come first in the answered list.
+        ("fixture-b-2-20990101", ["fixture-a-1", "fixture-b-2-20990101"], "match"),
+        # An exact hit wins even beside an ID the bounds would alter.
+        ("fixture-a-1-20990101", ["fixture-a-1-20990101", "odd model"], "match"),
+        ("fixture-a-1-20990101", ["fixture-b-2"], "mismatch"),
+        ("fixture-a-1-20990101", ["fixture-b-2-20990101", "fixture-c-3"], "mismatch"),
+        # Ambiguous with the request: an answered ID that extends it (a suffix
+        # variant) or is a proper prefix of it (a family or alias echo).
+        ("fixture-a-1-20990101", ["fixture-a-1-20990101[1m]"], "unverified"),
+        ("fixture-a-1-20990101", ["fixture-a-1"], "unverified"),
+        ("fixture-a-1-20990101", ["fixture-b-2", "fixture-a"], "unverified"),
+        # Containment, not only prefixes: a provider-qualified form holds the
+        # request in the middle, and an echo can be any part of the request.
+        ("fixture-a-1-20990101", ["us.fixture-a-1-20990101-v1:0"], "unverified"),
+        ("fixture-a-1-20990101", ["a-1-2099"], "unverified"),
+        # Dated means ASCII digits; other Unicode digits do not make an ID dated.
+        ("x-١٢٣٤٥٦٧٨", ["fixture-b-2"], "unverified"),
+        # Not well formed: the bounds would alter the ID, so it proves nothing,
+        # alone or beside a well-formed one.
+        ("fixture-a-1-20990101", ["odd model"], "unverified"),
+        ("fixture-a-1-20990101", ["m" * 101], "unverified"),
+        ("fixture-a-1-20990101", ["fixture-b-2", "odd,model"], "unverified"),
+        # An undated request is never judged, whatever the answered set says:
+        # absent, extended, or echoed back exactly. An echo proves nothing.
+        ("alias", ["fixture-b-2-20990101"], "unverified"),
+        ("fixture-a-1", ["fixture-b-2-20990101"], "unverified"),
+        ("fixture-a-1", ["fixture-a-1-20990101"], "unverified"),
+        ("alias", ["alias"], "unverified"),
+        ("fixture-a-1", ["fixture-a-1", "fixture-b-2"], "unverified"),
+        ("fixture-a-1-20990101", [], "unverified"),
+    ],
+)
+def test_model_check_judges_only_dated_requests(
+    requested: str, answered: list[str], expected: str
+) -> None:
+    assert consult.check_model(requested, answered) == expected
+
+
+# A real-shaped `modelUsage` entry: an object carrying validated numbers. Every
+# row below that pins the identifier rules uses it, so the entry rule (C) can
+# never be the reason such a row passes.
+_E = {"inputTokens": 1, "costUSD": 0.01}
+_R = "fixture-asked-20990101"
+_HAIKU_45 = "claude-haiku-4-5-20251001"
+
+
+@pytest.mark.parametrize(
+    ("requested", "model_usage", "expected"),
+    [
+        # Preserved: genuine matches and mismatches, including the real-shaped
+        # two-model case whose undated auxiliary is not ambiguous with the request.
+        pytest.param(_R, {_R: _E}, "match", id="exact-single"),
+        pytest.param(_R, {_R: {"inputTokens": 0, "costUSD": 0.0}}, "match", id="exact-zero-entry"),
+        pytest.param(_HAIKU_45, {_HAIKU_45: _E, "claude-haiku-5-5": _E}, "match",
+                     id="real-shaped-multi-match"),
+        pytest.param(_HAIKU_45, {"claude-sonnet-4-5-20250929": _E, "claude-haiku-5-5": _E},
+                     "mismatch", id="real-shaped-multi-mismatch"),
+        pytest.param(_R, {"fixture-other-20990101": _E}, "mismatch", id="genuine-single-mismatch"),
+        # A dated version bump is not swallowed by the comparison key.
+        pytest.param("fixture-a-1-20990101", {"fixture-a-12-20990101": _E}, "mismatch",
+                     id="version-bump"),
+        # A: case- and separator-only differences never establish a substitution.
+        pytest.param(_R, {"FIXTURE-ASKED-20990101": _E}, "unverified", id="upper-case"),
+        pytest.param(_R, {"fixture-asked_20990101": _E}, "unverified", id="underscore"),
+        pytest.param(_R, {"fixture.asked.20990101": _E}, "unverified", id="dots"),
+        pytest.param(_R, {"fixture-asked@20990101": _E}, "unverified", id="at-sign"),
+        pytest.param(_R, {"fixtureasked20990101": _E}, "unverified", id="no-separators"),
+        pytest.param(_R, {"Fixture-Asked-20990101": _E, "fixture-other-20990101": _E},
+                     "unverified", id="mixed-case-beside-other"),
+        # B: an ID with no ASCII letter or digit, or a placeholder, names no model.
+        # (A punctuation-only ID is also caught by A: its empty key is contained
+        # in every key.)
+        pytest.param(_R, {"...": _E}, "unverified", id="dots-only"),
+        pytest.param(_R, {"-": _E}, "unverified", id="dash-only"),
+        pytest.param(_R, {"[]": _E}, "unverified", id="brackets-only"),
+        pytest.param(_R, {"fixture-other-20990101": _E, "...": _E}, "unverified",
+                     id="dots-beside-other"),
+        pytest.param(_R, {"undefined": _E}, "unverified", id="placeholder-undefined"),
+        pytest.param(_R, {"NULL": _E}, "unverified", id="placeholder-null-upper"),
+        pytest.param(_R, {"fixture-other-20990101": _E, "unknown": _E}, "unverified",
+                     id="placeholder-beside-other"),
+        # A blank key is invalid too: it must not let a mismatch through.
+        pytest.param(_R, {"": _E, "fixture-other-20990101": _E}, "unverified",
+                     id="blank-beside-other"),
+        pytest.param(_R, {"  ": _E, "fixture-other-20990101": _E}, "unverified",
+                     id="whitespace-beside-other"),
+        pytest.param(_R, {"": _E, _R: _E}, "match", id="blank-beside-exact"),
+        pytest.param(_R, {"": _E}, "unverified", id="blank-only"),
+        # C: an entry without a validated number is not evidence; the stored
+        # field still shows the key.
+        pytest.param(_R, {_R: None}, "unverified", id="exact-null"),
+        pytest.param(_R, {_R: 1}, "unverified", id="exact-number"),
+        pytest.param(_R, {_R: "x"}, "unverified", id="exact-string"),
+        pytest.param(_R, {_R: []}, "unverified", id="exact-list"),
+        pytest.param(_R, {_R: True}, "unverified", id="exact-true"),
+        pytest.param(_R, {_R: {}}, "unverified", id="exact-empty-object"),
+        pytest.param(_R, {_R: {"inputTokens": "lots"}}, "unverified", id="exact-string-count"),
+        # Each recognized field is read by its own rule: a count must be a count,
+        # a cost a cost. A present-but-invalid recognized field spoils the entry;
+        # an unknown field neither establishes nor spoils evidence.
+        pytest.param(_R, {_R: {"inputTokens": 0.5}}, "unverified", id="fractional-count"),
+        pytest.param(_R, {_R: {"costUSD": 10001}}, "unverified", id="cost-over-bound"),
+        pytest.param(_R, {_R: {"version": 1}}, "unverified", id="unknown-field-only"),
+        pytest.param(_R, {"fixture-other-20990101": {"contextWindow": 200000}}, "unverified",
+                     id="other-with-unknown-field-only"),
+        pytest.param(_R, {_R: {"inputTokens": 0}}, "match", id="zero-count"),
+        pytest.param(_R, {_R: {"costUSD": 0.0}}, "match", id="zero-cost-float"),
+        pytest.param(_R, {_R: {"costUSD": 0}}, "match", id="zero-cost-int"),
+        pytest.param(_R, {_R: {"inputTokens": 1, "costUSD": "x"}}, "unverified",
+                     id="present-but-invalid-spoils"),
+        pytest.param(_R, {_R: {"inputTokens": 1, "version": "x", "contextWindow": 200000}},
+                     "match", id="unknown-fields-ignored"),
+        pytest.param(_R, {_R: {"inputTokens": True}}, "unverified", id="boolean-count"),
+        pytest.param(_R, {_R: {"costUSD": -1}}, "unverified", id="negative-cost"),
+        pytest.param(_R, {_R: {"inputTokens": 10**15 + 1}}, "unverified", id="count-over-bound"),
+        # The bounds are inclusive, an integral float is a count, and an invalid
+        # unknown field beside valid recognized ones changes nothing.
+        pytest.param(_R, {_R: {"costUSD": 10000}}, "match", id="cost-at-bound"),
+        pytest.param(_R, {_R: {"inputTokens": 10**15}}, "match", id="count-at-bound"),
+        pytest.param(_R, {_R: {"inputTokens": 11.0}}, "match", id="integral-float-count"),
+        pytest.param(_R, {_R: {"inputTokens": 1, "costUSD": 0.01,
+                               "thinkingTokens": -5, "contextWindow": "big"}},
+                     "match", id="invalid-unknown-fields-ignored"),
+        pytest.param(_R, {"fixture-other-20990101": _E}, "mismatch", id="other-real-entry"),
+        # A reliable exact hit is a match whatever sits beside it.
+        pytest.param(_R, {_R: _E, "...": _E}, "match", id="exact-beside-punctuation"),
+        pytest.param(_R, {_R: _E, "odd model": _E}, "match", id="exact-beside-altered"),
+        pytest.param(_R, {_R: _E, "FIXTURE-ASKED-20990101": _E}, "match",
+                     id="exact-beside-case-variant"),
+        pytest.param(_R, {_R: _E, "fixture-asked-20990101[1m]": _E}, "match",
+                     id="exact-beside-suffix-variant"),
+        pytest.param(_R, {_R: _E, "fixture-second": None}, "match", id="exact-beside-null"),
+        # Without a reliable exact hit, any unreliable entry vetoes a verdict.
+        pytest.param(_R, {_R: None, "fixture-other-20990101": _E}, "unverified",
+                     id="null-exact-beside-other"),
+        pytest.param(_R, {"fixture-other-20990101": _E, "fixture-zzz-20990101": None},
+                     "unverified", id="other-beside-null"),
+        pytest.param(_R, {_R: None, "FIXTURE-ASKED-20990101": _E}, "unverified",
+                     id="null-exact-beside-case-variant"),
+        # Never stripped or normalized into a match.
+        pytest.param(_R, {" fixture-asked-20990101": _E}, "unverified", id="leading-space"),
+        pytest.param(_R, {"fixture-asked-20990101\u200b": _E}, "unverified",
+                     id="zero-width-space"),
+        # Documented trade-offs, pinned as they are. Once separators go, version
+        # digits run into the date (conservative: no verdict); reordered name
+        # parts are not normalized (still a mismatch).
+        pytest.param("fixture-a-4-20990101", {"fixture-a-4.2": _E}, "unverified",
+                     id="trade-off-version-runs-into-date"),
+        pytest.param("fixture-haiku-4-5-20990101", {"fixture-4-5-haiku-20990101": _E},
+                     "mismatch", id="trade-off-reordered-parts"),
+    ],
+)
+def test_model_check_reads_the_model_usage_object_as_evidence(
+    requested: str, model_usage: dict, expected: str
+) -> None:
+    """Rules A (comparison key), B (valid identifier) and C (reliable entry).
+
+    A punctuation-only ID is invalid under B and is also caught by A, because
+    its empty comparison key is contained in every key.
+    """
+    _, metadata = consult.read_claude_envelope(
+        json.dumps({"modelUsage": model_usage}).encode("utf-8")
+    )
+    # The judged set is every key the CLI reported, blank keys included; the
+    # stored field leaves blank keys out (see the stored-set test below).
+    assert sorted(metadata.models_answered) == sorted(model_usage)
+    assert consult.check_model(
+        requested, metadata.models_answered, metadata.models_unreliable
+    ) == expected
+
+
+_RJ = json.dumps(_R)
+_OJ = json.dumps("fixture-other-20990101")
+# The requested ID with its first character written as a JSON escape: the same key.
+_RJ_ESCAPED = '"\\u0066ixture-asked-20990101"'
+_EJ = '{"inputTokens": 1, "costUSD": 0.01}'
+_MU_R = f'{{{_RJ}: {_EJ}}}'
+_MU_O = f'{{{_OJ}: {_EJ}}}'
+_USAGE_7 = ('{"input_tokens": 7, "output_tokens": 3, '
+            '"cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}')
+_USAGE_7_DICT = {"input_tokens": 7, "output_tokens": 3,
+                 "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}
+_BOTH = "fixture-asked-20990101,fixture-other-20990101"
+
+
+@pytest.mark.parametrize(
+    ("envelope_text", "check", "stored", "cost", "usage"),
+    [
+        # A requested ID that appears twice, whatever the copies say.
+        pytest.param(f'{{"modelUsage": {{{_RJ}: null, {_RJ}: {_EJ}}}}}',
+                     "unverified", _R, None, None, id="dup-requested-null-first"),
+        pytest.param(f'{{"modelUsage": {{{_RJ}: {_EJ}, {_RJ}: null}}}}',
+                     "unverified", _R, None, None, id="dup-requested-null-last"),
+        pytest.param(f'{{"modelUsage": {{{_RJ}: {_EJ}, {_RJ}: {_EJ}}}}}',
+                     "unverified", _R, None, None, id="dup-requested-identical"),
+        pytest.param(f'{{"modelUsage": {{{_RJ}: {_EJ}, {_RJ_ESCAPED}: {_EJ}}}}}',
+                     "unverified", _R, None, None, id="dup-requested-escaped-last"),
+        pytest.param(f'{{"modelUsage": {{{_RJ_ESCAPED}: {_EJ}, {_RJ}: {_EJ}}}}}',
+                     "unverified", _R, None, None, id="dup-requested-escaped-first"),
+        # A duplicated other ID beside a reliable, single exact hit.
+        pytest.param(f'{{"modelUsage": {{{_RJ}: {_EJ}, {_OJ}: {_EJ}, {_OJ}: null}}}}',
+                     "match", _BOTH, None, None, id="dup-other-beside-exact"),
+        pytest.param(f'{{"modelUsage": {{{_OJ}: null, {_OJ}: {_EJ}, {_RJ}: {_EJ}}}}}',
+                     "match", _BOTH, None, None, id="dup-other-beside-exact-reversed"),
+        # A duplicated other ID with no exact hit.
+        pytest.param(f'{{"modelUsage": {{{_OJ}: null, {_OJ}: {_EJ}}}}}',
+                     "unverified", "fixture-other-20990101", None, None, id="dup-other-alone"),
+        pytest.param(f'{{"modelUsage": {{{_OJ}: {_EJ}, {_OJ}: null}}}}',
+                     "unverified", "fixture-other-20990101", None, None,
+                     id="dup-other-alone-reversed"),
+        # A repeated `modelUsage`: no model metadata at all, in any order and
+        # whatever the copies hold.
+        pytest.param(f'{{"modelUsage": {_MU_O}, "modelUsage": {_MU_R}}}',
+                     "unverified", None, None, None, id="dup-model-usage-requested-last"),
+        pytest.param(f'{{"modelUsage": {_MU_R}, "modelUsage": {_MU_O}}}',
+                     "unverified", None, None, None, id="dup-model-usage-requested-first"),
+        pytest.param(f'{{"modelUsage": {_MU_R}, "modelUsage": {_MU_R}}}',
+                     "unverified", None, None, None, id="dup-model-usage-identical"),
+        pytest.param(f'{{"modelUsage": {_MU_R}, "modelUsage": {{}}}}',
+                     "unverified", None, None, None, id="dup-model-usage-then-empty"),
+        pytest.param(f'{{"modelUsage": {{}}, "modelUsage": {_MU_R}}}',
+                     "unverified", None, None, None, id="dup-model-usage-empty-first"),
+        pytest.param(f'{{"modelUsage": {_MU_R}, "modelUsage": null}}',
+                     "unverified", None, None, None, id="dup-model-usage-then-null"),
+        pytest.param(f'{{"modelUsage": null, "modelUsage": {_MU_R}}}',
+                     "unverified", None, None, None, id="dup-model-usage-null-first"),
+        pytest.param(f'{{"modelUsage": {_MU_R}, "modelUsage": "x"}}',
+                     "unverified", None, None, None, id="dup-model-usage-then-string"),
+        pytest.param(f'{{"modelUsage": "x", "modelUsage": {_MU_R}}}',
+                     "unverified", None, None, None, id="dup-model-usage-string-first"),
+        pytest.param(f'{{"modelUsage": {_MU_R}, "modelUsage": [{_RJ}]}}',
+                     "unverified", None, None, None, id="dup-model-usage-then-list"),
+        pytest.param(f'{{"modelUsage": [{_RJ}], "modelUsage": {_MU_R}}}',
+                     "unverified", None, None, None, id="dup-model-usage-list-first"),
+        # A repeated recognized field in the requested entry spoils it; a repeated
+        # unknown field is not read, so it changes nothing.
+        pytest.param(f'{{"modelUsage": {{{_RJ}: {{"inputTokens": -1, "inputTokens": 1}}}}}}',
+                     "unverified", _R, None, None, id="dup-field-invalid-first"),
+        pytest.param(f'{{"modelUsage": {{{_RJ}: {{"inputTokens": 1, "inputTokens": -1}}}}}}',
+                     "unverified", _R, None, None, id="dup-field-invalid-last"),
+        # Both copies valid: only the repeat itself can withhold the verdict.
+        pytest.param(f'{{"modelUsage": {{{_RJ}: {{"inputTokens": 1, "inputTokens": 2}}}}}}',
+                     "unverified", _R, None, None, id="dup-field-both-valid"),
+        pytest.param(f'{{"modelUsage": {{{_RJ}: {{"inputTokens": 2, "inputTokens": 1}}}}}}',
+                     "unverified", _R, None, None, id="dup-field-both-valid-reversed"),
+        pytest.param(f'{{"modelUsage": {{{_RJ}: '
+                     f'{{"inputTokens": 1, "contextWindow": 1, "contextWindow": 2}}}}}}',
+                     "match", _R, None, None, id="dup-unknown-field-in-entry"),
+        pytest.param(f'{{"modelUsage": {{{_RJ}: '
+                     f'{{"inputTokens": 1, "contextWindow": 2, "contextWindow": 1}}}}}}',
+                     "match", _R, None, None, id="dup-unknown-field-in-entry-reversed"),
+        # A repeat nested inside an unknown field's value is not at a judged level.
+        pytest.param(f'{{"modelUsage": {{{_RJ}: '
+                     f'{{"inputTokens": 1, "costUSD": 0.01, "srv": {{"a": 1, "a": 2}}}}}}}}',
+                     "match", _R, None, None, id="dup-inside-unknown-field-value"),
+        # Duplicated cost and usage figures are not trusted.
+        pytest.param(f'{{"total_cost_usd": 1.0, "total_cost_usd": 2.0, "modelUsage": {_MU_R}}}',
+                     "match", _R, None, None, id="dup-total-cost"),
+        pytest.param(f'{{"total_cost_usd": 2.0, "total_cost_usd": 1.0, "modelUsage": {_MU_R}}}',
+                     "match", _R, None, None, id="dup-total-cost-reversed"),
+        pytest.param(f'{{"usage": {_USAGE_7}, "usage": {{"input_tokens": 1}}}}',
+                     "unverified", None, None, None, id="dup-usage"),
+        pytest.param(f'{{"usage": {{"input_tokens": 1}}, "usage": {_USAGE_7}}}',
+                     "unverified", None, None, None, id="dup-usage-reversed"),
+        pytest.param('{"usage": {"input_tokens": 5, "input_tokens": 7, "output_tokens": 3}}',
+                     "unverified", None, None,
+                     {"input_tokens": None, "output_tokens": 3,
+                      "cache_creation_input_tokens": None, "cache_read_input_tokens": None},
+                     id="dup-usage-count"),
+        pytest.param('{"usage": {"input_tokens": 7, "input_tokens": 5, "output_tokens": 3}}',
+                     "unverified", None, None,
+                     {"input_tokens": None, "output_tokens": 3,
+                      "cache_creation_input_tokens": None, "cache_read_input_tokens": None},
+                     id="dup-usage-count-reversed"),
+        pytest.param('{"usage": {"input_tokens": 7, "output_tokens": 3, '
+                     '"cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, '
+                     '"service_tier": "a", "service_tier": "b"}}',
+                     "unverified", None, None, _USAGE_7_DICT, id="dup-unknown-key-in-usage"),
+        # Repeats outside the four judged levels change nothing: in the answer,
+        # a `modelUsage` nested in the answer, or an unrelated top-level key.
+        pytest.param(f'{{"structured_output": {{"summary": "a", "summary": "b"}}, '
+                     f'"total_cost_usd": 0.5, "usage": {_USAGE_7}, "modelUsage": {_MU_R}}}',
+                     "match", _R, 0.5, _USAGE_7_DICT, id="dup-in-answer"),
+        pytest.param(f'{{"structured_output": {{"summary": "b", "summary": "a"}}, '
+                     f'"total_cost_usd": 0.5, "usage": {_USAGE_7}, "modelUsage": {_MU_R}}}',
+                     "match", _R, 0.5, _USAGE_7_DICT, id="dup-in-answer-reversed"),
+        pytest.param(f'{{"structured_output": {{"modelUsage": {{}}, "modelUsage": {_MU_O}}}, '
+                     f'"modelUsage": {_MU_R}}}',
+                     "match", _R, None, None, id="model-usage-nested-in-answer"),
+        pytest.param(f'{{"session_id": "a", "session_id": "b", "modelUsage": {_MU_R}}}',
+                     "match", _R, None, None, id="dup-unrelated-top-level-key"),
+    ],
+)
+def test_duplicate_metadata_keys_never_decide_a_verdict(
+    envelope_text: str,
+    check: str,
+    stored: str | None,
+    cost: float | None,
+    usage: dict | None,
+) -> None:
+    """Fix 2: JSON keeps the last copy of a duplicated key, so the order of two
+    copies would otherwise decide the outcome. Every row is checked as written.
+    The envelope, and so the answer, stays exactly what a plain parse gives."""
+    envelope, metadata = consult.read_claude_envelope(envelope_text.encode("utf-8"))
+    assert consult.check_model(_R, metadata.models_answered, metadata.models_unreliable) == check
+    assert consult.bounded_model_answered(metadata.models_answered) == stored
+    assert metadata.cost_usd == cost
+    assert metadata.usage == usage
+    plain = json.loads(envelope_text)
+    assert envelope == plain
+    if "structured_output" in plain:
+        assert consult.extract_claude_answer(envelope) == consult.extract_claude_answer(plain)
+
+
+_ASKED = "fixture-asked-20990101"
+# Five well-formed IDs of exactly 100 characters each. Joined they are 504
+# characters, so the stored field keeps only the leading whole IDs that fit
+# beside the `,<truncated>` marker -- and the requested ID, which sorts last, is
+# left out entirely while the check still sees it.
+_LONG_IDS = ",".join(letter * 91 + "-20990101" for letter in "abcdz")
+_CAPPED = "a" * 91 + "-20990101" + ",<truncated>"
+
+
+@pytest.mark.parametrize(
+    ("mode", "requested", "env_extra", "answered", "check", "status", "exit_code"),
+    [
+        pytest.param("success", _ASKED, {"CONSULT_FIXTURE_ANSWERED": _ASKED},
+                     "fixture-asked-20990101", "match", "success", 0, id="exact-single"),
+        pytest.param("success", _ASKED,
+                     {"CONSULT_FIXTURE_ANSWERED": "fixture-asked-20990101,fixture-second"},
+                     "fixture-asked-20990101,fixture-second", "match", "success", 0,
+                     id="multi-including"),
+        pytest.param("success", _ASKED,
+                     {"CONSULT_FIXTURE_ANSWERED": "fixture-other-20990101,fixture-second"},
+                     "fixture-other-20990101,fixture-second", "mismatch", "success", 0,
+                     id="multi-excluding"),
+        pytest.param("success", _ASKED, {"CONSULT_FIXTURE_ANSWERED": "fixture-other-20990101"},
+                     "fixture-other-20990101", "mismatch", "success", 0, id="single-excluding"),
+        pytest.param("success", _ASKED,
+                     {"CONSULT_FIXTURE_ANSWERED": "fixture-asked-20990101[1m]"},
+                     "fixture-asked-20990101[1m]", "unverified", "success", 0,
+                     id="suffix-variant"),
+        pytest.param("success", _ASKED, {"CONSULT_FIXTURE_ANSWERED": "fixture-asked"},
+                     "fixture-asked", "unverified", "success", 0, id="family-prefix"),
+        pytest.param("success", _ASKED,
+                     {"CONSULT_FIXTURE_ANSWERED": "us.fixture-asked-20990101-v1:0"},
+                     "us.fixture-asked-20990101-v1:0", "unverified", "success", 0,
+                     id="provider-qualified"),
+        pytest.param("success", "fixture-asked",
+                     {"CONSULT_FIXTURE_ANSWERED": "fixture-asked-20990101"},
+                     "fixture-asked-20990101", "unverified", "success", 0, id="undated-request"),
+        pytest.param("success", _ASKED,
+                     {"CONSULT_FIXTURE_MODEL_USAGE": '{"odd model": {"inputTokens": 1}}'},
+                     "odd?model", "unverified", "success", 0, id="junk-only"),
+        pytest.param("success", _ASKED, {"CONSULT_FIXTURE_MODEL_USAGE": '{"": {}}'},
+                     None, "unverified", "success", 0, id="empty-key"),
+        pytest.param("success", _ASKED, {"CONSULT_FIXTURE_MODEL_USAGE": '{"  ": {}}'},
+                     None, "unverified", "success", 0, id="whitespace-key"),
+        pytest.param("success", _ASKED,
+                     {"CONSULT_FIXTURE_MODEL_USAGE": '["fixture-asked-20990101"]'},
+                     None, "unverified", "success", 0, id="non-dict-model-usage"),
+        pytest.param("success", _ASKED, {"CONSULT_FIXTURE_MODEL_USAGE": "null"},
+                     None, "unverified", "success", 0, id="null-model-usage"),
+        # The four reproduced defects in the owner's literal forms. Each `{}` entry
+        # now trips C (no validated number) as well as the rule named in its id:
+        # A for case-only and separator-only, B for punctuation-only. The null
+        # entry trips C alone.
+        pytest.param("success", _ASKED,
+                     {"CONSULT_FIXTURE_MODEL_USAGE": '{"FIXTURE-ASKED-20990101": {}}'},
+                     "FIXTURE-ASKED-20990101", "unverified", "success", 0, id="case-only"),
+        pytest.param("success", _ASKED,
+                     {"CONSULT_FIXTURE_MODEL_USAGE": '{"fixture-asked_20990101": {}}'},
+                     "fixture-asked_20990101", "unverified", "success", 0,
+                     id="separator-only"),
+        pytest.param("success", _ASKED, {"CONSULT_FIXTURE_MODEL_USAGE": '{"...": {}}'},
+                     "...", "unverified", "success", 0, id="punctuation-only"),
+        pytest.param("success", _ASKED,
+                     {"CONSULT_FIXTURE_MODEL_USAGE": '{"fixture-asked-20990101": null}'},
+                     "fixture-asked-20990101", "unverified", "success", 0,
+                     id="exact-with-null-entry"),
+        # The same defects with real-shaped entries, so only A or B can withhold.
+        pytest.param("success", _ASKED,
+                     {"CONSULT_FIXTURE_MODEL_USAGE":
+                      '{"FIXTURE-ASKED-20990101": {"inputTokens": 1, "costUSD": 0.01}}'},
+                     "FIXTURE-ASKED-20990101", "unverified", "success", 0,
+                     id="case-only-real-entry"),
+        pytest.param("success", _ASKED,
+                     {"CONSULT_FIXTURE_MODEL_USAGE": '{"...": {"inputTokens": 1, "costUSD": 0.01}}'},
+                     "...", "unverified", "success", 0, id="punctuation-only-real-entry"),
+        # Each recognized field by its own rule, end to end, each way.
+        pytest.param("success", _ASKED,
+                     {"CONSULT_FIXTURE_MODEL_USAGE": '{"fixture-asked-20990101": {"inputTokens": 0.5}}'},
+                     "fixture-asked-20990101", "unverified", "success", 0,
+                     id="fractional-count"),
+        pytest.param("success", _ASKED,
+                     {"CONSULT_FIXTURE_MODEL_USAGE":
+                      '{"fixture-other-20990101": {"contextWindow": 200000}}'},
+                     "fixture-other-20990101", "unverified", "success", 0,
+                     id="other-with-unknown-field-only"),
+        pytest.param("success", _ASKED,
+                     {"CONSULT_FIXTURE_MODEL_USAGE": '{"fixture-asked-20990101": {"inputTokens": 0}}'},
+                     "fixture-asked-20990101", "match", "success", 0, id="zero-count"),
+        pytest.param("success", _ASKED,
+                     {"CONSULT_FIXTURE_MODEL_USAGE":
+                      '{"fixture-other-20990101": {"inputTokens": 1, "costUSD": 0.01}}'},
+                     "fixture-other-20990101", "mismatch", "success", 0, id="other-real-entry"),
+        pytest.param("success", _ASKED,
+                     {"CONSULT_FIXTURE_MODEL_USAGE":
+                      '{"fixture-asked_20990101": {"inputTokens": 1, "costUSD": 0.01}}'},
+                     "fixture-asked_20990101", "unverified", "success", 0,
+                     id="separator-only-real-entry"),
+        # A blank key is invalid: beside a valid other ID it withholds the
+        # verdict, and the stored field shows only the other ID.
+        pytest.param("success", _ASKED,
+                     {"CONSULT_FIXTURE_MODEL_USAGE":
+                      '{"": {"inputTokens": 1}, "fixture-other-20990101": {"inputTokens": 1}}'},
+                     "fixture-other-20990101", "unverified", "success", 0,
+                     id="blank-beside-other"),
+        pytest.param("success", _ASKED,
+                     {"CONSULT_FIXTURE_MODEL_USAGE":
+                      '{"": {"inputTokens": 1}, "fixture-asked-20990101": {"inputTokens": 1}}'},
+                     "fixture-asked-20990101", "match", "success", 0,
+                     id="blank-beside-exact"),
+        pytest.param("success", "z" * 91 + "-20990101", {"CONSULT_FIXTURE_ANSWERED": _LONG_IDS},
+                     _CAPPED, "match", "success", 0, id="whole-field-cap"),
+        pytest.param("needs_input", _ASKED, {"CONSULT_FIXTURE_ANSWERED": "fixture-other-20990101"},
+                     "fixture-other-20990101", "mismatch", "needs_input", 3,
+                     id="needs-input-mismatch"),
+    ],
+)
+def test_model_check_reaches_the_record_and_the_log_without_moving_status_or_exit(
+    tmp_path: Path,
+    mode: str,
+    requested: str,
+    env_extra: dict[str, str],
+    answered: str | None,
+    check: str,
+    status: str,
+    exit_code: int,
+) -> None:
+    record_root = tmp_path / "records"
+    code, record = run_consult_cli(
+        "ask-claude",
+        write_request(tmp_path),
+        record_root,
+        env=fixture_env("claude", mode, tmp_path / "fixture.log", **env_extra),
+        extra=["--model", requested],
+    )
+
+    assert code == exit_code
+    assert record["status"] == status
+    line = read_session_log(record_root)[-1]
+    for callee in (record["callee"], line):
+        assert callee["model_answered"] == answered
+        assert callee["model_check"] == check
+        if answered == _CAPPED:
+            assert len(callee["model_answered"]) == 112
+    assert line["status"] == status
+    assert line["schema_version"] == record["schema_version"] == 2
+
+
+_E_RAW = '{"inputTokens": 1}'
+
+
+@pytest.mark.parametrize(
+    ("raw_metadata", "answered"),
+    [
+        pytest.param(f'"modelUsage": {{"{_ASKED}": null, "{_ASKED}": {_E_RAW}}}',
+                     "fixture-asked-20990101", id="dup-requested-null-first"),
+        pytest.param(f'"modelUsage": {{"{_ASKED}": {_E_RAW}, "{_ASKED}": null}}',
+                     "fixture-asked-20990101", id="dup-requested-null-last"),
+        # A repeated `modelUsage` leaves no model metadata: nothing is stored.
+        pytest.param(f'"modelUsage": {{"fixture-other-20990101": {_E_RAW}}}, '
+                     f'"modelUsage": {{"{_ASKED}": {_E_RAW}}}',
+                     None, id="dup-model-usage-requested-last"),
+        pytest.param(f'"modelUsage": {{"{_ASKED}": {_E_RAW}}}, '
+                     f'"modelUsage": {{"fixture-other-20990101": {_E_RAW}}}',
+                     None, id="dup-model-usage-requested-first"),
+    ],
+)
+def test_duplicate_metadata_keys_withhold_the_verdict_end_to_end(
+    tmp_path: Path, raw_metadata: str, answered: str | None
+) -> None:
+    """Either order of the copies gives the same outcome, and only the metadata moves:
+    the answer is still extracted, the status and exit code are unchanged, and the
+    consult writes exactly one log line."""
+    record_root = tmp_path / "records"
+    code, record = run_consult_cli(
+        "ask-claude",
+        write_request(tmp_path),
+        record_root,
+        env=fixture_env(
+            "claude", "success", tmp_path / "fixture.log",
+            CONSULT_FIXTURE_METADATA="absent",
+            CONSULT_FIXTURE_RAW_METADATA=raw_metadata,
+        ),
+        extra=["--model", _ASKED],
+    )
+
+    assert code == consult.EXIT_SUCCESS
+    assert record["status"] == "success"
+    assert record["result"]["summary"] == "The fixture answered."
+    lines = read_session_log(record_root)
+    assert len(lines) == 1
+    for callee in (record["callee"], lines[0]):
+        assert callee["model_answered"] == answered
+        assert callee["model_check"] == "unverified"
+
+
+def test_an_undated_request_the_cli_echoes_back_exactly_stays_unverified(
+    tmp_path: Path,
+) -> None:
+    """An unresolved alias reported back verbatim proves nothing about what ran.
+
+    The answered set holds exactly the requested name, and the check still does
+    not call it a match -- on the record and on the session log line alike.
+    """
+    requested = "fixture-alias"
+    record_root = tmp_path / "records"
+    code, record = run_consult_cli(
+        "ask-claude",
+        write_request(tmp_path),
+        record_root,
+        env=fixture_env(
+            "claude", "success", tmp_path / "fixture.log", CONSULT_FIXTURE_ANSWERED=requested
+        ),
+        extra=["--model", requested],
+    )
+
+    assert code == consult.EXIT_SUCCESS
+    assert record["status"] == "success"
+    line = read_session_log(record_root)[-1]
+    for evidence in (record["callee"], line):
+        assert evidence["model_answered"] == requested
+        assert evidence["model_check"] == "unverified"
+    assert line["status"] == "success"
+
+
+USAGE_EXTRA_MARKER = "FIXTURE_USAGE_EXTRA_5d2a"
+
+
+@pytest.mark.parametrize(
+    ("metadata", "cost", "usage", "answered", "check"),
+    [
+        pytest.param("valid", 0.0123,
+                     {"input_tokens": 11, "output_tokens": 7,
+                      "cache_creation_input_tokens": 0, "cache_read_input_tokens": 5},
+                     "fixture-asked-20990101", "match", id="valid"),
+        # A reported zero is a value, not a gap.
+        pytest.param("zero", 0.0,
+                     {"input_tokens": 0, "output_tokens": 0,
+                      "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0},
+                     "fixture-asked-20990101", "match", id="zero"),
+        # Nothing reported: every key is still present, with null, and the
+        # answering model is not filled in from the request.
+        pytest.param("absent", None, None, None, "unverified", id="absent"),
+        # Reported, but not a cost or counts: coerced to null, never copied.
+        pytest.param("invalid", None, None, "fixture-asked-20990101", "match", id="invalid"),
+    ],
+)
+def test_cli_cost_and_usage_reach_record_and_log_with_zero_distinct_from_missing(
+    tmp_path: Path,
+    metadata: str,
+    cost: float | None,
+    usage: dict | None,
+    answered: str | None,
+    check: str,
+) -> None:
+    record_root = tmp_path / "records"
+    code, record = run_consult_cli(
+        "ask-claude",
+        write_request(tmp_path),
+        record_root,
+        env=fixture_env(
+            "claude", "success", tmp_path / "fixture.log",
+            CONSULT_FIXTURE_ANSWERED="fixture-asked-20990101",
+            CONSULT_FIXTURE_METADATA=metadata,
+        ),
+        extra=["--model", "fixture-asked-20990101"],
+    )
+
+    assert code == consult.EXIT_SUCCESS
+    assert record["status"] == "success"
+    line = read_session_log(record_root)[-1]
+    for evidence, callee in ((record, record["callee"]), (line, line)):
+        assert "cost_usd" in evidence and "usage" in evidence
+        assert evidence["cost_usd"] == cost
+        assert evidence["usage"] == usage
+        if cost is not None:
+            assert type(evidence["cost_usd"]) is float
+        for value in (evidence["usage"] or {}).values():
+            assert type(value) is int
+        assert "model_answered" in callee and "model_check" in callee
+        assert callee["model_answered"] == answered
+        assert callee["model_check"] == check
+    # The CLI's other usage keys -- one of them carries this marker -- are never copied.
+    log_text = (record_root / consult.CONSULT_LOG_NAME).read_text(encoding="utf-8")
+    assert USAGE_EXTRA_MARKER not in log_text
+    assert USAGE_EXTRA_MARKER not in json.dumps(record["usage"])
+
+
+@pytest.mark.parametrize(
+    ("usage", "expected"),
+    [
+        (None, None),
+        ({}, None),
+        ("not an object", None),
+        ({"input_tokens": 0, "output_tokens": 0,
+          "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0},
+         {"input_tokens": 0, "output_tokens": 0,
+          "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}),
+        ({"input_tokens": 5},
+         {"input_tokens": 5, "output_tokens": None,
+          "cache_creation_input_tokens": None, "cache_read_input_tokens": None}),
+        ({"input_tokens": None, "service_tier": "standard"}, None),
+    ],
+)
+def test_read_usage_keeps_zero_and_reports_missing_as_null(
+    usage: object, expected: dict | None
+) -> None:
+    assert consult.read_usage(usage) == expected
+
+
+@pytest.mark.parametrize(
+    ("model_usage", "checked", "stored"),
+    [
+        (None, [], None),
+        ({}, [], None),
+        (["fixture-a-20990101"], [], None),
+        ("fixture-a-20990101", [], None),
+        # Blank keys reach the check, where they are invalid, but never the
+        # stored field.
+        ({"": {}}, [""], None),
+        ({"  ": {}, "\t": {}}, ["  ", "\t"], None),
+        ({"fixture-a-20990101": {}, "": {}}, ["fixture-a-20990101", ""], "fixture-a-20990101"),
+    ],
+)
+def test_the_stored_answered_set_is_only_the_non_blank_keys_of_a_model_usage_object(
+    model_usage: object, checked: list[str], stored: str | None
+) -> None:
+    envelope = {"modelUsage": model_usage} if model_usage is not None else {}
+    _, metadata = consult.read_claude_envelope(json.dumps(envelope).encode("utf-8"))
+    assert metadata.models_answered == checked
+    assert consult.bounded_model_answered(metadata.models_answered) == stored
+
+
+@pytest.mark.parametrize(
+    ("answered", "expected"),
+    [
+        ([], None),
+        # Exactly 200 characters: everything fits, no marker.
+        (["b" * 99, "a" * 100], "a" * 100 + "," + "b" * 99),
+        # One character over: the second ID is left out whole, never cut.
+        (["b" * 100, "a" * 100], "a" * 100 + ",<truncated>"),
+        # The leading sorted whole IDs that fit beside the marker are kept.
+        (["e" * 60, "d" * 60, "c" * 60, "b" * 60, "a" * 60],
+         "a" * 60 + "," + "b" * 60 + "," + "c" * 60 + ",<truncated>"),
+        # The kept IDs leave room for the marker: these two alone would fit in
+        # 200 (191 characters), but not with `,<truncated>` after them.
+        (["c" * 20, "b" * 95, "a" * 95], "a" * 95 + ",<truncated>"),
+        # A CLI-supplied ID spelled like the marker is stored differently from
+        # it: `<` and `>` are outside the ID character set.
+        (["<truncated>"], "?truncated?"),
+        ([",<truncated>"], "??truncated?"),
+    ],
+)
+def test_the_stored_answered_set_keeps_whole_ids_and_marks_what_it_leaves_out(
+    answered: list[str], expected: str | None
+) -> None:
+    stored = consult.bounded_model_answered(answered)
+    assert stored == expected
+    assert len(stored or "") <= 200
+    # Only the adapter can write the marker.
+    if "<truncated>" in "".join(answered):
+        assert stored is not None and "<truncated>" not in stored
+
+
+@pytest.mark.parametrize("mode", ["schema_violation", "oversize"])
+def test_a_billed_run_whose_answer_fails_validation_keeps_its_cost_and_usage(
+    tmp_path: Path, mode: str
+) -> None:
+    """The CLI was billed before the answer was judged, so the spend stays on record.
+
+    `schema_violation` fails the wire schema; `oversize` (at the default output
+    cap) fails the adapter's own bounds on `summary`. Status, error kind and exit
+    code are what they were before usage was recorded, and the model the CLI
+    reported keeps its check.
+    """
+    requested = "fixture-asked-20990101"
+    record_root = tmp_path / "records"
+    code, record = run_consult_cli(
+        "ask-claude",
+        write_request(tmp_path),
+        record_root,
+        env=fixture_env(
+            "claude",
+            mode,
+            tmp_path / "fixture.log",
+            CONSULT_FIXTURE_ANSWERED=f"{requested},fixture-second",
+        ),
+        extra=["--model", requested],
+    )
+    expected = {
+        "input_tokens": 11,
+        "output_tokens": 7,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 5,
+    }
+    assert code == consult.EXIT_ERROR
+    assert record["status"] == "error"
+    assert record["error"]["kind"] == "schema_violation"
+    assert record["result"] is None
+    assert record["cost_usd"] == 0.0123
+    assert record["usage"] == expected
+    line = read_session_log(record_root)[-1]
+    assert line["status"] == "error"
+    assert line["cost_usd"] == 0.0123
+    assert line["usage"] == expected
+    for callee in (record["callee"], line):
+        assert callee["model_answered"] == f"{requested},fixture-second"
+        assert callee["model_check"] == "match"
+
+
+_VALID_USAGE = {
+    "input_tokens": 11,
+    "output_tokens": 7,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 5,
+}
+
+
+@pytest.mark.parametrize(
+    ("mode", "metadata", "cost", "usage"),
+    [
+        ("answer_missing", "valid", 0.0123, _VALID_USAGE),
+        ("answer_not_json", "valid", 0.0123, _VALID_USAGE),
+        ("answer_not_object", "valid", 0.0123, _VALID_USAGE),
+        # The envelope parsed but its figures are not a cost or counts: they
+        # are coerced to null, never copied.
+        ("answer_missing", "invalid", None, None),
+    ],
+)
+def test_a_billed_run_whose_answer_cannot_be_extracted_keeps_the_envelope_metadata(
+    tmp_path: Path, mode: str, metadata: str, cost: float | None, usage: dict | None
+) -> None:
+    """Once the `claude` envelope parses, what the CLI reported about the run is kept.
+
+    Each mode is one of the three ways the answer can be missing from a valid
+    envelope. Status, error kind and exit code are the same as before.
+    """
+    requested = "fixture-asked-20990101"
+    record_root = tmp_path / "records"
+    code, record = run_consult_cli(
+        "ask-claude",
+        write_request(tmp_path),
+        record_root,
+        env=fixture_env(
+            "claude",
+            mode,
+            tmp_path / "fixture.log",
+            CONSULT_FIXTURE_ANSWERED=f"{requested},fixture-second",
+            CONSULT_FIXTURE_METADATA=metadata,
+        ),
+        extra=["--model", requested],
+    )
+
+    assert code == consult.EXIT_ERROR
+    assert record["status"] == "error"
+    assert record["error"]["kind"] == "malformed_result"
+    assert record["result"] is None
+    line = read_session_log(record_root)[-1]
+    assert line["status"] == "error"
+    for evidence, callee in ((record, record["callee"]), (line, line)):
+        assert evidence["cost_usd"] == cost
+        assert evidence["usage"] == usage
+        assert callee["model_answered"] == f"{requested},fixture-second"
+        assert callee["model_check"] == "match"
+
+
+@pytest.mark.parametrize(
+    ("mode", "metadata"),
+    [
+        ("not_json", "valid"),
+        ("envelope_not_object", "valid"),
+        ("truncated_envelope", "valid"),
+        # An integer past Python's int-conversion limit raises a plain
+        # `ValueError`, not a `JSONDecodeError`; it must still be typed.
+        ("success", "huge_int"),
+    ],
+)
+def test_stdout_that_is_not_a_json_object_records_no_metadata(
+    tmp_path: Path, mode: str, metadata: str
+) -> None:
+    """Before the envelope parses there is nothing the CLI provably reported.
+
+    Still exactly one record and one session log line: an unparseable answer is
+    an outcome, never a traceback.
+    """
+    record_root = tmp_path / "records"
+    code, record = run_consult_cli(
+        "ask-claude",
+        write_request(tmp_path),
+        record_root,
+        env=fixture_env(
+            "claude", mode, tmp_path / "fixture.log", CONSULT_FIXTURE_METADATA=metadata
+        ),
+        extra=["--model", "fixture-asked-20990101"],
+    )
+
+    assert code == consult.EXIT_ERROR
+    assert record["consult_id"] == "row"
+    assert record["error"]["kind"] == "malformed_result"
+    lines = read_session_log(record_root)
+    assert len(lines) == 1
+    line = lines[0]
+    for evidence, callee in ((record, record["callee"]), (line, line)):
+        assert evidence["cost_usd"] is None
+        assert evidence["usage"] is None
+        assert callee["model_answered"] is None
+        assert callee["model_check"] == "unverified"
+
+
+@pytest.mark.parametrize(
+    ("value", "count", "cost"),
+    [
+        (0, 0, 0.0),
+        (0.0, 0, 0.0),
+        (12, 12, 12.0),
+        (12.0, 12, 12.0),
+        (10**15, 10**15, None),
+        (10**15 + 1, None, None),
+        # Strings are not counts, however numeric; `\d` would also have
+        # accepted non-ASCII digits.
+        ("12", None, None),
+        ("١٢", None, None),
+        (True, None, None),
+        (-3, None, None),
+        (1e30, None, None),
+        # `json.loads` makes this an int that `float()` cannot hold.
+        (10**400, None, None),
+        (float("nan"), None, None),
+        (float("inf"), None, None),
+        (float("-inf"), None, None),
+        (12.5, None, 12.5),
+        (None, None, None),
+        ({"nested": 1}, None, None),
+    ],
+)
+def test_cli_counts_and_costs_are_coerced_to_bounded_numbers(
+    value: object, count: int | None, cost: float | None
+) -> None:
+    coerced_count = consult.coerce_count(value)
+    coerced_cost = consult.coerce_cost(value)
+    assert coerced_count == count
+    assert coerced_cost == cost
+    # Zero must come back as a number of the right type, never as a falsy stand-in.
+    assert count is None or type(coerced_count) is int
+    assert cost is None or type(coerced_cost) is float
+
+
+def test_extract_codex_result_records_no_answering_model_usage_or_cost(tmp_path: Path) -> None:
+    """Without `--json`, codex-cli proves none of the three, so all stay unknown."""
+    last_message = tmp_path / "codex-last-message.json"
+    last_message.write_text(
+        json.dumps({"status": "success", "summary": "s", "findings": [], "questions": [],
+                    "artifacts_read": [], "confidence": "high"}),
+        encoding="utf-8",
+    )
+    _, metadata = consult.extract_codex_result(last_message)
+    assert metadata.models_answered == []
+    assert metadata.usage is None
+    assert metadata.cost_usd is None
+
+
+def test_the_codex_banner_model_and_token_total_are_never_copied_into_the_record(
+    tmp_path: Path,
+) -> None:
+    """The banner's `model:` line repeats the request; copying it would forge a match.
+
+    The fixture writes the same banner shape the real CLI writes to stderr, so
+    the request is *available* to a careless parser -- this row proves it is
+    not taken, and that the run is recorded as `unverified`.
+    """
+    requested = "fixture-codex-asked-20990101"
+    record_root = tmp_path / "records"
+    code, record = run_consult_cli(
+        "ask-codex",
+        write_request(tmp_path),
+        record_root,
+        env=fixture_env("codex", "success", tmp_path / "fixture.log"),
+        extra=["--model", requested],
+    )
+
+    assert code == consult.EXIT_SUCCESS
+    banner = Path(record["raw_stderr_path"]).read_text(encoding="utf-8")
+    assert f"model: {requested}" in banner and "tokens used" in banner
+    assert record["callee"]["model_answered"] is None
+    assert record["callee"]["model_check"] == "unverified"
+    assert record["usage"] is None
+    assert record["cost_usd"] is None
+    line = read_session_log(record_root)[-1]
+    assert line["model_answered"] is None
+    assert line["model_check"] == "unverified"
+    assert line["usage"] is None
+
+
+# The `odd_metadata` fixture's summary carries this; it must never reach the log.
+ANSWER_MARKER = "FIXTURE_ANSWER_TEXT_7c1e"
+
+
+def test_odd_cli_metadata_is_bounded_before_it_reaches_the_log(tmp_path: Path) -> None:
+    """Oversized IDs, control characters, non-ASCII, NaN and non-counts.
+
+    Each new log field is CLI metadata, never the answer, bounded in length and
+    character set, and the log line stays strict JSON.
+    """
+    record_root = tmp_path / "records"
+    # A tab, ten non-ASCII letters and 500 more characters.
+    odd_version = "fake-cli\t" + "é" * 10 + "v" * 500
+    code, record = run_consult_cli(
+        "ask-claude",
+        write_request(tmp_path),
+        record_root,
+        env=fixture_env(
+            "claude", "odd_metadata", tmp_path / "fixture.log", CONSULT_FIXTURE_VERSION=odd_version
+        ),
+        extra=["--model", "fixture-asked-20990101"],
+    )
+    assert code == consult.EXIT_SUCCESS
+    assert ANSWER_MARKER in record["result"]["summary"]
+
+    line = read_session_log(record_root)[-1]
+    log_text = (record_root / consult.CONSULT_LOG_NAME).read_text(encoding="utf-8")
+    assert ANSWER_MARKER not in log_text, "callee free text reached the session log"
+
+    # Exact, so each rule is pinned: the 5000-character ID is cut to 100, and
+    # the space, newline, comma, bell and non-ASCII letter each become `?` --
+    # the comma in particular, since an unreplaced one would split the ID in two.
+    expected_answered = "m" * 100 + "," + "odd?model?name?with?bell-?"
+    # The tab and each non-ASCII letter become `?`; the whole is cut to 200.
+    expected_version = "fake-cli?" + "?" * 10 + "v" * 181
+    for evidence in (record["callee"], line):
+        assert evidence["model_answered"] == expected_answered
+        assert evidence["cli_version"] == expected_version
+    # Both answered IDs would be altered by the bounds, so they prove nothing
+    # either way: junk is not evidence of a substitution.
+    assert line["model_check"] == record["callee"]["model_check"] == "unverified"
+
+    expected_usage = {
+        "input_tokens": None,
+        "output_tokens": None,
+        "cache_creation_input_tokens": 12,
+        "cache_read_input_tokens": None,
+    }
+    assert record["usage"] == line["usage"] == expected_usage
+    assert record["cost_usd"] is None and line["cost_usd"] is None
 
 
 # --------------------------------------------------------------------------
@@ -875,6 +2103,57 @@ def test_the_adapters_own_environment_never_reaches_the_record_or_the_log(
     assert "ANTHROPIC_API_KEY" not in blob
 
 
+QUESTION_MARKER = "FIXTURE_QUESTION_TEXT_91af"
+OBJECTIVE_MARKER = "FIXTURE_OBJECTIVE_TEXT_2c6e"
+
+
+@pytest.mark.parametrize(
+    ("subcommand", "vendor", "mode", "child_markers"),
+    [
+        pytest.param("ask-claude", "claude", "success", [USAGE_EXTRA_MARKER],
+                     id="claude-success"),
+        pytest.param("ask-claude", "claude", "not_json", ["this is not json, it is prose"],
+                     id="claude-not-json"),
+        pytest.param("ask-codex", "codex", "success",
+                     ["FIXTURE_TRANSCRIPT_TEXT_3b9d", "7,654,321"], id="codex-transcript"),
+        pytest.param("ask-claude", "claude", "nonzero_exit", ["fixture failed on purpose"],
+                     id="claude-failing-stderr"),
+        pytest.param("ask-claude", "claude", "nonzero_envelope",
+                     ["fixture billed the run, then failed"], id="claude-billed-failure"),
+    ],
+)
+def test_request_text_and_child_output_never_reach_the_session_log(
+    tmp_path: Path, subcommand: str, vendor: str, mode: str, child_markers: list[str]
+) -> None:
+    """The log line is an allowlist of metadata; nothing else travels into it.
+
+    Each marker is first shown to be present in the consult's own on-disk
+    evidence, so its absence from the log cannot pass vacuously.
+    """
+    record_root = tmp_path / "records"
+    request = write_request(
+        tmp_path,
+        objective=f"prove the consult path {OBJECTIVE_MARKER}",
+        question=f"What does AGENTS.md say? {QUESTION_MARKER}",
+    )
+    run_consult_cli(
+        subcommand, request, record_root, env=fixture_env(vendor, mode, tmp_path / "fixture.log")
+    )
+
+    evidence = "".join(
+        path.read_text(encoding="utf-8", errors="replace")
+        for path in sorted((record_root / "row").iterdir())
+        if path.is_file()
+    )
+    log_text = (record_root / consult.CONSULT_LOG_NAME).read_text(encoding="utf-8")
+    assert len(log_text.splitlines()) == 1
+    for marker in (QUESTION_MARKER, OBJECTIVE_MARKER, *child_markers):
+        assert marker in evidence, f"{marker!r} never reached the evidence; the row is vacuous"
+        assert marker not in log_text, f"{marker!r} reached the session log"
+    if vendor == "codex":
+        assert "7654321" not in log_text
+
+
 # --------------------------------------------------------------------------
 # Records, logging, and the inert paths
 # --------------------------------------------------------------------------
@@ -940,6 +2219,45 @@ def test_every_consult_appends_exactly_one_session_log_line(tmp_path: Path) -> N
     for entry in lines:
         assert entry["status"] == "success"
         assert {"at", "direction", "model_answered", "cli_version", "duration_ms", "record"} <= set(entry)
+
+
+def test_version_1_lines_and_records_are_left_exactly_as_written(tmp_path: Path) -> None:
+    """Version 2 is additive. History is appended after, never read or rewritten."""
+    record_root = tmp_path / "records"
+    old_dir = record_root / "old-v1"
+    old_dir.mkdir(parents=True)
+    # Synthetic version 1 shapes: no `schema_version` on the line, 1 on the record.
+    old_line = (
+        '{"at": "2026-01-01T00:00:00.000+00:00", "consult_id": "old-v1", '
+        '"direction": "codex->claude", "status": "success", '
+        '"model_requested": "fixture-old-20990101", "model_answered": "fixture-old-20990101", '
+        '"cli_version": "fake-cli 1.0.0", "duration_ms": 1000, "cost_usd": 0.5, '
+        '"record": "old-v1/record.json"}\n'
+    ).encode("utf-8")
+    old_record = (
+        '{"schema_version": 1, "consult_id": "old-v1", "status": "success", '
+        '"cost_usd": 0.5}'
+    ).encode("utf-8")
+    (record_root / consult.CONSULT_LOG_NAME).write_bytes(old_line)
+    (old_dir / "record.json").write_bytes(old_record)
+
+    code, record = run_consult_cli(
+        "ask-claude",
+        write_request(tmp_path),
+        record_root,
+        env=fixture_env("claude", "success", tmp_path / "fixture.log"),
+    )
+
+    assert code == consult.EXIT_SUCCESS
+    log_bytes = (record_root / consult.CONSULT_LOG_NAME).read_bytes()
+    assert log_bytes.startswith(old_line)
+    lines = read_session_log(record_root)
+    assert len(lines) == 2
+    assert "schema_version" not in lines[0]
+    assert lines[1]["schema_version"] == 2
+    assert lines[1]["consult_id"] == "row"
+    assert record["schema_version"] == 2
+    assert (old_dir / "record.json").read_bytes() == old_record
 
 
 def test_a_consult_writes_only_inside_its_record_root(tmp_path: Path) -> None:
