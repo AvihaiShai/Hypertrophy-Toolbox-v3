@@ -20,20 +20,23 @@ export function createWeekCounts() {
         } else if (kind === 'add') {
             const generation = entries.get(key) ?? create(key);
             generation.ids.add(result);
-        } else if (kind === 'starter') {
-            // An add can execute after an overwrite even though it started
-            // first. Its surviving id cannot prove continuity (T51).
-            for (const entry of result ?? []) {
-                const generation = entries.get(entry);
-                if (generation) generation.replaced = true;
-            }
         } else if (kind === 'remove') {
             // Row ids are unique across routines, including the unnamed entry.
             for (const [entry, generation] of entries) {
                 if (!generation.ids.delete(key)) continue;
+                generation.anchors.delete(key);
                 if (!generation.ids.size) entries.delete(entry);
                 break;
             }
+        }
+    }
+
+    // When this page removed every original row, the replacements in the
+    // same group of overlapping edits now prove continuity. A later add
+    // cannot do that on its own after another tab or Starter Plan intervenes.
+    function confirmReplacements() {
+        for (const generation of entries.values()) {
+            if (!generation.anchors.size) generation.anchors = new Set(generation.ids);
         }
     }
 
@@ -49,8 +52,10 @@ export function createWeekCounts() {
             Object.assign(edit, { done: true, ok, result });
             while (queue[0]?.done) {
                 const next = queue.shift();
+                if (next.kind === 'starter' && next.key) confirmReplacements();
                 if (next.ok) apply(next);
             }
+            if (!queue.length) confirmReplacements();
         };
     }
 
@@ -65,12 +70,7 @@ export function createWeekCounts() {
         }
         for (const [entry, ids] of snapshot) {
             let generation = entries.get(entry);
-            // An original row proves continuity. If all were replaced locally,
-            // every row we still expect must be present (T38 and T44).
-            const continuous = generation && !generation.replaced && (
-                [...generation.anchors].some(id => ids.has(id))
-                || [...generation.ids].every(id => ids.has(id))
-            );
+            const continuous = generation && [...generation.anchors].some(id => ids.has(id));
             if (!continuous) generation = create(entry);
             generation.anchors = ids;
             generation.ids = new Set(ids);

@@ -1,15 +1,24 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createWeekCounts } from '../week-counts.js';
+import { observeMembership, postPlanEdit } from '../plan-membership.js';
 
-// Reproduce a failure with its seed. A batch starts in array order, executes on
-// the server in execution order, and confirms on the client in reply order.
+// Run the page's actual write path. The simulated network sees a request
+// only when the browser sends it. The reference never sees the client queue.
+vi.mock('../fetch-wrapper.js', () => ({ api: { post: (url, payload, send) => send() } }));
+
+const current = 'GYM - Full Body - Workout A';
+const legacy = 'A';
+const targets = [current, current + '_gen1', legacy, legacy + '_gen12', 'B'];
+const starter = op => op === 'overwrite' || op === 'generate';
+
 function generate(seed) {
     let state = seed;
     const pick = n => {
         state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
         return Math.floor(state * n / 2 ** 32);
     };
-    const names = ['A', 'B', 'C'].slice(0, 2 + pick(2));
+    const names = [targets[seed % targets.length], targets[(seed + 1) % targets.length]];
+    if (pick(2)) names.push(targets[(seed + 2) % targets.length]);
     const trace = [];
     let left = 4 + pick(9);
     while (left) {
@@ -20,11 +29,10 @@ function generate(seed) {
         for (let i = 0; i < size; i++) {
             const name = pick(4) ? target : names[pick(names.length)];
             const op = ['add', 'add', 'remove', 'remove', 'overwrite', 'generate', 'clear'][pick(7)];
-            batch.push({
-                name, op, external, execution: pick(999), reply: pick(999),
-                fail: !external && pick(12) === 0,
-                lost: !external && op === 'remove' && pick(6) === 0,
-            });
+            const fail = !external && pick(12) === 0;
+            const notSaved = !external && starter(op) && !fail && pick(6) === 0;
+            const lost = !external && !fail && !notSaved && (op === 'remove' || starter(op)) && pick(4) === 0;
+            batch.push({ name, op, external, execution: pick(999), reply: pick(999), fail, notSaved, lost });
         }
         trace.push({ batch, count: 1 + pick(7), read: pick(3) > 0, set: pick(2) === 0 });
         left -= size;
@@ -32,15 +40,19 @@ function generate(seed) {
     return { names, trace };
 }
 
-// Independent history. The server holds flat rows. Replaying successful writes
-// in user order retires the value exactly when a routine ends. No read merging,
-// generations, or client queue in this oracle.
+// One-day gym program. Overwrite also removes legacy A and both families
+// of copies. Without overwrite the server uses the first free suffix.
+function inFamily(name) {
+    return [current, legacy].some(base => name === base ||
+        (name.startsWith(base) && /^_gen[0-9]/.test(name.slice(base.length))));
+}
+
 function apply(rows, edit, retire = () => {}) {
     const { name, op, id } = edit;
-    if (edit.fail) return;
+    if (edit.fail || edit.notSaved) return;
     if (op === 'clear' || op === 'overwrite') {
         for (const [key, entry] of rows) {
-            if (op === 'clear' || entry === name) {
+            if (op === 'clear' || inFamily(entry)) {
                 rows.delete(key);
                 retire(entry);
             }
@@ -54,7 +66,25 @@ function apply(rows, edit, retire = () => {}) {
     }
 }
 
-function replay({ names, trace }, limits) {
+function send(edit) {
+    const { op, id, name } = edit;
+    const [url, payload] = {
+        add: ['/add_exercise', { routine: name }],
+        remove: ['/remove_exercise', { id }],
+        clear: ['/clear_workout_plan', {}],
+        overwrite: ['/generate_starter_plan', { overwrite: true, persist: true, training_days: 1 }],
+        generate: ['/generate_starter_plan', { overwrite: false, persist: true, training_days: 1 }],
+    }[op];
+    return postPlanEdit(url, payload, () => new Promise((resolve, reject) => {
+        edit.replyNow = () => {
+            if (edit.fail || edit.lost) reject({ code: 'NETWORK_ERROR' });
+            else if (starter(op)) resolve({ data: { routines: { [edit.name]: [] }, persisted: !edit.notSaved } });
+            else resolve({ data: { id: edit.id } });
+        };
+    })).then(() => true, () => false);
+}
+
+async function replay({ names, trace }, stats) {
     let next = 0;
     const model = createWeekCounts();
     const server = new Map(names.map(name => [++next, name]));
@@ -63,9 +93,20 @@ function replay({ names, trace }, limits) {
     for (const name of names) model.set(name, 2);
     const uncertain = new Map();
     const unseenAdds = new Set();
+    const confirmedAdds = new Map();
+    const removedByOther = new Set();
     const lastVisibleDeletes = new Map();
     let previous = new Map(server);
     let intent = new Map(server);
+
+    // T63 requires a still-live generation, all its confirmed replacements
+    // removed by another tab and an unseen addition in their place.
+    function replacedByOther(name) {
+        const replacements = [...confirmedAdds].filter(([, routine]) => routine === name);
+        return replacements.length > 0
+            && replacements.every(([id]) => removedByOther.has(id) && !server.has(id))
+            && [...unseenAdds].some(id => server.get(id) === name);
+    }
 
     function reconcile() {
         if (!model.beginRead()(server)) throw Error('final read rejected');
@@ -74,98 +115,192 @@ function replay({ names, trace }, limits) {
         if (actual.size !== server.size || [...server].some(([id, name]) => actual.get(id) !== name)) {
             throw Error('membership differs from server');
         }
-        for (const name of names) {
+        for (const name of new Set([...expected.keys(), ...server.values()])) {
             const count = model.get(name);
             const want = expected.get(name) ?? 0;
             if (count !== want) {
                 if (count) throw Error('stale count on ' + name);
                 const unseenSurvivor = lastVisibleDeletes.get(name)?.some(id => server.get(id) === name);
-                const reason = uncertain.get(name) ?? (unseenSurvivor ? 'T52' : null);
+                const reason = uncertain.get(name) ?? (unseenSurvivor ? 'T52' : replacedByOther(name) ? 'T63' : null);
                 const survived = [...previous].some(([id, routine]) => routine === name && server.has(id));
                 if (!reason || survived) throw Error('lost live count on ' + name);
-                limits[reason]++;
+                stats[reason]++;
                 expected.delete(name);
             }
         }
         uncertain.clear();
         unseenAdds.clear();
+        confirmedAdds.clear();
+        removedByOther.clear();
         lastVisibleDeletes.clear();
         previous = new Map(server);
         intent = new Map(server);
     }
 
-    for (const { batch, count, read, set } of trace) {
-        const before = model.beginRead();
-        const requests = batch.map(item => {
-            const edit = { ...item };
-            if (edit.op === 'remove') {
-                edit.id = [...server].find(([, name]) => name === edit.name)?.[0];
-                if (!edit.id) edit.fail = true;
-            }
-            if (!edit.external) {
-                const kind = ['generate', 'overwrite'].includes(edit.op) ? 'starter' : edit.op;
-                edit.finish = model.beginEdit(kind, kind === 'remove' ? edit.id : edit.name);
-            }
-            return edit;
-        });
-        // Other tabs run between local batches. They have no local request clock.
-        const execution = [...requests].sort((a, b) => a.execution - b.execution);
-        for (const edit of execution) {
-            if (edit.op === 'remove' && !server.has(edit.id)) edit.fail = true;
-            if (edit.op !== 'remove') edit.id = ++next;
-            if (edit.op === 'generate') edit.name += '_gen' + edit.id;
-            apply(server, edit);
-        }
-        const external = batch[0].external;
-        if (!external) {
-            if (before(server)) throw Error('accepted read spanning edit');
-            if (model.beginRead()(server)) throw Error('accepted mid-edit read');
-            if (requests.some(item => item.op === 'overwrite' || item.op === 'generate')) {
-                if (model.set(names[0], count)) throw Error('accepted locked count');
-            }
-            for (const edit of [...requests].sort((a, b) => a.reply - b.reply)) {
-                const result = edit.op === 'overwrite' ? [edit.name] : edit.op === 'add' ? edit.id : undefined;
-                edit.finish(!edit.fail && !edit.lost, result);
+    function execute(edit) {
+        if (edit.op === 'remove' && !server.has(edit.id)) edit.fail = true;
+        if (edit.op !== 'remove') edit.id = ++next;
+        if (starter(edit.op)) {
+            edit.name = current;
+            if (edit.notSaved) stats.notSaved++;
+            if (edit.lost && edit.op === 'overwrite') stats.lostOverwrite++;
+            if (edit.op === 'generate') {
+                const used = new Set(server.values());
+                for (let i = 1; used.has(edit.name); i++) edit.name = current + '_gen' + i;
             }
         }
-        for (const edit of external ? execution : requests) {
-            if (edit.fail) continue;
-            if (edit.op === 'remove' && (edit.external || edit.lost)) {
-                uncertain.set(edit.name, edit.external ? 'external' : 'lostReply');
+        apply(server, edit);
+    }
+
+    const stop = observeMembership(model);
+    try {
+        for (const { batch, count, read, set } of trace) {
+            const before = model.beginRead();
+            const requests = batch.map(item => {
+                const edit = { ...item };
+                if (edit.op === 'remove') {
+                    edit.id = [...server].find(([, name]) => name === edit.name)?.[0];
+                }
+                if (!edit.external) edit.done = send(edit);
+                return edit;
+            });
+            const external = batch[0].external;
+            const execution = [...requests].sort((a, b) => a.execution - b.execution);
+            if (external) {
+                execution.forEach(execute);
+            } else {
+                // Drain all writes before reporting a bad read or count. The
+                // minimized replay must start with an empty transport queue.
+                const spanning = before(server);
+                const locked = requests.some(item => starter(item.op)) && model.set(names[0], count);
+                const during = model.beginRead();
+                let midEdit = false;
+                let partial = false;
+                let left = requests.length;
+                while (left) {
+                    const sent = execution.filter(edit => edit.replyNow);
+                    if (!sent.length) throw Error('no request dispatched');
+                    for (const edit of sent) {
+                        execute(edit);
+                        midEdit ||= model.beginRead()(server);
+                    }
+                    for (const edit of sent.sort((a, b) => a.reply - b.reply)) {
+                        edit.replyNow();
+                        delete edit.replyNow;
+                        const ok = await edit.done;
+                        if (ok === Boolean(edit.fail || edit.lost)) throw Error('wrong request outcome');
+                        if (--left) {
+                            stats.partial++;
+                            partial ||= model.beginRead()(server);
+                        }
+                    }
+                }
+                if (spanning) throw Error('accepted read spanning edit');
+                if (locked) throw Error('accepted locked count');
+                if (midEdit) throw Error('accepted mid-edit read');
+                if (partial) throw Error('accepted partial replies');
+                if (during(server)) throw Error('accepted delayed busy read');
             }
-            // T52 requires a successful local removal of the last known row.
-            // Only rows added by another tab before that removal can explain the loss.
-            if (edit.external && edit.op === 'add') unseenAdds.add(edit.id);
-            if (edit.op === 'remove' && !edit.external && !edit.lost
-                && intent.get(edit.id) === edit.name && !unseenAdds.has(edit.id)) {
-                const others = [...intent].filter(([id, name]) => name === edit.name && id !== edit.id);
-                if (others.length && others.every(([id]) => unseenAdds.has(id))) {
-                    lastVisibleDeletes.set(edit.name, others.map(([id]) => id));
+            // True lifetimes follow local intent with actual server outcomes,
+            // including committed writes whose response never reached this page.
+            for (const edit of external ? execution : requests) {
+                if (edit.fail || edit.notSaved) continue;
+                if (edit.op === 'remove' && ((edit.external && previous.has(edit.id)) || edit.lost)) {
+                    uncertain.set(edit.name, edit.external ? 'external' : 'lostReply');
+                }
+                if (edit.external && edit.op === 'add') unseenAdds.add(edit.id);
+                if (!edit.external && edit.op === 'add') confirmedAdds.set(edit.id, edit.name);
+                if (edit.external && edit.op === 'remove') removedByOther.add(edit.id);
+                if (edit.op === 'remove' && !edit.external && !edit.lost
+                    && intent.get(edit.id) === edit.name && !unseenAdds.has(edit.id)) {
+                    const others = [...intent].filter(([id, name]) => name === edit.name && id !== edit.id);
+                    if (others.length && others.every(([id]) => unseenAdds.has(id))) {
+                        lastVisibleDeletes.set(edit.name, others.map(([id]) => id));
+                    }
+                }
+                apply(intent, edit, name => expected.delete(name));
+            }
+            if (read) {
+                reconcile();
+                const name = batch[0].name;
+                if (set && [...server.values()].includes(name)) {
+                    if (!model.set(name, count)) throw Error('count remains locked');
+                    expected.set(name, count);
                 }
             }
-            apply(intent, edit, name => expected.delete(name));
         }
-        if (read) {
-            reconcile();
-            const name = batch[0].name;
-            if (set && [...server.values()].includes(name)) {
-                if (!model.set(name, count)) throw Error('count remains locked');
-                expected.set(name, count);
-            }
-        }
+        reconcile();
+    } finally {
+        stop();
     }
-    reconcile();
 }
 
-it('checks count safety, liveness and convergence across 50000 deterministic schedules', () => {
-    const limits = { external: 0, lostReply: 0, T52: 0 };
-    const affectedSeeds = [];
-    for (let seed = 1; seed <= 50000; seed++) {
+// T51 (original seed 213) and the copy, legacy and lost-reply variants.
+// The server attempts remove → overwrite → add, replying to the remove last.
+for (const [test, name, lost] of [
+    ['T51', current, false], ['T53', current + '_gen1', false], ['T54', legacy, false],
+    ['T55', 'A_gen12', false], ['T56', current, true],
+]) {
+    it(`${test} orders an overwrite racing a replacement in ${name} (lost reply: ${lost})`, async () => {
+        await replay({ names: [name], trace: [
+            { batch: [
+                { name, op: 'add', execution: 3, reply: 2 },
+                { name, op: 'overwrite', execution: 2, reply: 1, lost },
+                { name, op: 'remove', execution: 1, reply: 3 },
+            ] },
+            { batch: [{ name, op: 'add' }], read: true },
+        ] }, {});
+    });
+}
+
+it('T58 seed 370 keeps the original copy distinct when generation races its removal', async () => {
+    const name = current + '_gen1';
+    await replay({ names: [current, name], trace: [{ batch: [
+        { name, op: 'generate', execution: 2, reply: 1 },
+        { name, op: 'remove', execution: 1, reply: 2 },
+    ] }] }, {});
+});
+
+it('T62 seed 17823 generation without overwrite cannot separate overlapping replacements', async () => {
+    const name = 'B';
+    await replay({ names: [name], trace: [
+        { batch: [{ name, op: 'add' }] },
+        { batch: [
+            { name, op: 'remove' }, { name, op: 'add' },
+            { name, op: 'generate' }, { name, op: 'add' },
+        ] },
+        { batch: [{ name, op: 'remove' }] },
+        { batch: [{ name, op: 'remove', external: true }] },
+    ] }, {});
+});
+
+it('T63 only excuses a continuous external replacement of all confirmed rows', async () => {
+    const name = 'B';
+    for (const order of ['continuous', 'recreated', 'survivor']) {
+        const stats = { T63: 0 };
+        const local = [{ name, op: 'add' }, { name, op: 'remove' }];
+        if (order === 'survivor') local.unshift({ name, op: 'add' });
+        await replay({ names: [name], trace: [
+            { batch: local },
+            { batch: [
+                { name, op: 'add', external: true, execution: order === 'recreated' ? 3 : 1 },
+                { name, op: 'remove', external: true, execution: 2 },
+            ] },
+        ] }, stats);
+        expect(stats.T63, order).toBe(order === 'continuous' ? 1 : 0);
+    }
+});
+
+it('checks safety, liveness and convergence across deterministic schedules', async () => {
+    const stats = { external: 0, lostReply: 0, T52: 0, T63: 0, lostOverwrite: 0, notSaved: 0, partial: 0 };
+    const t63Seeds = [];
+    const total = process.env.WEEK_QUICK === '1' ? 2000 : 50000;
+    for (let seed = 1; seed <= total; seed++) {
         const scenario = generate(seed);
         try {
-            const prior = limits.T52;
-            replay(scenario, limits);
-            if (limits.T52 > prior) affectedSeeds.push(seed);
+            const prior = stats.T63;
+            await replay(scenario, stats);
+            if (stats.T63 > prior) t63Seeds.push(seed);
         } catch (error) {
             for (const step of [...scenario.trace].reverse()) {
                 for (const edit of [...step.batch].reverse()) {
@@ -173,7 +308,7 @@ it('checks count safety, liveness and convergence across 50000 deterministic sch
                         ...item, batch: item.batch.filter(op => op !== edit),
                     })).filter(item => item.batch.length);
                     try {
-                        replay({ ...scenario, trace: shorter }, { external: 0, lostReply: 0, T52: 0 });
+                        await replay({ ...scenario, trace: shorter }, { ...stats });
                     } catch (candidate) {
                         if (candidate.message === error.message) scenario.trace = shorter;
                     }
@@ -182,9 +317,9 @@ it('checks count safety, liveness and convergence across 50000 deterministic sch
             throw Error(`seed ${seed}: ${error.message} ${JSON.stringify(scenario)}`);
         }
     }
-    console.info('Conservative resets', limits);
-    console.info('T52 seeds', JSON.stringify(affectedSeeds));
-    expect(affectedSeeds).toContain(2619);
-    expect(limits.external).toBeGreaterThan(0);
-    expect(limits.lostReply).toBeGreaterThan(0);
-});
+    if (process.env.WEEK_REPORT === '1') console.info(total, stats);
+    const { T63, ...coverage } = stats;
+    expect(t63Seeds).toEqual([18476, 32616, 48117].filter(seed => seed <= total));
+    expect(T63).toBe(t63Seeds.length);
+    for (const hits of Object.values(coverage)) expect(hits).toBeGreaterThan(0);
+}, 30000);

@@ -122,10 +122,10 @@ class ExerciseManager:
                         "Inserted exercise '%s' without exercise_order (legacy schema detected)",
                         exercise,
                     )
-                row_id = db.cursor.lastrowid
-                if row_id is None:
+                inserted = db.fetch_one("SELECT last_insert_rowid() AS id")
+                if not inserted or not isinstance(inserted.get("id"), int):
                     raise RuntimeError("Missing plan row id after insert")
-                return row_id
+                return inserted["id"]
         except Exception:
             logger.exception("Database error while adding exercise")
             return "Failed to add exercise"

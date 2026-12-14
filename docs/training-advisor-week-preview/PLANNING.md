@@ -924,18 +924,18 @@ The owner direction covers model v2.2. All amendment findings have dispositions 
 
 ### Implementation evidence for the count model
 
-**Migration notes.** A successful `POST /add_exercise` includes the new integer row ID in `data.id`. The existing message and error responses stay the same. Both insert paths read the ID from the cursor that performed the insert. Existing Python callers can keep using the string-returning helper. Deploy the route and client together. There is no stored count to convert. There are no changes to the database layout, Routine Review responses or set and credit calculations.
+**Migration notes.** A successful `POST /add_exercise` includes the new integer row ID in `data.id`. The existing message and error responses stay the same. Both insert paths use `DatabaseHandler.fetch_one` to read `last_insert_rowid()` on the connection that performed the insert. Existing Python callers can keep using the string-returning helper. Deploy the route and client together. There is no stored count to convert. There are no changes to the database layout, Routine Review responses or set and credit calculations.
 
 Each review keeps its own count state. The row ID identifies the removed row even when the table cache is stale. Each generation uses a fresh identity token and owns its own count. During Starter Plan generation, inputs remain focusable and read-only through the next accepted read. After a failed review read, Retry can release this lock. A closed review issues no requests.
 
 | Case | Request order | Server and reply order | Expected | Result |
 |---|---|---|---|---|
-| T51, seed 213 | Add x to A, overwrite A, remove its old row | The server removes the old row, overwrites A, then inserts x. Replies arrive in overwrite, add, remove order. | A starts at 0 | The initial M5 rule kept 2. M3 now marks routines named by a successful overwrite, so M5 retires the prior generation even if x survives. Other routines still use M5's row checks. |
+| T51, original seed 213 | Add x to A, overwrite A, remove its old row | The server attempts to remove the old row, overwrite A, then insert x. | A starts at 0 | The initial M5 rule kept 2. Marking names from the reply missed generated copies, legacy names and lost replies. The browser now orders writes around generation as described below. |
 | T52, seed 2619 | Another tab adds x to A. Without refreshing, this page deletes the only row it saw in A. | The add completes before the delete. The next read contains only x. | A never emptied, but this page cannot establish continuity. | The count resets to 0 under the T52 limitation accepted on 2026-12-14. A two-tab Chromium test reproduced this result. With an intervening refresh the same test kept 2. The saved curl remained in both cases. |
 
 The two insert tests failed on the missing response data at `3f020349`. Chromium reproduced a count of 0 instead of 2 for a delayed reply and a count of 2 instead of 0 for a recreated routine. The new T34 and T42 integration cases failed before the review subscribed to membership changes. After integration, the focused route, state and browser checks passed. The fixture used for ordinary edits now retains a row ID for each continuing routine. Replacement tests use new IDs.
 
-The `week-counts-schedules.test.js` run checked seeds 1–50,000. It recorded 1,058 conservative resets for T36/T48, 705 after lost remove replies and 65 for T52. Every nonzero count had to match the reference history. Mutating only the model in memory and rerunning the generated schedules with the transform cache disabled gave these first failures.
+The original `week-counts-schedules.test.js` run at `5a6e57c0` checked seeds 1–50,000. It recorded 1,058 conservative resets for T36/T48, 705 after lost remove replies and 65 for T52. Every nonzero count had to match the reference history. Mutating only the model in memory and rerunning the generated schedules with the transform cache disabled gave these first failures.
 
 | Mutation | Seed | Reduced trace |
 |---|---|---|
@@ -948,3 +948,32 @@ The `week-counts-schedules.test.js` run checked seeds 1–50,000. It recorded 1,
 **T52 decision, 2026-12-14.** The owner accepted T52 for #887 separately from T36 and T48. Opus owns the follow-up issue at handover. When another tab adds a row before this page removes its last visible row, the next read is indistinguishable from an addition after the removal. Resetting an unsaved count avoids inheriting it after a genuine recreation. No saved exercises are changed by the reset. The regression covers both orders of refresh relative to deletion. The generator allows this reset only when an unseen addition to the same routine predates the local removal and survives the next read, with no prior row remaining. The 65 resets span the same 64 schedules found by the initial diagnostic. Seed 24866 triggered it twice. No unexplained count losses or stale counts were observed.
 
 **Local verification on the candidate based on `3f020349`.** Full pytest passed 7,911 with 8 skipped. Vitest passed 494 after adding T52. The targeted Chromium selection passed 394. The full Chromium run passed 1,305 across functional, backup, erase, fatigue, desktop contract and visual stages with one worker and no retries. These counts exclude the separate T52 diagnostic. TypeScript, Pyright baseline, blocking flake8 and inventory checks passed. Stylelint reported 58 warnings and no errors in the unchanged Workout Plan stylesheet. The synthetic smoke check returned 20 sets on All and 38 at counts 2 and 1, with no count requests or saved changes. All eight Windows open-preview images matched the previous capture bytes. Linux checks, fresh owner sign-off and independent implementation reviews remain pending.
+
+### Starter Plan write ordering and regression evidence (2026-12-14)
+
+The page registers each edit immediately. It waits for earlier membership writes to settle before sending a Starter Plan request and holds later writes until that request settles. Ordinary edits between generations can still overlap. This keeps confirmed adds on the intended side of an overwrite even when the generator reply is lost. The server chooses copy names from the rows present at generation time, so generation without overwrite uses the same ordering. M5 can rely on row IDs in both modes. A surviving original ID proves continuity. The browser no longer infers the deleted families from the names in a reply.
+
+The tests drive the real page write helper with a simulated network. The independent history plays successful local writes in user order and external writes in server order. It models the current and legacy routine families, first-free copy suffixes, persistence failures, lost replies and reads before and between replies. The original and extended generators use different seed sequences.
+
+| Regression | Failure before correction | Required outcome |
+|---|---|---|
+| T53–T55, including extended seed 246 | An add can outlive an overwrite of a copy, legacy routine or legacy copy. The new routine inherits 2. | The recreated routine starts at 0. |
+| T56 | A committed overwrite with a lost reply leaves the old count after a concurrent replacement. | The recreated routine starts at 0. |
+| T57, seed 49 | HTTP 200 with `persisted: false` retires a live count and shows success. | Keep the count and allow retry in the modal. |
+| T58, seed 370 | A removal runs ahead of a generation without overwrite, freeing the first copy name early. | Generation chooses the next free name before the removal. |
+| T59–T60, seeds 16026 and 46970 | The external removal of one confirmed replacement discards the count despite another surviving replacement. | Keep the count when this page removed the last original and a row from that group of edits survives. |
+| T61–T62, including seed 17823 | Treating both generation modes as replacements can discard a live count. | Only a possible overwrite separates the IDs used to prove continuity. |
+| T63, seeds 18476, 32616 and 48117 | Another tab replaces all locally confirmed replacements before the next read. | Reset to 0 under T36/T48. The two-tab Chromium test covers both orders of addition and removal. |
+
+**T63 decision, 2026-12-14.** The owner accepted these three resets under T36/T48. If this page replaces the last original row with a confirmed addition, then another tab replaces that addition before the next read, the final IDs cannot show whether the routine emptied. Adding first in the other tab keeps the routine live but resets the count. Removing first ends the generation, so zero is required.
+
+The reference checks that an external removal took a row from the previous read for T36/T48. It tallies T63 separately only for a live generation with no original ID left, at least one confirmed addition, every such addition removed by another tab and a surviving external addition to the same routine. A stale count always fails. The generated test checks the exact T63 seeds after classifying each trace. Set `WEEK_REPORT=1` for diagnostics and `WEEK_QUICK=1` for the shorter run.
+
+| Deliberate defect | First seed in both runs | Reduced trace |
+|---|---|---|
+| Accept any overlapping ID | 10 | Another tab clears the plan, then this page adds a copy before a read. |
+| Excuse locally removed anchors | 1705 | Add, remove the original, overwrite, then add again before a read. |
+| Accept overlapping reads | 1 | A read spans generation. |
+| Apply replies in arrival order | 74 | Add before removing the original, but receive the removal reply first. |
+| Allow edits to locked counts | 1 | Set a count while generation is pending. |
+| Send writes across generation without waiting | 246 | Add to legacy A, remove the original and overwrite. The server attempts removal and overwrite before the add. |

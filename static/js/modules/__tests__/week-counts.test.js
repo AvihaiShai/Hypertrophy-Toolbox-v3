@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createWeekCounts } from '../week-counts.js';
 
-// Exercise the same state object while closed (table reads) and open (All reads).
-// Numbers identify rows. The entry is deliberately identical across recreations.
+// Reads supply row IDs and entry names directly to the membership model.
 const A = 'Workout A';
 const B = 'Workout B';
 const pairs = ids => ids.map(id => [id, A]);
@@ -90,7 +89,7 @@ describe('Week preview membership transitions (#885)', () => {
         model.set(B, 1); clear(); add(3); check(0);
         expect(model.get(B)).toBe(0);
     });
-    it('T15 swaps in place without changing row identity', () => {
+    it('T15 preserves the count when a read returns the same row ID', () => {
         const { read, check } = fixture();
         read(1); check(2);
     });
@@ -112,7 +111,7 @@ describe('Week preview membership transitions (#885)', () => {
         const { model, read, check } = fixture();
         model.beginRead(); check(2); read(1); check(2);
     });
-    it('T20 table reads preserve the same membership on reopen', () => {
+    it('T20 repeated reads preserve a surviving addition', () => {
         const { add, remove, read, check } = fixture();
         add(2); read(1, 2); remove(1); read(2); read(2); check(2);
     });
@@ -258,14 +257,7 @@ describe('Week preview membership transitions (#885)', () => {
         const { startRemove, add, read, check } = fixture();
         startRemove(1)(false); add(2); read(2); check(0);
     });
-    it('T51 seed 213: the add executes after overwrite and survives it', () => {
-        const { model, startAdd, startRemove, read, check } = fixture();
-        const added = startAdd();
-        const generated = model.beginEdit('starter');
-        const removed = startRemove(1);
-        generated(true, [A]); added(true, 3); removed(true);
-        read(2, 3); check(0);
-    });
+    // T51 exercises actual request dispatch in week-counts-schedules.test.js.
     it('T52 seed 2619: an external addition is visible only after a refresh', () => {
         for (const refreshed of [false, true]) {
             const { read, remove, check } = fixture();
@@ -275,5 +267,28 @@ describe('Week preview membership transitions (#885)', () => {
             read(2);
             check(refreshed ? 2 : 0);
         }
+    });
+    it('T59 seed 16026 keeps a confirmed replacement when another tab removes its sibling', () => {
+        const { startAdd, remove, read, check } = fixture();
+        const first = startAdd(), second = startAdd();
+        remove(1);
+        first(true, 2); second(true, 3);
+        read(3); check(2);
+    });
+    it('T60 seed 46970 includes additions overlapping the final local removal', () => {
+        const { add, startRemove, read, check } = fixture();
+        add(2);
+        const finish = startRemove(1);
+        add(3); finish(true);
+        read(3); check(2);
+    });
+    it('T61 a lost overwrite separates queued additions even without an intervening read', () => {
+        const { model, add, startRemove, startAdd, read, check } = fixture();
+        add(2);
+        const removed = startRemove(1);
+        const overwritten = model.beginEdit('starter', true);
+        const added = startAdd();
+        removed(true); overwritten(false); added(true, 4);
+        read(3, 4); check(0);
     });
 });

@@ -75,6 +75,21 @@ class TestGetExercises:
 
 class TestAddExercise:
     """Tests for ExerciseManager.add_exercise()."""
+
+    @pytest.mark.parametrize("ordered", [True, False])
+    def test_insert_id_through_database_handler(self, monkeypatch, ordered):
+        from unittest.mock import MagicMock
+
+        handler = MagicMock(spec_set=["fetch_all", "fetch_one", "execute_query"])
+        handler.fetch_all.return_value = [{"name": "exercise_order"}] if ordered else []
+        handler.fetch_one.side_effect = [{"count": 0}] + ([{"max_order": 4}] if ordered else []) + [{"id": 73}]
+        context = MagicMock()
+        context.__enter__.return_value = handler
+        monkeypatch.setattr("utils.exercise_manager.DatabaseHandler", lambda: context)
+
+        assert ExerciseManager.add_exercise_with_id("A", "Bench Press", 3, 6, 8, 2, 100) == 73
+        handler.execute_query.assert_called_once()
+        assert "last_insert_rowid()" in handler.fetch_one.call_args.args[0].lower()
     
     def test_add_exercise_success(self, app, exercise_factory, clean_db):
         """Should successfully add exercise to user_selection."""
