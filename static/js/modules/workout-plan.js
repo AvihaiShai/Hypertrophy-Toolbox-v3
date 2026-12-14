@@ -1,6 +1,7 @@
 import { setMeasurement } from './measurement-units.js';
 import { showToast } from './toast.js';
 import { api } from './fetch-wrapper.js';
+import { beginTableRead } from './plan-membership.js';
 import { beginExercisePickerUpdate, filterExercises, updateExerciseMatchCount } from './filters.js';
 import { workoutPlanState } from './workout-plan-state.js';
 import {
@@ -113,9 +114,11 @@ function renderWorkoutPlan(exercises) {
 }
 
 export async function fetchWorkoutPlan() {
+    const acceptTable = beginTableRead();
     try {
         const data = await api.get('/get_workout_plan');
         const exercises = data.data !== undefined ? data.data : data;
+        acceptTable(exercises);
         workoutPlanState.allExercisesCache = exercises;
         renderWorkoutPlan(exercises);
         openingRoutineSelected = true;

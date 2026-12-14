@@ -4,7 +4,7 @@ from typing import Any, NamedTuple, Optional
 import werkzeug.exceptions
 from utils.database import DatabaseHandler
 from utils.exercise_manager import (
-    add_exercise as add_exercise_to_db,
+    ExerciseManager,
     get_exercises,
 )
 from utils.errors import success_response, error_response, validation_error_response
@@ -145,7 +145,7 @@ def add_exercise():
             }
         )
         
-        result = add_exercise_to_db(
+        result = ExerciseManager.add_exercise_with_id(
             routine=data.get('routine'),
             exercise=data.get('exercise'),
             sets=data.get('sets'),
@@ -156,7 +156,7 @@ def add_exercise():
             rpe=data.get('rpe')
         )
 
-        if result != "Exercise added successfully.":
+        if isinstance(result, str):
             message = result or "Failed to add exercise"
             message_lower = message.lower()
             is_validation_error = (
@@ -184,7 +184,7 @@ def add_exercise():
                 'exercise': data.get('exercise')
             }
         )
-        return jsonify(success_response(message="Exercise added successfully"))
+        return jsonify(success_response(data=result, message="Exercise added successfully"))
     except (werkzeug.exceptions.BadRequest, json.JSONDecodeError) as e:
         logger.warning(
             "Invalid JSON in add_exercise request",

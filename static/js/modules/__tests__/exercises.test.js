@@ -249,7 +249,7 @@ describe('removeExercise - success path', () => {
         expect(h.showToast).toHaveBeenCalledWith('Exercise removed successfully!');
     });
 
-    it('C6: notifies with exactly the reason "remove-exercise"', async () => {
+    it('C6: notifies with only the reason "remove-exercise"', async () => {
         resolvePost({ message: 'Removed' });
 
         await removeExercise(7);
