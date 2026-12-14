@@ -249,13 +249,13 @@ describe('removeExercise - success path', () => {
         expect(h.showToast).toHaveBeenCalledWith('Exercise removed successfully!');
     });
 
-    it('C6: notifies with the reason "remove-exercise" and the confirmed row ID', async () => {
+    it('C6: notifies with only the reason "remove-exercise"', async () => {
         resolvePost({ message: 'Removed' });
 
         await removeExercise(7);
 
         expect(h.notifyVolumeAffectingPlanChange).toHaveBeenCalledTimes(1);
-        expect(h.notifyVolumeAffectingPlanChange).toHaveBeenCalledWith('remove-exercise', { removedRowId: 7 });
+        expect(h.notifyVolumeAffectingPlanChange).toHaveBeenCalledWith('remove-exercise');
     });
 
     it('C7: success call order', async () => {

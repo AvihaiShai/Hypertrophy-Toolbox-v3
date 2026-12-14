@@ -845,9 +845,22 @@ test.describe('Starter plan toast severity contract', () => {
     await expect(modal).toBeVisible();
   });
 
-  // Wrapped so the allowlist covers only the test that provokes it. The sibling
-  // test above is blocked client-side and reaches no network, so it must keep a
-  // zero allowance.
+  test('a generated plan that failed to save leaves the modal open for retry', async ({ page }) => {
+    await page.route('**/generate_starter_plan', route => route.fulfill({
+      json: { ok: true, status: 'success', data: {
+        persisted: false, persist_error: 'Failed to save generated plan', routines: {}, total_exercises: 0,
+      } },
+    }));
+    await moreButton(page).click();
+    await page.locator('#generate-plan-btn').click();
+    await page.locator('#generatePlanSubmit').click();
+    await expect(page.locator('#toast-body')).toContainText('Failed to save generated plan');
+    await expect(page.locator('#liveToast')).toHaveClass(/bg-danger/);
+    await expect(page.locator('#generatePlanModal')).toBeVisible();
+    await expect(page.locator('#generatePlanSubmit')).toBeEnabled();
+  });
+
+  // Only the deliberately rejected HTTP request needs a console allowance.
   test.describe('server rejection', () => {
     // This test fulfils /generate_starter_plan with a 400 on purpose, so these
     // four errors are the assertion's own stimulus, not a defect. Each is
@@ -4180,6 +4193,47 @@ test.describe('Routine Review', () => {
         await modal.locator('#generatePlanSubmit').click();
         expect((await generated).ok()).toBe(true);
         await expect(modal).toBeHidden();
+      }
+
+      for (const order of ['add then remove', 'remove then add']) {
+        test(`T63: a second tab replaces the confirmed row before refresh, ${order}`, async ({ page, context }) => {
+          await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+          const [original] = await planData(page.request);
+          await loadPlan(page);
+          const finish = await startPreview(page, false);
+          const table = await holdRequest(page, '**/get_workout_plan', 'GET');
+          const review = await holdRequest(page, '**/api/routine_review', 'GET');
+          const other = await context.newPage();
+          try {
+            await submitThroughForm(page, 'Barbell Curl', 2, 'Workout A');
+            const removed = page.waitForResponse('**/remove_exercise');
+            await planRow(page, original.id).getByRole('button', { name: 'Remove' }).click();
+            expect((await removed).ok()).toBe(true);
+            await expect.poll(table.count).toBe(2);
+            await expect(weekCount(page, LABEL_A)).toHaveValue('2');
+            const [replacement] = await planData(page.request);
+            expect(replacement.exercise).toBe('Barbell Curl');
+
+            await loadPlan(other);
+            if (order === 'add then remove') {
+              await addThroughForm(other, REVIEW_PULL_UPS, 4);
+              await expect(planRows(other)).toHaveCount(2);
+              await removePlanRow(other, replacement.id);
+            } else {
+              await removePlanRow(other, replacement.id);
+              await expect(planRows(other)).toHaveCount(0);
+              await addThroughForm(other, REVIEW_PULL_UPS, 4);
+            }
+          } finally {
+            table.release();
+            review.release();
+            await other.close();
+          }
+          await finish();
+          await expect(planRows(page).locator('.exercise-name')).toHaveText(REVIEW_PULL_UPS);
+          await expectWeekCounts(page, [[LABEL_A, '0']]);
+          await expectWeekText(page, [WEEK_PROMPT]);
+        });
       }
 
       for (const closed of [false, true]) {

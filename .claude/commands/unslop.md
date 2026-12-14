@@ -18,6 +18,7 @@ the Steps below only sequence it.
 3. **`code-reviewer` agent**: invoke on the staged diff. Address every finding or document why deferred.
 4. **`unslop-reviewer` agent**: invoke on the staged diff. Address every finding before commit; AI smells are not "preferences".
 5. **`/handover`**: prepend a session block to `MASTER_HANDOVER.local.md` capturing what shipped + new test counts.
+6. **Follow-up disposition**: before the PR is marked ready, write its section under [`QUALITY_GATE.md`](../../docs/ai_workflow/QUALITY_GATE.md#follow-up-disposition); check it again after merge.
 
 ## When to use
 - Before declaring a non-trivial change complete.

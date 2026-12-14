@@ -148,10 +148,10 @@ const lines = (region, selector) => [...region.querySelectorAll(selector)].map(t
 const remainderLines = panel => lines(panel, 'p').filter(line => line.startsWith('All other muscles — '));
 const detailButton = (region, id) => region.querySelector(`[aria-controls="routine-review-exercise-${id}"]`);
 
-function emit(name, reason = 'vitest', removedRowId) {
-    if (reason === 'remove-exercise') beginPlanEdit('remove', removedRowId)(true);
+function emit(name, reason = 'vitest', id) {
+    if (reason === 'remove-exercise') beginPlanEdit('remove', id)(true);
     if (reason === 'clear-workout-plan') beginPlanEdit('clear')(true);
-    document.dispatchEvent(new CustomEvent(name, { detail: { reason, removedRowId } }));
+    document.dispatchEvent(new CustomEvent(name, { detail: { reason } }));
 }
 
 async function openWith(data) {
@@ -172,7 +172,6 @@ beforeEach(() => {
 afterEach(() => {
     mounted.splice(0).forEach(instance => instance?.destroy());
     workoutPlanState.currentRoutineTabFilter = 'all';
-    workoutPlanState.allExercisesCache = [];
     vi.restoreAllMocks();
 });
 
@@ -995,15 +994,12 @@ describe('week preview (#885)', () => {
 
         it('keeps counts for remaining routines and removes stale inputs before the refresh settles', async () => {
             const { api, region } = await openWeek();
-            workoutPlanState.allExercisesCache = WEEK_EXAMPLE.exercises.map(row => ({
-                id: row.plan_row_id, routine: row.routine,
-            }));
             commitCount(countInput(region, WEEK_A), 1);
             const stale = countInput(region, WEEK_B);
             commitCount(stale, 2);
             for (const routine of [WEEK_A, WEEK_B]) {
-                const row = workoutPlanState.allExercisesCache.find(item => item.routine === routine);
-                emit('workout-plan:volume-affecting-change', 'remove-exercise', row.id);
+                const row = WEEK_EXAMPLE.exercises.find(item => item.routine === routine);
+                emit('workout-plan:volume-affecting-change', 'remove-exercise', row.plan_row_id);
             }
             commitCount(stale, 7);
             expect(countState(region)).toEqual([[WEEK_A, '1']]);
@@ -1018,9 +1014,8 @@ describe('week preview (#885)', () => {
             commitCount(countInput(region, WEEK_B), 2);
             toggle.click();
             const original = WEEK_EXAMPLE.exercises.find(item => item.routine === WEEK_B);
-            workoutPlanState.allExercisesCache = [{ id: original.plan_row_id, routine: WEEK_B }];
             beginPlanEdit('add', WEEK_B)(true, 99);
-            notifyVolumeAffectingPlanChange('add-exercise', { addedRoutine: WEEK_B });
+            notifyVolumeAffectingPlanChange('add-exercise');
             emit('workout-plan:volume-affecting-change', 'remove-exercise', original.plan_row_id);
             expect(api.calls).toHaveLength(1);
             toggle.click();
@@ -1037,8 +1032,8 @@ describe('week preview (#885)', () => {
             commitCount(countInput(region, WEEK_A), 2);
             toggle.click();
             const ids = WEEK_EXAMPLE.exercises.filter(row => row.routine === WEEK_A).map(row => row.plan_row_id);
-            for (const removedRowId of ids) {
-                emit('workout-plan:volume-affecting-change', 'remove-exercise', removedRowId);
+            for (const id of ids) {
+                emit('workout-plan:volume-affecting-change', 'remove-exercise', id);
             }
             expect(api.calls).toHaveLength(1);
             toggle.click();

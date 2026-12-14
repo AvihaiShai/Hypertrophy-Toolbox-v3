@@ -127,7 +127,9 @@ window.generateStarterPlan = async function() {
             useDefaultHeaders: false
         });
 
-        if (result.data) {
+        if (result.data?.persisted === false) {
+            showToast('error', result.data.persist_error || 'Failed to save generated plan');
+        } else if (result.data) {
             // Close modal
             const modal = bootstrap.Modal.getInstance(document.getElementById('generatePlanModal'));
             modal.hide();

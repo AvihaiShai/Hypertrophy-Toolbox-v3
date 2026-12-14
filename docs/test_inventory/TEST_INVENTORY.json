@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1011
+      "tests": 1014
     },
     "specs": [
       {
@@ -249,14 +249,14 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 145
+        "tests": 148
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1305
+    "total_tests": 1308
   },
   "pytest": {
-    "collected_deterministic": 5670,
+    "collected_deterministic": 5673,
     "deterministic_files": 165,
     "environment_dependent_files": [
       {
@@ -267,7 +267,7 @@
     "files": [
       {
         "file": "tests/test_agent_workflow_contracts.py",
-        "tests": 108
+        "tests": 109
       },
       {
         "file": "tests/test_app_factory.py",
@@ -463,7 +463,7 @@
       },
       {
         "file": "tests/test_exercise_manager.py",
-        "tests": 38
+        "tests": 40
       },
       {
         "file": "tests/test_exercise_media.py",
@@ -1145,7 +1145,7 @@
       },
       {
         "file": "static/js/modules/__tests__/exercises.test.js",
-        "name": "removeExercise - success path > C6: notifies with the reason \"remove-exercise\" and the confirmed row ID"
+        "name": "removeExercise - success path > C6: notifies with only the reason \"remove-exercise\""
       },
       {
         "file": "static/js/modules/__tests__/exercises.test.js",
@@ -1390,6 +1390,14 @@
       {
         "file": "static/js/modules/__tests__/measurement-units.test.js",
         "name": "conversion and draft precision > shows physical limits in the confirmed system without altering other errors"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-membership.test.js",
+        "name": "T57 seed 49 keeps a live count when a generated plan was not persisted"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-membership.test.js",
+        "name": "preserves the API result and notifies other observers when one throws"
       },
       {
         "file": "static/js/modules/__tests__/recovery-notice.test.js",
@@ -2169,7 +2177,39 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
-        "name": "checks count safety, liveness and convergence across 50000 deterministic schedules"
+        "name": "T51 orders an overwrite racing a replacement in GYM - Full Body - Workout A (lost reply: false)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "T53 orders an overwrite racing a replacement in GYM - Full Body - Workout A_gen1 (lost reply: false)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "T54 orders an overwrite racing a replacement in A (lost reply: false)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "T55 orders an overwrite racing a replacement in A_gen12 (lost reply: false)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "T56 orders an overwrite racing a replacement in GYM - Full Body - Workout A (lost reply: true)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "T58 seed 370 keeps the original copy distinct when generation races its removal"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "T62 seed 17823 generation without overwrite cannot separate overlapping replacements"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "T63 only excuses a continuous external replacement of all confirmed rows"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "checks safety, liveness and convergence across deterministic schedules"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
@@ -2197,7 +2237,7 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
-        "name": "Week preview membership transitions (#885) > T15 swaps in place without changing row identity"
+        "name": "Week preview membership transitions (#885) > T15 preserves the count when a read returns the same row ID"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
@@ -2221,7 +2261,7 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
-        "name": "Week preview membership transitions (#885) > T20 table reads preserve the same membership on reopen"
+        "name": "Week preview membership transitions (#885) > T20 repeated reads preserve a surviving addition"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
@@ -2357,15 +2397,23 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
-        "name": "Week preview membership transitions (#885) > T51 seed 213: the add executes after overwrite and survives it"
-      },
-      {
-        "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Week preview membership transitions (#885) > T52 seed 2619: an external addition is visible only after a refresh"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T59 seed 16026 keeps a confirmed replacement when another tab removes its sibling"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Week preview membership transitions (#885) > T6 buffers a remove behind an earlier add"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T60 seed 46970 includes additions overlapping the final local removal"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T61 a lost overwrite separates queued additions even without an intervening read"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
@@ -2943,6 +2991,10 @@
         "file": "static/js/modules/__tests__/measurement-units.test.js"
       },
       {
+        "cases": 2,
+        "file": "static/js/modules/__tests__/plan-membership.test.js"
+      },
+      {
         "cases": 6,
         "file": "static/js/modules/__tests__/recovery-notice.test.js"
       },
@@ -2975,11 +3027,11 @@
         "file": "static/js/modules/__tests__/volume-splitter.test.js"
       },
       {
-        "cases": 1,
+        "cases": 9,
         "file": "static/js/modules/__tests__/week-counts-schedules.test.js"
       },
       {
-        "cases": 52,
+        "cases": 54,
         "file": "static/js/modules/__tests__/week-counts.test.js"
       },
       {
@@ -3007,7 +3059,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 494,
-    "total_files": 23
+    "total_cases": 506,
+    "total_files": 24
   }
 }

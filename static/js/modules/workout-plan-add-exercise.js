@@ -324,7 +324,7 @@ async function sendExerciseData(exerciseData) {
             setTimeout(() => addBtn.classList.remove('is-success'), 1000);
         }
         addExerciseDeps.refreshPlan(); // Refresh the table
-        notifyVolumeAffectingPlanChange('add-exercise', { addedRoutine: routine });
+        notifyVolumeAffectingPlanChange('add-exercise');
         // KI-005 criterion 3 (OWNER-2 ruling — Reading A): a successful Add
         // Exercise RETAINS the user's pre-add control values. The former
         // post-success reset (resetWeightUserDirty + re-apply of the profile
