@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1018
+      "tests": 1020
     },
     "specs": [
       {
@@ -249,11 +249,11 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 152
+        "tests": 154
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1312
+    "total_tests": 1314
   },
   "pytest": {
     "collected_deterministic": 5677,
@@ -2449,7 +2449,19 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T64 settled removal with a connected replacement chain: false"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T64 settled removal with a connected replacement chain: true"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Week preview membership transitions (#885) > T65 seed 11502 keeps two successive local replacements before the next read"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T66 seed 19962 requires a replacement to survive its unconfirmed removal"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
@@ -3067,7 +3079,7 @@
         "file": "static/js/modules/__tests__/week-counts-schedules.test.js"
       },
       {
-        "cases": 57,
+        "cases": 60,
         "file": "static/js/modules/__tests__/week-counts.test.js"
       },
       {
@@ -3095,7 +3107,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 515,
+    "total_cases": 518,
     "total_files": 24
   }
 }

@@ -4195,7 +4195,7 @@ test.describe('Routine Review', () => {
         await expect(modal).toBeHidden();
       }
 
-      for (const timing of ['delayed removal reply', 'delayed add request']) {
+      for (const timing of ['delayed removal reply', 'delayed add request', 'settled removal reply']) {
         for (const continuous of [true, false]) {
           test(`T64: ${timing}, second tab removes the curl ${continuous ? 'after' : 'before'} the insert`, async ({ page, context }) => {
             await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
@@ -4215,8 +4215,15 @@ test.describe('Routine Review', () => {
                 await page.locator('#add_exercise_btn').click();
                 pendingAdd = await held.next;
               }
-              releaseRemove = await delayReply(page, API_ENDPOINTS.REMOVE_EXERCISE,
-                () => planRow(page, original.id).getByRole('button', { name: 'Remove' }).click());
+              const removeBench = () => planRow(page, original.id).getByRole('button', { name: 'Remove' }).click();
+              if (timing === 'settled removal reply') {
+                const removed = page.waitForResponse('**/remove_exercise');
+                await removeBench();
+                expect((await removed).ok()).toBe(true);
+                await expect.poll(table.count).toBe(2);
+              } else {
+                releaseRemove = await delayReply(page, API_ENDPOINTS.REMOVE_EXERCISE, removeBench);
+              }
               const [curl] = await planData(page.request);
               expect(curl.exercise).toBe('Barbell Curl');
               await loadPlan(other);

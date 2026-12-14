@@ -35,10 +35,12 @@ export function createWeekCounts() {
     // AUTOINCREMENT IDs give insertion order even when replies arrive backwards.
     // Start with the first replacement this page hasn't itself removed.
     // A later addition must overlap that replacement or one of its peers.
-    // Keep intermediate links until the next accepted read, even after removal.
-    function confirmReplacements() {
+    // Until the next accepted read, a new edit can extend a replacement
+    // chain even if the previous edits already settled.
+    function confirmReplacements(unconfirmedRemoval) {
         for (const generation of entries.values()) {
-            if (generation.anchors.size) continue;
+            if (unconfirmedRemoval !== undefined && !generation.ids.has(unconfirmedRemoval)) continue;
+            if ([...generation.anchors].some(id => !generation.additions.has(id))) continue;
             const connected = new Set();
             for (const [id, peers] of [...generation.additions].sort(([a], [b]) => a - b)) {
                 if (!connected.size && !generation.ids.has(id)) continue;
@@ -47,6 +49,9 @@ export function createWeekCounts() {
                 for (const peer of peers) connected.add(peer);
                 if (generation.ids.has(id)) generation.anchors.add(id);
             }
+            // A lost removal may have emptied the routine in request order.
+            // Keep that anchor for the next read, but stop later adds extending it.
+            if (generation.anchors.has(unconfirmedRemoval)) generation.additions.delete(unconfirmedRemoval);
         }
     }
 
@@ -64,6 +69,7 @@ export function createWeekCounts() {
                 const next = queue.shift();
                 if (next.kind === 'starter' && next.key) confirmReplacements();
                 if (next.ok) apply(next);
+                else if (next.kind === 'remove' && next.key !== undefined) confirmReplacements(next.key);
             }
             if (!queue.length) confirmReplacements();
         };
