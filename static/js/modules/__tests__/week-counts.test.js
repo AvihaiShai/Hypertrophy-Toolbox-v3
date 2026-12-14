@@ -341,5 +341,35 @@ describe('Week preview membership transitions (#885)', () => {
             else read(3);
             check(survived ? 2 : 0);
         }
+        for (const siblingSurvived of [true, false]) {
+            const { add, remove, startRemove, startAdd, read, check } = fixture();
+            add(2, [1]); add(3, [1, 2]); remove(1);
+            // Another tab may already have removed row 2 without a refresh here.
+            const lost = startRemove(3), added = startAdd();
+            lost(false); added(true, 4, siblingSurvived ? [2, 3] : [3]);
+            if (siblingSurvived) read(2, 4);
+            else read(4);
+            check(siblingSurvived ? 2 : 0);
+        }
     });
+    it.each([
+        { addFirst: false, rows: [3], expected: 0 },
+        { addFirst: false, rows: [2, 3], expected: 2 },
+        { addFirst: true, rows: [3], expected: 2 },
+    ])('T67 lost replacement removal before the original is removed, add first $addFirst, rows $rows',
+        ({ addFirst, rows, expected }) => {
+            for (const reverse of [false, true]) {
+                const { add, startRemove, startAdd, read, check } = fixture();
+                add(2, [1]);
+                const lost = startRemove(2);
+                let added, removed;
+                if (addFirst) { added = startAdd(); removed = startRemove(1); }
+                else { removed = startRemove(1); added = startAdd(); }
+                // The server inserts 3 before either delete in both request orders.
+                const replies = [() => lost(false), () => removed(true), () => added(true, 3, [1, 2])];
+                if (reverse) replies.reverse();
+                for (const reply of replies) reply();
+                read(...rows); check(expected);
+            }
+        });
 });

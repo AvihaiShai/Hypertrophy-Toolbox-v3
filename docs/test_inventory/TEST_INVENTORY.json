@@ -2465,6 +2465,18 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T67 lost replacement removal before the original is removed, add first false, rows [ 2, 3 ]"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T67 lost replacement removal before the original is removed, add first false, rows [ 3 ]"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T67 lost replacement removal before the original is removed, add first true, rows [ 3 ]"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Week preview membership transitions (#885) > T7 skips a failed add and releases the removal"
       },
       {
@@ -3079,7 +3091,7 @@
         "file": "static/js/modules/__tests__/week-counts-schedules.test.js"
       },
       {
-        "cases": 60,
+        "cases": 63,
         "file": "static/js/modules/__tests__/week-counts.test.js"
       },
       {
@@ -3107,7 +3119,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 518,
+    "total_cases": 521,
     "total_files": 24
   }
 }

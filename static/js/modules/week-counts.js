@@ -9,24 +9,45 @@ export function createWeekCounts() {
     let starterPending = false;
 
     function create(entry) {
-        const generation = { token: Symbol(), ids: new Set(), anchors: new Set(), additions: new Map(), count: 0 };
+        const generation = {
+            token: Symbol(), ids: new Set(), anchors: new Set(), count: 0,
+            additions: new Map(), unconfirmedRemovals: new Set(),
+        };
         entries.set(entry, generation);
         return generation;
     }
 
-    function apply({ kind, key, result, peerIds }) {
+    function apply({ kind, key, result, peerIds, ok }) {
         if (kind === 'clear') {
             entries.clear();
         } else if (kind === 'add') {
             const generation = entries.get(key) ?? create(key);
+            // The server may insert before an earlier removal commits. After a
+            // lost reply, only peers still confirmed in request order can link rows.
+            const peers = generation.unconfirmedRemovals.size
+                ? peerIds.filter(id => generation.ids.has(id) && !generation.unconfirmedRemovals.has(id))
+                : peerIds;
             generation.ids.add(result);
-            generation.additions.set(result, peerIds);
+            generation.additions.set(result, peers);
         } else if (kind === 'remove') {
             // Row ids are unique across routines, including the unnamed entry.
             for (const [entry, generation] of entries) {
-                if (!generation.ids.delete(key)) continue;
-                generation.anchors.delete(key);
-                if (!generation.ids.size) entries.delete(entry);
+                if (!generation.ids.has(key)) continue;
+                if (ok) {
+                    generation.ids.delete(key);
+                    generation.anchors.delete(key);
+                    generation.unconfirmedRemovals.delete(key);
+                } else {
+                    generation.unconfirmedRemovals.add(key);
+                }
+                if (!generation.ids.size) {
+                    entries.delete(entry);
+                } else if (generation.ids.size === generation.unconfirmedRemovals.size) {
+                    // The routine may now be empty in request order. Only anchors
+                    // established before this point can carry its count across a read.
+                    confirmReplacements([generation]);
+                    for (const id of generation.anchors) generation.additions.delete(id);
+                }
                 break;
             }
         }
@@ -37,9 +58,8 @@ export function createWeekCounts() {
     // A later addition must overlap that replacement or one of its peers.
     // Until the next accepted read, a new edit can extend a replacement
     // chain even if the previous edits already settled.
-    function confirmReplacements(unconfirmedRemoval) {
-        for (const generation of entries.values()) {
-            if (unconfirmedRemoval !== undefined && !generation.ids.has(unconfirmedRemoval)) continue;
+    function confirmReplacements(generations = entries.values()) {
+        for (const generation of generations) {
             if ([...generation.anchors].some(id => !generation.additions.has(id))) continue;
             const connected = new Set();
             for (const [id, peers] of [...generation.additions].sort(([a], [b]) => a - b)) {
@@ -49,9 +69,6 @@ export function createWeekCounts() {
                 for (const peer of peers) connected.add(peer);
                 if (generation.ids.has(id)) generation.anchors.add(id);
             }
-            // A lost removal may have emptied the routine in request order.
-            // Keep that anchor for the next read, but stop later adds extending it.
-            if (generation.anchors.has(unconfirmedRemoval)) generation.additions.delete(unconfirmedRemoval);
         }
     }
 
@@ -68,8 +85,7 @@ export function createWeekCounts() {
             while (queue[0]?.done) {
                 const next = queue.shift();
                 if (next.kind === 'starter' && next.key) confirmReplacements();
-                if (next.ok) apply(next);
-                else if (next.kind === 'remove' && next.key !== undefined) confirmReplacements(next.key);
+                if (next.ok || next.kind === 'remove') apply(next);
             }
             if (!queue.length) confirmReplacements();
         };
@@ -91,6 +107,7 @@ export function createWeekCounts() {
             generation.anchors = ids;
             generation.ids = new Set(ids);
             generation.additions.clear();
+            generation.unconfirmedRemovals.clear();
         }
     }
 

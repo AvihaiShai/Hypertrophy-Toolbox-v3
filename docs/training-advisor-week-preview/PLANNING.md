@@ -1082,3 +1082,9 @@ The code and product-risk reviewers independently found an uncovered T64 orderin
 `week-counts.js` now extends connected replacements across settled edits until it accepts a fresh read. Original rows from the last read retain their existing rules. During verification, seeds 19962 and 25088 exposed a lost removal reply on a replacement. T66 applies the existing T49 rule. A later add cannot by itself prove the count survived that removal. The next read can still confirm the row survived.
 
 The regression tests cover direct, transitive and broken chains, both removal outcomes and six two-tab timings and orders. The 2,000 and 50,000 schedules passed with the same reference model and all six negative controls detected at both sizes. The response, migration and approval scope are unchanged. See [#887](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/887) for the final checks and reviews.
+
+### T67 — a lost removal before the original leaves
+
+Review of `4efc192c` exposed another ordering of T27 and T66. After adding row 2 to row 1, request the removal of 2, removal of 1 and addition of 3. The server can insert 3 first and lose the response for the removal of 2. When only 3 survived, the unit test expected 0 and received 2.
+
+`week-counts.js` now remembers unconfirmed removals until a successful removal or a fresh read. If all remaining rows have unconfirmed removals, only earlier evidence can carry the count forward. A new addition cannot rely solely on a row whose removal was requested first and never confirmed. T66 covers a sibling removed in another tab before the lost response. T67 verifies that row 3 alone resets to 0, a surviving row 2 keeps 2, and requesting the add before the last confirmed removal keeps 2. All three checks passed in both reply orders, along with the existing schedules and negative controls. This does not change the API or the owner decisions recorded above.
