@@ -66,6 +66,13 @@ function apply(rows, edit, retire = () => {}) {
     }
 }
 
+function commit(rows, edit, retire) {
+    if (edit.op === 'add') {
+        edit.peers = [...rows].filter(([, name]) => name === edit.name).map(([id]) => id);
+    }
+    apply(rows, edit, retire);
+}
+
 function send(edit) {
     const { op, id, name } = edit;
     const [url, payload] = {
@@ -79,7 +86,7 @@ function send(edit) {
         edit.replyNow = () => {
             if (edit.fail || edit.lost) reject({ code: 'NETWORK_ERROR' });
             else if (starter(op)) resolve({ data: { routines: { [edit.name]: [] }, persisted: !edit.notSaved } });
-            else resolve({ data: { id: edit.id } });
+            else resolve({ data: { id: edit.id, peer_ids: edit.peers } });
         };
     })).then(() => true, () => false);
 }
@@ -149,7 +156,7 @@ async function replay({ names, trace }, stats) {
                 for (let i = 1; used.has(edit.name); i++) edit.name = current + '_gen' + i;
             }
         }
-        apply(server, edit);
+        commit(server, edit);
     }
 
     const stop = observeMembership(model);
@@ -290,6 +297,46 @@ it('T63 only excuses a continuous external replacement of all confirmed rows', a
         expect(stats.T63, order).toBe(order === 'continuous' ? 1 : 0);
     }
 });
+
+// Both edits are in flight in tab 1. Tab 2 can commit a write between
+// their server executions, even when tab 1 started the addition first.
+for (const order of ['continuous', 'recreated', 'overwritten']) {
+    it.each([true, false])(`T64 ${order} during a delayed removal, add started first: %s`, async addFirst => {
+        const server = new Map([[1, current], [2, 'B']]);
+        const model = createWeekCounts();
+        model.beginRead()(server);
+        model.set(current, 2);
+        model.set('B', 1);
+        const stop = observeMembership(model);
+        try {
+            const curl = { name: current, op: 'add', id: 3 };
+            const saved = send(curl);
+            commit(server, curl);
+            curl.replyNow();
+            expect(await saved).toBe(true);
+
+            const original = { name: current, op: 'remove', id: 1 };
+            const pull = { name: current, op: 'add', id: order === 'overwritten' ? 5 : 4 };
+            const other = order === 'overwritten'
+                ? { name: current, op: 'overwrite', id: 4 }
+                : { name: current, op: 'remove', id: 3 };
+            const done = (addFirst ? [pull, original] : [original, pull]).map(send);
+            let retired = false;
+            for (const edit of [original, ...(order === 'continuous' ? [pull, other] : [other, pull])]) {
+                commit(server, edit, () => { retired = true; });
+            }
+            pull.replyNow();
+            original.replyNow();
+            expect(await Promise.all(done)).toEqual([true, true]);
+            expect(retired).toBe(order !== 'continuous');
+            expect(model.beginRead()(server)).toBe(true);
+            expect(model.get(current)).toBe(retired ? 0 : 2);
+            expect(model.get('B')).toBe(1);
+        } finally {
+            stop();
+        }
+    });
+}
 
 it('checks safety, liveness and convergence across deterministic schedules', async () => {
     const stats = { external: 0, lostReply: 0, T52: 0, T63: 0, lostOverwrite: 0, notSaved: 0, partial: 0 };

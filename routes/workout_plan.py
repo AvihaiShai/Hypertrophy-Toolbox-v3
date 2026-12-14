@@ -184,7 +184,7 @@ def add_exercise():
                 'exercise': data.get('exercise')
             }
         )
-        return jsonify(success_response(data={"id": result}, message="Exercise added successfully"))
+        return jsonify(success_response(data=result, message="Exercise added successfully"))
     except (werkzeug.exceptions.BadRequest, json.JSONDecodeError) as e:
         logger.warning(
             "Invalid JSON in add_exercise request",

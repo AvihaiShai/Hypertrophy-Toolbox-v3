@@ -983,3 +983,94 @@ The reference checks that an external removal took a row from the previous read 
 The test results and pending actions above describe earlier revisions. See [PR #887](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/887) for final verification, approvals and follow-up issues.
 
 Docs retention at closeout: keep active — `docs/training-advisor-week-preview/PLANNING.md`. ADR-017 and `docs/product/APP_FLOW.md` describe the feature. The transition table and accepted limits remain relevant to #905 and #912.
+
+## T64 amendment — overlapping edits in two tabs (2026-12-14)
+
+### Section 0 — Gate 0 approved
+
+At `a9cdefc4`, tab 1 counts A twice, adds a curl, then removes the original bench. The server commits the deletion while the reply and refreshes remain pending. Tab 1 adds four sets of pull-ups and tab 2 removes the curl. Both orders leave only the pull-ups and both showed a count of 2. The final row IDs alone cannot tell whether A emptied.
+
+**Acceptance criteria**
+
+1. If the curl disappears first or another tab overwrites A, the recreated A starts at 0. If the pull-ups arrive first and A stays populated, retain 2 (T60).
+2. In both deletion orders the saved plan retains the pull-ups. Reopening the review shows the settled count. Other routines retain their counts.
+3. Keep T1–T63 and all previously approved limits. No new browser requests, persisted counts, schema changes or Routine Review response changes.
+4. Cover both orders in the model and two-tab browser tests. Exercise external edits during outstanding local writes.
+
+**Calculation surface.** Only the count supplied by `createWeekCounts()` changes. For recreated A, four sets at the stale count of 2 contributed eight sets. At 0 they contribute none. Continuous A still contributes eight. The `weekTotal()` formula stays unchanged. Record the response and behavior in PR migration notes.
+
+**Owner decision** (verbatim, as reported by the manager, 2026-12-14)
+> ok, proceed with the recomndation
+
+The manager reports direct approval of the recommended API addition to distinguish both histories. The alternative of resetting both would lose a live T60 count. No open Gate 0 questions.
+
+### T64 amendment Plan v1
+
+**Goal and scope.** Preserve a count across a continuous replacement and prevent a recreated routine inheriting it. Large change due to the additive API field. Keep the existing request order, error contract and Python string-returning helper.
+
+| Start after the original removal commits, reply held | Settled result | Coverage |
+|---|---|---|
+| Add pull-ups, then remove curl externally | Keep 2 | T64 continuous, T60 |
+| Remove curl externally, then add pull-ups | Reset to 0 | T64 recreated |
+| Overwrite A externally, then add pull-ups | Reset to 0 even if the new plan has the same name | T64 overwrite, T46 |
+| Additions begin before the final local removal, replies arrive late | Preserve existing intent and surviving replacements | T6, T59 |
+
+**Sequence and artifacts**
+
+1. Reproduce the failure first. Extend `tests/test_exercise_manager.py` and `tests/test_workout_plan_routes.py` for both insert paths, empty and populated routines, unrelated rows, duplicate errors and transactional consistency.
+2. In `utils/exercise_manager.py`, use one `DatabaseHandler` transaction for the insert and the read of other same-routine IDs before commit. Exclude the inserted ID and sort ascending. In `routes/workout_plan.py`, return these integers as `data.peer_ids` alongside `data.id` on success only. An empty list means no peers. Document deployment in `docs/DECISIONS.md`, `docs/product/APP_FLOW.md` and the PR.
+3. In `static/js/modules/`, pass the evidence through existing callbacks in `plan-membership.js` and `routine-review.js` to `week-counts.js`. Keep additions started before the last local removal eligible under T6 and T59. For additions started while that removal is pending, require a direct or transitive chain of coexisting row IDs to a confirmed replacement before treating them as proof of continuity. Resolve the group independently of reply order. A shared display name alone proves nothing.
+4. Extend the fixtures in `static/js/modules/__tests__/`, including `week-counts.test.js` and `week-counts-schedules.test.js`. Derive peers from simulated rows at insertion and expected counts from independent history. Interleave external changes between server execution and local replies. Show that ignoring peer evidence fails the new cases. Exercise both orders in `e2e/workout-plan.spec.ts`. Refresh `tests/test_vitest_inventory_contracts.py` and regenerate `docs/test_inventory/`.
+
+**Expected gates.** Retain the full amendment gates above, including both schedule sizes and negative controls, targeted and full pytest, Vitest, lint, types, inventory, isolated Chromium stages, smoke, Windows and Linux comparisons and synthetic captures. Verify the approved images and scope of the #908 exception against the final revision. Run product-risk and code reviews, then unslop review. Record final evidence and dispositions in #887.
+
+**Agent provenance.** Plan v1 product-manager `/root/pm`. See the council findings, response matrix and approved Plan v2 below.
+
+### T64 council findings
+
+**Architecture reviewer (`/root/architecture64`)**
+
+> Plan is sound. Both inserts need `commit=False` because `DatabaseHandler.execute_query()` commits by default (`utils/database.py:310,336`). Its context manager then commits after the peer read or rolls back on failure (`utils/database.py:525–531`).
+
+**Test strategist (`/root/strategy64`)**
+
+> Full `/verify-suite` gate required. Plan v1 is sound with two coverage additions. TS1 transaction safety: force peer lookup failure on both real inserts. Assert rollback and no ID leakage. TS2 continuity: three-row chain with middle link, reverse replies, broken-link control, interleaved external overwrite and two-tab counts, totals, saved rows, reopened state.
+
+**Product-risk reviewer (`/root/risk64`)**
+
+> A delayed add request can recreate the routine even if it started before the local removal. Start with a confirmed curl alongside the bench. Hold the pull-up request, remove the bench locally, remove the curl in tab 2, then let the pull-up insert commit. The routine emptied, yet the pre-removal eligibility rule could carry 2 into the new routine. Require evidence linking the new row to an already confirmed replacement in this case, regardless of request start order. Preserve T6 where no earlier replacement existed. Test both orders of the external removal and delayed insert.
+
+### T64 response matrix
+
+| Finding | Reviewer | Disposition | Action in v2 |
+|---|---|---|---|
+| Insert commits too early by default | Architecture | Accept | Defer both commits until the peer lookup succeeds. |
+| TS1 rollback | Test strategist | Accept | Force lookup failures on both insert paths and verify no saved row or leaked IDs. |
+| TS2 continuity | Test strategist | Accept | Cover connected and broken chains, reversed replies, overwrite and two-tab outcomes. |
+| Request order alone can transfer a stale count | Product risk | Accept | Require coexistence with the earliest actual replacement, including delayed inserts started before removal. |
+
+### T64 amendment Plan v2
+
+Retain the goal, scope, artifacts, transitions, sequence and gates of T64 Plan v1 with these refinements.
+
+1. Pass `commit=False` on both inserts. Read the inserted ID and sorted peer IDs before leaving the same `DatabaseHandler` context. On either path, force a peer lookup failure and verify rollback and an error response without IDs.
+2. When local removal retires the last original anchor, use the earliest actual replacement as the root. Only additions connected to it by direct or transitive evidence of coexistence can prove continuity, regardless of request or reply order. Preserve T6 when no earlier replacement existed and T59 when a connected sibling survives.
+3. Test a three-row chain in reverse reply order, then break its middle link and require zero. Cover an interleaved external overwrite. Repeat both T64 orders with the pull-up request started before local removal and its insert delayed until before or after the external removal. Check counts, totals, saved rows and reopening in both tabs as applicable. Retain full `/verify-suite` and the other Plan v1 gates.
+
+**Agent provenance.** Product-manager for Plan v1 and for the matrix and Plan v2 was `/root/pm` (same agent resumed). Reviewers were `/root/architecture64`, `/root/strategy64` and `/root/risk64`. Evidence gap — none.
+
+**Sign-off.** Gate 0 approved. Every finding accepted. Council provenance complete. The owner approved T64 Plan v2 at Gate 1 on 2026-12-14.
+
+**Owner Gate 1 decision** (verbatim, 2026-12-14)
+
+> Gate 1 approved for #887 T64 Plan v2 as written at docs/training-advisor-week-preview/PLANNING.md line 1052. This is not merge authorization. Implement, run the full gates, push, update the PR body with the final head, the Linux run ID and the capture comparison, and stop. The earlier screenshot and Linux-exception approvals covered 5a6e57c0 / run 49174331969 only. I will re-approve both, and approve the merge, separately by naming #887 and its final head SHA after the final-head reviews.
+
+### T64 and T65 implementation evidence — 2026-12-14
+
+**Before the fix.** With the implementation at `a9cdefc4`, eight Python contract cases and five Vitest cases failed. Two Chromium tabs reproduced a stale count of 2 instead of 0 with both a delayed removal reply and a delayed add request. Both continuous cases correctly retained 2.
+
+**Migration.** Deploy the route and client together. `utils/exercise_manager.py` and `routes/workout_plan.py` now supply `data.peer_ids` beside `data.id` on successful `POST /add_exercise`. Both insert paths read the other same-routine IDs before committing and roll back if the lookup fails. Older clients can ignore the field. No database, backup or calculation migration is needed. `plan-membership.js`, `routine-review.js` and `week-counts.js` use the IDs to distinguish overlapping replacements from recreation. ADR-017 and `APP_FLOW.md` record the change.
+
+**Regression checks.** Seed 11502 exposed two successive local replacements before a refresh. T65 verifies that a row already removed locally cannot remain the starting point for the next replacement. The week-counts Vitest suites passed at both 2,000 and 50,000 schedules. All six negative controls failed at both sizes. Ignoring peer evidence failed five T64 cases.
+
+**Verification.** Full pytest passed across the main and guard runs with eight skips. `npm run test:js -- --coverage` and all Chromium specs passed, including both T64 orders and timings. The synthetic smoke check showed 20 sets on All and 38 at counts 2 and 1, with no count requests or saved changes. See [PR #887](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/887) for full gates, independent reviews and follow-up dispositions. Final-head visual approval, any Linux exception and merge authorization remain separate owner decisions.

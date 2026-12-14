@@ -13,7 +13,7 @@ function fixture(ids = [1], count = 2) {
     model.set(A, count);
     const startAdd = () => model.beginEdit('add', A);
     const startRemove = id => model.beginEdit('remove', id);
-    const add = id => startAdd()(true, id);
+    const add = (id, peers) => startAdd()(true, id, peers);
     const remove = id => startRemove(id)(true);
     const clear = () => model.beginEdit('clear')(true);
     const generate = () => model.beginEdit('starter')(true);
@@ -118,7 +118,7 @@ describe('Week preview membership transitions (#885)', () => {
     it('T21 drains rapid edits in intent order', () => {
         const { startAdd, remove, add, read, check } = fixture();
         const finish = startAdd();
-        remove(1); add(3); remove(2); finish(true, 2); read(3); check(2);
+        remove(1); add(3, [2]); remove(2); finish(true, 2, [1]); read(3); check(2);
     });
     it('T22 retains a confirmed addition ahead of table refresh', () => {
         const { add, model, remove, read, check } = fixture();
@@ -272,14 +272,14 @@ describe('Week preview membership transitions (#885)', () => {
         const { startAdd, remove, read, check } = fixture();
         const first = startAdd(), second = startAdd();
         remove(1);
-        first(true, 2); second(true, 3);
+        first(true, 2, []); second(true, 3, [2]);
         read(3); check(2);
     });
     it('T60 seed 46970 includes additions overlapping the final local removal', () => {
         const { add, startRemove, read, check } = fixture();
-        add(2);
+        add(2, [1]);
         const finish = startRemove(1);
-        add(3); finish(true);
+        add(3, [2]); finish(true);
         read(3); check(2);
     });
     it('T61 a lost overwrite separates queued additions even without an intervening read', () => {
@@ -290,5 +290,25 @@ describe('Week preview membership transitions (#885)', () => {
         const added = startAdd();
         removed(true); overwritten(false); added(true, 4);
         read(3, 4); check(0);
+    });
+    it.each([true, false])('T64 reverse replies with a connected replacement chain: %s', connected => {
+        const { add, startRemove, startAdd, read, check } = fixture();
+        add(2, [1]);
+        const removed = startRemove(1);
+        const middle = startAdd(), last = startAdd();
+        // Row 2 disappears before row 4 arrives. Only row 3 can bridge them.
+        last(true, 4, [3]);
+        middle(true, 3, connected ? [2] : []);
+        removed(true);
+        read(4); check(connected ? 2 : 0);
+    });
+    it('T65 seed 11502 keeps two successive local replacements before the next read', () => {
+        const { startAdd, remove, read, check } = fixture();
+        for (const id of [2, 3]) {
+            const finish = startAdd();
+            remove(id - 1);
+            finish(true, id, []);
+        }
+        read(3); check(2);
     });
 });

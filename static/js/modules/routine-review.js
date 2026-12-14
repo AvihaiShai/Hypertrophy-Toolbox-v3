@@ -143,7 +143,6 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
     // The scope whose result the body shows, or null while it shows no result.
     let shownScope = null;
 
-    // The week preview (#885 D3). Its state lives here only and is never stored (criterion 19).
     let weekOpen = false;
     const counts = createWeekCounts();
     // The current count list survives a failed refresh. The cached All result does not.
@@ -470,8 +469,8 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
             status.textContent = 'Updating…';
             if (counts.locked) syncInputs();
         }
-        return (ok, result) => {
-            finish(ok, result);
+        return (ok, result, peerIds) => {
+            finish(ok, result, peerIds);
             const remaining = entries.filter(entry => counts.has(entry));
             if (remaining.length !== entries.length) {
                 entries = remaining;
