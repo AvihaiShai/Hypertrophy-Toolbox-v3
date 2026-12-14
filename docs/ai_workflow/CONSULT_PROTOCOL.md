@@ -135,6 +135,128 @@ callee's verbatim answer, so an incident is investigable — and so a secret the
 quoted is in there. The log line is an allowlist of adapter-observed fields with no callee
 free text, which is why it is the one that is safe to tail, quote, and paste.
 
+### Model, version and usage fields
+
+The record and the log line both carry `schema_version` 2. A log line with no
+`schema_version` comes from version 1. Read it this way:
+
+- a missing `usage` means "not collected", not "unknown";
+- a missing `model_check` means "not computed", which is not the same as `unverified`;
+- its `cost_usd` was not coerced: whatever number the CLI reported was copied as a float
+  with no range or finiteness check, and a JSON boolean became 0.0 or 1.0;
+- on any line whose status is not `success` or `needs_input` (`error`, `timeout` and
+  `cancelled` alike), `cost_usd` is always `null` because version 1 kept cost only for
+  those two statuses, so it means "not collected", not "unknown".
+
+| Field | Where | Source and bound |
+|---|---|---|
+| `model_requested` | `callee`; log | The `--model` argument |
+| `model_answered` | `callee`; log | The set of models the `claude` CLI **billed**: the keys of its `modelUsage`, empty or blank keys dropped, sorted and comma-joined. Each ID is cut to 100 characters of `A-Z a-z 0-9 . _ : / @ + [ ] -`, other characters become `?`. The whole field is at most 200 characters and is never cut inside an ID: the leading sorted whole IDs that fit are kept, and when any is left out the field ends with `,<truncated>`, which no stored ID can contain because `<` and `>` are outside the ID character set. A bounded display only: `raw.stdout` holds the unaltered CLI output. `null` when the CLI reports none |
+| `model_check` | `callee`; log | Computed by the adapter from the full billed set, before the 200-character limit; see below |
+| `cli_version` | `callee`; log | A separate `--version` probe run before the consult, not the consult run itself; printable ASCII (anything else becomes `?`), 200 characters; `unknown` when the probe fails |
+| `cost_usd` | top level; log | `claude`'s `total_cost_usd`: the CLI's list-price total over **every billed model**. A finite number from 0 to 10,000, otherwise `null` |
+| `usage` | top level; log | `claude`'s top-level `usage` object: `input_tokens`, `output_tokens`, `cache_creation_input_tokens` and `cache_read_input_tokens`, each a JSON integer (or integral number) from 0 to 10^15, otherwise `null`; strings, booleans and other keys are never copied. The whole field is `null` when none is usable |
+
+Nothing in the answer feeds these fields, and nothing is filled in from the request. A `0`
+is a reported zero; `null` means the CLI did not report a usable value.
+
+**What the fields can and cannot say.** From `claude` CLI 2.1.329 a second, undated
+auxiliary model normally appears in `modelUsage` beside the requested one. No field the CLI
+emits says which billed model wrote the answer text, so `match` means only that the dated
+requested ID was billed. `usage` and `cost_usd` have different scopes: in every captured
+two-model run, the top-level `usage` covered the requested model's turns only, while
+`cost_usd` covers all billed models. Do not divide one by the other.
+
+What the check can and cannot tell apart: a difference only in case or separators (`_`,
+`.`, `@`, none at all) reads as `unverified`, never `mismatch`, and so does a date that
+differs only in separators; reordered name parts, or a reordered or re-padded date
+(`01012099`, `2099-1-1`), still read as `mismatch`; a version that differs only by digits the
+date begins with (`fixture-a-4.2` against `fixture-a-4-20990101`) reads as `unverified`; and
+`match` cannot tell a main model from an auxiliary one billed under the same ID. Read
+`model_answered` (and, if needed, `raw.stdout`) before concluding that a model was
+substituted.
+
+`model_check` judges only a dated request, a full model ID ending `-YYYYMMDD` (ASCII
+digits). It uses five terms:
+
+- **Exact hit**: the requested string itself, character for character, is a billed ID.
+- **Reliable**: the ID's `modelUsage` entry is a JSON object holding at least one of five
+  recognized fields, and every recognized field it holds passes its own check. The token
+  counts `inputTokens`, `outputTokens`, `cacheReadInputTokens` and
+  `cacheCreationInputTokens` must each be a JSON integer (or integral number) from 0 to the
+  count bound, and `costUSD` a validated non-negative number within the cost bound (the same
+  bounds `usage` and `cost_usd` use; a genuine `0` counts). One recognized field present but
+  invalid spoils the entry. Any other field (`contextWindow`, `maxOutputTokens` and so on)
+  is ignored: it neither establishes nor spoils evidence. Anything else (null, a list, a
+  string, a number, a boolean, `{}`, or an object with no valid recognized field) is
+  reported in `model_answered` but is not evidence.
+- **Unaltered**: the length and character bounds above would leave the ID unchanged.
+- **Valid**: the ID has at least one ASCII letter or digit, and is not one of the
+  placeholders `undefined`, `null`, `none`, `nan` or `unknown` (whole key, any case). Those
+  are serialization artifacts, not model names. There is no other grammar for a name. An
+  empty or blank key is invalid too: it is judged like any other ID (so beside another
+  ID it withholds a `mismatch`), but it is never shown in `model_answered`.
+- **Ambiguous**: compare a key made by removing everything but ASCII letters and digits
+  from each ID, then lower-casing it; an ID is ambiguous with the request when either key contains
+  the other. That covers a suffix variant (`<request>[1m]`), a provider-qualified form
+  (`<prefix>.<request>-v1:0`), a family or alias echo, and a difference only in case or
+  separators. The key is used only to withhold a verdict: it never produces `match`, and
+  it is never stored.
+
+A repeated metadata key never lets the order of its copies decide a verdict or a stored
+value, because JSON would otherwise keep whichever copy came last. This covers the metadata
+the adapter reads — `modelUsage`, its per-model entries, `total_cost_usd` and `usage`: a
+repeated `modelUsage` leaves no model metadata at all (`model_answered` `null`,
+`unverified`); a repeated model ID is still listed in `model_answered` but its entry is
+unreliable, as is an entry with a repeated recognized field; a repeated `total_cost_usd` or
+`usage` records `null`; and a count repeated inside `usage` is recorded as `null`. A
+repeated key anywhere else — an unknown field, the answer keys, anything inside the answer
+— is left as JSON gives it and changes no metadata.
+
+| Request | Billed set | `model_check` |
+|---|---|---|
+| Undated (an alias or an undated full ID) | Anything, including an exact echo | `unverified` |
+| Dated | An exact hit with a reliable entry, whatever the other entries are | `match` |
+| Dated | Empty, absent, or every key empty or blank | `unverified` |
+| Dated | Otherwise, every ID unaltered, valid, reliable and not ambiguous | `mismatch` |
+| Dated | Otherwise: any ID altered, invalid, unreliable or ambiguous, including the request's own exact hit with an unreliable entry | `unverified` |
+
+None of the three changes `status` or the exit code. A `mismatch` is a limitation on the
+evidence, and the answer stays advisory. **Blind spot:** an undated request is never
+`match` and never `mismatch`, so a substitution of an undated request is recorded as
+`unverified`, and so is an exact echo of an alias.
+
+If a CLI refuses the requested model by exiting non-zero, the record's `error.kind` is
+`nonzero_exit` and its detail names the requested model (cut to 100 characters). A refusal
+that exits 0 is not covered, and this path has only been exercised against the fixture CLI.
+Whatever the outcome, the adapter spawns at most one consult child after the version probe,
+never retries, and never requests a different model itself. It cannot guarantee what the
+CLI does internally: a CLI may retry or fall back on its own.
+
+**When the metadata is kept.** An `ask-claude` run keeps `cost_usd`, `usage`,
+`model_answered` and `model_check` whenever its stdout parses as a `claude` envelope (a
+JSON object). That covers success and `needs_input`; a `malformed_result` where the
+answer could not be extracted from the envelope; a `schema_violation` where the answer
+failed the result schema or the adapter's size bounds; and a `nonzero_exit`, where the
+adapter makes one best-effort read of stdout with the same validators. On that path
+`status`, `error` and the exit code are decided before the read and do not depend on it.
+Every other record has them `null` and `model_check` `unverified`: `bad_request`, an
+unavailable CLI, a spawn failure, `timeout`, `cancelled`, `output_limit_exceeded` (stdout
+is not parsed), and any stdout that is empty, not JSON (including a truncated envelope or
+an integer too long to convert) or not a JSON object.
+
+**`ask-codex` records no answering model, no cost and no usage** (`null`, and
+`model_check` `unverified`). Without `--json`, nothing `codex exec` emits proves them: in
+every captured real run (codex-cli 0.152.1 to 0.174.0) the stderr banner's `model:` line
+repeated the `-m` request back, so it is the request, not evidence; the "tokens used" total
+sits inside the same stream as the callee's private transcript and is the first thing lost
+when that stream is truncated; and the session rollouts under the Codex home directory are
+outside the repository and hold private data, so the adapter does not read them. Every
+Codex request so far has been undated, so its `model_check` would be `unverified` in any
+case. Adopting `--json` would change the argument vector and stdout, so it is a separate
+decision with a re-derived output cap. That decision must also evaluate failure behaviour:
+what the adapter can safely make of a partial stream from a child that failed or timed out.
+
 Log-line appends are encoded once and written with a single `os.write` to an `O_APPEND`
 handle. That is atomic on POSIX; the Windows CRT implements append as seek-then-write, so
 two genuinely simultaneous consults on this host can still garble one line.
@@ -155,7 +277,7 @@ Get-Content artifacts\consult\consult-log.jsonl -Wait
 | Where the callee is rooted | `--cwd` is pinned to the repository root. The read denylist below is meaningless if it is checked against one tree while the child resolves paths from another |
 | Where the adapter writes | `--record-root` inside the repository must be under `artifacts/`, so a consult cannot be pointed at a tracked directory |
 | Wall clock | `--timeout`, default 300 s. On expiry only the adapter's own child is signalled: terminate, then kill after a grace period. **Two honest caveats.** The graceful attempt is real on POSIX; on Windows `terminate()` is `TerminateProcess`, which is a hard kill. And only the *direct* child is signalled — a real `claude` spawns node grandchildren, and one can outlive a timeout. Terminating the whole process group is a genuine improvement and is recorded as deferred work, not implemented here |
-| Spend | `--max-budget-usd`, default $1.00. **Claude only** — codex-cli 0.135.0 exposes no budget flag, so that side is bounded by the timeout and the read-only sandbox alone |
+| Spend | `--max-budget-usd`, default $1.00. **Claude only** — codex-cli 0.135.0 exposes no budget flag, and `codex exec --help` on 0.174.0 (checked 2026-12-14) still lists none, so that side is bounded by the timeout and the read-only sandbox alone |
 | Output size | `--max-output-bytes`, default 1 MiB. It bounds what reaches the **caller's context**, not what the adapter buffers — the child's stream is read in full and then judged, so a runaway child is bounded by the timeout, not by this |
 | Field sizes | The adapter re-checks every string and array bound after the callee returns. The wire schema cannot carry length keywords (see [Host limitations](#host-limitations)), so the bounds live in the adapter, which is the side that does not trust the answer |
 | Read scope | The path denylist below |
@@ -274,8 +396,9 @@ Two further host facts shape the contracts:
   stricter of the two, which is why the size bounds live in the adapter instead.
 - **Codex cannot run its configured model non-interactively** on codex-cli 0.135.0
   (`gpt-5.6-sol` returns HTTP 400), so the adapter pins an explicit `-m`. Every record
-  carries the CLI version and the model that actually answered, so an upgrade shows up as
-  a change in the evidence rather than a silent behaviour shift.
+  carries the CLI version, so an upgrade shows up as a change in the evidence rather than a
+  silent behaviour shift. Only `ask-claude` records which models answered, as the set of
+  models the CLI billed; see [Model, version and usage fields](#model-version-and-usage-fields).
 
 ---
 
