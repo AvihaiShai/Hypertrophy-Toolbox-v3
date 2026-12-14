@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
-const { readFileSync, readdirSync } = require('node:fs');
+const { mkdtempSync, readFileSync, readdirSync, rmSync } = require('node:fs');
+const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { test } = require('node:test');
 const { chromiumOptions } = require('../scripts/playwright-browser.cjs');
@@ -47,8 +48,11 @@ test('standalone launch preserves arguments and honors bundled mode', () => {
 });
 
 test('missing Chrome leaves an actionable Playwright failure, without retrying bundled',
-  { skip: process.platform !== 'win32' }, () => {
+  { skip: process.platform !== 'win32' }, t => {
     const { spawnSync } = require('node:child_process');
+    // Playwright allocates both profile and artifact directories before resolving Chrome.
+    const scratch = mkdtempSync(join(tmpdir(), 'ht-pw-missing-'));
+    t.after(() => rmSync(scratch, { recursive: true, force: true }));
     // Isolate Chrome discovery in a child. No browser or OS installation changes.
     const result = spawnSync(process.execPath, ['-e', `
       for (const key of ['LOCALAPPDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'HOMEDRIVE']) {
@@ -60,6 +64,7 @@ test('missing Chrome leaves an actionable Playwright failure, without retrying b
       chromium.launch(chromiumOptions({}, {})).then(browser => browser.close());
     `], {
       cwd: join(__dirname, '..'),
+      env: { ...process.env, TEMP: scratch, TMP: scratch, TMPDIR: scratch },
       encoding: 'utf8',
     });
     assert.equal(result.status, 1);
