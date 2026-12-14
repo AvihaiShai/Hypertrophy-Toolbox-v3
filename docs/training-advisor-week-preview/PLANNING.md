@@ -1074,3 +1074,11 @@ Retain the goal, scope, artifacts, transitions, sequence and gates of T64 Plan v
 **Regression checks.** Seed 11502 exposed two successive local replacements before a refresh. T65 verifies that a row already removed locally cannot remain the starting point for the next replacement. The week-counts Vitest suites passed at both 2,000 and 50,000 schedules. All six negative controls failed at both sizes. Ignoring peer evidence failed five T64 cases.
 
 **Verification.** Full pytest passed across the main and guard runs with eight skips. `npm run test:js -- --coverage` and all Chromium specs passed, including both T64 orders and timings. The synthetic smoke check showed 20 sets on All and 38 at counts 2 and 1, with no count requests or saved changes. See [PR #887](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/887) for full gates, independent reviews and follow-up dispositions. Final-head visual approval, any Linux exception and merge authorization remain separate owner decisions.
+
+### T64 settled replies and T66 — 2026-12-14
+
+The code and product-risk reviewers independently found an uncovered T64 ordering at `3c107453`. When this page received the removal reply before starting the next add, the model stopped checking replacements. The unit and two-tab Chromium tests both showed 0 instead of 2 despite the surviving pull-ups having overlapped the curl. The reversed order correctly reset to 0.
+
+`week-counts.js` now extends connected replacements across settled edits until it accepts a fresh read. Original rows from the last read retain their existing rules. During verification, seeds 19962 and 25088 exposed a lost removal reply on a replacement. T66 applies the existing T49 rule. A later add cannot by itself prove the count survived that removal. The next read can still confirm the row survived.
+
+The regression tests cover direct, transitive and broken chains, both removal outcomes and six two-tab timings and orders. The 2,000 and 50,000 schedules passed with the same reference model and all six negative controls detected at both sizes. The response, migration and approval scope are unchanged. See [#887](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/887) for the final checks and reviews.

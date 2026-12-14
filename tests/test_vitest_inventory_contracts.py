@@ -43,7 +43,7 @@ MARKDOWN_PATH = REPO_ROOT / "docs" / "test_inventory" / "TEST_INVENTORY.md"
 # are the point of the file: if the artifact and these disagree, one of them is
 # wrong and a human decides which -- regenerating is only the right repair when
 # the JS suite really did change.
-EXPECTED_TOTAL_CASES = 515
+EXPECTED_TOTAL_CASES = 518
 EXPECTED_TOTAL_FILES = 24
 EXPECTED_PER_FILE = {
     "static/js/modules/__tests__/configuration.test.js": 15,
@@ -63,7 +63,7 @@ EXPECTED_PER_FILE = {
     "static/js/modules/__tests__/user-profile-data.test.js": 12,
     "static/js/modules/__tests__/volume-splitter.test.js": 24,
     "static/js/modules/__tests__/week-counts-schedules.test.js": 15,
-    "static/js/modules/__tests__/week-counts.test.js": 57,
+    "static/js/modules/__tests__/week-counts.test.js": 60,
     "static/js/modules/__tests__/week-preview.test.js": 49,
     "static/js/modules/__tests__/workout-controls-persistence.test.js": 35,
     "static/js/modules/__tests__/workout-plan-helpers.test.js": 13,

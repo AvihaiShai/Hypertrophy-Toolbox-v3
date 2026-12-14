@@ -302,6 +302,24 @@ describe('Week preview membership transitions (#885)', () => {
         removed(true);
         read(4); check(connected ? 2 : 0);
     });
+    it.each([true, false])('T64 settled removal with a connected replacement chain: %s', connected => {
+        for (const timing of ['one link', 'reverse replies', 'separate replies']) {
+            const { add, remove, startAdd, read, check } = fixture();
+            add(2, [1]);
+            remove(1);
+            const peers = connected ? [2] : [];
+            if (timing === 'reverse replies') {
+                const middle = startAdd(), last = startAdd();
+                last(true, 4, [3]);
+                middle(true, 3, peers);
+            } else {
+                add(3, peers);
+                if (timing === 'separate replies') add(4, [3]);
+            }
+            read(timing === 'one link' ? 3 : 4);
+            check(connected ? 2 : 0);
+        }
+    });
     it('T65 seed 11502 keeps two successive local replacements before the next read', () => {
         const { startAdd, remove, read, check } = fixture();
         for (const id of [2, 3]) {
@@ -310,5 +328,18 @@ describe('Week preview membership transitions (#885)', () => {
             finish(true, id, []);
         }
         read(3); check(2);
+    });
+    it('T66 seed 19962 requires a replacement to survive its unconfirmed removal', () => {
+        for (const survived of [true, false]) {
+            const { remove, startRemove, startAdd, read, check } = fixture();
+            const first = startAdd();
+            remove(1); first(true, 2, []);
+            const removed = startRemove(2), added = startAdd();
+            // The server inserted 3 first, but this page requested removal first.
+            removed(false); added(true, 3, [2]);
+            if (survived) read(2, 3);
+            else read(3);
+            check(survived ? 2 : 0);
+        }
     });
 });
