@@ -81,14 +81,18 @@ class TestAddExercise:
         from unittest.mock import MagicMock
 
         handler = MagicMock(spec_set=["fetch_all", "fetch_one", "execute_query"])
-        handler.fetch_all.return_value = [{"name": "exercise_order"}] if ordered else []
+        columns = [{"name": "exercise_order"}] if ordered else []
+        handler.fetch_all.side_effect = [columns, [{"id": 7}, {"id": 31}]]
         handler.fetch_one.side_effect = [{"count": 0}] + ([{"max_order": 4}] if ordered else []) + [{"id": 73}]
         context = MagicMock()
         context.__enter__.return_value = handler
         monkeypatch.setattr("utils.exercise_manager.DatabaseHandler", lambda: context)
 
-        assert ExerciseManager.add_exercise_with_id("A", "Bench Press", 3, 6, 8, 2, 100) == 73
+        result = ExerciseManager.add_exercise_with_id("A", "Bench Press", 3, 6, 8, 2, 100)
+        assert result == {"id": 73, "peer_ids": [7, 31]}
+        context.__enter__.assert_called_once()
         handler.execute_query.assert_called_once()
+        assert handler.execute_query.call_args.kwargs["commit"] is False
         assert "last_insert_rowid()" in handler.fetch_one.call_args.args[0].lower()
     
     def test_add_exercise_success(self, app, exercise_factory, clean_db):

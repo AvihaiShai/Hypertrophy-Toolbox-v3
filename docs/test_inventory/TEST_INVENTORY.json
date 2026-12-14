@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1014
+      "tests": 1018
     },
     "specs": [
       {
@@ -249,14 +249,14 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 148
+        "tests": 152
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1308
+    "total_tests": 1312
   },
   "pytest": {
-    "collected_deterministic": 5673,
+    "collected_deterministic": 5677,
     "deterministic_files": 165,
     "environment_dependent_files": [
       {
@@ -903,7 +903,7 @@
       },
       {
         "file": "tests/test_workout_plan_routes.py",
-        "tests": 141
+        "tests": 145
       },
       {
         "file": "tests/test_workout_plan_service.py",
@@ -2209,6 +2209,30 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "T64 continuous during a delayed removal, add started first: false"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "T64 continuous during a delayed removal, add started first: true"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "T64 overwritten during a delayed removal, add started first: false"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "T64 overwritten during a delayed removal, add started first: true"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "T64 recreated during a delayed removal, add started first: false"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "T64 recreated during a delayed removal, add started first: true"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
         "name": "checks safety, liveness and convergence across deterministic schedules"
       },
       {
@@ -2414,6 +2438,18 @@
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Week preview membership transitions (#885) > T61 a lost overwrite separates queued additions even without an intervening read"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T64 reverse replies with a connected replacement chain: false"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T64 reverse replies with a connected replacement chain: true"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Week preview membership transitions (#885) > T65 seed 11502 keeps two successive local replacements before the next read"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
@@ -3027,11 +3063,11 @@
         "file": "static/js/modules/__tests__/volume-splitter.test.js"
       },
       {
-        "cases": 9,
+        "cases": 15,
         "file": "static/js/modules/__tests__/week-counts-schedules.test.js"
       },
       {
-        "cases": 54,
+        "cases": 57,
         "file": "static/js/modules/__tests__/week-counts.test.js"
       },
       {
@@ -3059,7 +3095,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 506,
+    "total_cases": 515,
     "total_files": 24
   }
 }

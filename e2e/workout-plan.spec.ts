@@ -4195,6 +4195,69 @@ test.describe('Routine Review', () => {
         await expect(modal).toBeHidden();
       }
 
+      for (const timing of ['delayed removal reply', 'delayed add request']) {
+        for (const continuous of [true, false]) {
+          test(`T64: ${timing}, second tab removes the curl ${continuous ? 'after' : 'before'} the insert`, async ({ page, context }) => {
+            await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+            const [original] = await planData(page.request);
+            await loadPlan(page);
+            const finish = await startPreview(page, false);
+            const table = await holdRequest(page, '**/get_workout_plan', 'GET');
+            const review = await holdRequest(page, '**/api/routine_review', 'GET');
+            const other = await context.newPage();
+            let releaseRemove: (() => Promise<void>) | undefined;
+            let pendingAdd: Route | undefined;
+            try {
+              await submitThroughForm(page, 'Barbell Curl', 2, 'Workout A');
+              if (timing === 'delayed add request') {
+                await fillExerciseForm(page, REVIEW_PULL_UPS, 4, 'Workout A');
+                const held = await holdNextRoute(page, '**/add_exercise');
+                await page.locator('#add_exercise_btn').click();
+                pendingAdd = await held.next;
+              }
+              releaseRemove = await delayReply(page, API_ENDPOINTS.REMOVE_EXERCISE,
+                () => planRow(page, original.id).getByRole('button', { name: 'Remove' }).click());
+              const [curl] = await planData(page.request);
+              expect(curl.exercise).toBe('Barbell Curl');
+              await loadPlan(other);
+              if (!continuous) {
+                await removePlanRow(other, curl.id);
+                expect(await planData(page.request)).toHaveLength(0);
+              }
+              if (pendingAdd) {
+                const added = page.waitForResponse('**/add_exercise');
+                await pendingAdd.continue();
+                pendingAdd = undefined;
+                expect((await added).ok()).toBe(true);
+              } else {
+                await submitThroughForm(page, REVIEW_PULL_UPS, 4, 'Workout A');
+              }
+              if (continuous) {
+                expect(await planData(page.request)).toHaveLength(2);
+                await removePlanRow(other, curl.id);
+              }
+            } finally {
+              if (pendingAdd) await pendingAdd.continue();
+              if (releaseRemove) await releaseRemove();
+              table.release();
+              review.release();
+              await other.close();
+            }
+            await finish();
+            expect(await planData(page.request)).toMatchObject([{ routine: ROUTINE_A, exercise: REVIEW_PULL_UPS, sets: 4 }]);
+            const checkPreview = async () => {
+              await expectWeekCounts(page, [[LABEL_A, continuous ? '2' : '0']]);
+              await expectWeekText(page, [continuous ? '8 prescribed sets' : WEEK_PROMPT],
+                [continuous ? WEEK_PROMPT : '8 prescribed sets']);
+            };
+            await checkPreview();
+            await reviewToggle(page).click();
+            await openReview(page);
+            await checkPreview();
+          });
+        }
+      }
+
       for (const order of ['add then remove', 'remove then add']) {
         test(`T63: a second tab replaces the confirmed row before refresh, ${order}`, async ({ page, context }) => {
           await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);

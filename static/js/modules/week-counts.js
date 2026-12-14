@@ -9,17 +9,18 @@ export function createWeekCounts() {
     let starterPending = false;
 
     function create(entry) {
-        const generation = { token: Symbol(), ids: new Set(), anchors: new Set(), count: 0 };
+        const generation = { token: Symbol(), ids: new Set(), anchors: new Set(), additions: new Map(), count: 0 };
         entries.set(entry, generation);
         return generation;
     }
 
-    function apply({ kind, key, result }) {
+    function apply({ kind, key, result, peerIds }) {
         if (kind === 'clear') {
             entries.clear();
         } else if (kind === 'add') {
             const generation = entries.get(key) ?? create(key);
             generation.ids.add(result);
+            generation.additions.set(result, peerIds);
         } else if (kind === 'remove') {
             // Row ids are unique across routines, including the unnamed entry.
             for (const [entry, generation] of entries) {
@@ -31,12 +32,21 @@ export function createWeekCounts() {
         }
     }
 
-    // When this page removed every original row, the replacements in the
-    // same group of overlapping edits now prove continuity. A later add
-    // cannot do that on its own after another tab or Starter Plan intervenes.
+    // AUTOINCREMENT IDs give insertion order even when replies arrive backwards.
+    // Start with the first replacement this page hasn't itself removed.
+    // A later addition must overlap that replacement or one of its peers.
+    // Keep intermediate links until the next accepted read, even after removal.
     function confirmReplacements() {
         for (const generation of entries.values()) {
-            if (!generation.anchors.size) generation.anchors = new Set(generation.ids);
+            if (generation.anchors.size) continue;
+            const connected = new Set();
+            for (const [id, peers] of [...generation.additions].sort(([a], [b]) => a - b)) {
+                if (!connected.size && !generation.ids.has(id)) continue;
+                if (connected.size && !peers.some(peer => connected.has(peer))) continue;
+                connected.add(id);
+                for (const peer of peers) connected.add(peer);
+                if (generation.ids.has(id)) generation.anchors.add(id);
+            }
         }
     }
 
@@ -47,9 +57,9 @@ export function createWeekCounts() {
         if (kind === 'starter') starterPending = true;
         const edit = { kind, key };
         queue.push(edit);
-        return (ok, result) => {
+        return (ok, result, peerIds = []) => {
             if (edit.done) return;
-            Object.assign(edit, { done: true, ok, result });
+            Object.assign(edit, { done: true, ok, result, peerIds });
             while (queue[0]?.done) {
                 const next = queue.shift();
                 if (next.kind === 'starter' && next.key) confirmReplacements();
@@ -74,6 +84,7 @@ export function createWeekCounts() {
             if (!continuous) generation = create(entry);
             generation.anchors = ids;
             generation.ids = new Set(ids);
+            generation.additions.clear();
         }
     }
 

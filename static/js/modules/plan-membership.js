@@ -22,9 +22,9 @@ function notify(callback) {
 
 export function beginPlanEdit(kind, key) {
     const completions = Array.from(observers, observer => notify(() => observer.beginEdit(kind, key)));
-    return (ok, result) => {
+    return (ok, result, peerIds) => {
         for (const complete of completions) {
-            if (complete) notify(() => complete(ok, result));
+            if (complete) notify(() => complete(ok, result, peerIds));
         }
     };
 }
@@ -69,6 +69,6 @@ export async function postPlanEdit(url, payload, options) {
         writes.delete(request);
         if (starter === request) starter = undefined;
     }
-    finish(kind !== 'starter' || response.data?.persisted !== false, response.data?.id);
+    finish(kind !== 'starter' || response.data?.persisted !== false, response.data?.id, response.data?.peer_ids);
     return response;
 }
