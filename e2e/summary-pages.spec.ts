@@ -12,6 +12,7 @@ import type { Page } from '@playwright/test';
 import { addPlanRow, BENCH, planPost } from './workout-plan-fixture';
 import { summaryData, summaryResponse } from './summary-records';
 import { test as guardedTest } from './console-guard';
+import { carriesRoutine, collectConsoleUrls } from './request-privacy';
 import { test, expect, ROUTES, SELECTORS, waitForPageReady } from './fixtures';
 
 const CONTRIBUTION_MODE_OPTIONS = [
@@ -530,13 +531,35 @@ guardedTest('Direct Summary links keep their selected option and primary-only ro
   }
 });
 
-guardedTest('Session keeps the routine and date window through initial, Direct and naming refreshes', async ({page}) => {
+// #888: a refresh on a page whose address carries `routine` is POST /session_summary with the routine,
+// the dates and the contribution mode in a JSON body. GET refreshes are matched too, so a page that
+// still sends one fails on the method assertion rather than on a timeout.
+function sessionRefresh(page: Page, mode: string) {
+  return page.waitForResponse(response => {
+    const request = response.request();
+    const url = new URL(response.url());
+    if (url.pathname !== ROUTES.SESSION_SUMMARY || request.isNavigationRequest()) return false;
+    if (request.method() === 'GET') return url.searchParams.get('contribution_mode') === mode;
+    try {
+      return request.method() === 'POST' && request.postDataJSON()?.contribution_mode === mode;
+    } catch {
+      return false;
+    }
+  });
+}
+
+// Synthetic routine names (#888 criterion 11); the shared token finds either in any encoding.
+const SENTINEL_SESSION_ROUTINES = ['Session boundary ten', 'Session boundary eleven'] as const;
+const SENTINEL_SESSION_TOKEN = 'boundary';
+const SENTINEL_WEEKLY_ROUTINE = 'Weekly unchanged';
+
+guardedTest('Session keeps the routine and date window through initial, Direct, naming and reload refreshes', async ({page}) => {
   const request = page.request;
   await page.setViewportSize({width:1440,height:900});
   await planPost(request, '/clear_workout_log');
   await planPost(request, '/clear_workout_plan');
   try {
-    const names = ['Session boundary ten', 'Session boundary eleven'];
+    const names = SENTINEL_SESSION_ROUTINES;
     for (const [i,name] of names.entries()) {
       await addPlanRow(request, name, BENCH, {sets:10+i,min_rep_range:8,max_rep_range:12,rir:1,weight:60});
     }
@@ -551,25 +574,37 @@ guardedTest('Session keeps the routine and date window through initial, Direct a
       [names[0], {start_date:'2000-01-01'}, 'Borderline', 1, '20'],
       [names[1], {end_date:'2099-12-31'}, 'Excessive', 1, '22'],
       [names[0], {start_date:'2000-01-01',end_date:'2000-01-02'}, 'No Sessions', 0, '20'],
+      [names[1], {}, 'Excessive', 1, '22'],
     ] as const) {
       const params = new URLSearchParams({routine,...dates});
       const entry = uri + '?' + params;
-      for (const action of ['initial','direct','naming']) {
-        const mode = action === 'initial' ? 'total' : 'direct';
+      // Every request and console line from this page load on; the page load itself is the exception.
+      const sent: import('@playwright/test').Request[] = [];
+      const onRequest = (sentRequest: import('@playwright/test').Request) => { sent.push(sentRequest); };
+      page.on('request', onRequest);
+      const consoleUrls = collectConsoleUrls(page);
+      for (const action of ['initial','direct','naming','reload']) {
+        const mode = action === 'initial' || action === 'reload' ? 'total' : 'direct';
         const expected = (await (await request.get(entry + '&contribution_mode=' + mode,{headers})).json()).data;
         expect(expected.categories).toEqual(global.categories);
         expect(expected.isolated_muscles).toEqual(global.isolated_muscles);
         const chest = expected.session_summary.find((r:{muscle_group:string}) => r.muscle_group === 'Chest');
         expect(chest).toMatchObject({routine,session_count:count,effective_sets:routine === names[0] ? 10 : 11});
-        const result = summaryResponse(page, uri, mode);
+        const result = sessionRefresh(page, mode);
         if (action === 'initial') await page.goto(entry);
+        if (action === 'reload') await page.reload();
         if (action === 'direct') await page.getByLabel('Muscle Contribution Mode').selectOption('direct');
         const naming = page.locator('#muscleModeToggle');
         const priorName = action === 'naming' ? await naming.innerText() : '';
         if (action === 'naming') await naming.click();
         const response = await result;
-        const query = new URL(response.url()).searchParams;
-        for (const key of ['routine','start_date','end_date']) expect.soft(query.get(key), action + ' ' + key).toBe(params.get(key));
+        // The refresh is a POST carrying routine and dates in a JSON body; its URL carries none of them.
+        const refresh = response.request();
+        expect(refresh.method(), action + ' refresh method').toBe('POST');
+        expect(refresh.headers()['content-type'], action + ' refresh Content-Type').toMatch(/^application\/json\b/);
+        expect(refresh.headers()['x-requested-with'], action + ' refresh intent').toBe('XMLHttpRequest');
+        expect(new URL(response.url()).search, action + ' refresh query string').toBe('');
+        expect(refresh.postDataJSON(), action + ' refresh body').toEqual({routine, ...dates, contribution_mode: mode});
         const data = (await response.json()).data;
         expect.soft(data.session_summary, action + ' scoped records').toEqual(expected.session_summary);
         const rows = page.locator('#session-summary-table tr');
@@ -604,10 +639,76 @@ guardedTest('Session keeps the routine and date window through initial, Direct a
           await expect(isolated).toContainText(scientific ? 'Lateral Head Triceps' : 'Triceps');
         }
       }
+      await page.waitForLoadState('networkidle');
+      page.off('request', onRequest);
+      // The exception: opening and reloading the address send it, routine included, as the page load.
+      const pageLoads = sent.filter(item => item.isNavigationRequest() && new URL(item.url()).pathname === uri);
+      expect(pageLoads.map(item => new URL(item.url()).searchParams.get('routine')), 'open and reload').toEqual([routine, routine]);
+      expect(sent.filter(item => !pageLoads.includes(item))
+        .map(item => item.method() + ' ' + item.url())
+        .filter(url => carriesRoutine(url, [routine], [SENTINEL_SESSION_TOKEN])),
+      'request URLs after the page load that carry the routine').toEqual([]);
+      const lines = await consoleUrls();
+      expect(lines.filter(line => line.urls.some(url => new URL(url, 'http://app.invalid').pathname === uri)).length,
+        'the console logged the refreshes, so the check is not vacuous').toBeGreaterThan(0);
+      expect(lines.filter(line => [line.text, ...line.urls].some(text => carriesRoutine(text, [routine], [SENTINEL_SESSION_TOKEN])))
+        .map(line => line.text), 'console messages with a request URL that carries the routine').toEqual([]);
     }
   } finally {
     await planPost(request,'/clear_workout_log');
     await planPost(request,'/clear_workout_plan');
+  }
+});
+
+guardedTest('Weekly refreshes and the Pattern request stay GETs with their query strings (#888 criterion 13)', async ({page}) => {
+  // #888 gives only routine-filtered Session refreshes a POST form. Weekly takes no routine:
+  // its initial, Direct and naming refreshes and its Pattern request stay today's GETs.
+  await page.setViewportSize({width:1440,height:900});
+  await planPost(page.request, '/clear_workout_plan');
+  await addPlanRow(page.request, SENTINEL_WEEKLY_ROUTINE, BENCH);
+  try {
+    const sent: import('@playwright/test').Request[] = [];
+    const watched = [ROUTES.WEEKLY_SUMMARY, '/api/pattern_coverage'];
+    page.on('request', item => {
+      if (watched.includes(new URL(item.url()).pathname) && !item.isNavigationRequest()) sent.push(item);
+    });
+    const modes = ['total', 'direct', 'direct'];
+    const initial = summaryResponse(page, ROUTES.WEEKLY_SUMMARY, 'total');
+    const pattern = page.waitForResponse(response => new URL(response.url()).pathname === '/api/pattern_coverage');
+    await page.goto(ROUTES.WEEKLY_SUMMARY);
+    const responses = [await initial];
+    expect((await pattern).ok()).toBe(true);
+    const direct = summaryResponse(page, ROUTES.WEEKLY_SUMMARY, 'direct');
+    await page.getByLabel('Muscle Contribution Mode').selectOption('direct');
+    responses.push(await direct);
+    const naming = summaryResponse(page, ROUTES.WEEKLY_SUMMARY, 'direct');
+    await page.locator('#muscleModeToggle').click();
+    responses.push(await naming);
+    await page.waitForLoadState('networkidle');
+
+    const refreshes = sent.filter(item => new URL(item.url()).pathname === ROUTES.WEEKLY_SUMMARY);
+    expect(refreshes.map(item => item.method() + ' ' + new URL(item.url()).pathname + new URL(item.url()).search))
+      .toEqual(modes.map(mode => 'GET ' + ROUTES.WEEKLY_SUMMARY + '?contribution_mode=' + mode));
+    const patterns = sent.filter(item => new URL(item.url()).pathname === '/api/pattern_coverage');
+    expect(patterns.map(item => item.method() + ' ' + new URL(item.url()).pathname + new URL(item.url()).search))
+      .toEqual(['GET /api/pattern_coverage']);
+    for (const item of [...refreshes, ...patterns]) {
+      const headers = item.headers();
+      expect(item.postData(), 'a weekly request sends no body').toBeNull();
+      expect(headers['x-requested-with']).toBe('XMLHttpRequest');
+      expect(headers['accept']).toBe('application/json');
+      expect(headers['x-volume-precision']).toBe('full');
+      expect(headers['content-type'], 'a weekly GET sends no Content-Type').toBeUndefined();
+    }
+    for (const [index, response] of responses.entries()) {
+      const expected = await page.request.get(ROUTES.WEEKLY_SUMMARY + '?contribution_mode=' + modes[index], {
+        headers: {'X-Requested-With': 'XMLHttpRequest', 'X-Volume-Precision': 'full'},
+      });
+      expect((await summaryData(response)).weekly_summary, 'refresh ' + index + ' data is today\'s')
+        .toEqual((await expected.json()).data.weekly_summary);
+    }
+  } finally {
+    await planPost(page.request, '/clear_workout_plan');
   }
 });
 

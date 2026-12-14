@@ -12,8 +12,9 @@ import {
   noNamedMotion, observed, ordinaryWitness, readMotion, readScroll, stationaryHover,
 } from './motion-feedback';
 import { armMotionTrace, nextMotionFrames, targetPaint, targetPosition } from './motion-interactions';
-import type { Locator, Page, Request, Route } from '@playwright/test';
+import type { Locator, Page, Request, Response, Route } from '@playwright/test';
 import { test, expect } from './console-guard';
+import { carriesRoutine, collectConsoleUrls } from './request-privacy';
 import reviewMocks from './fixtures/routine-review-mocks.json';
 import {
   API_ENDPOINTS,
@@ -45,6 +46,31 @@ async function clickMuscleModeToggle(page: Page): Promise<void> {
     const toggle = document.querySelector('#muscleModeToggle') as HTMLElement | null;
     toggle?.click();
   });
+}
+
+/**
+ * #888 D2: the Add-exercise dropdown's unfiltered catalog is `GET /get_all_exercises`, the URL
+ * the cascade's empty-routine steps (environment, program) also send. A wait on that URL must
+ * therefore be tied to the step that sent it: `catalogOf` waits for the first catalog request
+ * *issued* after it is armed, so an earlier step's response still in flight cannot satisfy it.
+ */
+function isCatalogRequest(request: Request) {
+  return request.method() === 'GET' && new URL(request.url()).pathname === '/get_all_exercises';
+}
+
+async function catalogOf(page: Page, step: () => Promise<unknown>) {
+  const sent = page.waitForRequest(isCatalogRequest);
+  await step();
+  const response = await (await sent).response();
+  expect(response, 'the dropdown catalog request was answered').not.toBeNull();
+  return response!;
+}
+
+/** Choose environment and program, waiting out each step's own refetch, then the day; return the day's catalog. */
+async function chooseRoutineDay(page: Page, day: string) {
+  await catalogOf(page, () => page.locator('#routine-env').selectOption('GYM'));
+  await catalogOf(page, () => page.locator('#routine-program').selectOption('Full Body'));
+  return catalogOf(page, () => page.locator('#routine-day').selectOption(day));
 }
 
 test.beforeEach(async ({ page }) => {
@@ -94,12 +120,9 @@ test.describe('Workout Plan Page', () => {
 
   test('routine breadcrumb renders option labels as literal text', async ({ page }) => {
     const label = '<b data-codeql-injected>Workout & recovery</b>';
-    await page.route('**/get_routine_exercises/**', route => {
-      if (route.request().url().includes('data-codeql-injected')) {
-        return route.fulfill({ json: { ok: true, status: 'success', data: [] } });
-      }
-      return route.continue();
-    });
+    // No request URL may carry the injected label (checked at the end).
+    const sentUrls: string[] = [];
+    page.on('request', request => sentUrls.push(request.url()));
     await page.selectOption('#routine-env', 'GYM');
     await page.selectOption('#routine-program', 'Full Body');
     await page.selectOption('#routine-day', 'Workout A');
@@ -129,6 +152,9 @@ test.describe('Workout Plan Page', () => {
     await expect(breadcrumb.locator('.breadcrumb-env')).toHaveText(label);
     await expect(breadcrumb.locator('[data-codeql-injected]')).toHaveCount(0);
     await expect(breadcrumb).not.toHaveClass(/has-selection/);
+    await page.waitForLoadState('networkidle');
+    expect(sentUrls.filter(url => url.includes('data-codeql-injected')),
+      'no request URL carries the chosen routine label').toEqual([]);
   });
 
   test('routine cascade: selecting environment enables program dropdown', async ({ page }) => {
@@ -262,13 +288,14 @@ test.describe('Workout Plan Page', () => {
   test('add exercise: an exercise used by another routine stays offered and addable', async ({ page }) => {
     // Regression: /get_routine_exercises used to LEFT JOIN user_selection and
     // keep only rows matching the queried routine or unassigned, so an exercise
-    // already used by Workout A vanished from Workout B's dropdown.
-    await page.locator(SELECTORS.ROUTINE_ENV).selectOption('GYM');
+    // already used by Workout A vanished from Workout B's dropdown. Since #888 the
+    // dropdown sends the nameless GET /get_all_exercises; the property still holds.
+    await catalogOf(page, () => page.locator(SELECTORS.ROUTINE_ENV).selectOption('GYM'));
     await page.waitForFunction(() => {
       const select = document.getElementById('routine-program') as HTMLSelectElement;
       return select && select.options.length > 1;
     });
-    await page.locator(SELECTORS.ROUTINE_PROGRAM).selectOption('Full Body');
+    await catalogOf(page, () => page.locator(SELECTORS.ROUTINE_PROGRAM).selectOption('Full Body'));
     await page.waitForFunction(() => {
       const select = document.getElementById('routine-day') as HTMLSelectElement;
       return select && select.options.length > 1;
@@ -279,11 +306,8 @@ test.describe('Workout Plan Page', () => {
 
     /** Pick the routine day, then wait out the dropdown refetch it triggers. */
     const selectDay = async (day: string): Promise<string> => {
-      const catalogLoaded = page.waitForResponse(
-        (response) => response.url().includes('/get_routine_exercises/') && response.status() === 200,
-      );
-      await page.locator(SELECTORS.ROUTINE_DAY).selectOption(day);
-      await catalogLoaded;
+      const catalogLoaded = await catalogOf(page, () => page.locator(SELECTORS.ROUTINE_DAY).selectOption(day));
+      expect(catalogLoaded.status()).toBe(200);
       await page.waitForFunction(() => {
         const select = document.getElementById('exercise') as HTMLSelectElement;
         return select && select.options.length > 1;
@@ -328,11 +352,8 @@ test.describe('Workout Plan Page', () => {
     const exerciseNames = page.locator('#workout_plan_table_body .exercise-name');
 
     const selectDay = async (day: string) => {
-      const catalogLoaded = page.waitForResponse(response =>
-        response.url().includes('/get_routine_exercises/') && response.ok(),
-      );
-      await page.locator(SELECTORS.ROUTINE_DAY).selectOption(day);
-      await catalogLoaded;
+      const catalogLoaded = await catalogOf(page, () => page.locator(SELECTORS.ROUTINE_DAY).selectOption(day));
+      expect(catalogLoaded.ok()).toBe(true);
     };
 
     const addExercise = async (exercise: string) => {
@@ -340,8 +361,8 @@ test.describe('Workout Plan Page', () => {
       await addButton.click();
     };
 
-    await page.locator(SELECTORS.ROUTINE_ENV).selectOption('GYM');
-    await page.locator(SELECTORS.ROUTINE_PROGRAM).selectOption('Full Body');
+    await catalogOf(page, () => page.locator(SELECTORS.ROUTINE_ENV).selectOption('GYM'));
+    await catalogOf(page, () => page.locator(SELECTORS.ROUTINE_PROGRAM).selectOption('Full Body'));
     await selectDay('Workout A');
     await addExercise('Barbell Squat');
     await expect(workoutATab.locator('.tab-count')).toHaveText('1');
@@ -1455,16 +1476,23 @@ test.describe('Plan redesign acceptance', () => {
         await chest.selectOption({ label: 'Chest' }, { force: true });
         expect((await initial).status()).toBe(200);
       } else {
-        await page.locator('#routine-env').selectOption('GYM');
-        await page.locator('#routine-program').selectOption('Full Body');
+        // #888 TS-S3: the day's catalog request now shares GET /get_all_exercises with the
+        // empty-routine refetches that choosing environment and program send. Wait those out,
+        // so the request held below is the day's and not a leftover of an earlier step.
+        await catalogOf(page, () => page.locator('#routine-env').selectOption('GYM'));
+        await catalogOf(page, () => page.locator('#routine-program').selectOption('Full Body'));
       }
-      const path = older === 'combined filters' ? filterPath :
-        older === 'routine catalog' ? '**/get_routine_exercises/*' : '**/get_all_exercises';
+      const path = older === 'combined filters' ? filterPath : '**/get_all_exercises';
       const held = await holdNextRoute(page, path);
       if (older === 'combined filters') await equipment.selectOption({ label: 'Barbell' }, { force: true });
       else if (older === 'routine catalog') await page.locator('#routine-day').selectOption('Workout A');
       else await muscleChip.click();
       const route = await held.next;
+      if (older === 'routine catalog') {
+        // The held request is the one the day choice sent: the routine is already set, and the URL names none.
+        await expect(page.locator('#routine')).toHaveValue(ROUTINE_A);
+        expect(new URL(route.request().url()).search, 'the routine catalog request has no query string').toBe('');
+      }
       const stale = await route.fetch();
       expect(stale.status()).toBe(200);
       const latest = page.waitForResponse(filterPath);
@@ -1564,7 +1592,8 @@ test.describe('Plan redesign acceptance', () => {
     page.on('request', request => {
       const path = new URL(request.url()).pathname;
       if (isFilter(request.url()) && request.method() === 'POST') calls.push(request.postDataJSON());
-      if (path.startsWith('/get_routine_exercises/') && request.method() === 'GET') catalogCalls.push(path);
+      // #888: the unfiltered catalog the dropdown would fall back to is GET /get_all_exercises.
+      if (isCatalogRequest(request)) catalogCalls.push(path);
     });
     const filtered = page.waitForResponse(response => isFilter(response.url()) && response.request().method() === 'POST');
     await muscleChip.click();
@@ -1826,13 +1855,14 @@ test.describe('Plan redesign acceptance', () => {
     await expectToast(page, /^Please select: Routine and Exercise$/);
     expect(addRequests, 'neither invalid submission posts an exercise').toHaveLength(0);
 
-    await page.locator('#routine-env').selectOption('GYM');
-    await page.locator('#routine-program').selectOption('Full Body');
-    const catalog = page.waitForResponse(response => new URL(response.url()).pathname.startsWith('/get_routine_exercises/'));
-    await page.locator('#routine-day').selectOption('Workout B');
-    const routineResult = await catalog;
+    const routineResult = await chooseRoutineDay(page, 'Workout B');
     expect(routineResult.ok()).toBe(true);
-    expect(decodeURIComponent(new URL(routineResult.url()).pathname)).toBe('/get_routine_exercises/' + ROUTINE_B);
+    // The day's catalog request is the nameless one, and its URL carries the routine in no form.
+    const catalogUrl = new URL(routineResult.url());
+    expect(catalogUrl.pathname + catalogUrl.search).toBe('/get_all_exercises');
+    for (const form of [ROUTINE_B, encodeURIComponent(ROUTINE_B), encodeURI(ROUTINE_B), ROUTINE_B.replace(/ /g, '+')]) {
+      expect(routineResult.url(), 'the catalog URL carries no form of the routine').not.toContain(form);
+    }
     await expect(routine).toHaveValue(ROUTINE_B);
     const estimates = page.waitForResponse(response => new URL(response.url()).pathname === '/api/user_profile/estimate');
     await page.locator('#exercise').selectOption(SQUAT, { force: true });
@@ -2288,22 +2318,27 @@ function motionResponse(page: Page, endpoint: string) {
     new URL(response.url()).pathname === endpoint && response.request().method() === 'POST');
 }
 
-async function selectMotionRoutine(page: Page) {
+async function selectMotionRoutine(page: Page, waitForCatalog = false) {
   // The cascade uses native selects. Keyboard selection produces trusted changes.
+  let dayCatalog: Response | undefined;
   for (const selector of ['#routine-env', '#routine-program', '#routine-day']) {
     const select = page.locator(selector);
     await expect(select.locator('option')).not.toHaveCount(1);
-    await select.press('ArrowDown');
+    if (waitForCatalog) dayCatalog = await catalogOf(page, () => select.press('ArrowDown'));
+    else await select.press('ArrowDown');
   }
   await expect(page.locator('#routine')).toHaveValue(ROUTINE_A);
+  return dayCatalog;
 }
 
 async function prepareMotionAdd(page: Page) {
   await loadPlan(page);
-  const catalog = page.waitForResponse(res =>
-    decodeURIComponent(new URL(res.url()).pathname) === '/get_routine_exercises/' + ROUTINE_A);
-  await selectMotionRoutine(page);
-  expect((await catalog).ok()).toBe(true);
+  // The day's catalog is the nameless GET /get_all_exercises, tied to the day step because
+  // every cascade step sends that URL.
+  const catalog = await selectMotionRoutine(page, true);
+  expect(catalog!.ok()).toBe(true);
+  expect(new URL(catalog!.url()).search).toBe('');
+  expect(catalog!.url()).not.toContain(encodeURIComponent(ROUTINE_A));
   const picker = page.locator('.wpdd:has(#exercise) .wpdd-button');
   await expect(picker).toBeVisible();
   await picker.click();
@@ -3560,11 +3595,7 @@ async function savePlanExecutionStyle(page: Page, id: number, style: 'EMOM' | 'A
 }
 
 async function fillExerciseForm(page: Page, exercise: string, sets: number, day: string) {
-  await page.locator('#routine-env').selectOption('GYM');
-  await page.locator('#routine-program').selectOption('Full Body');
-  const catalog = page.waitForResponse(response => new URL(response.url()).pathname.startsWith('/get_routine_exercises/'));
-  await page.locator('#routine-day').selectOption(day);
-  expect((await catalog).ok()).toBe(true);
+  expect((await chooseRoutineDay(page, day)).ok()).toBe(true);
   const estimates = page.waitForResponse(response => new URL(response.url()).pathname === '/api/user_profile/estimate');
   await page.locator('#exercise').selectOption(exercise, { force: true });
   expect((await estimates).ok()).toBe(true);
@@ -4140,17 +4171,9 @@ test.describe('Routine Review', () => {
     for (const get of gets) {
       expect(new URL(get.url()).search, 'the All review GET has no query string').toBe('');
     }
-    const carriesName = (url: string) => {
-      let decoded = url;
-      try {
-        decoded = decodeURIComponent(url.replace(/\+/g, ' '));
-      } catch {
-        // A URL that does not decode is checked as sent.
-      }
-      return url.includes(URL_SENTINEL_TOKEN) || decoded.includes(URL_SENTINEL_ROUTINE) || decoded.includes(URL_SENTINEL_TOKEN);
-    };
-    expect(sent.map(request => request.method() + ' ' + request.url()).filter(carriesName),
-      'request URLs that carry the routine name').toEqual([]);
+    expect(sent.map(request => request.method() + ' ' + request.url())
+      .filter(url => carriesRoutine(url, [URL_SENTINEL_ROUTINE], [URL_SENTINEL_TOKEN])),
+    'request URLs that carry the routine name').toEqual([]);
   });
 
   test.describe('week preview', () => {
@@ -5058,6 +5081,144 @@ test.describe('Routine Review', () => {
       await expectWeekCounts(page, [[LABEL_A, '2'], [LABEL_B, '1']]);
       await expectWeekText(page, ['12 prescribed sets', 'Chest — 8 credits', 'Biceps — 2 credits',
         `Bench Press · 8 sets (4 × 2 sessions of ${LABEL_A}) · direct · 8 credits`]);
+    });
+  });
+});
+
+// --------------------------------------------------------------------------- #888: dropdown requests carry no routine name
+
+// Criterion 11: the cascade offers only fixed names, so the cascade case searches for the full
+// cascade name. The synthetic day is injected as an option, as the breadcrumb test does, and its
+// routine is seeded through the API like a restored one. A space and a non-ASCII letter make its
+// encoded forms differ from it; the ASCII token survives every encoding.
+const SENTINEL_DROPDOWN_DAY = 'Thornbury Ærie Day';
+const SENTINEL_DROPDOWN_TOKEN = 'Thornbury';
+const SENTINEL_DROPDOWN_ROUTINE = 'GYM - Full Body - ' + SENTINEL_DROPDOWN_DAY;
+
+/**
+ * The request the dropdown sends when `step` changes the routine. The pre-#888 route is matched
+ * too, so a regression fails on the URL assertions rather than on a timeout.
+ */
+async function dropdownRequestOf(page: Page, step: () => Promise<unknown>) {
+  const sent = page.waitForRequest(request => {
+    const path = new URL(request.url()).pathname;
+    return isCatalogRequest(request) || (request.method() === 'POST' && path === '/filter_exercises') ||
+      (request.method() === 'GET' && path.startsWith('/get_routine_exercises/'));
+  });
+  await step();
+  const request = await sent;
+  const response = await request.response();
+  expect(response, 'the dropdown request was answered').not.toBeNull();
+  expect(response!.ok()).toBe(true);
+  return request;
+}
+
+async function addSentinelDayOption(page: Page) {
+  await page.locator('#routine-day').evaluate((element, day) => {
+    const select = element as HTMLSelectElement;
+    if (![...select.options].some(option => option.value === day)) select.add(new Option(day, day));
+  }, SENTINEL_DROPDOWN_DAY);
+}
+
+test.describe('Add-exercise dropdown requests carry no routine name (#888)', () => {
+  test('choosing a routine with and without an active filter puts its name in no URL and no console URL', async ({ page }) => {
+    // Criteria 1 and 19. An exercise used by another routine must stay offered (the :262 regression).
+    await addPlanRow(page.request, ROUTINE_A, BENCH);
+    await addPlanRow(page.request, SENTINEL_DROPDOWN_ROUTINE, SQUAT);
+    const catalog = (await (await page.request.get('/get_all_exercises')).json()).data as string[];
+    const filtered = (await (await page.request.post('/filter_exercises', { data: { Equipment: 'Barbell' } })).json())
+      .data as string[];
+    expect(catalog).toContain(BENCH);
+    expect(filtered.length, 'the filter matches something').toBeGreaterThan(0);
+    expect(filtered, 'the filter narrows the catalog, so an ignored filter would show').not.toEqual(catalog);
+
+    const sent: Request[] = [];
+    page.on('request', request => sent.push(request));
+    const consoleUrls = collectConsoleUrls(page);
+    await loadPlan(page);
+    await waitForPageReady(page);
+    const routine = page.locator('#routine');
+    const offered = page.locator('#exercise option:not([value=""])');
+    const day = page.locator('#routine-day');
+
+    // No filter: GET /get_all_exercises, the whole catalog, for the cascade name and the synthetic one.
+    await catalogOf(page, () => page.locator('#routine-env').selectOption('GYM'));
+    await catalogOf(page, () => page.locator('#routine-program').selectOption('Full Body'));
+    await addSentinelDayOption(page);
+    for (const [choice, name] of [['Workout B', ROUTINE_B], [SENTINEL_DROPDOWN_DAY, SENTINEL_DROPDOWN_ROUTINE]] as const) {
+      const request = await dropdownRequestOf(page, () => day.selectOption(choice));
+      await expect(routine).toHaveValue(name);
+      expect(request.method() + ' ' + new URL(request.url()).pathname + new URL(request.url()).search,
+        `no filter: ${choice} loads the unfiltered catalog`).toBe('GET /get_all_exercises');
+      await expect(offered, `no filter: ${choice} offers the whole catalog`).toHaveText(catalog);
+    }
+
+    // An active filter: POST /filter_exercises, and the filter stays effective for each routine.
+    await filterToggle(page).click();
+    const equipment = page.locator('#filters-form select[data-filter-key="Equipment"]');
+    const applied = page.waitForResponse(response =>
+      new URL(response.url()).pathname === '/filter_exercises' && response.request().method() === 'POST');
+    await equipment.selectOption({ label: 'Barbell' }, { force: true });
+    expect((await applied).ok()).toBe(true);
+    for (const [choice, name] of [['Workout A', ROUTINE_A], [SENTINEL_DROPDOWN_DAY, SENTINEL_DROPDOWN_ROUTINE]] as const) {
+      const request = await dropdownRequestOf(page, () => day.selectOption(choice));
+      await expect(routine).toHaveValue(name);
+      expect(request.method() + ' ' + new URL(request.url()).pathname, `filter: ${choice} re-applies the filter`)
+        .toBe('POST /filter_exercises');
+      expect(new URL(request.url()).search).toBe('');
+      expect(request.postDataJSON()).toEqual({ Equipment: 'Barbell' });
+      await expect(offered, `filter: ${choice} offers the filtered result`).toHaveText(filtered);
+    }
+
+    await page.waitForLoadState('networkidle');
+    const names = [ROUTINE_A, ROUTINE_B, SENTINEL_DROPDOWN_ROUTINE];
+    expect(sent.map(request => request.method() + ' ' + request.url())
+      .filter(url => carriesRoutine(url, names, [SENTINEL_DROPDOWN_TOKEN])),
+    'request URLs that carry a chosen routine name').toEqual([]);
+    const lines = await consoleUrls();
+    expect(lines.filter(line => line.urls.some(url => /^\/(get_all_exercises|filter_exercises)\b/.test(url))).length,
+      'the console logged the dropdown requests, so the check is not vacuous').toBeGreaterThan(0);
+    expect(lines.filter(line => [line.text, ...line.urls].some(text => carriesRoutine(text, names, [SENTINEL_DROPDOWN_TOKEN])))
+      .map(line => line.text), 'console messages with a request URL that carries a routine name').toEqual([]);
+  });
+
+  test.describe('a failed catalog', () => {
+    const reason = 'The test answers the day choice\'s GET /get_all_exercises with a 500 on purpose';
+    test.use({
+      consoleAllowlist: {
+        expected: [
+          { match: 'Failed to load resource: the server responded with a status of 500 (Internal Server Error)', reason },
+          { match: /^\[req_\d+_[a-z0-9]+\] API Error: \{url: \/get_all_exercises, method: GET, status: 500, error: Object\}$/, reason },
+          { match: /^\[req_\d+_[a-z0-9]+\] API Error \(final\): \{url: \/get_all_exercises, method: GET, error: Object\}$/, reason },
+          { match: /^Error fetching routine exercises: \{code: PROBE, message: Catalog failed, requestId: req_\d+_[a-z0-9]+\}$/, reason },
+        ],
+      },
+    });
+
+    test('shows the routine toast and sends no URL that carries the routine name', async ({ page }) => {
+      // Plan v1 state transitions: "Routine chosen → catalog request fails".
+      const sent: Request[] = [];
+      page.on('request', request => sent.push(request));
+      await loadPlan(page);
+      await waitForPageReady(page);
+      await catalogOf(page, () => page.locator('#routine-env').selectOption('GYM'));
+      await catalogOf(page, () => page.locator('#routine-program').selectOption('Full Body'));
+      const failed: string[] = [];
+      // Armed only now, so the steps above keep their real answers; every retry of the day's request fails.
+      await page.route('**/get_all_exercises', route => {
+        failed.push(route.request().url());
+        return route.fulfill({
+          status: 500,
+          json: { ok: false, status: 'error', message: 'Catalog failed', error: { code: 'PROBE', message: 'Catalog failed' } },
+        });
+      });
+      await page.locator('#routine-day').selectOption('Workout B');
+      await expect(page.locator('#routine')).toHaveValue(ROUTINE_B);
+      await expectToast(page, 'Failed to load exercises for routine');
+      expect(failed.length, 'the day choice sent the catalog request that failed').toBeGreaterThan(0);
+      expect(failed.every(url => new URL(url).pathname === '/get_all_exercises' && new URL(url).search === '')).toBe(true);
+      expect(sent.map(request => request.url()).filter(url => carriesRoutine(url, [ROUTINE_B], [])),
+        'request URLs that carry the routine name').toEqual([]);
     });
   });
 });

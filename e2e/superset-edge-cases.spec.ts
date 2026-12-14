@@ -618,32 +618,44 @@ test.describe('Superset State Persistence', () => {
 
   test('the selection clears before the routine fetch settles', async ({ page }) => {
     // "Immediately" is a design commitment, not a nicety: the reset runs
-    // synchronously above the listener's `try`, so it cannot wait on
-    // /get_routine_exercises. Every other assertion in this file auto-retries
-    // and would pass just as well if the reset had been moved below that await,
-    // so the request is stalled here to tell the two apart.
+    // synchronously above the listener's `try`, so it cannot wait on the
+    // routine catalog request (GET /get_all_exercises since #888). Every other
+    // assertion in this file auto-retries and would pass just as well if the
+    // reset had been moved below that await, so the request is stalled here to
+    // tell the two apart.
     await addExercise(page);
     await waitForExercisesInTable(page, 1);
     await selectExerciseCheckboxes(page, 1);
 
     const checked = page.locator('#workout_plan_table_body .superset-checkbox:checked');
     await expect(checked).toHaveCount(1);
+    // #888 TS-S3: the catalog URL is shared with every empty-routine refetch, so a
+    // `times: 1` route could be spent on an earlier request still in flight. Let the
+    // page settle, then hold only the first catalog request sent after the day change.
+    await page.waitForLoadState('networkidle');
 
     let release: () => void = () => {};
     const stalled = new Promise<void>(resolve => {
       release = resolve;
     });
-    // `times: 1` so only the change under test is held, and the continue is
-    // guarded because releasing races test teardown — by then the route may
-    // already have been discarded, which is not a failure of anything.
-    await page.route(
-      '**/get_routine_exercises/**',
-      async route => {
-        await stalled;
+    let armed = false;
+    let held: import('@playwright/test').Request | undefined;
+    let capture: () => void = () => {};
+    const captured = new Promise<void>(resolve => {
+      capture = resolve;
+    });
+    // The continue is guarded because releasing races test teardown — by then the
+    // route may already have been discarded, which is not a failure of anything.
+    await page.route('**/get_all_exercises', async route => {
+      if (!armed || held) {
         await route.continue().catch(() => {});
-      },
-      { times: 1 },
-    );
+        return;
+      }
+      held = route.request();
+      capture();
+      await stalled;
+      await route.continue().catch(() => {});
+    });
 
     const daySelect = page.locator(SELECTORS.ROUTINE_DAY);
     const options = await daySelect.locator('option').allInnerTexts();
@@ -651,7 +663,10 @@ test.describe('Superset State Persistence', () => {
       opt => opt.trim() !== '' && opt !== 'Workout A' && !opt.includes('Select')
     );
     expect(differentDay, 'the routine needs a second real day to switch to').toBeTruthy();
+    armed = true;
     await daySelect.selectOption(differentDay!);
+    await captured;
+    await expect(page.locator('#routine')).toHaveValue(new RegExp(' - ' + differentDay! + '$'));
 
     // Still in flight, and the selection is already gone.
     await expect(checked).toHaveCount(0);
@@ -660,9 +675,7 @@ test.describe('Superset State Persistence', () => {
     // Await the released request rather than letting it race teardown: failing
     // against a closing page logs "Error fetching routine exercises:", which is
     // not on the collector's ignore list and would red the afterEach.
-    const settled = page.waitForResponse(response =>
-      response.url().includes('/get_routine_exercises/')
-    );
+    const settled = page.waitForResponse(response => response.request() === held);
     release();
     await settled;
   });

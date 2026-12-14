@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1020
+      "tests": 1023
     },
     "specs": [
       {
@@ -189,7 +189,7 @@
       {
         "in_required_functional_set": true,
         "spec": "summary-pages.spec.ts",
-        "tests": 39
+        "tests": 40
       },
       {
         "in_required_functional_set": true,
@@ -249,14 +249,14 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 154
+        "tests": 156
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1314
+    "total_tests": 1317
   },
   "pytest": {
-    "collected_deterministic": 5677,
+    "collected_deterministic": 5732,
     "deterministic_files": 165,
     "environment_dependent_files": [
       {
@@ -643,7 +643,7 @@
       },
       {
         "file": "tests/test_priority7_error_handling.py",
-        "tests": 28
+        "tests": 42
       },
       {
         "file": "tests/test_profile_estimator.py",
@@ -763,7 +763,7 @@
       },
       {
         "file": "tests/test_session_summary_routes.py",
-        "tests": 52
+        "tests": 86
       },
       {
         "file": "tests/test_static_cache_policy.py",
@@ -875,7 +875,7 @@
       },
       {
         "file": "tests/test_weekly_summary_routes.py",
-        "tests": 35
+        "tests": 41
       },
       {
         "file": "tests/test_weekly_summary_unassigned.py",
@@ -903,7 +903,7 @@
       },
       {
         "file": "tests/test_workout_plan_routes.py",
-        "tests": 145
+        "tests": 146
       },
       {
         "file": "tests/test_workout_plan_service.py",
@@ -1694,6 +1694,42 @@
       {
         "file": "static/js/modules/__tests__/session-summary-helpers.test.js",
         "name": "getSessionWarningBadge > returns the ok badge with per-session load appended"
+      },
+      {
+        "file": "static/js/modules/__tests__/summary-helpers.test.js",
+        "name": "Session Summary refresh request (#888) > keeps U+FEFF in the POST body and out of the refresh URL"
+      },
+      {
+        "file": "static/js/modules/__tests__/summary-helpers.test.js",
+        "name": "Session Summary refresh request (#888) > keeps a blank routine on the GET form, as before"
+      },
+      {
+        "file": "static/js/modules/__tests__/summary-helpers.test.js",
+        "name": "Session Summary refresh request (#888) > keeps the GET form, its query string and its headers without a routine"
+      },
+      {
+        "file": "static/js/modules/__tests__/summary-helpers.test.js",
+        "name": "Session Summary refresh request (#888) > preserves the exact GET filter for U+001C"
+      },
+      {
+        "file": "static/js/modules/__tests__/summary-helpers.test.js",
+        "name": "Session Summary refresh request (#888) > preserves the exact GET filter for U+0085"
+      },
+      {
+        "file": "static/js/modules/__tests__/summary-helpers.test.js",
+        "name": "Session Summary refresh request (#888) > preserves the exact GET filter for ordinary spaces"
+      },
+      {
+        "file": "static/js/modules/__tests__/summary-helpers.test.js",
+        "name": "Session Summary refresh request (#888) > puts only the dates the address carries into the POST body"
+      },
+      {
+        "file": "static/js/modules/__tests__/summary-helpers.test.js",
+        "name": "Session Summary refresh request (#888) > sends a routine and both dates in a POST body with an explicit JSON Content-Type"
+      },
+      {
+        "file": "static/js/modules/__tests__/summary-helpers.test.js",
+        "name": "fetchSummaryData GET form (#888 criterion 13) > sends Weekly Summary refreshes and the Pattern request as GETs with no body or Content-Type"
       },
       {
         "file": "static/js/modules/__tests__/summary-helpers.test.js",
@@ -3067,7 +3103,7 @@
         "file": "static/js/modules/__tests__/session-summary-helpers.test.js"
       },
       {
-        "cases": 22,
+        "cases": 31,
         "file": "static/js/modules/__tests__/summary-helpers.test.js"
       },
       {
@@ -3119,7 +3155,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 521,
+    "total_cases": 530,
     "total_files": 24
   }
 }

@@ -730,11 +730,15 @@ async function planAddToast(page, base, evidence) {
     await page.waitForFunction(() => !document.documentElement.hasAttribute('data-workout-controls-busy'));
     const routine = 'GYM - Full Body - Workout A';
     const exercise = 'Barbell Squat';
-    await page.locator('#routine-env').selectOption('GYM');
-    await page.locator('#routine-program').selectOption('Full Body');
-    const catalog = page.waitForResponse(response =>
-        pathname(response.request()).startsWith('/get_routine_exercises/') && response.ok());
-    await Promise.all([catalog, page.locator('#routine-day').selectOption('Workout A')]);
+    // #888: the day's catalog is GET /get_all_exercises, the URL the environment and
+    // program steps also send, so each step's own request is awaited before the next.
+    const catalogRequest = request => request.method() === 'GET' && pathname(request) === '/get_all_exercises';
+    for (const [selector, value] of [['#routine-env', 'GYM'], ['#routine-program', 'Full Body'], ['#routine-day', 'Workout A']]) {
+        const sent = page.waitForRequest(catalogRequest);
+        await page.locator(selector).selectOption(value);
+        const response = await (await sent).response();
+        assert.ok(response && response.ok(), `${selector} catalog request failed`);
+    }
     await page.locator('#exercise').selectOption(exercise);
     await page.waitForFunction(() => !document.documentElement.hasAttribute('data-workout-controls-busy'));
     const acknowledgement = responseFor(page, '/add_exercise');

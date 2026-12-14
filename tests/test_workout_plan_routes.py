@@ -7,8 +7,6 @@ superset handling, and plan generation with focus on:
 - Validation (invalid IDs, missing fields)
 - Error responses (404, 400, 500)
 """
-from urllib.parse import quote
-
 import pytest
 
 
@@ -466,20 +464,20 @@ class TestGetExerciseInfo:
         assert resp.status_code == 404
 
 
-class TestGetRoutineExercises:
-    """Tests for GET /get_routine_exercises/<routine> endpoint.
+class TestAddExerciseDropdownCatalog:
+    """The Add-exercise dropdown's unfiltered catalog: ``GET /get_all_exercises`` (#888 D2).
 
-    The endpoint feeds the *add an exercise* dropdown, so it returns the whole
-    catalog regardless of which routine already uses which exercise.
+    The request carries no routine name. The control is an *add* control, so
+    every catalog exercise stays offered no matter which routine already uses it.
     """
 
     ROUTINE_A = "GYM - Full Body - Workout A"
     ROUTINE_B = "GYM - Full Body - Workout B"
 
     @staticmethod
-    def _catalog(client, routine):
-        """GET the endpoint for `routine`, asserting the response envelope."""
-        resp = client.get(f"/get_routine_exercises/{quote(routine)}")
+    def _catalog(client):
+        """GET the dropdown's catalog, asserting the response envelope."""
+        resp = client.get("/get_all_exercises")
         assert resp.status_code == 200
         payload = resp.get_json()
         assert payload["ok"] is True
@@ -490,7 +488,7 @@ class TestGetRoutineExercises:
     def test_returns_exercise_already_used_by_another_routine(
         self, client, clean_db, exercise_factory, workout_plan_factory
     ):
-        """An exercise assigned to routine A stays offered for routine B.
+        """An exercise assigned to routine A stays offered when the user adds to routine B.
 
         `Deadlift` is seeded unassigned on purpose: with it present the payload
         is non-empty either way, so the assertion cannot be satisfied by a
@@ -500,7 +498,7 @@ class TestGetRoutineExercises:
         exercise_factory("Deadlift")
         workout_plan_factory(exercise_name="Bicep Curl", routine=self.ROUTINE_A)
 
-        assert "Bicep Curl" in self._catalog(client, self.ROUTINE_B)
+        assert "Bicep Curl" in self._catalog(client)
 
     def test_exercise_used_elsewhere_can_then_be_added_to_this_routine(
         self, client, clean_db, exercise_factory, workout_plan_factory, db_handler
@@ -509,7 +507,7 @@ class TestGetRoutineExercises:
         exercise_factory("Bicep Curl")
         exercise_factory("Deadlift")
         workout_plan_factory(exercise_name="Bicep Curl", routine=self.ROUTINE_A)
-        assert "Bicep Curl" in self._catalog(client, self.ROUTINE_B)
+        assert "Bicep Curl" in self._catalog(client)
 
         resp = client.post("/add_exercise", json={
             "routine": self.ROUTINE_B,
@@ -537,7 +535,7 @@ class TestGetRoutineExercises:
             exercise_factory(name)
         workout_plan_factory(exercise_name="Squat", routine=self.ROUTINE_A)
 
-        assert self._catalog(client, self.ROUTINE_B) == ["Bicep Curl", "Deadlift", "Squat"]
+        assert self._catalog(client) == ["Bicep Curl", "Deadlift", "Squat"]
 
     def test_results_are_distinct_and_sorted_ascending(
         self, client, clean_db, exercise_factory, workout_plan_factory
@@ -548,50 +546,64 @@ class TestGetRoutineExercises:
         workout_plan_factory(exercise_name="Squat", routine=self.ROUTINE_A)
         workout_plan_factory(exercise_name="Squat", routine=self.ROUTINE_B)
 
-        exercises = self._catalog(client, self.ROUTINE_A)
+        exercises = self._catalog(client)
         assert len(exercises) == len(set(exercises))
         assert exercises == sorted(exercises)
 
-    def test_result_is_identical_across_routines(
+    def test_result_does_not_depend_on_which_routines_use_an_exercise(
         self, client, clean_db, exercise_factory, workout_plan_factory
     ):
-        """Assigned and unassigned exercises alike are routine-independent."""
+        """Assigned and unassigned exercises alike are offered, whatever the plan holds.
+
+        The catalog with no plan rows equals the catalog after rows are assigned
+        to two routines, and both equal the exact catalog.
+        """
         for name in ("Bicep Curl", "Deadlift", "Squat"):
             exercise_factory(name)
+        before = self._catalog(client)
         workout_plan_factory(exercise_name="Squat", routine=self.ROUTINE_A)
+        workout_plan_factory(exercise_name="Deadlift", routine=self.ROUTINE_B)
 
-        assert (
-            self._catalog(client, self.ROUTINE_A)
-            == self._catalog(client, self.ROUTINE_B)
-            == self._catalog(client, "Never Used By Anything")
-        )
+        assert before == self._catalog(client) == ["Bicep Curl", "Deadlift", "Squat"]
 
-    def test_unknown_routine_returns_the_catalog(
+    def test_catalog_without_plan_rows_is_the_catalog(
         self, client, clean_db, exercise_factory
     ):
-        """A routine with no plan rows is not an error and is not empty."""
+        """No routine has plan rows: not an error and not empty."""
         exercise_factory("Bicep Curl")
 
-        assert self._catalog(client, "Pull") == ["Bicep Curl"]
+        assert self._catalog(client) == ["Bicep Curl"]
 
     def test_empty_catalog_returns_empty_list(self, client, clean_db):
         """No exercises seeded is a valid state, not a 500."""
-        assert self._catalog(client, "Pull") == []
+        assert self._catalog(client) == []
 
-    def test_url_encoded_routine_with_spaces_and_dashes(
-        self, client, clean_db, exercise_factory
+    @pytest.mark.parametrize("headers", [
+        {"Accept": "application/json", "X-Requested-With": "XMLHttpRequest"}, {},
+    ], ids=["xhr", "html"])
+    def test_the_removed_routine_route_is_a_404_for_a_cascade_name(
+        self, client, clean_db, exercise_factory, headers
     ):
-        """The real routine names contain spaces and dashes."""
+        """``/get_routine_exercises/<routine>`` with an encoded cascade name is a 404 and serves no catalog.
+
+        XHR gets the JSON error envelope.
+        """
         exercise_factory("Bicep Curl")
 
         resp = client.get(
-            "/get_routine_exercises/GYM%20-%20Full%20Body%20-%20Workout%20A"
+            "/get_routine_exercises/GYM%20-%20Full%20Body%20-%20Workout%20A", headers=headers
         )
-        assert resp.status_code == 200
-        assert resp.get_json()["data"] == ["Bicep Curl"]
+        assert resp.status_code == 404
+        if headers:
+            payload = resp.get_json()
+            assert payload["ok"] is False
+            assert payload["error"]["code"] == "NOT_FOUND"
+        else:
+            assert resp.mimetype == "text/html"
+        assert "Bicep Curl" not in resp.get_data(as_text=True)
 
     def test_missing_routine_segment_is_not_routed(self, client, clean_db):
-        """The routine segment is required — no bare-path variant exists."""
+        """No bare-path variant of the removed route exists either."""
         assert client.get("/get_routine_exercises/").status_code == 404
 
 
