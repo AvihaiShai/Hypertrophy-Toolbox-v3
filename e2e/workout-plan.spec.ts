@@ -991,10 +991,10 @@ test.describe('Exercise reference video modal (workout-plan)', () => {
     // attribute + link wiring, not playback; loading the real embed pulls in
     // YouTube scripts that emit intermittent console errors (e.g. a
     // compute-pressure permissions-policy violation) which flake the
-    // console-error collector in CI. Fulfilling with an empty document keeps the
-    // src attribute set while loading nothing third-party.
+    // console-error collector in CI. A 204 keeps the src attribute intact
+    // without committing a cross-origin document in the iframe.
     await page.route(/^https:\/\/www\.youtube\.com\/embed\//, (route) =>
-      route.fulfill({ status: 200, contentType: 'text/html', body: '' }),
+      route.fulfill({ status: 204 }),
     );
 
     await page.goto(ROUTES.WORKOUT_PLAN);
