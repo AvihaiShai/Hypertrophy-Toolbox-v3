@@ -39,6 +39,45 @@ exception, given directly and never inferred or relayed. A review that did not r
 whose reviewer failed, is incomplete, never "no findings", and does not satisfy a
 Required-reviewers cell.
 
+## Follow-up disposition
+
+Every PR description has a **Follow-up disposition** section before the PR is marked
+ready. This section is the rule's only home; the commands point here.
+
+**What it lists:**
+- every review finding that was deferred or skipped;
+- every accepted limitation and dropped requirement;
+- every owner exception to a required test, gate or reviewer;
+- every out-of-scope observation made during the work;
+- every existing issue the PR touches.
+
+Give each row exactly one disposition:
+
+| Disposition | Meaning | Approval |
+|---|---|---|
+| Fixed | Fixed in this PR; cite the commit | — |
+| Existing #N | Commented on or amended an existing issue | — |
+| New #N | Opened a new issue after searching open and closed issues; record the search terms | — |
+| Accepted limitation | Ships knowingly; say what the user sees | Owner approval, given directly; record its date. It covers only the row it names |
+| Dropped requirement | An approved requirement this PR does not deliver | Owner approval, given directly; record its date |
+| Dropped finding | A review finding that names no concrete loss, wrong result or blocked operation | None; record the reason |
+
+- **Proportionate.** A PR with nothing to list writes `None.` A PR whose change-type row
+  allows careful self-review lists only what it actually deferred, and needs no search line
+  when it touches no issue.
+- **Reconcile before creating.** Comment on or amend an existing issue before opening a new
+  one.
+- **Ownership.** The session that owns the PR writes the section. When one session
+  implements and another reviews, the reviewing session writes it and does the post-merge
+  check, so the author does not grade its own deferrals.
+- **Readiness.** A PR without this section is not ready, just like a PR with a missing
+  reviewer pass. Every accepted-limitation and dropped-requirement row needs its owner
+  approval recorded before the PR is marked ready. A merge confirmation does not approve a
+  row it does not name.
+- **After merge.** The same session checks every row against GitHub and the merge commit,
+  corrects any difference, then posts one PR comment: `Disposition verified at <merge
+  commit>: N rows as listed`, or the list of corrections.
+
 ## Change-type → gates table
 
 | Change type | Path globs | Required gates | Required reviewers |

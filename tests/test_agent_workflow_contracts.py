@@ -670,6 +670,73 @@ def test_missing_or_misrouted_registration_is_detected(mutation):
         destructive_registrations(settings, charters)
 
 
+# Charter path citations. Two forms count: a Markdown link target, resolved from
+# the charter's own folder, and an inline-code token containing "/", resolved
+# from the repository root. A bare file name such as `AUTONOMY.md` or `core.py`
+# is relative to its sentence, not to the root, so it is not a citation here.
+# Placeholders and patterns are skipped: `<...>`, globs, `${...}`, and a path
+# part named by a single capital letter (`routes/X.py`). An inline token is cut
+# at a `::` node id or a `#` anchor, and a `:line` suffix is dropped: only the
+# path is checked, never a line number or range.
+INLINE_CODE = re.compile(r"`([^`\n]+)`")
+LINK_TARGET = re.compile(r"\]\(([^)\s]+)\)")
+NODE_OR_ANCHOR = re.compile(r"::|#")
+LINE_SUFFIX = re.compile(r":\d[\d,\-]*$")
+PLACEHOLDER = re.compile(r"[<>*{}$]|(?:^|/)[A-Z](?:\.|/|$)")
+
+
+def cited_paths(text: str, charter_dir: Path) -> list[tuple[str, Path]]:
+    """Every repository path a charter cites, as (cited text, resolved path)."""
+    found: list[tuple[str, Path]] = []
+    for token in INLINE_CODE.findall(text):
+        if any(char.isspace() for char in token):
+            continue
+        path = LINE_SUFFIX.sub("", NODE_OR_ANCHOR.split(token, maxsplit=1)[0])
+        if "/" not in path or path.startswith("/") or "://" in path or PLACEHOLDER.search(path):
+            continue
+        found.append((token, (REPO / path).resolve()))
+    for target in LINK_TARGET.findall(text):
+        path = target.split("#", 1)[0]
+        if not path or "://" in path or PLACEHOLDER.search(path):
+            continue
+        found.append((target, (charter_dir / path).resolve()))
+    return found
+
+
+def test_every_path_a_charter_cites_exists() -> None:
+    # Pins the skip and strip rules: placeholders, slash commands and bare names
+    # are skipped; a node id, anchor or line suffix is cut; a span with a space
+    # does not shift backtick pairing; an inline `..` path resolves outside REPO.
+    sample = (
+        "`routes/X.py` `utils/X.py` `docs/<feature>/PLANNING.md` `utils/volume_*.py` "
+        "`/verify` `AUTONOMY.md` `utils/database.py:185` `routes/weekly_summary.py:152,158` "
+        "`tests/test_x.py::test_y` `docs/x.md#anchor` `a b`/`utils/x.py` `../escape.md` "
+        "[rule](../../.claude/rules/database.md#x)"
+    )
+    assert cited_paths(sample, AGENTS) == [
+        ("utils/database.py:185", REPO / "utils" / "database.py"),
+        ("routes/weekly_summary.py:152,158", REPO / "routes" / "weekly_summary.py"),
+        ("tests/test_x.py::test_y", REPO / "tests" / "test_x.py"),
+        ("docs/x.md#anchor", REPO / "docs" / "x.md"),
+        ("utils/x.py", REPO / "utils" / "x.py"),
+        ("../escape.md", REPO.parent / "escape.md"),
+        ("../../.claude/rules/database.md#x", REPO / ".claude" / "rules" / "database.md"),
+    ]
+
+    checked = 0
+    missing: list[str] = []
+    for charter in committed_markdown(AGENTS.glob("*.md")):
+        for cited, resolved in cited_paths(read(charter), charter.parent):
+            checked += 1
+            if not resolved.is_relative_to(REPO) or not resolved.exists():
+                missing.append(f"{charter.relative_to(REPO).as_posix()}: {cited}")
+    assert checked, "no path citation was extracted from any charter"
+    assert not missing, (
+        "charters cite repository paths that do not exist; cite a path that "
+        "exists and name the symbol rather than a line number:\n" + "\n".join(missing)
+    )
+
+
 def test_snapshot_exception_is_named_and_keeps_application_rules():
     root = read(REPO / "CLAUDE.md")
     db_rule = read(REPO / ".claude/rules/database.md")

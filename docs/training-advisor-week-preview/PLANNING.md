@@ -977,3 +977,9 @@ The reference checks that an external removal took a row from the previous read 
 | Apply replies in arrival order | 74 | Add before removing the original, but receive the removal reply first. |
 | Allow edits to locked counts | 1 | Set a count while generation is pending. |
 | Send writes across generation without waiting | 246 | Add to legacy A, remove the original and overwrite. The server attempts removal and overwrite before the add. |
+
+## Closeout
+
+The test results and pending actions above describe earlier revisions. See [PR #887](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/887) for final verification, approvals and follow-up issues.
+
+Docs retention at closeout: keep active — `docs/training-advisor-week-preview/PLANNING.md`. ADR-017 and `docs/product/APP_FLOW.md` describe the feature. The transition table and accepted limits remain relevant to #905 and #912.
