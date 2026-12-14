@@ -95,6 +95,19 @@ A review that did not run, or whose reviewer failed, is **incomplete** — never
 "no findings" or "refuted", and never let it move an approval status.
 
 ### Run commands
+`npm run test:e2e -- e2e/smoke-navigation.spec.ts` uses installed Chrome on local
+Windows. Use the npm wrapper for mixed or visual runs so each group gets its own
+seed. See [browser selection](docs/E2E_TESTING.md#browser-selection).
+
+For ordinary UI screenshots, navigation, DOM checks, functional tests and ad hoc
+debugging in temporary JS/TS files or inline Node commands, launch with
+`chromium.launch(chromiumOptions({ args }))` from `scripts/playwright-browser.cjs`.
+Standalone launches bypass the test config. For an older export or temporary
+config without the helper, select `channel: 'chrome'` for ordinary local Windows
+Chromium work only. Keep temporary profiles isolated.
+Preserve pinned Chromium for baselines, pixel comparisons, frame checks, motion
+and browser diagnostics. Never weaken Windows security settings to run a browser.
+
 ```bash
 # Dev server
 .venv/Scripts/python.exe app.py
@@ -102,8 +115,8 @@ A review that did not run, or whose reviewer failed, is **incomplete** — never
 # Tests — use the /run-tests skill, or:
 .venv/Scripts/python.exe -m pytest tests/ -q
 
-# E2E — use the /run-e2e skill, or:
-npx playwright test --project=chromium --reporter=line
+# E2E — functional then pinned visual checks
+npm run test:e2e
 
 # Full gate — use the /verify-suite skill
 # CSS — use the /build-css skill, or: npm run build:css

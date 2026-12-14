@@ -27,6 +27,7 @@
  *     --out artifacts/review/win32-visual
  */
 import { chromium } from '@playwright/test';
+import { chromiumOptions } from './playwright-browser.cjs';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve, join, relative, isAbsolute, sep } from 'node:path';
 
@@ -138,7 +139,7 @@ async function main() {
     groups.get(key).push(entry);
   }
 
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(chromiumOptions());
   const manifest = [];
   try {
     const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });

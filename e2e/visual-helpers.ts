@@ -5,6 +5,13 @@ import type { Locator, Page, Response } from '@playwright/test';
 
 export type VisualTheme = 'light' | 'dark';
 
+// A direct CLI run can collect both functional and visual specs without
+// PW_VISUAL_SEED. Explicitly unset the worker option even then (including
+// snapshot updates). A plain `channel: undefined` restores the project value.
+export const pinnedChromium = {
+  channel: async ({}, use) => use(undefined),
+} satisfies Parameters<typeof test.use>[0];
+
 /**
  * Chromium cannot allocate a capture surface taller than this. A `fullPage`
  * screenshot past it does not fail — it silently truncates to a flat,

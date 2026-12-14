@@ -24,10 +24,13 @@ import {
   expectRenderedWithoutByteComparison,
   installDeterminism,
   isByteGateExempt,
+  pinnedChromium,
   prepareForElementScreenshot,
   waitForVisualReady,
   type VisualTheme,
 } from './visual-helpers';
+
+test.use(pinnedChromium);
 
 const VIEWPORTS = [
   { name: 'desktop', width: 1440, height: 900 },

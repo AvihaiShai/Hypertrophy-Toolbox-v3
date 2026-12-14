@@ -1,4 +1,7 @@
 import { test, expect, ROUTES, waitForPageReady } from './strict-fixtures';
+import { pinnedChromium } from './visual-helpers';
+
+test.use(pinnedChromium);
 
 /**
  * Non-raster contract for the five workout-plan desktop captures that left the

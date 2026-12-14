@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
+import { chromiumOptions } from './scripts/playwright-browser.cjs';
 
 const venvPython = process.platform === 'win32'
   ? path.join(process.cwd(), '.venv', 'Scripts', 'python.exe')
@@ -148,6 +149,7 @@ export default defineConfig({
       name: 'chromium',
       use: {
         ...devices['Desktop Chrome'],
+        ...chromiumOptions(),
         locale: 'en-US',
         timezoneId: 'UTC',
         colorScheme: 'light',

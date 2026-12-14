@@ -25,6 +25,77 @@ pip install -r requirements.txt
 | `npm run test:e2e:debug` | Run with Playwright Inspector |
 | `npx playwright test e2e/summary-pages.spec.ts --project=chromium` | Run one spec file directly |
 
+## Browser selection
+
+The project name stays `chromium`. For ordinary local Windows tests and review
+contact sheets, Playwright launches installed Google Chrome in an isolated
+profile. If Playwright cannot find Chrome, install Chrome Stable or explicitly
+choose a bundled mode. There is no automatic fallback.
+
+| Local Windows `HT_PW_CHANNEL` | Ordinary launch |
+|---|---|
+| Unset, empty or `chrome` | Installed Google Chrome |
+| `bundled` | Omit the channel. Headless tests use the original Playwright shell. |
+| `chromium` | Full Playwright Chromium with [new headless mode](https://playwright.dev/docs/browsers#chromium-new-headless-mode). This changes rendering. |
+
+Other values fail local selection. The setting has no effect on non-Windows
+hosts, CI, GitHub Actions, visual-seeded runs (`PW_VISUAL_SEED=1`) or frame checks.
+Use `$env:HT_PW_CHANNEL = 'bundled'` for an explicit comparison and
+`Remove-Item Env:HT_PW_CHANNEL` to restore the default if previously unset.
+Existing explicit executable paths take priority. Never combine one with a channel.
+
+Run `npm run test:e2e -- e2e/visual.spec.ts --update-snapshots=none` for a comparison.
+Pass full spec filenames to the wrapper to split mixed requests across the two
+database seeds. A raw CLI run, including UI/debug runs, uses a single seed.
+The three visual-seed specs also call `test.use(pinnedChromium)` so direct runs
+and intentional snapshot updates keep the original browser even without the seed
+flag. Give new baseline specs the same fixture and register them with the runner.
+The functional `visual-field-separator` checks contrast, including a live sample
+of the Volume divider. It has no stored image comparison.
+
+For temporary scripts under `artifacts/`, import the helper by relative path.
+An older exported tree or custom config can still select the shell even if its
+CLI comes from this checkout's `node_modules`. Check the working directory and
+the config the runner actually loads. For ordinary Windows work in such a tree,
+use the Chrome channel in the temporary launcher. Keep historical comparisons
+on their specified browser.
+Inline Node from the repo root can use the following pattern.
+
+```js
+const { chromium } = require('@playwright/test');
+const { chromiumOptions } = require('./scripts/playwright-browser.cjs');
+async function inspect() {
+  const browser = await chromium.launch(chromiumOptions({ headless: true }));
+  try {
+    const page = await browser.newPage();
+    await page.setContent('<h1>Ready</h1>');
+    console.log(browser.version(), await page.locator('h1').innerText());
+  } finally {
+    await browser.close();
+  }
+}
+inspect().catch(error => { console.error(error); process.exitCode = 1; });
+```
+
+### Windows Smart App Control
+
+On 2026-12-14, Code Integrity event 3077 recorded
+[VerifiedAndReputableDesktop](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/operations/inbox-appcontrol-policies)
+blocking `vk_swiftshader.dll` loaded by `chrome-headless-shell.exe`. Revision 1259
+matches this repo's Playwright 1.66.0. A shared cache path cannot identify
+the initiating script or extension. Set `$env:DEBUG = 'pw:browser'` temporarily
+and inspect the actual `<launching>` line. Restore the prior value afterwards.
+Compare the run window with the Code Integrity Operational log. A failed query
+leaves the result unknown.
+
+Pinned runs can still produce notifications. Keep Windows protections enabled.
+Use a matching approved runner for deterministic evidence if necessary. Keep
+the existing CSS audit comparisons, contrast raster probe, hash-verified
+integrated review, motion executable verification and K62 default-launch
+diagnostic on their original browser paths. Bare `chromium.launch()`, external
+CLI tools and [Playwright MCP](https://playwright.dev/mcp/configuration/options)
+have independent selection. Check their own launch logs if a warning recurs.
+
 ## Current Runner Configuration
 
 Validated from `package.json`, `playwright.config.ts`, and `scripts/run-playwright.ps1` on 2026-05-23:
