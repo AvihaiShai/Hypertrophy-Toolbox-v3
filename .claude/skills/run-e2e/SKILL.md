@@ -1,8 +1,21 @@
 ---
-description: Run Playwright E2E tests (Chromium). With no arguments runs the full suite; pass a spec filename to narrow.
-argument-hint: [spec-file]
+description: Run Playwright E2E tests (Chromium) through the maintained runner, which selects the database seed. With no arguments runs the full suite; pass spec filenames to narrow.
+argument-hint: "[spec-file ...] [playwright options]"
 ---
 
-!`npx playwright test $ARGUMENTS --project=chromium --reporter=line`
+Requested arguments: $ARGUMENTS
 
-Report pass/fail counts. Full suite takes ~7m; warn me before running without an argument.
+Run one command with the Bash tool, from the repository root:
+
+- **No arguments** — `npm run test:e2e`. Warn me before starting: it takes over 20 minutes, so it also needs the background. It runs the functional-seed specs, then the visual-seed specs only if the first group passed.
+- **Arguments given** — `npm run test:e2e -- <arguments>`, with any argument that contains a space quoted.
+
+The runner picks the seed from arguments that end in `.spec.ts`, so name every spec by its full filename. `visual`, `visual.spec.ts:75` or options with no spec send visual specs to the functional seed, where they can fail falsely. Narrow with `--grep "<title>"` beside the filename, without `|`; a `:line` suffix is safe only on a functional spec in a request with no visual spec. If you change the requested arguments to fit, say so.
+
+- Leave `PW_VISUAL_SEED` and `PW_REUSE_SERVER` unset: the runner sets the seed, and a reused server keeps its own database. If port 5000 is taken, set `PW_PORT` to a free port such as 5070; do not stop the listener.
+- Browser selection and confirmed Smart App Control blocks follow [docs/E2E_TESTING.md](../../../docs/E2E_TESTING.md#browser-selection).
+- The project allowlist does not cover this command, so it may prompt for permission. If it is declined, report the run as not run; do not substitute `npx playwright test`, which skips the seed selection.
+
+Wait for the command to exit. Run it bare: a pipe or a trailing `; echo` hides its exit code. Only exit code 0 is a pass.
+
+Report the command, the exit code, which seed groups ran and the pass/fail counts of each. On exit code 0 say "local verification passed" and name what ran; CI is the authority for the required checks.

@@ -1,13 +1,18 @@
 ---
-description: Full verification gate — runs pytest then the Chromium E2E suite. Use before declaring a refactor done.
+description: Full local verification — runs pytest, then Vitest, then the Chromium E2E suite, stopping at the first failure. Use before declaring a refactor done.
 ---
 
-Step 1: pytest
+Run these with the Bash tool, from the repository root, as three separate calls. Start each one only after the previous command has exited with code 0.
 
-!`.venv/Scripts/python.exe -m pytest tests/ -q`
+1. **pytest** — `.venv/Scripts/python.exe -m pytest tests/ -q -n 8 --dist loadfile`
+2. **Vitest** — `npm run test:js`
+3. **Chromium E2E** — `npm run test:e2e`. It runs the functional-seed specs, then the visual-seed specs only if the first group passed. Environment and port rules: [run-e2e](../run-e2e/SKILL.md).
 
-Step 2: Playwright (only if pytest passed)
+- Start steps 1 and 3 in the background: each outlasts a foreground call. A command that is still running has no result, so wait for it to exit.
+- Run each command bare: a pipe or a trailing `; echo` hides its exit code.
+- On a non-zero exit code, stop. The remaining steps are **not run**.
+- The project allowlist does not cover the `npm` commands, so they may prompt for permission. If one is declined, that step and the later ones are **not run**; do not substitute another command.
 
-!`npx playwright test --project=chromium --reporter=line`
+Report each step as passed, failed, incomplete (interrupted) or not run, with its exit code and counts, and say which E2E seed groups ran. Say "local verification passed" only if all three commands exited with code 0.
 
-Report both results. Declare success only if both are green.
+That is not CI coverage. CI is the authority for the required checks. It also covers type checking, linting, the frontend build, the security and npm audits and test-inventory drift, none of which run here, and most of its test jobs run on Linux.
