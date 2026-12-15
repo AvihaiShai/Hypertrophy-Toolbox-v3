@@ -1,6 +1,6 @@
 ---
 description: Run Playwright E2E tests (Chromium) through the maintained runner, which selects the database seed. With no arguments runs the full suite; pass spec filenames to narrow.
-argument-hint: [spec-file ...] [playwright options]
+argument-hint: "[spec-file ...] [playwright options]"
 ---
 
 Requested arguments: $ARGUMENTS

@@ -1,6 +1,6 @@
 ---
 description: Run pytest. With no arguments runs the full suite in the parallel fast lane; pass a file path, `file::test` or pytest options to narrow scope.
-argument-hint: [path, test-id or pytest options]
+argument-hint: "[path, test-id or pytest options]"
 ---
 
 Requested arguments: $ARGUMENTS
