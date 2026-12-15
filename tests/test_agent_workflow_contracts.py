@@ -737,6 +737,63 @@ def test_every_path_a_charter_cites_exists() -> None:
     )
 
 
+# Claude Code loads root CLAUDE.md, the rule's home; Codex reaches it through
+# AGENTS.md, and the routing examples in QUALITY_GATE.md point to it too.
+EFFORT_RULE_HEADING = "### Reasoning effort is not agent authorization"
+# Strict for the home, so the rule's opposite fails; loose for copies, so a
+# reworded copy is still caught.
+EFFORT_RULE_STATEMENT = re.compile(
+    r"\bdo(?:es)?\s+not\s+authorize\s+additional\s+agents", re.IGNORECASE
+)
+EFFORT_RULE_COPY = re.compile(
+    r"authoriz\w*\s+(?:additional|extra|more)\s+agents", re.IGNORECASE
+)
+EFFORT_RULE_POINTERS = (
+    REPO / "AGENTS.md",
+    REPO / "docs" / "ai_workflow" / "QUALITY_GATE.md",
+)
+
+
+def test_effort_rule_has_one_home_and_both_clients_reach_it() -> None:
+    """Text only: one heading, one statement, two links to its anchor.
+
+    It cannot see what a session does when a request says "max effort". The
+    copy scan covers SURFACE only, and a paraphrase that avoids the pinned
+    wording passes.
+    """
+    home = REPO / "CLAUDE.md"
+    lines = read(home).splitlines()
+    assert lines.count(EFFORT_RULE_HEADING) == 1, (
+        "CLAUDE.md must hold the reasoning-effort heading exactly once"
+    )
+    start = lines.index(EFFORT_RULE_HEADING) + 1
+    end = next(
+        (n for n in range(start, len(lines)) if lines[n].startswith("#")), len(lines)
+    )
+    assert EFFORT_RULE_STATEMENT.search("\n".join(lines[start:end])), (
+        "the reasoning-effort section no longer states that effort words do not "
+        "authorize additional agents"
+    )
+
+    copies = [
+        path.relative_to(REPO).as_posix()
+        for path in SURFACE
+        if path != home and EFFORT_RULE_COPY.search(read(path))
+    ]
+    assert not copies, (
+        "the reasoning-effort rule is restated outside CLAUDE.md; link to its "
+        "heading instead: " + ", ".join(copies)
+    )
+
+    anchor = "CLAUDE.md#" + EFFORT_RULE_HEADING.lstrip("# ").lower().replace(" ", "-")
+    unlinked = [
+        pointer.relative_to(REPO).as_posix()
+        for pointer in EFFORT_RULE_POINTERS
+        if anchor not in read(pointer)
+    ]
+    assert not unlinked, f"no link to {anchor} in: " + ", ".join(unlinked)
+
+
 def test_snapshot_exception_is_named_and_keeps_application_rules():
     root = read(REPO / "CLAUDE.md")
     db_rule = read(REPO / ".claude/rules/database.md")
