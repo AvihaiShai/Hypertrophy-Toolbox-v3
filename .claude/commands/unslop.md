@@ -1,5 +1,5 @@
 ---
-description: Quality gate — diff → targeted tests → code-reviewer → unslop-reviewer → handover update.
+description: Quality gate — diff → targeted tests → code-reviewer → unslop-reviewer → handover update → Follow-up disposition.
 ---
 
 Run the post-implementation polish gate. Which tests and reviewers a change needs is
@@ -23,9 +23,9 @@ the Steps below only sequence it.
 ## When to use
 - Before declaring a non-trivial change complete.
 - Before opening a PR.
-- Not for product-docs-only or comment-only changes — those go straight to `/handover`.
-- For `.claude/**`, `CLAUDE.md`, folder `CLAUDE.md`, and `docs/ai_workflow/**`, do the manual dry-run/self-review from `QUALITY_GATE.md`; these files change agent behavior even though they are Markdown.
+- For product-docs-only or comment-only changes, run only steps 5 and 6.
+- For `.claude/**`, `CLAUDE.md`, folder `CLAUDE.md`, and `docs/ai_workflow/**`, do the manual dry-run/self-review from `QUALITY_GATE.md`; these files change agent behavior even though they are Markdown. Steps 5 and 6 still apply.
 
 ## When NOT to chain
 - If targeted tests fail in step 2, stop and fix; do not let `code-reviewer`/`unslop-reviewer` review broken code.
-- If the diff is purely product docs, skip steps 2–4; jump to step 5.
+- If the diff is purely product docs, skip steps 2–4; run steps 5 and 6.
