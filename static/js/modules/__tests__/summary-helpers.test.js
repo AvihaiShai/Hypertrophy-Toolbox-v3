@@ -1,6 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 
 import {
+    fetchSummaryData,
+    sessionSummaryRequest,
     getVolumeDetails,
     formatPatternName,
     isWrappedApiResponse,
@@ -146,5 +148,122 @@ describe('getSubcategoryTooltip', () => {
     it('returns empty string for unknown pairs', () => {
         expect(getSubcategoryTooltip('Mechanic', 'Nope')).toBe('');
         expect(getSubcategoryTooltip('Nope', 'Compound')).toBe('');
+    });
+});
+
+// #888: a Session Summary refresh whose page address carries a routine sends it in a
+// POST body; every other summary refresh keeps today's GET. Synthetic routine name.
+const SENTINEL_ROUTINE = 'Sentinel Ærie Routine';
+const SENTINEL_FEFF_ROUTINE = '\uFEFF';
+const SUMMARY_HEADERS = { Accept: 'application/json', 'X-Volume-Precision': 'full', 'X-Requested-With': 'XMLHttpRequest' };
+
+function spyOnFetch() {
+    return vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        status: 200,
+        redirected: false,
+        headers: { get: () => 'application/json' },
+        json: vi.fn().mockResolvedValue({ ok: true, status: 'success', data: { session_summary: [] } }),
+    });
+}
+
+async function sendSessionRefresh(search, contributionMode) {
+    const { url, body } = sessionSummaryRequest(search, contributionMode);
+    return fetchSummaryData(url, body);
+}
+
+describe('Session Summary refresh request (#888)', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it('sends a routine and both dates in a POST body with an explicit JSON Content-Type', async () => {
+        const fetchMock = spyOnFetch();
+        const search = '?' + new URLSearchParams({ routine: SENTINEL_ROUTINE, start_date: '2026-11-01', end_date: '2026-11-30' });
+
+        await expect(sendSessionRefresh(search, 'direct')).resolves.toEqual({ session_summary: [] });
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetchMock).toHaveBeenCalledWith('/session_summary', {
+            method: 'POST',
+            headers: { ...SUMMARY_HEADERS, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                routine: SENTINEL_ROUTINE, start_date: '2026-11-01', end_date: '2026-11-30', contribution_mode: 'direct',
+            }),
+        });
+    });
+
+    it('puts only the dates the address carries into the POST body', async () => {
+        const fetchMock = spyOnFetch();
+
+        await sendSessionRefresh('?' + new URLSearchParams({ routine: SENTINEL_ROUTINE, end_date: '2026-11-30' }), 'total');
+        await sendSessionRefresh('?' + new URLSearchParams({ routine: SENTINEL_ROUTINE }), 'total');
+
+        expect(fetchMock.mock.calls.map(([url, init]) => [url, init.method, init.body])).toEqual([
+            ['/session_summary', 'POST', JSON.stringify({ routine: SENTINEL_ROUTINE, end_date: '2026-11-30', contribution_mode: 'total' })],
+            ['/session_summary', 'POST', JSON.stringify({ routine: SENTINEL_ROUTINE, contribution_mode: 'total' })],
+        ]);
+    });
+
+    it('keeps the GET form, its query string and its headers without a routine', async () => {
+        const fetchMock = spyOnFetch();
+
+        await sendSessionRefresh('?start_date=2026-11-01&end_date=2026-11-30', 'direct');
+
+        expect(fetchMock).toHaveBeenCalledWith(
+            '/session_summary?contribution_mode=direct&start_date=2026-11-01&end_date=2026-11-30',
+            { method: 'GET', headers: SUMMARY_HEADERS },
+        );
+        const [, init] = fetchMock.mock.calls[0];
+        expect(init).not.toHaveProperty('body');
+        expect(init.headers).not.toHaveProperty('Content-Type');
+    });
+
+    it.each([
+        ['U+0085', '%C2%85'],
+        ['U+001C', '%1C'],
+        ['ordinary spaces', '+++'],
+    ])('preserves the exact GET filter for %s', (label, encoded) => {
+        const search = '?routine=' + encoded;
+        expect(sessionSummaryRequest(search, 'total')).toEqual({
+            url: '/session_summary?contribution_mode=total&routine=' + encoded,
+            body: null,
+        });
+    });
+
+    it('keeps U+FEFF in the POST body and out of the refresh URL', () => {
+        expect(sessionSummaryRequest('?routine=%EF%BB%BF', 'direct')).toEqual({
+            url: '/session_summary',
+            body: { routine: SENTINEL_FEFF_ROUTINE, contribution_mode: 'direct' },
+        });
+    });
+
+    it('keeps a blank routine on the GET form, as before', async () => {
+        const fetchMock = spyOnFetch();
+
+        await sendSessionRefresh('?routine=', 'total');
+
+        expect(fetchMock).toHaveBeenCalledWith('/session_summary?contribution_mode=total&routine=', {
+            method: 'GET',
+            headers: SUMMARY_HEADERS,
+        });
+    });
+});
+
+describe('fetchSummaryData GET form (#888 criterion 13)', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it('sends Weekly Summary refreshes and the Pattern request as GETs with no body or Content-Type', async () => {
+        const fetchMock = spyOnFetch();
+
+        await fetchSummaryData('/weekly_summary?contribution_mode=direct');
+        await fetchSummaryData('/api/pattern_coverage');
+
+        expect(fetchMock.mock.calls).toEqual([
+            ['/weekly_summary?contribution_mode=direct', { method: 'GET', headers: SUMMARY_HEADERS }],
+            ['/api/pattern_coverage', { method: 'GET', headers: SUMMARY_HEADERS }],
+        ]);
     });
 });

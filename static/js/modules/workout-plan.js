@@ -272,7 +272,7 @@ export function handleRoutineSelection() {
         // The Add form now targets a different routine, so any superset rows
         // checked against the previous one are stale. Cleared synchronously,
         // above the `try`, for two reasons: the user sees it immediately rather
-        // than after `/get_routine_exercises` settles, and a throw in here must
+        // than after the catalog request (`/get_all_exercises`) settles, and a throw in here must
         // not be swallowed by the catch below, which reports every failure as
         // "Failed to load exercises for routine".
         //
@@ -318,8 +318,9 @@ export function handleRoutineSelection() {
                 // Preserve the currently selected exercise when reapplying filters
                 await filterExercises(true, isCurrent);
             } else {
-                // No active filters, fetch exercises for the selected routine
-                const data = await api.get(`/get_routine_exercises/${encodeURIComponent(selectedRoutine)}`, { showLoading: false, showErrorToast: false });
+                // No active filters: offer the whole catalog. The request carries no
+                // routine name, so none reaches a URL or a request line.
+                const data = await api.get('/get_all_exercises', { showLoading: false, showErrorToast: false });
                 if (!isCurrent()) return;
                 const exercises = data.data || data;
                 

@@ -490,3 +490,73 @@ class TestWeeklySummaryHTMLRendering:
         assert 'weekly_summary' in call_kwargs
         assert 'categories' in call_kwargs
         assert 'isolated_muscles' in call_kwargs
+
+
+class TestWeeklySummaryStaysGet:
+    """Weekly Summary's refresh and Pattern request are GETs with ``X-Volume-Precision: full``, and neither path takes a POST (#888 criterion 13)."""
+
+    PAGE_HEADERS = {
+        'Accept': 'application/json', 'X-Volume-Precision': 'full', 'X-Requested-With': 'XMLHttpRequest',
+    }
+
+    @pytest.mark.parametrize(('mode', 'expected_mode'), [
+        ('total', ContributionMode.TOTAL), ('direct', ContributionMode.DIRECT_ONLY),
+    ])
+    @patch('routes.weekly_summary.calculate_isolated_muscles_stats')
+    @patch('routes.weekly_summary.calculate_exercise_categories')
+    @patch('routes.weekly_summary.calculate_weekly_summary')
+    def test_the_refresh_the_page_sends_is_a_json_get(
+        self, mock_calc, mock_cats, mock_iso, client, mode, expected_mode
+    ):
+        mock_calc.return_value = {}
+        mock_cats.return_value = []
+        mock_iso.return_value = []
+
+        response = client.get(f'/weekly_summary?contribution_mode={mode}', headers=self.PAGE_HEADERS)
+
+        assert response.status_code == 200
+        assert response.is_json
+        data = assert_success_payload(response.get_json())
+        assert set(data) == {'weekly_summary', 'categories', 'isolated_muscles', 'modes'}
+        assert data['modes'] == {'counting_mode': 'effective', 'contribution_mode': mode}
+        assert mock_calc.call_args.kwargs == {
+            'method': 'Total',
+            'counting_mode': CountingMode.EFFECTIVE,
+            'contribution_mode': expected_mode,
+            'full_precision': True,
+        }
+
+    def test_the_refresh_data_is_today_s_for_a_real_plan(self, client, clean_db, workout_plan_factory):
+        workout_plan_factory(sets=3, weight=10.12345)
+        headers = self.PAGE_HEADERS
+
+        for mode in ('total', 'direct'):
+            response = client.get(f'/weekly_summary?contribution_mode={mode}', headers=headers)
+            data = assert_success_payload(response.get_json())
+            assert data['weekly_summary'], 'a seeded plan row yields weekly rows'
+            assert data['weekly_summary'] == [
+                {**row, 'contribution_mode': mode, 'counting_mode': 'effective'} for row in data['weekly_summary']
+            ]
+            assert data['categories'] == calculate_exercise_categories()
+            assert data['weekly_summary'][0]['total_volume'] == calculate_weekly_summary(
+                method='Total', counting_mode=CountingMode.EFFECTIVE,
+                contribution_mode=_parse_contribution_mode(mode), full_precision=True,
+            )[data['weekly_summary'][0]['muscle_group']]['total_volume']
+
+    @pytest.mark.parametrize('path', ['/weekly_summary', '/api/pattern_coverage'])
+    def test_neither_weekly_request_gains_a_post_form(self, client, clean_db, path):
+        response = client.post(path, json={'contribution_mode': 'total'}, headers=self.PAGE_HEADERS)
+
+        assert response.status_code == 405
+        assert response.get_json()['error']['code'] == 'METHOD_NOT_ALLOWED'
+        assert 'GET' in response.headers['Allow']
+        assert 'POST' not in response.headers['Allow']
+
+    def test_the_pattern_request_the_page_sends_is_a_json_get(self, client, clean_db, workout_plan_factory):
+        workout_plan_factory(sets=3)
+
+        response = client.get('/api/pattern_coverage', headers=self.PAGE_HEADERS)
+
+        assert response.status_code == 200
+        data = assert_success_payload(response.get_json())
+        assert set(data) >= {'per_routine', 'total', 'warnings', 'sets_per_routine', 'ideal_sets_range'}

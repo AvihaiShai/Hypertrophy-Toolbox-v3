@@ -280,6 +280,109 @@ class TestErrorHandlers:
                 assert data['error']['requestId'] == 'test-request-id'
 
 
+REMOVED_ROUTE = '/get_routine_exercises/'
+REDACTED_PATH = '/get_routine_exercises/<redacted>'
+NOT_FOUND_MESSAGE = 'The requested resource was not found'
+NOT_FOUND_WARNING = '404 Not Found: '
+NOT_FOUND_ERROR = f'API error: NOT_FOUND - {NOT_FOUND_MESSAGE}'
+XHR_HEADERS = {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'}
+# Synthetic routine names (#888 criterion 2, TS-S5). The ASCII token survives every URL encoding.
+SENTINEL_404_TOKEN = 'Larchmont'
+SENTINEL_404_PLAIN = 'Larchmont Routine'
+SENTINEL_404_SLASH = 'Larchmont/Second Half Routine'
+SENTINEL_404_NON_ASCII = 'Larchmont Ærie Øst Routine'
+
+
+class TestRemovedRoutineRoute404Records:
+    """#888 criteria 2 and 15: the removed dropdown route answers 404 and no record names the routine.
+
+    A Workout Plan tab opened before the upgrade still sends
+    ``GET /get_routine_exercises/<name>``. Every record that request emits, the
+    404 WARNING and, for an XHR request, the ``error_response`` ERROR with its
+    ``path`` field, must write the path as ``/get_routine_exercises/<redacted>``.
+    Each record is first shown to have been emitted, then checked whole with
+    ``carried``. Any other 404 still logs its full path in both records.
+    """
+
+    @staticmethod
+    def _records(caplog):
+        warnings = [r for r in caplog.records if r.getMessage().startswith(NOT_FOUND_WARNING)]
+        errors = [r for r in caplog.records if r.getMessage() == NOT_FOUND_ERROR]
+        return warnings, errors
+
+    @pytest.mark.parametrize('xhr', [True, False], ids=['xhr', 'html'])
+    @pytest.mark.parametrize(('name', 'safe'), [
+        (SENTINEL_404_PLAIN, ''),
+        (SENTINEL_404_SLASH, ''),
+        (SENTINEL_404_SLASH, '/'),
+        (SENTINEL_404_NON_ASCII, ''),
+    ], ids=['plain', 'slash-encoded', 'slash-raw', 'non-ascii'])
+    def test_a_stale_dropdown_request_is_a_404_whose_records_are_redacted(
+        self, error_client, caplog, name, safe, xhr
+    ):
+        import logging
+        from urllib.parse import quote
+        from tests.log_privacy_support import carrying, url_forms
+
+        forms = url_forms(name, SENTINEL_404_TOKEN)
+        caplog.set_level(logging.DEBUG)
+        caplog.clear()
+
+        response = error_client.get(REMOVED_ROUTE + quote(name, safe=safe), headers=XHR_HEADERS if xhr else {})
+
+        assert response.status_code == 404
+        if xhr:
+            payload = response.get_json()
+            assert payload['ok'] is False
+            assert payload['error']['code'] == 'NOT_FOUND'
+            assert payload['error']['message'] == NOT_FOUND_MESSAGE
+        else:
+            assert response.mimetype == 'text/html'
+        assert SENTINEL_404_TOKEN not in response.get_data(as_text=True)
+
+        warnings, errors = self._records(caplog)
+        # The WARNING (utils/errors.py handle_404): emitted once, then redacted.
+        assert len(warnings) == 1, 'the 404 WARNING was not emitted; the check would be vacuous'
+        assert warnings[0].levelno == logging.WARNING
+        assert warnings[0].getMessage() == NOT_FOUND_WARNING + REDACTED_PATH
+        assert {form: carrying(warnings, form) for form in forms} == dict.fromkeys(forms, [])
+        if xhr:
+            # The ERROR from error_response(): emitted once, its `path` field redacted too.
+            assert len(errors) == 1, 'the API error record was not emitted; the check would be vacuous'
+            assert errors[0].levelno == logging.ERROR
+            assert getattr(errors[0], 'path') == REDACTED_PATH
+            assert getattr(errors[0], 'error_code') == 'NOT_FOUND'
+            assert getattr(errors[0], 'status_code') == 404
+            assert {form: carrying(errors, form) for form in forms} == dict.fromkeys(forms, [])
+        else:
+            assert errors == [], 'an HTML 404 writes no API error record, as today'
+        # No other record the request emitted carries the name either.
+        assert {form: carrying(caplog.records, form) for form in forms} == dict.fromkeys(forms, [])
+
+    @pytest.mark.parametrize('xhr', [True, False], ids=['xhr', 'html'])
+    @pytest.mark.parametrize('path', [
+        '/definitely-missing/Larchmont Other Path',
+        '/get_routine_exercises',
+        '/get_exercise_info/Larchmont/Nested',
+    ], ids=['unrelated', 'bare-removed-prefix', 'other-route-prefix'])
+    def test_any_other_404_still_logs_its_full_path_in_both_records(self, error_client, caplog, path, xhr):
+        import logging
+
+        caplog.set_level(logging.DEBUG)
+        caplog.clear()
+
+        response = error_client.get(path, headers=XHR_HEADERS if xhr else {})
+
+        assert response.status_code == 404
+        warnings, errors = self._records(caplog)
+        assert [record.getMessage() for record in warnings] == [NOT_FOUND_WARNING + path]
+        if xhr:
+            assert len(errors) == 1, 'the API error record was not emitted'
+            assert getattr(errors[0], 'path') == path
+        else:
+            assert errors == []
+
+
 class TestSuccessResponse:
     """Test success response helper."""
     

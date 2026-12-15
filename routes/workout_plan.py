@@ -356,22 +356,6 @@ def get_exercise_info(exercise_name):
         logger.exception(f"Error fetching exercise info for {exercise_name}")
         return error_response("INTERNAL_ERROR", "Failed to fetch exercise info", 500) 
 
-@workout_plan_bp.route("/get_routine_exercises/<routine>")
-def get_routine_exercises(routine):
-    """List the exercises selectable for a routine — always the full catalog.
-
-    The dropdown this feeds is an *add* control, so every catalog exercise must
-    stay offered no matter which routine already uses it.
-    """
-    try:
-        exercises = get_exercises()
-        logger.debug(f"Offering {len(exercises)} exercises for routine {routine}")
-        return jsonify(success_response(data=exercises))
-
-    except Exception as e:
-        logger.exception(f"Error fetching exercises for routine {routine}")
-        return error_response("INTERNAL_ERROR", "Failed to fetch exercises for routine", 500)
-
 @workout_plan_bp.route("/update_exercise", methods=["POST"])
 def update_exercise():
     """Update exercise details in the workout plan."""

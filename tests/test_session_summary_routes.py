@@ -2,12 +2,25 @@
 Tests for routes/session_summary.py - Session summary API endpoints.
 """
 
+import json
+import logging
+import time
 import pytest
 from datetime import timedelta, timezone
 from functools import partial
 from unittest.mock import Mock, patch
+from urllib.parse import quote
 
+import utils.database
 from routes.session_summary import _parse_counting_mode, _parse_contribution_mode
+from tests.log_privacy_support import (
+    carrying,
+    development_server,
+    rendered_log,
+    send,
+    url_forms,
+    werkzeug_request_log,
+)
 from utils.effective_sets import CountingMode, ContributionMode
 from utils.fatigue import reporting_day
 from utils.session_summary import calculate_session_summary
@@ -689,3 +702,316 @@ def test_request_date_bounds_retain_sqlite_semantics(client, dated_chest_log, mo
         if not count:
             assert chest["sets_per_session"] is None
             assert chest["warning_level"] == "no_data"
+
+
+# --------------------------------------------------------------------------- #888: the routine travels in a POST body
+
+
+SESSION = "/session_summary"
+XHR = {"X-Requested-With": "XMLHttpRequest"}
+FULL_PRECISION = {"X-Volume-Precision": "full"}
+QUERY_REFUSED = "Send the routine in the request body"
+# Synthetic routine names (#888 criterion 11). A space and a non-ASCII letter, so the encoded
+# forms differ from the name; the ASCII token survives every URL encoding.
+SENTINEL_SESSION_ROUTINE = "Brackenridge Ærie Session"
+SENTINEL_SESSION_TOKEN = "Brackenridge"
+SENTINEL_OTHER_SESSION_ROUTINE = "Synthetic Other Session"
+SENTINEL_FEFF_ROUTINE = "\ufeff"
+DATE_BOUNDS = [
+    {},
+    {"start_date": "2026-11-24"},
+    {"end_date": "2026-11-23"},
+    {"start_date": "2026-11-23", "end_date": "2026-11-23"},
+]
+
+
+class _FrozenDatabaseClock:
+    """``utils.database``'s ``time`` with every reading equal: no query is slow, so the slow-query warning never fires."""
+
+    def time(self) -> float:
+        return 0.0
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(time, name)
+
+
+@pytest.fixture
+def two_routine_logs(clean_db, exercise_factory, workout_plan_factory, workout_log_factory, monkeypatch):
+    """A sentinel routine and another routine, both logged, with volumes that are not round to 2 places."""
+    monkeypatch.setattr("utils.session_summary.reporting_day", partial(reporting_day, tz=timezone.utc))
+    name = exercise_factory("Privacy press", primary_muscle_group="Chest")
+    clean_db.execute_query("INSERT INTO exercise_isolated_muscles VALUES (?, ?)", (name, "upper-pectoralis"))
+    for routine, sets, days in [
+        (SENTINEL_SESSION_ROUTINE, 10, ("2026-11-23", "2026-11-24")),
+        (SENTINEL_OTHER_SESSION_ROUTINE, 11, ("2026-11-24",)),
+    ]:
+        plan_id = workout_plan_factory(
+            name, routine=routine, sets=sets, rir=1, min_rep_range=7, max_rep_range=11, weight=10.12345,
+        )
+        for day in days:
+            log_id = workout_log_factory(plan_id, routine=routine, exercise=name)
+            clean_db.execute_query("UPDATE workout_log SET created_at=? WHERE id=?", (day + " 09:00:00", log_id))
+    return name
+
+
+def _get_data(client, params, headers):
+    response = client.get(SESSION, query_string=params, headers={**XHR, **headers})
+    assert response.status_code == 200
+    return assert_success_payload(response.get_json())
+
+
+def _post_data(client, body, headers):
+    """POST as a client that sends neither Accept nor X-Requested-With (#888 AR4)."""
+    response = client.post(SESSION, json=body, headers=headers)
+    assert response.status_code == 200, response.get_data(as_text=True)
+    assert response.is_json
+    return assert_success_payload(response.get_json())
+
+
+def _validation_error(response):
+    assert response.status_code == 400
+    payload = response.get_json()
+    assert payload["ok"] is False
+    assert payload["error"]["code"] == "VALIDATION_ERROR"
+    return payload["error"]["message"]
+
+
+@pytest.mark.parametrize("precision", [{}, FULL_PRECISION], ids=["rounded", "full-precision"])
+@pytest.mark.parametrize("routine", [None, SENTINEL_SESSION_ROUTINE], ids=["no-routine", "routine"])
+def test_post_returns_the_same_data_as_the_json_get(client, two_routine_logs, routine, precision):
+    """#888 criterion 4: same parameters, same data, for every date bound and both contribution modes."""
+    if precision:
+        # Precondition: the seeded volumes round differently, so the precision parity is not vacuous.
+        assert _get_data(client, {}, FULL_PRECISION) != _get_data(client, {}, {})
+    routine_part = {} if routine is None else {"routine": routine}
+    for bounds in DATE_BOUNDS:
+        for mode in ("total", "direct"):
+            params = {**routine_part, **bounds, "contribution_mode": mode}
+            expected = _get_data(client, params, precision)
+            rows = expected["session_summary"]
+            assert rows, f"no rows for {params}; the parity check would be vacuous"
+            if routine is None:
+                assert {row["routine"] for row in rows} == {SENTINEL_SESSION_ROUTINE, SENTINEL_OTHER_SESSION_ROUTINE}
+            else:
+                assert {row["routine"] for row in rows} == {routine}
+
+            assert _post_data(client, params, precision) == expected, params
+
+
+def test_a_post_without_json_intent_headers_answers_json_with_the_xhr_precision_rule(client, two_routine_logs):
+    """#888 AR4/PR5: a POST is JSON only; it rounds unless X-Volume-Precision is ``full``, as the JSON GET does."""
+    body = {"routine": SENTINEL_SESSION_ROUTINE}
+
+    rounded = _post_data(client, body, {})
+    full = _post_data(client, body, FULL_PRECISION)
+
+    assert rounded == _get_data(client, body, {})
+    assert full == _get_data(client, body, FULL_PRECISION)
+    assert rounded != full, "an HTML-style full-precision answer would hide the rounding rule"
+
+
+@patch('routes.session_summary.calculate_isolated_muscles_stats')
+@patch('routes.session_summary.calculate_exercise_categories')
+@patch('routes.session_summary.calculate_session_summary')
+def test_post_forwards_the_same_calculation_arguments_as_the_get(mock_calc, mock_cats, mock_iso, client):
+    """#888 calculation surface: ``calculate_session_summary()`` receives the same arguments from both methods."""
+    mock_calc.return_value = {}
+    mock_cats.return_value = []
+    mock_iso.return_value = {}
+    params = {
+        "routine": SENTINEL_SESSION_ROUTINE, "start_date": "2024-01-01", "end_date": "2024-01-31",
+        "counting_mode": "raw", "contribution_mode": "direct",
+    }
+
+    for precision in ({}, FULL_PRECISION):
+        mock_calc.reset_mock()
+        client.get(SESSION, query_string=params, headers={**XHR, **precision})
+        client.post(SESSION, json=params, headers=precision)
+
+        assert mock_calc.call_count == 2
+        get_call, post_call = mock_calc.call_args_list
+        assert post_call == get_call
+        assert post_call.kwargs == {
+            "routine": SENTINEL_SESSION_ROUTINE,
+            "time_window": ("2024-01-01", "2024-01-31"),
+            "counting_mode": CountingMode.RAW,
+            "contribution_mode": ContributionMode.DIRECT_ONLY,
+            "full_precision": precision == FULL_PRECISION,
+        }
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {},
+        {"json": [SENTINEL_SESSION_ROUTINE]},
+        {"json": SENTINEL_SESSION_ROUTINE},
+        {"json": 7},
+        {"data": "null", "content_type": "application/json"},
+        {"data": "{", "content_type": "application/json"},
+        {"data": json.dumps({"routine": SENTINEL_SESSION_ROUTINE}), "content_type": "text/plain"},
+        {"data": json.dumps({"routine": SENTINEL_SESSION_ROUTINE})},
+        {"data": "routine=" + SENTINEL_SESSION_ROUTINE, "content_type": "application/x-www-form-urlencoded"},
+    ],
+    ids=[
+        "no-body", "json-array", "json-string", "json-number", "json-null", "malformed-json",
+        "json-as-text-plain", "json-without-content-type", "form-body",
+    ],
+)
+def test_a_post_whose_body_is_not_a_json_object_is_refused_without_echo(kwargs, client, clean_db, monkeypatch):
+    """#888 criterion 4 and PR4: including a JSON body sent without ``Content-Type: application/json``."""
+    calculate = Mock(wraps=calculate_session_summary)
+    monkeypatch.setattr("routes.session_summary.calculate_session_summary", calculate)
+
+    response = client.post(SESSION, **kwargs)
+
+    _validation_error(response)
+    assert SENTINEL_SESSION_TOKEN not in response.get_data(as_text=True)
+    assert calculate.call_count == 0
+
+
+@pytest.mark.parametrize(
+    "routine",
+    [
+        "", "   ", "\t\n", "\u0085", "\u001c", 7, None, True,
+        [SENTINEL_SESSION_ROUTINE], {"name": SENTINEL_SESSION_ROUTINE},
+    ],
+    ids=["empty", "spaces", "whitespace", "U0085", "U001C", "number", "null", "boolean", "list", "object"],
+)
+def test_a_post_with_a_blank_or_non_string_routine_is_refused_without_echo(routine, client, clean_db, monkeypatch):
+    """#888 criterion 4: a ``routine`` that is present must be a non-blank string."""
+    calculate = Mock(wraps=calculate_session_summary)
+    monkeypatch.setattr("routes.session_summary.calculate_session_summary", calculate)
+
+    response = client.post(SESSION, json={"routine": routine, "contribution_mode": "total"})
+
+    _validation_error(response)
+    assert SENTINEL_SESSION_TOKEN not in response.get_data(as_text=True)
+    assert calculate.call_count == 0
+
+
+@pytest.mark.parametrize(
+    "query",
+    [f"routine={quote(SENTINEL_SESSION_ROUTINE)}", "routine=", "routine"],
+    ids=["named", "empty", "bare-key"],
+)
+def test_a_post_with_a_routine_in_its_query_string_is_refused_without_echo(query, client, clean_db, monkeypatch):
+    """#888 criterion 4: the mixed form cannot come back, whatever the body says."""
+    calculate = Mock(wraps=calculate_session_summary)
+    monkeypatch.setattr("routes.session_summary.calculate_session_summary", calculate)
+
+    response = client.post(f"{SESSION}?{query}", json={"routine": SENTINEL_SESSION_ROUTINE})
+
+    assert _validation_error(response) == QUERY_REFUSED
+    assert SENTINEL_SESSION_TOKEN not in response.get_data(as_text=True)
+    assert calculate.call_count == 0
+
+
+def test_post_preserves_a_ufeff_routine_as_an_exact_filter(client, two_routine_logs):
+    params = {"routine": SENTINEL_FEFF_ROUTINE}
+    with patch("routes.session_summary.calculate_session_summary", wraps=calculate_session_summary) as calculate:
+        data = _post_data(client, params, {})
+    assert calculate.call_args.kwargs["routine"] == params["routine"]
+    assert data["session_summary"] == []
+
+
+def test_post_parser_recursion_failure_is_json_without_xhr_headers(client):
+    with patch.object(client.application.json, "loads", side_effect=RecursionError(SENTINEL_SESSION_ROUTINE)):
+        response = client.post(SESSION, data="{}", content_type="application/json")
+
+    assert response.status_code == 400
+    assert response.is_json
+    assert_error_payload(response.get_json(), "VALIDATION_ERROR", "The request body must be a JSON object")
+    assert SENTINEL_SESSION_TOKEN not in response.get_data(as_text=True)
+
+
+def test_a_failed_post_is_the_json_500_of_the_get(client, clean_db, monkeypatch):
+    """#888: the POST shares the GET's 500 path; the message names no routine."""
+    monkeypatch.setattr(
+        "routes.session_summary.calculate_session_summary", Mock(side_effect=RuntimeError("synthetic failure")),
+    )
+
+    response = client.post(SESSION, json={"routine": SENTINEL_SESSION_ROUTINE})
+
+    assert response.status_code == 500
+    assert response.is_json
+    assert_error_payload(response.get_json(), "INTERNAL_ERROR", "Unable to fetch session summary")
+    assert SENTINEL_SESSION_TOKEN not in response.get_data(as_text=True)
+
+
+def test_session_summary_requests_put_the_routine_in_no_log_record(client, two_routine_logs, monkeypatch, caplog):
+    """#888 criterion 6: the page load, the POST refresh, each 400 and a forced route failure.
+
+    Each record is checked whole (message, traceback, exception chain and every
+    attribute). Only route exceptions and 400s are forced; no query is slow.
+    """
+    monkeypatch.setattr(utils.database, "time", _FrozenDatabaseClock())
+    caplog.set_level(logging.DEBUG)
+    caplog.clear()
+
+    statuses = [
+        client.get(SESSION, query_string={"routine": SENTINEL_SESSION_ROUTINE}).status_code,
+        client.post(SESSION, json={"routine": SENTINEL_SESSION_ROUTINE, "contribution_mode": "direct"},
+                    headers=FULL_PRECISION).status_code,
+        client.post(SESSION, json={"routine": "  "}).status_code,
+        client.post(SESSION, json={"routine": 7}).status_code,
+        client.post(SESSION, data=json.dumps({"routine": SENTINEL_SESSION_ROUTINE}),
+                    content_type="text/plain").status_code,
+        client.post(f"{SESSION}?routine={quote(SENTINEL_SESSION_ROUTINE)}",
+                    json={"routine": SENTINEL_SESSION_ROUTINE}).status_code,
+    ]
+    monkeypatch.setattr(
+        "routes.session_summary.calculate_session_summary", Mock(side_effect=RuntimeError("synthetic failure")),
+    )
+    statuses.append(client.post(SESSION, json={"routine": SENTINEL_SESSION_ROUTINE}).status_code)
+
+    assert statuses == [200, 200, 400, 400, 400, 400, 500]
+    messages = [record.getMessage() for record in caplog.records]
+    assert "Error in session_summary: synthetic failure" in messages, (
+        "the forced failure's record was not emitted; the check would be vacuous"
+    )
+    assert messages.count("API error: VALIDATION_ERROR - " + QUERY_REFUSED) == 1
+    rendered_log(caplog.records)
+    forms = url_forms(SENTINEL_SESSION_ROUTINE, SENTINEL_SESSION_TOKEN)
+    assert {form: carrying(caplog.records, form) for form in forms} == dict.fromkeys(forms, [])
+
+
+def test_the_development_server_request_line_of_a_post_refresh_never_shows_the_routine(
+    app, two_routine_logs, caplog, monkeypatch,
+):
+    """#888 criterion 8: the Session Summary POST refresh, sent to a real Werkzeug development server."""
+    monkeypatch.setattr(utils.database, "time", _FrozenDatabaseClock())
+    caplog.set_level(logging.DEBUG)
+    caplog.clear()
+
+    with werkzeug_request_log() as request_log, development_server(app) as base:
+        status, text = send(
+            base + SESSION, method="POST", body={"routine": SENTINEL_SESSION_ROUTINE, "contribution_mode": "total"},
+        )
+
+    assert status == 200, text
+    rows = json.loads(text)["data"]["session_summary"]
+    assert rows and {row["routine"] for row in rows} == {SENTINEL_SESSION_ROUTINE}
+    lines = [record.getMessage() for record in request_log]
+    assert any(f'"POST {SESSION} HTTP/1.1" 200' in line for line in lines), (
+        f"the capture saw no request line for the refresh, so the check would be vacuous: {lines}"
+    )
+    records = [*request_log, *caplog.records]
+    forms = url_forms(SENTINEL_SESSION_ROUTINE, SENTINEL_SESSION_TOKEN)
+    assert {form: carrying(records, form) for form in forms} == dict.fromkeys(forms, [])
+
+
+def test_the_page_load_with_a_routine_keeps_its_filtered_rows_and_routine_badge(client, two_routine_logs):
+    """#888 criteria 3 and 16: the HTML GET with ``?routine=`` is unchanged (the documented exception)."""
+    response = client.get(SESSION, query_string={"routine": SENTINEL_SESSION_ROUTINE})
+
+    assert response.status_code == 200
+    assert response.mimetype == "text/html"
+    page = response.get_data(as_text=True)
+    assert f'<p class="fatigue-badge__period">Routine: {SENTINEL_SESSION_ROUTINE}</p>' in page
+    assert f'data-label="Routine">{SENTINEL_SESSION_ROUTINE}</td>' in page
+    assert SENTINEL_OTHER_SESSION_ROUTINE not in page
+
+    unfiltered = client.get(SESSION).get_data(as_text=True)
+    assert f'data-label="Routine">{SENTINEL_OTHER_SESSION_ROUTINE}</td>' in unfiltered
+    assert "Heaviest planned routine:" in unfiltered

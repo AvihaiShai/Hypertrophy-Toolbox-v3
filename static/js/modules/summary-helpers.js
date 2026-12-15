@@ -133,14 +133,38 @@ export function replaceSummaryRows(tableBody, html) {
     });
 }
 
-export async function fetchSummaryData(url) {
-    const result = await api.get(url, {
-        headers: { Accept: 'application/json', 'X-Volume-Precision': 'full', 'X-Requested-With': 'XMLHttpRequest' },
-        showLoading: false,
-        showErrorToast: false,
-        useDefaultHeaders: false,
-        retries: 0,
-    });
+// The Session Summary refresh for a page address (`window.location.search`).
+// While the address carries a routine, the refresh is POST /session_summary with
+// the routine, the dates and the mode in a JSON body, so no refresh URL carries
+// the routine name. Otherwise it is a GET with them in the query string.
+export function sessionSummaryRequest(search, contributionMode) {
+    const address = new URLSearchParams(search);
+    const routine = address.get('routine');
+    // Match Python str.strip(): Unicode White_Space plus the four information separators.
+    // Test for a non-blank character without changing the exact filter value.
+    if (routine && /[^\p{White_Space}\u001C-\u001F]/u.test(routine)) {
+        const body = { routine };
+        for (const key of ['start_date', 'end_date']) {
+            if (address.has(key)) body[key] = address.get(key);
+        }
+        body.contribution_mode = contributionMode;
+        return { url: '/session_summary', body };
+    }
+    const params = new URLSearchParams({ contribution_mode: contributionMode });
+    for (const key of ['routine', 'start_date', 'end_date']) {
+        if (address.has(key)) params.set(key, address.get(key));
+    }
+    return { url: `/session_summary?${params}`, body: null };
+}
+
+export async function fetchSummaryData(url, body = null) {
+    const headers = { Accept: 'application/json', 'X-Volume-Precision': 'full', 'X-Requested-With': 'XMLHttpRequest' };
+    const options = { showLoading: false, showErrorToast: false, useDefaultHeaders: false, retries: 0 };
+    // useDefaultHeaders is false, so the POST form names its own Content-Type.
+    // Without it the server cannot read the body and refuses the request.
+    const result = body
+        ? await api.post(url, body, { ...options, headers: { ...headers, 'Content-Type': 'application/json' } })
+        : await api.get(url, { ...options, headers });
     if (isApiFailure(result)) throw new Error(getApiErrorMessage(result, 'Unable to load summary data.'));
     return unwrapApiPayload(result);
 }
@@ -195,7 +219,9 @@ export function volumeRow(row, weekly, warning = null) {
 
 let latestRequest = 0;
 
-export async function refreshSummary(key, params, renderRow) {
+// `summaryRequest` ({ url, body }) replaces the GET built from `params` when given.
+export async function refreshSummary(key, params, renderRow, summaryRequest = null) {
+    const { url, body } = summaryRequest ?? { url: `/${key}?${params}`, body: null };
     const request = ++latestRequest;
     setSummaryOutcome('tables', 'pending');
     const table = document.getElementById(key.replace('_', '-') + '-table');
@@ -203,7 +229,7 @@ export async function refreshSummary(key, params, renderRow) {
     table.setAttribute('aria-busy', 'true');
     replaceSummaryRows(table, messageRow('Loading volume…', 6));
     try {
-        const data = await fetchSummaryData(`/${key}?${params}`);
+        const data = await fetchSummaryData(url, body);
         if (request !== latestRequest) return;
         if (![data?.[key], data?.categories, data?.isolated_muscles].every(Array.isArray)) {
             throw new Error('Incomplete summary response');

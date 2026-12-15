@@ -1,3 +1,5 @@
+from typing import Dict, Optional, Tuple
+
 from flask import Blueprint, render_template, request, jsonify
 from utils.session_summary import calculate_session_summary
 from utils.weekly_summary import (
@@ -43,13 +45,49 @@ def _parse_contribution_mode(value: str) -> ContributionMode:
     return shared_parse_contribution_mode(value)
 
 
-@session_summary_bp.route("/session_summary", methods=["GET"])
+_SUMMARY_PARAMETERS = ("routine", "start_date", "end_date", "counting_mode", "contribution_mode")
+
+
+def _body_parameters() -> Tuple[Dict[str, str], Optional[tuple]]:
+    """Validate JSON parameters without echoing supplied values in errors or log records."""
+    if "routine" in request.args:
+        return {}, error_response("VALIDATION_ERROR", "Send the routine in the request body", 400)
+    try:
+        body = request.get_json(silent=True)
+    except RecursionError:
+        body = None
+    if not isinstance(body, dict):
+        return {}, error_response("VALIDATION_ERROR", "The request body must be a JSON object", 400)
+    parameters: Dict[str, str] = {}
+    for key in _SUMMARY_PARAMETERS:
+        if key not in body:
+            continue
+        value = body[key]
+        if not isinstance(value, str):
+            return {}, error_response("VALIDATION_ERROR", f"{key} must be a string", 400)
+        if key == "routine" and not value.strip():
+            return {}, error_response("VALIDATION_ERROR", "routine must not be blank", 400)
+        parameters[key] = value
+    return parameters, None
+
+
+@session_summary_bp.route("/session_summary", methods=["GET", "POST"])
 def session_summary():
-    routine = request.args.get("routine")
-    start_date = request.args.get("start_date")
-    end_date = request.args.get("end_date")
-    counting_mode_str = request.args.get("counting_mode", "effective")
-    contribution_mode_str = request.args.get("contribution_mode", "total")
+    """GET: the page or its JSON; POST: JSON only, with the routine in the body."""
+    if request.method == "POST":
+        parameters, refusal = _body_parameters()
+        if refusal is not None:
+            return refusal
+        wants_json = True
+    else:
+        parameters = request.args
+        wants_json = is_xhr_request()
+
+    routine = parameters.get("routine")
+    start_date = parameters.get("start_date")
+    end_date = parameters.get("end_date")
+    counting_mode_str = parameters.get("counting_mode", "effective")
+    contribution_mode_str = parameters.get("contribution_mode", "total")
     
     time_window = (start_date, end_date) if (start_date or end_date) else None
     counting_mode = _parse_counting_mode(counting_mode_str)
@@ -61,7 +99,7 @@ def session_summary():
             time_window=time_window,
             counting_mode=counting_mode,
             contribution_mode=contribution_mode,
-            full_precision=not is_xhr_request() or request.headers.get("X-Volume-Precision") == "full",
+            full_precision=not wants_json or request.headers.get("X-Volume-Precision") == "full",
         )
         results = [
             {
@@ -96,7 +134,7 @@ def session_summary():
         category_results = calculate_exercise_categories()
         isolated_muscles_stats = calculate_isolated_muscles_stats()
 
-        if is_xhr_request():
+        if wants_json:
             return jsonify(success_response(data={
                 "session_summary": results,
                 "categories": category_results,
@@ -160,7 +198,7 @@ def session_summary():
         # Scoped to the same routine the failing calculation was scoped to, so
         # the named rows are the ones this request actually read.
         invalid_rows = [] if suppressed_for(e) else scan_rep_ranges(routine)
-        if is_xhr_request():
+        if wants_json:
             return error_response(
                 "INTERNAL_ERROR",
                 annotate("Unable to fetch session summary", invalid_rows),

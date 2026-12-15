@@ -21,6 +21,24 @@ class APIError(Exception):
 
 GENERIC_VALIDATION_MESSAGE = "Invalid request data."
 
+# Paths whose remainder is a private value, such as a routine name, and must not
+# be logged. No route serves `/get_routine_exercises/<routine>`, but an older
+# open tab can still request it.
+_PRIVATE_PATH_PREFIXES = ("/get_routine_exercises/",)
+
+
+def _loggable_path(path: Optional[str]) -> Optional[str]:
+    """Return ``path`` for a log record, with everything after a private prefix redacted.
+
+    Everything after the prefix is redacted, not one segment, because Werkzeug
+    decodes ``%2F`` into ``/`` before the path reaches the app.
+    """
+    if path:
+        for prefix in _PRIVATE_PATH_PREFIXES:
+            if path.startswith(prefix):
+                return prefix + "<redacted>"
+    return path
+
 
 class ValidationError(ValueError):
     """A ``ValueError`` whose message is safe to return to the client."""
@@ -109,7 +127,7 @@ def error_response(code: str, message: str, status_code: int = 400, **kwargs) ->
     # Add request context to error
     endpoint = request.endpoint if request else None
     method = request.method if request else None
-    path = request.path if request else None
+    path = _loggable_path(request.path) if request else None
     user_agent = request.headers.get('User-Agent', '')[:50] if request else None  # Truncate to 50 chars
     
     error_data = {
@@ -205,7 +223,7 @@ def register_error_handlers(app):
         request_id = get_request_id()
         endpoint = request.endpoint if request else None
         method = request.method if request else None
-        path = request.path if request else None
+        path = _loggable_path(request.path) if request else None
         user_agent = request.headers.get('User-Agent', '')[:50] if request else None
         
         # Log the error with full context
@@ -268,7 +286,7 @@ def register_fallback_handlers(app):
         if request.path == '/favicon.ico':
             return make_response('', 204)
 
-        logger.warning(f"404 Not Found: {request.path}")
+        logger.warning(f"404 Not Found: {_loggable_path(request.path)}")
         if is_xhr_request():
             return error_response("NOT_FOUND", "The requested resource was not found", 404)
         return _html_error(404, "Not Found", "The requested resource was not found.")
