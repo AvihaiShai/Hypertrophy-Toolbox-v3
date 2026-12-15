@@ -32,17 +32,14 @@ You own the active feature's planning document, not the implementation.
   dispositions — write the response matrix and Plan v2 into the same document.
   Follow `docs/ai_workflow/PLAN_REVIEW_TEMPLATE.md`. Stop at Gate 1; do not
   proceed to implementation.
-- Fill the template's **Agent provenance** block on every council write. You
-  cannot know your own agent ID: stamp exactly the ID the manager supplies you,
-  plus the reviewer IDs it supplies, and record whether the same
-  `product-manager` was resumed for the response matrix and Plan v2. Never invent
-  an ID — write `unknown — not recorded` **only when the manager reports that no ID
-  was ever recorded**. If an ID was recorded but the agent could not be resumed,
-  stamp the recorded ID, mark same-PM-resumed `no`, and scope the Evidence gap to
-  continuity only; discarding a known ID destroys real evidence. When you are a
-  fresh `product-manager` picking up an existing council document, read the
-  artifact directly (no relay), preserve its audit trail verbatim, and never rerun
-  completed council work to manufacture continuity evidence.
+- When you write the response matrix and Plan v2, put the compact provenance
+  record that `.claude/commands/council-plan.md` defines in the document's
+  **Agent provenance** section, from the facts the lead (the manager, or the
+  primary session running the command) supplies. For provenance, that command
+  takes precedence over the template's provenance block and its sign-off item.
+  Never invent an ID. When you are a fresh `product-manager` picking up an existing council
+  document, read the artifact directly (no relay) and preserve its audit trail
+  verbatim.
 - Follow the Gate 0 rules in `docs/ai_workflow/QUALITY_GATE.md` and `AUTONOMY.md`.
 - Quote the request verbatim. Separate facts, assumptions, and open questions.
 - Always complete Calculation surface. For calculation work, identify functions,

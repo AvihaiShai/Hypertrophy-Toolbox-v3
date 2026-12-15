@@ -87,6 +87,32 @@ One manager-led feature owns one checkout. Sequential work may use the main chec
 concurrent work must start in a separate checkout created before its manager session.
 See [PARALLEL_WORKFLOW.md](PARALLEL_WORKFLOW.md) for the tracked-DB commit rule.
 
+### Handoff contract
+
+This section is canonical for handoffs. It binds whichever session delegates: the primary
+session in either client, or `manager`.
+
+A handoff gives the recipient five things:
+
+1. **The artifact path**, with the section that applies when the artifact is long. The
+   recipient reads it directly.
+2. **The task**: what to produce.
+3. **The relevant scope**: what is in and out of bounds for this task.
+4. **The constraints**: the gates, stop points and prohibitions that apply.
+5. **The expected evidence**: what to return, and in what form.
+
+Nothing else goes in:
+
+- No pasted or paraphrased content from a file the recipient can read. A paraphrase is the
+  sender's reading of the file, not the file.
+- No guidance unrelated to the task.
+- Material that exists only in the delegating session, such as an owner decision not yet
+  recorded or a reviewer's returned findings, is passed verbatim as part of the task.
+
+A handoff never widens the recipient's tools or permissions, and never tells a reviewer
+what to conclude: a reviewer reads the artifact cold. A consult request follows the same
+rule through `artifact_paths` ([CONSULT_PROTOCOL.md](CONSULT_PROTOCOL.md#request)).
+
 ### Runtime verification versus exploratory QA
 
 This is the single canonical division of labor for the two browser-validation paths:

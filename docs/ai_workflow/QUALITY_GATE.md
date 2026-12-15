@@ -19,6 +19,21 @@ under Targeted-test derivation applies only to implementation-gate derivation; a
 docs-only change whose row explicitly requires no tests does not escalate to the full
 suite.
 
+### Routing examples
+
+Claude Code and Codex CLI classify each of these requests the same way. Every handoff
+these rows lead to, including an ordinary reviewer task, follows the
+[handoff contract](AUTONOMY.md#handoff-contract).
+
+| # | Request | Gates, reviewers and agents | Next owner decision |
+|---|---|---|---|
+| 1 | Correct a typo in one product document | **Trivial**, *Product docs only* row: no planning gate, no tests, no reviewer. No consult and no optional agent | Confirmation to merge the PR |
+| 2 | Explain a fact available in a named source file | Not a change, so no gate applies. The lead reads the file and cites the location directly. No agent and no second opinion | None |
+| 3 | Assess a disputed planning trade-off, where the owner explicitly asked for a second opinion | One consult with one focused question: `ask-codex` from Claude Code, `ask-claude` from Codex CLI ([CONSULT_PROTOCOL.md](CONSULT_PROTOCOL.md)). The lead reports the strongest counterexample, the location that supports it and its effect on the decision; if the answer conflicts with the lead's own reading, [When advice conflicts](CONSULT_PROTOCOL.md#when-advice-conflicts) applies. The consult fills no gate and no reviewer slot | The trade-off itself, unless the owner delegated it to a [panel](CONSULT_PROTOCOL.md#delegated-decision-panels) |
+| 4 | Propose changing effective-set calculations | **Large** (calculation surface): Gate 0, then all three council reviews and Gate 1, then the *Business logic* row with `code-reviewer` and `product-risk-reviewer`. A consult satisfies none of them | Gate 0 |
+| 5 | A required reviewer times out, or the request says "max effort" | The review is incomplete and fills no Required-reviewers cell ([Owner approvals and reviewer passes](#owner-approvals-and-reviewer-passes)); for a council reviewer see [Failure handling](../../.claude/commands/council-plan.md#failure-handling). Effort words alone, with no timeout, add no retries and no approvals, and the task's gates stay as classified; for agents see [CLAUDE.md §3, "Reasoning effort is not agent authorization"](../../CLAUDE.md#reasoning-effort-is-not-agent-authorization) | Incomplete review: what to do about it. Effort words alone: none added |
+| 6 | The lead must dispatch subagents, and an owner rule fixes the model they run on | Name that model explicitly on every dispatch. If a dispatch method cannot honor the selection, report the limitation before dispatching; never fall back to the inherited model silently | Only if the limitation is reported: whether to proceed |
+
 ## Owner approvals and reviewer passes
 
 - **Owner approval** — a decision the repository owner gives directly: Gate 0

@@ -1,8 +1,9 @@
 # Cross-Model Consult Protocol
 
 *How Claude Code and Codex CLI ask each other one bounded, read-only question without the
-owner relaying anything. This file is canonical for the consult mechanism. It changes no
-planning gate: [QUALITY_GATE.md](QUALITY_GATE.md), [AUTONOMY.md](AUTONOMY.md) and
+owner relaying anything. This file is canonical for the consult mechanism, for what to do
+[when advice conflicts](#when-advice-conflicts) and for
+[delegated decision panels](#delegated-decision-panels). It changes no planning gate: [QUALITY_GATE.md](QUALITY_GATE.md), [AUTONOMY.md](AUTONOMY.md) and
 [PARALLEL_WORKFLOW.md](PARALLEL_WORKFLOW.md) remain canonical for everything they own.*
 
 The design record lives in
@@ -54,6 +55,7 @@ ones.
 | You want the other model to review a diff | Consult, with `artifact_paths` naming the files. |
 | You want work done | **Not a consult.** A consult is read-only. |
 | You need an owner decision | **Not a consult.** Gates are the owner's; see below. |
+| The owner delegated one choice to a panel | Follow [Delegated decision panels](#delegated-decision-panels). |
 
 ---
 
@@ -350,6 +352,10 @@ So the rule is not "the adapter sanitises this". The rule is:
   shell-capable role. Granting `manager` that capability would be a change to the manager
   role and is a separate owner decision, not something a consult packet may assume.
 
+A [delegated decision panel](#delegated-decision-panels) counts a consult answer as one
+vote on a choice the owner delegated, and there the choice is the panel's, not the
+lead's. Nothing else above changes.
+
 ### The permission surface, stated rather than assumed
 
 [`.claude/settings.json`](../../.claude/settings.json) already allows
@@ -362,6 +368,75 @@ This packet does not change `.claude/settings.json` —
 [PARALLEL_WORKFLOW.md](PARALLEL_WORKFLOW.md) lists it as a never-claimed shared path. The
 consequence is recorded here so the owner can decide it deliberately. Narrowing it would
 mean a `deny` entry for the bare adapter plus a distinct allowed entry point.
+
+---
+
+## When advice conflicts
+
+This rule applies when a consult answer, a reviewer or the lead's own reading disagrees
+with another on a claim that affects a decision.
+
+1. **Check the claim, not the number of voices.** Test the disputed claim against a source
+   in the repository or a reproducible example. A second model agreeing with the first is
+   not evidence: two models can share one wrong reading.
+2. **Record what changed.** Where the decision is recorded, name the disputed claim, what
+   the check showed (the file and symbol, or the command and its result) and what the lead
+   changed or kept because of it.
+3. **Name what is left for the owner.** If the check does not settle the claim, or the
+   choice is the owner's to make, report it as an open owner decision. The more confident
+   answer does not win by being confident. Inside a
+   [delegated decision panel](#delegated-decision-panels) its Result table decides instead.
+4. **No recursive consults.** A consult answer is never sent to another consult to settle
+   it, and a callee cannot start one (see
+   [Limits, and what enforces them](#limits-and-what-enforces-them)).
+
+---
+
+## Delegated decision panels
+
+A panel exists only when the owner explicitly delegates one choice to it. A request for a
+second opinion is an ordinary consult and stays advisory.
+
+**Voters.** Three, fixed before any vote is read:
+
+- one consult through this adapter, in the lead's own direction: `ask-codex` from Claude
+  Code, `ask-claude` from Codex CLI;
+- two of the reviewer roles in `.claude/agents/`, chosen because the question falls inside
+  their charters.
+
+The lead does not vote. A lead that cannot dispatch two reviewer roles forms no panel and
+reports that to the owner.
+
+**Before the vote**, the lead writes down, where the decision will be recorded:
+
+1. the owner's delegation, quoted verbatim, and what it refers to when it points at an
+   earlier delegation;
+2. the question, one per choice;
+3. the options, including any the lead ruled out and why;
+4. why these two reviewers were chosen.
+
+**Voting.** Every voter gets the same question, options and evidence paths under the
+[handoff contract](AUTONOMY.md#handoff-contract) and reads the evidence itself. No voter
+sees another vote or the lead's preference before it answers. Each voter runs once.
+
+**Result, per question.**
+
+| Outcome | What happens |
+|---|---|
+| 3–0 or 2–1 for an option inside the delegation | That option is chosen. The record gives each vote, any condition a voter attached, the dissent and why it did not carry, and the resolution. On a 2–1 the lead checks the dissent's claim against a source or a reproducible example. The majority stands unless that check shows the majority's option rests on a false claim; then the question returns to the owner. A check that settles nothing is recorded with the dissent and does not reopen the vote |
+| A voter fails, times out or returns no usable vote | The panel is incomplete and the question returns to the owner. No substitute voter and no rerun |
+| No option has two votes | No majority. The question returns to the owner with the three votes |
+| The majority's option, or a condition it depends on, is outside the delegation | The question returns to the owner |
+
+**What a panel result is not.** It decides the delegated choice and nothing else. It grants
+no execution, settings change, merge or gate approval, and it fills no Required-reviewers
+cell and no council seat: the change that follows still passes every gate and reviewer
+[QUALITY_GATE.md](QUALITY_GATE.md) requires. For every other purpose the consult's answer
+stays untrusted text under [The trust boundary](#the-trust-boundary).
+
+**The record.** The lead writes the decision record in its own words where the decision
+lives: the owning issue or the PR description. The consult's verbatim answer stays in its
+gitignored record, as [The record](#the-record) requires.
 
 ---
 

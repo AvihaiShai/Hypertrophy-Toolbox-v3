@@ -81,6 +81,9 @@ know, anything mechanical, or anything a grep answers.
 - The reverse direction exists and is symmetric: Codex runs `ask-claude` against the same
   adapter. Its containment is **not** symmetric — see the host-limitations table in the
   protocol document before relying on it unattended.
+- Conflicting advice and owner-delegated panels each have their rule in the protocol:
+  [When advice conflicts](../../docs/ai_workflow/CONSULT_PROTOCOL.md#when-advice-conflicts)
+  and [Delegated decision panels](../../docs/ai_workflow/CONSULT_PROTOCOL.md#delegated-decision-panels).
 - `manager` cannot run this. It is read-only by charter with the shell disallowed;
   granting it that capability would be a change to the manager role, not a consult detail.
 - The strict `$orchestrate` keyword is reserved for a heavier mechanism that is planned
