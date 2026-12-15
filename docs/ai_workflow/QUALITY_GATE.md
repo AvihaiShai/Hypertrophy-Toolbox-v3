@@ -75,20 +75,21 @@ Give each row exactly one disposition:
 | New #N | Opened a new issue after searching open and closed issues; record the search terms | — |
 | Accepted limitation | Ships knowingly; say what the user sees | Owner approval, given directly; record its date. It covers only the row it names |
 | Dropped requirement | An approved requirement this PR does not deliver | Owner approval, given directly; record its date |
-| Dropped finding | A review finding that names no concrete loss, wrong result or blocked operation | None; record the reason |
+| Owner exception | A required test, gate or reviewer the owner waived for this PR; name it | Owner approval, given directly; record its date. It covers only the test, gate or reviewer it names |
+| Dropped finding | A review finding or out-of-scope observation that names no concrete loss, wrong result or blocked operation | None; record the reason |
 
 - **Proportionate.** A PR with nothing to list writes `None.` A PR whose change-type row
-  allows careful self-review lists only what it actually deferred, and needs no search line
-  when it touches no issue.
+  allows careful self-review still lists every item type above that applies to it. It needs
+  no search line when it touches no issue.
 - **Reconcile before creating.** Comment on or amend an existing issue before opening a new
   one.
 - **Ownership.** The session that owns the PR writes the section. When one session
   implements and another reviews, the reviewing session writes it and does the post-merge
   check, so the author does not grade its own deferrals.
 - **Readiness.** A PR without this section is not ready, just like a PR with a missing
-  reviewer pass. Every accepted-limitation and dropped-requirement row needs its owner
-  approval recorded before the PR is marked ready. A merge confirmation does not approve a
-  row it does not name.
+  reviewer pass. Every accepted-limitation, dropped-requirement and owner-exception row
+  needs its owner approval recorded before the PR is marked ready. A merge confirmation
+  does not approve a row it does not name.
 - **After merge.** The same session checks every row against GitHub and the merge commit,
   corrects any difference, then posts one PR comment: `Disposition verified at <merge
   commit>: N rows as listed`, or the list of corrections.
@@ -210,7 +211,7 @@ Run the union. If the union is empty, run `/verify-suite`.
 - **`/unslop`** — routine post-implementation polish. Targeted tests + `code-reviewer` + `unslop-reviewer`.
 - **`/verify-and-polish`** — full gate before milestones / refactors / schema changes. `/verify-suite` (full pytest + Chromium E2E) + `code-reviewer` + `unslop-reviewer`.
 
-Both end with `/handover` to record what shipped.
+Both end with `/handover` to record what shipped, followed by the PR's Follow-up disposition.
 
 ## CI job naming — the `(non-required)` suffix is not a status claim
 
