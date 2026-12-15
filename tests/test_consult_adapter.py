@@ -216,12 +216,8 @@ def test_record_reports_the_model_that_answered_not_the_one_requested(tmp_path: 
     assert "Advisory until the caller verifies it" in record["advisory"]
 
 
-def test_a_rerun_cannot_return_the_previous_runs_answer(tmp_path: Path) -> None:
-    """The codex direction reads its result from a fixed file in the record dir.
-
-    Reusing a consult id against a child that writes nothing would otherwise
-    launder the previous run's answer into this run's record.
-    """
+@pytest.mark.parametrize("invalid_request", [False, True])
+def test_reused_consult_id_preserves_all_evidence(tmp_path: Path, invalid_request: bool) -> None:
     record_root = tmp_path / "records"
     first, record = run_consult_cli(
         "ask-codex",
@@ -232,16 +228,167 @@ def test_a_rerun_cannot_return_the_previous_runs_answer(tmp_path: Path) -> None:
     assert first == consult.EXIT_SUCCESS
     assert record["result"]["summary"] == "The fixture answered."
 
-    # `not_json` makes the fixture print prose and write no last-message file.
-    second, rerun = run_consult_cli(
-        "ask-codex",
-        write_request(tmp_path),
-        record_root,
-        env=fixture_env("codex", "not_json", tmp_path / "b.log"),
+    def evidence() -> dict[Path, bytes]:
+        return {p: p.read_bytes() for p in record_root.rglob("*") if p.is_file()}
+
+    before = evidence()
+    log = tmp_path / "b.log"
+    request = write_request(tmp_path, question="" if invalid_request else "A different question")
+    second = subprocess.run(
+        [sys.executable, str(CONSULT_DIR / "consult.py"), "ask-codex",
+         "--request", str(request), "--record-root", str(record_root), "--consult-id", "row"],
+        capture_output=True, timeout=60,
+        env={**os.environ, **fixture_env("codex", "not_json", log)},
     )
-    assert second == consult.EXIT_ERROR
-    assert rerun["result"] is None
-    assert rerun["error"]["kind"] == "malformed_result"
+    assert second.returncode == consult.EXIT_ERROR
+    assert read_log(log) == []
+    assert evidence() == before
+    assert json.loads(second.stderr)["kind"] == "bad_request"
+
+
+def test_unfinished_consult_owns_its_id_before_request_loading(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "records"
+    (root / "row").mkdir(parents=True)
+
+    def unexpected_load(*args: object) -> None:
+        pytest.fail("reused ID reached request loading")
+
+    monkeypatch.setattr(consult, "load_request", unexpected_load)
+    code = consult.main([
+        "ask-codex", "--request", str(write_request(tmp_path)),
+        "--record-root", str(root), "--consult-id", "row",
+    ])
+    assert code == consult.EXIT_ERROR
+    assert json.loads(capsys.readouterr().err)["kind"] == "bad_request"
+    assert list(root.rglob("*")) == [root / "row"]
+
+
+@pytest.fixture
+def sample_record() -> consult.ConsultRecord:
+    return consult.ConsultRecord(
+        consult_id="row", direction="codex->claude", status="success",
+        callee={"model_requested": "fixture"}, started_at="2026-12-15T00:00:00Z", duration_ms=5,
+    )
+
+
+def test_write_record_refuses_to_overwrite(
+    tmp_path: Path, sample_record: consult.ConsultRecord
+) -> None:
+    path = consult.write_record(sample_record, tmp_path / "row", tmp_path)
+    original = path.read_bytes()
+    sample_record.status = "error"
+    with pytest.raises(consult.ConsultError) as exc:
+        consult.write_record(sample_record, path.parent, tmp_path)
+    assert exc.value.kind == "bad_request"
+    assert path.read_bytes() == original
+    assert len(read_session_log(tmp_path)) == 1
+
+
+@pytest.mark.parametrize(("model", "logged"), [
+    pytest.param("m" * 100_000, "m" * 100, id="long"),
+    pytest.param("evil\u2028model\u2029\u0085", "evil?model??", id="line-separators"),
+])
+def test_requested_model_is_bounded_only_in_log(
+    tmp_path: Path, sample_record: consult.ConsultRecord, model: str, logged: str
+) -> None:
+    # The long input exceeds the Windows command line limit. Exercise the writer directly.
+    sample_record.callee["model_requested"] = model
+    path = consult.write_record(sample_record, tmp_path / "row", tmp_path)
+    assert json.loads(path.read_bytes())["callee"]["model_requested"] == model
+    line, = read_session_log(tmp_path)
+    assert line["model_requested"] == logged
+    assert (tmp_path / consult.CONSULT_LOG_NAME).stat().st_size <= (
+        2048 + len(sample_record.consult_id) + len(json.dumps(str(path)))
+    )
+
+
+def write_overlong_integer_request(tmp_path: Path) -> Path:
+    request = tmp_path / "request.json"
+    request.write_text('{"objective":"x","question":"y","n":' + "9" * 5000 + "}", encoding="utf-8")
+    return request
+
+
+def test_validate_rejects_overlong_integer_without_traceback(tmp_path: Path) -> None:
+    completed = subprocess.run(
+        [sys.executable, str(CONSULT_DIR / "consult.py"), "validate", "--request",
+         str(write_overlong_integer_request(tmp_path))],
+        capture_output=True, timeout=60, env={**os.environ, "PYTHONINTMAXSTRDIGITS": "4300"},
+    )
+    assert completed.returncode == consult.EXIT_ERROR
+    assert json.loads(completed.stderr)["valid"] is False
+
+
+@pytest.mark.parametrize("vendor", ["claude", "codex"])
+@pytest.mark.parametrize("problem", ["overlong-integer", "lone-surrogate"])
+def test_unusable_request_is_recorded_without_spawning(
+    tmp_path: Path, vendor: str, problem: str
+) -> None:
+    if problem == "overlong-integer":
+        request = write_overlong_integer_request(tmp_path)
+    else:
+        request = write_request(tmp_path, question="x\ud800y")
+    log = tmp_path / "fixture.log"
+    root = tmp_path / "records"
+    code, record = run_consult_cli(
+        f"ask-{vendor}", request, root,
+        env=fixture_env(vendor, "success", log, PYTHONINTMAXSTRDIGITS="4300"),
+    )
+    assert code == consult.EXIT_ERROR
+    assert read_log(log) == []
+    assert record["error"]["kind"] == "bad_request"
+    line, = read_session_log(root)
+    assert line["status"] == record["status"] == "error"
+
+
+@pytest.mark.parametrize("stage", ["load_request", "read_cli_version", "to_json"])
+def test_cancellation_outside_child_is_recorded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], stage: str
+) -> None:
+    target = consult.ConsultRecord if stage == "to_json" else consult
+    original = getattr(target, stage)
+
+    def interrupt_once(*args: object) -> None:
+        monkeypatch.setattr(target, stage, original)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(target, stage, interrupt_once)
+    root = tmp_path / "records"
+    try:
+        code = consult.main([
+            "ask-claude", "--request", str(write_request(tmp_path)),
+            "--record-root", str(root), "--consult-id", "row",
+        ])
+    except KeyboardInterrupt:
+        pytest.fail("Ctrl-C escaped without a cancellation record")
+    assert code == consult.EXIT_CANCELLED
+    record = json.loads((root / "row" / "record.json").read_bytes())
+    assert record == json.loads(capsys.readouterr().out)
+    assert record["error"]["kind"] == "cancelled"
+    line, = read_session_log(root)
+    assert line["status"] == record["status"] == "cancelled"
+
+
+def test_lone_surrogate_in_result_keeps_raw_bytes_and_a_readable_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    answer = {"status": "success", "summary": "x\ud800y", "findings": [], "questions": [],
+              "artifacts_read": [], "confidence": "high"}
+    stdout = json.dumps({"structured_output": answer}).encode("ascii")
+    monkeypatch.setattr(consult, "run_child", lambda *args, **kwargs: (0, stdout, b"", 123))
+    root = tmp_path / "records"
+    code = consult.main([
+        "ask-claude", "--request", str(write_request(tmp_path)),
+        "--record-root", str(root), "--consult-id", "row",
+    ])
+    assert code == consult.EXIT_SUCCESS
+    record = json.loads((root / "row" / "record.json").read_bytes())
+    assert record == json.loads(capsys.readouterr().out)
+    assert record["result"]["summary"] == "x\ufffdy"
+    assert Path(record["raw_stdout_path"]).read_bytes() == stdout
+    line, = read_session_log(root)
+    assert line["status"] == record["status"] == "success"
 
 
 def test_result_carries_the_advisory_statement(tmp_path: Path) -> None:
@@ -355,7 +502,7 @@ def test_timeout_terminates_the_owned_child_and_leaves_bystanders_alone(tmp_path
 def test_cancellation_kills_the_child_and_reports_cancelled(tmp_path: Path) -> None:
     """The cancel path is `KeyboardInterrupt`, i.e. Ctrl-C.
 
-    The interrupt is injected at the one seam that can raise it, but the
+    The interrupt is injected while waiting for the consult child, but the
     assertion is on a real process: the fixture child must actually be dead
     afterwards, which is a property of `_terminate_owned_child`, not of the
     patch.
@@ -379,12 +526,13 @@ def test_cancellation_kills_the_child_and_reports_cancelled(tmp_path: Path) -> N
         os.environ["CONSULT_FIXTURE_VENDOR"] = "claude"
         os.environ["CONSULT_FIXTURE_MODE"] = "sleep"
         os.environ["CONSULT_FIXTURE_SLEEP"] = "30"
+        record_dir = tmp_path / "records" / "row"
+        record_dir.mkdir(parents=True)
         record = consult.run_consult(
             "claude",
             json.loads(write_request(tmp_path).read_text(encoding="utf-8")),
             cwd=REPO,
-            record_root=tmp_path / "records",
-            consult_id="row",
+            record_dir=record_dir,
             model="m",
             profile="lean",
             timeout=60,
