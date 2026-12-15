@@ -96,6 +96,24 @@ diagnostic on their original browser paths. Bare `chromium.launch()`, external
 CLI tools and [Playwright MCP](https://playwright.dev/mcp/configuration/options)
 have independent selection. Check their own launch logs if a warning recurs.
 
+#### After a confirmed block
+
+A block is confirmed when Code Integrity event 3077 names the file at the time of
+the failure. Agents must then:
+
+1. Stop. Do not relaunch the browser or reimport the module to see if it clears.
+   Blocks can be intermittent, so one later success does not show it is fixed.
+2. Record the check as **not run**, with the command, the event time and the
+   blocked file. It is neither a pass nor a failure of what it measures.
+3. Report it. Do not change a browser, package version or security setting to get
+   past the block unless the owner approves.
+
+A run in installed Chrome can be recorded as separate evidence. It does not
+replace a pinned-browser check or waive it.
+
+The same steps apply to Python modules such as `hypothesis/_native.pyd`.
+`tests/conftest.py` imports Hypothesis, so every local pytest run tries to load it.
+
 ## Current Runner Configuration
 
 Validated from `package.json`, `playwright.config.ts`, and `scripts/run-playwright.ps1` on 2026-05-23:

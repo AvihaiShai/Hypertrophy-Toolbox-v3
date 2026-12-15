@@ -107,6 +107,8 @@ config without the helper, select `channel: 'chrome'` for ordinary local Windows
 Chromium work only. Keep temporary profiles isolated.
 Preserve pinned Chromium for baselines, pixel comparisons, frame checks, motion
 and browser diagnostics. Never weaken Windows security settings to run a browser.
+If Smart App Control blocks a browser or module, stop retrying it and follow
+[After a confirmed block](docs/E2E_TESTING.md#after-a-confirmed-block).
 
 ```bash
 # Dev server
