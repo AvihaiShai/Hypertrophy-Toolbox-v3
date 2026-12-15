@@ -256,7 +256,7 @@
     "total_tests": 1317
   },
   "pytest": {
-    "collected_deterministic": 5964,
+    "collected_deterministic": 5978,
     "deterministic_files": 165,
     "environment_dependent_files": [
       {
@@ -351,7 +351,7 @@
       },
       {
         "file": "tests/test_consult_adapter.py",
-        "tests": 290
+        "tests": 304
       },
       {
         "file": "tests/test_css_audit_digest_normalization_contracts.py",

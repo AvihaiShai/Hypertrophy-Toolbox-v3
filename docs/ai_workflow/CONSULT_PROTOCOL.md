@@ -127,15 +127,30 @@ counter to get wrong.
 
 ### The record
 
-Every consult writes `artifacts/consult/<consult-id>/` — `request.json`, `prompt.txt`,
-`raw.stdout`, `raw.stderr`, `record.json` — and appends one line to
-`artifacts/consult/consult-log.jsonl`. `artifacts/` is gitignored; a consult record is
-never committed and never edited into a tracked planning artifact.
+**Use a fresh ID for each consult.** After checking the invocation paths, the adapter
+atomically creates `artifacts/consult/<consult-id>/` before reading the request.
+An existing directory, even an empty or unfinished one, means the ID is taken.
+The adapter reports `bad_request` on stderr and exits 1 without starting a child,
+changing any files, writing a new record or appending a log line. This also applies
+when the second request is invalid. Omit `--consult-id` to generate a new ID.
 
-**The record and the log are not the same kind of evidence.** The record holds the
-callee's verbatim answer, so an incident is investigable — and so a secret the callee
-quoted is in there. The log line is an allowlist of adapter-observed fields with no callee
-free text, which is why it is the one that is safe to tail, quote, and paste.
+Each reserved consult writes `record.json` and appends one line to
+`artifacts/consult/consult-log.jsonl`. An unusable request, including an overlong
+integer or an unpaired Unicode surrogate, gives `bad_request` before any child starts.
+Ctrl-C during request processing, the version probe, the consult or record preparation
+gives `cancelled` and exit 5. Once the outcome is final, the adapter ignores Ctrl-C
+briefly while writing the record and appending its log entry.
+The directory also holds `request.json`, `prompt.txt`, `raw.stdout` and
+`raw.stderr` as those become available. Keep these gitignored files out of commits
+and tracked plans.
+
+The record may contain secrets quoted in the answer. In the saved and printed record,
+an unpaired surrogate becomes U+FFFD. The raw output retains the original bytes.
+The log contains only the fields listed by the adapter, with no answer text.
+It escapes Unicode line separators. Including its newline, an adapter log line is
+at most 2,048 bytes plus the ASCII consult ID length and the length of the
+ASCII JSON-encoded record path (including quotes). This keeps the full path usable
+regardless of the chosen record root.
 
 ### Model, version and usage fields
 
@@ -152,7 +167,7 @@ The record and the log line both carry `schema_version` 2. A log line with no
 
 | Field | Where | Source and bound |
 |---|---|---|
-| `model_requested` | `callee`; log | The `--model` argument |
+| `model_requested` | `callee`; log | The child and record receive the full `--model` argument. The log keeps at most 100 ASCII bytes using the same character rules as each ID in `model_answered` below. |
 | `model_answered` | `callee`; log | The set of models the `claude` CLI **billed**: the keys of its `modelUsage`, empty or blank keys dropped, sorted and comma-joined. Each ID is cut to 100 characters of `A-Z a-z 0-9 . _ : / @ + [ ] -`, other characters become `?`. The whole field is at most 200 characters and is never cut inside an ID: the leading sorted whole IDs that fit are kept, and when any is left out the field ends with `,<truncated>`, which no stored ID can contain because `<` and `>` are outside the ID character set. A bounded display only: `raw.stdout` holds the unaltered CLI output. `null` when the CLI reports none |
 | `model_check` | `callee`; log | Computed by the adapter from the full billed set, before the 200-character limit; see below |
 | `cli_version` | `callee`; log | A separate `--version` probe run before the consult, not the consult run itself; printable ASCII (anything else becomes `?`), 200 characters; `unknown` when the probe fails |

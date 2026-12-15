@@ -42,8 +42,10 @@ import math
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
+import threading
 import time
 import uuid
 from collections.abc import Collection
@@ -305,10 +307,19 @@ def load_schema(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+_SURROGATE = re.compile(r"[\ud800-\udfff]")
+
+
 def validate_or_raise(instance: Any, schema_path: Path, kind: str) -> None:
     errors = _validate(instance, load_schema(schema_path))
     if errors:
         raise ConsultError(kind, "; ".join(errors[:8]))
+    # JSON escapes can decode to lone surrogates even in a valid UTF-8 file.
+    # Reject before writing the request or putting its text in a child argument.
+    if schema_path == REQUEST_SCHEMA_PATH and _SURROGATE.search(
+        json.dumps(instance, ensure_ascii=False)
+    ):
+        raise ConsultError(kind, "request contains an unpaired Unicode surrogate")
 
 
 # The result schema cannot carry length keywords: it is handed verbatim to both
@@ -444,7 +455,7 @@ def check_model(
 
 
 def _bounded_model_id(model: str) -> str:
-    return _MODEL_ID_UNSAFE.sub("?", model)[:_MAX_MODEL_ID]
+    return _MODEL_ID_UNSAFE.sub("?", model[:_MAX_MODEL_ID])
 
 
 # `<` and `>` are outside the ID character set, so no bounded ID can contain
@@ -612,6 +623,10 @@ class ConsultRecord:
     def to_dict(self) -> dict[str, Any]:
         return {"schema_version": RECORD_SCHEMA_VERSION, **self.__dict__}
 
+    def to_json(self) -> str:
+        # Only the readable copy is repaired. The child's bytes stay untouched.
+        return _SURROGATE.sub("\ufffd", json.dumps(self.to_dict(), indent=2, ensure_ascii=False))
+
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
@@ -621,24 +636,31 @@ def new_consult_id() -> str:
     return f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex[:8]}"
 
 
-def write_record(record: ConsultRecord, record_dir: Path, log_root: Path) -> Path:
+def write_record(
+    record: ConsultRecord, record_dir: Path, log_root: Path, *, text: str | None = None
+) -> Path:
+    if text is None:
+        text = record.to_json()
     record_dir.mkdir(parents=True, exist_ok=True)
     record_path = record_dir / "record.json"
-    record_path.write_text(
-        json.dumps(record.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8"
-    )
+    try:
+        with record_path.open("x", encoding="utf-8") as output:
+            output.write(text)
+    except FileExistsError as exc:
+        raise ConsultError("bad_request", f"record already exists: {record_path}") from exc
 
     log_root.mkdir(parents=True, exist_ok=True)
     # An allowlist. Every value is adapter-observed, or child-emitted metadata
     # already bounded in length and character set, or a coerced number. No
     # field from the answer itself is ever added here.
+    requested = record.callee.get("model_requested")
     log_line = {
         "schema_version": LOG_SCHEMA_VERSION,
         "at": record.started_at,
         "consult_id": record.consult_id,
         "direction": record.direction,
         "status": record.status,
-        "model_requested": record.callee.get("model_requested"),
+        "model_requested": _bounded_model_id(requested) if requested is not None else None,
         "model_answered": record.callee.get("model_answered"),
         "model_check": record.callee.get("model_check"),
         "cli_version": record.callee.get("cli_version"),
@@ -652,7 +674,8 @@ def write_record(record: ConsultRecord, record_dir: Path, log_root: Path) -> Pat
     # atomicity is a POSIX guarantee, and the Windows CRT implements O_APPEND as
     # seek-then-write, so on this host two truly simultaneous consults can still
     # garble a line. O_BINARY keeps text-mode translation out of it either way.
-    payload = (json.dumps(log_line, ensure_ascii=False) + "\n").encode("utf-8")
+    # Escape Unicode line separators even in the record path.
+    payload = (json.dumps(log_line) + "\n").encode("ascii")
     flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_BINARY", 0)
     fd = os.open(log_root / CONSULT_LOG_NAME, flags, 0o644)
     try:
@@ -1090,8 +1113,7 @@ def run_consult(
     request: dict[str, Any],
     *,
     cwd: Path,
-    record_root: Path,
-    consult_id: str,
+    record_dir: Path,
     model: str,
     profile: str,
     timeout: int,
@@ -1099,8 +1121,7 @@ def run_consult(
     max_budget_usd: float,
 ) -> ConsultRecord:
     direction = "claude->codex" if vendor == "codex" else "codex->claude"
-    record_dir = record_root / consult_id
-    record_dir.mkdir(parents=True, exist_ok=True)
+    consult_id = record_dir.name
 
     request_path = record_dir / "request.json"
     request_path.write_text(
@@ -1160,9 +1181,6 @@ def run_consult(
     executable = prefix[-1]
     callee["cli_version"] = bounded_cli_text(read_cli_version(prefix, vendor))
     last_message_path = record_dir / "codex-last-message.json"
-    # Re-running with the same consult id against a child that writes nothing
-    # would otherwise return the previous run's answer as this run's result.
-    last_message_path.unlink(missing_ok=True)
 
     if vendor == "claude":
         argv = build_claude_argv(
@@ -1301,7 +1319,7 @@ def load_request(path: Path, root: Path = REPO_ROOT) -> dict[str, Any]:
         raise ConsultError("bad_request", f"request file cannot be read: {exc}") from exc
     except UnicodeDecodeError as exc:
         raise ConsultError("bad_request", f"request file is not UTF-8: {exc}") from exc
-    except (json.JSONDecodeError, RecursionError) as exc:
+    except (ValueError, RecursionError) as exc:
         raise ConsultError("bad_request", f"request file is not usable JSON: {exc}") from exc
     validate_or_raise(request, REQUEST_SCHEMA_PATH, "bad_request")
     # Checked against the directory the callee will actually resolve relative
@@ -1353,7 +1371,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             instance = json.loads(Path(path).read_text(encoding="utf-8"))
             validate_or_raise(instance, schema, kind)
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, ValueError, RecursionError) as exc:
             print(json.dumps({"valid": False, "error": str(exc)}), file=sys.stderr)
             return EXIT_ERROR
         except ConsultError as exc:
@@ -1364,45 +1382,73 @@ def main(argv: list[str] | None = None) -> int:
 
     vendor = "claude" if args.command == "ask-claude" else "codex"
     consult_id = args.consult_id or new_consult_id()
+    record_dir = args.record_root / consult_id
 
+    started_at = _utc_now()
+    start = time.monotonic()
     try:
         # Before anything is written: a rejected record root must not receive
         # the record that says it was rejected.
         check_invocation_paths(args.cwd, args.record_root, consult_id)
+        # Reserve even a bad request's ID. A concurrent caller must lose before
+        # it can write any evidence, including a bad_request record.
+        record_dir.mkdir(parents=True)
+    except FileExistsError:
+        detail = f"consult ID already in use: {consult_id}"
+        print(json.dumps({"kind": "bad_request", "detail": detail}), file=sys.stderr)
+        return EXIT_ERROR
     except ConsultError as exc:
         print(json.dumps({"kind": exc.kind, "detail": exc.detail}), file=sys.stderr)
         return EXIT_ERROR
 
-    try:
-        request = load_request(args.request, args.cwd)
-    except ConsultError as exc:
-        record = ConsultRecord(
+    def failure(error: ConsultError) -> ConsultRecord:
+        request_path = record_dir / "request.json"
+        return ConsultRecord(
             consult_id=consult_id,
             direction="claude->codex" if vendor == "codex" else "codex->claude",
-            status="error",
+            status="cancelled" if error.kind == "cancelled" else "error",
             callee={"cli": vendor, "cli_version": "unknown", "model_requested": args.model,
                     "model_answered": None, "model_check": MODEL_CHECK_UNVERIFIED,
                     "profile": args.profile},
-            started_at=_utc_now(),
-            duration_ms=0,
-            error={"kind": exc.kind, "detail": exc.detail},
-        )
-    else:
-        record = run_consult(
-            vendor,
-            request,
-            cwd=args.cwd,
-            record_root=args.record_root,
-            consult_id=consult_id,
-            model=args.model,
-            profile=args.profile,
-            timeout=args.timeout,
-            max_output_bytes=args.max_output_bytes,
-            max_budget_usd=args.max_budget_usd,
+            started_at=started_at,
+            duration_ms=int((time.monotonic() - start) * 1000),
+            request_path=str(request_path) if request_path.exists() else None,
+            error={"kind": error.kind, "detail": error.detail},
         )
 
-    write_record(record, args.record_root / consult_id, args.record_root)
-    print(json.dumps(record.to_dict(), indent=2, ensure_ascii=False))
+    try:
+        try:
+            request = load_request(args.request, args.cwd)
+        except ConsultError as exc:
+            record = failure(exc)
+        else:
+            record = run_consult(
+                vendor,
+                request,
+                cwd=args.cwd,
+                record_dir=record_dir,
+                model=args.model,
+                profile=args.profile,
+                timeout=args.timeout,
+                max_output_bytes=args.max_output_bytes,
+                max_budget_usd=args.max_budget_usd,
+            )
+        text = record.to_json()
+    except KeyboardInterrupt:
+        record = failure(ConsultError("cancelled", "consult cancelled by the caller"))
+        text = record.to_json()
+
+    # Once the outcome is final, Ctrl-C must not split the record and its log
+    # entry. Retrying an interrupted append could duplicate it.
+    previous = None
+    if threading.current_thread() is threading.main_thread():
+        previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        write_record(record, record_dir, args.record_root, text=text)
+    finally:
+        if previous is not None:
+            signal.signal(signal.SIGINT, previous)
+    print(text)
     return _EXIT_FOR_STATUS[record.status]
 
 
@@ -1424,7 +1470,12 @@ def check_invocation_paths(cwd: Path, record_root: Path, consult_id: str) -> Non
             "bad_request",
             f"--cwd must be the repository root ({REPO_ROOT}); got {cwd}",
         )
-    if not re.fullmatch(r"[A-Za-z0-9._-]+", consult_id) or ".." in consult_id:
+    if (
+        not re.fullmatch(r"[A-Za-z0-9._-]+", consult_id)
+        or ".." in consult_id
+        or consult_id == "."
+        or Path(consult_id.rstrip(".")) == Path(CONSULT_LOG_NAME)
+    ):
         raise ConsultError(
             "bad_request",
             f"--consult-id {consult_id!r} must be a plain name; it becomes a directory",
@@ -1452,8 +1503,7 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except KeyboardInterrupt:
-        # Ctrl-C outside the one seam that can record it. The exit code still
-        # tells the caller what happened.
+        # Validation and invocation checks have no reserved consult directory.
         sys.exit(EXIT_CANCELLED)
     except ConsultError as exc:
         print(json.dumps({"kind": exc.kind, "detail": exc.detail}), file=sys.stderr)
