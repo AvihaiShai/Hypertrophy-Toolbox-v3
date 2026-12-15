@@ -98,21 +98,33 @@ have independent selection. Check their own launch logs if a warning recurs.
 
 #### After a confirmed block
 
-A block is confirmed when Code Integrity event 3077 names the file at the time of
-the failure. Agents must then:
+A Smart App Control block is confirmed when Code Integrity event 3077 names the
+affected file at the time of the failure and its policy is
+VerifiedAndReputableDesktop, ID `{0283ac0f-fff1-49ae-ada1-8a933130cad6}`. If the
+event names another policy, report that policy. If there is no event, report the
+cause as unconfirmed. After a confirmed block, agents must:
 
 1. Stop. Do not relaunch the browser or reimport the module to see if it clears.
    Blocks can be intermittent, so one later success does not show it is fixed.
-2. Record the check as **not run**, with the command, the event time and the
-   blocked file. It is neither a pass nor a failure of what it measures.
-3. Report it. Do not change a browser, package version or security setting to get
-   past the block unless the owner approves.
+2. Record the check as **not run** if it never started, or **incomplete** if the
+   block interrupted it. Keep the completed results and report the blocked part
+   separately, with the command, the event time and the blocked file. Never count
+   an incomplete check as passed.
+3. Report it. Never weaken Windows security settings to get past a block. Get the
+   owner's approval before changing the required browser or a dependency version
+   as a workaround.
 
 A run in installed Chrome can be recorded as separate evidence. It does not
 replace a pinned-browser check or waive it.
 
 The same steps apply to Python modules such as `hypothesis/_native.pyd`.
 `tests/conftest.py` imports Hypothesis, so every local pytest run tries to load it.
+
+**Approved local exception, 2026-12-15.** The main checkout's `.venv` on the
+owner's Windows PC deliberately has `hypothesis==6.155.7`, the last release without
+that native module. Windows blocked 6.170.1 and 6.170.32. Keep 6.155.7 when syncing
+that environment to `requirements.txt`. The repository pin, CI and Dependabot are
+unchanged. Review the exception by 2027-01-14.
 
 ## Current Runner Configuration
 
