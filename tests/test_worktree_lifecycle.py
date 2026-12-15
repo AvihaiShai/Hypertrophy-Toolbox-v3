@@ -553,7 +553,7 @@ def test_open_terminal_child_payload_sets_target_runtime_before_use(host, tmp_pa
     source_observation = tmp_path / "source-environment.json"
     code += "$sourceBefore=@{db=$env:DB_FILE;runtime=$env:HT_RUNTIME_DIR;temp=$env:TEMP;policy=$env:PSExecutionPolicyPreference}; "
     code += "try { New-IsolatedWorktree " + params + " -OpenTerminal; "
-    code += "@{before=$sourceBefore;after=@{db=$env:DB_FILE;runtime=$env:HT_RUNTIME_DIR;temp=$env:TEMP;policy=$env:PSExecutionPolicyPreference}} "
+    code += "@{host=(Get-Process -Id $PID).Path;before=$sourceBefore;after=@{db=$env:DB_FILE;runtime=$env:HT_RUNTIME_DIR;temp=$env:TEMP;policy=$env:PSExecutionPolicyPreference}} "
     code += f"| ConvertTo-Json -Depth 3 | Set-Content -LiteralPath {quote(source_observation)} -Encoding UTF8; "
     code += "exit 0 } catch { [Console]::Error.WriteLine($_); exit 1 }"
     env = environment(repo)
@@ -574,8 +574,6 @@ def test_open_terminal_child_payload_sets_target_runtime_before_use(host, tmp_pa
     assert system_folder.returncode == 0, system_folder.stderr
     system_host = Path(system_folder.stdout.strip()) / "WindowsPowerShell/v1.0/powershell.exe"
     assert Path(terminal_args[3]).samefile(system_host)
-    host_executable = shutil.which(host)
-    assert host_executable is not None
     assert terminal_args[4:6] == ["-NoProfile", "-EncodedCommand"]
     assert len(terminal_args) == 7, "Native transport split or grouped command operands"
     bootstrap = base64.b64decode(terminal_args[-1]).decode("utf-16le")
@@ -591,6 +589,7 @@ def test_open_terminal_child_payload_sets_target_runtime_before_use(host, tmp_pa
             "npm=$env:npm_config_cache; bytecode=$env:PYTHONDONTWRITEBYTECODE} | "
             f"ConvertTo-Json | Set-Content -LiteralPath {quote(observation)} -Encoding UTF8\nexit 0\n")
     source_state = json.loads(source_observation.read_text(encoding="utf-8-sig"))
+    assert Path(source_state["host"]).stem.lower() == host
     assert source_state["before"] == source_state["after"]
     assert {key: source_state["after"][key] for key in ("db", "runtime", "temp")} == {
         "db": env["DB_FILE"], "runtime": env["HT_RUNTIME_DIR"], "temp": env["TEMP"]}
@@ -608,7 +607,9 @@ def test_open_terminal_child_payload_sets_target_runtime_before_use(host, tmp_pa
     assert actual.returncode == 0, actual.stdout + actual.stderr
     assert observation.is_file(), actual.stdout + actual.stderr
     paths = json.loads(observation.read_text(encoding="utf-8-sig"))
-    assert Path(paths["host"]).samefile(host_executable)
+    # Both processes report their own path. shutil.which() can return a Store
+    # alias, which is not the same file as the program it starts.
+    assert Path(paths["host"]).samefile(source_state["host"])
     assert Path(paths["db"]) == target / "data" / "database.db"
     assert Path(paths["runtime"]) == target
     assert Path(paths["current"]) == target
