@@ -140,3 +140,32 @@ describe('conversion and draft precision', () => {
         expect(workoutError(message)).toBe(message);
     });
 });
+
+describe('Workout Log weight editor names', () => {
+    // Cell copied from templates/workout_log.html (scored_weight); the spinner
+    // wrapper is the one addCustomSpinnerButtons() in ui-handlers.js builds.
+    it.each([['imperial', 'lb'], ['metric', 'kg']])('puts the %s unit beside Weight', (system, unit) => {
+        root.dataset.measurementSystem = system;
+        document.body.innerHTML = `
+          <table><tbody><tr data-log-id="1">
+            <td><span class="exercise-name">Barbell Bench Press</span></td>
+            <td data-key="scored_weight" data-field="scored_weight" data-label="Logged Weight" class="editable scored-cell">
+              <span class="log-field-label">Weight (kg)</span>
+              <div class="scored-value-container">
+                <div class="number-input-wrapper" hidden>
+                  <button type="button" class="number-spinner-btn number-spinner-minus">−</button>
+                  <input type="number" class="ui-field-input editable-input number-input" min="0" data-measurement="weight" step="0.5" max="1000" aria-label="Logged Weight (kg) for Barbell Bench Press">
+                  <button type="button" class="number-spinner-btn number-spinner-plus">+</button>
+                </div>
+              </div>
+            </td>
+          </tr></tbody></table>`;
+        const input = document.querySelector('[data-field="scored_weight"] input');
+        setMeasurement(input, 45.359237);
+        const name = `Logged Weight (${unit}) for Barbell Bench Press`;
+        expect(input.getAttribute('aria-label')).toBe(name);
+        expect(document.querySelector('.number-spinner-minus').getAttribute('aria-label')).toBe(`Decrease ${name}`);
+        expect(document.querySelector('.number-spinner-plus').getAttribute('aria-label')).toBe(`Increase ${name}`);
+        expect(document.querySelector('.log-field-label').textContent).toBe(`Weight (${unit})`);
+    });
+});

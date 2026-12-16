@@ -1345,6 +1345,14 @@
       },
       {
         "file": "static/js/modules/__tests__/measurement-units.test.js",
+        "name": "Workout Log weight editor names > puts the imperial unit beside Weight"
+      },
+      {
+        "file": "static/js/modules/__tests__/measurement-units.test.js",
+        "name": "Workout Log weight editor names > puts the metric unit beside Weight"
+      },
+      {
+        "file": "static/js/modules/__tests__/measurement-units.test.js",
         "name": "conversion and draft precision > carries inch overflow in 177.8 cm only for display"
       },
       {
@@ -3107,7 +3115,7 @@
         "file": "static/js/modules/__tests__/fetch-wrapper.test.js"
       },
       {
-        "cases": 18,
+        "cases": 20,
         "file": "static/js/modules/__tests__/measurement-units.test.js"
       },
       {
@@ -3179,7 +3187,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 530,
+    "total_cases": 532,
     "total_files": 24
   }
 }

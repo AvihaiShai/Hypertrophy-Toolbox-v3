@@ -71,7 +71,7 @@ function renderLogWeights() {
         planValue.dataset.label = `Planned Weight (${weightUnit()})`;
         planValue.textContent = weightValue(planned.dataset.sortValue) || '--';
         scored.querySelector('.editable-text').textContent = weightValue(scored.dataset.sortValue) || '--';
-        scored.querySelector('.visually-hidden').textContent = `Edit logged Weight for ${exercise} (${weightUnit()}) `;
+        scored.querySelector('.visually-hidden').textContent = `Edit logged Weight (${weightUnit()}) for ${exercise} `;
         updateProgressionIndicator(row, 'scored_weight', scored.dataset.sortValue);
     }
 }
