@@ -1,0 +1,1330 @@
+{
+  "incoming": "fe6e35de701e6750a07bb2cb8a6be2f4760ffffb",
+  "candidate": "e629a835a9f2c8b07aab2559674d7f253c81d2c4",
+  "outcomes": {
+    "incoming": 0,
+    "candidate": 0
+  },
+  "cases": {
+    "backupCreateToast-1440-dark-scale6-stock-normal": {
+      "incoming": null,
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\backupCreateToast-1440-dark-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 6.428512037583539,
+          "verdict": "readable"
+        },
+        "toast": {
+          "minimum": 6.428512037583539,
+          "clip": {
+            "x": 1097,
+            "y": 753,
+            "width": 266,
+            "height": 48
+          },
+          "scroll": [
+            0,
+            0
+          ],
+          "text": "Backup \"Contrast smoke dark\" created with 1 exercises."
+        }
+      }
+    },
+    "backupCreateToast-1440-light-scale6-stock-normal": {
+      "incoming": null,
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\backupCreateToast-1440-light-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 6.879408134211057,
+          "verdict": "readable"
+        },
+        "toast": {
+          "minimum": 6.879408134211057,
+          "clip": {
+            "x": 1097,
+            "y": 753,
+            "width": 266,
+            "height": 48
+          },
+          "scroll": [
+            0,
+            0
+          ],
+          "text": "Backup \"Contrast smoke light\" created with 1 exercises."
+        }
+      }
+    },
+    "benchDraft-1440-dark-scale6-stock-normal": {
+      "incoming": {
+        "status": "pass",
+        "capture": "incoming\\benchDraft-1440-dark-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "old",
+          "minimum": 1.0212667676869103,
+          "verdict": "below-threshold"
+        },
+        "normal": {
+          "minimum": 17.05231135603477,
+          "clip": {
+            "x": 391,
+            "y": 474,
+            "width": 163,
+            "height": 32
+          }
+        },
+        "selected": {
+          "minimum": 1.0212667676869103,
+          "clip": {
+            "x": 391,
+            "y": 474,
+            "width": 163,
+            "height": 32
+          }
+        }
+      },
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\benchDraft-1440-dark-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 11.735452433191425,
+          "verdict": "readable"
+        },
+        "normal": {
+          "minimum": 17.05231135603477,
+          "clip": {
+            "x": 391,
+            "y": 473,
+            "width": 163,
+            "height": 32
+          }
+        },
+        "selected": {
+          "minimum": 11.735452433191425,
+          "clip": {
+            "x": 391,
+            "y": 473,
+            "width": 163,
+            "height": 32
+          }
+        },
+        "legacy": {
+          "minimum": 1.0212667676869103,
+          "clip": {
+            "x": 391,
+            "y": 473,
+            "width": 163,
+            "height": 32
+          }
+        },
+        "restored": {
+          "minimum": 11.735452433191425,
+          "clip": {
+            "x": 391,
+            "y": 473,
+            "width": 163,
+            "height": 32
+          }
+        }
+      }
+    },
+    "benchDraft-1440-light-scale6-stock-normal": {
+      "incoming": {
+        "status": "pass",
+        "capture": "incoming\\benchDraft-1440-light-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 11.735452433191425,
+          "verdict": "readable"
+        },
+        "normal": {
+          "minimum": 18.622122154663813,
+          "clip": {
+            "x": 391,
+            "y": 474,
+            "width": 163,
+            "height": 32
+          }
+        },
+        "selected": {
+          "minimum": 11.735452433191425,
+          "clip": {
+            "x": 391,
+            "y": 474,
+            "width": 163,
+            "height": 32
+          }
+        }
+      },
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\benchDraft-1440-light-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 11.735452433191425,
+          "verdict": "readable"
+        },
+        "normal": {
+          "minimum": 18.622122154663813,
+          "clip": {
+            "x": 391,
+            "y": 474,
+            "width": 163,
+            "height": 32
+          }
+        },
+        "selected": {
+          "minimum": 11.735452433191425,
+          "clip": {
+            "x": 391,
+            "y": 474,
+            "width": 163,
+            "height": 32
+          }
+        }
+      }
+    },
+    "benchDraft-320-dark-scale8-stock-normal": {
+      "incoming": {
+        "status": "pass",
+        "capture": "incoming\\benchDraft-320-dark-scale8-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "old",
+          "minimum": 1.0212667676869103,
+          "verdict": "below-threshold"
+        },
+        "normal": {
+          "minimum": 17.05231135603477,
+          "clip": {
+            "x": 41,
+            "y": 439,
+            "width": 108,
+            "height": 54
+          }
+        },
+        "selected": {
+          "minimum": 1.0212667676869103,
+          "clip": {
+            "x": 41,
+            "y": 439,
+            "width": 108,
+            "height": 54
+          }
+        }
+      },
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\benchDraft-320-dark-scale8-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 11.735452433191425,
+          "verdict": "readable"
+        },
+        "normal": {
+          "minimum": 17.05231135603477,
+          "clip": {
+            "x": 41,
+            "y": 439,
+            "width": 108,
+            "height": 53
+          }
+        },
+        "selected": {
+          "minimum": 11.735452433191425,
+          "clip": {
+            "x": 41,
+            "y": 439,
+            "width": 108,
+            "height": 53
+          }
+        },
+        "legacy": {
+          "minimum": 1.0212667676869103,
+          "clip": {
+            "x": 41,
+            "y": 439,
+            "width": 108,
+            "height": 53
+          }
+        },
+        "restored": {
+          "minimum": 11.735452433191425,
+          "clip": {
+            "x": 41,
+            "y": 439,
+            "width": 108,
+            "height": 53
+          }
+        }
+      }
+    },
+    "benchDraft-320-light-scale8-stock-normal": {
+      "incoming": {
+        "status": "pass",
+        "capture": "incoming\\benchDraft-320-light-scale8-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 11.735452433191425,
+          "verdict": "readable"
+        },
+        "normal": {
+          "minimum": 18.622122154663813,
+          "clip": {
+            "x": 41,
+            "y": 436,
+            "width": 108,
+            "height": 54
+          }
+        },
+        "selected": {
+          "minimum": 11.735452433191425,
+          "clip": {
+            "x": 41,
+            "y": 436,
+            "width": 108,
+            "height": 54
+          }
+        }
+      },
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\benchDraft-320-light-scale8-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 11.735452433191425,
+          "verdict": "readable"
+        },
+        "normal": {
+          "minimum": 18.622122154663813,
+          "clip": {
+            "x": 41,
+            "y": 437,
+            "width": 108,
+            "height": 53
+          }
+        },
+        "selected": {
+          "minimum": 11.735452433191425,
+          "clip": {
+            "x": 41,
+            "y": 437,
+            "width": 108,
+            "height": 53
+          }
+        }
+      }
+    },
+    "bodySaveToast-1440-dark-scale6-stock-normal": {
+      "incoming": null,
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\bodySaveToast-1440-dark-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 6.804096895270252,
+          "verdict": "readable"
+        },
+        "toast": {
+          "minimum": 6.804096895270252,
+          "clip": {
+            "x": 1158,
+            "y": 777,
+            "width": 144,
+            "height": 24
+          },
+          "scroll": [
+            0,
+            0
+          ],
+          "text": "Snapshot saved."
+        }
+      }
+    },
+    "bodySaveToast-1440-light-scale6-stock-normal": {
+      "incoming": null,
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\bodySaveToast-1440-light-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 7.6401785179759,
+          "verdict": "readable"
+        },
+        "toast": {
+          "minimum": 7.6401785179759,
+          "clip": {
+            "x": 1158,
+            "y": 777,
+            "width": 144,
+            "height": 24
+          },
+          "scroll": [
+            0,
+            0
+          ],
+          "text": "Snapshot saved."
+        }
+      }
+    },
+    "documentSelection-1440-dark-scale6-stock-normal": {
+      "incoming": {
+        "status": "pass",
+        "capture": "incoming\\documentSelection-1440-dark-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "old",
+          "minimum": 1.4142544898728768,
+          "verdict": "below-threshold"
+        },
+        "normal": {
+          "minimum": 12.191420198020106,
+          "clip": {
+            "x": 48,
+            "y": 208,
+            "width": 122,
+            "height": 19
+          }
+        },
+        "selected": {
+          "minimum": 1.4142544898728768,
+          "clip": {
+            "x": 48,
+            "y": 208,
+            "width": 122,
+            "height": 19
+          }
+        }
+      },
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\documentSelection-1440-dark-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 11.735452433191425,
+          "verdict": "readable"
+        },
+        "normal": {
+          "minimum": 12.191420198020106,
+          "clip": {
+            "x": 48,
+            "y": 216,
+            "width": 122,
+            "height": 19
+          }
+        },
+        "selected": {
+          "minimum": 11.735452433191425,
+          "clip": {
+            "x": 48,
+            "y": 216,
+            "width": 122,
+            "height": 19
+          }
+        },
+        "legacy": {
+          "minimum": 1.4142544898728768,
+          "clip": {
+            "x": 48,
+            "y": 216,
+            "width": 122,
+            "height": 19
+          }
+        },
+        "restored": {
+          "minimum": 11.735452433191425,
+          "clip": {
+            "x": 48,
+            "y": 216,
+            "width": 122,
+            "height": 19
+          }
+        }
+      }
+    },
+    "documentSelection-1440-light-scale6-stock-normal": {
+      "incoming": {
+        "status": "pass",
+        "capture": "incoming\\documentSelection-1440-light-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 11.735452433191425,
+          "verdict": "readable"
+        },
+        "normal": {
+          "minimum": 18.622122154663813,
+          "clip": {
+            "x": 48,
+            "y": 208,
+            "width": 122,
+            "height": 19
+          }
+        },
+        "selected": {
+          "minimum": 11.735452433191425,
+          "clip": {
+            "x": 48,
+            "y": 208,
+            "width": 122,
+            "height": 19
+          }
+        }
+      },
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\documentSelection-1440-light-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 11.735452433191425,
+          "verdict": "readable"
+        },
+        "normal": {
+          "minimum": 18.622122154663813,
+          "clip": {
+            "x": 48,
+            "y": 216,
+            "width": 122,
+            "height": 19
+          }
+        },
+        "selected": {
+          "minimum": 11.735452433191425,
+          "clip": {
+            "x": 48,
+            "y": 216,
+            "width": 122,
+            "height": 19
+          }
+        }
+      }
+    },
+    "logSelection-1440-dark-scale6-stock-normal": {
+      "incoming": {
+        "status": "pass",
+        "capture": "incoming\\logSelection-1440-dark-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 11.40950901234668,
+          "verdict": "readable"
+        },
+        "normal": {
+          "minimum": 14.997831555812386,
+          "clip": {
+            "x": 825,
+            "y": 238,
+            "width": 50,
+            "height": 29
+          }
+        },
+        "selected": {
+          "minimum": 11.40950901234668,
+          "clip": {
+            "x": 825,
+            "y": 238,
+            "width": 50,
+            "height": 29
+          }
+        }
+      },
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\logSelection-1440-dark-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 11.40950901234668,
+          "verdict": "readable"
+        },
+        "normal": {
+          "minimum": 14.852945852204838,
+          "clip": {
+            "x": 800,
+            "y": 238,
+            "width": 55,
+            "height": 29
+          }
+        },
+        "selected": {
+          "minimum": 11.40950901234668,
+          "clip": {
+            "x": 800,
+            "y": 238,
+            "width": 55,
+            "height": 29
+          }
+        }
+      }
+    },
+    "logSelection-1440-light-scale6-stock-normal": {
+      "incoming": {
+        "status": "pass",
+        "capture": "incoming\\logSelection-1440-light-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 11.40950901234668,
+          "verdict": "readable"
+        },
+        "normal": {
+          "minimum": 14.997831555812386,
+          "clip": {
+            "x": 825,
+            "y": 238,
+            "width": 50,
+            "height": 29
+          }
+        },
+        "selected": {
+          "minimum": 11.40950901234668,
+          "clip": {
+            "x": 825,
+            "y": 238,
+            "width": 50,
+            "height": 29
+          }
+        }
+      },
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\logSelection-1440-light-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 11.40950901234668,
+          "verdict": "readable"
+        },
+        "normal": {
+          "minimum": 14.852945852204838,
+          "clip": {
+            "x": 800,
+            "y": 238,
+            "width": 55,
+            "height": 29
+          }
+        },
+        "selected": {
+          "minimum": 11.40950901234668,
+          "clip": {
+            "x": 800,
+            "y": 238,
+            "width": 55,
+            "height": 29
+          }
+        }
+      }
+    },
+    "planAddToast-1440-dark-scale6-stock-normal": {
+      "incoming": null,
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\planAddToast-1440-dark-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 6.705698685685362,
+          "verdict": "readable"
+        },
+        "toast": {
+          "minimum": 6.705698685685362,
+          "clip": {
+            "x": 1107,
+            "y": 777,
+            "width": 246,
+            "height": 24
+          },
+          "scroll": [
+            0,
+            167
+          ],
+          "text": "Exercise added successfully"
+        }
+      }
+    },
+    "planAddToast-1440-light-scale6-stock-normal": {
+      "incoming": null,
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\planAddToast-1440-light-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 7.51671872959257,
+          "verdict": "readable"
+        },
+        "toast": {
+          "minimum": 7.51671872959257,
+          "clip": {
+            "x": 1107,
+            "y": 777,
+            "width": 246,
+            "height": 24
+          },
+          "scroll": [
+            0,
+            167
+          ],
+          "text": "Exercise added successfully"
+        }
+      }
+    },
+    "profileToast-320-dark-scale8-stock-close-focused": {
+      "incoming": {
+        "status": "pass",
+        "capture": "incoming\\profileToast-320-dark-scale8-stock-close-focused\\case.json",
+        "contrast": {
+          "criteria": "old",
+          "minimum": 4.492916097996769,
+          "verdict": "below-threshold"
+        },
+        "toast": {
+          "minimum": 4.492916097996769,
+          "clip": {
+            "x": 57,
+            "y": 580,
+            "width": 182,
+            "height": 146
+          },
+          "scroll": [
+            0,
+            3095
+          ],
+          "text": "Promoted to Profile reference lift: Barbell Bench Press 112.5 kg × 101"
+        }
+      },
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\profileToast-320-dark-scale8-stock-close-focused\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 6.31306906276366,
+          "verdict": "readable"
+        },
+        "toast": {
+          "minimum": 6.31306906276366,
+          "clip": {
+            "x": 57,
+            "y": 580,
+            "width": 182,
+            "height": 146
+          },
+          "scroll": [
+            0,
+            3095
+          ],
+          "text": "Promoted to Profile reference lift: Barbell Bench Press 112.5 kg × 101"
+        }
+      }
+    },
+    "profileToast-320-dark-scale8-stock-normal": {
+      "incoming": {
+        "status": "pass",
+        "capture": "incoming\\profileToast-320-dark-scale8-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "old",
+          "minimum": 4.441614672891048,
+          "verdict": "below-threshold"
+        },
+        "toast": {
+          "minimum": 4.441614672891048,
+          "clip": {
+            "x": 57,
+            "y": 580,
+            "width": 182,
+            "height": 146
+          },
+          "scroll": [
+            0,
+            3095
+          ],
+          "text": "Promoted to Profile reference lift: Barbell Bench Press 112.5 kg × 101"
+        }
+      },
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\profileToast-320-dark-scale8-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 6.31306906276366,
+          "verdict": "readable"
+        },
+        "toast": {
+          "minimum": 6.31306906276366,
+          "clip": {
+            "x": 57,
+            "y": 580,
+            "width": 182,
+            "height": 146
+          },
+          "scroll": [
+            0,
+            3095
+          ],
+          "text": "Promoted to Profile reference lift: Barbell Bench Press 112.5 kg × 101"
+        }
+      }
+    },
+    "profileToast-320-light-scale8-stock-close-focused": {
+      "incoming": {
+        "status": "pass",
+        "capture": "incoming\\profileToast-320-light-scale8-stock-close-focused\\case.json",
+        "contrast": {
+          "criteria": "old",
+          "minimum": 1.5026200264556784,
+          "verdict": "below-threshold"
+        },
+        "toast": {
+          "minimum": 1.5026200264556784,
+          "clip": {
+            "x": 57,
+            "y": 580,
+            "width": 182,
+            "height": 146
+          },
+          "scroll": [
+            0,
+            3095
+          ],
+          "text": "Promoted to Profile reference lift: Barbell Bench Press 112.5 kg × 101"
+        }
+      },
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\profileToast-320-light-scale8-stock-close-focused\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 6.231989408401634,
+          "verdict": "readable"
+        },
+        "toast": {
+          "minimum": 6.231989408401634,
+          "clip": {
+            "x": 57,
+            "y": 580,
+            "width": 182,
+            "height": 146
+          },
+          "scroll": [
+            0,
+            3095
+          ],
+          "text": "Promoted to Profile reference lift: Barbell Bench Press 112.5 kg × 101"
+        }
+      }
+    },
+    "profileToast-320-light-scale8-stock-normal": {
+      "incoming": {
+        "status": "pass",
+        "capture": "incoming\\profileToast-320-light-scale8-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "old",
+          "minimum": 1.5026200264556784,
+          "verdict": "below-threshold"
+        },
+        "toast": {
+          "minimum": 1.5026200264556784,
+          "clip": {
+            "x": 57,
+            "y": 580,
+            "width": 182,
+            "height": 146
+          },
+          "scroll": [
+            0,
+            3095
+          ],
+          "text": "Promoted to Profile reference lift: Barbell Bench Press 112.5 kg × 101"
+        }
+      },
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\profileToast-320-light-scale8-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 6.231989408401634,
+          "verdict": "readable"
+        },
+        "toast": {
+          "minimum": 6.231989408401634,
+          "clip": {
+            "x": 57,
+            "y": 580,
+            "width": 182,
+            "height": 146
+          },
+          "scroll": [
+            0,
+            3095
+          ],
+          "text": "Promoted to Profile reference lift: Barbell Bench Press 112.5 kg × 101"
+        }
+      }
+    },
+    "squatDraft-1440-dark-scale6-stock-normal": {
+      "incoming": {
+        "status": "pass",
+        "capture": "incoming\\squatDraft-1440-dark-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "old",
+          "minimum": 1.0212667676869103,
+          "verdict": "below-threshold"
+        },
+        "normal": {
+          "minimum": 17.05231135603477,
+          "clip": {
+            "x": 573,
+            "y": 474,
+            "width": 116,
+            "height": 32
+          }
+        },
+        "selected": {
+          "minimum": 1.0212667676869103,
+          "clip": {
+            "x": 573,
+            "y": 474,
+            "width": 116,
+            "height": 32
+          }
+        }
+      },
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\squatDraft-1440-dark-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 11.658136658829106,
+          "verdict": "readable"
+        },
+        "normal": {
+          "minimum": 17.05231135603477,
+          "clip": {
+            "x": 573,
+            "y": 474,
+            "width": 116,
+            "height": 32
+          }
+        },
+        "selected": {
+          "minimum": 11.658136658829106,
+          "clip": {
+            "x": 573,
+            "y": 474,
+            "width": 116,
+            "height": 32
+          }
+        },
+        "legacy": {
+          "minimum": 1.0212667676869103,
+          "clip": {
+            "x": 573,
+            "y": 474,
+            "width": 116,
+            "height": 32
+          }
+        },
+        "restored": {
+          "minimum": 11.658136658829106,
+          "clip": {
+            "x": 573,
+            "y": 474,
+            "width": 116,
+            "height": 32
+          }
+        }
+      }
+    },
+    "squatDraft-1440-light-scale6-stock-normal": {
+      "incoming": {
+        "status": "pass",
+        "capture": "incoming\\squatDraft-1440-light-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 11.658136658829106,
+          "verdict": "readable"
+        },
+        "normal": {
+          "minimum": 18.483787273390075,
+          "clip": {
+            "x": 573,
+            "y": 475,
+            "width": 116,
+            "height": 32
+          }
+        },
+        "selected": {
+          "minimum": 11.658136658829106,
+          "clip": {
+            "x": 573,
+            "y": 475,
+            "width": 116,
+            "height": 32
+          }
+        }
+      },
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\squatDraft-1440-light-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 11.658136658829106,
+          "verdict": "readable"
+        },
+        "normal": {
+          "minimum": 18.483787273390075,
+          "clip": {
+            "x": 573,
+            "y": 475,
+            "width": 116,
+            "height": 32
+          }
+        },
+        "selected": {
+          "minimum": 11.658136658829106,
+          "clip": {
+            "x": 573,
+            "y": 475,
+            "width": 116,
+            "height": 32
+          }
+        }
+      }
+    },
+    "squatDraft-320-dark-scale8-stock-normal": {
+      "incoming": {
+        "status": "pass",
+        "capture": "incoming\\squatDraft-320-dark-scale8-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "old",
+          "minimum": 1.0212667676869103,
+          "verdict": "below-threshold"
+        },
+        "normal": {
+          "minimum": 17.05231135603477,
+          "clip": {
+            "x": 171,
+            "y": 439,
+            "width": 108,
+            "height": 53
+          }
+        },
+        "selected": {
+          "minimum": 1.0212667676869103,
+          "clip": {
+            "x": 171,
+            "y": 439,
+            "width": 108,
+            "height": 53
+          }
+        }
+      },
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\squatDraft-320-dark-scale8-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 11.735452433191425,
+          "verdict": "readable"
+        },
+        "normal": {
+          "minimum": 17.05231135603477,
+          "clip": {
+            "x": 171,
+            "y": 438,
+            "width": 108,
+            "height": 54
+          }
+        },
+        "selected": {
+          "minimum": 11.735452433191425,
+          "clip": {
+            "x": 171,
+            "y": 438,
+            "width": 108,
+            "height": 54
+          }
+        },
+        "legacy": {
+          "minimum": 1.0212667676869103,
+          "clip": {
+            "x": 171,
+            "y": 438,
+            "width": 108,
+            "height": 54
+          }
+        },
+        "restored": {
+          "minimum": 11.735452433191425,
+          "clip": {
+            "x": 171,
+            "y": 438,
+            "width": 108,
+            "height": 54
+          }
+        }
+      }
+    },
+    "squatDraft-320-light-scale8-stock-normal": {
+      "incoming": {
+        "status": "pass",
+        "capture": "incoming\\squatDraft-320-light-scale8-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 11.735452433191425,
+          "verdict": "readable"
+        },
+        "normal": {
+          "minimum": 18.622122154663813,
+          "clip": {
+            "x": 171,
+            "y": 439,
+            "width": 108,
+            "height": 53
+          }
+        },
+        "selected": {
+          "minimum": 11.735452433191425,
+          "clip": {
+            "x": 171,
+            "y": 439,
+            "width": 108,
+            "height": 53
+          }
+        }
+      },
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\squatDraft-320-light-scale8-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 11.735452433191425,
+          "verdict": "readable"
+        },
+        "normal": {
+          "minimum": 18.622122154663813,
+          "clip": {
+            "x": 171,
+            "y": 438,
+            "width": 108,
+            "height": 54
+          }
+        },
+        "selected": {
+          "minimum": 11.735452433191425,
+          "clip": {
+            "x": 171,
+            "y": 438,
+            "width": 108,
+            "height": 54
+          }
+        }
+      }
+    },
+    "volumeToast-1440-dark-scale6-stock-normal": {
+      "incoming": {
+        "status": "pass",
+        "capture": "incoming\\volumeToast-1440-dark-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 5.47619059661134,
+          "verdict": "readable"
+        },
+        "toast": {
+          "minimum": 5.47619059661134,
+          "clip": {
+            "x": 1166,
+            "y": 743,
+            "width": 128,
+            "height": 24
+          },
+          "scroll": [
+            0,
+            0
+          ],
+          "text": "Plan #5 saved."
+        }
+      },
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\volumeToast-1440-dark-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 6.68945593437467,
+          "verdict": "readable"
+        },
+        "toast": {
+          "minimum": 6.68945593437467,
+          "clip": {
+            "x": 1166,
+            "y": 743,
+            "width": 128,
+            "height": 24
+          },
+          "scroll": [
+            0,
+            0
+          ],
+          "text": "Plan #5 saved."
+        }
+      }
+    },
+    "volumeToast-1440-light-scale6-stock-normal": {
+      "incoming": {
+        "status": "pass",
+        "capture": "incoming\\volumeToast-1440-light-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "old",
+          "minimum": 1.5040994917889268,
+          "verdict": "below-threshold"
+        },
+        "toast": {
+          "minimum": 1.5040994917889268,
+          "clip": {
+            "x": 1166,
+            "y": 743,
+            "width": 128,
+            "height": 24
+          },
+          "scroll": [
+            0,
+            0
+          ],
+          "text": "Plan #3 saved."
+        }
+      },
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\volumeToast-1440-light-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 6.9599431655358925,
+          "verdict": "readable"
+        },
+        "toast": {
+          "minimum": 6.9599431655358925,
+          "clip": {
+            "x": 1166,
+            "y": 743,
+            "width": 128,
+            "height": 24
+          },
+          "scroll": [
+            0,
+            0
+          ],
+          "text": "Plan #3 saved."
+        }
+      }
+    },
+    "warningToast-1440-dark-scale6-stock-normal": {
+      "incoming": {
+        "status": "pass",
+        "capture": "incoming\\warningToast-1440-dark-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "old",
+          "minimum": 3.04707679615056,
+          "verdict": "below-threshold"
+        },
+        "toast": {
+          "minimum": 3.04707679615056,
+          "clip": {
+            "x": 1104,
+            "y": 753,
+            "width": 252,
+            "height": 48
+          },
+          "scroll": [
+            0,
+            0
+          ],
+          "text": "Logged reps must be a whole number of at least 0."
+        }
+      },
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\warningToast-1440-dark-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 6.110372638252332,
+          "verdict": "readable"
+        },
+        "legacy": {
+          "minimum": 3.04707679615056,
+          "clip": {
+            "x": 1104,
+            "y": 753,
+            "width": 252,
+            "height": 48
+          }
+        },
+        "restored": {
+          "minimum": 6.110372638252332,
+          "clip": {
+            "x": 1104,
+            "y": 753,
+            "width": 252,
+            "height": 48
+          }
+        },
+        "toast": {
+          "minimum": 6.110372638252332,
+          "clip": {
+            "x": 1104,
+            "y": 753,
+            "width": 252,
+            "height": 48
+          },
+          "scroll": [
+            0,
+            0
+          ],
+          "text": "Logged reps must be a whole number of at least 0."
+        }
+      }
+    },
+    "warningToast-1440-light-scale6-stock-normal": {
+      "incoming": {
+        "status": "pass",
+        "capture": "incoming\\warningToast-1440-light-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 10.032195593691153,
+          "verdict": "readable"
+        },
+        "toast": {
+          "minimum": 10.032195593691153,
+          "clip": {
+            "x": 1104,
+            "y": 753,
+            "width": 252,
+            "height": 48
+          },
+          "scroll": [
+            0,
+            0
+          ],
+          "text": "Logged reps must be a whole number of at least 0."
+        }
+      },
+      "candidate": {
+        "status": "pass",
+        "capture": "candidate\\warningToast-1440-light-scale6-stock-normal\\case.json",
+        "contrast": {
+          "criteria": "readable",
+          "minimum": 10.032195593691153,
+          "verdict": "readable"
+        },
+        "toast": {
+          "minimum": 10.032195593691153,
+          "clip": {
+            "x": 1104,
+            "y": 753,
+            "width": 252,
+            "height": 48
+          },
+          "scroll": [
+            0,
+            0
+          ],
+          "text": "Logged reps must be a whole number of at least 0."
+        }
+      }
+    }
+  }
+}

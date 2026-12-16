@@ -126,6 +126,174 @@ that native module. Windows blocked 6.170.1 and 6.170.32. Keep 6.155.7 when sync
 that environment to `requirements.txt`. The repository pin, CI and Dependabot are
 unchanged. Review the exception by 2027-01-14.
 
+## Contrast check on CI
+
+`Contrast Check (Windows, manual)` (`.github/workflows/contrast-check.yml`) runs
+the pinned-Chromium contrast comparison in `e2e/scripts/contrast/` on a hosted
+`windows-2022` runner (#921). It exists because Smart App Control blocks that
+browser on the owner's PC. It runs only when started by hand. It is never a
+required check.
+
+### Starting a run
+
+```powershell
+gh workflow run contrast-check.yml --ref main -f candidate=<full 40-character commit ID>
+```
+
+The incoming commit is fixed at `fe6e35de701e6750a07bb2cb8a6be2f4760ffffb`. No
+input can change it, the case list, the 4.5:1 threshold or any criterion. The
+run never passes `--assert-incoming`. Only a run started on `main` can be
+acceptance evidence.
+
+The first job refuses the candidate before it installs anything when:
+
+- it is not exactly 40 lowercase hex characters;
+- it does not resolve to that commit;
+- it equals the incoming commit, or does not descend from it;
+- no branch on `origin` and no tag contains it (`not-reachable`). A commit that
+  merely exists is not enough;
+- on `main`, it is neither on `main`'s first-parent chain nor the second parent
+  of a merge on that chain (`not-on-main`);
+- on `main`, it is such a second parent, but its file tree differs from the
+  merge's tree (`merged-head-tree-differs`).
+
+If the run's ref cannot be read, the check refuses too.
+
+### What a run does
+
+The workflow has two jobs.
+
+1. `Contrast run (Windows, manual)` checks the candidate and installs the
+   pinned dependencies and the lockfile's Chromium. Before any candidate code
+   runs, it records the expected browser and the environment. Then it runs
+   `run-contrast.py` for both commits. It uploads its evidence on every outcome.
+2. `Contrast verdict (Windows, manual)` runs on a fresh machine, from a clean
+   checkout of the same workflow commit. It downloads the evidence and decides
+   the verdict with `scripts/contrast_ci/verify.py` and the fixed case list in
+   `scripts/contrast_ci/expected.json`. It installs no dependency.
+
+`scripts/contrast_ci/browser_identity.cjs` launches Playwright's headless
+Chromium once, before the comparison. It records the executable's path,
+SHA-256, version and revision, and checks them against Playwright's own
+`chromium-headless-shell` entry. Each phase's `browser.log` must name the same
+executable, and its hash must be unchanged at the end of the run. A version
+match alone never passes.
+
+### Reading the result
+
+The verdict is the second job's conclusion and its job summary. The
+`contrast-verdict` artifact is only a copy. Do not trust a verdict file found by
+name alone.
+
+A run is green only when every check passes and all 20 incoming and 29
+candidate cases have status `pass`. Otherwise it is red, and it names every
+class that applies.
+
+| Class | Meaning |
+|---|---|
+| Historical-control failure | A contrast miss on a historical control. Historical controls are all 20 incoming cases, the 3 candidate `legacy` cases and the legacy control embedded in 6 dark candidate cases. |
+| Candidate contrast regression | A contrast miss on a candidate reading that must reach 4.5:1: the case's own reading, its unselected text or its restored paint. |
+| Infrastructure or execution failure | A refused candidate, a setup or install fault, a browser launch failure, a browser mismatch, a timeout or a crash. Also an `incomplete` case whose error is not a contrast assertion. When the cause is unknown, the record says "cause not established". |
+| Missing, malformed or incomplete evidence | A missing or unreadable file, a wrong head or phase, missing, duplicate or unknown cases, `assert_incoming` not false, a hash mismatch, excluded content or a missing environment field. Every missing file is listed by name. |
+
+A contrast miss is a case with status `contrast-failure`, or an `incomplete`
+case whose error is one of the probe's contrast assertions. The summary shows
+the case key, side, reading, criterion, measured value and status. After a miss
+inside a case, that case's later readings are listed as not taken. Such a case
+never counts toward a candidate pass. A green candidate side does not make the
+run green when a historical control failed.
+
+The verdict also records:
+
+- `provenance`: `main-dispatch`, `branch-dispatch`, `rehearsal-push` or
+  `other`. Only `main-dispatch` can be acceptance evidence.
+- `q1_outcome`: the first rule that matches.
+
+  | Rule | When | Outcome |
+  |---|---|---|
+  | 1 | Any historical-control failure | Red. Investigate as described below. A rerun does not clear it. |
+  | 2 | Only a candidate contrast regression, and every case finished | Red. A complete, valid run for that candidate. Track the regression separately. |
+  | 3 | A candidate contrast regression in a run that is not complete | Red. Track the regression separately. A rerun does not clear it. |
+  | 4 | Only infrastructure or evidence classes, and no contrast miss | Not a valid run. |
+  | 5 | Green | Acceptance evidence for that candidate when `main-dispatch`, otherwise not acceptance evidence. |
+
+  Rules 1–4 also say "not acceptance evidence" for any run that is not
+  `main-dispatch`. The texts name the candidate commit, never an issue.
+- `rerun`, for rule 4 only. It says "allowed: the tool step never started" only
+  when the evidence shows the comparison step was skipped. Otherwise a rerun
+  needs the owner's word. An absent file never counts as "nothing started".
+
+Nothing retries a failed step or case. A red run is never rerun to reach green.
+Any rerun is a new manual start, and the earlier attempt keeps its own
+artifacts and verdict. Closing an issue on a run's result needs the owner's
+explicit approval.
+
+### Where the evidence is
+
+- `contrast-evidence`, from the first job: the workflow's own records under
+  `artifacts/contrast-ci/run/`, and the tool's `comparison-*` folder. That folder
+  holds `comparison.json`, and for each phase `report.json`, `source.json`,
+  `identity.json`, `preflight.json`, the seed, server and browser logs, and every
+  `case.json` and PNG. It never holds a `.db` file, an exported `source/` tree, a
+  `source.zip` or a `runtime/` tree.
+- `contrast-verdict`, from the second job: a copy of `verdict.json`.
+
+Both artifacts are kept for 90 days. The lasting record is a summary comment on
+the issue, posted only with the owner's authorization.
+
+### Trust boundary
+
+> The candidate commit's code runs on the first job's machine, with the same rights as the workflow's own steps. It can reach this run's runtime token (directly, and through the actions that run after it), and with it the Actions cache of the branch the run was started from and this run's artifacts. On `main`, the check accepts only a commit on `main`'s first-parent chain, or the second parent of a merge commit on that chain whose file tree is identical to the merge's, so that its code is exactly what ran on `main`. That second parent is normally the final head of a pull request merged into `main` (a local merge pushed straight to `main` also qualifies; an octopus merge's third and later parents do not). On any other branch or tag, it accepts any commit on one of this repository's branches or tags, and such a run can write only that branch's or tag's cache. The workflow does not turn cache access off with `cache-mode: none`, because the pinned workflow linter does not yet accept that key. The verdict is the second job's result and its job summary, decided on a fresh machine with the checker and case list from the reviewed workflow commit; candidate code never runs there. Do not trust a verdict file found by name alone. The verdict cannot prove that the evidence is genuine: a candidate written to forge its evidence could do so. The check protects against broken or mistaken candidates, not against a hostile one. Acceptance evidence comes only from a dispatch of the reviewed workflow on `main`.
+
+### If a historical control does not reproduce
+
+On 2026-12-15, in installed Chrome 159, the incoming control
+`profileToast-320-dark-scale8-stock-close-focused` measured 4.492916. It must
+stay below 4.5:1. The first hosted run is also the first in Chromium 160, and
+no pinned-Chromium margin was ever kept. So a historical-control failure with
+no candidate regression is a realistic result.
+
+When a historical control fails:
+
+1. Record the run and keep it red. Do not rerun it. Do not change the 4.5:1
+   threshold, a criterion or a control.
+2. Compare that case's evidence with the owner's retained installed-Chrome run:
+   `case.json`, the ink, backdrop and witness PNGs, the scroll position, the
+   text and the sampled colours.
+   - The same page state with slightly different pixels is a rendering shift.
+   - A different scroll, text or focus is a wrong page state. That is an
+     execution problem, not a contrast result.
+   - Limit: that run used installed Chrome 159, not pinned Chromium. This step
+     alone cannot blame a small difference on the runner or on Chromium 160.
+   - Keep that run until #921 closes.
+3. Separate the variables only through runs the owner authorizes. A
+   diagnostic run in Chromium 149, with the Playwright 1.61.0 lockfile, needs
+   its own authorization. It is diagnosis, never acceptance. A hosted runner
+   with the same label is not necessarily the same environment, and changing
+   Playwright changes more than the browser. Do not claim that Chromium 160 is
+   the cause unless the evidence isolates that variable.
+4. The owner chooses:
+   - **D1.** Keep the comparison unresolved.
+   - **D2.** Accept the candidate side as separate evidence, with the control
+     failure recorded. This needs a separate owner decision. It covers at most
+     23 finished candidate cases, plus partial readings. A record must never
+     claim 29 of 29: the six cases with an embedded legacy control can stop at
+     that control, and their later readings are then not taken.
+   - **D3.** Change the control in a separately reviewed change, outside #921,
+     with its own Gate 0. This is preferred if a control must change.
+
+### Other pinned-browser scripts
+
+None of these has a CI job. All but the CSS audit probes were evidence tools for
+#736, which is closed.
+
+| Script | Reason |
+|---|---|
+| `scripts/k62-diagnostic.cjs` (run by `scripts/collect_k62.py`) | It asserts Playwright 1.61.0 and Chromium 149.0.7827.55, so it cannot run on today's lockfile on any machine. Smart App Control is not why it has no run. |
+| `e2e/scripts/integrated_review/matrix-preparation/matrix.cjs` (run by `run-matrix.py`) and `e2e/scripts/integrated_review/ordinary-browser.cjs` | They need a checkout of their delivery commit, whose lockfile matches the audited revision. |
+| `e2e/scripts/motion/capture.cjs` (run by `launch.py`) | It compares fixed commits with a frozen QA commit, followed by a human review of the recordings. |
+| `scripts/css_audit/` browser probes | Each compares two supplied checkouts, or one packet's before and after. Reconsider a CI path when a CSS packet next needs a pinned-browser run. |
+
 ## Current Runner Configuration
 
 Validated from `package.json`, `playwright.config.ts`, and `scripts/run-playwright.ps1` on 2026-05-23:

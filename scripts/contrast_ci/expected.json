@@ -1,0 +1,759 @@
+{
+  "schema": "contrast-ci-expected/1",
+  "incoming": "fe6e35de701e6750a07bb2cb8a6be2f4760ffffb",
+  "source": "e2e/scripts/contrast/contrast-probe.cjs: plannedCases(phase, false), the key expression in scenario(), the expectContrast( call sites and the legacy warning assertion",
+  "error_prefix": "AssertionError [ERR_ASSERTION]: ",
+  "message_formats": {
+    "old": "{name} expected below 4.5:1 but measured {measured}",
+    "readable": "{name} weakest color pair measured {measured}"
+  },
+  "reading_map": [
+    {
+      "kind": "expectContrast",
+      "name": "Unselected digits",
+      "criteria": "readable",
+      "reading": "unselected"
+    },
+    {
+      "kind": "expectContrast",
+      "name": "Reversible legacy selected digits",
+      "criteria": "old",
+      "reading": "embedded-legacy"
+    },
+    {
+      "kind": "expectContrast",
+      "name": "Restored selected digits",
+      "criteria": "readable",
+      "reading": "restored"
+    },
+    {
+      "kind": "expectContrast",
+      "name": "Ordinary unselected text",
+      "criteria": "readable",
+      "reading": "unselected"
+    },
+    {
+      "kind": "expectContrast",
+      "name": "Reversible legacy document selection",
+      "criteria": "old",
+      "reading": "embedded-legacy"
+    },
+    {
+      "kind": "expectContrast",
+      "name": "Restored document selection",
+      "criteria": "readable",
+      "reading": "restored"
+    },
+    {
+      "kind": "assert",
+      "message": "Legacy warning should paint below 4.5:1",
+      "criteria": "old",
+      "reading": "embedded-legacy",
+      "measured_from": "legacy.minimum"
+    }
+  ],
+  "cases": {
+    "incoming": [
+      {
+        "key": "benchDraft-320-light-scale8-stock-normal",
+        "journey": "benchDraft",
+        "width": 320,
+        "theme": "light",
+        "scale": 8,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": true,
+        "readings": [
+          "unselected"
+        ]
+      },
+      {
+        "key": "squatDraft-320-light-scale8-stock-normal",
+        "journey": "squatDraft",
+        "width": 320,
+        "theme": "light",
+        "scale": 8,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": true,
+        "readings": [
+          "unselected"
+        ]
+      },
+      {
+        "key": "benchDraft-1440-light-scale6-stock-normal",
+        "journey": "benchDraft",
+        "width": 1440,
+        "theme": "light",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": true,
+        "readings": [
+          "unselected"
+        ]
+      },
+      {
+        "key": "squatDraft-1440-light-scale6-stock-normal",
+        "journey": "squatDraft",
+        "width": 1440,
+        "theme": "light",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": true,
+        "readings": [
+          "unselected"
+        ]
+      },
+      {
+        "key": "logSelection-1440-light-scale6-stock-normal",
+        "journey": "logSelection",
+        "width": 1440,
+        "theme": "light",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": true,
+        "readings": [
+          "unselected"
+        ]
+      },
+      {
+        "key": "documentSelection-1440-light-scale6-stock-normal",
+        "journey": "documentSelection",
+        "width": 1440,
+        "theme": "light",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": true,
+        "readings": [
+          "unselected"
+        ]
+      },
+      {
+        "key": "warningToast-1440-light-scale6-stock-normal",
+        "journey": "warningToast",
+        "width": 1440,
+        "theme": "light",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": true,
+        "readings": []
+      },
+      {
+        "key": "profileToast-320-light-scale8-stock-normal",
+        "journey": "profileToast",
+        "width": 320,
+        "theme": "light",
+        "scale": 8,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "old",
+        "embedded_control": false,
+        "historical": true,
+        "readings": []
+      },
+      {
+        "key": "profileToast-320-light-scale8-stock-close-focused",
+        "journey": "profileToast",
+        "width": 320,
+        "theme": "light",
+        "scale": 8,
+        "variant": "stock",
+        "focused": true,
+        "criteria": "old",
+        "embedded_control": false,
+        "historical": true,
+        "readings": []
+      },
+      {
+        "key": "volumeToast-1440-light-scale6-stock-normal",
+        "journey": "volumeToast",
+        "width": 1440,
+        "theme": "light",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "old",
+        "embedded_control": false,
+        "historical": true,
+        "readings": []
+      },
+      {
+        "key": "benchDraft-320-dark-scale8-stock-normal",
+        "journey": "benchDraft",
+        "width": 320,
+        "theme": "dark",
+        "scale": 8,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "old",
+        "embedded_control": false,
+        "historical": true,
+        "readings": [
+          "unselected"
+        ]
+      },
+      {
+        "key": "squatDraft-320-dark-scale8-stock-normal",
+        "journey": "squatDraft",
+        "width": 320,
+        "theme": "dark",
+        "scale": 8,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "old",
+        "embedded_control": false,
+        "historical": true,
+        "readings": [
+          "unselected"
+        ]
+      },
+      {
+        "key": "benchDraft-1440-dark-scale6-stock-normal",
+        "journey": "benchDraft",
+        "width": 1440,
+        "theme": "dark",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "old",
+        "embedded_control": false,
+        "historical": true,
+        "readings": [
+          "unselected"
+        ]
+      },
+      {
+        "key": "squatDraft-1440-dark-scale6-stock-normal",
+        "journey": "squatDraft",
+        "width": 1440,
+        "theme": "dark",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "old",
+        "embedded_control": false,
+        "historical": true,
+        "readings": [
+          "unselected"
+        ]
+      },
+      {
+        "key": "logSelection-1440-dark-scale6-stock-normal",
+        "journey": "logSelection",
+        "width": 1440,
+        "theme": "dark",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": true,
+        "readings": [
+          "unselected"
+        ]
+      },
+      {
+        "key": "documentSelection-1440-dark-scale6-stock-normal",
+        "journey": "documentSelection",
+        "width": 1440,
+        "theme": "dark",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "old",
+        "embedded_control": false,
+        "historical": true,
+        "readings": [
+          "unselected"
+        ]
+      },
+      {
+        "key": "warningToast-1440-dark-scale6-stock-normal",
+        "journey": "warningToast",
+        "width": 1440,
+        "theme": "dark",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "old",
+        "embedded_control": false,
+        "historical": true,
+        "readings": []
+      },
+      {
+        "key": "profileToast-320-dark-scale8-stock-normal",
+        "journey": "profileToast",
+        "width": 320,
+        "theme": "dark",
+        "scale": 8,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "old",
+        "embedded_control": false,
+        "historical": true,
+        "readings": []
+      },
+      {
+        "key": "profileToast-320-dark-scale8-stock-close-focused",
+        "journey": "profileToast",
+        "width": 320,
+        "theme": "dark",
+        "scale": 8,
+        "variant": "stock",
+        "focused": true,
+        "criteria": "old",
+        "embedded_control": false,
+        "historical": true,
+        "readings": []
+      },
+      {
+        "key": "volumeToast-1440-dark-scale6-stock-normal",
+        "journey": "volumeToast",
+        "width": 1440,
+        "theme": "dark",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": true,
+        "readings": []
+      }
+    ],
+    "candidate": [
+      {
+        "key": "benchDraft-320-light-scale8-stock-normal",
+        "journey": "benchDraft",
+        "width": 320,
+        "theme": "light",
+        "scale": 8,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": false,
+        "readings": [
+          "unselected"
+        ]
+      },
+      {
+        "key": "squatDraft-320-light-scale8-stock-normal",
+        "journey": "squatDraft",
+        "width": 320,
+        "theme": "light",
+        "scale": 8,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": false,
+        "readings": [
+          "unselected"
+        ]
+      },
+      {
+        "key": "benchDraft-1440-light-scale6-stock-normal",
+        "journey": "benchDraft",
+        "width": 1440,
+        "theme": "light",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": false,
+        "readings": [
+          "unselected"
+        ]
+      },
+      {
+        "key": "squatDraft-1440-light-scale6-stock-normal",
+        "journey": "squatDraft",
+        "width": 1440,
+        "theme": "light",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": false,
+        "readings": [
+          "unselected"
+        ]
+      },
+      {
+        "key": "logSelection-1440-light-scale6-stock-normal",
+        "journey": "logSelection",
+        "width": 1440,
+        "theme": "light",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": false,
+        "readings": [
+          "unselected"
+        ]
+      },
+      {
+        "key": "documentSelection-1440-light-scale6-stock-normal",
+        "journey": "documentSelection",
+        "width": 1440,
+        "theme": "light",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": false,
+        "readings": [
+          "unselected"
+        ]
+      },
+      {
+        "key": "warningToast-1440-light-scale6-stock-normal",
+        "journey": "warningToast",
+        "width": 1440,
+        "theme": "light",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": false,
+        "readings": []
+      },
+      {
+        "key": "profileToast-320-light-scale8-stock-normal",
+        "journey": "profileToast",
+        "width": 320,
+        "theme": "light",
+        "scale": 8,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": false,
+        "readings": []
+      },
+      {
+        "key": "profileToast-320-light-scale8-stock-close-focused",
+        "journey": "profileToast",
+        "width": 320,
+        "theme": "light",
+        "scale": 8,
+        "variant": "stock",
+        "focused": true,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": false,
+        "readings": []
+      },
+      {
+        "key": "volumeToast-1440-light-scale6-stock-normal",
+        "journey": "volumeToast",
+        "width": 1440,
+        "theme": "light",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": false,
+        "readings": []
+      },
+      {
+        "key": "benchDraft-320-dark-scale8-stock-normal",
+        "journey": "benchDraft",
+        "width": 320,
+        "theme": "dark",
+        "scale": 8,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": true,
+        "historical": false,
+        "readings": [
+          "unselected",
+          "embedded-legacy",
+          "restored"
+        ]
+      },
+      {
+        "key": "squatDraft-320-dark-scale8-stock-normal",
+        "journey": "squatDraft",
+        "width": 320,
+        "theme": "dark",
+        "scale": 8,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": true,
+        "historical": false,
+        "readings": [
+          "unselected",
+          "embedded-legacy",
+          "restored"
+        ]
+      },
+      {
+        "key": "benchDraft-1440-dark-scale6-stock-normal",
+        "journey": "benchDraft",
+        "width": 1440,
+        "theme": "dark",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": true,
+        "historical": false,
+        "readings": [
+          "unselected",
+          "embedded-legacy",
+          "restored"
+        ]
+      },
+      {
+        "key": "squatDraft-1440-dark-scale6-stock-normal",
+        "journey": "squatDraft",
+        "width": 1440,
+        "theme": "dark",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": true,
+        "historical": false,
+        "readings": [
+          "unselected",
+          "embedded-legacy",
+          "restored"
+        ]
+      },
+      {
+        "key": "logSelection-1440-dark-scale6-stock-normal",
+        "journey": "logSelection",
+        "width": 1440,
+        "theme": "dark",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": false,
+        "readings": [
+          "unselected"
+        ]
+      },
+      {
+        "key": "documentSelection-1440-dark-scale6-stock-normal",
+        "journey": "documentSelection",
+        "width": 1440,
+        "theme": "dark",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": true,
+        "historical": false,
+        "readings": [
+          "unselected",
+          "embedded-legacy",
+          "restored"
+        ]
+      },
+      {
+        "key": "warningToast-1440-dark-scale6-stock-normal",
+        "journey": "warningToast",
+        "width": 1440,
+        "theme": "dark",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": true,
+        "historical": false,
+        "readings": [
+          "embedded-legacy",
+          "restored"
+        ]
+      },
+      {
+        "key": "profileToast-320-dark-scale8-stock-normal",
+        "journey": "profileToast",
+        "width": 320,
+        "theme": "dark",
+        "scale": 8,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": false,
+        "readings": []
+      },
+      {
+        "key": "profileToast-320-dark-scale8-stock-close-focused",
+        "journey": "profileToast",
+        "width": 320,
+        "theme": "dark",
+        "scale": 8,
+        "variant": "stock",
+        "focused": true,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": false,
+        "readings": []
+      },
+      {
+        "key": "volumeToast-1440-dark-scale6-stock-normal",
+        "journey": "volumeToast",
+        "width": 1440,
+        "theme": "dark",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": false,
+        "readings": []
+      },
+      {
+        "key": "profileToast-320-light-scale8-legacy-normal",
+        "journey": "profileToast",
+        "width": 320,
+        "theme": "light",
+        "scale": 8,
+        "variant": "legacy",
+        "focused": false,
+        "criteria": "old",
+        "embedded_control": false,
+        "historical": true,
+        "readings": []
+      },
+      {
+        "key": "profileToast-320-light-scale8-legacy-close-focused",
+        "journey": "profileToast",
+        "width": 320,
+        "theme": "light",
+        "scale": 8,
+        "variant": "legacy",
+        "focused": true,
+        "criteria": "old",
+        "embedded_control": false,
+        "historical": true,
+        "readings": []
+      },
+      {
+        "key": "volumeToast-1440-light-scale6-legacy-normal",
+        "journey": "volumeToast",
+        "width": 1440,
+        "theme": "light",
+        "scale": 6,
+        "variant": "legacy",
+        "focused": false,
+        "criteria": "old",
+        "embedded_control": false,
+        "historical": true,
+        "readings": []
+      },
+      {
+        "key": "planAddToast-1440-light-scale6-stock-normal",
+        "journey": "planAddToast",
+        "width": 1440,
+        "theme": "light",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": false,
+        "readings": []
+      },
+      {
+        "key": "bodySaveToast-1440-light-scale6-stock-normal",
+        "journey": "bodySaveToast",
+        "width": 1440,
+        "theme": "light",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": false,
+        "readings": []
+      },
+      {
+        "key": "backupCreateToast-1440-light-scale6-stock-normal",
+        "journey": "backupCreateToast",
+        "width": 1440,
+        "theme": "light",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": false,
+        "readings": []
+      },
+      {
+        "key": "planAddToast-1440-dark-scale6-stock-normal",
+        "journey": "planAddToast",
+        "width": 1440,
+        "theme": "dark",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": false,
+        "readings": []
+      },
+      {
+        "key": "bodySaveToast-1440-dark-scale6-stock-normal",
+        "journey": "bodySaveToast",
+        "width": 1440,
+        "theme": "dark",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": false,
+        "readings": []
+      },
+      {
+        "key": "backupCreateToast-1440-dark-scale6-stock-normal",
+        "journey": "backupCreateToast",
+        "width": 1440,
+        "theme": "dark",
+        "scale": 6,
+        "variant": "stock",
+        "focused": false,
+        "criteria": "readable",
+        "embedded_control": false,
+        "historical": false,
+        "readings": []
+      }
+    ]
+  }
+}

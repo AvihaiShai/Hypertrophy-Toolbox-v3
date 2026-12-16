@@ -1,0 +1,20 @@
+{
+  "key": "bodySaveToast-1440-dark-scale6-stock-normal",
+  "phase": "candidate",
+  "width": 1440,
+  "theme": "dark",
+  "scale": 6,
+  "variant": "stock",
+  "focused": false,
+  "criteria": "readable",
+  "route": "/body_composition",
+  "status": "pass",
+  "contrast": {
+    "criteria": "readable",
+    "minimum": 6.804096895270252,
+    "verdict": "readable"
+  },
+  "toast": {
+    "minimum": 6.804096895270252
+  }
+}

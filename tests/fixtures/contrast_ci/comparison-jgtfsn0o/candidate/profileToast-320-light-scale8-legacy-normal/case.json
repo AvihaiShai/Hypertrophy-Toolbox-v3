@@ -1,0 +1,20 @@
+{
+  "key": "profileToast-320-light-scale8-legacy-normal",
+  "phase": "candidate",
+  "width": 320,
+  "theme": "light",
+  "scale": 8,
+  "variant": "legacy",
+  "focused": false,
+  "criteria": "old",
+  "route": "/user_profile",
+  "status": "pass",
+  "contrast": {
+    "criteria": "old",
+    "minimum": 1.5188586324239126,
+    "verdict": "below-threshold"
+  },
+  "toast": {
+    "minimum": 1.5188586324239126
+  }
+}

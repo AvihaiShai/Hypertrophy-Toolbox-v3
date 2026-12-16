@@ -1,0 +1,26 @@
+{
+  "key": "warningToast-1440-dark-scale6-stock-normal",
+  "phase": "candidate",
+  "width": 1440,
+  "theme": "dark",
+  "scale": 6,
+  "variant": "stock",
+  "focused": false,
+  "criteria": "readable",
+  "route": "/workout_log",
+  "status": "pass",
+  "contrast": {
+    "criteria": "readable",
+    "minimum": 6.110372638252332,
+    "verdict": "readable"
+  },
+  "legacy": {
+    "minimum": 3.04707679615056
+  },
+  "restored": {
+    "minimum": 6.110372638252332
+  },
+  "toast": {
+    "minimum": 6.110372638252332
+  }
+}

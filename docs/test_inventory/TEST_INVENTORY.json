@@ -256,8 +256,8 @@
     "total_tests": 1317
   },
   "pytest": {
-    "collected_deterministic": 5980,
-    "deterministic_files": 165,
+    "collected_deterministic": 6471,
+    "deterministic_files": 171,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -327,7 +327,7 @@
       },
       {
         "file": "tests/test_ci_expansion_contracts.py",
-        "tests": 459
+        "tests": 461
       },
       {
         "file": "tests/test_ci_retry_report.py",
@@ -352,6 +352,30 @@
       {
         "file": "tests/test_consult_adapter.py",
         "tests": 304
+      },
+      {
+        "file": "tests/test_contrast_ci_browser_identity.py",
+        "tests": 24
+      },
+      {
+        "file": "tests/test_contrast_ci_check_candidate.py",
+        "tests": 43
+      },
+      {
+        "file": "tests/test_contrast_ci_expected_cases.py",
+        "tests": 32
+      },
+      {
+        "file": "tests/test_contrast_ci_record_environment.py",
+        "tests": 19
+      },
+      {
+        "file": "tests/test_contrast_ci_verify.py",
+        "tests": 269
+      },
+      {
+        "file": "tests/test_contrast_ci_workflow_steps.py",
+        "tests": 25
       },
       {
         "file": "tests/test_css_audit_digest_normalization_contracts.py",
@@ -575,7 +599,7 @@
       },
       {
         "file": "tests/test_node_version_contract.py",
-        "tests": 5
+        "tests": 6
       },
       {
         "file": "tests/test_normalization.py",
@@ -691,7 +715,7 @@
       },
       {
         "file": "tests/test_python_version_contract.py",
-        "tests": 20
+        "tests": 21
       },
       {
         "file": "tests/test_real_app_db_isolation.py",
@@ -707,7 +731,7 @@
       },
       {
         "file": "tests/test_release_workflow_contracts.py",
-        "tests": 128
+        "tests": 203
       },
       {
         "file": "tests/test_remove_exercise_characterization.py",
@@ -930,7 +954,7 @@
         "tests": 41
       }
     ],
-    "total_files": 166
+    "total_files": 172
   },
   "schema_version": 2,
   "vitest": {
