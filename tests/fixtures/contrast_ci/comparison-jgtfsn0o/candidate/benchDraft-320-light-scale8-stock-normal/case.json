@@ -1,0 +1,23 @@
+{
+  "key": "benchDraft-320-light-scale8-stock-normal",
+  "phase": "candidate",
+  "width": 320,
+  "theme": "light",
+  "scale": 8,
+  "variant": "stock",
+  "focused": false,
+  "criteria": "readable",
+  "route": "/user_profile",
+  "status": "pass",
+  "contrast": {
+    "criteria": "readable",
+    "minimum": 11.735452433191425,
+    "verdict": "readable"
+  },
+  "normal": {
+    "minimum": 18.622122154663813
+  },
+  "selected": {
+    "minimum": 11.735452433191425
+  }
+}

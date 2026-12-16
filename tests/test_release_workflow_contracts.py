@@ -41,8 +41,10 @@ VISUAL_LINUX = WORKFLOWS / "deep-gate-visual.yml"
 WATCH = WORKFLOWS / "deep-gate-watch.yml"
 # #775: the advisory frame check, run weekly and on dispatch.
 FRAME = WORKFLOWS / "frame-check.yml"
+# #921: the manual pinned-Chromium contrast check, two jobs, dispatch only.
+CONTRAST = WORKFLOWS / "contrast-check.yml"
 
-ALL_WORKFLOWS = (CI, DEEP_GATE, RELEASE, PACKAGED, VISUAL_LINUX, WATCH, FRAME)
+ALL_WORKFLOWS = (CI, DEEP_GATE, RELEASE, PACKAGED, VISUAL_LINUX, WATCH, FRAME, CONTRAST)
 NEW_WORKFLOWS = (RELEASE, PACKAGED)
 WORKFLOW_PATHS = {path.name: path for path in ALL_WORKFLOWS}
 
@@ -457,6 +459,7 @@ def test_the_parser_still_finds_every_job():
     assert set(jobs(VISUAL_LINUX)) == {"visual-linux"}
     assert set(jobs(WATCH)) == {"reconcile"}
     assert set(jobs(FRAME)) == {"frame-windows"}
+    assert set(jobs(CONTRAST)) == {"contrast-run", "contrast-verdict"}
 
     # Every declared caller must at least be a job the parser can see. Without this,
     # "no caller kept its own build steps" would be a statement about missing blocks.
@@ -1321,7 +1324,9 @@ def test_the_packaged_smoke_serves_on_a_port_that_is_not_5000():
         assert forbidden not in source, forbidden
 
 
-@pytest.mark.parametrize("path", (*NEW_WORKFLOWS, VISUAL_LINUX, FRAME), ids=lambda p: p.name)
+@pytest.mark.parametrize(
+    "path", (*NEW_WORKFLOWS, VISUAL_LINUX, FRAME, CONTRAST), ids=lambda p: p.name
+)
 def test_every_new_job_has_an_explicit_read_only_token(path):
     """Positive on purpose. A job with no `permissions:` anywhere above it inherits
     the repository default, which is wider than an explicit `read`. The file-level
@@ -1801,7 +1806,7 @@ def test_new_deep_gate_workflows_reuse_reviewed_pins_and_drop_checkout_credentia
     assert source.count("persist-credentials: false") == checkouts
 
 
-@pytest.mark.parametrize("path", (VISUAL_LINUX, WATCH, FRAME), ids=lambda p: p.name)
+@pytest.mark.parametrize("path", (VISUAL_LINUX, WATCH, FRAME, CONTRAST), ids=lambda p: p.name)
 def test_new_deep_gate_workflows_keep_expressions_out_of_shell(path):
     for job_id, block in jobs(path).items():
         for name, raw in steps(strip_comments(block)):
@@ -1832,3 +1837,814 @@ def test_the_release_migration_smoke_asserts_at_least_what_the_deep_gate_does():
     assert deep["required_tables"] <= release["required_tables"]
     assert deep["required_columns"] <= release["required_columns"]
     assert {"program_backups", "program_backup_items"} <= release["required_tables"]
+
+
+# ============================================== #921: the manual contrast check
+#
+# `contrast-check.yml` runs the unchanged pinned-Chromium contrast comparison on a
+# hosted Windows runner (docs/contrast-ci/PLANNING.md, Plan v2). Job 1
+# (`contrast-run`) runs candidate code; job 2 (`contrast-verdict`) decides the
+# verdict on a fresh machine from the workflow commit's own checkout.
+#
+# Each contract below is a function over a workflow path. It must hold on the real
+# file, and each mutation in CONTRAST_MUTATIONS must turn its contract red.
+# Job-1 steps are found by `id:`, job-2 steps by what they do (`_contrast_role`).
+
+CONTRAST_WORKFLOW_NAME = "Contrast Check (Windows, manual)"
+CONTRAST_JOB_NAMES = {
+    "contrast-run": "Contrast run (Windows, manual)",
+    "contrast-verdict": "Contrast verdict (Windows, manual)",
+}
+CONTRAST_RUN_STEP_IDS = (
+    "checkout",
+    "setup-python",
+    "check",
+    "setup-node",
+    "pip",
+    "npm",
+    "playwright",
+    "expected-browser",
+    "environment",
+    "preflight",
+    "tool",
+    "run-end",
+)
+CONTRAST_VERDICT_ROLES = ("checkout", "setup-python", "download", "verdict", "verdict-upload")
+# The protected reserve (OA2): these steps run last, on `always()`, at or above these
+# step limits, and no combination of earlier steps reaching their own limits can use
+# up the time they need.
+CONTRAST_RESERVE = {
+    "contrast-run": {"run-end": 5, "evidence-upload": 10},
+    "contrast-verdict": {"verdict": 5, "verdict-upload": 5},
+}
+# An engineering assumption, not a measured figure: the time job set-up and the
+# post-job action steps take, which have no step limit of their own. Only the
+# timeout rehearsal and the hosted runs test it (Plan v2, *Timeouts and why*; F2).
+RUNNER_ALLOWANCE_MINUTES = 5
+CONTRAST_EVIDENCE_PATHS = {
+    "artifacts/contrast-ci/run",
+    "artifacts/design-736/step5-review/contrast-preparation",
+    "!artifacts/design-736/step5-review/contrast-preparation/**/source/**",
+    "!artifacts/design-736/step5-review/contrast-preparation/**/source.zip",
+    "!artifacts/design-736/step5-review/contrast-preparation/**/runtime/**",
+    "!artifacts/design-736/step5-review/contrast-preparation/**/*.db",
+}
+CONTRAST_FILE_VARIABLES = ("GITHUB_ENV", "GITHUB_PATH", "GITHUB_OUTPUT", "GITHUB_STATE", "GITHUB_STEP_SUMMARY")
+CONTRAST_BROWSER_OUTPUTS = ("path", "sha256", "size", "version", "revision")
+# What each run value the verdict step passes to verify.py means, written as the
+# expression that carries that meaning (Plan v2, job 2 step 4 and *Verifier*, Inputs).
+CONTRAST_VERDICT_CONTEXT = {
+    "CONTRAST_RUN_RESULT": "needs.contrast-run.result",
+    "CONTRAST_CANDIDATE": "inputs.candidate",
+    "CONTRAST_REF": "github.ref",
+    "CONTRAST_EVENT": "github.event_name",
+    "CONTRAST_SHA": "github.sha",
+    "CONTRAST_WORKFLOW_SHA": "github.workflow_sha",
+    "CONTRAST_RUN_ID": "github.run_id",
+    "CONTRAST_RUN_ATTEMPT": "github.run_attempt",
+}
+CONTRAST_VERDICT_EXPRESSIONS = tuple(CONTRAST_VERDICT_CONTEXT.values())
+# Each job-1 stage whose outcome the verdict reads, with the role its step is found by:
+# steps 1-12 by their own id, and the evidence upload (step 13, `id: upload`) by what it
+# does, so the step-order and reserve contracts keep naming it `evidence-upload`.
+CONTRAST_STAGE_ROLES = {**{step_id: step_id for step_id in CONTRAST_RUN_STEP_IDS}, "upload": "evidence-upload"}
+CONTRAST_TOOL_COMMAND = re.compile(
+    r"python -B e2e/scripts/contrast/run-contrast\.py --incoming ([0-9a-f]{40}) "
+    r"--candidate \$env:CONTRAST_CANDIDATE(?![\w:])"
+)
+EXPRESSION_TEXT = re.compile(r"\$\{\{\s*(.+?)\s*\}\}")
+RUN_CONTRAST = REPO_ROOT / "e2e" / "scripts" / "contrast" / "run-contrast.py"
+CONTRAST_EXPECTED = REPO_ROOT / "scripts" / "contrast_ci" / "expected.json"
+
+
+def home_squash():
+    """The tool's own fixed incoming commit, read from run-contrast.py."""
+    found = re.findall(r'^HOME_SQUASH = "([0-9a-f]{40})"$', text(RUN_CONTRAST), re.MULTILINE)
+    assert len(found) == 1, found
+    return found[0]
+
+
+def with_body(code):
+    """The `with:` mapping of one step, as text; empty when the step has none."""
+    body, inside = [], False
+    for line in code.splitlines():
+        if re.match(r"^      with:[ \t]*$", line):
+            inside = True
+            continue
+        if inside:
+            if line.strip() and not line.startswith("        "):
+                break
+            body.append(line)
+    return "\n".join(body)
+
+
+def with_value(code, key):
+    found = re.findall(rf"^        {re.escape(key)}: (.+?)[ \t]*$", with_body(code), re.MULTILINE)
+    assert len(found) <= 1, (key, found)
+    return found[0].strip("'\"") if found else None
+
+
+def _contrast_role(job_id, code):
+    ident = re.findall(r"^      id: (\S+)[ \t]*$", code, re.MULTILINE)
+    uses = re.findall(r"^      uses: (\S+)", code, re.MULTILINE)
+    uses = uses[0] if uses else ""
+    script = run_script(code) or ""
+    if uses.startswith("actions/upload-artifact@"):
+        return {"contrast-evidence": "evidence-upload", "contrast-verdict": "verdict-upload"}.get(
+            with_value(code, "name") or ""
+        )
+    if job_id == "contrast-run":
+        return ident[0] if ident else None
+    if uses.startswith("actions/checkout@"):
+        return "checkout"
+    if uses.startswith("actions/setup-python@"):
+        return "setup-python"
+    if uses.startswith("actions/download-artifact@"):
+        return "download"
+    if "scripts/contrast_ci/verify.py" in script:
+        return "verdict"
+    return None
+
+
+def contrast_steps(path, job_id):
+    """Each step of one contrast job, in order, with the role this file knows it by."""
+    found = []
+    for name, raw in steps(jobs(path)[job_id]):
+        code = strip_comments(raw)
+        timeouts = re.findall(r"^      timeout-minutes: (\d+)[ \t]*$", code, re.MULTILINE)
+        found.append({
+            "name": name,
+            "raw": raw,
+            "code": code,
+            "role": _contrast_role(job_id, code),
+            "timeouts": [int(value) for value in timeouts],
+            "script": run_script(code),
+            "env": step_env(code),
+            "condition": step_condition(code),
+        })
+    return found
+
+
+def contrast_step(path, job_id, role):
+    found = [step for step in contrast_steps(path, job_id) if step["role"] == role]
+    assert len(found) == 1, f"{path.name}:{job_id} has {len(found)} `{role}` steps"
+    return found[0]
+
+
+def job_key(path, job_id, key):
+    found = re.findall(rf"^    {re.escape(key)}: (.+?)[ \t]*$", strip_comments(jobs(path)[job_id]), re.MULTILINE)
+    assert len(found) <= 1, (job_id, key, found)
+    return found[0] if found else None
+
+
+def job_outputs(path, job_id):
+    block = strip_comments(jobs(path)[job_id])
+    match = re.search(r"^    outputs:[ \t]*\n((?:      \S.*\n?)+)", block, re.MULTILINE)
+    if match is None:
+        return {}
+    return dict(line.strip().split(": ", 1) for line in match.group(1).splitlines() if line.strip())
+
+
+def expressions(values):
+    return {found for value in values for found in EXPRESSION_TEXT.findall(value)}
+
+
+# ------------------------------------------------------------- the contracts
+
+
+def contrast_is_dispatch_only(path):
+    """Criterion 1: started by hand only; never a push, pull request or schedule."""
+    assert triggers(path) == {"workflow_dispatch"}, triggers(path)
+    assert workflow_name(path) == CONTRAST_WORKFLOW_NAME
+
+
+def contrast_takes_only_the_candidate(path):
+    """Criterion 7: no incoming input; the candidate reaches scripts only through env."""
+    on = on_block(path)
+    assert re.findall(r"^      ([A-Za-z_][\w-]*):", on, re.MULTILINE) == ["candidate"]
+    assert re.search(r"^        required: true[ \t]*$", on, re.MULTILINE)
+    assert re.search(r"^        type: string[ \t]*$", on, re.MULTILINE)
+    assert not re.search(r"^        default:", on, re.MULTILINE)
+    source = executable(path)
+    assert "github.event.inputs" not in source
+    uses = [line for line in source.splitlines() if "inputs." in line and not line.startswith("on:")]
+    assert uses, "the candidate input is never used"
+    for line in uses:
+        assert re.fullmatch(r" +[A-Z][A-Z0-9_]*: \$\{\{ inputs\.candidate \}\}[ \t]*", line), line
+
+
+def contrast_token_is_read_only(path):
+    """Criteria 2 and 45: `contents: read` and nothing else, at every level."""
+    assert _scopes(text(path), "") == {"contents": "read"}
+    for job_id, block in jobs(path).items():
+        assert permissions(block) in (None, {"contents": "read"}), job_id
+
+
+def contrast_uses_no_secret(path):
+    """Criteria 2 and 45: candidate code runs here; nothing secret may be within reach."""
+    assert "secrets." not in executable(path)
+
+
+def contrast_checkouts_drop_credentials(path):
+    """Criteria 2 and 45: one checkout per job, neither keeps the token on disk."""
+    for job_id in CONTRAST_JOB_NAMES:
+        step = contrast_step(path, job_id, "checkout")
+        assert with_value(step["code"], "persist-credentials") == "false", job_id
+    assert executable(path).count("uses: actions/checkout@") == 2
+
+
+def contrast_keeps_expressions_out_of_shell(path):
+    """Criterion 2: no `${{ }}` inside any `run:` script."""
+    for job_id in CONTRAST_JOB_NAMES:
+        for step in contrast_steps(path, job_id):
+            assert step["script"] is None or "${{" not in step["script"], f"{job_id} / {step['name']}"
+
+
+def contrast_reuses_reviewed_pins(path):
+    """Criteria 2 and 45: every action is a full-SHA pin already reviewed in
+    deep-gate.yml or ci.yml (`actions/download-artifact` is pinned only in ci.yml)."""
+    pattern = r"uses: ([\w.-]+/[\w.-]+)@([0-9a-f]{40}) # v\S+$"
+    source = executable(path)
+    uses = re.findall(r"uses: (\S+)", source)
+    pinned = re.findall(pattern, source, re.MULTILINE)
+    assert uses and len(pinned) == len(uses), uses
+    reviewed = set(re.findall(pattern, executable(DEEP_GATE), re.MULTILINE))
+    reviewed |= set(re.findall(pattern, executable(CI), re.MULTILINE))
+    assert set(pinned) <= reviewed, set(pinned) - reviewed
+
+
+def contrast_reports_no_required_context(path):
+    """Criterion 3: neither job is a required or release-expected context."""
+    names = {job_id: job_name(block) for job_id, block in jobs(path).items()}
+    assert names == CONTRAST_JOB_NAMES, names
+    assert not set(names.values()) & (set(PR_REQUIRED_CONTEXTS) | set(RELEASE_EXPECTED_CONTEXTS))
+
+
+def contrast_restores_no_cache(path):
+    """Criteria 4 and 45: a cache saved after candidate code ran is readable by `main`."""
+    source = executable(path)
+    assert not re.search(r"^ +cache:", source, re.MULTILINE)
+    assert "actions/cache" not in source
+
+
+def contrast_has_no_cache_mode(path):
+    """OA1, DD3: the pinned actionlint rejects `cache-mode`, so adding it is a
+    deliberate change made together with the actionlint bump, not a drive-by edit."""
+    assert "cache-mode" not in executable(path)
+
+
+def contrast_runs_on_a_fixed_windows_image(path):
+    """Criterion 5: `windows-2022`, never a `-latest` label, in both jobs."""
+    for job_id in CONTRAST_JOB_NAMES:
+        assert job_key(path, job_id, "runs-on") == "windows-2022", job_id
+
+
+def contrast_runs_its_steps_in_order(path):
+    """Criteria 6, 9 and 36: the candidate is checked before anything is installed,
+    and the installs come from the version file, the requirements and the lockfile."""
+    found = contrast_steps(path, "contrast-run")
+    assert [step["role"] for step in found] == [*CONTRAST_RUN_STEP_IDS, "evidence-upload"]
+    by_role = {step["role"]: step for step in found}
+    assert by_role["checkout"]["code"].count("uses: actions/checkout@") == 1
+    assert with_value(by_role["setup-python"]["code"], "python-version-file") == ".python-version"
+    assert with_value(by_role["setup-node"]["code"], "node-version") == "24"
+    commands = {
+        "check": "python -B scripts/contrast_ci/check_candidate.py --repo .",
+        "pip": "pip install -r requirements.txt",
+        "npm": "npm ci",
+        "playwright": "npx playwright install --with-deps chromium",
+        "expected-browser": "node scripts/contrast_ci/browser_identity.cjs",
+        "environment": "python -B scripts/contrast_ci/record_environment.py",
+        "preflight": "scripts/preflight-worktree-environment.ps1",
+        "tool": "e2e/scripts/contrast/run-contrast.py",
+    }
+    for role, expected in commands.items():
+        assert expected in (by_role[role]["script"] or ""), role
+    assert "run-preflight.json" in by_role["preflight"]["script"]
+
+
+def contrast_check_reads_candidate_and_ref_from_env(path):
+    """Criterion 6 and OA1: check 6 needs the run's ref, mapped from `github.ref`."""
+    env = contrast_step(path, "contrast-run", "check")["env"]
+    assert env.get("CONTRAST_CANDIDATE") == "${{ inputs.candidate }}", env
+    assert env.get("CONTRAST_REF") == "${{ github.ref }}", env
+
+
+def contrast_fetches_full_history(path):
+    """Criterion 8: every branch and tag, so both historical commits resolve."""
+    step = contrast_step(path, "contrast-run", "checkout")
+    assert with_value(step["code"], "fetch-depth") == "0"
+
+
+def contrast_tool_runs_the_historical_comparison(path):
+    """Criteria 7, 11, 42 and 45: the fixed incoming commit, no `--assert-incoming`,
+    the browser's launch line in each phase log, and no runner file variables."""
+    step = contrast_step(path, "contrast-run", "tool")
+    script = step["script"] or ""
+    found = CONTRAST_TOOL_COMMAND.findall(script)
+    assert found == [home_squash()], found
+    assert home_squash() in text(CONTRAST_EXPECTED), "expected.json names another incoming commit"
+    assert "--assert-incoming" not in executable(path)
+    assert step["env"].get("CONTRAST_CANDIDATE") == "${{ inputs.candidate }}", step["env"]
+    debug = step["env"].get("DEBUG", "").strip("'\"") == "pw:browser"
+    assert debug or re.search(r"\$env:DEBUG\s*=\s*['\"]pw:browser['\"]", script), "DEBUG=pw:browser"
+    for name in CONTRAST_FILE_VARIABLES:
+        assert name in script, f"step 11 must remove {name} from the tool's environment"
+    assert re.search(r"^      shell: pwsh[ \t]*$", step["code"], re.MULTILINE)
+
+
+def contrast_always_collects_evidence_and_decides(path):
+    """Criteria 19 and 43: evidence and the verdict survive every earlier failure."""
+    run = contrast_steps(path, "contrast-run")
+    for step in run:
+        if step["role"] in CONTRAST_RESERVE["contrast-run"]:
+            assert step["condition"] == "always()", step["name"]
+        else:
+            assert step["condition"] is None, f"{step['name']} could skip itself silently"
+    upload = contrast_step(path, "contrast-run", "evidence-upload")
+    assert with_value(upload["code"], "if-no-files-found") == "error"
+
+    assert re.fullmatch(r"\[?\s*contrast-run\s*\]?", job_key(path, "contrast-verdict", "needs") or "")
+    condition = job_key(path, "contrast-verdict", "if") or ""
+    assert re.fullmatch(r"(\$\{\{\s*)?always\(\)(\s*\}\})?", condition), condition
+    for role in ("download", "verdict", "verdict-upload"):
+        assert contrast_step(path, "contrast-verdict", role)["condition"] == "always()", role
+
+
+def contrast_never_retries_or_tolerates_a_failure(path):
+    """Criterion 20: no retry and no `continue-on-error` that could turn red green."""
+    source = executable(path)
+    assert "continue-on-error" not in source
+    assert not re.search(r"(?i)\bretr(?:y|ies)\b|max-attempts", source)
+
+
+def contrast_uploads_evidence_without_private_files(path):
+    """Criteria 21, 22 and 24: two artifacts kept 90 days; no `.db`, `source/`,
+    `source.zip` or `runtime/` in the evidence."""
+    evidence = contrast_step(path, "contrast-run", "evidence-upload")
+    paths = re.findall(r"^          (\S.*?)[ \t]*$", with_body(evidence["code"]), re.MULTILINE)
+    assert set(paths) == CONTRAST_EVIDENCE_PATHS and len(paths) == len(CONTRAST_EVIDENCE_PATHS), paths
+    for role in ("evidence-upload", "verdict-upload"):
+        job_id = "contrast-run" if role == "evidence-upload" else "contrast-verdict"
+        assert with_value(contrast_step(path, job_id, role)["code"], "retention-days") == "90", role
+    download = contrast_step(path, "contrast-verdict", "download")
+    assert with_value(download["code"], "name") == "contrast-evidence"
+    assert with_value(download["code"], "path") == "artifacts/contrast-ci/evidence"
+
+
+def contrast_keeps_a_protected_reserve(path):
+    """Criteria 26 and 43, OA2: every step has its own integer limit; the reserve
+    steps run last, on `always()`, at or above their floors; and the sum of every
+    step limit plus the runner allowance fits inside the job limit. Then no
+    combination of earlier steps hitting their own limits can starve the reserve,
+    and the job limit cannot fire before the reserve has finished or timed out.
+    This also covers criterion 26's "step timeout shorter than the job timeout"."""
+    for job_id, floors in CONTRAST_RESERVE.items():
+        limit = job_key(path, job_id, "timeout-minutes")
+        assert limit is not None and limit.isdigit(), f"{job_id} has no integer job limit"
+        found = contrast_steps(path, job_id)
+        for step in found:
+            assert len(step["timeouts"]) == 1, f"{job_id} / {step['name']} has no integer step limit"
+        roles = [step["role"] for step in found]
+        assert [role for role in roles if role in floors] == list(floors), roles
+        assert roles[-len(floors):] == list(floors), f"{job_id}: the reserve must run last"
+        for step in found[-len(floors):]:
+            assert step["condition"] == "always()", f"{job_id} / {step['name']}"
+            assert step["timeouts"][0] >= floors[step["role"]], f"{job_id} / {step['name']}"
+        total = sum(step["timeouts"][0] for step in found)
+        assert total + RUNNER_ALLOWANCE_MINUTES <= int(limit), (
+            f"{job_id}: steps {total} + allowance {RUNNER_ALLOWANCE_MINUTES} > job {limit}"
+        )
+
+
+def contrast_tool_records_its_own_limit(path):
+    """L4: the verifier judges a timeout from the limit step 11 writes, so that
+    literal must be the step's own `timeout-minutes`."""
+    step = contrast_step(path, "contrast-run", "tool")
+    written = re.findall(r"limit_minutes['\"]?\s*[=:]\s*(\d+)", step["script"] or "")
+    assert written == [str(step["timeouts"][0])], (written, step["timeouts"])
+
+
+def contrast_runs_no_checkout_code_after_the_tool(path):
+    """Criterion 45: once candidate code has run, job 1 runs only inline workflow
+    text and the pinned upload action, never a file from the checkout."""
+    found = contrast_steps(path, "contrast-run")
+    roles = [step["role"] for step in found]
+    after = found[roles.index("tool") + 1:]
+    assert [step["role"] for step in after] == ["run-end", "evidence-upload"], [step["role"] for step in after]
+    for step in after:
+        for line in (step["script"] or "").splitlines():
+            assert not re.search(r"(?:^|[\s'\"&(])(?:python3?|py|node|npm|npx)(?:\s|$)", line), line
+            assert not re.search(r"(?:scripts|e2e)[/\\]|\.(?:py|cjs|mjs|js|ps1)\b", line), line
+
+
+def contrast_captures_the_browser_before_candidate_code(path):
+    """Criteria 42 and 45: the expected browser leaves job 1 as job outputs read
+    when step 8 ends, before any candidate code exists."""
+    outputs = job_outputs(path, "contrast-run")
+    values = set(outputs.values())
+    for name in CONTRAST_BROWSER_OUTPUTS:
+        assert f"${{{{ steps.expected-browser.outputs.{name} }}}}" in values, name
+
+
+def contrast_verdict_runs_from_its_own_checkout(path):
+    """Criterion 45 and DD5: job 2 decides with the verifier and case list of the
+    workflow commit's clean checkout, installs nothing, and reads the evidence only
+    as data."""
+    found = contrast_steps(path, "contrast-verdict")
+    assert [step["role"] for step in found] == list(CONTRAST_VERDICT_ROLES)
+    checkout = contrast_step(path, "contrast-verdict", "checkout")
+    assert with_value(checkout["code"], "ref") is None and with_value(checkout["code"], "repository") is None
+    setup = contrast_step(path, "contrast-verdict", "setup-python")
+    assert with_value(setup["code"], "python-version-file") == ".python-version"
+    for step in found:
+        assert not re.search(r"^      uses: actions/setup-node@", step["code"], re.MULTILINE), step["name"]
+        script = step["script"] or ""
+        assert not re.search(r"(?:^|[\s;&|])(?:npm|npx|pip)(?:\s|$)", script, re.MULTILINE), step["name"]
+
+    verdict = contrast_step(path, "contrast-verdict", "verdict")
+    line = command(verdict["code"])
+    for argument in (
+        "python -B scripts/contrast_ci/verify.py",
+        "--evidence artifacts/contrast-ci/evidence",
+        "--expected scripts/contrast_ci/expected.json",
+        "--record artifacts/contrast-ci/verdict/verdict.json",
+        '--summary-file "$env:GITHUB_STEP_SUMMARY"',
+    ):
+        assert argument in line, argument
+    assert re.search(r"--checkout-root \.(?:\s|$)", line), line
+
+    carried = expressions(verdict["env"].values())
+    for expression in CONTRAST_VERDICT_EXPRESSIONS:
+        assert expression in carried, expression
+    for name, value in job_outputs(path, "contrast-run").items():
+        if value.startswith("${{ steps.expected-browser.outputs."):
+            assert f"needs.contrast-run.outputs.{name}" in carried, name
+
+
+def _only_expression(name, value):
+    found = EXPRESSION_TEXT.fullmatch(value.strip())
+    assert found, f"{name} must be exactly one `${{{{ }}}}` expression, not {value!r}"
+    return found.group(1)
+
+
+def contrast_verdict_env_names_its_sources(path):
+    """Criteria 23 and 42, N2 (Gate 2): every name in the verdict step's `env:`
+    carries the value its name means, and nothing else is set there. Each run value
+    maps to its own context expression; each `STAGE_<ID>` to the job output that holds
+    `steps.<id>.outcome`; each `EXPECTED_BROWSER_<FIELD>` to the job output that holds
+    step 8's `<field>` output. A names-only check stays green when two values swap."""
+    env = contrast_step(path, "contrast-verdict", "verdict")["env"]
+    carried = {name: _only_expression(name, value) for name, value in env.items()}
+    outputs = {name: _only_expression(name, value) for name, value in job_outputs(path, "contrast-run").items()}
+
+    expected = dict(CONTRAST_VERDICT_CONTEXT)
+    for step_id, role in CONTRAST_STAGE_ROLES.items():
+        ids = re.findall(r"^      id: (\S+)[ \t]*$", contrast_step(path, "contrast-run", role)["code"], re.MULTILINE)
+        assert ids == [step_id], f"the `{role}` step must carry `id: {step_id}`, not {ids}"
+        output = f"{step_id}-outcome"
+        assert outputs.get(output) == f"steps.{step_id}.outcome", (output, outputs.get(output))
+        expected["STAGE_" + step_id.upper().replace("-", "_")] = f"needs.contrast-run.outputs.{output}"
+    for field in CONTRAST_BROWSER_OUTPUTS:
+        holders = [name for name, source in outputs.items() if source == f"steps.expected-browser.outputs.{field}"]
+        assert len(holders) == 1, f"{len(holders)} job outputs hold step 8's `{field}`: {holders}"
+        expected[f"EXPECTED_BROWSER_{field.upper()}"] = f"needs.contrast-run.outputs.{holders[0]}"
+
+    wrong = {name: (carried.get(name), source) for name, source in expected.items() if carried.get(name) != source}
+    assert not wrong, f"verdict env (found, expected): {wrong}"
+    assert set(carried) == set(expected), f"set but never expected: {sorted(set(carried) - set(expected))}"
+
+
+CONTRAST_CONTRACTS = {
+    function.__name__: function
+    for function in (
+        contrast_is_dispatch_only,
+        contrast_takes_only_the_candidate,
+        contrast_token_is_read_only,
+        contrast_uses_no_secret,
+        contrast_checkouts_drop_credentials,
+        contrast_keeps_expressions_out_of_shell,
+        contrast_reuses_reviewed_pins,
+        contrast_reports_no_required_context,
+        contrast_restores_no_cache,
+        contrast_has_no_cache_mode,
+        contrast_runs_on_a_fixed_windows_image,
+        contrast_runs_its_steps_in_order,
+        contrast_check_reads_candidate_and_ref_from_env,
+        contrast_fetches_full_history,
+        contrast_tool_runs_the_historical_comparison,
+        contrast_always_collects_evidence_and_decides,
+        contrast_never_retries_or_tolerates_a_failure,
+        contrast_uploads_evidence_without_private_files,
+        contrast_keeps_a_protected_reserve,
+        contrast_tool_records_its_own_limit,
+        contrast_runs_no_checkout_code_after_the_tool,
+        contrast_captures_the_browser_before_candidate_code,
+        contrast_verdict_runs_from_its_own_checkout,
+        contrast_verdict_env_names_its_sources,
+    )
+}
+
+
+# ------------------------------------------------------------- the mutations
+#
+# Each mutation edits the real file's text. It asserts that its anchor occurs
+# exactly once, so a mutation whose anchor has moved fails loudly instead of
+# leaving the file unchanged and "proving" nothing.
+
+
+def _sub(source, pattern, replacement):
+    changed, count = re.subn(pattern, replacement, source, count=1, flags=re.MULTILINE)
+    assert count == 1, f"mutation anchor not found: {pattern}"
+    return changed
+
+
+def _step_text(job_id, role):
+    """The full text of one step in the real file, from its `- name:` line."""
+    return "    - name: " + contrast_step(CONTRAST, job_id, role)["raw"]
+
+
+def _edit_step(source, job_id, role, pattern, replacement):
+    original = _step_text(job_id, role)
+    assert source.count(original) == 1, (job_id, role)
+    return source.replace(original, _sub(original, pattern, replacement))
+
+
+def _edit_job(source, job_id, pattern, replacement):
+    original = jobs(CONTRAST)[job_id]
+    assert source.count(original) == 1, job_id
+    return source.replace(original, _sub(original, pattern, replacement))
+
+
+def _move_step(source, job_id, role, before_role=None, after_role=None):
+    moving = _step_text(job_id, role)
+    anchor = _step_text(job_id, before_role or after_role)
+    moving_body = moving if moving.endswith("\n") else moving + "\n"
+    source = source.replace(moving, "", 1)
+    if before_role:
+        return source.replace(anchor, moving_body + anchor, 1)
+    anchor_body = anchor if anchor.endswith("\n") else anchor + "\n"
+    return source.replace(anchor, anchor_body + moving_body, 1)
+
+
+def _flip_last(value):
+    return value[:-1] + ("1" if value[-1] == "0" else "0")
+
+
+CONTRAST_MUTATIONS = {
+    "push-trigger": (
+        "contrast_is_dispatch_only",
+        lambda s: _sub(s, r"^on:[ \t]*\n", "on:\n  push:\n    branches: [main]\n"),
+    ),
+    "incoming-input": (
+        "contrast_takes_only_the_candidate",
+        lambda s: _sub(s, r"^    inputs:[ \t]*\n",
+                       "    inputs:\n      incoming:\n        description: 'Incoming commit'\n"
+                       "        type: string\n        required: false\n"),
+    ),
+    "contents-write": (
+        "contrast_token_is_read_only",
+        lambda s: _sub(s, r"^permissions:[ \t]*\n  contents: read", "permissions:\n  contents: write"),
+    ),
+    "job-level-actions-write": (
+        "contrast_token_is_read_only",
+        lambda s: _sub(s, r"^  contrast-verdict:[ \t]*\n", "  contrast-verdict:\n    permissions:\n      actions: write\n"),
+    ),
+    "secret-in-tool-env": (
+        "contrast_uses_no_secret",
+        lambda s: _edit_step(s, "contrast-run", "tool", r"^      id: tool[ \t]*\n",
+                             "      id: tool\n      env:\n        SENTINEL_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n"),
+    ),
+    "verdict-checkout-persists-credentials": (
+        "contrast_checkouts_drop_credentials",
+        lambda s: _edit_step(s, "contrast-verdict", "checkout", r"persist-credentials: false", "persist-credentials: true"),
+    ),
+    "candidate-interpolated-into-shell": (
+        "contrast_keeps_expressions_out_of_shell",
+        lambda s: _edit_step(s, "contrast-run", "tool", r"\$env:CONTRAST_CANDIDATE", "${{ inputs.candidate }}"),
+    ),
+    "unreviewed-upload-pin": (
+        "contrast_reuses_reviewed_pins",
+        lambda s: _sub(s, r"actions/upload-artifact@[0-9a-f]{40}", "actions/upload-artifact@" + "f" * 40),
+    ),
+    "run-job-renamed-to-a-required-context": (
+        "contrast_reports_no_required_context",
+        lambda s: _sub(s, r"^    name: Contrast run \(Windows, manual\)[ \t]*$", "    name: Run Tests"),
+    ),
+    "pip-cache": (
+        "contrast_restores_no_cache",
+        lambda s: _edit_step(s, "contrast-run", "setup-python", r"^      with:[ \t]*\n", "      with:\n        cache: 'pip'\n"),
+    ),
+    "workflow-cache-mode": (
+        "contrast_has_no_cache_mode",
+        lambda s: _sub(s, r"^jobs:[ \t]*\n", "cache-mode: none\n\njobs:\n"),
+    ),
+    "job-cache-mode": (
+        "contrast_has_no_cache_mode",
+        lambda s: _sub(s, r"^  contrast-run:[ \t]*\n", "  contrast-run:\n    cache-mode: none\n"),
+    ),
+    "verdict-on-windows-latest": (
+        "contrast_runs_on_a_fixed_windows_image",
+        lambda s: _edit_job(s, "contrast-verdict", r"^    runs-on: windows-2022", "    runs-on: windows-latest"),
+    ),
+    "check-after-setup-node": (
+        "contrast_runs_its_steps_in_order",
+        lambda s: _move_step(s, "contrast-run", "check", after_role="setup-node"),
+    ),
+    "no-contrast-ref": (
+        "contrast_check_reads_candidate_and_ref_from_env",
+        lambda s: _edit_step(s, "contrast-run", "check", r"^        CONTRAST_REF: .*\n", ""),
+    ),
+    "shallow-checkout": (
+        "contrast_fetches_full_history",
+        lambda s: _edit_step(s, "contrast-run", "checkout", r"fetch-depth: 0", "fetch-depth: 1"),
+    ),
+    "other-incoming-commit": (
+        "contrast_tool_runs_the_historical_comparison",
+        lambda s: _edit_step(s, "contrast-run", "tool", home_squash(), _flip_last(home_squash())),
+    ),
+    "assert-incoming": (
+        "contrast_tool_runs_the_historical_comparison",
+        lambda s: _edit_step(s, "contrast-run", "tool", r"--candidate \$env:CONTRAST_CANDIDATE",
+                             "--candidate $env:CONTRAST_CANDIDATE --assert-incoming"),
+    ),
+    "no-browser-debug": (
+        "contrast_tool_runs_the_historical_comparison",
+        lambda s: _edit_step(s, "contrast-run", "tool", r"pw:browser", "pw:api"),
+    ),
+    "step-summary-left-in-tool-env": (
+        "contrast_tool_runs_the_historical_comparison",
+        lambda s: _step_variable_kept(s, "GITHUB_STEP_SUMMARY"),
+    ),
+    "run-end-not-always": (
+        "contrast_always_collects_evidence_and_decides",
+        lambda s: _edit_step(s, "contrast-run", "run-end", r"^      if: .*\n", ""),
+    ),
+    "verdict-job-not-always": (
+        "contrast_always_collects_evidence_and_decides",
+        lambda s: _edit_job(s, "contrast-verdict", r"^    if: .*\n", ""),
+    ),
+    "verdict-job-needs-nothing": (
+        "contrast_always_collects_evidence_and_decides",
+        lambda s: _edit_job(s, "contrast-verdict", r"^    needs: .*\n", ""),
+    ),
+    "download-not-always": (
+        "contrast_always_collects_evidence_and_decides",
+        lambda s: _edit_step(s, "contrast-verdict", "download", r"^      if: .*\n", ""),
+    ),
+    "verify-not-always": (
+        "contrast_always_collects_evidence_and_decides",
+        lambda s: _edit_step(s, "contrast-verdict", "verdict", r"^      if: .*\n", ""),
+    ),
+    "verdict-upload-not-always": (
+        "contrast_always_collects_evidence_and_decides",
+        lambda s: _edit_step(s, "contrast-verdict", "verdict-upload", r"^      if: .*\n", ""),
+    ),
+    "empty-evidence-tolerated": (
+        "contrast_always_collects_evidence_and_decides",
+        lambda s: _edit_step(s, "contrast-run", "evidence-upload", r"if-no-files-found: error", "if-no-files-found: warn"),
+    ),
+    "tool-continue-on-error": (
+        "contrast_never_retries_or_tolerates_a_failure",
+        lambda s: _edit_step(s, "contrast-run", "tool", r"^      id: tool[ \t]*\n", "      id: tool\n      continue-on-error: true\n"),
+    ),
+    "database-files-uploaded": (
+        "contrast_uploads_evidence_without_private_files",
+        lambda s: _edit_step(s, "contrast-run", "evidence-upload", r"^ +!artifacts/\S+/\*\*/\*\.db[ \t]*\n", ""),
+    ),
+    "source-archives-uploaded": (
+        "contrast_uploads_evidence_without_private_files",
+        lambda s: _edit_step(s, "contrast-run", "evidence-upload", r"^ +!artifacts/\S+/\*\*/source\.zip[ \t]*\n", ""),
+    ),
+    "verdict-kept-14-days": (
+        "contrast_uploads_evidence_without_private_files",
+        lambda s: _edit_step(s, "contrast-verdict", "verdict-upload", r"retention-days: 90", "retention-days: 14"),
+    ),
+    "reserve-checkout-unbounded": (
+        "contrast_keeps_a_protected_reserve",
+        lambda s: _edit_step(s, "contrast-run", "checkout", r"^      timeout-minutes: \d+[ \t]*\n", ""),
+    ),
+    "reserve-tool-step-60": (
+        "contrast_keeps_a_protected_reserve",
+        lambda s: _edit_step(s, "contrast-run", "tool", r"^      timeout-minutes: \d+", "      timeout-minutes: 60"),
+    ),
+    "reserve-evidence-upload-2": (
+        "contrast_keeps_a_protected_reserve",
+        lambda s: _edit_step(s, "contrast-run", "evidence-upload", r"^      timeout-minutes: \d+", "      timeout-minutes: 2"),
+    ),
+    "reserve-job-1-limit-60": (
+        "contrast_keeps_a_protected_reserve",
+        lambda s: _edit_job(s, "contrast-run", r"^    timeout-minutes: \d+", "    timeout-minutes: 60"),
+    ),
+    "reserve-run-end-before-tool": (
+        "contrast_keeps_a_protected_reserve",
+        lambda s: _move_step(s, "contrast-run", "run-end", before_role="tool"),
+    ),
+    "reserve-evidence-upload-not-always": (
+        "contrast_keeps_a_protected_reserve",
+        lambda s: _edit_step(s, "contrast-run", "evidence-upload", r"^      if: .*\n", ""),
+    ),
+    "tool-limit-without-limit-minutes": (
+        "contrast_tool_records_its_own_limit",
+        lambda s: _edit_step(s, "contrast-run", "tool", r"^      timeout-minutes: \d+", "      timeout-minutes: 29"),
+    ),
+    "checkout-script-after-tool": (
+        "contrast_runs_no_checkout_code_after_the_tool",
+        lambda s: _edit_step(s, "contrast-run", "run-end", r"^      run: \|[ \t]*\n",
+                             "      run: |\n        python -B scripts/contrast_ci/verify.py\n"),
+    ),
+    "browser-hash-from-the-tool-step": (
+        "contrast_captures_the_browser_before_candidate_code",
+        lambda s: _edit_job(s, "contrast-run", r"steps\.expected-browser\.outputs\.sha256", "steps.tool.outputs.sha256"),
+    ),
+    "expected-cases-from-the-evidence": (
+        "contrast_verdict_runs_from_its_own_checkout",
+        lambda s: _edit_step(s, "contrast-verdict", "verdict", r"--expected scripts/contrast_ci/expected\.json",
+                             "--expected artifacts/contrast-ci/evidence/expected.json"),
+    ),
+    "hashes-from-the-evidence": (
+        "contrast_verdict_runs_from_its_own_checkout",
+        lambda s: _edit_step(s, "contrast-verdict", "verdict", r"--checkout-root \.(?=\s|$)",
+                             "--checkout-root artifacts/contrast-ci/evidence"),
+    ),
+    "run-result-not-passed": (
+        "contrast_verdict_runs_from_its_own_checkout",
+        lambda s: _edit_step(s, "contrast-verdict", "verdict", r"needs\.contrast-run\.result", "needs.contrast-run.outputs.result"),
+    ),
+    "verdict-run-id-and-attempt-swapped": (
+        "contrast_verdict_env_names_its_sources",
+        lambda s: _swap_env(s, "contrast-verdict", "verdict", "CONTRAST_RUN_ID", "CONTRAST_RUN_ATTEMPT"),
+    ),
+    "verdict-ref-and-event-swapped": (
+        "contrast_verdict_env_names_its_sources",
+        lambda s: _swap_env(s, "contrast-verdict", "verdict", "CONTRAST_REF", "CONTRAST_EVENT"),
+    ),
+    "verdict-sha-and-workflow-sha-swapped": (
+        "contrast_verdict_env_names_its_sources",
+        lambda s: _swap_env(s, "contrast-verdict", "verdict", "CONTRAST_SHA", "CONTRAST_WORKFLOW_SHA"),
+    ),
+    "verdict-stage-from-another-step": (
+        "contrast_verdict_env_names_its_sources",
+        lambda s: _edit_step(s, "contrast-verdict", "verdict",
+                             r"^(        STAGE_PIP: \$\{\{ needs\.contrast-run\.outputs\.)pip-outcome", r"\1npm-outcome"),
+    ),
+    "verdict-browser-sha256-from-size": (
+        "contrast_verdict_env_names_its_sources",
+        lambda s: _edit_step(s, "contrast-verdict", "verdict",
+                             r"^(        EXPECTED_BROWSER_SHA256: \$\{\{ needs\.contrast-run\.outputs\.)\S+?(?= \}\})",
+                             lambda found: found.group(1) + _job_output_holding("steps.expected-browser.outputs.size")),
+    ),
+}
+
+
+def _job_output_holding(source):
+    """The job-1 output name whose value is `${{ <source> }}` in the real file."""
+    (name,) = [name for name, value in job_outputs(CONTRAST, "contrast-run").items() if value == f"${{{{ {source} }}}}"]
+    return name
+
+
+def _swap_env(source, job_id, role, first, second):
+    """The values of `first` and `second` in one step's `env:` exchanged."""
+    original = _step_text(job_id, role)
+    pattern = re.compile(rf"^(        ({re.escape(first)}|{re.escape(second)}): )(.+)$", re.MULTILINE)
+    values = {found.group(2): found.group(3) for found in pattern.finditer(original)}
+    assert len(pattern.findall(original)) == 2 and set(values) == {first, second}, (first, second, values)
+    swapped = {first: values[second], second: values[first]}
+    changed = pattern.sub(lambda found: found.group(1) + swapped[found.group(2)], original)
+    assert source.count(original) == 1, (job_id, role)
+    return source.replace(original, changed)
+
+
+def _step_variable_kept(source, name):
+    """Every mention of `name` in step 11 renamed, so the tool keeps the real one."""
+    original = _step_text("contrast-run", "tool")
+    assert name in original, name
+    return source.replace(original, original.replace(name, "GITHUB_SENTINEL_KEPT"), 1)
+
+
+def test_every_contrast_mutation_targets_a_known_contract():
+    assert {contract for contract, _ in CONTRAST_MUTATIONS.values()} == set(CONTRAST_CONTRACTS), (
+        "every contrast contract needs at least one mutation, and every mutation a contract"
+    )
+    reserve = [name for name, (contract, _) in CONTRAST_MUTATIONS.items() if contract == "contrast_keeps_a_protected_reserve"]
+    assert len(reserve) == 6, reserve
+
+
+@pytest.mark.parametrize("contract", sorted(CONTRAST_CONTRACTS))
+def test_the_contrast_workflow_holds_its_contract(contract):
+    CONTRAST_CONTRACTS[contract](CONTRAST)
+
+
+@pytest.mark.parametrize("mutation", sorted(CONTRAST_MUTATIONS))
+def test_each_contrast_contract_reds_on_its_mutation(tmp_path, mutation):
+    contract, mutate = CONTRAST_MUTATIONS[mutation]
+    original = text(CONTRAST)
+    CONTRAST_CONTRACTS[contract](CONTRAST)  # green on the real file first
+    mutated = mutate(original)
+    assert mutated != original, f"mutation {mutation} changed nothing"
+    copy = tmp_path / CONTRAST.name
+    copy.write_text(mutated, encoding="utf-8")
+    with pytest.raises(AssertionError):
+        CONTRAST_CONTRACTS[contract](copy)
+    copy.write_text(original, encoding="utf-8")
+    CONTRAST_CONTRACTS[contract](copy)  # and green again once restored

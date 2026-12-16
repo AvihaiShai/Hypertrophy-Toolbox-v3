@@ -15,8 +15,8 @@ Every test count in this repository's prose should link here rather than restate
 | Playwright tests (chromium) | **1317** |
 | Playwright spec files | **36** |
 | Required functional gate — `E2E Functional (Chromium)` | **1023** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **5978** across 165 files |
-| pytest test files (all) | **166** |
+| pytest collected nodes (deterministic subset) | **6469** across 171 files |
+| pytest test files (all) | **172** |
 | JS unit cases (Vitest) | **530** across 24 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
 
@@ -86,13 +86,19 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_catalog_seed.py` | 4 |
 | `tests/test_catalog_seed_bootstrap.py` | 10 |
 | `tests/test_catalog_upgrade.py` | 20 |
-| `tests/test_ci_expansion_contracts.py` | 459 |
+| `tests/test_ci_expansion_contracts.py` | 461 |
 | `tests/test_ci_retry_report.py` | 230 |
 | `tests/test_compiled_css_drift_gate_contracts.py` | 3 |
 | `tests/test_config.py` | 20 |
 | `tests/test_console_guard_contracts.py` | 11 |
 | `tests/test_constants.py` | 45 |
 | `tests/test_consult_adapter.py` | 304 |
+| `tests/test_contrast_ci_browser_identity.py` | 24 |
+| `tests/test_contrast_ci_check_candidate.py` | 43 |
+| `tests/test_contrast_ci_expected_cases.py` | 32 |
+| `tests/test_contrast_ci_record_environment.py` | 19 |
+| `tests/test_contrast_ci_verify.py` | 269 |
+| `tests/test_contrast_ci_workflow_steps.py` | 25 |
 | `tests/test_css_audit_digest_normalization_contracts.py` | 5 |
 | `tests/test_css_cascade_contracts.py` | 32 |
 | `tests/test_css_display_utilities_contracts.py` | 7 |
@@ -148,7 +154,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_maintenance.py` | 19 |
 | `tests/test_measurement_units.py` | 47 |
 | `tests/test_muscle_selector_mapping.py` | 15 |
-| `tests/test_node_version_contract.py` | 5 |
+| `tests/test_node_version_contract.py` | 6 |
 | `tests/test_normalization.py` | 6 |
 | `tests/test_npm_audit_gate_contracts.py` | 62 |
 | `tests/test_package_asset_staging.py` | 22 |
@@ -177,11 +183,11 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_progression_plan_utils.py` | 70 |
 | `tests/test_puppeteer_summary_regression.py` | 3 |
 | `tests/test_pyright_baseline_diff.py` | 13 |
-| `tests/test_python_version_contract.py` | 20 |
+| `tests/test_python_version_contract.py` | 21 |
 | `tests/test_real_app_db_isolation.py` | 11 |
 | `tests/test_recovery_notice.py` | 7 |
 | `tests/test_release_gate.py` | 105 |
-| `tests/test_release_workflow_contracts.py` | 128 |
+| `tests/test_release_workflow_contracts.py` | 203 |
 | `tests/test_remove_exercise_characterization.py` | 45 |
 | `tests/test_rep_range_integrity.py` | 50 |
 | `tests/test_replace_exercise.py` | 20 |

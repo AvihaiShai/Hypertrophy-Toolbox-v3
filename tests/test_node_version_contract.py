@@ -17,6 +17,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
         ".github/workflows/deep-gate.yml",
         ".github/workflows/deep-gate-visual.yml",
         ".github/workflows/frame-check.yml",
+        # #921: one setup-node, in job 1 only; the verdict job installs no Node.
+        ".github/workflows/contrast-check.yml",
     ],
 )
 def test_github_workflows_use_node_24_consistently(workflow):

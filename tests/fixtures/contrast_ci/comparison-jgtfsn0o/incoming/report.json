@@ -1,0 +1,194 @@
+{
+  "head": "fe6e35de701e6750a07bb2cb8a6be2f4760ffffb",
+  "phase": "incoming",
+  "browser": "159.0.8154.59",
+  "platform": "win32",
+  "lockSha256": "777343dbde4441a83ee1e5015ecaa3d6a170b2162ba2a6e336fcc2a17d1bf74c",
+  "playwrightPackages": {
+    "@playwright/test": "1.66.0",
+    "playwright": "1.66.0",
+    "playwright-core": "1.66.0"
+  },
+  "cases": [
+    {
+      "key": "benchDraft-320-light-scale8-stock-normal",
+      "status": "pass",
+      "contrast": {
+        "criteria": "readable",
+        "minimum": 11.735452433191425,
+        "verdict": "readable"
+      }
+    },
+    {
+      "key": "squatDraft-320-light-scale8-stock-normal",
+      "status": "pass",
+      "contrast": {
+        "criteria": "readable",
+        "minimum": 11.735452433191425,
+        "verdict": "readable"
+      }
+    },
+    {
+      "key": "benchDraft-1440-light-scale6-stock-normal",
+      "status": "pass",
+      "contrast": {
+        "criteria": "readable",
+        "minimum": 11.735452433191425,
+        "verdict": "readable"
+      }
+    },
+    {
+      "key": "squatDraft-1440-light-scale6-stock-normal",
+      "status": "pass",
+      "contrast": {
+        "criteria": "readable",
+        "minimum": 11.658136658829106,
+        "verdict": "readable"
+      }
+    },
+    {
+      "key": "logSelection-1440-light-scale6-stock-normal",
+      "status": "pass",
+      "contrast": {
+        "criteria": "readable",
+        "minimum": 11.40950901234668,
+        "verdict": "readable"
+      }
+    },
+    {
+      "key": "documentSelection-1440-light-scale6-stock-normal",
+      "status": "pass",
+      "contrast": {
+        "criteria": "readable",
+        "minimum": 11.735452433191425,
+        "verdict": "readable"
+      }
+    },
+    {
+      "key": "warningToast-1440-light-scale6-stock-normal",
+      "status": "pass",
+      "contrast": {
+        "criteria": "readable",
+        "minimum": 10.032195593691153,
+        "verdict": "readable"
+      }
+    },
+    {
+      "key": "profileToast-320-light-scale8-stock-normal",
+      "status": "pass",
+      "contrast": {
+        "criteria": "old",
+        "minimum": 1.5026200264556784,
+        "verdict": "below-threshold"
+      }
+    },
+    {
+      "key": "profileToast-320-light-scale8-stock-close-focused",
+      "status": "pass",
+      "contrast": {
+        "criteria": "old",
+        "minimum": 1.5026200264556784,
+        "verdict": "below-threshold"
+      }
+    },
+    {
+      "key": "volumeToast-1440-light-scale6-stock-normal",
+      "status": "pass",
+      "contrast": {
+        "criteria": "old",
+        "minimum": 1.5040994917889268,
+        "verdict": "below-threshold"
+      }
+    },
+    {
+      "key": "benchDraft-320-dark-scale8-stock-normal",
+      "status": "pass",
+      "contrast": {
+        "criteria": "old",
+        "minimum": 1.0212667676869103,
+        "verdict": "below-threshold"
+      }
+    },
+    {
+      "key": "squatDraft-320-dark-scale8-stock-normal",
+      "status": "pass",
+      "contrast": {
+        "criteria": "old",
+        "minimum": 1.0212667676869103,
+        "verdict": "below-threshold"
+      }
+    },
+    {
+      "key": "benchDraft-1440-dark-scale6-stock-normal",
+      "status": "pass",
+      "contrast": {
+        "criteria": "old",
+        "minimum": 1.0212667676869103,
+        "verdict": "below-threshold"
+      }
+    },
+    {
+      "key": "squatDraft-1440-dark-scale6-stock-normal",
+      "status": "pass",
+      "contrast": {
+        "criteria": "old",
+        "minimum": 1.0212667676869103,
+        "verdict": "below-threshold"
+      }
+    },
+    {
+      "key": "logSelection-1440-dark-scale6-stock-normal",
+      "status": "pass",
+      "contrast": {
+        "criteria": "readable",
+        "minimum": 11.40950901234668,
+        "verdict": "readable"
+      }
+    },
+    {
+      "key": "documentSelection-1440-dark-scale6-stock-normal",
+      "status": "pass",
+      "contrast": {
+        "criteria": "old",
+        "minimum": 1.4142544898728768,
+        "verdict": "below-threshold"
+      }
+    },
+    {
+      "key": "warningToast-1440-dark-scale6-stock-normal",
+      "status": "pass",
+      "contrast": {
+        "criteria": "old",
+        "minimum": 3.04707679615056,
+        "verdict": "below-threshold"
+      }
+    },
+    {
+      "key": "profileToast-320-dark-scale8-stock-normal",
+      "status": "pass",
+      "contrast": {
+        "criteria": "old",
+        "minimum": 4.441614672891048,
+        "verdict": "below-threshold"
+      }
+    },
+    {
+      "key": "profileToast-320-dark-scale8-stock-close-focused",
+      "status": "pass",
+      "contrast": {
+        "criteria": "old",
+        "minimum": 4.492916097996769,
+        "verdict": "below-threshold"
+      }
+    },
+    {
+      "key": "volumeToast-1440-dark-scale6-stock-normal",
+      "status": "pass",
+      "contrast": {
+        "criteria": "readable",
+        "minimum": 5.47619059661134,
+        "verdict": "readable"
+      }
+    }
+  ]
+}

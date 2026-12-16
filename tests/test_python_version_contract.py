@@ -66,6 +66,8 @@ def test_pyright_excludes_generated_and_environment_roots():
         ".github/workflows/deep-gate-visual.yml",
         ".github/workflows/deep-gate-watch.yml",
         ".github/workflows/frame-check.yml",
+        # #921: both jobs set up Python from the version file.
+        ".github/workflows/contrast-check.yml",
     ],
 )
 def test_github_workflows_use_the_canonical_version_file(workflow):

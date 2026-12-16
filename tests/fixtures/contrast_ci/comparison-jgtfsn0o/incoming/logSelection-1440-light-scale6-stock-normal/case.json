@@ -1,0 +1,23 @@
+{
+  "key": "logSelection-1440-light-scale6-stock-normal",
+  "phase": "incoming",
+  "width": 1440,
+  "theme": "light",
+  "scale": 6,
+  "variant": "stock",
+  "focused": false,
+  "criteria": "readable",
+  "route": "/workout_log",
+  "status": "pass",
+  "contrast": {
+    "criteria": "readable",
+    "minimum": 11.40950901234668,
+    "verdict": "readable"
+  },
+  "normal": {
+    "minimum": 14.997831555812386
+  },
+  "selected": {
+    "minimum": 11.40950901234668
+  }
+}

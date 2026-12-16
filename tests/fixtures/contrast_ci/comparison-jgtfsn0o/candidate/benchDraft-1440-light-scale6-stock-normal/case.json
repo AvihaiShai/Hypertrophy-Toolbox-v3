@@ -1,0 +1,23 @@
+{
+  "key": "benchDraft-1440-light-scale6-stock-normal",
+  "phase": "candidate",
+  "width": 1440,
+  "theme": "light",
+  "scale": 6,
+  "variant": "stock",
+  "focused": false,
+  "criteria": "readable",
+  "route": "/user_profile",
+  "status": "pass",
+  "contrast": {
+    "criteria": "readable",
+    "minimum": 11.735452433191425,
+    "verdict": "readable"
+  },
+  "normal": {
+    "minimum": 18.622122154663813
+  },
+  "selected": {
+    "minimum": 11.735452433191425
+  }
+}

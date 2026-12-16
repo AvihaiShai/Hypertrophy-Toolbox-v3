@@ -1,0 +1,23 @@
+{
+  "key": "squatDraft-320-dark-scale8-stock-normal",
+  "phase": "incoming",
+  "width": 320,
+  "theme": "dark",
+  "scale": 8,
+  "variant": "stock",
+  "focused": false,
+  "criteria": "old",
+  "route": "/user_profile",
+  "status": "pass",
+  "contrast": {
+    "criteria": "old",
+    "minimum": 1.0212667676869103,
+    "verdict": "below-threshold"
+  },
+  "normal": {
+    "minimum": 17.05231135603477
+  },
+  "selected": {
+    "minimum": 1.0212667676869103
+  }
+}

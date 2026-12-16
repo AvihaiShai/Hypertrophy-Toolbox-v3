@@ -1,0 +1,23 @@
+{
+  "key": "documentSelection-1440-dark-scale6-stock-normal",
+  "phase": "incoming",
+  "width": 1440,
+  "theme": "dark",
+  "scale": 6,
+  "variant": "stock",
+  "focused": false,
+  "criteria": "old",
+  "route": "/user_profile",
+  "status": "pass",
+  "contrast": {
+    "criteria": "old",
+    "minimum": 1.4142544898728768,
+    "verdict": "below-threshold"
+  },
+  "normal": {
+    "minimum": 12.191420198020106
+  },
+  "selected": {
+    "minimum": 1.4142544898728768
+  }
+}

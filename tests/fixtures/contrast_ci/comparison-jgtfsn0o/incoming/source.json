@@ -1,0 +1,14 @@
+{
+  "head": "fe6e35de701e6750a07bb2cb8a6be2f4760ffffb",
+  "phase": "incoming",
+  "assert_incoming": false,
+  "seed_sha256": "6477b2ac0f91248f7022d1b7aae60b98586cb13ec4d94cc37294d4115f0ae6e3",
+  "shared_css_sha256": "37913d873fbd9b0ec4c59eabfb7cf6d9a0ffd20e0a347b4c031717b799bc5401",
+  "archived_lock_sha256": "5d2a18c73ffb9d6ad19754e0f9305307087d4ba8dd7cd2770cc6eb5b177c63b3",
+  "runner_lock_sha256": "777343dbde4441a83ee1e5015ecaa3d6a170b2162ba2a6e336fcc2a17d1bf74c",
+  "tools": {
+    "run-contrast.py": "54ba30e56d4582c2f76da52b8b37b879aec6f9348b4d1fb445ef025e63034c08",
+    "contrast-probe.cjs": "678f2775e45fef26ce4ec158a0e3165593b1df296c3ec77e7f02910a475588a6",
+    "contrast-paint.cjs": "bd1d082936caff03ce3b8642787e58ec658816268011d1ec8dda17525d32991a"
+  }
+}
