@@ -59,8 +59,8 @@ three as claims to be checked, never as the answer.
    without adopting any of them:
    - `docs/REFACTOR_PLAN.md` — the closed-plan *Status* at the top and the
      **Owner review status table** at the bottom.
-   - `docs/MASTER_HANDOVER.md` — CLAUDE.md calls this canonical; it has
-     nonetheless carried self-contradictory sections.
+   - `docs/MASTER_HANDOVER.md` — dated runtime handover and operating context.
+     It has carried self-contradictory sections.
    - `docs/OPEN_WORK_EXECUTION_PLAN.md` — §0 is the work index. For migrated
      entries, read the linked GitHub issue for current status, decisions and
      completion evidence (`gh issue view <number> --json state,body,comments`).
@@ -87,7 +87,7 @@ three as claims to be checked, never as the answer.
    development parent, annotation and dated drive-root baseline paths. Include
    MERGED/CLOSED/OVERDUE/OWNERLESS/ORPHANED_ANNOTATION/UNRESOLVED rows; unavailable
    activity or stale PR metadata remains UNKNOWN. Audit stdout is read-only.
-   Retain worktrees and recovery roots under the signed cleanup-sequence hold;
+   Retiring worktrees or recovery roots requires path-specific owner approval, and
    no status, age or disposition authorizes teardown.
 7. **Stop.** Do not begin a packet until the owner confirms the table.
 
