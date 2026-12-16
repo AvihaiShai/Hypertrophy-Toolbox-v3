@@ -61,7 +61,7 @@ export function formatCredits(value) {
     return `${amount} ${amount === '1' ? 'credit' : 'credits'}`;
 }
 
-/** The scope line: "All routines, once each", "Unassigned (no routine name)", or the routine as its tab shows it. */
+/** The scope line: "All routines, once each", or the key's label without any tab suffix. */
 export function scopeLabel(scope) {
     return scope === ALL ? ALL_ROUTINES : entryLabel(scope);
 }

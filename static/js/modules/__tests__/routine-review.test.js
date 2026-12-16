@@ -1263,7 +1263,7 @@ describe('week preview (#885)', () => {
     });
 });
 
-// Routine tab identity (#886; docs/routine-tab-identity/PLANNING.md §1.4 and V8-V11).
+// Routine tab identity (#886).
 const UNASSIGNED_NOTE = 'These exercises have no routine name. They’re included in All. To review them separately, '
     + 'select All → Preview a week, set Unassigned (no routine name) to 1, and set every other routine to 0.';
 const UNASSIGNED_HEADING = 'Routine review: Unassigned (no routine name)';

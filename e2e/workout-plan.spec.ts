@@ -342,7 +342,6 @@ test.describe('Workout Plan Page', () => {
   });
 
   test('add exercise: adding to a routine hidden by the active tab names the routine in the toast', async ({ page }) => {
-    const allTabButton = allTab(page);
     const workoutATab = page.locator('#routine-tabs [data-routine="GYM - Full Body - Workout A"]');
     const workoutBTab = page.locator('#routine-tabs [data-routine="GYM - Full Body - Workout B"]');
     const exerciseSelect = page.locator(SELECTORS.EXERCISE_SEARCH);
@@ -366,7 +365,7 @@ test.describe('Workout Plan Page', () => {
     await selectDay('Workout A');
     await addExercise('Barbell Squat');
     await expect(workoutATab.locator('.tab-count')).toHaveText('1');
-    await expect(allTabButton).toHaveAttribute('aria-selected', 'true');
+    await expect(allTab(page)).toHaveAttribute('aria-selected', 'true');
     await expect(toast).toBeVisible();
     await expect(toastBody).toHaveText('Exercise added successfully');
 
