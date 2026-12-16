@@ -88,34 +88,37 @@ and medium work unless unresolved requirements make Gate 0 useful.*
 
 ## Agent provenance
 
-*Required for every council run. The manager records each agent ID returned by its `Agent(...)` call and supplies the `product-manager` its own ID back, because an agent cannot know its own ID. The `product-manager` stamps the IDs the manager supplies — **never invent an ID**, never rerun completed council work to manufacture continuity, and record an unrecoverable ID as an evidence gap.*
+*For each council run, `product-manager` records the facts supplied by the lead
+under [the council command](../../.claude/commands/council-plan.md#steps).
+Keep IDs as supplied. Use `not recorded` for a missing ID. Never invent an ID
+or rerun work to obtain one or show continuity.*
 
-| Role | Agent ID | Notes |
+**Date** — `<date>` · **Matrix and Plan v2 writer** — `resumed` or `fresh`
+
+| Role and work | Model, if known | Agent ID |
 |---|---|---|
-| `product-manager` — Plan v1 | `<id>` / `unknown — not recorded` | Author of Section 0 (if any) and Plan v1. |
-| `product-manager` — response matrix + Plan v2 | `<id>` / `unknown — not recorded` | Author of the matrix and Plan v2. |
-| `architecture-reviewer` | `<id>` | Step 2 reviewer. |
-| `test-strategist` | `<id>` | Step 2 reviewer. |
-| `product-risk-reviewer` | `<id>` | Step 2 reviewer. |
-
-**Same product-manager resumed for the matrix + Plan v2?** `yes` (resumed via `SendMessage` to the Plan v1 agent ID) / `no` (a different or fresh `product-manager` wrote them — state which, and why).
-
-**Evidence gap** — fill in only when continuity cannot be established; otherwise write `none`:
-> <what could not be established (e.g. the Plan v1 product-manager's ID was never recorded / it was spawned in a prior session / `SendMessage` was unavailable), and what was done instead (e.g. a fresh `product-manager` read the artifact directly, no relay). No ID was invented and no completed council work was rerun.>
+| `product-manager` — Plan v1 | `<model>` or `unknown` | `<ID>` or `not recorded` |
+| `product-manager` — response matrix and Plan v2 | `<model>` or `unknown` | `<ID>` or `not recorded` |
+| `architecture-reviewer` | `<model>` or `unknown` | `<ID>` or `not recorded` |
+| `test-strategist` | `<model>` or `unknown` | `<ID>` or `not recorded` |
+| `product-risk-reviewer` | `<model>` or `unknown` | `<ID>` or `not recorded` |
 
 ---
 
 ## Reviewer findings
 
-*Run [`.claude/commands/council-plan.md`](../../.claude/commands/council-plan.md) step 2 — three agents in parallel. Paste each agent's output verbatim below. Do not summarize. Head each section with the reviewer's agent ID, matching the Agent provenance table.*
+*Run [`.claude/commands/council-plan.md`](../../.claude/commands/council-plan.md) step 2 —
+three agents in parallel. Paste each agent's output verbatim below. Do not summarize.
+A missing ID never excuses a missing review. If a review is incomplete, stop and follow
+[Failure handling](../../.claude/commands/council-plan.md#failure-handling).*
 
-### architecture-reviewer (agent `<id>`)
+### architecture-reviewer
 <findings>
 
-### test-strategist (agent `<id>`)
+### test-strategist
 <findings>
 
-### product-risk-reviewer (agent `<id>`)
+### product-risk-reviewer
 <findings>
 
 ---
@@ -158,7 +161,7 @@ Every finding gets a row. "Defer" requires a one-line reason and a note in `MAST
 
 - [ ] Gate 0 complete when required by planning size; otherwise marked not applicable.
 - [ ] Every finding has a disposition.
-- [ ] Agent provenance complete — both `product-manager` IDs, same-PM-resumed yes/no, the three reviewer IDs, and an evidence-gap line (or `none`).
+- [ ] Agent provenance complete — date, roles, model where known, resumed or fresh, and each agent ID or `not recorded`.
 - [ ] Owner approved Plan v2 (Gate 1).
 - [ ] Ready to implement — proceed to code, then `/unslop` or `/verify-and-polish` for the diff-time gate.
 
