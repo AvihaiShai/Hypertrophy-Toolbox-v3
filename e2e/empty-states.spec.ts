@@ -10,7 +10,7 @@
  */
 import { test, expect, ROUTES, SELECTORS, waitForPageReady, resetWorkoutPlan } from './fixtures';
 import { test as guardedTest } from './console-guard';
-import { loadPlan, planRows, routineTab } from './workout-plan-fixture';
+import { allTab, loadPlan, planRows } from './workout-plan-fixture';
 import { addPanel, moreButton, planPanel } from './workout-plan-redesign';
 import { chooser, goalRows, goalsPanel } from './progression-fixture';
 
@@ -360,7 +360,7 @@ guardedTest.describe('Plan redesign acceptance', () => {
     await expect(empty, 'empty Plan has an action panel outside its table').toBeVisible();
     await expect(page.locator('#workout_plan_table_body tr')).toHaveCount(0);
     await expect(planRows(page)).toHaveCount(0);
-    await expect(routineTab(page, 'all')).toHaveAttribute('aria-selected', 'true');
+    await expect(allTab(page)).toHaveAttribute('aria-selected', 'true');
     await expect(panel.locator('#vpActiveSummary')).toBeVisible();
     await expect(panel.locator('#vpToggle')).toBeVisible();
 

@@ -27,7 +27,7 @@ import {
 } from './fixtures';
 import {
   BENCH, DEADLIFT, ROUTINE_A, ROUTINE_B, ROW, SQUAT, addPlanRow, addTheWidePhoneValues,
-  details, loadPlan, planData, planPost, planRow, planRows, routineTab, type PlanRow,
+  allTab, details, loadPlan, planData, planPost, planRow, planRows, routineTab, unassignedTab, type PlanRow,
 } from './workout-plan-fixture';
 import {
   addPanel, filledPlanActions, filterToggle, moreButton, phonePlanProblems, planHeader, planPanel,
@@ -342,7 +342,6 @@ test.describe('Workout Plan Page', () => {
   });
 
   test('add exercise: adding to a routine hidden by the active tab names the routine in the toast', async ({ page }) => {
-    const allTab = page.locator('#routine-tabs [data-routine="all"]');
     const workoutATab = page.locator('#routine-tabs [data-routine="GYM - Full Body - Workout A"]');
     const workoutBTab = page.locator('#routine-tabs [data-routine="GYM - Full Body - Workout B"]');
     const exerciseSelect = page.locator(SELECTORS.EXERCISE_SEARCH);
@@ -366,7 +365,7 @@ test.describe('Workout Plan Page', () => {
     await selectDay('Workout A');
     await addExercise('Barbell Squat');
     await expect(workoutATab.locator('.tab-count')).toHaveText('1');
-    await expect(allTab).toHaveAttribute('aria-selected', 'true');
+    await expect(allTab(page)).toHaveAttribute('aria-selected', 'true');
     await expect(toast).toBeVisible();
     await expect(toastBody).toHaveText('Exercise added successfully');
 
@@ -1406,7 +1405,7 @@ test.describe('Plan redesign acceptance', () => {
     await loadPlan(page);
     await waitForWorkoutPlanReady(page);
     const first = routineTab(page, ROUTINE_A);
-    const all = routineTab(page, 'all');
+    const all = allTab(page);
     const storage = () => page.evaluate(() => ({
       local: Object.fromEntries(Object.entries(localStorage).sort()),
       session: Object.fromEntries(Object.entries(sessionStorage).sort()),
@@ -1558,7 +1557,7 @@ test.describe('Plan redesign acceptance', () => {
     await field.getByRole('button').click();
     await field.getByRole('spinbutton').fill('5');
     const held = await holdNextRoute(page, '**/update_exercise');
-    const all = routineTab(page, 'all');
+    const all = allTab(page);
     await all.click();
     const route = await held.next;
     expect(route.request().method()).toBe('POST');
@@ -1907,7 +1906,7 @@ test.describe('Plan redesign characterization', () => {
     await planRows(page).getByRole('button', { name: 'Remove' }).click();
     expect((await deleted).ok()).toBe(true);
     await expect(routineTab(page, ROUTINE_A)).toHaveCount(0);
-    await expect(routineTab(page, 'all')).toHaveAttribute('aria-selected', 'true');
+    await expect(allTab(page)).toHaveAttribute('aria-selected', 'true');
     await expect(planRows(page).locator('.exercise-name')).toHaveText([DEADLIFT]);
   });
 
@@ -1924,7 +1923,7 @@ test.describe('Plan redesign characterization', () => {
     await planRows(page).getByRole('button', { name: 'Remove' }).click();
     expect((await deleted).ok()).toBe(true);
     await expect(routineTab(page, ROUTINE_A)).toHaveCount(0);
-    await expect(routineTab(page, 'all')).toHaveAttribute('aria-selected', 'true');
+    await expect(allTab(page)).toHaveAttribute('aria-selected', 'true');
     await expect(planRows(page).locator('.exercise-name')).toHaveText([DEADLIFT]);
 
     await expect(reviewToggle(page)).toHaveAttribute('aria-expanded', 'true');
@@ -3313,7 +3312,7 @@ test.describe('Grouped desktop Plan table', () => {
       await expect(planRows(page)).toHaveCount(records.length);
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       // The week preview lives in the review on All; every row is in routine A, so the table is the same.
-      if (weekOpen) await routineTab(page, 'all').click();
+      if (weekOpen) await allTab(page).click();
       if (reviewOpen) await openReview(page);
       if (weekOpen) {
         await openWeekPreview(page);
@@ -3834,7 +3833,7 @@ async function openWeekPreview(page: Page) {
 }
 
 async function openAllReview(page: Page) {
-  await routineTab(page, 'all').click();
+  await allTab(page).click();
   await openReview(page);
   await expect(reviewRegion(page)).toContainText(ALL_ROUTINES);
 }
@@ -3869,6 +3868,63 @@ async function readCookies(page: Page) {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+test.describe('Routine tab identity (#886)', () => {
+  test('blank and reserved routine names each keep their own tab, label and rows', async ({ page }) => {
+    const named = [ROUTINE_A, ROUTINE_B, 'Unknown', 'all', 'All', ' ALL '];
+    // The server cannot store a blank routine through /add_exercise, so the plan is mocked.
+    const rows = ['', '   ', '\t', ...named].map((routine, index) => ({
+      id: 9101 + index, routine, exercise: `Synthetic Exercise ${index + 1}`,
+      sets: 3, min_rep_range: 6, max_rep_range: 10, rir: 2, weight: 50,
+    }));
+    const idsOf = (routine: string) => rows.filter(row => row.routine === routine).map(row => String(row.id));
+    await page.route(url => url.pathname === API_ENDPOINTS.GET_WORKOUT_PLAN, route => route.fulfill({ json: { ok: true, data: rows } }));
+    await page.goto(ROUTES.WORKOUT_PLAN);
+    await expect(page.locator('#workout')).toHaveAttribute('data-plan-state', 'populated');
+
+    const tabs = page.locator('#routine-tabs [role="tab"]');
+    const selectedTabs = page.locator('#routine-tabs [role="tab"][aria-selected="true"]');
+    const shownIds = () => planRows(page).evaluateAll(nodes => nodes.map(node => node.getAttribute('data-exercise-id') ?? ''));
+    const comparable = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
+
+    // Part 1: what any reader of the page can see. It names no attribute that #886 added.
+    const openingIds = await shownIds();
+    await expect.soft(selectedTabs, 'exactly one tab is selected on load').toHaveCount(1);
+    const labels = (await tabs.locator('.tab-label').allTextContents()).map(comparable);
+    expect.soft(new Set(labels).size, `every tab reads differently: ${JSON.stringify(labels)}`).toBe(labels.length);
+    const byRoutineTab: string[] = [];
+    for (const [index, label] of labels.entries()) {
+      const tab = tabs.nth(index);
+      await tab.click();
+      await expect.soft(selectedTabs, `tab ${index} "${label}": one tab is selected`).toHaveCount(1);
+      const shown = await shownIds();
+      expect.soft(String(shown.length), `tab ${index} "${label}": the table shows the tab's count`)
+        .toBe((await tab.locator('.tab-count').textContent())?.trim());
+      if (index > 0) byRoutineTab.push(...shown);
+    }
+    expect.soft(byRoutineTab.sort(), 'the routine tabs together show every plan row exactly once')
+      .toEqual(rows.map(row => String(row.id)));
+
+    // Part 2: the approved result.
+    const order = await page.evaluate(names => names.sort((a, b) => a.trim().localeCompare(b.trim())), [...named]);
+    expect(openingIds, 'the plan opens on the first named routine').toEqual(idsOf(order[0]));
+    const strip = await page.locator('#routine-tabs').ariaSnapshot();
+    const names = [...strip.matchAll(/- tab "(.*) (\d+)"/g)].map(([, name, count]) => [name, Number(count)] as const);
+    expect(names[0], strip).toEqual(['All', rows.length]);
+    expect(names.at(-1), strip).toEqual([UNASSIGNED_ENTRY, 3]);
+    expect(names, strip).toHaveLength(named.length + 2);
+    expect(new Set(names.map(([name]) => comparable(name))).size, `accessible names are distinct: ${strip}`).toBe(names.length);
+
+    for (const routine of named) {
+      await routineTab(page, routine).click();
+      expect(await shownIds(), `"${routine}" shows its own row`).toEqual(idsOf(routine));
+    }
+    await unassignedTab(page).click();
+    expect(await shownIds()).toEqual(rows.slice(0, 3).map(row => String(row.id)));
+    await allTab(page).click();
+    expect(await shownIds()).toHaveLength(rows.length);
+  });
+});
+
 test.describe('Routine Review', () => {
   test('starts closed, sends nothing while closed, opens with one POST and starts collapsed after a reload', async ({ page }) => {
     // Criteria 19 and 36; D6 Markup and Persistence; the C7 request form.
@@ -3891,7 +3947,7 @@ test.describe('Routine Review', () => {
 
     // A tab click and a set edit while closed. The drawer refetches 150 ms after the edit's
     // event, so once its response is in, a closed review that reacted would have sent a request.
-    await routineTab(page, 'all').click();
+    await allTab(page).click();
     await routineTab(page, ROUTINE_A).click();
     const drawer = page.waitForResponse(response => new URL(response.url()).pathname === '/api/volume_progress');
     await editPlanSets(page, bench.id, 4);
@@ -4063,7 +4119,7 @@ test.describe('Routine Review', () => {
     ] as const) {
       const gate = await holdNextReview(page);
       try {
-        await routineTab(page, tab).click();
+        await (tab === 'all' ? allTab(page) : routineTab(page, tab)).click();
         await expect.poll(() => gate.requests.length, { message: `${label}: one review request is held` }).toBe(1);
         await expect(region).toHaveAttribute('data-review-state', 'loading');
         await expect(region).toContainText(label);
@@ -4259,7 +4315,7 @@ test.describe('Routine Review', () => {
     await openReview(page);
     await expect(region).toContainText(URL_SENTINEL_ROUTINE);
     await expect(region).toContainText(phrase('3 prescribed sets'));
-    await routineTab(page, 'all').click();
+    await allTab(page).click();
     await expect(region).toContainText(ALL_ROUTINES);
     await expect(region).toHaveAttribute('data-review-state', 'ready');
     await expect(region).toContainText(phrase('7 prescribed sets'));
@@ -4638,7 +4694,7 @@ test.describe('Routine Review', () => {
       await expect(weekCounts(page)).toHaveCount(0);
 
       // All, before the preview is opened, is the shipped review.
-      await routineTab(page, 'all').click();
+      await allTab(page).click();
       await expect(region).toHaveAttribute('data-review-state', 'ready');
       await expect(region).toContainText(ALL_ROUTINES);
       await expect(region).toContainText(phrase('16 prescribed sets'));
@@ -4648,8 +4704,8 @@ test.describe('Routine Review', () => {
 
       // Criteria 1, 2 and 29: one count per routine, in the tabs' order, every count at 0, and a prompt.
       await openWeekPreview(page);
-      const tabs = await page.locator('#routine-tabs button[data-routine]')
-        .evaluateAll(buttons => buttons.map(button => button.getAttribute('data-routine')).filter(routine => routine !== 'all'));
+      const tabs = await page.locator('#routine-tabs button[data-routine-scope="routine"]')
+        .evaluateAll(buttons => buttons.map(button => button.getAttribute('data-routine')));
       expect(tabs, 'precondition: the tab order').toEqual([lowercase, ROUTINE_A, ROUTINE_B, HOME_A]);
       const labels = [lowercase, LABEL_A, LABEL_B, HOME_A_LABEL];
       await expectWeekCounts(page, labels.map(label => [label, '0']));
@@ -4832,7 +4888,7 @@ test.describe('Routine Review', () => {
       await expect(weekToggle(page)).toHaveCount(0);
       await expect(weekCounts(page)).toHaveCount(0);
 
-      await routineTab(page, 'all').click();
+      await allTab(page).click();
       await expect(weekToggle(page)).toHaveAttribute('aria-expanded', 'true');
       await expectWeekCounts(page, [[LABEL_A, '2'], [LABEL_B, '1']]);
       await expectWeekText(page, week);
@@ -4889,7 +4945,7 @@ test.describe('Routine Review', () => {
       await addPlanRow(page.request, URL_SENTINEL_ROUTINE, REVIEW_BENCH);
       await addPlanRow(page.request, 'Aster Review Day', REVIEW_PULL_UPS, { sets: 4 });
       await loadPlan(page);
-      await routineTab(page, 'all').click();
+      await allTab(page).click();
       await expect(reviewToggle(page)).toHaveAttribute('aria-expanded', 'false');
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       // Plan thumbnails load lazily, and opening the review moves them into view. Load them all first,
@@ -5044,7 +5100,7 @@ test.describe('Routine Review', () => {
       await expect(weekToggle(page)).toHaveCount(0);
 
       await addThroughForm(page, REVIEW_BENCH, 3);
-      await routineTab(page, 'all').click();
+      await allTab(page).click();
       await expect(region).toHaveAttribute('data-review-state', 'ready');
       await expect(region).toContainText(ALL_ROUTINES);
       await expect(region).toContainText(phrase('3 prescribed sets'));

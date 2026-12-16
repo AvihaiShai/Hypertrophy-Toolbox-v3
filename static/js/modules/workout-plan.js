@@ -13,7 +13,7 @@ import {
     updateRoutineTabs,
     updateWorkoutPlanTable,
 } from './workout-plan-table.js';
-import { applyRoutineTabFilter, compareRoutines } from './workout-plan-helpers.js';
+import { applyRoutineTabFilter, openingRoutineKey } from './workout-plan-helpers.js';
 import {
     applyUserProfileEstimateForSelectedExercise,
     bindEstimateTraceToggle,
@@ -100,8 +100,7 @@ let newestPlanRead = Promise.resolve();
 
 function renderWorkoutPlan(exercises) {
     if (!openingRoutineSelected) {
-        const routines = exercises.map(exercise => exercise.routine).filter(Boolean);
-        workoutPlanState.currentRoutineTabFilter = routines.sort(compareRoutines)[0] || 'all';
+        workoutPlanState.currentRoutineTabFilter = openingRoutineKey(exercises);
     }
 
     updateRoutineTabs(exercises);

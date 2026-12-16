@@ -15,11 +15,13 @@
 // etc. with fixed arities, so threading a deps parameter through would force
 // wrapper churn at those boundaries). Property access on this object preserves
 // the original semantics exactly: reassignment (`state.currentRoutineTabFilter =
-// 'all'`) matches the old `let` reassignment, and in-place mutation
+// ALL`) matches the old `let` reassignment, and in-place mutation
 // (`state.selectedExerciseIds.add(id)`) matches the old `Set`/`Map` mutation.
+import { ALL } from './workout-plan-helpers.js';
+
 export const workoutPlanState = {
-    // Which routine tab is active ('all' or a routine name).
-    currentRoutineTabFilter: 'all',
+    // Which routine tab is active: ALL, UNASSIGNED or a routine's exact name.
+    currentRoutineTabFilter: ALL,
     // Every exercise returned by the last /get_workout_plan fetch (unfiltered).
     allExercisesCache: [],
     // Exercise ids currently checked for superset link/unlink.

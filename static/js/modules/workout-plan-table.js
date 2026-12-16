@@ -12,16 +12,22 @@ import { metricValue, setMeasurement, weightUnit, weightValue, workoutError } fr
 // state singleton (workout-plan-state.js, WP3.3) is imported directly.
 import { workoutPlanState } from './workout-plan-state.js';
 import {
+    ALL,
     applyRoutineTabFilter,
     buildExerciseOrderPayload,
     buildFieldUpdatePayload,
     compareRoutines,
+    entryLabel,
+    entryOf,
     formatRoutineForDisplay,
     formatRoutineForTab,
     nextSupersetColorIndex,
     renderExecutionStyleBadge,
+    routineEntries,
+    routineTabSuffixes,
     storedCountText,
     supersetRowClasses,
+    UNASSIGNED,
 } from './workout-plan-helpers.js';
 import { escapeHtml } from './exercise-helpers.js';
 import {
@@ -161,17 +167,18 @@ export function updateRoutineTabs(exercises) {
     const tabsContainer = document.getElementById('routine-tabs');
     if (!tabsContainer) return;
 
-    // Get unique routines and count exercises per routine
+    // Count exercises per key: a routine's exact name, or UNASSIGNED for blank routines
     const routineCounts = new Map();
     exercises.forEach(ex => {
-        const routine = ex.routine || 'Unknown';
-        routineCounts.set(routine, (routineCounts.get(routine) || 0) + 1);
+        const key = entryOf(ex.routine);
+        routineCounts.set(key, (routineCounts.get(key) || 0) + 1);
     });
 
-    // Sort routines by Environment > Program > Workout for consistent ordering
-    const sortedRoutines = [...routineCounts.keys()].sort(compareRoutines);
+    // Named routines by Environment > Program > Workout, then Unassigned
+    const keys = routineEntries(exercises.map(ex => ex.routine));
+    const suffixes = routineTabSuffixes(keys.filter(key => key !== UNASSIGNED));
     if (!routineCounts.has(workoutPlanState.currentRoutineTabFilter)) {
-        workoutPlanState.currentRoutineTabFilter = 'all';
+        workoutPlanState.currentRoutineTabFilter = ALL;
     }
 
     // Update "All" tab count
@@ -179,17 +186,15 @@ export function updateRoutineTabs(exercises) {
     if (allCountEl) {
         allCountEl.textContent = exercises.length;
     }
-    const allTab = tabsContainer.querySelector('[data-routine="all"]');
-    if (allTab) setRoutineTabSelected(allTab, workoutPlanState.currentRoutineTabFilter === 'all');
+    const allTab = document.getElementById('tab-all');
+    if (allTab) setRoutineTabSelected(allTab, workoutPlanState.currentRoutineTabFilter === ALL);
 
     // Remove existing dynamic tabs (keep the "All" tab)
     const existingDynamicTabs = tabsContainer.querySelectorAll('.routine-tab[data-dynamic="true"]');
     existingDynamicTabs.forEach(tab => tab.remove());
 
-    // Create tabs for each routine
-    sortedRoutines.forEach(routine => {
-        const tabId = `tab-${routine.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()}`;
-
+    // Create a tab for each key; ids follow render order, so no two names can share one
+    keys.forEach((key, index) => {
         const tabLi = document.createElement('li');
         tabLi.className = 'routine-tab ui-tabs__item';
         tabLi.setAttribute('data-dynamic', 'true');
@@ -198,19 +203,28 @@ export function updateRoutineTabs(exercises) {
         const tabBtn = document.createElement('button');
         tabBtn.className = 'routine-tab-btn ui-tab';
         tabBtn.type = 'button';
-        tabBtn.setAttribute('data-routine', routine);
+        if (key === UNASSIGNED) {
+            tabBtn.setAttribute('data-routine-scope', 'unassigned');
+        } else {
+            tabBtn.setAttribute('data-routine-scope', 'routine');
+            tabBtn.setAttribute('data-routine', key);
+        }
         tabBtn.setAttribute('role', 'tab');
         tabBtn.setAttribute('aria-controls', 'workout_plan_table_body');
-        tabBtn.setAttribute('id', tabId);
+        tabBtn.setAttribute('id', `routine-tab-${index}`);
 
-        setRoutineTabSelected(tabBtn, routine === workoutPlanState.currentRoutineTabFilter);
+        setRoutineTabSelected(tabBtn, key === workoutPlanState.currentRoutineTabFilter);
 
+        // The suffix is plain text, so the label CSS puts no " · " before it
+        const label = key === UNASSIGNED
+            ? escapeHtml(entryLabel(UNASSIGNED))
+            : formatRoutineForTab(key) + suffixes.get(key);
         tabBtn.innerHTML = `
-            <span class="tab-label">${formatRoutineForTab(routine)}</span>
-            <span class="tab-count">${routineCounts.get(routine)}</span>
+            <span class="tab-label">${label}</span>
+            <span class="tab-count">${routineCounts.get(key)}</span>
         `;
 
-        tabBtn.addEventListener('click', () => handleRoutineTabClick(routine));
+        tabBtn.addEventListener('click', () => handleRoutineTabClick(key, tabBtn));
 
         tabLi.appendChild(tabBtn);
         tabsContainer.appendChild(tabLi);
@@ -227,24 +241,24 @@ function setRoutineTabSelected(button, selected) {
 
 /**
  * Handles routine tab click events
- * @param {string} routine - The routine name or 'all'
+ * @param {string|symbol} key - ALL, UNASSIGNED or the routine's exact name
+ * @param {HTMLElement} button - The clicked tab
  */
-function handleRoutineTabClick(routine) {
+function handleRoutineTabClick(key, button) {
     const tabsContainer = document.getElementById('routine-tabs');
     if (!tabsContainer) return;
 
     // Update active state on all tabs
     tabsContainer.querySelectorAll('.routine-tab-btn').forEach(btn => {
-        const isTarget = btn.getAttribute('data-routine') === routine;
-        setRoutineTabSelected(btn, isTarget);
+        setRoutineTabSelected(btn, btn === button);
     });
 
     // Update current filter
-    workoutPlanState.currentRoutineTabFilter = routine;
+    workoutPlanState.currentRoutineTabFilter = key;
     tableDeps.onRoutineTabSelect();
 
     // Apply filter and re-render table
-    const filteredExercises = applyRoutineTabFilter(workoutPlanState.allExercisesCache, routine);
+    const filteredExercises = applyRoutineTabFilter(workoutPlanState.allExercisesCache, key);
     updateWorkoutPlanTable(filteredExercises);
 }
 
@@ -290,9 +304,9 @@ function renderMuscleValues(row) {
  * Initializes the routine tabs click handlers
  */
 export function initializeRoutineTabs() {
-    const allTabBtn = document.querySelector('#routine-tabs [data-routine="all"]');
+    const allTabBtn = document.getElementById('tab-all');
     if (allTabBtn) {
-        allTabBtn.addEventListener('click', () => handleRoutineTabClick('all'));
+        allTabBtn.addEventListener('click', () => handleRoutineTabClick(ALL, allTabBtn));
     }
 }
 

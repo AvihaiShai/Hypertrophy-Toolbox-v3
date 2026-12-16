@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1026
+      "tests": 1027
     },
     "specs": [
       {
@@ -249,11 +249,11 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 159
+        "tests": 160
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1320
+    "total_tests": 1321
   },
   "pytest": {
     "collected_deterministic": 6471,
@@ -1530,6 +1530,22 @@
       {
         "file": "static/js/modules/__tests__/routine-review.test.js",
         "name": "refresh and sequencing > workout-plan:volume-affecting-change reloads an open review in place, keeping the result visible while it updates"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "routine tab identity (#886) > a review in flight when the tab switches to Unassigned changes nothing when it returns (criterion 15)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "routine tab identity (#886) > a routine named all is reviewed as that routine: a POST with its name, its own label and no preview (criterion 5)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "routine tab identity (#886) > the Unassigned tab sends no request and shows the note, and All then loads as before (criterion 6)"
+      },
+      {
+        "file": "static/js/modules/__tests__/routine-review.test.js",
+        "name": "routine tab identity (#886) > week counts set on All survive Unassigned, a routine tab and All again, with an All read and an edit pending (criterion 16)"
       },
       {
         "file": "static/js/modules/__tests__/routine-review.test.js",
@@ -2921,6 +2937,14 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-helpers.test.js",
+        "name": "routine tab keys > opens on the first named routine, or ALL when no row has a routine name"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-helpers.test.js",
+        "name": "routine tab keys > suffixes only the tab labels that would read alike, and never repeats a label"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-helpers.test.js",
         "name": "volumeColorClass > falls through to red for non-numeric input (NaN comparisons are false)"
       },
       {
@@ -3049,6 +3073,10 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-seams.test.js",
+        "name": "routine formatting seams > filters by ALL, UNASSIGNED or an exact routine name, never by a look-alike"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-seams.test.js",
         "name": "routine formatting seams > formats display routines and escapes each part"
       },
       {
@@ -3086,6 +3114,22 @@
       {
         "file": "static/js/modules/__tests__/workout-plan-table.test.js",
         "name": "grouped Plan table cells > updates only the value of each grouped line on swap, Movement included"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "routine tabs > renders one Unassigned tab last, a tab per named routine and a unique id for each"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "routine tabs > returns to All when a refresh leaves the selected named, Unassigned or \"all\" tab with no rows"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "routine tabs > shows exactly the rows of the clicked tab and selects only that tab"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "routine tabs > shows routine names with markup, quotes, brackets and backslashes as literal text"
       }
     ],
     "collector": "vitest list --staticParse=false --json=<path>",
@@ -3127,7 +3171,7 @@
         "file": "static/js/modules/__tests__/recovery-notice.test.js"
       },
       {
-        "cases": 61,
+        "cases": 65,
         "file": "static/js/modules/__tests__/routine-review.test.js"
       },
       {
@@ -3171,11 +3215,11 @@
         "file": "static/js/modules/__tests__/workout-controls-persistence.test.js"
       },
       {
-        "cases": 13,
+        "cases": 15,
         "file": "static/js/modules/__tests__/workout-plan-helpers.test.js"
       },
       {
-        "cases": 30,
+        "cases": 31,
         "file": "static/js/modules/__tests__/workout-plan-seams.test.js"
       },
       {
@@ -3183,11 +3227,11 @@
         "file": "static/js/modules/__tests__/workout-plan-state.test.js"
       },
       {
-        "cases": 4,
+        "cases": 8,
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 532,
+    "total_cases": 543,
     "total_files": 24
   }
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+    ALL,
     applyRoutineTabFilter,
     buildAddExercisePayload,
     buildExecutionStylePayload,
@@ -30,6 +31,7 @@ import {
     supersetRowClasses,
     traceHeadline,
     traceStepValueText,
+    UNASSIGNED,
 } from '../workout-plan-helpers.js';
 
 describe('routine formatting seams', () => {
@@ -63,8 +65,19 @@ describe('routine formatting seams', () => {
 
     it('returns the original list for all and filters an exact routine', () => {
         const exercises = [{ routine: 'A' }, { routine: 'B' }];
-        expect(applyRoutineTabFilter(exercises, 'all')).toBe(exercises);
+        expect(applyRoutineTabFilter(exercises, ALL)).toBe(exercises);
         expect(applyRoutineTabFilter(exercises, 'A')).toEqual([{ routine: 'A' }]);
+    });
+
+    it('filters by ALL, UNASSIGNED or an exact routine name, never by a look-alike', () => {
+        const rows = ['all', 'All', ' all ', 'Unknown', '', '  ', null, 'A'].map(routine => ({ routine }));
+        expect(applyRoutineTabFilter(rows, ALL)).toBe(rows);
+        expect(applyRoutineTabFilter(rows, UNASSIGNED)).toEqual([rows[4], rows[5], rows[6]]);
+        expect(applyRoutineTabFilter(rows, 'all')).toEqual([rows[0]]);
+        expect(applyRoutineTabFilter(rows, ' all ')).toEqual([rows[2]]);
+        expect(applyRoutineTabFilter(rows, 'Unknown')).toEqual([rows[3]]);
+        // A blank key is not a tab; blank rows belong to UNASSIGNED only.
+        expect(applyRoutineTabFilter(rows, '  ')).toEqual([]);
     });
 });
 

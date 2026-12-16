@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../fetch-wrapper.js', () => ({ api: { get: vi.fn(), post: vi.fn() } }));
 
 import { api as pageApi } from '../fetch-wrapper.js';
+import { ALL, UNASSIGNED } from '../workout-plan-helpers.js';
 import { workoutPlanState } from '../workout-plan-state.js';
 import { notifyVolumeAffectingPlanChange } from '../workout-plan-events.js';
 import { beginPlanEdit } from '../plan-membership.js';
@@ -171,7 +172,7 @@ beforeEach(() => {
 
 afterEach(() => {
     mounted.splice(0).forEach(instance => instance?.destroy());
-    workoutPlanState.currentRoutineTabFilter = 'all';
+    workoutPlanState.currentRoutineTabFilter = ALL;
     vi.restoreAllMocks();
 });
 
@@ -183,13 +184,13 @@ describe('pure helpers', () => {
     });
 
     it('scopeLabel reads All as all routines once each and a routine as its tab shows it', () => {
-        expect(scopeLabel('all')).toBe('All routines, once each');
+        expect(scopeLabel(ALL)).toBe('All routines, once each');
         expect(scopeLabel('GYM - Full Body - Workout A')).toBe('GYM · Full Body · Workout A');
         expect(scopeLabel(ROUTINE_A)).toBe(ROUTINE_A);
     });
 
     it('reviewRequest sends All as a parameterless GET and a routine in a POST body, never in the URL', () => {
-        expect(reviewRequest('all')).toEqual({ method: 'GET', url: '/api/routine_review', body: null });
+        expect(reviewRequest(ALL)).toEqual({ method: 'GET', url: '/api/routine_review', body: null });
         const named = reviewRequest('Wrenfield Ølstue Day');
         expect(named).toEqual({ method: 'POST', url: '/api/routine_review', body: { routine: 'Wrenfield Ølstue Day' } });
         expect(named.url).not.toContain('Wrenfield');
@@ -221,7 +222,7 @@ describe('opening and the request form', () => {
     });
 
     it('opening on the All tab sends one parameterless GET with the no-toast options', () => {
-        scope = 'all';
+        scope = ALL;
         const { api, toggle, region } = mount();
 
         toggle.click();
@@ -280,7 +281,7 @@ describe('refresh and sequencing', () => {
     it('a scope change shows the new scope at once and clears the previous result', async () => {
         const { api, region } = await openWith(chestOnly('Synthetic Flat Press', 3));
 
-        scope = 'all';
+        scope = ALL;
         emit('workout-plan:view-change');
 
         expect(api.get).toHaveBeenCalledTimes(1);
@@ -543,7 +544,7 @@ function commitCount(input, value) {
 
 /** The review on All with `data`, and the week preview opened. */
 async function openWeek(data = WEEK_EXAMPLE) {
-    scope = 'all';
+    scope = ALL;
     const opened = await openWith(data);
     previewButton(opened.region).click();
     return opened;
@@ -612,7 +613,7 @@ describe('week preview (#885)', () => {
 
     describe('where it is offered', () => {
         it('is offered on All once the result has rows, starts collapsed, and leaves the All review as it was (criteria 1, 17)', async () => {
-            scope = 'all';
+            scope = ALL;
             const { api, region } = await openWith(WEEK_EXAMPLE);
             const button = previewButton(region);
 
@@ -635,7 +636,7 @@ describe('week preview (#885)', () => {
         });
 
         it('an empty plan shows No exercises to review. and offers no preview (criterion 30)', async () => {
-            scope = 'all';
+            scope = ALL;
             const { region } = await openWith(EMPTY_ALL);
 
             expect(region.dataset.reviewState).toBe('empty');
@@ -644,7 +645,7 @@ describe('week preview (#885)', () => {
         });
 
         it('a failed All load with the preview closed shows the review\'s error state, with no preview control', async () => {
-            scope = 'all';
+            scope = ALL;
             const { api, region } = await openWith(WEEK_EXAMPLE);
 
             emit('workout-plan:volume-affecting-change');
@@ -826,7 +827,7 @@ describe('week preview (#885)', () => {
 
     describe('controls and focus', () => {
         it('the preview button opens and closes once per click and keeps focus; a clicked count input gains no aria-expanded (AR-1)', async () => {
-            scope = 'all';
+            scope = ALL;
             const { api, region } = await openWith(WEEK_EXAMPLE);
             const button = previewButton(region);
             button.focus();
@@ -901,7 +902,7 @@ describe('week preview (#885)', () => {
             expect([previewButton(region), countInputs(region)]).toEqual([undefined, []]);
             expect(text(region)).not.toContain(WEEK_SCOPE);
 
-            scope = 'all';
+            scope = ALL;
             await refreshWith(api, WEEK_EXAMPLE, 'workout-plan:view-change');
             expect(previewButton(region).getAttribute('aria-expanded')).toBe('true');
             expect([countState(region), headlines(region)]).toEqual([[[WEEK_A, '2'], [WEEK_B, '1']], ['12 prescribed sets']]);
@@ -1219,7 +1220,7 @@ describe('week preview (#885)', () => {
             expect([headingText(region), headlines(region), countInputs(region)]).toEqual([`Routine review: ${WEEK_A}`, ['3 prescribed sets'], []]);
 
             // The dropped All result pruned nothing.
-            scope = 'all';
+            scope = ALL;
             await refreshWith(api, asEdit(WEEK_BOUNDS), 'workout-plan:view-change');
             expect(countState(region)).toEqual([[WEEK_A, '1'], [WEEK_B, '0'], [WEEK_C, '0']]);
         });
@@ -1259,5 +1260,92 @@ describe('week preview (#885)', () => {
             expect(statusText(region)).toBe('Week preview updated: 13 prescribed sets.');
             expect(lines(region, '.routine-review__muscle-total')[0]).toBe('Biceps — at least 7 credits');
         });
+    });
+});
+
+// Routine tab identity (#886).
+const UNASSIGNED_NOTE = 'These exercises have no routine name. They’re included in All. To review them separately, '
+    + 'select All → Preview a week, set Unassigned (no routine name) to 1, and set every other routine to 0.';
+const UNASSIGNED_HEADING = 'Routine review: Unassigned (no routine name)';
+
+describe('routine tab identity (#886)', () => {
+    it('a routine named all is reviewed as that routine: a POST with its name, its own label and no preview (criterion 5)', async () => {
+        scope = 'all';
+        const { api, region } = await openWith(chestOnly('Synthetic Flat Press', 3, { kind: 'routine', routine: 'all', routines: ['all'] }));
+
+        expect(api.post.mock.calls).toEqual([['/api/routine_review', { routine: 'all' }, OPTIONS]]);
+        expect(api.get).not.toHaveBeenCalled();
+        expect([region.dataset.reviewState, headingText(region)]).toEqual(['ready', 'Routine review: all']);
+        expect([previewButton(region), countInputs(region)]).toEqual([undefined, []]);
+    });
+
+    it('the Unassigned tab sends no request and shows the note, and All then loads as before (criterion 6)', async () => {
+        scope = UNASSIGNED;
+        const { api, toggle, region } = mount();
+
+        toggle.click();
+
+        expect(api.calls).toHaveLength(0);
+        expect([region.dataset.reviewState, handled(region), headingText(region)]).toEqual(['unavailable', 1, UNASSIGNED_HEADING]);
+        expect([statusText(region), lines(region, '.routine-review__note'), previewButton(region)]).toEqual(['', [UNASSIGNED_NOTE], undefined]);
+        expect(() => reviewRequest(UNASSIGNED)).toThrow();
+
+        // A plan refresh draws the note again and still sends nothing.
+        emit('workout-plan:volume-affecting-change');
+        expect([api.calls.length, region.dataset.reviewState, handled(region)]).toEqual([0, 'unavailable', 2]);
+
+        scope = ALL;
+        emit('workout-plan:view-change');
+        expect(api.get.mock.calls).toEqual([['/api/routine_review', OPTIONS]]);
+        api.calls[0].respond(WEEK_EXAMPLE);
+        await flush();
+        expect([region.dataset.reviewState, headingText(region), headlines(region)])
+            .toEqual(['ready', `Routine review: ${ALL_SCOPE}`, ['7 prescribed sets']]);
+        expect(text(region)).not.toContain(UNASSIGNED_NOTE);
+    });
+
+    it('a review in flight when the tab switches to Unassigned changes nothing when it returns (criterion 15)', async () => {
+        const { api, toggle, region } = mount();
+        toggle.click();
+        scope = UNASSIGNED;
+        emit('workout-plan:view-change');
+        const before = handled(region);
+
+        api.calls[0].respond(POPULATED);
+        await flush();
+
+        expect(api.calls).toHaveLength(1);
+        expect([handled(region), region.dataset.reviewState, headingText(region)]).toEqual([before + 1, 'unavailable', UNASSIGNED_HEADING]);
+        expect(lines(region, '.routine-review__note')).toEqual([UNASSIGNED_NOTE]);
+        expect(text(region)).not.toContain('prescribed sets');
+    });
+
+    it('week counts set on All survive Unassigned, a routine tab and All again, with an All read and an edit pending (criterion 16)', async () => {
+        const { api, region } = await openWeek();
+        commitCount(countInput(region, WEEK_A), 2);
+        commitCount(countInput(region, WEEK_B), 1);
+        expect(headlines(region)).toEqual(['12 prescribed sets']);
+
+        // An All read is pending when the tab switches to Unassigned; it returns, then an edit fails there.
+        emit('workout-plan:volume-affecting-change');
+        scope = UNASSIGNED;
+        emit('workout-plan:view-change');
+        api.calls[1].respond(WEEK_EXAMPLE);
+        await flush();
+        beginPlanEdit('add', WEEK_A)(false);
+        await flush();
+        expect([api.calls.length, region.dataset.reviewState, statusText(region)]).toEqual([2, 'unavailable', '']);
+        expect(lines(region, '.routine-review__note')).toEqual([UNASSIGNED_NOTE]);
+
+        scope = WEEK_A;
+        await refreshWith(api, chestOnly('Bench Press', 3, { kind: 'routine', routine: WEEK_A, routines: [WEEK_A] }),
+            'workout-plan:view-change');
+        scope = ALL;
+        await refreshWith(api, WEEK_EXAMPLE, 'workout-plan:view-change');
+
+        expect(api.calls.map(call => call.method)).toEqual(['GET', 'GET', 'POST', 'GET']);
+        expect(previewButton(region).getAttribute('aria-expanded')).toBe('true');
+        expect([headingText(region), countState(region), headlines(region)])
+            .toEqual([`Routine review: ${WEEK_SCOPE}`, [[WEEK_A, '2'], [WEEK_B, '1']], ['12 prescribed sets']]);
     });
 });

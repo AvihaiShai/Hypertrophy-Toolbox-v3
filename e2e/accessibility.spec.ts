@@ -31,7 +31,7 @@ import {
   selectExercise, SIX_SUGGESTION_TYPES, suggestionCards, withScoredBench,
 } from './progression-fixture';
 import {
-  addPlanRow, BENCH, loadPlan, planData, planPost, planRow, planRows, ROUTINE_A, routineTab, ROW, SQUAT,
+  addPlanRow, allTab, BENCH, loadPlan, planData, planPost, planRow, planRows, ROUTINE_A, routineTab, ROW, SQUAT,
 } from './workout-plan-fixture';
 import { summaryResponse } from './summary-records';
 import { LONG_EXERCISE, PROFILE_DASHBOARD, serveProfileDashboard } from './profile-view-fixture';
@@ -1287,7 +1287,7 @@ test.describe('Routine Review accessibility', () => {
         await setThemeAndSettle(page, theme);
         const toggle = page.locator('#routine-review-toggle');
         const region = page.locator('#routine-review');
-        await routineTab(page, 'all').click();
+        await allTab(page).click();
         await expect(toggle).toHaveAttribute('aria-expanded', 'false');
         await toggle.click();
         await expect(region).toHaveAttribute('data-review-state', 'ready');
@@ -1336,9 +1336,9 @@ test.describe('Routine Review accessibility', () => {
       const toggle = page.locator('#routine-review-toggle');
       const region = page.locator('#routine-review');
       const status = region.getByRole('status');
-      await routineTab(page, 'all').focus();
+      await allTab(page).focus();
       await page.keyboard.press('Enter');
-      await expect(routineTab(page, 'all')).toHaveAttribute('aria-selected', 'true');
+      await expect(allTab(page)).toHaveAttribute('aria-selected', 'true');
       await pressUntilFocused(page, toggle, 'Tab');
       await page.keyboard.press('Enter');
       await expect(region).toHaveAttribute('data-review-state', 'ready');

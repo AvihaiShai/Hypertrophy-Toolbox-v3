@@ -11,7 +11,7 @@ import {
 import { expect, ROUTES, test } from './strict-fixtures';
 import {
   DEADLIFT, LONG_EXERCISE, ROUTINE_A, SQUAT, details, editVisualPlanFixture, planPost,
-  planRow, planRows, routineTab,
+  allTab, planRow, planRows,
 } from './workout-plan-fixture';
 import {
   filledPlanActions, filterToggle, moreButton, phonePlanProblems, planTable, planViewToggle,
@@ -52,7 +52,7 @@ function measurePlan(main: Element) {
   const selected = main.querySelector('#routine-tabs [aria-selected="true"]');
   return {
     state: main.querySelector('[data-plan-state]')?.getAttribute('data-plan-state') ?? null,
-    selected: selected?.getAttribute('data-routine') ?? null,
+    selected: selected ? (selected.id === 'tab-all' ? 'all' : selected.getAttribute('data-routine')) : null,
     rowCount: body.querySelectorAll('tr[data-exercise-id]').length,
     cardCount: cards.length,
     gridColumns: bodyStyle.gridTemplateColumns.match(/[\d.]+px/g)?.length ?? 0,
@@ -447,7 +447,8 @@ test('measure the Workout Plan on its own seeded server', async ({ page, baseURL
           await fontsLoaded(page);
           await freezeMotion(page);
           if (populated) await expect(planRows(page).first()).toBeVisible();
-          const initial = await page.locator('#routine-tabs [aria-selected="true"]').getAttribute('data-routine');
+          const initial = await page.locator('#routine-tabs [aria-selected="true"]')
+            .evaluate(tab => tab.id === 'tab-all' ? 'all' : tab.getAttribute('data-routine'));
           record(label + ' opening tab', initial === (populated ? ROUTINE_A : 'all'));
           if (populated && ((width === 320 && scale === 8) || (width === 1440 && scale === 6))) {
             const paint = await readOpeningPaint(page);
@@ -468,7 +469,7 @@ test('measure the Workout Plan on its own seeded server', async ({ page, baseURL
           }
 
           for (const tab of populated && initial !== 'all' ? ['opening', 'all'] : ['opening']) {
-            if (tab === 'all') await routineTab(page, 'all').click();
+            if (tab === 'all') await allTab(page).click();
             if (populated) {
               await expect(planRows(page)).toHaveCount(tab === 'opening' && initial === ROUTINE_A ? openingIds.length : rows.length);
             } else {

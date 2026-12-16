@@ -6,10 +6,10 @@
 // module only scales row-level items and re-derives the five aggregates ADR-017 names
 // from them: prescribed sets, not-counted rows and sets with `incomplete`, unresolved
 // appearances and affected sets, `lower_bound`, and muscle credits.
-import { compareRoutines, parseRoutine } from './workout-plan-helpers.js';
+import { entryLabel, entryOf, routineEntries, UNASSIGNED } from './workout-plan-helpers.js';
 
-/** The count entry for rows with no routine name. A Symbol, so a routine named "Unassigned" never merges with it. */
-export const UNASSIGNED = Symbol('Unassigned');
+// The count entries are the routine tabs' keys (#886).
+export { entryLabel, entryOf, UNASSIGNED };
 export const MAX_COUNT = 7;
 
 // A valid floating-point number, as the HTML number input defines one.
@@ -17,29 +17,9 @@ const NUMBER = /^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 
 const sum = values => values.reduce((total, value) => total + value, 0);
 
-/** The entry a row belongs to: its routine, or UNASSIGNED when the routine is blank after trim(). */
-export function entryOf(routine) {
-    return typeof routine === 'string' && routine.trim() !== '' ? routine : UNASSIGNED;
-}
-
 /** The count entries: each named routine in the routine tabs' order, then Unassigned when any row has no routine name. */
 export function weekEntries(data) {
-    const found = new Set([...data.exercises, ...data.excluded, ...data.unsupported_format].map(item => entryOf(item.routine)));
-    // compareRoutines() is the tabs' order; code-point order breaks its ties, so the order never depends on row order.
-    const named = [...found].filter(entry => entry !== UNASSIGNED)
-        .sort((a, b) => compareRoutines(a, b) || (a < b ? -1 : Number(a > b)));
-    return found.has(UNASSIGNED) ? [...named, UNASSIGNED] : named;
-}
-
-/**
- * An entry as the routine tabs show it, or "Unassigned (no routine name)", which a routine
- * named "Unassigned" never reads as. Never the All scope's label, even for a routine named "all".
- */
-export function entryLabel(entry) {
-    if (entry === UNASSIGNED) return 'Unassigned (no routine name)';
-    const { env, program, workout } = parseRoutine(entry);
-    const parts = [env, program, workout].filter(Boolean);
-    return parts.length ? parts.join(' · ') : String(entry ?? '');
+    return routineEntries([...data.exercises, ...data.excluded, ...data.unsupported_format].map(item => item.routine));
 }
 
 /**

@@ -21,7 +21,7 @@ import type { Locator, Page } from '@playwright/test';
 import { test as guardedTest } from './console-guard';
 import {
   BENCH, DEADLIFT, ROUTINE_A, ROUTINE_B, ROW, SQUAT, addPlanRow, details, loadPlan, planData,
-  planPost, planRow, planRows, routineTab,
+  allTab, planPost, planRow, planRows, routineTab,
 } from './workout-plan-fixture';
 import { filterToggle, setDetails, setPlanView, setSupersetChoice } from './workout-plan-redesign';
 import { armMotion, noNamedMotion, observed, ordinaryWitness, readMotion } from './motion-feedback';
@@ -917,7 +917,7 @@ guardedTest.describe('Plan redesign characterization', () => {
       const after = await planData(page.request);
       expect(after.filter(record => record.routine !== routine).map(record => [record.id, record.exercise_order]))
         .toEqual(other.map(record => [record.id, record.exercise_order]));
-      await routineTab(page, 'all').click();
+      await allTab(page).click();
       const byRoutine = [ROUTINE_A, ROUTINE_B].flatMap(name => name === routine ? [last, first] : other);
       await expect(planRows(page).locator('.exercise-name')).toHaveText(byRoutine.map(row => row.exercise));
     });
