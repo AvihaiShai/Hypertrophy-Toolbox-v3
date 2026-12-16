@@ -675,10 +675,15 @@ test.describe('Imperial training workflows', () => {
     const settings = await configurationTab(page);
     await page.goto(ROUTES.WORKOUT_LOG);
     const cell = page.locator('[data-field="scored_weight"]').first();
-    await cell.locator('.log-trigger').click();
+    const trigger = cell.locator('.log-trigger');
+    // #937: the unit names the weight, so it sits beside "Weight", not after the exercise.
+    const checkTrigger = (unit: 'lb' | 'kg') =>
+      expect(trigger).toHaveAccessibleName(new RegExp(`^Edit logged Weight \\(${unit}\\) for ${BENCH}(\\s|$)`));
+    await checkTrigger('lb');
+    await trigger.click();
     const editor = cell.locator('input');
     const checkNames = async (unit: 'lb' | 'kg') => {
-      const name = `Logged Weight for ${BENCH} (${unit})`;
+      const name = `Logged Weight (${unit}) for ${BENCH}`;
       await expect(editor).toHaveAccessibleName(name);
       await expect(cell.locator('.number-spinner-minus')).toHaveAccessibleName(`Decrease ${name}`);
       await expect(cell.locator('.number-spinner-plus')).toHaveAccessibleName(`Increase ${name}`);
@@ -694,7 +699,8 @@ test.describe('Imperial training workflows', () => {
     await readSuccess(await save);
     await expect(cell.locator('.log-field-label')).toHaveText('Weight (kg)');
     expect((await logs(request))[0].scored_weight).toBeCloseTo(45.359237, 10);
-    await cell.locator('.log-trigger').click();
+    await checkTrigger('kg');
+    await trigger.click();
     await checkNames('kg');
     await switchFromOtherTab(page, settings, 'imperial');
     await checkNames('lb');

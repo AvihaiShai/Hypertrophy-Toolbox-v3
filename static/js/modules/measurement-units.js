@@ -143,7 +143,7 @@ export function setMeasurement(input, metric, kind = 'weight') {
         if (scoreCell) {
             const exercise = scoreCell.closest('tr').querySelector('.exercise-name').textContent;
             scoreCell.querySelector('.log-field-label').textContent = `Weight (${weightUnit()})`;
-            input.setAttribute('aria-label', `Logged Weight for ${exercise} (${weightUnit()})`);
+            input.setAttribute('aria-label', `Logged Weight (${weightUnit()}) for ${exercise}`);
             refreshSpinnerNames(input);
         }
         for (const label of input.labels ?? []) {
