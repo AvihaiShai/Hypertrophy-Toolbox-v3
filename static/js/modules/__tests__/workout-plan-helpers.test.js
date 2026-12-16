@@ -1,6 +1,14 @@
 import { describe, it, expect } from 'vitest';
 
-import { volumeColorClass, planPreviewData, equipmentForEnvironment } from '../workout-plan-helpers.js';
+import {
+    ALL,
+    entryLabel,
+    equipmentForEnvironment,
+    openingRoutineKey,
+    planPreviewData,
+    routineTabSuffixes,
+    volumeColorClass,
+} from '../workout-plan-helpers.js';
 
 describe('volumeColorClass', () => {
     it('returns blue at or below 0.8', () => {
@@ -80,5 +88,40 @@ describe('equipmentForEnvironment', () => {
         expect(equipmentForEnvironment('anything')).toEqual([
             'Dumbbells', 'Bodyweight', 'Band', 'Kettlebells', 'Trx', 'Medicine_Ball'
         ]);
+    });
+});
+
+describe('routine tab keys', () => {
+    it('opens on the first named routine, or ALL when no row has a routine name', () => {
+        const rows = routines => routines.map(routine => ({ routine }));
+        expect(openingRoutineKey(rows(['', '   ', '\t', null]))).toBe(ALL);
+        expect(openingRoutineKey(rows(['   ', 'GYM - Full Body - Workout B', 'GYM - Full Body - Workout A'])))
+            .toBe('GYM - Full Body - Workout A');
+        // A routine named "all" is a named key like any other.
+        expect(openingRoutineKey(rows(['GYM - Full Body - Workout A', '', 'all']))).toBe('all');
+    });
+
+    it('suffixes only the tab labels that would read alike, and never repeats a label', () => {
+        expect(routineTabSuffixes(['all'])).toEqual(new Map([['all', ' (routine)']]));
+        const names = ['all', 'All', ' ALL '];
+        expect(names.map(name => entryLabel(name) + routineTabSuffixes(names).get(name)))
+            .toEqual(['all (routine 1)', 'All (routine 2)', 'ALL (routine 3)']);
+        expect(routineTabSuffixes(['A', ' A'])).toEqual(new Map([['A', ' (routine 1)'], [' A', ' (routine 2)']]));
+        expect(routineTabSuffixes(['Unassigned (no routine name)']))
+            .toEqual(new Map([['Unassigned (no routine name)', ' (routine)']]));
+        expect(routineTabSuffixes(['Unknown', 'Unassigned', 'GYM - Full Body - Workout A']))
+            .toEqual(new Map([['Unknown', ''], ['Unassigned', ''], ['GYM - Full Body - Workout A', '']]));
+
+        // A generated label skips any label a routine already has.
+        expect(routineTabSuffixes(['All', 'All (routine)']))
+            .toEqual(new Map([['All', ' (routine 2)'], ['All (routine)', '']]));
+        expect(routineTabSuffixes(['all', 'All', 'all (routine 1)']))
+            .toEqual(new Map([['all', ' (routine 2)'], ['All', ' (routine 3)'], ['all (routine 1)', '']]));
+
+        const mixed = ['all', 'All', ' ALL ', 'Unassigned (no routine name)', 'All (routine)', 'all (routine 1)'];
+        const suffixes = routineTabSuffixes(mixed);
+        const forms = [...mixed.map(name => entryLabel(name) + suffixes.get(name)), 'All', 'Unassigned (no routine name)']
+            .map(label => label.replace(/\s+/g, ' ').trim().toLowerCase());
+        expect(new Set(forms).size).toBe(forms.length);
     });
 });

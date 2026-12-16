@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { ALL } from '../workout-plan-helpers.js';
 import { workoutPlanState } from '../workout-plan-state.js';
 
 describe('workoutPlanState', () => {
@@ -10,7 +11,7 @@ describe('workoutPlanState', () => {
             'selectedExerciseIds',
             'supersetColorMap',
         ]);
-        expect(workoutPlanState.currentRoutineTabFilter).toBe('all');
+        expect(workoutPlanState.currentRoutineTabFilter).toBe(ALL);
         expect(workoutPlanState.allExercisesCache).toEqual([]);
         expect(workoutPlanState.selectedExerciseIds).toBeInstanceOf(Set);
         expect(workoutPlanState.supersetColorMap).toBeInstanceOf(Map);

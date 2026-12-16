@@ -11,6 +11,7 @@ import { isHandledApiError, logApiError } from './fetch-wrapper.js';
 import { postPlanEdit } from './plan-membership.js';
 import { notifyVolumeAffectingPlanChange } from './workout-plan-events.js';
 import {
+    ALL,
     buildAddExercisePayload,
     clampToAttrRange,
     collectMissingAddFields,
@@ -312,7 +313,7 @@ async function sendExerciseData(exerciseData) {
         const data = await postPlanEdit('/add_exercise', exerciseData, { showErrorToast: false });
         const { routine } = exerciseData;
         const { currentRoutineTabFilter } = workoutPlanState;
-        const exerciseHiddenByTab = currentRoutineTabFilter !== 'all' && currentRoutineTabFilter !== routine;
+        const exerciseHiddenByTab = currentRoutineTabFilter !== ALL && currentRoutineTabFilter !== routine;
         const message = exerciseHiddenByTab
             ? `Exercise added to ${routine}. Open that routine's tab to see it.`
             : data.message || data.data?.message || 'Exercise added successfully';

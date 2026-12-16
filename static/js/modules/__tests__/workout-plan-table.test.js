@@ -11,10 +11,13 @@ vi.mock('../workout-plan-media.js', () => ({
 }));
 
 import { api } from '../fetch-wrapper.js';
+import { ALL, UNASSIGNED } from '../workout-plan-helpers.js';
 import { workoutPlanState } from '../workout-plan-state.js';
 import {
     configureWorkoutPlanTable,
     handleViewModeChange,
+    initializeRoutineTabs,
+    updateRoutineTabs,
     updateRowMetadata,
     updateWorkoutPlanTable,
 } from '../workout-plan-table.js';
@@ -150,7 +153,7 @@ describe('grouped Plan table cells', () => {
             initializeSupersetActions: () => {},
             refreshPlan: () => {},
         });
-        workoutPlanState.currentRoutineTabFilter = 'all';
+        workoutPlanState.currentRoutineTabFilter = ALL;
         workoutPlanState.allExercisesCache = [];
     });
 
@@ -263,5 +266,141 @@ describe('grouped Plan table cells', () => {
         expect(saved.getAttribute('aria-label')).toBe('Edit Min Rep: 9');
         expect(min.hasAttribute('aria-busy')).toBe(false);
         expect(reps.querySelector('[data-field="max_rep_range"] .ui-field').getAttribute('aria-label')).toBe('Edit Max Rep: 12');
+    });
+});
+
+// Copied from templates/workout_plan.html (the routine tab strip).
+const TABS_FIXTURE = `
+    <ul class="ui-tabs" id="routine-tabs" role="tablist" aria-label="Filter workout plan by routine">
+        <li class="routine-tab ui-tabs__item" role="presentation">
+            <button class="routine-tab-btn ui-tab" id="tab-all" type="button" data-routine-scope="all" role="tab" aria-selected="false" aria-controls="workout_plan_table_body">
+                <span class="tab-label">All</span>
+                <span class="tab-count" id="tab-count-all"></span>
+            </button>
+        </li>
+    </ul>
+`;
+
+describe('routine tabs', () => {
+    beforeEach(() => {
+        document.body.innerHTML = TABS_FIXTURE + TABLE_FIXTURE;
+        localStorage.clear();
+        sessionStorage.clear();
+        viewMode = 'simple';
+        vi.stubGlobal('FilterViewMode', filterViewMode);
+        vi.stubGlobal('Sortable', { create: vi.fn() });
+        configureWorkoutPlanTable({
+            onSwap: () => {},
+            onRoutineTabSelect: () => {},
+            onSupersetToggle: () => {},
+            onExecutionStyleClick: () => {},
+            updateSupersetActionButtons: () => {},
+            initializeSupersetActions: () => {},
+            refreshPlan: () => {},
+        });
+        workoutPlanState.currentRoutineTabFilter = ALL;
+        initializeRoutineTabs();
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    // One row per routine, with ids 1, 2, 3... in the order given.
+    function showPlan(routines) {
+        const rows = routines.map((routine, index) => planRow({ id: index + 1, routine }));
+        workoutPlanState.allExercisesCache = rows;
+        updateRoutineTabs(rows);
+    }
+
+    const tabs = () => [...document.querySelectorAll('#routine-tabs [role="tab"]')];
+    const allTab = () => document.getElementById('tab-all');
+    const namedTab = name => tabs().find(tab => tab.getAttribute('data-routine') === name);
+    const unassignedTab = () => document.querySelector('#routine-tabs [data-routine-scope="unassigned"]');
+    const label = tab => tab.querySelector('.tab-label').textContent;
+    const count = tab => tab.querySelector('.tab-count').textContent;
+    const selectedTabs = () => tabs().filter(tab => tab.getAttribute('aria-selected') === 'true');
+    const shownIds = () => [...document.querySelectorAll('#workout_plan_table_body tr[data-exercise-id]')]
+        .map(row => Number(row.dataset.exerciseId))
+        .sort((a, b) => a - b);
+
+    it('renders one Unassigned tab last, a tab per named routine and a unique id for each', () => {
+        const named = ['Unknown', 'Unassigned', 'all', 'GYM - Full Body - Workout A', 'A/B', 'A-B'];
+        showPlan(['', '   ', '\t', ...named]);
+
+        const all = tabs();
+        expect(all).toHaveLength(8);
+        expect(new Set(all.map(tab => tab.id)).size).toBe(8);
+        expect(all.slice(1).map(tab => tab.id)).toEqual(all.slice(1).map((_, index) => `routine-tab-${index}`));
+        expect(allTab().getAttribute('data-routine-scope')).toBe('all');
+        expect(allTab().hasAttribute('data-routine')).toBe(false);
+        expect(count(allTab())).toBe('9');
+
+        const unassigned = unassignedTab();
+        expect(all.at(-1)).toBe(unassigned);
+        expect(unassigned.hasAttribute('data-routine')).toBe(false);
+        expect(label(unassigned)).toBe('Unassigned (no routine name)');
+        expect(count(unassigned)).toBe('3');
+
+        const namedTabs = all.filter(tab => tab.getAttribute('data-routine-scope') === 'routine');
+        expect(namedTabs.map(tab => tab.getAttribute('data-routine')).sort()).toEqual([...named].sort());
+        expect(namedTabs.map(count)).toEqual(named.map(() => '1'));
+        expect(label(namedTab('Unknown'))).toBe('Unknown');
+        expect(label(namedTab('Unassigned'))).toBe('Unassigned');
+        expect(label(namedTab('all'))).toBe('all (routine)');
+        // No tab falls back to placeholder text for a missing name.
+        expect(all.map(label).filter(text => ['', 'N/A', 'Unknown'].includes(text.trim()))).toEqual(['Unknown']);
+        expect(selectedTabs()).toEqual([allTab()]);
+    });
+
+    it('shows exactly the rows of the clicked tab and selects only that tab', () => {
+        showPlan(['all', 'All', ' ALL ', '', '  ', 'A/B', 'A-B']);
+
+        const cases = [
+            [namedTab('all'), 'all', [1]],
+            [namedTab('All'), 'All', [2]],
+            [namedTab(' ALL '), ' ALL ', [3]],
+            [unassignedTab(), UNASSIGNED, [4, 5]],
+            [namedTab('A/B'), 'A/B', [6]],
+            [namedTab('A-B'), 'A-B', [7]],
+            [allTab(), ALL, [1, 2, 3, 4, 5, 6, 7]],
+        ];
+        for (const [tab, key, ids] of cases) {
+            tab.click();
+            expect(selectedTabs(), tab.id).toEqual([tab]);
+            expect(workoutPlanState.currentRoutineTabFilter, tab.id).toBe(key);
+            expect(shownIds(), tab.id).toEqual(ids);
+        }
+    });
+
+    it('shows routine names with markup, quotes, brackets and backslashes as literal text', () => {
+        const names = ['<img src=x onerror=alert(1)>', 'Say "hi"', 'a[b]', 'back\\slash', 'A/B'];
+        showPlan(names);
+
+        names.forEach((name, index) => {
+            const tab = namedTab(name);
+            expect(label(tab), name).toBe(name);
+            tab.click();
+            expect(selectedTabs(), name).toEqual([tab]);
+            expect(shownIds(), name).toEqual([index + 1]);
+        });
+        expect(document.querySelector('#routine-tabs img')).toBeNull();
+    });
+
+    it('returns to All when a refresh leaves the selected named, Unassigned or "all" tab with no rows', () => {
+        const selections = [
+            [() => namedTab('GYM - Full Body - Workout A'), ['all', '', 'B']],
+            [unassignedTab, ['GYM - Full Body - Workout A', 'all', 'B']],
+            [() => namedTab('all'), ['GYM - Full Body - Workout A', '', 'B']],
+        ];
+        for (const [findTab, remaining] of selections) {
+            showPlan(['GYM - Full Body - Workout A', 'all', '', 'B']);
+            findTab().click();
+            expect(allTab().getAttribute('aria-selected')).toBe('false');
+
+            showPlan(remaining);
+            expect(workoutPlanState.currentRoutineTabFilter).toBe(ALL);
+            expect(selectedTabs()).toEqual([allTab()]);
+        }
     });
 });

@@ -99,11 +99,71 @@ export function compareRoutines(a, b) {
     return parsedA.workout.localeCompare(parsedB.workout);
 }
 
-export function applyRoutineTabFilter(exercises, routineFilter) {
-    if (routineFilter === 'all') {
-        return exercises;
-    }
-    return exercises.filter(ex => ex.routine === routineFilter);
+// Routine identity (#886). A routine tab and a week-preview count are keyed by the exact stored
+// name, or by one of these Symbols, so no routine name can be mistaken for either.
+export const ALL = Symbol('All');
+export const UNASSIGNED = Symbol('Unassigned');
+
+/** The key a row belongs to: its routine, or UNASSIGNED when the routine is blank after trim(). */
+export function entryOf(routine) {
+    return typeof routine === 'string' && routine.trim() !== '' ? routine : UNASSIGNED;
+}
+
+/**
+ * A key as text: "GYM · Full Body · Workout A", or "Unassigned (no routine name)", which a routine
+ * named "Unassigned" never reads as. Never the All scope's label, even for a routine named "all".
+ */
+export function entryLabel(entry) {
+    if (entry === UNASSIGNED) return 'Unassigned (no routine name)';
+    const { env, program, workout } = parseRoutine(entry);
+    const parts = [env, program, workout].filter(Boolean);
+    return parts.length ? parts.join(' · ') : String(entry ?? '');
+}
+
+/** The distinct keys of `routines` in tab order: each named routine, then UNASSIGNED when any is blank. */
+export function routineEntries(routines) {
+    const found = new Set(routines.map(entryOf));
+    // Code-point order breaks compareRoutines() ties, so the order never depends on row order.
+    const named = [...found].filter(entry => entry !== UNASSIGNED)
+        .sort((a, b) => compareRoutines(a, b) || (a < b ? -1 : Number(a > b)));
+    return found.has(UNASSIGNED) ? [...named, UNASSIGNED] : named;
+}
+
+/** The tab a plan opens on: its first named routine, or ALL when no row has a routine name. */
+export function openingRoutineKey(exercises) {
+    const [first] = routineEntries(exercises.map(exercise => exercise.routine));
+    return typeof first === 'string' ? first : ALL;
+}
+
+/**
+ * The suffix each named tab needs so that no two tabs read alike, as a Map from name to suffix
+ * ('' for most). `names` is in tab order. Case and spacing alone are not a difference, because a
+ * screen reader does not announce them. A suffixed label never repeats another routine's label.
+ */
+export function routineTabSuffixes(names) {
+    const comparable = label => label.replace(/\s+/g, ' ').trim().toLowerCase();
+    const special = ['All', entryLabel(UNASSIGNED)].map(comparable);
+    const labels = names.map(name => comparable(entryLabel(name)));
+    const reserved = new Set([...special, ...labels]);
+    return new Map(names.map((name, index) => {
+        const label = labels[index];
+        const alone = labels.indexOf(label) === labels.lastIndexOf(label);
+        if (alone && !special.includes(label)) return [name, ''];
+        let number = 1;
+        let suffix = alone ? ' (routine)' : ' (routine 1)';
+        while (reserved.has(label + suffix)) {
+            number += 1;
+            suffix = ` (routine ${number})`;
+        }
+        reserved.add(label + suffix);
+        return [name, suffix];
+    }));
+}
+
+/** The rows a tab shows. `key` is ALL, UNASSIGNED or a routine's exact stored name. */
+export function applyRoutineTabFilter(exercises, key) {
+    if (key === ALL) return exercises;
+    return exercises.filter(exercise => entryOf(exercise.routine) === key);
 }
 
 export function renderExecutionStyleBadge(exercise) {

@@ -43,7 +43,7 @@ MARKDOWN_PATH = REPO_ROOT / "docs" / "test_inventory" / "TEST_INVENTORY.md"
 # are the point of the file: if the artifact and these disagree, one of them is
 # wrong and a human decides which -- regenerating is only the right repair when
 # the JS suite really did change.
-EXPECTED_TOTAL_CASES = 532
+EXPECTED_TOTAL_CASES = 543
 EXPECTED_TOTAL_FILES = 24
 EXPECTED_PER_FILE = {
     "static/js/modules/__tests__/configuration.test.js": 15,
@@ -55,7 +55,7 @@ EXPECTED_PER_FILE = {
     "static/js/modules/__tests__/measurement-units.test.js": 20,
     "static/js/modules/__tests__/plan-membership.test.js": 2,
     "static/js/modules/__tests__/recovery-notice.test.js": 6,
-    "static/js/modules/__tests__/routine-review.test.js": 61,
+    "static/js/modules/__tests__/routine-review.test.js": 65,
     "static/js/modules/__tests__/session-summary-helpers.test.js": 7,
     "static/js/modules/__tests__/summary-helpers.test.js": 31,
     "static/js/modules/__tests__/summary-tooltips.test.js": 1,
@@ -66,10 +66,10 @@ EXPECTED_PER_FILE = {
     "static/js/modules/__tests__/week-counts.test.js": 63,
     "static/js/modules/__tests__/week-preview.test.js": 49,
     "static/js/modules/__tests__/workout-controls-persistence.test.js": 35,
-    "static/js/modules/__tests__/workout-plan-helpers.test.js": 13,
-    "static/js/modules/__tests__/workout-plan-seams.test.js": 30,
+    "static/js/modules/__tests__/workout-plan-helpers.test.js": 15,
+    "static/js/modules/__tests__/workout-plan-seams.test.js": 31,
     "static/js/modules/__tests__/workout-plan-state.test.js": 2,
-    "static/js/modules/__tests__/workout-plan-table.test.js": 4,
+    "static/js/modules/__tests__/workout-plan-table.test.js": 8,
 }
 
 # A root that exists on neither platform, built the same way the payload's file

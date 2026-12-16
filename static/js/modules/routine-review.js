@@ -4,7 +4,7 @@
 //
 // - One routine is sent in a POST body and never in a URL, so the development
 //   server's request line never prints a routine name (C7). The All tab is a
-//   parameterless GET.
+//   parameterless GET. The Unassigned tab sends nothing and shows a note (#886).
 // - Nothing is stored: the review starts collapsed on every page load (criterion 36).
 // - A plan change while the review is closed sends nothing (criterion 19).
 // - Each load takes a ticket, and only the latest ticket renders, so a late
@@ -16,6 +16,7 @@
 //   D3). The counts live in this instance only, and a count change sends nothing.
 import { api as fetchApi } from './fetch-wrapper.js';
 import { entryLabel, entryOf, MAX_COUNT, parseCount, UNASSIGNED, weekEntries, weekTotal } from './week-preview.js';
+import { ALL } from './workout-plan-helpers.js';
 import { workoutPlanState } from './workout-plan-state.js';
 import { observeMembership } from './plan-membership.js';
 import { createWeekCounts } from './week-counts.js';
@@ -30,6 +31,8 @@ const WEEK_TOO_LARGE = 'Week totals are too large to calculate accurately. Reduc
 const TWO_METHODS = 'Routine review gives full credit for direct work and half credit for indirect work. '
     + 'Volume targets uses a different counting method, so the totals can differ.';
 const INCOMPLETE = 'Incomplete review — the muscle totals leave out sets the app could not credit.';
+const UNASSIGNED_NOTE = 'These exercises have no routine name. They’re included in All. To review them separately, '
+    + 'select All → Preview a week, set Unassigned (no routine name) to 1, and set every other routine to 0.';
 // The detail states each listed muscle's role in words, never by colour alone (criterion 9).
 const ROLE_WORDS = [
     ['direct', 'Direct — 1 credit per set'],
@@ -58,14 +61,15 @@ export function formatCredits(value) {
     return `${amount} ${amount === '1' ? 'credit' : 'credits'}`;
 }
 
-/** The scope line: "All routines, once each", or the routine as its tab shows it. */
+/** The scope line: "All routines, once each", "Unassigned (no routine name)", or the routine as its tab shows it. */
 export function scopeLabel(scope) {
-    return scope === 'all' ? ALL_ROUTINES : entryLabel(scope);
+    return scope === ALL ? ALL_ROUTINES : entryLabel(scope);
 }
 
-/** The review request for a scope. A routine name goes in the body, never in the URL (C7). */
+/** The review request for a scope. A routine name goes in the body, never in the URL (C7). Unassigned has none. */
 export function reviewRequest(scope) {
-    if (scope === 'all') return { method: 'GET', url: REVIEW_URL, body: null };
+    if (scope === UNASSIGNED) throw new Error('The Unassigned tab has no review request');
+    if (scope === ALL) return { method: 'GET', url: REVIEW_URL, body: null };
     return { method: 'POST', url: REVIEW_URL, body: { routine: scope } };
 }
 
@@ -185,7 +189,7 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
 
     /** The scope line reads as the week preview on All while it is open and has entries. */
     function weekMode(scope) {
-        return scope === 'all' && weekOpen && entries.length > 0;
+        return scope === ALL && weekOpen && entries.length > 0;
     }
 
     /**
@@ -234,7 +238,7 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
         input.dataset.reviewFocus = `count-${index}`;
         const item = appendLines(element('li', 'routine-review__week-count'), [label, input]);
         if (entry === UNASSIGNED) {
-            // Criterion 14's label wins over the tab's "Unknown" for this entry; the note says what it holds.
+            // The label matches the Unassigned tab's (#886); the note says what it holds.
             const note = element('span', 'routine-review__week-note', 'rows with no routine name');
             note.id = 'routine-review-week-unassigned-note';
             input.setAttribute('aria-describedby', note.id);
@@ -249,7 +253,7 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
      * The count list is rebuilt only for a new list of entries; otherwise its inputs stay.
      */
     function showWeekPanel(scope, state) {
-        const shown = scope === 'all' && entries.length > 0
+        const shown = scope === ALL && entries.length > 0
             && (state === 'ready' || state === 'updating' || (state === 'error' && weekOpen));
         if (!shown) {
             weekPanel.hidden = true;
@@ -380,7 +384,7 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
     }
 
     function showResult(scope, data) {
-        if (scope === 'all') acceptAll(data);
+        if (scope === ALL) acceptAll(data);
         // A change made during an update or after a failure is announced once, with this
         // result's totals, and only when this result shows the week (criterion 32).
         const announce = announcePending;
@@ -400,7 +404,7 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
         retry.type = 'button';
         retry.dataset.reviewFocus = 'retry';
         // No week totals until a new All payload is accepted (PR-F1); the counts are kept.
-        if (scope === 'all') allData = null;
+        if (scope === ALL) allData = null;
         render(scope, 'error', { statusContent: ['Review unavailable · ', retry] });
         shownScope = null;
     }
@@ -408,6 +412,14 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
     async function load() {
         const scope = getScope();
         const ticket = ++latest;
+        // Unassigned sends nothing. The ticket above still drops any response in flight.
+        if (scope === UNASSIGNED) {
+            announcePending = false;
+            render(scope, 'unavailable', { bodyContent: [element('p', 'routine-review__note', UNASSIGNED_NOTE)] });
+            shownScope = scope;
+            settle();
+            return;
+        }
         if (scope === shownScope) {
             // Same scope: keep the current result visible while it updates.
             region.dataset.reviewState = 'updating';
@@ -418,7 +430,7 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
             shownScope = null;
         }
 
-        const accept = scope === 'all' ? counts.beginRead() : null;
+        const accept = scope === ALL ? counts.beginRead() : null;
         const request = reviewRequest(scope);
         let data;
         try {
@@ -463,7 +475,7 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
 
     function beginEdit(kind, key) {
         const finish = counts.beginEdit(kind, key);
-        if (open && shownScope === 'all') {
+        if (open && shownScope === ALL) {
             region.dataset.reviewState = 'updating';
             region.setAttribute('aria-busy', 'true');
             status.textContent = 'Updating…';
@@ -475,13 +487,13 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
             if (remaining.length !== entries.length) {
                 entries = remaining;
                 if (!entries.length) announcePending = false;
-                if (open && shownScope === 'all' && weekOpen) {
-                    render('all', 'updating', { ...weekContent(allData), keepStatus: true });
+                if (open && shownScope === ALL && weekOpen) {
+                    render(ALL, 'updating', { ...weekContent(allData), keepStatus: true });
                 }
             }
             // Successful edits already trigger a volume event and table refresh.
             // A failure can also invalidate an overlapping read (T34).
-            if (!ok && open && getScope() === 'all' && !counts.pending) load();
+            if (!ok && open && getScope() === ALL && !counts.pending) load();
         };
     }
 
@@ -521,10 +533,10 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
     function onWeekToggle() {
         weekOpen = !weekOpen;
         const state = region.dataset.reviewState;
-        const result = shownScope === 'all' && allData !== null;
+        const result = shownScope === ALL && allData !== null;
         let content = {};
         if (result) content = weekOpen ? weekContent(allData) : { bodyContent: resultContent(allData) };
-        render('all', state, { ...content, keepStatus: state !== 'ready' });
+        render(ALL, state, { ...content, keepStatus: state !== 'ready' });
     }
 
     // A count commits on `change`, never on `input`, so nothing is announced while a value is
@@ -544,12 +556,12 @@ export function createRoutineReview({ toggle, region, getScope, api }) {
             return;
         }
         input.value = String(count);
-        if (shownScope !== 'all' || allData === null) {
+        if (shownScope !== ALL || allData === null) {
             announcePending = true;
             return;
         }
         const state = region.dataset.reviewState;
-        render('all', state, { ...weekContent(allData, true), keepStatus: state !== 'ready' });
+        render(ALL, state, { ...weekContent(allData, true), keepStatus: state !== 'ready' });
         if (state !== 'ready') announcePending = true;
     }
 

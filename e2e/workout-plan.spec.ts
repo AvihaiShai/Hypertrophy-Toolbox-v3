@@ -342,7 +342,7 @@ test.describe('Workout Plan Page', () => {
   });
 
   test('add exercise: adding to a routine hidden by the active tab names the routine in the toast', async ({ page }) => {
-    const allTab = page.locator('#routine-tabs [data-routine="all"]');
+    const allTabButton = allTab(page);
     const workoutATab = page.locator('#routine-tabs [data-routine="GYM - Full Body - Workout A"]');
     const workoutBTab = page.locator('#routine-tabs [data-routine="GYM - Full Body - Workout B"]');
     const exerciseSelect = page.locator(SELECTORS.EXERCISE_SEARCH);
@@ -366,7 +366,7 @@ test.describe('Workout Plan Page', () => {
     await selectDay('Workout A');
     await addExercise('Barbell Squat');
     await expect(workoutATab.locator('.tab-count')).toHaveText('1');
-    await expect(allTab).toHaveAttribute('aria-selected', 'true');
+    await expect(allTabButton).toHaveAttribute('aria-selected', 'true');
     await expect(toast).toBeVisible();
     await expect(toastBody).toHaveText('Exercise added successfully');
 
@@ -1406,7 +1406,7 @@ test.describe('Plan redesign acceptance', () => {
     await loadPlan(page);
     await waitForWorkoutPlanReady(page);
     const first = routineTab(page, ROUTINE_A);
-    const all = routineTab(page, 'all');
+    const all = allTab(page);
     const storage = () => page.evaluate(() => ({
       local: Object.fromEntries(Object.entries(localStorage).sort()),
       session: Object.fromEntries(Object.entries(sessionStorage).sort()),
@@ -1558,7 +1558,7 @@ test.describe('Plan redesign acceptance', () => {
     await field.getByRole('button').click();
     await field.getByRole('spinbutton').fill('5');
     const held = await holdNextRoute(page, '**/update_exercise');
-    const all = routineTab(page, 'all');
+    const all = allTab(page);
     await all.click();
     const route = await held.next;
     expect(route.request().method()).toBe('POST');
@@ -1907,7 +1907,7 @@ test.describe('Plan redesign characterization', () => {
     await planRows(page).getByRole('button', { name: 'Remove' }).click();
     expect((await deleted).ok()).toBe(true);
     await expect(routineTab(page, ROUTINE_A)).toHaveCount(0);
-    await expect(routineTab(page, 'all')).toHaveAttribute('aria-selected', 'true');
+    await expect(allTab(page)).toHaveAttribute('aria-selected', 'true');
     await expect(planRows(page).locator('.exercise-name')).toHaveText([DEADLIFT]);
   });
 
@@ -1924,7 +1924,7 @@ test.describe('Plan redesign characterization', () => {
     await planRows(page).getByRole('button', { name: 'Remove' }).click();
     expect((await deleted).ok()).toBe(true);
     await expect(routineTab(page, ROUTINE_A)).toHaveCount(0);
-    await expect(routineTab(page, 'all')).toHaveAttribute('aria-selected', 'true');
+    await expect(allTab(page)).toHaveAttribute('aria-selected', 'true');
     await expect(planRows(page).locator('.exercise-name')).toHaveText([DEADLIFT]);
 
     await expect(reviewToggle(page)).toHaveAttribute('aria-expanded', 'true');
@@ -3313,7 +3313,7 @@ test.describe('Grouped desktop Plan table', () => {
       await expect(planRows(page)).toHaveCount(records.length);
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       // The week preview lives in the review on All; every row is in routine A, so the table is the same.
-      if (weekOpen) await routineTab(page, 'all').click();
+      if (weekOpen) await allTab(page).click();
       if (reviewOpen) await openReview(page);
       if (weekOpen) {
         await openWeekPreview(page);
@@ -3834,7 +3834,7 @@ async function openWeekPreview(page: Page) {
 }
 
 async function openAllReview(page: Page) {
-  await routineTab(page, 'all').click();
+  await allTab(page).click();
   await openReview(page);
   await expect(reviewRegion(page)).toContainText(ALL_ROUTINES);
 }
@@ -3948,7 +3948,7 @@ test.describe('Routine Review', () => {
 
     // A tab click and a set edit while closed. The drawer refetches 150 ms after the edit's
     // event, so once its response is in, a closed review that reacted would have sent a request.
-    await routineTab(page, 'all').click();
+    await allTab(page).click();
     await routineTab(page, ROUTINE_A).click();
     const drawer = page.waitForResponse(response => new URL(response.url()).pathname === '/api/volume_progress');
     await editPlanSets(page, bench.id, 4);
@@ -4120,7 +4120,7 @@ test.describe('Routine Review', () => {
     ] as const) {
       const gate = await holdNextReview(page);
       try {
-        await routineTab(page, tab).click();
+        await (tab === 'all' ? allTab(page) : routineTab(page, tab)).click();
         await expect.poll(() => gate.requests.length, { message: `${label}: one review request is held` }).toBe(1);
         await expect(region).toHaveAttribute('data-review-state', 'loading');
         await expect(region).toContainText(label);
@@ -4316,7 +4316,7 @@ test.describe('Routine Review', () => {
     await openReview(page);
     await expect(region).toContainText(URL_SENTINEL_ROUTINE);
     await expect(region).toContainText(phrase('3 prescribed sets'));
-    await routineTab(page, 'all').click();
+    await allTab(page).click();
     await expect(region).toContainText(ALL_ROUTINES);
     await expect(region).toHaveAttribute('data-review-state', 'ready');
     await expect(region).toContainText(phrase('7 prescribed sets'));
@@ -4695,7 +4695,7 @@ test.describe('Routine Review', () => {
       await expect(weekCounts(page)).toHaveCount(0);
 
       // All, before the preview is opened, is the shipped review.
-      await routineTab(page, 'all').click();
+      await allTab(page).click();
       await expect(region).toHaveAttribute('data-review-state', 'ready');
       await expect(region).toContainText(ALL_ROUTINES);
       await expect(region).toContainText(phrase('16 prescribed sets'));
@@ -4705,8 +4705,8 @@ test.describe('Routine Review', () => {
 
       // Criteria 1, 2 and 29: one count per routine, in the tabs' order, every count at 0, and a prompt.
       await openWeekPreview(page);
-      const tabs = await page.locator('#routine-tabs button[data-routine]')
-        .evaluateAll(buttons => buttons.map(button => button.getAttribute('data-routine')).filter(routine => routine !== 'all'));
+      const tabs = await page.locator('#routine-tabs button[data-routine-scope="routine"]')
+        .evaluateAll(buttons => buttons.map(button => button.getAttribute('data-routine')));
       expect(tabs, 'precondition: the tab order').toEqual([lowercase, ROUTINE_A, ROUTINE_B, HOME_A]);
       const labels = [lowercase, LABEL_A, LABEL_B, HOME_A_LABEL];
       await expectWeekCounts(page, labels.map(label => [label, '0']));
@@ -4889,7 +4889,7 @@ test.describe('Routine Review', () => {
       await expect(weekToggle(page)).toHaveCount(0);
       await expect(weekCounts(page)).toHaveCount(0);
 
-      await routineTab(page, 'all').click();
+      await allTab(page).click();
       await expect(weekToggle(page)).toHaveAttribute('aria-expanded', 'true');
       await expectWeekCounts(page, [[LABEL_A, '2'], [LABEL_B, '1']]);
       await expectWeekText(page, week);
@@ -4946,7 +4946,7 @@ test.describe('Routine Review', () => {
       await addPlanRow(page.request, URL_SENTINEL_ROUTINE, REVIEW_BENCH);
       await addPlanRow(page.request, 'Aster Review Day', REVIEW_PULL_UPS, { sets: 4 });
       await loadPlan(page);
-      await routineTab(page, 'all').click();
+      await allTab(page).click();
       await expect(reviewToggle(page)).toHaveAttribute('aria-expanded', 'false');
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       // Plan thumbnails load lazily, and opening the review moves them into view. Load them all first,
@@ -5101,7 +5101,7 @@ test.describe('Routine Review', () => {
       await expect(weekToggle(page)).toHaveCount(0);
 
       await addThroughForm(page, REVIEW_BENCH, 3);
-      await routineTab(page, 'all').click();
+      await allTab(page).click();
       await expect(region).toHaveAttribute('data-review-state', 'ready');
       await expect(region).toContainText(ALL_ROUTINES);
       await expect(region).toContainText(phrase('3 prescribed sets'));
