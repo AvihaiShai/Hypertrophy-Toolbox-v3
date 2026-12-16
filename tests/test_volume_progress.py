@@ -719,10 +719,13 @@ def test_blank_pst_backfill_strategy_contributes_nothing_and_warns(
             "blank_pst_orphan": 0,
         }, mode
 
+    # DatabaseHandler's slow-query warning depends on machine load (#931).
     warnings = [
         record.getMessage()
         for record in caplog.records
-        if record.name == "hypertrophy_toolbox" and record.levelno == logging.WARNING
+        if record.name == "hypertrophy_toolbox"
+        and record.levelno == logging.WARNING
+        and not record.getMessage().startswith("Slow query detected")
     ]
     expected_per_mode = [
         f"blank_pst row leaked past backfill: {tokened}",
