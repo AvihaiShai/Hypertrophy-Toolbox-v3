@@ -29,7 +29,7 @@ justify escalating to Gate 0.
 
 1. **Draft Plan v1.** After any size-required Gate 0 sign-off, the read-only manager delegates Plan v1 drafting to `product-manager`, which writes Plan v1 at the canonical `docs/<feature>/PLANNING.md` path using the [docs/ai_workflow/PLAN_REVIEW_TEMPLATE.md](../../docs/ai_workflow/PLAN_REVIEW_TEMPLATE.md) shell. Existing council artifacts at other paths are legacy; do not relocate them merely to satisfy this rule. Include: goal, scope (in/out), artifact list with paths, effort, sequence, expected gates.
 
-   The manager keeps the agent ID the call returns: Step 4 resumes by it, and it goes in the provenance record.
+   Keep the returned agent ID, if available, for provenance and possible resumption.
 
 2. **Run the three reviewers in parallel.** The manager sends a single message containing three Agent tool calls:
    - `subagent_type: architecture-reviewer` — module boundaries, blueprint/test registration, schema/API contracts.
@@ -48,16 +48,13 @@ justify escalating to Gate 0.
 
    Every finding gets a disposition. "Defer" is allowed only with a one-line reason and a follow-up note in `MASTER_HANDOVER.local.md`. The manager itself writes nothing into the doc.
 
-4. **Write the response matrix and Plan v2.** The manager resumes the **same** `product-manager` — by `SendMessage` to the agent ID recorded in Step 1 — which writes the synthesized response matrix and Plan v2 into the same doc, reflecting accepted findings. Mark rejected findings inline so the rationale survives.
+4. **Write the response matrix and Plan v2.** Delegate both to `product-manager` in the same document. Reflect accepted findings and mark rejected findings inline with their rationale.
 
-   If the Step-1 `product-manager` cannot be resumed, a fresh one reads the artifact directly (no relay) and the provenance record says `fresh`.
+   **Writer continuity (Steps 4–5).** When the next step follows within minutes, resume the same writer by ID via `SendMessage`. After an owner gate or a long pause, or if the writer cannot be resumed, a fresh `product-manager` may take over only when the document contains the decisions, reviewer findings, dispositions and open items needed for the task. If context is missing, have `product-manager` update the document first or resume the original writer.
 
-5. **Get user sign-off** on Plan v2 before implementation. This checklist gates it; its provenance line replaces the template's:
-   - [ ] Gate 0 complete when required by planning size; otherwise marked not applicable.
-   - [ ] Every finding has a disposition.
-   - [ ] Provenance record complete — date, roles, model where known, resumed or fresh, and each agent ID or `not recorded`.
-   - [ ] User approved Plan v2.
-   - [ ] Ready to implement.
+   A fresh writer reads the artifact directly under the [handoff contract](../../docs/ai_workflow/AUTONOMY.md#handoff-contract), preserves the audit trail and records `fresh` for their work.
+
+5. **Get owner sign-off (Gate 1).** If the owner requests Plan v2 amendments, delegate them to `product-manager` under Step 4’s writer continuity rule, including after a long pause. Return the amended plan to the owner. Every item in the [template’s sign-off checklist](../../docs/ai_workflow/PLAN_REVIEW_TEMPLATE.md#sign-off), including the owner’s approval of the current Plan v2, is required before implementation.
 
 6. **Implement.** During implementation, use [`.claude/commands/unslop.md`](unslop.md) or [`.claude/commands/verify-and-polish.md`](verify-and-polish.md) for the post-code gate — those run `code-reviewer` + `unslop-reviewer` against the staged diff. The council does not re-run after code lands; the diff-time gates do.
 

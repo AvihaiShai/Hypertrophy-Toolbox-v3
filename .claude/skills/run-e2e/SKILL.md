@@ -7,7 +7,7 @@ Requested arguments: $ARGUMENTS
 
 Run one command with the Bash tool, from the repository root:
 
-- **No arguments** — `npm run test:e2e`. Warn me before starting: it takes over 20 minutes, so it also needs the background. It runs the functional-seed specs, then the visual-seed specs only if the first group passed.
+- **No arguments** — `npm run test:e2e`. Warn me before starting and run in the background ([2026-12-15 estimate](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/927/files) of over 20 minutes). It runs the functional-seed specs, then the visual-seed specs only if the first group passed.
 - **Arguments given** — `npm run test:e2e -- <arguments>`, with any argument that contains a space quoted.
 
 The runner picks the seed from arguments that end in `.spec.ts`, so name every spec by its full filename. `visual`, `visual.spec.ts:75` or options with no spec send visual specs to the functional seed, where they can fail falsely. Narrow with `--grep "<title>"` beside the filename, without `|`; a `:line` suffix is safe only on a functional spec in a request with no visual spec. If you change the requested arguments to fit, say so.
