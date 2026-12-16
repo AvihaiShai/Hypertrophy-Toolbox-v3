@@ -95,6 +95,8 @@ configureSupersets({ refreshPlan: fetchWorkoutPlan });
 
 // Workout plan functionality
 let openingRoutineSelected = false;
+let planReads = 0;
+let newestPlanRead = Promise.resolve();
 
 function renderWorkoutPlan(exercises) {
     if (!openingRoutineSelected) {
@@ -113,12 +115,18 @@ function renderWorkoutPlan(exercises) {
     notifyPlanViewChange(workoutPlanState.currentRoutineTabFilter);
 }
 
-export async function fetchWorkoutPlan() {
+export function fetchWorkoutPlan() {
+    newestPlanRead = readWorkoutPlan(++planReads);
+    return newestPlanRead;
+}
+
+async function readWorkoutPlan(read) {
     const acceptTable = beginTableRead();
     try {
         const data = await api.get('/get_workout_plan');
         const exercises = data.data !== undefined ? data.data : data;
         acceptTable(exercises);
+        if (read !== planReads) return;
         workoutPlanState.allExercisesCache = exercises;
         renderWorkoutPlan(exercises);
         openingRoutineSelected = true;
@@ -496,8 +504,13 @@ export function initializeWorkoutPlanHandlers() {
         else page.dataset.planState = 'loading';
 
         // Fresh data chooses the opening routine unless the user picked a tab
-        // while the cached rows were visible. A failed refresh retains that view.
-        await fetchWorkoutPlan();
+        // while the cached rows were visible. A failed newest refresh retains that view.
+        fetchWorkoutPlan();
+        let read;
+        do {
+            read = newestPlanRead;
+            await read;
+        } while (read !== newestPlanRead);
         if (!openingRoutineSelected && hadPlan) {
             if (!cached.length) page.dataset.planState = 'empty';
             openingRoutineSelected = true;
