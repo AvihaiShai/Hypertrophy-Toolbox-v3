@@ -4,9 +4,16 @@
 
 ## Why this exists
 
-The app uses SQLite. `app.py` enables WAL mode in non-debug runs ([utils/database.py:90](../../utils/database.py#L90)) and the auto-backup task snapshots `data/database.db` at startup ([utils/auto_backup.py](../../utils/auto_backup.py)). Two parallel checkouts pointing at the same DB file will:
+[`_configure_connection()`](../../utils/database.py) selects SQLite's journal mode.
+The default is `DELETE`. At startup, [`init_runtime()`](../../utils/runtime_init.py)
+skips the backup for a newly seeded database. Otherwise,
+[`create_startup_backup()`](../../utils/auto_backup.py) checks whether the database
+qualifies for a snapshot. See the [database rule](../../.claude/rules/database.md)
+for journal settings and startup conditions.
 
-- Race on WAL/SHM sidecars and risk corruption.
+Two parallel checkouts pointing at the same DB file can:
+
+- Race on WAL/SHM sidecars when WAL is active and risk corruption.
 - Stomp each other's `data/auto_backup/` snapshots.
 - Produce non-deterministic test runs when one agent's seed pollutes another's.
 
@@ -169,4 +176,4 @@ resolve exactly one full blob OID with `ls-tree`, then pass it to `cat-file blob
 
 - [`.claude/commands/worktree.md`](../../.claude/commands/worktree.md) — slash command.
 - [WORKSTREAM_OWNERSHIP.md](WORKSTREAM_OWNERSHIP.md) — path-claim rules.
-- [`CLAUDE.md`](../../CLAUDE.md) §3 — `FLASK_USE_RELOADER=0` rationale (same WAL hazard).
+- [`main()` in app.py](../../app.py) defaults the reloader to off. See the [database rule](../../.claude/rules/database.md) for `FLASK_USE_RELOADER` and startup under the reloader.

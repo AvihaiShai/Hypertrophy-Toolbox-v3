@@ -96,8 +96,10 @@ filenames alone reports a false zero.
 > **What is actually pytest-pinned, precisely.** The `WP4_4_*` **`.md`** files are only
 > *mentioned* in test docstrings and one assertion message; no test reads them, so moving
 > one does **not** red `Run Tests`. The real pins are the **JSON** siblings, which are
-> `read_text()` at `tests/test_css_wp4_4_a_baseline_contracts.py:34`
-> (`CSS_PHASE4_WP4_4_A_BASELINE.json`) and `tests/test_css_cascade_contracts.py:161`
+> `read_text()` by `_baseline()` in `tests/test_css_wp4_4_a_baseline_contracts.py`
+> (`CSS_PHASE4_WP4_4_A_BASELINE.json`) and by
+> `test_stylelint_is_pinned_measure_only_with_committed_baseline` in
+> `tests/test_css_cascade_contracts.py`
 > (`CSS_PHASE4_WP4_1_STYLELINT_BASELINE.json`). Those two must not move. Leftovers **N7**
 > states this pin against the `.md` files; that phrasing is imprecise and is recorded here
 > for the next audit revision rather than edited inside this packet.
