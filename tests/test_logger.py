@@ -3,9 +3,55 @@ Tests for utils/logger.py - Logging configuration.
 """
 
 import logging
+import os
+from pathlib import Path
+import subprocess
+import sys
 from unittest.mock import patch, MagicMock
 
 import pytest
+
+
+@pytest.mark.parametrize("workers", [1, 2], ids=["serial", "xdist"])
+def test_pytest_logs_while_runtime_log_is_held_open(tmp_path, workers):
+    runtime = tmp_path / "runtime"
+    shared = runtime / "logs" / "app.log"
+    shared.parent.mkdir(parents=True)
+    probe = tmp_path / "test_probe.py"
+    probe.write_text("""
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+from utils.logger import get_logger
+
+def test_log(capsys, worker_id):
+    logger = get_logger()
+    logger.debug("private log probe")
+    stderr = capsys.readouterr().err
+    assert stderr == "", stderr
+    handler, = (h for h in logger.handlers if isinstance(h, RotatingFileHandler))
+    assert (handler.maxBytes, handler.backupCount) == (10 * 1024 * 1024, 5)
+    log = Path(handler.baseFilename)
+    assert b"private log probe" in log.read_bytes()
+    Path(__file__).with_name(f"{worker_id}.txt").write_text(str(log), encoding="utf-8")
+""", encoding="utf-8")
+
+    # Run the same single probe on both workers, regardless of scheduling.
+    args = [] if workers == 1 else ["-n", "2", "--dist", "each"]
+    with shared.open("wb") as held:
+        held.truncate(10 * 1024 * 1024)
+        result = subprocess.run(
+            [sys.executable, "-m", "pytest", "-p", "tests.conftest", "-p", "no:cacheprovider", "-q", *args, str(probe)],
+            cwd=Path(__file__).resolve().parents[1],
+            env={**os.environ, "HT_RUNTIME_DIR": str(runtime), "PYTEST_ADDOPTS": ""},
+            capture_output=True, text=True, timeout=60,
+        )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    paths = {Path(p.read_text(encoding="utf-8")) for p in tmp_path.glob("*.txt")}
+    assert len(paths) == workers
+    assert shared.resolve() not in paths
+    assert shared.stat().st_size == 10 * 1024 * 1024
+    assert not shared.with_suffix(".log.1").exists()
 
 
 class TestRequestIdFilter:

@@ -1,19 +1,53 @@
 """
 Pytest configuration and fixtures for Priority 0 security tests.
 """
-import pytest
 import os
 import shutil
+import sys
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
-from utils.database import DatabaseHandler
-from utils.runtime_init import _reset_for_tests, init_runtime
-from utils.schema_registry import run_all_initializers
+from tempfile import TemporaryDirectory
+
+import pytest
+
 import utils.config
+import utils.logger
 
 
 # Override config before importing app
 os.environ['TESTING'] = '1'
 TEST_DB_FILENAME = "test_hypertrophy_toolbox.db"
+# pytest suspends capture during pytest_configure. Keep the console handler
+# on the same captured stream it used at conftest import, including on xdist.
+_CAPTURED_STDERR = sys.stderr
+
+
+def pytest_configure(config):
+    # Keep database and runtime imports inside fixtures. They call get_logger()
+    # and would bind the process to the shared app.log before this hook.
+    logs = TemporaryDirectory(prefix="ht-pytest-logs-", ignore_cleanup_errors=True)
+    config.add_cleanup(logs.cleanup)
+    directory = Path(logs.name).resolve()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(utils.logger, "logs_dir", lambda: directory)
+        patch.setattr(sys, "stderr", _CAPTURED_STDERR)
+        logger = utils.logger.get_logger()
+
+    handlers = [h for h in logger.handlers if isinstance(h, RotatingFileHandler)]
+    if len(handlers) != 1 or not Path(handlers[0].baseFilename).resolve().is_relative_to(directory):
+        raise pytest.UsageError(
+            "Expected one private hypertrophy_toolbox rotating log in "
+            f"{directory}, found {[h.baseFilename for h in handlers]}. "
+            "Check for get_logger() calls before pytest_configure."
+        )
+
+    handler = handlers[0]
+
+    def close_log():
+        logger.removeHandler(handler)
+        handler.close()
+
+    config.add_cleanup(close_log)
 
 
 # Hypothesis profiles (Testing Strategy D4, signed 2026-08-29; F5-3's operational
@@ -94,6 +128,8 @@ def schema_template(tmp_path_factory):
     own basetemp for — so this builds once per worker and is never shared
     across processes.
     """
+    from utils.schema_registry import run_all_initializers
+
     template = tmp_path_factory.mktemp('schema_template') / 'template.db'
     original_db_file = utils.config.DB_FILE
     utils.config.DB_FILE = str(template)
@@ -123,9 +159,11 @@ def real_app_client(tmp_path_factory):
     guard are restored on teardown.
 
     ``HT_RUNTIME_DIR`` is set to scratch as well, but it relocates neither logs
-    nor backups here: ``conftest.py``'s own imports fixed the log directory
+    nor backups here: ``pytest_configure`` fixed the log directory
     before this runs, and auto-backups go beside the database.
     """
+    from utils.runtime_init import _reset_for_tests, init_runtime
+
     scratch_db = tmp_path_factory.mktemp('real_app') / 'database.db'
     scratch_resolved = Path(scratch_db).resolve()
     runtime_root = tmp_path_factory.mktemp('real_app_runtime')
@@ -237,6 +275,8 @@ def client(app):
 @pytest.fixture
 def db_handler(app, test_db_path):
     """Database handler with test DB and foreign keys enabled."""
+    from utils.database import DatabaseHandler
+
     handler = DatabaseHandler(test_db_path)
 
     with handler.connection:
