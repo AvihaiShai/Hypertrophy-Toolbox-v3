@@ -1380,6 +1380,25 @@ async function holdNextRoute(page: Page, pattern: string) {
   return { next };
 }
 
+const PLAN_PATH = '**' + API_ENDPOINTS.GET_WORKOUT_PLAN;
+type PlanReads = { fetchWorkoutPlan(): Promise<void>; pendingPlanRead?: Promise<void> };
+
+function startPlanRead(page: Page) {
+  return page.evaluate(() => {
+    const plan = window as unknown as PlanReads;
+    plan.pendingPlanRead = plan.fetchWorkoutPlan();
+  });
+}
+
+function finishPlanRead(page: Page) {
+  return page.evaluate(() => (window as unknown as PlanReads).pendingPlanRead);
+}
+
+function cachedPlanIds(page: Page): Promise<number[]> {
+  return page.evaluate(async () => (await import('/static/js/modules/workout-plan-state.js'))
+    .workoutPlanState.allExercisesCache.map((row: { id: number }) => row.id));
+}
+
 test.describe('Plan redesign acceptance', () => {
   test('opens on the first routine, exposes All by pointer and keyboard, and never remembers the choice', async ({ page }) => {
     await addPlanRow(page.request, ROUTINE_B, DEADLIFT);
@@ -1432,6 +1451,99 @@ test.describe('Plan redesign acceptance', () => {
     await expect(first).toHaveAttribute('aria-selected', 'true');
     await expect(planRows(page).locator('.exercise-name')).toHaveText([SQUAT]);
     expect(await storage()).toEqual(before);
+  });
+
+  test('the newest plan read wins when an older reply arrives last (#910)', async ({ page }) => {
+    await addPlanRow(page.request, ROUTINE_A, SQUAT);
+    await loadPlan(page);
+    await waitForWorkoutPlanReady(page);
+    expect(await cachedPlanIds(page), 'the imported state module is the instance the page filled')
+      .toEqual((await planData(page.request)).map(row => row.id));
+
+    const held = await holdNextRoute(page, PLAN_PATH);
+    await startPlanRead(page);
+    const route = await held.next;
+    const stale = await route.fetch();
+    expect((await stale.json()).data.map((row: PlanRow) => row.exercise)).toEqual([SQUAT]);
+    await addPlanRow(page.request, ROUTINE_A, DEADLIFT);
+    await page.evaluate(() => (window as unknown as PlanReads).fetchWorkoutPlan());
+    await expect(planRows(page).locator('.exercise-name')).toHaveText([SQUAT, DEADLIFT]);
+
+    await route.fulfill({ response: stale });
+    await finishPlanRead(page);
+    await expect.soft(planRows(page).locator('.exercise-name'), 'rendered rows').toHaveText([SQUAT, DEADLIFT]);
+    expect(await cachedPlanIds(page), 'cached rows').toEqual((await planData(page.request)).map(row => row.id));
+  });
+
+  test('a read started during a back-forward restore opens on its own first routine (#910)', async ({ page }) => {
+    await addPlanRow(page.request, ROUTINE_B, DEADLIFT);
+    await loadPlan(page);
+    await waitForWorkoutPlanReady(page);
+    await expect(routineTab(page, ROUTINE_B)).toHaveAttribute('aria-selected', 'true');
+    // Playwright stops page interception when the last page route expires, which would release the newer held read.
+    await page.route(PLAN_PATH, route => route.fallback());
+
+    const restore = await holdNextRoute(page, PLAN_PATH);
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    const restoreRoute = await restore.next;
+    const stale = await restoreRoute.fetch();
+    expect((await stale.json()).data.map((row: PlanRow) => row.routine)).toEqual([ROUTINE_B]);
+    await addPlanRow(page.request, ROUTINE_A, SQUAT);
+    const newer = await holdNextRoute(page, PLAN_PATH);
+    await startPlanRead(page);
+    const newerRoute = await newer.next;
+
+    const restored = page.waitForEvent('console', message => /API Success: \{url: \/get_workout_plan,/.test(message.text()));
+    await restoreRoute.fulfill({ response: stale });
+    await restored;
+    // A later task: the restore read's remaining microtasks, and the pageshow handler's, have drained.
+    await page.evaluate(() => undefined);
+    await newerRoute.continue();
+    await finishPlanRead(page);
+    await expect(routineTab(page, ROUTINE_A)).toHaveAttribute('aria-selected', 'true');
+    await expect(planRows(page).locator('.exercise-name')).toHaveText([SQUAT]);
+  });
+
+  test.describe('restore refresh failure', () => {
+    test.use({
+      consoleAllowlist: { expected: [
+        {
+          match: 'Failed to load resource: the server responded with a status of 500 (Internal Server Error)',
+          reason: 'Chromium reports each deliberately failed restore refresh attempt',
+        },
+        {
+          match: /^\[req_[0-9a-z_]+\] API Error: \{url: \/get_workout_plan, method: GET, status: 500, error: Object\}$/,
+          reason: 'fetch-wrapper.js reports each injected 500 before retrying the GET',
+        },
+        {
+          match: /^\[req_[0-9a-z_]+\] API Error \(final\): \{url: \/get_workout_plan, method: GET, error: Object\}$/,
+          reason: 'fetch-wrapper.js reports the final failure once its GET retries are spent',
+        },
+        {
+          match: /^Error loading workout plan: \{code: INTERNAL_ERROR, message: Injected failure, requestId: req_[0-9a-z_]+\}$/,
+          reason: 'workout-plan.js logs the failed restore refresh',
+        },
+      ] },
+    });
+
+    test('a failed back-forward restore refresh of an empty plan shows the empty state', async ({ page }) => {
+      await page.goto(ROUTES.WORKOUT_PLAN);
+      await waitForWorkoutPlanReady(page);
+      const workout = page.locator('#workout');
+      await expect(workout).toHaveAttribute('data-plan-state', 'empty');
+      await page.route(PLAN_PATH, route => route.fulfill({
+        status: 500,
+        json: { ok: false, status: 'error', message: 'Injected failure', error: { code: 'INTERNAL_ERROR', message: 'Injected failure' } },
+      }));
+
+      const restoring = await page.evaluate(() => {
+        window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+        return document.getElementById('workout')?.dataset.planState;
+      });
+      expect(restoring).toBe('loading');
+      await expect(workout).toHaveAttribute('data-plan-state', 'empty');
+      await expect(page.getByRole('region', { name: 'Empty plan' })).toBeVisible();
+    });
   });
 
   test('a delayed Sets save updates the mounted row after clicking All', async ({ page }) => {

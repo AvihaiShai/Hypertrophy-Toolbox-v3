@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1023
+      "tests": 1026
     },
     "specs": [
       {
@@ -249,11 +249,11 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 156
+        "tests": 159
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1317
+    "total_tests": 1320
   },
   "pytest": {
     "collected_deterministic": 6471,

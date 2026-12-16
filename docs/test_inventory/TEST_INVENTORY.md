@@ -12,9 +12,9 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1317** |
+| Playwright tests (chromium) | **1320** |
 | Playwright spec files | **36** |
-| Required functional gate — `E2E Functional (Chromium)` | **1023** tests across 25 specs |
+| Required functional gate — `E2E Functional (Chromium)` | **1026** tests across 25 specs |
 | pytest collected nodes (deterministic subset) | **6471** across 171 files |
 | pytest test files (all) | **172** |
 | JS unit cases (Vitest) | **530** across 24 files |
@@ -61,7 +61,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `volume-splitter.spec.ts` | 124 | yes |
 | `workout-log.spec.ts` | 41 | yes |
 | `workout-plan-desktop-contract.spec.ts` | 16 | — |
-| `workout-plan.spec.ts` | 156 | yes |
+| `workout-plan.spec.ts` | 159 | yes |
 
 ## pytest files
 
