@@ -1,0 +1,20 @@
+{
+  "key": "volumeToast-1440-dark-scale6-stock-normal",
+  "phase": "incoming",
+  "width": 1440,
+  "theme": "dark",
+  "scale": 6,
+  "variant": "stock",
+  "focused": false,
+  "criteria": "readable",
+  "route": "/volume_splitter",
+  "status": "pass",
+  "contrast": {
+    "criteria": "readable",
+    "minimum": 5.47619059661134,
+    "verdict": "readable"
+  },
+  "toast": {
+    "minimum": 5.47619059661134
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "key": "profileToast-320-dark-scale8-stock-close-focused",
+  "phase": "incoming",
+  "width": 320,
+  "theme": "dark",
+  "scale": 8,
+  "variant": "stock",
+  "focused": true,
+  "criteria": "old",
+  "route": "/user_profile",
+  "status": "pass",
+  "contrast": {
+    "criteria": "old",
+    "minimum": 4.492916097996769,
+    "verdict": "below-threshold"
+  },
+  "toast": {
+    "minimum": 4.492916097996769
+  }
+}

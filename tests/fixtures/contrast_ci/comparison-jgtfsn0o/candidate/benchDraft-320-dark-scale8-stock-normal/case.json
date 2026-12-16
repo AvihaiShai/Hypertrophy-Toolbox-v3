@@ -1,0 +1,29 @@
+{
+  "key": "benchDraft-320-dark-scale8-stock-normal",
+  "phase": "candidate",
+  "width": 320,
+  "theme": "dark",
+  "scale": 8,
+  "variant": "stock",
+  "focused": false,
+  "criteria": "readable",
+  "route": "/user_profile",
+  "status": "pass",
+  "contrast": {
+    "criteria": "readable",
+    "minimum": 11.735452433191425,
+    "verdict": "readable"
+  },
+  "normal": {
+    "minimum": 17.05231135603477
+  },
+  "selected": {
+    "minimum": 11.735452433191425
+  },
+  "legacy": {
+    "minimum": 1.0212667676869103
+  },
+  "restored": {
+    "minimum": 11.735452433191425
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "key": "profileToast-320-light-scale8-stock-close-focused",
+  "phase": "candidate",
+  "width": 320,
+  "theme": "light",
+  "scale": 8,
+  "variant": "stock",
+  "focused": true,
+  "criteria": "readable",
+  "route": "/user_profile",
+  "status": "pass",
+  "contrast": {
+    "criteria": "readable",
+    "minimum": 6.231989408401634,
+    "verdict": "readable"
+  },
+  "toast": {
+    "minimum": 6.231989408401634
+  }
+}

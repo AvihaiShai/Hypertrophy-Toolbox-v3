@@ -1,0 +1,384 @@
+name: Contrast Check (Windows, manual)
+
+# #921: runs the pinned-Chromium contrast comparison (e2e/scripts/contrast/run-contrast.py)
+# on a hosted Windows runner and decides the verdict on a second, clean machine.
+# Design and trust boundary: docs/contrast-ci/PLANNING.md, Plan v2.
+#
+#   - Manual only: `gh workflow run contrast-check.yml --ref main -f candidate=<full oid>`.
+#     It is NEVER a required check. Acceptance evidence comes only from a dispatch on main.
+#   - Job `contrast-run` runs the candidate commit's code in step "Run the contrast
+#     comparison". That code has the same rights as every later step of the job, so the
+#     verdict is decided by job `contrast-verdict`, from this workflow commit's own
+#     checkout. The authoritative verdict is that job's conclusion and its job summary;
+#     any artifact, including `contrast-verdict`, is a convenience copy.
+#   - No dependency cache, no retry and no failure suppression: a contrast miss is never
+#     cleared by a rerun. The run's cache access is not switched off yet, because the
+#     pinned actionlint does not accept that key (plan, DD3); check 6 of
+#     scripts/contrast_ci/check_candidate.py bounds the risk on main meanwhile.
+#
+# Timeouts follow the plan's reserve rule: every step has its own limit, the reserve
+# steps run last with `if: always()`, and the sum of every step's limit plus a 5-minute
+# runner allowance (an engineering assumption, not a measurement) is at most the job's limit.
+on:
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: 'Full 40-character lowercase commit ID of the candidate (scripts/contrast_ci/check_candidate.py).'
+        type: string
+        required: true
+
+# Checkout needs contents: read; all unspecified token scopes are disabled.
+# Artifact uploads use the runner runtime token, not actions: write.
+permissions:
+  contents: read
+
+jobs:
+  contrast-run:
+    name: Contrast run (Windows, manual)
+    # The tool's preflight is Windows-only.
+    runs-on: windows-2022
+    timeout-minutes: 120
+    # The expected browser is read when its step ends, before any candidate code exists.
+    # Stage outcomes let the verdict name a failed step even when no file was written.
+    outputs:
+      browser-path: ${{ steps.expected-browser.outputs.path }}
+      browser-sha256: ${{ steps.expected-browser.outputs.sha256 }}
+      browser-size: ${{ steps.expected-browser.outputs.size }}
+      browser-version: ${{ steps.expected-browser.outputs.version }}
+      browser-revision: ${{ steps.expected-browser.outputs.revision }}
+      checkout-outcome: ${{ steps.checkout.outcome }}
+      setup-python-outcome: ${{ steps.setup-python.outcome }}
+      check-outcome: ${{ steps.check.outcome }}
+      setup-node-outcome: ${{ steps.setup-node.outcome }}
+      pip-outcome: ${{ steps.pip.outcome }}
+      npm-outcome: ${{ steps.npm.outcome }}
+      playwright-outcome: ${{ steps.playwright.outcome }}
+      expected-browser-outcome: ${{ steps.expected-browser.outcome }}
+      environment-outcome: ${{ steps.environment.outcome }}
+      preflight-outcome: ${{ steps.preflight.outcome }}
+      tool-outcome: ${{ steps.tool.outcome }}
+      run-end-outcome: ${{ steps.run-end.outcome }}
+      upload-outcome: ${{ steps.upload.outcome }}
+
+    steps:
+    # fetch-depth: 0 because the candidate check and the tool resolve both commits, and
+    # every remote branch and tag, from this checkout.
+    - name: Checkout
+      id: checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      timeout-minutes: 5
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+
+    - name: Set up Python
+      id: setup-python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      timeout-minutes: 5
+      with:
+        python-version-file: '.python-version'
+
+    # Before any dependency install. The ref decides whether check 6 (main's history)
+    # applies; both values reach the script through the environment only.
+    - name: Check the candidate
+      id: check
+      timeout-minutes: 5
+      env:
+        CONTRAST_CANDIDATE: ${{ inputs.candidate }}
+        CONTRAST_REF: ${{ github.ref }}
+      run: python -B scripts/contrast_ci/check_candidate.py --repo .
+      shell: pwsh
+
+    - name: Set up Node.js
+      id: setup-node
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      timeout-minutes: 5
+      with:
+        node-version: '24'
+
+    - name: Install Python dependencies
+      id: pip
+      timeout-minutes: 10
+      run: pip install -r requirements.txt
+      shell: pwsh
+
+    - name: Install npm dependencies
+      id: npm
+      timeout-minutes: 10
+      run: npm ci
+      shell: pwsh
+
+    - name: Install Playwright Chromium
+      id: playwright
+      timeout-minutes: 10
+      run: npx playwright install --with-deps chromium
+      shell: pwsh
+
+    - name: Record the expected browser
+      id: expected-browser
+      timeout-minutes: 5
+      run: node scripts/contrast_ci/browser_identity.cjs
+      shell: pwsh
+
+    - name: Record the environment
+      id: environment
+      timeout-minutes: 5
+      env:
+        CONTRAST_CANDIDATE: ${{ inputs.candidate }}
+      run: python -B scripts/contrast_ci/record_environment.py
+      shell: pwsh
+
+    # The tool runs scripts/preflight-worktree-environment.ps1 for each phase, and that
+    # script requires the approved root to exist, so the root is created first. The
+    # runtime and database paths may be absent; only their shape and containment are
+    # checked. The output is saved before the exit code is read, because the script exits
+    # 1 on refusal. This also absorbs the first-call stall (#614).
+    - name: Preflight the output root
+      id: preflight
+      timeout-minutes: 5
+      run: |
+        $root = Join-Path (Get-Location).ProviderPath 'artifacts\design-736\step5-review\contrast-preparation'
+        $runtime = Join-Path $root 'preflight-check\runtime'
+        $database = Join-Path $runtime 'data\database.db'
+        $record = 'artifacts/contrast-ci/run/run-preflight.json'
+        New-Item -ItemType Directory -Force -Path $root | Out-Null
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $record) | Out-Null
+        $output = & pwsh -NoProfile -File scripts/preflight-worktree-environment.ps1 -ApprovedRoot $root -RuntimeRoot $runtime -DatabasePath $database
+        $code = $LASTEXITCODE
+        Set-Content -LiteralPath $record -Value (@($output) -join "`n") -Encoding utf8
+        if ($code -ne 0) {
+          Write-Output "Preflight refused (exit $code); reasons are in $record"
+          exit 1
+        }
+        try { $accepted = (@($output) -join "`n" | ConvertFrom-Json).ok -eq $true } catch { $accepted = $false }
+        if (-not $accepted) {
+          Write-Output "Preflight exited 0 without ok:true; see $record"
+          exit 1
+        }
+        Write-Output 'Preflight accepted the output root.'
+      shell: pwsh
+
+    # THE ONLY STEP THAT RUNS CANDIDATE CODE. After it, this job runs no script from the
+    # checkout: the remaining steps are inline workflow text and a pinned action.
+    #
+    # The runner's file variables are removed so the tool cannot write later steps' env,
+    # path, outputs, state or summary through them. DEBUG=pw:browser puts the launched
+    # browser's path into each phase's browser.log. limit_minutes is this step's own
+    # timeout-minutes, which a contract test binds; change both together. GitHub wraps the
+    # step with `$ErrorActionPreference = 'stop'`, so the tool's stderr is read under
+    # 'Continue'. The step ends the process with the tool's own code: inside that wrapper
+    # (`pwsh -command ". '<file>'"`) a script-level `exit 3` comes out as 1 on pwsh 7.7.
+    - name: Run the contrast comparison
+      id: tool
+      timeout-minutes: 30
+      env:
+        CONTRAST_CANDIDATE: ${{ inputs.candidate }}
+      run: |
+        foreach ($name in 'GITHUB_ENV', 'GITHUB_PATH', 'GITHUB_OUTPUT', 'GITHUB_STATE', 'GITHUB_STEP_SUMMARY') {
+          Set-Item -LiteralPath "Env:$name" -Value $null
+        }
+        $env:DEBUG = 'pw:browser'
+        $run = 'artifacts/contrast-ci/run'
+        New-Item -ItemType Directory -Force -Path $run | Out-Null
+        $started = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", [Globalization.CultureInfo]::InvariantCulture)
+        [ordered]@{ started_at = $started; limit_minutes = 30 } | ConvertTo-Json | Set-Content -LiteralPath "$run/tool-start.json" -Encoding utf8
+        $ErrorActionPreference = 'Continue'
+        python -B e2e/scripts/contrast/run-contrast.py --incoming fe6e35de701e6750a07bb2cb8a6be2f4760ffffb --candidate $env:CONTRAST_CANDIDATE 2>&1 | ForEach-Object { "$_" } | Tee-Object -LiteralPath "$run/tool.log"
+        $code = $LASTEXITCODE
+        if ($null -eq $code) {
+          Write-Output 'The tool did not start.'
+          [Environment]::Exit(1)
+        }
+        [Environment]::Exit($code)
+      shell: pwsh
+
+    # Reserve. Writes run-end.json even when every earlier step failed or was skipped, and
+    # never throws. Every value arrives through env:, never through the script text. The
+    # end time is taken first, before the re-hash, so the verifier's timeout margin holds.
+    - name: Record run end
+      id: run-end
+      if: always()
+      timeout-minutes: 5
+      env:
+        STAGE_CHECKOUT: ${{ steps.checkout.outcome }}
+        STAGE_SETUP_PYTHON: ${{ steps.setup-python.outcome }}
+        STAGE_CHECK: ${{ steps.check.outcome }}
+        STAGE_SETUP_NODE: ${{ steps.setup-node.outcome }}
+        STAGE_PIP: ${{ steps.pip.outcome }}
+        STAGE_NPM: ${{ steps.npm.outcome }}
+        STAGE_PLAYWRIGHT: ${{ steps.playwright.outcome }}
+        STAGE_EXPECTED_BROWSER: ${{ steps.expected-browser.outcome }}
+        STAGE_ENVIRONMENT: ${{ steps.environment.outcome }}
+        STAGE_PREFLIGHT: ${{ steps.preflight.outcome }}
+        STAGE_TOOL: ${{ steps.tool.outcome }}
+        EXPECTED_BROWSER_PATH: ${{ steps.expected-browser.outputs.path }}
+        CONTRAST_INCOMING: fe6e35de701e6750a07bb2cb8a6be2f4760ffffb
+        CONTRAST_CANDIDATE: ${{ inputs.candidate }}
+        CONTRAST_WORKFLOW_SHA: ${{ github.workflow_sha }}
+        CONTRAST_REF: ${{ github.ref }}
+        CONTRAST_RUN_ID: ${{ github.run_id }}
+        CONTRAST_RUN_ATTEMPT: ${{ github.run_attempt }}
+      run: |
+        try {
+          $ended = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", [Globalization.CultureInfo]::InvariantCulture)
+        } catch {
+          $ended = $null
+        }
+        $record = 'artifacts/contrast-ci/run/run-end.json'
+        function Read-Value([string]$name) {
+          $value = [Environment]::GetEnvironmentVariable($name)
+          if ([string]::IsNullOrEmpty($value)) { return $null }
+          return $value
+        }
+        try {
+          $stages = [ordered]@{}
+          $variables = [ordered]@{
+            'checkout' = 'STAGE_CHECKOUT'; 'setup-python' = 'STAGE_SETUP_PYTHON'; 'check' = 'STAGE_CHECK'
+            'setup-node' = 'STAGE_SETUP_NODE'; 'pip' = 'STAGE_PIP'; 'npm' = 'STAGE_NPM'
+            'playwright' = 'STAGE_PLAYWRIGHT'; 'expected-browser' = 'STAGE_EXPECTED_BROWSER'
+            'environment' = 'STAGE_ENVIRONMENT'; 'preflight' = 'STAGE_PREFLIGHT'; 'tool' = 'STAGE_TOOL'
+          }
+          foreach ($stage in $variables.Keys) { $stages[$stage] = Read-Value $variables[$stage] }
+
+          $path = Read-Value 'EXPECTED_BROWSER_PATH'
+          $hash = $null
+          $reason = $null
+          if ($null -eq $path) {
+            $reason = 'the expected browser path is empty'
+          } else {
+            try {
+              if (Test-Path -LiteralPath $path -PathType Leaf) {
+                $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant()
+              } else {
+                $reason = 'the expected browser path does not exist'
+              }
+            } catch {
+              $reason = "the expected browser could not be hashed: $($_.Exception.Message)"
+            }
+          }
+
+          $result = [ordered]@{
+            schema = 'contrast-ci-run-end/1'
+            ended_at = $ended
+            stages = $stages
+            image_os = Read-Value 'ImageOS'
+            image_version = Read-Value 'ImageVersion'
+            os_version = [Environment]::OSVersion.VersionString
+            incoming = Read-Value 'CONTRAST_INCOMING'
+            candidate = Read-Value 'CONTRAST_CANDIDATE'
+            workflow_sha = Read-Value 'CONTRAST_WORKFLOW_SHA'
+            ref = Read-Value 'CONTRAST_REF'
+            run_id = Read-Value 'CONTRAST_RUN_ID'
+            run_attempt = Read-Value 'CONTRAST_RUN_ATTEMPT'
+            expected_browser = [ordered]@{ path = $path; sha256_after = $hash; reason = $reason }
+          }
+          New-Item -ItemType Directory -Force -Path (Split-Path -Parent $record) | Out-Null
+          $result | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $record -Encoding utf8
+          Write-Output "Run end recorded in $record"
+        } catch {
+          Write-Output "Run end could not be recorded in full: $($_.Exception.Message)"
+          try {
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $record) | Out-Null
+            [ordered]@{ schema = 'contrast-ci-run-end/1'; ended_at = $ended; error = $_.Exception.Message } |
+              ConvertTo-Json | Set-Content -LiteralPath $record -Encoding utf8
+          } catch {
+            Write-Output "run-end.json could not be written: $($_.Exception.Message)"
+          }
+        }
+        [Environment]::Exit(0)
+      shell: pwsh
+
+    # Reserve. The private source trees, runtimes, archives and databases are not
+    # evidence and stay out of the artifact. Its outcome reaches the verdict only through
+    # the job outputs, which are evaluated when the job ends.
+    - name: Upload evidence
+      id: upload
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      timeout-minutes: 10
+      with:
+        name: contrast-evidence
+        path: |
+          artifacts/contrast-ci/run
+          artifacts/design-736/step5-review/contrast-preparation
+          !artifacts/design-736/step5-review/contrast-preparation/**/source/**
+          !artifacts/design-736/step5-review/contrast-preparation/**/source.zip
+          !artifacts/design-736/step5-review/contrast-preparation/**/runtime/**
+          !artifacts/design-736/step5-review/contrast-preparation/**/*.db
+        retention-days: 90
+        if-no-files-found: error
+
+  contrast-verdict:
+    name: Contrast verdict (Windows, manual)
+    # A fresh machine with a clean checkout of this workflow commit: candidate code never
+    # runs here. It runs whatever job 1's result, so a lost or failed run is still judged.
+    needs: contrast-run
+    if: always()
+    runs-on: windows-2022
+    timeout-minutes: 30
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      timeout-minutes: 5
+      with:
+        persist-credentials: false
+
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      timeout-minutes: 5
+      with:
+        python-version-file: '.python-version'
+
+    - name: Download evidence
+      if: always()
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      timeout-minutes: 5
+      with:
+        name: contrast-evidence
+        path: artifacts/contrast-ci/evidence
+
+    # Reserve. The verifier and expected.json come from this job's own checkout. Exits 1
+    # unless the run is green.
+    - name: Decide the verdict
+      if: always()
+      timeout-minutes: 5
+      env:
+        CONTRAST_RUN_RESULT: ${{ needs.contrast-run.result }}
+        CONTRAST_CANDIDATE: ${{ inputs.candidate }}
+        CONTRAST_REF: ${{ github.ref }}
+        CONTRAST_EVENT: ${{ github.event_name }}
+        CONTRAST_SHA: ${{ github.sha }}
+        CONTRAST_WORKFLOW_SHA: ${{ github.workflow_sha }}
+        CONTRAST_RUN_ID: ${{ github.run_id }}
+        CONTRAST_RUN_ATTEMPT: ${{ github.run_attempt }}
+        EXPECTED_BROWSER_PATH: ${{ needs.contrast-run.outputs.browser-path }}
+        EXPECTED_BROWSER_SHA256: ${{ needs.contrast-run.outputs.browser-sha256 }}
+        EXPECTED_BROWSER_SIZE: ${{ needs.contrast-run.outputs.browser-size }}
+        EXPECTED_BROWSER_VERSION: ${{ needs.contrast-run.outputs.browser-version }}
+        EXPECTED_BROWSER_REVISION: ${{ needs.contrast-run.outputs.browser-revision }}
+        STAGE_CHECKOUT: ${{ needs.contrast-run.outputs.checkout-outcome }}
+        STAGE_SETUP_PYTHON: ${{ needs.contrast-run.outputs.setup-python-outcome }}
+        STAGE_CHECK: ${{ needs.contrast-run.outputs.check-outcome }}
+        STAGE_SETUP_NODE: ${{ needs.contrast-run.outputs.setup-node-outcome }}
+        STAGE_PIP: ${{ needs.contrast-run.outputs.pip-outcome }}
+        STAGE_NPM: ${{ needs.contrast-run.outputs.npm-outcome }}
+        STAGE_PLAYWRIGHT: ${{ needs.contrast-run.outputs.playwright-outcome }}
+        STAGE_EXPECTED_BROWSER: ${{ needs.contrast-run.outputs.expected-browser-outcome }}
+        STAGE_ENVIRONMENT: ${{ needs.contrast-run.outputs.environment-outcome }}
+        STAGE_PREFLIGHT: ${{ needs.contrast-run.outputs.preflight-outcome }}
+        STAGE_TOOL: ${{ needs.contrast-run.outputs.tool-outcome }}
+        STAGE_RUN_END: ${{ needs.contrast-run.outputs.run-end-outcome }}
+        STAGE_UPLOAD: ${{ needs.contrast-run.outputs.upload-outcome }}
+      run: python -B scripts/contrast_ci/verify.py --evidence artifacts/contrast-ci/evidence --expected scripts/contrast_ci/expected.json --checkout-root . --record artifacts/contrast-ci/verdict/verdict.json --summary-file "$env:GITHUB_STEP_SUMMARY"
+      shell: pwsh
+
+    # Reserve. A convenience copy only; the job's conclusion and summary are the verdict.
+    - name: Upload verdict copy
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      timeout-minutes: 5
+      with:
+        name: contrast-verdict
+        path: artifacts/contrast-ci/verdict
+        retention-days: 90

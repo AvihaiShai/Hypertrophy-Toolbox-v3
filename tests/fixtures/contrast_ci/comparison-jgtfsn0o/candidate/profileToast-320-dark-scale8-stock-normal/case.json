@@ -1,0 +1,20 @@
+{
+  "key": "profileToast-320-dark-scale8-stock-normal",
+  "phase": "candidate",
+  "width": 320,
+  "theme": "dark",
+  "scale": 8,
+  "variant": "stock",
+  "focused": false,
+  "criteria": "readable",
+  "route": "/user_profile",
+  "status": "pass",
+  "contrast": {
+    "criteria": "readable",
+    "minimum": 6.31306906276366,
+    "verdict": "readable"
+  },
+  "toast": {
+    "minimum": 6.31306906276366
+  }
+}
