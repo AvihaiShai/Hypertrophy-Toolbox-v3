@@ -27,7 +27,7 @@ import {
 } from './fixtures';
 import {
   BENCH, DEADLIFT, ROUTINE_A, ROUTINE_B, ROW, SQUAT, addPlanRow, addTheWidePhoneValues,
-  details, loadPlan, planData, planPost, planRow, planRows, routineTab, type PlanRow,
+  allTab, details, loadPlan, planData, planPost, planRow, planRows, routineTab, unassignedTab, type PlanRow,
 } from './workout-plan-fixture';
 import {
   addPanel, filledPlanActions, filterToggle, moreButton, phonePlanProblems, planHeader, planPanel,
@@ -3868,6 +3868,63 @@ async function readCookies(page: Page) {
     .map(({ name, value, domain, path }) => ({ name, value, domain, path }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
+
+test.describe('Routine tab identity (#886)', () => {
+  test('blank and reserved routine names each keep their own tab, label and rows', async ({ page }) => {
+    const named = [ROUTINE_A, ROUTINE_B, 'Unknown', 'all', 'All', ' ALL '];
+    // The server cannot store a blank routine through /add_exercise, so the plan is mocked.
+    const rows = ['', '   ', '\t', ...named].map((routine, index) => ({
+      id: 9101 + index, routine, exercise: `Synthetic Exercise ${index + 1}`,
+      sets: 3, min_rep_range: 6, max_rep_range: 10, rir: 2, weight: 50,
+    }));
+    const idsOf = (routine: string) => rows.filter(row => row.routine === routine).map(row => String(row.id));
+    await page.route(url => url.pathname === API_ENDPOINTS.GET_WORKOUT_PLAN, route => route.fulfill({ json: { ok: true, data: rows } }));
+    await page.goto(ROUTES.WORKOUT_PLAN);
+    await expect(page.locator('#workout')).toHaveAttribute('data-plan-state', 'populated');
+
+    const tabs = page.locator('#routine-tabs [role="tab"]');
+    const selectedTabs = page.locator('#routine-tabs [role="tab"][aria-selected="true"]');
+    const shownIds = () => planRows(page).evaluateAll(nodes => nodes.map(node => node.getAttribute('data-exercise-id') ?? ''));
+    const comparable = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
+
+    // Part 1: what any reader of the page can see. It names no attribute that #886 added.
+    const openingIds = await shownIds();
+    await expect.soft(selectedTabs, 'exactly one tab is selected on load').toHaveCount(1);
+    const labels = (await tabs.locator('.tab-label').allTextContents()).map(comparable);
+    expect.soft(new Set(labels).size, `every tab reads differently: ${JSON.stringify(labels)}`).toBe(labels.length);
+    const byRoutineTab: string[] = [];
+    for (const [index, label] of labels.entries()) {
+      const tab = tabs.nth(index);
+      await tab.click();
+      await expect.soft(selectedTabs, `tab ${index} "${label}": one tab is selected`).toHaveCount(1);
+      const shown = await shownIds();
+      expect.soft(String(shown.length), `tab ${index} "${label}": the table shows the tab's count`)
+        .toBe((await tab.locator('.tab-count').textContent())?.trim());
+      if (index > 0) byRoutineTab.push(...shown);
+    }
+    expect.soft(byRoutineTab.sort(), 'the routine tabs together show every plan row exactly once')
+      .toEqual(rows.map(row => String(row.id)));
+
+    // Part 2: the approved result.
+    const order = await page.evaluate(names => names.sort((a, b) => a.trim().localeCompare(b.trim())), [...named]);
+    expect(openingIds, 'the plan opens on the first named routine').toEqual(idsOf(order[0]));
+    const strip = await page.locator('#routine-tabs').ariaSnapshot();
+    const names = [...strip.matchAll(/- tab "(.*) (\d+)"/g)].map(([, name, count]) => [name, Number(count)] as const);
+    expect(names[0], strip).toEqual(['All', rows.length]);
+    expect(names.at(-1), strip).toEqual([UNASSIGNED_ENTRY, 3]);
+    expect(names, strip).toHaveLength(named.length + 2);
+    expect(new Set(names.map(([name]) => comparable(name))).size, `accessible names are distinct: ${strip}`).toBe(names.length);
+
+    for (const routine of named) {
+      await routineTab(page, routine).click();
+      expect(await shownIds(), `"${routine}" shows its own row`).toEqual(idsOf(routine));
+    }
+    await unassignedTab(page).click();
+    expect(await shownIds()).toEqual(rows.slice(0, 3).map(row => String(row.id)));
+    await allTab(page).click();
+    expect(await shownIds()).toHaveLength(rows.length);
+  });
+});
 
 test.describe('Routine Review', () => {
   test('starts closed, sends nothing while closed, opens with one POST and starts collapsed after a reload', async ({ page }) => {

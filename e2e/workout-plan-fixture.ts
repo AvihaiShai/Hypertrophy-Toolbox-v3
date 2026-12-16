@@ -32,8 +32,11 @@ export type PlanRow = {
 
 export const planRows = (page: Page) => page.locator('#workout_plan_table_body tr[data-exercise-id]');
 export const planRow = (page: Page, id: number) => planRows(page).and(page.locator('[data-exercise-id="' + id + '"]'));
+/** A named routine's tab. The All and Unassigned tabs have their own locators, because a routine can be called "all". */
 export const routineTab = (page: Page, routine: string) =>
-  page.locator('#routine-tabs button[data-routine="' + routine + '"]');
+  page.locator(`#routine-tabs button[data-routine-scope="routine"][data-routine=${JSON.stringify(routine)}]`);
+export const allTab = (page: Page) => page.locator('#tab-all');
+export const unassignedTab = (page: Page) => page.locator('#routine-tabs button[data-routine-scope="unassigned"]');
 export const details = (page: Page, id: number) => planRow(page, id).getByRole('button', { name: 'Details', exact: true });
 
 export async function planData(request: APIRequestContext): Promise<PlanRow[]> {
