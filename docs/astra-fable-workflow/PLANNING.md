@@ -1923,3 +1923,11 @@ The local checks and probe met the owner's threshold. Server-delivered policy, i
 Both arms received the same frontend rules and prompts that stated most expected behaviors. The shared stable-ID precedence rule applied to both arms and qualifies the candidate's wording about exact stored values. The repeat measures reproducibility on one stimulus. Cache usage differed by arm, and the five matched slots support only descriptive medians.
 
 Tool behavior and repository exploration are **not evaluated** because tools were disabled. The A3 20% context-heavy workflow target, cross-client routing, runtime effort handling, panels, handoffs and resume, other reviewers, scripts, workflow configuration and CI coverage beyond these stimuli, exceptional consult behavior, and wider efficiency or quality are **not evaluated**.
+
+## Closeout status
+
+- **P5 complete.** [PR #959](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/959) merged the evidence. Both versions scored 7/7. The owner kept the existing `code-reviewer` charter. The P5 candidate was not rolled out.
+- **JavaScript review.** This closeout PR activates mandatory `code-reviewer` review for `static/js/**` in the [Quality Gate](../ai_workflow/QUALITY_GATE.md#change-type--gates-table). The owner's Gate 2 review takes place on this PR.
+- **Open work in [#902](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/902).** The owner closes #902. One month after closure, report new tokens per merged PR, share re-sent after idle time, review rounds per PR, bugs found after merge, and owner interventions per PR. Report Claude and Codex separately and compare with P1 where a baseline exists.
+
+Docs retention at closeout: keep active — docs/astra-fable-workflow/PLANNING.md; see After P5 in [#902](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/902) for the closeout PR's Follow-up disposition; the five one-month measures are still due.
