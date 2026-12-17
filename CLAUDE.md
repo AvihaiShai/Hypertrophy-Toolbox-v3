@@ -94,6 +94,26 @@ gates, and reviewer independence.
 A review that did not run, or whose reviewer failed, is **incomplete** — never record it as
 "no findings" or "refuted", and never let it move an approval status.
 
+### Worker model selection
+
+For each authorized delegation, select the worker by task.
+
+| Client | Lead | Planning, judgment, complex work or independent review | Narrow mechanical work |
+|---|---|---|---|
+| Claude Code | Fable | Opus | Sonnet |
+| Codex | Astra | Sol | Terra |
+
+Select the model explicitly on every dispatch, even when the charter says `inherit`.
+Never inherit the lead's model or use Haiku or Luna. If the interface cannot honor
+the selection, stop before dispatch and report the limitation to the owner.
+
+Get separate owner approval before running the [Sol and Terra compatibility checks](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/902#issuecomment-7792450271).
+Rely on Sol or Terra only after that family's check passes. If the answering model
+for that check is unverified, report this to the owner before relying on that family.
+
+Give each worker a complete [handoff](docs/ai_workflow/AUTONOMY.md#handoff-contract)
+covering the objective, scope, inputs, constraints and expected result.
+
 ### Run commands
 `npm run test:e2e -- e2e/smoke-navigation.spec.ts` uses installed Chrome on local
 Windows. Use the npm wrapper for mixed or visual runs so each group gets its own
