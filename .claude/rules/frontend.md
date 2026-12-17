@@ -38,8 +38,14 @@ paths:
 
 ## Templates
 - All user-facing templates extend `{% extends "base.html" %}`.
-- Add nav links in `templates/base.html` navbar.
-- Nav flows: Plan (`/workout_plan`) → Log (`/workout_log`) → Analyze (`/weekly_summary`, `/session_summary`) → Progress (`/progression`) → Profile (`/user_profile`) → Body Composition (`/body_composition`) → Distribute (`/volume_splitter`) → Backup (`/backup`).
+- Add nav links in [templates/base.html](../../templates/base.html), which defines the order. Plan (`/workout_plan`) → Log (`/workout_log`) → Analyze (Weekly `/weekly_summary`, Session `/session_summary`, Fatigue `/fatigue`) → Progress (`/progression`) → Profile (`/user_profile`) → Configuration (`/configuration`) → Body Composition (`/body_composition`) → Distribute (`/volume_splitter`) → Backup (`/backup`).
+
+## Keeping the UI consistent
+- When reads overlap for the same data in a view, render only the latest read’s result or error. Handle each save’s own result and report every failure.
+- After a change, update every dependent control, label, accessible name and preview together. Clear stale content.
+- Key items by stable ID or, where none exists, by the exact stored value. Keep display labels separate and give options like “All” their own keys.
+- Prefer the server’s reporting day (`utils.fatigue.reporting_day()` for `workout_log.created_at`). Otherwise convert UTC instants to the reporting time zone before grouping. Preserve date-only values.
+- Sort by the underlying number, date or time before formatting it for display.
 
 ## API response shape (for JS consumers)
 Routes return `{"ok": true, "status": "success", "data": ...}` on success, `{"ok": false, "status": "error", "message": ..., "error": {...}}` on error. The `apiFetch` wrapper and `api` convenience object in `fetch-wrapper.js` normalize this — prefer them over raw `fetch()`.

@@ -65,17 +65,16 @@ def add_myfeature_table() -> None:
    (children before parents) — `erase_data()` drops through it — and to the `clean_db` fixture's
    `DELETE` list in `tests/conftest.py`.
 
-## Connection config (`utils/database.py:78-102`)
-`_configure_connection()` sets PRAGMAs per connection:
-- `foreign_keys = ON` (line 82)
-- `busy_timeout = 30000` (line 84)
-- Journal mode: `FLASK_DEBUG` env defaults to `'1'` → `DELETE` mode; set `FLASK_DEBUG=0` for `WAL` (line 88)
-- Synchronous: debug → `FULL`; non-debug → `NORMAL` (lines 97-100)
+## Connection config
+`_configure_connection()` in `utils/database.py` sets these PRAGMAs per connection:
+- `foreign_keys = ON`
+- `busy_timeout = 30000` ms
+- If `FLASK_DEBUG=1` (the database default) or `FLASK_ENV=development`, use `DELETE` journal mode and `FULL` sync. Otherwise use `WAL` and `NORMAL`.
 
-**Note:** `database.py:88` defaults `FLASK_DEBUG` to `'1'`, but `main()` in `app.py` defaults it to `'0'`. Result: `python app.py` runs Flask non-debug, but DB uses DELETE journal + FULL sync (safe defaults).
+With `FLASK_DEBUG` unset, `main()` in `app.py` defaults it to `'0'`. Running `python app.py` then starts Flask without debug mode while the database uses `DELETE` and `FULL`.
 
 ## Thread safety
-DatabaseHandler writes are locked via `_DB_LOCK` (`threading.RLock`, `database.py:24`) — see `execute_query` (line 300) and `executemany` (line 378).
+`DatabaseHandler.execute_query()` and `executemany()` serialize writes with `_DB_LOCK` (`threading.RLock` in `utils/database.py`).
 
 ## Seed database
 `data/catalog.seed.db` is an immutable, physically sanitized catalog asset.
@@ -138,7 +137,7 @@ fails `tests/test_catalog_upgrade.py`.
 |---|---|---|
 | `DB_FILE` | `<runtime root>/data/database.db` | SQLite path; wins over every resolved path. Tests patch `utils.config.DB_FILE` directly. |
 | `HT_RUNTIME_DIR` | unset | Relocates the whole runtime tree (database, backups, logs) in one move. The supported portable-install mechanism. |
-| `FLASK_DEBUG` | `'0'` in `main()` in `app.py`; `'1'` in `database.py:88` | Controls Flask debug AND journal mode |
+| `FLASK_DEBUG` | `'0'` in `main()` in `app.py`; `'1'` in `_configure_connection()` | Controls Flask debug AND journal mode |
 | `FLASK_USE_RELOADER` | `'0'` | Auto-reload (off by default — avoids WAL corruption) |
 | `TESTING` | unset | Set to `'1'` by `tests/conftest.py` for the shared pytest harness |
 | `MAX_EXPORT_ROWS` | `1000000` | Export cap |
@@ -168,8 +167,4 @@ purpose, and its `app` fixture is `create_app()` without `init_runtime()`.
 from this is under Gotchas in `routes/CLAUDE.md`.
 
 ## Typical failures
-| Symptom | Cause | Evidence |
-|---|---|---|
-| `database is locked` | Concurrent writes (e.g. reloader spawned 2 processes) | Check `_DB_LOCK` in `database.py:24`; disable reloader |
-| Empty exercise list on fresh start | Catalog seed not bootstrapped | `bootstrap_runtime_database()` in `utils/catalog_seed.py` |
-| `FK constraint failed` | Inserting log without valid `workout_plan_id` | `db_initializer.py:273` |
+See [Typical failures](debugging.md#typical-failures) for database locks, an empty exercise list and foreign key errors.

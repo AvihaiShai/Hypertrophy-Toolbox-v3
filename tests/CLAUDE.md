@@ -14,13 +14,16 @@ Pytest suite covering routes, utils, and integration paths. Each test gets a uni
 .venv/Scripts/python.exe -m pytest tests/ -q
 ```
 
-Measured locally: **serial median ≈195s, `-n 8 --dist loadfile` median ≈76s.**
+On the local Windows host, a [full parallel run](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/927)
+[reported on 2026-12-15](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/902#issuecomment-7744928082)
+took 19m 42s (8,205 passed, 8 skipped). The [2026-08-10 measurements](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/commit/8b5231ab5505c54e3a1ec987092124b90a4bf420)
+used an isolated Windows worktree virtual environment with a smaller suite (2,553 passed, 2 skipped).
+Medians then were 195s serial and 76s with `-n 8 --dist loadfile`. Do not use these timings as timeouts.
 
 Parallel is opt-in; without `-n` the plugin does nothing. CI runs no xdist: the
 guard-hook file is split across four runners, serial within each, and
 `pytest-core` is serial (`docs/ci_cd_expansion/PLANNING.md` §14 — xdist workers
-crashed concurrent pwsh there). These medians are this machine's, and a CI worker
-count must be derived from CI. Keep using serial to
+crashed concurrent pwsh there). Keep using serial to
 diagnose a failure — worker output is interleaved, and a test that only fails in
 parallel is itself the finding.
 
@@ -28,8 +31,8 @@ parallel is itself the finding.
 under this scheduler the slowest single file is the floor. Here that is
 `test_guard_destructive_command.py`, which is parametrized over the installed
 PowerShell hosts and dominates the suite on Windows, where both hosts exist.
-Past a handful of workers the run is bounded by that one file, and `-n 16`
-measured no better than `-n 8`. That floor is platform-dependent: the ubuntu
+Past a handful of workers the run is bounded by that one file. In the same
+2026-08-10 measurements, `-n 16` did no better than `-n 8`. That floor is platform-dependent: the ubuntu
 runner has one host and collects far fewer of those nodes, so a CI worker count
 must be derived from CI, never from these numbers.
 
