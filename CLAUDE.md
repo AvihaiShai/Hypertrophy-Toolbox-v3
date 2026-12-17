@@ -14,7 +14,7 @@ A local-first Flask web app for designing, logging, and analyzing hypertrophy (m
 | RIR | Reps In Reserve — how many reps short of failure |
 | RPE | Rate of Perceived Exertion — 1–10 effort scale |
 | Effective sets | Raw sets × effort factor × rep-range factor × muscle contribution weight (`calculate_effective_sets()` in `utils/effective_sets.py`) |
-| CountingMode | `RAW` or `EFFECTIVE` — which set number to display (`utils/effective_sets.py`) |
+| CountingMode | `RAW` or `EFFECTIVE` selects the primary metric (`utils/effective_sets.py`). Weekly and Session summaries show both counts side by side. |
 | ContributionMode | `DIRECT_ONLY` (primary only) or `TOTAL` (weighted secondary/tertiary) (`utils/effective_sets.py`) |
 | Routine | Named exercise group, e.g. `"GYM - Full Body - Workout A"` |
 | Movement pattern | Biomechanical classification: squat, hinge, horizontal_push, etc. (`utils/movement_patterns.py`) |

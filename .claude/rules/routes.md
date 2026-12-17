@@ -13,10 +13,10 @@ paths:
 
 ## Response contract (`utils/errors.py`)
 ```python
-# Success (line 33):  {"ok": True, "status": "success", "data": ..., "message": ..., "requestId": ...}
-# Error (line 91):    {"ok": False, "status": "error", "message": ..., "error": {"code": ..., "message": ..., "requestId": ...}}
+# success_response()  {"ok": True, "status": "success", "data": ..., "message": ..., "requestId": ...}
+# error_response()    {"ok": False, "status": "error", "message": ..., "error": {"code": ..., "message": ..., "requestId": ...}}
 ```
-XHR detection (`utils/errors.py:47-64`): checks `X-Requested-With`, `Accept: application/json`, or `/api/` prefix.
+`is_xhr_request()` in `utils/errors.py` checks for `X-Requested-With: XMLHttpRequest`, `application/json` in `Accept`, or an `/api/` prefix.
 
 **All JSON routes must use `success_response()` / `error_response()`** (legacy `success`/`error` exceptions cleaned up 2026-05-21).
 
@@ -49,7 +49,7 @@ def my_endpoint():
 - [ ] Create `utils/myfeature.py` with business logic.
 - [ ] Add `from utils.logger import get_logger` + `logger = get_logger()` at module top.
 - [ ] Create `routes/myfeature.py` with a blueprint (template above).
-- [ ] Register the blueprint in `create_app()` (`app.py`) and add the name to `EXPECTED_BLUEPRINTS` in `tests/test_app_factory.py` (next section).
+- [ ] Complete [blueprint registration and its test oracle](#adding-a-blueprint--three-places).
 - [ ] If a new table is needed, follow `.claude/rules/database.md`.
 - [ ] Create `templates/myfeature.html` extending `{% extends "base.html" %}`.
 - [ ] Create `static/js/modules/myfeature.js`; use `apiFetch` or `api` from `fetch-wrapper.js`.
@@ -65,14 +65,14 @@ The tests' `app` fixture is `create_app()` itself, so missing step 2 = 404s in p
 
 ## Filters & SQL injection prevention
 Two layers:
-1. **Column whitelist** — `ALLOWED_COLUMNS` dict in `utils/filter_registry.py:40` (re-exported by `routes/filters.py`). Call `validate_column_name()` (`utils/filter_registry.py:72`) before any dynamic column name.
-2. **Parameterized values** — `FilterPredicates.build_filter_query()` in `utils/filter_predicates.py:48` uses `?`. `PARTIAL_MATCH_FIELDS` (line 37) use `LIKE ?` with `%value%`; others use exact match.
+1. **Column whitelist** — Call `validate_column_name()` in `utils/filter_registry.py` before using any dynamic column name. It checks `ALLOWED_COLUMNS`, re-exported by `routes/filters.py`.
+2. **Parameterized values** — `FilterPredicates.build_filter_query()` in `utils/filter_predicates.py` binds values with `?`. Fields in `PARTIAL_MATCH_FIELDS` use `LIKE ?` with `%value%` (via the mapping table for `advanced_isolated_muscles`). Other fields use exact matches.
 
 To add a filterable column:
 - [ ] Add to `ALLOWED_COLUMNS` in `utils/filter_registry.py`
-- [ ] Add to `FilterPredicates.VALID_FILTER_FIELDS` in `utils/filter_predicates.py:20`
-- [ ] If partial match: add to `PARTIAL_MATCH_FIELDS` (line 37)
-- [ ] If muscle-type: add mapping in `SIMPLE_TO_DB_MUSCLE` / `SIMPLE_TO_ADVANCED_ISOLATED` (`routes/filters.py:25-77`)
+- [ ] Add to `FilterPredicates.VALID_FILTER_FIELDS` in `utils/filter_predicates.py`
+- [ ] If partial match: add to `PARTIAL_MATCH_FIELDS`
+- [ ] If muscle-type: add mapping in `SIMPLE_TO_DB_MUSCLE` / `SIMPLE_TO_ADVANCED_ISOLATED` (`routes/filters.py`)
 
 ## Input validation
 Validation is currently path-specific; do not assume browser input attributes are a
@@ -86,7 +86,7 @@ reports an invalid row instead. Scored-log fields retain their nullable/blank
 clear contract, while plan required-field validation continues to reject supplied blanks.
 
 ## Auth boundaries
-**No authentication exists.** Single-user local app. `POST /erase-data` (`app.py:157`) requires `{"confirm": "ERASE_ALL_DATA"}` in body; requests without it return 400. A pre-erase snapshot writes to `data/auto_backup/` before wiping. **Do not expose this app to an untrusted network.**
+**No authentication exists.** Single-user local app. `POST /erase-data` (`erase_data()` in `app.py`) requires `{"confirm": "ERASE_ALL_DATA"}` in body; requests without it return 400. A pre-erase snapshot writes to `data/auto_backup/` before wiping. **Do not expose this app to an untrusted network.**
 
 ## Filename sanitization
 `utils/export_utils.py` has `sanitize_filename()` to strip path traversal and dangerous characters from export filenames.

@@ -54,16 +54,20 @@ Tests swap DB by **assigning** `utils.config.DB_FILE` (never importing the value
 import utils.config
 utils.config.DB_FILE = test_db_path   # ← correct: modifies module attribute
 ```
-`DatabaseHandler.__init__` reads `utils.config.DB_FILE` at call time (`database.py:294`). If you import `DB_FILE` as a bare name at module scope, the patch won't apply.
+`DatabaseHandler.__init__` in `utils/database.py` reads `utils.config.DB_FILE` at call time. If you import `DB_FILE` as a bare name at module scope, the patch won't apply.
 
 ## Common pitfalls
 | Problem | Cause | Fix |
 |---|---|---|
 | `no such table` in test | Test bypassed conftest init path | Use the shared `app` / `client` / `db_handler` fixtures or run the same init helpers |
-| Route returns 404 in test | Blueprint not registered in `create_app()` (the shared `app` fixture is that factory), or a self-built local test app lacks it | Register it in `create_app()` (`app.py`); in a self-built minimal app, register the needed blueprint locally |
+| Route returns 404 in test | Missing blueprint | For the shared `app` fixture, see [Adding a blueprint](routes.md#adding-a-blueprint--three-places). In a self-built minimal app, register the needed blueprint locally. |
 | FK constraint failed | Child row without parent | Use `exercise_factory` before `workout_plan_factory` |
 | Test hits live DB | `utils.config.DB_FILE` not patched | Ensure fixture patches it; use `clean_db` fixture |
 | `pytest` command not found | System Python, not venv | Use `.venv/Scripts/python.exe -m pytest` |
+
+## Prove the test can fail
+
+For every new or strengthened test, regardless of framework, see the intended assertion fail before the fix or after an isolated, reversible change to the behavior. If that is impractical, demonstrate the same failure with a known-bad fixture or a replayed faulty response and explain why. A setup error does not count. Restore only your own temporary changes and confirm the test passes. Keep real data and approved baselines untouched during this check.
 
 ## Vitest rules
 
@@ -73,7 +77,6 @@ These apply to `static/js/**/*.test.js`.
 - **Copy fixtures from the live template.** Build the DOM in `beforeEach` with `document.body.innerHTML`, copied from the template that loads the module, and cite that template's path in a comment. Keep every attribute the module reads (`min`, `max`, `step`, `value`); without them, bounds tests pass vacuously. Clear `sessionStorage` and `localStorage` in `beforeEach`, because jsdom shares them across a file's tests.
 - **Mock collaborators, never the module under test.** Put `vi.mock` at module top level, and spy on `fetch` with `vi.spyOn(globalThis, 'fetch')` rather than reassigning the global. Where a cross-module contract exists, assert the call's arguments, not only the call count.
 - **Keep tests deterministic.** Use no real timers; a test that needs them pairs `vi.useFakeTimers()` with `vi.useRealTimers()` in `afterEach`. Do not depend on case order, the network, the filesystem, a dev server or SQLite, and spy on `Date.now()` or `Math.random()` before relying on them.
-- **Prove the test can fail.** Break the behavior a new test pins, confirm the test fails, then revert.
 
 Moved from §4 of the retired [Step 12 Gate 0 packet](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/testing_phase3/STEP12_JS_UNIT_GATE0.md#4-determinism-fixture-and-mocking-rules).
 
@@ -118,7 +121,7 @@ Per-spec counts are in [`docs/test_inventory/TEST_INVENTORY.md`](../../docs/test
 | `listener-cleanup.spec.ts` | Detached picker/dropdown listener cleanup | Exercises in plan |
 | `ui-hardening.spec.ts` | Toast, form-state, modal keyboard/focus contracts | Varies |
 | `user-profile.spec.ts` | Profile, lifts, settings, body map, insights | None |
-| `visual.spec.ts` | Eleven-page × 3 viewport × 2 theme screenshot matrix | Visual seed |
+| `visual.spec.ts` | Screenshot matrix across pages, three viewports and two themes | Visual seed |
 | `visual-baseline-thumbnails.spec.ts` | Plan/log thumbnail screenshot matrix | Visual seed |
 | `visual-field-separator.spec.ts` | Rendered separator/outline contrast, 7 surfaces × 3 viewports × 2 themes (computed styles, no screenshots — runs in the required functional gate) | None; injects its own rows |
 
@@ -131,4 +134,4 @@ Support files:
 - `e2e/scripts/seed_summary_regression_db.py` — DB seeder for regression testing
 
 ## Adding a new blueprint — the test app follows automatically
-New blueprints are registered once, in `create_app()` (`app.py`); the shared `app` fixture in `tests/conftest.py` is `create_app(config_overrides=...)`, so it picks them up. Also add the name to `EXPECTED_BLUEPRINTS` in `tests/test_app_factory.py`, the one deliberate second site, a test oracle. A missing registration = 404s in production and in every test.
+The shared `app` fixture in `tests/conftest.py` uses `create_app(config_overrides=...)`. Follow [Adding a blueprint](routes.md#adding-a-blueprint--three-places) for registration and the test oracle.

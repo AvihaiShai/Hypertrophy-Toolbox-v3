@@ -4,8 +4,8 @@
 All business logic and DB access. Routes call into here; nothing in here imports from `routes/`. Each module owns one concern.
 
 ## Conventions
-- DB access via `with DatabaseHandler() as db:` only (`database.py:285`). No `sqlite3.connect()` calls.
-- Logger via `get_logger()` (`logger.py:78`). Never `print()` or a custom logger.
+- DB access via `with DatabaseHandler() as db:` only (`database.py`). No `sqlite3.connect()` calls.
+- Logger via `get_logger()` (`logger.py`). Never `print()` or a custom logger.
   Sole exception: `python_version.py`, the pre-flight interpreter guard, writes to
   stdout/stderr — `get_logger()` would create the runtime tree as a side effect,
   and its batch-file callers need the message on stderr. Rationale in its docstring.
@@ -16,8 +16,8 @@ All business logic and DB access. Routes call into here; nothing in here imports
 - Read the Profile measurement choice once per operation with `utils.measurement_units.get_measurement_system()`. Keep database values, API numbers, backups and Plan → Log transfers in full-precision kg/cm. Use the shared Python helpers at calculation and Excel boundaries and `static/js/modules/measurement-units.js` in browser views. Preserve original values for untouched fields. Only fresh estimates use the equipment grid. Progression uses one signed step from the actual load. Test each new consumer in both systems, including an off-grid edit and a unit switch.
 
 ## Gotchas
-- **Effective sets are informational only** (`effective_sets.py:6-7`). Never auto-adjust or block user actions on them.
-- **FLASK_DEBUG default mismatch**: `main()` in `app.py` defaults `'0'`, `database.py:88` defaults `'1'`. Result: `python app.py` runs Flask non-debug but DB uses DELETE-journal/FULL-sync (safe).
+- **Effective sets are informational only** (`effective_sets.py`). Never auto-adjust or block user actions on them.
+- See [Connection config](../.claude/rules/database.md#connection-config) for the different Flask and database defaults when `FLASK_DEBUG` is unset.
 - **`internal_error` in `errors.py` is unreachable today, and correct.** The class-keyed `Exception` handler owns unhandled exceptions, and production code never calls `abort()`, so only an explicit `abort(500)` or a raised `InternalServerError` reaches it. Keep it: no request is logged by both handlers. Moved from §2 and §3c of the retired [app.py review plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/APP_PY_REVIEW_PLAN.md#3c-third-round-check--the-internal_error-candidate-2026-08-01).
 - **`session_summary.py` vs `weekly_summary.py` — not duplicates.** `calculate_session_summary()` groups by routine with an optional date filter; `calculate_weekly_summary()` aggregates all routines weekly with no date filter and tracks frequency. The first imports only `EFFECTIVE_STATUS_MAP` from the second.
 
