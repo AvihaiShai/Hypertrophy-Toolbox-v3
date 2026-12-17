@@ -49,6 +49,7 @@ You are the sole production-code writer for an approved feature.
    plan/log/analyze/progress/distribute/backup behavior change has migration
    notes and updated coverage; cross-check the Section 0 Calculation surface and
    its worked example.
-6. Append concise Evidence to the active planning artifact: changed paths,
-   commands and results, known reds, migration notes, and unresolved blockers.
-   Do not mark Gate 2 approved.
+6. Report changed paths, commands and results, known reds, migration notes and
+   unresolved blockers in your return and the PR description. If the lead owns
+   the PR, supply that text in your return for the lead to include. Only
+   `product-manager` writes the planning document. Do not mark Gate 2 approved.

@@ -50,16 +50,16 @@ justify escalating to Gate 0.
 
 4. **Write the response matrix and Plan v2.** Delegate both to `product-manager` in the same document. Reflect accepted findings and mark rejected findings inline with their rationale.
 
-   **Writer continuity (Steps 4–5).** When the next step follows within minutes, resume the same writer by ID via `SendMessage`. After an owner gate or a long pause, or if the writer cannot be resumed, a fresh `product-manager` may take over only when the document contains the decisions, reviewer findings, dispositions and open items needed for the task. If context is missing, have `product-manager` update the document first or resume the original writer.
+   **Writer continuity (Steps 4–5).** Apply the [handoff contract](../../docs/ai_workflow/AUTONOMY.md#handoff-contract) to every handoff, including after an owner gate. A fresh `product-manager` reads the document directly and may take over only if it contains the decisions, reviewer findings, dispositions and open items needed for the task. If context is missing, have `product-manager` update the document first or resume the original writer under that contract. Preserve the audit trail and record `fresh` for a new writer.
 
-   A fresh writer reads the artifact directly under the [handoff contract](../../docs/ai_workflow/AUTONOMY.md#handoff-contract), preserves the audit trail and records `fresh` for their work.
+   If Plan v2 differs from the plan the reviewers last checked, have all three independently check Plan v2 once before Gate 1 under [Review rounds](../../docs/ai_workflow/QUALITY_GATE.md#review-rounds).
 
-5. **Get owner sign-off (Gate 1).** If the owner requests Plan v2 amendments, delegate them to `product-manager` under Step 4’s writer continuity rule, including after a long pause. Return the amended plan to the owner. Every item in the [template’s sign-off checklist](../../docs/ai_workflow/PLAN_REVIEW_TEMPLATE.md#sign-off), including the owner’s approval of the current Plan v2, is required before implementation.
+5. **Get owner sign-off (Gate 1).** If the owner requests Plan v2 amendments, delegate them to `product-manager` under Step 4’s writer continuity rule, including after a long pause. Apply Step 4’s final check to the amended Plan v2 before returning it to the owner. Every item in the [template’s sign-off checklist](../../docs/ai_workflow/PLAN_REVIEW_TEMPLATE.md#sign-off), including the owner’s approval of the current Plan v2, is required before implementation.
 
 6. **Implement.** During implementation, use [`.claude/commands/unslop.md`](unslop.md) or [`.claude/commands/verify-and-polish.md`](verify-and-polish.md) for the post-code gate — those run `code-reviewer` + `unslop-reviewer` against the staged diff. The council does not re-run after code lands; the diff-time gates do.
 
 ## Failure handling
-- A reviewer returns "blocking" → revise Plan v1, re-run that reviewer (the other two can stay if their inputs didn't change).
+- For a blocking finding, have `product-manager` revise the affected plan version and all three reviewers check the correction before proceeding.
 - All three return "sound" → still write a Plan v2 (even if it equals v1) so the response matrix exists for future readers.
 - Reviewers disagree → user decides; record both findings + the chosen action.
 - A required reviewer fails, times out or does not return → the review is **incomplete**, never "no findings". The lead (the manager, or the primary session running this command) reports it to the owner and stops: no automatic rerun, no response matrix or Plan v2 written as if all three reviewed, and no Gate 1 sign-off. Whether to rerun that reviewer is the owner's decision.

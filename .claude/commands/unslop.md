@@ -15,8 +15,8 @@ the Steps below only sequence it.
    - De-duplicate the list. If it is empty, stop.
 2. **Targeted tests** — derive targeted tests from [`docs/ai_workflow/QUALITY_GATE.md`](../../docs/ai_workflow/QUALITY_GATE.md), using its change-type table, targeted-test derivation and frontend feature map. Run the union for all changed paths; use the more specific matching rule and the documented full-suite fallback when meaningful coverage cannot be derived. A local excerpt is guidance only and cannot replace or weaken that canonical routing. Preserve all mandatory reviewers and plan/owner gates.
    - Run via `/run-tests <files>` and `/run-e2e <specs>`; use `/verify-suite` where the canonical routing names it.
-3. **`code-reviewer` agent**: invoke on the staged diff. Address every finding or document why deferred.
-4. **`unslop-reviewer` agent**: invoke on the staged diff. Address every finding before commit; AI smells are not "preferences".
+3. **`code-reviewer` agent** — collect findings on the frozen staged diff. After all reviewers report, address each initial finding or document why deferred.
+4. **`unslop-reviewer` agent** — invoke on that same diff. Address every initial finding in the correction pass. AI smells are not "preferences". Follow [Review rounds](../../docs/ai_workflow/QUALITY_GATE.md#review-rounds) for corrections and final checks.
 5. **`/handover`**: prepend a session block to `MASTER_HANDOVER.local.md` capturing what shipped + new test counts.
 6. **Follow-up disposition**: before the PR is marked ready, write its section under [`QUALITY_GATE.md`](../../docs/ai_workflow/QUALITY_GATE.md#follow-up-disposition); check it again after merge.
 

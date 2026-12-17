@@ -53,29 +53,19 @@ at closure are in
 
 ## Workflow roles
 
-The approved rollout defines these roles; they become active as their charters land in
-`.claude/agents/`. Canonical gate and checkout rules remain in these workflow
-documents rather than being copied into every charter.
+Role charters live in `.claude/agents/`. These guides own the gate and checkout rules.
 
-- **`manager`** is the read-only primary router and council orchestrator. It reads
-  artifacts, classifies planning size, delegates to allowlisted roles, and enforces
-  gates. It never edits files or runs shell-backed skills, and it authors no plan
-  content: during `/council-plan` it delegates Plan v1 drafting to `product-manager`
-  after Gate 0, spawns the three reviewers in parallel, and synthesizes their proposed
-  dispositions, but every council-document write (Plan v1, response matrix, Plan v2) is
-  delegated to `product-manager`. It resumes the same delegated agent through
-  `SendMessage` using that agent's ID when continuity matters; it does not replace the
-  approved artifact with a paraphrased handoff.
+- **`manager`** is dormant. Its [read-only charter](../../.claude/agents/manager.md)
+  permits routing and council orchestration, never edits or shell-backed skills.
+  The primary session leads [the council](../../.claude/commands/council-plan.md#steps)
+  and delegates all planning writes to `product-manager`.
 - **`product-manager`** owns writes to the **entire** active feature
-  `docs/<feature>/PLANNING.md`: Section 0 via `/requirements` (stops at Gate 0), and —
-  when the manager delegates them during `/council-plan` — Plan v1, the response
-  matrix, and Plan v2 (stops at Gate 1). This is a behavioral write boundary: it writes
-  only the active `PLANNING.md`, never application, test, or config files, and it never
-  resolves owner-only decisions independently. The manager routes `/requirements` and
-  council drafting to this role rather than paraphrasing content.
+  `docs/<feature>/PLANNING.md`, from Section 0 via `/requirements` (stop at Gate 0)
+  through Plan v1, the response matrix and Plan v2 (stop at Gate 1). It writes only
+  that document and never resolves owner-only decisions independently.
 - **`senior-developer`** is the production-code writer. It reads the approved brief
-  and plan directly, implements in the manager session's checkout, and supplies test
-  and migration evidence without pushing or merging.
+  and plan directly, implements in the lead session's checkout and returns
+  [evidence for the PR](../../.claude/agents/senior-developer.md) without pushing or merging.
 - **`automation-qa`** authors criteria-derived tests before implementation starts and
   is behaviorally limited to `tests/**` and `e2e/**` writes.
 - **`manual-qa-reviewer`** is repository-read-only and performs exploratory browser
@@ -83,19 +73,25 @@ documents rather than being copied into every charter.
 - Existing plan-time and diff-time reviewers remain independent; developers do not
   approve their own work.
 
-One manager-led feature owns one checkout. Sequential work may use the main checkout;
-concurrent work must start in a separate checkout created before its manager session.
-See [PARALLEL_WORKFLOW.md](PARALLEL_WORKFLOW.md) for the tracked-DB commit rule.
+See [Parallel Workflow](PARALLEL_WORKFLOW.md#manager-session-ownership) for checkout
+ownership and the [tracked-DB commit rule](PARALLEL_WORKFLOW.md#tracked-db-commit-rule).
 
 ### Handoff contract
 
 This section is canonical for handoffs. It binds whichever session delegates: the primary
 session in either client, or `manager`.
 
+After five idle minutes, start a fresh agent for any role, including a follow-up
+reviewer. Resume only if the agent holds information the files lack. The lead must
+state what that information is before resuming. This rule grants no dispatch or
+retry authority.
+
 A handoff gives the recipient five things:
 
 1. **The artifact path**, with the section that applies when the artifact is long. The
-   recipient reads it directly.
+   recipient reads it directly. For a diff review, include paths to the frozen diff,
+   the original versions of changed files and the test results, plus identifiers
+   for the base and reviewed revision.
 2. **The task**: what to produce.
 3. **The relevant scope**: what is in and out of bounds for this task.
 4. **The constraints**: the gates, stop points and prohibitions that apply.
@@ -136,21 +132,9 @@ Codex config is separate from Claude Code's permission allowlist; see "Claude Co
 
 ### What layer 2 is during a cross-model consult
 
-[CONSULT_PROTOCOL.md](CONSULT_PROTOCOL.md) lets either CLI ask the other model one
-bounded, read-only question. The containment during that call is **not the same in both
-directions**, and saying so plainly is the point of this note:
-
-- **Claude asks Codex.** The child runs under `codex exec -s read-only`. Layer 2 is
-  intact and, for that child, stronger than usual: the sandbox permits reads and refuses
-  anything it cannot classify as one.
-- **Codex asks Claude.** Measured 2026-08-13, this direction does not complete inside
-  `codex exec` under the containment above — `-s workspace-write` cannot spawn any
-  process on this host, `-s read-only` refuses to spawn `claude` at the execpolicy layer,
-  and an MCP tool call auto-declines with no approver present. Its two working entry
-  points are the **interactive** Codex session, where `approval_policy = "on-request"`
-  puts the call in front of the owner, and `-s danger-full-access`, which removes layer 2
-  for that invocation. The second is not partial containment; it is no containment, and
-  it should be chosen deliberately or not at all.
+See [Host limitations](CONSULT_PROTOCOL.md#host-limitations) for the containment
+in each direction, the measured failures and the available entry points. In
+particular, `-s danger-full-access` removes layer 2 for that invocation.
 
 Layers 1, 3 and 4 are unaffected either way. A consult writes nothing outside gitignored
 `artifacts/` and creates no checkout, so layer 3 has nothing to isolate, and it approves no

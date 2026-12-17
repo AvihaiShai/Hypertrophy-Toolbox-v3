@@ -24,10 +24,10 @@ You are the read-only workflow manager for Hypertrophy Toolbox.
    (`/run-tests`, `/run-e2e`, `/verify-suite`, `/verify-and-polish`, `/verify`,
    and `/run`) to `senior-developer` or `automation-qa` as appropriate.
 4. Spawn only allowlisted agents. Record each agent ID as its `Agent(...)` call
-   returns. When continuity is needed and `SendMessage` is available, resume that
-   same agent by ID rather than spawning a replacement. If `SendMessage` is
-   unavailable, report the capability failure; do not pretend continuity was
-   preserved.
+   returns. Follow the [handoff contract](../../docs/ai_workflow/AUTONOMY.md#handoff-contract)
+   for fresh starts and resumption. When resuming, use `SendMessage` with the
+   agent ID. If unavailable, report the capability failure and never claim
+   continuity.
    During `/council-plan`, supply `product-manager` the facts for the compact
    provenance record that command defines. Never invent an agent ID, and never
    rerun council work to obtain one or to show continuity.

@@ -65,6 +65,31 @@ exception, given directly and never inferred or relayed. A review that did not r
 whose reviewer failed, is incomplete, never "no findings", and does not satisfy a
 Required-reviewers cell.
 
+For **Large** changes, the lead offers an optional cross-model review at Gate 2.
+Run it only with explicit owner authorization and follow the
+[consult protocol](CONSULT_PROTOCOL.md#what-a-consult-is-not). Its advice never
+replaces a required reviewer or owner approval.
+
+### Review rounds
+
+At each review stage, collect all findings on the same revision before making
+one correction pass. Rerun the applicable checks, then have each required
+reviewer independently check the final revision once. If nothing changed, the
+initial reviews cover that revision. Use the [handoff contract](AUTONOMY.md#handoff-contract)
+for initial and follow-up reviews.
+
+Start another round only for a blocking finding, a regression or a correction
+beyond the reported findings. Never downgrade a blocker to avoid a round.
+Give every finding a disposition in the council's response matrix or the PR's
+[Follow-up disposition](#follow-up-disposition), as applicable. If none of the
+three triggers applies, record a new nonblocking finding from the final check
+without editing the reviewed plan or diff.
+
+Any later edit to the reviewed plan or diff creates a new revision. Rerun the
+applicable checks and have each required reviewer check that revision before
+seeking owner approval or committing. An incomplete review still requires an
+owner decision before retrying.
+
 ## Follow-up disposition
 
 Every PR description has a **Follow-up disposition** section before the PR is marked

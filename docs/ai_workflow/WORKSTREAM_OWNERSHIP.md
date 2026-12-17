@@ -85,11 +85,9 @@ Failures before final annotation retain the registered worktree as OWNERLESS; re
 the retained temporary annotation/seed evidence. Lock-file presence alone is no lock.
 There is no cross-resource transaction or automatic rollback/removal.
 
-The cleanup campaign that introduced these annotations was closed by owner decision on
-2026-11-10. Retiring a worktree, branch or ref remains an owner action; the standing
-rule is in [Parallel Workflow](PARALLEL_WORKFLOW.md#completion-and-retained-worktrees).
-[Owner acceptance](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/worktree_cleanup/OPERATION_A_OWNER_ACCEPTANCE.md) is the historical
-record of the proposed installation/monitoring choices.
+Retiring a worktree, branch or ref remains an owner action. See the
+[standing rule](PARALLEL_WORKFLOW.md#completion-and-retained-worktrees) and
+[Operation A closure and acceptance history](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d162a71e3e8f817485fd5b372e2a4b1bfd0a8b8f/docs/ai_workflow/WORKSTREAM_OWNERSHIP.md#L88-L92).
 
 ## Related guides
 
