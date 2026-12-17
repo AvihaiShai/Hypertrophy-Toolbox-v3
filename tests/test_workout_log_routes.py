@@ -139,6 +139,9 @@ class TestWorkoutLogPageRender:
             "                    </td>"
         )
         assert cell in html
+
+
+class TestWorkoutLogReadFailures:
     """Distinguish a database read failure from a healthy empty result."""
 
     def test_navigation_returns_html_error(self, client, missing_workout_log_table):

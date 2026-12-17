@@ -529,11 +529,12 @@ If the isolated-muscle statistics read fails on initial navigation, the page ret
 and shows the shared error page. A successful read with no matches leaves the page available
 and hides the isolated-muscle panel.
 
-**Rows with no routine name.** The Routine column shows **Unassigned (no routine name)**. Rows with an empty name share a
-group with a routine really named `Unassigned`. If the plan has both, that group reads
-`Unassigned`, while the badge, which keeps them apart, can still name the rows with no name as its
-heaviest routine. Names made of different whitespace stay separate groups with the same label. In
-the JSON, `routine` holds the grouping key and `routine_label` the text shown.
+**Rows with no routine name.** The Routine column shows **Unassigned (no routine name)**. Rows with
+an empty name share a group with a routine really named `Unassigned`. When that routine contributes
+to the group in the current Muscle Contribution Mode, the group reads `Unassigned`. The badge keeps
+the two apart, so it can still name the rows with no name as the heaviest routine. Names made of
+different whitespace stay separate groups with the same label. In the JSON, `routine` holds the
+grouping key and `routine_label` the text shown.
 
 **What the date window actually filters.** Volume comes from `user_selection` — the plan. Session
 counts come from `workout_log`. The date range filters **only the log side**. So narrowing the
