@@ -57,52 +57,18 @@ Owner decision 2026-11-11, revised 2026-12-05. A completed or abandoned plan may
 
 `docs/product/**` stays Always active and is never a retirement candidate.
 
-## Recorded dispositions — orphan candidates (assessed 2026-08-04 at `db1bc5d`)
+## Recorded dispositions
 
-These were nominated as orphans by the v21/v22 audits. At that assessment, all failed
-the former six-month criterion 2. The three date-held candidates below are now eligible
-under the revised rule, subject to the remaining archive criteria and same-change reference
-repairs. The old hold dates are retained as history; they no longer control eligibility.
-Reference counts and source locations must be checked against the actual proposed diff.
-The two records archived on 2026-10-25 were retired to Git history on 2026-12-05;
-their assessment counts, edit dates and former hold dates remain historical.
+The [orphan assessment, corrections and final dispositions](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d162a71e3e8f817485fd5b372e2a4b1bfd0a8b8f/docs/ai_workflow/DOC_RETENTION.md#L60-L105)
+preserve the evidence for the retired files. The former date holds no longer apply.
+Recheck references against the proposed diff, including shorthand such as
+`_B` through `_G` for `CSS_PHASE4_WP4_3I_*`. Distinguish that family from
+`CSS_PHASE4_WP4_4_*` and check which files tests actually read.
 
-Search for the **shorthand** form too. The [retired handover history](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a9df139084c64364f88f54c4b0a4938119593c4a/docs/archive/2026/master-handover/CURRENT_STATE_HISTORY.md) cites this family as
-`` `_B`/`_C`/`_D`/`_E`/`_F`/`_G` `` after naming one file in full, so a grep for whole
-filenames alone reports a false zero.
-
-| Document | Genuine inbound refs | Last meaningful edit | Disposition |
-|---|---:|---|---|
-| [`CSS_PHASE4_WP4_3I_B_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_B_EVIDENCE.md) | 1 (at assessment) | 2026-07-22 | Retired 2026-12-05, after the handover entry moved to the archive. The Workout Plan cascade contract covers the dropdown ownership cleanup. |
-| [`CSS_PHASE4_WP4_3I_C_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_C_EVIDENCE.md) | 1 (at assessment) | 2026-07-22 | Retired 2026-12-05. The Workout Plan cascade contract covers the page header and frame ownership cleanup. |
-| [`CSS_PHASE4_WP4_3I_D_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_D_EVIDENCE.md) | 1 (at assessment) | 2026-07-23 | Retired 2026-12-05. The Workout Plan cascade contract covers the muscle-selector token fallbacks. |
-| [`CSS_PHASE4_WP4_3I_E_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/CSS_PHASE4_WP4_3I_E_EVIDENCE.md) | 1 (at assessment) | 2026-07-24 | Retired 2026-12-05. The Workout Plan cascade contract covers the dropdown popover token fallbacks. |
-| [`CSS_PHASE4_WP4_3I_F_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_F_EVIDENCE.md) | 1 (at assessment) | 2026-07-24 | Retired 2026-12-05. The Workout Plan cascade contract covers the table token fallbacks. |
-| [`CSS_PHASE4_WP4_3I_G_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/CSS_PHASE4_WP4_3I_G_EVIDENCE.md) | 1 (at assessment) | 2026-07-24 | Retired 2026-12-05. The Workout Plan cascade contract covers the remaining dead token fallbacks. |
-| [`archive/2026/css-wp4-3i-h/CSS_PHASE4_WP4_3I_H_EVIDENCE.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/archive/2026/css-wp4-3i-h/CSS_PHASE4_WP4_3I_H_EVIDENCE.md) | 0 | 2026-07-25 | Archived 2026-10-25, retired 2026-12-05. `CSS_OWNERSHIP_MAP.md` is the current source. Former hold: 2027-01-25. |
-| [`archive/2026/fetch-wrapper/WP3_5_FETCH_INVENTORY.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/archive/2026/fetch-wrapper/WP3_5_FETCH_INVENTORY.md) | 0 | 2026-07-12 | **Retired to Git history 2026-11-16** after full content and reference review; current sources: `static/js/modules/fetch-wrapper.js` and the `REFACTOR_PLAN.md` closeout. Former hold: 2027-01-12. |
-| [`archive/CLEANUP_V2_DEAD_CODE_AUDIT.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/c7c7c07f3e26652b898f0197bdd4930b38bb5c88/docs/archive/CLEANUP_V2_DEAD_CODE_AUDIT.md) | 1 | 2026-06-12 | Retired 2026-12-05. PRs #81 and #82 closed the remaining cleanup work. |
-| [`archive/2026/profile-dumbbell-load-basis/DUMBBELL_LOAD_BASIS_FIX.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/archive/2026/profile-dumbbell-load-basis/DUMBBELL_LOAD_BASIS_FIX.md) | 0 genuine | 2026-06-04 | Archived 2026-10-25, retired 2026-12-05. Current sources: `user_profile/DESIGN.md` for the per-hand convention and `utils/_profile_estimator/core_math.py::_load_basis_factor` for cross-basis conversion. Former hold: 2026-12-04. Its only recorded hit was this candidate list, not an index link. |
-
-> **Two corrections to the v22 candidate list.**
->
-> 1. It recorded `CSS_PHASE4_WP4_3I_D/_E/_F` as carrying **6 inbound references each**
->    and `_B`/`_G`/`_H` as none. Re-derived: six of the seven carry exactly **one**
->    (the shorthand handover citation above); only `_H` is unreferenced.
-> 2. The 5–7 reference counts it quoted belong to the similarly named
->    **`CSS_PHASE4_WP4_4_*`** family — one character apart in the filename. Check which
->    family you have before acting.
->
-> **What is actually pytest-pinned, precisely.** The `WP4_4_*` **`.md`** files are only
-> *mentioned* in test docstrings and one assertion message; no test reads them, so moving
-> one does **not** red `Run Tests`. The real pins are the **JSON** siblings, which are
-> `read_text()` by `_baseline()` in `tests/test_css_wp4_4_a_baseline_contracts.py`
-> (`CSS_PHASE4_WP4_4_A_BASELINE.json`) and by
-> `test_stylelint_is_pinned_measure_only_with_committed_baseline` in
-> `tests/test_css_cascade_contracts.py`
-> (`CSS_PHASE4_WP4_1_STYLELINT_BASELINE.json`). Those two must not move. Leftovers **N7**
-> states this pin against the `.md` files; that phrasing is imprecise and is recorded here
-> for the next audit revision rather than edited inside this packet.
+Keep both JSON baselines in place. [`_baseline()`](../../tests/test_css_wp4_4_a_baseline_contracts.py)
+reads `docs/CSS_PHASE4_WP4_4_A_BASELINE.json` and
+[`test_stylelint_is_pinned_measure_only_with_committed_baseline`](../../tests/test_css_cascade_contracts.py)
+reads `docs/CSS_PHASE4_WP4_1_STYLELINT_BASELINE.json`.
 
 ## Archive Procedure
 

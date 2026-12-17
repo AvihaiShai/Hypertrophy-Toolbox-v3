@@ -34,17 +34,16 @@ Don't fork for:
 
 ## Manager-session ownership
 
-One manager-led feature owns one checkout. For sequential work, launch the manager in
-the main checkout. Before starting a second feature concurrently, obtain the owner's explicit
-approval, create its isolated checkout first and launch a separate manager session there. Subagents operate inside
-their parent manager's checkout; the manager does not create, merge, or move
-worktrees.
+One feature owns one checkout. For sequential work, use the main checkout. Before
+starting a second feature concurrently, obtain the owner's explicit approval and
+create its isolated checkout first and launch a separate lead session there.
+Subagents stay in their lead's checkout. The dormant `manager` role cannot create,
+merge or move worktrees.
 
 ## Forking — the short version
 
-```powershell
-.\scripts\new-worktree.ps1 -Task <slug> -Owner '<owner>' -NextReviewDate '<future ISO-8601 date>' -TeardownCondition 'Retain until separately approved' -BaselinePath 'D:\approved\drive-baseline.json' [-Seed visual|empty|copy-current] [-OpenTerminal]
-```
+After explicit owner approval, use the [worktree command](../../.claude/commands/worktree.md)
+for the invocation, seed modes, source selection and launch setup.
 
 The script:
 1. Refuses suppression state in Process/User/Machine, unresolved paths, unknown
@@ -58,15 +57,10 @@ The script:
    worktree, branch and owned scratch; the next audit reports OWNERLESS/INCOMPLETE.
 5. Optionally opens a Windows Terminal tab with the same process-only setup.
 
-`copy-current` uses explicit `-SourceDatabase`, else process `DB_FILE`, else process
-`HT_RUNTIME_DIR/data/database.db`, else the current checkout DB. The selected absolute
-identity is displayed and checked; it is never silently replaced by another source.
 Source selection is separate from target launch configuration. Dot-source the exact
-emitted `artifacts/worktree/launch-worktree.ps1` in every supported manual session;
-it overrides inherited source DB/runtime with target DB/log/backup/temp/cache paths
-and disables bytecode writes. Merely changing directory does not establish isolation.
-
-See [`.claude/commands/worktree.md`](../../.claude/commands/worktree.md) for the seed-mode table and the per-worktree-never-shared list.
+emitted `artifacts/worktree/launch-worktree.ps1` in every supported manual session.
+Merely changing directory does not establish isolation. Keep [per-worktree resources](WORKSTREAM_OWNERSHIP.md#rules)
+private.
 
 ## Python environment
 

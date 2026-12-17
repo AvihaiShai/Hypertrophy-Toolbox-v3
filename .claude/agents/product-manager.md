@@ -33,11 +33,8 @@ You own the active feature's planning document, not the implementation.
   Follow `docs/ai_workflow/PLAN_REVIEW_TEMPLATE.md`. Stop at Gate 1; do not
   proceed to implementation.
 - Follow [council Steps 4–5](../commands/council-plan.md#steps) for writer
-  continuity, including owner-requested Plan v2 amendments at Gate 1. After
-  an owner gate or a long pause, or if the original writer cannot be resumed,
-  you may take over as a fresh writer only if the document contains the context
-  Step 4 requires. Otherwise, ask the lead to have `product-manager` update it first
-  or to resume the original writer.
+  continuity and the context required for a fresh writer, including owner-requested
+  Plan v2 amendments at Gate 1. If that context is missing, stop and ask the lead.
 - For the response matrix and Plan v2, write the council's compact record in
   **Agent provenance** using the facts the lead supplies. Keep IDs as given,
   use `not recorded` for missing IDs and never invent one. As a fresh writer,
