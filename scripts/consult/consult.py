@@ -73,11 +73,11 @@ LOG_SCHEMA_VERSION = 2
 
 DEFAULT_TIMEOUT_SECONDS = 300
 DEFAULT_MAX_OUTPUT_BYTES = 1_048_576
-DEFAULT_MAX_BUDGET_USD = 1.0
+DEFAULT_MAX_BUDGET_USD = 5.0
 TERMINATE_GRACE_SECONDS = 5
 
-DEFAULT_CLAUDE_MODEL = "claude-haiku-4-5-20251001"
-DEFAULT_CODEX_MODEL = "gpt-5.5"
+DEFAULT_CLAUDE_MODEL = "opus"
+DEFAULT_CODEX_MODEL = "gpt-6.3-astra"
 
 EXIT_SUCCESS = 0
 EXIT_ERROR = 1
@@ -915,9 +915,9 @@ def build_claude_argv(
         '{"mcpServers":{}}',
     ]
     if profile == "lean":
-        # Measured on this host: suppressing settings cuts a trivial consult
-        # from $0.3055 to $0.0800. The caller opts into "repo" when the question
-        # genuinely needs repository context loaded.
+        # With the former Haiku default, suppressing settings reduced a trivial
+        # consult from $0.3055 to $0.0800 on this host. Use "repo" only when
+        # the question needs repository settings.
         argv += ["--setting-sources", ""]
     return argv
 
@@ -1094,7 +1094,7 @@ def extract_codex_result(
         raise ConsultError("malformed_result", f"codex last message is not JSON: {exc}") from exc
     if not isinstance(payload, dict):
         raise ConsultError("malformed_result", "codex last message is not a JSON object")
-    # Without `--json`, codex-cli (checked through 0.174.0) proves neither the
+    # Without `--json`, codex-cli (checked through 0.178.0) proves neither the
     # answering model, nor usage, nor cost. Its stderr banner has a `model:`
     # line, but that is the session configuration -- it repeats the `-m` request
     # -- and its "tokens used" total sits in the same stream as the callee's own
@@ -1247,34 +1247,38 @@ def run_consult(
             },
         )
 
+    # A billed Claude run can end with either exit code. Read its envelope
+    # once, before accepting any answer, and retain the reported usage on error.
+    metadata = CalleeMetadata()
+    envelope: dict[str, Any] = {}
+    if vendor == "claude":
+        try:
+            envelope, metadata = read_claude_envelope(stdout)
+        except ConsultError as exc:
+            if exit_code == 0:
+                return finish("error", None, {"kind": exc.kind, "detail": exc.detail})
+            # Without a usable envelope, preserve the original nonzero exit.
+        if envelope.get("subtype") == "error_max_budget_usd":
+            return finish(
+                "error", None,
+                {
+                    "kind": "budget_exceeded",
+                    "detail": "The consult did not complete because it reached its spending cap.",
+                },
+                metadata,
+            )
+
     if exit_code != 0:
-        # A CLI that refuses the requested model by exiting non-zero lands here,
-        # indistinguishable from any other failure. The detail says what the
-        # adapter did; what the CLI did internally it cannot know.
         stderr_text = stderr.decode("utf-8", errors="replace").strip()[:500] or "no stderr"
         detail = (
             f"exit {exit_code} with requested model {model[:_MAX_MODEL_ID]!r}; "
             "the adapter made one attempt and did not retry or request another "
             f"model. stderr: {stderr_text}"
         )
-        # A billed run can still end non-zero. If its stdout is a `claude`
-        # envelope, what the CLI reported about the run is kept; the outcome
-        # itself (status, error, exit code) does not depend on it.
-        metadata = CalleeMetadata()
-        if vendor == "claude":
-            try:
-                _, metadata = read_claude_envelope(stdout)
-            except ConsultError:
-                pass
         return finish("error", None, {"kind": "nonzero_exit", "detail": detail}, metadata)
 
-    # Stays empty for Codex, and for Claude until its envelope parses. Once the
-    # envelope has parsed, its metadata is kept whatever fails afterwards:
-    # extracting the answer, the result schema or the size bounds.
-    metadata = CalleeMetadata()
     try:
         if vendor == "claude":
-            envelope, metadata = read_claude_envelope(stdout)
             payload = extract_claude_answer(envelope)
         else:
             payload, metadata = extract_codex_result(last_message_path)

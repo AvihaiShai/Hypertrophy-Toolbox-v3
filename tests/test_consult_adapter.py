@@ -849,11 +849,48 @@ def test_a_nonzero_exit_keeps_envelope_metadata_without_moving_the_outcome(
 
 
 @pytest.mark.parametrize(
+    ("mode", "child_exit"),
+    [("budget_exceeded", 1), ("budget_with_answer", 0)],
+)
+def test_claude_budget_stop_is_incomplete_and_never_retried(
+    tmp_path: Path, mode: str, child_exit: int,
+) -> None:
+    """Synthetic CLI output. The subtype, not a cost estimate, signals exhaustion."""
+    log = tmp_path / "fixture.log"
+    root = tmp_path / "records"
+    code, record = run_consult_cli(
+        "ask-claude", write_request(tmp_path), root,
+        env=fixture_env("claude", mode, log),
+        extra=["--model", "fable", "--max-budget-usd", "0.01"],
+    )
+    assert code == consult.EXIT_ERROR
+    assert record["exit_code"] == child_exit
+    assert record["status"] == "error"
+    assert record["result"] is None
+    assert record["error"]["kind"] == "budget_exceeded"
+    assert record["error"]["detail"] == (
+        "The consult did not complete because it reached its spending cap."
+    )
+    assert record["cost_usd"] == 0.0123
+    assert record["usage"]["input_tokens"] == 11
+    [entry] = read_session_log(root)
+    assert entry["status"] == "error"
+    assert entry["cost_usd"] == record["cost_usd"]
+    probe, child = read_log(log)
+    assert probe["argv"] == ["--version"]
+    argv = child["argv"]
+    assert argv[argv.index("--model") + 1] == "fable"
+    assert argv[argv.index("--max-budget-usd") + 1] == "0.01"
+
+
+@pytest.mark.parametrize(
     ("subcommand", "vendor", "present", "absent"),
     [
         ("ask-claude", "claude",
-         [("--max-budget-usd", "1.0"), ("--permission-mode", "plan")], ["--json"]),
-        ("ask-codex", "codex", [("-s", "read-only")], ["--json"]),
+         [("--model", "opus"), ("--max-budget-usd", "5.0"), ("--permission-mode", "plan")],
+         ["--json"]),
+        ("ask-codex", "codex", [("-m", "gpt-6.3-astra"), ("-s", "read-only")],
+         ["--json", "--max-budget-usd"]),
     ],
 )
 def test_the_consult_child_argv_keeps_its_budget_and_read_only_bounds(
@@ -863,11 +900,7 @@ def test_the_consult_child_argv_keeps_its_budget_and_read_only_bounds(
     present: list[tuple[str, str]],
     absent: list[str],
 ) -> None:
-    """Read from what the child actually received, not from the builder.
-
-    P3 adds observability only: the default budget, the read-only bound and
-    the absence of `--json` are what the child sees before and after it.
-    """
+    """Pin both default models and the limits actually delivered to each child."""
     log = tmp_path / "fixture.log"
     code, _ = run_consult_cli(
         subcommand, write_request(tmp_path), tmp_path / "records",
