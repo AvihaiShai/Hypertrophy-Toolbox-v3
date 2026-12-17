@@ -62,7 +62,7 @@
                 <tbody role="rowgroup" id="{{ summary_id }}-table">
                     {% for row in rows %}
                     <tr role="row">
-                        {% if not weekly %}<td role="cell" data-label="Routine">{{ row.routine }}</td>{% endif %}
+                        {% if not weekly %}<td role="cell" data-label="Routine">{{ row.routine_label }}</td>{% endif %}
                         <td role="cell" data-label="Muscle Group" data-raw-value="{{ row.muscle_group }}">{{ row.muscle_group }}</td>
                         <td role="cell" class="is-num" data-label="Effective Sets">{{ format_volume_value(row.effective_sets, 1) }}</td>
                         <td role="cell" class="is-num" data-label="Raw Sets">{{ format_volume_value(row.raw_sets, 1) }}</td>

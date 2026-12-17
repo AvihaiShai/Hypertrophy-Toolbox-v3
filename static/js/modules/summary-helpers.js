@@ -199,7 +199,7 @@ export function volumeRow(row, weekly, warning = null) {
     const muscleDisplay = window.FilterViewMode?.transformMuscleDisplay(row.muscle_group) || row.muscle_group || 'N/A';
     const volume = getVolumeDetails(effectiveSets);
     return `<tr role="row">
-        ${weekly ? '' : `<td role="cell" data-label="Routine">${escapeHtml(row.routine || 'N/A')}</td>`}
+        ${weekly ? '' : `<td role="cell" data-label="Routine">${escapeHtml(row.routine_label || row.routine || 'N/A')}</td>`}
         <td role="cell" data-label="Muscle Group" data-raw-value="${escapeHtml(row.muscle_group)}">${escapeHtml(muscleDisplay)}</td>
         <td role="cell" data-label="Effective Sets" class="is-num">${effectiveSets.toFixed(1)}</td>
         <td role="cell" data-label="Raw Sets" class="is-num">${rawSets.toFixed(1)}</td>

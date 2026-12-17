@@ -14,6 +14,7 @@ from utils.effective_sets import (
     MUSCLE_CONTRIBUTION_WEIGHTS,
 )
 from utils.logger import get_logger
+from utils.routine_labels import UNASSIGNED_LABEL, is_blank_routine
 
 
 # Session bucket for rows whose routine is falsy. The production schema is
@@ -442,11 +443,13 @@ def _build_pattern_warnings(
 
     # Check sets per routine (ideal: 15-24)
     for routine, total_sets in sets_per_routine.items():
+        # No quotes for a blank name, so it doesn't read as a routine called that.
+        name = UNASSIGNED_LABEL if is_blank_routine(routine) else f"Routine '{routine}'"
         if total_sets < MIN_SETS:
             warnings.append({
                 "level": "medium",
                 "type": "low_volume",
-                "message": f"Routine '{routine}' has only {total_sets} sets",
+                "message": f"{name} has only {total_sets} sets",
                 "description": f"Consider adding {MIN_SETS - total_sets} more sets. "
                               f"Target is {MIN_SETS}-{MAX_SETS} sets per session for optimal results.",
             })
@@ -454,7 +457,7 @@ def _build_pattern_warnings(
             warnings.append({
                 "level": "medium",
                 "type": "high_volume",
-                "message": f"Routine '{routine}' has {total_sets} sets",
+                "message": f"{name} has {total_sets} sets",
                 "description": f"Consider reducing by {total_sets - MAX_SETS} sets. "
                               f"High volume ({MAX_SETS}+ sets) may impair recovery.",
             })

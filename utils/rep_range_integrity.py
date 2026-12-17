@@ -57,6 +57,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from utils.database import DatabaseHandler
 from utils.logger import get_logger
+from utils.routine_labels import routine_label
 from utils.workout_validation import validate_plan_log_bounds, validate_workout_bounds
 
 logger = get_logger()
@@ -65,11 +66,6 @@ logger = get_logger()
 # into a Bootstrap toast (fetch-wrapper.js, exports.js), so the clause has to
 # stay one sentence and the row list has to stay short.
 MAX_NAMED_ROWS = 5
-
-# utils/session_summary.py uses this literal for the same empty-routine case.
-# Importing the constant instead would widen this module's import closure into a
-# calculation file for no benefit.
-UNASSIGNED_ROUTINE = "Unassigned"
 
 REP_RANGE_LABEL = "Invalid rep range on"
 PLAN_VALUE_LABEL = "Invalid plan value on"
@@ -134,7 +130,7 @@ def _findings(
         reason = reject(row)
         if reason:
             findings.append({
-                "routine": row.get("routine") or UNASSIGNED_ROUTINE,
+                "routine": routine_label(row.get("routine")),
                 "exercise": row.get("exercise") or "",
                 "reason": reason,
             })

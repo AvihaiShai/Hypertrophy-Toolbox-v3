@@ -29,7 +29,6 @@ from utils.workout_validation import validate_workout_bounds
 from utils.rep_range_integrity import (
     MAX_NAMED_ROWS,
     PLAN_VALUE_LABEL,
-    UNASSIGNED_ROUTINE,
     accepts_in_isolation,
     annotate,
     scan_exercise_plan_default,
@@ -108,9 +107,15 @@ class TestScanRepRanges:
         plan_row(column="min_rep_range", value="")
         assert len(scan_rep_ranges()) == 1
 
-    def test_falsy_routine_renders_as_unassigned(self, plan_row):
-        plan_row(routine="", column="min_rep_range", value="abc")
-        assert scan_rep_ranges()[0]["routine"] == UNASSIGNED_ROUTINE
+    @pytest.mark.parametrize("routine", ["", "   "])
+    def test_blank_routine_renders_as_the_no_name_label(self, plan_row, routine):
+        """#941 criterion 10."""
+        plan_row(routine=routine, column="min_rep_range", value="abc")
+        assert scan_rep_ranges()[0]["routine"] == "Unassigned (no routine name)"
+
+    def test_a_real_unassigned_routine_keeps_its_name(self, plan_row):
+        plan_row(routine="Unassigned", column="min_rep_range", value="abc")
+        assert scan_rep_ranges()[0]["routine"] == "Unassigned"
 
     def test_routine_filter_excludes_other_routines(self, plan_row):
         plan_row(name="Mine", routine=ROUTINE, column="min_rep_range", value="abc")
@@ -229,6 +234,16 @@ class TestScanExportBounds:
         assert validate_workout_bounds(weight=5000, allow_null=True) == (
             "Weight must be between 0 and 1000 kg."
         )
+
+    def test_export_to_workout_log_names_a_blank_routine_with_the_label(self, client, plan_row):
+        """#941 criterion 10 through "Export to Workout Log" (routes/exports.py)."""
+        plan_row(routine="", column="min_rep_range", value="abc")
+
+        message = client.post("/export_to_workout_log").get_json()["message"]
+        assert (
+            f"{PLAN_VALUE_LABEL}: Unassigned (no routine name) / Diagnostic Curl. "
+            "Fix these in the Workout Plan editor."
+        ) in message
 
 
 class TestAnnotate:

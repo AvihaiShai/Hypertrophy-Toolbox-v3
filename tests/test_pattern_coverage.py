@@ -255,6 +255,17 @@ class TestPatternCoverageWarnings:
         assert self._volume_warnings({"Push": 24}, "high_volume") == []
         assert self._volume_warnings({"Push": 20}, "high_volume") == []
 
+    def test_volume_warnings_name_a_blank_routine_with_the_label(self):
+        """#941 criterion 13: no quotes and no "Routine" prefix for a routine with no name."""
+        sets = {"": 14, "   ": 25, "Unassigned": 14, "Push": 25}
+        messages = [w["message"] for w in _build_pattern_warnings({}, sets) if w["type"].endswith("_volume")]
+        assert messages == [
+            "Unassigned (no routine name) has only 14 sets",
+            "Unassigned (no routine name) has 25 sets",
+            "Routine 'Unassigned' has only 14 sets",
+            "Routine 'Push' has 25 sets",
+        ]
+
     def test_ideal_sets_range_returned(self, clean_db):
         """Should return ideal sets range (15-24)."""
         coverage = calculate_pattern_coverage()

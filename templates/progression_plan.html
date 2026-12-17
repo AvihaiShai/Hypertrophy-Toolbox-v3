@@ -20,7 +20,7 @@
             <option value="">Choose an exercise...</option>
             {% for exercise in exercises %}
             <option value="{{ exercise.exercise }}" data-routine="{{ exercise.routine }}" data-imperial-step="{{ exercise.imperial_step }}">
-                {{ exercise.routine }} - {{ exercise.exercise }}
+                {{ exercise.routine | routine_label }} - {{ exercise.exercise }}
             </option>
             {% endfor %}
         </select>

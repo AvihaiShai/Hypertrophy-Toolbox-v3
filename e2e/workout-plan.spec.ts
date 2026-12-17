@@ -3870,7 +3870,7 @@ async function readCookies(page: Page) {
 
 test.describe('Routine tab identity (#886)', () => {
   test('blank and reserved routine names each keep their own tab, label and rows', async ({ page }) => {
-    const named = [ROUTINE_A, ROUTINE_B, 'Unknown', 'all', 'All', ' ALL '];
+    const named = [ROUTINE_A, ROUTINE_B, 'Unknown', 'all', 'All', ' ALL ', UNASSIGNED];
     // The server cannot store a blank routine through /add_exercise, so the plan is mocked.
     const rows = ['', '   ', '\t', ...named].map((routine, index) => ({
       id: 9101 + index, routine, exercise: `Synthetic Exercise ${index + 1}`,
@@ -3918,10 +3918,17 @@ test.describe('Routine tab identity (#886)', () => {
       await routineTab(page, routine).click();
       expect(await shownIds(), `"${routine}" shows its own row`).toEqual(idsOf(routine));
     }
+    // #941: each render after a tab switch labels the rows with no routine name in their Routine cell.
+    const routineCell = (row: { id: number }) => planRow(page, row.id).locator('td[data-label="Routine"]');
+    const realUnassigned = routineCell(rows.find(row => row.routine === UNASSIGNED)!);
     await unassignedTab(page).click();
     expect(await shownIds()).toEqual(rows.slice(0, 3).map(row => String(row.id)));
+    for (const row of rows.slice(0, 3)) await expect(routineCell(row)).toHaveText(UNASSIGNED_ENTRY);
     await allTab(page).click();
     expect(await shownIds()).toHaveLength(rows.length);
+    for (const row of rows.slice(0, 3)) await expect(routineCell(row)).toHaveText(UNASSIGNED_ENTRY);
+    await expect(realUnassigned).not.toContainText('(no routine name)');
+    await expect(realUnassigned).toHaveText(UNASSIGNED);
   });
 });
 

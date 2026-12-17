@@ -39,6 +39,7 @@ from utils.errors import (  # noqa: E402
     success_response,
 )
 from utils.request_id import add_request_id_middleware  # noqa: E402
+from utils.routine_labels import routine_label  # noqa: E402
 from utils.runtime_init import init_runtime, should_initialize_runtime  # noqa: E402
 from utils.version import APP_VERSION  # noqa: E402
 import os  # noqa: E402
@@ -250,6 +251,7 @@ def create_app(config_overrides: Mapping[str, Any] | None = None) -> Flask:
 
     app.add_template_filter(format_datetime, 'datetime')
     app.add_template_filter(safe_media_path, 'safe_media_path')
+    app.add_template_filter(routine_label, 'routine_label')
     app.after_request(apply_static_cache_policy)
     app.context_processor(inject_app_version)
     app.context_processor(inject_scale_level)

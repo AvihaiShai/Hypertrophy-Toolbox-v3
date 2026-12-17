@@ -2,6 +2,7 @@ import { escapeHtml } from './exercise-helpers.js';
 import {
     fetchSummaryData, formatPatternName, onSummaryReady, refreshSummary, setSummaryOutcome, volumeRow,
 } from './summary-helpers.js';
+import { routineText } from './workout-plan-helpers.js';
 
 const corePatterns = ['squat', 'hinge', 'horizontal_push', 'horizontal_pull', 'vertical_push', 'vertical_pull'];
 let patternState = 'initial';
@@ -18,7 +19,7 @@ function patternCoverage(data) {
     const additional = Object.keys(data.total).filter(pattern => !corePatterns.includes(pattern));
     const routines = Object.entries(data.sets_per_routine).map(([name, sets]) => {
         const status = sets < min ? 'Below target' : sets > max ? 'Above target' : 'Within target';
-        return `<li class="ui-chip">${escapeHtml(name)} <b>${escapeHtml(sets)} sets</b> · ${status}</li>`;
+        return `<li class="ui-chip">${escapeHtml(routineText(name))} <b>${escapeHtml(sets)} sets</b> · ${status}</li>`;
     });
     const warnings = data.warnings.map(warning =>
         `<li><strong>${escapeHtml(warning.message)}</strong> <span class="pattern-priority">${escapeHtml(warning.level)} priority</span>

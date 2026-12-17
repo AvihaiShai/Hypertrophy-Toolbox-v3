@@ -262,6 +262,10 @@ def test_pattern_coverage_still_keys_falsy_routines_as_empty_string(db_handler):
     assert "" in coverage["sets_per_routine"]
     assert UNASSIGNED_ROUTINE not in coverage["sets_per_routine"]
     assert UNASSIGNED_ROUTINE not in coverage["per_routine"]
+    # #941 criterion 13: only the warning text names the row; the key above stays ''.
+    messages = [w["message"] for w in coverage["warnings"]]
+    assert "Unassigned (no routine name) has only 2 sets" in messages
+    assert "Routine '' has only 2 sets" not in messages
 
 
 # ---------------------------------------------------------------------------

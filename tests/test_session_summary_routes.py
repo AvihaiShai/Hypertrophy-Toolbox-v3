@@ -2,8 +2,10 @@
 Tests for routes/session_summary.py - Session summary API endpoints.
 """
 
+import html
 import json
 import logging
+import re
 import time
 import pytest
 from datetime import timedelta, timezone
@@ -1015,3 +1017,195 @@ def test_the_page_load_with_a_routine_keeps_its_filtered_rows_and_routine_badge(
     unfiltered = client.get(SESSION).get_data(as_text=True)
     assert f'data-label="Routine">{SENTINEL_OTHER_SESSION_ROUTINE}</td>' in unfiltered
     assert "Heaviest planned routine:" in unfiltered
+
+
+# --------------------------------------------------------------------------- #941: a group with no routine name
+
+
+NO_NAME = "Unassigned (no routine name)"
+# exercise: (primary, secondary, tertiary)
+LABEL_EXERCISES = {
+    "Label Press": ("Chest", None, None),
+    "Label Pushdown": (None, "Triceps", None),
+    "Label Stretch": (None, None, None),
+}
+# (plan rows, labels under Total, labels under Direct)
+LABEL_SCENARIOS = {
+    "no-name-only": ([("", "Label Press")], {"Unassigned": NO_NAME}, {"Unassigned": NO_NAME}),
+    "real-only": ([("Unassigned", "Label Press")], {"Unassigned": "Unassigned"}, {"Unassigned": "Unassigned"}),
+    "mixed": (
+        [("", "Label Press"), ("Unassigned", "Label Press")],
+        {"Unassigned": "Unassigned"},
+        {"Unassigned": "Unassigned"},
+    ),
+    "whitespace-only": (
+        [("   ", "Label Press"), ("\t", "Label Press"), ("Push", "Label Press")],
+        {"   ": NO_NAME, "\t": NO_NAME, "Push": "Push"},
+        {"   ": NO_NAME, "\t": NO_NAME, "Push": "Push"},
+    ),
+    # The real row's only muscle is secondary, so Direct drops it and the group is no-name-only.
+    "mixed-real-secondary-only": (
+        [("", "Label Press"), ("Unassigned", "Label Pushdown")],
+        {"Unassigned": "Unassigned"},
+        {"Unassigned": NO_NAME},
+    ),
+    # A row with no muscles creates no group, so it does not make the group mixed.
+    "mixed-real-without-muscles": (
+        [("", "Label Press"), ("Unassigned", "Label Stretch")],
+        {"Unassigned": NO_NAME},
+        {"Unassigned": NO_NAME},
+    ),
+    "no-name-secondary-only": (
+        [("", "Label Pushdown"), ("Push", "Label Press")],
+        {"Unassigned": NO_NAME, "Push": "Push"},
+        {"Push": "Push"},
+    ),
+}
+ROUTINE_CELL = re.compile(
+    r'data-label="Routine">(.*?)</td>\s*<td role="cell" data-label="Muscle Group" data-raw-value="([^"]*)"', re.S
+)
+
+
+@pytest.fixture
+def label_plan(clean_db, exercise_factory, workout_plan_factory):
+    for name, (primary, secondary, tertiary) in LABEL_EXERCISES.items():
+        exercise_factory(
+            name, primary_muscle_group=primary, secondary_muscle_group=secondary, tertiary_muscle_group=tertiary,
+        )
+
+    def add(routine, exercise="Label Press", **kwargs):
+        return workout_plan_factory(exercise, routine=routine, **kwargs)
+
+    return add
+
+
+def _labels(rows):
+    return {row["routine"]: row.get("routine_label") for row in rows}
+
+
+def _html_labels(page):
+    return sorted((html.unescape(label), html.unescape(muscle)) for label, muscle in ROUTINE_CELL.findall(page))
+
+
+def _spy_lookups(monkeypatch):
+    """Record each call the label lookup makes; the route's own call is a separate binding."""
+    calls = []
+
+    def spy(*args, **kwargs):
+        calls.append(kwargs.get("routine"))
+        return calculate_session_summary(*args, **kwargs)
+
+    monkeypatch.setattr("utils.session_summary.calculate_session_summary", spy)
+    return calls
+
+
+def _assert_rows_match_the_calculation(rows, summary):
+    """#941 criteria 8 and 14: each row minus ``routine_label`` is what it was before."""
+    assert sorted((row["routine"], row["muscle_group"]) for row in rows) == sorted(
+        (routine, muscle) for routine, muscles in summary.items() for muscle in muscles
+    )
+    for row in rows:
+        data = summary[row["routine"]][row["muscle_group"]]
+        assert {key: row[key] for key in data} == data
+        assert row["total_sets"] == data["weekly_sets"]
+        assert set(row) - set(data) - {"routine_label"} == {"routine", "muscle_group", "total_sets"}
+
+
+@pytest.mark.parametrize("mode", ["total", "direct"])
+@pytest.mark.parametrize("scenario", LABEL_SCENARIOS)
+def test_each_group_gets_one_label_on_the_page_and_in_the_refresh(client, label_plan, scenario, mode):
+    """#941 criteria 3-7: GET, POST and the server-rendered table agree; criteria 8 and 14 hold."""
+    plan, total_labels, direct_labels = LABEL_SCENARIOS[scenario]
+    for routine, exercise in plan:
+        label_plan(routine, exercise)
+    expected = total_labels if mode == "total" else direct_labels
+
+    rows = _get_data(client, {"contribution_mode": mode}, {})["session_summary"]
+    assert _labels(rows) == expected
+    assert _post_data(client, {"contribution_mode": mode}, {})["session_summary"] == rows
+    windowed = _get_data(client, {"contribution_mode": mode, "start_date": "2026-01-01", "end_date": "2026-01-31"}, {})
+    assert _labels(windowed["session_summary"]) == expected
+
+    page = client.get(SESSION, query_string={"contribution_mode": mode}).get_data(as_text=True)
+    assert _html_labels(page) == sorted((row.get("routine_label"), row["muscle_group"]) for row in rows)
+
+    for counting in ("effective", "raw"):
+        rows = _get_data(client, {"contribution_mode": mode, "counting_mode": counting}, {})["session_summary"]
+        summary = calculate_session_summary(
+            counting_mode=_parse_counting_mode(counting), contribution_mode=_parse_contribution_mode(mode),
+        )
+        _assert_rows_match_the_calculation(rows, summary)
+
+
+def test_a_routine_filter_labels_only_blank_keys_and_skips_the_lookup(client, label_plan, monkeypatch):
+    label_plan("")
+    label_plan("Unassigned")
+    label_plan("   ")
+    lookups = _spy_lookups(monkeypatch)
+
+    for rows in (
+        _get_data(client, {"routine": "Unassigned"}, {})["session_summary"],
+        _post_data(client, {"routine": "Unassigned"}, {})["session_summary"],
+    ):
+        assert _labels(rows) == {"Unassigned": "Unassigned"}
+    page = client.get(SESSION, query_string={"routine": "Unassigned"}).get_data(as_text=True)
+    assert 'data-label="Routine">Unassigned</td>' in page
+    assert "(no routine name)" not in page
+
+    assert _labels(_get_data(client, {"routine": "   "}, {})["session_summary"]) == {"   ": NO_NAME}
+    assert lookups == []
+
+
+def test_an_empty_routine_parameter_is_no_filter(client, label_plan, monkeypatch):
+    label_plan("")
+    lookups = _spy_lookups(monkeypatch)
+    assert _labels(_get_data(client, {"routine": ""}, {})["session_summary"]) == {"Unassigned": NO_NAME}
+    assert lookups == ["Unassigned"]
+
+
+def test_an_empty_plan_has_no_rows_and_no_lookup(client, clean_db, monkeypatch):
+    lookups = _spy_lookups(monkeypatch)
+    assert _get_data(client, {}, {})["session_summary"] == []
+    assert lookups == []
+
+
+def test_a_failed_lookup_keeps_unassigned_and_still_labels_blank_keys(client, label_plan, monkeypatch):
+    label_plan("")
+    label_plan("   ")
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("label lookup failed")
+
+    monkeypatch.setattr("utils.session_summary.calculate_session_summary", fail)
+    assert _labels(_get_data(client, {}, {})["session_summary"]) == {"Unassigned": "Unassigned", "   ": NO_NAME}
+    page = client.get(SESSION)
+    assert page.status_code == 200
+    assert _html_labels(page.get_data(as_text=True)) == [("Unassigned", "Chest"), (NO_NAME, "Chest")]
+
+
+def test_labels_follow_plan_changes_between_refreshes(client, label_plan, clean_db):
+    def labels():
+        return _labels(_get_data(client, {}, {})["session_summary"])
+
+    def delete(plan_id):
+        clean_db.execute_query("DELETE FROM user_selection WHERE id = ?", (plan_id,))
+
+    blank = label_plan("")
+    assert labels() == {"Unassigned": NO_NAME}
+    real = label_plan("Unassigned")
+    assert labels() == {"Unassigned": "Unassigned"}
+    delete(real)
+    assert labels() == {"Unassigned": NO_NAME}
+    delete(blank)
+    assert labels() == {}
+    label_plan("")
+    assert labels() == {"Unassigned": NO_NAME}
+
+
+def test_a_mixed_group_reads_unassigned_while_the_badge_names_the_heavier_blank_rows(client, label_plan):
+    """D3: fatigue keeps '' apart from a real "Unassigned", so the two texts differ by design."""
+    label_plan("", sets=10)
+    label_plan("Unassigned", sets=1)
+    page = client.get(SESSION).get_data(as_text=True)
+    assert _html_labels(page) == [("Unassigned", "Chest")]
+    assert f">Heaviest planned routine: {NO_NAME}</p>" in page

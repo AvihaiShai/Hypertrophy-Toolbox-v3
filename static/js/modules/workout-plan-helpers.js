@@ -73,9 +73,9 @@ export function parseRoutine(routine) {
 }
 
 export function formatRoutineForDisplay(routine) {
-    if (!routine) return 'N/A';
+    if (entryOf(routine) === UNASSIGNED) return escapeHtml(entryLabel(UNASSIGNED));
     const parsed = parseRoutine(routine);
-    if (!parsed.env && !parsed.program && !parsed.workout) return 'N/A';
+    if (!parsed.env && !parsed.program && !parsed.workout) return escapeHtml(routine);
     return `<span class="routine-env">${escapeHtml(parsed.env || '')}</span><span class="routine-program">${escapeHtml(parsed.program || '')}</span><span class="routine-workout">${escapeHtml(parsed.workout || '')}</span>`;
 }
 
@@ -118,6 +118,12 @@ export function entryLabel(entry) {
     const { env, program, workout } = parseRoutine(entry);
     const parts = [env, program, workout].filter(Boolean);
     return parts.length ? parts.join(' · ') : String(entry ?? '');
+}
+
+/** A stored routine name as text: the Unassigned label when it is blank, otherwise the name itself. */
+export function routineText(routine) {
+    const entry = entryOf(routine);
+    return entry === UNASSIGNED ? entryLabel(entry) : entry;
 }
 
 /** The distinct keys of `routines` in tab order: each named routine, then UNASSIGNED when any is blank. */

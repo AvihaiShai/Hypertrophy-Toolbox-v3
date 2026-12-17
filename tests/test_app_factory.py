@@ -210,6 +210,7 @@ def test_filters_hooks_processors_and_erase_route_present(factory_app, app_modul
     assert filters["datetime"] is app_module.format_datetime
     assert filters["safe_media_path"] is app_module.safe_media_path
     assert filters["datetime"]("2026-01-31") == "31-01-2026"
+    assert "routine_label" in filters and filters["routine_label"]("") == "Unassigned (no routine name)"
 
     processors = factory_app.template_context_processors[None]
     assert app_module.inject_app_version in processors

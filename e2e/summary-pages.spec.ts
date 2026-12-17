@@ -19,6 +19,7 @@ const CONTRIBUTION_MODE_OPTIONS = [
   { value: 'total', label: 'Total' },
   { value: 'direct', label: 'Direct Only' },
 ];
+const UNASSIGNED_LABEL = 'Unassigned (no routine name)';
 const CONTRIBUTION_MODE_HELP = 'Total credits primary, secondary and tertiary muscles. Direct Only counts the primary muscle.';
 
 for (const route of [ROUTES.WEEKLY_SUMMARY, ROUTES.SESSION_SUMMARY]) {
@@ -30,10 +31,13 @@ for (const route of [ROUTES.WEEKLY_SUMMARY, ROUTES.SESSION_SUMMARY]) {
       raw_sets: 12, total_volume: 100, total_exercises: 1,
     };
     await page.route(`**${route}?**`, async request => {
-      if (request.request().url().includes('contribution_mode=direct')) await refreshGate;
+      const direct = request.request().url().includes('contribution_mode=direct');
+      if (direct) await refreshGate;
+      // #941: the Direct refresh carries the server's label for a group with no routine name.
+      const shown = direct ? { ...row, routine: 'Unassigned', routine_label: UNASSIGNED_LABEL } : row;
       await request.fulfill({ json: {
         ok: true, status: 'success', data: {
-          weekly_summary: [row], session_summary: [row], isolated_muscles: [],
+          weekly_summary: [shown], session_summary: [shown], isolated_muscles: [],
           categories: [{ category: 'Mechanic', subcategory: 'Compound', total_exercises: 1 }],
         },
       } });
@@ -61,6 +65,9 @@ for (const route of [ROUTES.WEEKLY_SUMMARY, ROUTES.SESSION_SUMMARY]) {
     releaseRefresh();
     await response;
     await expect(selector).toHaveValue('direct');
+    if (route === ROUTES.SESSION_SUMMARY) {
+      await expect(page.locator('#session-summary-table td[data-label="Routine"]')).toHaveText(UNASSIGNED_LABEL);
+    }
     await expect.poll(() => oldCell!.evaluate(element => element.isConnected)).toBe(false);
     await page.mouse.move(5, 5);
     await expect.poll(() => page.locator('.tooltip.show').evaluateAll(tips =>
@@ -834,7 +841,9 @@ guardedTest('Weekly names each Pattern warning, pattern count and routine target
   const warnings = ['high','medium','low'].map((level,i)=>({level,message:'Warning number ' + i,description:'Description number ' + i}));
   const totals = {squat:2,hinge:3,horizontal_push:4,horizontal_pull:5,vertical_push:6,upper_isolation:7};
   const routines = {Short:14,Lower:15,Upper:24,Long:25};
-  const data = {total:totals, per_routine:{}, warnings, sets_per_routine:routines, ideal_sets_range:{min:15,max:24}};
+  // #941: blank keys stay as sent and get their own exact-text checks below.
+  const blank = {'':7, '   ':30};
+  const data = {total:totals, per_routine:{}, warnings, sets_per_routine:{...routines,...blank}, ideal_sets_range:{min:15,max:24}};
   await page.route('**/api/pattern_coverage',r=>r.fulfill({json:{ok:true,status:'success',data}}));
   await page.goto(ROUTES.WEEKLY_SUMMARY);
   const panel = page.locator('#pattern-coverage-container');
@@ -853,6 +862,9 @@ guardedTest('Weekly names each Pattern warning, pattern count and routine target
       .filter({hasText:new RegExp('\\b'+count+'\\b')}).last();
     await expect(chip).toContainText(new RegExp(status+' target','i'));
   }
+  const chips = panel.locator('.pattern-chips li');
+  await expect(chips.filter({has:page.locator('b',{hasText:/^7 sets$/})})).toHaveText(UNASSIGNED_LABEL + ' 7 sets · Below target');
+  await expect(chips.filter({has:page.locator('b',{hasText:/^30 sets$/})})).toHaveText(UNASSIGNED_LABEL + ' 30 sets · Above target');
   await expect(panel).toContainText(/15\s*[-–]\s*24/);
 });
 

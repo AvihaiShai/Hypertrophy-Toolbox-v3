@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Iterable, Optional, Tuple
 
 from utils.database import DatabaseHandler
 from utils.fatigue import reporting_day
+from utils.logger import get_logger
+from utils.routine_labels import UNASSIGNED_LABEL, routine_label
 from utils.volume_classifier import get_volume_class
 from utils.weekly_summary import EFFECTIVE_STATUS_MAP
 from utils.effective_sets import (
@@ -17,6 +19,8 @@ from utils.effective_sets import (
     get_weekly_volume_class,
     MUSCLE_CONTRIBUTION_WEIGHTS,
 )
+
+logger = get_logger()
 
 # SQLite CURRENT_TIMESTAMP writes this shape as text. Other stored forms go to
 # reporting_day even when they sort outside the widened window.
@@ -351,3 +355,33 @@ def calculate_session_summary(
     return _build_summary_output(
         effective_totals, raw_totals, session_dates, counting_mode, contribution_mode, full_precision
     )
+
+
+def session_routine_labels(
+    keys: Iterable[str],
+    *,
+    routine: Optional[str],
+    contribution_mode: ContributionMode,
+) -> Dict[str, str]:
+    """Map each summary group key to the routine text the user sees (#941).
+
+    Blank rows are grouped under 'Unassigned' together with a real routine of that
+    name, so that key gets the no-name label only when no real 'Unassigned' row
+    creates a group: asking the summary itself for that routine answers it with the
+    same join, muscles and contribution mode. A routine filter can never match a
+    blank row, so a filtered 'Unassigned' group is always the real routine.
+    """
+    labels: Dict[str, str] = {}
+    for key in keys:
+        if key == 'Unassigned' and not routine:
+            try:
+                has_real_routine = bool(
+                    calculate_session_summary(routine='Unassigned', contribution_mode=contribution_mode)
+                )
+            except Exception:
+                logger.exception("Session Summary label lookup failed; keeping 'Unassigned'")
+                has_real_routine = True
+            labels[key] = key if has_real_routine else UNASSIGNED_LABEL
+        else:
+            labels[key] = routine_label(key)
+    return labels
