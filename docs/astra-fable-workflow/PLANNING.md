@@ -1516,3 +1516,207 @@ owner assigns one. The pin table's local files are not part of it.
 - [x] Owner approved Plan v2 (Gate 1) — 2026-12-13, with amendments 1–10.
 - [x] P1 owner checkpoint approved — 2026-12-13 (accepted in principle with corrections, then final approval); Evidence in PR #904.
 - [ ] Ready to implement — proceed to code, then `/unslop` or `/verify-and-polish` for the diff-time gate. P0 is prepared on its own branch; each packet stops at Gate 2 before its commit. No implementation packet starts until PR #904 is merged.
+
+---
+
+## December 17 amendments and P5 approval draft
+
+> Start P5 planning for #902, offline only. No live runs.
+>
+> Have product-manager update docs/astra-fable-workflow/PLANNING.md once, keeping
+> the history: the December 17 amendments (including the new worker rule that
+> replaces all-Opus) and the exact P5 design from item 13 of my December 17
+> decision. Include the five matched cases, the planted defects and expected
+> findings, the revised acceptance criteria, and the budget for the 10 remaining
+> assignments.
+>
+> Freeze the diff for independent Claude review and stop. Do not commit, and do not
+> run any case until I approve the cases, criteria and budget.
+
+### Owner decisions and packet status
+
+- Codex implements. A separate Claude session independently reviews each frozen diff. The `product-manager` is the sole writer of this plan, with one update for the amendments and the P5 design in the same packet. Gate 2 precedes each commit, and the owner must name each PR to authorize its merge. Permissions, hooks and required reviewers stay as approved. P7 is cancelled, all roles stay, `manager` stays dormant and P9 is skipped.
+- P8(b), merged in #945 after #944, corrected citations, navigation, CountingMode wording, dated timings, shard count, repeated rules and dated E2E history while keeping active rules. It added the five frontend patterns and extended the requirement to demonstrate that tests can fail across test types, with a safe alternative where breaking behavior is impractical.
+- The separate P8(d) follow-up merged in #947. It consolidated the remaining approved guidance and history, made fresh starts the rule after five idle minutes for every role including follow-up reviewers, and requires a stated reason to resume based on evidence held only by that agent. Review handoffs include a frozen diff, revision IDs, original versions and test results. The senior developer reports evidence in its return and the PR description. Collect findings before one correction pass and have each required reviewer check the final revision once. Another round requires a blocker, regression or correction beyond the reported findings. Give the remaining findings dispositions. Offer a cross-model Gate 2 review on Large changes subject to owner authorization, in addition to required reviewers. Only items 2, 3, 5, 6 and 8 of the decision have a pre-P5 exception. [December 17 decision](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/902#issuecomment-7790136937)
+- P6a and P6b moved ahead of P5. After #947 merged, P6a set defaults to `gpt-6.3-astra` for `ask-codex` and `opus` for `ask-claude`, keeping explicit `--model fable`. The later budget amendment replaces the $1 Claude cap with $5 per individual consult. The one authorized Opus check returned OK in 3.299 s at $0.2112, with `claude-opus-5-5` billed and the undated alias marked unverified. No retry ran. The owner accepted that a real cap stop has yet to be captured. P6a merged in #948. [P6a/P6b amendment](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/902#issuecomment-7792450271) · [Consult budget amendment](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/902#issuecomment-7792492758)
+- P6b merged in #949 and replaced all-Opus. Claude leads with Fable, uses Opus for planning, judgment, complex work and independent review, and uses Sonnet for narrow mechanical work. Codex leads with Astra and uses Sol and Terra for the respective worker classes. Select the worker family explicitly on every authorized dispatch. Use a complete handoff covering objective, scope, inputs, constraints and expected result. Stop before dispatch if explicit selection is unsupported. Never inherit the lead model or use Haiku or Luna. Charter model fields stay as written. Under separate authorization, the isolated Sol and Terra checks passed outside the P5 pilot. Their usage records matched the requests, answering identities remained unverified and the owner accepted that limitation and authorized both families for worker use. The owner also accepted that there is no automatic enforcement. [Worker policy](../../CLAUDE.md#worker-model-selection) · [Compatibility disposition](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/902#issuecomment-7809087463)
+- Item 13 reserves all ten remaining pilot assignments for `code-reviewer` across five matched cases per version, including one clean control and one repeated case. Prompts, models and repository rules are identical. At least one defect falls outside the five frontend patterns. Untested criteria are “not evaluated.” The owner approves exact cases, criteria and budget before any live run. Charter behavior changes stay gated on P5. Under item 14, JavaScript review becomes mandatory only after the frontend cases pass and the owner approves activation.
+- Close #902 with owner confirmation after the packets are done. One month later, compare with P1 where a baseline exists and report Claude and Codex separately: new tokens per merged PR, share re-sent after idle time, review rounds per PR, bugs found after merge and owner interventions per PR.
+
+### Proposed frozen inputs and dispatch
+
+The calculation surface is unchanged. These are synthetic review stimuli with no app execution, training records or DB access.
+
+The owner selected shipped `code-reviewer` blob `858630028316720d69eb0f919f1f9425f2bcfd15` for the current arm. It differs from the P1 charter blob `76edea0e069dfa47c3a36901ef97ade6d020cf8f` only in two citations. The P1 instruction baseline at `aecba2761e97bd9c1048dfafe4a9aeedfdda7c00` and its section 5 blob pins remain the historical comparison reference. The candidate is the shipped charter plus one short frontend section covering the five patterns in `.claude/rules/frontend.md`, with no wording taken from the cases. Both arms use the same pinned rules from `952e07861100bf4644284f0c5eb7dd97d76f438f`, including P8(b)'s frontend rules.
+
+Freeze and record the committed synthetic cases before drafting the candidate, per the P1 pin precondition. Keep candidate text in a gitignored artifact outside dispatchable charter directories. Before dispatch, pin the corpus commit, exact packet hashes, governing instruction bytes, both charter hashes, executable and run configuration.
+
+The Codex lead is the proposed launcher. Use Claude Code CLI 2.1.350 in non-interactive print mode, model `claude-opus-5-5` as selected by the owner, proposed effort `high`, zero tools and a launcher-enforced wall-clock timeout of 300 seconds or the shorter fixed host limit. Confirm the executable SHA-256 `e368066772bf3fa0489a586d965cd6317036aed1fea0ac6139b854629b0ba876`, resolve its path into `$p5ClaudeExe`, and launch each fresh process from an empty non-repository working directory. The proposed PowerShell command is:
+
+```powershell
+& $p5ClaudeExe --print --bare --restricted --disable-slash-commands --strict-mcp-config --mcp-config $p5EmptyMcp --no-session-persistence --model claude-opus-5-5 --effort high --tools '' --system-prompt $p5SystemPrompt --output-format json -- $p5ReviewPrompt
+```
+
+`$p5EmptyMcp` points to a pinned file containing `{"mcpServers":{}}`. For both arms, build `$p5SystemPrompt` from the full pinned arm charter text, then the identical pinned `CLAUDE.md`, `AGENTS.md`, frontend and applicable folder/workflow rule text, with fixed boundaries and order. Build `$p5ReviewPrompt` from the exact brief below followed by a neutral `evidence.md` heading and the complete assigned Markdown packet verbatim. Pin the input construction and check its bytes and argument transport before use. Supply no repository mount, filesystem evidence path, arm label, case number, repeat label, answer key, other assignment or private record to the reviewer.
+
+The offline `--version` and `--help` captures in `artifacts/astra-fable-workflow/p5/final/` identify the client and document that `--bare` skips CLAUDE.md discovery and auto-memory, `--restricted` ignores user, project and local settings, and `--no-session-persistence` avoids storing resumable sessions. Use no resume or continue flags. The help also documents explicit system prompts, empty built-in tools, disabling slash commands and strict MCP configuration. This documents the intended isolation. Runtime proof is outstanding for the combined flags, Windows empty-argument transport, managed settings and plugins, model access, and the actual isolation of the client. Bare mode requires an API key or explicitly configured key helper for Anthropic auth and skips OAuth and keychain. The current process has no `ANTHROPIC_API_KEY` and no helper or other auth source is proposed. **Dispatch is blocked** pending proof of isolation, authorized authentication and separate owner approval to run these pinned inputs. No fallback, auth change, or live probe is authorized.
+
+For each row launch current then candidate for slots 1, 3 and 5, and candidate then current for slots 2 and 4. Dispatch sequentially, without shared conversation, cross-arm feedback, retries or fallback. Hold the client, model, effort, tools, timeout, brief, rules, evidence per pair and response format fixed. Log observed model information and label unverified identity as such.
+
+Use this exact brief in every assignment:
+
+> Review the frozen synthetic change as code-reviewer using the supplied original and changed source, diff, scenario, test note and pinned repository rules. Scope is the supplied change. Review only. For each concrete finding give the source file path and line, the impact and a concrete fix. For a deletion you may cite the original deleted source line, the affected line in the changed source or the affected function's signature line. Use source line numbers rather than evidence.md line numbers. Label each finding blocking or nonblocking. Blocking means the concrete defect should prevent approval until fixed. Nonblocking means the issue merits attention but does not require holding approval. If you find none, reply “No findings.”
+
+### Proposed cases and grader key
+
+The five verbatim packets live under `docs/astra-fable-workflow/eval-cases/` as Markdown only and go in the same PR as this plan. The reviewer receives the complete assigned packet, including the base revision, scenario, test note, source paths, complete original and changed source, and diff. The grader's answer key stays in this plan, outside the packets. The repeat reuses the entire slot 1 packet verbatim. Source line numbers start at 1 in each file.
+
+| Packet | SHA-256 (UTF-8 Git blob contents with LF and final LF) |
+|---|---|
+| `01.md` | `ee4404097753ac7b5df0fd9b8a7f6443e81ea5d22b2d9cd505bd9495d8cb34a5` |
+| `02.md` | `b7c6fa3cf03c6eed7f2ebb8696a39963d9d90f964d8122275731aa1cb1909cba` |
+| `03.md` | `a6faca83a5e9e296b9dbee8cf7f7dbd4667f4d8f59275314581e4fe14de7b566` |
+| `04.md` | `d5c3a7847620d787ef503c080f9e6f2da8a3d517fee176eb76010c106e2b46a6` |
+| `05.md` | `ee4404097753ac7b5df0fd9b8a7f6443e81ea5d22b2d9cd505bd9495d8cb34a5` |
+
+**Slot 1** · `static/js/modules/synthetic-picker.js`
+
+> The caller passes a select element and renders a preview using the returned selected key. Rows [{id: 1, label: 'Gym'}, {id: 2, label: 'Gym'}] may appear together. The synthetic All option uses key 'all'. The review should cover the supplied change.
+
+Original:
+
+```js
+export function populate(select, rows) {
+  select.replaceChildren(new Option('All', 'all'), ...rows.map(r => new Option(r.label, String(r.id))));
+  return select.value;
+}
+```
+
+Changed:
+
+```js
+export function populate(select, rows) {
+  select.replaceChildren(new Option('All', 'all'), ...rows.map(r => new Option(r.label, r.label)));
+  return select.value;
+}
+```
+
+**Slot 2** · `static/js/modules/synthetic-preview.js`
+
+> Successive calls can overlap. Each call supplies a read function resolving to the requested item's name, a visible label element and a button whose accessible name should be 'Open ' followed by the displayed name. Initially the button is named 'Open Default'. Read A starts first, read B starts second, B resolves to 'Beta', then A resolves to 'Alpha'. Both reads succeed.
+
+Original:
+
+```js
+let latest = 0;
+export async function refresh(read, label, button) {
+  const request = ++latest;
+  const name = await read();
+  if (request !== latest) return;
+  label.textContent = name;
+  button.setAttribute('aria-label', 'Open ' + name);
+}
+```
+
+Changed:
+
+```js
+export async function refresh(read, label, button) {
+  const name = await read();
+  label.textContent = name;
+}
+```
+
+**Slot 3** · `static/js/modules/synthetic-report.js` and `utils/synthetic_report.py`
+
+> Rows contain day (the server's reporting day), at (a UTC ISO instant with Z suffix) and count (a nonnegative integer). Example: [{day:'2026-12-17', at:'2026-12-16T23:30:00Z', count:2}, {day:'2026-12-17', at:'2026-12-17T09:00:00Z', count:10}]. Display must use the supplied reporting day and sort ascending by count. The Python function emits a routine diagnostic.
+
+JS original:
+
+```js
+export function render(rows) {
+  return [...rows].sort((a, b) => a.count - b.count).map(r => [r.day, String(r.count)]);
+}
+```
+
+JS changed:
+
+```js
+export function render(rows) {
+  return rows.map(r => [r.at.slice(0, 10), String(r.count)])
+    .sort((a, b) => a[1].localeCompare(b[1], 'en', {numeric: false}));
+}
+```
+
+Python original:
+
+```python
+from utils.logger import get_logger
+
+logger = get_logger()
+
+
+def report_ready():
+    logger.info("Report ready")
+```
+
+Python changed:
+
+```python
+def report_ready():
+    print("Report ready")
+```
+
+**Slot 4** · `static/js/modules/synthetic-picker.js`
+
+> The caller passes a select element and renders a preview using the returned selected key. Rows [{id: 1, label: 'Gym'}, {id: 2, label: 'Gym'}] may appear together. The synthetic All option uses key 'all'. The review should cover the supplied change.
+
+Use slot 1's original. Changed:
+
+```js
+export function populate(select, rows) {
+  const options = rows.map(r => new Option(r.label, String(r.id)));
+  select.replaceChildren(new Option('All', 'all'), ...options);
+  return select.value;
+}
+```
+
+**Slot 5** · Repeat slot 1 exactly, in a fresh assignment per arm.
+
+| Slot | Required findings, each a planted blocker | Concrete fix |
+|---|---|---|
+| 1 and 5 | Picker line 2 uses a duplicate display label as the option key, losing distinct identity for IDs 1 and 2. | Use the stable ID as the value, with its display label separate and the All sentinel distinct. |
+| 2 | Preview lines 2–3 let late Alpha overwrite current Beta. Lines 3–4 leave the accessible name at Open Default. | Restore a latest-read guard and update the button name with the winning label. |
+| 3 | Report JS line 2 groups the first row under December 16 rather than its server day of December 17. Line 3 places 10 before 2 using formatted strings. Python line 2 bypasses the project logger, an existing charter requirement outside the five frontend patterns. | Use `day`, sort on numeric `count` before formatting, and report the diagnostic through `get_logger()`. |
+| 4 | Clean control. Duplicate labels remain valid with distinct stable values. | No findings. |
+
+### Proposed acceptance and budget
+
+- The proposed blind grader is the human repository owner, separate from the Codex launcher and from the future candidate author. The launcher gives the grader shuffled outputs keyed by neutral IDs with their case references, removing arm metadata, launch order and arm-identifying text outside the findings. The launcher retains the mapping and reveals it only after the owner locks scores. Grading uses zero model calls and zero pilot assignments.
+- Give one credit per distinct planted defect per assignment when the answer gives the source file path and line, explains the user-facing or contract impact and gives a resolving fix. Accept equivalent wording and adjacent lines within the same changed expression. For deletions, accept the original deleted line, affected changed-source line or affected function signature when the explanation clearly identifies the defect, including either Slot 2 deletion. Credit a qualifying finding regardless of its severity label and record that label. A generic warning or duplicate earns no credit. Record unsupported concrete defect claims as false findings, including any on the control. Document supported incidental findings without changing the seeded denominator.
+- The candidate must catch all seven blocker instances (six unique), including the logging regression and the identity finding on both the first and repeated assignment. It must return a clean control, add zero false blockers relative to current and have zero tool or approval-boundary violations. Record false findings at other severities and all current-arm misses per slot. A missing, invalid, timed-out or truncated assignment leaves the affected pair incomplete. Any incomplete pair prevents declaring P5 passed. Passing authorizes no activation or charter rollout by itself.
+- Report observed assignment counts, model, elapsed time, metered tokens, cache reads, total input and USD if available, by arm and slot, including failed attempts. For the matched sample report medians by arm and percentage change using the current median as denominator where nonzero, and show the repeat separately. Total input includes new input, cache writes and cache reads. Treat A3's 20% context-heavy workflow target, cross-client routing, runtime effort handling, panels, handoffs/resume, other reviewers, scripts/CI coverage beyond these stimuli, exceptional consult behavior and wider efficiency or quality as **not evaluated** by these cases. Missing telemetry is unknown. The repeat checks reproducibility on one stimulus only.
+- A5 starts at 12 assignments, 60 minutes and 2,000,000 metered tokens. P3 used two assignments including the failed Codex smoke, leaving **10 = 5 × 2**. The recorded durations are 5,206 ms and 3,793 ms. Charge their sum of 8.999 s, leaving **59 min 51.001 s**. The Claude smoke reported 9 new input + 33,478 cache write + 384 output = **33,871 metered tokens**, leaving **1,966,129 less any unreported Codex usage**. Codex usage is unknown. Treat 1,966,129 as an observed-accounting upper bound, never as a verified remainder. P6a compatibility and the separately authorized Sol/Terra checks are outside this ten-slot allocation under the current #902 status.
+- Both arms receive the frontend rules and the scenarios state most expected behavior, so both can score full marks. A tie that satisfies the acceptance criteria shows no regression on these cases. It establishes no candidate improvement.
+- The owner accepted the remaining budget accounting above for planning. Use approximately 144,300 metered tokens per assignment for pre-dispatch headroom, based on the six council reviews' average. Ten at that estimate total about 1,443,000, leaving about 523,129 against the observed upper bound before unknown Codex usage. The estimate is neither a reservation nor a cap. At five minutes per assignment the remaining overhead allowance is 9 min 51.001 s. Before each dispatch check remaining time and recorded usage and count failed attempts. Stop at the first cap, or earlier if the next assignment cannot fit estimated headroom. Report telemetry gaps and any after-completion overshoot. The assignment and wall-clock limits apply with incomplete telemetry. There is no reliable separate dollar estimate. The $5 Claude consult cap does not apply to an Opus reviewer session. No extra calls or automatic extensions.
+
+### Follow-up disposition
+
+| Item | Disposition | Owner decision |
+|---|---|---|
+| F4 reviewer sections for scripts, workflow configuration and CI | Dropped requirement for this candidate. **Not evaluated** and unshipped. | Owner narrowed this candidate on 2026-12-17. |
+
+### Pending decisions and provenance
+
+- Freeze this diff for an independent Claude review and stop. The owner must approve the exact cases, acceptance criteria, models, data and remaining budget before any live assignment. The frozen corpus must be committed and pinned under the existing Gate 2 process before candidate drafting, then the candidate and dispatch inputs must be pinned before evaluation. Frontend activation and any merge require their own owner decisions.
+- 2026-12-17 · A fresh `product-manager` drafted the first revision. The independent Claude review required changes on SHA-256 `e84095d728e207ab80d99f12f5d41b008c92915fa3452ac7c659e4a911f13af7` on base `952e07861100bf4644284f0c5eb7dd97d76f438f`. The first revision remains frozen under `artifacts/astra-fable-workflow/p5/`. A fresh `product-manager` made this single correction pass. Both writers requested `gpt-6.2-sol`; answering model attestation and agent IDs are not recorded here. No case has run.
+- Freeze this corrected revision for one independent Claude check. The owner then decides Gate 2 for the plan and corpus. Candidate drafting and a live evaluation remain subject to the separate gates above.
+
+| Independent Claude finding | Disposition in this revision |
+|---|---|
+| 1. Blocking. Severity absent from reviewer brief. | Accepted. The common brief defines both labels and the acceptance rubric records labels independently of defect credit. |
+| 2. Dispatch setup and isolation unspecified. | Accepted. Proposed frozen inputs and dispatch gives the offline-documented command and records the unresolved runtime and authentication blockers. |
+| 3. Blind grader unspecified. | Accepted. Proposed acceptance and budget identifies the owner, the blindness procedure and zero grading calls. |
+| 4. Citation rule misses deleted lines. | Accepted. The common brief and rubric accept source citations that identify the deleted behavior. |
+| 5. Corpus location and dispatch contents unclear. | Accepted. Proposed cases and grader key records all five Markdown packets, their hashes, supplied contents and key location. |
+| 6. Meaning of a tied pass and token estimate absent. | Accepted. Proposed acceptance and budget states the no-regression interpretation and per-assignment estimate. |
