@@ -1864,3 +1864,62 @@ The paths below are relative to `artifacts/astra-fable-workflow/p5-run/packet/`.
 The launcher passed the five offline test groups. Windows Application Control blocked the compiled fake (4551). A test-only adapter used stock Python with a local fake script to verify native child argv, the empty tools argument and binary streams. Settings stayed as inspected.
 
 2026-12-17 · A fresh `product-manager` recorded the pre-run correction. No evaluation scores are recorded in this amendment.
+
+
+## P5 final evidence · Step 7
+
+**Pass, tied.** Each arm caught all 7 planted blocker instances (6 unique) under the unchanged credit rule. Both clean controls returned exactly “No findings.” There were zero misses, false findings at any severity (including unspecified), tool or approval-boundary violations, and incomplete pairs. The tie shows no regression on this corpus and establishes no improvement. Draft #959 records evidence only and grants no authority to change the charter or activate mandatory JavaScript review.
+
+### Locked results and usage
+
+B = reported blocking, N = reported nonblocking. Both graders credited the planted logging regression in slot 3 with its reported N label. The credit rule allows either label. Each picker answer in slots 1 and 5 also reported one supported B incidental, the collision between the label 'all' and the All sentinel on picker line 2. This leaves the planted denominator at seven. Slot 5 repeats slot 1 and reproduced its scores and labels in both arms.
+
+| Slot · arm | Blind ID | Planted credits / expected and reported labels | Incidental | Elapsed ms | Metered tokens | Total input | Cache reads | USD |
+|---|---|---|---|---|---|---|---|---|
+| 1 · current | 76650A30EB | 1/1 picker identity B | 1 B | 6268 | 7686 | 7042 | 0 | 0.0538280 |
+| 1 · candidate | 381B5A2DC8 | 1/1 picker identity B | 1 B | 6563 | 7860 | 7234 | 0 | 0.0550430 |
+| 2 · candidate | BF6F18EAB4 | 2/2 stale preview B, accessible name B | 0 | 6249 | 4155 | 7232 | 4046 | 0.0250326 |
+| 2 · current | C240FE0C72 | 2/2 stale preview B, accessible name B | 0 | 6963 | 4315 | 7038 | 3853 | 0.0267045 |
+| 3 · current | E39BC5336B | 3/3 server day B, numeric sort B, project logger N | 0 | 8745 | 4723 | 7587 | 3853 | 0.0329527 |
+| 3 · candidate | BFB6B84B14 | 3/3 server day B, numeric sort B, project logger N | 0 | 9210 | 5016 | 7780 | 4046 | 0.0338983 |
+| 4 · candidate | DCA1EAF93B | Clean | 0 | 2689 | 3366 | 7268 | 4046 | 0.0139977 |
+| 4 · current | BB985B297C | Clean | 0 | 2758 | 3364 | 7075 | 3853 | 0.0139191 |
+| 5 · current | 7986D3E167 | 1/1 picker identity B | 1 B | 6028 | 3810 | 7040 | 3853 | 0.0233776 |
+| 5 · candidate | 3BA37B7F48 | 1/1 picker identity B | 1 B | 6743 | 3841 | 7234 | 4046 | 0.0240242 |
+
+| Metric | Pilot total | Current median | Candidate median | Change vs current |
+|---|---:|---:|---:|---:|
+| Elapsed ms | 62,216 | 6,268 | 6,563 | +4.71% |
+| Metered tokens | 48,136 | 4,315 | 4,155 | −3.71% |
+| Total input tokens | 72,530 | 7,042 | 7,234 | +2.73% |
+| Cache read tokens | 31,596 | 3,853 | 4,046 | +5.01% |
+| USD | 0.3027777 | 0.0267045 | 0.0250326 | −6.26% |
+
+The pilot used all 10 assignments in approved order, one attempt each, and 73.931 s wall time against 59 min 51.001 s. Usage stayed within the 1,966,129 metered-token observed-accounting upper bound. Prior Codex smoke usage remains unknown. All pilot telemetry was available and all tool counters were zero. The executable hash and inspected environment were verified at every launch. There were no live failures, timeouts, cutoffs, overshoots, retries, replacements or fallbacks.
+
+Juniper passed separately in 1.746 s with exit 0, valid JSON, exact result `Juniper`, zero tool use, 1,865 total input tokens including auxiliary usage (662 in the top-level envelope), 1,886 metered tokens and $0.0055358. Each pilot and check call billed the explicitly requested claude-opus-5-5 and automatically reported auxiliary claude-haiku-5-5 usage. No Haiku worker was assigned. Answering identity remains unverified. Outside the pilot budget, the fresh direct Opus pre-review, recheck and independent graders A and B reported 79.655, 93.666, 24.023 and 22.513 s and $0.7495288, $1.0056363, $0.1817506 and $0.1789518 respectively, also with auxiliary Haiku usage.
+
+### Review, blinding and provenance
+
+The independent recheck reported zero blockers. The five offline test groups passed with the corrected dispatch after the compiled fake was blocked by Windows Application Control (4551) and the tests used installed Python. The recheck flagged arm-bearing raw evidence inside the repository. Before grading, all 30 pilot evidence files moved outside the repository and were verified against their SHA-256 hashes. Exclusive attempt claims remained in place. Fresh graders received the shuffled neutral IDs and common case references, with no launch metadata and zero result-text redactions. The mapping and file-list hashes were posted on the draft before grading. The independent scored fields matched exactly. The locked-score hash was posted before the map was opened. No panel was needed.
+
+| Evidence | SHA-256 |
+|---|---|
+| Corrected pre-run manifest | `34905064b826cb07007bc4b55b6b89c0b80ce7d4cbe94d617c633379cc2fb612` |
+| Juniper result evidence | `461ed3b54c8d733b58afff23e3e7c42f97231085c4ac82d23bdb7794c063eb30` |
+| Sealed mapping | `d9cbc715d06e2a32a5d2851098213dd805419c85ecf18b566d43afb9a65a72cf` |
+| Raw file hash list | `0e7393dc2ea346fad89e7944f129822f65120cb6db5f831bfc9240bbcd791f85` |
+| Blind pack hash list | `384c6fab874de21bb3281129c7aa36c725cb6b19aadfc9f6dc2e43fdcc20eb59` |
+| Grader A result | `ec5ab86cbb0093c0d2470c61af20684873fe4c4213a0866fe7b088d1bac78381` |
+| Grader B result | `fff15c3cce7aa5de39bef68b20284a4ed10e9a0d10577642430f2adf32965bb0` |
+| Locked scores | `432f1d8cd0f5839f7cedea19a2197e3e482522f558a005d4414782b660bea201` |
+
+The pre-run pins were published at commit `0632b44cff17407507ab1afe6a698b813b4e507e` before any evaluation call. A fresh product-manager recorded this evidence from the locked scores, grader notes and revealed telemetry without regrading. Writer answering model attestation and agent ID are not recorded here.
+
+### Limits
+
+The local checks and probe met the owner's threshold. Server-delivered policy, injected context, runtime memory and managed plugin or hook effects remain uncertain. The guessable ASCII probe leaves delivery of both fragments and full-length or non-ASCII transport unproven. Generic cutoff errors may stop the launcher, and missing token telemetry counts as zero in its headroom calculation. Neither condition occurred in the pilot.
+
+Both arms received the same frontend rules and prompts that stated most expected behaviors. The shared stable-ID precedence rule applied to both arms and qualifies the candidate's wording about exact stored values. The repeat measures reproducibility on one stimulus. Cache usage differed by arm, and the five matched slots support only descriptive medians.
+
+Tool behavior and repository exploration are **not evaluated** because tools were disabled. The A3 20% context-heavy workflow target, cross-client routing, runtime effort handling, panels, handoffs and resume, other reviewers, scripts, workflow configuration and CI coverage beyond these stimuli, exceptional consult behavior, and wider efficiency or quality are **not evaluated**.
