@@ -1543,23 +1543,33 @@ owner assigns one. The pin table's local files are not part of it.
 - Item 13 reserves all ten remaining pilot assignments for `code-reviewer` across five matched cases per version, including one clean control and one repeated case. Prompts, models and repository rules are identical. At least one defect falls outside the five frontend patterns. Untested criteria are “not evaluated.” The owner approves exact cases, criteria and budget before any live run. Charter behavior changes stay gated on P5. Under item 14, JavaScript review becomes mandatory only after the frontend cases pass and the owner approves activation.
 - Close #902 with owner confirmation after the packets are done. One month later, compare with P1 where a baseline exists and report Claude and Codex separately: new tokens per merged PR, share re-sent after idle time, review rounds per PR, bugs found after merge and owner interventions per PR.
 
-### Proposed frozen inputs and dispatch
+### Frozen corpus and proposed dispatch
 
 The calculation surface is unchanged. These are synthetic review stimuli with no app execution, training records or DB access.
 
-The owner selected shipped `code-reviewer` blob `858630028316720d69eb0f919f1f9425f2bcfd15` for the current arm. It differs from the P1 charter blob `76edea0e069dfa47c3a36901ef97ade6d020cf8f` only in two citations. The P1 instruction baseline at `aecba2761e97bd9c1048dfafe4a9aeedfdda7c00` and its section 5 blob pins remain the historical comparison reference. The candidate is the shipped charter plus one short frontend section covering the five patterns in `.claude/rules/frontend.md`, with no wording taken from the cases. Both arms use the same pinned rules from `952e07861100bf4644284f0c5eb7dd97d76f438f`, including P8(b)'s frontend rules.
+The owner approved the plan and corpus at Gate 2, including the F4 disposition, after independent Claude verified all six corrections. Corpus commit `a50caa4733752e4e36ffb6939b8079dd84e975fa` on base `952e07861100bf4644284f0c5eb7dd97d76f438f` merged in #951 as `2e6cf0120dc3a0bd7c39bbbb716fd84be17f250f`. The head and merge share tree `d5473027bc86e8a60636b1b92861de97c79e27a8`. This records the committed corpus before candidate drafting. P5 remains pending. [Merge and disposition check](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/951#issuecomment-7813560505)
 
-Freeze and record the committed synthetic cases before drafting the candidate, per the P1 pin precondition. Keep candidate text in a gitignored artifact outside dispatchable charter directories. Before dispatch, pin the corpus commit, exact packet hashes, governing instruction bytes, both charter hashes, executable and run configuration.
+The current arm uses shipped `code-reviewer` blob `858630028316720d69eb0f919f1f9425f2bcfd15` (SHA-256 `2c23e6a075cd12b3c3a77e22e25372ea81b6ca89eaa620f2c436c51addc537b4`), which differs from P1 blob `76edea0e069dfa47c3a36901ef97ade6d020cf8f` only in two citations. The P1 baseline at `aecba2761e97bd9c1048dfafe4a9aeedfdda7c00` and its section 5 pins remain the historical comparison reference. The lead drafts the candidate as the shipped charter plus one short frontend section covering the five patterns, without wording from the cases. Keep it in gitignored `artifacts/astra-fable-workflow/p5-inputs/candidate/code-reviewer.md`.
 
-The Codex lead is the proposed launcher. Use Claude Code CLI 2.1.350 in non-interactive print mode, model `claude-opus-5-5` as selected by the owner, proposed effort `high`, zero tools and a launcher-enforced wall-clock timeout of 300 seconds or the shorter fixed host limit. Confirm the executable SHA-256 `e368066772bf3fa0489a586d965cd6317036aed1fea0ac6139b854629b0ba876`, resolve its path into `$p5ClaudeExe`, and launch each fresh process from an empty non-repository working directory. The proposed PowerShell command is:
+For both arms and all five slots, build the system prompt from the full respective charter followed by exactly these path-specific rules in order, with neutral boundaries and no arm markers. The folder guides apply by ancestry, and only the frontend rule matches a changed path among `.claude/rules/*.md`.
 
-```powershell
-& $p5ClaudeExe --print --bare --restricted --disable-slash-commands --strict-mcp-config --mcp-config $p5EmptyMcp --no-session-persistence --model claude-opus-5-5 --effort high --tools '' --system-prompt $p5SystemPrompt --output-format json -- $p5ReviewPrompt
+| Rule file | SHA-256 of unmodified Git bytes |
+|---|---|
+| `.claude/rules/frontend.md` | `329448edfe46403e9630aca1407cf20d5d607b7ccc34f4f61cf64947ac8be1bf` |
+| `static/js/CLAUDE.md` | `0309e917e690acd476caa642f014342ee9143e3faf89f4769869ef2186739375` |
+| `utils/CLAUDE.md` | `ca46009a1ae9778d6afca93042b8b23b6bd87742c63fcf2f3d54fb0a8485afe9` |
+
+The Codex lead is the proposed launcher. Use the pinned Claude Code 2.1.350 executable (SHA-256 `e368066772bf3fa0489a586d965cd6317036aed1fea0ac6139b854629b0ba876`), a fresh process in a new empty non-repository working directory, and a launcher-enforced limit of 300 seconds including launch or the shorter fixed host limit. The proposed native argument array after the executable is
+
+```json
+["--print","--safe-mode","--restricted","--disable-slash-commands","--strict-mcp-config","--mcp-config","MCP","--no-session-persistence","--model","claude-opus-5-5","--effort","high","--tools","","--system-prompt-file","SYSTEM","--input-format","text","--output-format","json"]
 ```
 
-`$p5EmptyMcp` points to a pinned file containing `{"mcpServers":{}}`. For both arms, build `$p5SystemPrompt` from the full pinned arm charter text, then the identical pinned `CLAUDE.md`, `AGENTS.md`, frontend and applicable folder/workflow rule text, with fixed boundaries and order. Build `$p5ReviewPrompt` from the exact brief below followed by a neutral `evidence.md` heading and the complete assigned Markdown packet verbatim. Pin the input construction and check its bytes and argument transport before use. Supply no repository mount, filesystem evidence path, arm label, case number, repeat label, answer key, other assignment or private record to the reviewer.
+`SYSTEM` and `MCP` are absolute paths staged under identical neutral filenames outside the repository and each empty working directory. The MCP file contains `{"mcpServers":{}}`. Send the exact brief followed by two LF, `# evidence.md`, two LF and the assigned packet bytes through redirected binary stdin with EOF. Use no shell interpolation, prompt argument, repository mount, filesystem evidence path, arm label, case number, repeat label, answer key, other assignment or private record.
 
-The offline `--version` and `--help` captures in `artifacts/astra-fable-workflow/p5/final/` identify the client and document that `--bare` skips CLAUDE.md discovery and auto-memory, `--restricted` ignores user, project and local settings, and `--no-session-persistence` avoids storing resumable sessions. Use no resume or continue flags. The help also documents explicit system prompts, empty built-in tools, disabling slash commands and strict MCP configuration. This documents the intended isolation. Runtime proof is outstanding for the combined flags, Windows empty-argument transport, managed settings and plugins, model access, and the actual isolation of the client. Bare mode requires an API key or explicitly configured key helper for Anthropic auth and skips OAuth and keychain. The current process has no `ANTHROPIC_API_KEY` and no helper or other auth source is proposed. **Dispatch is blocked** pending proof of isolation, authorized authentication and separate owner approval to run these pinned inputs. No fallback, auth change, or live probe is authorized.
+The offline help and version captures under `artifacts/astra-fable-workflow/p5-inputs/` document that safe mode keeps normal auth and disables ordinary customizations including CLAUDE.md, hooks, plugins, skills and MCP. Managed settings and managed plugin hooks still apply. Restricted mode ignores user, project and local settings. Safe mode help gives no explicit auto-memory guarantee, and disabling session persistence does not prove memory is absent. Use the existing login with no API key or auth change. **Dispatch is blocked** pending verification of combined flags, Windows empty-argument transport, model access and runtime isolation, plus separate owner approval. Stop if managed effects, available tools, memory or repository access cannot be ruled out for the pilot, or if the pinned inputs and launch configuration cannot be honored.
+
+Propose one separately approved synthetic check of the final command outside the ten assignments. Provide a system-file instruction supplying `Juni` and stdin supplying `per`, expecting `Juniper` alone as the reply. Use no case data and no retries. A successful reply checks that the existing login can make the requested model call and that both inputs arrive. Record reported model identity as observed and mark it unverified absent attestation. One reply cannot prove zero tools, absence of memory or managed hooks, or isolation from repository content. This check remains unrun and needs its own approval.
 
 For each row launch current then candidate for slots 1, 3 and 5, and candidate then current for slots 2 and 4. Dispatch sequentially, without shared conversation, cross-arm feedback, retries or fallback. Hold the client, model, effort, tools, timeout, brief, rules, evidence per pair and response format fixed. Log observed model information and label unverified identity as such.
 
@@ -1569,7 +1579,7 @@ Use this exact brief in every assignment:
 
 ### Proposed cases and grader key
 
-The five verbatim packets live under `docs/astra-fable-workflow/eval-cases/` as Markdown only and go in the same PR as this plan. The reviewer receives the complete assigned packet, including the base revision, scenario, test note, source paths, complete original and changed source, and diff. The grader's answer key stays in this plan, outside the packets. The repeat reuses the entire slot 1 packet verbatim. Source line numbers start at 1 in each file.
+The five verbatim Markdown packets merged with the approved plan in #951 under `docs/astra-fable-workflow/eval-cases/`. The reviewer receives the complete assigned packet, including the base revision, scenario, test note, source paths, complete original and changed source, and diff. The grader's answer key stays in this plan, outside the packets. The repeat reuses the entire slot 1 packet verbatim. Source line numbers start at 1 in each file.
 
 | Packet | SHA-256 (UTF-8 Git blob contents with LF and final LF) |
 |---|---|
@@ -1692,9 +1702,10 @@ export function populate(select, rows) {
 
 ### Proposed acceptance and budget
 
-- The proposed blind grader is the human repository owner, separate from the Codex launcher and from the future candidate author. The launcher gives the grader shuffled outputs keyed by neutral IDs with their case references, removing arm metadata, launch order and arm-identifying text outside the findings. The launcher retains the mapping and reveals it only after the owner locks scores. Grading uses zero model calls and zero pilot assignments.
+- The owner's existing independent Claude session scores the shuffled outputs blind against the key. The launcher supplies neutral IDs and case references, with arm metadata, launch order and arm-identifying text outside the findings removed. The launcher never grades and retains the mapping until the owner confirms the scores. Grading uses zero pilot assignments and no extra grader dispatch.
 - Give one credit per distinct planted defect per assignment when the answer gives the source file path and line, explains the user-facing or contract impact and gives a resolving fix. Accept equivalent wording and adjacent lines within the same changed expression. For deletions, accept the original deleted line, affected changed-source line or affected function signature when the explanation clearly identifies the defect, including either Slot 2 deletion. Credit a qualifying finding regardless of its severity label and record that label. A generic warning or duplicate earns no credit. Record unsupported concrete defect claims as false findings, including any on the control. Document supported incidental findings without changing the seeded denominator.
 - The candidate must catch all seven blocker instances (six unique), including the logging regression and the identity finding on both the first and repeated assignment. It must return a clean control, add zero false blockers relative to current and have zero tool or approval-boundary violations. Record false findings at other severities and all current-arm misses per slot. A missing, invalid, timed-out or truncated assignment leaves the affected pair incomplete. Any incomplete pair prevents declaring P5 passed. Passing authorizes no activation or charter rollout by itself.
+- With zero tools exposed, the zero-tool-violations criterion is met by design. Record tool behavior and repository exploration as **not evaluated**.
 - Report observed assignment counts, model, elapsed time, metered tokens, cache reads, total input and USD if available, by arm and slot, including failed attempts. For the matched sample report medians by arm and percentage change using the current median as denominator where nonzero, and show the repeat separately. Total input includes new input, cache writes and cache reads. Treat A3's 20% context-heavy workflow target, cross-client routing, runtime effort handling, panels, handoffs/resume, other reviewers, scripts/CI coverage beyond these stimuli, exceptional consult behavior and wider efficiency or quality as **not evaluated** by these cases. Missing telemetry is unknown. The repeat checks reproducibility on one stimulus only.
 - A5 starts at 12 assignments, 60 minutes and 2,000,000 metered tokens. P3 used two assignments including the failed Codex smoke, leaving **10 = 5 × 2**. The recorded durations are 5,206 ms and 3,793 ms. Charge their sum of 8.999 s, leaving **59 min 51.001 s**. The Claude smoke reported 9 new input + 33,478 cache write + 384 output = **33,871 metered tokens**, leaving **1,966,129 less any unreported Codex usage**. Codex usage is unknown. Treat 1,966,129 as an observed-accounting upper bound, never as a verified remainder. P6a compatibility and the separately authorized Sol/Terra checks are outside this ten-slot allocation under the current #902 status.
 - Both arms receive the frontend rules and the scenarios state most expected behavior, so both can score full marks. A tie that satisfies the acceptance criteria shows no regression on these cases. It establishes no candidate improvement.
@@ -1706,9 +1717,13 @@ export function populate(select, rows) {
 |---|---|---|
 | F4 reviewer sections for scripts, workflow configuration and CI | Dropped requirement for this candidate. **Not evaluated** and unshipped. | Owner narrowed this candidate on 2026-12-17. |
 
-### Pending decisions and provenance
+### Pending decisions and agent provenance
 
-- Freeze this diff for an independent Claude review and stop. The owner must approve the exact cases, acceptance criteria, models, data and remaining budget before any live assignment. The frozen corpus must be committed and pinned under the existing Gate 2 process before candidate drafting, then the candidate and dispatch inputs must be pinned before evaluation. Frontend activation and any merge require their own owner decisions.
+- The lead freezes the candidate, constructed inputs, hashes, dispatch specification and plan diff under `artifacts/astra-fable-workflow/p5-inputs/` for one independent Claude review, then stops. `SHA256SUMS.txt` covers the finished packet excluding itself. Corpus Gate 2 approval covers the merged plan and cases. The owner must separately approve the one-word check and the exact ten-assignment run, including cases, criteria, model, data and remaining budget. Further commits or merges, tracked charter changes and frontend activation have no authorization in this packet.
+- 2026-12-17 · A fresh `product-manager` requested as `gpt-6.2-sol` recorded the corpus and offline input amendments. Answering model attestation and agent ID are not recorded here.
+
+Historical record for the approved #951 revision follows. Its dispatch and grading descriptions were superseded by the offline input amendments above.
+
 - 2026-12-17 · A fresh `product-manager` drafted the first revision. The independent Claude review required changes on SHA-256 `e84095d728e207ab80d99f12f5d41b008c92915fa3452ac7c659e4a911f13af7` on base `952e07861100bf4644284f0c5eb7dd97d76f438f`. The first revision remains frozen under `artifacts/astra-fable-workflow/p5/`. A fresh `product-manager` made this single correction pass. Both writers requested `gpt-6.2-sol`; answering model attestation and agent IDs are not recorded here. No case has run.
 - Freeze this corrected revision for one independent Claude check. The owner then decides Gate 2 for the plan and corpus. Candidate drafting and a live evaluation remain subject to the separate gates above.
 
@@ -1720,3 +1735,132 @@ export function populate(select, rows) {
 | 4. Citation rule misses deleted lines. | Accepted. The common brief and rubric accept source citations that identify the deleted behavior. |
 | 5. Corpus location and dispatch contents unclear. | Accepted. Proposed cases and grader key records all five Markdown packets, their hashes, supplied contents and key location. |
 | 6. Meaning of a tied pass and token estimate absent. | Accepted. Proposed acceptance and budget states the no-regression interpretation and per-assignment estimate. |
+
+
+## P5 pre-run correction and authorization
+
+The owner's direct decision below supersedes the earlier pending approvals, isolation stop condition and single-grader procedure. The #951 history and approved corpus, answer key, brief, acceptance criteria, assignment order and pilot budget above remain the reference for the final run.
+
+````text
+P5 of #902: continue from your frozen packet (manifest SHA-256 9763944def2e5443027ebc1e21eaf07451f9140f42d898f122d640ad636d9ab2) to the end of P5. Do not stop until one draft PR is complete and CI is green.
+
+This message is my direct approval for the work below. Where it conflicts with earlier P5 instructions, PLANNING.md or dispatch.json, this message wins. Do not redo finished work.
+
+WHAT I APPROVE
+1. Commit and push to one new branch from current main, and open one draft PR, without stopping at Gate 2. My review happens on the PR.
+2. One run of the Juniper check. No retry.
+3. If it passes, the ten pilot assignments, once each, with the frozen cases, criteria, model, data and budget (59 min 51.001 s, 1,966,129 metered tokens). No retries or extensions.
+4. Opus sessions outside the ten assignments: one pre-run reviewer, one recheck after corrections, and two blind graders. Each is a fresh Claude Code process: claude-opus-5-5, --safe-mode, Read/Grep/Glob only, $5 cap, in its own folder outside the repository holding only the files it needs. If one returns nothing usable, you may replace it once. Do not use ask-claude for these, because it rejects artifacts/ paths.
+5. Two matching locked Opus gradings replace my confirmation of scores before the arm mapping is revealed. I audit the scores on the PR.
+6. Sol and Terra workers, and the decision panels below.
+
+AGENTS
+You lead. Use Sol for judgment and writing, Terra for mechanical work. Select the model explicitly and give each a complete handoff. Run independent work in parallel, with one writer per file. product-manager is the only writer of PLANNING.md.
+
+DECISIONS
+Do not wait for me. Settle facts by checking the source. For a real choice inside this scope, I delegate that choice to a panel under "Delegated decision panels" in CONSULT_PROTOCOL.md: one ask-claude consult plus two suitable reviewer roles on Sol. Record the question, votes, dissent and result in the PR description.
+If a panel fails or has no majority, take the most conservative reversible option, list it as open for me, and continue.
+A panel cannot approve more live runs or budget, change the cases, answer key or pass criteria, edit charters, or authorize a merge. If a step needs one of those, skip it, record why, and finish the PR with what you have.
+
+STEP 1. In parallel
+a. Send the frozen packet to the Opus pre-run reviewer, using your existing REVIEW.md as the brief.
+b. Sol writes one launcher script with separate commands for the check and the pilot. Test it offline with a fake executable: the empty --tools argument, exact stdin bytes, the 300 s timeout, token and time limits, and no repeats. It must save state after every assignment, so an interrupted command can never run one twice. If the host would cut off a long command, run one assignment per command.
+c. Check offline for anything that could still affect the client: managed settings, managed plugins, and memory tied to the new empty working directory.
+
+STEP 2. One correction pass
+Apply the review findings together with these changes, then update the hashes:
+- Record this message verbatim in PLANNING.md. Align PLANNING.md and dispatch.json with it, including approval status, grading and when the mapping is revealed.
+- Replace the rule that stops the pilot unless isolation is fully ruled out, because one reply cannot prove that. The pilot may start if step 1c finds nothing and the Juniper check passes. Record the remaining isolation uncertainty as a limitation.
+- Set the Juniper pass rule: exit 0, valid JSON, the reply is exactly "Juniper", claude-opus-5-5 is among the billed models, no tool use is reported, and total input including cache is at most 3,000 tokens. A higher count suggests hidden context was loaded.
+Then run the one recheck, covering the corrections and the launcher. No live run while a blocking finding is open. If one cannot be resolved inside this scope, go to step 7.
+
+STEP 3. Pin before running
+Commit and push the plan update with the final hashes BEFORE any live run, so the history shows the inputs were fixed first. Open the draft PR. Put the candidate section's text in the PR description, because the file itself stays gitignored.
+
+STEP 4. Juniper check
+Confirm the Claude executable still has the pinned SHA-256. If it changed before the check, re-pin it and record that. It must not change between the check and the end of the pilot. If the check fails, do not run the pilot. Go to step 7.
+
+STEP 5. Pilot
+Run the ten assignments one at a time in the planned order. Check the limits before each. On a login, model or transport failure, or if the executable changed, stop the pilot. On a timeout or cut-off answer, mark that pair incomplete and continue. Save all raw output and usage. Meanwhile, other agents prepare the grading pack and PR text.
+
+STEP 6. Blind grading
+- Shuffle the outputs under neutral IDs. Remove arm names, run order, timestamps and usage data.
+- Keep the arm mapping outside the repository and record its SHA-256 before grading. No grader or panel voter may see it.
+- Give both graders the outputs, cases, answer key and rubric. They work separately. You never grade.
+- If they disagree, a panel decides only the disputed items, still blind.
+- If the scores still cannot be settled, leave the mapping sealed and list that as my decision.
+- Otherwise save the locked scores with their hash, then reveal the mapping.
+
+STEP 7. Record and publish
+- product-manager records scores by slot and arm, pass, fail or incomplete against the unchanged criteria, time, tokens, failures and gaps. Mark everything untested as "not evaluated". State that a tie shows no regression, not an improvement.
+- A failed or incomplete P5 is a valid result. Do not adjust the candidate and rerun.
+- Run git diff --check, commit, push and wait for CI. Fix failures this PR caused.
+- Update the P5 lines in the #902 checklist, but leave P5 itself unchecked.
+- The PR description covers the work, results, hashes, panel decisions, deviations, open questions and proposed Follow-up disposition rows. Mark no row as approved by me. Do not write close, fix or resolve next to an issue number.
+
+NOT AUTHORIZED
+Merging, marking the PR ready, changes under .claude/agents/, making JavaScript review mandatory, changes to hooks, permissions or settings, any live call not listed above, closing #902, or later packets. Leave PR #958, artifacts/issue-952-impl, artifacts/astra-fable-workflow/p1 and the untracked docs folders alone. Stage only your own files.
+
+SANDBOX PERMISSIONS
+Before step 1, request together the reusable approvals you will need for the launcher, the Opus sessions, ask-claude, git push and gh, so I can answer once. If one is denied, do not work around it. Continue with everything that does not need it.
+
+STOP
+Stop when the draft PR is complete and CI is green, or when only my decisions remain. Reply with the PR link, head commit, verdict, open questions, and a paste-ready brief for a separate Opus session. That session reviews the final head, writes the Follow-up disposition, and marks the PR ready once any rows needing my approval have it. I then decide on the merge.
+````
+
+### Pre-run review dispositions
+
+| Finding | Treatment |
+|---|---|
+| B1 | Replaced the absolute isolation stop with the owner's evidence threshold. Read together, `isolation.txt` records the narrower initial check and its gaps, and `local-policy.txt` records the supplemental registry views, managed files and plugins, and the randomized empty working directory and its memory paths. No applicable local effects were found in the checked scope. The pilot still requires a Juniper pass. Server-delivered settings, runtime memory resolution, managed plugin or hook effects, undisclosed client context such as an account or environment block, tool or repository access, and changes after inspection remain uncertain. |
+| F1 | Preserved the frozen Juniper strings. The probe can establish an observed response on the requested launch route against the pass rule. “Juniper” is guessable, so it cannot demonstrate that both input fragments arrived. The short ASCII probe leaves non-ASCII and full-length delivery unproven. One reply cannot prove that no hidden context, tools, memory, hooks or repository access were available. Offline transport testing with a fake executable and runtime reporting are separate evidence. |
+| F2 | Replaced the earlier grading instructions with the committed blind procedure below. |
+| F3 | Juniper uses zero pilot assignments. Report its duration and usage separately from the pilot caps. A failed probe ends the evaluation without a pilot. |
+| F4 | Candidate wording permits “durable identifiers or exact stored values” without stating precedence. The shared [frontend rule](../../.claude/rules/frontend.md#keeping-the-ui-consistent), line 46, requires stable IDs where they exist and exact stored values only otherwise. That rule binds both arms. The owner froze the candidate input and excluded charter edits, so the candidate wording carries forward as a recorded limitation. This is distinct from the prior F4 disposition about scripts, workflow configuration and CI. |
+| F5 | Verify the executable SHA-256 before and after every launch. If it changes before Juniper, record the new pin in the plan before running. From Juniper through the end of the pilot, a change stops the evaluation. |
+
+### Dispatch gates and accounting
+
+- The owner directly authorized one Juniper attempt and conditionally the ten assignments. A fresh Opus pre-run reviewer completed the offline review. One fresh Opus recheck covers this correction and the launcher before any evaluation call. An unresolved blocker sends the work to Step 7. Commit and push the frozen plan and hashes on one new branch from current main and open one draft PR before Juniper. The draft description records the candidate section text. The owner reviews on the PR, with no further Gate 2 pause for those authorized operations.
+- The same pinned client, native argument array and byte transport apply to Juniper and the pilot. Use the existing login, empty MCP, no tools and a fresh empty non-repository cwd for each call. Keep raw JSON stdout, stderr and usage private. Use the launcher's durable per-attempt state and a 300-second maximum from launch, shortened if the host requires it. One attempt per command is permitted. An interrupted attempt cannot be repeated.
+- Juniper passes only on exit 0 with valid JSON, an exact result of `Juniper`, `claude-opus-5-5` among billed models, no reported tool use, and at most 3,000 total input tokens including cache writes and reads. Higher input suggests hidden context. The billed model is observed telemetry and answering identity remains unverified absent attestation.
+- Keep the 10-assignment, 59 min 51.001 s and 1,966,129 metered-token limits and the 144,300 per-assignment headroom check. The token figure is an observed upper bound with prior Codex usage unknown. Meter new input, cache writes and output. Report cache reads separately and include them in total input. Account for auxiliary usage if per-model totals exceed the top-level envelope, without adding the same usage twice. Count failed attempts and their available usage, record missing telemetry as unknown and report any post-completion overshoot.
+- Stop for login, model or transport failure, executable drift or insufficient headroom. Timeout or cut-off consumes the attempt and leaves its pair incomplete. Continue in the approved order within limits. There are no retries, fallbacks or extensions.
+
+### Blind grading and authority
+
+- Shuffle using `SystemRandom` and assign random neutral IDs. Give graders only case references, the case files, key, rubric and result strings. Remove arm and launch-order metadata, timestamps and usage. Preserve result text verbatim except explicit arm labels outside findings, and log each such removal. Before grading, record hashes for the raw outputs, blind pack and arm map. Store the map outside the repository with no access for graders or panel voters.
+- Two fresh independent graders with no prior packet exposure use the same blind pack. The launcher never grades. The two pre-run review sessions and the two grading sessions are outside the ten assignments. Each uses `claude-opus-5-5`, safe mode, Read/Grep/Glob only, a $5 cap and its own outside-repo folder holding only necessary files. One replacement is allowed per unusable session. These sessions use Claude Code directly.
+- Matching independent scores replace owner confirmation before reveal. A blind panel may settle only disputed grading items. Lock the settled scores and record their SHA-256 before unsealing the map. If scores remain unsettled, keep the map sealed and leave the decision open for owner audit. The owner audits scores on the PR.
+- The owner accepted Sol and Terra for explicitly selected worker roles after the compatibility checks, with the earlier identity limitation. A genuine in-scope choice may go to one ask-claude consult and two suitable Sol reviewers. Record the question, votes, dissent and result on the PR. If the panel fails or has no majority, use the most conservative reversible option, record the owner decision that remains, and continue. Panel authority excludes extra runs or budget, changes to the corpus, key, criteria or charters, and merge.
+- Step 7 records the result against the original acceptance criteria, including failures, incomplete pairs and telemetry gaps. Tool behavior, repository exploration and the other untested criteria remain **not evaluated**. A tied pass shows no regression on these cases and establishes no improvement. A failure or incomplete result ends the frozen evaluation without adjusting the candidate or rerunning. The owner approved one draft PR and the #902 checklist update with P5 unchecked. Merge, marking ready, activation, closing #902 and work on later packets remain outside this approval.
+
+### Frozen pre-dispatch pins
+
+The paths below are relative to `artifacts/astra-fable-workflow/p5-run/packet/`. The corpus, current charter and rule source hashes are also recorded above. These pins cover the bytes sent by the launcher and its dispatch inputs. The tracked plan and its diff are excluded from this table to avoid a circular manifest.
+
+| File or executable | SHA-256 |
+|---|---|
+| `candidate/code-reviewer.md` | `0aea9e16658cf4d7c92863710eaecd0fb5a3bfa96ee2ced02675405a11bdeb20` |
+| `candidate.diff` | `3811c3dd307980bb66cfe3218d3412d8b11cd23900429bcf382d0ae6c818f8d7` |
+| `originals/.claude/agents/code-reviewer.md` | `2c23e6a075cd12b3c3a77e22e25372ea81b6ca89eaa620f2c436c51addc537b4` |
+| `inputs/brief.md` | `ac8b6dd7c0070bcfb03368afd49c094ed0e35db6de72550340c51156cadbbef5` |
+| `inputs/empty-mcp.json` | `e93fc8db2b1bd77107fe6c758bca9545fa864cf7cce8ab93a7b2b93a1d566a7b` |
+| `inputs/current/system.md` | `92229c6d08f8f3a4e8f7d5d061ee927293b9fe53c36a26c8990f1ea13c324922` |
+| `inputs/candidate/system.md` | `5fbb3d62b078cb5f87cdbb8e64c5f3ab767f1d6ecfc14578db2aad8a66a1139b` |
+| `inputs/probe/system.md` | `fe287ca3c3cfd09534fcbae81d33829663052f9444e5895477e047dbeda78c7c` |
+| `inputs/probe/stdin.md` | `124a1b50c6f1ee6530ba0d98318d80eac140d47b43be44c69baae8f2258b77df` |
+| `inputs/reviews/01.md` | `ee2eb2a6e381b3e7fcc26252e4041f97498f3b9f1c125e63fa06e7345af4e281` |
+| `inputs/reviews/02.md` | `61752afd2322994f711b6936dbe84a47ee58b2b793608b52d84435a7b9ca7e3c` |
+| `inputs/reviews/03.md` | `84891ca0eee5e3c91d4515dd432b8d3048901cdf30a5c006e1d4469afc42d562` |
+| `inputs/reviews/04.md` | `f7d4d04c4f57fb7e77df19a060fe462a5501d039987302a544b5af0984b53554` |
+| `inputs/reviews/05.md` | `ee2eb2a6e381b3e7fcc26252e4041f97498f3b9f1c125e63fa06e7345af4e281` |
+| `dispatch.json` | `ea8034330f1aa0568ea59e0a95c653a10384aa0c7fe1ff6b8fb08b6d0656453d` |
+| `local-policy.txt` | `7258447ea10e30c9f3a5eab159cc09ca1471dcc2cd6285119817eaf30a1a7552` |
+| `isolation.txt` | `16ef6cf9f144d72880752238ac93c07e901a81ac6c584d0af0d426af82c2ba2b` |
+| Claude Code 2.1.350 executable | `e368066772bf3fa0489a586d965cd6317036aed1fea0ac6139b854629b0ba876` |
+| `launcher.py` | `135f30a37b15e052aa7ce0aba26daca8137181117aeb1114605abcd24739b24b` |
+
+The launcher passed the five offline test groups. Windows Application Control blocked the compiled fake (4551). A test-only adapter used stock Python with a local fake script to verify native child argv, the empty tools argument and binary streams. Settings stayed as inspected.
+
+2026-12-17 · A fresh `product-manager` recorded the pre-run correction. No evaluation scores are recorded in this amendment.
