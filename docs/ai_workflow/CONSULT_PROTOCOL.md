@@ -501,7 +501,8 @@ Two further host facts shape the contracts:
   returned HTTP 400. With ChatGPT authentication, `codex exec` refused
   `gpt-6.3-astra` on 0.174.0 (2026-12-14) and accepted it on 0.178.0 (2026-12-17).
   These checks establish neither a minimum version nor the cause of the change.
-  If a request fails, check the recorded CLI version and authentication method.
+  If a request fails, check `callee.cli_version` in the consult record. Verify the
+  authentication method separately because the record omits it.
   The adapter passes an explicit `-m`. Only `ask-claude` records billed model IDs.
   See [Model, version and usage fields](#model-version-and-usage-fields).
 

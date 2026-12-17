@@ -6,6 +6,7 @@ Codex CLI follows the same conventions as Claude Code: module boundaries, Databa
 
 Rules that apply to Codex unchanged, each canonical in one place:
 - Reasoning-effort words: [CLAUDE.md §3, "Reasoning effort is not agent authorization"](CLAUDE.md#reasoning-effort-is-not-agent-authorization).
+- [Worker model selection](CLAUDE.md#worker-model-selection) applies to every authorized dispatch.
 - Routing a request: [Routing examples](docs/ai_workflow/QUALITY_GATE.md#routing-examples).
 - Conflicting advice and owner-delegated panels: [When advice conflicts](docs/ai_workflow/CONSULT_PROTOCOL.md#when-advice-conflicts) and [Delegated decision panels](docs/ai_workflow/CONSULT_PROTOCOL.md#delegated-decision-panels).
 - Handing work to another agent: [Handoff contract](docs/ai_workflow/AUTONOMY.md#handoff-contract).
