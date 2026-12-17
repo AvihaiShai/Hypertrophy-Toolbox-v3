@@ -31,8 +31,9 @@ Driven entirely by the environment, never by parsing argv, so one body covers ev
                              `modelUsage` at all (the pre-P3 shape, minus cost);
                              `huge_int` -- a cost integer too long to convert
 
-Every value below is synthetic. The envelope and banner shapes imitate what the
-real CLIs emit; no field value is copied from a real run.
+Every value below is synthetic. Most envelope and banner shapes imitate observed
+CLI output. The `budget_exceeded` and `budget_with_answer` modes assume how the
+CLI reports a budget stop. No real budget failure has been captured.
 
 Every invocation -- including `--version` -- is logged with its full argv and a
 filtered view of its environment, because without that observation channel the
@@ -69,6 +70,8 @@ MODES = (
     "envelope_not_object",  # stdout is JSON, but an array rather than an envelope
     "truncated_envelope",  # the first half of a valid envelope, then nothing
     "nonzero_envelope",  # a full envelope with metadata on stdout, then exits 1
+    "budget_exceeded",  # synthetic budget error with no answer
+    "budget_with_answer",  # even a valid-looking answer cannot override the error
 )
 
 # Fixed test marker for tracking quoted text through the answer and stderr paths.
@@ -272,9 +275,16 @@ def emit(argv: list[str]) -> int:
             "result": json.dumps(payload),
             "structured_output": payload,
         }
-        # A billed run whose answer cannot be extracted: the metadata above is
-        # intact, only the answer is unusable.
-        if MODE == "answer_missing":
+        if MODE in ("budget_exceeded", "budget_with_answer"):
+            # Assumed CLI envelope based on the documented SDK result subtype.
+            envelope.update(type="result", subtype="error_max_budget_usd", is_error=True)
+            if MODE == "budget_exceeded":
+                del envelope["structured_output"]
+                del envelope["result"]
+                sys.stdout.buffer.write(json.dumps(envelope).encode("utf-8"))
+                return 1
+        # The answer_* modes keep the billing metadata but make the answer unusable.
+        elif MODE == "answer_missing":
             del envelope["structured_output"]
             envelope["result"] = None
         elif MODE == "answer_not_json":

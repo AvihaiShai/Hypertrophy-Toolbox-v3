@@ -43,10 +43,9 @@ disagree with the first — a design trade-off, a review of a risky diff, a "wha
 miss" pass, an unfamiliar API. It is not worth it for anything the calling model already
 knows, anything mechanical, or anything a grep answers.
 
-Measured floor cost on this host, for a trivial question: **~$0.08 and ~5 s** in the lean
-profile, **~$0.31** with repository settings loaded. That is the price of the cold start
-before the question is even considered, so batching one good question beats three small
-ones.
+On 2026-12-17, one-word replies on this host with the lean profile cost
+**$0.2112 on Opus** and **$0.63 on Fable**. Costs vary with context and cache
+state. Check the consult record for the reported cost.
 
 | Situation | Do this |
 |---|---|
@@ -77,6 +76,15 @@ record**, and one that did not run leaves nothing.
 ```powershell
 .venv\Scripts\python.exe scripts\consult\consult.py ask-claude --request <request.json>
 ```
+
+`ask-codex` requests `gpt-6.3-astra` by default. `ask-claude` requests `opus`.
+Use `ask-claude --model fable` with the same request flag to select Fable for one
+consult. A model override applies only to that invocation. The adapter never
+switches models automatically.
+
+For `ask-claude`, the default `--profile lean` suppresses settings sources.
+`--profile repo` loads repository settings and can increase the cost. Use it
+only when the question depends on those settings.
 
 The strict `$orchestrate` keyword is **reserved** for the heavy tier and does nothing
 today.
@@ -245,18 +253,16 @@ evidence, and the answer stays advisory. **Blind spot:** an undated request is n
 
 If a CLI refuses the requested model by exiting non-zero, the record's `error.kind` is
 `nonzero_exit` and its detail names the requested model (cut to 100 characters). A refusal
-that exits 0 is not covered, and this path has only been exercised against the fixture CLI.
+that exits 0 is not covered.
 Whatever the outcome, the adapter spawns at most one consult child after the version probe,
 never retries, and never requests a different model itself. It cannot guarantee what the
 CLI does internally: a CLI may retry or fall back on its own.
 
-**When the metadata is kept.** An `ask-claude` run keeps `cost_usd`, `usage`,
-`model_answered` and `model_check` whenever its stdout parses as a `claude` envelope (a
-JSON object). That covers success and `needs_input`; a `malformed_result` where the
-answer could not be extracted from the envelope; a `schema_violation` where the answer
-failed the result schema or the adapter's size bounds; and a `nonzero_exit`, where the
-adapter makes one best-effort read of stdout with the same validators. On that path
-`status`, `error` and the exit code are decided before the read and do not depend on it.
+**When the metadata is kept.** Once the adapter parses a Claude JSON envelope,
+it keeps the reported `cost_usd`, `usage`, `model_answered` and `model_check`.
+This applies to success, `needs_input`, and errors after parsing, including
+`malformed_result`, `schema_violation`, `budget_exceeded` and `nonzero_exit`.
+The adapter preserves the child's original exit code in each case.
 Every other record has them `null` and `model_check` `unverified`: `bad_request`, an
 unavailable CLI, a spawn failure, `timeout`, `cancelled`, `output_limit_exceeded` (stdout
 is not parsed), and any stdout that is empty, not JSON (including a truncated envelope or
@@ -264,7 +270,7 @@ an integer too long to convert) or not a JSON object.
 
 **`ask-codex` records no answering model, no cost and no usage** (`null`, and
 `model_check` `unverified`). Without `--json`, nothing `codex exec` emits proves them: in
-every captured real run (codex-cli 0.152.1 to 0.174.0) the stderr banner's `model:` line
+every captured real run (codex-cli 0.152.1 to 0.178.0) the stderr banner's `model:` line
 repeated the `-m` request back, so it is the request, not evidence; the "tokens used" total
 sits inside the same stream as the callee's private transcript and is the first thing lost
 when that stream is truncated; and the session rollouts under the Codex home directory are
@@ -294,11 +300,18 @@ Get-Content artifacts\consult\consult-log.jsonl -Wait
 | Where the callee is rooted | `--cwd` is pinned to the repository root. The read denylist below is meaningless if it is checked against one tree while the child resolves paths from another |
 | Where the adapter writes | `--record-root` inside the repository must be under `artifacts/`, so a consult cannot be pointed at a tracked directory |
 | Wall clock | `--timeout`, default 300 s. On expiry only the adapter's own child is signalled: terminate, then kill after a grace period. **Two honest caveats.** The graceful attempt is real on POSIX; on Windows `terminate()` is `TerminateProcess`, which is a hard kill. And only the *direct* child is signalled — a real `claude` spawns node grandchildren, and one can outlive a timeout. Terminating the whole process group is a genuine improvement and is recorded as deferred work, not implemented here |
-| Spend | `--max-budget-usd`, default $1.00. **Claude only** — codex-cli 0.135.0 exposes no budget flag, and `codex exec --help` on 0.174.0 (checked 2026-12-14) still lists none, so that side is bounded by the timeout and the read-only sandbox alone |
+| Spend | `ask-claude` passes `--max-budget-usd` to Claude Code. The default is **$5 per consult**. Each invocation has its own cap. It never applies to a working session. For `ask-codex`, only `--timeout` limits spending indirectly by bounding runtime. `codex exec --help` on 0.178.0 lists no budget flag. |
 | Output size | `--max-output-bytes`, default 1 MiB. It bounds what reaches the **caller's context**, not what the adapter buffers — the child's stream is read in full and then judged, so a runaway child is bounded by the timeout, not by this |
 | Field sizes | The adapter re-checks every string and array bound after the callee returns. The wire schema cannot carry length keywords (see [Host limitations](#host-limitations)), so the bounds live in the adapter, which is the side that does not trust the answer |
 | Read scope | The path denylist below |
 | Credentials | The child inherits the environment **minus every other vendor's** credential-shaped variable. The adapter reads, decodes and persists none — each CLI finds its own. **This is an environment-axis filter, not containment**, and three residuals follow: the child still inherits `HOME`/`USERPROFILE`, so a read-capable callee can read the *other* vendor's credential file off disk; the raw-stream capture and up to 500 bytes of child stderr in `record.json` contain whatever the CLI printed; and a callee can quote a secret into `summary`, which lands in the record verbatim. What is guaranteed is that none of it reaches `consult-log.jsonl`, whose fields are an allowlist with no callee free text |
+
+When Claude Code returns the top-level subtype `error_max_budget_usd`, the adapter
+reports `status: error` and `error.kind: budget_exceeded`. Report that the consult
+did not complete because it reached its spending cap. Discard any partial answer
+and do not retry automatically. A cost figure alone does not establish why a
+consult stopped. Budget detection has only been tested with assumed CLI output.
+No real cap failure has been captured.
 
 ### What a consult may not read
 
@@ -484,11 +497,13 @@ Two further host facts shape the contracts:
   length keywords. A schema that Claude accepts happily is rejected with
   `invalid_json_schema` by the Codex side. One schema serves both by satisfying the
   stricter of the two, which is why the size bounds live in the adapter instead.
-- **Codex cannot run its configured model non-interactively** on codex-cli 0.135.0
-  (`gpt-5.6-sol` returns HTTP 400), so the adapter pins an explicit `-m`. Every record
-  carries the CLI version, so an upgrade shows up as a change in the evidence rather than a
-  silent behaviour shift. Only `ask-claude` records which models answered, as the set of
-  models the CLI billed; see [Model, version and usage fields](#model-version-and-usage-fields).
+- **Non-interactive model support varies.** On codex-cli 0.135.0, `gpt-5.6-sol`
+  returned HTTP 400. With ChatGPT authentication, `codex exec` refused
+  `gpt-6.3-astra` on 0.174.0 (2026-12-14) and accepted it on 0.178.0 (2026-12-17).
+  These checks establish neither a minimum version nor the cause of the change.
+  If a request fails, check the recorded CLI version and authentication method.
+  The adapter passes an explicit `-m`. Only `ask-claude` records billed model IDs.
+  See [Model, version and usage fields](#model-version-and-usage-fields).
 
 ---
 
