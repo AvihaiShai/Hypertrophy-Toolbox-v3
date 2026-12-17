@@ -229,17 +229,22 @@ class TestPacketB2MovesTheDatabase:
         finally:
             runtime_init._reset_for_tests()
 
-        expected = ["prepare_runtime_database", "bootstrap_runtime_database", "run_all_initializers"]
+        expected = ["prepare_runtime_database", "bootstrap_runtime_database"]
+        if not seeded:
+            expected.append("prepare_schema_upgrade")
+        expected.append("run_all_initializers")
         if not seeded:
             expected += ["upgrade_catalog_from_seed", "create_startup_backup"]
         assert [call[0] for call in calls] == expected
         assert calls[0][3] == stale
         assert all(call[3] == str(migrated) for call in calls[1:])
-        assert calls[2][2] == {"force_base": False}
+        by_name = {call[0]: call for call in calls}
+        assert by_name["run_all_initializers"][2] == {"force_base": False}
         if not seeded:
             # Startup skips the snapshot of a database without user data;
             # erase_data() deliberately calls without the flag.
-            assert calls[4][1:3] == ((), {"require_user_data": True})
+            assert by_name["create_startup_backup"][1:3] == ((), {"require_user_data": True})
+            assert by_name["prepare_schema_upgrade"][1:3] == ((migrated,), {})
         assert utils.config.DB_FILE == str(migrated)
 
 

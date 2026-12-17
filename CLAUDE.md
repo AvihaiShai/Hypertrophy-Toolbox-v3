@@ -35,7 +35,7 @@ Any change to core workflow behavior (plan/log/analyze/progress/distribute/backu
 ### Startup
 Importing `app` performs no database, data-directory, migration, seed, catalog-upgrade or backup work. The first `get_logger()` call in a process — triggered transitively by importing `app`, any route module or most `utils` modules — still creates `<runtime root>/logs/` and attaches the `app.log` file handler and the console handler.
 
-`create_app()` registers 13 blueprints plus one direct route, `POST /erase-data` (`erase_data()` in `app.py`), which is **not** a blueprint. Only the entry points call `init_runtime()` (`utils/runtime_init.py`), once per process; it runs migration, seeding, the schema registry, the catalog upgrade and the startup backup in a load-bearing order. The tests' `app` fixture is `create_app()` without it. Sequence, entry points and reasoning: `.claude/rules/database.md`.
+`create_app()` registers 13 blueprints plus one direct route, `POST /erase-data` (`erase_data()` in `app.py`), which is **not** a blueprint. Only the entry points call `init_runtime()` (`utils/runtime_init.py`), once per process; it runs migration, seeding, the pre-upgrade check, the schema registry, the catalog upgrade and the startup backup in a load-bearing order. The tests' `app` fixture is `create_app()` without it. Sequence, entry points and reasoning: `.claude/rules/database.md`.
 
 ### Module boundaries
 ```

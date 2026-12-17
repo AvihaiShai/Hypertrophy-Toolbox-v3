@@ -949,6 +949,17 @@ up to 7 snapshots stamped at or before the oldest `database.db.corrupted_<timest
 still sits beside the database. These files are outside the Backup Center and have no
 in-application restore.
 
+### Backup before a database upgrade
+
+When an existing database holds data but lacks tables or columns that this version needs, startup
+first copies it to `data/auto_backup/pre_upgrade_<timestamp>.db` and checks every stored value in
+the copy. The number of exercises does not matter, and these files are never deleted automatically. If the
+copy cannot be made or checked, the application does not start and the database stays as it was.
+
+Startup also stops, before changing anything, when a table in an older layout holds rows that an
+upgrade would have to delete. The message names the tables, their row counts and the database file.
+The October 2025 layout is one of these.
+
 ### Quarantined-database notice
 
 When the database cannot be opened because SQLite reports it malformed, not a database or

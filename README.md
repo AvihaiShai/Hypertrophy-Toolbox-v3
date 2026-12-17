@@ -126,6 +126,7 @@ Startup snapshots are disaster recovery. They are never listed in the Backup Cen
 
 - Every time the app starts while the database holds some of your data.
 - Immediately before **Erase All Data** wipes everything, so a full erase stays recoverable. The confirmation message names the file it just wrote.
+- Before a new version of the app changes the structure of your database. This copy is named `pre_upgrade_<timestamp>.db`, does not count toward the 7, and is never deleted for you.
 
 ### Where the snapshots are
 
@@ -140,11 +141,11 @@ The folder sits beside whichever database the app is using. **Start the app norm
 
 If you set both variables, `DB_FILE` wins — it decides the database path outright, and the folder follows the database.
 
-If none of those has what you expect, the app records the exact path every time it writes one. Open `logs\app.log` and search for `Auto-backup written to`.
+If none of those has what you expect, the app records the exact path every time it writes one. Open `logs\app.log` and search for `Auto-backup written to`, or for `before upgrading its schema` to find a copy made before an upgrade.
 
 If you upgraded from an older version, an older set may still sit in the `data\auto_backup\` folder next to the app itself. Copy that folder out too.
 
-Files are named `database_<YYYYMMDD>_<HHMMSS>.db`, stamped in local time.
+Files are named `database_<YYYYMMDD>_<HHMMSS>.db`, or `pre_upgrade_<YYYYMMDD>_<HHMMSS>.db` for a copy made before an upgrade, stamped in local time. You can restore either kind with the steps below.
 
 ### Restoring one by hand
 
@@ -162,7 +163,7 @@ Files are named `database_<YYYYMMDD>_<HHMMSS>.db`, stamped in local time.
 
    Leave any `database.db.corrupted_<timestamp>` file exactly where it is. It is the damaged original, and while it stays there the app keeps the snapshots taken before the damage.
 4. **Check the folder.** Nothing named `database.db` or `database.db-…` should be left; a `database.db.corrupted_…` file stays.
-5. **Copy the snapshot into place.** Copy — do not move — your chosen `database_<timestamp>.db` into that folder and rename the copy to `database.db`. Copying keeps the snapshot intact if you picked the wrong one.
+5. **Copy the snapshot into place.** Copy — do not move — your chosen file into that folder and rename the copy to `database.db`. Copying keeps the snapshot intact if you picked the wrong one.
 6. **Start the app and check.** Open Workout Plan and Weekly Summary and confirm the data is the version you expected. If it is not, stop the app and repeat from step 3 with a different snapshot — your `database.broken.db` and your copied folder are both still there.
 
 Once you are satisfied, delete the `database.broken.db*` files yourself; nothing removes them for you. Move any `database.db.corrupted_…` file out of that folder too — keep it with your copied snapshots. Until you do, the app keeps showing its notice (Dismiss hides it until the next damaged database) and keeps holding on to the snapshots taken before the damage.
@@ -170,6 +171,7 @@ Once you are satisfied, delete the `database.broken.db*` files yourself; nothing
 ### Good to know
 
 - **If the database is corrupted, the app does not recover your data for you.** It renames the damaged file to `database.db.corrupted_<timestamp>`, starts with an empty database and shows a notice on every page naming that file and the snapshot folder. That file is worth keeping too — but note it deletes the `-wal` and `-shm` files first, so the quarantined copy loses whatever was still only in them. One more reason to copy things out before you restart.
+- **If the app says it cannot upgrade a database without deleting data, nothing was changed.** The database is in a layout from an older version that this one cannot convert yet. Keep the file the message names.
 - **A Backup Center restore replaces your whole current plan and deletes your workout log.** Do not reach for it while you are investigating a lost or corrupted database — finish the file steps above first.
 - The Backup Center also has its own entries under **Auto Recovery**. Those are a different thing with a different limit, stored inside the database, and unrelated to the snapshot files described here.
 

@@ -75,15 +75,63 @@ KNOWN_EXERCISE_METADATA_FIXES = {
 }
 
 
-def _initialize_exercises_table(db: DatabaseHandler) -> None:
-    existing = db.fetch_all(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name='exercises'"
+class UnsupportedSchemaError(RuntimeError):
+    """Startup would have to delete stored rows to bring a table up to date."""
+
+
+def _has_cascading_key(
+    foreign_keys: list[dict], column: str, parent: str, parent_column: str
+) -> bool:
+    key = next(
+        (
+            row
+            for row in foreign_keys
+            if row["from"] == column and row["table"] == parent and row["to"] == parent_column
+        ),
+        None,
     )
-    if existing:
-        cols = db.fetch_all("PRAGMA table_info(exercises)")
-        pk_column = next((row['name'] for row in cols if row.get('pk') == 1), None)
-        if pk_column != 'exercise_name':
-            db.execute_query("DROP TABLE IF EXISTS exercises")
+    return key is not None and (key["on_delete"] or "").upper() == "CASCADE"
+
+
+def has_supported_layout(table: str, columns: list[dict], foreign_keys: list[dict]) -> bool:
+    """Return False when startup can only replace *table* by dropping it.
+
+    Takes ``PRAGMA table_info`` and ``PRAGMA foreign_key_list`` rows.
+    """
+    if table == "exercises":
+        primary_key = next((row["name"] for row in columns if row["pk"] == 1), None)
+        return primary_key == "exercise_name"
+    if table == "exercise_isolated_muscles":
+        first = foreign_keys[0] if foreign_keys else {}
+        return (
+            {row["name"] for row in columns} == {"exercise_name", "muscle"}
+            and first.get("table") == "exercises"
+            and first.get("from") == "exercise_name"
+            and first.get("to") == "exercise_name"
+        )
+    if table == "user_selection":
+        return _has_cascading_key(foreign_keys, "exercise", "exercises", "exercise_name")
+    if table == "workout_log":
+        return _has_cascading_key(foreign_keys, "workout_plan_id", "user_selection", "id")
+    raise ValueError(f"no layout rule for table {table}")
+
+
+def _drop_unsupported_layout(db: DatabaseHandler, table: str) -> None:
+    """Drop *table* when its layout is unsupported, but never while it holds rows."""
+    columns = db.fetch_all(f"PRAGMA table_info({table})")
+    if not columns or has_supported_layout(
+        table, columns, db.fetch_all(f"PRAGMA foreign_key_list({table})")
+    ):
+        return
+    if db.fetch_one(f"SELECT 1 FROM {table} LIMIT 1"):
+        raise UnsupportedSchemaError(
+            f"{table} uses an older layout and still holds data, so it was not replaced"
+        )
+    db.execute_query(f"DROP TABLE {table}")
+
+
+def _initialize_exercises_table(db: DatabaseHandler) -> None:
+    _drop_unsupported_layout(db, "exercises")
 
     db.execute_query(
         """
@@ -129,23 +177,7 @@ def _initialize_exercises_table(db: DatabaseHandler) -> None:
 
 
 def _initialize_isolated_muscles_table(db: DatabaseHandler) -> None:
-    existing = db.fetch_all(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name='exercise_isolated_muscles'"
-    )
-    if existing:
-        columns = {
-            row['name'] for row in db.fetch_all("PRAGMA table_info(exercise_isolated_muscles)")
-        }
-        fk_info = db.fetch_all("PRAGMA foreign_key_list(exercise_isolated_muscles)")
-        expected_columns = {'exercise_name', 'muscle'}
-        fk_valid = bool(
-            fk_info
-            and fk_info[0].get('table') == 'exercises'
-            and fk_info[0].get('from') == 'exercise_name'
-            and fk_info[0].get('to') == 'exercise_name'
-        )
-        if columns != expected_columns or not fk_valid:
-            db.execute_query("DROP TABLE IF EXISTS exercise_isolated_muscles")
+    _drop_unsupported_layout(db, "exercise_isolated_muscles")
 
     db.execute_query(EXERCISE_ISOLATED_MUSCLES_DDL)
     db.execute_query(
@@ -160,24 +192,7 @@ def _initialize_user_selection_table(db: DatabaseHandler) -> None:
     if os.getenv("TESTING") == "1":
         db.execute_query("DROP TABLE IF EXISTS user_selection")
     else:
-        existing = db.fetch_all(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name='user_selection'"
-        )
-        if existing:
-            fk_info = db.fetch_all("PRAGMA foreign_key_list(user_selection)")
-            exercise_fk = next(
-                (
-                    row
-                    for row in fk_info
-                    if row.get('from') == 'exercise'
-                    and row.get('table') == 'exercises'
-                    and row.get('to') == 'exercise_name'
-                ),
-                None,
-            )
-            cascade_ok = exercise_fk and exercise_fk.get('on_delete', '').upper() == 'CASCADE'
-            if not cascade_ok:
-                db.execute_query("DROP TABLE IF EXISTS user_selection")
+        _drop_unsupported_layout(db, "user_selection")
 
     db.execute_query(
         """
@@ -231,24 +246,7 @@ def _initialize_workout_log_table(db: DatabaseHandler) -> None:
     if os.getenv("TESTING") == "1":
         db.execute_query("DROP TABLE IF EXISTS workout_log")
     else:
-        existing = db.fetch_all(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name='workout_log'"
-        )
-        if existing:
-            fk_info = db.fetch_all("PRAGMA foreign_key_list(workout_log)")
-            plan_fk = next(
-                (
-                    row
-                    for row in fk_info
-                    if row.get('from') == 'workout_plan_id'
-                    and row.get('table') == 'user_selection'
-                    and row.get('to') == 'id'
-                ),
-                None,
-            )
-            cascade_ok = plan_fk and plan_fk.get('on_delete', '').upper() == 'CASCADE'
-            if not cascade_ok:
-                db.execute_query("DROP TABLE IF EXISTS workout_log")
+        _drop_unsupported_layout(db, "workout_log")
 
     db.execute_query(
         """
