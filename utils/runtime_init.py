@@ -1,4 +1,4 @@
-"""The one guarded runtime initialization: migrate, seed, schema, upgrade, snapshot.
+"""The one guarded runtime initialization: migrate, seed, check, schema, upgrade, snapshot.
 
 ``import app`` does no database work; every entry point that serves the real
 runtime calls ``init_runtime()`` instead. The guard is per process: the same
@@ -24,6 +24,7 @@ from utils.logger import get_logger
 from utils.runtime_migration import prepare_runtime_database
 from utils.runtime_paths import runtime_root
 from utils.schema_registry import run_all_initializers
+from utils.upgrade_guard import prepare_schema_upgrade
 
 logger = get_logger()
 
@@ -44,7 +45,8 @@ class RuntimeInitOutcome:
 _lock = threading.Lock()
 _completed: tuple[GuardKey, RuntimeInitOutcome] | None = None
 # Resolved database paths this process published from the seed, kept across a
-# failed attempt so its retry still skips the upgrade and the snapshot.
+# failed attempt so its retry still skips the schema check, the upgrade and the
+# snapshot.
 _seeded_databases: set[str] = set()
 
 
@@ -55,12 +57,14 @@ def _guard_key(explicit: str | None) -> GuardKey:
 
 
 def init_runtime(db_file: str | os.PathLike[str] | None = None) -> RuntimeInitOutcome:
-    """Run the five startup steps once per process, in their load-bearing order.
+    """Run the six startup steps once per process, in their load-bearing order.
 
     The migration runs before the seed so an upgrading install never boots onto
-    a fresh catalog while its real data sits at the old path. A fresh seed skips
-    the upgrade and the snapshot. ``utils.config.DB_FILE`` is assigned once, from
-    the migration's decision, and is never read as input.
+    a fresh catalog while its real data sits at the old path. An existing
+    database is inspected, and backed up when its schema is about to change,
+    before the first initializer runs. A fresh seed skips that check, the upgrade
+    and the snapshot. ``utils.config.DB_FILE`` is assigned once, from the
+    migration's decision, and is never read as input.
 
     Any exception propagates with the guard unset.
     """
@@ -93,6 +97,8 @@ def init_runtime(db_file: str | os.PathLike[str] | None = None) -> RuntimeInitOu
         if seeded_now:
             _seeded_databases.add(database_key)
         seeded = database_key in _seeded_databases
+        if not seeded:
+            prepare_schema_upgrade(Path(utils.config.DB_FILE))
         run_all_initializers(force_base=False)
         snapshot = None
         if not seeded:

@@ -112,6 +112,23 @@ original. A `MigrationError`, `sqlite3.Error` or `OSError` failure returns the
 legacy path and logs recovery steps; any other exception propagates. It never
 seeds a clean database after finding real data.
 
+## Schema upgrades (`utils/upgrade_guard.py`)
+`prepare_schema_upgrade()` runs in `init_runtime()` before the first initializer. It
+inspects the whole existing database on a connection that cannot write, then:
+- raises `UnsupportedSchemaError` if an initializer would have to drop a table that holds
+  rows. `_drop_unsupported_layout()` in `utils/db_initializer.py` refuses the same thing for
+  callers that skip startup;
+- otherwise, if tables or columns are missing and any table holds a row, writes
+  `auto_backup/pre_upgrade_<stamp>.db`, verifies every stored value and raises
+  `UpgradeBackupError` if it cannot. Snapshot rotation never deletes these files.
+
+It opens the file with `sqlite3` directly because `DatabaseHandler` can switch the journal mode
+or quarantine the file, and the inspection must come before any change.
+
+When an initializer adds a column to an existing table, add it to `ADDED_COLUMNS`. A new table
+belongs in `OWNED_TABLES_DROP_ORDER` or `REQUIRED_TABLES`. `tests/test_upgrade_guard.py` fails if
+either is missed, because that change would run without a backup.
+
 ## Catalog upgrades (`utils/catalog_upgrade.py`)
 The seed only initializes a new install. `upgrade_catalog_from_seed()` brings an
 existing runtime catalog up to the shipped one and runs from `init_runtime()`
@@ -152,6 +169,7 @@ init_runtime():
   prepare_runtime_database()      ← moves a legacy database to the runtime root, once
   utils.config.DB_FILE = ...      ← whatever that decided (legacy path on failure)
   bootstrap_runtime_database()    ← copies catalog seed only when DB_FILE is missing
+  prepare_schema_upgrade()        ← inspects, backs up or refuses; skipped when the seed just ran
   run_all_initializers(force_base=False)  ← canonical schema registry sequence
   upgrade_catalog_from_seed()     ← additive catalog refresh; skipped when the seed just ran
   create_startup_backup(require_user_data=True)  ← skipped for the first-run seed copy and when no owned table holds a row

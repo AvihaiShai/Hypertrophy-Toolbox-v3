@@ -275,7 +275,7 @@ def test_factory_does_no_logging_setup_or_database_work(app_module, monkeypatch,
     monkeypatch.setattr("sqlite3.connect", forbidden)
     for name in (
         "setup_logging", "init_runtime", "prepare_runtime_database",
-        "bootstrap_runtime_database", "run_all_initializers",
+        "bootstrap_runtime_database", "prepare_schema_upgrade", "run_all_initializers",
         "upgrade_catalog_from_seed", "create_startup_backup",
     ):
         if hasattr(app_module, name):

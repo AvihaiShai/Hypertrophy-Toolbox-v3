@@ -1,6 +1,6 @@
 """Contracts for ``utils/runtime_init.py``: the one guarded runtime initialization.
 
-The five startup steps preserve their order and fresh-seed skip
+The startup steps preserve their order and fresh-seed skip
 (``https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/app_factory/PLANNING.md`` Plan v2 §V6). The guard makes the
 same key a no-op; a different key raises, a failure leaves the guard unset,
 ``TESTING=1`` without a path refuses, and only tests may reset it.
@@ -308,6 +308,7 @@ def test_retry_after_seed_skips_upgrade_and_backup(monkeypatch, tmp_path):
 
     assert retried.seeded is True
     assert retried.snapshot_path is None
+    assert "prepare_schema_upgrade" not in _names(calls)
     assert "upgrade_catalog_from_seed" not in _names(calls)
     assert "create_startup_backup" not in _names(calls)
 

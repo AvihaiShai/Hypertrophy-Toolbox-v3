@@ -34,6 +34,7 @@ def install_runtime_steps(
     results: dict[str, Callable[[], object]] = {
         "prepare_runtime_database": lambda: MigrationOutcome(action, database),
         "bootstrap_runtime_database": lambda: False,
+        "prepare_schema_upgrade": lambda: None,
         "run_all_initializers": lambda: None,
         "upgrade_catalog_from_seed": lambda: None,
         "create_startup_backup": lambda: None,

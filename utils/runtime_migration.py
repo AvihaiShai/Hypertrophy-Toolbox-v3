@@ -67,7 +67,7 @@ class MigrationError(RuntimeError):
     """Raised internally when a migration cannot be proven correct."""
 
 
-def _table_names(connection: sqlite3.Connection) -> set[str]:
+def table_names(connection: sqlite3.Connection) -> set[str]:
     rows = connection.execute(
         "SELECT name FROM sqlite_master WHERE type='table' "
         "AND name NOT LIKE 'sqlite_%'"
@@ -80,7 +80,7 @@ def _row_counts(connection: sqlite3.Connection) -> dict[str, int]:
         table: connection.execute(
             f'SELECT COUNT(*) FROM "{table}"'
         ).fetchone()[0]
-        for table in _table_names(connection)
+        for table in table_names(connection)
     }
 
 
@@ -103,6 +103,13 @@ def _assert_no_unresolved_sidecars(legacy: Path) -> None:
         )
 
 
+def assert_sound(connection: sqlite3.Connection) -> None:
+    """Fail unless the database passes SQLite's own integrity check."""
+    integrity = connection.execute("PRAGMA integrity_check").fetchone()
+    if not integrity or integrity[0] != "ok":
+        raise MigrationError(f"the database failed its integrity check: {integrity}")
+
+
 def _verify_copy(legacy: Path, copy: Path) -> None:
     """Fail unless *copy* is a sound database holding the same rows.
 
@@ -113,11 +120,7 @@ def _verify_copy(legacy: Path, copy: Path) -> None:
     with closing(_read_only_connection(legacy)) as source, closing(
         _read_only_connection(copy)
     ) as destination:
-        integrity = destination.execute("PRAGMA integrity_check").fetchone()
-        if not integrity or integrity[0] != "ok":
-            raise MigrationError(
-                f"the copy failed its integrity check: {integrity}"
-            )
+        assert_sound(destination)
         violations = destination.execute("PRAGMA foreign_key_check").fetchall()
         if violations:
             raise MigrationError(
