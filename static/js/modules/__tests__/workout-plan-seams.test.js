@@ -42,8 +42,15 @@ describe('routine formatting seams', () => {
     });
 
     it('formats display routines and escapes each part', () => {
-        expect(formatRoutineForDisplay('')).toBe('N/A');
-        expect(formatRoutineForDisplay(' -  - ')).toBe('N/A');
+        for (const blank of ['', '   ', '\t', '\uFEFF', null]) {
+            expect(formatRoutineForDisplay(blank), JSON.stringify(blank)).toBe('Unassigned (no routine name)');
+        }
+        // A name that parses to nothing shows itself, as its tab does; only a 4th part can carry markup.
+        expect(formatRoutineForDisplay(' -  - ')).toBe(' -  - ');
+        expect(formatRoutineForDisplay(' -  -  - <b>')).toBe(' -  -  - &lt;b&gt;');
+        expect(formatRoutineForDisplay('Unassigned')).toBe(
+            '<span class="routine-env">Unassigned</span><span class="routine-program"></span><span class="routine-workout"></span>'
+        );
         expect(formatRoutineForDisplay('<Gym> - A&B - Push')).toBe(
             '<span class="routine-env">&lt;Gym&gt;</span><span class="routine-program">A&amp;B</span><span class="routine-workout">Push</span>'
         );

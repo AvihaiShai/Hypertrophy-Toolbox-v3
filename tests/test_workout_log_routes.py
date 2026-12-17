@@ -113,6 +113,33 @@ class TestWorkoutLogPageRender:
         assert '<span class="editable-text">0.0</span>' in html
         assert "Assistance decreased!" in html
 
+    @pytest.mark.parametrize("routine,span,small", [
+        ("", "Unassigned (no routine name)", ""),
+        ("   ", "Unassigned (no routine name)", ""),
+        ("\ufeff", "Unassigned (no routine name)", ""),
+        ("Unassigned", "Unassigned", ""),
+        ("GYM - Full Body - Workout A", "Workout A", "GYM · Full Body"),
+    ], ids=repr)
+    def test_routine_cell_labels_a_blank_name_and_keeps_its_sort_value(
+        self, client, clean_db, workout_plan_entry, routine, span, small
+    ):
+        """#941 criterion 11: only the visible text changes; data-sort-value is the stored name."""
+        from utils.database import DatabaseHandler
+
+        with DatabaseHandler() as db:
+            db.execute_query(
+                "INSERT INTO workout_log (routine, exercise, workout_plan_id) VALUES (?, ?, ?)",
+                (routine, "Bench Press", workout_plan_entry["id"]),
+            )
+
+        html = client.get("/workout_log").get_data(as_text=True)
+        cell = (
+            f'<td headers="log-routine" data-key="routine" data-sort-value="{routine}">\n'
+            f"                        <span>{span}</span> <small>{small}</small>\n"
+            "                    </td>"
+        )
+        assert cell in html
+
 
 class TestWorkoutLogReadFailures:
     """Distinguish a database read failure from a healthy empty result."""

@@ -289,7 +289,7 @@ export async function followHomeWeekly(page: Page, fixture?: 'empty' | 'populate
     await expect(rows).toHaveCount(routines.length);
     expect(await rows.evaluateAll(items => items.map(item => ({ name: item.firstChild?.textContent?.trim(),
       sets: item.querySelector('b')?.textContent?.trim() }))), 'each rendered routine has its exact reported set count')
-      .toEqual(routines.map(([name, count]) => ({ name, sets: `${count} sets` })));
+      .toEqual(routines.map(([name, count]) => ({ name: name.trim() ? name : 'Unassigned (no routine name)', sets: `${count} sets` })));
   } else {
     expect(patterns).toEqual([]);
     await expect(report).toHaveText('No exercises in your workout plan yet. Add exercises to see pattern coverage analysis.');

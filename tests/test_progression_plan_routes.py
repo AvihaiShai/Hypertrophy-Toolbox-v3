@@ -1,4 +1,5 @@
 """Route contract tests for the Tier 4A progression endpoint wrappers."""
+import re
 from datetime import datetime
 
 import pytest
@@ -595,3 +596,28 @@ def test_progression_goal_row_displays_label_and_stored_metric(client, clean_db,
         assert 'data-goal-kg="60.0"' in html
         assert 'data-goal-kg="62.5"' in html
     assert f'data-label="Goal Type"><span>{label}</span>' in html
+
+
+@pytest.mark.parametrize("routine,text", [
+    ("", "Unassigned (no routine name)"),
+    ("   ", "Unassigned (no routine name)"),
+    ("\ufeff", "Unassigned (no routine name)"),
+    ("Unassigned", "Unassigned"),
+    ("Push", "Push"),
+], ids=repr)
+def test_exercise_option_labels_a_blank_routine_and_keeps_its_value(
+    client, clean_db, exercise_factory, workout_plan_factory, routine, text
+):
+    """#941 criterion 12: only the option text changes; value and data-routine are stored values."""
+    exercise_factory("Bench Press")
+    workout_plan_factory(exercise_name="Bench Press", routine=routine)
+
+    html = client.get("/progression").get_data(as_text=True)
+    option = re.search(
+        r'<option value="Bench Press" data-routine="([^"]*)" data-imperial-step="[^"]*">\s*(.*?)\s*</option>',
+        html,
+        re.S,
+    )
+    assert option is not None
+    assert option.group(1) == routine
+    assert option.group(2) == f"{text} - Bench Press"

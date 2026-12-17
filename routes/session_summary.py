@@ -1,9 +1,8 @@
 from typing import Dict, Optional, Tuple
 
 from flask import Blueprint, render_template, request, jsonify
-from utils.session_summary import calculate_session_summary
+from utils.session_summary import calculate_session_summary, session_routine_labels
 from utils.weekly_summary import (
-    UNASSIGNED_ROUTINE,
     calculate_exercise_categories,
     calculate_isolated_muscles_stats
 )
@@ -29,6 +28,7 @@ from utils.fatigue_data import (
 from utils.measurement_units import get_measurement_system, display_number, load_in_units
 from utils.logger import get_logger
 from utils.rep_range_integrity import annotate, scan_rep_ranges, suppressed_for
+from utils.routine_labels import routine_label
 from utils.errors import error_response, is_xhr_request, success_response
 
 session_summary_bp = Blueprint('session_summary', __name__)
@@ -101,9 +101,11 @@ def session_summary():
             contribution_mode=contribution_mode,
             full_precision=not wants_json or request.headers.get("X-Volume-Precision") == "full",
         )
+        labels = session_routine_labels(summary_map, routine=routine, contribution_mode=contribution_mode)
         results = [
             {
                 'routine': routine_name,
+                'routine_label': labels[routine_name],
                 'muscle_group': muscle,
                 'weekly_sets': data['weekly_sets'],
                 'effective_sets': data.get('effective_sets', data['weekly_sets']),
@@ -161,7 +163,7 @@ def session_summary():
                 heaviest_routine, fatigue_session = compute_heaviest_session_fatigue()
                 has_plan = heaviest_routine is not None
                 if has_plan:
-                    fatigue_period_label = f"Heaviest planned routine: {heaviest_routine or UNASSIGNED_ROUTINE}"
+                    fatigue_period_label = f"Heaviest planned routine: {routine_label(heaviest_routine)}"
                 else:
                     fatigue_period_label = "No planned routines"
             fatigue_score = fatigue_session.score

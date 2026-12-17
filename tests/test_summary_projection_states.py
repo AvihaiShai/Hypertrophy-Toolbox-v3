@@ -39,13 +39,30 @@ def test_confirmed_empty_scored_and_failed_projection(client, workout_plan_facto
 def test_unnamed_routine_has_a_scored_unassigned_projection(client, workout_plan_factory):
     workout_plan_factory(routine="")
     data = client.get("/session_summary", headers={"X-Requested-With": "XMLHttpRequest"})
-    assert {row["routine"] for row in data.get_json()["data"]["session_summary"]} == {"Unassigned"}
+    rows = data.get_json()["data"]["session_summary"]
+    assert {row["routine"] for row in rows} == {"Unassigned"}
+    assert {row.get("routine_label") for row in rows} == {"Unassigned (no routine name)"}
     page = client.get("/session_summary")
     assert page.status_code == 200
     assert b'data-projection-state="scored"' in page.data
     assert re.search(rb'<span class="fatigue-badge__score">[1-9]\d*</span>', page.data)
-    assert b"Heaviest planned routine: Unassigned" in page.data
+    assert b">Heaviest planned routine: Unassigned (no routine name)</p>" in page.data
     assert b"No planned routines" not in page.data
+
+
+@pytest.mark.parametrize("routine,label", [
+    ("   ", "Unassigned (no routine name)"),
+    ("\t", "Unassigned (no routine name)"),
+    ("Unassigned", "Unassigned"),
+])
+def test_heaviest_routine_badge_names_blank_and_real_unassigned_routines(client, workout_plan_factory,
+                                                                         routine, label):
+    """#941 criterion 9: only a blank name reads as the long label."""
+    workout_plan_factory(routine=routine)
+    page = client.get("/session_summary").get_data(as_text=True)
+    assert f">Heaviest planned routine: {label}</p>" in page
+    if label == "Unassigned":
+        assert "(no routine name)" not in page
 
 
 def test_pattern_read_failure_and_empty_plan_have_distinct_success_envelopes(client, clean_db, monkeypatch):

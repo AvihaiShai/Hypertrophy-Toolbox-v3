@@ -60,7 +60,7 @@
             <tbody>
             {% for log in workout_logs %}
                 {% set id = log.id %}
-                {% set routine = (log.routine or '').split(' - ') %}
+                {% set routine = (log.routine | routine_label).split(' - ') %}
                 {% set effort = log.scored_rpe not in missing or (log.planned_rpe not in missing and log.planned_rir in missing) %}
                 <tr class="ui-record-card" data-log-id="{{ id }}" data-main-rpe="{{ 'true' if effort else 'false' }}"
                     data-assisted-bodyweight="{{ 'true' if is_assisted_bodyweight_exercise(log.exercise) else 'false' }}">

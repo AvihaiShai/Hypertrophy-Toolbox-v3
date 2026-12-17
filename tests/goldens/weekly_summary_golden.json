@@ -451,7 +451,7 @@
         {
           "description": "Consider adding 9 more sets. Target is 15-24 sets per session for optimal results.",
           "level": "medium",
-          "message": "Routine '' has only 6 sets",
+          "message": "Unassigned (no routine name) has only 6 sets",
           "type": "low_volume"
         },
         {

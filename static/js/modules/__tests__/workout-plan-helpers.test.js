@@ -7,6 +7,7 @@ import {
     openingRoutineKey,
     planPreviewData,
     routineTabSuffixes,
+    routineText,
     volumeColorClass,
 } from '../workout-plan-helpers.js';
 
@@ -123,5 +124,20 @@ describe('routine tab keys', () => {
         const forms = [...mixed.map(name => entryLabel(name) + suffixes.get(name)), 'All', 'Unassigned (no routine name)']
             .map(label => label.replace(/\s+/g, ' ').trim().toLowerCase());
         expect(new Set(forms).size).toBe(forms.length);
+    });
+
+    it('labels a name that trim() empties and returns every other name unchanged', () => {
+        // The String.prototype.trim() set; tests/test_routine_labels.py checks the same characters.
+        const trimmed = ['\t', '\n', '\v', '\f', '\r', ' ', '\u00A0', '\u1680',
+            ...Array.from({ length: 11 }, (_, index) => String.fromCharCode(0x2000 + index)),
+            '\u2028', '\u2029', '\u202F', '\u205F', '\u3000', '\uFEFF'];
+        // Python's str.strip() removes U+001C–U+001F and U+0085, which trim() keeps; U+200B is in neither set.
+        const kept = ['\x1C', '\x1D', '\x1E', '\x1F', '\x85', '\u200B'];
+        for (const name of ['', null, undefined, ...trimmed, trimmed.join('')]) {
+            expect(routineText(name), JSON.stringify(name)).toBe('Unassigned (no routine name)');
+        }
+        const named = [...kept, 'Unassigned', 'unassigned', 'Unassigned (no routine name)', ' A ', ' -  - ',
+            'GYM - Full Body - Workout A', 'all'];
+        expect(named.map(routineText)).toEqual(named);
     });
 });

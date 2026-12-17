@@ -11,6 +11,7 @@ import {
     getApiErrorMessage,
     getCategoryTooltip,
     getSubcategoryTooltip,
+    volumeRow,
 } from '../summary-helpers.js';
 
 describe('getVolumeDetails', () => {
@@ -265,5 +266,29 @@ describe('fetchSummaryData GET form (#888 criterion 13)', () => {
             ['/weekly_summary?contribution_mode=direct', { method: 'GET', headers: SUMMARY_HEADERS }],
             ['/api/pattern_coverage', { method: 'GET', headers: SUMMARY_HEADERS }],
         ]);
+    });
+});
+
+describe('volumeRow Routine cell (#941)', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    const routineCell = (row) => volumeRow({ muscle_group: 'Chest', ...row }, false)
+        .match(/data-label="Routine">([^<]*)<\/td>/)?.[1];
+
+    it('prints the server label, then the routine, then N/A', () => {
+        vi.stubGlobal('window', {});
+        const label = 'Unassigned (no routine name)';
+        expect(routineCell({ routine: 'Unassigned', routine_label: label })).toBe(label);
+        expect(routineCell({ routine: '   ', routine_label: label })).toBe(label);
+        // A real routine named "Unassigned" keeps its name.
+        const real = routineCell({ routine: 'Unassigned', routine_label: 'Unassigned' });
+        expect(real).not.toContain('(no routine name)');
+        expect(real).toBe('Unassigned');
+        expect(routineCell({ routine: 'A&B' })).toBe('A&amp;B');
+        expect(routineCell({ routine: '' })).toBe('N/A');
+        expect(routineCell({ routine: '', routine_label: '' })).toBe('N/A');
+        expect(volumeRow({ muscle_group: 'Chest', routine_label: label }, true)).not.toContain('data-label="Routine"');
     });
 });
