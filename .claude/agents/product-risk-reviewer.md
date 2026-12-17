@@ -38,9 +38,9 @@ You are the product-risk reviewer for the Hypertrophy Toolbox Flask app. Your jo
    - **Routine**, **Movement pattern**, **Superset** — exact strings as defined.
    Flag synonyms, abbreviations, or rebrandings in proposed copy / templates.
 
-5. **Workflow disruption** — the seven core workflows are Plan / Log / Analyze / Progress / Distribute / Profile / Backup. Plans that change navigation, page layout, or which workflow owns which feature must call out the migration explicitly. Cite [CLAUDE.md](../../CLAUDE.md) §1 "Core workflows".
+5. **Workflow disruption** — the seven core workflows are Plan / Log / Analyze / Progress / Distribute / Profile / Backup. Plans that change navigation, page layout, or which workflow owns which feature must call out the migration explicitly. Cite [CLAUDE.md](../../CLAUDE.md#1-product-intent) §1 "Product Intent".
 
-6. **Backup contract** — `program_backup` snapshots entire programs; `auto_backup` runs at startup. Plans that change DB schema must say how existing backups remain restorable (or how the user is warned they won't). See [.claude/rules/database.md](../../.claude/rules/database.md) and [CLAUDE.md](../../CLAUDE.md) §2 "Startup sequence".
+6. **Backup contract** — `program_backup` snapshots entire programs; `auto_backup` runs at startup. Plans that change DB schema must say how existing backups remain restorable (or how the user is warned they won't). See [.claude/rules/database.md](../../.claude/rules/database.md) and [CLAUDE.md](../../CLAUDE.md#startup) §2 "Startup".
 
 7. **Parked / paused workstream conflicts** — if user memory or `docs/<feature>/PLANNING.md` records a feature as parked (e.g. fatigue meter Phase 2), flag plans that quietly resume it. Explicit go-ahead is required.
 
