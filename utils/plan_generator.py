@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from utils._profile_estimator.core_math import classify_tier, round_weight
-from utils.database import DatabaseHandler
+from utils.database import DatabaseHandler, _DB_LOCK
 from utils.errors import ValidationError
 from utils.logger import get_logger
 from utils.movement_patterns import (
@@ -798,21 +798,28 @@ class PlanGenerator:
             for routine_name, slots in zip(routine_names, blueprint.values())
         }
 
-    def _get_overwrite_routine_names(self, routine_names: List[str]) -> List[str]:
-        """Return current and legacy generator routine names to replace."""
+    def _get_overwrite_targets(self, plan: GeneratedPlan) -> Dict[str, bool]:
+        """Map current and legacy routine names to whether they have replacements."""
         legacy_names = SESSION_BLUEPRINTS.get(
             self.config.training_days,
             SESSION_BLUEPRINTS[2],
         ).keys()
-        return list(dict.fromkeys([*routine_names, *legacy_names]))
+        current_names = get_generator_routine_names(
+            self.config.training_days,
+            self.config.environment,
+        )
+        targets = {routine: bool(exercises) for routine, exercises in plan.routines.items()}
+        for legacy, current in zip(legacy_names, current_names):
+            targets[legacy] = targets.get(legacy, False) or targets.get(current, False)
+        return targets
 
-    def _delete_routine_family(self, db: DatabaseHandler, routine: str) -> None:
-        """Delete a generated routine and no-overwrite copies of that routine."""
-        routine_copy_glob = f"{routine}_gen[0-9]*"
-        for where_clause, params in (
-            ("routine = ?", (routine,)),
-            ("routine GLOB ?", (routine_copy_glob,)),
-        ):
+    def _delete_routine_family(
+        self, db: DatabaseHandler, routine: str, has_replacement: bool,
+    ) -> None:
+        """Reject populated routine families without replacement exercises."""
+        where_clause = "routine = ? OR routine GLOB ?"
+        params = (routine, f"{routine}_gen[0-9]*")
+        if has_replacement:
             db.execute_query(
                 f"""
                 DELETE FROM workout_log
@@ -821,11 +828,20 @@ class PlanGenerator:
                 )
                 """,
                 params,
+                commit=False,
             )
             db.execute_query(
                 f"DELETE FROM user_selection WHERE {where_clause}",
                 params,
+                commit=False,
             )
+
+        remaining = db.fetch_one(
+            f"SELECT 1 FROM user_selection WHERE {where_clause} LIMIT 1",
+            params,
+        )
+        if remaining is not None:
+            raise RuntimeError(f"Cannot replace routine family {routine}")
     
     def _build_routine(self, routine_name: str, slots: List[SlotDefinition]) -> List[ExerciseRow]:
         """Build a single routine from its slot definitions."""
@@ -1379,23 +1395,18 @@ class PlanGenerator:
         if not self.config.persist:
             return {}
         
-        results = {}
         routine_names = list(plan.routines.keys())
 
-        try:
-            with DatabaseHandler() as db:
-                self._prepare_routines_for_persistence(
-                    db,
-                    plan,
-                    routine_names,
-                )
-                base_order = self._get_base_exercise_order(db)
-                results = self._insert_plan_routines(db, plan, base_order)
+        with _DB_LOCK, DatabaseHandler() as db:
+            if not plan.total_exercises:
+                raise RuntimeError("Cannot save an empty generated plan")
+            db.execute_query("BEGIN IMMEDIATE", commit=False)
+            self._prepare_routines_for_persistence(db, plan, routine_names)
+            base_order = self._get_base_exercise_order(db)
+            results = self._insert_plan_routines(db, plan, base_order)
 
-        except Exception as e:
-            logger.exception("Failed to persist generated plan")
-            raise
-
+        for routine_name, inserted in results.items():
+            logger.info("Inserted %d exercises into routine %s", inserted, routine_name)
         return results
 
     def _prepare_routines_for_persistence(
@@ -1407,8 +1418,8 @@ class PlanGenerator:
         """Delete overwrite targets or assign collision-free routine names."""
         if self.config.overwrite:
             # Delete existing rows for the routines we're about to create
-            for routine in self._get_overwrite_routine_names(routine_names):
-                self._delete_routine_family(db, routine)
+            for routine, has_replacement in self._get_overwrite_targets(plan).items():
+                self._delete_routine_family(db, routine, has_replacement)
             return
 
         # Generate new routine names to avoid clobbering
@@ -1451,50 +1462,43 @@ class PlanGenerator:
         plan: GeneratedPlan,
         base_order: int,
     ) -> Dict[str, int]:
-        """Insert plan rows, logging and continuing after individual failures."""
-        results = {}
+        """Insert every generated row in the caller's transaction."""
         insert_query = """
             INSERT INTO user_selection
             (routine, exercise, sets, min_rep_range, max_rep_range, rir, rpe, weight, exercise_order)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """
 
-        for routine_name, exercises in plan.routines.items():
-            inserted = 0
+        for exercises in plan.routines.values():
             for ex in exercises:
                 base_order += 1
-                try:
-                    db.execute_query(
-                        insert_query,
-                        (
-                            ex.routine,
-                            ex.exercise,
-                            ex.sets,
-                            ex.min_rep_range,
-                            ex.max_rep_range,
-                            ex.rir,
-                            ex.rpe,
-                            ex.weight,
-                            base_order,
-                        ),
-                    )
-                    inserted += 1
-                except Exception as e:
-                    logger.warning(
-                        "Failed to insert exercise %s into routine %s: %s",
-                        ex.exercise,
+                rowcount = db.execute_query(
+                    insert_query,
+                    (
                         ex.routine,
-                        e,
-                    )
+                        ex.exercise,
+                        ex.sets,
+                        ex.min_rep_range,
+                        ex.max_rep_range,
+                        ex.rir,
+                        ex.rpe,
+                        ex.weight,
+                        base_order,
+                    ),
+                    commit=False,
+                )
+                if rowcount != 1:
+                    raise RuntimeError(f"Failed to insert exercise into routine {ex.routine}")
 
-            results[routine_name] = inserted
-            logger.info(
-                "Inserted %d exercises into routine %s",
-                inserted,
-                routine_name,
+        expected_counts = {routine: len(exercises) for routine, exercises in plan.routines.items()}
+        for routine, expected_count in expected_counts.items():
+            stored = db.fetch_one(
+                "SELECT COUNT(*) AS count FROM user_selection WHERE routine = ?",
+                (routine,),
             )
-
-        return results
+            if stored is None or stored["count"] != expected_count:
+                raise RuntimeError(f"Unexpected saved exercise count for routine {routine}")
+        return expected_counts
 
 
 def _build_starter_plan_result(

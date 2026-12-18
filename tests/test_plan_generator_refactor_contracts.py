@@ -13,22 +13,6 @@ from utils.plan_generator import (
 )
 
 
-def _exercise_row(name: str, order: int) -> ExerciseRow:
-    return ExerciseRow(
-        routine="Routine A",
-        exercise=name,
-        sets=3,
-        min_rep_range=8,
-        max_rep_range=12,
-        rir=2,
-        rpe=8.0,
-        weight=20.0,
-        exercise_order=order,
-        pattern=MovementPattern.SQUAT.value,
-        role="main",
-    )
-
-
 def test_score_exercise_preserves_component_order_and_values(monkeypatch):
     config = GeneratorConfig(
         preferred_exercises={MovementPattern.SQUAT.value: ["Back Squat"]},
@@ -109,47 +93,6 @@ def test_priority_boost_preserves_accessory_first_allocation(monkeypatch):
     assert generator._apply_priority_muscle_boost(routines) is routines
     assert chest_accessory.sets == 4
     assert chest_main.sets == 4
-
-
-def test_persist_logs_row_failure_and_continues_with_next_order(monkeypatch):
-    class RecordingDB:
-        def __init__(self):
-            self.insert_orders = []
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, exc_type, exc_value, traceback):
-            return False
-
-        def fetch_one(self, query, params=()):
-            assert "MAX(exercise_order)" in query
-            return {"max_order": 10}
-
-        def execute_query(self, query, params=()):
-            if "INSERT INTO user_selection" not in query:
-                return None
-            self.insert_orders.append(params[-1])
-            if params[1] == "Broken Exercise":
-                raise RuntimeError("row insert failed")
-            return None
-
-    db = RecordingDB()
-    monkeypatch.setattr(plan_generator, "DatabaseHandler", lambda: db)
-    config = GeneratorConfig(persist=True, overwrite=True)
-    generator = PlanGenerator(config)
-    plan = GeneratedPlan(
-        routines={
-            "Routine A": [
-                _exercise_row("Broken Exercise", 1),
-                _exercise_row("Working Exercise", 2),
-            ]
-        },
-        config=config,
-    )
-
-    assert generator.persist(plan) == {"Routine A": 1}
-    assert db.insert_orders == [11, 12]
 
 
 def test_persist_reraises_failure_outside_individual_row_insert(monkeypatch):
