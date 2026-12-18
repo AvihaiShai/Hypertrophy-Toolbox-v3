@@ -256,7 +256,7 @@
     "total_tests": 1321
   },
   "pytest": {
-    "collected_deterministic": 6630,
+    "collected_deterministic": 6646,
     "deterministic_files": 175,
     "environment_dependent_files": [
       {
@@ -631,11 +631,11 @@
       },
       {
         "file": "tests/test_plan_generator.py",
-        "tests": 41
+        "tests": 44
       },
       {
         "file": "tests/test_plan_generator_refactor_contracts.py",
-        "tests": 7
+        "tests": 6
       },
       {
         "file": "tests/test_playwright_runner_contracts.py",
@@ -943,7 +943,7 @@
       },
       {
         "file": "tests/test_workout_plan_routes.py",
-        "tests": 146
+        "tests": 160
       },
       {
         "file": "tests/test_workout_plan_service.py",

@@ -1302,3 +1302,210 @@ def test_generator_nan_volume_scale_returns_generic_validation_error(client, cle
     body = response.get_data(as_text=True)
     for leaked in ("surrogates", "codec", "NaN to integer"):
         assert leaked not in body
+
+
+class TestStarterPlanPersistence:
+    REQUEST = {"training_days": 2, "environment": "gym", "overwrite": True}
+    PRIVATE_FAILURE = "PRIVATE_STARTER_PLAN_TRIGGER_DETAIL"
+
+    @staticmethod
+    def _stored_rows():
+        from utils.database import DatabaseHandler
+
+        with DatabaseHandler() as db:
+            return (
+                db.fetch_all("SELECT * FROM user_selection ORDER BY id"),
+                db.fetch_all("SELECT * FROM workout_log ORDER BY id"),
+            )
+
+    @classmethod
+    def _post(cls, client, **request):
+        response = client.post("/generate_starter_plan", json=request)
+        assert response.status_code == 200
+        assert cls.PRIVATE_FAILURE not in response.get_data(as_text=True)
+        body = response.get_json()
+        assert body["ok"] is True and body["status"] == "success"
+        return body["data"]
+
+    def _assert_failed_save(self, result, preview):
+        assert result == {**preview, "persist_error": "Failed to save generated plan"}
+
+    @pytest.mark.parametrize(
+        ("mode", "after_one_insert", "ignore"),
+        [
+            pytest.param("overwrite", False, False, id="first-insert-after-delete"),
+            pytest.param("overwrite", True, False, id="failure-after-delete-and-insert"),
+            pytest.param("overwrite", True, True, id="silent-skip-after-delete-and-insert"),
+            pytest.param("append", True, False, id="append-partial"),
+            pytest.param("merge", True, False, id="merge-partial"),
+        ],
+    )
+    def test_failed_write_rolls_back_and_retry_saves_every_row(
+        self, client, clean_db, exercise_factory, workout_plan_factory,
+        workout_log_factory, monkeypatch, mode, after_one_insert, ignore,
+    ):
+        from utils.plan_generator import get_generator_routine_names
+
+        routine_a, routine_b = get_generator_routine_names(2, "gym")
+        monkeypatch.setattr("utils.plan_generator.random.uniform", lambda _low, _high: 0)
+        for exercise in (
+            "Deadlift", "Bench Press", "Barbell Row", "Squat", "Plank",
+            "Leg Curl", "Bicep Curl", "Lat Pulldown", "Shoulder Press",
+            "Hip Thrust", "Crunch", "Tricep Extension", "Calf Raise",
+        ):
+            exercise_factory(exercise)
+        for routine in (routine_a, routine_b, f"{routine_a}_gen1", "A", "B_gen1", "Personal"):
+            plan_id = workout_plan_factory("Bench Press", routine=routine)
+            workout_log_factory(plan_id, routine=routine, exercise="Bench Press")
+
+        request = {**self.REQUEST, "overwrite": mode == "overwrite", "merge_mode": mode == "merge"}
+        before_plan, before_logs = self._stored_rows()
+        preview = self._post(client, **request, persist=False)
+        assert preview["persisted"] is False and "persist_error" not in preview
+        assert all(preview["routines"].values())
+        assert preview["total_exercises"] >= 2
+        assert self._stored_rows() == (before_plan, before_logs)
+
+        conditions = []
+        if mode == "overwrite":
+            # Fire only after both the old target and its linked log have been deleted.
+            target_id = before_plan[0]["id"]
+            conditions.extend((
+                f"NOT EXISTS (SELECT 1 FROM user_selection WHERE id = {target_id})",
+                f"NOT EXISTS (SELECT 1 FROM workout_log WHERE workout_plan_id = {target_id})",
+            ))
+        if after_one_insert:
+            last_original_id = before_plan[-1]["id"]
+            conditions.append(f"EXISTS (SELECT 1 FROM user_selection WHERE id > {last_original_id})")
+        failure = "IGNORE" if ignore else f"FAIL, '{self.PRIVATE_FAILURE}'"
+        condition = " AND ".join(conditions)
+        clean_db.execute_query(f"""
+            CREATE TRIGGER reject_generated_insert BEFORE INSERT ON user_selection
+            WHEN {condition}
+            BEGIN
+                SELECT RAISE({failure});
+            END
+        """)
+
+        result = self._post(client, **request, persist=True)
+        assert self._stored_rows() == (before_plan, before_logs)
+        self._assert_failed_save(result, preview)
+
+        clean_db.execute_query("DROP TRIGGER reject_generated_insert")
+        saved = self._post(client, **request, persist=True)
+        saved_names = {routine_a: routine_a, routine_b: routine_b}
+        if mode != "overwrite":
+            saved_names = {routine_a: f"{routine_a}_gen2", routine_b: f"{routine_b}_gen1"}
+        expected_counts = {
+            saved_names[routine]: len(rows) for routine, rows in preview["routines"].items()
+        }
+        assert saved == {**preview, "persisted": True, "inserted_counts": expected_counts}
+        stored_plan, stored_logs = self._stored_rows()
+        retained_plan = before_plan
+        retained_logs = before_logs
+        if mode == "overwrite":
+            retained_plan = [row for row in before_plan if row["routine"] == "Personal"]
+            retained_logs = [row for row in before_logs if row["routine"] == "Personal"]
+        assert stored_logs == retained_logs
+        assert [row for row in stored_plan if row["routine"] not in expected_counts] == retained_plan
+        for routine, expected_rows in preview["routines"].items():
+            actual_rows = [row for row in stored_plan if row["routine"] == saved_names[routine]]
+            assert [row["exercise"] for row in actual_rows] == [
+                row["exercise"] for row in expected_rows
+            ]
+
+    @pytest.mark.parametrize("stored_b", [None, "current", "current_copy", "legacy", "legacy_copy"])
+    def test_sparse_overwrite_protects_populated_empty_routine_families(
+        self, client, exercise_factory, workout_plan_factory, workout_log_factory, stored_b,
+    ):
+        from utils.plan_generator import get_generator_routine_names
+
+        routine_a, routine_b = get_generator_routine_names(2, "gym")
+        exercise_factory("Bench Press")
+        existing_b_names = {
+            "current": routine_b, "current_copy": f"{routine_b}_gen1",
+            "legacy": "B", "legacy_copy": "B_gen1",
+        }
+        plan_id = workout_plan_factory("Bench Press", routine=routine_a)
+        workout_log_factory(plan_id, routine=routine_a, exercise="Bench Press")
+        if stored_b:
+            routine = existing_b_names[stored_b]
+            plan_id = workout_plan_factory("Bench Press", routine=routine)
+            workout_log_factory(plan_id, routine=routine, exercise="Bench Press")
+
+        before = self._stored_rows()
+        preview = self._post(client, **self.REQUEST, persist=False)
+        assert len(preview["routines"][routine_a]) == 1
+        assert preview["routines"][routine_b] == []
+
+        result = self._post(client, **self.REQUEST, persist=True)
+        if stored_b:
+            assert self._stored_rows() == before
+            self._assert_failed_save(result, preview)
+        else:
+            assert result == {
+                **preview, "persisted": True, "inserted_counts": {routine_a: 1, routine_b: 0},
+            }
+            rows, logs = self._stored_rows()
+            assert [(row["routine"], row["exercise"]) for row in rows] == [(routine_a, "Bench Press")]
+            assert rows[0]["id"] != plan_id
+            assert logs == []
+
+    @pytest.mark.parametrize(
+        ("trigger_event", "trigger_body"),
+        [
+            pytest.param(
+                "BEFORE DELETE ON user_selection WHEN OLD.routine = 'A'",
+                "SELECT RAISE(IGNORE)",
+                id="ignored-delete",
+            ),
+            pytest.param(
+                "AFTER INSERT ON user_selection",
+                "DELETE FROM user_selection WHERE id = NEW.id",
+                id="inserted-row-removed",
+            ),
+        ],
+    )
+    def test_incomplete_overwrite_rolls_back(
+        self, client, clean_db, exercise_factory, workout_plan_factory, workout_log_factory,
+        trigger_event, trigger_body,
+    ):
+        exercise_factory("Bench Press")
+        plan_id = workout_plan_factory("Bench Press", routine="A")
+        workout_log_factory(plan_id, routine="A", exercise="Bench Press")
+        before = self._stored_rows()
+        request = {**self.REQUEST, "training_days": 1}
+        preview = self._post(client, **request, persist=False)
+        assert preview["total_exercises"] == 1
+
+        clean_db.execute_query(f"""
+            CREATE TRIGGER interrupt_generated_plan {trigger_event}
+            BEGIN
+                {trigger_body};
+            END
+        """)
+
+        result = self._post(client, **request, persist=True)
+        assert self._stored_rows() == before
+        self._assert_failed_save(result, preview)
+
+
+    @pytest.mark.parametrize("merge_mode", [False, True], ids=["overwrite", "merge"])
+    def test_empty_save_preserves_existing_plan_and_logs(
+        self, client, exercise_factory, workout_plan_factory, workout_log_factory, merge_mode,
+    ):
+        from utils.plan_generator import get_generator_routine_names
+
+        routine_a, _ = get_generator_routine_names(2, "gym")
+        exercise_factory("Bench Press")
+        plan_id = workout_plan_factory("Bench Press", routine=routine_a)
+        workout_log_factory(plan_id, routine=routine_a, exercise="Bench Press")
+        before = self._stored_rows()
+        request = {**self.REQUEST, "merge_mode": merge_mode, "exclude_exercises": ["Bench Press"]}
+        preview = self._post(client, **request, persist=False)
+        assert preview["total_exercises"] == 0
+        assert not any(preview["routines"].values())
+
+        result = self._post(client, **request, persist=True)
+        assert self._stored_rows() == before
+        self._assert_failed_save(result, preview)
