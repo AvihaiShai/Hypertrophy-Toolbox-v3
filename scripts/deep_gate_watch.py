@@ -34,6 +34,8 @@ HISTORY_WINDOW = timedelta(days=21)
 MAX_PAGES = 50
 DEFAULT_API_URL = "https://api.github.com"
 
+WEEKLY_BROWSER_JOBS = {f"Weekly Chromium ({group})" for group in ("A-Q", "R-Z", "backup", "erase")}
+LEGACY_BROWSER_JOB = "Full E2E incl. accessibility (Chromium)"
 VISUAL_JOB_NAME = "Visual regression (Linux baselines)"
 COMPARE_STEP_NAME = "Run visual specs (compare)"
 NO_WRITE_STEP_NAME = "Assert compare mode wrote no baseline"
@@ -77,6 +79,7 @@ class Evidence:
     run: Run
     jobs: list[dict[str, Any]] = field(default_factory=list)
     jobs_unavailable: bool = False  # a failure whose jobs listing could not be read or trusted
+    missing_jobs: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -168,6 +171,16 @@ def classify_run(watched: Watched, run: Run, jobs: list[dict[str, Any]] | None) 
     if run.get("status") != "completed":
         return Evidence("non_evaluative", "incomplete", run)
     conclusion = run.get("conclusion")
+    if watched.kind == "suite" and jobs is not None:
+        names = {job.get("name") for job in jobs}
+        # The history window includes runs from before the matrix rollout.
+        legacy = LEGACY_BROWSER_JOB in names and WEEKLY_BROWSER_JOBS.isdisjoint(names)
+        missing = () if legacy else tuple(sorted(WEEKLY_BROWSER_JOBS - names))
+        if missing or any(
+            job.get("name") in WEEKLY_BROWSER_JOBS and job.get("conclusion") != "success"
+            for job in jobs
+        ):
+            return Evidence("failure", "incomplete weekly browser coverage", run, jobs, missing_jobs=missing)
     if conclusion != "success":
         return Evidence("failure", f"concluded {conclusion}", run, list(jobs or []))
     if jobs is None:
@@ -245,10 +258,12 @@ def _run_line(run: Run) -> str:
     return f"[{run.get('id')} attempt {run.get('run_attempt') or 1}]({run.get('html_url')})"
 
 
-def _failed_jobs(jobs: list[dict[str, Any]]) -> list[str]:
-    lines = []
-    for job in jobs:
-        if job.get("conclusion") in ("success", "skipped"):
+def _failed_jobs(evidence: Evidence) -> list[str]:
+    lines = [f"  - `{name}` (missing)" for name in evidence.missing_jobs]
+    for job in evidence.jobs:
+        if job.get("conclusion") == "success":
+            continue
+        if job.get("conclusion") == "skipped" and job.get("name") not in WEEKLY_BROWSER_JOBS:
             continue
         step = next(
             (
@@ -281,7 +296,8 @@ def failure_issue(watched: Watched, evidence: Evidence) -> tuple[str, str]:
             _marker(watched, FAILURE, ident),
             MANAGED_LINE,
             "",
-            f"**{watched.name}** did not succeed.",
+            f"**{watched.name}** did not provide full browser coverage."
+            if run.get("conclusion") == "success" else f"**{watched.name}** did not succeed.",
             "",
             f"- Workflow: {watched.name} (`{watched.path}`)",
             f"- Run: {_run_line(run)}",
@@ -292,7 +308,7 @@ def failure_issue(watched: Watched, evidence: Evidence) -> tuple[str, str]:
             *(
                 ["- Failed jobs: job details unavailable (the jobs listing could not be read or did not match this run)"]
                 if evidence.jobs_unavailable
-                else ["- Failed jobs:", *_failed_jobs(evidence.jobs)]
+                else ["- Failed jobs:", *_failed_jobs(evidence)]
             ),
             "",
             "Status: UNRESOLVED",

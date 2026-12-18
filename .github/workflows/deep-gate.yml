@@ -11,10 +11,9 @@ name: Deep Gate (manual + weekly)
 # Linux visual regression (Phase 4.2) is no longer part of this workflow. CI/CD
 # expansion packet E1 moved the former `visual-linux` job, its dispatch input and
 # its compare/generate policy into deep-gate-visual.yml ("Deep Gate Visual
-# (Linux)"), on the same weekly slot. One conclusion used to cover all seven jobs,
-# so the long-running Linux visual red hid whether these six were green; now each
-# workflow reports its own, and the D3 watchdog (deep-gate-watch.yml) tracks the
-# two independently -- a green run here never resolves a Linux visual issue.
+# (Linux)"), on the same weekly slot. Each workflow reports its own conclusion.
+# The D3 watchdog (deep-gate-watch.yml) tracks them independently. A green
+# run here never resolves a Linux visual issue.
 # Run the Linux comparison with `gh workflow run deep-gate-visual.yml`.
 on:
   schedule:
@@ -31,17 +30,7 @@ on:
 # unattended once a week, so a hung job now burns six hours of runner time with
 # nobody watching.
 #
-# These are HANG DETECTORS, not budgets. Each is far above the observed maximum
-# (measured over the 20 most recent completed runs, 2026-08-11) and matches the
-# value ci.yml already uses for the closest equivalent job, so a slow-but-healthy
-# run cannot red the weekly gate — the failure mode that trains an owner to
-# ignore it. Re-derive from real runs before tightening any of them.
-#
-#   job               observed max   bound   declared in
-#   full-e2e             20.2 min       45    here, per ci.yml's E2E Functional Shard
-#   frozen-windows        2.3 min       45    _packaged-windows.yml (a `uses:` job)
-#   the four smokes      <1.2 min       15    here, the 15-minute floor
-# (visual-linux, 6.6 min / 25, moved with its bound to deep-gate-visual.yml.)
+# Re-derive timeouts from real runs before tightening them.
 # Checkout needs contents: read; all unspecified token scopes are disabled.
 # Artifact/cache uploads use the runner runtime token, not actions: write.
 permissions:
@@ -49,9 +38,15 @@ permissions:
 
 jobs:
   full-e2e:
-    name: Full E2E incl. accessibility (Chromium)
+    name: Weekly Chromium (${{ matrix.group }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # Each runner starts its own server and functional seed. The A-Q/R-Z
+    # boundary balanced the two regular groups at ~12 minutes each on 2026-12-14.
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [A-Q, R-Z, backup, erase]
 
     steps:
     - name: Checkout code
@@ -85,53 +80,16 @@ jobs:
     - name: Install Playwright Chromium
       run: npx playwright install --with-deps chromium
 
-    # Run every spec EXCEPT the two visual ones (visual.spec.ts,
-    # visual-baseline-thumbnails.spec.ts) — their committed baselines are
-    # Windows-rendered and diff ~100% on ubuntu until Phase 4.2 lands a
-    # Linux baseline set. Everything else runs, accessibility included; this is a
-    # manual gate, so a human reads the report (known-red nav-dropdown may fail).
-    # workout-plan-desktop-contract.spec.ts is excluded for the same reason as
-    # the two snapshot specs: it needs the plan-bearing visual seed, and this
-    # job runs on the user-state-wiped functional one. It runs in
-    # deep-gate-visual.yml.
-    - name: Run full suite (minus visual)
-      run: |
-        shopt -s nullglob
-        VISUAL_SPECS=(
-          "e2e/visual.spec.ts"
-          "e2e/visual-baseline-thumbnails.spec.ts"
-          "e2e/workout-plan-desktop-contract.spec.ts"
-        )
-        DISCOVERED_SPECS=(e2e/*.spec.ts)
-        SPECS=()
-
-        for excluded in "${VISUAL_SPECS[@]}"; do
-          if [[ ! -f "$excluded" ]]; then
-            echo "declared visual-seed exclusion is absent: $excluded" >&2
-            exit 1
-          fi
-        done
-
-        for spec in "${DISCOVERED_SPECS[@]}"; do
-          case "$spec" in
-            "e2e/visual.spec.ts"|"e2e/visual-baseline-thumbnails.spec.ts"|"e2e/workout-plan-desktop-contract.spec.ts") ;;
-            *) SPECS+=("$spec") ;;
-          esac
-        done
-
-        if (( ${#SPECS[@]} == 0 )); then
-          echo "no functional Playwright specs selected" >&2
-          exit 1
-        fi
-
-        printf 'Running: %s\n' "${SPECS[@]}"
-        npx playwright test --project=chromium "${SPECS[@]}"
+    - name: Run weekly Chromium group
+      env:
+        GROUP: ${{ matrix.group }}
+      run: python scripts/weekly_chromium.py "$GROUP"
 
     - name: Upload Playwright artifacts
       if: failure()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        name: deep-gate-full-e2e
+        name: deep-gate-full-e2e-${{ matrix.group }}
         path: artifacts/playwright
         retention-days: 7
 

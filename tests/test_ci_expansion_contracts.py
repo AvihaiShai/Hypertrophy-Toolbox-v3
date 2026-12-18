@@ -1082,15 +1082,16 @@ SECOND, MINUTE, HOUR, DAY = (
 
 SUITE, VISUAL = "deep-gate.yml", "deep-gate-visual.yml"
 NAMES = {SUITE: "Deep Gate (manual + weekly)", VISUAL: "Deep Gate Visual (Linux)"}
+BROWSER_JOBS = tuple(f"Weekly Chromium ({group})" for group in ("A-Q", "R-Z", "backup", "erase"))
 SUITE_JOBS = (
-    "Full E2E incl. accessibility (Chromium)",
+    *BROWSER_JOBS,
     "First install (catalog seed) smoke",
     "Empty-schema initializer smoke",
     "Old-DB migration compatibility",
     "Frozen executable (real bootloader, Windows) / Build and smoke",
     "Dependency Health Check",
 )
-FAILED_JOB = SUITE_JOBS[3]
+FAILED_JOB = "Old-DB migration compatibility"
 FAILED_STEP = "Generate historical-schema DB, boot, assert upgrade"
 VISUAL_JOB = "Visual regression (Linux baselines)"
 COMPARE = "Run visual specs (compare)"
@@ -1585,7 +1586,10 @@ def test_suite_recovery_needs_every_job_green(dgw):
     r = gh_run(SUITE, 1, SLOT)
     assert classify(dgw, SUITE, r, suite_jobs(r)).kind == "recovery"
     assert classify(dgw, SUITE, r, suite_jobs(r, skipped=SUITE_JOBS[-1])).kind == "non_evaluative"
-    assert classify(dgw, SUITE, r, []).kind == "non_evaluative"
+    assert classify(dgw, SUITE, r, []).kind == "failure"
+    legacy = [gh_job(r, "Full E2E incl. accessibility (Chromium)"), *suite_jobs(r)[len(BROWSER_JOBS):]]
+    assert classify(dgw, SUITE, r, legacy).kind == "recovery"
+    assert classify(dgw, SUITE, r, legacy + [gh_job(r, BROWSER_JOBS[0])]).kind == "failure"
 
 
 VISUAL_CARRIERS = {
@@ -1624,7 +1628,7 @@ def test_failure_state_follows_the_newest_evaluative_evidence(dgw):
     running = gh_run(SUITE, 13, SLOT + 2 * HOUR, status="in_progress")
     foreign = gh_run(VISUAL, 14, SLOT + 3 * HOUR, conclusion="failure")
     evidence = [
-        dgw.classify_run(sw, partial, suite_jobs(partial, skipped=SUITE_JOBS[0])),
+        dgw.classify_run(sw, partial, suite_jobs(partial, skipped=SUITE_JOBS[-1])),
         dgw.classify_run(sw, recovered, suite_jobs(recovered)),
         dgw.classify_run(sw, running, None),
         dgw.classify_run(sw, foreign, []),
@@ -1788,6 +1792,30 @@ def test_plan_actions_is_a_no_op_when_the_open_issue_already_cites_the_evidence(
 
 
 # ------------------------------------------------------- reconcile: failure issues
+
+
+@pytest.mark.parametrize("name", BROWSER_JOBS)
+@pytest.mark.parametrize("problem", ["failure", "skipped", "missing"])
+def test_watch_reports_incomplete_browser_coverage_and_requires_recovery(dgw, gh, name, problem):
+    seed_success(gh, VISUAL, 900)
+    seed_success(gh, SUITE, 149, PREV)
+    run = gh_run(SUITE, 150, SLOT, conclusion="failure" if problem == "failure" else "success")
+    listed = [job for job in suite_jobs(run) if job["name"] != name]
+    if problem != "missing":
+        listed.append(gh_job(run, name, problem))
+    gh.add(run, listed)
+
+    report = run_watch(dgw, gh, AFTER, event=delivered(run))
+    assert not report.unavailable
+    issue = gh.only(SUITE, "failure")
+    assert f"`{name}` ({problem})" in issue["body"]
+    assert run["html_url"] in issue["body"]
+    assert not gh.find(SUITE, "missing-schedule")
+    assert not gh.find(VISUAL, "failure")
+
+    seed_success(gh, SUITE, 151, SLOT + HOUR)
+    run_watch(dgw, gh, AFTER + HOUR)
+    assert gh.issue(issue["number"])["state"] == "closed"
 
 
 def test_suite_and_visual_failures_each_open_their_own_issue(dgw, gh):

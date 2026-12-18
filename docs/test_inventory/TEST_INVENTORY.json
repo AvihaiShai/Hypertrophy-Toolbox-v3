@@ -256,7 +256,7 @@
     "total_tests": 1321
   },
   "pytest": {
-    "collected_deterministic": 6861,
+    "collected_deterministic": 6877,
     "deterministic_files": 176,
     "environment_dependent_files": [
       {
@@ -327,7 +327,7 @@
       },
       {
         "file": "tests/test_ci_expansion_contracts.py",
-        "tests": 461
+        "tests": 473
       },
       {
         "file": "tests/test_ci_retry_report.py",
@@ -643,7 +643,7 @@
       },
       {
         "file": "tests/test_playwright_runner_contracts.py",
-        "tests": 13
+        "tests": 16
       },
       {
         "file": "tests/test_playwright_shard_launcher_contracts.py",
@@ -739,7 +739,7 @@
       },
       {
         "file": "tests/test_release_workflow_contracts.py",
-        "tests": 203
+        "tests": 204
       },
       {
         "file": "tests/test_remove_exercise_characterization.py",

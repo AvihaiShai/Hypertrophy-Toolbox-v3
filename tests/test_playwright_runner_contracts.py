@@ -24,14 +24,16 @@ diff hours later.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
-import subprocess
-import textwrap
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
+
+from scripts import weekly_chromium
 
 REPO = Path(__file__).resolve().parents[1]
 RUNNER = REPO / "scripts" / "run-playwright.ps1"
@@ -101,22 +103,6 @@ def test_the_suite_workflow_no_longer_carries_a_visual_seed_run() -> None:
     assert "PW_VISUAL_SEED" not in text
 
 
-def deep_gate_full_e2e_script() -> str:
-    """The Bash body used by the deep gate's functional-suite selection step."""
-    text = read(DEEP_GATE)
-    step = re.search(
-        r"- name: Run full suite \(minus visual\)(.*?)(?=\n    - name: |\Z)",
-        text,
-        re.DOTALL,
-    )
-    assert step is not None, (
-        "deep-gate.yml no longer has a 'Run full suite (minus visual)' step"
-    )
-    marker = "      run: |\n"
-    assert step.group(1).count(marker) == 1
-    return textwrap.dedent(step.group(1).split(marker, 1)[1])
-
-
 def bash_executable() -> str:
     candidates = [shutil.which("bash")]
     git = shutil.which("git")
@@ -133,112 +119,84 @@ def bash_executable() -> str:
         ),
         None,
     )
-    assert found is not None, "Bash is required to verify the Ubuntu deep-gate selector"
+    assert found is not None, "Bash is required to verify Ubuntu workflow steps"
     return found
 
 
-def run_full_e2e_script(
-    script: str, root: Path, inventory: set[str]
-) -> tuple[subprocess.CompletedProcess[bytes], list[str] | None]:
-    root.mkdir(parents=True)
-    (root / "e2e").mkdir()
-    for relative_path in inventory:
-        path = root / relative_path
-        path.parent.mkdir(parents=True, exist_ok=True)
+def test_runner_and_ci_agree_on_the_visual_seed_group() -> None:
+    assert set(runner_visual_group()) == set(deep_gate_visual_group()) == EXACT_VISUAL_SEED_SPECS
+    assert {f"e2e/{spec}" for spec in weekly_chromium.VISUAL} == EXACT_VISUAL_SEED_SPECS
+
+
+def test_weekly_chromium_selects_each_functional_spec_once(tmp_path, monkeypatch):
+    current = {p.relative_to(E2E).as_posix() for p in E2E.rglob("*.spec.ts")}
+    assert {"visual-field-separator.spec.ts", "measurement-units.spec.ts"} <= current
+    extra = {
+        "nonvisual.spec.ts", "not-visual-baseline-thumbnails.spec.ts",
+        "pre-workout-plan-desktop-contract.spec.ts", "functional [one].spec.ts",
+        "functional;two.spec.ts", "volume › history.spec.ts", "nested/r-new.spec.ts",
+        "Q-new.spec.ts", "0-new.spec.ts", "test/program-backup.spec.ts",
+    }
+    monkeypatch.chdir(tmp_path)
+    for inventory in (current, current | extra):
+        for spec in inventory:
+            path = Path("e2e") / spec
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+
+        regular = inventory - weekly_chromium.VISUAL - {"program-backup.spec.ts", "erase-flow.spec.ts"}
+        last = {s for s in regular if Path(s).name[0].lower() in "rstuvwxyz"}
+        expected = {
+            "A-Q": regular - last,
+            "R-Z": last,
+            "backup": {"program-backup.spec.ts"},
+            "erase": {"erase-flow.spec.ts"},
+        }
+        for group, files in expected.items():
+            selected = weekly_chromium.select_specs(group)
+            assert selected == sorted(files)
+            command = weekly_chromium.playwright_command(selected)
+            assert command[:4] == ["npx", "playwright", "test", "--project=chromium"]
+            filters = command[4:]
+            assert len(filters) == len(files)
+            assert all(f.startswith("/^") and f.endswith("$/") for f in filters)
+            for spec in inventory:
+                target = (tmp_path / "e2e" / spec).as_posix()
+                assert sum(bool(re.search(f[1:-1], target)) for f in filters) == int(spec in files)
+
+
+def test_weekly_chromium_rejects_missing_specs_and_empty_groups(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    required = weekly_chromium.VISUAL | {"program-backup.spec.ts", "erase-flow.spec.ts"}
+    Path("e2e").mkdir()
+    for spec in required:
+        (Path("e2e") / spec).touch()
+    with pytest.raises(SystemExit, match="No functional"):
+        weekly_chromium.select_specs("A-Q")
+    for spec in required:
+        path = Path("e2e") / spec
+        path.unlink()
+        with pytest.raises(SystemExit, match="Missing required"):
+            weekly_chromium.select_specs("backup")
         path.touch()
 
-    wrapper = """set -euo pipefail
-npx() {
-  printf '__PLAYWRIGHT_ARGV__\\0'
-  printf '%s\\0' "$@"
-}
-""" + script
-    result = subprocess.run(
-        [bash_executable(), "-c", wrapper],
-        cwd=root,
-        capture_output=True,
-        check=False,
-    )
-    marker = b"__PLAYWRIGHT_ARGV__\0"
-    if marker not in result.stdout:
-        return result, None
-    encoded = result.stdout.split(marker, 1)[1].rstrip(b"\0")
-    return result, encoded.decode("utf-8").split("\0")
 
-
-def assert_full_e2e_selector_contract(script: str, root: Path) -> None:
-    current = {f"e2e/{path.name}" for path in E2E.glob("*.spec.ts")}
-    assert len(current) == 36
-    assert len(EXACT_VISUAL_SEED_SPECS) == 3
-    assert EXACT_VISUAL_SEED_SPECS <= current
-    expected_current = current - EXACT_VISUAL_SEED_SPECS
-    assert len(expected_current) == 33
-    assert "e2e/measurement-units.spec.ts" in expected_current
-
-    result, argv = run_full_e2e_script(script, root / "current", current)
-    assert result.returncode == 0, result.stderr.decode()
-    assert argv is not None
-    assert argv[:3] == ["playwright", "test", "--project=chromium"]
-    assert len(argv[3:]) == 33
-    assert set(argv[3:]) == expected_current
-
-    near_and_punctuated = {
-        "e2e/nonvisual.spec.ts",
-        "e2e/not-visual-baseline-thumbnails.spec.ts",
-        "e2e/pre-workout-plan-desktop-contract.spec.ts",
-        "e2e/functional [one].spec.ts",
-        "e2e/functional;two.spec.ts",
-    }
-    fabricated = EXACT_VISUAL_SEED_SPECS | near_and_punctuated
-    result, argv = run_full_e2e_script(script, root / "near-names", fabricated)
-    assert result.returncode == 0, result.stderr.decode()
-    assert argv is not None
-    assert argv[:3] == ["playwright", "test", "--project=chromium"]
-    assert len(argv[3:]) == len(near_and_punctuated)
-    assert set(argv[3:]) == near_and_punctuated
-
-    for index, excluded in enumerate(sorted(EXACT_VISUAL_SEED_SPECS)):
-        inventory = fabricated - {excluded}
-        result, argv = run_full_e2e_script(script, root / f"missing-{index}", inventory)
-        assert result.returncode != 0
-        assert argv is None
-
-    for name, inventory in (
-        ("empty", set()),
-        ("excluded-only", EXACT_VISUAL_SEED_SPECS),
-    ):
-        result, argv = run_full_e2e_script(script, root / name, inventory)
-        assert result.returncode != 0
-        assert argv is None
-
-
-def test_runner_and_ci_agree_on_the_visual_seed_group(tmp_path: Path) -> None:
-    """Local and CI must seed the same specs the same way.
-
-    This is the load-bearing one. Everything else here is a property of one
-    file; this is the equivalence that makes a local visual run mean what a
-    deep-gate run means.
-    """
-    assert sorted(set(runner_visual_group())) == sorted(set(deep_gate_visual_group()))
-
-    inventory = {f"e2e/{path.name}" for path in E2E.glob("*.spec.ts")}
-    visual_seed_specs = set(deep_gate_visual_group())
-    assert visual_seed_specs == EXACT_VISUAL_SEED_SPECS
-    assert PREFIX_TRAP in inventory - visual_seed_specs
-
-    script = deep_gate_full_e2e_script()
-    assert_full_e2e_selector_contract(script, tmp_path / "live")
-
-    mutation_patterns = {
-        "selector": r'\nfor spec in "\$\{DISCOVERED_SPECS\[@\]\}"; do.*?\ndone\n',
-        "nonempty-guard": r'\nif \(\( \$\{#SPECS\[@\]\} == 0 \)\); then.*?\nfi\n',
-        "playwright-invocation": r'\nnpx playwright test --project=chromium "\$\{SPECS\[@\]\}"\n',
-    }
-    for name, pattern in mutation_patterns.items():
-        mutated, count = re.subn(pattern, "\n", script, count=1, flags=re.DOTALL)
-        assert count == 1, f"mutation target disappeared: {name}"
-        with pytest.raises(AssertionError):
-            assert_full_e2e_selector_contract(mutated, tmp_path / name)
+def test_weekly_chromium_report_must_match_the_selected_files(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    expected = ["accessibility.spec.ts", "nested/another.spec.ts"]
+    monkeypatch.setattr(weekly_chromium, "select_specs", lambda group: expected)
+    reports = tmp_path / "artifacts/playwright"
+    reports.mkdir(parents=True)
+    with patch.object(weekly_chromium.subprocess, "run") as launch:
+        for files in (expected, expected[:1], expected * 2, []):
+            data = {"suites": [{"file": name} for name in files]}
+            (reports / "results.json").write_text(json.dumps(data), encoding="utf-8")
+            if files == expected:
+                weekly_chromium.run("A-Q")
+                launch.assert_called_once_with(weekly_chromium.playwright_command(expected), check=True)
+            else:
+                with pytest.raises(SystemExit, match="Weekly spec mismatch"):
+                    weekly_chromium.run("A-Q")
 
 
 def test_visual_seed_group_is_exactly_the_three_known_consumers() -> None:
