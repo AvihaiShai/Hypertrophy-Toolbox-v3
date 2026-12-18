@@ -956,7 +956,8 @@ first copies it to `data/auto_backup/pre_upgrade_<timestamp>.db` and checks ever
 the copy. The number of exercises does not matter, and these files are never deleted automatically. If the
 copy cannot be made or checked, the application does not start and the database stays as it was.
 
-Startup converts supported October and November 2025 layouts while preserving plan and log rows,
+Startup converts the databases shipped on October 30, November 11 and November 15, 2025,
+as well as supported layouts created by the historical initializers. It preserves plan and log rows,
 saved positions and links. Logs with no plan link remain unlinked. Missing positions are assigned
 in ID order after the highest saved position. Startup refuses layouts or values it cannot preserve
 safely, including missing exercise parents, broken non-empty plan links and conflicting keys. The

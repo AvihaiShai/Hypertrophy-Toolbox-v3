@@ -1,11 +1,12 @@
 """Lossless startup conversion of historical plan, log and catalog tables."""
 from __future__ import annotations
 
+import hashlib
 import re
 import sqlite3
 
 from utils.catalog_upgrade import CATALOG_OWNED_COLUMNS, upgrade_protected_catalog
-from utils.database import DatabaseHandler
+from utils.database import DatabaseHandler, add_volume_tracking_tables
 from utils.db_initializer import (
     CATALOG_MARKER,
     PLAN_MARKER,
@@ -21,6 +22,18 @@ from utils.schema_registry import ensure_exercise_order_column, run_all_initiali
 from utils.schema_snapshot import quote_identifier, raw_text, row_digest
 
 CORE_TABLES = ("exercises", "exercise_isolated_muscles", "user_selection", "workout_log")
+
+# SHA-256 of sqlite_schema.sql from the shipped databases, including whitespace.
+# The quoted keyless catalog was already present when the early initializer ran.
+# Never trust a trigger by name or normalize its executable SQL for comparison.
+_SHIPPED_KEYLESS = "9a1452661ae31bec40fcb6eedebb793f65d14e9d503478251f46273bb208e859"
+_OCTOBER_MUSCLE_VOLUMES = "607f77021f85eb5b23e7d365fe8f7bf4ed309bd8fb3afbc0377741fe7f7646a0"
+_NOVEMBER_NORMALIZATION = {
+    "muscle_aliases": ("table", "muscle_aliases", "49516a655f069ba1ae59698ca8a9cf0540085557e84806636cf387653dc237f2"),
+    "exercises_norm_ins": ("trigger", "exercises", "5fa8334baa9237674517f6f3db89e9b6bbf4f4c3807eedf61ba1e136680bad41"),
+    "exercises_norm_upd": ("trigger", "exercises", "b2e29bf34018d84b2bfe54b0683385431ea10a6665e3825ecbbfa85657bb571f"),
+}
+
 
 # Oct 30 / Nov 11 startup (a578b8cc, bf8484c7), Nov 11 standalone
 # (bf8484c7), Nov 15 startup (e47bd515), and maintenance (79c41613).
@@ -76,8 +89,15 @@ _EXPECTED_INDEXES = {
 }
 
 
+def _matches_shipped_object(schema: dict, name: str, kind: str, owner: str, digest: str) -> bool:
+    entry = schema.get(name)
+    if not entry or entry[:2] != (kind, owner) or not entry[2]:
+        return False
+    return hashlib.sha256(entry[2].encode("utf-8")).hexdigest() == digest
+
+
 def _normalize(sql: str) -> str:
-    # The recorded definitions use bare identifiers. Never remove quote
+    # The initializer definitions use bare identifiers. Never remove quote
     # delimiters: SQLite can interpret even double-quoted defaults as text.
     parts = re.split(r"('(?:''|[^'])*')", sql)
     for index in range(0, len(parts), 2):
@@ -107,7 +127,9 @@ def schema_objects(connection: sqlite3.Connection) -> dict[str, tuple[str, str, 
     return {
         name: (kind, table, sql)
         for kind, name, table, sql in connection.execute(
-            "SELECT type, name, tbl_name, sql FROM sqlite_schema"
+            # Triggers have a separate namespace. Prefer the table or index in
+            # this lookup and inspect all trigger bodies in _check_dependencies.
+            "SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY type = 'trigger' DESC"
         )
     }
 
@@ -128,6 +150,7 @@ def historical_replacements(
     named_catalog = _table_matches(
         schema, "exercises", (_CATALOG_NAME, *catalog_fields), _CATALOG_ADDITIONS,
     )
+    keyless_catalog = _matches_shipped_object(schema, "exercises", "table", "exercises", _SHIPPED_KEYLESS)
     id_catalog = _table_matches(
         schema, "exercises", (*_CATALOG_ID, *catalog_fields), _CATALOG_ADDITIONS,
     )
@@ -166,7 +189,9 @@ def historical_replacements(
     )
     known_mapping = current_mapping or extra_id_mapping or "exercise_isolated_muscles" not in schema
     replacements: list[str] = []
-    if known_mapping and named_catalog and old_plan and old_log:
+    if keyless_catalog and old_plan and old_log and (extra_id_mapping or "exercise_isolated_muscles" not in schema):
+        replacements.extend(("exercises", "user_selection", "workout_log"))
+    elif known_mapping and named_catalog and old_plan and old_log:
         replacements.extend(("user_selection", "workout_log"))
     elif known_mapping and id_catalog and alternate_plan and alternate_log:
         replacements.extend(("exercises", "user_selection", "workout_log"))
@@ -185,6 +210,9 @@ def historical_replacements(
             raise UnsupportedSchemaError("Unrecognized workout_log layout in the historical core")
     if extra_id_mapping:
         replacements.append("exercise_isolated_muscles")
+    # October's non-cascading volume table can survive later catalog upgrades.
+    if _matches_shipped_object(schema, "muscle_volumes", "table", "muscle_volumes", _OCTOBER_MUSCLE_VOLUMES):
+        replacements.append("muscle_volumes")
     _check_dependencies(connection, schema, tuple(replacements))
     _preflight_values(connection, schema, id_catalog=id_catalog)
     return tuple(replacements)
@@ -211,22 +239,30 @@ def _check_dependencies(
     schema: dict[str, tuple[str, str, str | None]],
     replacements: tuple[str, ...],
 ) -> None:
+    # Rebuilding the independent volume table leaves the November core intact.
+    normalization = set(CORE_TABLES).isdisjoint(replacements) and all(
+        _matches_shipped_object(schema, name, *signature)
+        for name, signature in _NOVEMBER_NORMALIZATION.items()
+    )
     if any(name.startswith("_legacy_953_") for name in schema):
         raise UnsupportedSchemaError("Unexpected historical conversion table name")
-    for name, (kind, owner, sql) in schema.items():
+    protected_tables = set(CORE_TABLES).union(replacements)
+    for name, kind, owner, sql in connection.execute("SELECT name, type, tbl_name, sql FROM sqlite_schema"):
         if name in _EXPECTED_INDEXES and not _matches_index(schema, name):
             raise UnsupportedSchemaError(f"Unexpected definition of index {name}")
         if kind == "index" and owner in replacements and sql and name not in _EXPECTED_INDEXES:
             raise UnsupportedSchemaError(f"Cannot rebuild {owner} with unexpected index {name}")
         if kind in ("view", "trigger") and sql:
+            if normalization and name in _NOVEMBER_NORMALIZATION and schema[name][0] == "trigger":
+                continue
             names = set(re.findall(r"\w+", sql.lower()))
-            if names.intersection((*CORE_TABLES, "catalog_version")):
+            if names.intersection(protected_tables) or "catalog_version" in names:
                 raise UnsupportedSchemaError(f"Unexpected {kind} {name} depends on the historical core")
         if kind == "table" and name not in CORE_TABLES:
             for key in connection.execute(
                 f"PRAGMA foreign_key_list({quote_identifier(name)})"
             ):
-                if key[2].lower() in CORE_TABLES:
+                if key[2].lower() in protected_tables:
                     raise UnsupportedSchemaError(f"Unexpected foreign key from {name} to {key[2]}")
 
 
@@ -305,7 +341,9 @@ def _rebuild(db: DatabaseHandler, table: str) -> None:
     )
     db.execute_query(f"ALTER TABLE {table} RENAME TO {original}")
     if table == "exercises":
-        _initialize_exercises_table(db, create_with_ids=True)
+        _initialize_exercises_table(db, create_with_ids="id" in columns)
+    elif table == "muscle_volumes":
+        add_volume_tracking_tables(db)
     elif table == "exercise_isolated_muscles":
         _initialize_isolated_muscles_table(db, create_with_ids=True)
     elif table == "user_selection":
@@ -380,7 +418,7 @@ def convert_legacy_schema(
         _saved_positions(db) if "exercise_order" in original_tables["user_selection"] else {}
     )
 
-    for table in CORE_TABLES:
+    for table in (*CORE_TABLES, "muscle_volumes"):
         if table in replacements:
             _rebuild(db, table)
     run_all_initializers(db=db, preserve_catalog=True, preserve_plan=True)

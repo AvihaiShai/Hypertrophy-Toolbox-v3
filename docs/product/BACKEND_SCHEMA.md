@@ -214,6 +214,14 @@ Owned by `utils/db_initializer.py` and refreshed by `utils/catalog_upgrade.py`. 
 only tables that arrive with data. They are deliberately **absent** from
 `OWNED_TABLES_DROP_ORDER`, so the catalog survives an erase.
 
+The October 30 and November 11, 2025 database files shipped with a keyless catalog.
+Startup copies its columns by name into the name-keyed table. The October 30
+conversion also preserves the muscle volume rows and their ID sequence while
+adding the cascade needed to delete a saved volume plan. The November 15 file
+retains its alias tables and both original normalization triggers. They still apply
+to new exercises and edits to muscle-group fields. A metadata-only refresh does
+not rewrite those fields.
+
 Historical catalog and mapping variants can retain numeric primary keys and their sequences.
 Exercise names and mapping pairs remain unique, and mapping exercise references cascade on
 deletion. Converted catalogs retain existing metadata, including NULLs. A later seed refresh can

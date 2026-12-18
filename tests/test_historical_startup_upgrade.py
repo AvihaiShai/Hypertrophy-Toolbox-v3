@@ -1,6 +1,7 @@
 """Lossless startup upgrade contracts for the exact #953 historical fixtures."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import signal
@@ -15,13 +16,15 @@ import pytest
 
 from tests.fixtures.historical_schemas import (
     NOVEMBER_2025_NAME_KEYED,
+    OCTOBER_VOLUME_LAYOUTS,
+    SHIPPED_LAYOUTS,
     create_layout,
     saved_program_schema,
 )
 ROOT = Path(__file__).resolve().parents[1]
 LAYOUTS = (
+    *SHIPPED_LAYOUTS,
     "october",
-    "november-startup",
     "november-id",
     "november-name",
     "october-extra-mapping",
@@ -227,12 +230,14 @@ def _child():
                 }
             )
             assert result["exercise_name"] == name, result
-    elif action in ("restore", "erase"):
+    elif action in ("restore", "erase", "delete-volume"):
         from app import create_app
 
         client = create_app(config_overrides={"TESTING": True}).test_client()
         if action == "restore":
             response = client.post("/api/backups/73/restore", json={})
+        elif action == "delete-volume":
+            response = client.delete("/api/volume_plan/7")
         else:
             response = client.post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
         assert response.status_code == 200, response.get_json()
@@ -342,6 +347,102 @@ def _observe_sql(database, action):
     sqlite3.connect = observed_connect
 
 
+@pytest.mark.parametrize(("layout", "expected"), [
+    ("shipped-oct30", "4262150f0949db5d4ddfb180d30d8abaabe2f08cb8d006b295fa208f5122ff39"),
+    ("shipped-nov11", "5ad68e3ea3ac6b17055b86fb444f824f954229e781177631a630f7944b17a88d"),
+    ("shipped-nov15", "b152c59186921d403bcbb8ad088936e6c2e89bffe7193e688435092ad92c2e69"),
+])
+def test_shipped_fixture_matches_database_blob_schema(tmp_path, layout, expected):
+    # Computed directly on the three Git blobs, including indexes, triggers and
+    # SQLite-created objects. CI can run these tests without any Git history.
+    database = create_layout(tmp_path / "database.db", layout)
+    schema, _ = _snapshot(database)
+    assert hashlib.sha256(json.dumps(schema).encode()).hexdigest() == expected
+
+
+@pytest.mark.parametrize("change", [
+    "DROP TRIGGER exercises_norm_upd",
+    "DROP TABLE muscle_aliases",
+    "ALTER TABLE muscle_aliases ADD COLUMN custom TEXT",
+    "DROP TRIGGER exercises_norm_ins; CREATE TRIGGER exercises_norm_ins AFTER INSERT ON exercises "
+    "BEGIN DELETE FROM workout_log; END",
+    "CREATE TRIGGER unexpected AFTER UPDATE ON exercises BEGIN DELETE FROM workout_log; END",
+    "CREATE VIEW dependent AS SELECT * FROM exercises",
+    "CREATE TABLE exercises_norm_ins (id INTEGER)",
+])
+def test_shipped_trigger_exception_rejects_other_dependencies(tmp_path, seed, change):
+    database = create_layout(tmp_path / "live" / "database.db", "shipped-nov15")
+    with closing(sqlite3.connect(database)) as connection:
+        connection.executescript(change)
+    before = _snapshot(database)
+    result = _startup(database, seed, succeeds=False)
+    assert "UnsupportedSchemaError" in result.stderr
+    assert _snapshot(database) == before
+    assert not _backups(database)
+
+
+def test_november_triggers_remain_active_without_rewriting_the_catalog(tmp_path, seed):
+    database = create_layout(tmp_path / "live" / "database.db", "shipped-nov15")
+    before = _snapshot(database)
+    with closing(sqlite3.connect(seed)) as connection, connection:
+        connection.execute("UPDATE exercises SET primary_muscle_group = ' back '")
+    _startup(database, seed)
+    _assert_backup(database, before)
+    _assert_preserved(database, before)
+    after = _assert_complete(database)
+    assert [row for row in after[0] if row[0] == "trigger"] == [row for row in before[0] if row[0] == "trigger"]
+    assert _rows(database, "SELECT primary_muscle_group FROM exercises WHERE exercise_name = 'Held Row'") == [
+        ("BACK",)
+    ]
+    assert _rows(database, "SELECT primary_muscle_group FROM exercises WHERE exercise_name = ?", (NEW_EXERCISE,)) == [
+        ("Upper Back",)
+    ]
+    _startup(database, seed)
+    assert _snapshot(database) == after
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("UPDATE exercises SET secondary_muscle_group = ' back ' WHERE exercise_name = ?",
+                           (NEW_EXERCISE,))
+    assert _rows(database, "SELECT secondary_muscle_group FROM exercises WHERE exercise_name = ?", (NEW_EXERCISE,)) == [
+        ("Upper Back",)
+    ]
+
+
+@pytest.mark.parametrize("layout", ["shipped-oct30", *OCTOBER_VOLUME_LAYOUTS])
+def test_october_volume_plan_survives_upgrade_and_can_be_deleted(tmp_path, seed, layout):
+    database = create_layout(tmp_path / "live" / "database.db", layout)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("UPDATE sqlite_sequence SET seq = 42 WHERE name = 'muscle_volumes'")
+        connection.execute("INSERT INTO volume_plans VALUES (8, 4, '2025-11-02 12:34:56')")
+        connection.execute("INSERT INTO muscle_volumes VALUES (15, 8, 'Chest', 8, 2.0, 'optimal')")
+    before = _snapshot(database)
+    _startup(database, seed)
+    _assert_preserved(database, before)
+    _assert_backup(database, before)
+    assert [row for row in _snapshot(database)[0] if row[0] == "trigger"] == [
+        row for row in before[0] if row[0] == "trigger"
+    ]
+    _startup(database, seed, "delete-volume")
+    assert _rows(database, "SELECT id FROM volume_plans") == [(8,)]
+    assert _rows(database, "SELECT id, plan_id FROM muscle_volumes") == [(15, 8)]
+    assert not _rows(database, "PRAGMA foreign_key_check")
+
+
+def test_unrelated_trigger_can_share_its_table_name(tmp_path, seed):
+    database = create_layout(tmp_path / "live" / "database.db", "october")
+    with closing(sqlite3.connect(database)) as connection:
+        connection.executescript(
+            "CREATE TABLE local_audit (id INTEGER);"
+            "CREATE TRIGGER local_audit AFTER INSERT ON local_audit BEGIN SELECT 1; END;"
+            "INSERT INTO local_audit VALUES (42);"
+        )
+    before = _snapshot(database)
+    _startup(database, seed)
+    _assert_preserved(database, before)
+    assert _rows(database, "SELECT type FROM sqlite_schema WHERE name = 'local_audit' ORDER BY type") == [
+        ("table",), ("trigger",)
+    ]
+
+
 @pytest.mark.parametrize("layout", LAYOUTS)
 @pytest.mark.parametrize("logs", ["mixed", "unlinked", "no-logs", "empty"])
 def test_each_historical_layout_upgrades_and_restarts(tmp_path, seed, schema_template, layout, logs):
@@ -354,6 +455,12 @@ def test_each_historical_layout_upgrades_and_restarts(tmp_path, seed, schema_tem
 
     after = _assert_complete(database)
     _assert_preserved(database, before)
+    if layout in SHIPPED_LAYOUTS:
+        retained = {"muscle_alias", "muscle_aliases", "exercises_norm_ins", "exercises_norm_upd"}
+        if layout != "shipped-oct30":
+            retained.add("muscle_volumes")
+        assert _rows(database, "PRAGMA foreign_key_list(muscle_volumes)")[0][6] == "CASCADE"
+        assert [row for row in after[0] if row[1] in retained] == [row for row in before[0] if row[1] in retained]
     assert _positions(database) == (
         [] if logs == "empty" else list(zip(PLAN_IDS, range(1, 5)))
     )
@@ -369,7 +476,7 @@ def test_each_historical_layout_upgrades_and_restarts(tmp_path, seed, schema_tem
     assert _backups(database) == backups
 
 
-@pytest.mark.parametrize("layout", ["october", "november-id", "november-name"])
+@pytest.mark.parametrize("layout", [*SHIPPED_LAYOUTS, "october", "november-id", "november-name"])
 def test_mixed_positions_preserve_saved_values_and_append_by_id(tmp_path, seed, layout):
     database = create_layout(tmp_path / "live" / "database.db", layout, mixed_order=True)
     with closing(sqlite3.connect(database)) as connection, connection:
@@ -556,6 +663,11 @@ def test_missing_order_on_current_core_is_atomic_without_historical_provenance(
     [
         ("october", "UPDATE user_selection SET exercise = 'Missing' WHERE id = 6", "exercise"),
         ("october", "UPDATE workout_log SET workout_plan_id = 999 WHERE id = 9", "workout_log"),
+        ("shipped-oct30", "UPDATE workout_log SET workout_plan_id = 999 WHERE id = 9", "workout_log"),
+        ("shipped-nov11", "INSERT INTO exercises (exercise_name) VALUES ('held row')", "exercise"),
+        ("shipped-oct30", "ALTER TABLE exercises ADD COLUMN unexpected TEXT", "exercises"),
+        ("shipped-oct30", "CREATE VIEW volume_view AS SELECT * FROM muscle_volumes", "volume_view"),
+        ("shipped-oct30", "CREATE TABLE refs (ref INTEGER REFERENCES muscle_volumes(id))", "refs"),
         ("november-id", "UPDATE workout_log SET routine = NULL WHERE id = 9", "routine"),
         ("november-id", "UPDATE workout_log SET last_progression_date = 20251111 WHERE id = 9",
          "last_progression_date"),
@@ -726,8 +838,9 @@ def test_process_kill_leaves_only_the_original_or_complete_upgrade(
         )
 
 
-def test_late_registry_failure_rolls_back_the_id_keyed_rebuild(tmp_path, seed):
-    database = create_layout(tmp_path / "live" / "database.db", "november-id")
+@pytest.mark.parametrize("layout", [*SHIPPED_LAYOUTS, "november-id"])
+def test_late_registry_failure_rolls_back_the_upgrade(tmp_path, seed, layout):
+    database = create_layout(tmp_path / "live" / "database.db", layout)
     before = _snapshot(database)
     result = _startup(database, seed, "fail-registry", succeeds=False)
     assert "injected late registry failure" in result.stderr
@@ -739,8 +852,9 @@ def test_late_registry_failure_rolls_back_the_id_keyed_rebuild(tmp_path, seed):
     assert _backups(database) == [backup]
 
 
-def test_catalog_inserts_mappings_and_version_commit_together(tmp_path, seed):
-    database = create_layout(tmp_path / "live" / "database.db", "october-extra-mapping")
+@pytest.mark.parametrize("layout", [*SHIPPED_LAYOUTS, "october-extra-mapping"])
+def test_catalog_inserts_mappings_and_version_commit_together(tmp_path, seed, layout):
+    database = create_layout(tmp_path / "live" / "database.db", layout)
     before = _snapshot(database)
     _startup(database, seed, "fail-catalog", succeeds=False)
     assert (database.parent / "sql-checkpoint").is_file()
@@ -894,9 +1008,10 @@ def test_ambiguous_historical_catalog_marker_refuses_without_mutation(tmp_path, 
     assert _snapshot(database) == before
 
 
+@pytest.mark.parametrize("layout", [*SHIPPED_LAYOUTS, "october"])
 @pytest.mark.parametrize("superset", [False, True], ids=["first-v1", "superset-v1"])
-def test_legacy_program_backup_retains_items_and_restores_through_the_api(tmp_path, seed, superset):
-    database = create_layout(tmp_path / "live" / "database.db", "october")
+def test_legacy_program_backup_retains_items_and_restores_through_the_api(tmp_path, seed, superset, layout):
+    database = create_layout(tmp_path / "live" / "database.db", layout)
     with closing(sqlite3.connect(database)) as connection, connection:
         for statement in saved_program_schema(superset=superset):
             connection.execute(statement)

@@ -125,6 +125,13 @@ inspects the existing database on a connection that cannot write.
    positions and links, including NULL log links. Assign missing positions in ID order after the
    highest saved position. Roll back on failure.
 
+The tracked October 30 and November 11 databases shipped with a quoted, keyless
+catalog. Match the stored SQL before rebuilding it with a name key. The November 15
+additive path retains both normalization triggers only when their full stored SQL,
+owners and alias table match the shipped definitions. Compare fixture schemas with
+the original database blobs, including triggers and indexes. An initializer alone
+cannot reproduce the file a user launched.
+
 It opens the file with `sqlite3` directly because `DatabaseHandler` can switch the journal mode
 or quarantine the file, and the inspection must come before any change.
 

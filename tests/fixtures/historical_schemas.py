@@ -1,4 +1,4 @@
-"""Databases in the layouts the app created in October and November 2025.
+"""Databases shipped or created by the app in October and November 2025.
 
 The table definitions are copied from history instead of being built by today's
 initializer, so a change to the current schema cannot quietly modernize them.
@@ -165,6 +165,211 @@ def saved_program_schema(*, superset: bool) -> tuple[str, ...]:
     )
 
 
+# Snapshots of sqlite_schema.sql in the tracked data/database.db blobs. These
+# contain schema only. AUTOINCREMENT recreates sqlite_sequence. Keep even the
+# stored line endings so the complete schema can be checked against each blob.
+# a578b8cc   da6e4b718073824abeae26e479aa6a2ce3d11524
+# e47bd515^  d02c074f3c5f3af04ce228fcdf92561e731625d2
+# e47bd515   4b7bbdd216db980be9b24ef0b8adb98386b96d6a
+_SHIPPED_COMMON = (
+    """CREATE TABLE progression_goals (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    exercise TEXT NOT NULL,
+                    goal_type TEXT NOT NULL,
+                    current_value REAL,
+                    target_value REAL,
+                    goal_date DATE NOT NULL,
+                    created_at DATETIME NOT NULL,
+                    completed BOOLEAN DEFAULT 0,
+                    completed_at DATETIME
+                )""",
+    """CREATE TABLE volume_plans (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            training_days INTEGER NOT NULL,
+            created_at DATETIME NOT NULL
+        )""",
+)
+_SHIPPED_EARLY = (
+    """CREATE TABLE "exercises" (
+\t"exercise_name"\tTEXT NOT NULL,
+\t"primary_muscle_group"\tTEXT,
+\t"secondary_muscle_group"\tTEXT,
+\t"tertiary_muscle_group"\tTEXT,
+\t"advanced_isolated_muscles"\tTEXT,
+\t"force"\tTEXT,
+\t"equipment"\tTEXT,
+\t"utility"\tTEXT,
+\t"mechanic"\tTEXT,
+\t"grips"\tTEXT,
+\t"difficulty"\tTEXT,
+\t"stabilizers"\tTEXT,
+\t"synergists"\tTEXT
+)""",
+    """CREATE TABLE user_selection (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        routine TEXT NOT NULL,
+        exercise TEXT NOT NULL,
+        sets INTEGER NOT NULL,
+        min_rep_range INTEGER NOT NULL,
+        max_rep_range INTEGER NOT NULL,
+        rir INTEGER,
+        rpe REAL,
+        weight REAL NOT NULL, exercise_order INTEGER,
+        UNIQUE (routine, exercise, sets, min_rep_range, max_rep_range, rir, rpe, weight)
+    )""",
+    """CREATE TABLE workout_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        workout_plan_id INTEGER,
+        routine TEXT NOT NULL,
+        exercise TEXT NOT NULL,
+        planned_sets INTEGER,
+        planned_min_reps INTEGER,
+        planned_max_reps INTEGER,
+        planned_rir INTEGER,
+        planned_rpe REAL,
+        planned_weight REAL,
+        scored_weight REAL,
+        scored_min_reps INTEGER,
+        scored_max_reps INTEGER,
+        scored_rir INTEGER,
+        scored_rpe REAL,
+        last_progression_date TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (workout_plan_id) REFERENCES user_selection(id)
+    )""",
+)
+_OCTOBER_VOLUME = (
+    """CREATE TABLE muscle_volumes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            plan_id INTEGER NOT NULL,
+            muscle_group TEXT NOT NULL,
+            weekly_sets INTEGER NOT NULL,
+            sets_per_session REAL NOT NULL,
+            status TEXT NOT NULL,
+            FOREIGN KEY (plan_id) REFERENCES volume_plans (id)
+        )""",
+)
+_NOVEMBER_VOLUME = (
+    """CREATE TABLE muscle_volumes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            plan_id INTEGER NOT NULL,
+            muscle_group TEXT NOT NULL,
+            weekly_sets INTEGER NOT NULL,
+            sets_per_session REAL NOT NULL,
+            status TEXT NOT NULL,
+            FOREIGN KEY (plan_id) REFERENCES volume_plans (id) ON DELETE CASCADE
+        )""",
+)
+_SHIPPED_NOVEMBER_15 = (
+    """CREATE TABLE exercise_isolated_muscles (
+            exercise_name TEXT NOT NULL,
+            muscle TEXT NOT NULL,
+            PRIMARY KEY (exercise_name, muscle),
+            FOREIGN KEY (exercise_name) REFERENCES exercises(exercise_name) ON DELETE CASCADE
+        )""",
+    """CREATE TABLE exercises (
+            exercise_name TEXT PRIMARY KEY,
+            primary_muscle_group TEXT,
+            secondary_muscle_group TEXT,
+            tertiary_muscle_group TEXT,
+            advanced_isolated_muscles TEXT,
+            utility TEXT,
+            grips TEXT,
+            stabilizers TEXT,
+            synergists TEXT,
+            force TEXT,
+            equipment TEXT,
+            mechanic TEXT,
+            difficulty TEXT
+        )""",
+    """CREATE TABLE muscle_alias (
+  alias TEXT PRIMARY KEY,
+  canonical TEXT NOT NULL
+)""".replace("\n", "\r\n"),
+    """CREATE TABLE muscle_aliases (
+  alias     TEXT PRIMARY KEY COLLATE NOCASE,
+  canonical TEXT NOT NULL
+)""".replace("\n", "\r\n"),
+    """CREATE TABLE user_selection (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            routine TEXT NOT NULL,
+            exercise TEXT NOT NULL,
+            sets INTEGER NOT NULL,
+            min_rep_range INTEGER NOT NULL,
+            max_rep_range INTEGER NOT NULL,
+            rir INTEGER,
+            rpe REAL,
+            weight REAL NOT NULL, exercise_order INTEGER,
+            FOREIGN KEY (exercise) REFERENCES exercises(exercise_name) ON DELETE CASCADE,
+            UNIQUE (routine, exercise, sets, min_rep_range, max_rep_range, rir, rpe, weight)
+        )""",
+    """CREATE TABLE workout_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            workout_plan_id INTEGER,
+            routine TEXT NOT NULL,
+            exercise TEXT NOT NULL,
+            planned_sets INTEGER,
+            planned_min_reps INTEGER,
+            planned_max_reps INTEGER,
+            planned_rir INTEGER,
+            planned_rpe REAL,
+            planned_weight REAL,
+            scored_weight REAL,
+            scored_min_reps INTEGER,
+            scored_max_reps INTEGER,
+            scored_rir INTEGER,
+            scored_rpe REAL,
+            last_progression_date TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (workout_plan_id) REFERENCES user_selection(id) ON DELETE CASCADE
+        )""",
+    """CREATE TRIGGER exercises_norm_ins
+AFTER INSERT ON exercises
+BEGIN
+  UPDATE exercises
+  SET primary_muscle_group = COALESCE((SELECT canonical FROM muscle_aliases WHERE alias = LOWER(TRIM(NEW.primary_muscle_group))), TRIM(NEW.primary_muscle_group)),
+      secondary_muscle_group = COALESCE((SELECT canonical FROM muscle_aliases WHERE alias = LOWER(TRIM(NEW.secondary_muscle_group))), TRIM(NEW.secondary_muscle_group)),
+      tertiary_muscle_group  = COALESCE((SELECT canonical FROM muscle_aliases WHERE alias = LOWER(TRIM(NEW.tertiary_muscle_group))),  TRIM(NEW.tertiary_muscle_group))
+  WHERE rowid = NEW.rowid;
+END""".replace("\n", "\r\n"),
+    """CREATE TRIGGER exercises_norm_upd
+AFTER UPDATE OF primary_muscle_group, secondary_muscle_group, tertiary_muscle_group ON exercises
+WHEN
+  NEW.primary_muscle_group  != COALESCE((SELECT canonical FROM muscle_aliases WHERE alias = LOWER(TRIM(NEW.primary_muscle_group))),  TRIM(NEW.primary_muscle_group)) OR
+  NEW.secondary_muscle_group!= COALESCE((SELECT canonical FROM muscle_aliases WHERE alias = LOWER(TRIM(NEW.secondary_muscle_group))),TRIM(NEW.secondary_muscle_group)) OR
+  NEW.tertiary_muscle_group != COALESCE((SELECT canonical FROM muscle_aliases WHERE alias = LOWER(TRIM(NEW.tertiary_muscle_group))), TRIM(NEW.tertiary_muscle_group))
+BEGIN
+  UPDATE exercises
+  SET primary_muscle_group = COALESCE((SELECT canonical FROM muscle_aliases WHERE alias = LOWER(TRIM(NEW.primary_muscle_group))), TRIM(NEW.primary_muscle_group)),
+      secondary_muscle_group = COALESCE((SELECT canonical FROM muscle_aliases WHERE alias = LOWER(TRIM(NEW.secondary_muscle_group))), TRIM(NEW.secondary_muscle_group)),
+      tertiary_muscle_group  = COALESCE((SELECT canonical FROM muscle_aliases WHERE alias = LOWER(TRIM(NEW.tertiary_muscle_group))),  TRIM(NEW.tertiary_muscle_group))
+  WHERE rowid = NEW.rowid;
+END""".replace("\n", "\r\n"),
+    """CREATE INDEX idx_eim_muscle
+        ON exercise_isolated_muscles(muscle)
+        """,
+    """CREATE UNIQUE INDEX idx_exercise_name_nocase
+        ON exercises(exercise_name COLLATE NOCASE)
+        """,
+    """CREATE INDEX idx_user_selection_exercise
+        ON user_selection(exercise)
+        """,
+)
+
+SHIPPED_LAYOUTS = {
+    "shipped-oct30": _SHIPPED_COMMON + _SHIPPED_EARLY + _OCTOBER_VOLUME,
+    "shipped-nov11": _SHIPPED_COMMON + _SHIPPED_EARLY + _NOVEMBER_VOLUME,
+    "shipped-nov15": _SHIPPED_COMMON + _NOVEMBER_VOLUME + _SHIPPED_NOVEMBER_15,
+}
+
+# The volume initializer used CREATE TABLE IF NOT EXISTS. An October volume
+# table could outlive the catalog that was present when it was created.
+OCTOBER_VOLUME_LAYOUTS = {
+    "october-initialized": _SHIPPED_COMMON + _OCTOBER_VOLUME + OCTOBER_2025,
+    "november-after-october": _SHIPPED_COMMON + _OCTOBER_VOLUME + _SHIPPED_NOVEMBER_15,
+}
+
+
 def create_layout(
     path: Path,
     layout: str,
@@ -181,8 +386,9 @@ def create_layout(
     plan. "empty" leaves all tables empty.
     """
     schemas = {
+        **SHIPPED_LAYOUTS,
+        **OCTOBER_VOLUME_LAYOUTS,
         "october": OCTOBER_2025,
-        "november-startup": OCTOBER_2025,
         "november-id": NOVEMBER_2025_ID_KEYED,
         "november-name": NOVEMBER_2025_NAME_KEYED,
         "october-extra-mapping": OCTOBER_2025 + EXTRA_ID_MAPPING,
@@ -243,7 +449,7 @@ def _populate_layout(
     )
     connection.execute("UPDATE sqlite_sequence SET seq = 120 WHERE name = 'user_selection'")
     if mixed_order:
-        if not layout.startswith("current"):
+        if not layout.startswith("current") and layout not in SHIPPED_LAYOUTS and layout != "november-after-october":
             connection.execute("ALTER TABLE user_selection ADD COLUMN exercise_order INTEGER")
         connection.execute("UPDATE user_selection SET exercise_order = 1 WHERE id IN (6, 20)")
         connection.execute("UPDATE user_selection SET exercise_order = 9 WHERE id = 12")
@@ -272,8 +478,18 @@ def _populate_layout(
             [(7, "Held Row", "rear delts"), (18, "Held Row", "biceps"), (33, "  Stored Press  ", "pecs")],
         )
         connection.execute("UPDATE sqlite_sequence SET seq = 80 WHERE name = 'exercise_isolated_muscles'")
-    elif layout in ("november-name", "current", "current-order"):
+    elif layout in ("november-name", "shipped-nov15", "november-after-october", "current", "current-order"):
         connection.execute("INSERT INTO exercise_isolated_muscles VALUES ('Held Row', 'rear delts')")
+    if layout in SHIPPED_LAYOUTS or layout in OCTOBER_VOLUME_LAYOUTS:
+        connection.execute(
+            "INSERT INTO progression_goals (exercise, goal_type, goal_date, created_at) "
+            "VALUES ('Held Row', 'weight', '2025-12-01', '2025-11-01 12:34:56')"
+        )
+        connection.execute("INSERT INTO volume_plans VALUES (7, 3, '2025-11-01 12:34:56')")
+        connection.execute("INSERT INTO muscle_volumes VALUES (14, 7, 'Back', 9, 3.0, 'optimal')")
+    if layout in ("shipped-nov15", "november-after-october"):
+        connection.execute("INSERT INTO muscle_alias VALUES ('back', 'Older alias')")
+        connection.execute("INSERT INTO muscle_aliases VALUES ('back', 'Upper Back')")
     if layout.startswith("current"):
         connection.execute(
             "UPDATE exercises SET movement_pattern = 'historical pattern', "

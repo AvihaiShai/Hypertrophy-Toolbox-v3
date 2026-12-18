@@ -256,7 +256,7 @@
     "total_tests": 1321
   },
   "pytest": {
-    "collected_deterministic": 6751,
+    "collected_deterministic": 6814,
     "deterministic_files": 174,
     "environment_dependent_files": [
       {
@@ -571,7 +571,7 @@
       },
       {
         "file": "tests/test_historical_startup_upgrade.py",
-        "tests": 136
+        "tests": 199
       },
       {
         "file": "tests/test_k62_diagnostic.py",
