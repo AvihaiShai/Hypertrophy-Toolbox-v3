@@ -256,8 +256,8 @@
     "total_tests": 1321
   },
   "pytest": {
-    "collected_deterministic": 6614,
-    "deterministic_files": 173,
+    "collected_deterministic": 6646,
+    "deterministic_files": 175,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -446,6 +446,10 @@
         "tests": 25
       },
       {
+        "file": "tests/test_database_log_privacy.py",
+        "tests": 7
+      },
+      {
         "file": "tests/test_database_user_profile.py",
         "tests": 4
       },
@@ -627,7 +631,7 @@
       },
       {
         "file": "tests/test_plan_generator.py",
-        "tests": 36
+        "tests": 44
       },
       {
         "file": "tests/test_plan_generator_refactor_contracts.py",
@@ -748,6 +752,10 @@
       {
         "file": "tests/test_routine_labels.py",
         "tests": 41
+      },
+      {
+        "file": "tests/test_routine_log_privacy.py",
+        "tests": 17
       },
       {
         "file": "tests/test_routine_review.py",
@@ -962,7 +970,7 @@
         "tests": 41
       }
     ],
-    "total_files": 174
+    "total_files": 176
   },
   "schema_version": 2,
   "vitest": {

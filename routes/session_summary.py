@@ -205,6 +205,7 @@ def session_summary():
                 "INTERNAL_ERROR",
                 annotate("Unable to fetch session summary", invalid_rows),
                 500,
+                private_message=True,
             )
         return render_template(
             "error.html",

@@ -651,9 +651,8 @@ class ExerciseSelector:
         
         if not candidates:
             logger.warning(
-                "No suitable exercise found for pattern %s in routine %s",
+                "No suitable exercise found for pattern %s in a generated routine",
                 slot.pattern.value,
-                routine,
             )
             return None
         
@@ -841,7 +840,7 @@ class PlanGenerator:
             params,
         )
         if remaining is not None:
-            raise RuntimeError(f"Cannot replace routine family {routine}")
+            raise RuntimeError("Cannot replace a generated routine family")
     
     def _build_routine(self, routine_name: str, slots: List[SlotDefinition]) -> List[ExerciseRow]:
         """Build a single routine from its slot definitions."""
@@ -852,10 +851,9 @@ class PlanGenerator:
             
             if selected is None:
                 logger.warning(
-                    "Skipping slot %d (%s) in routine %s - no exercise found",
+                    "Skipping slot %d (%s) in a generated routine - no exercise found",
                     order,
                     slot.pattern.value,
-                    routine_name,
                 )
                 continue
             
@@ -958,10 +956,7 @@ class PlanGenerator:
             )
 
             if sets_budget <= 0:
-                logger.debug(
-                    "Routine %s: No budget for priority boost after clearing",
-                    routine_name,
-                )
+                logger.debug("No budget for priority boost after clearing a generated routine")
                 continue
 
             priority_exercises = self._find_priority_accessories(
@@ -1063,9 +1058,8 @@ class PlanGenerator:
                 sets_budget -= 1
                 boosted += 1
                 logger.debug(
-                    "Boosted %s in routine %s to %d sets",
+                    "Boosted %s in a generated routine to %d sets",
                     ex.exercise,
-                    routine_name,
                     ex.sets,
                 )
 
@@ -1089,9 +1083,8 @@ class PlanGenerator:
                     ex.sets += 1
                     sets_budget -= 1
                     logger.debug(
-                        "Boosted main lift %s in routine %s to %d sets",
+                        "Boosted main lift %s in a generated routine to %d sets",
                         ex.exercise,
-                        routine_name,
                         ex.sets,
                     )
     
@@ -1222,7 +1215,7 @@ class PlanGenerator:
                         except ValueError:
                             pass
         except Exception as e:
-            logger.warning("Failed to get existing patterns for routine %s: %s", routine, e)
+            logger.warning("Failed to get existing patterns for a generated routine: %s", type(e).__name__)
         
         return patterns
     
@@ -1278,21 +1271,19 @@ class PlanGenerator:
         
         target_minutes = self.config.time_budget_minutes
         
-        for routine_name, exercises in routines.items():
+        for exercises in routines.values():
             current_duration = self._estimate_workout_duration(exercises)
             
             if current_duration <= target_minutes:
                 logger.debug(
-                    "Routine %s within time budget (%d/%d minutes)",
-                    routine_name,
+                    "Kept a generated routine within time budget (%d/%d minutes)",
                     current_duration,
                     target_minutes,
                 )
                 continue
             
             logger.info(
-                "Optimizing routine %s for time budget (%d -> %d minutes)",
-                routine_name,
+                "Optimizing a generated routine for time budget (%d -> %d minutes)",
                 current_duration,
                 target_minutes,
             )
@@ -1328,8 +1319,7 @@ class PlanGenerator:
                 current_duration = self._estimate_workout_duration(exercises)
             
             logger.debug(
-                "Routine %s optimized to ~%d minutes",
-                routine_name,
+                "Time for a generated routine optimized to ~%d minutes",
                 current_duration,
             )
         
@@ -1353,8 +1343,7 @@ class PlanGenerator:
                 
                 if existing_patterns:
                     logger.info(
-                        "Merge mode: Routine %s has existing patterns: %s",
-                        routine_name,
+                        "Merge mode: a generated routine has existing patterns: %s",
                         [p.value for p in existing_patterns],
                     )
                     
@@ -1365,9 +1354,8 @@ class PlanGenerator:
                     ]
                     
                     logger.info(
-                        "Merge mode: Adding %d new exercises to routine %s",
+                        "Merge mode: Adding %d new exercises to a generated routine",
                         len(slots),
-                        routine_name,
                     )
             
             exercises = self._build_routine(routine_name, slots)
@@ -1405,8 +1393,8 @@ class PlanGenerator:
             base_order = self._get_base_exercise_order(db)
             results = self._insert_plan_routines(db, plan, base_order)
 
-        for routine_name, inserted in results.items():
-            logger.info("Inserted %d exercises into routine %s", inserted, routine_name)
+        for inserted in results.values():
+            logger.info("Inserted %d exercises into a generated routine", inserted)
         return results
 
     def _prepare_routines_for_persistence(
@@ -1488,7 +1476,7 @@ class PlanGenerator:
                     commit=False,
                 )
                 if rowcount != 1:
-                    raise RuntimeError(f"Failed to insert exercise into routine {ex.routine}")
+                    raise RuntimeError("Failed to insert exercise into a generated routine")
 
         expected_counts = {routine: len(exercises) for routine, exercises in plan.routines.items()}
         for routine, expected_count in expected_counts.items():
@@ -1497,7 +1485,7 @@ class PlanGenerator:
                 (routine,),
             )
             if stored is None or stored["count"] != expected_count:
-                raise RuntimeError(f"Unexpected saved exercise count for routine {routine}")
+                raise RuntimeError("Unexpected saved exercise count for a generated routine")
         return expected_counts
 
 

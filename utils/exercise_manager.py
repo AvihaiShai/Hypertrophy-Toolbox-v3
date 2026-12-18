@@ -88,7 +88,7 @@ class ExerciseManager:
             with DatabaseHandler() as db:
                 duplicate = db.fetch_one(duplicate_check_query, (routine, exercise))
                 if duplicate and duplicate.get("count", 0) > 0:
-                    logger.info("Duplicate exercise rejected for routine=%s exercise=%s", routine, exercise)
+                    logger.info("Duplicate exercise rejected for exercise=%s", exercise)
                     return "Exercise already exists in this routine."
 
                 columns = db.fetch_all("PRAGMA table_info(user_selection)")
@@ -108,9 +108,8 @@ class ExerciseManager:
                         commit=False,
                     )
                     logger.debug(
-                        "Inserted exercise '%s' into routine '%s' with order %d",
+                        "Inserted exercise '%s' with order %d",
                         exercise,
-                        routine,
                         next_order,
                     )
                 else:

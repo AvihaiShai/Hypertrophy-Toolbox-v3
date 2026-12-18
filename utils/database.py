@@ -132,6 +132,11 @@ def _skip_sql_ignorable(sql: str, index: int) -> int:
     return index
 
 
+def _param_count(prepared: Sequence[Any] | Mapping[str, Any] | None) -> int:
+    """Count bindings without formatting any of their values for the log."""
+    return len(prepared) if prepared is not None else 0
+
+
 def _statement_operation(query: str) -> str:
     """Return the top-level SQL verb of *query* (e.g. ``"INSERT"``).
 
@@ -346,13 +351,13 @@ class DatabaseHandler:
                         'duration_ms': round(duration_ms, 2),
                         'operation': operation,
                         'query': query[:200],  # Truncate to 200 chars
-                        'params': str(prepared)[:100] if prepared else None,
+                        'param_count': _param_count(prepared),
                         'rowcount': self.cursor.rowcount
                     }
                 )
             else:
                 logger.debug(
-                    f"SQL exec: {query[:120]} | params={prepared}",
+                    f"SQL exec: {query[:120]} | params={_param_count(prepared)}",
                     extra={
                         'duration_ms': round(duration_ms, 2),
                         'operation': operation
@@ -369,7 +374,9 @@ class DatabaseHandler:
                 extra={
                     'duration_ms': round(duration_ms, 2),
                     'query': query[:200],
-                    'params': str(prepared)[:100] if prepared else None
+                    'operation': operation,
+                    'result': 'error',
+                    'param_count': _param_count(prepared),
                 },
                 exc_info=True
             )
@@ -465,7 +472,7 @@ class DatabaseHandler:
                     'duration_ms': round(duration_ms, 2),
                     'operation': 'SELECT',
                     'query': query[:200],
-                    'params': str(prepared)[:100] if prepared else None,
+                    'param_count': _param_count(prepared),
                     'result': 'found' if row else 'not found'
                 }
             )
@@ -497,7 +504,7 @@ class DatabaseHandler:
                     'duration_ms': round(duration_ms, 2),
                     'operation': 'SELECT',
                     'query': query[:200],
-                    'params': str(prepared)[:100] if prepared else None,
+                    'param_count': _param_count(prepared),
                     'row_count': len(rows)
                 }
             )

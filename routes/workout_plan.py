@@ -136,7 +136,6 @@ def add_exercise():
         logger.info(
             "Adding exercise to workout plan",
             extra={
-                'routine': data.get('routine'),
                 'exercise': data.get('exercise'),
                 'sets': data.get('sets'),
                 'min_rep': data.get('min_rep_range'),
@@ -169,7 +168,6 @@ def add_exercise():
             logger.warning(
                 "Failed to add exercise",
                 extra={
-                    'routine': data.get('routine'),
                     'exercise': data.get('exercise'),
                     'error': message,
                     'status_code': status_code
@@ -180,7 +178,6 @@ def add_exercise():
         logger.info(
             "Exercise added successfully",
             extra={
-                'routine': data.get('routine'),
                 'exercise': data.get('exercise')
             }
         )
@@ -195,7 +192,6 @@ def add_exercise():
         logger.exception(
             "Error adding exercise",
             extra={
-                'routine': data.get('routine', 'unknown') if data else 'unknown',
                 'exercise': data.get('exercise', 'unknown') if data else 'unknown'
             }
         )
@@ -293,7 +289,7 @@ def remove_exercise():
         if not data:
             return error_response("VALIDATION_ERROR", "No data provided", 400)
         
-        logger.debug(f"Received data for remove_exercise: {data}")
+        logger.debug("Received remove_exercise request")
 
         exercise_id = data.get("id")
         if not exercise_id or not str(exercise_id).isdigit():
@@ -307,7 +303,6 @@ def remove_exercise():
             "Exercise removed from workout plan",
             extra={
                 'exercise_id': exercise_id,
-                'routine': removed.routine,
                 'exercise': removed.exercise
             }
         )
@@ -581,7 +576,7 @@ def generate_starter_plan_route():
             "Starter plan generated successfully",
             extra={
                 'total_exercises': result.get('total_exercises'),
-                'routines': list(result.get('routines', {}).keys()),
+                'routine_count': len(result.get('routines', {})),
                 'persisted': result.get('persisted'),
                 'merge_mode': merge_mode,
                 'time_budget': time_budget_minutes,
@@ -785,7 +780,7 @@ def link_superset():
         ))
 
     except superset_service.SupersetServiceError as e:
-        return error_response(e.code, e.message, e.status_code)
+        return error_response(e.code, e.message, e.status_code, private_message=True)
             
     except Exception as e:
         logger.exception("Error creating superset")
@@ -830,7 +825,7 @@ def unlink_superset():
         ))
 
     except superset_service.SupersetServiceError as e:
-        return error_response(e.code, e.message, e.status_code)
+        return error_response(e.code, e.message, e.status_code, private_message=True)
             
     except Exception as e:
         logger.exception("Error unlinking superset")

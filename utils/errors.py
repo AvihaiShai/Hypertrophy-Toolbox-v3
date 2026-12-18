@@ -106,7 +106,9 @@ def is_xhr_request() -> bool:
     return False
 
 
-def error_response(code: str, message: str, status_code: int = 400, **kwargs) -> tuple:
+def error_response(
+    code: str, message: str, status_code: int = 400, *, private_message: bool = False, **kwargs
+) -> tuple:
     """
     Standard error response format. Always returns JSON payload expected by API tests.
     
@@ -114,6 +116,7 @@ def error_response(code: str, message: str, status_code: int = 400, **kwargs) ->
         code: Error code (e.g., "VALIDATION_ERROR", "NOT_FOUND")
         message: Error message
         status_code: HTTP status code
+        private_message: Keep row names and other private details in the response only.
         **kwargs: Additional error details
     
     Returns:
@@ -142,9 +145,9 @@ def error_response(code: str, message: str, status_code: int = 400, **kwargs) ->
         }
     }
     
-    # Log error with full context
+    # Some repair messages identify the affected rows by routine name.
     logger.error(
-        f"API error: {code} - {message}",
+        f"API error: {code}" if private_message else f"API error: {code} - {message}",
         extra={
             'error_code': code,
             'status_code': status_code,

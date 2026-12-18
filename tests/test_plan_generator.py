@@ -1,13 +1,18 @@
 """
 Tests for the Auto Starter Plan Generator.
 """
-import pytest
+import logging
 import os
 import sqlite3
+from unittest.mock import MagicMock
+
+import pytest
 
 # Set testing environment before imports
 os.environ['TESTING'] = '1'
 
+from tests.log_privacy_support import carrying
+from utils.database import DatabaseHandler
 from utils.movement_patterns import (
     MovementPattern,
     MovementSubpattern,
@@ -19,6 +24,7 @@ from utils.plan_generator import (
     GeneratorConfig,
     ExerciseRow,
     GeneratedPlan,
+    PlanGenerator,
     PrescriptionCalculator,
     generate_starter_plan,
     get_generator_routine_names,
@@ -411,6 +417,21 @@ class TestGeneratedPlan:
         assert plan.total_sets_per_routine["A"] == 7
 
 
+def _assert_private_generator_logs(caplog, routine_names, *expected_diagnostics):
+    records = [record for record in caplog.records if record.module == "plan_generator"]
+    messages = [record.getMessage() for record in records]
+    for terms in expected_diagnostics:
+        assert any(all(term in message for term in terms) for message in messages), terms
+
+    for name in routine_names:
+        assert carrying(records, name) == []
+    for terms in expected_diagnostics:
+        assert any(
+            "a generated routine" in message and all(term in message for term in terms)
+            for message in messages
+        ), terms
+
+
 class TestPlanGeneratorIntegration:
     """Integration tests for the plan generator (require database)."""
     
@@ -649,6 +670,128 @@ class TestPlanGeneratorIntegration:
         
         # Should have similar counts (not doubled)
         assert abs(first_count - second_count) < 3
+
+    @pytest.mark.parametrize("time_budget", [15, 180])
+    def test_merge_and_persist_logs_keep_generated_names_private(self, test_db, caplog, time_budget):
+        routine_names = get_generator_routine_names(2, "gym")
+        existing_routine = routine_names[0]
+        with DatabaseHandler(test_db) as db:
+            db.execute_query(
+                """
+                INSERT INTO user_selection
+                    (routine, exercise, sets, min_rep_range, max_rep_range, rir, rpe, weight)
+                VALUES (?, 'Barbell Bench Press', 3, 8, 12, 2, 8.0, 50.0)
+                """,
+                (existing_routine,),
+            )
+
+        caplog.set_level(logging.DEBUG, logger="hypertrophy_toolbox")
+        result = generate_starter_plan(
+            training_days=2, merge_mode=True, persist=True, time_budget_minutes=time_budget,
+        )
+
+        assert result["persisted"] is True
+        assert result["merge_mode"] is True
+        assert set(result["routines"]) == set(routine_names)
+        generated_copy = f"{existing_routine}_gen1"
+        assert result["inserted_counts"][generated_copy] > 0
+        with DatabaseHandler(test_db) as db:
+            assert db.fetch_all(
+                "SELECT exercise FROM user_selection WHERE routine = ?", (existing_routine,),
+            ) == [{"exercise": "Barbell Bench Press"}]
+
+        budget_diagnostics = (
+            (("Optimizing", "15 minutes"), ("optimized to", "minutes"))
+            if time_budget == 15
+            else (("within time budget", "/180 minutes"),)
+        )
+        _assert_private_generator_logs(
+            caplog,
+            [*routine_names, generated_copy],
+            ("Merge mode:", "has existing patterns", "horizontal_push"),
+            ("Merge mode:", "Adding", "new exercises"),
+            ("Inserted", "exercises"),
+            *budget_diagnostics,
+        )
+
+
+class TestPlanGeneratorLogPrivacy:
+    def test_missing_exercise_warnings_keep_generated_names_private(self, caplog, monkeypatch):
+        caplog.set_level(logging.DEBUG, logger="hypertrophy_toolbox")
+        generator = PlanGenerator(GeneratorConfig(training_days=1))
+        monkeypatch.setattr(generator.selector, "_load_exercises", lambda: [])
+
+        plan = generator.generate()
+
+        routine_names = get_generator_routine_names(1, "gym")
+        assert plan.routines == {routine_names[0]: []}
+        _assert_private_generator_logs(
+            caplog, routine_names, ("No suitable exercise found for pattern",),
+            ("Skipping slot 1", "no exercise found"),
+        )
+
+    def test_lookup_failure_keeps_generated_names_private(self, caplog, monkeypatch):
+        routine_names = get_generator_routine_names(1, "gym")
+        routine = routine_names[0]
+        generator = PlanGenerator(GeneratorConfig(training_days=1, merge_mode=True))
+        database = MagicMock(spec=DatabaseHandler)
+        database.__enter__.return_value = database
+        database.fetch_all.side_effect = sqlite3.OperationalError(f"Database failure for {routine}")
+        monkeypatch.setattr("utils.plan_generator.DatabaseHandler", lambda: database)
+        assert generator._get_existing_patterns(routine) == set()
+        _assert_private_generator_logs(caplog, routine_names, ("Failed to get existing patterns",))
+
+    @pytest.mark.parametrize(
+        ("event", "action", "expected"),
+        [
+            ("BEFORE DELETE", "SELECT RAISE(IGNORE)", "Cannot replace"),
+            ("BEFORE INSERT", "SELECT RAISE(IGNORE)", "Failed to insert"),
+            ("AFTER INSERT", "DELETE FROM user_selection WHERE id = NEW.id", "Unexpected saved"),
+        ],
+        ids=["retained-family", "skipped-insert", "wrong-count"],
+    )
+    def test_atomic_save_failures_keep_routine_out_of_traceback(
+        self, client, clean_db, workout_plan_factory, exercise_factory, caplog, event, action, expected,
+    ):
+        names = get_generator_routine_names(1, "gym")
+        workout_plan_factory(exercise_factory("Bench Press"), names[0])
+        before = clean_db.fetch_all("SELECT * FROM user_selection ORDER BY id")
+        clean_db.execute_query(
+            f"CREATE TRIGGER interrupt_save {event} ON user_selection BEGIN {action}; END"
+        )
+        caplog.clear()
+        response = client.post("/generate_starter_plan", json={"training_days": 1, "persist": True})
+        assert response.status_code == 200
+        data = response.get_json()["data"]
+        assert data["persisted"] is False
+        assert data["persist_error"] == "Failed to save generated plan"
+        assert names[0] in data["routines"]
+        assert clean_db.fetch_all("SELECT * FROM user_selection ORDER BY id") == before
+        (failure,) = [r for r in caplog.records if r.getMessage() == "Failed to save generated plan"]
+        assert failure.exc_info and expected in str(failure.exc_info[1])
+        assert carrying(caplog.records, names[0]) == []
+
+    def test_priority_boost_logs_keep_generated_names_private(self, caplog):
+        caplog.set_level(logging.DEBUG, logger="hypertrophy_toolbox")
+        routine_names = get_generator_routine_names(1, "gym")
+        routine = routine_names[0]
+        generator = PlanGenerator(GeneratorConfig(training_days=1, priority_muscles=["chest"]))
+        pattern = MovementPattern.HORIZONTAL_PUSH
+        main = ExerciseRow(routine, "Test Press", 3, 6, 10, 2, 8.0, 0.0, 1, pattern.value, "main")
+        accessory = ExerciseRow(
+            routine, "Test Fly", 3, 6, 10, 2, 8.0, 0.0, 2, pattern.value, "accessory",
+        )
+
+        generator._boost_priority_accessories([accessory], routine, 1)
+        generator._boost_priority_main_lifts([main], routine, {pattern}, 1)
+        main.sets = PrescriptionRules.MAX_SETS_PER_SESSION
+        generator._apply_priority_muscle_boost({routine: [main]})
+
+        _assert_private_generator_logs(
+            caplog, routine_names, ("Boosted", "Test Fly", "4 sets"),
+            ("Boosted main lift", "Test Press", "4 sets"),
+            ("No budget for priority boost after clearing",),
+        )
 
 
 class TestExcludeExercises:

@@ -144,6 +144,7 @@ def weekly_summary():
                 "INTERNAL_ERROR",
                 annotate("Unable to fetch weekly summary", invalid_rows),
                 500,
+                private_message=True,
             )
         return render_template(
             "error.html",
