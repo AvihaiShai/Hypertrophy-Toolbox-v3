@@ -353,12 +353,12 @@ class TestSuccessContract:
         assert resp.status_code == 200
         records = _contract_records(caplog)
         assert _shape(records) == [
-            ("DEBUG", f"Received data for remove_exercise: {{'id': {row_id}}}"),
+            ("DEBUG", "Received remove_exercise request"),
             ("INFO", "Exercise removed from workout plan"),
         ]
-        assert _extra(records[1], "exercise_id", "routine", "exercise") == {
+        assert "routine" not in vars(records[1])
+        assert _extra(records[1], "exercise_id", "exercise") == {
             "exercise_id": row_id,
-            "routine": "  Push Day  ",
             "exercise": "Bench Press",
         }
 
@@ -440,17 +440,17 @@ class TestStatementScope:
         assert resp.status_code == 200
         records = _contract_records(caplog)
         assert _shape(records) == [
-            ("DEBUG", f"Received data for remove_exercise: {{'id': '{sent}'}}"),
+            ("DEBUG", "Received remove_exercise request"),
             ("INFO", "Unlinked partner exercise from superset due to removal"),
             ("INFO", "Exercise removed from workout plan"),
         ]
-        assert _extra(records[1], "superset_group", "removed_exercise_id") == {
-            "superset_group": "SS-A",
+        assert "superset_group" not in vars(records[1])
+        assert _extra(records[1], "removed_exercise_id") == {
             "removed_exercise_id": sent,
         }
-        assert _extra(records[2], "exercise_id", "routine", "exercise") == {
+        assert "routine" not in vars(records[2])
+        assert _extra(records[2], "exercise_id", "exercise") == {
             "exercise_id": sent,
-            "routine": "Push",
             "exercise": "Bench Press",
         }
 
@@ -520,7 +520,7 @@ class TestValidationContract:
         assert resp.status_code == 400
         records = _contract_records(caplog)
         assert _shape(records) == [
-            ("DEBUG", "Received data for remove_exercise: {'id': 'abc'}"),
+            ("DEBUG", "Received remove_exercise request"),
             ("ERROR", f"API error: VALIDATION_ERROR - {INVALID_ID}"),
         ]
         _assert_api_error(records[1], "VALIDATION_ERROR", INVALID_ID, 400)
@@ -562,7 +562,7 @@ class TestNotFoundContract:
         assert resp.status_code == 404
         records = _contract_records(caplog)
         assert _shape(records) == [
-            ("DEBUG", "Received data for remove_exercise: {'id': 99999}"),
+            ("DEBUG", "Received remove_exercise request"),
             ("ERROR", f"API error: NOT_FOUND - {message}"),
         ]
         _assert_api_error(records[1], "NOT_FOUND", message, 404)
@@ -646,7 +646,7 @@ class TestFailureContract:
         assert resp.get_json() == _error_body("INTERNAL_ERROR", UNABLE)
         records = _contract_records(caplog)
         assert _shape(records) == [
-            ("DEBUG", f"Received data for remove_exercise: {{'id': '{sent}'}}"),
+            ("DEBUG", "Received remove_exercise request"),
             ("ERROR", "Error removing exercise"),
             ("ERROR", f"API error: INTERNAL_ERROR - {UNABLE}"),
         ]
@@ -731,5 +731,5 @@ class TestNonObjectBody:
         records = _contract_records(caplog)
         assert "Error removing exercise" not in [record.getMessage() for record in records]
         if body == [1]:
-            # One case is enough to show the body is logged before ``data.get`` raises.
-            assert _shape(records)[0] == ("DEBUG", "Received data for remove_exercise: [1]")
+            # The request is logged without a body before ``data.get`` raises.
+            assert _shape(records)[0] == ("DEBUG", "Received remove_exercise request")

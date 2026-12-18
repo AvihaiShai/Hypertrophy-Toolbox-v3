@@ -538,13 +538,13 @@ def test_a_slow_routine_read_puts_the_routine_name_in_no_log_record(client, clea
     assert _carrying(caplog.records, SENTINEL_SLOW_ROUTINE) == []
 
 
-def test_the_review_reads_slow_query_warning_still_carries_params(client, clean_db, monkeypatch, caplog):
+def test_the_review_reads_slow_query_warning_carries_only_parameter_count(client, clean_db, monkeypatch, caplog):
     _slow_routine_review(client, clean_db, monkeypatch, caplog)
 
     review_reads = _slow_review_reads(caplog.records)
 
     assert review_reads, "no slow-query warning for the review's read"
-    assert all("params" in vars(record) for record in review_reads)
+    assert all("params" not in vars(record) and vars(record)["param_count"] == 1 for record in review_reads)
 
 
 # --------------------------------------------------------------------------- the development server's request log (C7)

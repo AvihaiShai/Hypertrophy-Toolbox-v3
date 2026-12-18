@@ -89,7 +89,8 @@ def export_to_excel():
         return error_response(
             "EXPORT_FAILED",
             annotate("Failed to export data to Excel. Please try again.", invalid_rows),
-            500
+            500,
+            private_message=True,
         )
 
 
@@ -111,6 +112,7 @@ def export_to_workout_log():
                 cast(str, result.code),
                 message,
                 result.status_code,
+                private_message=True,
             )
 
         return success_response(message=result.message)

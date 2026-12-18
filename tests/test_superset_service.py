@@ -132,7 +132,7 @@ def test_unlink_partner_for_removal_logs_removal(
         for rec in caplog.records
         if rec.message == "Unlinked partner exercise from superset due to removal"
     )
-    assert record.superset_group == "SS-R-3"
+    assert "superset_group" not in vars(record)
     # Raw value is logged unchanged, not the int()-coerced SQL param.
     assert record.removed_exercise_id == str(removed_id)
 

@@ -135,8 +135,6 @@ def link_superset(exercise_ids: list[int]) -> dict[str, Any]:
         logger.info(
             "Superset created",
             extra={
-                'superset_group': superset_group,
-                'routine': routine_name,
                 'exercise_1': ex1['exercise'],
                 'exercise_2': ex2['exercise'],
             },
@@ -212,7 +210,6 @@ def unlink_superset(
         logger.info(
             "Superset unlinked",
             extra={
-                'superset_group': superset_group,
                 'unlinked_ids': unlinked_ids,
                 'exercises': unlinked_names,
             },
@@ -244,7 +241,6 @@ def unlink_partner_for_removal(
     logger.info(
         "Unlinked partner exercise from superset due to removal",
         extra={
-            'superset_group': superset_group,
             'removed_exercise_id': exercise_id,
         },
     )
@@ -371,7 +367,6 @@ def get_superset_suggestions(routine: Any = None) -> dict[str, Any]:
         logger.info(
             "Superset suggestions generated",
             extra={
-                'routine_filter': routine,
                 'suggestion_count': len(suggestions),
             },
         )
