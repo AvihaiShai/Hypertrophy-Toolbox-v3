@@ -26,7 +26,9 @@ from utils.database import DatabaseHandler
 from utils.db_initializer import (
     CATALOG_MARKER, UnsupportedSchemaError, has_supported_layout, preservation_markers,
 )
-from utils.legacy_upgrade import CORE_TABLES, check_empty_replacements, historical_replacements
+from utils.legacy_upgrade import (
+    CORE_TABLES, VOLUME_CASCADE, check_empty_replacements, has_october_volumes, historical_replacements,
+)
 from utils.logger import get_logger
 from utils.runtime_migration import MigrationError, assert_sound, table_names
 from utils.runtime_paths import ensure_directory, publish_without_overwrite
@@ -73,8 +75,21 @@ class SchemaInspection:
     blocked: dict[str, int]
     # Tables and columns startup would create, add or replace.
     pending: tuple[str, ...]
-    # Whether an upgrade has rows to protect. Not read when nothing is pending.
+    # The October volume rebuild always requires a verified backup, even when empty.
     needs_backup: bool
+
+    @property
+    def missing_order(self) -> bool:
+        # Replace an incompatible empty plan before looking for IDs to order.
+        return "user_selection.exercise_order" in self.pending and "user_selection" not in self.pending
+
+    @property
+    def repair_volumes(self) -> bool:
+        return VOLUME_CASCADE in self.pending
+
+    @property
+    def needs_initializers(self) -> bool:
+        return any(item != VOLUME_CASCADE for item in self.pending)
 
 
 @dataclass(frozen=True)
@@ -83,7 +98,7 @@ class UpgradeAuthorization:
 
     replacements: tuple[str, ...] | None
     markers: frozenset[str]
-    missing_order: bool
+    inspection: SchemaInspection
     fingerprint: dict[str, str] | None
 
 
@@ -131,7 +146,9 @@ def inspect_schema(connection: sqlite3.Connection) -> SchemaInspection:
             present = {row["name"] for row in _pragma(connection, "table_info", table)}
             pending += [f"{table}.{column}" for column in added if column not in present]
 
-    needs_backup = bool(blocked) or (
+    if has_october_volumes(connection):
+        pending.append(VOLUME_CASCADE)
+    needs_backup = VOLUME_CASCADE in pending or bool(blocked) or (
         bool(pending) and any(
             connection.execute(f"SELECT 1 FROM {quote_identifier(table)} LIMIT 1").fetchone()
             for table in sorted(tables)
@@ -266,12 +283,7 @@ def _prepare(database: Path) -> Path | UpgradeAuthorization | None:
                 f"this version cannot upgrade it without deleting data from: {tables}. The "
                 f"app has stopped and has not changed the database. Keep this file: {database}"
             )
-        # Replace an incompatible empty plan before looking for IDs to order.
-        missing_order = (
-            "user_selection.exercise_order" in inspection.pending
-            and "user_selection" not in inspection.pending
-        )
-        atomic = replacements is not None or bool(markers) or missing_order
+        atomic = replacements is not None or bool(markers) or inspection.missing_order or inspection.repair_volumes
         backup = None
         try:
             fingerprint = schema_fingerprint(connection) if atomic and (
@@ -284,5 +296,5 @@ def _prepare(database: Path) -> Path | UpgradeAuthorization | None:
     if backup is not None:
         logger.info("Backed up %s to %s before upgrading its schema", database, backup)
     if atomic:
-        return UpgradeAuthorization(replacements, markers, missing_order, fingerprint)
+        return UpgradeAuthorization(replacements, markers, inspection, fingerprint)
     return backup

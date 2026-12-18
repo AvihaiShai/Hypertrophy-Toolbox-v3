@@ -1,4 +1,3 @@
-"""Lossless startup upgrade contracts for the exact #953 historical fixtures."""
 from __future__ import annotations
 
 import hashlib
@@ -16,6 +15,7 @@ import pytest
 
 from tests.fixtures.historical_schemas import (
     NOVEMBER_2025_NAME_KEYED,
+    OCTOBER_VOLUME,
     OCTOBER_VOLUME_LAYOUTS,
     SHIPPED_LAYOUTS,
     create_layout,
@@ -216,6 +216,10 @@ def _child():
     outcome = init_runtime()
     if action == "start":
         print(json.dumps({"seeded": outcome.seeded}))
+    elif action == "reinitialize":
+        from utils.db_initializer import initialize_database
+
+        initialize_database(force=True)
     elif action == "save-exercise":
         from utils.exercise_manager import ExerciseManager
 
@@ -427,6 +431,128 @@ def test_october_volume_plan_survives_upgrade_and_can_be_deleted(tmp_path, seed,
     assert not _rows(database, "PRAGMA foreign_key_check")
 
 
+def _complete_with_october_volumes(tmp_path, seed, schema_template, *, protected=False):
+    from utils.db_initializer import CATALOG_MARKER, PLAN_MARKER, marker_sql
+
+    database = create_layout(
+        tmp_path / "live" / "database.db", "current", current_schema=Path(schema_template),
+    )
+    _startup(database, seed)
+    assert not _backups(database)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        if protected:
+            connection.execute(marker_sql(CATALOG_MARKER))
+            connection.execute(marker_sql(PLAN_MARKER))
+        connection.execute("DROP TABLE muscle_volumes")
+        connection.execute(OCTOBER_VOLUME[0])
+        connection.executemany(
+            "INSERT INTO volume_plans (id, training_days, created_at) VALUES (?, ?, '2025-11-01')",
+            [(7, 3), (8, 4)],
+        )
+        connection.executemany(
+            "INSERT INTO muscle_volumes VALUES (?, ?, ?, 9, 3.0, 'optimal')",
+            [(14, 7, "Back"), (15, 8, "Chest")],
+        )
+        connection.execute("UPDATE sqlite_sequence SET seq = 42 WHERE name = 'muscle_volumes'")
+    assert _rows(database, "PRAGMA foreign_key_list(muscle_volumes)")[0][6] == "NO ACTION"
+    return database
+
+
+@pytest.mark.parametrize("protected", [False, True])
+def test_complete_database_repairs_only_october_volumes(tmp_path, seed, schema_template, protected):
+    database = _complete_with_october_volumes(tmp_path, seed, schema_template, protected=protected)
+    before = _snapshot(database)
+    with closing(sqlite3.connect(database)) as connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
+            connection.execute("DELETE FROM volume_plans WHERE id = 7")
+    _startup(database, seed)
+    assert _rows(database, "PRAGMA foreign_key_list(muscle_volumes)")[0][6] == "CASCADE"
+    _assert_backup(database, before)
+    after = _snapshot(database)
+    assert before[1] == after[1]
+    assert [row for row in before[0] if row[1] != "muscle_volumes"] == [
+        row for row in after[0] if row[1] != "muscle_volumes"
+    ]
+    _startup(database, seed, "delete-volume")
+    assert _rows(database, "SELECT id FROM volume_plans") == [(8,)]
+    assert _rows(database, "SELECT id, plan_id FROM muscle_volumes") == [(15, 8)]
+    assert not _rows(database, "PRAGMA foreign_key_check")
+    _assert_backup(database, before)
+
+
+def test_complete_volume_repair_requires_verified_backup(tmp_path, seed, schema_template):
+    database = _complete_with_october_volumes(tmp_path, seed, schema_template)
+    before = _snapshot(database)
+    result = _startup(database, seed, "fail-verification", succeeds=False)
+    assert "UpgradeBackupError" in result.stderr
+    assert _snapshot(database) == before
+    assert not _backups(database)
+    _kill_at_sql(database, seed, "before")
+    assert _snapshot(database) == before
+    _assert_backup(database, before)
+    _startup(database, seed)
+    _assert_backup(database, before)
+    assert _rows(database, "PRAGMA foreign_key_list(muscle_volumes)")[0][6] == "CASCADE"
+
+
+@pytest.mark.parametrize("change", [
+    "CREATE VIEW volume_view AS SELECT * FROM muscle_volumes",
+    "CREATE INDEX custom_volume ON muscle_volumes(status)",
+    "CREATE TABLE refs (ref INTEGER REFERENCES muscle_volumes(id))",
+    "UPDATE muscle_volumes SET plan_id = 999 WHERE id = 14",
+])
+def test_unsafe_volume_repair_leaves_complete_database_intact(tmp_path, seed, schema_template, change):
+    database = _complete_with_october_volumes(tmp_path, seed, schema_template)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute(change)
+    before = _snapshot(database)
+    result = _startup(database, seed, succeeds=False)
+    assert "UnsupportedSchemaError" in result.stderr
+    assert _snapshot(database) == before
+
+
+@pytest.mark.parametrize("layout", ["shipped-oct30", "shipped-nov11", "october"])
+def test_deleted_october_plan_keeps_log_without_relinking(tmp_path, seed, layout):
+    database = create_layout(tmp_path / "live" / "database.db", layout)
+    # Log 17 would uniquely match plan 6 if ordinary link inference ran.
+    expected = _snapshot(database)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("UPDATE workout_log SET workout_plan_id = 999 WHERE id = 17")
+    before = _snapshot(database)
+    result = _startup(database, seed)
+    backup = _assert_backup(database, before)
+    assert _rows(backup, "SELECT workout_plan_id FROM workout_log WHERE id = 17") == [(999,)]
+    _assert_preserved(database, expected)
+    after = _assert_complete(database)
+    assert _rows(database, "SELECT id, workout_plan_id FROM workout_log ORDER BY id") == [
+        (9, 20), (17, None), (31, None),
+    ]
+    output = result.stdout + result.stderr
+    assert "Broken workout log links cleared: 1" in output
+    assert "Upper A" not in output and "Held Row" not in output
+    assert next(line for line in output.splitlines() if "Broken workout log links" in line).endswith("cleared: 1")
+    restart = _startup(database, seed, "reinitialize")
+    assert "Broken workout log links cleared" not in restart.stdout + restart.stderr
+    assert _snapshot(database) == after
+    _assert_backup(database, before)
+
+
+def test_october_link_repair_rolls_back_without_reporting_success(tmp_path, seed):
+    database = create_layout(tmp_path / "live" / "database.db", "shipped-oct30")
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("UPDATE workout_log SET workout_plan_id = 999 WHERE id IN (9, 17)")
+    before = _snapshot(database)
+    failure = _startup(database, seed, "fail-catalog", succeeds=False)
+    assert "injected catalog version failure" in failure.stderr
+    assert "Broken workout log links cleared" not in failure.stdout + failure.stderr
+    assert _snapshot(database) == before
+    _assert_backup(database, before)
+    retry = _startup(database, seed)
+    assert "Broken workout log links cleared: 2" in retry.stdout + retry.stderr
+    _assert_backup(database, before)
+
+
 def test_unrelated_trigger_can_share_its_table_name(tmp_path, seed):
     database = create_layout(tmp_path / "live" / "database.db", "october")
     with closing(sqlite3.connect(database)) as connection:
@@ -464,7 +590,7 @@ def test_each_historical_layout_upgrades_and_restarts(tmp_path, seed, schema_tem
     assert _positions(database) == (
         [] if logs == "empty" else list(zip(PLAN_IDS, range(1, 5)))
     )
-    if logs == "empty":
+    if logs == "empty" and layout != "shipped-oct30":
         assert not _backups(database)
     else:
         _assert_backup(database, before)
@@ -531,6 +657,64 @@ def test_current_plan_tolerates_non_numeric_saved_order(tmp_path, schema_templat
     assert _rows(database, "SELECT exercise_order FROM user_selection WHERE id <> 6 ORDER BY id") == (
         [(None,), (None,), (None,)] if value else [(1,), (2,), (3,)]
     )
+
+
+@pytest.mark.parametrize("failure", ["trigger", "fail-order"])
+def test_current_plan_backfill_failure_rolls_back_without_blocking_startup(
+    tmp_path, schema_template, seed, failure,
+):
+    database = create_layout(
+        tmp_path / "live" / "database.db", "current", current_schema=Path(schema_template),
+    )
+    _startup(database, seed)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("UPDATE user_selection SET exercise_order = NULL WHERE id IN (6, 20)")
+        if failure == "trigger":
+            connection.execute(
+                "CREATE TRIGGER reject_second_position BEFORE UPDATE OF exercise_order ON user_selection "
+                "WHEN OLD.id = 20 BEGIN SELECT RAISE(ABORT, 'position locked'); END"
+            )
+    before = _snapshot(database)
+    result = _startup(database, seed, "start" if failure == "trigger" else failure)
+    assert "Deferred exercise order backfill" in result.stdout + result.stderr
+    assert _snapshot(database) == before
+
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("DROP TRIGGER IF EXISTS reject_second_position")
+    _startup(database, seed)
+    assert _positions(database) == [(6, 5), (12, 2), (20, 6), (35, 4)]
+
+
+@pytest.mark.parametrize("layout", ["current", "current-order"])
+def test_competing_writer_defers_only_optional_order_updates(tmp_path, schema_template, seed, monkeypatch, layout):
+    import utils.config
+    import utils.database
+    from utils.schema_registry import initialize_exercise_order
+
+    database = create_layout(
+        tmp_path / "live" / "database.db", layout, current_schema=Path(schema_template),
+    )
+    monkeypatch.setattr(utils.config, "DB_FILE", str(database))
+    monkeypatch.setenv("FLASK_DEBUG", "1")
+    connect = utils.database.get_db_connection
+
+    def no_wait(path):
+        connection = connect(path)
+        connection.execute("PRAGMA busy_timeout = 0")
+        return connection
+
+    monkeypatch.setattr(utils.database, "get_db_connection", no_wait)
+    before = _snapshot(database)
+    with closing(sqlite3.connect(database)) as writer:
+        writer.execute("BEGIN IMMEDIATE")
+        if layout == "current-order":
+            with pytest.raises(sqlite3.OperationalError, match="locked"):
+                initialize_exercise_order()
+        else:
+            assert initialize_exercise_order() is False
+    assert _snapshot(database) == before
+    _startup(database, seed)
+    assert _positions(database) == list(zip(PLAN_IDS, range(1, 5)))
 
 
 def test_current_plan_fills_the_last_available_integer_position(tmp_path, schema_template, seed):
@@ -662,8 +846,8 @@ def test_missing_order_on_current_core_is_atomic_without_historical_provenance(
     ("layout", "change", "reason"),
     [
         ("october", "UPDATE user_selection SET exercise = 'Missing' WHERE id = 6", "exercise"),
-        ("october", "UPDATE workout_log SET workout_plan_id = 999 WHERE id = 9", "workout_log"),
-        ("shipped-oct30", "UPDATE workout_log SET workout_plan_id = 999 WHERE id = 9", "workout_log"),
+        ("november-id", "UPDATE workout_log SET workout_plan_id = 999 WHERE id = 9", "workout_log"),
+        ("shipped-nov15", "UPDATE workout_log SET workout_plan_id = 999 WHERE id = 9", "workout_log"),
         ("shipped-nov11", "INSERT INTO exercises (exercise_name) VALUES ('held row')", "exercise"),
         ("shipped-oct30", "ALTER TABLE exercises ADD COLUMN unexpected TEXT", "exercises"),
         ("shipped-oct30", "CREATE VIEW volume_view AS SELECT * FROM muscle_volumes", "volume_view"),
@@ -809,7 +993,7 @@ def test_process_kill_leaves_only_the_original_or_complete_upgrade(
     before = _snapshot(database)
     _kill_at_sql(database, seed, boundary)
 
-    if logs == "mixed":
+    if logs == "mixed" or layout == "shipped-oct30":
         _assert_backup(database, before)
     else:
         assert not _backups(database)

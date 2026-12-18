@@ -964,10 +964,16 @@ copy cannot be made or checked, the application does not start and the database 
 
 Startup converts the databases shipped on October 30, November 11 and November 15, 2025,
 as well as supported layouts created by the historical initializers. It preserves plan and log rows,
-saved positions and links. Logs with no plan link remain unlinked. Missing positions are assigned
-in ID order after the highest saved position. Startup refuses layouts or values it cannot preserve
-safely, including missing exercise parents, broken non-empty plan links and conflicting keys. The
-database remains unchanged.
+saved positions and valid links. If an October-format log points to a deleted plan row, startup
+keeps the log and clears only the broken link after verifying the backup. The backup holds the
+original ID. Startup reports the count and leaves those logs and previously unlinked logs
+unlinked even if a plan row matches. Missing positions follow the highest saved position in ID order.
+Missing exercise parents, broken links in later cascading layouts and conflicting keys still
+stop conversion without changing the database.
+
+Startup also repairs the October volume table on fully initialized databases after verifying a
+backup. Deleting a volume plan then removes only that plan and its own muscle targets.
+Upgraded catalogs retain older labels, so some exercises may miss current filters until #966.
 
 ### Quarantined-database notice
 

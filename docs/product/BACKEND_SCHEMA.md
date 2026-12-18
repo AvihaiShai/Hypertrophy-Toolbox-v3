@@ -217,10 +217,16 @@ only tables that arrive with data. They are deliberately **absent** from
 The October 30 and November 11, 2025 database files shipped with a keyless catalog.
 Startup copies its columns by name into the name-keyed table. The October 30
 conversion also preserves the muscle volume rows and their ID sequence while
-adding the cascade needed to delete a saved volume plan. The November 15 file
+adding the cascade needed to delete a saved volume plan. Startup also detects this exact
+child table independently on fully initialized databases. It verifies the backup and rebuilds
+the child without changing catalog or plan protection. The November 15 file
 retains its alias tables and both original normalization triggers. They still apply
 to new exercises and edits to muscle-group fields. A metadata-only refresh does
-not rewrite those fields.
+not rewrite those fields. Existing labels may not match current filters until #966.
+
+In the October-format non-cascading log, a removed plan row could leave a dangling
+`workout_plan_id`. After verifying the backup and copied rows, conversion sets only such
+links to NULL. Plan protection prevents subsequent link inference for these logs.
 
 Historical catalog and mapping variants can retain numeric primary keys and their sequences.
 Exercise names and mapping pairs remain unique, and mapping exercise references cascade on

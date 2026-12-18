@@ -23,7 +23,7 @@ from utils.catalog_seed import bootstrap_runtime_database
 from utils.catalog_upgrade import CATALOG_OWNED_COLUMNS, upgrade_catalog_from_seed, upgrade_protected_catalog
 from utils.database import migration_transaction
 from utils.db_initializer import PLAN_MARKER, UnsupportedSchemaError, preservation_markers
-from utils.legacy_upgrade import convert_legacy_schema
+from utils.legacy_upgrade import convert_legacy_schema, repair_october_volumes
 from utils.logger import get_logger
 from utils.runtime_migration import prepare_runtime_database
 from utils.runtime_paths import runtime_root
@@ -134,6 +134,8 @@ def init_runtime(db_file: str | os.PathLike[str] | None = None) -> RuntimeInitOu
 def _apply_schema_upgrade(database: str, authorization: UpgradeAuthorization) -> bool:
     """Recheck under a writer reservation before applying the verified change."""
     rebuild = authorization.replacements
+    inspection = authorization.inspection
+    cleared = 0
     with migration_transaction(database, rebuild=rebuild is not None) as db:
         markers = preservation_markers(db.connection)
         if markers != authorization.markers or (
@@ -143,18 +145,19 @@ def _apply_schema_upgrade(database: str, authorization: UpgradeAuthorization) ->
             raise UpgradeBackupError(
                 f"The inspected database changed before its upgrade. Restart to check it again: {database}"
             )
-        if rebuild is not None:
-            try:
-                convert_legacy_schema(db, rebuild)
+        try:
+            if rebuild is not None:
+                cleared = convert_legacy_schema(db, rebuild)
                 _verify_initialized_schema(db.connection)
-            except UnsupportedSchemaError as exc:
-                raise refused_upgrade(Path(database), exc) from exc
-            except sqlite3.IntegrityError as exc:
-                reason = f"Stored rows cannot be represented in the upgraded schema: {exc}"
-                raise refused_upgrade(Path(database), reason) from exc
-            return True
-        if markers:
-            if authorization.fingerprint is not None:
+            elif inspection.repair_volumes:
+                repair_october_volumes(db)
+        except UnsupportedSchemaError as exc:
+            raise refused_upgrade(Path(database), exc) from exc
+        except sqlite3.IntegrityError as exc:
+            reason = f"Stored rows cannot be represented in the upgraded schema: {exc}"
+            raise refused_upgrade(Path(database), reason) from exc
+        if rebuild is None and markers:
+            if inspection.needs_initializers:
                 existing = {row["name"] for row in db.fetch_all("PRAGMA table_info(exercises)")}
                 new_metadata = tuple(column for column in CATALOG_OWNED_COLUMNS if column not in existing)
                 run_all_initializers(db=db, preserve_catalog=True, preserve_plan=True)
@@ -169,11 +172,15 @@ def _apply_schema_upgrade(database: str, authorization: UpgradeAuthorization) ->
                     db.execute_query("ROLLBACK TO catalog_refresh")
                     logger.warning("Deferred catalog refresh on existing database", exc_info=True)
                 db.execute_query("RELEASE catalog_refresh")
-        elif authorization.missing_order:
+        elif rebuild is None and inspection.missing_order:
             initialize_exercise_order(db)
+    if rebuild is not None:
+        if cleared:
+            logger.info("Broken workout log links cleared: %d", cleared)
+        return True
     if PLAN_MARKER not in markers:
         run_all_initializers(force_base=False)
-    elif authorization.fingerprint is None:
+    elif not inspection.needs_initializers:
         # A later program restore can introduce new NULL positions.
         initialize_exercise_order()
     return bool(markers)

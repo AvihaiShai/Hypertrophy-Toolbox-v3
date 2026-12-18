@@ -117,12 +117,14 @@ seeds a clean database after finding real data.
 inspects the existing database on a connection that cannot write.
 
 1. Refuse unsupported layouts or values that cannot be preserved. Missing exercise parents,
-   dangling non-NULL plan links and conflicting keys are examples.
+   dangling links in cascading log layouts and conflicting keys are examples.
 2. When any table holds a row and an upgrade needs missing tables, columns or a layout rebuild,
    write `auto_backup/pre_upgrade_<stamp>.db` and verify the copy. Raise `UpgradeBackupError`
    if verification fails. Snapshot rotation never deletes these files.
 3. Convert supported historical layouts atomically. Preserve IDs, sequences, mappings, saved
-   positions and links, including NULL log links. Assign missing positions in ID order after the
+   positions and valid or NULL log links. For the October non-cascading log only, clear links
+   to deleted plan rows after verifying the backup and the copied rows. Report the count only
+   after commit. Assign missing positions in ID order after the
    highest saved position. Roll back on failure.
 
 The tracked October 30 and November 11 databases shipped with a quoted, keyless
@@ -131,6 +133,11 @@ additive path retains both normalization triggers only when their full stored SQ
 owners and alias table match the shipped definitions. Compare fixture schemas with
 the original database blobs, including triggers and indexes. An initializer alone
 cannot reproduce the file a user launched.
+
+An otherwise current database can retain the October `muscle_volumes` table. Its exact stored
+SQL independently requires a verified backup and a rebuild with cascading plan deletion.
+Leave existing protection markers intact. The conservative dependency check can refuse a
+custom trigger that mentions a protected table even inside quoted text.
 
 It opens the file with `sqlite3` directly because `DatabaseHandler` can switch the journal mode
 or quarantine the file, and the inspection must come before any change.

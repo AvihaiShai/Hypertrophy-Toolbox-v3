@@ -22,6 +22,7 @@ from utils.schema_registry import ensure_exercise_order_column, run_all_initiali
 from utils.schema_snapshot import quote_identifier, raw_text, row_digest
 
 CORE_TABLES = ("exercises", "exercise_isolated_muscles", "user_selection", "workout_log")
+VOLUME_CASCADE = "muscle_volumes.plan_id cascade"
 
 # SHA-256 of sqlite_schema.sql from the shipped databases, including whitespace.
 # The quoted keyless catalog was already present when the early initializer ran.
@@ -60,6 +61,12 @@ _SCORED_REPS = (
     "scored_rpe real",
 )
 _LOG_KEY = "foreign key(workout_plan_id)references user_selection(id)"
+_LOG_FIELDS = (
+    _ID, "workout_plan_id integer", "routine text not null", "exercise text not null",
+    *_LOG_SCORES, "scored_weight real", *_SCORED_REPS,
+    "last_progression_date text", "created_at timestamp default current_timestamp",
+)
+_OCTOBER_LOG = (*_LOG_FIELDS, _LOG_KEY)
 _MAPPING_NAMES = ("exercise_name text not null", "muscle text not null")
 _MAPPING_KEY = "foreign key(exercise_name)references exercises(exercise_name)on delete cascade"
 _MAPPING_PAIR = "primary key(exercise_name,muscle)"
@@ -141,6 +148,14 @@ def _matches_index(schema: dict, name: str) -> bool:
                 and _normalize(entry[2]) == expected)
 
 
+def has_october_volumes(connection: sqlite3.Connection) -> bool:
+    """The original child can survive every later CREATE TABLE IF NOT EXISTS."""
+    row = connection.execute(
+        "SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'muscle_volumes'"
+    ).fetchone()
+    return bool(row and row[0] and hashlib.sha256(row[0].encode("utf-8")).hexdigest() == _OCTOBER_MUSCLE_VOLUMES)
+
+
 def historical_replacements(
     connection: sqlite3.Connection, pending: tuple[str, ...],
 ) -> tuple[str, ...] | None:
@@ -155,17 +170,12 @@ def historical_replacements(
         schema, "exercises", (*_CATALOG_ID, *catalog_fields), _CATALOG_ADDITIONS,
     )
     plan_fields = (*_PLAN_BASE, "rir integer", "rpe real", "weight real not null")
-    log_fields = (
-        _ID, "workout_plan_id integer", "routine text not null", "exercise text not null",
-        *_LOG_SCORES, "scored_weight real", *_SCORED_REPS,
-        "last_progression_date text", "created_at timestamp default current_timestamp",
-    )
     old_plan = _table_matches(schema, "user_selection", (*plan_fields, _PLAN_UNIQUE), _PLAN_ADDITIONS)
-    old_log = _table_matches(schema, "workout_log", (*log_fields, _LOG_KEY))
+    old_log = _table_matches(schema, "workout_log", _OCTOBER_LOG)
     current_plan = _table_matches(
         schema, "user_selection", (*plan_fields, _PLAN_KEY, _PLAN_UNIQUE), _PLAN_ADDITIONS,
     )
-    current_log = _table_matches(schema, "workout_log", (*log_fields, _LOG_KEY + "on delete cascade"))
+    current_log = _table_matches(schema, "workout_log", (*_LOG_FIELDS, _LOG_KEY + "on delete cascade"))
     alternate_plan = _table_matches(
         schema, "user_selection",
         (*_PLAN_BASE, "rir integer default 0", "rpe real", "weight real not null", _PLAN_KEY),
@@ -211,10 +221,10 @@ def historical_replacements(
     if extra_id_mapping:
         replacements.append("exercise_isolated_muscles")
     # October's non-cascading volume table can survive later catalog upgrades.
-    if _matches_shipped_object(schema, "muscle_volumes", "table", "muscle_volumes", _OCTOBER_MUSCLE_VOLUMES):
+    if VOLUME_CASCADE in pending:
         replacements.append("muscle_volumes")
     _check_dependencies(connection, schema, tuple(replacements))
-    _preflight_values(connection, schema, id_catalog=id_catalog)
+    _preflight_values(connection, schema, id_catalog=id_catalog, october_log=old_log)
     return tuple(replacements)
 
 
@@ -238,17 +248,21 @@ def _check_dependencies(
     connection: sqlite3.Connection,
     schema: dict[str, tuple[str, str, str | None]],
     replacements: tuple[str, ...],
+    *,
+    protect_core: bool = True,
 ) -> None:
     # Rebuilding the independent volume table leaves the November core intact.
-    normalization = set(CORE_TABLES).isdisjoint(replacements) and all(
+    normalization = protect_core and set(CORE_TABLES).isdisjoint(replacements) and all(
         _matches_shipped_object(schema, name, *signature)
         for name, signature in _NOVEMBER_NORMALIZATION.items()
     )
     if any(name.startswith("_legacy_953_") for name in schema):
         raise UnsupportedSchemaError("Unexpected historical conversion table name")
-    protected_tables = set(CORE_TABLES).union(replacements)
+    protected_tables = set(replacements)
+    if protect_core:
+        protected_tables.update(CORE_TABLES)
     for name, kind, owner, sql in connection.execute("SELECT name, type, tbl_name, sql FROM sqlite_schema"):
-        if name in _EXPECTED_INDEXES and not _matches_index(schema, name):
+        if name in _EXPECTED_INDEXES and (protect_core or owner in replacements) and not _matches_index(schema, name):
             raise UnsupportedSchemaError(f"Unexpected definition of index {name}")
         if kind == "index" and owner in replacements and sql and name not in _EXPECTED_INDEXES:
             raise UnsupportedSchemaError(f"Cannot rebuild {owner} with unexpected index {name}")
@@ -256,9 +270,9 @@ def _check_dependencies(
             if normalization and name in _NOVEMBER_NORMALIZATION and schema[name][0] == "trigger":
                 continue
             names = set(re.findall(r"\w+", sql.lower()))
-            if names.intersection(protected_tables) or "catalog_version" in names:
-                raise UnsupportedSchemaError(f"Unexpected {kind} {name} depends on the historical core")
-        if kind == "table" and name not in CORE_TABLES:
+            if names.intersection(protected_tables) or (protect_core and "catalog_version" in names):
+                raise UnsupportedSchemaError(f"Unexpected {kind} {name} depends on a protected table")
+        if kind == "table" and (not protect_core or name not in CORE_TABLES):
             for key in connection.execute(
                 f"PRAGMA foreign_key_list({quote_identifier(name)})"
             ):
@@ -277,7 +291,9 @@ def check_empty_replacements(connection: sqlite3.Connection, pending: tuple[str,
         _check_dependencies(connection, schema, replacements)
 
 
-def _preflight_values(connection: sqlite3.Connection, schema: dict, *, id_catalog: bool) -> None:
+def _preflight_values(
+    connection: sqlite3.Connection, schema: dict, *, id_catalog: bool, october_log: bool,
+) -> None:
     """Check conditions the new constraints cannot represent, before backing up."""
     links = (
         ("user_selection", "exercise", "exercises", "exercise_name"),
@@ -285,6 +301,8 @@ def _preflight_values(connection: sqlite3.Connection, schema: dict, *, id_catalo
         ("exercise_isolated_muscles", "exercise_name", "exercises", "exercise_name"),
     )
     for table, column, parent, key in links:
+        if october_log and table == "workout_log":
+            continue  # A deleted plan left a recoverable link in this layout.
         if table in schema and connection.execute(
             f"SELECT 1 FROM {table} AS child WHERE child.{column} IS NOT NULL "
             f"AND NOT EXISTS (SELECT 1 FROM {parent} WHERE {parent}.{key} = child.{column}) LIMIT 1"
@@ -368,6 +386,14 @@ def _rebuild(db: DatabaseHandler, table: str) -> None:
         db.execute_query(statement)
 
 
+def repair_october_volumes(db: DatabaseHandler) -> None:
+    """Repair just the verified child on an otherwise ordinary startup, with FKs on."""
+    _check_dependencies(db.connection, schema_objects(db.connection), ("muscle_volumes",), protect_core=False)
+    if db.fetch_one("PRAGMA foreign_key_check(muscle_volumes)"):
+        raise UnsupportedSchemaError("Cannot convert muscle_volumes with a missing volume plan")
+    _rebuild(db, "muscle_volumes")
+
+
 def _populate_missing_mappings(db: DatabaseHandler) -> None:
     """Early summaries joined the plan to the exercise's comma-separated muscle list."""
     with raw_text(db.connection):
@@ -397,11 +423,13 @@ def _populate_missing_mappings(db: DatabaseHandler) -> None:
 def convert_legacy_schema(
     db: DatabaseHandler,
     replacements: tuple[str, ...],
-) -> None:
-    """Convert a source whose verified backup is bound to this reservation."""
+) -> int:
+    """Convert the verified source and return the number of broken links cleared."""
+    schema = schema_objects(db.connection)
+    october_log = _table_matches(schema, "workout_log", _OCTOBER_LOG)
     original_tables = {
         name: _columns(db, name)
-        for name, (kind, _, _) in schema_objects(db.connection).items()
+        for name, (kind, _, _) in schema.items()
         if kind == "table" and not name.startswith("sqlite_")
     }
     new_metadata = tuple(
@@ -434,6 +462,14 @@ def convert_legacy_schema(
     if _stored_rows(db, "sqlite_sequence", ("name", "seq")) != sequences:
         raise UnsupportedSchemaError("Conversion would change existing ID sequences")
 
+    # First prove that every original value survived the copy. Only the early
+    # non-cascading log could retain a reference after its plan was deleted.
+    cleared = 0
+    if october_log:
+        cleared = db.execute_query(
+            "UPDATE workout_log SET workout_plan_id = NULL WHERE workout_plan_id IS NOT NULL "
+            "AND NOT EXISTS (SELECT 1 FROM user_selection WHERE id = workout_log.workout_plan_id)"
+        )
     violation = db.fetch_one("PRAGMA foreign_key_check")
     if violation:
         raise UnsupportedSchemaError(
@@ -444,3 +480,4 @@ def convert_legacy_schema(
     upgrade_protected_catalog(db, new_metadata=new_metadata, scan=True)
     if db.fetch_one("PRAGMA foreign_key_check"):
         raise UnsupportedSchemaError("The upgraded catalog has an invalid foreign key")
+    return cleared

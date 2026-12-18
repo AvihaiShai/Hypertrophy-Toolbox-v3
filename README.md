@@ -186,7 +186,9 @@ Once you are satisfied, delete the `database.broken.db*` files yourself; nothing
 ### Good to know
 
 - **If the database is corrupted, the app does not recover your data for you.** It renames the damaged file to `database.db.corrupted_<timestamp>`, starts with an empty database and shows a notice on every page naming that file and the snapshot folder. That file is worth keeping too — but note it deletes the `-wal` and `-shm` files first, so the quarantined copy loses whatever was still only in them. One more reason to copy things out before you restart.
-- Supported October and November 2025 databases upgrade with saved plan positions and log links intact. Logs without a plan link remain unlinked. Missing positions are assigned in ID order.
+- Supported October and November 2025 databases keep saved plan positions and valid log links. If a deleted plan left a broken link in an October-format log, the upgrade keeps the log and clears only that link. The verified pre-upgrade backup retains the old link. Unlinked logs stay unlinked. Missing positions are assigned in ID order.
+- Startup also repairs older volume plans that could not be deleted. Your plans and muscle targets stay in place until you delete a plan.
+- Upgraded catalogs keep their original labels. Some older labels may miss today's filters until [#966](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/966) is complete.
 - **If the app cannot upgrade a database safely, nothing was changed.** Missing exercise records, broken plan links or conflicting values can cause refusal. Keep the file the message names.
 - **A Backup Center restore replaces your whole current plan and deletes your workout log.** Do not reach for it while you are investigating a lost or corrupted database — finish the file steps above first.
 - The Backup Center also has its own entries under **Auto Recovery**. Those are a different thing with a different limit, stored inside the database, and unrelated to the snapshot files described here.

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import sqlite3
 from collections.abc import Callable
 
 from utils.database import (
@@ -61,11 +62,22 @@ def table_exists(db, table_name):
 
 def initialize_exercise_order(db: DatabaseHandler | None = None) -> bool:
     """Add and backfill missing positions in a single transaction."""
-    if db is None:
+    if db is not None:
+        return _initialize_exercise_order(db, migrating=True)
+
+    # Inspect the column in the same snapshot before requesting a write lock.
+    # A busy writer may delay backfill, but must never hide a failed migration.
+    can_defer = False
+    try:
         with _DB_LOCK, DatabaseHandler() as handler:
-            handler.execute_query("BEGIN IMMEDIATE", commit=False)
+            handler.execute_query("BEGIN DEFERRED", commit=False)
+            can_defer = column_exists(handler, "user_selection", "exercise_order")
             return _initialize_exercise_order(handler, migrating=False)
-    return _initialize_exercise_order(db, migrating=True)
+    except sqlite3.Error:
+        if not can_defer:
+            raise
+        logger.warning("Deferred exercise order backfill after a database error", exc_info=True)
+        return False
 
 
 def _initialize_exercise_order(db: DatabaseHandler, *, migrating: bool) -> bool:

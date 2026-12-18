@@ -238,7 +238,7 @@ _SHIPPED_EARLY = (
         FOREIGN KEY (workout_plan_id) REFERENCES user_selection(id)
     )""",
 )
-_OCTOBER_VOLUME = (
+OCTOBER_VOLUME = (
     """CREATE TABLE muscle_volumes (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             plan_id INTEGER NOT NULL,
@@ -357,7 +357,7 @@ END""".replace("\n", "\r\n"),
 )
 
 SHIPPED_LAYOUTS = {
-    "shipped-oct30": _SHIPPED_COMMON + _SHIPPED_EARLY + _OCTOBER_VOLUME,
+    "shipped-oct30": _SHIPPED_COMMON + _SHIPPED_EARLY + OCTOBER_VOLUME,
     "shipped-nov11": _SHIPPED_COMMON + _SHIPPED_EARLY + _NOVEMBER_VOLUME,
     "shipped-nov15": _SHIPPED_COMMON + _NOVEMBER_VOLUME + _SHIPPED_NOVEMBER_15,
 }
@@ -365,8 +365,8 @@ SHIPPED_LAYOUTS = {
 # The volume initializer used CREATE TABLE IF NOT EXISTS. An October volume
 # table could outlive the catalog that was present when it was created.
 OCTOBER_VOLUME_LAYOUTS = {
-    "october-initialized": _SHIPPED_COMMON + _OCTOBER_VOLUME + OCTOBER_2025,
-    "november-after-october": _SHIPPED_COMMON + _OCTOBER_VOLUME + _SHIPPED_NOVEMBER_15,
+    "october-initialized": _SHIPPED_COMMON + OCTOBER_VOLUME + OCTOBER_2025,
+    "november-after-october": _SHIPPED_COMMON + OCTOBER_VOLUME + _SHIPPED_NOVEMBER_15,
 }
 
 
