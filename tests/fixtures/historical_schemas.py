@@ -52,7 +52,9 @@ _PLAN_COLUMNS = """
     weight REAL NOT NULL,
 """
 
-# utils/db_initializer.py at a578b8cc, 30 October 2025.
+# utils/db_initializer.py at a578b8cc613b279b7079f5a3a330dc647c4e9144
+# (Oct 30) and bf8484c73de93c81e46fc50cf989b5967e10bfee (Nov 11).
+# Both revisions use the same initializer blob.
 OCTOBER_2025 = (
     f"CREATE TABLE exercises (exercise_name TEXT PRIMARY KEY, {_EXERCISE_COLUMNS})",
     f"""CREATE TABLE user_selection ({_PLAN_COLUMNS}
@@ -65,21 +67,219 @@ OCTOBER_2025 = (
         FOREIGN KEY (workout_plan_id) REFERENCES user_selection(id))""",
 )
 
-# utils/database.py at the parent of e47bd515, 11 November 2025. Exercises are
-# keyed by id there, and both foreign keys already cascade.
+# utils/database.py at bf8484c73de93c81e46fc50cf989b5967e10bfee (Nov 11).
 NOVEMBER_2025_ID_KEYED = (
     f"""CREATE TABLE exercises (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         exercise_name TEXT UNIQUE NOT NULL, {_EXERCISE_COLUMNS})""",
-    f"""CREATE TABLE user_selection ({_PLAN_COLUMNS}
+    f"""CREATE TABLE user_selection ({_PLAN_COLUMNS.replace("rir INTEGER,", "rir INTEGER DEFAULT 0,")}
         FOREIGN KEY (exercise) REFERENCES exercises(exercise_name) ON DELETE CASCADE)""",
+    """CREATE TABLE workout_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        routine TEXT,
+        exercise TEXT,
+        planned_sets INTEGER,
+        planned_min_reps INTEGER,
+        planned_max_reps INTEGER,
+        planned_rir INTEGER,
+        planned_rpe REAL,
+        planned_weight REAL,
+        scored_min_reps INTEGER,
+        scored_max_reps INTEGER,
+        scored_rir INTEGER,
+        scored_rpe REAL,
+        scored_weight REAL,
+        last_progression_date DATE,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        workout_plan_id INTEGER,
+        FOREIGN KEY (workout_plan_id) REFERENCES user_selection(id) ON DELETE CASCADE)""",
+)
+
+# utils/db_initializer.py at e47bd515c375b05aa41f0a44e213e986de0d4bb1 (Nov 15).
+NOVEMBER_2025_NAME_KEYED = (
+    OCTOBER_2025[0],
+    "CREATE UNIQUE INDEX idx_exercise_name_nocase ON exercises(exercise_name COLLATE NOCASE)",
+    f"""CREATE TABLE exercise_isolated_muscles (
+        exercise_name TEXT NOT NULL,
+        muscle TEXT NOT NULL,
+        PRIMARY KEY (exercise_name, muscle),
+        FOREIGN KEY (exercise_name) REFERENCES exercises(exercise_name) ON DELETE CASCADE)""",
+    "CREATE INDEX idx_eim_muscle ON exercise_isolated_muscles(muscle)",
+    f"""CREATE TABLE user_selection ({_PLAN_COLUMNS}
+        FOREIGN KEY (exercise) REFERENCES exercises(exercise_name) ON DELETE CASCADE,
+        UNIQUE (routine, exercise, sets, min_rep_range, max_rep_range, rir, rpe, weight))""",
+    "CREATE INDEX idx_user_selection_exercise ON user_selection(exercise)",
     f"""CREATE TABLE workout_log (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         workout_plan_id INTEGER,
-        routine TEXT,
-        exercise TEXT, {_LOG_COLUMNS}
+        routine TEXT NOT NULL,
+        exercise TEXT NOT NULL, {_LOG_COLUMNS}
         FOREIGN KEY (workout_plan_id) REFERENCES user_selection(id) ON DELETE CASCADE)""",
 )
+
+# utils/maintenance.py::normalize_and_rebuild_eim at
+# 79c4161348351dbcd5bdd940e7e5fd0a02bd320b. The November script populated an
+# existing table. This maintenance function contains the extra-ID CREATE.
+EXTRA_ID_MAPPING = (
+    """CREATE TABLE exercise_isolated_muscles (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        exercise_name TEXT NOT NULL,
+        muscle TEXT NOT NULL)""",
+    """CREATE UNIQUE INDEX idx_eim_exercise_muscle
+        ON exercise_isolated_muscles(exercise_name, muscle)""",
+    "CREATE INDEX idx_eim_muscle ON exercise_isolated_muscles(muscle)",
+    "CREATE INDEX idx_eim_ex ON exercise_isolated_muscles(exercise_name)",
+)
+
+# utils/program_backup.py at 720cb0e4f3735d8c74148041ad524c721c7451ed
+# and 6b995352c378c6fd422a8af36ccfb09eaddbe0a8.
+def saved_program_schema(*, superset: bool) -> tuple[str, ...]:
+    optional = "superset_group TEXT DEFAULT NULL," if superset else ""
+    return (
+        """CREATE TABLE program_backups (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            note TEXT,
+            backup_type TEXT NOT NULL DEFAULT 'manual',
+            schema_version INTEGER NOT NULL DEFAULT 1,
+            item_count INTEGER NOT NULL DEFAULT 0,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE (name, created_at))""",
+        f"""CREATE TABLE program_backup_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            backup_id INTEGER NOT NULL,
+            routine TEXT NOT NULL,
+            exercise TEXT NOT NULL,
+            sets INTEGER NOT NULL,
+            min_rep_range INTEGER NOT NULL,
+            max_rep_range INTEGER NOT NULL,
+            rir INTEGER,
+            rpe REAL,
+            weight REAL NOT NULL,
+            exercise_order INTEGER,
+            {optional}
+            FOREIGN KEY (backup_id) REFERENCES program_backups(id) ON DELETE CASCADE)""",
+        "CREATE INDEX idx_backup_items_backup_id ON program_backup_items(backup_id)",
+        "CREATE INDEX idx_backups_type ON program_backups(backup_type)",
+        "CREATE INDEX idx_backups_created_at ON program_backups(created_at DESC)",
+    )
+
+
+def create_layout(
+    path: Path,
+    layout: str,
+    *,
+    logs: str = "mixed",
+    current_schema: Path | None = None,
+    journal: str = "DELETE",
+    mixed_order: bool = False,
+) -> Path:
+    """Create a scratch source with sparse IDs and literal values that startup can change.
+
+    "mixed" logs include a uniquely matchable NULL, an unmatched NULL, and a
+    linked log. "unlinked" leaves just the NULL links. "no-logs" keeps the
+    plan. "empty" leaves all tables empty.
+    """
+    schemas = {
+        "october": OCTOBER_2025,
+        "november-startup": OCTOBER_2025,
+        "november-id": NOVEMBER_2025_ID_KEYED,
+        "november-name": NOVEMBER_2025_NAME_KEYED,
+        "october-extra-mapping": OCTOBER_2025 + EXTRA_ID_MAPPING,
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if layout in ("current-extra-mapping", "current-order", "current"):
+        if current_schema is None:
+            raise ValueError("A current schema template is required")
+        path.write_bytes(current_schema.read_bytes())
+        schema = ()
+    else:
+        schema = schemas[layout]
+    with closing(sqlite3.connect(path)) as connection, connection:
+        assert connection.execute(f"PRAGMA journal_mode = {journal}").fetchone() == (journal.lower(),)
+        if layout == "current-extra-mapping":
+            connection.execute("DROP TABLE exercise_isolated_muscles")
+            schema = EXTRA_ID_MAPPING
+        if layout == "current-order":
+            connection.execute("ALTER TABLE user_selection DROP COLUMN exercise_order")
+        for statement in schema:
+            connection.execute(statement)
+        if logs != "empty":
+            _populate_layout(connection, layout, logs=logs, mixed_order=mixed_order)
+    return path
+
+
+def _populate_layout(
+    connection: sqlite3.Connection, layout: str, *, logs: str, mixed_order: bool
+) -> None:
+    catalog_values = [
+        ("  Stored Press  ", "CHEST", None, "barbell", "", ""),
+        ("Held Row", "BACK", "Traps", "dumbbell", None, "lats,traps"),
+        ("Gapped Squat", "QUADS", "", "", "manual", "quads"),
+    ]
+    fields = (
+        "exercise_name, primary_muscle_group, secondary_muscle_group, equipment, "
+        "utility, advanced_isolated_muscles"
+    )
+    if layout == "november-id":
+        connection.executemany(
+            f"INSERT INTO exercises (id, {fields}) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [(row_id, *row) for row_id, row in zip((3, 15, 24), catalog_values)],
+        )
+        connection.execute("UPDATE sqlite_sequence SET seq = 90 WHERE name = 'exercises'")
+    else:
+        connection.executemany(f"INSERT INTO exercises ({fields}) VALUES (?, ?, ?, ?, ?, ?)", catalog_values)
+
+    name_by_id = {20: "  Stored Press  ", 6: "Held Row", 35: "Gapped Squat", 12: "Held Row"}
+    connection.executemany(
+        "INSERT INTO user_selection (id, routine, exercise, sets, min_rep_range, max_rep_range, "
+        "rir, rpe, weight) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+            (20, "Upper B", name_by_id[20], 3, 6, 8, 2, 8.0, 50.25),
+            (6, "Upper A", name_by_id[6], 3, 6, 8, 2, 8.0, 50.25),
+            (35, "Lower", name_by_id[35], 5, 3, 5, None, None, 105.5),
+            (12, "Mixed", name_by_id[12], 4, 8, 12, 1, 9.5, 42.5),
+        ],
+    )
+    connection.execute("UPDATE sqlite_sequence SET seq = 120 WHERE name = 'user_selection'")
+    if mixed_order:
+        if not layout.startswith("current"):
+            connection.execute("ALTER TABLE user_selection ADD COLUMN exercise_order INTEGER")
+        connection.execute("UPDATE user_selection SET exercise_order = 1 WHERE id IN (6, 20)")
+        connection.execute("UPDATE user_selection SET exercise_order = 9 WHERE id = 12")
+    if logs in ("mixed", "unlinked"):
+        entries: list[tuple[int, int | None, str, str, str | None, str | None]] = [
+            (17, None, "Upper A", name_by_id[6], "", "2025-11-11 13:11:47.000700"),
+            (31, None, "Unmatched", "Free log entry", None, None),
+        ]
+        if logs == "mixed":
+            entries.insert(
+                0, (9, 20, "Upper B", name_by_id[20], "2025-10-30", "2025-10-30T12:07:05.123456+02:00")
+            )
+        connection.executemany(
+            "INSERT INTO workout_log (id, workout_plan_id, routine, exercise, planned_sets, "
+            "planned_min_reps, planned_max_reps, planned_rir, planned_rpe, planned_weight, "
+            "scored_weight, scored_min_reps, scored_max_reps, scored_rir, scored_rpe, "
+            "last_progression_date, created_at) VALUES (?, ?, ?, ?, 3, 6, 8, 2, 8.0, 50.25, "
+            "52.5, 6, 7, 1, 9.0, ?, ?)",
+            entries,
+        )
+        connection.execute("UPDATE sqlite_sequence SET seq = 75 WHERE name = 'workout_log'")
+
+    if layout.endswith("extra-mapping"):
+        connection.executemany(
+            "INSERT INTO exercise_isolated_muscles (id, exercise_name, muscle) VALUES (?, ?, ?)",
+            [(7, "Held Row", "rear delts"), (18, "Held Row", "biceps"), (33, "  Stored Press  ", "pecs")],
+        )
+        connection.execute("UPDATE sqlite_sequence SET seq = 80 WHERE name = 'exercise_isolated_muscles'")
+    elif layout in ("november-name", "current", "current-order"):
+        connection.execute("INSERT INTO exercise_isolated_muscles VALUES ('Held Row', 'rear delts')")
+    if layout.startswith("current"):
+        connection.execute(
+            "UPDATE exercises SET movement_pattern = 'historical pattern', "
+            "movement_subpattern = NULL, youtube_video_id = 'local video', media_path = '' "
+            "WHERE exercise_name = 'Held Row'"
+        )
 
 
 def build(path: Path, schema: tuple[str, ...], *, exercises: int = 5, logs: int = 1) -> Path:

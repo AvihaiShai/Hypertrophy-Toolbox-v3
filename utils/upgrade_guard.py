@@ -12,33 +12,33 @@ a failure stops startup.
 """
 from __future__ import annotations
 
-import hashlib
 import os
 import sqlite3
 import tempfile
 from contextlib import closing
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from utils.auto_backup import AUTO_BACKUP_DIRNAME, SNAPSHOT_STAMP_FORMAT
 from utils.catalog_upgrade import CATALOG_VERSION_TABLE
 from utils.database import DatabaseHandler
-from utils.db_initializer import UnsupportedSchemaError, has_supported_layout
+from utils.db_initializer import (
+    CATALOG_MARKER, UnsupportedSchemaError, has_supported_layout, preservation_markers,
+)
+from utils.legacy_upgrade import CORE_TABLES, check_empty_replacements, historical_replacements
 from utils.logger import get_logger
 from utils.runtime_migration import MigrationError, assert_sound, table_names
 from utils.runtime_paths import ensure_directory, publish_without_overwrite
 from utils.schema_registry import OWNED_TABLES_DROP_ORDER
+from utils.schema_snapshot import quote_identifier, schema_fingerprint
 
 logger = get_logger()
 
 PRE_UPGRADE_PREFIX = "pre_upgrade_"
 
-# The tables startup replaces when their layout is unsupported.
-_LAYOUT_CHECKED = ("exercises", "exercise_isolated_muscles", "user_selection", "workout_log")
-
 REQUIRED_TABLES = frozenset(
-    {*OWNED_TABLES_DROP_ORDER, *_LAYOUT_CHECKED, CATALOG_VERSION_TABLE}
+    {*OWNED_TABLES_DROP_ORDER, *CORE_TABLES, CATALOG_VERSION_TABLE}
 )
 
 # Every column an initializer adds to an existing table. A column missing here
@@ -77,6 +77,16 @@ class SchemaInspection:
     needs_backup: bool
 
 
+@dataclass(frozen=True)
+class UpgradeAuthorization:
+    """The inspected state an atomic startup operation is allowed to change."""
+
+    replacements: tuple[str, ...] | None
+    markers: frozenset[str]
+    missing_order: bool
+    fingerprint: dict[str, str] | None
+
+
 def _open_without_writing(database: Path) -> sqlite3.Connection:
     """Open the live database so that no statement can change it.
 
@@ -89,7 +99,7 @@ def _open_without_writing(database: Path) -> sqlite3.Connection:
 
 
 def _pragma(connection: sqlite3.Connection, name: str, table: str) -> list[dict]:
-    cursor = connection.execute(f'PRAGMA {name}("{table}")')
+    cursor = connection.execute(f"PRAGMA {name}({quote_identifier(table)})")
     names = [column[0] for column in cursor.description]
     return [dict(zip(names, row)) for row in cursor]
 
@@ -100,13 +110,15 @@ def inspect_schema(connection: sqlite3.Connection) -> SchemaInspection:
     if not tables:
         return SchemaInspection({}, (), False)
 
+    markers = preservation_markers(connection)
     blocked: dict[str, int] = {}
     pending = sorted(REQUIRED_TABLES - tables)
-    for table in _LAYOUT_CHECKED:
+    for table in CORE_TABLES:
         if table not in tables or has_supported_layout(
             table,
             _pragma(connection, "table_info", table),
             _pragma(connection, "foreign_key_list", table),
+            preserve_ids=CATALOG_MARKER in markers,
         ):
             continue
         rows = connection.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
@@ -119,32 +131,13 @@ def inspect_schema(connection: sqlite3.Connection) -> SchemaInspection:
             present = {row["name"] for row in _pragma(connection, "table_info", table)}
             pending += [f"{table}.{column}" for column in added if column not in present]
 
-    needs_backup = bool(pending) and any(
-        connection.execute(f'SELECT 1 FROM "{table}" LIMIT 1').fetchone()
-        for table in sorted(tables)
+    needs_backup = bool(blocked) or (
+        bool(pending) and any(
+            connection.execute(f"SELECT 1 FROM {quote_identifier(table)} LIMIT 1").fetchone()
+            for table in sorted(tables)
+        )
     )
     return SchemaInspection(blocked, tuple(pending), needs_backup)
-
-
-def _content_digests(connection: sqlite3.Connection) -> dict[str, str]:
-    """Hash each table's definition and every stored value."""
-    tables = table_names(connection)
-    digests = {}
-    # Text is compared as stored: a value that is not valid UTF-8 can be copied
-    # but not decoded.
-    connection.text_factory = bytes
-    try:
-        for table in tables:
-            definition = connection.execute(
-                "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)
-            ).fetchone()
-            digest = hashlib.sha256(repr(definition).encode("utf-8"))
-            for row in connection.execute(f'SELECT * FROM "{table}"'):
-                digest.update(repr(row).encode("utf-8"))
-            digests[table] = digest.hexdigest()
-    finally:
-        connection.text_factory = str
-    return digests
 
 
 def _verify_backup(copy: Path, expected: dict[str, str]) -> None:
@@ -156,7 +149,7 @@ def _verify_backup(copy: Path, expected: dict[str, str]) -> None:
     """
     with closing(sqlite3.connect(copy)) as connection:
         assert_sound(connection)
-        actual = _content_digests(connection)
+        actual = schema_fingerprint(connection)
     if actual != expected:
         differing = sorted(
             table for table in expected.keys() | actual.keys()
@@ -175,7 +168,7 @@ def _matches(copy: Path, expected: dict[str, str]) -> bool:
 
 def _write_backup(source: sqlite3.Connection, database: Path) -> Path:
     """Back *source* up beside *database* and verify it before it gets its name."""
-    expected = _content_digests(source)
+    expected = schema_fingerprint(source)
     folder = ensure_directory(database.parent / AUTO_BACKUP_DIRNAME)
     # A start that failed after its backup leaves the database unchanged, and
     # these files are never rotated, so a retry must not add another copy.
@@ -183,8 +176,11 @@ def _write_backup(source: sqlite3.Connection, database: Path) -> Path:
     if newest is not None and _matches(newest, expected):
         return newest
 
-    stamp = datetime.now().strftime(SNAPSHOT_STAMP_FORMAT)
-    target = folder / f"{PRE_UPGRADE_PREFIX}{stamp}.db"
+    timestamp = datetime.now()
+    target = folder / f"{PRE_UPGRADE_PREFIX}{timestamp:{SNAPSHOT_STAMP_FORMAT}}.db"
+    while target.exists():
+        timestamp += timedelta(seconds=1)
+        target = folder / f"{PRE_UPGRADE_PREFIX}{timestamp:{SNAPSHOT_STAMP_FORMAT}}.db"
     descriptor, temporary_name = tempfile.mkstemp(
         prefix=f".{target.name}.", suffix=".tmp", dir=folder
     )
@@ -209,11 +205,17 @@ def _backup_failed(database: Path, reason: Exception) -> UpgradeBackupError:
     )
 
 
-def prepare_schema_upgrade(database: Path) -> Path | None:
+def refused_upgrade(database: Path, reason: Exception | str) -> UnsupportedSchemaError:
+    return UnsupportedSchemaError(
+        f"{reason}. The upgrade stopped without changing the database. Keep this file: {database}"
+    )
+
+
+def prepare_schema_upgrade(database: Path) -> Path | UpgradeAuthorization | None:
     """Make an existing database safe to upgrade, or stop startup.
 
-    Returns the verified backup, or None when no schema change is needed or
-    there are no rows to protect.
+    Return atomic upgrade authorization, the backup for a regular additive
+    upgrade, or None when ordinary initialization can proceed without one.
     """
     database = database.resolve()
     if not database.is_file():
@@ -234,15 +236,29 @@ def prepare_schema_upgrade(database: Path) -> Path | None:
         raise _backup_failed(database, exc) from exc
 
 
-def _prepare(database: Path) -> Path | None:
+def _prepare(database: Path) -> Path | UpgradeAuthorization | None:
     with closing(_open_without_writing(database)) as connection:
         # One read transaction, so the inspection, the digests and the backup
         # all describe the same state.
         connection.execute("BEGIN")
-        inspection = inspect_schema(connection)
-        if inspection.blocked:
+        try:
+            inspection = inspect_schema(connection)
+            markers = preservation_markers(connection)
+            replacements = (
+                historical_replacements(connection, inspection.pending)
+                if not markers and (inspection.pending or inspection.blocked) else None
+            )
+            if replacements is None:
+                check_empty_replacements(connection, inspection.pending)
+        except UnsupportedSchemaError as exc:
+            raise refused_upgrade(database, exc) from exc
+        blocked = {
+            name: rows for name, rows in inspection.blocked.items()
+            if name not in (replacements or ())
+        }
+        if blocked:
             tables = ", ".join(
-                f"{table} ({rows} rows)" for table, rows in inspection.blocked.items()
+                f"{table} ({rows} rows)" for table, rows in blocked.items()
             )
             logger.error("Unsupported schema in %s: %s", database, tables)
             raise UnsupportedSchemaError(
@@ -250,11 +266,23 @@ def _prepare(database: Path) -> Path | None:
                 f"this version cannot upgrade it without deleting data from: {tables}. The "
                 f"app has stopped and has not changed the database. Keep this file: {database}"
             )
-        if not inspection.needs_backup:
-            return None
+        # Replace an incompatible empty plan before looking for IDs to order.
+        missing_order = (
+            "user_selection.exercise_order" in inspection.pending
+            and "user_selection" not in inspection.pending
+        )
+        atomic = replacements is not None or bool(markers) or missing_order
+        backup = None
         try:
-            backup = _write_backup(connection, database)
+            fingerprint = schema_fingerprint(connection) if atomic and (
+                replacements is not None or inspection.pending
+            ) else None
+            if inspection.needs_backup:
+                backup = _write_backup(connection, database)
         except (MigrationError, sqlite3.Error, OSError) as exc:
             raise _backup_failed(database, exc) from exc
-    logger.info("Backed up %s to %s before upgrading its schema", database, backup)
+    if backup is not None:
+        logger.info("Backed up %s to %s before upgrading its schema", database, backup)
+    if atomic:
+        return UpgradeAuthorization(replacements, markers, missing_order, fingerprint)
     return backup

@@ -79,6 +79,38 @@ class UnsupportedSchemaError(RuntimeError):
     """Startup would have to delete stored rows to bring a table up to date."""
 
 
+CATALOG_MARKER = "ix_953_catalog_name_v1"
+PLAN_MARKER = "ix_953_plan_order_v1"
+_MARKER_DEFINITIONS = {
+    CATALOG_MARKER: ("exercises", "exercise_name COLLATE NOCASE"),
+    PLAN_MARKER: ("user_selection", "exercise_order"),
+}
+
+
+def marker_sql(name: str) -> str:
+    table, key = _MARKER_DEFINITIONS[name]
+    return f"CREATE INDEX {name} ON {table}({key})"
+
+
+def preservation_markers(connection: sqlite3.Connection) -> frozenset[str]:
+    """Require the exact versioned definition, including its table and key."""
+    markers = set()
+    for kind, name, table, sql in connection.execute(
+        "SELECT type, name, tbl_name, sql FROM sqlite_schema "
+        "WHERE lower(name) GLOB 'ix_953_*'"
+    ):
+        definition = _MARKER_DEFINITIONS.get(name)
+        if (
+            kind != "index" or definition is None or definition[0] != table
+            or sql != marker_sql(name)
+        ):
+            raise UnsupportedSchemaError(f"Invalid historical preservation index: {name}")
+        markers.add(name)
+    if PLAN_MARKER in markers and CATALOG_MARKER not in markers:
+        raise UnsupportedSchemaError("Historical plan index has no catalog preservation index")
+    return frozenset(markers)
+
+
 def _has_cascading_key(
     foreign_keys: list[dict], column: str, parent: str, parent_column: str
 ) -> bool:
@@ -93,18 +125,31 @@ def _has_cascading_key(
     return key is not None and (key["on_delete"] or "").upper() == "CASCADE"
 
 
-def has_supported_layout(table: str, columns: list[dict], foreign_keys: list[dict]) -> bool:
+def has_supported_layout(
+    table: str, columns: list[dict], foreign_keys: list[dict], *, preserve_ids: bool = False,
+) -> bool:
     """Return False when startup can only replace *table* by dropping it.
 
     Takes ``PRAGMA table_info`` and ``PRAGMA foreign_key_list`` rows.
     """
     if table == "exercises":
         primary_key = next((row["name"] for row in columns if row["pk"] == 1), None)
-        return primary_key == "exercise_name"
+        return primary_key == "exercise_name" or (
+            preserve_ids and primary_key == "id"
+            and any(row["name"] == "exercise_name" and row["notnull"] for row in columns)
+        )
     if table == "exercise_isolated_muscles":
         first = foreign_keys[0] if foreign_keys else {}
         return (
-            {row["name"] for row in columns} == {"exercise_name", "muscle"}
+            (
+                {row["name"] for row in columns} == {"exercise_name", "muscle"}
+                or (
+                    preserve_ids
+                    and {row["name"] for row in columns} == {"id", "exercise_name", "muscle"}
+                    and any(row["name"] == "id" and row["pk"] == 1 for row in columns)
+                    and first.get("on_delete") == "CASCADE"
+                )
+            )
             and first.get("table") == "exercises"
             and first.get("from") == "exercise_name"
             and first.get("to") == "exercise_name"
@@ -116,11 +161,14 @@ def has_supported_layout(table: str, columns: list[dict], foreign_keys: list[dic
     raise ValueError(f"no layout rule for table {table}")
 
 
-def _drop_unsupported_layout(db: DatabaseHandler, table: str) -> None:
+def _drop_unsupported_layout(
+    db: DatabaseHandler, table: str, *, preserve_ids: bool = False,
+) -> None:
     """Drop *table* when its layout is unsupported, but never while it holds rows."""
     columns = db.fetch_all(f"PRAGMA table_info({table})")
     if not columns or has_supported_layout(
-        table, columns, db.fetch_all(f"PRAGMA foreign_key_list({table})")
+        table, columns, db.fetch_all(f"PRAGMA foreign_key_list({table})"),
+        preserve_ids=preserve_ids,
     ):
         return
     if db.fetch_one(f"SELECT 1 FROM {table} LIMIT 1"):
@@ -130,13 +178,19 @@ def _drop_unsupported_layout(db: DatabaseHandler, table: str) -> None:
     db.execute_query(f"DROP TABLE {table}")
 
 
-def _initialize_exercises_table(db: DatabaseHandler) -> None:
-    _drop_unsupported_layout(db, "exercises")
+def _initialize_exercises_table(
+    db: DatabaseHandler, *, preserve_ids: bool = False, create_with_ids: bool = False,
+) -> None:
+    _drop_unsupported_layout(db, "exercises", preserve_ids=preserve_ids)
 
+    name_key = (
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, exercise_name TEXT UNIQUE NOT NULL"
+        if create_with_ids else "exercise_name TEXT PRIMARY KEY"
+    )
     db.execute_query(
-        """
+        f"""
         CREATE TABLE IF NOT EXISTS exercises (
-            exercise_name TEXT PRIMARY KEY,
+            {name_key},
             primary_muscle_group TEXT,
             secondary_muscle_group TEXT,
             tertiary_muscle_group TEXT,
@@ -176,10 +230,16 @@ def _initialize_exercises_table(db: DatabaseHandler) -> None:
     )
 
 
-def _initialize_isolated_muscles_table(db: DatabaseHandler) -> None:
-    _drop_unsupported_layout(db, "exercise_isolated_muscles")
+def _initialize_isolated_muscles_table(
+    db: DatabaseHandler, *, preserve_ids: bool = False, create_with_ids: bool = False,
+) -> None:
+    _drop_unsupported_layout(db, "exercise_isolated_muscles", preserve_ids=preserve_ids)
 
-    db.execute_query(EXERCISE_ISOLATED_MUSCLES_DDL)
+    ddl = EXERCISE_ISOLATED_MUSCLES_DDL
+    if create_with_ids:
+        ddl = ddl.replace("exercise_name TEXT", "id INTEGER PRIMARY KEY AUTOINCREMENT, exercise_name TEXT")
+        ddl = ddl.replace("PRIMARY KEY (exercise_name, muscle)", "UNIQUE (exercise_name, muscle)")
+    db.execute_query(ddl)
     db.execute_query(
         """
         CREATE INDEX IF NOT EXISTS idx_eim_muscle
@@ -188,8 +248,8 @@ def _initialize_isolated_muscles_table(db: DatabaseHandler) -> None:
     )
 
 
-def _initialize_user_selection_table(db: DatabaseHandler) -> None:
-    if os.getenv("TESTING") == "1":
+def _initialize_user_selection_table(db: DatabaseHandler, *, retain_plan: bool = False) -> None:
+    if not retain_plan and os.getenv("TESTING") == "1":
         db.execute_query("DROP TABLE IF EXISTS user_selection")
     else:
         _drop_unsupported_layout(db, "user_selection")
@@ -242,8 +302,8 @@ def _initialize_user_selection_table(db: DatabaseHandler) -> None:
     )
 
 
-def _initialize_workout_log_table(db: DatabaseHandler) -> None:
-    if os.getenv("TESTING") == "1":
+def _initialize_workout_log_table(db: DatabaseHandler, *, retain_plan: bool = False) -> None:
+    if not retain_plan and os.getenv("TESTING") == "1":
         db.execute_query("DROP TABLE IF EXISTS workout_log")
     else:
         _drop_unsupported_layout(db, "workout_log")
@@ -552,7 +612,10 @@ def _repair_known_exercise_metadata(db: DatabaseHandler) -> None:
         logger.info("Repaired %s known exercise metadata value%s", updates, "s" if updates != 1 else "")
 
 
-def initialize_database(force: bool = False) -> None:
+def initialize_database(
+    force: bool = False, *, db: DatabaseHandler | None = None,
+    preserve_catalog: bool = False, preserve_plan: bool = False,
+) -> None:
     """Initialise all required tables and supporting indexes.
     
     Thread-safe: Uses locking to prevent concurrent initialization
@@ -562,6 +625,10 @@ def initialize_database(force: bool = False) -> None:
         force: If True, skip the initialization guard (useful for tests)
     """
     global _INITIALIZATION_COMPLETE
+
+    if db is not None:
+        _initialize_base(db, preserve_catalog=preserve_catalog, preserve_plan=preserve_plan)
+        return
     
     # Quick check without lock (optimization)
     if _INITIALIZATION_COMPLETE and not force and os.getenv("TESTING") != "1":
@@ -577,19 +644,30 @@ def initialize_database(force: bool = False) -> None:
         logger.info("Starting database initialization...")
         
         with DatabaseHandler() as db:
-            _initialize_exercises_table(db)
-            _initialize_isolated_muscles_table(db)
-            _initialize_user_selection_table(db)
-            _initialize_workout_log_table(db)
-            _backfill_workout_log_plan_ids(db)
-            _normalize_equipment_values(db)
-            _normalize_muscle_group_values(db)
-            _trim_exercise_name_whitespace(db)
-            _repair_known_exercise_metadata(db)
-            _populate_movement_patterns(db)
+            _initialize_base(db)
         
         _INITIALIZATION_COMPLETE = True
         logger.info("Database initialization complete")
+
+
+def _initialize_base(
+    db: DatabaseHandler, *, preserve_catalog: bool = False, preserve_plan: bool = False,
+) -> None:
+    markers = preservation_markers(db.connection)
+    preserve_catalog = preserve_catalog or CATALOG_MARKER in markers
+    preserve_plan = preserve_plan or PLAN_MARKER in markers
+    _initialize_exercises_table(db, preserve_ids=preserve_catalog)
+    _initialize_isolated_muscles_table(db, preserve_ids=preserve_catalog)
+    _initialize_user_selection_table(db, retain_plan=preserve_plan)
+    _initialize_workout_log_table(db, retain_plan=preserve_plan)
+    if not preserve_plan:
+        _backfill_workout_log_plan_ids(db)
+    if not preserve_catalog:
+        _normalize_equipment_values(db)
+        _normalize_muscle_group_values(db)
+        _trim_exercise_name_whitespace(db)
+        _repair_known_exercise_metadata(db)
+        _populate_movement_patterns(db)
 
 
 def _populate_movement_patterns(db: DatabaseHandler) -> None:

@@ -433,7 +433,7 @@ current templates — the page's rows are server-rendered, so the log page never
 them. Both are listed in *Known discrepancies* below. The log is also a sheet in Export All
 Tables, which refuses when the saved plan is empty. Clearing the plan, or deleting a plan row,
 also deletes the log rows imported from it, so an empty saved plan leaves only detached log rows:
-older rows with no plan link that the startup backfill could not match. No control exports those
+older rows with no plan link. Historical conversions keep those links empty, including when a matching plan row exists. No control exports those
 while the plan is empty. Opening `/export_workout_log` directly in the browser still downloads
 them.
 
@@ -951,14 +951,16 @@ in-application restore.
 
 ### Backup before a database upgrade
 
-When an existing database holds data but lacks tables or columns that this version needs, startup
+When an existing database holds data and needs tables, columns or a layout conversion, startup
 first copies it to `data/auto_backup/pre_upgrade_<timestamp>.db` and checks every stored value in
 the copy. The number of exercises does not matter, and these files are never deleted automatically. If the
 copy cannot be made or checked, the application does not start and the database stays as it was.
 
-Startup also stops, before changing anything, when a table in an older layout holds rows that an
-upgrade would have to delete. The message names the tables, their row counts and the database file.
-The October 2025 layout is one of these.
+Startup converts supported October and November 2025 layouts while preserving plan and log rows,
+saved positions and links. Logs with no plan link remain unlinked. Missing positions are assigned
+in ID order after the highest saved position. Startup refuses layouts or values it cannot preserve
+safely, including missing exercise parents, broken non-empty plan links and conflicting keys. The
+database remains unchanged.
 
 ### Quarantined-database notice
 

@@ -214,6 +214,12 @@ Owned by `utils/db_initializer.py` and refreshed by `utils/catalog_upgrade.py`. 
 only tables that arrive with data. They are deliberately **absent** from
 `OWNED_TABLES_DROP_ORDER`, so the catalog survives an erase.
 
+Historical catalog and mapping variants can retain numeric primary keys and their sequences.
+Exercise names and mapping pairs remain unique, and mapping exercise references cascade on
+deletion. Converted catalogs retain existing metadata, including NULLs. A later seed refresh can
+add missing exercises and mappings and populate metadata columns introduced in that upgrade.
+Erase retains the catalog and its protection.
+
 #### `exercises`
 
 The exercise catalog: 1,897 rows in the shipped seed.
@@ -313,7 +319,8 @@ distinct, so two rows differing only by a NULL are both allowed.
 Five columns genuinely arrive by `ALTER TABLE` on a fresh build: `execution_style`,
 `time_cap_seconds`, `emom_interval_seconds`, `emom_rounds` from `utils/db_initializer.py`, and
 `exercise_order` from `utils/schema_registry.py` — which also backfills existing rows. That is why
-they sit at the end of the column order.
+they sit at the end of the column order. Historical conversions retain saved positions and assign
+missing positions in ID order after the highest saved position.
 
 `superset_group` is the exception that looks like one and is not: it is declared in the
 `CREATE TABLE` above, and its `ALTER` is a guarded upgrade path for databases that predate it.

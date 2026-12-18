@@ -114,20 +114,31 @@ seeds a clean database after finding real data.
 
 ## Schema upgrades (`utils/upgrade_guard.py`)
 `prepare_schema_upgrade()` runs in `init_runtime()` before the first initializer. It
-inspects the whole existing database on a connection that cannot write, then:
-- raises `UnsupportedSchemaError` if an initializer would have to drop a table that holds
-  rows. `_drop_unsupported_layout()` in `utils/db_initializer.py` refuses the same thing for
-  callers that skip startup;
-- otherwise, if tables or columns are missing and any table holds a row, writes
-  `auto_backup/pre_upgrade_<stamp>.db`, verifies every stored value and raises
-  `UpgradeBackupError` if it cannot. Snapshot rotation never deletes these files.
+inspects the existing database on a connection that cannot write.
+
+1. Refuse unsupported layouts or values that cannot be preserved. Missing exercise parents,
+   dangling non-NULL plan links and conflicting keys are examples.
+2. When any table holds a row and an upgrade needs missing tables, columns or a layout rebuild,
+   write `auto_backup/pre_upgrade_<stamp>.db` and verify the copy. Raise `UpgradeBackupError`
+   if verification fails. Snapshot rotation never deletes these files.
+3. Convert supported historical layouts atomically. Preserve IDs, sequences, mappings, saved
+   positions and links, including NULL log links. Assign missing positions in ID order after the
+   highest saved position. Roll back on failure.
 
 It opens the file with `sqlite3` directly because `DatabaseHandler` can switch the journal mode
 or quarantine the file, and the inspection must come before any change.
 
+During conversion, `migration_transaction()` owns the `DatabaseHandler`. Schema and
+row comparisons read its existing connection directly so they see the uncommitted
+changes and can compare raw SQLite text bytes. Writes use the handler.
+
 When an initializer adds a column to an existing table, add it to `ADDED_COLUMNS`. A new table
 belongs in `OWNED_TABLES_DROP_ORDER` or `REQUIRED_TABLES`. `tests/test_upgrade_guard.py` fails if
 either is missed, because that change would run without a backup.
+
+Conversion records separate catalog and plan protection. Catalog protection preserves historical
+values across initializer paths. Plan protection prevents inference of retained NULL links. Erase
+retains catalog protection and removes plan protection.
 
 ## Catalog upgrades (`utils/catalog_upgrade.py`)
 The seed only initializes a new install. `upgrade_catalog_from_seed()` brings an
@@ -142,7 +153,9 @@ Additive and update-only. It inserts exercises the runtime database lacks
 lets a user rewrite an exercise's muscle groups, equipment, mechanic, and
 difficulty — including on catalog exercises — and derives
 `exercise_isolated_muscles` from `advanced_isolated_muscles`. A `NULL` shipped
-value never overwrites a populated one.
+value never overwrites a populated one. Protected historical catalogs retain existing metadata.
+Missing shipped exercises and mappings can be added, and metadata columns introduced by the same
+upgrade can be populated.
 
 The trigger is a SHA-256 over the shipped catalog's rows, recorded in
 `catalog_version` (catalog metadata, deliberately not in
@@ -170,8 +183,9 @@ init_runtime():
   utils.config.DB_FILE = ...      ← whatever that decided (legacy path on failure)
   bootstrap_runtime_database()    ← copies catalog seed only when DB_FILE is missing
   prepare_schema_upgrade()        ← inspects, backs up or refuses; skipped when the seed just ran
-  run_all_initializers(force_base=False)  ← canonical schema registry sequence
-  upgrade_catalog_from_seed()     ← additive catalog refresh; skipped when the seed just ran
+  historical conversion: rebuild, run registry and apply protected catalog in one transaction
+  protected restart: maintain missing positions and apply protected catalog updates
+  ordinary startup: run_all_initializers(force_base=False), then upgrade_catalog_from_seed() unless seeded
   create_startup_backup(require_user_data=True)  ← skipped for the first-run seed copy and when no owned table holds a row
 ```
 Under the reloader only the serving child of `python app.py` calls it. The per-table

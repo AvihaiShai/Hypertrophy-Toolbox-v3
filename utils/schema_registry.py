@@ -1,8 +1,12 @@
 """Canonical database schema initialization and owned-table registry."""
 from __future__ import annotations
 
+import math
+from collections.abc import Callable
+
 from utils.database import (
     DatabaseHandler,
+    _DB_LOCK,
     add_body_composition_snapshots_table,
     add_fatigue_context_settings_table,
     add_progression_goals_table,
@@ -11,7 +15,7 @@ from utils.database import (
     add_volume_tracking_tables,
 )
 from utils.catalog_upgrade import add_catalog_version_table
-from utils.db_initializer import initialize_database
+from utils.db_initializer import UnsupportedSchemaError, initialize_database
 from utils.logger import get_logger
 from utils.program_backup import initialize_backup_tables
 
@@ -55,85 +59,98 @@ def table_exists(db, table_name):
     return result is not None
 
 
-def initialize_exercise_order():
-    """Initialize or update the order column in user_selection table."""
-    try:
-        with DatabaseHandler() as db:
-            # First check if the table exists
-            if not table_exists(db, 'user_selection'):
-                logger.debug("user_selection table does not exist yet, skipping exercise order initialization")
-                return True
+def initialize_exercise_order(db: DatabaseHandler | None = None) -> bool:
+    """Add and backfill missing positions in a single transaction."""
+    if db is None:
+        with _DB_LOCK, DatabaseHandler() as handler:
+            handler.execute_query("BEGIN IMMEDIATE", commit=False)
+            return _initialize_exercise_order(handler, migrating=False)
+    return _initialize_exercise_order(db, migrating=True)
 
-            # Check if column exists using PRAGMA
-            if column_exists(db, 'user_selection', 'exercise_order'):
-                logger.debug("Exercise order column already exists")
-                # Check for any NULL exercise_order values and initialize them
-                null_count = db.fetch_one(
-                    "SELECT COUNT(*) as count FROM user_selection WHERE exercise_order IS NULL"
-                )
-                if null_count and null_count.get('count', 0) > 0:
-                    logger.info(f"Found {null_count['count']} rows with NULL exercise_order, initializing...")
-                    # Get max existing order
-                    max_order = db.fetch_one(
-                        "SELECT COALESCE(MAX(exercise_order), 0) as max_order FROM user_selection"
-                    )
-                    current_order = (max_order.get('max_order', 0) or 0) if max_order else 0
 
-                    # Get rows with NULL order, sorted by id (oldest first)
-                    null_rows = db.fetch_all(
-                        "SELECT id FROM user_selection WHERE exercise_order IS NULL ORDER BY id"
-                    )
-                    for row in null_rows:
-                        current_order += 1
-                        db.execute_query(
-                            "UPDATE user_selection SET exercise_order = ? WHERE id = ?",
-                            (current_order, row['id'])
-                        )
-                    logger.info(f"Initialized exercise_order for {len(null_rows)} rows")
-            else:
-                logger.info("Adding exercise_order column")
-                # Add the column
-                db.execute_query("ALTER TABLE user_selection ADD COLUMN exercise_order INTEGER")
-
-                # Initialize with sequential order
-                db.execute_query("""
-                    UPDATE user_selection
-                    SET exercise_order = (
-                        SELECT ROW_NUMBER() OVER (ORDER BY routine, exercise)
-                        FROM user_selection AS t2
-                        WHERE t2.id = user_selection.id
-                    )
-                """)
-                logger.info("Exercise order column initialized")
-
+def _initialize_exercise_order(db: DatabaseHandler, *, migrating: bool) -> bool:
+    if not table_exists(db, "user_selection"):
         return True
-    except Exception as e:
-        logger.exception("Error initializing exercise order")
-        return False
+    ensure_exercise_order_column(db)
+
+    missing = db.fetch_all(
+        "SELECT id FROM user_selection WHERE exercise_order IS NULL ORDER BY id"
+    )
+    if missing:
+        # Distinguish blank and unreadable legacy values without decoding them.
+        maximum = db.fetch_one(
+            "SELECT CASE WHEN typeof(pos) = 'text' THEN CAST(pos AS BLOB) ELSE pos END AS position "
+            "FROM (SELECT COALESCE(MAX(exercise_order), 0) AS pos FROM user_selection)"
+        )
+        assert maximum is not None
+        position = maximum["position"]
+        # Reorder accepts fractional positions. Keep the normal +1 behavior
+        # on current plans, and append integers during schema conversion.
+        limit = (1 << 63) - 1
+        if migrating:
+            if isinstance(position, float) and math.isfinite(position):
+                position = math.floor(position)
+            if not isinstance(position, int) or not -(1 << 63) <= position <= limit - len(missing):
+                raise UnsupportedSchemaError("Missing exercise positions cannot fit in SQLite integers")
+        elif not position:
+            position = 0
+        elif not isinstance(position, (int, float)):
+            logger.warning("Cannot append to the saved exercise order, leaving missing positions unchanged")
+            return False
+        updates = []
+        for row in missing:
+            if isinstance(position, int) and position == limit:
+                # Ordinary startup historically fills every representable position.
+                logger.warning("No more integer exercise positions are available")
+                break
+            position += 1
+            updates.append((position, row["id"]))
+        if updates:
+            db.executemany(
+                "UPDATE user_selection SET exercise_order = ? WHERE id = ?",
+                updates,
+                commit=False,
+            )
+        return len(updates) == len(missing)
+    return True
 
 
-def run_all_initializers(*, force_base: bool = False) -> None:
+def ensure_exercise_order_column(db: DatabaseHandler) -> None:
+    if not column_exists(db, "user_selection", "exercise_order"):
+        db.execute_query(
+            "ALTER TABLE user_selection ADD COLUMN exercise_order INTEGER", commit=False,
+        )
+
+
+def run_all_initializers(
+    *, force_base: bool = False, db: DatabaseHandler | None = None,
+    preserve_catalog: bool = False, preserve_plan: bool = False,
+) -> None:
     """Run every schema initializer in the canonical startup order."""
     logger.info("Initializing database...")
-    initialize_database(force=force_base)
-    logger.info("Adding progression goals table...")
-    add_progression_goals_table()
-    logger.info("Adding volume tracking tables...")
-    add_volume_tracking_tables()
-    logger.info("Adding user profile tables...")
-    add_user_profile_tables()
-    logger.info("Adding body composition snapshots table...")
-    add_body_composition_snapshots_table()
-    logger.info("Adding strength calibration tables...")
-    add_strength_calibration_tables()
-    logger.info("Adding fatigue context settings table...")
-    add_fatigue_context_settings_table()
-    logger.info("Initializing exercise order...")
-    initialize_exercise_order()
-    logger.info("Initializing backup tables...")
-    initialize_backup_tables()
-    logger.info("Adding catalog version table...")
-    add_catalog_version_table()
+    if db is None:
+        initialize_database(force=force_base)
+    else:
+        initialize_database(
+            db=db, preserve_catalog=preserve_catalog, preserve_plan=preserve_plan,
+        )
+    steps: tuple[tuple[str, Callable], ...] = (
+        ("Adding progression goals table", add_progression_goals_table),
+        ("Adding volume tracking tables", add_volume_tracking_tables),
+        ("Adding user profile tables", add_user_profile_tables),
+        ("Adding body composition snapshots table", add_body_composition_snapshots_table),
+        ("Adding strength calibration tables", add_strength_calibration_tables),
+        ("Adding fatigue context settings table", add_fatigue_context_settings_table),
+        ("Initializing exercise order", initialize_exercise_order),
+        ("Initializing backup tables", initialize_backup_tables),
+        ("Adding catalog version table", add_catalog_version_table),
+    )
+    for message, initialize in steps:
+        logger.info("%s...", message)
+        if db is None:
+            initialize()
+        else:
+            initialize(db)
     logger.info("Database initialization complete")
 
 
