@@ -275,6 +275,7 @@ def api_restore_backup(backup_id: int):
             "VALIDATION_ERROR",
             _restore_refused_message(refused),
             400,
+            private_message=True,
             reason="RESTORE_REFUSED",
             rows=refused.rows,
             refused_item_ids=refused.item_ids,

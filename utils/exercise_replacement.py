@@ -285,7 +285,6 @@ def replace_exercise_for_selection(
             "Exercise replaced successfully",
             extra={
                 'exercise_id': exercise_id,
-                'routine': routine,
                 'old_exercise': current_exercise,
                 'new_exercise': new_exercise,
                 'muscle': muscle,

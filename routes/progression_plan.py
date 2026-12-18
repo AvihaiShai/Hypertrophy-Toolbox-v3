@@ -130,7 +130,7 @@ def progression_plan():
             ORDER BY routine, exercise
             """
             exercises = db.fetch_all(query)
-            logger.debug("Loaded progression exercises: %s", exercises)
+            logger.debug("Loaded progression exercises: %d", len(exercises))
             
             # Get existing progression goals
             goals_query = """
@@ -245,6 +245,7 @@ def get_suggestions():
             "INTERNAL_ERROR",
             annotate("Failed to get exercise suggestions", invalid_rows),
             500,
+            private_message=True,
         )
 
 

@@ -49,7 +49,7 @@ def carried(record: logging.LogRecord) -> list[str]:
     """Everything a record carries: its rendering, traceback included, and the text of every attribute.
 
     Handlers here print no ``extra`` field, but a record still holds one, such as
-    the shared slow-query warning's ``params``. Strings are searched as stored, so
+    the shared slow-query warning's ``param_count``. Strings are searched as stored, so
     a ``str`` subclass that formats as a placeholder still counts. Every exception
     reached, through ``exc_info`` or any attribute, is followed along
     ``__context__`` and ``__cause__`` to the end of its chain: ``from None`` hides

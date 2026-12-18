@@ -290,7 +290,7 @@ def read_plan_rows(db: DatabaseHandler, routine: str | None = None) -> list[dict
         f"SELECT {', '.join(columns)} FROM user_selection us "
         f"LEFT JOIN exercises e ON us.exercise = e.exercise_name {where} {order_by}"
     )
-    # The routine is bound masked: the shared slow-query warning attaches str(params) to its log record.
+    # Keep the masked binding as a safeguard even though SQL logging now counts parameters.
     params = (_MaskedText(routine),) if routine is not None else None
     return [dict(row) for row in db.fetch_all(query, params)]
 
@@ -302,8 +302,8 @@ READ_FAILURE_MESSAGE = "The plan could not be read for the routine review"
 class _MaskedText(str):
     """A routine name bound as an SQL parameter that never shows its text when formatted.
 
-    ``DatabaseHandler`` logs ``str(params)`` with a slow query, and a tuple formats
-    its items with ``repr()``, so both ``repr()`` and ``str()`` return a fixed token.
+    A tuple formats its items with ``repr()``, so both ``repr()`` and ``str()``
+    return a fixed token if a caller ever formats the parameters.
     sqlite3 binds the underlying text, so the query matches exactly as it would
     with a plain string. Used only at the SQL call site.
     """

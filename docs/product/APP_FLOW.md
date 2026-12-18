@@ -64,6 +64,12 @@ Three consequences that shape everything below:
 reach them. That is why several controls below have no listener registration you can grep for —
 the binding is the `onclick` attribute itself.
 
+## Routine names in requests and logs
+
+> **Routine names.** (1) In pages loaded after this change, no request the app's pages send carries a routine name in its URL, with one exception. When a person opens or reloads a Session Summary address that carries `?routine=<name>`, or returns to one with Back or Forward and the browser requests the page again, that page-load request carries the name. (2) No record the app writes through its logger carries a routine name in its message, its traceback or its attached fields. This covers the lines in `app.log` and the `[LEVEL] [request id] message` lines on the console.
+>
+> **Not covered.** The development server prints the request line of every request it receives, whoever sent it. A URL that carries a name therefore appears on the console in that line, once per request. This applies to the exception above, to a request from a Workout Plan tab that was opened before the upgrade and still runs the old script, to a bookmark of the removed route, and to a request from another program. The app's own log records for the removed route redact the name. Response bodies, the pages themselves, the database, exports, backups, and the browser's address bar and history hold routine names by design. Log files written before the change keep what they hold. A stored routine name that is not valid UTF-8 can appear in the error text of a failed read anywhere except Routine Review. Exercise names are not covered. The browser's developer-tools console is outside this guarantee. The app's own scripts write request URLs and error objects there (`static/js/modules/fetch-wrapper.js:245-286`). The URLs the app builds no longer carry a routine name (criterion 19), but no wider claim is made about that console.
+
 ## Third-party assets — all served locally
 
 **The application loads every asset from its own origin.** The server has no outbound calls, and
