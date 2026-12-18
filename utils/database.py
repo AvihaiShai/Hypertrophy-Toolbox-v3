@@ -6,6 +6,7 @@ import sqlite3
 import threading
 import time
 from collections.abc import Iterable, Mapping, Sequence
+from contextlib import contextmanager, nullcontext
 from datetime import date as _date, datetime as _datetime
 from pathlib import Path
 from typing import Any, Literal, Optional, Union, overload
@@ -299,10 +300,20 @@ class DatabaseHandler:
     concurrent write corruption, especially during Flask auto-reload.
     """
 
-    def __init__(self, database_path: Optional[str] = None) -> None:
+    def __init__(self, database_path: Optional[str] = None, *, migration: bool = False) -> None:
         # Use dynamic config lookup to support test overrides
         self.database_path = database_path or utils.config.DB_FILE
-        self.connection: sqlite3.Connection = get_db_connection(self.database_path)
+        self._migration = migration
+        self.connection: sqlite3.Connection
+        if migration:
+            # The upgrade guard already opened and inspected this file. Preserve
+            # its journal mode, bypass quarantine, and read raw SQLite values.
+            uri = Path(self.database_path).resolve().as_uri() + "?mode=rw"
+            self.connection = sqlite3.connect(uri, uri=True, timeout=30)
+            self.connection.row_factory = sqlite3.Row
+            self.connection.execute("PRAGMA foreign_keys = ON")
+        else:
+            self.connection = get_db_connection(self.database_path)
         self.cursor: sqlite3.Cursor = self.connection.cursor()
         self._owns_lock = False
 
@@ -337,7 +348,7 @@ class DatabaseHandler:
                 self.cursor.execute(query)
             else:
                 self.cursor.execute(query, prepared)
-            if commit:
+            if commit and not self._migration:
                 self.connection.commit()
             
             # Calculate query duration
@@ -367,7 +378,7 @@ class DatabaseHandler:
             return self.cursor.rowcount
         except sqlite3.Error as exc:  # pragma: no cover - logged for observability
             duration_ms = (time.time() - start_time) * 1000
-            if commit:
+            if commit and not self._migration:
                 self.connection.rollback()
             logger.error(
                 f"SQL error",
@@ -412,7 +423,7 @@ class DatabaseHandler:
                 self._owns_lock = True
             
             self.cursor.executemany(query, prepared_sets)
-            if commit:
+            if commit and not self._migration:
                 self.connection.commit()
             
             # Calculate query duration
@@ -430,7 +441,7 @@ class DatabaseHandler:
             return self.cursor.rowcount
         except sqlite3.Error as exc:  # pragma: no cover - logged for observability
             duration_ms = (time.time() - start_time) * 1000
-            if commit:
+            if commit and not self._migration:
                 self.connection.rollback()
             logger.error(
                 f"SQL executemany error",
@@ -514,13 +525,11 @@ class DatabaseHandler:
     # -- Lifetime management -------------------------------------------------
     def close(self) -> None:
         if getattr(self, "connection", None):
-            try:
-                # Checkpoint WAL file before closing (if WAL mode is active)
-                # This helps prevent corruption on unclean shutdowns
-                self.connection.execute("PRAGMA wal_checkpoint(TRUNCATE);")
-            except sqlite3.Error:
-                # Ignore errors if not in WAL mode
-                pass
+            if not self._migration:
+                try:
+                    self.connection.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+                except sqlite3.Error:
+                    pass
             self.connection.close()
             logger.debug("SQLite connection closed")
             self.connection = None  # type: ignore[assignment]
@@ -572,7 +581,27 @@ class DatabaseHandler:
             return tuple(params)
         return (params,)
 
-def add_progression_goals_table() -> None:
+@contextmanager
+def migration_transaction(database_path: str, *, rebuild: bool = False):
+    """Reserve a writer on an inspected file and commit only at the outer boundary."""
+    with _DB_LOCK:
+        db = DatabaseHandler(database_path, migration=True)
+        try:
+            if rebuild:
+                db.execute_query("PRAGMA foreign_keys = OFF")
+                db.execute_query("PRAGMA legacy_alter_table = ON")
+            db.execute_query("BEGIN IMMEDIATE")
+            yield db
+            db.connection.commit()
+        finally:
+            try:
+                db.connection.rollback()
+                db.execute_query("PRAGMA foreign_keys = ON")
+            finally:
+                db.close()
+
+
+def add_progression_goals_table(db: DatabaseHandler | None = None) -> None:
     """Module-level helper to create the progression goals table."""
     ddl = """
         CREATE TABLE IF NOT EXISTS progression_goals (
@@ -589,15 +618,16 @@ def add_progression_goals_table() -> None:
         )
     """
     # Serialize the column check and ALTER across simultaneous app startups.
-    with _DB_LOCK, DatabaseHandler() as db:
-        db.execute_query("BEGIN IMMEDIATE", commit=False)
-        db.execute_query(ddl, commit=False)
-        columns = db.fetch_all("PRAGMA table_info(progression_goals)")
+    with _DB_LOCK, (DatabaseHandler() if db is None else nullcontext(db)) as handler:
+        if db is None:
+            handler.execute_query("BEGIN IMMEDIATE", commit=False)
+        handler.execute_query(ddl, commit=False)
+        columns = handler.fetch_all("PRAGMA table_info(progression_goals)")
         if not any(column["name"] == "progression_option" for column in columns):
-            db.execute_query("ALTER TABLE progression_goals ADD COLUMN progression_option TEXT", commit=False)
+            handler.execute_query("ALTER TABLE progression_goals ADD COLUMN progression_option TEXT", commit=False)
 
 
-def add_volume_tracking_tables() -> None:
+def add_volume_tracking_tables(db: DatabaseHandler | None = None) -> None:
     """Ensure the volume tracking supporting tables exist."""
     ddl_volume_plans = """
         CREATE TABLE IF NOT EXISTS volume_plans (
@@ -617,13 +647,13 @@ def add_volume_tracking_tables() -> None:
             FOREIGN KEY (plan_id) REFERENCES volume_plans (id) ON DELETE CASCADE
         )
     """
-    with DatabaseHandler() as db:
-        db.execute_query(ddl_volume_plans)
-        db.execute_query(ddl_muscle_volumes)
-    add_volume_plan_activation_columns()
+    with (DatabaseHandler() if db is None else nullcontext(db)) as handler:
+        handler.execute_query(ddl_volume_plans)
+        handler.execute_query(ddl_muscle_volumes)
+    add_volume_plan_activation_columns(db)
 
 
-def add_user_profile_tables() -> None:
+def add_user_profile_tables(db: DatabaseHandler | None = None) -> None:
     """Ensure user profile demographics, lift, and preference tables exist."""
     ddl_user_profile = """
         CREATE TABLE IF NOT EXISTS user_profile (
@@ -653,7 +683,7 @@ def add_user_profile_tables() -> None:
             updated_at DATETIME
         )
     """
-    with DatabaseHandler() as db:
+    with (DatabaseHandler() if db is None else nullcontext(db)) as db:
         db.execute_query(ddl_user_profile)
         columns = {row["name"] for row in db.fetch_all("PRAGMA table_info(user_profile)")}
         if "week_start" not in columns:
@@ -747,7 +777,7 @@ def upsert_user_profile_preference(
         handler.execute_query(query, params)
 
 
-def add_strength_calibration_tables() -> None:
+def add_strength_calibration_tables(db: DatabaseHandler | None = None) -> None:
     """Ensure the learned-calibration tables exist (additive + idempotent).
 
     ``learned_strength_calibrations`` holds one recomputed row per exercise;
@@ -822,14 +852,14 @@ def add_strength_calibration_tables() -> None:
             UNIQUE(source_exercise_name, target_exercise_name)
         )
     """
-    with DatabaseHandler() as db:
+    with (DatabaseHandler() if db is None else nullcontext(db)) as db:
         db.execute_query(ddl_calibrations)
         db.execute_query(ddl_settings)
         db.execute_query(ddl_transfer_ratios)
         db.execute_query(ddl_ignored_transfers)
 
 
-def add_fatigue_context_settings_table() -> None:
+def add_fatigue_context_settings_table(db: DatabaseHandler | None = None) -> None:
     """Ensure the fatigue-context settings table exists (additive + idempotent).
 
     Phase 2D-A — a single-row feature switch kept **separate** from
@@ -852,11 +882,11 @@ def add_fatigue_context_settings_table() -> None:
             updated_at DATETIME
         )
     """
-    with DatabaseHandler() as db:
+    with (DatabaseHandler() if db is None else nullcontext(db)) as db:
         db.execute_query(ddl_fatigue_context)
 
 
-def add_body_composition_snapshots_table() -> None:
+def add_body_composition_snapshots_table(db: DatabaseHandler | None = None) -> None:
     """Ensure the body_composition_snapshots table + index exist (Issue #21)."""
     ddl_table = """
         CREATE TABLE IF NOT EXISTS body_composition_snapshots (
@@ -880,14 +910,14 @@ def add_body_composition_snapshots_table() -> None:
         CREATE INDEX IF NOT EXISTS idx_body_composition_snapshots_captured_at
         ON body_composition_snapshots(captured_at DESC)
     """
-    with DatabaseHandler() as db:
+    with (DatabaseHandler() if db is None else nullcontext(db)) as db:
         db.execute_query(ddl_table)
         db.execute_query(ddl_index)
 
 
-def add_volume_plan_activation_columns() -> None:
+def add_volume_plan_activation_columns(db: DatabaseHandler | None = None) -> None:
     """Ensure volume plan activation and mode columns/index exist."""
-    with DatabaseHandler() as db:
+    with (DatabaseHandler() if db is None else nullcontext(db)) as db:
         columns = {row["name"] for row in db.fetch_all("PRAGMA table_info(volume_plans)")}
         if "is_active" not in columns:
             db.execute_query(

@@ -33,6 +33,21 @@ This will automatically:
 3. Double-click `Hypertrophy-Toolbox.exe`
 4. Your browser will open automatically to the app
 
+**Replacing a ZIP on Windows?** Close the old app, extract the new ZIP to a new
+folder, and keep the old folder until you have checked your plan and workout log.
+Before the first launch, check where the old app saved `database.db`.
+
+- **Already using `%LOCALAPPDATA%\HypertrophyToolbox\data`?** Run the new executable
+  under the same Windows account. It uses that database by default.
+- **Data inside the old folder?** Older executables and source ZIPs started with
+  `START.bat` can store the database there. A fresh extraction cannot find a different
+  folder automatically. With both apps closed, copy the old data folder, including
+  any `database.db-*` files and backups, to a new, empty location. Set `DB_FILE`
+  to the full path of the **copy** of `database.db` whenever you launch the new app.
+  Keep the original untouched. If you already use a custom path, retain that setting.
+
+Startup checks the selected database and verifies a backup before upgrading a populated database.
+
 > **Troubleshooting:** 
 > - If Windows shows a security warning, click "More info" → "Run anyway"
 > - If browser doesn't open, manually go to `http://127.0.0.1:5000`
@@ -126,7 +141,7 @@ Startup snapshots are disaster recovery. They are never listed in the Backup Cen
 
 - Every time the app starts while the database holds some of your data.
 - Immediately before **Erase All Data** wipes everything, so a full erase stays recoverable. The confirmation message names the file it just wrote.
-- Before a new version of the app changes the structure of your database. This copy is named `pre_upgrade_<timestamp>.db`, does not count toward the 7, and is never deleted for you.
+- Before a new version of the app changes the structure or converts the layout of a populated database. This copy is named `pre_upgrade_<timestamp>.db`, does not count toward the 7, and is never deleted for you.
 
 ### Where the snapshots are
 
@@ -171,7 +186,10 @@ Once you are satisfied, delete the `database.broken.db*` files yourself; nothing
 ### Good to know
 
 - **If the database is corrupted, the app does not recover your data for you.** It renames the damaged file to `database.db.corrupted_<timestamp>`, starts with an empty database and shows a notice on every page naming that file and the snapshot folder. That file is worth keeping too — but note it deletes the `-wal` and `-shm` files first, so the quarantined copy loses whatever was still only in them. One more reason to copy things out before you restart.
-- **If the app says it cannot upgrade a database without deleting data, nothing was changed.** The database is in a layout from an older version that this one cannot convert yet. Keep the file the message names.
+- Supported October and November 2025 databases keep saved plan positions and valid log links. If a deleted plan left a broken link in an October-format log, the upgrade keeps the log and clears only that link. The verified pre-upgrade backup retains the old link. Unlinked logs stay unlinked. Missing positions are assigned in ID order.
+- Startup also repairs older volume plans that could not be deleted. Your plans and muscle targets stay in place until you delete a plan.
+- Upgraded catalogs keep their original labels. Some older labels may miss today's filters until [#966](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/966) is complete.
+- **If the app cannot upgrade a database safely, nothing was changed.** Missing exercise records, broken plan links or conflicting values can cause refusal. Keep the file the message names.
 - **A Backup Center restore replaces your whole current plan and deletes your workout log.** Do not reach for it while you are investigating a lost or corrupted database — finish the file steps above first.
 - The Backup Center also has its own entries under **Auto Recovery**. Those are a different thing with a different limit, stored inside the database, and unrelated to the snapshot files described here.
 

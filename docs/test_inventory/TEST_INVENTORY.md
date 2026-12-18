@@ -15,8 +15,8 @@ Every test count in this repository's prose should link here rather than restate
 | Playwright tests (chromium) | **1321** |
 | Playwright spec files | **36** |
 | Required functional gate — `E2E Functional (Chromium)` | **1027** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **6646** across 175 files |
-| pytest test files (all) | **176** |
+| pytest collected nodes (deterministic subset) | **6861** across 176 files |
+| pytest test files (all) | **177** |
 | JS unit cases (Vitest) | **545** across 24 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
 
@@ -148,6 +148,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_free_exercise_db_mapping.py` | 86 |
 | `tests/test_guard_destructive_command.py` | env-dependent |
 | `tests/test_harness_isolation.py` | 3 |
+| `tests/test_historical_startup_upgrade.py` | 214 |
 | `tests/test_k62_diagnostic.py` | 5 |
 | `tests/test_lift_matching.py` | 3 |
 | `tests/test_local_first_assets.py` | 38 |
@@ -215,7 +216,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_trailing_slash_routing.py` | 6 |
 | `tests/test_ui_flows.py` | 17 |
 | `tests/test_ui_scale_capability_contracts.py` | 5 |
-| `tests/test_upgrade_guard.py` | 50 |
+| `tests/test_upgrade_guard.py` | 51 |
 | `tests/test_user_profile_routes.py` | 34 |
 | `tests/test_utils_package.py` | 1 |
 | `tests/test_version.py` | 26 |

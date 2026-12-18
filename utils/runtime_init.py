@@ -10,6 +10,7 @@ This module touches no Flask object and imports no ``app`` or ``routes`` module.
 from __future__ import annotations
 
 import os
+import sqlite3
 import threading
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -19,12 +20,22 @@ from werkzeug.serving import is_running_from_reloader
 import utils.config
 from utils.auto_backup import create_startup_backup
 from utils.catalog_seed import bootstrap_runtime_database
-from utils.catalog_upgrade import upgrade_catalog_from_seed
+from utils.catalog_upgrade import CATALOG_OWNED_COLUMNS, upgrade_catalog_from_seed, upgrade_protected_catalog
+from utils.database import migration_transaction
+from utils.db_initializer import PLAN_MARKER, UnsupportedSchemaError, preservation_markers
+from utils.legacy_upgrade import convert_legacy_schema, repair_october_volumes
 from utils.logger import get_logger
 from utils.runtime_migration import prepare_runtime_database
 from utils.runtime_paths import runtime_root
-from utils.schema_registry import run_all_initializers
-from utils.upgrade_guard import prepare_schema_upgrade
+from utils.schema_registry import initialize_exercise_order, run_all_initializers
+from utils.schema_snapshot import schema_fingerprint
+from utils.upgrade_guard import (
+    UpgradeAuthorization,
+    UpgradeBackupError,
+    inspect_schema,
+    prepare_schema_upgrade,
+    refused_upgrade,
+)
 
 logger = get_logger()
 
@@ -97,12 +108,16 @@ def init_runtime(db_file: str | os.PathLike[str] | None = None) -> RuntimeInitOu
         if seeded_now:
             _seeded_databases.add(database_key)
         seeded = database_key in _seeded_databases
-        if not seeded:
-            prepare_schema_upgrade(Path(utils.config.DB_FILE))
-        run_all_initializers(force_base=False)
+        authorization = None if seeded else prepare_schema_upgrade(Path(utils.config.DB_FILE))
+        catalog_protected = False
+        if isinstance(authorization, UpgradeAuthorization):
+            catalog_protected = _apply_schema_upgrade(database_key, authorization)
+        else:
+            run_all_initializers(force_base=False)
         snapshot = None
         if not seeded:
-            upgrade_catalog_from_seed()
+            if not catalog_protected:
+                upgrade_catalog_from_seed()
             snapshot = create_startup_backup(require_user_data=True)
 
         outcome = RuntimeInitOutcome(
@@ -114,6 +129,68 @@ def init_runtime(db_file: str | os.PathLike[str] | None = None) -> RuntimeInitOu
             outcome.database_path, outcome.migration_action, seeded, snapshot,
         )
         return outcome
+
+
+def _apply_schema_upgrade(database: str, authorization: UpgradeAuthorization) -> bool:
+    """Recheck under a writer reservation before applying the verified change."""
+    rebuild = authorization.replacements
+    inspection = authorization.inspection
+    cleared = 0
+    with migration_transaction(database, rebuild=rebuild is not None) as db:
+        markers = preservation_markers(db.connection)
+        if markers != authorization.markers or (
+            authorization.fingerprint is not None
+            and schema_fingerprint(db.connection) != authorization.fingerprint
+        ):
+            raise UpgradeBackupError(
+                f"The inspected database changed before its upgrade. Restart to check it again: {database}"
+            )
+        try:
+            if rebuild is not None:
+                cleared = convert_legacy_schema(db, rebuild)
+                _verify_initialized_schema(db.connection)
+            elif inspection.repair_volumes:
+                repair_october_volumes(db)
+        except UnsupportedSchemaError as exc:
+            raise refused_upgrade(Path(database), exc) from exc
+        except sqlite3.IntegrityError as exc:
+            reason = f"Stored rows cannot be represented in the upgraded schema: {exc}"
+            raise refused_upgrade(Path(database), reason) from exc
+        if rebuild is None and markers:
+            if inspection.needs_initializers:
+                existing = {row["name"] for row in db.fetch_all("PRAGMA table_info(exercises)")}
+                new_metadata = tuple(column for column in CATALOG_OWNED_COLUMNS if column not in existing)
+                run_all_initializers(db=db, preserve_catalog=True, preserve_plan=True)
+                _verify_initialized_schema(db.connection)
+                upgrade_protected_catalog(db, new_metadata=new_metadata)
+            else:
+                # Once converted, a failed optional refresh can be deferred.
+                db.execute_query("SAVEPOINT catalog_refresh")
+                try:
+                    upgrade_protected_catalog(db)
+                except sqlite3.Error:
+                    db.execute_query("ROLLBACK TO catalog_refresh")
+                    logger.warning("Deferred catalog refresh on existing database", exc_info=True)
+                db.execute_query("RELEASE catalog_refresh")
+        elif rebuild is None and inspection.missing_order:
+            initialize_exercise_order(db)
+    if rebuild is not None:
+        if cleared:
+            logger.info("Broken workout log links cleared: %d", cleared)
+        return True
+    if PLAN_MARKER not in markers:
+        run_all_initializers(force_base=False)
+    elif not inspection.needs_initializers:
+        # A later program restore can introduce new NULL positions.
+        initialize_exercise_order()
+    return bool(markers)
+
+
+def _verify_initialized_schema(connection: sqlite3.Connection) -> None:
+    inspection = inspect_schema(connection)
+    if inspection.pending or inspection.blocked:
+        details = ", ".join((*inspection.pending, *inspection.blocked))
+        raise UnsupportedSchemaError(f"Historical upgrade did not finish initializing {details}")
 
 
 def should_initialize_runtime(use_reloader: bool) -> bool:

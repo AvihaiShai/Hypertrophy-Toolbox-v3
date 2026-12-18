@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 import utils.auto_backup as auto_backup
+import utils.catalog_upgrade as catalog_upgrade
 import utils.config
 import utils.db_initializer as db_initializer
 import utils.runtime_init as runtime_init
@@ -36,7 +37,7 @@ def outside_testing_mode(monkeypatch, tmp_path):
     monkeypatch.delenv("DB_FILE", raising=False)
     monkeypatch.setenv("HT_RUNTIME_DIR", str(tmp_path / "rt"))
     monkeypatch.setattr(utils.config, "DB_FILE", str(tmp_path / "unused.db"))
-    monkeypatch.setattr(runtime_init, "upgrade_catalog_from_seed", lambda: None)
+    monkeypatch.setattr(catalog_upgrade, "resolve_catalog_seed_path", lambda: tmp_path / "no-seed.db")
     runtime_init._reset_for_tests()
     yield
     runtime_init._reset_for_tests()
@@ -111,13 +112,15 @@ def inspect(database: Path) -> upgrade_guard.SchemaInspection:
 @pytest.mark.parametrize("logs", [0, 1])
 @pytest.mark.parametrize(
     ("schema", "blocked"),
-    [(OCTOBER_2025, ["user_selection"]), (NOVEMBER_2025_ID_KEYED, ["exercises"])],
-    ids=["october-2025", "november-2025-id-keyed"],
+    [(OCTOBER_2025, "user_selection"), (NOVEMBER_2025_ID_KEYED, "exercises")],
+    ids=["unknown-plan", "unknown-catalog"],
 )
-def test_startup_refuses_a_layout_it_would_have_to_empty(
+def test_startup_refuses_an_unknown_nonempty_layout_it_would_have_to_empty(
     database, start, schema, blocked, logs, exercises
 ):
     build(database, schema, exercises=exercises, logs=logs)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute(f"ALTER TABLE {blocked} ADD COLUMN unknown_payload TEXT DEFAULT 'retain me'")
     before = folder_state(database)
 
     with pytest.raises(UnsupportedSchemaError) as refusal:
@@ -125,16 +128,18 @@ def test_startup_refuses_a_layout_it_would_have_to_empty(
 
     assert folder_state(database) == before, "a refused start changed or added a file"
     message = str(refusal.value)
-    for table in blocked:
-        assert table in message
+    assert blocked in message
     assert str(database) in message
     assert "has not changed the database" in message
 
 
 def test_the_whole_database_is_inspected_before_the_first_table_changes(database, start):
     """``exercises`` is initialized first and only needs new columns here, while
-    the tables initialized after it cannot be upgraded at all."""
+    two unknown table shapes initialized after it cannot be upgraded."""
     build(database, OCTOBER_2025, logs=2)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("ALTER TABLE user_selection ADD COLUMN unknown_payload TEXT DEFAULT 'retain me'")
+        connection.execute("ALTER TABLE workout_log ADD COLUMN unknown_payload TEXT DEFAULT 'retain me'")
     inspection = inspect(database)
 
     assert "exercises.movement_pattern" in inspection.pending
@@ -161,12 +166,22 @@ def test_an_old_layout_without_plan_or_log_rows_is_still_upgraded(database, star
     build(database, OCTOBER_2025, logs=0)
     with closing(sqlite3.connect(database)) as connection, connection:
         connection.execute("DELETE FROM user_selection")
+    original = rows(database, "exercises")
+    assert len(original) == 5
 
     start(database)
 
-    assert len(rows(database, "exercises")) == 5
+    assert [row[:len(original[0])] for row in rows(database, "exercises")] == original
     assert inspect(database) == upgrade_guard.SchemaInspection({}, (), False)
     assert len(pre_upgrade_backups(database)) == 1
+
+
+def test_empty_unsupported_plan_is_replaced_before_order_backfill(database, start):
+    with closing(sqlite3.connect(database)) as connection:
+        connection.execute("CREATE TABLE user_selection (note TEXT)")
+    start(database)
+    assert {"id", "exercise_order"} <= columns(database, "user_selection")
+    assert inspect(database) == upgrade_guard.SchemaInspection({}, (), False)
 
 
 # --- The verified backup -------------------------------------------------------
