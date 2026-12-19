@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from utils.database import DatabaseHandler
+from utils.movement_patterns import derive_missing_patterns
 from utils.routine_review_mappings import (
     FINGERPRINT_FIELDS,
     ROLES,
@@ -292,7 +293,7 @@ def read_plan_rows(db: DatabaseHandler, routine: str | None = None) -> list[dict
     )
     # Keep the masked binding as a safeguard even though SQL logging now counts parameters.
     params = (_MaskedText(routine),) if routine is not None else None
-    return [dict(row) for row in db.fetch_all(query, params)]
+    return derive_missing_patterns([dict(row) for row in db.fetch_all(query, params)])
 
 
 MASKED_PARAMETER = "<routine>"

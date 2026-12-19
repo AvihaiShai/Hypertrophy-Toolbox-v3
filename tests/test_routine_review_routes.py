@@ -7,9 +7,8 @@ the JSON body ``{"routine": "<name>"}`` reviews one routine, so no request puts 
 routine name in its URL, where the development server's request line would
 print it.
 
-The only shipped roles asserted are the signed ones: Bench Press credits chest
-directly (criterion 1), Weighted Pull Ups credits biceps indirectly and Barbell
-Curl credits biceps directly (criteria 10 and 11).
+The shipped roles below cover direct and indirect credits, including family
+matching when the catalog has no stored movement pattern.
 """
 from __future__ import annotations
 
@@ -332,6 +331,28 @@ def test_criterion_11_three_barbell_curls_and_one_weighted_pull_up(
 
     assert planned == 3.75
     assert biceps is not None and biceps["credits"] == 3.5
+
+
+def test_missing_movement_fields_preserve_family_credit_without_writing_the_catalog(
+    client, clean_db, test_db_path, reference_catalog
+):
+    name = "Dumbbell Goblet Squat"
+    copy_catalog_rows(reference_catalog, test_db_path, [name])
+    clean_db.execute_query(
+        "UPDATE exercises SET movement_pattern = NULL, movement_subpattern = NULL WHERE exercise_name = ?",
+        (name,),
+    )
+    add_plan_row(clean_db, ROUTINE, name, 3)
+
+    data = _review(client)
+
+    assert data["exercises"][0]["resolution"] == "family"
+    credits = {row["muscle"]: row["credits"] for row in data["muscles"]}
+    assert credits["Quadriceps"] == 3
+    assert credits["Hip-Adductors"] == 1.5
+    assert clean_db.fetch_one(
+        "SELECT movement_pattern, movement_subpattern FROM exercises WHERE exercise_name = ?", (name,)
+    ) == {"movement_pattern": None, "movement_subpattern": None}
 
 
 def test_criterion_13_the_review_works_without_an_active_volume_plan(
