@@ -1,4 +1,3 @@
-"""PR 1 acceptance checks through the picker and training calculations."""
 import hashlib
 import json
 from pathlib import Path
@@ -261,6 +260,13 @@ def test_generator_uses_known_muscle_aliases_without_guessing_at_custom_labels()
     assert not selector._is_exercise_allowed({"primary_muscle_group": "Lower Back extra"})
 
 
+def test_generator_preserves_case_insensitive_custom_targets():
+    selector = ExerciseSelector(GeneratorConfig(target_muscle_groups=["custom pull"]))
+    row = {"primary_muscle_group": "Custom Pull", "secondary_muscle_group": "Chest"}
+    assert selector._is_exercise_allowed(row)
+    assert not selector._is_exercise_allowed({**row, "primary_muscle_group": "Custom Pull Extra"})
+
+
 def test_unknown_association_with_separator_keeps_its_identity(
     clean_db, exercise_factory, workout_plan_factory
 ):
@@ -305,6 +311,32 @@ def test_custom_squat_retains_pattern_weight_without_writing_catalog(
     assert aggregate_muscles_for_session(load_planned_exercises_with_muscles()) == pytest.approx({
         "Quadriceps": 3 * 1.6 * 1.1 * 1.25,
     })
+    assert clean_db.fetch_one("SELECT movement_pattern FROM exercises") == {"movement_pattern": None}
+
+
+def test_missing_pattern_counts_as_hinge_in_coverage_and_plan(client, exercise_factory, workout_plan_factory, clean_db):
+    name = exercise_factory("My custom deadlift", primary_muscle_group="Hamstrings")
+    workout_plan_factory(name, sets=3)
+    coverage = client.get("/api/pattern_coverage").get_json()["data"]
+    assert coverage["total"] == {"hinge": 3}
+    assert not any("Missing hinge" in item["message"] for item in coverage["warnings"])
+    plan = client.get("/get_workout_plan").get_json()["data"]
+    assert plan[0]["movement_pattern"] == "hinge"
+    assert clean_db.fetch_one("SELECT movement_pattern FROM exercises") == {"movement_pattern": None}
+
+
+def test_missing_curl_pattern_keeps_isolation_estimate(exercise_factory, clean_db):
+    from utils.database import upsert_user_profile_demographics
+    from utils.profile_estimator import estimate_for_exercise
+
+    name = exercise_factory("My Bicep Curl", primary_muscle_group="Biceps", equipment="Barbell", mechanic=None)
+    upsert_user_profile_demographics(
+        gender="M", age=30, height_cm=180, weight_kg=80, experience_years=3, db=clean_db,
+    )
+    estimate = estimate_for_exercise(name, db=clean_db)
+    assert estimate["source"] == "cold_start"
+    # 80 kg × 0.4 for Biceps × 0.4 isolation tier × 0.65 Light, rounded to 1.25 kg.
+    assert estimate["weight"] == 8.75
     assert clean_db.fetch_one("SELECT movement_pattern FROM exercises") == {"movement_pattern": None}
 
 

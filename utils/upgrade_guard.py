@@ -84,6 +84,11 @@ class SchemaInspection:
         return "user_selection.exercise_order" in self.pending and "user_selection" not in self.pending
 
     @property
+    def base_only(self) -> bool:
+        """Only the pre-registry core exists, with no catalog tracking table."""
+        return self.missing_order and REQUIRED_TABLES.difference(self.pending) == set(CORE_TABLES)
+
+    @property
     def repair_volumes(self) -> bool:
         return VOLUME_CASCADE in self.pending
 

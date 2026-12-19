@@ -931,12 +931,11 @@ def test_missing_order_on_current_core_is_atomic_without_historical_provenance(
 
     assert _positions(database) == list(zip(PLAN_IDS, range(1, 5)))
     assert _backups(database) == [backup]
-    # This is an ordinary current-core upgrade. Its matching NULL log and the
-    # shipped metadata still receive ordinary initialization.
+    # Plan repair backfills its log link but proves no catalog history.
     assert _rows(database, "SELECT workout_plan_id FROM workout_log WHERE id = 17") == [(6,)]
-    assert _rows(database, "SELECT youtube_video_id FROM exercises WHERE exercise_name = 'Held Row'") == [
-        ("new video",)
-    ]
+    after = _snapshot(database)
+    for table in ("exercises", "exercise_isolated_muscles", "catalog_version"):
+        assert after[1][table] == before[1][table]
 
 
 @pytest.mark.parametrize(
@@ -1579,3 +1578,71 @@ def test_malformed_successor_defers_once_without_touching_installed_catalog(tmp_
                 if "[WARNING]" in line and "Catalog refresh deferred:" in line]
     assert len(warnings) == 1
     assert "movement_pattern" in warnings[0]
+
+
+@pytest.mark.parametrize("layout", ["fresh", "october"])
+@pytest.mark.parametrize("tracking", ["missing", "invalid", "valid"])
+def test_schema_repair_preserves_catalog_deletions(tmp_path, seed, layout, tracking):
+    database = tmp_path / "live" / "database.db"
+    if layout == "october":
+        create_layout(database, layout)
+    _startup(database, seed)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        assert connection.execute("DELETE FROM exercises WHERE exercise_name = ?", (NEW_EXERCISE,)).rowcount == 1
+        _change_catalog_tracking(connection, tracking)
+        if layout == "fresh":
+            connection.execute("ALTER TABLE user_selection DROP COLUMN exercise_order")
+        else:
+            connection.execute("ALTER TABLE exercises DROP COLUMN movement_pattern")
+    before = _snapshot(database)[1]
+    _startup(database, seed)
+    after = _snapshot(database)[1]
+    for table in ("exercise_isolated_muscles", "catalog_version"):
+        assert after[table] == before[table]
+    assert not _rows(database, "SELECT 1 FROM exercises WHERE exercise_name = ?", (NEW_EXERCISE,))
+    assert _rows(database, "SELECT COUNT(exercise_order) FROM user_selection")
+    assert _rows(database, "SELECT COUNT(movement_pattern) FROM exercises")
+
+
+@pytest.mark.parametrize("failure", ["duplicate association", "duplicate name", "fail-catalog"])
+def test_optional_refresh_failure_does_not_block_protected_schema_repair(tmp_path, seed, monkeypatch, failure):
+    from utils.catalog_upgrade import _read_seed_catalog
+
+    database = create_layout(tmp_path / "live" / "database.db", "october")
+    _startup(database, seed)
+    prior = _read_seed_catalog(seed)[2]
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("ALTER TABLE exercises DROP COLUMN movement_pattern")
+    with closing(sqlite3.connect(seed)) as connection, connection:
+        connection.execute("INSERT INTO exercises (exercise_name) VALUES ('Future exercise')")
+        connection.execute("INSERT INTO exercise_isolated_muscles VALUES ('Future exercise', 'lats')")
+        if failure == "duplicate association":
+            connection.executescript("""
+                ALTER TABLE exercise_isolated_muscles RENAME TO old_pairs;
+                CREATE TABLE exercise_isolated_muscles AS SELECT * FROM old_pairs;
+                INSERT INTO exercise_isolated_muscles VALUES ('Future exercise', 'lats');
+            """)
+        elif failure == "duplicate name":
+            connection.executescript("""
+                ALTER TABLE exercises RENAME TO old_exercises;
+                CREATE TABLE exercises AS SELECT * FROM old_exercises;
+                INSERT INTO exercises (exercise_name) VALUES ('FUTURE EXERCISE');
+            """)
+    if failure == "fail-catalog":
+        monkeypatch.setenv("TEST_SHIPPED_HASHES", f"{prior},{_read_seed_catalog(seed)[2]}")
+    log = database.parent / "runtime" / "logs" / "app.log"
+    start = log.stat().st_size
+    _startup(database, seed, "fail-catalog" if failure == "fail-catalog" else "start")
+    warnings = [line for line in log.read_bytes()[start:].decode("utf-8").splitlines()
+                if "[WARNING]" in line and "Catalog refresh deferred:" in line]
+    assert len(warnings) == 1
+    assert ("protected upgrade failed" if failure == "fail-catalog" else failure) in warnings[0]
+    assert _rows(database, "SELECT COUNT(movement_pattern) FROM exercises") == [(0,)]
+    assert _rows(database, "SELECT content_hash FROM catalog_version") == [(prior,)]
+    assert not _rows(database, "SELECT 1 FROM exercises WHERE exercise_name = 'Future exercise'")
+    if failure == "fail-catalog":
+        _startup(database, seed)
+        assert _rows(database, "SELECT muscle FROM exercise_isolated_muscles WHERE exercise_name = 'Future exercise'") == [
+            ("lats",)
+        ]

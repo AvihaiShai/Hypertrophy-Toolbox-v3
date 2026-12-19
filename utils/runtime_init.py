@@ -117,7 +117,7 @@ def init_runtime(db_file: str | os.PathLike[str] | None = None) -> RuntimeInitOu
         if isinstance(authorization, UpgradeAuthorization):
             # The verified base-only layout predates catalog tracking. An absent
             # receipt alone never authorizes an import into a complete schema.
-            initial_catalog = authorization.inspection.missing_order
+            initial_catalog = authorization.inspection.base_only
             catalog_protected = _apply_schema_upgrade(database_key, authorization)
         else:
             initial_catalog = not seeded and is_empty_database(Path(database_key))
@@ -167,21 +167,20 @@ def _apply_schema_upgrade(database: str, authorization: UpgradeAuthorization) ->
             reason = f"Stored rows cannot be represented in the upgraded schema: {exc}"
             raise refused_upgrade(Path(database), reason) from exc
         if rebuild is None and markers:
+            new_metadata = ()
             if inspection.needs_initializers:
                 existing = {row["name"] for row in db.fetch_all("PRAGMA table_info(exercises)")}
                 new_metadata = tuple(column for column in CATALOG_OWNED_COLUMNS if column not in existing)
                 run_all_initializers(db=db, preserve_catalog=True, preserve_plan=True)
                 _verify_initialized_schema(db.connection)
+            # Optional catalog changes must not roll back a completed schema repair.
+            db.execute_query("SAVEPOINT catalog_refresh")
+            try:
                 upgrade_protected_catalog(db, new_metadata=new_metadata)
-            else:
-                # Once converted, a failed optional refresh can be deferred.
-                db.execute_query("SAVEPOINT catalog_refresh")
-                try:
-                    upgrade_protected_catalog(db)
-                except sqlite3.Error:
-                    db.execute_query("ROLLBACK TO catalog_refresh")
-                    logger.warning("Catalog refresh deferred: protected upgrade failed", exc_info=True)
-                db.execute_query("RELEASE catalog_refresh")
+            except sqlite3.Error as exc:
+                db.execute_query("ROLLBACK TO catalog_refresh")
+                logger.warning("Catalog refresh deferred: protected upgrade failed: %s", exc)
+            db.execute_query("RELEASE catalog_refresh")
         elif rebuild is None and inspection.missing_order:
             initialize_exercise_order(db)
     if rebuild is not None:

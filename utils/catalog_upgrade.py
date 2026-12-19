@@ -129,13 +129,21 @@ def _read_seed_catalog(seed: Path) -> tuple[dict, dict, str]:
         if columns != expected:
             difference = ", ".join(sorted(expected ^ columns))
             raise sqlite3.DatabaseError(f"unexpected seed exercise columns: {difference}")
+        if connection.execute(
+            "SELECT 1 FROM exercises GROUP BY exercise_name COLLATE NOCASE HAVING COUNT(*) > 1 LIMIT 1"
+        ).fetchone():
+            raise sqlite3.DatabaseError("duplicate name in seed catalog")
+        if connection.execute(
+            "SELECT 1 FROM exercise_isolated_muscles GROUP BY exercise_name, muscle HAVING COUNT(*) > 1 LIMIT 1"
+        ).fetchone():
+            raise sqlite3.DatabaseError("duplicate association in seed catalog")
         content_hash = _catalog_content_hash(connection)
         connection.row_factory = sqlite3.Row
         exercises = {}
         for row in connection.execute(f"SELECT * FROM {EXERCISES_TABLE}"):
             name = row["exercise_name"]
-            if not isinstance(name, str) or not name.strip() or name in exercises:
-                raise sqlite3.DatabaseError("missing or duplicate seed exercise name")
+            if not isinstance(name, str) or not name.strip():
+                raise sqlite3.DatabaseError("missing seed exercise name")
             exercises[name] = dict(row)
         if not exercises:
             raise sqlite3.DatabaseError("empty seed catalog")
@@ -260,7 +268,7 @@ def upgrade_protected_catalog(
         logger.warning("Catalog refresh deferred: unreadable seed at %s: %s", seed, exc)
         return CatalogUpgradeResult(False, reason="unreadable-seed")
     return _apply_catalog(
-        db, shipped, muscles, content_hash, force=scan or bool(new_metadata),
+        db, shipped, muscles, content_hash, force=scan,
         refresh_columns=new_metadata, protect_existing=True, automatic=True,
     )
 

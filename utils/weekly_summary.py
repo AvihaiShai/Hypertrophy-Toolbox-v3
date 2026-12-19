@@ -15,6 +15,7 @@ from utils.effective_sets import (
     MUSCLE_CONTRIBUTION_WEIGHTS,
 )
 from utils.logger import get_logger
+from utils.movement_patterns import classify_exercise
 from utils.routine_labels import UNASSIGNED_LABEL, is_blank_routine
 
 
@@ -414,14 +415,14 @@ def _tally_patterns(
 
         sets_per_routine[routine] += sets
 
-        if pattern:
-            per_routine[routine][pattern] += sets
-            total_patterns[pattern] += sets
-        else:
-            # Fallback: classify by mechanic/muscle if no pattern stored
-            inferred = _infer_pattern(row.get('mechanic'), row.get('primary_muscle_group'))
-            per_routine[routine][inferred] += sets
-            total_patterns[inferred] += sets
+        if not pattern:
+            # Use explicit movement names first, keeping Weekly's mechanic-aware fallback.
+            named, _ = classify_exercise(row.get('exercise') or '')
+            pattern = named.value if named else _infer_pattern(
+                row.get('mechanic'), MUSCLES.display(row.get('primary_muscle_group'))
+            )
+        per_routine[routine][pattern] += sets
+        total_patterns[pattern] += sets
 
     return per_routine, total_patterns, sets_per_routine
 

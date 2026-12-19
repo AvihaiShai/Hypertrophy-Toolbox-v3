@@ -495,7 +495,7 @@ def classify_exercise(
 def derive_missing_patterns(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Classify missing patterns on query results without changing stored metadata."""
     for row in rows:
-        name = row.get("exercise_name")
+        name = row.get("exercise_name", row.get("exercise"))
         if row.get("movement_pattern") or not isinstance(name, str) or not name:
             continue
         pattern, subpattern = classify_exercise(

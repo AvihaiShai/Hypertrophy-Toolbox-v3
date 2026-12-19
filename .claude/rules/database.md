@@ -171,9 +171,13 @@ value never overwrites a populated one. Protected historical catalogs retain exi
 Missing shipped exercises and mappings can be added, and metadata columns introduced by the same
 upgrade can be populated.
 
-The trigger is a SHA-256 over the shipped catalog's rows, recorded in
-`catalog_version` (catalog metadata, deliberately not in
-`OWNED_TABLES_DROP_ORDER`). Adding a column to `save_exercise`'s editable list
+The SHA-256 over the shipped rows identifies the catalog in `catalog_version`
+(catalog metadata excluded from `OWNED_TABLES_DROP_ORDER`). Outside first
+publication and verified conversion, automatic changes require a recognized
+prior record and a recognized successor. With uncertain history and apparent
+changes, startup preserves both catalog tables and logs one warning with the
+reason. Repairing a plan column alone gives no catalog authorization.
+Adding a column to `save_exercise`'s editable list
 fails `tests/test_catalog_upgrade.py`.
 
 ## Env vars (`utils/config.py`)

@@ -464,9 +464,11 @@ class ExerciseSelector:
         
         # Check target muscle groups filter
         if self.config.target_muscle_groups:
-            roles = {MUSCLES.display(exercise.get(field)) for field in
-                     ("primary_muscle_group", "secondary_muscle_group")} - {None}
-            targets = _target_roles(self.config.target_muscle_groups)
+            roles = {
+                role.lower() for field in ("primary_muscle_group", "secondary_muscle_group")
+                if (role := MUSCLES.display(exercise.get(field)))
+            }
+            targets = {role.lower() for role in _target_roles(self.config.target_muscle_groups)}
             if roles and roles.isdisjoint(targets):
                 return False
         
