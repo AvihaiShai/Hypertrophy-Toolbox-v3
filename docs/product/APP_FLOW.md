@@ -256,7 +256,9 @@ Isolated filters match associations, including the lower-back, middle-trap and l
 
 Known catalog aliases match regardless of case or surrounding whitespace. The picker quotes
 unknown spellings with a catalog suffix. Selecting one sends `{"kind":"raw","value":"…"}`
-for that field and matches the stored text exactly. The response still contains exercise names.
+for that field and matches the stored text exactly. A known isolated label that shares a name
+with a group has a separate catalog option. It sends `{"kind":"label","value":"…"}` to
+match that label and its aliases alone. The response still contains exercise names.
 Equipment filters and the generator share the same vocabulary, including Kettlebells for
 `kettlebell`. Reading the picker, calculating totals and restarting with the same seed leave
 both catalog tables untouched. Weekly and session summaries combine equivalent muscle names

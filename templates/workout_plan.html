@@ -211,8 +211,8 @@
                     <option value="">All</option>
                     {% for option in filter_options %}
                     {% set kind = catalog_option_kind(filter_id, option) %}
-                    {% if kind == "raw" %}
-                    <option value='{{ option | tojson }}' data-catalog="raw">{{ option | tojson }} (catalog)</option>
+                    {% if kind in ("raw", "label") %}
+                    <option value='{{ option | tojson }}' data-catalog="{{ kind }}">{{ option | tojson }} (catalog)</option>
                     {% else %}
                     <option value="{{ option }}"{% if kind %} data-catalog="{{ kind }}"{% endif %}>{{ option }}</option>
                     {% endif %}

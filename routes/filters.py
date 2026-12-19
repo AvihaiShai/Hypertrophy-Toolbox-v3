@@ -55,7 +55,7 @@ def filter_exercises():
 
     singles = {}
     groups = {}
-    raw = {}
+    raw = set()
     for key, value in filters.items():
         field = FILTER_MAPPING.get(key)
         if not field or not validate_column_name(field):
@@ -65,11 +65,14 @@ def filter_exercises():
         if value is None or value == "":
             continue
         if isinstance(value, dict) and field in FILTER_VOCABULARIES:
-            if (set(value) != {"kind", "value"} or value["kind"] != "raw"
-                    or not isinstance(value["value"], str) or not value["value"]):
-                return error_response("VALIDATION_ERROR", "Invalid raw filter value", 400)
-            raw[field] = value["value"]
-            groups[field] = [value["value"]]
+            choice = value.get("value")
+            if set(value) != {"kind", "value"} or not isinstance(choice, str) or not choice:
+                return error_response("VALIDATION_ERROR", "Invalid catalog choice", 400)
+            if value["kind"] == "raw":
+                raw.add(field)
+            elif value["kind"] != "label" or not FILTER_VOCABULARIES[field].find(choice):
+                return error_response("VALIDATION_ERROR", "Invalid catalog label", 400)
+            groups[field] = [choice]
         elif not isinstance(value, str):
             return error_response("VALIDATION_ERROR", "Invalid filter value", 400)
         elif field in FILTER_VOCABULARIES:
@@ -82,7 +85,7 @@ def filter_exercises():
 
 
 def filter_exercises_with_expanded_muscles(
-    single_filters: dict, multi_value_filters: dict, raw: dict | None = None
+    single_filters: dict, multi_value_filters: dict, raw: set[str] | None = None
 ) -> list[str]:
     try:
         with DatabaseHandler() as db:

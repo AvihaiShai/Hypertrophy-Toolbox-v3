@@ -1531,7 +1531,7 @@ def test_normal_successor_retry_and_replaced_receipt_are_indistinguishable(tmp_p
         assert _snapshot(genuine)[1][table] == _snapshot(replaced)[1][table]
 
 
-@pytest.mark.parametrize("layout", ["fresh", "october"])
+@pytest.mark.parametrize("layout", ["fresh", "october", "missing-order"])
 def test_older_package_cannot_reauthorize_a_deleted_exercise(tmp_path, seed, layout, monkeypatch):
     from utils.catalog_upgrade import _read_seed_catalog
 
@@ -1551,7 +1551,31 @@ def test_older_package_cannot_reauthorize_a_deleted_exercise(tmp_path, seed, lay
         connection.execute("PRAGMA foreign_keys = ON")
         assert connection.execute("DELETE FROM exercises WHERE exercise_name='Added later'").rowcount == 1
     before = _snapshot(database)
+    if layout == "missing-order":
+        with closing(sqlite3.connect(database)) as connection, connection:
+            connection.execute("ALTER TABLE user_selection DROP COLUMN exercise_order")
     for package in (seed, newer):
         _startup(database, package, "observe-restart")
-        assert _snapshot(database) == before
+        after = _snapshot(database)
+        for table in ("exercises", "exercise_isolated_muscles", "catalog_version"):
+            assert after[1][table] == before[1][table]
         assert _rows(database, "SELECT content_hash FROM catalog_version") == [(successor,)]
+
+
+@pytest.mark.parametrize("layout", ["fresh", "october"])
+def test_malformed_successor_defers_once_without_touching_installed_catalog(tmp_path, seed, layout):
+    database = tmp_path / "live" / "database.db"
+    if layout == "october":
+        create_layout(database, layout)
+    _startup(database, seed)
+    before = _snapshot(database)
+    with closing(sqlite3.connect(seed)) as connection, connection:
+        connection.execute("ALTER TABLE exercises DROP COLUMN movement_pattern")
+    log = database.parent / "runtime" / "logs" / "app.log"
+    start = log.stat().st_size
+    _startup(database, seed, "observe-restart")
+    assert _snapshot(database) == before
+    warnings = [line for line in log.read_bytes()[start:].decode("utf-8").splitlines()
+                if "[WARNING]" in line and "Catalog refresh deferred:" in line]
+    assert len(warnings) == 1
+    assert "movement_pattern" in warnings[0]

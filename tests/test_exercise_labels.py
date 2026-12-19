@@ -8,7 +8,7 @@ import pytest
 from utils._fatigue.per_muscle import aggregate_muscles_for_session
 from utils.exercise_labels import EQUIPMENT, FILTER_VOCABULARIES, ISOLATED, MUSCLES, Vocabulary
 from utils.effective_sets import ContributionMode, CountingMode
-from utils.plan_generator import ExerciseSelector, GeneratorConfig
+from utils.plan_generator import ExerciseSelector, GeneratorConfig, PlanGenerator
 from utils.session_summary import calculate_session_summary
 from utils.volume_export import export_volume_plan
 from utils.volume_progress import activate_volume_plan, aggregate_planned_sets
@@ -306,3 +306,27 @@ def test_custom_squat_retains_pattern_weight_without_writing_catalog(
         "Quadriceps": 3 * 1.6 * 1.1 * 1.25,
     })
     assert clean_db.fetch_one("SELECT movement_pattern FROM exercises") == {"movement_pattern": None}
+
+
+@pytest.mark.parametrize(("target", "role"), [
+    ("Chest", "Upper Chest"), ("Back", "Lower Back"), ("Upper Back", "Back"), ("Core", "Abs/Core"),
+])
+def test_generator_keeps_known_parent_and_child_matches(target, role, exercise_factory):
+    name = exercise_factory("Priority movement", primary_muscle_group=role, secondary_muscle_group=None)
+    config = GeneratorConfig(priority_muscles=[target], target_muscle_groups=[target])
+    generator = PlanGenerator(config)
+    assert generator.selector._is_exercise_allowed({"primary_muscle_group": role})
+    assert config.priority_muscles
+    assert generator._get_priority_pattern_targets(config.priority_muscles)[0]
+    assert generator._exercise_targets_priority_muscle(name, config.priority_muscles)
+
+
+@pytest.mark.parametrize(("group", "child"), [("chest", "upper-pectoralis"), ("hamstrings", "medial-hamstrings")])
+def test_isolated_catalog_label_and_simple_group_are_distinct(client, exercise_factory, clean_db, group, child):
+    for name, token in (("Direct", group), ("Mixed", f" {group.upper()} "), ("Child", child)):
+        exercise_factory(name)
+        clean_db.execute_query("INSERT INTO exercise_isolated_muscles VALUES (?, ?)", (name, token))
+    field = "advanced_isolated_muscles"
+    assert _picker_names(client, {field: group}) == ["Child", "Direct", "Mixed"]
+    assert _picker_names(client, {field: {"kind": "label", "value": group}}) == ["Direct", "Mixed"]
+    assert client.post("/filter_exercises", json={field: {"kind": "label", "value": "custom"}}).status_code == 400

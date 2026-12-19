@@ -94,10 +94,10 @@ def _label_key(field: str, value: str | None) -> str | None:
 
 def matching_exercises(
     db: DatabaseHandler, singles: dict[str, str], groups: dict[str, list[str]],
-    raw: dict[str, str] | None = None,
+    raw: set[str] | None = None,
 ) -> list[str]:
     """Use one predicate per selected field, including the isolated association join."""
-    raw = raw or {}
+    raw = raw or set()
     conditions = []
     params: list[str] = []
     if groups:
@@ -107,10 +107,10 @@ def matching_exercises(
             raise ValueError("Invalid catalog filter")
         isolated = FILTER_VOCABULARIES[field] is ISOLATED
         column = "m.muscle" if isolated else field
-        keys = [_label_key(field, choice) for choice in choices]
-        if field in raw or None in keys:
+        keys = [] if field in raw else [_label_key(field, choice) for choice in choices]
+        if not keys or None in keys:
             predicate = f"{column} COLLATE BINARY = ?"
-            params.append(raw.get(field, choices[0]))
+            params.append(choices[0])
         else:
             placeholders = ", ".join("?" for _ in keys)
             predicate = f"exercise_label(?, {column}) IN ({placeholders})"

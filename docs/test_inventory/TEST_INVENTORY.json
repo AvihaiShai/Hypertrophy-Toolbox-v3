@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1030
+      "tests": 1031
     },
     "specs": [
       {
@@ -249,14 +249,14 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 163
+        "tests": 164
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1324
+    "total_tests": 1325
   },
   "pytest": {
-    "collected_deterministic": 6935,
+    "collected_deterministic": 6944,
     "deterministic_files": 177,
     "environment_dependent_files": [
       {
@@ -491,7 +491,7 @@
       },
       {
         "file": "tests/test_exercise_labels.py",
-        "tests": 40
+        "tests": 46
       },
       {
         "file": "tests/test_exercise_manager.py",
@@ -579,7 +579,7 @@
       },
       {
         "file": "tests/test_historical_startup_upgrade.py",
-        "tests": 230
+        "tests": 233
       },
       {
         "file": "tests/test_k62_diagnostic.py",

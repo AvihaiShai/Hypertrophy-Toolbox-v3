@@ -227,6 +227,25 @@ MUSCLE_TO_PATTERNS: Dict[str, Dict[str, Any]] = {
 }
 
 
+# Generator targeting historically included these broader labels in both
+# directions. Keep that coverage without inferring matches for custom text.
+_GENERATOR_RELATED_ROLES = {
+    "Chest": ("Upper Chest",), "Upper Chest": ("Chest",),
+    "Back": ("Upper Back", "Lower Back"), "Upper Back": ("Back",), "Lower Back": ("Back",),
+    "Core": ("Abs/Core",), "Abs/Core": ("Core",),
+}
+
+
+def _target_roles(muscles: List[str]) -> Set[str]:
+    targets: Set[str] = set()
+    for muscle in muscles:
+        name = MUSCLES.display(muscle)
+        if name:
+            targets.add(name)
+            targets.update(_GENERATOR_RELATED_ROLES.get(name, ()))
+    return targets
+
+
 @dataclass
 class GeneratorConfig:
     """Configuration for the plan generator."""
@@ -300,7 +319,7 @@ class GeneratorConfig:
             normalized = []
             for muscle in self.priority_muscles:
                 label = MUSCLES.find(muscle)
-                if label and label.display.lower() in MUSCLE_TO_PATTERNS:
+                if label and any(name.lower() in MUSCLE_TO_PATTERNS for name in _target_roles([muscle])):
                     normalized.append(label.display.lower())
                 else:
                     logger.warning("Priority muscle '%s' has no recognized pattern", muscle)
@@ -447,7 +466,7 @@ class ExerciseSelector:
         if self.config.target_muscle_groups:
             roles = {MUSCLES.display(exercise.get(field)) for field in
                      ("primary_muscle_group", "secondary_muscle_group")} - {None}
-            targets = {MUSCLES.display(m) for m in self.config.target_muscle_groups}
+            targets = _target_roles(self.config.target_muscle_groups)
             if roles and roles.isdisjoint(targets):
                 return False
         
@@ -969,8 +988,8 @@ class PlanGenerator:
         relevant_patterns: Set[MovementPattern] = set()
         relevant_subpatterns: Set[MovementSubpattern] = set()
 
-        for muscle in priority_muscles:
-            mapping = MUSCLE_TO_PATTERNS.get(muscle)
+        for muscle in _target_roles(priority_muscles):
+            mapping = MUSCLE_TO_PATTERNS.get(muscle.lower())
             if mapping:
                 relevant_patterns.update(mapping.get("patterns", []))
                 relevant_subpatterns.update(mapping.get("isolation_subpatterns", []))
@@ -1157,7 +1176,7 @@ class PlanGenerator:
         
         for ex in exercises:
             if ex.get("exercise_name") == exercise_name:
-                targets = {MUSCLES.display(muscle) for muscle in priority_muscles} - {None}
+                targets = _target_roles(priority_muscles)
                 return any(MUSCLES.display(ex.get(field)) in targets for field in
                            ("primary_muscle_group", "secondary_muscle_group"))
         

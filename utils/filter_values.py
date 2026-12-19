@@ -2,7 +2,9 @@
 
 from utils.constants import DIFFICULTY, MECHANIC, UTILITY
 from utils.exercise_labels import FILTER_VOCABULARIES, MUSCLES
-from utils.filter_predicates import ADVANCED_TO_SIMPLE_MUSCLE, SIMPLE_TO_DB_MUSCLE
+from utils.filter_predicates import (
+    ADVANCED_TO_SIMPLE_MUSCLE, SIMPLE_TO_ADVANCED_ISOLATED, SIMPLE_TO_DB_MUSCLE,
+)
 from utils.database import DatabaseHandler
 from utils.filter_registry import (
     ALLOWED_COLUMNS,
@@ -98,5 +100,7 @@ def catalog_option_kind(field: str, value: str) -> str:
     if vocabulary is MUSCLES and value in _GROUPED_ROLES:
         return ""
     if field == "advanced_isolated_muscles" and value in ADVANCED_TO_SIMPLE_MUSCLE:
+        if len(SIMPLE_TO_ADVANCED_ISOLATED.get(value, ())) > 1:
+            return "label"
         return "grouped"
     return "catalog"

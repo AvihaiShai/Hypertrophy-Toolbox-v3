@@ -12,10 +12,10 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1324** |
+| Playwright tests (chromium) | **1325** |
 | Playwright spec files | **36** |
-| Required functional gate — `E2E Functional (Chromium)` | **1030** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **6935** across 177 files |
+| Required functional gate — `E2E Functional (Chromium)` | **1031** tests across 25 specs |
+| pytest collected nodes (deterministic subset) | **6944** across 177 files |
 | pytest test files (all) | **178** |
 | JS unit cases (Vitest) | **545** across 24 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
@@ -61,7 +61,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `volume-splitter.spec.ts` | 124 | yes |
 | `workout-log.spec.ts` | 41 | yes |
 | `workout-plan-desktop-contract.spec.ts` | 16 | — |
-| `workout-plan.spec.ts` | 163 | yes |
+| `workout-plan.spec.ts` | 164 | yes |
 
 ## pytest files
 
@@ -127,7 +127,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_erase_data_guard.py` | 10 |
 | `tests/test_error_page_contract.py` | 12 |
 | `tests/test_errors_utils.py` | 36 |
-| `tests/test_exercise_labels.py` | 40 |
+| `tests/test_exercise_labels.py` | 46 |
 | `tests/test_exercise_manager.py` | 40 |
 | `tests/test_exercise_media.py` | 6 |
 | `tests/test_export_blank_rep_bounds_contract.py` | 5 |
@@ -149,7 +149,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_free_exercise_db_mapping.py` | 86 |
 | `tests/test_guard_destructive_command.py` | env-dependent |
 | `tests/test_harness_isolation.py` | 3 |
-| `tests/test_historical_startup_upgrade.py` | 230 |
+| `tests/test_historical_startup_upgrade.py` | 233 |
 | `tests/test_k62_diagnostic.py` | 5 |
 | `tests/test_lift_matching.py` | 3 |
 | `tests/test_local_first_assets.py` | 38 |

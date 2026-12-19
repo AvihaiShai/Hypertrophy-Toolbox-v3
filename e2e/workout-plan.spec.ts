@@ -566,6 +566,36 @@ test.describe('Workout Plan Page', () => {
     )).toEqual(matches.sort());
   });
 
+  test('direct Hamstrings association stays narrower than the group on a mode round trip', async ({ page }) => {
+    await filterToggle(page).click();
+    const target = page.locator('#advanced_isolated_muscles');
+    const mode = page.locator('#muscleModeToggle');
+    const filtered = () => page.waitForResponse(response => new URL(response.url()).pathname === '/filter_exercises');
+    const groupResponse = filtered();
+    await target.selectOption('hamstrings', { force: true });
+    const group = (await (await groupResponse).json()).data as string[];
+    await clickMuscleModeToggle(page);
+    await expect(mode).toHaveClass(/scientific-mode/);
+    const directResponse = filtered();
+    await target.selectOption({ label: '"hamstrings" (catalog)' }, { force: true });
+    const response = await directResponse;
+    expect(response.request().postDataJSON()['Advanced Isolated Muscles']).toEqual({
+      kind: 'label', value: 'hamstrings',
+    });
+    const direct = (await response.json()).data as string[];
+    expect(direct).toHaveLength(5);
+    expect(group).toEqual(expect.arrayContaining(direct));
+    expect(group.length).toBeGreaterThan(direct.length);
+    for (const advanced of [false, true]) {
+      await clickMuscleModeToggle(page);
+      await expect.poll(() => mode.evaluate(btn => btn.classList.contains('scientific-mode'))).toBe(advanced);
+      await expect(target.locator('option:checked')).toHaveAttribute('data-catalog', 'label');
+      await expect.poll(() => page.locator('#exercise').evaluate(select =>
+        Array.from((select as HTMLSelectElement).options, option => option.value).filter(Boolean).sort()
+      )).toEqual(direct.sort());
+    }
+  });
+
   test('Glutes retains both search groups through a muscle naming round trip', async ({ page }) => {
     const fullCatalog = (await (await page.request.get('/get_all_exercises')).json()).data as string[];
     await filterToggle(page).click();

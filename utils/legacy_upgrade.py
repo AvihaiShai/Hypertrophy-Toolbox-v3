@@ -5,7 +5,7 @@ import hashlib
 import re
 import sqlite3
 
-from utils.catalog_upgrade import CATALOG_OWNED_COLUMNS, upgrade_protected_catalog
+from utils.catalog_upgrade import CATALOG_OWNED_COLUMNS, CATALOG_USER_COLUMNS, upgrade_protected_catalog
 from utils.database import DatabaseHandler, add_volume_tracking_tables
 from utils.db_initializer import (
     CATALOG_MARKER,
@@ -38,11 +38,6 @@ _NOVEMBER_NORMALIZATION = {
 
 # Oct 30 / Nov 11 startup (a578b8cc, bf8484c7), Nov 11 standalone
 # (bf8484c7), Nov 15 startup (e47bd515), and maintenance (79c41613).
-_CATALOG_BASE = (
-    "primary_muscle_group", "secondary_muscle_group", "tertiary_muscle_group",
-    "advanced_isolated_muscles", "utility", "grips", "stabilizers", "synergists",
-    "force", "equipment", "mechanic", "difficulty",
-)
 _ID = "id integer primary key autoincrement"
 _CATALOG_NAME = "exercise_name text primary key"
 _CATALOG_ID = (_ID, "exercise_name text unique not null")
@@ -161,7 +156,7 @@ def historical_replacements(
 ) -> tuple[str, ...] | None:
     """Return the historical tables to rebuild, or None for ordinary startup."""
     schema = schema_objects(connection)
-    catalog_fields = tuple(f"{column} text" for column in _CATALOG_BASE)
+    catalog_fields = tuple(f"{column} text" for column in CATALOG_USER_COLUMNS)
     named_catalog = _table_matches(
         schema, "exercises", (_CATALOG_NAME, *catalog_fields), _CATALOG_ADDITIONS,
     )

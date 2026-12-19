@@ -69,6 +69,12 @@ CATALOG_OWNED_COLUMNS = (
     "media_path",
 )
 
+CATALOG_USER_COLUMNS = (
+    "primary_muscle_group", "secondary_muscle_group", "tertiary_muscle_group",
+    "advanced_isolated_muscles", "utility", "grips", "stabilizers", "synergists",
+    "force", "equipment", "mechanic", "difficulty",
+)
+
 
 @dataclass(frozen=True)
 class CatalogUpgradeResult:
@@ -117,16 +123,28 @@ def _read_seed_catalog(seed: Path) -> tuple[dict, dict, str]:
     with closing(
         sqlite3.connect(seed.resolve().as_uri() + "?mode=ro", uri=True)
     ) as connection:
+        connection.execute("BEGIN")
+        expected = {"exercise_name", *CATALOG_USER_COLUMNS, *CATALOG_OWNED_COLUMNS}
+        columns = {item[0] for item in connection.execute("SELECT * FROM exercises LIMIT 0").description}
+        if columns != expected:
+            difference = ", ".join(sorted(expected ^ columns))
+            raise sqlite3.DatabaseError(f"unexpected seed exercise columns: {difference}")
         content_hash = _catalog_content_hash(connection)
         connection.row_factory = sqlite3.Row
-        exercises = {
-            row["exercise_name"]: dict(row)
-            for row in connection.execute(f"SELECT * FROM {EXERCISES_TABLE}")
-        }
+        exercises = {}
+        for row in connection.execute(f"SELECT * FROM {EXERCISES_TABLE}"):
+            name = row["exercise_name"]
+            if not isinstance(name, str) or not name.strip() or name in exercises:
+                raise sqlite3.DatabaseError("missing or duplicate seed exercise name")
+            exercises[name] = dict(row)
+        if not exercises:
+            raise sqlite3.DatabaseError("empty seed catalog")
         muscles: dict[str, list[str]] = {}
         for row in connection.execute(
             f"SELECT exercise_name, muscle FROM {ISOLATED_MUSCLES_TABLE}"
         ):
+            if row["exercise_name"] not in exercises or not isinstance(row["muscle"], str):
+                raise sqlite3.DatabaseError("invalid seed muscle association")
             muscles.setdefault(row["exercise_name"], []).append(row["muscle"])
     return exercises, muscles, content_hash
 
@@ -234,7 +252,13 @@ def upgrade_protected_catalog(
     seed = Path(resolve_catalog_seed_path())
     if not seed.is_file():
         return CatalogUpgradeResult(False, reason="no-seed")
-    shipped, muscles, content_hash = _read_seed_catalog(seed)
+    try:
+        shipped, muscles, content_hash = _read_seed_catalog(seed)
+    except sqlite3.Error as exc:
+        if scan:
+            raise  # Required conversion must roll back as a unit.
+        logger.warning("Catalog refresh deferred: unreadable seed at %s: %s", seed, exc)
+        return CatalogUpgradeResult(False, reason="unreadable-seed")
     return _apply_catalog(
         db, shipped, muscles, content_hash, force=scan or bool(new_metadata),
         refresh_columns=new_metadata, protect_existing=True, automatic=True,
@@ -253,7 +277,11 @@ def _apply_catalog(
     protect_existing: bool = False,
 ) -> CatalogUpgradeResult:
     recorded, reason = _catalog_history(db, content_hash)
-    if not force and recorded == content_hash:
+    # A schema repair does not authorize rolling back a known release.
+    if automatic and reason and recorded in SHIPPED_CATALOG_HASHES:
+        logger.warning("Catalog refresh deferred: %s", reason)
+        return CatalogUpgradeResult(False, reason=reason)
+    if recorded == content_hash and (not force or (automatic and not protect_existing)):
         return CatalogUpgradeResult(False, reason="already-current")
 
     selected = ", ".join(("exercise_name", *refresh_columns))
@@ -277,10 +305,7 @@ def _apply_catalog(
         if changes:
             corrections.append((current["exercise_name"], changes))
 
-    # An older package must never roll back a trusted receipt. Otherwise the
-    # next launch of the current package can resurrect exercises the user deleted.
-    trusted_prior = recorded in SHIPPED_CATALOG_HASHES
-    if automatic and not force and reason and (trusted_prior or additions or corrections):
+    if automatic and not force and reason and (additions or corrections):
         logger.warning("Catalog refresh deferred: %s", reason)
         return CatalogUpgradeResult(False, reason=reason)
 
