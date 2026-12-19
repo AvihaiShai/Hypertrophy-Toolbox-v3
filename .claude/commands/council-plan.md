@@ -2,24 +2,11 @@
 description: Plan-review council — Plan v1 → 3 reviewers in parallel (architecture / test-strategist / product-risk) → response matrix → Plan v2.
 ---
 
-Run the plan-review council before committing to a non-trivial implementation. Catches design-level mistakes **before** code is written, when revising is cheap.
+Run the plan-review council before implementing a High-risk change. Catches design-level mistakes **before** code is written, when revising is cheap.
 
-Planning-size routing is canonical in
-[QUALITY_GATE.md](../../docs/ai_workflow/QUALITY_GATE.md#plan-stage-routing). When that
-table requires Gate 0, complete and obtain sign-off on the template's Section 0 before
-Step 1 below. Trivial and medium tasks skip Section 0 unless unresolved requirements
-justify escalating to Gate 0.
-
-## When to use
-- New feature with cross-cutting impact (new blueprint, new table, new calculation).
-- Refactor that touches a calculation engine (`utils/effective_sets.py`, `utils/weekly_summary.py`, `utils/session_summary.py`, `utils/progression_plan.py`, `utils/volume_*.py`, `utils/fatigue.py`).
-- Schema change.
-- Any plan that mentions a non-goal (auth, cloud sync, telemetry) — the council will block early.
-
-## When NOT to use
-- One-line bug fix with an obvious test target.
-- Comment / typo / product-docs-only edit (i.e. `docs/**` excluding `docs/ai_workflow/**`). Edits to `.claude/**`, root `CLAUDE.md`, folder `CLAUDE.md`, or `docs/ai_workflow/**` are agent config — they change agent behavior and may still warrant the council.
-- A plan small enough that targeted review during implementation (`/unslop` or `/verify-and-polish`) covers it.
+Which changes need the council, and when Gate 0 applies, is canonical in
+[QUALITY_GATE.md](../../docs/ai_workflow/QUALITY_GATE.md#risk-tiers). Where Gate 0
+applies, complete and obtain sign-off on the template's Section 0 before Step 1 below.
 
 ## Steps
 
@@ -27,7 +14,7 @@ justify escalating to Gate 0.
 
 > **Provenance record.** Every council run leaves one compact record in the artifact's **Agent provenance** section: the date; which roles ran; the model each ran on, where known; whether the same `product-manager` was resumed for the matrix and Plan v2 or a fresh one wrote them; and the agent IDs the lead has, written as given, with `not recorded` where it has none. The lead keeps these facts and supplies them with the Step 4 task, and the `product-manager` writes them; while `manager` is dormant, the lead is the primary session running this command. **Never invent an agent ID**, and never rerun council work to obtain one or to show continuity.
 
-1. **Draft Plan v1.** After any size-required Gate 0 sign-off, the read-only manager delegates Plan v1 drafting to `product-manager`, which writes Plan v1 at the canonical `docs/<feature>/PLANNING.md` path using the [docs/ai_workflow/PLAN_REVIEW_TEMPLATE.md](../../docs/ai_workflow/PLAN_REVIEW_TEMPLATE.md) shell. Existing council artifacts at other paths are legacy; do not relocate them merely to satisfy this rule. Include: goal, scope (in/out), artifact list with paths, effort, sequence, expected gates.
+1. **Draft Plan v1.** After the Gate 0 sign-off, the read-only manager delegates Plan v1 drafting to `product-manager`, which writes Plan v1 at the canonical `docs/<feature>/PLANNING.md` path using the [docs/ai_workflow/PLAN_REVIEW_TEMPLATE.md](../../docs/ai_workflow/PLAN_REVIEW_TEMPLATE.md) shell. Existing council artifacts at other paths are legacy; do not relocate them merely to satisfy this rule. Include: goal, scope (in/out), artifact list with paths, effort, sequence, expected gates.
 
    Keep the returned agent ID, if available, for provenance and possible resumption.
 
@@ -56,7 +43,7 @@ justify escalating to Gate 0.
 
 5. **Get owner sign-off (Gate 1).** If the owner requests Plan v2 amendments, delegate them to `product-manager` under Step 4’s writer continuity rule, including after a long pause. Apply Step 4’s final check to the amended Plan v2 before returning it to the owner. Every item in the [template’s sign-off checklist](../../docs/ai_workflow/PLAN_REVIEW_TEMPLATE.md#sign-off), including the owner’s approval of the current Plan v2, is required before implementation.
 
-6. **Implement.** During implementation, use [`.claude/commands/unslop.md`](unslop.md) or [`.claude/commands/verify-and-polish.md`](verify-and-polish.md) for the post-code gate — those run `code-reviewer` + `unslop-reviewer` against the staged diff. The council does not re-run after code lands; the diff-time gates do.
+6. **Implement.** During implementation, use [`.claude/commands/unslop.md`](unslop.md) or [`.claude/commands/verify-and-polish.md`](verify-and-polish.md) for the post-code gate, as the risk tier selects — those run the review the tier requires against the staged diff. The council does not re-run after code lands; the diff-time gates do.
 
 ## Failure handling
 - For a blocking finding, have `product-manager` revise the affected plan version and all three reviewers check the correction before proceeding.

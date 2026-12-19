@@ -70,7 +70,7 @@ Unmigrated entries and retained sequencing stay in [OPEN_WORK_EXECUTION_PLAN.md]
   - [e2e/CLAUDE.md](../../e2e/CLAUDE.md)
   - [templates/CLAUDE.md](../../templates/CLAUDE.md)
   - [static/js/CLAUDE.md](../../static/js/CLAUDE.md)
-- [Plan Review Template](PLAN_REVIEW_TEMPLATE.md) — size-conditional Section 0 / Gate 0 → Plan v1 → council findings → response matrix → Plan v2
+- [Plan Review Template](PLAN_REVIEW_TEMPLATE.md) — Section 0 / Gate 0 where the risk tier requires it → Plan v1 → council findings → response matrix → Plan v2
 - Skills live in `.claude/skills/<name>/SKILL.md`: `requirements`, `run-tests`, `run-e2e`,
   `verify-suite`, `build-css` and `run-hypertrophy-toolbox`. The requirements workflow lives
   at `.claude/skills/requirements/SKILL.md`, is owned by `product-manager`, and stays
@@ -79,7 +79,7 @@ Unmigrated entries and retained sequencing stay in [OPEN_WORK_EXECUTION_PLAN.md]
   response matrix, and Plan v2 when the read-only `manager` delegates them during
   `/council-plan` — is documented in [AUTONOMY.md](AUTONOMY.md#workflow-roles).
 - Slash commands: `/handover`, `/unslop`, `/verify-and-polish`, `/council-plan`, `/consult`, `/status`, `/worktree`, `/fix-issue` (in `.claude/commands/`)
-- Agents (diff-time): `code-reviewer`, `unslop-reviewer` (in `.claude/agents/`)
+- Agents (diff-time): `code-reviewer`; `unslop-reviewer` for an owner-authorized dedicated pass (in `.claude/agents/`)
 - Agents (plan-time, council): `architecture-reviewer`, `test-strategist`, `product-risk-reviewer` (in `.claude/agents/`)
 - Active workflow roles: `manager`, `product-manager`, `senior-developer`,
   `automation-qa`, `manual-qa-reviewer` (implemented and dry-run in Phase 3 of

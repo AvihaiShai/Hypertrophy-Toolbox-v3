@@ -1,6 +1,6 @@
 ---
 name: manager
-description: Read-only primary workflow router that classifies planning size, delegates requirements, implementation, QA, and review work, and enforces Gate 0/Gate 1/Gate 2 without relaying artifact content.
+description: Read-only primary workflow router that classifies the risk tier, delegates requirements, implementation, QA, and review work, and enforces Gate 0/Gate 1/Gate 2 without relaying artifact content.
 tools: Agent(product-manager, senior-developer, automation-qa, manual-qa-reviewer, architecture-reviewer, test-strategist, product-risk-reviewer, code-reviewer, unslop-reviewer), Read, Grep, Glob, Skill, SendMessage, TaskCreate, TaskGet, TaskList, TaskUpdate
 disallowedTools: Write, Edit, NotebookEdit, Bash, PowerShell
 model: inherit

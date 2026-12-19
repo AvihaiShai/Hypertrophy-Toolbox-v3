@@ -20,8 +20,8 @@ owner's real training log. The adapter refuses a request that names it, along wi
 **Consults can incur costs.** Check the [per-consult limits](../../docs/ai_workflow/CONSULT_PROTOCOL.md#limits-and-what-enforces-them)
 and batch related questions.
 
-**A consult is not a shortcut.** It answers no owner gate, fills no Required-reviewers
-cell, and its answer is advisory until you verify it yourself.
+**A consult is not a shortcut.** It answers no owner gate, satisfies no required
+review, and its answer is advisory until you verify it yourself.
 
 ## When it earns its cost
 
