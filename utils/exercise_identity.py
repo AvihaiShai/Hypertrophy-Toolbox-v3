@@ -1,4 +1,3 @@
-"""Preserve exercise names while accepting historically trimmed request input."""
 from contextlib import nullcontext
 
 from utils.database import DatabaseHandler

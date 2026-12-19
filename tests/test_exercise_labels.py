@@ -377,11 +377,17 @@ def test_estimates_keep_the_selected_exercise_identity(
     assert learned["exercise_name"] == name
     assert learned["estimated_1rm"] == 76
     assert estimate(name)["source"] == "learned"
+    promoted = client.post("/api/user_profile/calibration/promote", json={"exercise": name}).get_json()["data"]
+    assert (promoted["exercise"], promoted["weight_kg"]) == (name, 60)
     response = client.post("/api/user_profile/calibration/reset", json={"exercise": name})
     assert response.get_json()["data"]["exercise"] == name
     assert estimate(name)["source"] == "log"
     if collision:
         assert estimate(plain)["source"] == "learned"
+        fallback = client.post(
+            "/api/user_profile/calibration/promote", json={"exercise": f"  {plain}  ", "overwrite": True},
+        ).get_json()["data"]
+        assert (fallback["exercise"], fallback["weight_kg"]) == (plain, 20)
 
 
 def test_padded_catalog_name_survives_progression_and_transfer_actions(
@@ -415,6 +421,15 @@ def test_extra_request_whitespace_still_finds_an_unpadded_exercise(
     workout_log_factory(plan_id=workout_plan_factory(name), exercise=name, scored_weight=32)
     response = client.get("/api/user_profile/estimate", query_string={"exercise": f" {name} "})
     assert response.get_json()["data"]["weight"] == 32
+    base = "/api/user_profile/calibration"
+    reset = client.post(f"{base}/reset", json={"exercise": f" {name} "})
+    assert reset.get_json()["data"] == {"exercise": name}
+    target = exercise_factory("Other Row")
+    for action in ("ignore_transfer", "unignore_transfer"):
+        response = client.post(
+            f"{base}/{action}", json={"source_exercise": f" {name} ", "target_exercise": f" {target} "},
+        )
+        assert response.get_json()["data"] == {"source_exercise": name, "target_exercise": target}
 
 
 @pytest.mark.parametrize(("target", "role"), [

@@ -21,7 +21,8 @@ import utils.config
 from utils.auto_backup import create_startup_backup
 from utils.catalog_seed import bootstrap_runtime_database
 from utils.catalog_upgrade import (
-    CATALOG_OWNED_COLUMNS, record_seed_publication, upgrade_catalog_from_seed, upgrade_protected_catalog,
+    CATALOG_OWNED_COLUMNS, published_copy_hash, record_seed_publication, upgrade_catalog_from_seed,
+    upgrade_protected_catalog,
 )
 from utils.database import migration_transaction
 from utils.db_initializer import PLAN_MARKER, UnsupportedSchemaError, preservation_markers
@@ -58,10 +59,8 @@ class RuntimeInitOutcome:
 
 _lock = threading.Lock()
 _completed: tuple[GuardKey, RuntimeInitOutcome] | None = None
-# Resolved database paths this process published from the seed, kept across a
-# failed attempt so its retry still skips the schema check, the upgrade and the
-# snapshot.
-_seeded_databases: set[str] = set()
+# Retain the winning copy's identity across a failed initializer and retry.
+_seeded_databases: dict[str, str] = {}
 
 
 def _guard_key(explicit: str | None) -> GuardKey:
@@ -106,10 +105,16 @@ def init_runtime(db_file: str | os.PathLike[str] | None = None) -> RuntimeInitOu
 
         migration = prepare_runtime_database(explicit_override=explicit)
         utils.config.DB_FILE = str(migration.database_path)
-        seeded_now = bootstrap_runtime_database()
+        copy_hash = ""
+
+        def inspect_copy(path: Path) -> None:
+            nonlocal copy_hash
+            copy_hash = published_copy_hash(path)
+
+        seeded_now = bootstrap_runtime_database(inspect_copy=inspect_copy)
         database_key = str(Path(utils.config.DB_FILE).expanduser().resolve())
         if seeded_now:
-            _seeded_databases.add(database_key)
+            _seeded_databases[database_key] = copy_hash
         seeded = database_key in _seeded_databases
         authorization = None if seeded else prepare_schema_upgrade(Path(utils.config.DB_FILE))
         catalog_protected = False
@@ -124,7 +129,7 @@ def init_runtime(db_file: str | os.PathLike[str] | None = None) -> RuntimeInitOu
             run_all_initializers(force_base=False)
         snapshot = None
         if seeded:
-            record_seed_publication()
+            record_seed_publication(_seeded_databases[database_key])
         else:
             if not catalog_protected:
                 upgrade_catalog_from_seed(automatic=True, force=initial_catalog)

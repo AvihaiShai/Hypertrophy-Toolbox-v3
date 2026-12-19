@@ -79,8 +79,10 @@ With `FLASK_DEBUG` unset, `main()` in `app.py` defaults it to `'0'`. Running `py
 ## Seed database
 `data/catalog.seed.db` is an immutable, physically sanitized catalog asset.
 `bootstrap_runtime_database()` in `utils/catalog_seed.py` copies it atomically
-to a missing configured `DB_FILE` during `init_runtime()`. Existing
-databases are never replaced. The bootstrap is deliberately not called by
+to a missing configured `DB_FILE` during `init_runtime()`. Startup validates and
+hashes the private copy before publication. After schema initialization the
+publisher inserts that identity only if no other startup has recorded one.
+Existing databases are never replaced. The bootstrap is deliberately not called by
 `DatabaseHandler`, config imports, or `run_all_initializers()`, so isolated
 tests and explicit empty-schema initialization remain empty.
 

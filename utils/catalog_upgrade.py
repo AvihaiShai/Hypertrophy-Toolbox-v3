@@ -118,10 +118,11 @@ def _catalog_content_hash(connection: sqlite3.Connection) -> str:
     return digest.hexdigest()
 
 
-def _read_seed_catalog(seed: Path) -> tuple[dict, dict, str]:
+def _read_seed_catalog(seed: Path, *, private_copy: bool = False) -> tuple[dict, dict, str]:
     """Return the shipped exercises, their isolated muscles, and the hash."""
+    options = "?mode=ro&immutable=1" if private_copy else "?mode=ro"
     with closing(
-        sqlite3.connect(seed.resolve().as_uri() + "?mode=ro", uri=True)
+        sqlite3.connect(seed.resolve().as_uri() + options, uri=True)
     ) as connection:
         connection.execute("BEGIN")
         expected = {"exercise_name", *CATALOG_USER_COLUMNS, *CATALOG_OWNED_COLUMNS}
@@ -181,10 +182,19 @@ def _catalog_history(db: DatabaseHandler, target: str) -> tuple[str | None, str 
     return recorded, None
 
 
-def record_seed_publication() -> None:
-    """Record the identity after exclusive publication and schema initialization."""
+def published_copy_hash(path: Path) -> str:
+    """Validate the closed private copy before the runtime file becomes editable."""
+    return _read_seed_catalog(path, private_copy=True)[2]
+
+
+def record_seed_publication(content_hash: str) -> None:
+    """A concurrent initializer may already have recorded a newer release."""
     with DatabaseHandler() as db:
-        _record_applied(db, _catalog_content_hash(db.connection))
+        db.execute_query(
+            f"""INSERT INTO {CATALOG_VERSION_TABLE} (id, version, content_hash, applied_at)
+                VALUES (1, ?, ?, ?) ON CONFLICT(id) DO NOTHING""",
+            (CATALOG_VERSION, content_hash, datetime.now().isoformat(" ")),
+        )
 
 
 def _record_applied(db: DatabaseHandler, content_hash: str) -> None:

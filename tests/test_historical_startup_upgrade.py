@@ -222,6 +222,23 @@ def _child():
         catalog_upgrade.SHIPPED_CATALOG_HASHES = tuple(os.environ["TEST_SHIPPED_HASHES"].split(","))
     from utils.runtime_init import init_runtime
 
+    if action.startswith("publish-"):
+        publish = catalog_seed.publish_without_overwrite
+
+        def pause_after_publication(source, target):
+            publish(source, target)
+            successor = seed.with_name("successor.db")
+            if action != "publish-edited":
+                _startup(database, seed)
+                if action == "publish-newer":
+                    _startup(database, successor)
+                print(json.dumps(_rows(database, "SELECT * FROM catalog_version")), flush=True)
+            with closing(sqlite3.connect(database)) as connection, connection:
+                connection.execute("UPDATE exercises SET equipment = 'local' WHERE exercise_name = 'Held Row'")
+            seed.write_bytes(successor.read_bytes())
+
+        catalog_seed.publish_without_overwrite = pause_after_publication
+
     outcome = init_runtime()
     if action == "observe-restart":
         assert not writes, writes
@@ -1377,6 +1394,28 @@ def test_fully_initialized_unmarked_database_keeps_ordinary_maintenance_and_save
         assert after[table] == before[table]
     assert _rows(database, "SELECT exercise_name FROM exercises WHERE exercise_name = '  Stored Press  '")
     assert not _backups(database)
+
+
+@pytest.mark.parametrize("action", ["publish-edited", "publish-current", "publish-newer"])
+def test_publisher_records_exact_copy_without_overwriting_concurrent_startup(tmp_path, seed, action, monkeypatch):
+    from utils.catalog_upgrade import _read_seed_catalog
+
+    database = tmp_path / "fresh" / "database.db"
+    successor = seed.with_name("successor.db")
+    successor.write_bytes(seed.read_bytes())
+    with closing(sqlite3.connect(successor)) as connection, connection:
+        connection.execute("INSERT INTO exercises (exercise_name) VALUES ('Later exercise')")
+    prior, newer = (_read_seed_catalog(path)[2] for path in (seed, successor))
+    monkeypatch.setenv("TEST_SHIPPED_HASHES", f"{prior},{newer}")
+    result = _startup(database, seed, action)
+    receipt = _rows(database, "SELECT * FROM catalog_version")
+    if action != "publish-edited":
+        assert [list(row) for row in receipt] == json.loads(result.stdout.splitlines()[-1])
+    assert receipt[0][2] == (newer if action == "publish-newer" else prior)
+    _startup(database, successor)
+    assert _rows(database, "SELECT content_hash FROM catalog_version") == [(newer,)]
+    assert _rows(database, "SELECT equipment FROM exercises WHERE exercise_name = 'Held Row'") == [("local",)]
+    assert _rows(database, "SELECT 1 FROM exercises WHERE exercise_name = 'Later exercise'") == [(1,)]
 
 
 def test_fresh_install_still_bootstraps_the_shipped_catalog(tmp_path, seed):

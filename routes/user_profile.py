@@ -25,6 +25,7 @@ from utils.fatigue_context import (
     set_fatigue_context_settings,
 )
 from utils.logger import get_logger
+from utils.exercise_identity import exercise_name_for_lookup
 from utils.measurement_units import get_measurement_system, save_measurement_system
 from utils.week_start import WEEK_STARTS, get_week_start, save_week_start, week_label
 from utils.strength_calibration import (
@@ -788,6 +789,7 @@ def reset_calibration():
             raise ValidationError("exercise is required")
 
         with DatabaseHandler() as db:
+            exercise = exercise_name_for_lookup(exercise, db)
             reset_calibration_for_exercise(exercise, db=db)
         return jsonify(
             success_response(data={"exercise": exercise}, message="Learned calibration reset")
@@ -816,6 +818,8 @@ def ignore_calibration_transfer_route():
             raise ValidationError("target_exercise is required")
 
         with DatabaseHandler() as db:
+            source = exercise_name_for_lookup(source, db)
+            target = exercise_name_for_lookup(target, db)
             ignore_calibration_transfer(source, target, db=db)
         return jsonify(
             success_response(
@@ -871,6 +875,7 @@ def promote_calibration_route():
         overwrite = bool(_optional_bool(data, "overwrite"))
 
         with DatabaseHandler() as db:
+            exercise = exercise_name_for_lookup(exercise, db)
             result = promote_calibration_to_profile(exercise, db=db, overwrite=overwrite)
 
         status = result.get("status")
@@ -924,6 +929,8 @@ def unignore_calibration_transfer_route():
             raise ValidationError("target_exercise is required")
 
         with DatabaseHandler() as db:
+            source = exercise_name_for_lookup(source, db)
+            target = exercise_name_for_lookup(target, db)
             unignore_calibration_transfer(source, target, db=db)
         return jsonify(
             success_response(

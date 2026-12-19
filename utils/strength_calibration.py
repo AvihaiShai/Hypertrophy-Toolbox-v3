@@ -234,9 +234,7 @@ def ignore_calibration_transfer(
     source_exercise_name: str, target_exercise_name: str, *, db: DatabaseHandler
 ) -> None:
     """Suppress one related source-target pair without deleting exact evidence."""
-    source = exercise_name_for_lookup(source_exercise_name or "", db)
-    target = exercise_name_for_lookup(target_exercise_name or "", db)
-    if not source or not target:
+    if not (source_exercise_name or "").strip() or not (target_exercise_name or "").strip():
         return
     db.execute_query(
         """
@@ -246,7 +244,7 @@ def ignore_calibration_transfer(
         VALUES (?, ?, CURRENT_TIMESTAMP)
         ON CONFLICT(source_exercise_name, target_exercise_name) DO NOTHING
         """,
-        (source, target),
+        (source_exercise_name, target_exercise_name),
     )
 
 
@@ -259,9 +257,7 @@ def unignore_calibration_transfer(
     calibration is untouched, so related fallback becomes eligible again for
     that target if a transfer ratio still exists.
     """
-    source = exercise_name_for_lookup(source_exercise_name or "", db)
-    target = exercise_name_for_lookup(target_exercise_name or "", db)
-    if not source or not target:
+    if not (source_exercise_name or "").strip() or not (target_exercise_name or "").strip():
         return
     db.execute_query(
         """
@@ -269,7 +265,7 @@ def unignore_calibration_transfer(
         WHERE source_exercise_name = ? COLLATE NOCASE
           AND target_exercise_name = ? COLLATE NOCASE
         """,
-        (source, target),
+        (source_exercise_name, target_exercise_name),
     )
 
 
@@ -504,7 +500,7 @@ def reset_calibration_for_exercise(exercise_name: str, *, db: DatabaseHandler) -
     """Clear the learned calibration row for one exercise (user reset action)."""
     if not exercise_name or not exercise_name.strip():
         return
-    _delete_calibration(exercise_name_for_lookup(exercise_name, db), db=db)
+    _delete_calibration(exercise_name, db=db)
 
 
 def reset_all_calibrations(*, db: DatabaseHandler) -> None:
