@@ -10,41 +10,82 @@ use -- is quietly about a different suite. So the equivalence is asserted here,
 derived from `ci.yml` rather than from a second hand-kept copy.
 
 The launcher also must not pull in specs whose cost or side effects would
-poison a repeated benchmark: the four local-only functional specs, and anything
+poison a repeated benchmark: the functional specs outside the gate, and anything
 that captures a screenshot.
+
+Every spec on disk must also be routed exactly once: required by the gate,
+excluded from it in the launcher, or run under the visual seed. A spec in none
+of the three lists runs on no pull request and nothing says so.
 """
 
 from __future__ import annotations
 
 import re
+from collections import Counter
 from pathlib import Path
 
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 LAUNCHER = REPO / "scripts" / "run-playwright-shards.ps1"
+RUNNER = REPO / "scripts" / "run-playwright.ps1"
 CI = REPO / ".github" / "workflows" / "ci.yml"
 E2E = REPO / "e2e"
 
 SPEC_TOKEN = re.compile(r"e2e/[A-Za-z0-9._-]+\.spec\.ts")
-
-# Local-only functional specs, excluded from the benchmark by decision.
-EXPECTED_EXCLUSIONS = {
-    "e2e/erase-flow.spec.ts",
-    "e2e/fatigue-context.spec.ts",
-    "e2e/listener-cleanup.spec.ts",
-    "e2e/program-backup.spec.ts",
-}
 
 
 def read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
+def visual_seed_specs() -> list[str]:
+    body = re.search(r"\$VisualSeedSpecs\s*=\s*@\((.*?)\)", read(RUNNER), re.DOTALL)
+    assert body is not None, "run-playwright.ps1 no longer declares $VisualSeedSpecs"
+    return array_specs(body.group(1))
+
+
+def array_specs(body: str) -> list[str]:
+    """Spec paths in a PowerShell array body; a commented-out entry is not routed."""
+    return SPEC_TOKEN.findall(re.sub(r"#[^\n]*", "", body))
+
+
+def specs_on_disk() -> set[str]:
+    return {path.relative_to(REPO).as_posix() for path in E2E.rglob("*.spec.ts")}
+
+
+def routing_groups() -> dict[str, list[str]]:
+    return {
+        "the required gate (ci.yml)": ci_required_specs(),
+        "$ExcludedSpecs (run-playwright-shards.ps1)": launcher_array("ExcludedSpecs"),
+        "$VisualSeedSpecs (run-playwright.ps1)": visual_seed_specs(),
+    }
+
+
+def routing_problems(on_disk: set[str], groups: dict[str, list[str]]) -> list[str]:
+    """Every way the groups fail to place each spec on disk in exactly one of them."""
+    problems = []
+    homes: dict[str, list[str]] = {}
+    for label, specs in groups.items():
+        for spec, count in Counter(specs).items():
+            homes.setdefault(spec, []).append(label)
+            if count > 1:
+                problems.append(f"{spec} is listed {count} times in {label}")
+            if spec not in on_disk:
+                problems.append(f"{spec} is in {label} but is not on disk")
+    problems += [
+        f"{spec} is in more than one group: {' and '.join(labels)}"
+        for spec, labels in homes.items()
+        if len(labels) > 1
+    ]
+    problems += [f"{spec} is on disk but in no group" for spec in on_disk - set(homes)]
+    return sorted(problems)
+
+
 def launcher_array(name: str) -> list[str]:
     body = re.search(rf"\${name}\s*=\s*@\((.*?)\n\)", read(LAUNCHER), re.DOTALL)
     assert body is not None, f"run-playwright-shards.ps1 no longer declares ${name}"
-    return SPEC_TOKEN.findall(body.group(1))
+    return array_specs(body.group(1))
 
 
 def ci_required_specs() -> list[str]:
@@ -62,14 +103,64 @@ def test_launcher_runs_exactly_the_required_gate() -> None:
     assert sorted(set(launcher_array("RequiredSpecs"))) == sorted(set(ci_required_specs()))
 
 
-def test_required_set_is_the_expected_size() -> None:
-    """A guard against both lists being edited together in the same wrong way."""
-    assert len(set(ci_required_specs())) == 25
+def test_every_spec_on_disk_is_routed_exactly_once() -> None:
+    """Guards both lists being edited together in the same wrong way.
+
+    A spec dropped from the gate and the launcher at once still sits on disk, so
+    it surfaces here unless it is moved to another list on purpose.
+    """
+    assert routing_problems(specs_on_disk(), routing_groups()) == []
 
 
-def test_excluded_specs_are_named_and_absent() -> None:
-    assert set(launcher_array("ExcludedSpecs")) == EXPECTED_EXCLUSIONS
-    assert not EXPECTED_EXCLUSIONS & set(launcher_array("RequiredSpecs"))
+def _without(groups: dict[str, list[str]], label: str, spec: str) -> dict[str, list[str]]:
+    return {**groups, label: [s for s in groups[label] if s != spec]}
+
+
+def _with(groups: dict[str, list[str]], label: str, spec: str) -> dict[str, list[str]]:
+    return {**groups, label: [*groups[label], spec]}
+
+
+REQUIRED, EXCLUDED, VISUAL = routing_groups()
+
+
+@pytest.mark.parametrize(
+    ("break_routing", "expected"),
+    [
+        pytest.param(
+            lambda disk, groups: (disk | {"e2e/brand-new.spec.ts"}, groups),
+            "e2e/brand-new.spec.ts is on disk but in no group",
+            id="new-spec-wired-nowhere",
+        ),
+        pytest.param(
+            lambda disk, groups: (disk, _without(groups, REQUIRED, "e2e/workout-log.spec.ts")),
+            "e2e/workout-log.spec.ts is on disk but in no group",
+            id="spec-dropped-from-the-gate",
+        ),
+        pytest.param(
+            lambda disk, groups: (disk, _without(groups, EXCLUDED, "e2e/measurement-units.spec.ts")),
+            "e2e/measurement-units.spec.ts is on disk but in no group",
+            id="exclusion-removed-without-a-new-home",
+        ),
+        pytest.param(
+            lambda disk, groups: (disk, _with(groups, EXCLUDED, "e2e/retired.spec.ts")),
+            f"e2e/retired.spec.ts is in {EXCLUDED} but is not on disk",
+            id="stale-exclusion",
+        ),
+        pytest.param(
+            lambda disk, groups: (disk, _with(groups, EXCLUDED, "e2e/workout-log.spec.ts")),
+            f"e2e/workout-log.spec.ts is in more than one group: {REQUIRED} and {EXCLUDED}",
+            id="spec-both-required-and-excluded",
+        ),
+        pytest.param(
+            lambda disk, groups: (disk, _with(groups, VISUAL, "e2e/visual.spec.ts")),
+            f"e2e/visual.spec.ts is listed 2 times in {VISUAL}",
+            id="duplicate-entry",
+        ),
+    ],
+)
+def test_routing_check_reports_each_way_coverage_can_be_lost(break_routing, expected) -> None:
+    disk, groups = break_routing(specs_on_disk(), routing_groups())
+    assert expected in routing_problems(disk, groups)
 
 
 @pytest.mark.parametrize("spec", sorted(set(launcher_array("RequiredSpecs"))))
@@ -221,3 +312,8 @@ def test_launcher_waits_for_every_shard_and_reports_each_exit_code() -> None:
     assert "taskkill.exe /PID $ProcessId /T /F" in launcher, (
         "without a tree kill, Ctrl+C orphans Flask and Chromium children"
     )
+
+
+def test_a_commented_out_entry_is_not_routed() -> None:
+    body = '\n    # "e2e/parked.spec.ts",\n    "e2e/live.spec.ts"  # "e2e/note.spec.ts"\n'
+    assert array_specs(body) == ["e2e/live.spec.ts"]

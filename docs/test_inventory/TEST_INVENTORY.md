@@ -15,7 +15,7 @@ Every test count in this repository's prose should link here rather than restate
 | Playwright tests (chromium) | **1325** |
 | Playwright spec files | **36** |
 | Required functional gate — `E2E Functional (Chromium)` | **1031** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **6976** across 177 files |
+| pytest collected nodes (deterministic subset) | **7000** across 177 files |
 | pytest test files (all) | **178** |
 | JS unit cases (Vitest) | **545** across 24 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
@@ -167,7 +167,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_plan_generator.py` | 44 |
 | `tests/test_plan_generator_refactor_contracts.py` | 6 |
 | `tests/test_playwright_runner_contracts.py` | 16 |
-| `tests/test_playwright_shard_launcher_contracts.py` | 40 |
+| `tests/test_playwright_shard_launcher_contracts.py` | 46 |
 | `tests/test_playwright_url_contracts.py` | 16 |
 | `tests/test_playwright_version_contract.py` | 1 |
 | `tests/test_prepare_visual_retry_artifact.py` | 34 |
@@ -223,7 +223,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_version.py` | 26 |
 | `tests/test_visual_capture_contracts.py` | 20 |
 | `tests/test_visual_selector_contracts.py` | 20 |
-| `tests/test_vitest_inventory_contracts.py` | 48 |
+| `tests/test_vitest_inventory_contracts.py` | 66 |
 | `tests/test_volume_ai.py` | 26 |
 | `tests/test_volume_classifier.py` | 43 |
 | `tests/test_volume_fixture_timestamps.py` | 31 |

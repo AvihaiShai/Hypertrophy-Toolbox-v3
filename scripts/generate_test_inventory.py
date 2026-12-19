@@ -17,6 +17,8 @@ rather than typed in, so it cannot disagree with what CI actually runs.
 Usage:
     python scripts/generate_test_inventory.py            # regenerate in place
     python scripts/generate_test_inventory.py --check    # diff against committed
+    python scripts/generate_test_inventory.py --retire '<file> > <case name>'
+                                                         # regenerate, dropping that JS case
 
 Determinism contract (docs/TESTING_STRATEGY_PLANNING.md section 7.3, criterion 1):
 no timestamps, no absolute paths, no host or tool versions, POSIX separators,
@@ -496,6 +498,88 @@ def collect_vitest() -> tuple[dict[str, int], list[tuple[str, str]]]:
 
 
 # --------------------------------------------------------------------------
+# Removal guard
+# --------------------------------------------------------------------------
+#
+# `--check` compares the tree with the committed artifact, so regenerating makes
+# any removal disappear from view: the same change deletes the case and rewrites
+# the list that recorded it. The guard therefore runs at the one moment both are
+# visible -- before the committed artifact is overwritten.
+
+RETIRE_SEPARATOR = " > "
+REMOVAL_REFUSED = "REMOVAL REFUSED: the test inventory was not written."
+
+
+def committed_vitest_identities(path: Path) -> set[tuple[str, str]]:
+    """Case identities in the artifact as it stands on disk, before the overwrite."""
+    try:
+        block = json.loads(path.read_text(encoding="utf-8"))["vitest"]
+        cases = block["cases"]
+        identities = {(row["file"], row["name"]) for row in cases}
+        # An empty or short list would read as "nothing was removed".
+        if not (
+            isinstance(cases, list)
+            and cases
+            and len(identities) == len(cases) == block["total_cases"]
+            and all(isinstance(part, str) for identity in identities for part in identity)
+        ):
+            raise ValueError("vitest.cases is empty or disagrees with vitest.total_cases")
+        return identities
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        # A missing or unreadable reference must not read as "nothing was removed".
+        raise SystemExit(
+            f"{REMOVAL_REFUSED}\n{path.name} cannot be read as an inventory "
+            f"({type(error).__name__}), so removed JS cases cannot be detected. Restore it "
+            "from the branch you are based on, for example "
+            f"`git restore --source=origin/main -- docs/test_inventory/{path.name}`, "
+            "then rerun."
+        ) from error
+
+
+def parse_retirements(values: list[str]) -> set[tuple[str, str]]:
+    retired = set()
+    for value in values:
+        path, separator, name = value.partition(RETIRE_SEPARATOR)
+        if not (path and separator and name):
+            raise SystemExit(f"--retire takes '<file> > <case name>', got: {value!r}")
+        retired.add((path, name))
+    return retired
+
+
+def refuse_unacknowledged_removals(
+    committed: set[tuple[str, str]],
+    current: set[tuple[str, str]],
+    retired: set[tuple[str, str]],
+) -> None:
+    """Stop unless the removed case identities and the retired ones are the same set."""
+    removed = committed - current
+    unacknowledged = sorted(removed - retired)
+    unneeded = sorted(retired - removed)
+    if not unacknowledged and not unneeded:
+        return
+
+    def flags(identities: list[tuple[str, str]]) -> list[str]:
+        # PowerShell single quotes keep a name's own " and ' (doubled) intact.
+        return [
+            "  --retire '" + f"{path}{RETIRE_SEPARATOR}{name}".replace("'", "''") + "'"
+            for path, name in identities
+        ]
+
+    lines = [REMOVAL_REFUSED]
+    if unacknowledged:
+        lines.append(
+            f"{len(unacknowledged)} JS case(s) in the committed inventory are no longer "
+            "collected. A deleted, skipped or renamed case looks the same here. If each "
+            "removal is intended, rerun with:"
+        )
+        lines += flags(unacknowledged)
+    if unneeded:
+        lines.append("These were passed but name no removed case; drop them:")
+        lines += flags(unneeded)
+    raise SystemExit(_console_safe("\n".join(lines)))
+
+
+# --------------------------------------------------------------------------
 # Hard waits
 # --------------------------------------------------------------------------
 
@@ -765,7 +849,24 @@ def main() -> int:
         action="store_true",
         help="Regenerate in memory and diff against the committed files; exit 1 on drift.",
     )
+    parser.add_argument(
+        "--retire",
+        action="append",
+        default=[],
+        metavar="'<file> > <case name>'",
+        help=(
+            "Acknowledge one JS case that is intentionally removed, skipped or renamed. "
+            "Repeat per case. Regeneration refuses to drop a case that is not named here."
+        ),
+    )
     args = parser.parse_args()
+    if args.check and args.retire:
+        parser.error("--retire applies when regenerating, not with --check")
+    retired = parse_retirements(args.retire)
+    # Read before the slow collection so an unreadable reference fails at once.
+    committed: set[tuple[str, str]] = set()
+    if not args.check:
+        committed = committed_vitest_identities(JSON_PATH)
 
     inventory = build_inventory()
     json_text = render_json(inventory)
@@ -781,6 +882,8 @@ def main() -> int:
         )
         return 1
 
+    current = {(row["file"], row["name"]) for row in inventory["vitest"]["cases"]}
+    refuse_unacknowledged_removals(committed, current, retired)
     _write(JSON_PATH, json_text)
     _write(MARKDOWN_PATH, markdown_text)
     print(f"Wrote {JSON_PATH.relative_to(REPO_ROOT).as_posix()}")

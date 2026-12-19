@@ -1,7 +1,8 @@
 """Contracts for the Vitest surface of the generated test inventory.
 
-The inventory check compares generated and committed output. These tests also pin
-the suite counts, validate the parser and check the rendered Markdown section.
+The inventory check compares generated and committed output. These tests also hold
+the artifact to the test files on disk, validate the parser, exercise the removal
+guard and check the rendered Markdown section.
 
 Two authoring rules this file must keep obeying:
 
@@ -16,10 +17,12 @@ Two authoring rules this file must keep obeying:
 """
 from __future__ import annotations
 
+import copy
 import io
 import json
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -38,39 +41,6 @@ from scripts.generate_test_inventory import (
 REPO_ROOT = Path(__file__).resolve().parent.parent
 JSON_PATH = REPO_ROOT / "docs" / "test_inventory" / "TEST_INVENTORY.json"
 MARKDOWN_PATH = REPO_ROOT / "docs" / "test_inventory" / "TEST_INVENTORY.md"
-
-# The suite as measured on the commit that introduced this file. These literals
-# are the point of the file: if the artifact and these disagree, one of them is
-# wrong and a human decides which -- regenerating is only the right repair when
-# the JS suite really did change.
-EXPECTED_TOTAL_CASES = 545
-EXPECTED_TOTAL_FILES = 24
-EXPECTED_PER_FILE = {
-    "static/js/modules/__tests__/configuration.test.js": 15,
-    "static/js/modules/__tests__/exercise-helpers.test.js": 15,
-    "static/js/modules/__tests__/exercises.test.js": 29,
-    "static/js/modules/__tests__/exports.test.js": 17,
-    "static/js/modules/__tests__/fatigue-heatmap.test.js": 15,
-    "static/js/modules/__tests__/fetch-wrapper.test.js": 5,
-    "static/js/modules/__tests__/measurement-units.test.js": 20,
-    "static/js/modules/__tests__/plan-membership.test.js": 2,
-    "static/js/modules/__tests__/recovery-notice.test.js": 6,
-    "static/js/modules/__tests__/routine-review.test.js": 65,
-    "static/js/modules/__tests__/session-summary-helpers.test.js": 7,
-    "static/js/modules/__tests__/summary-helpers.test.js": 32,
-    "static/js/modules/__tests__/summary-tooltips.test.js": 1,
-    "static/js/modules/__tests__/toast.test.js": 61,
-    "static/js/modules/__tests__/user-profile-data.test.js": 12,
-    "static/js/modules/__tests__/volume-splitter.test.js": 24,
-    "static/js/modules/__tests__/week-counts-schedules.test.js": 15,
-    "static/js/modules/__tests__/week-counts.test.js": 63,
-    "static/js/modules/__tests__/week-preview.test.js": 49,
-    "static/js/modules/__tests__/workout-controls-persistence.test.js": 35,
-    "static/js/modules/__tests__/workout-plan-helpers.test.js": 16,
-    "static/js/modules/__tests__/workout-plan-seams.test.js": 31,
-    "static/js/modules/__tests__/workout-plan-state.test.js": 2,
-    "static/js/modules/__tests__/workout-plan-table.test.js": 8,
-}
 
 # A root that exists on neither platform, built the same way the payload's file
 # strings are, so path handling is pinned identically on Windows and Linux.
@@ -131,15 +101,15 @@ def test_vitest_block_key_set_is_exact(inventory):
     }
 
 
-def test_vitest_totals_are_pinned(inventory):
-    block = inventory["vitest"]
-    assert block["total_cases"] == EXPECTED_TOTAL_CASES
-    assert block["total_files"] == EXPECTED_TOTAL_FILES
-
-
-def test_vitest_per_file_counts_are_pinned(inventory):
+def test_every_test_file_on_disk_is_inventoried_with_cases(inventory):
+    """A test file Vitest stops collecting drops out of the artifact; the disk still has it."""
+    on_disk = {
+        path.relative_to(REPO_ROOT).as_posix()
+        for path in (REPO_ROOT / "static" / "js").rglob("*.test.js")
+    }
     rows = {row["file"]: row["cases"] for row in inventory["vitest"]["files"]}
-    assert rows == EXPECTED_PER_FILE
+    assert set(rows) == on_disk
+    assert all(cases > 0 for cases in rows.values())
 
 
 def test_vitest_file_rows_have_exactly_file_and_cases(inventory):
@@ -524,6 +494,225 @@ def test_console_safe_defaults_to_the_real_stderr_encoding(monkeypatch):
     safe.encode("cp1252")
 
 
+# --- the removal guard -------------------------------------------------------
+#
+# Regenerating rewrites the list that records a case, so a deleted, skipped or
+# renamed case would vanish from the artifact in the same step. `main()` is run
+# here against a scratch artifact pair with collection replaced by a fixed
+# inventory, which is the no-subprocess seam rule 1 above asks for.
+
+KEPT = ("static/js/a.test.js", "keeps")
+DROPPED = ("static/js/a.test.js", "outer > drops")
+OTHER_FILE = ("static/js/b.test.js", "only case")
+COMMITTED_CASES = [KEPT, DROPPED, OTHER_FILE]
+DROPPED_FLAG = "--retire 'static/js/a.test.js > outer > drops'"
+
+
+def _with_cases(inventory: dict, identities: list[tuple[str, str]]) -> dict:
+    changed = copy.deepcopy(inventory)
+    counts = Counter(path for path, _ in identities)
+    changed["vitest"].update(
+        total_cases=len(identities),
+        total_files=len(counts),
+        files=[{"file": path, "cases": counts[path]} for path in sorted(counts)],
+        cases=[{"file": path, "name": name} for path, name in sorted(identities)],
+    )
+    return changed
+
+
+def _regenerate(monkeypatch, tmp_path, committed, collected, *argv):
+    """Run `main()` on a scratch pair; return its outcome and both files' bytes.
+
+    `committed` is an inventory, raw text, or None for a missing file. `collected`
+    is the inventory collection would produce, or None if it must not be reached.
+    """
+    json_path = tmp_path / "TEST_INVENTORY.json"
+    markdown_path = tmp_path / "TEST_INVENTORY.md"
+    if committed is not None:
+        text = committed if isinstance(committed, str) else generator.render_json(committed)
+        json_path.write_text(text, encoding="utf-8", newline="\n")
+    markdown_path.write_text("committed markdown\n", encoding="utf-8", newline="\n")
+
+    def build():
+        assert collected is not None, "collection ran before the refusal"
+        return collected
+
+    monkeypatch.setattr(generator, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(generator, "JSON_PATH", json_path)
+    monkeypatch.setattr(generator, "MARKDOWN_PATH", markdown_path)
+    monkeypatch.setattr(generator, "build_inventory", build)
+    monkeypatch.setattr(sys, "argv", ["generate_test_inventory.py", *argv])
+    before = (json_path.read_bytes() if json_path.exists() else None, markdown_path.read_bytes())
+    try:
+        outcome = generator.main()
+    except SystemExit as stop:
+        outcome = stop.code
+    after = (json_path.read_bytes() if json_path.exists() else None, markdown_path.read_bytes())
+    return outcome, before, after
+
+
+def _refusal(outcome) -> str:
+    assert isinstance(outcome, str) and outcome.startswith(generator.REMOVAL_REFUSED), outcome
+    return outcome
+
+
+def _written(after) -> dict:
+    assert after[0] is not None
+    return json.loads(after[0])
+
+
+@pytest.mark.parametrize(
+    "collected_cases",
+    [
+        pytest.param([KEPT, OTHER_FILE], id="case-deleted-or-skipped"),
+        pytest.param(
+            [KEPT, ("static/js/a.test.js", "outer > drops, reworded"), OTHER_FILE],
+            id="case-renamed-total-unchanged",
+        ),
+        pytest.param(
+            [KEPT, ("static/js/b.test.js", "added elsewhere"), OTHER_FILE],
+            id="one-removed-one-added-total-unchanged",
+        ),
+        pytest.param([OTHER_FILE], id="whole-file-deleted"),
+    ],
+)
+def test_regeneration_refuses_to_drop_a_case_and_writes_nothing(
+    monkeypatch, tmp_path, inventory, collected_cases
+):
+    outcome, before, after = _regenerate(
+        monkeypatch,
+        tmp_path,
+        _with_cases(inventory, COMMITTED_CASES),
+        _with_cases(inventory, collected_cases),
+    )
+    assert DROPPED_FLAG in _refusal(outcome)
+    assert after == before
+
+
+def test_a_named_retirement_lets_the_removal_through(monkeypatch, tmp_path, inventory):
+    outcome, before, after = _regenerate(
+        monkeypatch,
+        tmp_path,
+        _with_cases(inventory, COMMITTED_CASES),
+        _with_cases(inventory, [KEPT, OTHER_FILE]),
+        "--retire",
+        "static/js/a.test.js > outer > drops",
+    )
+    assert outcome == 0
+    assert {"file": DROPPED[0], "name": DROPPED[1]} not in _written(after)["vitest"]["cases"]
+    assert after[1] != before[1]
+
+
+@pytest.mark.parametrize(
+    "retired",
+    [
+        pytest.param("static/js/a.test.js > keeps", id="case-still-collected"),
+        pytest.param("static/js/a.test.js > never existed", id="case-never-inventoried"),
+    ],
+)
+def test_a_retirement_that_names_no_removed_case_is_refused(
+    monkeypatch, tmp_path, inventory, retired
+):
+    committed = _with_cases(inventory, COMMITTED_CASES)
+    outcome, before, after = _regenerate(
+        monkeypatch, tmp_path, committed, committed, "--retire", retired
+    )
+    assert f"--retire '{retired}'" in _refusal(outcome)
+    assert after == before
+
+
+def test_added_cases_need_no_acknowledgment(monkeypatch, tmp_path, inventory):
+    outcome, _, after = _regenerate(
+        monkeypatch,
+        tmp_path,
+        _with_cases(inventory, COMMITTED_CASES),
+        _with_cases(inventory, [*COMMITTED_CASES, ("static/js/c.test.js", "new")]),
+    )
+    assert outcome == 0
+    assert _written(after)["vitest"]["total_cases"] == len(COMMITTED_CASES) + 1
+
+
+@pytest.mark.parametrize(
+    "committed",
+    [
+        pytest.param(None, id="missing"),
+        pytest.param('<<<<<<< HEAD\n{"vitest": {}}\n=======\n', id="conflict-markers"),
+        pytest.param("{}", id="no-vitest-block"),
+        pytest.param('{"vitest": {"cases": [["a", "b"]]}}', id="rows-of-the-wrong-shape"),
+        pytest.param('{"vitest": {"total_cases": 3, "cases": []}}', id="empty-case-list"),
+        pytest.param(
+            '{"vitest": {"total_cases": 3, "cases": [{"file": "a", "name": "b"}]}}',
+            id="case-list-shorter-than-its-total",
+        ),
+    ],
+)
+def test_an_unreadable_reference_stops_before_collection(monkeypatch, tmp_path, committed):
+    """An unreadable reference must not read as "nothing was removed"."""
+    outcome, before, after = _regenerate(monkeypatch, tmp_path, committed, None)
+    _refusal(outcome)
+    assert after == before
+
+
+def test_a_malformed_retirement_stops_before_collection(monkeypatch, tmp_path, inventory):
+    outcome, before, after = _regenerate(
+        monkeypatch, tmp_path, _with_cases(inventory, COMMITTED_CASES), None, "--retire", "no separator"
+    )
+    assert isinstance(outcome, str) and "--retire takes" in outcome
+    assert after == before
+
+
+@pytest.mark.parametrize(
+    "committed_shape",
+    [
+        pytest.param("readable", id="case-dropped"),
+        pytest.param("unreadable", id="unreadable-reference"),
+    ],
+)
+def test_check_reports_drift_and_never_consults_the_guard(
+    monkeypatch, tmp_path, inventory, capsys, committed_shape
+):
+    committed = (
+        _with_cases(inventory, COMMITTED_CASES) if committed_shape == "readable" else "{}"
+    )
+    outcome, before, after = _regenerate(
+        monkeypatch,
+        tmp_path,
+        committed,
+        _with_cases(inventory, [KEPT, OTHER_FILE]),
+        "--check",
+    )
+    assert outcome == 1
+    assert "DRIFT" in capsys.readouterr().out
+    assert after == before
+
+
+def test_a_suggested_flag_survives_powershell_quoting_for_quoted_names(
+    monkeypatch, tmp_path, inventory
+):
+    quoted = ("static/js/a.test.js", """notifies "clear-workout-plan" and it's done""")
+    outcome, _, _ = _regenerate(
+        monkeypatch,
+        tmp_path,
+        _with_cases(inventory, [KEPT, quoted]),
+        _with_cases(inventory, [KEPT]),
+    )
+    flag = next(line for line in _refusal(outcome).splitlines() if "--retire" in line)
+    assert flag.strip() == (
+        """--retire 'static/js/a.test.js > notifies "clear-workout-plan" and it''s done'"""
+    )
+    as_powershell_passes_it = flag.split("--retire ", 1)[1][1:-1].replace("''", "'")
+    assert generator.parse_retirements([as_powershell_passes_it]) == {quoted}
+
+
+def test_check_rejects_a_retirement(monkeypatch, tmp_path, inventory):
+    committed = _with_cases(inventory, COMMITTED_CASES)
+    outcome, before, after = _regenerate(
+        monkeypatch, tmp_path, committed, None, "--check", "--retire", "static/js/a.test.js > keeps"
+    )
+    assert outcome == 2
+    assert after == before
+
+
 # --- the committed Markdown --------------------------------------------------
 #
 # `--check` compares committed against regenerated, so it cannot see a renderer
@@ -536,17 +725,18 @@ def test_markdown_has_the_vitest_section(markdown):
     assert "\n## Vitest test files\n" in markdown
 
 
-def test_markdown_totals_row_is_pinned(markdown):
+def test_markdown_totals_row_matches_the_json(markdown, inventory):
+    block = inventory["vitest"]
     assert (
-        f"| JS unit cases (Vitest) | **{EXPECTED_TOTAL_CASES}** "
-        f"across {EXPECTED_TOTAL_FILES} files |"
+        f"| JS unit cases (Vitest) | **{block['total_cases']}** "
+        f"across {block['total_files']} files |"
     ) in markdown
 
 
-def test_markdown_lists_every_vitest_file_with_its_count(markdown):
+def test_markdown_lists_every_vitest_file_with_its_count(markdown, inventory):
     section = markdown.split("\n## Vitest test files\n", 1)[1].split("\n## ", 1)[0]
-    for path, cases in EXPECTED_PER_FILE.items():
-        assert f"| `{path}` | {cases} |" in section
+    for row in inventory["vitest"]["files"]:
+        assert f"| `{row['file']}` | {row['cases']} |" in section
 
 
 def test_markdown_discloses_that_skipped_cases_are_invisible(markdown):

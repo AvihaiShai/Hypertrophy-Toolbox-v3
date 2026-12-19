@@ -249,6 +249,14 @@ consequences worth knowing before you see the red: a `.skip`-ed case is indistin
 from a deleted one, and a collection failure is **not drift** — regenerating is the wrong repair
 and the generator's own message says so.
 
+**Regeneration refuses to drop a Vitest case.** If a case in the committed inventory is no
+longer collected, the generator stops before writing and names it. When the deletion, skip or
+rename is intended, rerun with `--retire '<file> > <case name>'`, once per case; otherwise
+restore the test. The check runs only when regenerating, never under `--check`, so it does not
+decide `Test Inventory Drift`. When it refuses in CI's report step, that job is already red, and
+the uploaded `test-inventory` artifact is the committed copy, not a regeneration. A hand-edited
+artifact bypasses the check, so never hand-edit it.
+
 The parametrized-configuration row is a genuine gap in the routing above: the `AI workflow / agent config`
 row says "run tests only if source behavior changed", but *adding or deleting* a file
 in those directories changes a parametrized node count and reds a required check even

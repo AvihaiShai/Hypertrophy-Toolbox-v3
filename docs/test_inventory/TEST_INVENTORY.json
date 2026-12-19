@@ -256,7 +256,7 @@
     "total_tests": 1325
   },
   "pytest": {
-    "collected_deterministic": 6976,
+    "collected_deterministic": 7000,
     "deterministic_files": 177,
     "environment_dependent_files": [
       {
@@ -651,7 +651,7 @@
       },
       {
         "file": "tests/test_playwright_shard_launcher_contracts.py",
-        "tests": 40
+        "tests": 46
       },
       {
         "file": "tests/test_playwright_url_contracts.py",
@@ -875,7 +875,7 @@
       },
       {
         "file": "tests/test_vitest_inventory_contracts.py",
-        "tests": 48
+        "tests": 66
       },
       {
         "file": "tests/test_volume_ai.py",
