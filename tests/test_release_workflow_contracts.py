@@ -904,7 +904,7 @@ def test_deep_gate_keeps_six_named_jobs_and_no_visual_inputs():
     assert workflow_name(DEEP_GATE) == "Deep Gate (manual + weekly)"
     names = {job_id: job_name(block) for job_id, block in jobs(DEEP_GATE).items()}
     assert names == {
-        "full-e2e": "Full E2E incl. accessibility (Chromium)",
+        "full-e2e": "Weekly Chromium (${{ matrix.group }})",
         "first-install": "First install (catalog seed) smoke",
         "empty-schema": "Empty-schema initializer smoke",
         "old-db-migration": "Old-DB migration compatibility",
@@ -918,6 +918,27 @@ def test_deep_gate_keeps_six_named_jobs_and_no_visual_inputs():
     source = executable(DEEP_GATE)
     for moved in ("visual_mode", "PW_VISUAL_SEED", "Run visual specs", "visual-baselines-linux"):
         assert moved not in source, moved
+
+
+def test_weekly_browser_matrix_matches_watch_and_keeps_independent_evidence():
+    block = strip_comments(jobs(DEEP_GATE)["full-e2e"])
+    groups = ["A-Q", "R-Z", "backup", "erase"]
+    assert block.partition("    strategy:\n")[2].partition("    steps:\n")[0].rstrip() == (
+        f"      fail-fast: false\n      matrix:\n        group: [{', '.join(groups)}]"
+    )
+    assert "    timeout-minutes: 45\n" in block
+    template = job_name(block)
+    assert template is not None
+    names = {template.replace("${{ matrix.group }}", group) for group in groups}
+    assert names == set(watch_module().WEEKLY_BROWSER_JOBS)
+    by_name = dict(steps(block))
+    run = by_name["Run weekly Chromium group"]
+    assert "        GROUP: ${{ matrix.group }}" in run
+    assert command(run) == 'python scripts/weekly_chromium.py "$GROUP"'
+    assert "if:" not in run and "continue-on-error:" not in run
+    upload = by_name["Upload Playwright artifacts"]
+    assert "        name: deep-gate-full-e2e-${{ matrix.group }}" in upload
+    assert "      if: failure()" in upload
 
 
 def test_every_deep_gate_job_is_classified_and_none_is_conditional():

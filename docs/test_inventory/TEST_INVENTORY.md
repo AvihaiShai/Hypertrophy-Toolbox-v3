@@ -15,7 +15,7 @@ Every test count in this repository's prose should link here rather than restate
 | Playwright tests (chromium) | **1321** |
 | Playwright spec files | **36** |
 | Required functional gate — `E2E Functional (Chromium)` | **1027** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **6861** across 176 files |
+| pytest collected nodes (deterministic subset) | **6877** across 176 files |
 | pytest test files (all) | **177** |
 | JS unit cases (Vitest) | **545** across 24 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
@@ -86,7 +86,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_catalog_seed.py` | 4 |
 | `tests/test_catalog_seed_bootstrap.py` | 10 |
 | `tests/test_catalog_upgrade.py` | 20 |
-| `tests/test_ci_expansion_contracts.py` | 461 |
+| `tests/test_ci_expansion_contracts.py` | 473 |
 | `tests/test_ci_retry_report.py` | 230 |
 | `tests/test_compiled_css_drift_gate_contracts.py` | 3 |
 | `tests/test_config.py` | 20 |
@@ -165,7 +165,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_phase3_features.py` | 19 |
 | `tests/test_plan_generator.py` | 44 |
 | `tests/test_plan_generator_refactor_contracts.py` | 6 |
-| `tests/test_playwright_runner_contracts.py` | 13 |
+| `tests/test_playwright_runner_contracts.py` | 16 |
 | `tests/test_playwright_shard_launcher_contracts.py` | 40 |
 | `tests/test_playwright_url_contracts.py` | 16 |
 | `tests/test_playwright_version_contract.py` | 1 |
@@ -189,7 +189,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_real_app_db_isolation.py` | 11 |
 | `tests/test_recovery_notice.py` | 7 |
 | `tests/test_release_gate.py` | 105 |
-| `tests/test_release_workflow_contracts.py` | 203 |
+| `tests/test_release_workflow_contracts.py` | 204 |
 | `tests/test_remove_exercise_characterization.py` | 45 |
 | `tests/test_rep_range_integrity.py` | 53 |
 | `tests/test_replace_exercise.py` | 20 |
