@@ -14,7 +14,7 @@ from utils import supersets as superset_service
 from utils import workout_plan_service as plan_service
 from utils.measurement_units import get_measurement_system
 from utils.logger import get_logger
-from utils.filter_values import fetch_filter_values
+from utils.filter_values import catalog_option_kind, fetch_filter_values
 from utils.plan_generator import GENERATOR_ROUTINE_PROGRAMS, generate_starter_plan
 from utils import schema_registry
 from utils.volume_progress import get_volume_progress
@@ -72,7 +72,8 @@ def workout_plan():
     # Fetch initial exercises for the dropdown
     exercises = get_exercises()
     
-    return render_template("workout_plan.html", measurement_system=get_measurement_system(), filters=filters, exercises=exercises)
+    return render_template("workout_plan.html", measurement_system=get_measurement_system(), filters=filters,
+                           exercises=exercises, catalog_option_kind=catalog_option_kind)
 
 
 @workout_plan_bp.route("/api/volume_progress")

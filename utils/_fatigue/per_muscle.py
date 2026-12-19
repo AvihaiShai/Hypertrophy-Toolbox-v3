@@ -91,16 +91,9 @@ def canonicalize_muscle_for_fatigue(value: Optional[str]) -> Optional[str]:
     Unknown labels pass through verbatim so they surface as their own bars
     rather than being silently absorbed.
     """
-    if value is None:
-        return None
-    stripped = value.strip()
-    if not stripped:
-        return None
-    if stripped == UNASSIGNED_MUSCLE_BUCKET:
-        return UNASSIGNED_MUSCLE_BUCKET
-    key = canonical_pst(stripped)
-    if key is None:
-        return None
+    key = canonical_pst(value)
+    if key is None or key == UNASSIGNED_MUSCLE_BUCKET:
+        return key
     return COARSE_TO_BASIC.get(key, key)
 
 

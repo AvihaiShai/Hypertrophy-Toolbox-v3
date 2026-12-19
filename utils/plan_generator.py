@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 from utils._profile_estimator.core_math import classify_tier, round_weight
 from utils.database import DatabaseHandler, _DB_LOCK
+from utils.exercise_labels import EQUIPMENT, MUSCLES
 from utils.errors import ValidationError
 from utils.logger import get_logger
 from utils.movement_patterns import (
@@ -295,30 +296,15 @@ class GeneratorConfig:
                 self.priority_muscles = self.priority_muscles[:2]
             
             # Normalize and validate muscle names
-            valid_muscles = set(MUSCLE_TO_PATTERNS.keys())
             normalized = []
             for muscle in self.priority_muscles:
-                muscle_lower = muscle.lower()
-                if muscle_lower in valid_muscles:
-                    normalized.append(muscle_lower)
+                label = MUSCLES.find(muscle)
+                if label and label.display.lower() in MUSCLE_TO_PATTERNS:
+                    normalized.append(label.display.lower())
                 else:
-                    # Try partial match
-                    matches = [m for m in valid_muscles if muscle_lower in m or m in muscle_lower]
-                    if matches:
-                        normalized.append(matches[0])
-                        logger.debug(
-                            "Priority muscle '%s' matched to '%s'",
-                            muscle,
-                            matches[0],
-                        )
-                    else:
-                        logger.warning(
-                            "Priority muscle '%s' not recognized. Available: %s",
-                            muscle,
-                            ", ".join(sorted(valid_muscles)),
-                        )
-            
-            self.priority_muscles = normalized if normalized else None
+                    logger.warning("Priority muscle '%s' has no recognized pattern", muscle)
+
+            self.priority_muscles = normalized or None
 
 
 @dataclass
@@ -404,7 +390,9 @@ class ExerciseSelector:
         base_equipment = ENVIRONMENT_EQUIPMENT.get(self.config.environment, set())
         
         if self.config.equipment_whitelist:
-            return base_equipment & set(self.config.equipment_whitelist)
+            return base_equipment.intersection(
+                EQUIPMENT.display(item) or "" for item in self.config.equipment_whitelist
+            )
         
         return base_equipment
     
@@ -448,7 +436,7 @@ class ExerciseSelector:
                 return False
         
         # Check equipment constraints
-        equipment = exercise.get("equipment")
+        equipment = EQUIPMENT.display(exercise.get("equipment"))
         if equipment:
             available = self._get_available_equipment()
             if equipment not in available:
@@ -456,18 +444,10 @@ class ExerciseSelector:
         
         # Check target muscle groups filter
         if self.config.target_muscle_groups:
-            primary = (exercise.get("primary_muscle_group") or "").lower()
-            secondary = (exercise.get("secondary_muscle_group") or "").lower()
-            
-            # Check if exercise targets any of the selected muscle groups
-            target_lower = [m.lower() for m in self.config.target_muscle_groups]
-            matches_target = any(
-                target in primary or target in secondary or primary in target or secondary in target
-                for target in target_lower
-                if target and (primary or secondary)
-            )
-            
-            if not matches_target and (primary or secondary):
+            roles = {MUSCLES.display(exercise.get(field)) for field in
+                     ("primary_muscle_group", "secondary_muscle_group")} - {None}
+            targets = {MUSCLES.display(m) for m in self.config.target_muscle_groups}
+            if roles and roles.isdisjoint(targets):
                 return False
         
         # Check difficulty level
@@ -533,7 +513,7 @@ class ExerciseSelector:
             # Try to classify on the fly
             pattern, subpattern = classify_exercise(
                 exercise_name,
-                exercise.get("primary_muscle_group"),
+                MUSCLES.display(exercise.get("primary_muscle_group")),
                 exercise.get("mechanic"),
             )
             if pattern == slot.pattern:
@@ -1176,17 +1156,9 @@ class PlanGenerator:
         
         for ex in exercises:
             if ex.get("exercise_name") == exercise_name:
-                primary = (ex.get("primary_muscle_group") or "").lower()
-                secondary = (ex.get("secondary_muscle_group") or "").lower()
-                
-                for muscle in priority_muscles:
-                    if muscle in primary or muscle in secondary:
-                        return True
-                    # Partial match (e.g., "glute" matches "gluteus maximus")
-                    if any(muscle in m or m in muscle for m in [primary, secondary] if m):
-                        return True
-                
-                break
+                targets = {MUSCLES.display(muscle) for muscle in priority_muscles} - {None}
+                return any(MUSCLES.display(ex.get(field)) in targets for field in
+                           ("primary_muscle_group", "secondary_muscle_group"))
         
         return False
     

@@ -6,7 +6,6 @@ import sqlite3
 import threading
 from utils.database import DatabaseHandler
 from utils.logger import get_logger
-from utils.normalization import normalize_equipment, normalize_muscle
 
 logger = get_logger()
 
@@ -183,33 +182,34 @@ def _initialize_exercises_table(
 ) -> None:
     _drop_unsupported_layout(db, "exercises", preserve_ids=preserve_ids)
 
-    name_key = (
-        "id INTEGER PRIMARY KEY AUTOINCREMENT, exercise_name TEXT UNIQUE NOT NULL"
-        if create_with_ids else "exercise_name TEXT PRIMARY KEY"
-    )
-    db.execute_query(
-        f"""
-        CREATE TABLE IF NOT EXISTS exercises (
-            {name_key},
-            primary_muscle_group TEXT,
-            secondary_muscle_group TEXT,
-            tertiary_muscle_group TEXT,
-            advanced_isolated_muscles TEXT,
-            utility TEXT,
-            grips TEXT,
-            stabilizers TEXT,
-            synergists TEXT,
-            force TEXT,
-            equipment TEXT,
-            mechanic TEXT,
-            difficulty TEXT,
-            movement_pattern TEXT,
-            movement_subpattern TEXT,
-            youtube_video_id TEXT,
-            media_path TEXT
+    if not db.fetch_one("PRAGMA table_info(exercises)"):
+        name_key = (
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, exercise_name TEXT UNIQUE NOT NULL"
+            if create_with_ids else "exercise_name TEXT PRIMARY KEY"
         )
-        """
-    )
+        db.execute_query(
+            f"""
+            CREATE TABLE IF NOT EXISTS exercises (
+                {name_key},
+                primary_muscle_group TEXT,
+                secondary_muscle_group TEXT,
+                tertiary_muscle_group TEXT,
+                advanced_isolated_muscles TEXT,
+                utility TEXT,
+                grips TEXT,
+                stabilizers TEXT,
+                synergists TEXT,
+                force TEXT,
+                equipment TEXT,
+                mechanic TEXT,
+                difficulty TEXT,
+                movement_pattern TEXT,
+                movement_subpattern TEXT,
+                youtube_video_id TEXT,
+                media_path TEXT
+            )
+            """
+        )
 
     # Add movement pattern columns if they don't exist (for existing databases)
     cols = db.fetch_all("PRAGMA table_info(exercises)")
@@ -239,7 +239,8 @@ def _initialize_isolated_muscles_table(
     if create_with_ids:
         ddl = ddl.replace("exercise_name TEXT", "id INTEGER PRIMARY KEY AUTOINCREMENT, exercise_name TEXT")
         ddl = ddl.replace("PRIMARY KEY (exercise_name, muscle)", "UNIQUE (exercise_name, muscle)")
-    db.execute_query(ddl)
+    if not db.fetch_one("PRAGMA table_info(exercise_isolated_muscles)"):
+        db.execute_query(ddl)
     db.execute_query(
         """
         CREATE INDEX IF NOT EXISTS idx_eim_muscle
@@ -400,96 +401,6 @@ def _backfill_workout_log_plan_ids(db: DatabaseHandler) -> None:
             )
     except Exception:
         logger.exception("Error during workout_log FK backfill")
-
-
-def _normalize_equipment_values(db: DatabaseHandler) -> None:
-    """Ensure equipment values align with canonical normalization rules."""
-    try:
-        rows = db.fetch_all(
-            "SELECT DISTINCT TRIM(equipment) AS equipment FROM exercises "
-            "WHERE equipment IS NOT NULL AND TRIM(equipment) <> ''"
-        )
-    except sqlite3.Error:
-        logger.exception("Failed to read distinct equipment values for normalization")
-        return
-
-    if not rows:
-        return
-
-    changes = 0
-    for row in rows:
-        original = row.get("equipment")
-        if not original:
-            continue
-        normalised = normalize_equipment(original)
-        if normalised is None or normalised == original:
-            continue
-        try:
-            db.execute_query(
-                "UPDATE exercises SET equipment = ? WHERE equipment = ?",
-                (normalised, original),
-            )
-            changes += 1
-        except sqlite3.Error:
-            logger.exception("Failed to normalise equipment value '%s'", original)
-
-    if changes:
-        logger.info("Normalised %s equipment label%s", changes, "s" if changes != 1 else "")
-
-
-def _normalize_muscle_group_values(db: DatabaseHandler) -> None:
-    """Standardise muscle group columns to canonical casing and aliases."""
-    muscle_columns = (
-        "primary_muscle_group",
-        "secondary_muscle_group",
-        "tertiary_muscle_group",
-    )
-
-    for column in muscle_columns:
-        try:
-            rows = db.fetch_all(
-                f"SELECT exercise_name, {column} FROM exercises "
-                f"WHERE {column} IS NOT NULL AND TRIM({column}) <> ''"
-            )
-        except sqlite3.Error:
-            logger.exception("Failed to read values for column '%s'", column)
-            continue
-
-        if not rows:
-            continue
-
-        updates = 0
-        for row in rows:
-            original = row.get(column)
-            if not original:
-                continue
-
-            normalised = normalize_muscle(original)
-            if normalised is None or normalised == original:
-                continue
-
-            try:
-                db.execute_query(
-                    f"UPDATE exercises SET {column} = ? WHERE exercise_name = ?",
-                    (normalised, row.get("exercise_name")),
-                )
-                updates += 1
-            except sqlite3.Error:
-                logger.exception(
-                    "Failed to normalise %s value '%s' -> '%s' for exercise '%s'",
-                    column,
-                    original,
-                    normalised,
-                    row.get("exercise_name"),
-                )
-
-        if updates:
-            logger.info(
-                "Normalised %s %s value%s",
-                updates,
-                column,
-                "s" if updates != 1 else "",
-            )
 
 
 def _trim_exercise_name_whitespace(db: DatabaseHandler) -> None:
@@ -662,70 +573,3 @@ def _initialize_base(
     _initialize_workout_log_table(db, retain_plan=preserve_plan)
     if not preserve_plan:
         _backfill_workout_log_plan_ids(db)
-    if not preserve_catalog:
-        _normalize_equipment_values(db)
-        _normalize_muscle_group_values(db)
-        _trim_exercise_name_whitespace(db)
-        _repair_known_exercise_metadata(db)
-        _populate_movement_patterns(db)
-
-
-def _populate_movement_patterns(db: DatabaseHandler) -> None:
-    """Populate movement_pattern and movement_subpattern for exercises that don't have them."""
-    try:
-        from utils.movement_patterns import classify_exercise
-    except ImportError:
-        logger.warning("movement_patterns module not available, skipping pattern population")
-        return
-    
-    try:
-        rows = db.fetch_all(
-            """
-            SELECT exercise_name, primary_muscle_group, mechanic 
-            FROM exercises 
-            WHERE movement_pattern IS NULL OR movement_pattern = ''
-            """
-        )
-    except sqlite3.Error:
-        logger.exception("Failed to query exercises for pattern population")
-        return
-    
-    if not rows:
-        logger.debug("All exercises already have movement patterns assigned")
-        return
-    
-    updates = 0
-    for row in rows:
-        exercise_name = row.get("exercise_name")
-        if not exercise_name:
-            continue
-        
-        pattern, subpattern = classify_exercise(
-            exercise_name,
-            row.get("primary_muscle_group"),
-            row.get("mechanic"),
-        )
-        
-        if pattern:
-            try:
-                db.execute_query(
-                    """
-                    UPDATE exercises 
-                    SET movement_pattern = ?, movement_subpattern = ?
-                    WHERE exercise_name = ?
-                    """,
-                    (pattern.value, subpattern.value if subpattern else None, exercise_name),
-                )
-                updates += 1
-            except sqlite3.Error:
-                logger.exception(
-                    "Failed to update movement pattern for exercise '%s'",
-                    exercise_name,
-                )
-    
-    if updates:
-        logger.info(
-            "Populated movement patterns for %s exercise%s",
-            updates,
-            "s" if updates != 1 else "",
-        )

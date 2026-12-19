@@ -392,6 +392,9 @@ def test_the_reference_build_initializes_a_copy_inside_the_scratch_directory(
     monkeypatch.setattr(utils.config, "DB_FILE", utils.config.DB_FILE)
     target = tmp_path / "artifacts" / "routine-review-eval" / "20261208T000000Z" / "reference.db"
     target.parent.mkdir(parents=True)
+    # Schema creation, independent of catalog edits, witnesses initialization.
+    with closing(sqlite3.connect(synthetic_source)) as connection, connection:
+        connection.execute("DROP TABLE catalog_version")
     source_bytes = synthetic_source.read_bytes()
 
     evaluate.build_scratch_catalog(target, tmp_path, source=synthetic_source)
@@ -399,7 +402,10 @@ def test_the_reference_build_initializes_a_copy_inside_the_scratch_directory(
     assert synthetic_source.read_bytes() == source_bytes
     rows = catalog_rows(target)
     assert sorted(rows) == ["Synthetic Cable Crossover", "Synthetic Goblet Squat"]
-    assert rows["Synthetic Goblet Squat"]["movement_pattern"], "startup initialization did not run on the copy"
+    with closing(sqlite3.connect(target)) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM catalog_version").fetchone() == (0,)
+    assert rows["Synthetic Goblet Squat"]["movement_pattern"] is None
+    assert rows["Synthetic Goblet Squat"]["equipment"] == "Dumbbell"
 
 
 # --------------------------------------------------------------------------- first-run refusals

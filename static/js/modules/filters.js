@@ -82,7 +82,9 @@ export async function filterExercises(preserveSelection = false, isCurrent = beg
             // Routine is handled separately - it's not a property of exercises
             const filterKey = select.dataset.filterKey || select.id;
             if (select.value && select.id !== 'exercise' && select.id !== 'routine') {
-                filters[filterKey] = select.value;
+                filters[filterKey] = select.selectedOptions[0]?.dataset.catalog === 'raw'
+                    ? { kind: 'raw', value: select.value }
+                    : select.value;
             }
         });
 

@@ -203,6 +203,13 @@ def _child():
     """Run real runtime initialization in a new interpreter with scratch seed paths."""
     seed, action = Path(sys.argv[1]), sys.argv[2]
     database = Path(os.environ["DB_FILE"])
+    writes = []
+    if action in ("observe-reads", "observe-restart"):
+        writes = _observe_catalog_writes()
+        if action == "observe-reads":
+            _read_catalog_through_app()
+            assert not writes, writes
+            return
     if action.startswith(("kill-", "fail-", "drift-")):
         _observe_sql(database, action)
     import utils.catalog_seed as catalog_seed
@@ -211,9 +218,13 @@ def _child():
     import utils.catalog_upgrade as catalog_upgrade
 
     catalog_upgrade.resolve_catalog_seed_path = lambda: seed
+    if "TEST_SHIPPED_HASHES" in os.environ:
+        catalog_upgrade.SHIPPED_CATALOG_HASHES = tuple(os.environ["TEST_SHIPPED_HASHES"].split(","))
     from utils.runtime_init import init_runtime
 
     outcome = init_runtime()
+    if action == "observe-restart":
+        assert not writes, writes
     if action == "start":
         print(json.dumps({"seeded": outcome.seeded}))
     elif action == "reinitialize":
@@ -246,6 +257,90 @@ def _child():
             response = client.post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
         assert response.status_code == 200, response.get_json()
         print(json.dumps(response.get_json()))
+
+
+def _observe_catalog_writes():
+    """Observe statements compiled on every subsequent SQLite connection."""
+    connect = sqlite3.connect
+    writes = []
+    tables = {"exercises", "exercise_isolated_muscles"}
+    write_operations = {
+        sqlite3.SQLITE_INSERT,
+        sqlite3.SQLITE_UPDATE,
+        sqlite3.SQLITE_DELETE,
+        sqlite3.SQLITE_CREATE_TABLE,
+        sqlite3.SQLITE_DROP_TABLE,
+        sqlite3.SQLITE_CREATE_TEMP_TABLE,
+        sqlite3.SQLITE_DROP_TEMP_TABLE,
+    }
+
+    def authorize(operation, first, second, schema, source):
+        table = second if operation == sqlite3.SQLITE_ALTER_TABLE else first
+        if table and table.casefold() in tables and (
+            operation in write_operations or operation == sqlite3.SQLITE_ALTER_TABLE
+        ):
+            writes.append((operation, table, schema, source))
+        return sqlite3.SQLITE_OK
+
+    def observed_connect(*args, **kwargs):
+        connection = connect(*args, **kwargs)
+        connection.set_authorizer(authorize)
+        return connection
+
+    sqlite3.connect = observed_connect
+    return writes
+
+
+def _read_catalog_through_app():
+    from app import create_app
+    from utils.plan_generator import generate_starter_plan
+
+    client = create_app(config_overrides={"TESTING": True}).test_client()
+    summary_headers = {"X-Requested-With": "XMLHttpRequest"}
+    for path in (
+        "/workout_plan", "/get_all_exercises", "/api/volume_progress",
+        "/weekly_summary", "/session_summary", "/fatigue",
+    ):
+        headers = summary_headers if path in ("/weekly_summary", "/session_summary") else {}
+        response = client.get(path, headers=headers)
+        assert response.status_code == 200, (path, response.status_code)
+        if response.is_json:
+            assert response.get_json()["status"] == "success", path
+    response = client.post("/filter_exercises", json={"advanced_isolated_muscles": "seed muscle A"})
+    assert response.status_code == 200
+    assert response.get_json()["data"] == [NEW_EXERCISE]
+    assert generate_starter_plan(experience_level="advanced", persist=False)
+
+
+def test_catalog_write_observer_detects_attempts_across_connections(monkeypatch):
+    monkeypatch.setattr(sqlite3, "connect", sqlite3.connect)
+    writes = _observe_catalog_writes()
+    for table in ("exercises", "exercise_isolated_muscles"):
+        with closing(sqlite3.connect(":memory:")) as connection:
+            connection.execute(f"CREATE TABLE {table} (value TEXT)")
+            connection.execute(f"INSERT INTO {table} VALUES ('original')")
+            connection.execute("CREATE TABLE unrelated (value TEXT)")
+            connection.execute(
+                f"CREATE TRIGGER indirect AFTER INSERT ON unrelated "
+                f"BEGIN UPDATE {table} SET value = value; END"
+            )
+            writes.clear()
+            connection.execute(f"SELECT * FROM {table}").fetchall()
+            assert not writes
+            connection.cursor().execute(f"UPDATE {table} SET value = value")
+            assert writes.pop() == (sqlite3.SQLITE_UPDATE, table, "main", None)
+            connection.executemany(f"DELETE FROM {table} WHERE value = ?", [("absent",)])
+            assert writes.pop() == (sqlite3.SQLITE_DELETE, table, "main", None)
+            connection.execute("INSERT INTO unrelated VALUES ('invoke trigger')")
+            assert writes.pop() == (sqlite3.SQLITE_UPDATE, table, "main", "indirect")
+            assert not writes
+            connection.executescript(
+                f"ALTER TABLE {table} RENAME TO old_catalog; "
+                f"CREATE TABLE {table} AS SELECT * FROM old_catalog; DROP TABLE old_catalog;"
+            )
+            assert {sqlite3.SQLITE_ALTER_TABLE, sqlite3.SQLITE_CREATE_TABLE} <= {
+                operation for operation, observed_table, _, _ in writes if observed_table == table
+            }
 
 
 def _observe_sql(database, action):
@@ -596,7 +691,9 @@ def test_each_historical_layout_upgrades_and_restarts(tmp_path, seed, schema_tem
         _assert_backup(database, before)
     backups = _backups(database)
 
-    _startup(database, seed)
+    _startup(database, seed, "observe-reads")
+    assert _snapshot(database) == after
+    _startup(database, seed, "observe-restart")
 
     assert _snapshot(database) == after
     assert _backups(database) == backups
@@ -772,7 +869,7 @@ def test_binary_muscle_data_is_preserved_without_inventing_mappings(tmp_path, se
     assert labels == ([("lats",)] if counted_lats else [])
     monkeypatch.setattr(utils.config, "DB_FILE", str(database))
     totals = {row["isolated_muscle"]: row["total_sets"] for row in calculate_isolated_muscles_stats()}
-    assert totals == ({"quads": 5, "lats": 7} if counted_lats else {"quads": 5})
+    assert totals == ({"quadriceps": 5, "lats": 7} if counted_lats else {"quadriceps": 5})
     after = _assert_complete(database)
     _startup(database, seed)
     assert _snapshot(database) == after
@@ -792,7 +889,7 @@ def test_mapping_backfill_keeps_binary_exercise_keys(tmp_path, seed, monkeypatch
     _assert_backup(database, before)
     monkeypatch.setattr(utils.config, "DB_FILE", str(database))
     assert {row["isolated_muscle"]: row["total_sets"] for row in calculate_isolated_muscles_stats()} == {
-        "lats": 7, "traps": 7, "quads": 5,
+        "lats": 7, "traps": 7, "quadriceps": 5,
     }
     after = _assert_complete(database)
     _startup(database, seed)
@@ -812,11 +909,11 @@ def test_isolated_muscle_totals_use_csv_only_without_a_mapping_table(tmp_path, s
     monkeypatch.setattr(utils.config, "DB_FILE", str(database))
     totals = {row["isolated_muscle"]: row["total_sets"] for row in calculate_isolated_muscles_stats()}
     if layout == "october-extra-mapping":
-        assert totals == {"rear delts": 7, "biceps": 7, "pecs": 3}
+        assert totals == {"posterior-deltoid": 7, "biceps": 7, "pecs": 3}
     elif layout == "november-name":
-        assert totals == {"rear delts": 7}
+        assert totals == {"posterior-deltoid": 7}
     else:
-        assert totals == {"lats": 7, "traps": 7, "quads": 5}
+        assert totals == {"lats": 7, "traps": 7, "quadriceps": 5}
 
 
 def test_missing_order_on_current_core_is_atomic_without_historical_provenance(
@@ -1037,7 +1134,10 @@ def test_late_registry_failure_rolls_back_the_upgrade(tmp_path, seed, layout):
 
 
 @pytest.mark.parametrize("layout", [*SHIPPED_LAYOUTS, "october-extra-mapping"])
-def test_catalog_inserts_mappings_and_version_commit_together(tmp_path, seed, layout):
+def test_catalog_inserts_mappings_and_version_commit_together(tmp_path, seed, layout, monkeypatch):
+    from utils.catalog_upgrade import _read_seed_catalog
+
+    prior = _read_seed_catalog(seed)[2]
     database = create_layout(tmp_path / "live" / "database.db", layout)
     before = _snapshot(database)
     _startup(database, seed, "fail-catalog", succeeds=False)
@@ -1053,6 +1153,7 @@ def test_catalog_inserts_mappings_and_version_commit_together(tmp_path, seed, la
         connection.execute("INSERT INTO exercises (exercise_name) VALUES ('Future exercise')")
         connection.execute("INSERT INTO exercise_isolated_muscles VALUES ('Future exercise', 'new mapping')")
         connection.execute("UPDATE exercises SET youtube_video_id = 'later video' WHERE exercise_name = 'Held Row'")
+    monkeypatch.setenv("TEST_SHIPPED_HASHES", f"{prior},{_read_seed_catalog(seed)[2]}")
     after = _snapshot(database)
     old_metadata = _rows(database, "SELECT * FROM exercises WHERE exercise_name = 'Held Row'")
     # Catalog refresh may defer a failed seed, but partial inserts must
@@ -1268,13 +1369,14 @@ def test_fully_initialized_unmarked_database_keeps_ordinary_maintenance_and_save
     )
     with closing(sqlite3.connect(database)) as connection, connection:
         connection.execute("UPDATE user_selection SET exercise_order = 1")
-    _startup(database, seed)
+    _, before = _snapshot(database)
+    _startup(database, seed, "observe-restart")
     assert _positions(database) == [(row_id, 1) for row_id in PLAN_IDS]
     assert _rows(database, "SELECT workout_plan_id FROM workout_log WHERE id = 17") == [(6,)]
-    assert _rows(database, "SELECT youtube_video_id FROM exercises WHERE exercise_name = 'Held Row'") == [
-        ("new video",)
-    ]
-    assert _rows(database, "SELECT exercise_name FROM exercises WHERE exercise_name = 'Stored Press'")
+    _, after = _snapshot(database)
+    for table in ("exercises", "exercise_isolated_muscles", "catalog_version"):
+        assert after[table] == before[table]
+    assert _rows(database, "SELECT exercise_name FROM exercises WHERE exercise_name = '  Stored Press  '")
     assert not _backups(database)
 
 
@@ -1290,3 +1392,140 @@ def test_fresh_install_still_bootstraps_the_shipped_catalog(tmp_path, seed):
     ]
     assert _rows(database, "SELECT id FROM user_selection") == []
     assert not _backups(database)
+    after = _snapshot(database)
+    assert _rows(database, "SELECT version, content_hash FROM catalog_version WHERE id = 1")
+    _startup(database, seed, "observe-reads")
+    assert _snapshot(database) == after
+    _startup(database, seed, "observe-restart")
+    assert _snapshot(database) == after
+
+
+def _change_catalog_tracking(connection, tracking):
+    if tracking == "missing":
+        connection.execute("DELETE FROM catalog_version")
+    elif tracking in ("invalid", "unrecognized"):
+        content_hash = "invalid" if tracking == "invalid" else "f" * 64
+        connection.execute("UPDATE catalog_version SET content_hash = ?", (content_hash,))
+
+
+@pytest.mark.parametrize("layout", ["fresh", "october"])
+@pytest.mark.parametrize("tracking", ["missing", "unrecognized"])
+def test_matching_catalog_recovers_bookkeeping_without_catalog_writes(tmp_path, seed, layout, tracking):
+    database = tmp_path / "live" / "database.db"
+    if layout == "october":
+        create_layout(database, layout)
+    _startup(database, seed)
+    applied = _rows(database, "SELECT version, content_hash FROM catalog_version WHERE id = 1")
+    assert len(applied) == 1
+    with closing(sqlite3.connect(database)) as connection, connection:
+        if layout == "october":
+            # Conversion can preserve catalog-owned fields already present on a
+            # historical row. Align those fields to test bookkeeping alone.
+            connection.execute(
+                "UPDATE exercises SET movement_pattern = 'shipped pattern', "
+                "movement_subpattern = 'shipped subpattern', youtube_video_id = 'new video', "
+                "media_path = '/media/row.png' WHERE exercise_name = 'Held Row'"
+            )
+        _change_catalog_tracking(connection, tracking)
+    before_schema, before = _snapshot(database)
+    _startup(database, seed, "observe-restart")
+    after_schema, after = _snapshot(database)
+    assert after_schema == before_schema
+    assert {table: rows for table, rows in after.items() if table != "catalog_version"} == {
+        table: rows for table, rows in before.items() if table != "catalog_version"
+    }
+    assert _rows(database, "SELECT version, content_hash FROM catalog_version WHERE id = 1") == applied
+
+
+@pytest.mark.parametrize("layout", ["fresh", "october"])
+@pytest.mark.parametrize("tracking", ["missing", "invalid", "unrecognized", "valid"])
+def test_same_seed_preserves_edited_catalog_and_tracking(tmp_path, seed, layout, tracking):
+    database = tmp_path / "live" / "database.db"
+    if layout == "october":
+        create_layout(database, layout)
+    _startup(database, seed)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        assert connection.execute("DELETE FROM exercises WHERE exercise_name = ?", (NEW_EXERCISE,)).rowcount == 1
+        assert not connection.execute(
+            "SELECT * FROM exercise_isolated_muscles WHERE exercise_name = ?", (NEW_EXERCISE,)
+        ).fetchall()
+        connection.execute(
+            "UPDATE exercises SET primary_muscle_group = '  cHeSt  ', equipment = ' dumbbell ', "
+            "youtube_video_id = 'local video' WHERE exercise_name = 'Held Row'"
+        )
+        connection.execute("DELETE FROM exercise_isolated_muscles WHERE exercise_name = 'Held Row'")
+        connection.execute(
+            "INSERT INTO exercise_isolated_muscles (exercise_name, muscle) VALUES ('Held Row', '  Lats  ')"
+        )
+        _change_catalog_tracking(connection, tracking)
+    before = _snapshot(database)
+    log = database.parent / "runtime" / "logs" / "app.log"
+    old_size = log.stat().st_size
+
+    _startup(database, seed, "observe-restart")
+
+    assert _snapshot(database) == before
+    warnings = [
+        line for line in log.read_bytes()[old_size:].decode("utf-8").splitlines()
+        if "[WARNING]" in line and "Catalog refresh deferred:" in line
+    ]
+    if tracking == "valid":
+        assert warnings == []
+    else:
+        assert len(warnings) == 1, warnings
+        assert f"Catalog refresh deferred: {tracking} catalog_version" in warnings[0]
+
+
+def test_normal_successor_retry_and_replaced_receipt_are_indistinguishable(tmp_path, seed, monkeypatch):
+    from utils.catalog_upgrade import _read_seed_catalog
+
+    genuine = tmp_path / "older" / "database.db"
+    replaced = tmp_path / "edited" / "database.db"
+    with closing(sqlite3.connect(seed)) as connection, connection:
+        connection.execute("DELETE FROM exercise_isolated_muscles")
+        connection.execute("DELETE FROM exercises WHERE exercise_name = ?", (NEW_EXERCISE,))
+        connection.execute("UPDATE exercises SET youtube_video_id='old video'")
+    prior = _read_seed_catalog(seed)[2]
+    _startup(genuine, seed)
+    receipt = _rows(genuine, "SELECT * FROM catalog_version")[0]
+    assert receipt[2] == prior
+
+    with closing(sqlite3.connect(seed)) as connection, connection:
+        connection.execute("UPDATE exercises SET youtube_video_id='corrected'")
+        connection.execute("INSERT INTO exercises (exercise_name) VALUES (?)", (NEW_EXERCISE,))
+        connection.executemany("INSERT INTO exercise_isolated_muscles VALUES (?, ?)",
+                               [(NEW_EXERCISE, muscle) for muscle in NEW_MUSCLES])
+    successor = _read_seed_catalog(seed)[2]
+    monkeypatch.setenv("TEST_SHIPPED_HASHES", f"{prior},{successor}")
+    _startup(replaced, seed)
+    with closing(sqlite3.connect(replaced)) as connection, connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("DELETE FROM exercises WHERE exercise_name = ?", (NEW_EXERCISE,))
+        connection.execute("UPDATE exercises SET youtube_video_id='old video'")
+        connection.execute("INSERT OR REPLACE INTO catalog_version VALUES (?, ?, ?, ?)", receipt)
+
+    for database in (genuine, replaced):
+        with closing(sqlite3.connect(database)) as connection, connection:
+            connection.execute("UPDATE exercises SET equipment='  Local  '")
+            connection.execute("INSERT INTO exercise_isolated_muscles VALUES ('Held Row', 'local')")
+    before = _snapshot(genuine)
+    assert _snapshot(replaced) == before
+    _startup(genuine, seed, "fail-catalog")
+    assert (genuine.parent / "sql-checkpoint").exists()
+    assert _snapshot(genuine) == before
+
+    for database in (genuine, replaced):
+        _startup(database, seed)
+        assert _rows(database, "SELECT content_hash FROM catalog_version") == [(successor,)]
+        assert _rows(database, "SELECT equipment, youtube_video_id FROM exercises WHERE exercise_name='Held Row'") == [
+            ("  Local  ", "corrected")
+        ]
+        assert _rows(database, "SELECT * FROM exercise_isolated_muscles ORDER BY exercise_name, muscle") == [
+            ("Held Row", "local"), *((NEW_EXERCISE, muscle) for muscle in NEW_MUSCLES)
+        ]
+        after = _snapshot(database)
+        _startup(database, seed, "observe-restart")
+        assert _snapshot(database) == after
+    for table in ("exercises", "exercise_isolated_muscles"):
+        assert _snapshot(genuine)[1][table] == _snapshot(replaced)[1][table]

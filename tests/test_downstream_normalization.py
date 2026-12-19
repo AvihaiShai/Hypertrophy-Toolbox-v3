@@ -110,5 +110,5 @@ def test_filter_values_return_canonical_muscles(app, normalized_plan):
 
 def test_filter_values_return_canonical_isolated_muscles(app, normalized_plan):
     values = fetch_filter_values("advanced_isolated_muscles")
-    assert {"Rear-Shoulder", "Middle-Traps", "Tfl"}.issubset(set(values))
+    assert {"posterior-deltoid", "traps-middle", "tfl"} == set(values)
     assert all(value.lower() != "rear delts" for value in values)

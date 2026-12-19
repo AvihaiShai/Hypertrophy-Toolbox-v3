@@ -20,7 +20,9 @@ from werkzeug.serving import is_running_from_reloader
 import utils.config
 from utils.auto_backup import create_startup_backup
 from utils.catalog_seed import bootstrap_runtime_database
-from utils.catalog_upgrade import CATALOG_OWNED_COLUMNS, upgrade_catalog_from_seed, upgrade_protected_catalog
+from utils.catalog_upgrade import (
+    CATALOG_OWNED_COLUMNS, record_seed_publication, upgrade_catalog_from_seed, upgrade_protected_catalog,
+)
 from utils.database import migration_transaction
 from utils.db_initializer import PLAN_MARKER, UnsupportedSchemaError, preservation_markers
 from utils.legacy_upgrade import convert_legacy_schema, repair_october_volumes
@@ -33,6 +35,7 @@ from utils.upgrade_guard import (
     UpgradeAuthorization,
     UpgradeBackupError,
     inspect_schema,
+    is_empty_database,
     prepare_schema_upgrade,
     refused_upgrade,
 )
@@ -110,14 +113,21 @@ def init_runtime(db_file: str | os.PathLike[str] | None = None) -> RuntimeInitOu
         seeded = database_key in _seeded_databases
         authorization = None if seeded else prepare_schema_upgrade(Path(utils.config.DB_FILE))
         catalog_protected = False
+        initial_catalog = False
         if isinstance(authorization, UpgradeAuthorization):
+            # The verified base-only layout predates catalog tracking. An absent
+            # receipt alone never authorizes an import into a complete schema.
+            initial_catalog = authorization.inspection.missing_order
             catalog_protected = _apply_schema_upgrade(database_key, authorization)
         else:
+            initial_catalog = not seeded and is_empty_database(Path(database_key))
             run_all_initializers(force_base=False)
         snapshot = None
-        if not seeded:
+        if seeded:
+            record_seed_publication()
+        else:
             if not catalog_protected:
-                upgrade_catalog_from_seed()
+                upgrade_catalog_from_seed(automatic=True, force=initial_catalog)
             snapshot = create_startup_backup(require_user_data=True)
 
         outcome = RuntimeInitOutcome(
@@ -170,7 +180,7 @@ def _apply_schema_upgrade(database: str, authorization: UpgradeAuthorization) ->
                     upgrade_protected_catalog(db)
                 except sqlite3.Error:
                     db.execute_query("ROLLBACK TO catalog_refresh")
-                    logger.warning("Deferred catalog refresh on existing database", exc_info=True)
+                    logger.warning("Catalog refresh deferred: protected upgrade failed", exc_info=True)
                 db.execute_query("RELEASE catalog_refresh")
         elif rebuild is None and inspection.missing_order:
             initialize_exercise_order(db)

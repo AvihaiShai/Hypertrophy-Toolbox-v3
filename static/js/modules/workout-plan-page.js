@@ -48,6 +48,8 @@ function updateMuscleFilterDropdowns(mode) {
 
         // Store current selection
         const currentValue = select.value;
+        const selected = select.selectedOptions[0];
+        const catalogOptions = Array.from(select.querySelectorAll('option[data-catalog]'));
 
         // Determine muscle type from filter id
         let muscleType = 'primary';
@@ -55,7 +57,8 @@ function updateMuscleFilterDropdowns(mode) {
         else if (filterId.includes('tertiary')) muscleType = 'tertiary';
         else if (filterId.includes('isolated')) muscleType = 'isolated';
 
-        const resolvedSelection = currentValue
+        const retainCatalog = selected?.dataset.catalog && selected.dataset.catalog !== 'grouped';
+        const resolvedSelection = currentValue && !retainCatalog
             ? window.FilterViewMode.resolveFilterSelection(currentValue, muscleType, mode)
             : null;
 
@@ -83,13 +86,20 @@ function updateMuscleFilterDropdowns(mode) {
             select.appendChild(option);
         });
 
-        // Restore translated selection if it exists in the new option set
-        const nextValue = resolvedSelection?.value || '';
-        const optionExists = Array.from(select.options).some(opt => opt.value === nextValue);
-        if (optionExists) {
-            select.value = nextValue;
+        // An unknown spelling can be identical to a group key. Preserve its node,
+        // since selecting by value alone would silently choose the group.
+        const groupValues = new Set(options.map(option => option.value));
+        for (const option of catalogOptions) {
+            if (option.dataset.catalog === 'grouped' && mode === 'simple') continue;
+            if (option.dataset.catalog === 'raw' || !groupValues.has(option.value)) {
+                select.appendChild(option);
+            }
+        }
+        if (retainCatalog) {
+            if (selected.parentNode === select) selected.selected = true;
+            else select.value = currentValue;
         } else {
-            select.value = '';  // Reset to "All"
+            select.value = resolvedSelection?.value || '';
         }
 
         if (currentValue && select.value !== currentValue) {

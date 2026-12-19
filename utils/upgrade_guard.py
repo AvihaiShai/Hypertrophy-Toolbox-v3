@@ -102,6 +102,14 @@ class UpgradeAuthorization:
     fingerprint: dict[str, str] | None
 
 
+def is_empty_database(database: Path) -> bool:
+    """A quarantined database can leave a new file without a catalog."""
+    if not database.is_file():
+        return True
+    with closing(_open_without_writing(database)) as connection:
+        return not table_names(connection)
+
+
 def _open_without_writing(database: Path) -> sqlite3.Connection:
     """Open the live database so that no statement can change it.
 

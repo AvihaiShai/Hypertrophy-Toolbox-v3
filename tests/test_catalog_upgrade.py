@@ -444,3 +444,28 @@ class TestSchemaRegistration:
         assert db_handler.fetch_one(
             f"SELECT COUNT(*) AS n FROM {CATALOG_VERSION_TABLE}"
         )["n"] == 0
+
+
+def test_every_shipped_catalog_identity_is_pinned_in_release_order(catalog_db_path):
+    from utils.catalog_upgrade import SHIPPED_CATALOG_HASHES, _read_seed_catalog
+
+    # Git a3121bfd (78889681...) and 71eaaeaf (e4acb137...). Reconstruct
+    # the sole historical difference on a private copy even in shallow CI.
+    seed = Path(catalog_db_path)
+    current = _read_seed_catalog(seed)[2]
+    from contextlib import closing
+    with closing(sqlite3.connect(seed)) as connection, connection:
+        connection.execute(
+            "UPDATE exercises SET primary_muscle_group='Quadriceps', "
+            "secondary_muscle_group='Gluteus Maximus', advanced_isolated_muscles='quadriceps' "
+            "WHERE exercise_name='Barbell Coan Deadlift'"
+        )
+        connection.execute(
+            "UPDATE exercise_isolated_muscles SET muscle='quadriceps' "
+            "WHERE exercise_name='Barbell Coan Deadlift'"
+        )
+    prior = _read_seed_catalog(seed)[2]
+    assert (prior, current) == SHIPPED_CATALOG_HASHES == (
+        "2a10d572a42ea92e958fca1b8b0431256ac413950ec682cfc6eb4bb86f08ac50",
+        "101f498f9f3ca06c503d67d6845c96a263e370390b31e43492435d5e96053be3",
+    )

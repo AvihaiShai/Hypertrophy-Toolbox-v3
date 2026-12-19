@@ -5,6 +5,7 @@ from collections import defaultdict
 from typing import Any, Dict, List, Optional, Tuple
 
 from utils.database import DatabaseHandler
+from utils.exercise_labels import ISOLATED, MUSCLES, ROLE_FIELDS
 from utils.volume_classifier import get_volume_class
 from utils.effective_sets import (
     CountingMode,
@@ -89,15 +90,16 @@ def _aggregate_weekly_volumes(
         # Effective totals are always computed with effective-mode weighting.
         # The counting_mode toggle only changes which aggregate is presented
         # as the primary `weekly_sets` metric.
+        primary, secondary, tertiary = (MUSCLES.display(row.get(field)) for field in ROLE_FIELDS)
         eff_result = calculate_effective_sets(
             sets=sets,
             rir=rir,
             rpe=rpe,
             min_rep_range=min_rep,
             max_rep_range=max_rep,
-            primary_muscle=row.get('primary_muscle_group'),
-            secondary_muscle=row.get('secondary_muscle_group'),
-            tertiary_muscle=row.get('tertiary_muscle_group'),
+            primary_muscle=primary,
+            secondary_muscle=secondary,
+            tertiary_muscle=tertiary,
             counting_mode=CountingMode.EFFECTIVE,
             contribution_mode=contribution_mode,
         )
@@ -107,9 +109,9 @@ def _aggregate_weekly_volumes(
         # `muscle_contributions` is keyed by muscle: visiting a repeated muscle
         # once per role would add its already-summed contribution twice.
         contributions = [
-            ('primary', row.get('primary_muscle_group')),
-            ('secondary', row.get('secondary_muscle_group')),
-            ('tertiary', row.get('tertiary_muscle_group')),
+            ('primary', primary),
+            ('secondary', secondary),
+            ('tertiary', tertiary),
         ]
 
         role_weights: Dict[str, float] = {}
@@ -322,6 +324,10 @@ def calculate_exercise_categories() -> List[Dict[str, Any]]:
 def calculate_isolated_muscles_stats() -> List[Dict[str, Any]]:
     """Calculate isolated muscle statistics, allowing read errors to reach callers."""
     query = """
+    WITH targets AS (
+        SELECT DISTINCT exercise_name, isolated_label(muscle) AS muscle
+        FROM exercise_isolated_muscles
+    )
     SELECT
         eim.muscle                          AS isolated_muscle,
         COUNT(DISTINCT us.exercise)         AS exercise_count,
@@ -330,11 +336,13 @@ def calculate_isolated_muscles_stats() -> List[Dict[str, Any]]:
         SUM(us.sets * (us.min_rep_range + us.max_rep_range) / 2.0 * us.weight) AS total_volume
     FROM user_selection us
     JOIN exercises e ON us.exercise = e.exercise_name
-    JOIN exercise_isolated_muscles eim ON eim.exercise_name = e.exercise_name
+    JOIN targets eim ON eim.exercise_name = e.exercise_name
+    WHERE eim.muscle IS NOT NULL
     GROUP BY eim.muscle
     ORDER BY eim.muscle ASC
     """
     with DatabaseHandler() as db:
+        db.connection.create_function("isolated_label", 1, ISOLATED.display, deterministic=True)
         return db.fetch_all(query)
 
 

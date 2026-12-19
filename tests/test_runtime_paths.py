@@ -235,6 +235,8 @@ class TestPacketB2MovesTheDatabase:
         expected.append("run_all_initializers")
         if not seeded:
             expected += ["upgrade_catalog_from_seed", "create_startup_backup"]
+        else:
+            expected.append("record_seed_publication")
         assert [call[0] for call in calls] == expected
         assert calls[0][3] == stale
         assert all(call[3] == str(migrated) for call in calls[1:])

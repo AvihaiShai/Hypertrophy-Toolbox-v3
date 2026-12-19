@@ -224,20 +224,21 @@
         'front-shoulders': ['anterior-deltoid'],
         'middle-shoulders': ['lateral-deltoid'],
         'rear-shoulders': ['posterior-deltoid'],
-        'chest': ['upper-pectoralis', 'lower-pectoralis'],
+        'chest': ['upper-pectoralis', 'lower-pectoralis', 'mid-lower-pectoralis',
+            'pectoralis-major-clavicular', 'pectoralis-major-sternal-head', 'chest'],
         'biceps': ['long-head-bicep', 'short-head-bicep'],
         'triceps': ['lateral-head-triceps', 'long-head-triceps', 'medial-head-triceps'],
         'forearms': ['wrist-extensors', 'wrist-flexors'],
         'abs': ['upper-abdominals', 'lower-abdominals'],
         'obliques': ['obliques'],
-        'traps': ['upper-trapezius'],
-        'traps-middle': [],  // No advanced breakdown
-        'lower-back': [],
+        'traps': ['upper-trapezius', 'lower-trapezius'],
+        'traps-middle': ['traps-middle'],
+        'lower-back': ['lowerback'],
         'lats': ['lats'],
-        'upper-back': [],
+        'upper-back': ['general-back'],
         'glutes': ['gluteus-maximus', 'gluteus-medius'],
-        'quads': ['rectus-femoris', 'outer-quadricep', 'quadriceps', 'inner-thigh'],
-        'hamstrings': ['lateral-hamstrings', 'medial-hamstrings'],
+        'quads': ['rectus-femoris', 'outer-quadricep', 'quadriceps', 'inner-thigh', 'inner-quadricep'],
+        'hamstrings': ['lateral-hamstrings', 'medial-hamstrings', 'hamstrings'],
         'calves': ['soleus', 'gastrocnemius', 'tibialis']
     };
 

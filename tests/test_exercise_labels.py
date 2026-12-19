@@ -1,0 +1,270 @@
+"""PR 1 acceptance checks through the picker and training calculations."""
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+
+from utils._fatigue.per_muscle import aggregate_muscles_for_session
+from utils.exercise_labels import EQUIPMENT, FILTER_VOCABULARIES, ISOLATED, MUSCLES, Vocabulary
+from utils.effective_sets import ContributionMode, CountingMode
+from utils.plan_generator import ExerciseSelector, GeneratorConfig
+from utils.session_summary import calculate_session_summary
+from utils.volume_export import export_volume_plan
+from utils.volume_progress import activate_volume_plan, aggregate_planned_sets
+from utils.weekly_summary import calculate_isolated_muscles_stats, calculate_weekly_summary
+
+
+def _picker_names(client, filters):
+    response = client.post("/filter_exercises", json=filters)
+    assert response.status_code == 200, response.get_json()
+    return sorted(response.get_json()["data"])
+
+
+@pytest.fixture
+def mixed_catalog(exercise_factory, clean_db):
+    exercise_factory("Legacy hinge", primary_muscle_group="glutes",
+                     tertiary_muscle_group="Erectors", equipment=" kettlebell ")
+    exercise_factory("Canonical hinge", primary_muscle_group="Gluteus Maximus",
+                     tertiary_muscle_group="Lower Back", equipment="Kettlebells")
+    exercise_factory("Adductor hinge", primary_muscle_group="hip-adductors",
+                     tertiary_muscle_group="lowerback", equipment="Barbell")
+    exercise_factory("Wrong role", primary_muscle_group="Lower Back",
+                     secondary_muscle_group="Erectors", equipment="Kettlebells")
+    for name, equipment in (("Exact box", "box"), ("Padded box", " box "), ("Upper box", "Box")):
+        exercise_factory(name, primary_muscle_group="Gluteus Maximus extra",
+                         tertiary_muscle_group="Lower Back extra", equipment=equipment)
+    for name, token in (("Legacy hinge", " UPPER-PECTORALIS "),
+                        ("Canonical hinge", "lower-pectoralis"),
+                        ("Wrong role", "upper-pectoralis extra")):
+        clean_db.execute_query(
+            "INSERT INTO exercise_isolated_muscles (exercise_name, muscle) VALUES (?, ?)",
+            (name, token),
+        )
+
+
+@pytest.mark.parametrize(("filters", "expected"), [
+    ({"Primary Muscle Group": "glutes"}, ["Adductor hinge", "Canonical hinge", "Legacy hinge"]),
+    ({"Secondary Muscle Group": "Lower Back"}, ["Wrong role"]),
+    ({"Tertiary Muscle Group": "lower-back"}, ["Adductor hinge", "Canonical hinge", "Legacy hinge"]),
+    ({"Equipment": "Kettlebells"}, ["Canonical hinge", "Legacy hinge", "Wrong role"]),
+    ({"Tertiary Muscle Group": "lower-back", "Equipment": "Kettlebells"}, ["Canonical hinge", "Legacy hinge"]),
+    ({"Primary Muscle Group": "glutes", "Equipment": "Kettlebells"}, ["Canonical hinge", "Legacy hinge"]),
+    ({"Advanced Isolated Muscles": "chest"}, ["Canonical hinge", "Legacy hinge"]),
+    ({"Advanced Isolated Muscles": "upper-pectoralis"}, ["Legacy hinge"]),
+    ({"Equipment": {"kind": "raw", "value": "box"}}, ["Exact box"]),
+    ({"Equipment": {"kind": "raw", "value": " box "}}, ["Padded box"]),
+    ({"Equipment": {"kind": "raw", "value": "Box"}}, ["Upper box"]),
+])
+def test_picker_resolves_exact_role_equipment_and_association_sets(client, mixed_catalog, filters, expected):
+    assert _picker_names(client, filters) == expected
+
+
+def test_october_original_equipment_at_advanced_gym_eligibility_boundary():
+    # a578b8cc, DB blob da6e4b718073824abeae26e479aa6a2ce3d11524.
+    # SELECT exercise_name, equipment FROM exercises ORDER BY exercise_name COLLATE BINARY
+    # 663 ordered JSON pairs, LF, SHA-256 952fb95cf6bdbfaf867f7a4ed9dd62061b0cec98084b136d0c6f82596118c667.
+    projection = (Path(__file__).parent / "fixtures/october_equipment.json").read_bytes().replace(b"\r\n", b"\n")
+    assert hashlib.sha256(projection).hexdigest() == "952fb95cf6bdbfaf867f7a4ed9dd62061b0cec98084b136d0c6f82596118c667"
+    pairs = json.loads(projection)
+    assert len(pairs) == len({name for name, _ in pairs}) == 663
+    selector = ExerciseSelector(GeneratorConfig(environment="gym", experience_level="advanced"))
+    expected = {name for name, equipment in pairs if equipment != "box"}
+    assert len(expected) == 662
+    assert [(name, equipment) for name, equipment in pairs if equipment == "box"] == [("Box Dips", "box")]
+    eligible = {
+        name for name, equipment in pairs
+        if selector._is_exercise_allowed({"exercise_name": name, "equipment": equipment})
+    }
+    assert sorted(eligible ^ expected) == []
+
+
+@pytest.mark.parametrize("roles", [("Chest", "Chest", "Chest"), ("chest", " Chest ", "CHEST")])
+@pytest.mark.parametrize(("contribution", "raw"), [(ContributionMode.TOTAL, 5.25), (ContributionMode.DIRECT_ONLY, 3.0)])
+@pytest.mark.parametrize("counting", [CountingMode.RAW, CountingMode.EFFECTIVE])
+def test_summary_consumers_combine_repeated_roles(
+    exercise_factory, workout_plan_factory, workout_log_factory, roles, contribution, raw, counting
+):
+    name = exercise_factory("Repeated press", primary_muscle_group=roles[0],
+                            secondary_muscle_group=roles[1], tertiary_muscle_group=roles[2])
+    selection = workout_plan_factory(name, routine="A", sets=3, rir=2, min_rep_range=8, max_rep_range=10)
+    workout_log_factory(selection, routine="A", exercise=name)
+    # RIR 2 gives 0.85 effort, with a neutral factor at 8–10 reps.
+    effective = round(raw * 0.85, 2)
+    headline = raw if counting == CountingMode.RAW else effective
+    weekly = calculate_weekly_summary(counting_mode=counting, contribution_mode=contribution)
+    session = calculate_session_summary(counting_mode=counting, contribution_mode=contribution)["A"]
+    assert set(weekly) == set(session) == {"Chest"}
+    assert weekly["Chest"]["raw_weekly_sets"] == raw
+    assert weekly["Chest"]["effective_weekly_sets"] == effective
+    assert weekly["Chest"]["weekly_sets"] == headline
+    assert weekly["Chest"]["frequency"] == 1
+    assert session["Chest"]["raw_sets"] == raw
+    assert session["Chest"]["effective_sets"] == effective
+    assert session["Chest"]["weekly_sets"] == headline
+    assert session["Chest"]["session_count"] == 1
+
+
+@pytest.mark.parametrize("secondary", ["Chest", "chest"])
+def test_two_roles_reach_weekly_frequency_threshold_once(exercise_factory, workout_plan_factory, secondary):
+    name = exercise_factory("One set press", secondary_muscle_group=secondary, tertiary_muscle_group=None)
+    workout_plan_factory(name, sets=1, rir=2, min_rep_range=8, max_rep_range=10)
+    result = calculate_weekly_summary()
+    assert set(result) == {"Chest"}
+    assert result["Chest"]["raw_weekly_sets"] == 1.5
+    assert result["Chest"]["effective_weekly_sets"] == round(1.275, 2)
+    assert result["Chest"]["frequency"] == 1
+
+
+def test_weekly_isolated_stats_credit_one_selection_once_per_target(exercise_factory, workout_plan_factory, clean_db):
+    name = exercise_factory("Isolated press", secondary_muscle_group="chest", tertiary_muscle_group="Chest")
+    workout_plan_factory(name, sets=3, min_rep_range=8, max_rep_range=10, weight=10)
+    for token in ("upper-pectoralis", " UPPER-PECTORALIS ", "lower-pectoralis"):
+        clean_db.execute_query(
+            "INSERT INTO exercise_isolated_muscles (exercise_name, muscle) VALUES (?, ?)",
+            (name, token),
+        )
+    stats = calculate_isolated_muscles_stats()
+    assert {row.pop("isolated_muscle"): row for row in stats} == {
+        token: {"exercise_count": 1, "total_sets": 3, "total_reps": 27, "total_volume": 270}
+        for token in ("upper-pectoralis", "lower-pectoralis")
+    }
+
+
+@pytest.mark.parametrize("primary", ["Chest", "chest"])
+def test_three_primary_sets_leave_nine_on_twelve_set_target(client, exercise_factory, workout_plan_factory, primary):
+    name = exercise_factory("Press", primary_muscle_group=primary, secondary_muscle_group=None,
+                            tertiary_muscle_group=None)
+    workout_plan_factory(name, sets=3)
+    plan_id = export_volume_plan({"training_days": 1, "volumes": {"Chest": {"weekly_sets": 12}}})
+    assert plan_id is not None and activate_volume_plan(plan_id)
+    response = client.get("/api/volume_progress")
+    assert response.status_code == 200
+    chest = next(row for row in response.get_json()["data"]["rows"] if row["muscle_group"] == "Chest")
+    assert (chest["planned"], chest["target"], chest["remaining"]) == (3, 12, 9)
+
+
+@pytest.mark.parametrize("roles", [("Chest", "Chest", "Chest"), ("chest", " Chest ", "CHEST")])
+def test_volume_progress_routes_primary_isolation_and_helper_credit(
+    exercise_factory, workout_plan_factory, clean_db, roles
+):
+    name = exercise_factory("Incline press", primary_muscle_group=roles[0],
+                            secondary_muscle_group=roles[1], tertiary_muscle_group=roles[2])
+    workout_plan_factory(name, sets=3)
+    clean_db.execute_query(
+        "INSERT INTO exercise_isolated_muscles (exercise_name, muscle) VALUES (?, ?)",
+        (name, "upper-pectoralis"),
+    )
+
+    basic, _ = aggregate_planned_sets("basic")
+    advanced, _ = aggregate_planned_sets("advanced")
+    assert {label: count for label, count in basic.items() if count} == {"Chest": 5.25}
+    assert {label: count for label, count in advanced.items() if count} == {
+        "upper-pectoralis": 3, "mid-lower-pectoralis": 2.25,
+    }
+
+
+@pytest.mark.parametrize("roles", [("Chest", "Chest", "Chest"), ("chest", " Chest ", "CHEST")])
+def test_fatigue_combines_repeated_roles_and_keeps_unassigned_separate(roles):
+    base = {"sets": 1, "movement_pattern": "horizontal_push", "min_reps": 8, "max_reps": 10, "rir": 2}
+    press = dict(base, sets=3, primary_muscle_group=roles[0],
+                 secondary_muscle_group=roles[1], tertiary_muscle_group=roles[2])
+    unassigned = dict(base, primary_muscle_group="Unassigned")
+    # Horizontal push weight, 9-rep load multiplier, and RIR 2 multiplier.
+    per_set = 1.2 * 1.1 * 1.25
+    assert aggregate_muscles_for_session([press, unassigned]) == pytest.approx({
+        "Chest": 5.25 * per_set, "Unassigned": per_set,
+    })
+
+
+def test_seed_tertiary_lower_back_picker_has_exact_catalog_members(client, catalog_db_path, monkeypatch):
+    import sqlite3
+    from contextlib import closing
+
+    import utils.config
+
+    with closing(sqlite3.connect(Path(catalog_db_path).as_uri() + "?mode=ro", uri=True)) as db:
+        expected = sorted(
+            name for name, tertiary in db.execute("SELECT exercise_name, tertiary_muscle_group FROM exercises")
+            if (tertiary or "").strip().casefold() in {"erectors", "lower back", "lowerback"}
+        )
+        erectors = db.execute("SELECT COUNT(*) FROM exercises WHERE tertiary_muscle_group = 'Erectors'").fetchone()[0]
+    assert erectors == 73
+    monkeypatch.setattr(utils.config, "DB_FILE", catalog_db_path)
+    assert _picker_names(client, {"Tertiary Muscle Group": "lower-back"}) == expected
+
+
+def test_glutes_search_membership_does_not_merge_adductor_volume(
+    client, mixed_catalog, workout_plan_factory
+):
+    workout_plan_factory("Legacy hinge", sets=3)
+    workout_plan_factory("Adductor hinge", sets=4)
+    totals, _ = aggregate_planned_sets("basic")
+    assert (totals["Glutes"], totals["Hip-Adductors"]) == (3, 4)
+    assert _picker_names(client, {"Primary Muscle Group": "glutes"}) == [
+        "Adductor hinge", "Canonical hinge", "Legacy hinge",
+    ]
+
+
+def test_alias_collision_is_rejected_even_after_lookup_normalization():
+    with pytest.raises(ValueError, match="Conflicting"):
+        Vocabulary("muscle", ["Chest", "Back"], [(" CHEST ", "Back")])
+    with pytest.raises(ValueError, match="Conflicting"):
+        Vocabulary("isolated", ["upper-pectoralis", "lats"], [("upper_pectoralis", "lats")])
+
+
+def test_known_labels_and_exact_unknowns_are_separate():
+    for alias, preferred in (
+        ("kettlebell", "Kettlebells"), ("Cable", "Cables"), ("Dumbbell", "Dumbbells"),
+        ("smith-machine", "Smith_Machine"), ("TRX", "Trx"), ("trapbar", "Trapbar"),
+        ("band", "Band"), ("barbell", "Barbell"), ("bodyweight", "Bodyweight"),
+        ("machine", "Machine"), ("plate", "Plate"),
+    ):
+        assert EQUIPMENT.display(f" {alias.upper()} ") == preferred
+        assert EQUIPMENT.find(alias) == EQUIPMENT.find(preferred)
+    assert MUSCLES.find("Chest") != ISOLATED.find("chest")
+    for vocabulary in FILTER_VOCABULARIES.values():
+        for raw in ("box", " Box ", "  Custom | name  ", "Chest extension"):
+            assert vocabulary.find(raw) is None
+            assert vocabulary.display(raw) == raw
+
+
+def test_unknown_picker_options_survive_render_and_colliding_group_tokens(
+    client, exercise_factory, clean_db
+):
+    exercise_factory("Custom", primary_muscle_group="lower-back", equipment=" box ")
+    exercise_factory("Recognized", primary_muscle_group="Erectors", equipment="box")
+    clean_db.execute_query(
+        "INSERT INTO exercise_isolated_muscles VALUES (?, ?)", ("Custom", " alien %_ ")
+    )
+    page = client.get("/workout_plan").get_data(as_text=True)
+    for value in ("lower-back", " box ", " alien %_ "):
+        assert f'value="{value}" data-catalog="raw"' in page
+    assert _picker_names(client, {"primary_muscle_group": "lower-back"}) == ["Recognized"]
+    exact = {"kind": "raw", "value": "lower-back"}
+    assert _picker_names(client, {"primary_muscle_group": exact}) == ["Custom"]
+    assert _picker_names(client, {"advanced_isolated_muscles": {"kind": "raw", "value": " alien %_ "}}) == ["Custom"]
+    for invalid in ({"equipment": {"kind": "raw"}}, {"equipment": {"kind": "raw", "value": []}},
+                    {"mechanic": exact}, {"equipment": {"kind": "other", "value": "box"}}):
+        assert client.post("/filter_exercises", json=invalid).status_code == 400
+
+
+def test_generator_uses_known_muscle_aliases_without_guessing_at_custom_labels():
+    config = GeneratorConfig(priority_muscles=[" Glutes "], target_muscle_groups=["Erectors"])
+    assert config.priority_muscles == ["gluteus maximus"]
+    assert GeneratorConfig(priority_muscles=["Chest extension"]).priority_muscles is None
+    selector = ExerciseSelector(config)
+    assert selector._is_exercise_allowed({"primary_muscle_group": "lowerback"})
+    assert not selector._is_exercise_allowed({"primary_muscle_group": "Lower Back extra"})
+
+
+def test_unknown_association_with_separator_keeps_its_identity(
+    clean_db, exercise_factory, workout_plan_factory
+):
+    name = exercise_factory("Custom press", primary_muscle_group="Chest")
+    workout_plan_factory(name, sets=3)
+    token = "  upper-pectoralis|custom  "
+    clean_db.execute_query("INSERT INTO exercise_isolated_muscles VALUES (?, ?)", (name, token))
+    _, diagnostics = aggregate_planned_sets("advanced")
+    assert diagnostics["unmapped_muscles"] == [token]
+    assert calculate_isolated_muscles_stats()[0]["isolated_muscle"] == token

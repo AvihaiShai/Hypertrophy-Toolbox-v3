@@ -8,7 +8,7 @@ the user before Phase 1 implementation.
 """
 from __future__ import annotations
 
-import re
+from utils.exercise_labels import ISOLATED, MUSCLES
 
 
 # Decision (Phase 0 §5.2): add Middle-Shoulder to Basic rather than rolling it
@@ -212,18 +212,15 @@ DISTRIBUTED_UMBRELLA_TOKENS: dict[str, tuple[str, ...]] = {
 }
 
 TOKEN_TO_ADVANCED: dict[str, str | None] = {
+    **{name: name for name in ADVANCED_MUSCLE_GROUPS},
     "adductors": "inner-thigh",
-    "anterior-deltoid": "anterior-deltoid",
     "back": "lats",
     "biceps-brachii": "long-head-biceps",
     "brachialis": "wrist-flexors",
     "brachioradialis": "wrist-flexors",
     "chest": "mid-lower-pectoralis",
     "erector-spinae": "lowerback",
-    "gastrocnemius": "gastrocnemius",
     "general-back": "lats",
-    "gluteus-maximus": "gluteus-maximus",
-    "gluteus-medius": "gluteus-medius",
     "hamstrings": "medial-hamstrings",
     "hip-adductors": "inner-thigh",
     # Decision (Phase 0 §5.2): rotator-cuff tokens follow the Rear-Shoulder
@@ -232,47 +229,30 @@ TOKEN_TO_ADVANCED: dict[str, str | None] = {
     "subscapularis": "posterior-deltoid",
     "supraspinatus": "posterior-deltoid",
     "inner-quadricep": "inner-quadriceps",
-    "inner-quadriceps": "inner-quadriceps",
-    "inner-thigh": "inner-thigh",
-    "lateral-deltoid": "lateral-deltoid",
-    "lateral-hamstrings": "lateral-hamstrings",
-    "lateral-head-triceps": "lateral-head-triceps",
     "latissimus-dorsi": "lats",
     "long-head-bicep": "long-head-biceps",
     "long-head-tricep": "long-head-triceps",
-    "lower-abdominals": "lower-abdominals",
     "lower-traps": "lower-trapezius",
-    "medial-hamstrings": "medial-hamstrings",
-    "medial-head-triceps": "medial-head-triceps",
+    "lower-pectoralis": "mid-lower-pectoralis",
     "mid-and-lower-chest": "mid-lower-pectoralis",
     "middle-traps": "traps-middle",
-    "obliques": "obliques",
     "outer-quadricep": "outer-quadriceps",
     "pectoralis-major-clavicular": "upper-pectoralis",
     "pectoralis-major-sternal-head": "mid-lower-pectoralis",
-    "posterior-deltoid": "posterior-deltoid",
     "pronators": "wrist-flexors",
     "rear-delts": "posterior-deltoid",
     "rear-shoulder": "posterior-deltoid",
     "rectus-abdominis": "upper-abdominals",
-    "rectus-femoris": "rectus-femoris",
     # Decision (Phase 0 §6.3): serratus stays represented by Chest /
     # mid-lower-pectoralis and does not add a splitter slider.
     "serratus-anterior": "mid-lower-pectoralis",
     "short-head-bicep": "short-head-biceps",
-    "soleus": "soleus",
     "supinator": "wrist-extensors",
     "tfl": "gluteus-medius",
-    "tibialis": "tibialis",
     "traps-(mid-back)": "traps-middle",
     "triceps-brachi": "long-head-triceps",
     "triceps-brachii": "long-head-triceps",
-    "upper-abdominals": "upper-abdominals",
-    "upper-pectoralis": "upper-pectoralis",
-    "upper-trapezius": "upper-trapezius",
     "upper-traps": "upper-trapezius",
-    "wrist-extensors": "wrist-extensors",
-    "wrist-flexors": "wrist-flexors",
     # No dedicated advanced neck slider exists today.
     "splenius": None,
     "sternocleidomastoid": None,
@@ -283,36 +263,13 @@ IGNORED_TOKENS: frozenset[str] = frozenset(
 )
 
 
-_PST_ALIASES = {
-    "front shoulder": "Front-Shoulder",
-    "front-shoulder": "Front-Shoulder",
-    "latissimus dorsi": "Latissimus Dorsi",
-    "latissimus-dorsi": "Latissimus-Dorsi",
-    "middle shoulder": "Middle-Shoulder",
-    "middle-shoulder": "Middle-Shoulder",
-    "middle traps": "Middle-Traps",
-    "middle-traps": "Middle-Traps",
-    "rear shoulder": "Rear-Shoulder",
-    "rear-shoulder": "Rear-Shoulder",
-}
-
-
 def canonical_pst(value: str | None) -> str | None:
-    """Normalize a raw P/S/T muscle_group value for dict lookup."""
-    if value is None:
-        return None
-    stripped = value.strip()
-    if not stripped:
-        return None
-    return _PST_ALIASES.get(stripped.lower(), stripped)
+    """Look up a role without replacing its original spelling in storage."""
+    return MUSCLES.display(value)
 
 
 def normalize_isolated_token(token: str) -> str:
-    """Normalize an isolated-muscle token for TOKEN_TO_ADVANCED lookup."""
-    normalized = (token or "").strip().lower().replace("_", " ")
-    normalized = re.sub(r"\s+", "-", normalized)
-    normalized = re.sub(r"-+", "-", normalized)
-    return normalized.strip("-")
+    return ISOLATED.display(token) or ""
 
 
 def expand_umbrella(token: str) -> tuple[str, ...] | None:

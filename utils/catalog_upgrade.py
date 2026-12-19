@@ -4,12 +4,14 @@ The seed only initializes a *new* install. Without this, a user who installed
 once would never receive a corrected movement pattern or a newly mapped
 exercise image, and fresh installs would silently diverge from upgraded ones.
 
-The policy is additive and update-only:
+Startup requires a verified conversion or a recognized predecessor before
+applying changes. Without those, it can only recover missing bookkeeping on
+an intact catalog. Explicit imports and authorized upgrades are additive:
 
 - Exercises in the shipped catalog but not in the runtime database are inserted.
 - Exercises already present have only their **catalog-owned** columns refreshed.
-- Nothing is ever deleted or renamed, and nothing outside the two catalog tables
-  is touched.
+- Nothing is deleted or renamed. Changes and their catalog_version record
+  commit together.
 
 Deletion is not a symmetric risk to insertion. A wrong extra exercise is
 cosmetic and ignorable; removing one silently invalidates every plan and log row
@@ -42,6 +44,13 @@ from utils.database import DatabaseHandler
 from utils.logger import get_logger
 
 logger = get_logger()
+
+# In publication order, using _catalog_content_hash (not a database file digest).
+# Append each new shipped content identity before releasing its catalog.
+SHIPPED_CATALOG_HASHES = (
+    "2a10d572a42ea92e958fca1b8b0431256ac413950ec682cfc6eb4bb86f08ac50",  # a3121bfd
+    "101f498f9f3ca06c503d67d6845c96a263e370390b31e43492435d5e96053be3",  # 71eaaeaf
+)
 
 CATALOG_VERSION = 1
 CATALOG_VERSION_TABLE = "catalog_version"
@@ -100,7 +109,7 @@ def _catalog_content_hash(connection: sqlite3.Connection) -> str:
         f"SELECT * FROM {ISOLATED_MUSCLES_TABLE} ORDER BY exercise_name, muscle",
     ):
         for row in connection.execute(statement):
-            digest.update(repr(row).encode("utf-8"))
+            digest.update(repr(tuple(row)).encode("utf-8"))
             digest.update(b"\x1e")
         digest.update(b"\x1d")
     return digest.hexdigest()
@@ -125,11 +134,34 @@ def _read_seed_catalog(seed: Path) -> tuple[dict, dict, str]:
     return exercises, muscles, content_hash
 
 
-def _recorded_content_hash(db: DatabaseHandler) -> str | None:
+def _catalog_history(db: DatabaseHandler, target: str) -> tuple[str | None, str | None]:
+    """Return the usable receipt and any reason to defer apparent changes."""
     row = db.fetch_one(
-        f"SELECT content_hash FROM {CATALOG_VERSION_TABLE} WHERE id = 1"
+        f"SELECT version, content_hash, applied_at FROM {CATALOG_VERSION_TABLE} WHERE id = 1"
     )
-    return row["content_hash"] if row else None
+    if not row:
+        return None, "missing catalog_version"
+    recorded = row["content_hash"]
+    try:
+        datetime.fromisoformat(row["applied_at"])
+    except (TypeError, ValueError):
+        return None, "invalid catalog_version"
+    if (row["version"] != CATALOG_VERSION or not isinstance(recorded, str)
+            or len(recorded) != 64 or any(c not in "0123456789abcdef" for c in recorded)):
+        return None, "invalid catalog_version"
+    if recorded == target:
+        return recorded, None
+    if recorded not in SHIPPED_CATALOG_HASHES:
+        return recorded, "unrecognized catalog_version"
+    if target not in SHIPPED_CATALOG_HASHES[SHIPPED_CATALOG_HASHES.index(recorded) + 1:]:
+        return recorded, "packaged seed is not a recognized successor"
+    return recorded, None
+
+
+def record_seed_publication() -> None:
+    """Record the identity after exclusive publication and schema initialization."""
+    with DatabaseHandler() as db:
+        _record_applied(db, _catalog_content_hash(db.connection))
 
 
 def _record_applied(db: DatabaseHandler, content_hash: str) -> None:
@@ -141,25 +173,24 @@ def _record_applied(db: DatabaseHandler, content_hash: str) -> None:
                 version = excluded.version,
                 content_hash = excluded.content_hash,
                 applied_at = excluded.applied_at""",
-        (CATALOG_VERSION, content_hash, datetime.now().isoformat(" ")),
+        (CATALOG_VERSION, content_hash, datetime.now().isoformat(" ")), commit=False,
     )
 
 
 def _insert_exercise(
-    db: DatabaseHandler, row: dict, muscles: list[str], *, strict: bool = False,
+    db: DatabaseHandler, row: dict, muscles: list[str],
 ) -> None:
     columns = list(row)
     db.execute_query(
         f"INSERT INTO {EXERCISES_TABLE} ({', '.join(columns)}) "
         f"VALUES ({', '.join(':' + column for column in columns)})",
-        row,
+        row, commit=False,
     )
-    insert = "INSERT" if strict else "INSERT OR IGNORE"
     for muscle in muscles:
         db.execute_query(
-            f"{insert} INTO {ISOLATED_MUSCLES_TABLE} "
+            f"INSERT INTO {ISOLATED_MUSCLES_TABLE} "
             "(exercise_name, muscle) VALUES (?, ?)",
-            (row["exercise_name"], muscle),
+            (row["exercise_name"], muscle), commit=False,
         )
 
 
@@ -167,9 +198,12 @@ def upgrade_catalog_from_seed(
     *,
     seed_path: Path | str | None = None,
     force: bool = False,
+    automatic: bool = False,
 ) -> CatalogUpgradeResult:
     """Apply the shipped catalog to the runtime database, additively.
 
+    Startup sets automatic to require verified history. Explicit catalog
+    imports (including fixture preparation) authorize the requested seed.
     Idempotent: a second run against an unchanged catalog does nothing. Never
     raises — a catalog that cannot be read leaves the runtime database exactly
     as it was, which is a working application with a slightly older catalog.
@@ -183,14 +217,17 @@ def upgrade_catalog_from_seed(
     try:
         shipped, shipped_muscles, content_hash = _read_seed_catalog(seed)
     except sqlite3.Error as exc:
-        logger.warning("Could not read the shipped catalog at %s: %s", seed, exc)
+        logger.warning("Catalog refresh deferred: unreadable seed at %s: %s", seed, exc)
         return CatalogUpgradeResult(False, reason="unreadable-seed")
 
     try:
         with DatabaseHandler() as db:
-            return _apply_catalog(db, shipped, shipped_muscles, content_hash, force=force)
+            db.execute_query("BEGIN IMMEDIATE", commit=False)
+            return _apply_catalog(
+                db, shipped, shipped_muscles, content_hash, force=force, automatic=automatic,
+            )
     except sqlite3.Error as exc:
-        logger.warning("Catalog upgrade did not complete: %s", exc)
+        logger.warning("Catalog refresh deferred: upgrade failed: %s", exc)
         return CatalogUpgradeResult(False, reason="failed")
 
 
@@ -204,7 +241,7 @@ def upgrade_protected_catalog(
     shipped, muscles, content_hash = _read_seed_catalog(seed)
     return _apply_catalog(
         db, shipped, muscles, content_hash, force=scan or bool(new_metadata),
-        refresh_columns=new_metadata, protect_existing=True,
+        refresh_columns=new_metadata, protect_existing=True, automatic=True,
     )
 
 
@@ -215,54 +252,49 @@ def _apply_catalog(
     content_hash: str,
     *,
     force: bool,
+    automatic: bool,
     refresh_columns: tuple[str, ...] = CATALOG_OWNED_COLUMNS,
     protect_existing: bool = False,
 ) -> CatalogUpgradeResult:
-    recorded = _recorded_content_hash(db) if protect_existing or not force else None
+    recorded, reason = _catalog_history(db, content_hash)
     if not force and recorded == content_hash:
         return CatalogUpgradeResult(False, reason="already-current")
 
     selected = ", ".join(("exercise_name", *refresh_columns))
-    existing = {} if protect_existing else {
-        row["exercise_name"]: row
-        for row in db.fetch_all(f"SELECT {selected} FROM {EXERCISES_TABLE}")
-    }
-    inserted = 0
-    refresh = {}
+    additions = []
+    corrections = []
     for name, row in shipped.items():
-        current = existing.get(name)
-        if protect_existing:
-            # Match the shipped name using the same collation as the catalog's
-            # natural uniqueness constraint, keeping the stored spelling.
-            current = db.fetch_one(
-                f"SELECT {selected} FROM {EXERCISES_TABLE} WHERE exercise_name = ? COLLATE NOCASE",
-                (name,),
-            )
+        # Use the same collation as the natural uniqueness constraint. Preserve
+        # the stored name and all existing associations, including custom ones.
+        current = db.fetch_one(
+            f"SELECT {selected} FROM {EXERCISES_TABLE} WHERE exercise_name = ? COLLATE NOCASE",
+            (name,),
+        )
         if current is None:
-            _insert_exercise(db, row, shipped_muscles.get(name, []), strict=protect_existing)
-            inserted += 1
-        elif refresh_columns:
-            refresh[current["exercise_name"]] = (current, row)
-
-    refreshed = 0
-    refresh_order = refresh if protect_existing else existing
-    for name in refresh_order:
-        if name not in refresh:
+            additions.append(row)
             continue
-        current, row = refresh[name]
         changes = {
             column: row[column]
             for column in refresh_columns
             if row[column] is not None and current[column] != row[column]
         }
         if changes:
-            assignments = ", ".join(f"{column} = :{column}" for column in changes)
-            db.execute_query(
-                f"UPDATE {EXERCISES_TABLE} SET {assignments} WHERE exercise_name = :exercise_name",
-                {**changes, "exercise_name": current["exercise_name"]},
-            )
-            refreshed += 1
+            corrections.append((current["exercise_name"], changes))
 
+    if automatic and not force and reason and (additions or corrections):
+        logger.warning("Catalog refresh deferred: %s", reason)
+        return CatalogUpgradeResult(False, reason=reason)
+
+    for row in additions:
+        _insert_exercise(db, row, shipped_muscles.get(row["exercise_name"], []))
+    for name, changes in corrections:
+        assignments = ", ".join(f"{column} = :{column}" for column in changes)
+        db.execute_query(
+            f"UPDATE {EXERCISES_TABLE} SET {assignments} WHERE exercise_name = :exercise_name",
+            {**changes, "exercise_name": name}, commit=False,
+        )
+
+    inserted, refreshed = len(additions), len(corrections)
     if not protect_existing or recorded != content_hash or inserted or refreshed:
         _record_applied(db, content_hash)
     if inserted or refreshed:

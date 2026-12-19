@@ -10,7 +10,7 @@ from routes.filters import (
 )
 from utils.db_initializer import (
     _trim_exercise_name_whitespace,
-    initialize_database,
+    _repair_known_exercise_metadata,
 )
 
 
@@ -111,7 +111,7 @@ class TestFilterExercisesWhitelist:
             ("Barbell Curl", "Biceps", None, "Isolation"),
         )
 
-        initialize_database(force=True)
+        _repair_known_exercise_metadata(clean_db)
 
         response = client.post('/filter_exercises', json={
             "Primary Muscle Group": "Biceps",
@@ -124,7 +124,7 @@ class TestFilterExercisesWhitelist:
         assert "Barbell Curl" in data['data']
 
     def test_common_exercise_equipment_repairs_fill_blank_values(self, clean_db):
-        """Common catalogue rows with blank equipment are repaired on startup."""
+        """Common catalogue rows with blank equipment are repaired by explicit maintenance."""
         expected_equipment = {
             "Barbell Row": "Barbell",
             "Bench Press": "Barbell",
@@ -152,7 +152,7 @@ class TestFilterExercisesWhitelist:
                 (exercise_name, "Chest", None),
             )
 
-        initialize_database(force=True)
+        _repair_known_exercise_metadata(clean_db)
 
         for exercise_name, equipment in expected_equipment.items():
             row = clean_db.fetch_one(
@@ -168,7 +168,7 @@ class TestFilterExercisesWhitelist:
             ("Dumbbell Shoulder Internal Rotation ", "Shoulders"),
         )
 
-        initialize_database(force=True)
+        _trim_exercise_name_whitespace(clean_db)
 
         clean_row = clean_db.fetch_one(
             "SELECT exercise_name FROM exercises "
@@ -234,8 +234,8 @@ class TestFilterExercisesWhitelist:
             "INSERT INTO exercises (exercise_name, primary_muscle_group) VALUES (?, ?)",
             ("Trim Me ", "Chest"),
         )
-        initialize_database(force=True)
-        initialize_database(force=True)
+        _trim_exercise_name_whitespace(clean_db)
+        _trim_exercise_name_whitespace(clean_db)
         row = clean_db.fetch_one(
             "SELECT exercise_name FROM exercises WHERE exercise_name = 'Trim Me'"
         )
@@ -252,7 +252,7 @@ class TestFilterExercisesWhitelist:
             ("Bench Press ", "Chest"),
         )
 
-        initialize_database(force=True)
+        _trim_exercise_name_whitespace(clean_db)
 
         clean_row = clean_db.fetch_one(
             "SELECT exercise_name FROM exercises WHERE exercise_name = 'Bench Press'"

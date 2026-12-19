@@ -1,6 +1,8 @@
 """Filter-value query contract used to render workout-plan filters."""
 
 from utils.constants import DIFFICULTY, MECHANIC, UTILITY
+from utils.exercise_labels import FILTER_VOCABULARIES, MUSCLES
+from utils.filter_predicates import ADVANCED_TO_SIMPLE_MUSCLE, SIMPLE_TO_DB_MUSCLE
 from utils.database import DatabaseHandler
 from utils.filter_registry import (
     ALLOWED_COLUMNS,
@@ -58,31 +60,17 @@ def fetch_filter_values(column: str) -> list:
                 )
                 return _normalized_force_values(rows)
 
-            if safe_column == "advanced_isolated_muscles":
+            if safe_column in FILTER_VOCABULARIES:
+                vocabulary = FILTER_VOCABULARIES[safe_column]
                 rows = db.fetch_all(
-                    "SELECT DISTINCT muscle FROM exercise_isolated_muscles ORDER BY muscle"
+                    "SELECT DISTINCT muscle AS value FROM exercise_isolated_muscles"
+                    if safe_column == "advanced_isolated_muscles" else
+                    f"SELECT DISTINCT {safe_column} AS value FROM exercises"
                 )
-                return [row["muscle"] for row in rows]
-
-            if safe_column in {
-                "primary_muscle_group",
-                "secondary_muscle_group",
-                "tertiary_muscle_group",
-            }:
-                rows = db.fetch_all(
-                    f"SELECT DISTINCT {safe_column} AS value FROM exercises "
-                    f"WHERE {safe_column} IS NOT NULL AND TRIM({safe_column}) <> '' "
-                    f"ORDER BY {safe_column}"
-                )
-                return [row["value"] for row in rows]
-
-            if safe_column == "equipment":
-                rows = db.fetch_all(
-                    f"SELECT DISTINCT TRIM({safe_column}) AS value FROM exercises "
-                    f"WHERE {safe_column} IS NOT NULL AND TRIM({safe_column}) <> '' "
-                    "ORDER BY value"
-                )
-                return [row["value"] for row in rows if row.get("value")]
+                return sorted({
+                    label for row in rows if isinstance(row["value"], str)
+                    and (label := vocabulary.display(row["value"]))
+                })
 
             rows = db.fetch_all(
                 f"SELECT DISTINCT {safe_column} AS value FROM exercises "
@@ -93,3 +81,20 @@ def fetch_filter_values(column: str) -> list:
     except Exception:
         logger.exception("Error fetching workout-plan filter values for %s", column)
         return []
+
+
+_GROUPED_ROLES = {value for group in SIMPLE_TO_DB_MUSCLE.values() for value in group}
+
+
+def catalog_option_kind(field: str, value: str) -> str:
+    """Distinguish catalog options from the groups rendered by the mode switch."""
+    vocabulary = FILTER_VOCABULARIES.get(field)
+    if vocabulary is None:
+        return ""
+    if vocabulary.find(value) is None:
+        return "raw"
+    if vocabulary is MUSCLES and value in _GROUPED_ROLES:
+        return ""
+    if field == "advanced_isolated_muscles" and value in ADVANCED_TO_SIMPLE_MUSCLE:
+        return "grouped"
+    return "catalog"

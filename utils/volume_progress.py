@@ -1,6 +1,7 @@
 """Planned-set volume aggregation for the Plan tab progress panel."""
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 from collections.abc import Iterable
@@ -49,7 +50,7 @@ def _split_isolated_tokens(raw: str | None) -> list[str]:
 def _split_mapping_tokens(raw: str | None) -> list[str]:
     if not raw:
         return []
-    return [token.strip() for token in raw.split("|") if token.strip()]
+    return [token for token in json.loads(raw) if token.strip()]
 
 
 def _unique_preserving_order(values: Iterable[str]) -> list[str]:
@@ -136,7 +137,7 @@ def fetch_planned_rows(db: DatabaseHandler | None = None) -> tuple[list[dict[str
                 ex.secondary_muscle_group,
                 ex.tertiary_muscle_group,
                 ex.advanced_isolated_muscles,
-                GROUP_CONCAT(eim.muscle, '|') AS iso_tokens_joined
+                JSON_GROUP_ARRAY(eim.muscle) FILTER (WHERE typeof(eim.muscle) = 'text') AS iso_tokens_joined
             FROM user_selection us
             LEFT JOIN exercises ex ON us.exercise = ex.exercise_name
             LEFT JOIN exercise_isolated_muscles eim ON eim.exercise_name = ex.exercise_name

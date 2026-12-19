@@ -5,6 +5,7 @@ from collections import defaultdict
 from typing import Any, Dict, Iterable, Optional, Tuple
 
 from utils.database import DatabaseHandler
+from utils.exercise_labels import MUSCLES, ROLE_FIELDS
 from utils.fatigue import reporting_day
 from utils.logger import get_logger
 from utils.routine_labels import UNASSIGNED_LABEL, routine_label
@@ -145,15 +146,16 @@ def _aggregate_muscle_volumes(
         if min_rep is not None and max_rep is not None:
             avg_reps = (min_rep + max_rep) / 2.0
             
+        primary, secondary, tertiary = (MUSCLES.display(row.get(field)) for field in ROLE_FIELDS)
         eff_result = calculate_effective_sets(
             sets=sets,
             rir=rir,
             rpe=rpe,
             min_rep_range=min_rep,
             max_rep_range=max_rep,
-            primary_muscle=row.get('primary_muscle_group'),
-            secondary_muscle=row.get('secondary_muscle_group'),
-            tertiary_muscle=row.get('tertiary_muscle_group'),
+            primary_muscle=primary,
+            secondary_muscle=secondary,
+            tertiary_muscle=tertiary,
             counting_mode=CountingMode.EFFECTIVE,
             contribution_mode=contribution_mode,
         )
@@ -161,9 +163,9 @@ def _aggregate_muscle_volumes(
         # Roles are collapsed to ONE entry per muscle carrying the SUM of its
         # role weights (ADR-009); see the matching comment in weekly_summary.py.
         contributions = [
-            ('primary', row.get('primary_muscle_group')),
-            ('secondary', row.get('secondary_muscle_group')),
-            ('tertiary', row.get('tertiary_muscle_group')),
+            ('primary', primary),
+            ('secondary', secondary),
+            ('tertiary', tertiary),
         ]
 
         role_weights: Dict[str, float] = {}
