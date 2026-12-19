@@ -177,8 +177,8 @@ publication and verified conversion, automatic changes require a recognized
 prior record and a recognized successor. With uncertain history and apparent
 changes, startup preserves both catalog tables and logs one warning with the
 reason. Repairing a plan column alone gives no catalog authorization.
-If a protected schema repair adds metadata columns and its optional refresh
-fails, a partial index per new column marks the pending backfill. The next
+If a protected schema repair adds metadata columns and the catalog refresh
+is deferred, a partial index per new column marks the pending backfill. The next
 authorized refresh fills only NULL values in those columns and drops the
 indexes in the same transaction as the receipt. Pre-existing columns stay intact.
 Adding a column to `save_exercise`'s editable list

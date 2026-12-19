@@ -253,6 +253,12 @@ def _nullable_text(value: Any) -> Optional[str]:
     return normalized or None
 
 
+def _exercise_input(value: Any) -> Optional[str]:
+    if value is None or not str(value).strip():
+        return None
+    return str(value)
+
+
 def _nullable_float(value: Any, field_name: str, minimum: float, maximum: float) -> Optional[float]:
     if value in (None, ""):
         return None
@@ -777,7 +783,7 @@ def reset_calibration():
         data = _get_json_payload("reset_calibration")
         if not isinstance(data, dict):
             raise ValidationError("Invalid JSON data")
-        exercise = _nullable_text(data.get("exercise"))
+        exercise = _exercise_input(data.get("exercise"))
         if exercise is None:
             raise ValidationError("exercise is required")
 
@@ -802,8 +808,8 @@ def ignore_calibration_transfer_route():
         data = _get_json_payload("ignore_calibration_transfer")
         if not isinstance(data, dict):
             raise ValidationError("Invalid JSON data")
-        source = _nullable_text(data.get("source_exercise"))
-        target = _nullable_text(data.get("target_exercise"))
+        source = _exercise_input(data.get("source_exercise"))
+        target = _exercise_input(data.get("target_exercise"))
         if source is None:
             raise ValidationError("source_exercise is required")
         if target is None:
@@ -859,7 +865,7 @@ def promote_calibration_route():
         data = _get_json_payload("promote_calibration")
         if not isinstance(data, dict):
             raise ValidationError("Invalid JSON data")
-        exercise = _nullable_text(data.get("exercise"))
+        exercise = _exercise_input(data.get("exercise"))
         if exercise is None:
             raise ValidationError("exercise is required")
         overwrite = bool(_optional_bool(data, "overwrite"))
@@ -910,8 +916,8 @@ def unignore_calibration_transfer_route():
         data = _get_json_payload("unignore_calibration_transfer")
         if not isinstance(data, dict):
             raise ValidationError("Invalid JSON data")
-        source = _nullable_text(data.get("source_exercise"))
-        target = _nullable_text(data.get("target_exercise"))
+        source = _exercise_input(data.get("source_exercise"))
+        target = _exercise_input(data.get("target_exercise"))
         if source is None:
             raise ValidationError("source_exercise is required")
         if target is None:

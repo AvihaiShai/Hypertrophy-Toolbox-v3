@@ -26,6 +26,7 @@ from typing import Any, Optional
 from utils.database import DatabaseHandler
 from utils.measurement_units import get_measurement_system
 from utils.logger import get_logger
+from utils.exercise_identity import exercise_name_for_lookup
 from utils.movement_patterns import derive_missing_patterns
 from utils.normalization import normalize_equipment, normalize_muscle
 
@@ -135,7 +136,7 @@ def estimate_for_exercise(exercise_name: str, *, db: DatabaseHandler) -> dict[st
             FROM exercises
             WHERE exercise_name = ? COLLATE NOCASE
             """,
-            (exercise_name.strip(),),
+            (exercise_name_for_lookup(exercise_name, db),),
         )
         if not exercise_row:
             return _default("default_missing")

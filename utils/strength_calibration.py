@@ -25,6 +25,7 @@ from typing import Any, Optional
 
 from utils.database import DatabaseHandler, upsert_user_profile_lift
 from utils.errors import ValidationError
+from utils.exercise_identity import exercise_name_for_lookup
 from utils.fatigue import reporting_day
 from utils.logger import get_logger
 from utils.normalization import normalize_equipment, normalize_muscle
@@ -181,7 +182,7 @@ def get_learned_calibration(
         return None
     return db.fetch_one(
         "SELECT * FROM learned_strength_calibrations WHERE exercise_name = ? COLLATE NOCASE",
-        (exercise_name.strip(),),
+        (exercise_name_for_lookup(exercise_name, db),),
     )
 
 
@@ -233,8 +234,8 @@ def ignore_calibration_transfer(
     source_exercise_name: str, target_exercise_name: str, *, db: DatabaseHandler
 ) -> None:
     """Suppress one related source-target pair without deleting exact evidence."""
-    source = (source_exercise_name or "").strip()
-    target = (target_exercise_name or "").strip()
+    source = exercise_name_for_lookup(source_exercise_name or "", db)
+    target = exercise_name_for_lookup(target_exercise_name or "", db)
     if not source or not target:
         return
     db.execute_query(
@@ -258,8 +259,8 @@ def unignore_calibration_transfer(
     calibration is untouched, so related fallback becomes eligible again for
     that target if a transfer ratio still exists.
     """
-    source = (source_exercise_name or "").strip()
-    target = (target_exercise_name or "").strip()
+    source = exercise_name_for_lookup(source_exercise_name or "", db)
+    target = exercise_name_for_lookup(target_exercise_name or "", db)
     if not source or not target:
         return
     db.execute_query(
@@ -294,8 +295,8 @@ def get_related_calibration_candidate(
     if not target_exercise_row or classify_tier(target_exercise_row) == "excluded":
         return None
 
-    target_name = (target_exercise_row.get("exercise_name") or "").strip()
-    if not target_name:
+    target_name = target_exercise_row.get("exercise_name") or ""
+    if not target_name.strip():
         return None
 
     now = now or _utcnow()
@@ -503,7 +504,7 @@ def reset_calibration_for_exercise(exercise_name: str, *, db: DatabaseHandler) -
     """Clear the learned calibration row for one exercise (user reset action)."""
     if not exercise_name or not exercise_name.strip():
         return
-    _delete_calibration(exercise_name.strip(), db=db)
+    _delete_calibration(exercise_name_for_lookup(exercise_name, db), db=db)
 
 
 def reset_all_calibrations(*, db: DatabaseHandler) -> None:
@@ -553,11 +554,11 @@ def resolve_promotion_target(
     """
     if not exercise_name or not exercise_name.strip():
         return None
-    row = get_learned_calibration(exercise_name.strip(), db=db)
+    row = get_learned_calibration(exercise_name, db=db)
     if not row or row.get("confidence") not in USABLE_SUGGEST_CONFIDENCES:
         return None
 
-    canonical_name = row.get("exercise_name") or exercise_name.strip()
+    canonical_name = row.get("exercise_name") or exercise_name
     lift_key = match_direct_lift_key(canonical_name)
     if not lift_key or lift_key not in KEY_LIFTS:
         return None
@@ -707,7 +708,7 @@ def update_calibration_for_exercise(
     """
     if not exercise_name or not exercise_name.strip():
         return None
-    exercise_name = exercise_name.strip()
+    exercise_name = exercise_name_for_lookup(exercise_name, db)
     now = now or _utcnow()
 
     exercise_row = db.fetch_one(

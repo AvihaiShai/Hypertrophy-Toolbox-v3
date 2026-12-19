@@ -343,6 +343,80 @@ def test_missing_curl_pattern_keeps_isolation_estimate(exercise_factory, clean_d
     assert clean_db.fetch_one("SELECT movement_pattern FROM exercises") == {"movement_pattern": None}
 
 
+@pytest.mark.parametrize("collision", [False, True])
+def test_estimates_keep_the_selected_exercise_identity(
+    client, clean_db, exercise_factory, workout_plan_factory, workout_log_factory, collision,
+):
+    from utils.fatigue_context import set_fatigue_context_settings
+    from utils.strength_calibration import set_calibration_mode, update_calibration_for_exercise
+
+    name = " Barbell Bench Press "
+    plain = name.strip()
+    rows = [(name, "Chest", 60)]
+    if collision:
+        rows.append((plain, "Biceps", 20))
+    for exercise, muscle, weight in rows:
+        exercise_factory(exercise, primary_muscle_group=muscle)
+        plan = workout_plan_factory(exercise)
+        workout_log_factory(plan_id=plan, exercise=exercise, scored_weight=weight, scored_max_reps=8)
+    set_fatigue_context_settings(db=clean_db, enabled=True)
+
+    def estimate(exercise):
+        response = client.get("/api/user_profile/estimate", query_string={"exercise": exercise})
+        assert response.status_code == 200
+        return response.get_json()["data"]
+
+    logged = estimate(name)
+    assert (logged["source"], logged["weight"], logged["fatigue_context"]["muscle"]) == ("log", 60, "Chest")
+    set_calibration_mode("suggest", db=clean_db)
+    if collision:
+        update_calibration_for_exercise(plain, db=clean_db)
+        assert estimate(name)["source"] == "log"
+    learned = update_calibration_for_exercise(name, db=clean_db)
+    assert learned is not None
+    assert learned["exercise_name"] == name
+    assert learned["estimated_1rm"] == 76
+    assert estimate(name)["source"] == "learned"
+    response = client.post("/api/user_profile/calibration/reset", json={"exercise": name})
+    assert response.get_json()["data"]["exercise"] == name
+    assert estimate(name)["source"] == "log"
+    if collision:
+        assert estimate(plain)["source"] == "learned"
+
+
+def test_padded_catalog_name_survives_progression_and_transfer_actions(
+    client, clean_db, exercise_factory, workout_plan_factory,
+):
+    name = exercise_factory(" Stored Press ")
+    target = exercise_factory(" Stored Row ")
+    workout_plan_factory(name, weight=55)
+    pair = {"source_exercise": name, "target_exercise": target}
+    base = "/api/user_profile/calibration"
+    assert client.post(f"{base}/ignore_transfer", json=pair).get_json()["data"] == pair
+    assert clean_db.fetch_one(
+        "SELECT source_exercise_name AS source_exercise, target_exercise_name AS target_exercise "
+        "FROM ignored_calibration_transfers"
+    ) == pair
+    assert client.post(f"{base}/unignore_transfer", json=pair).status_code == 200
+    assert not clean_db.fetch_all("SELECT * FROM ignored_calibration_transfers")
+    goal = {"exercise": name, "goal_type": "weight"}
+    assert client.post("/get_current_value", json=goal).get_json()["data"]["current_value"] == 55
+    client.post(
+        "/save_progression_goal",
+        json={**goal, "current_value": 55, "target_value": 65, "goal_date": "2027-01-01"},
+    )
+    assert clean_db.fetch_one("SELECT exercise FROM progression_goals") == {"exercise": name}
+
+
+def test_extra_request_whitespace_still_finds_an_unpadded_exercise(
+    client, clean_db, exercise_factory, workout_plan_factory, workout_log_factory,
+):
+    name = exercise_factory("Stored Row")
+    workout_log_factory(plan_id=workout_plan_factory(name), exercise=name, scored_weight=32)
+    response = client.get("/api/user_profile/estimate", query_string={"exercise": f" {name} "})
+    assert response.get_json()["data"]["weight"] == 32
+
+
 @pytest.mark.parametrize(("target", "role"), [
     ("Chest", "Upper Chest"), ("Back", "Lower Back"), ("Upper Back", "Back"), ("Core", "Abs/Core"),
 ])

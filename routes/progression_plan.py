@@ -2,6 +2,7 @@ from flask import Blueprint, render_template, request, jsonify, redirect
 from datetime import datetime
 
 from utils.database import DatabaseHandler
+from utils.exercise_identity import exercise_name_for_lookup
 from utils.errors import (
     ValidationError,
     error_response,
@@ -44,16 +45,11 @@ def _get_json_payload(route_name):
     return data
 
 
-def _require_text_field(data, field_name):
-    value = data.get(field_name)
-    if value is None:
-        raise ValidationError(f"{field_name} is required")
-
-    normalized_value = str(value).strip()
-    if not normalized_value:
-        raise ValidationError(f"{field_name} is required")
-
-    return normalized_value
+def _require_exercise(data):
+    value = data.get("exercise")
+    if value is None or not str(value).strip():
+        raise ValidationError("exercise is required")
+    return exercise_name_for_lookup(str(value))
 
 
 def _normalize_is_novice(value):
@@ -84,7 +80,7 @@ def _parse_numeric_goal_value(value, field_name):
 
 
 def _normalize_progression_goal_payload(data):
-    exercise = (data.get("exercise") or "").strip()
+    exercise = exercise_name_for_lookup(data.get("exercise") or "")
     goal_type = (data.get("goal_type") or "").strip().lower()
     goal_date = (data.get("goal_date") or "").strip()
 
@@ -181,7 +177,7 @@ def get_suggestions():
     data = None
     try:
         data = _get_json_payload("get_exercise_suggestions")
-        exercise = _require_text_field(data, "exercise")
+        exercise = _require_exercise(data)
         with DatabaseHandler() as db:
             system, is_novice = progression_preferences(db)
         if data.get("is_novice") is not None:
@@ -358,7 +354,7 @@ def get_current_value():
     data = None
     try:
         data = _get_json_payload("get_current_value")
-        exercise = _require_text_field(data, "exercise")
+        exercise = _require_exercise(data)
         goal_type = (data.get("goal_type") or "").strip().lower()
         if not goal_type:
             raise ValidationError("goal_type is required")
