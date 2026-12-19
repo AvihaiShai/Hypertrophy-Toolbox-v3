@@ -23,6 +23,9 @@ import { volumeColorClass, planPreviewData, equipmentForEnvironment } from './wo
 // Muscle Selector Instance (global for access from app.js)
 window.muscleSelector = null;
 
+// Keep the server inventory even while Simple mode hides grouped targets.
+const muscleCatalogOptions = new WeakMap();
+
 /**
  * Update muscle-related filter dropdowns based on view mode
  * @param {'simple' | 'advanced'} mode - The current view mode
@@ -48,6 +51,11 @@ function updateMuscleFilterDropdowns(mode) {
 
         // Store current selection
         const currentValue = select.value;
+        const selected = select.selectedOptions[0];
+        if (!muscleCatalogOptions.has(select)) {
+            muscleCatalogOptions.set(select, Array.from(select.querySelectorAll('option[data-catalog]')));
+        }
+        const catalogOptions = muscleCatalogOptions.get(select);
 
         // Determine muscle type from filter id
         let muscleType = 'primary';
@@ -55,7 +63,8 @@ function updateMuscleFilterDropdowns(mode) {
         else if (filterId.includes('tertiary')) muscleType = 'tertiary';
         else if (filterId.includes('isolated')) muscleType = 'isolated';
 
-        const resolvedSelection = currentValue
+        const retainCatalog = selected?.dataset.catalog && selected.dataset.catalog !== 'grouped';
+        const resolvedSelection = currentValue && !retainCatalog
             ? window.FilterViewMode.resolveFilterSelection(currentValue, muscleType, mode)
             : null;
 
@@ -83,14 +92,14 @@ function updateMuscleFilterDropdowns(mode) {
             select.appendChild(option);
         });
 
-        // Restore translated selection if it exists in the new option set
-        const nextValue = resolvedSelection?.value || '';
-        const optionExists = Array.from(select.options).some(opt => opt.value === nextValue);
-        if (optionExists) {
-            select.value = nextValue;
-        } else {
-            select.value = '';  // Reset to "All"
+        const groupValues = new Set(Array.from(select.options, option => option.value));
+        for (const option of catalogOptions) {
+            if (option.dataset.catalog === 'grouped' && mode === 'simple') continue;
+            if (option.dataset.catalog === 'raw' || !groupValues.has(option.value)) {
+                select.appendChild(option);
+            }
         }
+        select.value = retainCatalog ? currentValue : (resolvedSelection?.value || '');
 
         if (currentValue && select.value !== currentValue) {
             changedSelections.push(select);

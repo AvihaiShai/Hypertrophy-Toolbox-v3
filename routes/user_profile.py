@@ -25,6 +25,7 @@ from utils.fatigue_context import (
     set_fatigue_context_settings,
 )
 from utils.logger import get_logger
+from utils.exercise_identity import exercise_name_for_lookup
 from utils.measurement_units import get_measurement_system, save_measurement_system
 from utils.week_start import WEEK_STARTS, get_week_start, save_week_start, week_label
 from utils.strength_calibration import (
@@ -251,6 +252,12 @@ def _nullable_text(value: Any) -> Optional[str]:
         return None
     normalized = str(value).strip()
     return normalized or None
+
+
+def _exercise_input(value: Any) -> Optional[str]:
+    if value is None or not str(value).strip():
+        return None
+    return str(value)
 
 
 def _nullable_float(value: Any, field_name: str, minimum: float, maximum: float) -> Optional[float]:
@@ -777,11 +784,12 @@ def reset_calibration():
         data = _get_json_payload("reset_calibration")
         if not isinstance(data, dict):
             raise ValidationError("Invalid JSON data")
-        exercise = _nullable_text(data.get("exercise"))
+        exercise = _exercise_input(data.get("exercise"))
         if exercise is None:
             raise ValidationError("exercise is required")
 
         with DatabaseHandler() as db:
+            exercise = exercise_name_for_lookup(exercise, db)
             reset_calibration_for_exercise(exercise, db=db)
         return jsonify(
             success_response(data={"exercise": exercise}, message="Learned calibration reset")
@@ -802,14 +810,16 @@ def ignore_calibration_transfer_route():
         data = _get_json_payload("ignore_calibration_transfer")
         if not isinstance(data, dict):
             raise ValidationError("Invalid JSON data")
-        source = _nullable_text(data.get("source_exercise"))
-        target = _nullable_text(data.get("target_exercise"))
+        source = _exercise_input(data.get("source_exercise"))
+        target = _exercise_input(data.get("target_exercise"))
         if source is None:
             raise ValidationError("source_exercise is required")
         if target is None:
             raise ValidationError("target_exercise is required")
 
         with DatabaseHandler() as db:
+            source = exercise_name_for_lookup(source, db)
+            target = exercise_name_for_lookup(target, db)
             ignore_calibration_transfer(source, target, db=db)
         return jsonify(
             success_response(
@@ -859,12 +869,13 @@ def promote_calibration_route():
         data = _get_json_payload("promote_calibration")
         if not isinstance(data, dict):
             raise ValidationError("Invalid JSON data")
-        exercise = _nullable_text(data.get("exercise"))
+        exercise = _exercise_input(data.get("exercise"))
         if exercise is None:
             raise ValidationError("exercise is required")
         overwrite = bool(_optional_bool(data, "overwrite"))
 
         with DatabaseHandler() as db:
+            exercise = exercise_name_for_lookup(exercise, db)
             result = promote_calibration_to_profile(exercise, db=db, overwrite=overwrite)
 
         status = result.get("status")
@@ -910,14 +921,16 @@ def unignore_calibration_transfer_route():
         data = _get_json_payload("unignore_calibration_transfer")
         if not isinstance(data, dict):
             raise ValidationError("Invalid JSON data")
-        source = _nullable_text(data.get("source_exercise"))
-        target = _nullable_text(data.get("target_exercise"))
+        source = _exercise_input(data.get("source_exercise"))
+        target = _exercise_input(data.get("target_exercise"))
         if source is None:
             raise ValidationError("source_exercise is required")
         if target is None:
             raise ValidationError("target_exercise is required")
 
         with DatabaseHandler() as db:
+            source = exercise_name_for_lookup(source, db)
+            target = exercise_name_for_lookup(target, db)
             unignore_calibration_transfer(source, target, db=db)
         return jsonify(
             success_response(

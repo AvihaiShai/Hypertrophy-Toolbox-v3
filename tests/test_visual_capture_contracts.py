@@ -405,14 +405,12 @@ def test_prepared_visual_db_keeps_the_fixture_thumbnails(prepared_visual_db):
     assert _scalar(prepared_visual_db, POPULATED_MEDIA_SQL) == fixture_media
 
 
-def test_the_functional_seed_is_not_dragged_into_the_catalog_upgrade(prepared_e2e_db):
-    """``prepare_e2e_db.py`` reuses ``apply_migrations`` and keeps its default.
+def test_functional_seed_explicitly_prepares_the_catalog_before_startup(prepared_e2e_db):
+    """The unversioned fixture needs curated videos before the server starts."""
+    assert _scalar(prepared_e2e_db, CURATED_ID_SQL) == _scalar(CATALOG_SEED, CURATED_ID_SQL) > 0
+    assert _scalar(prepared_e2e_db, "SELECT COUNT(*) FROM catalog_version WHERE id=1") == 1
 
-    The visual seeder opts in to the catalog upgrade explicitly; the functional
-    seed leaves it off, so its prepared file stays uncurated. This pins that
-    default of the shared helper.
-    """
-    assert _scalar(prepared_e2e_db, CURATED_ID_SQL) == 0
+
 def test_the_linux_inherited_red_ledger_names_only_real_or_exempt_baselines():
     """Every ledgered red must still resolve to something, and the ledger must say which.
 

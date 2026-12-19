@@ -5,6 +5,7 @@ import os
 import shutil
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 import utils.config
@@ -32,6 +33,7 @@ def bootstrap_runtime_database(
     *,
     seed_path: Path | str | None = None,
     database_path: Path | str | None = None,
+    inspect_copy: Callable[[Path], None] | None = None,
 ) -> bool:
     """Copy the immutable catalog into a missing runtime database.
 
@@ -39,6 +41,8 @@ def bootstrap_runtime_database(
     Existing targets are never opened, validated, or replaced. A temporary
     sibling keeps partial copies invisible, and exclusive publication makes two
     simultaneous first launches safe.
+    An inspector can read the private copy before publication. Only the
+    winning caller may use its result.
     """
     target = Path(
         database_path if database_path is not None else utils.config.DB_FILE
@@ -50,7 +54,7 @@ def bootstrap_runtime_database(
         seed_path if seed_path is not None else resolve_catalog_seed_path()
     ).expanduser().resolve()
     if not seed.is_file():
-        logger.warning(
+        logger.info(
             "Catalog seed is unavailable at %s; continuing with empty-schema "
             "initialization",
             seed,
@@ -72,6 +76,8 @@ def bootstrap_runtime_database(
         shutil.copyfile(seed, temporary)
         with temporary.open("r+b") as copied:
             os.fsync(copied.fileno())
+        if inspect_copy is not None:
+            inspect_copy(temporary)
 
         try:
             publish_without_overwrite(temporary, target)

@@ -260,7 +260,7 @@ def build_fatigue_context(
     unranked / unknown / ``Unassigned`` muscles (never blocks, never invents a
     high/low classification without landmarks).
     """
-    name = (exercise_name or "").strip()
+    name = exercise_name or ""
     return build_fatigue_context_batch([name], db=db).get(name)
 
 
@@ -292,35 +292,38 @@ def build_fatigue_context_batch(
     for name in exercise_names or ():
         if not name or not str(name).strip():
             continue
-        cleaned = str(name).strip()
-        key = cleaned.lower()
+        key = str(name).lower()
         if key in seen:
             continue
         seen.add(key)
-        requested.append(cleaned)
+        requested.append(str(name))
     if not requested:
         return {}
 
-    placeholders = ", ".join("?" for _ in requested)
+    candidates = tuple(dict.fromkeys(value for name in requested for value in (name, name.strip())))
+    placeholders = ", ".join("?" for _ in candidates)
     rows = db.fetch_all(
         f"""
         SELECT exercise_name, primary_muscle_group
         FROM exercises
         WHERE exercise_name COLLATE NOCASE IN ({placeholders})
         """,
-        tuple(requested),
+        candidates,
     )
     muscle_by_lower = {
-        (r.get("exercise_name") or "").strip().lower(): r.get("primary_muscle_group")
+        (r.get("exercise_name") or "").lower(): r.get("primary_muscle_group")
         for r in rows
     }
 
     source = settings["context_source"]
     period = settings["context_period"]
-    buckets = {
-        name: canonicalize_muscle_for_fatigue(muscle_by_lower[name.lower()])
-        for name in requested if name.lower() in muscle_by_lower
-    }
+    buckets = {}
+    for name in requested:
+        key = name.lower()
+        if key not in muscle_by_lower:
+            key = key.strip()
+        if key in muscle_by_lower:
+            buckets[name] = canonicalize_muscle_for_fatigue(muscle_by_lower[key])
     if not buckets:
         return {}
     # Even a neutral exercise listed first must use the same week as the

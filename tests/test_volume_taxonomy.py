@@ -199,3 +199,34 @@ def test_blank_pst_audit_section_present(catalog_db_path: str) -> None:
 
     if blank_count:
         assert "| Exercise | advanced_isolated_muscles | isolated tokens | iso_count | Proposed strategy |" in text
+
+
+def test_approved_coarse_aliases_keep_existing_calculation_targets():
+    pairs = [
+        ("abdominals", "Rectus Abdominis"),
+        ("glutes", "Gluteus Maximus"),
+        ("latissimus-dorsi", "Latissimus Dorsi"),
+        ("lowerback", "Lower Back"),
+        ("obliques ", "External Obliques"),
+        ("traps", "Trapezius"),
+        ("front-shoulders", "Front-Shoulder"),
+        ("Mid/Upper Back", "Upper Back"),
+        ("Mid/upper Back", "Upper Back"),
+        *[(label.lower(), label) for label in (
+            "Hip-Adductors", "Middle-Shoulder", "Middle-Traps", "Rear-Shoulder",
+            "Biceps", "Calves", "Chest", "Forearms", "Hamstrings", "Neck",
+            "Quadriceps", "Triceps",
+        )],
+    ]
+    mismatches = []
+    for alias, preferred in pairs:
+        canonical = canonical_pst(preferred)
+        assert canonical in COARSE_TO_BASIC and canonical in COARSE_TO_REPRESENTATIVE_ADVANCED
+        for variant in (alias, f" {alias.upper()} "):
+            key = canonical_pst(variant)
+            assert key is not None
+            expected = (COARSE_TO_BASIC[canonical], COARSE_TO_REPRESENTATIVE_ADVANCED[canonical])
+            result = (COARSE_TO_BASIC.get(key), COARSE_TO_REPRESENTATIVE_ADVANCED.get(key))
+            if result != expected:
+                mismatches.append((variant, expected, result))
+    assert mismatches == []

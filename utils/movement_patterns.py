@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
+
+from utils.exercise_labels import MUSCLES
 
 
 class MovementPattern(str, Enum):
@@ -489,3 +491,18 @@ def classify_exercise(
     
     return None, None
 
+
+def derive_missing_patterns(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Classify missing patterns on query results without changing stored metadata."""
+    for row in rows:
+        name = row.get("exercise_name", row.get("exercise"))
+        if row.get("movement_pattern") or not isinstance(name, str) or not name:
+            continue
+        pattern, subpattern = classify_exercise(
+            name, MUSCLES.display(row.get("primary_muscle_group")), row.get("mechanic")
+        )
+        if pattern:
+            row["movement_pattern"] = pattern.value
+            if subpattern and not row.get("movement_subpattern"):
+                row["movement_subpattern"] = subpattern.value
+    return rows

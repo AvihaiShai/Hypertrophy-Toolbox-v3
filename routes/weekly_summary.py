@@ -173,7 +173,7 @@ def get_pattern_coverage():
     - Isolation vs compound skew
     """
     try:
-        coverage = calculate_pattern_coverage()
+        coverage = calculate_pattern_coverage(resolve_catalog_patterns=True)
         return jsonify(success_response(data=coverage))
     except Exception:
         logger.exception("Error in pattern_coverage")

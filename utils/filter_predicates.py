@@ -4,10 +4,129 @@ Single source of truth for all exercise filtering logic.
 """
 
 from utils.database import DatabaseHandler
+from utils.exercise_labels import FILTER_VOCABULARIES, ISOLATED, ROLE_FIELDS
+from utils.filter_registry import validate_column_name
 from utils.logger import get_logger
 from typing import Dict, List, Optional, Tuple
 
 logger = get_logger()
+
+
+SIMPLE_TO_DB_MUSCLE = {
+    # Shoulders
+    'front-shoulders': ['Front-Shoulder'],
+    'middle-shoulders': ['Middle-Shoulder'],
+    'rear-shoulders': ['Rear-Shoulder'],
+
+    # Chest
+    'chest': ['Chest'],
+
+    # Arms
+    'biceps': ['Biceps'],
+    'triceps': ['Triceps'],
+    'forearms': ['Forearms'],
+
+    # Core
+    'abs': ['Abs/Core', 'Rectus Abdominis'],
+    'obliques': ['External Obliques'],
+
+    # Back
+    'traps': ['Trapezius', 'Upper Traps'],
+    'traps-middle': ['Middle-Traps'],
+    'lats': ['Latissimus Dorsi'],
+    'upper-back': ['Upper Back'],
+    'lower-back': ['Lower Back'],
+
+    # Lower Body
+    'glutes': ['Gluteus Maximus', 'Hip-Adductors'],
+    'quads': ['Quadriceps'],
+    'hamstrings': ['Hamstrings'],
+    'calves': ['Calves'],
+}
+
+# Maps simple muscle keys to advanced isolated muscle values (for Advanced Isolated Muscles filter)
+SIMPLE_TO_ADVANCED_ISOLATED = {
+    'front-shoulders': ['anterior-deltoid'],
+    'middle-shoulders': ['lateral-deltoid'],
+    'rear-shoulders': ['posterior-deltoid'],
+    'chest': ['upper-pectoralis', 'lower-pectoralis', 'mid-lower-pectoralis',
+              'pectoralis-major-clavicular', 'pectoralis-major-sternal-head', 'chest'],
+    'biceps': ['long-head-bicep', 'short-head-bicep'],
+    'triceps': ['lateral-head-triceps', 'long-head-triceps', 'medial-head-triceps'],
+    'forearms': ['wrist-extensors', 'wrist-flexors'],
+    'abs': ['upper-abdominals', 'lower-abdominals'],
+    'obliques': ['obliques'],
+    'traps': ['upper-trapezius', 'lower-trapezius'],
+    'traps-middle': ['traps-middle'],
+    'lower-back': ['lowerback'],
+    'lats': ['lats'],
+    'upper-back': ['general-back'],
+    'glutes': ['gluteus-maximus', 'gluteus-medius'],
+    'quads': ['rectus-femoris', 'outer-quadricep', 'quadriceps', 'inner-thigh', 'inner-quadricep'],
+    'hamstrings': ['lateral-hamstrings', 'medial-hamstrings', 'hamstrings'],
+    'calves': ['soleus', 'gastrocnemius', 'tibialis'],
+}
+
+# Reverse mapping: Advanced/scientific muscle key → Simple parent key
+ADVANCED_TO_SIMPLE_MUSCLE: dict[str, str] = {}
+for simple_key, advanced_keys in SIMPLE_TO_ADVANCED_ISOLATED.items():
+    for adv_key in advanced_keys:
+        ADVANCED_TO_SIMPLE_MUSCLE[adv_key] = simple_key
+
+
+def expand_simple_muscle_value(field: str, value: str) -> list[str]:
+    """Keep public picker group tokens distinct from direct catalog lookups."""
+    if field == "advanced_isolated_muscles":
+        if value in SIMPLE_TO_ADVANCED_ISOLATED:
+            return SIMPLE_TO_ADVANCED_ISOLATED[value]
+    elif field in ROLE_FIELDS:
+        group = ADVANCED_TO_SIMPLE_MUSCLE.get(value, value)
+        if group in SIMPLE_TO_DB_MUSCLE:
+            return SIMPLE_TO_DB_MUSCLE[group]
+    return [value]
+
+
+def _label_key(field: str, value: str | None) -> str | None:
+    label = FILTER_VOCABULARIES[field].find(value) if value else None
+    return label.key if label else None
+
+
+def matching_exercises(
+    db: DatabaseHandler, singles: dict[str, str], groups: dict[str, list[str]],
+    raw: set[str] | None = None,
+) -> list[str]:
+    """Use one predicate per selected field, including the isolated association join."""
+    raw = raw or set()
+    conditions = []
+    params: list[str] = []
+    if groups:
+        db.connection.create_function("exercise_label", 2, _label_key, deterministic=True)
+    for field, choices in groups.items():
+        if not validate_column_name(field) or field not in FILTER_VOCABULARIES:
+            raise ValueError("Invalid catalog filter")
+        isolated = FILTER_VOCABULARIES[field] is ISOLATED
+        column = "m.muscle" if isolated else field
+        keys = [] if field in raw else [_label_key(field, choice) for choice in choices]
+        if not keys or None in keys:
+            predicate = f"{column} COLLATE BINARY = ?"
+            params.append(choices[0])
+        else:
+            placeholders = ", ".join("?" for _ in keys)
+            predicate = f"exercise_label(?, {column}) IN ({placeholders})"
+            params.append(field)
+            params.extend(key for key in keys if key is not None)
+        if isolated:
+            predicate = (
+                "EXISTS (SELECT 1 FROM exercise_isolated_muscles m "
+                f"WHERE m.exercise_name = exercises.exercise_name AND {predicate})"
+            )
+        conditions.append(predicate)
+    base = "SELECT exercise_name FROM exercises WHERE 1=1"
+    if conditions:
+        base += " AND " + " AND ".join(conditions)
+    query, other_params = FilterPredicates.build_filter_query(singles, base)
+    rows = db.fetch_all(query, params + other_params or None)
+    return [row["exercise_name"] for row in rows if row.get("exercise_name")]
 
 
 class FilterPredicates:
@@ -114,12 +233,15 @@ class FilterPredicates:
         Returns:
             List of exercise names matching the criteria
         """
-        query, params = cls.build_filter_query(filters)
-        
+        criteria = filters or {}
+        groups = {
+            k: expand_simple_muscle_value(k, v)
+            for k, v in criteria.items() if v and k in FILTER_VOCABULARIES
+        }
+        singles = {k: v for k, v in criteria.items() if k not in groups}
         try:
             with DatabaseHandler() as db:
-                results = db.fetch_all(query, params if params else None)
-                return [row["exercise_name"] for row in results if row.get("exercise_name")]
+                return matching_exercises(db, singles, groups)
         except Exception as e:
             logger.exception("Error filtering exercises: %s", e)
             return []

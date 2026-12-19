@@ -508,6 +508,127 @@ test.describe('Workout Plan Page', () => {
     }, muscleFilters);
   });
 
+  test('exact catalog choice survives a group key collision and a mode round trip', async ({ page }) => {
+    // Include raw values in the HTML before the first dropdown rebuild.
+    const values = ['lower-back', 'box\r\ncustom\u0000', ' \t '];
+    await page.route('**/workout_plan', async route => {
+      const response = await route.fetch();
+      const raw = values.map(value => {
+        const json = JSON.stringify(value);
+        return `<option value='${json}' data-catalog="raw">${json} (catalog)</option>`;
+      }).join('');
+      const body = (await response.text()).replace(/<select id="primary_muscle_group"[^>]*>[\s\S]*?<\/option>/,
+        match => match + raw);
+      await route.fulfill({ response, body });
+    });
+    await page.reload();
+    await waitForPageReady(page);
+    await filterToggle(page).click();
+    const select = page.locator('#primary_muscle_group');
+    for (const raw of values.slice(1)) {
+      const post = page.waitForRequest(request => new URL(request.url()).pathname === '/filter_exercises');
+      await select.selectOption(JSON.stringify(raw), { force: true });
+      expect((await post).postDataJSON()['Primary Muscle Group']).toEqual({ kind: 'raw', value: raw });
+    }
+    const posted = page.waitForRequest(request => new URL(request.url()).pathname === '/filter_exercises');
+    await select.selectOption({ label: '"lower-back" (catalog)' }, { force: true });
+    expect((await posted).postDataJSON()).toEqual({
+      'Primary Muscle Group': { kind: 'raw', value: 'lower-back' },
+    });
+    const mode = page.locator('#muscleModeToggle');
+    await clickMuscleModeToggle(page);
+    await expect(mode).toHaveClass(/scientific-mode/);
+    await expect(select.locator('option:checked')).toHaveAttribute('data-catalog', 'raw');
+    await clickMuscleModeToggle(page);
+    await expect(mode).not.toHaveClass(/scientific-mode/);
+    await expect(select.locator('option:checked')).toHaveAttribute('data-catalog', 'raw');
+    await catalogOf(page, () => page.locator('#clear-filters-btn').click());
+    await expect(select).toHaveValue('');
+  });
+
+  test('catalog-only isolated targets return after a Simple mode round trip', async ({ page }) => {
+    await filterToggle(page).click();
+    const target = page.locator('#advanced_isolated_muscles');
+    const mode = page.locator('#muscleModeToggle');
+    await clickMuscleModeToggle(page);
+    await expect(mode).toHaveClass(/scientific-mode/);
+    await expect(target.locator('option[value="mid-lower-pectoralis"]')).toHaveCount(1);
+    await clickMuscleModeToggle(page);
+    await expect(mode).not.toHaveClass(/scientific-mode/);
+    await clickMuscleModeToggle(page);
+    await expect(mode).toHaveClass(/scientific-mode/);
+    const filtered = page.waitForResponse(response => new URL(response.url()).pathname === '/filter_exercises');
+    await target.selectOption('mid-lower-pectoralis', { force: true });
+    const matches = (await (await filtered).json()).data as string[];
+    expect(matches).toHaveLength(8);
+    await expect.poll(() => page.locator('#exercise').evaluate(select =>
+      Array.from((select as HTMLSelectElement).options, option => option.value).filter(Boolean).sort()
+    )).toEqual(matches.sort());
+  });
+
+  test('direct Hamstrings association stays narrower than the group on a mode round trip', async ({ page }) => {
+    await filterToggle(page).click();
+    const target = page.locator('#advanced_isolated_muscles');
+    const mode = page.locator('#muscleModeToggle');
+    const filtered = () => page.waitForResponse(response => new URL(response.url()).pathname === '/filter_exercises');
+    const groupResponse = filtered();
+    await target.selectOption('hamstrings', { force: true });
+    const group = (await (await groupResponse).json()).data as string[];
+    await clickMuscleModeToggle(page);
+    await expect(mode).toHaveClass(/scientific-mode/);
+    const directResponse = filtered();
+    await target.selectOption({ label: '"hamstrings" (catalog)' }, { force: true });
+    const response = await directResponse;
+    expect(response.request().postDataJSON()['Advanced Isolated Muscles']).toEqual({
+      kind: 'label', value: 'hamstrings',
+    });
+    const direct = (await response.json()).data as string[];
+    expect(direct).toHaveLength(5);
+    expect(group).toEqual(expect.arrayContaining(direct));
+    expect(group.length).toBeGreaterThan(direct.length);
+    for (const advanced of [false, true]) {
+      await clickMuscleModeToggle(page);
+      await expect.poll(() => mode.evaluate(btn => btn.classList.contains('scientific-mode'))).toBe(advanced);
+      await expect(target.locator('option:checked')).toHaveAttribute('data-catalog', 'label');
+      await expect.poll(() => page.locator('#exercise').evaluate(select =>
+        Array.from((select as HTMLSelectElement).options, option => option.value).filter(Boolean).sort()
+      )).toEqual(direct.sort());
+    }
+  });
+
+  test('Glutes retains both search groups through a muscle naming round trip', async ({ page }) => {
+    const fullCatalog = (await (await page.request.get('/get_all_exercises')).json()).data as string[];
+    await filterToggle(page).click();
+    const primary = page.locator('#primary_muscle_group');
+    const results = () => page.locator('#exercise').evaluate(select =>
+      Array.from((select as HTMLSelectElement).options, option => option.value).filter(Boolean).sort());
+    const filtered = page.waitForResponse(response => new URL(response.url()).pathname === '/filter_exercises');
+    await primary.selectOption({ label: 'Glutes' }, { force: true });
+    const expected = (await (await filtered).json()).data.sort() as string[];
+    expect(expected).toEqual(expect.arrayContaining(['Band Hip Thrust', 'Cable Hip Adduction']));
+    expect(expected.length).toBeLessThan(fullCatalog.length);
+    await expect.poll(results).toEqual(expected);
+
+    const filterRequests: Request[] = [];
+    page.on('request', request => {
+      if (new URL(request.url()).pathname === '/filter_exercises') filterRequests.push(request);
+    });
+    const mode = page.locator('#muscleModeToggle');
+    await clickMuscleModeToggle(page);
+    await expect(mode).toHaveClass(/scientific-mode/);
+    await expect(primary).toHaveValue('glutes');
+    await expect.poll(results).toEqual(expected);
+
+    await clickMuscleModeToggle(page);
+    await expect(mode).not.toHaveClass(/scientific-mode/);
+    await expect(primary.locator('option:checked')).toHaveText('Glutes');
+    await expect.poll(results).toEqual(expected);
+    expect(filterRequests).toHaveLength(0);
+
+    await catalogOf(page, () => page.locator('#clear-filters-btn').click());
+    await expect.poll(results).toEqual(fullCatalog.sort());
+  });
+
   test('routine tabs navigation exists', async ({ page }) => {
     // Routine tabs container should exist
     const routineTabs = page.locator('#routine-tabs');

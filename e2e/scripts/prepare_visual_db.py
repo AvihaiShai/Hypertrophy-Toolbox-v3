@@ -83,6 +83,8 @@ def apply_migrations(database_path: Path, *, upgrade_catalog: bool = False) -> N
     import utils.config
     utils.config.DB_FILE = str(database_path)
 
+    from utils.database import DatabaseHandler
+    from utils.db_initializer import _repair_known_exercise_metadata
     from utils.schema_registry import run_all_initializers
 
     # Mirror app.py's startup table-creation sequence exactly so a visual seed is
@@ -91,6 +93,11 @@ def apply_migrations(database_path: Path, *, upgrade_catalog: bool = False) -> N
     # missing table 500s the page and would freeze a broken render into a baseline).
     run_all_initializers(force_base=False)
 
+    # The historical browser fixture lacks equipment for the signed staples.
+    # Repair only this throwaway copy. App startup preserves user-owned fields.
+    with DatabaseHandler() as db:
+        _repair_known_exercise_metadata(db)
+
     if upgrade_catalog:
         _upgrade_catalog(database_path)
 
@@ -98,8 +105,7 @@ def apply_migrations(database_path: Path, *, upgrade_catalog: bool = False) -> N
 def _upgrade_catalog(database_path: Path) -> None:
     """Finish app.py's startup catalog work *before* the server is started.
 
-    ``run_all_initializers`` only creates the schema. ``app.py`` startup then
-    runs ``upgrade_catalog_from_seed()``, which mutates catalog-owned columns:
+    Explicit fixture import updates catalog-owned columns:
     on this fixture it populates all 56 curated ``youtube_video_id`` values (the
     fixture has no such column at all, so the ALTER above adds it as entirely
     NULL) and refreshes 510 rows in total. ``buildPlayButton`` branches on the
@@ -109,8 +115,7 @@ def _upgrade_catalog(database_path: Path) -> None:
     Doing the upgrade here makes the prepared file the catalog the server
     serves, and the startup call short-circuits on the recorded content hash.
 
-    Off by default: ``prepare_e2e_db.py`` shares this helper and leaves the
-    upgrade to ``app.py`` startup.
+    Both browser seeders request the import explicitly.
     """
     from utils.catalog_upgrade import upgrade_catalog_from_seed
 

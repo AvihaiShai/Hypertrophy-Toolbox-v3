@@ -79,8 +79,10 @@ With `FLASK_DEBUG` unset, `main()` in `app.py` defaults it to `'0'`. Running `py
 ## Seed database
 `data/catalog.seed.db` is an immutable, physically sanitized catalog asset.
 `bootstrap_runtime_database()` in `utils/catalog_seed.py` copies it atomically
-to a missing configured `DB_FILE` during `init_runtime()`. Existing
-databases are never replaced. The bootstrap is deliberately not called by
+to a missing configured `DB_FILE` during `init_runtime()`. Startup validates and
+hashes the private copy before publication. After schema initialization the
+publisher inserts that identity only if no other startup has recorded one.
+Existing databases are never replaced. The bootstrap is deliberately not called by
 `DatabaseHandler`, config imports, or `run_all_initializers()`, so isolated
 tests and explicit empty-schema initialization remain empty.
 
@@ -171,9 +173,17 @@ value never overwrites a populated one. Protected historical catalogs retain exi
 Missing shipped exercises and mappings can be added, and metadata columns introduced by the same
 upgrade can be populated.
 
-The trigger is a SHA-256 over the shipped catalog's rows, recorded in
-`catalog_version` (catalog metadata, deliberately not in
-`OWNED_TABLES_DROP_ORDER`). Adding a column to `save_exercise`'s editable list
+The SHA-256 over the shipped rows identifies the catalog in `catalog_version`
+(catalog metadata excluded from `OWNED_TABLES_DROP_ORDER`). Outside first
+publication and verified conversion, automatic changes require a recognized
+prior record and a recognized successor. With uncertain history and apparent
+changes, startup preserves both catalog tables and logs one warning with the
+reason. Repairing a plan column alone gives no catalog authorization.
+If a protected schema repair adds metadata columns and the catalog refresh
+is deferred, a partial index per new column marks the pending backfill. The next
+authorized refresh fills only NULL values in those columns and drops the
+indexes in the same transaction as the receipt. Pre-existing columns stay intact.
+Adding a column to `save_exercise`'s editable list
 fails `tests/test_catalog_upgrade.py`.
 
 ## Env vars (`utils/config.py`)

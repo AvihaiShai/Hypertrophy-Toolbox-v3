@@ -82,7 +82,8 @@ def prepare(source: Path, output: Path) -> Path:
     # apply_migrations now mirrors app.py's full startup table sequence,
     # including the learned-calibration tables, so the seed is schema-identical
     # to a booted app before user-state is wiped.
-    apply_migrations(output)
+    # The fixture predates version tracking. Startup cannot infer its history.
+    apply_migrations(output, upgrade_catalog=True)
     wipe_user_state(output)
     return output
 

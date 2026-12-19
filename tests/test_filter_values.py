@@ -28,11 +28,13 @@ class TestWorkoutPlanFilterValues:
 
         assert fetch_filter_values("force") == ["Pull", "Push"]
 
-    def test_equipment_values_are_trimmed(self, app, exercise_factory):
+    def test_equipment_values_merge_aliases_and_preserve_unknowns(self, app, exercise_factory):
         exercise_factory("Trimmed", equipment="  Cable  ")
         exercise_factory("Clean", equipment="Barbell")
 
-        assert fetch_filter_values("equipment") == ["Barbell", "Cable"]
+        exercise_factory("Singular", equipment="Cables")
+        exercise_factory("Exact custom", equipment=" box ")
+        assert fetch_filter_values("equipment") == [" box ", "Barbell", "Cables"]
 
     def test_advanced_muscles_use_mapping_table(self, app, clean_db):
         clean_db.execute_query(

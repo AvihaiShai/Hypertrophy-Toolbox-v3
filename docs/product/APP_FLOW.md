@@ -237,7 +237,7 @@ filter when a selected value is translated, and the two summary pages — as the
 
 | Surface | What changes |
 |---|---|
-| Plan filter dropdowns — Primary, Secondary, Tertiary, Advanced Isolated Muscles | Options are rebuilt in the new naming. A current selection is translated where a counterpart exists; a simple group with no one-to-one scientific option is kept as a temporary "… (Group)" option; otherwise the dropdown resets to All. When the translation changes the filter value, the filter re-runs |
+| Plan filter dropdowns — Primary, Secondary, Tertiary, Advanced Isolated Muscles | Options are rebuilt in the new naming. A current selection translates where a counterpart exists. A simple group with no one-to-one scientific option stays available as a temporary "… (Group)" option. Exact catalog choices survive mode changes, including values that coincide with a group key. Only a changed value re-runs the filter |
 | Plan table Muscles lines | Each line's text is re-derived from its stored raw value, with no refetch. A swap stores the replacement's raw values and writes the lines in the current naming, so they stay correct through later switches. In Scientific mode the Primary, Secondary and Tertiary lines show the matching isolated muscles when the row has any |
 | Plan table **Simple / Advanced** button | A second control for the same setting, created in the table's own controls row. It flips the same stored value, so the two buttons stay in step. In Simple mode the Utility, Movement and Supporting muscles columns and the Tertiary line of Muscles are hidden by CSS; Scientific shows them |
 | Weekly Summary and Session Summary | The page refetches its summary (`GET /weekly_summary`, or for Session Summary the refresh its [Muscle Contribution Mode](#session-summary--session_summary) row describes) and re-renders the muscle-group rows in the new naming. The server-rendered isolated-muscle cells are relabelled in place from their stored raw value |
@@ -248,12 +248,21 @@ show the Basic muscle-group names (for example Front-Shoulder) in both modes, so
 compared one for one.
 
 **Server-side filter expansion.** `POST /filter_exercises` accepts either naming and expands it in
-`routes/filters.py`. A simple key becomes every database value it covers, matched with OR —
-`glutes` covers `Gluteus Maximus` and `Hip-Adductors` for the primary filter, and `biceps` covers
-`long-head-bicep` and `short-head-bicep` for the isolated filter. A scientific key on a
-primary/secondary/tertiary filter resolves through its simple parent. A simple key with no
-scientific breakdown (`traps-middle`, `lower-back`, `lats`, `upper-back`) is **ignored** on the
-isolated filter — it does not narrow the result, and it does not return nothing.
+`utils/filter_predicates.py`. Each selected field must match. Within a field any member of the
+chosen group qualifies. For example, `glutes` searches for both Gluteus Maximus and Hip-Adductors
+in the selected role. Their volume targets stay separate. A scientific key on a role filter
+resolves through its simple parent. Lower Back includes Erectors in any selected role.
+Isolated filters match associations, including the lower-back, middle-trap and lat groups.
+
+Known catalog aliases match regardless of case or surrounding whitespace. The picker quotes
+unknown spellings with a catalog suffix. Selecting one sends `{"kind":"raw","value":"…"}`
+for that field and matches the stored text exactly. A known isolated label that shares a name
+with a group has a separate catalog option. It sends `{"kind":"label","value":"…"}` to
+match that label and its aliases alone. The response still contains exercise names.
+Equipment filters and the generator share the same vocabulary, including Kettlebells for
+`kettlebell`. Reading the picker, calculating totals and restarting with the same seed leave
+both catalog tables untouched. Weekly and session summaries combine equivalent muscle names
+and retain each role’s weight. Volume progress and fatigue retain their own credit rules.
 
 ---
 

@@ -210,7 +210,12 @@
                 <select id="{{ filter_id }}" name="{{ filter_id }}" data-filter-key="{{ filter_name }}" class="ui-field-input filter-dropdown" aria-label="{{ filter_name }} filter">
                     <option value="">All</option>
                     {% for option in filter_options %}
-                    <option value="{{ option }}">{{ option }}</option>
+                    {% set kind = catalog_option_kind(filter_id, option) %}
+                    {% if kind in ("raw", "label") %}
+                    <option value='{{ option | tojson }}' data-catalog="{{ kind }}">{{ option | tojson }} (catalog)</option>
+                    {% else %}
+                    <option value="{{ option }}"{% if kind %} data-catalog="{{ kind }}"{% endif %}>{{ option }}</option>
+                    {% endif %}
                     {% endfor %}
                 </select>
             </div>
