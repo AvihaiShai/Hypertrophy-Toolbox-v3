@@ -1612,8 +1612,11 @@ def test_optional_refresh_failure_does_not_block_protected_schema_repair(tmp_pat
     database = create_layout(tmp_path / "live" / "database.db", "october")
     _startup(database, seed)
     prior = _read_seed_catalog(seed)[2]
+    previous = tmp_path / "previous.db"
+    previous.write_bytes(seed.read_bytes())
     with closing(sqlite3.connect(database)) as connection, connection:
         connection.execute("ALTER TABLE exercises DROP COLUMN movement_pattern")
+        connection.execute("UPDATE exercises SET youtube_video_id = 'kept' WHERE exercise_name = 'Held Row'")
     with closing(sqlite3.connect(seed)) as connection, connection:
         connection.execute("INSERT INTO exercises (exercise_name) VALUES ('Future exercise')")
         connection.execute("INSERT INTO exercise_isolated_muscles VALUES ('Future exercise', 'lats')")
@@ -1629,8 +1632,9 @@ def test_optional_refresh_failure_does_not_block_protected_schema_repair(tmp_pat
                 CREATE TABLE exercises AS SELECT * FROM old_exercises;
                 INSERT INTO exercises (exercise_name) VALUES ('FUTURE EXERCISE');
             """)
-    if failure == "fail-catalog":
-        monkeypatch.setenv("TEST_SHIPPED_HASHES", f"{prior},{_read_seed_catalog(seed)[2]}")
+    successor = _read_seed_catalog(seed)[2] if failure == "fail-catalog" else None
+    if successor:
+        monkeypatch.setenv("TEST_SHIPPED_HASHES", f"{prior},{successor}")
     log = database.parent / "runtime" / "logs" / "app.log"
     start = log.stat().st_size
     _startup(database, seed, "fail-catalog" if failure == "fail-catalog" else "start")
@@ -1641,8 +1645,24 @@ def test_optional_refresh_failure_does_not_block_protected_schema_repair(tmp_pat
     assert _rows(database, "SELECT COUNT(movement_pattern) FROM exercises") == [(0,)]
     assert _rows(database, "SELECT content_hash FROM catalog_version") == [(prior,)]
     assert not _rows(database, "SELECT 1 FROM exercises WHERE exercise_name = 'Future exercise'")
-    if failure == "fail-catalog":
+    if successor:
+        pending = _snapshot(database)
+        _startup(database, previous, "observe-restart")
+        assert _snapshot(database) == pending
+        with closing(sqlite3.connect(database)) as connection, connection:
+            connection.execute("UPDATE exercises SET movement_pattern = 'local' WHERE exercise_name = 'Held Row'")
         _startup(database, seed)
+        assert _rows(database, "SELECT movement_pattern FROM exercises WHERE exercise_name = ?", (NEW_EXERCISE,)) == [
+            ("shipped pattern",)
+        ]
+        assert _rows(database, "SELECT movement_pattern, youtube_video_id FROM exercises WHERE exercise_name = 'Held Row'") == [
+            ("local", "kept")
+        ]
+        assert _rows(database, "SELECT content_hash FROM catalog_version") == [(successor,)]
         assert _rows(database, "SELECT muscle FROM exercise_isolated_muscles WHERE exercise_name = 'Future exercise'") == [
             ("lats",)
         ]
+        assert not _rows(database, "SELECT name FROM sqlite_schema WHERE name GLOB 'ix_966_pending_*'")
+        after = _snapshot(database)
+        _startup(database, seed, "observe-restart")
+        assert _snapshot(database) == after

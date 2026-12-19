@@ -227,9 +227,7 @@ def upgrade_catalog_from_seed(
 
     Startup sets automatic to require verified history. Explicit catalog
     imports (including fixture preparation) authorize the requested seed.
-    Idempotent: a second run against an unchanged catalog does nothing. Never
-    raises — a catalog that cannot be read leaves the runtime database exactly
-    as it was, which is a working application with a slightly older catalog.
+    SQLite errors defer the refresh without advancing the applied version.
     """
     seed = Path(
         seed_path if seed_path is not None else resolve_catalog_seed_path()
@@ -309,6 +307,7 @@ def _apply_catalog(
             column: row[column]
             for column in refresh_columns
             if row[column] is not None and current[column] != row[column]
+            and (not protect_existing or current[column] is None)
         }
         if changes:
             corrections.append((current["exercise_name"], changes))

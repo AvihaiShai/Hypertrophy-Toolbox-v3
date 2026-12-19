@@ -314,8 +314,11 @@ def test_custom_squat_retains_pattern_weight_without_writing_catalog(
     assert clean_db.fetch_one("SELECT movement_pattern FROM exercises") == {"movement_pattern": None}
 
 
-def test_missing_pattern_counts_as_hinge_in_coverage_and_plan(client, exercise_factory, workout_plan_factory, clean_db):
-    name = exercise_factory("My custom deadlift", primary_muscle_group="Hamstrings")
+@pytest.mark.parametrize("name", ["My custom deadlift", "Custom movement Zeta"])
+def test_missing_pattern_counts_as_hinge_in_coverage_and_plan(
+    client, exercise_factory, workout_plan_factory, clean_db, name,
+):
+    exercise_factory(name, primary_muscle_group="Hamstrings")
     workout_plan_factory(name, sets=3)
     coverage = client.get("/api/pattern_coverage").get_json()["data"]
     assert coverage["total"] == {"hinge": 3}

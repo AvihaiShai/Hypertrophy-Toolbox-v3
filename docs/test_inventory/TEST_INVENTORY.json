@@ -256,7 +256,7 @@
     "total_tests": 1325
   },
   "pytest": {
-    "collected_deterministic": 6956,
+    "collected_deterministic": 6957,
     "deterministic_files": 177,
     "environment_dependent_files": [
       {
@@ -491,7 +491,7 @@
       },
       {
         "file": "tests/test_exercise_labels.py",
-        "tests": 49
+        "tests": 50
       },
       {
         "file": "tests/test_exercise_manager.py",

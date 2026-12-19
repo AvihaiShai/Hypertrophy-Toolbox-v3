@@ -15,7 +15,7 @@ from utils.effective_sets import (
     MUSCLE_CONTRIBUTION_WEIGHTS,
 )
 from utils.logger import get_logger
-from utils.movement_patterns import classify_exercise
+from utils.movement_patterns import derive_missing_patterns
 from utils.routine_labels import UNASSIGNED_LABEL, is_blank_routine
 
 
@@ -416,11 +416,7 @@ def _tally_patterns(
         sets_per_routine[routine] += sets
 
         if not pattern:
-            # Use explicit movement names first, keeping Weekly's mechanic-aware fallback.
-            named, _ = classify_exercise(row.get('exercise') or '')
-            pattern = named.value if named else _infer_pattern(
-                row.get('mechanic'), MUSCLES.display(row.get('primary_muscle_group'))
-            )
+            pattern = _infer_pattern(row.get('mechanic'), row.get('primary_muscle_group'))
         per_routine[routine][pattern] += sets
         total_patterns[pattern] += sets
 
@@ -514,9 +510,12 @@ def _build_pattern_warnings(
     return warnings
 
 
-def calculate_pattern_coverage() -> Dict[str, Any]:
+def calculate_pattern_coverage(*, resolve_catalog_patterns: bool = False) -> Dict[str, Any]:
     """
     Analyze movement pattern coverage in the current workout plan.
+
+    The app resolves missing catalog patterns as it does for the plan display.
+    Raw calculations retain Weekly's mechanic-aware inference for blank rows.
 
     Returns:
         Dictionary containing:
@@ -532,6 +531,8 @@ def calculate_pattern_coverage() -> Dict[str, Any]:
         logger.exception("Error calculating pattern coverage: %s", e)
         return {"per_routine": {}, "total": {}, "warnings": [], "sets_per_routine": {}}
 
+    if resolve_catalog_patterns:
+        derive_missing_patterns(rows)
     per_routine, total_patterns, sets_per_routine = _tally_patterns(rows)
     warnings = _build_pattern_warnings(total_patterns, sets_per_routine)
 
