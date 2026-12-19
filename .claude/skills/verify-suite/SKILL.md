@@ -1,5 +1,5 @@
 ---
-description: Full local verification — runs pytest, then Vitest, then the Chromium E2E suite, stopping at the first failure. Use before declaring a refactor done.
+description: Full local verification — runs pytest, then Vitest, then the Chromium E2E suite, stopping at the first failure. Use when the change's risk tier or path rules in docs/ai_workflow/QUALITY_GATE.md call for it.
 ---
 
 Run these with the Bash tool, from the repository root, as three separate calls. Start each one only after the previous command has exited with code 0.

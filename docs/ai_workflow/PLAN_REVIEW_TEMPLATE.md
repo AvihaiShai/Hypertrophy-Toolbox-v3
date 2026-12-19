@@ -8,9 +8,8 @@
 
 ## Section 0 — Requirements Brief
 
-*Required only for large, ambiguous, or new-workflow tasks under
-[QUALITY_GATE.md](QUALITY_GATE.md#plan-stage-routing). Skip this section for trivial
-and medium work unless unresolved requirements make Gate 0 useful.*
+*Required when [QUALITY_GATE.md](QUALITY_GATE.md#risk-tiers) calls for Gate 0.
+Skip this section otherwise.*
 
 **Raw request** (verbatim)
 > <copy the user's request without paraphrasing>
@@ -71,7 +70,7 @@ and medium work unless unresolved requirements make Gate 0 useful.*
 2. <step>
 3. <step>
 
-**State transitions** (required in every Large plan)
+**State transitions** (required in every High-risk plan)
 
 *Acceptance criteria usually describe states one at a time. List the sequences that connect them: something that happens while the feature is closed or hidden, a failed request and its recovery, a change made while an update is still pending, an item removed and then recreated under the same name, and a return to the empty state. Give each row the test that covers it. Write "None — the feature keeps no client or session state." only when that is true.*
 
@@ -159,7 +158,7 @@ Every finding gets a row. "Defer" requires a one-line reason and a note in `MAST
 
 ## Sign-off
 
-- [ ] Gate 0 complete when required by planning size; otherwise marked not applicable.
+- [ ] Gate 0 complete when required by the risk tier; otherwise marked not applicable.
 - [ ] Every finding has a disposition.
 - [ ] Agent provenance complete — date, roles, model where known, resumed or fresh, and each agent ID or `not recorded`.
 - [ ] Owner approved Plan v2 (Gate 1).

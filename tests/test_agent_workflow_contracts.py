@@ -802,3 +802,79 @@ def test_snapshot_exception_is_named_and_keeps_application_rules():
         assert "DatabaseHandler" in text
     assert len(root.splitlines()) < 200
     assert "get_logger()" in root
+
+
+QUALITY_GATE = REPO / "docs" / "ai_workflow" / "QUALITY_GATE.md"
+RISK_TIERS = ("Small", "Standard", "High risk")
+RISK_TIER_ANCHOR = "QUALITY_GATE.md#risk-tiers"
+REVIEWER_AGENT = re.compile(r"`([a-z-]+-reviewer)`")
+
+
+def risk_tier_rows() -> dict[str, dict[str, str]]:
+    """The canonical tier table as {row label: {tier: cell}}."""
+    section = read(QUALITY_GATE).split("\n## Risk tiers\n", 1)[1].split("\n### ", 1)[0]
+    rows = [
+        [cell.strip() for cell in line.strip().strip("|").split("|")]
+        for line in section.splitlines()
+        if line.startswith("|")
+    ]
+    tiers = tuple(cell.strip("*") for cell in rows[0][1:])
+    assert tiers == RISK_TIERS, f"the tier table's columns are {tiers}"
+    return {row[0]: dict(zip(tiers, row[1:])) for row in rows[2:]}
+
+
+SPECIALISTS = {"architecture-reviewer", "product-risk-reviewer"}
+COUNT_TRIGGER = re.compile(
+    r"multiple (?:modules|files)|multi-module|(?:module|file) count", re.IGNORECASE
+)
+FULL_SUITE_SURFACES = (
+    COMMANDS / "unslop.md",
+    COMMANDS / "verify-and-polish.md",
+    SKILLS / "verify-suite" / "SKILL.md",
+)
+
+
+def test_review_grows_with_risk_and_never_starts_with_two_reviewers() -> None:
+    review = risk_tier_rows()["Review"]
+    named = {tier: set(REVIEWER_AGENT.findall(cell)) for tier, cell in review.items()}
+    assert named["Small"] == set() and "self-review" in review["Small"].lower(), (
+        "a Small change is self-reviewed, not unreviewed"
+    )
+    assert named["Standard"] == {"code-reviewer"}, (
+        "a Standard change gets exactly one independent reviewer"
+    )
+    assert named["High risk"] == {"code-reviewer"} | SPECIALISTS, (
+        "a High-risk change gets code-reviewer and names both specialists"
+    )
+
+
+def test_only_high_risk_adds_the_full_local_suite() -> None:
+    local_tests = risk_tier_rows()["Local tests"]
+    assert "/verify-suite" in local_tests["High risk"]
+    for tier in ("Small", "Standard"):
+        assert "/verify-suite" not in local_tests[tier], (
+            f"the {tier} cell must not add /verify-suite"
+        )
+    restated = [
+        path.relative_to(REPO).as_posix()
+        for path in FULL_SUITE_SURFACES
+        if COUNT_TRIGGER.search(read(path))
+    ]
+    assert not restated, (
+        "a file or module count is offered as a full-suite trigger in: "
+        + ", ".join(restated)
+    )
+
+
+def test_both_gate_commands_take_their_trigger_from_the_tier_table() -> None:
+    for name in ("unslop", "verify-and-polish"):
+        command = read(COMMANDS / f"{name}.md")
+        assert RISK_TIER_ANCHOR in command, f"/{name} does not point at the risk tiers"
+        section = STEPS_SECTION.search(command)
+        assert section is not None
+        reviewers = set(REVIEWER_AGENT.findall(section.group(1)))
+        assert "unslop-reviewer" not in reviewers
+        if name == "verify-and-polish":
+            assert reviewers >= {"code-reviewer"} | SPECIALISTS, (
+                "the High-risk gate no longer runs code-reviewer and the specialists"
+            )

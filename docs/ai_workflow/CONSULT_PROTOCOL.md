@@ -366,8 +366,8 @@ So the rule is not "the adapter sanitises this". The rule is:
 
 - **Not a gate.** Gate 0, Gate 1 and Gate 2 are the owner's, unchanged. A consult neither
   requests nor satisfies one.
-- **Not a reviewer.** A consult never fills a Required-reviewers cell in
-  [QUALITY_GATE.md](QUALITY_GATE.md) and is never recorded as a council role. The three
+- **Not a reviewer.** A consult never satisfies a review that
+  [QUALITY_GATE.md](QUALITY_GATE.md) requires and is never recorded as a council role. The three
   council reviewers are `architecture-reviewer`, `test-strategist` and
   `product-risk-reviewer`, and that list is unchanged.
 - **Not authority.** The calling session owns the outcome. `advisory` is a field in every
@@ -457,8 +457,8 @@ sees another vote or the lead's preference before it answers. Each voter runs on
 | The majority's option, or a condition it depends on, is outside the delegation | The question returns to the owner |
 
 **What a panel result is not.** It decides the delegated choice and nothing else. It grants
-no execution, settings change, merge or gate approval, and it fills no Required-reviewers
-cell and no council seat: the change that follows still passes every gate and reviewer
+no execution, settings change, merge or gate approval, and it satisfies no required
+review and fills no council seat: the change that follows still passes every gate and reviewer
 [QUALITY_GATE.md](QUALITY_GATE.md) requires. For every other purpose the consult's answer
 stays untrusted text under [The trust boundary](#the-trust-boundary).
 

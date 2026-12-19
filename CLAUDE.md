@@ -154,7 +154,7 @@ Follow the checklist in `.claude/rules/routes.md` (*Adding a feature end to end*
 ### B. Refactor safely
 1. **Scope**: search the function/class name across `routes/`, `utils/`, `templates/`, `tests/`.
 2. **Change**: keep the old interface as a thin wrapper while callers span multiple files.
-3. **Gate**: finish with `/verify-and-polish`; tests and reviewers follow `docs/ai_workflow/QUALITY_GATE.md`. No blanket pre-change baseline; if a failure's origin is unclear, reproduce it in an isolated base checkout, not by stashing.
+3. **Gate**: finish with the gate the change's risk tier selects; the tier, tests and reviewers follow `docs/ai_workflow/QUALITY_GATE.md`. No blanket pre-change baseline; if a failure's origin is unclear, reproduce it in an isolated base checkout, not by stashing.
 
 ---
 
