@@ -142,14 +142,21 @@ $RequiredSpecs = @(
     "e2e/workout-plan.spec.ts"
 )
 
-# Local-only functional specs. They are not part of the required gate, so
-# including them would inflate every number against a set CI never runs.
-# program-backup and erase-flow additionally perform destructive backup/restore
-# and erase mutations that have no place in a repeated benchmark.
+# Functional specs outside the required gate. This is the one declaration of
+# that set: tests/test_playwright_shard_launcher_contracts.py requires every
+# spec on disk to be in the required list above, in this list, or in the
+# visual-seed list in scripts/run-playwright.ps1, so a new spec cannot stay
+# unrouted. Including these would inflate every number against a set the gate
+# never runs. program-backup and erase-flow additionally perform destructive
+# backup/restore and erase mutations that have no place in a repeated benchmark.
 $ExcludedSpecs = @(
     "e2e/erase-flow.spec.ts",
+    "e2e/exercise-catalog-fetch.spec.ts",
     "e2e/fatigue-context.spec.ts",
     "e2e/listener-cleanup.spec.ts",
+    "e2e/measurement-units.spec.ts",
+    "e2e/profile-native-geometry.spec.ts",
+    "e2e/profile-review-state.spec.ts",
     "e2e/program-backup.spec.ts"
 )
 

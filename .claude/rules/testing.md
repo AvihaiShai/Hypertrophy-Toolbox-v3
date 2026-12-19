@@ -20,7 +20,7 @@ Every test total lives in the generated inventory, not in prose:
 .venv/Scripts/python.exe scripts/generate_test_inventory.py --check    # diff vs committed
 ```
 
-CI regenerates and diffs it on every PR (`Test Inventory Drift` — a **required** branch-protection context; the job name carries no suffix). When your change moves a count, regenerate and commit the artifact in the same PR.
+CI regenerates and diffs it on every PR (`Test Inventory Drift` — a **required** branch-protection context; the job name carries no suffix). When your change moves a count, regenerate and commit the artifact in the same PR. Regeneration stops if a Vitest case would disappear from the inventory; name an intended deletion, skip or rename with `--retire '<file> > <case name>'`, once per case.
 
 Hand-maintained totals previously rotted into five contradictory numbers at once — the counts that used to sit here were among them. See blindspot B3 in [`docs/TESTING_STRATEGY_PLANNING.md`](../../docs/TESTING_STRATEGY_PLANNING.md). Don't reintroduce one.
 
