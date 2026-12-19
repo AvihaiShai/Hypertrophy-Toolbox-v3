@@ -50,7 +50,7 @@ def bootstrap_runtime_database(
         seed_path if seed_path is not None else resolve_catalog_seed_path()
     ).expanduser().resolve()
     if not seed.is_file():
-        logger.warning(
+        logger.info(
             "Catalog seed is unavailable at %s; continuing with empty-schema "
             "initialization",
             seed,

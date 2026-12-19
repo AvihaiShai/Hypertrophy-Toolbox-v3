@@ -1605,6 +1605,71 @@ def test_schema_repair_preserves_catalog_deletions(tmp_path, seed, layout, track
     assert _rows(database, "SELECT COUNT(movement_pattern) FROM exercises")
 
 
+@pytest.mark.parametrize("layout", ["empty", "ordinary", "protected", "conversion"])
+def test_missing_seed_reports_one_deferred_refresh(tmp_path, seed, layout):
+    database = tmp_path / "live" / "database.db"
+    if layout in ("protected", "conversion"):
+        create_layout(database, "october")
+    log = database.parent / "runtime" / "logs" / "app.log"
+    before = None
+    if layout in ("ordinary", "protected"):
+        _startup(database, seed)
+        before = _snapshot(database)
+    offset = log.stat().st_size if log.exists() else 0
+    _startup(database, tmp_path / "absent.db", "observe-restart" if before else "start")
+    warnings = [line for line in log.read_bytes()[offset:].decode("utf-8").splitlines()
+                if "[WARNING]" in line and "catalog" in line.lower()]
+    assert len(warnings) == 1, warnings
+    assert "Catalog refresh deferred: missing seed" in warnings[0]
+    if before:
+        assert _snapshot(database) == before
+    elif layout == "conversion":
+        assert _rows(database, "SELECT name FROM sqlite_schema WHERE name GLOB 'ix_966_pending_*'")
+
+
+@pytest.mark.parametrize("package", ["current", "absent", "unreadable", "older"])
+def test_protected_metadata_repair_survives_until_verified_successor(tmp_path, seed, monkeypatch, package):
+    from utils.catalog_upgrade import CATALOG_OWNED_COLUMNS, _read_seed_catalog
+
+    database = create_layout(tmp_path / "live" / "database.db", "october")
+    _startup(database, seed)
+    prior = _read_seed_catalog(seed)[2]
+    with closing(sqlite3.connect(database)) as connection, connection:
+        for column in CATALOG_OWNED_COLUMNS:
+            connection.execute(f"ALTER TABLE exercises DROP COLUMN {column}")
+    candidate = tmp_path / "package.db"
+    if package == "current":
+        candidate = seed
+    elif package == "unreadable":
+        candidate.write_bytes(b"broken")
+    elif package == "older":
+        candidate.write_bytes(seed.read_bytes())
+        with closing(sqlite3.connect(candidate)) as connection, connection:
+            connection.execute("UPDATE exercises SET media_path = NULL")
+        monkeypatch.setenv("TEST_SHIPPED_HASHES", f"{_read_seed_catalog(candidate)[2]},{prior}")
+
+    _startup(database, candidate)
+    assert _rows(database, "SELECT content_hash FROM catalog_version") == [(prior,)]
+    fields = ", ".join(CATALOG_OWNED_COLUMNS)
+    query = f"SELECT {fields} FROM exercises WHERE exercise_name = 'Held Row'"
+    assert _rows(database, query) == [(None,) * len(CATALOG_OWNED_COLUMNS)]
+    repaired = _snapshot(database)
+    _startup(database, seed, "observe-restart")
+    assert _snapshot(database) == repaired
+
+    with closing(sqlite3.connect(seed)) as connection, connection:
+        connection.execute("UPDATE exercises SET media_path = '/new.jpg' WHERE exercise_name = 'Held Row'")
+    successor = _read_seed_catalog(seed)[2]
+    monkeypatch.setenv("TEST_SHIPPED_HASHES", f"{prior},{successor}")
+    _startup(database, seed)
+    assert _rows(database, query) == _rows(seed, query)
+    assert _rows(database, "SELECT content_hash FROM catalog_version") == [(successor,)]
+    assert not _rows(database, "SELECT name FROM sqlite_schema WHERE name GLOB 'ix_966_pending_*'")
+    after = _snapshot(database)
+    _startup(database, seed, "observe-restart")
+    assert _snapshot(database) == after
+
+
 @pytest.mark.parametrize("failure", ["duplicate association", "duplicate name", "fail-catalog"])
 def test_optional_refresh_failure_does_not_block_protected_schema_repair(tmp_path, seed, monkeypatch, failure):
     from utils.catalog_upgrade import _read_seed_catalog

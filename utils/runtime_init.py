@@ -23,7 +23,7 @@ from utils.catalog_seed import bootstrap_runtime_database
 from utils.catalog_upgrade import (
     CATALOG_OWNED_COLUMNS, record_seed_publication, upgrade_catalog_from_seed, upgrade_protected_catalog,
 )
-from utils.database import DatabaseHandler, migration_transaction
+from utils.database import migration_transaction
 from utils.db_initializer import PLAN_MARKER, UnsupportedSchemaError, preservation_markers
 from utils.legacy_upgrade import convert_legacy_schema, repair_october_volumes
 from utils.logger import get_logger
@@ -173,7 +173,7 @@ def _apply_schema_upgrade(database: str, authorization: UpgradeAuthorization) ->
                 new_metadata = tuple(column for column in CATALOG_OWNED_COLUMNS if column not in existing)
                 run_all_initializers(db=db, preserve_catalog=True, preserve_plan=True)
                 _verify_initialized_schema(db.connection)
-            _refresh_after_repair(db, new_metadata)
+            upgrade_protected_catalog(db, new_metadata=new_metadata)
         elif rebuild is None and inspection.missing_order:
             initialize_exercise_order(db)
     if rebuild is not None:
@@ -186,35 +186,6 @@ def _apply_schema_upgrade(database: str, authorization: UpgradeAuthorization) ->
         # A later program restore can introduce new NULL positions.
         initialize_exercise_order()
     return bool(markers)
-
-
-def _refresh_after_repair(db: DatabaseHandler, new_metadata: tuple[str, ...]) -> None:
-    """Keep the scope of a deferred backfill across processes without changing the receipt."""
-    definitions = {
-        column: f"CREATE INDEX ix_966_pending_{column} ON exercises(exercise_name) WHERE {column} IS NULL"
-        for column in CATALOG_OWNED_COLUMNS
-    }
-    indexes = db.fetch_all(
-        "SELECT sql FROM sqlite_schema WHERE type = 'index' AND tbl_name = 'exercises' AND name GLOB 'ix_966_pending_*'"
-    )
-    stored = {row["sql"] for row in indexes}
-    pending = tuple(column for column, sql in definitions.items() if sql in stored)
-
-    # The schema repair can commit even if the optional catalog writes fail.
-    db.execute_query("SAVEPOINT catalog_refresh")
-    try:
-        result = upgrade_protected_catalog(db, new_metadata=(*pending, *new_metadata))
-        if result.applied:
-            for column in pending:
-                db.execute_query(f"DROP INDEX ix_966_pending_{column}")
-    except sqlite3.Error as exc:
-        db.execute_query("ROLLBACK TO catalog_refresh")
-        result = None
-        logger.warning("Catalog refresh deferred: protected upgrade failed: %s", exc)
-    db.execute_query("RELEASE catalog_refresh")
-    if result is None or (not result.applied and result.reason != "already-current"):
-        for column in new_metadata:
-            db.execute_query(definitions[column])
 
 
 def _verify_initialized_schema(connection: sqlite3.Connection) -> None:

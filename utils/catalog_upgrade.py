@@ -233,6 +233,7 @@ def upgrade_catalog_from_seed(
         seed_path if seed_path is not None else resolve_catalog_seed_path()
     )
     if not seed.is_file():
+        logger.warning("Catalog refresh deferred: missing seed at %s", seed)
         return CatalogUpgradeResult(False, reason="no-seed")
 
     try:
@@ -254,9 +255,46 @@ def upgrade_catalog_from_seed(
 def upgrade_protected_catalog(
     db: DatabaseHandler, *, new_metadata: tuple[str, ...] = (), scan: bool = False,
 ) -> CatalogUpgradeResult:
-    """Apply seed additions and their version inside the caller's migration."""
+    """Keep the scope of a deferred backfill across processes without changing the receipt."""
+    definitions = {
+        column: f"CREATE INDEX ix_966_pending_{column} ON exercises(exercise_name) WHERE {column} IS NULL"
+        for column in CATALOG_OWNED_COLUMNS
+    }
+    indexes = db.fetch_all(
+        "SELECT sql FROM sqlite_schema WHERE type = 'index' AND tbl_name = 'exercises' AND name GLOB 'ix_966_pending_*'"
+    )
+    stored = {row["sql"] for row in indexes}
+    pending = tuple(column for column, sql in definitions.items() if sql in stored)
+    columns = (*pending, *new_metadata)
+
+    db.execute_query("SAVEPOINT catalog_refresh")
+    try:
+        result = _refresh_protected(db, columns, scan=scan)
+        if result.applied:
+            for column in pending:
+                db.execute_query(f"DROP INDEX ix_966_pending_{column}")
+    except sqlite3.Error as exc:
+        if scan:
+            raise  # Required conversion must roll back as a unit.
+        db.execute_query("ROLLBACK TO catalog_refresh")
+        logger.warning("Catalog refresh deferred: protected upgrade failed: %s", exc)
+        result = CatalogUpgradeResult(False, reason="failed")
+    db.execute_query("RELEASE catalog_refresh")
+
+    if not result.applied:
+        if columns and result.reason == "already-current":
+            logger.warning("Catalog refresh deferred: metadata backfill requires a newer seed")
+        for column in new_metadata:
+            db.execute_query(definitions[column])
+    return result
+
+
+def _refresh_protected(
+    db: DatabaseHandler, columns: tuple[str, ...], *, scan: bool,
+) -> CatalogUpgradeResult:
     seed = Path(resolve_catalog_seed_path())
     if not seed.is_file():
+        logger.warning("Catalog refresh deferred: missing seed at %s", seed)
         return CatalogUpgradeResult(False, reason="no-seed")
     try:
         shipped, muscles, content_hash = _read_seed_catalog(seed)
@@ -267,7 +305,7 @@ def upgrade_protected_catalog(
         return CatalogUpgradeResult(False, reason="unreadable-seed")
     return _apply_catalog(
         db, shipped, muscles, content_hash, force=scan,
-        refresh_columns=new_metadata, protect_existing=True, automatic=True,
+        refresh_columns=columns, protect_existing=True, automatic=True,
     )
 
 

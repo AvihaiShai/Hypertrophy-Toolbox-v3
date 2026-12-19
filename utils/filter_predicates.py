@@ -68,7 +68,6 @@ SIMPLE_TO_ADVANCED_ISOLATED = {
 }
 
 # Reverse mapping: Advanced/scientific muscle key → Simple parent key
-# Generated from SIMPLE_TO_ADVANCED_ISOLATED
 ADVANCED_TO_SIMPLE_MUSCLE: dict[str, str] = {}
 for simple_key, advanced_keys in SIMPLE_TO_ADVANCED_ISOLATED.items():
     for adv_key in advanced_keys:
