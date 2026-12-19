@@ -508,15 +508,28 @@ test.describe('Workout Plan Page', () => {
     }, muscleFilters);
   });
 
-  test('exact catalog choice survives a group with the same value and a mode round trip', async ({ page }) => {
+  test('exact catalog choice survives a group key collision and a mode round trip', async ({ page }) => {
+    // Include raw values in the HTML before the first dropdown rebuild.
+    const values = ['lower-back', 'box\r\ncustom\u0000', ' \t '];
+    await page.route('**/workout_plan', async route => {
+      const response = await route.fetch();
+      const raw = values.map(value => {
+        const json = JSON.stringify(value);
+        return `<option value='${json}' data-catalog="raw">${json} (catalog)</option>`;
+      }).join('');
+      const body = (await response.text()).replace(/<select id="primary_muscle_group"[^>]*>[\s\S]*?<\/option>/,
+        match => match + raw);
+      await route.fulfill({ response, body });
+    });
+    await page.reload();
+    await waitForPageReady(page);
     await filterToggle(page).click();
     const select = page.locator('#primary_muscle_group');
-    // Supply an older catalog option without writing the shared E2E database.
-    await select.evaluate(element => {
-      const option = new Option('"lower-back" (catalog)', 'lower-back');
-      option.dataset.catalog = 'raw';
-      (element as HTMLSelectElement).add(option);
-    });
+    for (const raw of values.slice(1)) {
+      const post = page.waitForRequest(request => new URL(request.url()).pathname === '/filter_exercises');
+      await select.selectOption(JSON.stringify(raw), { force: true });
+      expect((await post).postDataJSON()['Primary Muscle Group']).toEqual({ kind: 'raw', value: raw });
+    }
     const posted = page.waitForRequest(request => new URL(request.url()).pathname === '/filter_exercises');
     await select.selectOption({ label: '"lower-back" (catalog)' }, { force: true });
     expect((await posted).postDataJSON()).toEqual({
@@ -531,6 +544,26 @@ test.describe('Workout Plan Page', () => {
     await expect(select.locator('option:checked')).toHaveAttribute('data-catalog', 'raw');
     await catalogOf(page, () => page.locator('#clear-filters-btn').click());
     await expect(select).toHaveValue('');
+  });
+
+  test('catalog-only isolated targets return after a Simple mode round trip', async ({ page }) => {
+    await filterToggle(page).click();
+    const target = page.locator('#advanced_isolated_muscles');
+    const mode = page.locator('#muscleModeToggle');
+    await clickMuscleModeToggle(page);
+    await expect(mode).toHaveClass(/scientific-mode/);
+    await expect(target.locator('option[value="mid-lower-pectoralis"]')).toHaveCount(1);
+    await clickMuscleModeToggle(page);
+    await expect(mode).not.toHaveClass(/scientific-mode/);
+    await clickMuscleModeToggle(page);
+    await expect(mode).toHaveClass(/scientific-mode/);
+    const filtered = page.waitForResponse(response => new URL(response.url()).pathname === '/filter_exercises');
+    await target.selectOption('mid-lower-pectoralis', { force: true });
+    const matches = (await (await filtered).json()).data as string[];
+    expect(matches).toHaveLength(8);
+    await expect.poll(() => page.locator('#exercise').evaluate(select =>
+      Array.from((select as HTMLSelectElement).options, option => option.value).filter(Boolean).sort()
+    )).toEqual(matches.sort());
   });
 
   test('Glutes retains both search groups through a muscle naming round trip', async ({ page }) => {

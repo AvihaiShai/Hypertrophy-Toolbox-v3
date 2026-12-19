@@ -1529,3 +1529,29 @@ def test_normal_successor_retry_and_replaced_receipt_are_indistinguishable(tmp_p
         assert _snapshot(database) == after
     for table in ("exercises", "exercise_isolated_muscles"):
         assert _snapshot(genuine)[1][table] == _snapshot(replaced)[1][table]
+
+
+@pytest.mark.parametrize("layout", ["fresh", "october"])
+def test_older_package_cannot_reauthorize_a_deleted_exercise(tmp_path, seed, layout, monkeypatch):
+    from utils.catalog_upgrade import _read_seed_catalog
+
+    database = tmp_path / "live" / "database.db"
+    if layout == "october":
+        create_layout(database, layout)
+    _startup(database, seed)
+    newer = tmp_path / "newer.db"
+    newer.write_bytes(seed.read_bytes())
+    with closing(sqlite3.connect(newer)) as connection, connection:
+        connection.execute("INSERT INTO exercises (exercise_name) VALUES ('Added later')")
+        connection.execute("INSERT INTO exercise_isolated_muscles VALUES ('Added later', 'lats')")
+    prior, successor = (_read_seed_catalog(path)[2] for path in (seed, newer))
+    monkeypatch.setenv("TEST_SHIPPED_HASHES", f"{prior},{successor}")
+    _startup(database, newer)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        assert connection.execute("DELETE FROM exercises WHERE exercise_name='Added later'").rowcount == 1
+    before = _snapshot(database)
+    for package in (seed, newer):
+        _startup(database, package, "observe-restart")
+        assert _snapshot(database) == before
+        assert _rows(database, "SELECT content_hash FROM catalog_version") == [(successor,)]

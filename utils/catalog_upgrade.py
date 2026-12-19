@@ -39,8 +39,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+import utils.config
 from utils.catalog_seed import resolve_catalog_seed_path
-from utils.database import DatabaseHandler
+from utils.database import DatabaseHandler, migration_transaction
 from utils.logger import get_logger
 
 logger = get_logger()
@@ -98,11 +99,7 @@ def add_catalog_version_table(db: DatabaseHandler | None = None) -> None:
 
 
 def _catalog_content_hash(connection: sqlite3.Connection) -> str:
-    """A content-addressed catalog version.
-
-    Derived from the rows themselves rather than a hand-maintained number,
-    which cannot be forgotten during a catalog change and cannot go stale.
-    """
+    """Hash the catalog rows. SHIPPED_CATALOG_HASHES records publication order separately."""
     digest = hashlib.sha256()
     for statement in (
         f"SELECT * FROM {EXERCISES_TABLE} ORDER BY exercise_name",
@@ -221,8 +218,7 @@ def upgrade_catalog_from_seed(
         return CatalogUpgradeResult(False, reason="unreadable-seed")
 
     try:
-        with DatabaseHandler() as db:
-            db.execute_query("BEGIN IMMEDIATE", commit=False)
+        with migration_transaction(utils.config.DB_FILE) as db:
             return _apply_catalog(
                 db, shipped, shipped_muscles, content_hash, force=force, automatic=automatic,
             )
@@ -281,7 +277,10 @@ def _apply_catalog(
         if changes:
             corrections.append((current["exercise_name"], changes))
 
-    if automatic and not force and reason and (additions or corrections):
+    # An older package must never roll back a trusted receipt. Otherwise the
+    # next launch of the current package can resurrect exercises the user deleted.
+    trusted_prior = recorded in SHIPPED_CATALOG_HASHES
+    if automatic and not force and reason and (trusted_prior or additions or corrections):
         logger.warning("Catalog refresh deferred: %s", reason)
         return CatalogUpgradeResult(False, reason=reason)
 

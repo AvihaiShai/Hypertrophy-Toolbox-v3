@@ -233,7 +233,6 @@ TOKEN_TO_ADVANCED: dict[str, str | None] = {
     "long-head-bicep": "long-head-biceps",
     "long-head-tricep": "long-head-triceps",
     "lower-traps": "lower-trapezius",
-    "lower-pectoralis": "mid-lower-pectoralis",
     "mid-and-lower-chest": "mid-lower-pectoralis",
     "middle-traps": "traps-middle",
     "outer-quadricep": "outer-quadriceps",

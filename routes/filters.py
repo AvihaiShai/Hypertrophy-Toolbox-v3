@@ -73,7 +73,7 @@ def filter_exercises():
         elif not isinstance(value, str):
             return error_response("VALIDATION_ERROR", "Invalid filter value", 400)
         elif field in FILTER_VOCABULARIES:
-            groups[field], _ = expand_simple_muscle_value(field, value)
+            groups[field] = expand_simple_muscle_value(field, value)
         else:
             singles[field] = value
 

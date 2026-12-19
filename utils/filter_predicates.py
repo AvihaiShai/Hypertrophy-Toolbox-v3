@@ -75,16 +75,16 @@ for simple_key, advanced_keys in SIMPLE_TO_ADVANCED_ISOLATED.items():
         ADVANCED_TO_SIMPLE_MUSCLE[adv_key] = simple_key
 
 
-def expand_simple_muscle_value(field: str, value: str) -> tuple[list[str], bool]:
+def expand_simple_muscle_value(field: str, value: str) -> list[str]:
     """Keep public picker group tokens distinct from direct catalog lookups."""
     if field == "advanced_isolated_muscles":
         if value in SIMPLE_TO_ADVANCED_ISOLATED:
-            return SIMPLE_TO_ADVANCED_ISOLATED[value], True
+            return SIMPLE_TO_ADVANCED_ISOLATED[value]
     elif field in ROLE_FIELDS:
         group = ADVANCED_TO_SIMPLE_MUSCLE.get(value, value)
         if group in SIMPLE_TO_DB_MUSCLE:
-            return SIMPLE_TO_DB_MUSCLE[group], True
-    return [value], False
+            return SIMPLE_TO_DB_MUSCLE[group]
+    return [value]
 
 
 def _label_key(field: str, value: str | None) -> str | None:
@@ -236,7 +236,7 @@ class FilterPredicates:
         """
         criteria = filters or {}
         groups = {
-            k: expand_simple_muscle_value(k, v)[0]
+            k: expand_simple_muscle_value(k, v)
             for k, v in criteria.items() if v and k in FILTER_VOCABULARIES
         }
         singles = {k: v for k, v in criteria.items() if k not in groups}

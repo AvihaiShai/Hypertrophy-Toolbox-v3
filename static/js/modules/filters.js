@@ -83,7 +83,7 @@ export async function filterExercises(preserveSelection = false, isCurrent = beg
             const filterKey = select.dataset.filterKey || select.id;
             if (select.value && select.id !== 'exercise' && select.id !== 'routine') {
                 filters[filterKey] = select.selectedOptions[0]?.dataset.catalog === 'raw'
-                    ? { kind: 'raw', value: select.value }
+                    ? { kind: 'raw', value: JSON.parse(select.value) }
                     : select.value;
             }
         });

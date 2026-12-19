@@ -67,9 +67,11 @@ def fetch_filter_values(column: str) -> list:
                     if safe_column == "advanced_isolated_muscles" else
                     f"SELECT DISTINCT {safe_column} AS value FROM exercises"
                 )
+                # Whitespace-only strings are blank for calculations but still
+                # selectable as exact stored values in the catalog.
                 return sorted({
-                    label for row in rows if isinstance(row["value"], str)
-                    and (label := vocabulary.display(row["value"]))
+                    vocabulary.display(value) or value
+                    for row in rows if isinstance(value := row["value"], str) and value
                 })
 
             rows = db.fetch_all(

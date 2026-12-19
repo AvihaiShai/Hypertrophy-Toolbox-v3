@@ -237,9 +237,12 @@ def test_unknown_picker_options_survive_render_and_colliding_group_tokens(
     clean_db.execute_query(
         "INSERT INTO exercise_isolated_muscles VALUES (?, ?)", ("Custom", " alien %_ ")
     )
+    for raw in (" \t ", "box\r\ncustom\x00"):
+        exercise_factory("Special " + repr(raw), equipment=raw)
+        assert _picker_names(client, {"equipment": {"kind": "raw", "value": raw}}) == ["Special " + repr(raw)]
     page = client.get("/workout_plan").get_data(as_text=True)
-    for value in ("lower-back", " box ", " alien %_ "):
-        assert f'value="{value}" data-catalog="raw"' in page
+    for value in ("lower-back", " box ", " alien %_ ", " \t ", "box\r\ncustom\x00"):
+        assert f"""value='{json.dumps(value)}' data-catalog="raw">""" in page
     assert _picker_names(client, {"primary_muscle_group": "lower-back"}) == ["Recognized"]
     exact = {"kind": "raw", "value": "lower-back"}
     assert _picker_names(client, {"primary_muscle_group": exact}) == ["Custom"]
@@ -268,3 +271,38 @@ def test_unknown_association_with_separator_keeps_its_identity(
     _, diagnostics = aggregate_planned_sets("advanced")
     assert diagnostics["unmapped_muscles"] == [token]
     assert calculate_isolated_muscles_stats()[0]["isolated_muscle"] == token
+
+
+@pytest.mark.parametrize("tokens", [
+    ("upper-pectoralis", "lower-pectoralis"), ("upper__pectoralis",), ("Upper_ - Pectoralis",),
+])
+def test_isolated_search_options_do_not_change_advanced_credit(
+    exercise_factory, workout_plan_factory, clean_db, tokens
+):
+    name = exercise_factory("Upper press", primary_muscle_group="Chest",
+                            secondary_muscle_group=None, tertiary_muscle_group=None)
+    workout_plan_factory(name, sets=3)
+    for token in tokens:
+        clean_db.execute_query("INSERT INTO exercise_isolated_muscles VALUES (?, ?)", (name, token))
+    totals, _ = aggregate_planned_sets("advanced")
+    assert {label: sets for label, sets in totals.items() if sets} == {"upper-pectoralis": 3}
+
+
+def test_custom_squat_retains_pattern_weight_without_writing_catalog(
+    exercise_factory, workout_plan_factory, workout_log_factory, clean_db
+):
+    from utils.fatigue_data import (
+        load_logged_exercises_with_muscles, load_planned_exercises,
+        load_planned_exercises_with_muscles,
+    )
+
+    name = exercise_factory("My custom squat", primary_muscle_group="quadriceps",
+                            secondary_muscle_group=None, tertiary_muscle_group=None)
+    plan_id = workout_plan_factory(name, sets=3, min_rep_range=8, max_rep_range=10, rir=2)
+    workout_log_factory(plan_id, exercise=name)
+    assert load_planned_exercises()[0]["movement_pattern"] == "squat"
+    assert load_logged_exercises_with_muscles()[0]["movement_pattern"] == "squat"
+    assert aggregate_muscles_for_session(load_planned_exercises_with_muscles()) == pytest.approx({
+        "Quadriceps": 3 * 1.6 * 1.1 * 1.25,
+    })
+    assert clean_db.fetch_one("SELECT movement_pattern FROM exercises") == {"movement_pattern": None}

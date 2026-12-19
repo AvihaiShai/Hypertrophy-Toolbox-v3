@@ -1,6 +1,7 @@
 """Read-only exercise vocabulary. Search groups and credit maps live with their consumers."""
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -19,21 +20,25 @@ class Vocabulary:
     def __init__(
         self, domain: str, names: Iterable[str], aliases: Iterable[tuple[str, str]]
     ) -> None:
+        self._isolated = domain == "isolated"
         self._lookup: dict[str, Label] = {}
         labels = {name: Label(f"{domain}/{name.casefold()}", name) for name in names}
         for spelling, name in [*((name, name) for name in labels), *aliases]:
             label = labels[name]
-            forms = {spelling}
-            if domain == "isolated":
-                # CSV and association rows use these three separators for the same tokens.
-                forms.update(spelling.replace("-", sep) for sep in (" ", "_"))
-            for form in forms:
-                lookup = form.strip().casefold()
-                if not lookup or self._lookup.setdefault(lookup, label) != label:
-                    raise ValueError(f"Conflicting {domain} alias: {form!r}")
+            lookup = self._spelling(spelling)
+            if not lookup or self._lookup.setdefault(lookup, label) != label:
+                raise ValueError(f"Conflicting {domain} alias: {spelling!r}")
+
+    def _spelling(self, value: str) -> str:
+        lookup = value.strip().casefold()
+        if self._isolated:
+            # Retain the historical isolated-token separator rules for known
+            # spellings only. A failed lookup still returns the original string.
+            return re.sub(r"[-_\s]+", "-", lookup).strip("-")
+        return lookup
 
     def find(self, value: str) -> Label | None:
-        return self._lookup.get(value.strip().casefold()) if isinstance(value, str) else None
+        return self._lookup.get(self._spelling(value)) if isinstance(value, str) else None
 
     def display(self, value: str | None) -> str | None:
         if not isinstance(value, str) or not value.strip():

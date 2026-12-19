@@ -200,9 +200,11 @@ class TestFatigueUnassignedInvariantThroughRoute:
 
         assert "Unassigned" in bars_by_muscle
         assert "Abdominals" in bars_by_muscle
-        # Identical inputs → identical bucket scores. If Unassigned was
-        # being folded into Abdominals we'd see Abdominals == 2x Unassigned.
-        assert bars_by_muscle["Unassigned"]["score"] == bars_by_muscle["Abdominals"]["score"]
+        # Same sets, reps and RIR. Crunch is core_dynamic (0.8) and the
+        # unclassified stretch keeps the neutral pattern weight (1.0).
+        base = 3 * 1.1 * 1.05
+        assert bars_by_muscle["Unassigned"]["score"] == pytest.approx(base)
+        assert bars_by_muscle["Abdominals"]["score"] == pytest.approx(0.8 * base)
         # Unassigned has no §5 landmarks → no band + no percentage.
         assert bars_by_muscle["Unassigned"]["band"] is None
         assert bars_by_muscle["Unassigned"]["percent_of_mrv"] is None

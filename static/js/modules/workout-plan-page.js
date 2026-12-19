@@ -23,6 +23,9 @@ import { volumeColorClass, planPreviewData, equipmentForEnvironment } from './wo
 // Muscle Selector Instance (global for access from app.js)
 window.muscleSelector = null;
 
+// Keep the server inventory even while Simple mode hides grouped targets.
+const muscleCatalogOptions = new WeakMap();
+
 /**
  * Update muscle-related filter dropdowns based on view mode
  * @param {'simple' | 'advanced'} mode - The current view mode
@@ -49,7 +52,10 @@ function updateMuscleFilterDropdowns(mode) {
         // Store current selection
         const currentValue = select.value;
         const selected = select.selectedOptions[0];
-        const catalogOptions = Array.from(select.querySelectorAll('option[data-catalog]'));
+        if (!muscleCatalogOptions.has(select)) {
+            muscleCatalogOptions.set(select, Array.from(select.querySelectorAll('option[data-catalog]')));
+        }
+        const catalogOptions = muscleCatalogOptions.get(select);
 
         // Determine muscle type from filter id
         let muscleType = 'primary';
@@ -86,21 +92,14 @@ function updateMuscleFilterDropdowns(mode) {
             select.appendChild(option);
         });
 
-        // An unknown spelling can be identical to a group key. Preserve its node,
-        // since selecting by value alone would silently choose the group.
-        const groupValues = new Set(options.map(option => option.value));
+        const groupValues = new Set(Array.from(select.options, option => option.value));
         for (const option of catalogOptions) {
             if (option.dataset.catalog === 'grouped' && mode === 'simple') continue;
             if (option.dataset.catalog === 'raw' || !groupValues.has(option.value)) {
                 select.appendChild(option);
             }
         }
-        if (retainCatalog) {
-            if (selected.parentNode === select) selected.selected = true;
-            else select.value = currentValue;
-        } else {
-            select.value = resolvedSelection?.value || '';
-        }
+        select.value = retainCatalog ? currentValue : (resolvedSelection?.value || '');
 
         if (currentValue && select.value !== currentValue) {
             changedSelections.push(select);

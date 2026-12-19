@@ -23,6 +23,7 @@ from utils.movement_patterns import (
     SESSION_BLUEPRINTS,
     ENVIRONMENT_EQUIPMENT,
     classify_exercise,
+    derive_missing_patterns,
 )
 
 logger = get_logger()
@@ -420,7 +421,7 @@ class ExerciseSelector:
         try:
             with DatabaseHandler() as db:
                 results = db.fetch_all(query)
-                self._exercise_cache = [dict(row) for row in results]
+                self._exercise_cache = derive_missing_patterns([dict(row) for row in results])
                 return self._exercise_cache
         except Exception as e:
             logger.exception("Failed to load exercises from database")
@@ -1170,7 +1171,7 @@ class PlanGenerator:
             with DatabaseHandler() as db:
                 rows = db.fetch_all(
                     """
-                    SELECT us.exercise, e.movement_pattern
+                    SELECT e.exercise_name, e.primary_muscle_group, e.mechanic, e.movement_pattern
                     FROM user_selection us
                     LEFT JOIN exercises e ON us.exercise = e.exercise_name
                     WHERE us.routine = ?
@@ -1178,7 +1179,7 @@ class PlanGenerator:
                     (routine,),
                 )
                 
-                for row in rows:
+                for row in derive_missing_patterns(rows):
                     pattern_str = row.get("movement_pattern")
                     if pattern_str:
                         try:

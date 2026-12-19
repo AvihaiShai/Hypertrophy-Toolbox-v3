@@ -50,6 +50,7 @@ from utils.fatigue import (
     summarize_muscle_bars,
 )
 from utils.logger import get_logger
+from utils.movement_patterns import derive_missing_patterns
 from utils.week_start import DEFAULT_WEEK_START, get_week_start
 
 logger = get_logger()
@@ -72,6 +73,7 @@ def load_planned_exercises(routine: Optional[str] = None) -> list[dict[str, Any]
             us.min_rep_range,
             us.max_rep_range,
             us.rir,
+            e.exercise_name, e.primary_muscle_group, e.mechanic,
             e.movement_pattern
         FROM user_selection us
         LEFT JOIN exercises e ON e.exercise_name = us.exercise
@@ -83,7 +85,7 @@ def load_planned_exercises(routine: Optional[str] = None) -> list[dict[str, Any]
     else:
         params = ()
     with DatabaseHandler() as db:
-        return db.fetch_all(query, params)
+        return derive_missing_patterns(db.fetch_all(query, params))
 
 
 def compute_session_fatigue_for_routine(routine: str) -> SessionFatigueResult:
@@ -149,6 +151,7 @@ def load_planned_exercises_with_muscles() -> list[dict[str, Any]]:
             us.min_rep_range,
             us.max_rep_range,
             us.rir,
+            e.exercise_name, e.mechanic,
             e.movement_pattern,
             e.primary_muscle_group,
             e.secondary_muscle_group,
@@ -157,7 +160,7 @@ def load_planned_exercises_with_muscles() -> list[dict[str, Any]]:
         LEFT JOIN exercises e ON e.exercise_name = us.exercise
     """
     with DatabaseHandler() as db:
-        return db.fetch_all(query)
+        return derive_missing_patterns(db.fetch_all(query))
 
 
 def load_logged_exercises_with_muscles(
@@ -193,6 +196,7 @@ def load_logged_exercises_with_muscles(
             wl.scored_max_reps,
             wl.scored_rir,
             wl.scored_weight,
+            e.exercise_name, e.mechanic,
             e.movement_pattern,
             e.primary_muscle_group,
             e.secondary_muscle_group,
@@ -211,7 +215,7 @@ def load_logged_exercises_with_muscles(
     if clauses:
         query += " WHERE " + " AND ".join(clauses)
     with DatabaseHandler() as db:
-        rows = db.fetch_all(query, tuple(params))
+        rows = derive_missing_patterns(db.fetch_all(query, tuple(params)))
     if not clauses:
         return rows
     return filter_rows_by_date_window(rows, start, end, tz=tz)
