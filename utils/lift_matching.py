@@ -12,7 +12,6 @@ before shorter ones (e.g. "weighted pull up" before "pull up").
 """
 from __future__ import annotations
 
-import re
 from typing import Literal, Optional
 
 from utils.normalization import normalize_equipment
@@ -212,16 +211,23 @@ EXACT_NAME_DIRECT_LIFTS: dict[str, str] = {
 
 EXACT_NAME_EQUIPMENT = "Barbell"
 
-_FOCUS_SUFFIX = re.compile(r"\s+-\s+[a-z][a-z ]*\s+focused$")
+_FOCUS_WORD = " focused"
+_FOCUS_MUSCLE_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz ")
 
 DirectMatchOrigin = Literal["exact_name", "keyword"]
 
 
 def base_exercise_name(exercise_name: Optional[str]) -> str:
     """Lower-case the name, collapse whitespace and drop a trailing
-    `` - <muscle> focused`` catalog suffix."""
+    `` - <muscle> focused`` catalog suffix, where ``<muscle>`` is lower-case
+    letters and spaces starting with a letter."""
     collapsed = " ".join(str(exercise_name or "").lower().split())
-    return _FOCUS_SUFFIX.sub("", collapsed)
+    head, separator, tail = collapsed.rpartition(" - ")
+    if separator and tail.endswith(_FOCUS_WORD):
+        muscle = tail[: -len(_FOCUS_WORD)]
+        if muscle and muscle[0] != " " and set(muscle) <= _FOCUS_MUSCLE_CHARS:
+            return head
+    return collapsed
 
 
 def is_exact_name_equipment(equipment: Optional[str]) -> bool:
