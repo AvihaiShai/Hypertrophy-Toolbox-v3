@@ -291,6 +291,9 @@ these steps.
 2. Drops the 16 tables in `OWNED_TABLES_DROP_ORDER`.
 3. Reinitializes the schema.
 
+A failure during step 2 leaves every table and its data in place. A failure in step 3 can
+still leave tables missing.
+
 The reset removes workout plans and logs, progression goals, volume plans, Backup Center
 snapshots, body composition measurements, profile information, saved lifts, preferences,
 calibration data and Fatigue Context settings. The exercise catalog stays available.
@@ -748,7 +751,8 @@ Demographics, Reference Lifts and Rep-Range Preferences show pending, saving and
 states. Demographics and Rep-Range Preferences keep the inputs and offer Retry if saving
 fails. When Reference Lifts reports a validation error or other confirmed save error,
 drafts stay in the form and Retry is available. Retry uses the current eligible values.
-A server validation error can follow writes to earlier rows in the same request.
+A Reference Lifts save that fails with a validation error or a database failure saves
+nothing from that request. A failed Rep-Range Preferences save changes no tier.
 
 If an earlier manual lift save cannot be confirmed, Retry is disabled for that failure.
 Saving and promotion are paused in this tab for every lift sent in that request. Drafts
@@ -842,7 +846,7 @@ their original precision.
 | Rename / edit note | API | `PATCH /api/backups/<id>`. At least one of `name` / `note` is required (`VALIDATION_ERROR` 400 otherwise); the same limits as Save apply; an unknown id is `NOT_FOUND` 404 |
 | **Restore** | Presentation → API | Confirmation, then `POST /api/backups/<id>/restore`. The confirmation text states plainly that the current plan and all logged sessions will be cleared. A backup holding an execution style or timing value restore cannot interpret is refused as `VALIDATION_ERROR` 400 with `error.reason` `RESTORE_REFUSED`, and nothing is changed: an error toast carries the server's message for 30 seconds, no result panel is shown, and the confirmation stays open as **Restore refused**, which may offer **Restore the rest** ([details](#execution-settings-and-when-a-restore-is-refused)) |
 | Save current plan first | API | Offered inside the current Restore confirmation. Creates a manual, plan-only snapshot named `Pre-restore snapshot (YYYY-MM-DD HH:MM:SS)` in the browser's local time. On success the still-current confirmation announces its warning again, marks the plan saved and focuses Cancel while the confirmation still owns focus |
-| Delete | Presentation → API | Confirmation, then `DELETE /api/backups/<id>` |
+| Delete | Presentation → API | Confirmation, then `DELETE /api/backups/<id>`. A failed delete leaves the backup and all its items in place |
 
 On `/workout_plan`, More → Backup Center opens `/backup?intent=browse` and focuses library
 search. Opening `/backup?intent=save` focuses Program name. A blank name also returns
