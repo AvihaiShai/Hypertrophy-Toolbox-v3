@@ -87,6 +87,10 @@
     font: 600 14px/20px Inter, sans-serif;
 }
 
+.progression-fatigue__period {
+    font: 400 12px/16px Inter, sans-serif;
+}
+
 .progression-fatigue small {
     font: 400 12px/16px Inter, sans-serif;
 }

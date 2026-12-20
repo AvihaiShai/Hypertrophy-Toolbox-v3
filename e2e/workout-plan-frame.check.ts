@@ -23,6 +23,11 @@ const WIDTHS = [320, 360, 390, 768, 1359, 1360, 1440, 1920, 2560];
 const TABLE_WIDTHS = [1360, 1440, 1920, 2560];
 const FIT_WIDTHS = [1920, 2560];
 const MODES = ['simple', 'advanced'] as const;
+// At 390 px, scale 6, the first card must start above this line. The limit was 600 px with
+// the card at 545. The approved Review this routine button (#871) sits below the routine
+// tabs and adds its 44 px height and a 16 px row gap, putting the card at 605. The owner
+// moved the limit by those 60 px on #925, which keeps the 55 px of headroom.
+const FIRST_CARD_LIMIT = 660;
 type Mode = typeof MODES[number];
 const SELECTORS = {
   header: '#workout header:has(h1)',
@@ -498,7 +503,7 @@ test('measure the Workout Plan on its own seeded server', async ({ page, baseURL
                 audits.push({ label, cardRead });
                 const openingCards = cardRead.filter(card => rows.some(row => row.exercise === card.name && row.routine === ROUTINE_A));
                 record(label + ' WP6 cards, content, rails and targets',
-                  openingCards.length === 7 && read.firstCardTop !== null && read.firstCardTop < 600 &&
+                  openingCards.length === 7 && read.firstCardTop !== null && read.firstCardTop < FIRST_CARD_LIMIT &&
                   openingCards.every(card => card.fullName && card.drag && card.routine && card.prescription &&
                     card.swap && card.video && card.details && card.hidden &&
                     (card.pair ? card.rail && card.badge : !card.rail && !card.badge) &&
