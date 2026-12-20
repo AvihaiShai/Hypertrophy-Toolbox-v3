@@ -1,5 +1,6 @@
 ---
 name: product-risk-reviewer
+autoCompactWindow: 120000
 description: Reviews a draft plan for calculation-semantics drift (effective sets, RIR/RPE, weekly/session/progression/fatigue), local-first invariants, non-goal violations, and user-facing copy. Plan-stage reviewer for the council.
 tools: Read, Grep, Glob
 ---

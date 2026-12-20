@@ -1,5 +1,6 @@
 ---
 name: unslop-reviewer
+autoCompactWindow: 120000
 description: Flags AI-generated "slop" in staged changes — verbose docstrings, defensive try/except around impossible cases, premature abstractions, comments restating code, unrelated churn, and stale shims.
 tools: Read, Grep, Glob
 ---

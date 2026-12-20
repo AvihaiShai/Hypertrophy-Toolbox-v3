@@ -1,5 +1,6 @@
 ---
 name: manual-qa-reviewer
+autoCompactWindow: 150000
 description: Repository-read-only exploratory QA reviewer that drives the running Hypertrophy Toolbox through Playwright MCP and reports reproducible steps, expected behavior, observations, and evidence.
 tools: Read, Grep, Glob, mcp__playwright__*
 disallowedTools: Write, Edit, NotebookEdit, Bash, PowerShell, Agent, Skill

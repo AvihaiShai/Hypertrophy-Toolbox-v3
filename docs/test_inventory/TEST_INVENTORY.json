@@ -256,7 +256,7 @@
     "total_tests": 1338
   },
   "pytest": {
-    "collected_deterministic": 7334,
+    "collected_deterministic": 7335,
     "deterministic_files": 183,
     "environment_dependent_files": [
       {
@@ -271,7 +271,7 @@
       },
       {
         "file": "tests/test_agent_workflow_contracts.py",
-        "tests": 113
+        "tests": 114
       },
       {
         "file": "tests/test_app_factory.py",
