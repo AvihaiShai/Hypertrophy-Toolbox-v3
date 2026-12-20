@@ -256,8 +256,8 @@
     "total_tests": 1338
   },
   "pytest": {
-    "collected_deterministic": 7313,
-    "deterministic_files": 182,
+    "collected_deterministic": 7334,
+    "deterministic_files": 183,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -265,6 +265,10 @@
       }
     ],
     "files": [
+      {
+        "file": "tests/test_agent_usage.py",
+        "tests": 21
+      },
       {
         "file": "tests/test_agent_workflow_contracts.py",
         "tests": 113
@@ -998,7 +1002,7 @@
         "tests": 41
       }
     ],
-    "total_files": 183
+    "total_files": 184
   },
   "schema_version": 2,
   "vitest": {

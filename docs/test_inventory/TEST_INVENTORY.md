@@ -15,8 +15,8 @@ Every test count in this repository's prose should link here rather than restate
 | Playwright tests (chromium) | **1338** |
 | Playwright spec files | **36** |
 | Required functional gate — `E2E Functional (Chromium)` | **1044** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **7313** across 182 files |
-| pytest test files (all) | **183** |
+| pytest collected nodes (deterministic subset) | **7334** across 183 files |
+| pytest test files (all) | **184** |
 | JS unit cases (Vitest) | **575** across 25 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
 
@@ -71,6 +71,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 
 | File | Collected |
 |---|---:|
+| `tests/test_agent_usage.py` | 21 |
 | `tests/test_agent_workflow_contracts.py` | 113 |
 | `tests/test_app_factory.py` | 46 |
 | `tests/test_auto_backup.py` | 43 |
