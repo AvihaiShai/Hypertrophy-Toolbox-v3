@@ -168,6 +168,23 @@ COMPLEX_ALLOWLIST = frozenset(
     }
 )
 
+# Barbell catalog entries that are complex by their whole base name
+# (``utils.lift_matching.base_exercise_name``). The substring allowlist above
+# cannot express them without spilling over onto accessory variants such as
+# "Safety Barbell Squat".
+COMPLEX_EXACT_NAMES = frozenset(
+    {
+        "squat",
+        "barbell squat",
+        "barbell full squat",
+        "barbell high bar squat",
+        "barbell low bar squat",
+        "bench press",
+        "barbell pronated row",
+        "barbell supinated row",
+    }
+)
+
 EXCLUDED_EQUIPMENT = frozenset(
     {"Trx", "Bosu_Ball", "Cardio", "Recovery", "Yoga", "Vitruvian", "Band", "Stretches"}
 )

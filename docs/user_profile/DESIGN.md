@@ -261,7 +261,7 @@ Strict order; first source that yields a result wins.
 
 **Shipped order (supersedes the three-step list below, which is the v1 design):** 1. exact learned calibration (settings mode `suggest`); 2. last logged set; 3. related learned calibration (when `allow_related_exercise_learning` is on); 4. Profile estimate; 5. cold-start from demographics (Issue #16; `source: 'cold_start'`); 6. default. The Profile-estimate formula is `reference_1rm × min(TIER_RATIOS[target_tier] / TIER_RATIOS[reference_tier], 1.0) × cross_factor × load_basis_factor`, with `reference_tier` from `KEY_LIFT_TIER`. The `reason` enum below is the v1 enum and lacks the learned and cold-start reasons.
 
-1. **Last logged set** — most recent row in `workout_log` for this exact exercise name (queried by `id DESC LIMIT 1`, no JOIN). Returns `{weight, sets, min_rep, max_rep, rir, rpe, source: 'log', reason: 'log'}` using `COALESCE(scored_*, planned_*)` columns from the log row.
+1. **Last logged set** — the newest *qualifying* row in `workout_log` for this exact exercise name (no JOIN); see "Log eligibility (#977)" below. Returns `{weight, sets, min_rep, max_rep, rir, rpe, source: 'log', reason: 'log'}`.
 2. **Profile estimate** — runs `_estimate_from_profile(exercise_row, profile_lifts, preferences)`:
    - Tier = `classify_tier(exercise_row)`
    - If tier == `'excluded'` → return `None` (escalate to step 3).
@@ -294,6 +294,19 @@ reason ∈ {
 > 🔍 **REVIEW (Opus 2026-04-26):** The estimation precedence logic is sound. One note for Slice-C2 implementing agents: the "last logged set" lookup queries `workout_log` directly — there is **no need to JOIN to `user_selection`**. The `workout_log` table stores all needed columns (`scored_weight`, `scored_min_reps`, etc.) as recorded at log time. See [PLANNING.md Phase C.2 review comment](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/a0c32d637ee1e5e450d3e858a8ff75538956263f/docs/user_profile/PLANNING.md#c2-public-functions) for the exact COALESCE column mapping.
 
 **Current implementation reference (2026-11-16):** the mapping is maintained in [`_lookup_last_logged()`](../../utils/profile_estimator.py#L185), with precedence coverage in [`test_last_logged_set_wins_over_profile_estimate`](../../tests/test_profile_estimator.py#L236).
+
+**Log eligibility (#977, 2026-12-20).** `_lookup_last_logged` reads the exercise's rows by `created_at DESC, id DESC` (calibration's order; a NULL `created_at` sorts last) and returns the first row that qualifies:
+- **Reps** — performed reps only. A scored endpoint counts when it is at least 1; one counting endpoint is used for both. A row with neither is skipped, so weight-only and planned-only rows never qualify. Planned reps are never used.
+- **Weight** — `scored_weight`, else the same row's `planned_weight`, else the row is skipped. Usable means a finite number above 0, with no minimum load. Exactly 0 is usable only when the equipment normalizes to Bodyweight, the name is an assisted-bodyweight machine (`is_assisted_bodyweight_exercise`), or the direct key starts with `bodyweight_`.
+- **Effort and sets** — RIR and RPE take the scored value, then the planned value, then the default; sets take `planned_sets`, then the default. The numbers are the former `COALESCE` numbers.
+- **Trace** — additive keys `weight_basis` (`scored`|`planned`), `planned_fields` ⊆ {`weight`, `rir`, `rpe`} and `default_fields` ⊆ {`sets`, `rir`, `rpe`}, plus "Sets" and "Effort" steps that label each value recorded, planned or default. The Workout Plan caption adds "(planned weight)", "(planned effort)", "(planned weight and effort)", "(default effort)", "(planned weight, default effort)", "(planned and default effort)" or "(planned weight, planned and default effort)"; defaulted sets alone add none.
+- Learned calibration keeps its stricter rule (scored weight > 0 and `scored_max_reps` > 0).
+
+**Reference match (#977).** Profile traces carry an additive `reference_match`: `direct` (the direct key's reference), `muscle` (the first muscle-list entry, no cross factor; caption "from your profile (muscle-based)") or `cross_muscle` (×0.6). The `reason` and `source` enums are unchanged: `profile` covers both `direct` and `muscle`.
+- `EXACT_NAME_DIRECT_LIFTS` (`utils/lift_matching.py`) maps 21 Barbell base names (lower-cased, whitespace collapsed, trailing ` - <muscle> focused` removed) to a direct key; `COMPLEX_EXACT_NAMES` marks 8 of them complex. Both apply only to Barbell equipment, and a name-only `match_direct_lift_key(name)` call stays keyword-only.
+- A keyword match discounts every muscle-list entry by ×0.6 when its direct field is blank. An exact-name match keeps the factors the exercise had without a key: the first entry at 1.0, later entries at ×0.6. Consequently, adding a name to the exact-name table changes its blank-field fallback factor from ×0.6 to 1.0.
+- A muscle-list candidate uses `classify_tier(row, include_exact_names=False)`, so an exact-name complex exercise keeps its accessory tier, preset, multiplier and floor when its direct field is blank; the trace says so. Related learned suggestions, population estimates and the Starter Plan use the full tier.
+- Promotion of an exact-name match requires `classify_tier(row) == KEY_LIFT_TIER[key]`; keyword promotion is unchanged.
 
 ---
 

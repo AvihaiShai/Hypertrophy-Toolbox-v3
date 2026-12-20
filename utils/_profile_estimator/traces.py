@@ -121,27 +121,118 @@ def _build_default_trace(reason: str) -> dict[str, Any]:
     }
 
 
+_LOG_FIELD_LABELS = {"weight": "weight", "sets": "sets", "rir": "RIR", "rpe": "RPE"}
+
+
+def _log_value_basis(field: str, planned_fields: list[str], default_fields: list[str]) -> str:
+    if field in planned_fields:
+        return "planned"
+    if field in default_fields:
+        return "default"
+    return "recorded"
+
+
 def _build_log_trace(
-    *, weight: float, reps_low: int, reps_high: int, system: str = "metric"
+    *,
+    weight: float,
+    reps_low: int,
+    reps_high: int,
+    system: str = "metric",
+    sets: int,
+    rir: int,
+    rpe: float,
+    weight_basis: str,
+    planned_fields: list[str],
+    default_fields: list[str],
 ) -> dict[str, Any]:
     if reps_low == reps_high:
         rep_label = f"{reps_low}"
     else:
         rep_label = f"{reps_low}–{reps_high}"
+
+    if not planned_fields and not default_fields:
+        detail = (
+            "Suggestion mirrors what you performed last time you logged this "
+            "exercise — measured data overrides reference-lift and cold-start "
+            "estimates."
+        )
+    else:
+        sentences = ["Reps are what you performed on your most recent completed set of this exercise."]
+        if planned_fields:
+            names = ", ".join(_LOG_FIELD_LABELS[field] for field in planned_fields)
+            sentences.append(
+                f"Taken from your plan because that set did not record a usable value for them: {names}."
+            )
+        if default_fields:
+            names = ", ".join(_LOG_FIELD_LABELS[field] for field in default_fields)
+            sentences.append(
+                f"Default values, because neither the set nor the plan had them: {names}."
+            )
+        detail = " ".join(sentences)
+
+    load = _trace_load(weight, system)
+    if weight_basis == "planned":
+        load = f"{load} (planned)"
+    rir_basis = _log_value_basis("rir", planned_fields, default_fields)
+    rpe_basis = _log_value_basis("rpe", planned_fields, default_fields)
+
     return {
         "source": "log",
+        "weight_basis": weight_basis,
+        "planned_fields": planned_fields,
+        "default_fields": default_fields,
         "steps": [
             {
-                "label": "Most recent logged set wins",
-                "value": f"{_trace_load(weight, system)} × {rep_label}",
-                "detail": (
-                    "Suggestion mirrors what you actually performed last time you "
-                    "logged this exercise — measured data overrides reference-lift "
-                    "and cold-start estimates."
-                ),
+                "label": "Most recent completed set wins",
+                "value": f"{load} × {rep_label}",
+                "detail": detail,
+            },
+            {
+                "label": "Sets",
+                "value": sets,
+                "detail": "default" if "sets" in default_fields else "from your plan",
+            },
+            {
+                "label": "Effort",
+                "value": f"RIR {rir}, RPE {rpe}",
+                "detail": f"RIR {rir_basis}, RPE {rpe_basis}",
             },
         ],
     }
+
+
+def _muscle_based_reference_detail(label: str, muscle: Optional[str], *, bodyweight: bool) -> str:
+    muscle_text = muscle or "this muscle"
+    if bodyweight:
+        return (
+            "Muscle-based estimate — no saved reference lift matches this exercise "
+            f"directly, so the rep count is copied from your {label}, the first "
+            f"reference for {muscle_text}."
+        )
+    return (
+        "Muscle-based estimate — no saved reference lift matches this exercise "
+        f"directly, so your {label}, the first reference for {muscle_text}, is used "
+        "without the cross-muscle factor."
+    )
+
+
+def _tier_fallback_detail(direct_lift_key: Optional[str]) -> Optional[str]:
+    if not direct_lift_key:
+        return None
+    label = KEY_LIFT_LABELS.get(direct_lift_key, direct_lift_key)
+    return f"Accessory tier used because no direct {label} reference is saved."
+
+
+def _direct_field_hint(direct_slug: Optional[str], *, is_cross: bool) -> Optional[dict[str, Any]]:
+    if not direct_slug or direct_slug not in KEY_LIFT_LABELS:
+        return None
+    label = KEY_LIFT_LABELS[direct_slug]
+    copy = (
+        f"Enter {label} directly in your Reference Lifts to skip the cross-muscle factor."
+        if is_cross
+        else f"Enter {label} in your Reference Lifts for a direct match."
+    )
+    return {"action": "enter_reference_lift", "lift_key": direct_slug, "copy": copy}
 
 
 def _build_profile_trace(
@@ -165,16 +256,31 @@ def _build_profile_trace(
     target_exercise_name: str,
     target_primary_muscle: Optional[str],
     system: str = "metric",
+    reference_match: str,
+    tier_fallback_lift_key: Optional[str],
 ) -> dict[str, Any]:
     label_friendly = KEY_LIFT_LABELS.get(lift_key, lift_key)
     pct = preset["pct_1rm"]
 
-    detail_for_reference = (
-        "Cross-muscle fallback — the target exercise isn't a direct match "
-        "for any of your saved reference lifts."
-        if is_cross
-        else "Direct match — this is the questionnaire entry that maps to the target exercise."
-    )
+    if reference_match == "cross_muscle":
+        detail_for_reference = (
+            "Cross-muscle fallback — the target exercise isn't a direct match "
+            "for any of your saved reference lifts."
+        )
+    elif reference_match == "muscle":
+        detail_for_reference = _muscle_based_reference_detail(
+            label_friendly, target_primary_muscle, bodyweight=False
+        )
+    else:
+        detail_for_reference = "Direct match — this is the questionnaire entry that maps to the target exercise."
+
+    tier_step: dict[str, Any] = {
+        "label": f"Tier scaling: {reference_tier} → {target_tier}",
+        "factor": round(tier_multiplier, 2),
+    }
+    tier_fallback = _tier_fallback_detail(tier_fallback_lift_key)
+    if tier_fallback:
+        tier_step["detail"] = tier_fallback
 
     steps: list[dict[str, Any]] = [
         {
@@ -188,10 +294,7 @@ def _build_profile_trace(
             "unit": "kg",
             "detail": f"Epley({_trace_number(reference_weight, system)}, {reference_reps:g}) ≈ {_trace_load(reference_1rm, system, 1)}",
         },
-        {
-            "label": f"Tier scaling: {reference_tier} → {target_tier}",
-            "factor": round(tier_multiplier, 2),
-        },
+        tier_step,
     ]
 
     if is_cross:
@@ -237,19 +340,16 @@ def _build_profile_trace(
         "value": _format_rounding_label(equipment, system, target_tier, pre_round_weight),
     })
 
-    trace: dict[str, Any] = {"source": "profile", "steps": steps}
+    trace: dict[str, Any] = {"source": "profile", "reference_match": reference_match, "steps": steps}
 
-    if is_cross:
-        direct_slug = _match_direct_lift_key(target_exercise_name)
-        if direct_slug and direct_slug in KEY_LIFT_LABELS:
-            trace["improvement_hint"] = {
-                "action": "enter_reference_lift",
-                "lift_key": direct_slug,
-                "copy": (
-                    f"Enter {KEY_LIFT_LABELS[direct_slug]} directly in your "
-                    "Reference Lifts to skip the cross-muscle factor."
-                ),
-            }
+    if reference_match == "muscle":
+        hint = _direct_field_hint(_match_direct_lift_key(target_exercise_name, equipment), is_cross=False)
+        if hint:
+            trace["improvement_hint"] = hint
+    elif is_cross:
+        hint = _direct_field_hint(_match_direct_lift_key(target_exercise_name, equipment), is_cross=True)
+        if hint:
+            trace["improvement_hint"] = hint
         else:
             chain = MUSCLE_TO_KEY_LIFT.get(target_primary_muscle or "", [])
             chain_first = chain[0] if chain else None
@@ -275,13 +375,21 @@ def _build_profile_bodyweight_trace(
     preset: dict[str, Any],
     target_exercise_name: str,
     target_primary_muscle: Optional[str],
+    equipment: Optional[str],
+    reference_match: str,
+    tier_fallback_lift_key: Optional[str],
 ) -> dict[str, Any]:
     label_friendly = KEY_LIFT_LABELS.get(lift_key, lift_key)
-    detail = (
-        "Cross-muscle bodyweight fallback — copying your saved rep count."
-        if is_cross
-        else "Bodyweight reference — copying the rep count from your questionnaire entry."
-    )
+    if reference_match == "cross_muscle":
+        detail = "Cross-muscle bodyweight fallback — copying your saved rep count."
+    elif reference_match == "muscle":
+        detail = _muscle_based_reference_detail(label_friendly, target_primary_muscle, bodyweight=True)
+    else:
+        detail = "Bodyweight reference — copying the rep count from your questionnaire entry."
+    preset_detail = f"RIR {preset['rir']}, RPE {preset['rpe']} (rep count copied from your reference set)."
+    tier_fallback = _tier_fallback_detail(tier_fallback_lift_key)
+    if tier_fallback:
+        preset_detail = f"{preset_detail} {tier_fallback}"
     steps: list[dict[str, Any]] = [
         {
             "label": "Reference lift",
@@ -291,7 +399,7 @@ def _build_profile_bodyweight_trace(
         {
             "label": f"Preset: {preset_key.capitalize()}",
             "factor": round(preset["pct_1rm"], 2),
-            "detail": f"RIR {preset['rir']}, RPE {preset['rpe']} (rep count copied from your reference set).",
+            "detail": preset_detail,
         },
         {
             "label": "Working weight",
@@ -300,18 +408,13 @@ def _build_profile_bodyweight_trace(
             "detail": "Bodyweight movement — no added load.",
         },
     ]
-    trace: dict[str, Any] = {"source": "profile", "steps": steps}
-    if is_cross:
-        direct_slug = _match_direct_lift_key(target_exercise_name)
-        if direct_slug and direct_slug in KEY_LIFT_LABELS:
-            trace["improvement_hint"] = {
-                "action": "enter_reference_lift",
-                "lift_key": direct_slug,
-                "copy": (
-                    f"Enter {KEY_LIFT_LABELS[direct_slug]} directly in your "
-                    "Reference Lifts to skip the cross-muscle factor."
-                ),
-            }
+    trace: dict[str, Any] = {"source": "profile", "reference_match": reference_match, "steps": steps}
+    if reference_match == "muscle" or is_cross:
+        hint = _direct_field_hint(
+            _match_direct_lift_key(target_exercise_name, equipment), is_cross=is_cross
+        )
+        if hint:
+            trace["improvement_hint"] = hint
     return trace
 
 
@@ -391,7 +494,7 @@ def _build_cold_start_trace(
 
     trace: dict[str, Any] = {"source": "cold_start", "steps": steps}
 
-    direct_slug = _match_direct_lift_key(target_exercise_name)
+    direct_slug = _match_direct_lift_key(target_exercise_name, equipment)
     canonical = COLD_START_CANONICAL_COMPOUND.get(target_primary_muscle)
     suggested = direct_slug if direct_slug in KEY_LIFT_LABELS else canonical
     if suggested and suggested in KEY_LIFT_LABELS:

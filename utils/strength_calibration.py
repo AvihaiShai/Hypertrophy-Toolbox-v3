@@ -29,11 +29,12 @@ from utils.exercise_identity import exercise_name_for_lookup
 from utils.fatigue import reporting_day
 from utils.logger import get_logger
 from utils.normalization import normalize_equipment, normalize_muscle
-from utils.lift_matching import match_direct_lift_key
+from utils.lift_matching import direct_lift_match, match_direct_lift_key
 from utils.profile_estimator import (
     DEFAULT_ESTIMATE,
     DUMBBELL_LIFT_KEYS,
     KEY_LIFT_LABELS,
+    KEY_LIFT_TIER,
     KEY_LIFTS,
     classify_tier,
     epley_1rm,
@@ -296,7 +297,7 @@ def get_related_calibration_candidate(
         return None
 
     now = now or _utcnow()
-    target_lift_key = match_direct_lift_key(target_name)
+    target_lift_key = match_direct_lift_key(target_name, target_exercise_row.get("equipment"))
     rows = db.fetch_all(
         """
         SELECT
@@ -555,8 +556,23 @@ def resolve_promotion_target(
         return None
 
     canonical_name = row.get("exercise_name") or exercise_name
-    lift_key = match_direct_lift_key(canonical_name)
+    exercise_row = db.fetch_one(
+        """
+        SELECT exercise_name, primary_muscle_group, equipment, mechanic, movement_pattern
+        FROM exercises
+        WHERE exercise_name = ? COLLATE NOCASE
+        """,
+        (canonical_name,),
+    )
+    if not exercise_row or classify_tier(exercise_row) == "excluded":
+        return None
+    lift_key, match_origin = direct_lift_match(canonical_name, exercise_row.get("equipment"))
     if not lift_key or lift_key not in KEY_LIFTS:
+        return None
+    # An exact-name match promotes only when the exercise and the reference
+    # share a tier, so an accessory variant cannot overwrite a complex
+    # reference. Keyword matches keep their existing behavior.
+    if match_origin == "exact_name" and classify_tier(exercise_row) != KEY_LIFT_TIER.get(lift_key):
         return None
 
     last_log_id = row.get("last_log_id")
@@ -580,19 +596,7 @@ def resolve_promotion_target(
     if scored_weight <= 0 or scored_reps <= 0:
         return None
 
-    exercise_row = db.fetch_one(
-        """
-        SELECT exercise_name, primary_muscle_group, equipment, mechanic, movement_pattern
-        FROM exercises
-        WHERE exercise_name = ? COLLATE NOCASE
-        """,
-        (canonical_name,),
-    )
-    if not exercise_row or classify_tier(exercise_row) == "excluded":
-        return None
-    source_is_per_hand = (
-        normalize_equipment((exercise_row or {}).get("equipment")) == "Dumbbells"
-    )
+    source_is_per_hand = normalize_equipment(exercise_row.get("equipment")) == "Dumbbells"
     factor = _promotion_basis_factor(source_is_per_hand, lift_key in DUMBBELL_LIFT_KEYS)
     weight_kg = scored_weight * factor
 
@@ -762,7 +766,7 @@ def update_calibration_for_exercise(
 
     payload = {
         "exercise_name": canonical_name,
-        "lift_key": match_direct_lift_key(canonical_name),
+        "lift_key": match_direct_lift_key(canonical_name, exercise_row.get("equipment")),
         "primary_muscle": normalize_muscle(exercise_row.get("primary_muscle_group")),
         "estimated_1rm": round(e1rms[0], 2),
         "suggested_weight": decision["suggested_weight"],

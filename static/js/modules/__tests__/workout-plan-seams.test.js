@@ -33,6 +33,43 @@ import {
     traceStepValueText,
     UNASSIGNED,
 } from '../workout-plan-helpers.js';
+import provenance from '../../../../e2e/fixtures/estimate-provenance.json';
+
+describe('estimate provenance from shared payloads (#977)', () => {
+    for (const fixtureCase of provenance.cases) {
+        it(`captions and headlines the ${fixtureCase.name} payload`, () => {
+            const estimate = fixtureCase.estimate;
+            expect(estimate.trace.source).toBe(estimate.source);
+            expect(estimateProvenanceLabel(estimate.source, estimate)).toBe(fixtureCase.provenance);
+            expect(traceHeadline(estimate.trace.source, estimate.trace)).toBe(fixtureCase.headline);
+        });
+    }
+
+    it('covers every Gate 1 log caption and the muscle-based profile caption', () => {
+        const captions = new Set(provenance.cases.map((fixtureCase) => fixtureCase.provenance));
+        for (const expected of [
+            'from your last set',
+            'from your last set (planned weight)',
+            'from your last set (planned effort)',
+            'from your last set (planned weight and effort)',
+            'from your last set (default effort)',
+            'from your last set (planned weight, default effort)',
+            'from your last set (planned and default effort)',
+            'from your profile (muscle-based)',
+        ]) {
+            expect(captions).toContain(expected);
+        }
+    });
+
+    it('keeps one-argument captions and headlines byte-identical', () => {
+        expect(estimateProvenanceLabel('log', undefined)).toBe('from your last set');
+        expect(estimateProvenanceLabel('log', { trace: { planned_fields: 'weight' } })).toBe('from your last set');
+        expect(estimateProvenanceLabel('profile', { trace: { reference_match: 'cross_muscle' } })).toBe('from your profile');
+        expect(estimateProvenanceLabel('cold_start', { trace: { reference_match: 'muscle' } })).toBe('from population estimate');
+        expect(traceHeadline('profile', { reference_match: 'direct' })).toBe('From your saved reference lift');
+        expect(traceHeadline('log', { planned_fields: ['weight'] })).toBe('From your last logged set');
+    });
+});
 
 describe('routine formatting seams', () => {
     it('parses empty, complete, and missing routine parts', () => {

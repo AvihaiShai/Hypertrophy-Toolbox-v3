@@ -46,6 +46,32 @@ def test_generated_barbell_load_uses_saved_imperial_grid_once(client, clean_db, 
     assert all(row["weight"] == pytest.approx(87.5 * 0.45359237, abs=1e-12) for row in generated)
 
 
+@pytest.mark.parametrize("experience", ["novice", "intermediate", "advanced"])
+def test_imperial_starter_weight_unchanged_for_reclassified_barbell(experience):
+    """Issue #977: the 13 newly complex Barbell entries gain the 45 lb floor,
+    but every Starter Plan base weight is at least 35 kg (about 77 lb), so the
+    floor never binds and the generated load equals the accessory-tier load."""
+    from tests.suggestion_support import seed_row
+    from tests.test_suggestion_catalog_decisions import DECISION_ROWS
+    from utils.movement_patterns import derive_missing_patterns
+    from utils.plan_generator import ESTIMATED_WEIGHTS
+    from utils.profile_estimator import classify_tier, round_weight
+
+    calculator = PrescriptionCalculator(GeneratorConfig(experience_level=experience, measurement_system="imperial"))
+    names = [name for tier, _, names in DECISION_ROWS.values() if tier == "complex" for name in names]
+    assert len(names) == 13
+    for name in names:
+        row = seed_row(name)
+        derive_missing_patterns([row])
+        assert classify_tier(row) == "complex"
+        pattern = MovementPattern(row["movement_pattern"])
+        base = ESTIMATED_WEIGHTS[pattern.value][experience]
+        assert base >= 35.0
+        assert calculator.get_estimated_weight(pattern, exercise=row) == round_weight(
+            base, "Barbell", "accessory", measurement_system="imperial"
+        ), name
+
+
 class TestMovementPatternClassification:
     """Tests for exercise classification into movement patterns."""
     

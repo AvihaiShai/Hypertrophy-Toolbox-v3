@@ -1,0 +1,961 @@
+{
+  "_comment": "Issue #977 shared payloads: pytest checks each estimate against estimate_for_exercise for its setup; Vitest checks the provenance caption and trace headline the Workout Plan page shows for it.",
+  "cases": [
+    {
+      "name": "profile direct",
+      "setup": {
+        "exercise": "Barbell Low Bar Squat",
+        "lifts": {
+          "barbell_back_squat": [
+            90,
+            6
+          ]
+        }
+      },
+      "provenance": "from your profile",
+      "headline": "From your saved reference lift",
+      "estimate": {
+        "weight": 91.25,
+        "sets": 3,
+        "min_rep": 4,
+        "max_rep": 6,
+        "rir": 1,
+        "rpe": 9.0,
+        "source": "profile",
+        "reason": "profile",
+        "trace": {
+          "source": "profile",
+          "reference_match": "direct",
+          "steps": [
+            {
+              "label": "Reference lift",
+              "value": "Barbell Back Squat 90 kg × 6",
+              "detail": "Direct match — this is the questionnaire entry that maps to the target exercise."
+            },
+            {
+              "label": "Estimated 1RM (Epley)",
+              "value": 108.0,
+              "unit": "kg",
+              "detail": "Epley(90, 6) ≈ 108.0 kg"
+            },
+            {
+              "label": "Tier scaling: complex → complex",
+              "factor": 1.0
+            },
+            {
+              "label": "Preset: Heavy",
+              "factor": 0.85,
+              "detail": "RIR 1, RPE 9.0, 4–6 reps @ 0.85 of 1RM."
+            },
+            {
+              "label": "Working weight",
+              "value": 91.25,
+              "unit": "kg",
+              "detail": "≈ 91.8 kg before rounding"
+            },
+            {
+              "label": "Rounding",
+              "value": "barbell (1.25 kg increments)"
+            }
+          ]
+        },
+        "is_dumbbell": false
+      }
+    },
+    {
+      "name": "profile muscle-based first choice",
+      "setup": {
+        "exercise": "Cable Chest Press",
+        "lifts": {
+          "barbell_bench_press": [
+            90,
+            6
+          ]
+        }
+      },
+      "provenance": "from your profile (muscle-based)",
+      "headline": "Muscle-based estimate from your saved reference lift",
+      "estimate": {
+        "weight": 58.0,
+        "sets": 3,
+        "min_rep": 6,
+        "max_rep": 8,
+        "rir": 2,
+        "rpe": 8.0,
+        "source": "profile",
+        "reason": "profile",
+        "trace": {
+          "source": "profile",
+          "reference_match": "muscle",
+          "steps": [
+            {
+              "label": "Reference lift",
+              "value": "Barbell Bench Press 90 kg × 6",
+              "detail": "Muscle-based estimate — no saved reference lift matches this exercise directly, so your Barbell Bench Press, the first reference for Chest, is used without the cross-muscle factor."
+            },
+            {
+              "label": "Estimated 1RM (Epley)",
+              "value": 108.0,
+              "unit": "kg",
+              "detail": "Epley(90, 6) ≈ 108.0 kg"
+            },
+            {
+              "label": "Tier scaling: complex → accessory",
+              "factor": 0.7
+            },
+            {
+              "label": "Preset: Moderate",
+              "factor": 0.77,
+              "detail": "RIR 2, RPE 8.0, 6–8 reps @ 0.77 of 1RM."
+            },
+            {
+              "label": "Working weight",
+              "value": 58.0,
+              "unit": "kg",
+              "detail": "≈ 58.21 kg before rounding"
+            },
+            {
+              "label": "Rounding",
+              "value": "machine (1.0 kg increments)"
+            }
+          ]
+        },
+        "is_dumbbell": false
+      }
+    },
+    {
+      "name": "profile muscle-based with accessory tier fallback",
+      "setup": {
+        "exercise": "Barbell Low Bar Squat - glutes focused",
+        "lifts": {
+          "hip_thrust": [
+            40,
+            6
+          ]
+        }
+      },
+      "provenance": "from your profile (muscle-based)",
+      "headline": "Muscle-based estimate from your saved reference lift",
+      "estimate": {
+        "weight": 26.25,
+        "sets": 3,
+        "min_rep": 6,
+        "max_rep": 8,
+        "rir": 2,
+        "rpe": 8.0,
+        "source": "profile",
+        "reason": "profile",
+        "trace": {
+          "source": "profile",
+          "reference_match": "muscle",
+          "steps": [
+            {
+              "label": "Reference lift",
+              "value": "Hip Thrust 40 kg × 6",
+              "detail": "Muscle-based estimate — no saved reference lift matches this exercise directly, so your Hip Thrust, the first reference for Gluteus Maximus, is used without the cross-muscle factor."
+            },
+            {
+              "label": "Estimated 1RM (Epley)",
+              "value": 48.0,
+              "unit": "kg",
+              "detail": "Epley(40, 6) ≈ 48.0 kg"
+            },
+            {
+              "label": "Tier scaling: complex → accessory",
+              "factor": 0.7,
+              "detail": "Accessory tier used because no direct Barbell Back Squat reference is saved."
+            },
+            {
+              "label": "Preset: Moderate",
+              "factor": 0.77,
+              "detail": "RIR 2, RPE 8.0, 6–8 reps @ 0.77 of 1RM."
+            },
+            {
+              "label": "Working weight",
+              "value": 26.25,
+              "unit": "kg",
+              "detail": "≈ 25.87 kg before rounding"
+            },
+            {
+              "label": "Rounding",
+              "value": "barbell (1.25 kg increments)"
+            }
+          ],
+          "improvement_hint": {
+            "action": "enter_reference_lift",
+            "lift_key": "barbell_back_squat",
+            "copy": "Enter Barbell Back Squat in your Reference Lifts for a direct match."
+          }
+        },
+        "is_dumbbell": false
+      }
+    },
+    {
+      "name": "profile cross-muscle with accessory tier fallback",
+      "setup": {
+        "exercise": "Barbell Squat",
+        "lifts": {
+          "leg_press": [
+            100,
+            10
+          ]
+        }
+      },
+      "provenance": "from your profile",
+      "headline": "From your saved reference lift",
+      "estimate": {
+        "weight": 61.25,
+        "sets": 3,
+        "min_rep": 6,
+        "max_rep": 8,
+        "rir": 2,
+        "rpe": 8.0,
+        "source": "profile",
+        "reason": "profile_cross",
+        "trace": {
+          "source": "profile",
+          "reference_match": "cross_muscle",
+          "steps": [
+            {
+              "label": "Reference lift",
+              "value": "Leg Press 100 kg × 10",
+              "detail": "Cross-muscle fallback — the target exercise isn't a direct match for any of your saved reference lifts."
+            },
+            {
+              "label": "Estimated 1RM (Epley)",
+              "value": 133.3,
+              "unit": "kg",
+              "detail": "Epley(100, 10) ≈ 133.3 kg"
+            },
+            {
+              "label": "Tier scaling: accessory → accessory",
+              "factor": 1.0,
+              "detail": "Accessory tier used because no direct Barbell Back Squat reference is saved."
+            },
+            {
+              "label": "Cross-muscle factor",
+              "factor": 0.6,
+              "detail": "Applied because the target exercise isn't a direct match for the reference lift."
+            },
+            {
+              "label": "Preset: Moderate",
+              "factor": 0.77,
+              "detail": "RIR 2, RPE 8.0, 6–8 reps @ 0.77 of 1RM."
+            },
+            {
+              "label": "Working weight",
+              "value": 61.25,
+              "unit": "kg",
+              "detail": "≈ 61.6 kg before rounding"
+            },
+            {
+              "label": "Rounding",
+              "value": "barbell (1.25 kg increments)"
+            }
+          ],
+          "improvement_hint": {
+            "action": "enter_reference_lift",
+            "lift_key": "barbell_back_squat",
+            "copy": "Enter Barbell Back Squat directly in your Reference Lifts to skip the cross-muscle factor."
+          }
+        },
+        "is_dumbbell": false
+      }
+    },
+    {
+      "name": "profile bodyweight cross-muscle with accessory tier fallback",
+      "setup": {
+        "exercise": "Barbell Pronated Row",
+        "lifts": {
+          "bodyweight_pullups": [
+            0,
+            12
+          ]
+        }
+      },
+      "provenance": "from your profile",
+      "headline": "From your saved reference lift",
+      "estimate": {
+        "weight": 0.0,
+        "sets": 3,
+        "min_rep": 12,
+        "max_rep": 12,
+        "rir": 2,
+        "rpe": 8.0,
+        "source": "profile",
+        "reason": "profile_cross",
+        "trace": {
+          "source": "profile",
+          "reference_match": "cross_muscle",
+          "steps": [
+            {
+              "label": "Reference lift",
+              "value": "Bodyweight Pull-ups: 12 reps (bodyweight)",
+              "detail": "Cross-muscle bodyweight fallback — copying your saved rep count."
+            },
+            {
+              "label": "Preset: Moderate",
+              "factor": 0.77,
+              "detail": "RIR 2, RPE 8.0 (rep count copied from your reference set). Accessory tier used because no direct Barbell Row reference is saved."
+            },
+            {
+              "label": "Working weight",
+              "value": 0.0,
+              "unit": "kg",
+              "detail": "Bodyweight movement — no added load."
+            }
+          ],
+          "improvement_hint": {
+            "action": "enter_reference_lift",
+            "lift_key": "barbell_row",
+            "copy": "Enter Barbell Row directly in your Reference Lifts to skip the cross-muscle factor."
+          }
+        },
+        "is_dumbbell": false
+      }
+    },
+    {
+      "name": "log all scored",
+      "setup": {
+        "exercise": "Barbell Low Bar Squat",
+        "logs": [
+          {
+            "scored_weight": 80,
+            "scored_min_reps": 6,
+            "scored_max_reps": 8,
+            "scored_rir": 2,
+            "scored_rpe": 8.0
+          }
+        ]
+      },
+      "provenance": "from your last set",
+      "headline": "From your last logged set",
+      "estimate": {
+        "weight": 80.0,
+        "sets": 3,
+        "min_rep": 6,
+        "max_rep": 8,
+        "rir": 2,
+        "rpe": 8.0,
+        "source": "log",
+        "reason": "log",
+        "trace": {
+          "source": "log",
+          "weight_basis": "scored",
+          "planned_fields": [],
+          "default_fields": [],
+          "steps": [
+            {
+              "label": "Most recent completed set wins",
+              "value": "80 kg × 6–8",
+              "detail": "Suggestion mirrors what you performed last time you logged this exercise — measured data overrides reference-lift and cold-start estimates."
+            },
+            {
+              "label": "Sets",
+              "value": 3,
+              "detail": "from your plan"
+            },
+            {
+              "label": "Effort",
+              "value": "RIR 2, RPE 8.0",
+              "detail": "RIR recorded, RPE recorded"
+            }
+          ]
+        },
+        "is_dumbbell": false
+      }
+    },
+    {
+      "name": "log planned weight",
+      "setup": {
+        "exercise": "Barbell Low Bar Squat",
+        "logs": [
+          {
+            "planned_weight": 60,
+            "scored_min_reps": 7,
+            "scored_max_reps": 8,
+            "scored_rir": 1,
+            "scored_rpe": 9.0
+          }
+        ]
+      },
+      "provenance": "from your last set (planned weight)",
+      "headline": "From your last logged set",
+      "estimate": {
+        "weight": 60.0,
+        "sets": 3,
+        "min_rep": 7,
+        "max_rep": 8,
+        "rir": 1,
+        "rpe": 9.0,
+        "source": "log",
+        "reason": "log",
+        "trace": {
+          "source": "log",
+          "weight_basis": "planned",
+          "planned_fields": [
+            "weight"
+          ],
+          "default_fields": [],
+          "steps": [
+            {
+              "label": "Most recent completed set wins",
+              "value": "60 kg (planned) × 7–8",
+              "detail": "Reps are what you performed on your most recent completed set of this exercise. Taken from your plan because that set did not record a usable value for them: weight."
+            },
+            {
+              "label": "Sets",
+              "value": 3,
+              "detail": "from your plan"
+            },
+            {
+              "label": "Effort",
+              "value": "RIR 1, RPE 9.0",
+              "detail": "RIR recorded, RPE recorded"
+            }
+          ]
+        },
+        "is_dumbbell": false
+      }
+    },
+    {
+      "name": "log planned effort",
+      "setup": {
+        "exercise": "Barbell Low Bar Squat",
+        "logs": [
+          {
+            "scored_weight": 80,
+            "scored_min_reps": 8,
+            "scored_max_reps": 8
+          }
+        ]
+      },
+      "provenance": "from your last set (planned effort)",
+      "headline": "From your last logged set",
+      "estimate": {
+        "weight": 80.0,
+        "sets": 3,
+        "min_rep": 8,
+        "max_rep": 8,
+        "rir": 2,
+        "rpe": 8.0,
+        "source": "log",
+        "reason": "log",
+        "trace": {
+          "source": "log",
+          "weight_basis": "scored",
+          "planned_fields": [
+            "rir",
+            "rpe"
+          ],
+          "default_fields": [],
+          "steps": [
+            {
+              "label": "Most recent completed set wins",
+              "value": "80 kg × 8",
+              "detail": "Reps are what you performed on your most recent completed set of this exercise. Taken from your plan because that set did not record a usable value for them: RIR, RPE."
+            },
+            {
+              "label": "Sets",
+              "value": 3,
+              "detail": "from your plan"
+            },
+            {
+              "label": "Effort",
+              "value": "RIR 2, RPE 8.0",
+              "detail": "RIR planned, RPE planned"
+            }
+          ]
+        },
+        "is_dumbbell": false
+      }
+    },
+    {
+      "name": "log planned weight and effort",
+      "setup": {
+        "exercise": "Barbell Low Bar Squat",
+        "logs": [
+          {
+            "planned_weight": 60,
+            "scored_min_reps": 8,
+            "scored_max_reps": 8
+          }
+        ]
+      },
+      "provenance": "from your last set (planned weight and effort)",
+      "headline": "From your last logged set",
+      "estimate": {
+        "weight": 60.0,
+        "sets": 3,
+        "min_rep": 8,
+        "max_rep": 8,
+        "rir": 2,
+        "rpe": 8.0,
+        "source": "log",
+        "reason": "log",
+        "trace": {
+          "source": "log",
+          "weight_basis": "planned",
+          "planned_fields": [
+            "weight",
+            "rir",
+            "rpe"
+          ],
+          "default_fields": [],
+          "steps": [
+            {
+              "label": "Most recent completed set wins",
+              "value": "60 kg (planned) × 8",
+              "detail": "Reps are what you performed on your most recent completed set of this exercise. Taken from your plan because that set did not record a usable value for them: weight, RIR, RPE."
+            },
+            {
+              "label": "Sets",
+              "value": 3,
+              "detail": "from your plan"
+            },
+            {
+              "label": "Effort",
+              "value": "RIR 2, RPE 8.0",
+              "detail": "RIR planned, RPE planned"
+            }
+          ]
+        },
+        "is_dumbbell": false
+      }
+    },
+    {
+      "name": "log default effort only",
+      "setup": {
+        "exercise": "Barbell Low Bar Squat",
+        "logs": [
+          {
+            "planned_sets": null,
+            "planned_rir": null,
+            "planned_rpe": null,
+            "scored_weight": 80,
+            "scored_min_reps": 8,
+            "scored_max_reps": 8
+          }
+        ]
+      },
+      "provenance": "from your last set (default effort)",
+      "headline": "From your last logged set",
+      "estimate": {
+        "weight": 80.0,
+        "sets": 3,
+        "min_rep": 8,
+        "max_rep": 8,
+        "rir": 3,
+        "rpe": 7.0,
+        "source": "log",
+        "reason": "log",
+        "trace": {
+          "source": "log",
+          "weight_basis": "scored",
+          "planned_fields": [],
+          "default_fields": [
+            "sets",
+            "rir",
+            "rpe"
+          ],
+          "steps": [
+            {
+              "label": "Most recent completed set wins",
+              "value": "80 kg × 8",
+              "detail": "Reps are what you performed on your most recent completed set of this exercise. Default values, because neither the set nor the plan had them: sets, RIR, RPE."
+            },
+            {
+              "label": "Sets",
+              "value": 3,
+              "detail": "default"
+            },
+            {
+              "label": "Effort",
+              "value": "RIR 3, RPE 7.0",
+              "detail": "RIR default, RPE default"
+            }
+          ]
+        },
+        "is_dumbbell": false
+      }
+    },
+    {
+      "name": "log planned weight and default effort",
+      "setup": {
+        "exercise": "Barbell Low Bar Squat",
+        "logs": [
+          {
+            "planned_rir": null,
+            "planned_rpe": null,
+            "planned_weight": 60,
+            "scored_min_reps": 8,
+            "scored_max_reps": 8
+          }
+        ]
+      },
+      "provenance": "from your last set (planned weight, default effort)",
+      "headline": "From your last logged set",
+      "estimate": {
+        "weight": 60.0,
+        "sets": 3,
+        "min_rep": 8,
+        "max_rep": 8,
+        "rir": 3,
+        "rpe": 7.0,
+        "source": "log",
+        "reason": "log",
+        "trace": {
+          "source": "log",
+          "weight_basis": "planned",
+          "planned_fields": [
+            "weight"
+          ],
+          "default_fields": [
+            "rir",
+            "rpe"
+          ],
+          "steps": [
+            {
+              "label": "Most recent completed set wins",
+              "value": "60 kg (planned) × 8",
+              "detail": "Reps are what you performed on your most recent completed set of this exercise. Taken from your plan because that set did not record a usable value for them: weight. Default values, because neither the set nor the plan had them: RIR, RPE."
+            },
+            {
+              "label": "Sets",
+              "value": 3,
+              "detail": "from your plan"
+            },
+            {
+              "label": "Effort",
+              "value": "RIR 3, RPE 7.0",
+              "detail": "RIR default, RPE default"
+            }
+          ]
+        },
+        "is_dumbbell": false
+      }
+    },
+    {
+      "name": "log planned and default effort",
+      "setup": {
+        "exercise": "Barbell Low Bar Squat",
+        "logs": [
+          {
+            "planned_rir": 2,
+            "planned_rpe": null,
+            "scored_weight": 80,
+            "scored_min_reps": 8,
+            "scored_max_reps": 8
+          }
+        ]
+      },
+      "provenance": "from your last set (planned and default effort)",
+      "headline": "From your last logged set",
+      "estimate": {
+        "weight": 80.0,
+        "sets": 3,
+        "min_rep": 8,
+        "max_rep": 8,
+        "rir": 2,
+        "rpe": 7.0,
+        "source": "log",
+        "reason": "log",
+        "trace": {
+          "source": "log",
+          "weight_basis": "scored",
+          "planned_fields": [
+            "rir"
+          ],
+          "default_fields": [
+            "rpe"
+          ],
+          "steps": [
+            {
+              "label": "Most recent completed set wins",
+              "value": "80 kg × 8",
+              "detail": "Reps are what you performed on your most recent completed set of this exercise. Taken from your plan because that set did not record a usable value for them: RIR. Default values, because neither the set nor the plan had them: RPE."
+            },
+            {
+              "label": "Sets",
+              "value": 3,
+              "detail": "from your plan"
+            },
+            {
+              "label": "Effort",
+              "value": "RIR 2, RPE 7.0",
+              "detail": "RIR planned, RPE default"
+            }
+          ]
+        },
+        "is_dumbbell": false
+      }
+    },
+    {
+      "name": "log planned weight with planned and default effort",
+      "setup": {
+        "exercise": "Barbell Low Bar Squat",
+        "logs": [
+          {
+            "planned_rir": 2,
+            "planned_rpe": null,
+            "planned_weight": 60,
+            "scored_min_reps": 8,
+            "scored_max_reps": 8
+          }
+        ]
+      },
+      "provenance": "from your last set (planned weight, planned and default effort)",
+      "headline": "From your last logged set",
+      "estimate": {
+        "weight": 60.0,
+        "sets": 3,
+        "min_rep": 8,
+        "max_rep": 8,
+        "rir": 2,
+        "rpe": 7.0,
+        "source": "log",
+        "reason": "log",
+        "trace": {
+          "source": "log",
+          "weight_basis": "planned",
+          "planned_fields": [
+            "weight",
+            "rir"
+          ],
+          "default_fields": [
+            "rpe"
+          ],
+          "steps": [
+            {
+              "label": "Most recent completed set wins",
+              "value": "60 kg (planned) × 8",
+              "detail": "Reps are what you performed on your most recent completed set of this exercise. Taken from your plan because that set did not record a usable value for them: weight, RIR. Default values, because neither the set nor the plan had them: RPE."
+            },
+            {
+              "label": "Sets",
+              "value": 3,
+              "detail": "from your plan"
+            },
+            {
+              "label": "Effort",
+              "value": "RIR 2, RPE 7.0",
+              "detail": "RIR planned, RPE default"
+            }
+          ]
+        },
+        "is_dumbbell": false
+      }
+    },
+    {
+      "name": "log default sets only",
+      "setup": {
+        "exercise": "Barbell Low Bar Squat",
+        "logs": [
+          {
+            "planned_sets": null,
+            "scored_weight": 80,
+            "scored_min_reps": 8,
+            "scored_max_reps": 8,
+            "scored_rir": 2,
+            "scored_rpe": 8.0
+          }
+        ]
+      },
+      "provenance": "from your last set",
+      "headline": "From your last logged set",
+      "estimate": {
+        "weight": 80.0,
+        "sets": 3,
+        "min_rep": 8,
+        "max_rep": 8,
+        "rir": 2,
+        "rpe": 8.0,
+        "source": "log",
+        "reason": "log",
+        "trace": {
+          "source": "log",
+          "weight_basis": "scored",
+          "planned_fields": [],
+          "default_fields": [
+            "sets"
+          ],
+          "steps": [
+            {
+              "label": "Most recent completed set wins",
+              "value": "80 kg × 8",
+              "detail": "Reps are what you performed on your most recent completed set of this exercise. Default values, because neither the set nor the plan had them: sets."
+            },
+            {
+              "label": "Sets",
+              "value": 3,
+              "detail": "default"
+            },
+            {
+              "label": "Effort",
+              "value": "RIR 2, RPE 8.0",
+              "detail": "RIR recorded, RPE recorded"
+            }
+          ]
+        },
+        "is_dumbbell": false
+      }
+    },
+    {
+      "name": "learned exact",
+      "setup": {
+        "exercise": "Barbell Low Bar Squat",
+        "learned": true,
+        "logs": [
+          {
+            "scored_weight": 100,
+            "scored_min_reps": 8,
+            "scored_max_reps": 8,
+            "scored_rir": 2,
+            "scored_rpe": 8.0
+          }
+        ]
+      },
+      "provenance": "learned from your recent logs",
+      "headline": "Learned from your recent logs",
+      "estimate": {
+        "weight": 102.5,
+        "sets": 3,
+        "min_rep": 6,
+        "max_rep": 8,
+        "rir": 2,
+        "rpe": 8.0,
+        "source": "learned",
+        "reason": "learned_calibration",
+        "trace": {
+          "source": "learned",
+          "confidence": "medium",
+          "sample_count": 1,
+          "steps": [
+            {
+              "label": "Learned from your logged sets",
+              "value": "102.5 kg × 6–8",
+              "detail": "Calibrated from 1 scored log for this exact exercise (confidence: medium)."
+            },
+            {
+              "label": "Estimated strength",
+              "value": "~126.67 kg e1RM",
+              "detail": "Canonical Epley estimate from your best recent top set."
+            }
+          ]
+        },
+        "is_dumbbell": false
+      }
+    },
+    {
+      "name": "population estimate",
+      "setup": {
+        "exercise": "Barbell Low Bar Squat",
+        "demographics": {
+          "gender": "M",
+          "weight_kg": 80,
+          "experience_years": 3
+        }
+      },
+      "provenance": "from population estimate",
+      "headline": "From a population estimate",
+      "estimate": {
+        "weight": 77.5,
+        "sets": 3,
+        "min_rep": 10,
+        "max_rep": 15,
+        "rir": 2,
+        "rpe": 7.5,
+        "source": "cold_start",
+        "reason": "profile_cold_start",
+        "trace": {
+          "source": "cold_start",
+          "steps": [
+            {
+              "label": "No reference lift saved for this muscle",
+              "detail": "Falling back to a population estimate from your demographics."
+            },
+            {
+              "label": "Bodyweight ratio (quadriceps × male)",
+              "factor": 1.5
+            },
+            {
+              "label": "Bodyweight",
+              "value": 80.0,
+              "unit": "kg"
+            },
+            {
+              "label": "Experience tier",
+              "value": "intermediate (3 yrs)",
+              "factor": 1.0,
+              "detail": "Height, age, and BMI are intentionally not used (see Issue #16)."
+            },
+            {
+              "label": "Cold-start 1RM",
+              "value": 120.0,
+              "unit": "kg",
+              "detail": "1.5 × 80 kg × 1.0"
+            },
+            {
+              "label": "Tier scaling: complex → complex",
+              "factor": 1.0
+            },
+            {
+              "label": "Preset: Light (forced for cold-start safety)",
+              "factor": 0.65,
+              "detail": "RIR 2, RPE 7.5, 10–15 reps @ 0.65 of 1RM."
+            },
+            {
+              "label": "Working weight",
+              "value": 77.5,
+              "unit": "kg",
+              "detail": "≈ 78.0 kg before rounding"
+            },
+            {
+              "label": "Rounding",
+              "value": "barbell (1.25 kg increments)"
+            }
+          ],
+          "improvement_hint": {
+            "action": "enter_reference_lift",
+            "lift_key": "barbell_back_squat",
+            "copy": "Enter Barbell Back Squat in your Reference Lifts. A measured 1RM replaces this population guess and unlocks Heavy/Moderate presets based on your actual strength."
+          }
+        },
+        "is_dumbbell": false
+      }
+    },
+    {
+      "name": "default values",
+      "setup": {
+        "exercise": "Barbell Low Bar Squat"
+      },
+      "provenance": "default values",
+      "headline": "Default values",
+      "estimate": {
+        "weight": 25.0,
+        "sets": 3,
+        "min_rep": 6,
+        "max_rep": 8,
+        "rir": 3,
+        "rpe": 7.0,
+        "source": "default",
+        "reason": "default_no_reference",
+        "is_dumbbell": false,
+        "trace": {
+          "source": "default",
+          "steps": [
+            {
+              "label": "No reference data available",
+              "detail": "No saved reference lift, no demographics, and no logged set yet for this exercise."
+            }
+          ],
+          "improvement_hint": {
+            "action": "enter_reference_lift",
+            "lift_key": null,
+            "copy": "Fill in your Demographics or any Reference Lift on the Profile page to start personalising this suggestion."
+          }
+        }
+      }
+    }
+  ]
+}
