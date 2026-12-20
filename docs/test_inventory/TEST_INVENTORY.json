@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1031
+      "tests": 1032
     },
     "specs": [
       {
@@ -249,15 +249,15 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 164
+        "tests": 165
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1325
+    "total_tests": 1326
   },
   "pytest": {
-    "collected_deterministic": 7000,
-    "deterministic_files": 177,
+    "collected_deterministic": 7119,
+    "deterministic_files": 180,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -587,7 +587,7 @@
       },
       {
         "file": "tests/test_lift_matching.py",
-        "tests": 3
+        "tests": 8
       },
       {
         "file": "tests/test_local_first_assets.py",
@@ -639,7 +639,7 @@
       },
       {
         "file": "tests/test_plan_generator.py",
-        "tests": 44
+        "tests": 47
       },
       {
         "file": "tests/test_plan_generator_refactor_contracts.py",
@@ -688,6 +688,14 @@
       {
         "file": "tests/test_profile_estimator_contract.py",
         "tests": 6
+      },
+      {
+        "file": "tests/test_profile_estimator_log_source.py",
+        "tests": 28
+      },
+      {
+        "file": "tests/test_profile_estimator_reference_match.py",
+        "tests": 58
       },
       {
         "file": "tests/test_program_backup.py",
@@ -819,7 +827,11 @@
       },
       {
         "file": "tests/test_strength_calibration.py",
-        "tests": 39
+        "tests": 54
+      },
+      {
+        "file": "tests/test_suggestion_catalog_decisions.py",
+        "tests": 10
       },
       {
         "file": "tests/test_summary_projection_states.py",
@@ -978,7 +990,7 @@
         "tests": 41
       }
     ],
-    "total_files": 178
+    "total_files": 181
   },
   "schema_version": 2,
   "vitest": {
@@ -3013,6 +3025,82 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-seams.test.js",
+        "name": "estimate provenance from shared payloads (#977) > captions and headlines the default values payload"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-seams.test.js",
+        "name": "estimate provenance from shared payloads (#977) > captions and headlines the learned exact payload"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-seams.test.js",
+        "name": "estimate provenance from shared payloads (#977) > captions and headlines the log all scored payload"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-seams.test.js",
+        "name": "estimate provenance from shared payloads (#977) > captions and headlines the log default effort only payload"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-seams.test.js",
+        "name": "estimate provenance from shared payloads (#977) > captions and headlines the log default sets only payload"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-seams.test.js",
+        "name": "estimate provenance from shared payloads (#977) > captions and headlines the log planned and default effort payload"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-seams.test.js",
+        "name": "estimate provenance from shared payloads (#977) > captions and headlines the log planned effort payload"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-seams.test.js",
+        "name": "estimate provenance from shared payloads (#977) > captions and headlines the log planned weight and default effort payload"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-seams.test.js",
+        "name": "estimate provenance from shared payloads (#977) > captions and headlines the log planned weight and effort payload"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-seams.test.js",
+        "name": "estimate provenance from shared payloads (#977) > captions and headlines the log planned weight payload"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-seams.test.js",
+        "name": "estimate provenance from shared payloads (#977) > captions and headlines the log planned weight with planned and default effort payload"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-seams.test.js",
+        "name": "estimate provenance from shared payloads (#977) > captions and headlines the population estimate payload"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-seams.test.js",
+        "name": "estimate provenance from shared payloads (#977) > captions and headlines the profile bodyweight cross-muscle with accessory tier fallback payload"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-seams.test.js",
+        "name": "estimate provenance from shared payloads (#977) > captions and headlines the profile cross-muscle with accessory tier fallback payload"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-seams.test.js",
+        "name": "estimate provenance from shared payloads (#977) > captions and headlines the profile direct payload"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-seams.test.js",
+        "name": "estimate provenance from shared payloads (#977) > captions and headlines the profile muscle-based first choice payload"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-seams.test.js",
+        "name": "estimate provenance from shared payloads (#977) > captions and headlines the profile muscle-based with accessory tier fallback payload"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-seams.test.js",
+        "name": "estimate provenance from shared payloads (#977) > covers every Gate 1 log caption and the muscle-based profile caption"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-seams.test.js",
+        "name": "estimate provenance from shared payloads (#977) > keeps one-argument captions and headlines byte-identical"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-seams.test.js",
         "name": "estimate rendering data seams > builds fatigue titles with headline/advisory fallbacks"
       },
       {
@@ -3251,7 +3339,7 @@
         "file": "static/js/modules/__tests__/workout-plan-helpers.test.js"
       },
       {
-        "cases": 31,
+        "cases": 50,
         "file": "static/js/modules/__tests__/workout-plan-seams.test.js"
       },
       {
@@ -3263,7 +3351,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 545,
+    "total_cases": 564,
     "total_files": 24
   }
 }

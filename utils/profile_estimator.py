@@ -21,14 +21,17 @@ See ``docs/user_profile/DESIGN.md`` §6.1 for the canonical statement.
 """
 from __future__ import annotations
 
+import math
 from typing import Any, Optional
 
 from utils.database import DatabaseHandler
 from utils.measurement_units import get_measurement_system
 from utils.logger import get_logger
 from utils.exercise_identity import exercise_name_for_lookup
+from utils.lift_matching import direct_lift_match
 from utils.movement_patterns import derive_missing_patterns
 from utils.normalization import normalize_equipment, normalize_muscle
+from utils.workout_log import is_assisted_bodyweight_exercise
 
 logger = get_logger()
 
@@ -150,7 +153,7 @@ def estimate_for_exercise(exercise_name: str, *, db: DatabaseHandler) -> dict[st
             learned["is_dumbbell"] = is_dumbbell
             return learned
 
-        logged = _lookup_last_logged(exercise_row["exercise_name"], db, system=system)
+        logged = _lookup_last_logged(exercise_row, db, system=system)
         if logged:
             logged["is_dumbbell"] = is_dumbbell
             return logged
@@ -187,43 +190,120 @@ def estimate_for_exercise(exercise_name: str, *, db: DatabaseHandler) -> dict[st
         return _default("default_missing")
 
 
-def _lookup_last_logged(exercise_name: str, db: DatabaseHandler, *, system: str = "metric") -> Optional[dict[str, Any]]:
-    row = db.fetch_one(
+def _performed_rep_count(value: Any) -> Optional[int]:
+    try:
+        count = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(count) or count < 1:
+        return None
+    return int(count)
+
+
+def _usable_log_weight(value: Any, *, zero_allowed: bool) -> Optional[float]:
+    try:
+        weight = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(weight):
+        return None
+    if weight > 0 or (weight == 0 and zero_allowed):
+        return weight
+    return None
+
+
+def _zero_weight_is_valid(exercise_row: dict[str, Any]) -> bool:
+    """A logged 0 is a real load only for bodyweight work."""
+    name = exercise_row.get("exercise_name") or ""
+    equipment = exercise_row.get("equipment")
+    if normalize_equipment(equipment) == "Bodyweight":
+        return True
+    if is_assisted_bodyweight_exercise(name):
+        return True
+    direct_key = match_direct_lift_key(name, equipment)
+    return bool(direct_key and direct_key.startswith("bodyweight_"))
+
+
+def _lookup_last_logged(
+    exercise_row: dict[str, Any], db: DatabaseHandler, *, system: str = "metric"
+) -> Optional[dict[str, Any]]:
+    """Newest row (``created_at DESC, id DESC``) with performed reps and a usable weight."""
+    rows = db.fetch_all(
         """
-        SELECT
-            COALESCE(scored_weight, planned_weight) AS weight,
-            planned_sets AS sets,
-            COALESCE(scored_min_reps, planned_min_reps) AS min_rep,
-            COALESCE(scored_max_reps, planned_max_reps) AS max_rep,
-            COALESCE(scored_rir, planned_rir) AS rir,
-            COALESCE(scored_rpe, planned_rpe) AS rpe
+        SELECT id, scored_weight, planned_weight, planned_sets,
+               scored_min_reps, scored_max_reps,
+               scored_rir, planned_rir, scored_rpe, planned_rpe
         FROM workout_log
         WHERE exercise = ? COLLATE NOCASE
-        ORDER BY id DESC
-        LIMIT 1
+        ORDER BY created_at DESC, id DESC
         """,
-        (exercise_name,),
+        (exercise_row["exercise_name"],),
     )
-    if not row:
-        return None
-
+    zero_allowed = _zero_weight_is_valid(exercise_row)
     default = DEFAULT_ESTIMATE
-    weight = float(row["weight"] if row["weight"] is not None else default["weight"])
-    min_rep = int(row["min_rep"] if row["min_rep"] is not None else default["min_rep"])
-    max_rep = int(row["max_rep"] if row["max_rep"] is not None else default["max_rep"])
-    return {
-        "weight": weight,
-        "sets": int(row["sets"] if row["sets"] is not None else default["sets"]),
-        "min_rep": min_rep,
-        "max_rep": max_rep,
-        "rir": int(row["rir"] if row["rir"] is not None else default["rir"]),
-        "rpe": float(row["rpe"] if row["rpe"] is not None else default["rpe"]),
-        "source": "log",
-        "reason": "log",
-        "trace": _build_log_trace(
-            weight=weight, reps_low=min_rep, reps_high=max_rep, system=system
-        ),
-    }
+
+    for row in rows:
+        low = _performed_rep_count(row.get("scored_min_reps"))
+        high = _performed_rep_count(row.get("scored_max_reps"))
+        counted = [count for count in (low, high) if count is not None]
+        if not counted:
+            continue
+        min_rep = low if low is not None else counted[0]
+        max_rep = high if high is not None else counted[0]
+
+        weight = _usable_log_weight(row.get("scored_weight"), zero_allowed=zero_allowed)
+        weight_basis = "scored"
+        if weight is None:
+            weight = _usable_log_weight(row.get("planned_weight"), zero_allowed=zero_allowed)
+            weight_basis = "planned"
+        if weight is None:
+            continue
+
+        planned_fields: list[str] = ["weight"] if weight_basis == "planned" else []
+        default_fields: list[str] = []
+
+        if row.get("planned_sets") is not None:
+            sets = int(row["planned_sets"])
+        else:
+            sets = int(default["sets"])
+            default_fields.append("sets")
+
+        effort: dict[str, Any] = {}
+        for field in ("rir", "rpe"):
+            if row.get(f"scored_{field}") is not None:
+                effort[field] = row[f"scored_{field}"]
+            elif row.get(f"planned_{field}") is not None:
+                effort[field] = row[f"planned_{field}"]
+                planned_fields.append(field)
+            else:
+                effort[field] = default[field]
+                default_fields.append(field)
+        rir = int(effort["rir"])
+        rpe = float(effort["rpe"])
+
+        return {
+            "weight": weight,
+            "sets": sets,
+            "min_rep": min_rep,
+            "max_rep": max_rep,
+            "rir": rir,
+            "rpe": rpe,
+            "source": "log",
+            "reason": "log",
+            "trace": _build_log_trace(
+                weight=weight,
+                reps_low=min_rep,
+                reps_high=max_rep,
+                system=system,
+                sets=sets,
+                rir=rir,
+                rpe=rpe,
+                weight_basis=weight_basis,
+                planned_fields=planned_fields,
+                default_fields=default_fields,
+            ),
+        }
+    return None
 
 
 def _lookup_related_learned_calibration(
@@ -360,21 +440,31 @@ def _estimate_from_profile(
     tier = classify_tier(exercise_row)
     if tier == "excluded":
         return None
+    # A muscle-list fallback keeps the tier the exercise has without its
+    # exact-name complex classification; only its direct reference earns the
+    # complex tier.
+    fallback_tier = classify_tier(exercise_row, include_exact_names=False)
 
     primary_muscle = normalize_muscle(exercise_row.get("primary_muscle_group"))
     lift_chain = MUSCLE_TO_KEY_LIFT.get(primary_muscle or "", [])
 
-    target_is_per_hand = normalize_equipment(exercise_row.get("equipment")) == "Dumbbells"
+    equipment = exercise_row.get("equipment")
+    target_is_per_hand = normalize_equipment(equipment) == "Dumbbells"
 
-    direct_lift_key = _match_direct_lift_key(exercise_row.get("exercise_name", ""))
+    direct_lift_key, direct_origin = direct_lift_match(
+        exercise_row.get("exercise_name", ""), equipment
+    )
 
-    candidates: list[tuple[str, bool]] = []
+    candidates: list[tuple[str, bool, str]] = []
     if direct_lift_key:
-        candidates.append((direct_lift_key, False))
+        candidates.append((direct_lift_key, False, "direct"))
     for index, lift_key in enumerate(lift_chain):
         if direct_lift_key and lift_key == direct_lift_key:
             continue
-        candidates.append((lift_key, index > 0 or direct_lift_key is not None))
+        # An exact-name match keeps the muscle-list factors it had without a
+        # key; a keyword match discounts every muscle-list entry, as before.
+        is_cross = index > 0 or direct_origin == "keyword"
+        candidates.append((lift_key, is_cross, "cross_muscle" if is_cross else "muscle"))
 
     if not candidates:
         return None
@@ -385,10 +475,8 @@ def _estimate_from_profile(
         for row in preferences
         if row.get("tier") and row.get("rep_range")
     }
-    preset_key = preference_by_tier.get(tier, DEFAULT_PREFERENCES[tier])
-    preset = REP_RANGE_PRESETS[preset_key]
 
-    for lift_key, is_cross in candidates:
+    for lift_key, is_cross, reference_match in candidates:
         lift = lifts_by_key.get(lift_key)
         if not lift:
             continue
@@ -399,8 +487,12 @@ def _estimate_from_profile(
         if reps <= 0 or (weight <= 0 and not is_bodyweight_reference):
             continue
 
+        candidate_tier = tier if reference_match == "direct" else fallback_tier
+        preset_key = preference_by_tier.get(candidate_tier, DEFAULT_PREFERENCES[candidate_tier])
+        preset = REP_RANGE_PRESETS[preset_key]
         cross_factor = CROSS_FALLBACK_FACTOR if is_cross else 1.0
         reason = "profile_cross" if is_cross else "profile"
+        tier_fallback_lift_key = direct_lift_key if candidate_tier != tier else None
 
         if is_bodyweight_reference:
             copied_reps = max(reps, 1)
@@ -421,6 +513,9 @@ def _estimate_from_profile(
                     preset=preset,
                     target_exercise_name=exercise_row.get("exercise_name", ""),
                     target_primary_muscle=primary_muscle,
+                    equipment=equipment,
+                    reference_match=reference_match,
+                    tier_fallback_lift_key=tier_fallback_lift_key,
                 ),
             }
 
@@ -430,7 +525,7 @@ def _estimate_from_profile(
 
         reference_tier = KEY_LIFT_TIER.get(lift_key, "complex")
         tier_multiplier = min(
-            TIER_RATIOS[tier] / TIER_RATIOS[reference_tier],
+            TIER_RATIOS[candidate_tier] / TIER_RATIOS[reference_tier],
             1.0,
         )
         basis_factor = _load_basis_factor(lift_key, target_is_per_hand)
@@ -438,8 +533,8 @@ def _estimate_from_profile(
         pre_round_weight = target_1rm * preset["pct_1rm"]
         working_weight = round_weight(
             pre_round_weight,
-            exercise_row.get("equipment"),
-            tier,
+            equipment,
+            candidate_tier,
             measurement_system=measurement_system,
         )
         return {
@@ -459,7 +554,7 @@ def _estimate_from_profile(
                 is_cross=is_cross,
                 reference_1rm=reference_1rm,
                 reference_tier=reference_tier,
-                target_tier=tier,
+                target_tier=candidate_tier,
                 tier_multiplier=tier_multiplier,
                 cross_factor=cross_factor,
                 basis_factor=basis_factor,
@@ -468,9 +563,11 @@ def _estimate_from_profile(
                 target_1rm=target_1rm,
                 pre_round_weight=pre_round_weight,
                 working_weight=working_weight,
-                equipment=exercise_row.get("equipment"),
+                equipment=equipment,
                 target_exercise_name=exercise_row.get("exercise_name", ""),
                 target_primary_muscle=primary_muscle,
+                reference_match=reference_match,
+                tier_fallback_lift_key=tier_fallback_lift_key,
             ),
         }
 

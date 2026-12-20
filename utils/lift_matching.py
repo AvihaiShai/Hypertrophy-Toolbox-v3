@@ -4,14 +4,18 @@ Extracted from ``profile_estimator.py`` so both the estimator and
 ``strength_calibration.py`` can reference the matching logic without a
 circular import chain.
 
-The ``DIRECT_LIFT_MATCHERS`` table and the ``match_direct_lift_key()``
-function are the only public API. Order in ``DIRECT_LIFT_MATCHERS``
-matters: longer/more-specific keywords must come before shorter ones
-(e.g. "weighted pull up" before "pull up").
+Public API: the ``DIRECT_LIFT_MATCHERS`` keyword table, the
+``EXACT_NAME_DIRECT_LIFTS`` table, ``base_exercise_name()``,
+``direct_lift_match()`` and ``match_direct_lift_key()``. Order in
+``DIRECT_LIFT_MATCHERS`` matters: longer/more-specific keywords must come
+before shorter ones (e.g. "weighted pull up" before "pull up").
 """
 from __future__ import annotations
 
-from typing import Optional
+import re
+from typing import Literal, Optional
+
+from utils.normalization import normalize_equipment
 
 # Exercise-name keywords that map directly to a key_lift slug. When the
 # exercise being estimated matches one of these, the corresponding lift is
@@ -177,19 +181,84 @@ DIRECT_LIFT_MATCHERS: tuple[tuple[str, str], ...] = (
 )
 
 
-def match_direct_lift_key(exercise_name: str) -> Optional[str]:
+# Catalog names matched as whole names, never as substrings, and only for
+# Barbell equipment. A substring rule cannot express these decisions:
+# "barbell squat" is inside "Safety Barbell Squat", which keeps its accessory
+# tier, and "bench press" is inside every incline press. Keys are base names
+# (see ``base_exercise_name``).
+EXACT_NAME_DIRECT_LIFTS: dict[str, str] = {
+    "squat": "barbell_back_squat",
+    "barbell squat": "barbell_back_squat",
+    "barbell full squat": "barbell_back_squat",
+    "barbell high bar squat": "barbell_back_squat",
+    "barbell low bar squat": "barbell_back_squat",
+    "barbell pause box squat": "barbell_back_squat",
+    "barbell pause squat": "barbell_back_squat",
+    "barbell tap pause squat": "barbell_back_squat",
+    "barbell zercher squat": "barbell_back_squat",
+    "safety barbell squat": "barbell_back_squat",
+    "bench press": "barbell_bench_press",
+    "barbell close grip bench press": "barbell_bench_press",
+    "barbell decline bench press": "barbell_bench_press",
+    "barbell hooklying bench press": "barbell_bench_press",
+    "barbell larsen bench press": "barbell_bench_press",
+    "barbell reverse grip bench press": "barbell_bench_press",
+    "barbell floor press": "barbell_bench_press",
+    "barbell spoto press": "barbell_bench_press",
+    "barbell pronated row": "barbell_row",
+    "barbell supinated row": "barbell_row",
+    "barbell j m press": "jm_press",
+}
+
+EXACT_NAME_EQUIPMENT = "Barbell"
+
+_FOCUS_SUFFIX = re.compile(r"\s+-\s+[a-z][a-z ]*\s+focused$")
+
+DirectMatchOrigin = Literal["exact_name", "keyword"]
+
+
+def base_exercise_name(exercise_name: Optional[str]) -> str:
+    """Lower-case the name, collapse whitespace and drop a trailing
+    `` - <muscle> focused`` catalog suffix."""
+    collapsed = " ".join(str(exercise_name or "").lower().split())
+    return _FOCUS_SUFFIX.sub("", collapsed)
+
+
+def is_exact_name_equipment(equipment: Optional[str]) -> bool:
+    return normalize_equipment(equipment) == EXACT_NAME_EQUIPMENT
+
+
+def direct_lift_match(
+    exercise_name: str, equipment: Optional[str] = None
+) -> tuple[Optional[str], Optional[DirectMatchOrigin]]:
+    """Return ``(lift_key, origin)`` for the exercise, or ``(None, None)``.
+
+    The exact-name table is consulted first, and only for Barbell equipment;
+    a call without equipment is keyword-only.
+    """
+    if not exercise_name:
+        return None, None
+    if is_exact_name_equipment(equipment):
+        exact_key = EXACT_NAME_DIRECT_LIFTS.get(base_exercise_name(exercise_name))
+        if exact_key:
+            return exact_key, "exact_name"
+    name = exercise_name.lower()
+    for keyword, lift_key in DIRECT_LIFT_MATCHERS:
+        if keyword in name:
+            return lift_key, "keyword"
+    return None, None
+
+
+def match_direct_lift_key(
+    exercise_name: str, equipment: Optional[str] = None
+) -> Optional[str]:
     """Return the key_lift slug that directly matches the given exercise name.
 
     Used to bypass the muscle-chain cross_factor penalty when the exercise
     being estimated is itself one of the questionnaire reference lifts
     (e.g. estimating "Barbell Romanian Deadlift" should use the user's
     ``romanian_deadlift`` reference directly, not fall through Hamstrings'
-    leg_curl-first chain).
+    leg_curl-first chain). Pass ``equipment`` to include the Barbell
+    exact-name table.
     """
-    name = (exercise_name or "").lower()
-    if not name:
-        return None
-    for keyword, lift_key in DIRECT_LIFT_MATCHERS:
-        if keyword in name:
-            return lift_key
-    return None
+    return direct_lift_match(exercise_name, equipment)[0]

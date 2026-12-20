@@ -62,7 +62,7 @@ function applyEstimateToWorkoutControls(estimate) {
 
     const provenance = document.getElementById('workout-estimate-provenance');
     if (provenance) {
-        provenance.textContent = estimateProvenanceLabel(resolved.source);
+        provenance.textContent = estimateProvenanceLabel(resolved.source, resolved);
     }
 
     updateLearnedBadge(resolved);
@@ -318,7 +318,7 @@ function renderEstimateTrace(estimate) {
 
     const headline = document.createElement('p');
     headline.className = 'workout-estimate-trace-headline';
-    headline.textContent = traceHeadline(trace.source);
+    headline.textContent = traceHeadline(trace.source, trace);
     container.appendChild(headline);
 
     const list = document.createElement('ul');

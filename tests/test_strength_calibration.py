@@ -594,3 +594,154 @@ def test_calibration_dashboard_adds_promotion_annotations(
     assert row["lift_label"] == "Barbell Bench Press"
     assert row["promote_weight_kg"] == 100.0
     assert row["promote_reps"] == 8
+
+
+# --------------------------------------------------------------------------- #
+# Issue #977 — exact-name matches in recompute, transfer and promotion
+# --------------------------------------------------------------------------- #
+
+def _scored_set(db, name, weight=100.0, reps=5):
+    from tests.suggestion_support import log_row
+
+    return log_row(db, name, scored_weight=weight, scored_min_reps=reps, scored_max_reps=reps, scored_rir=2)
+
+
+def _stored_lift_key(db, name):
+    row = _calibration_row(db, name)
+    assert row is not None, f"no learned row for {name}"
+    return row["lift_key"]
+
+
+def test_recompute_sets_lift_key_for_newly_matched_name(clean_db):
+    from tests.suggestion_support import seed_exercise
+
+    name = seed_exercise(clean_db, "Barbell Pause Squat")
+    _scored_set(clean_db, name)
+    update_calibration_for_exercise(name, db=clean_db)
+    assert _stored_lift_key(clean_db, name) == "barbell_back_squat"
+
+
+@pytest.mark.parametrize(
+    "ratio_source_key, kept",
+    [("barbell_back_squat", True), ("barbell_bench_press", False), (None, True)],
+    ids=["match", "mismatch", "null"],
+)
+def test_transfer_source_key_check_applies_to_newly_keyed_source(clean_db, ratio_source_key, kept):
+    from tests.suggestion_support import insert_transfer_ratio, learned_related_source, seed_exercise
+    from utils.strength_calibration import get_related_calibration_candidate
+
+    source = seed_exercise(clean_db, "Barbell Pause Squat")
+    target = seed_exercise(clean_db, "Dumbbell Front Rack Squat")
+    learned_related_source(clean_db, source)
+    assert _stored_lift_key(clean_db, source) == "barbell_back_squat"
+    insert_transfer_ratio(clean_db, source, target, source_key=ratio_source_key)
+    target_row = clean_db.fetch_one("SELECT * FROM exercises WHERE exercise_name = ?", (target,))
+    candidate = get_related_calibration_candidate(target_row, db=clean_db)
+    assert (candidate is not None) is kept
+
+
+@pytest.mark.parametrize(
+    "ratio_target_key, kept",
+    [(None, True), ("barbell_row", True), ("barbell_back_squat", False)],
+    ids=["null", "match", "conflict"],
+)
+def test_transfer_target_key_check_applies_to_newly_keyed_target(clean_db, ratio_target_key, kept):
+    from tests.suggestion_support import insert_transfer_ratio, learned_related_source, seed_exercise
+    from utils.strength_calibration import get_related_calibration_candidate
+
+    source = seed_exercise(clean_db, "Barbell Front Squat Olympic")
+    target = seed_exercise(clean_db, "Barbell Pronated Row")
+    learned_related_source(clean_db, source)
+    insert_transfer_ratio(clean_db, source, target, target_key=ratio_target_key)
+    target_row = clean_db.fetch_one("SELECT * FROM exercises WHERE exercise_name = ?", (target,))
+    candidate = get_related_calibration_candidate(target_row, db=clean_db)
+    assert (candidate is not None) is kept
+    if candidate is not None:
+        assert candidate["target_lift_key"] == "barbell_row"
+
+
+def test_accessory_exact_name_match_is_not_promotable(client, clean_db):
+    from tests.suggestion_support import seed_exercise
+    from utils.strength_calibration import set_calibration_mode
+
+    set_calibration_mode("suggest", db=clean_db)
+    name = seed_exercise(clean_db, "Barbell Pause Squat")
+    _scored_set(clean_db, name)
+    update_calibration_for_exercise(name, db=clean_db)
+
+    assert resolve_promotion_target(name, db=clean_db) is None
+    row = get_calibration_dashboard(db=clean_db)["learned"][0]
+    assert (row["promotable"], row["lift_key"]) == (False, None)
+    response = client.post("/api/user_profile/calibration/promote", json={"exercise": name})
+    assert response.status_code == 400
+    assert response.get_json()["error"]["code"] == "NOT_PROMOTABLE"
+    assert clean_db.fetch_all("SELECT * FROM user_profile_lifts") == []
+
+
+@pytest.mark.parametrize(
+    "name, lift_key",
+    [("Barbell Low Bar Squat - glutes focused", "barbell_back_squat"),
+     ("Bench Press", "barbell_bench_press"),
+     ("Barbell Supinated Row", "barbell_row"),
+     ("Barbell J M Press", "jm_press")],
+)
+def test_complex_exact_names_and_j_m_press_are_promotable(clean_db, name, lift_key):
+    from tests.suggestion_support import seed_exercise
+
+    name = seed_exercise(clean_db, name)
+    _scored_set(clean_db, name, weight=100.0, reps=5)
+    update_calibration_for_exercise(name, db=clean_db)
+    target = resolve_promotion_target(name, db=clean_db)
+    assert target is not None
+    assert (target["lift_key"], target["weight_kg"], target["reps"]) == (lift_key, 100.0, 5)
+
+
+def test_keyword_match_with_a_different_tier_stays_promotable(clean_db):
+    from tests.suggestion_support import seed_exercise
+    from utils.profile_estimator import KEY_LIFT_TIER, classify_tier
+
+    name = seed_exercise(clean_db, "Face Pull")
+    row = clean_db.fetch_one("SELECT * FROM exercises WHERE exercise_name = ?", (name,))
+    assert classify_tier(row) != KEY_LIFT_TIER["face_pulls"]
+    _scored_set(clean_db, name, weight=30.0, reps=12)
+    update_calibration_for_exercise(name, db=clean_db)
+    target = resolve_promotion_target(name, db=clean_db)
+    assert target is not None and target["lift_key"] == "face_pulls"
+
+
+def test_newly_keyed_promotion_warns_before_overwrite_and_cancel_changes_nothing(clean_db):
+    from tests.suggestion_support import seed_exercise
+
+    name = seed_exercise(clean_db, "Barbell Low Bar Squat")
+    _scored_set(clean_db, name, weight=120.0, reps=5)
+    update_calibration_for_exercise(name, db=clean_db)
+    clean_db.execute_query(
+        "INSERT INTO user_profile_lifts (lift_key, weight_kg, reps, updated_at) "
+        "VALUES ('barbell_back_squat', 90.0, 6, CURRENT_TIMESTAMP)"
+    )
+    learned_before = _calibration_row(clean_db, name)
+
+    preview = resolve_promotion_target(name, db=clean_db)
+    assert preview is not None
+    assert preview["existing_reference"] == {"weight_kg": 90.0, "reps": 6}
+    blocked = promote_calibration_to_profile(name, db=clean_db)
+    assert blocked["status"] == "exists"
+
+    saved = clean_db.fetch_one("SELECT weight_kg, reps FROM user_profile_lifts WHERE lift_key = 'barbell_back_squat'")
+    assert (saved["weight_kg"], saved["reps"]) == (90.0, 6)
+    assert _calibration_row(clean_db, name) == learned_before
+
+
+def test_reading_promotion_never_rewrites_a_stored_lift_key(clean_db):
+    from tests.suggestion_support import seed_exercise
+
+    name = seed_exercise(clean_db, "Barbell Low Bar Squat")
+    _scored_set(clean_db, name)
+    update_calibration_for_exercise(name, db=clean_db)
+    clean_db.execute_query(
+        "UPDATE learned_strength_calibrations SET lift_key = NULL WHERE exercise_name = ?", (name,)
+    )
+    target = resolve_promotion_target(name, db=clean_db)
+    assert target is not None and target["lift_key"] == "barbell_back_squat"
+    get_calibration_dashboard(db=clean_db)
+    assert _stored_lift_key(clean_db, name) is None

@@ -805,6 +805,116 @@ test.describe('Workout Plan Page', () => {
     expect(href).toMatch(/\/user_profile.*barbell_bench_press/);
   });
 
+  test('a partial log row yields the Profile back-squat suggestion, muscle-based until the direct field is saved (#977 AC1)', async ({ page }) => {
+    const LOW_BAR = 'Barbell Low Bar Squat';
+    const GLUTES = 'Barbell Low Bar Squat - glutes focused';
+    const LIFT_KEYS = ['barbell_back_squat', 'hip_thrust'];
+    const TIERS = ['complex', 'accessory', 'isolated'];
+    const okPost = async (url: string, data: unknown) => {
+      const response = await page.request.post(url, { data });
+      expect(response.ok(), `${url} should succeed`).toBeTruthy();
+      return response;
+    };
+
+    // Saved values to restore: units from the API, lifts and presets from the
+    // server-rendered Profile page (there is no JSON read for them).
+    const units = (await (await page.request.get('/api/user_profile/measurement_system')).json()).data.measurement_system;
+    const profileHtml = await (await page.request.get('/user_profile')).text();
+    const inputValue = (id: string) => {
+      const match = profileHtml.match(new RegExp(`id="${id}"[^>]*?value="([^"]*)"`));
+      expect(match, `${id} rendered on /user_profile`).not.toBeNull();
+      return match![1] === '' ? null : Number(match![1]);
+    };
+    const savedLifts = LIFT_KEYS.map((key) => ({
+      lift_key: key, weight_kg: inputValue(`lift-${key}-weight`), reps: inputValue(`lift-${key}-reps`),
+    }));
+    const savedPresets = Object.fromEntries(TIERS.map((tier) => {
+      const match = profileHtml.match(new RegExp(`name="${tier}" value="(\\w+)" checked`));
+      expect(match, `${tier} preset rendered on /user_profile`).not.toBeNull();
+      return [tier, match![1]];
+    }));
+    const createdLogIds: number[] = [];
+
+    const selectAndReadEstimate = async (exercise: string) => {
+      const estimated = page.waitForResponse((r) => r.url().includes('/api/user_profile/estimate')
+        && new URL(r.url()).searchParams.get('exercise') === exercise);
+      await page.locator(SELECTORS.EXERCISE_SEARCH).selectOption(exercise);
+      await estimated;
+      await waitForWorkoutPlanReady(page);
+    };
+    const openMath = async () => {
+      const toggle = page.locator('#workout-estimate-trace-toggle');
+      if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+      const container = page.locator('#workout-estimate-trace');
+      await expect(container).toBeVisible();
+      return container;
+    };
+
+    try {
+      await okPost('/api/user_profile/measurement_system', { measurement_system: 'metric' });
+      await okPost('/api/user_profile/preferences', { complex: 'heavy', accessory: 'moderate', isolated: 'light' });
+      await okPost('/api/user_profile/lifts', [
+        { lift_key: 'barbell_back_squat', weight_kg: null, reps: null },
+        { lift_key: 'hip_thrust', weight_kg: 40, reps: 6 },
+      ]);
+      await okPost('/add_exercise', {
+        routine: 'GYM - Full Body - Workout A', exercise: LOW_BAR, sets: 3,
+        min_rep_range: 6, max_rep_range: 8, rir: 2, rpe: 8, weight: 40,
+      });
+      await okPost('/export_to_workout_log', {});
+      const logs = (await (await page.request.get('/get_workout_logs')).json()).data as Array<{ id: number; exercise: string }>;
+      const logRow = logs.find((row) => row.exercise === LOW_BAR);
+      expect(logRow, 'the exported log row').toBeTruthy();
+      createdLogIds.push(logRow!.id);
+      await okPost('/update_workout_log', { id: logRow!.id, updates: { scored_weight: 2.5 } });
+
+      await page.reload();
+      await waitForWorkoutPlanReady(page);
+      await chooseRoutineDay(page, 'Workout A');
+
+      // Direct field blank: the glute-focused squat keeps its hip-thrust estimate, labelled muscle-based.
+      await selectAndReadEstimate(GLUTES);
+      await expect(page.locator('#weight')).toHaveValue('26.25');
+      await expect(page.locator('#workout-estimate-provenance')).toHaveText('from your profile (muscle-based)');
+      const muscleMath = await openMath();
+      await expect(muscleMath).toContainText('Muscle-based estimate from your saved reference lift');
+      await expect(muscleMath).toContainText('Accessory tier used because no direct Barbell Back Squat reference is saved.');
+
+      // Save the direct field, reselect: a fresh fetch now uses it directly.
+      await okPost('/api/user_profile/lifts', [{ lift_key: 'barbell_back_squat', weight_kg: 90, reps: 6 }]);
+      await selectAndReadEstimate(LOW_BAR);
+      await selectAndReadEstimate(GLUTES);
+      await expect(page.locator('#weight')).toHaveValue('91.25');
+      await expect(page.locator('#workout-estimate-provenance')).toHaveText('from your profile');
+
+      // AC1: the weight-only log row for the low-bar squat is skipped.
+      await selectAndReadEstimate(LOW_BAR);
+      await expect(page.locator('#weight')).toHaveValue('91.25');
+      await expect(page.locator('#min_rep')).toHaveValue('4');
+      await expect(page.locator('#max_rep_range')).toHaveValue('6');
+      await expect(page.locator('#rir')).toHaveValue('1');
+      await expect(page.locator('#workout-estimate-provenance')).toHaveText('from your profile');
+      const math = await openMath();
+      await expect(math).toContainText('From your saved reference lift');
+      await expect(math).toContainText('Barbell Back Squat 90 kg × 6');
+      await expect(math).toContainText('Preset: Heavy');
+
+      const plan = (await (await page.request.get('/get_workout_plan')).json()).data as Array<{ exercise: string; weight: number }>;
+      expect(plan.filter((row) => row.exercise === LOW_BAR).map((row) => row.weight)).toEqual([40]);
+      const after = (await (await page.request.get('/get_workout_logs')).json()).data as Array<{ id: number; scored_weight: number; scored_max_reps: number | null }>;
+      const kept = after.find((row) => row.id === logRow!.id);
+      expect([kept?.scored_weight, kept?.scored_max_reps]).toEqual([2.5, null]);
+    } finally {
+      for (const id of createdLogIds) {
+        await page.request.post('/delete_workout_log', { data: { id } });
+      }
+      await resetWorkoutPlan(page);
+      await okPost('/api/user_profile/lifts', savedLifts);
+      await okPost('/api/user_profile/preferences', savedPresets);
+      await okPost('/api/user_profile/measurement_system', { measurement_system: units });
+    }
+  });
+
   test('generate starter plan modal opens', async ({ page }) => {
     // Click generate starter plan button
     await moreButton(page).click();
