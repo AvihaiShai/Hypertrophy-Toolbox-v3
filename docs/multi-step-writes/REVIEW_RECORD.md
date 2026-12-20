@@ -76,9 +76,25 @@ still persists.
 
 | Function | File | Why it is outside the fix list |
 |---|---|---|
-| Schema setup: `init_runtime`, `_apply_schema_upgrade`, `run_all_initializers`, `initialize_database`, `initialize_exercise_order`, `convert_legacy_schema`, `legacy_upgrade._rebuild`, `_populate_missing_mappings`, `repair_october_volumes`, `upgrade_catalog_from_seed`, `_apply_catalog`, `upgrade_protected_catalog` | `utils/runtime_init.py:72`, `:149`; `utils/schema_registry.py`; `utils/db_initializer.py:526`; `utils/legacy_upgrade.py:418`, `:347`, `:392`, `:384`; `utils/catalog_upgrade.py:230`, `:322`, `:265` | These create or upgrade tables at startup or after Erase. A schema upgrade of an existing database runs inside `migration_transaction` (`utils/database.py`), which commits once at the end, after the startup pre-upgrade check. The catalog import also runs inside `migration_transaction`. The ordinary initializers create missing tables and columns and can be re-run. The owner chose to exempt schema setup by function name. |
+| Schema setup: `init_runtime`, `_apply_schema_upgrade`, `run_all_initializers`, `initialize_database`, `_initialize_base`, `_initialize_isolated_muscles_table`, `_initialize_user_selection_table`, `_initialize_workout_log_table`, `initialize_exercise_order`, `convert_legacy_schema`, `legacy_upgrade._rebuild`, `_populate_missing_mappings`, `repair_october_volumes`, `upgrade_catalog_from_seed`, `_apply_catalog`, `upgrade_protected_catalog` | `utils/runtime_init.py:72`, `:149`; `utils/schema_registry.py`; `utils/db_initializer.py:526`, `:564`, `:233`, `:252`, `:306`; `utils/legacy_upgrade.py:418`, `:347`, `:392`, `:384`; `utils/catalog_upgrade.py:230`, `:322`, `:265` | These create or upgrade tables at startup or after Erase. A schema upgrade of an existing database runs inside `migration_transaction` (`utils/database.py`), which commits once at the end, after the startup pre-upgrade check. The catalog import also runs inside `migration_transaction`. The ordinary initializers create missing tables and columns and can be re-run. A table initializer drops a table in only two cases: `_drop_unsupported_layout` (`utils/db_initializer.py:163`) drops one whose layout is unsupported and refuses while it holds rows, and the plan and log initializers drop their table under `TESTING=1`. The owner chose to exempt schema setup by function name. |
 | `normalize_and_rebuild_eim` | `utils/maintenance.py:107` | A multi-step save on `main`. Issue #967 replaces it with a refusal, in separate work. |
 | `create_startup_backup` | `utils/auto_backup.py:92` | A file write, not a database write: a failed copy can leave a partial snapshot file. Moved to #984 together with the question of whether Erase may go ahead without a snapshot. |
+
+## The check for new multi-step saves
+
+`tests/test_multi_step_write_guard.py` scans `app.py`, `routes/` and `utils/` and fails when a
+function makes two committing writes, or one inside a loop, outside `commit=False`. A call to
+a function that itself commits counts as a write.
+
+A reviewed function that still has that shape passes only as a named exception. The exceptions
+are listed by function name in that test, each with its reason, and each must agree with a
+verdict in this record: the schema-setup functions the check flags, the single-statement
+helpers with two exclusive branches, `update_calibration_for_exercise`,
+`_repair_known_exercise_metadata`, and `normalize_and_rebuild_eim` until #967 replaces it. An
+entry for a function that no longer exists, or no longer has the shape, fails the check.
+
+What the check cannot see is listed in the test's module docstring. The main gaps are a route
+that calls several writing services one after another, and a write paired with a file write.
 
 ## Known limitation of the `delete_backup` and `ExerciseManager` fixes
 
