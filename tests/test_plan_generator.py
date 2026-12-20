@@ -72,6 +72,32 @@ def test_imperial_starter_weight_unchanged_for_reclassified_barbell(experience):
         ), name
 
 
+@pytest.mark.parametrize("experience", ["novice", "intermediate", "advanced"])
+@pytest.mark.parametrize(
+    "name", ["Barbell Incline Bench Press", "Dumbbell Incline Bench Press", "Incline Dumbbell Press"]
+)
+def test_imperial_starter_weight_unchanged_for_978_complex_inclines(experience, name):
+    """Issue #978: the three standard incline names become complex. Horizontal-push
+    bases are at least 40 kg (about 88 lb), above the 45 lb barbell floor, and
+    dumbbells have no floor, so the generated load equals the accessory-tier load."""
+    from tests.suggestion_support import seed_row
+    from utils.movement_patterns import derive_missing_patterns
+    from utils.plan_generator import ESTIMATED_WEIGHTS
+    from utils.profile_estimator import classify_tier, round_weight
+
+    calculator = PrescriptionCalculator(GeneratorConfig(experience_level=experience, measurement_system="imperial"))
+    row = seed_row(name)
+    derive_missing_patterns([row])
+    assert (classify_tier(row), classify_tier(row, include_exact_names=False)) == ("complex", "accessory")
+    pattern = MovementPattern(row["movement_pattern"])
+    assert pattern is MovementPattern.HORIZONTAL_PUSH
+    base = ESTIMATED_WEIGHTS[pattern.value][experience]
+    assert base >= 40.0
+    assert calculator.get_estimated_weight(pattern, exercise=row) == round_weight(
+        base, row["equipment"], "accessory", measurement_system="imperial"
+    )
+
+
 class TestMovementPatternClassification:
     """Tests for exercise classification into movement patterns."""
     

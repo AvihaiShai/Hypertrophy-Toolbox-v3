@@ -80,7 +80,7 @@ def _seed_high_confidence_bench_source(
     return calibration
 
 
-def _insert_bench_to_incline_ratio(clean_db):
+def _insert_bench_to_incline_ratio(clean_db, target_lift_key="incline_dumbbell_bench_press"):
     clean_db.execute_query(
         """
         INSERT INTO exercise_transfer_ratios (
@@ -93,7 +93,7 @@ def _insert_bench_to_incline_ratio(clean_db):
             BENCH,
             INCLINE_DB_BENCH,
             "barbell_bench_press",
-            "incline_bench_press",
+            target_lift_key,
             0.72,
             "total_to_per_hand",
             "manual",
@@ -310,6 +310,26 @@ def test_related_enabled_with_ratio_surfaces_related_source(
     expected_target_e1rm = source["estimated_1rm"] * 0.72 * 0.5
     assert estimate["trace"]["steps"][2]["value"] == f"~{expected_target_e1rm:g} kg e1RM"
     assert estimate["weight"] == 39.0
+
+
+def test_related_ratio_on_old_total_key_is_skipped_for_per_hand_target(
+    client, clean_db, exercise_factory, workout_plan_factory, workout_log_factory
+):
+    # #978: the incline dumbbell target now matches its per-hand key, so a
+    # ratio written against the old total key conflicts and is not used.
+    _seed_related_bench_pair(exercise_factory)
+    _seed_high_confidence_bench_source(clean_db, workout_plan_factory, workout_log_factory)
+    _insert_bench_to_incline_ratio(clean_db, target_lift_key="incline_bench_press")
+    set_calibration_settings(
+        "suggest", db=clean_db, allow_related_exercise_learning=True
+    )
+
+    resp = client.get(
+        "/api/user_profile/estimate", query_string={"exercise": INCLINE_DB_BENCH}
+    )
+    estimate = resp.get_json()["data"]
+    assert estimate["source"] == "default"
+    assert estimate["reason"] == "default_no_reference"
 
 
 def test_exact_target_log_outranks_related_transfer(

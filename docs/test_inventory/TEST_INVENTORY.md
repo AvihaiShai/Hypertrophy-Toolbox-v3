@@ -12,12 +12,12 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1326** |
+| Playwright tests (chromium) | **1338** |
 | Playwright spec files | **36** |
-| Required functional gate — `E2E Functional (Chromium)` | **1032** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **7139** across 180 files |
-| pytest test files (all) | **181** |
-| JS unit cases (Vitest) | **564** across 24 files |
+| Required functional gate — `E2E Functional (Chromium)` | **1044** tests across 25 specs |
+| pytest collected nodes (deterministic subset) | **7313** across 182 files |
+| pytest test files (all) | **183** |
+| JS unit cases (Vitest) | **575** across 25 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
 
 The required-functional figure is derived from the `e2e-functional-shard` job in `.github/workflows/ci.yml`, not typed in, so it cannot disagree with what CI runs.
@@ -39,7 +39,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `fatigue-context.spec.ts` | 7 | — |
 | `fatigue-stage4-smokes.spec.ts` | 5 | yes |
 | `fatigue.spec.ts` | 27 | yes |
-| `learned-calibration.spec.ts` | 9 | yes |
+| `learned-calibration.spec.ts` | 14 | yes |
 | `listener-cleanup.spec.ts` | 3 | — |
 | `measurement-units.spec.ts` | 25 | — |
 | `nav-dropdown.spec.ts` | 44 | yes |
@@ -52,7 +52,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `summary-pages.spec.ts` | 40 | yes |
 | `superset-edge-cases.spec.ts` | 17 | yes |
 | `ui-hardening.spec.ts` | 47 | yes |
-| `user-profile.spec.ts` | 52 | yes |
+| `user-profile.spec.ts` | 58 | yes |
 | `validation-boundary.spec.ts` | 27 | yes |
 | `visual-baseline-thumbnails.spec.ts` | 18 | — |
 | `visual-field-separator.spec.ts` | 48 | yes |
@@ -61,7 +61,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `volume-splitter.spec.ts` | 124 | yes |
 | `workout-log.spec.ts` | 41 | yes |
 | `workout-plan-desktop-contract.spec.ts` | 16 | — |
-| `workout-plan.spec.ts` | 165 | yes |
+| `workout-plan.spec.ts` | 166 | yes |
 
 ## pytest files
 
@@ -81,7 +81,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_body_fat.py` | 43 |
 | `tests/test_bootstrap_version_contract.py` | 3 |
 | `tests/test_braces_override_contracts.py` | 4 |
-| `tests/test_calibration_integration.py` | 28 |
+| `tests/test_calibration_integration.py` | 29 |
 | `tests/test_catalog_invariants.py` | 2 |
 | `tests/test_catalog_seed.py` | 4 |
 | `tests/test_catalog_seed_bootstrap.py` | 10 |
@@ -151,7 +151,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_harness_isolation.py` | 3 |
 | `tests/test_historical_startup_upgrade.py` | 253 |
 | `tests/test_k62_diagnostic.py` | 5 |
-| `tests/test_lift_matching.py` | 8 |
+| `tests/test_lift_matching.py` | 15 |
 | `tests/test_local_first_assets.py` | 38 |
 | `tests/test_logger.py` | 16 |
 | `tests/test_maintenance.py` | 29 |
@@ -164,7 +164,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_packaging_contract.py` | 5 |
 | `tests/test_pattern_coverage.py` | 24 |
 | `tests/test_phase3_features.py` | 19 |
-| `tests/test_plan_generator.py` | 47 |
+| `tests/test_plan_generator.py` | 56 |
 | `tests/test_plan_generator_refactor_contracts.py` | 6 |
 | `tests/test_playwright_runner_contracts.py` | 16 |
 | `tests/test_playwright_shard_launcher_contracts.py` | 46 |
@@ -176,9 +176,10 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_priority0_fk_integrity.py` | 8 |
 | `tests/test_priority7_error_handling.py` | 42 |
 | `tests/test_profile_estimator.py` | 106 |
-| `tests/test_profile_estimator_contract.py` | 6 |
+| `tests/test_profile_estimator_contract.py` | 8 |
+| `tests/test_profile_estimator_equipment_pairs.py` | 89 |
 | `tests/test_profile_estimator_log_source.py` | 28 |
-| `tests/test_profile_estimator_reference_match.py` | 58 |
+| `tests/test_profile_estimator_reference_match.py` | 60 |
 | `tests/test_program_backup.py` | 48 |
 | `tests/test_program_backup_execution_fields.py` | 17 |
 | `tests/test_program_backup_restore_fuzz.py` | 58 |
@@ -191,6 +192,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_python_version_contract.py` | 21 |
 | `tests/test_real_app_db_isolation.py` | 11 |
 | `tests/test_recovery_notice.py` | 7 |
+| `tests/test_reference_list_parity.py` | 4 |
 | `tests/test_release_gate.py` | 105 |
 | `tests/test_release_workflow_contracts.py` | 204 |
 | `tests/test_remove_exercise_characterization.py` | 45 |
@@ -203,7 +205,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_routine_review_mappings.py` | 23 |
 | `tests/test_routine_review_owner_check.py` | 16 |
 | `tests/test_routine_review_routes.py` | 47 |
-| `tests/test_runtime_init.py` | 28 |
+| `tests/test_runtime_init.py` | 29 |
 | `tests/test_runtime_migration.py` | 24 |
 | `tests/test_runtime_paths.py` | 23 |
 | `tests/test_schema_registry.py` | 5 |
@@ -211,8 +213,8 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_session_summary_routes.py` | 106 |
 | `tests/test_static_cache_policy.py` | 12 |
 | `tests/test_static_replay_contracts.py` | 114 |
-| `tests/test_strength_calibration.py` | 54 |
-| `tests/test_suggestion_catalog_decisions.py` | 10 |
+| `tests/test_strength_calibration.py` | 84 |
+| `tests/test_suggestion_catalog_decisions.py` | 12 |
 | `tests/test_summary_projection_states.py` | 7 |
 | `tests/test_superset.py` | 14 |
 | `tests/test_superset_service.py` | 18 |
@@ -221,7 +223,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_ui_flows.py` | 17 |
 | `tests/test_ui_scale_capability_contracts.py` | 5 |
 | `tests/test_upgrade_guard.py` | 51 |
-| `tests/test_user_profile_routes.py` | 34 |
+| `tests/test_user_profile_routes.py` | 61 |
 | `tests/test_utils_package.py` | 1 |
 | `tests/test_version.py` | 26 |
 | `tests/test_visual_capture_contracts.py` | 20 |
@@ -255,7 +257,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 
 ## Vitest test files
 
-Collected with `vitest list --staticParse=false --json=<path>`, which lists cases without running them. `.skip`, `.todo` and `describe.skip` cases are omitted by the lister entirely, so a disabled case is indistinguishable here from a deleted one and **no status is recorded**: a count of 564 means 564 cases that would run.
+Collected with `vitest list --staticParse=false --json=<path>`, which lists cases without running them. `.skip`, `.todo` and `describe.skip` cases are omitted by the lister entirely, so a disabled case is indistinguishable here from a deleted one and **no status is recorded**: a count of 575 means 575 cases that would run.
 
 The per-case identity list -- what detects a case being renamed rather than removed -- lives in `TEST_INVENTORY.json` under `vitest.cases`, not here.
 
@@ -275,6 +277,7 @@ The per-case identity list -- what detects a case being renamed rather than remo
 | `static/js/modules/__tests__/summary-helpers.test.js` | 32 |
 | `static/js/modules/__tests__/summary-tooltips.test.js` | 1 |
 | `static/js/modules/__tests__/toast.test.js` | 61 |
+| `static/js/modules/__tests__/user-profile-accuracy-band.test.js` | 4 |
 | `static/js/modules/__tests__/user-profile-data.test.js` | 12 |
 | `static/js/modules/__tests__/volume-splitter.test.js` | 24 |
 | `static/js/modules/__tests__/week-counts-schedules.test.js` | 15 |
@@ -282,7 +285,7 @@ The per-case identity list -- what detects a case being renamed rather than remo
 | `static/js/modules/__tests__/week-preview.test.js` | 49 |
 | `static/js/modules/__tests__/workout-controls-persistence.test.js` | 35 |
 | `static/js/modules/__tests__/workout-plan-helpers.test.js` | 16 |
-| `static/js/modules/__tests__/workout-plan-seams.test.js` | 50 |
+| `static/js/modules/__tests__/workout-plan-seams.test.js` | 57 |
 | `static/js/modules/__tests__/workout-plan-state.test.js` | 2 |
 | `static/js/modules/__tests__/workout-plan-table.test.js` | 8 |
 

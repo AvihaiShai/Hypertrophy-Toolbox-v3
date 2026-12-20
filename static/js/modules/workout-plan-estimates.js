@@ -16,7 +16,7 @@ import {
     resolveProfileEstimate,
     resolveStep,
     traceHeadline,
-    traceStepValueText,
+    traceStepDisplayText,
 } from './workout-plan-helpers.js';
 
 function setWorkoutControlValue(id, value) {
@@ -330,8 +330,7 @@ function renderEstimateTrace(estimate) {
         labelEl.textContent = step.label;
         li.appendChild(labelEl);
 
-        const valueText = imperial() && step.unit === 'kg'
-            ? weightText(step.value) : traceStepValueText(step);
+        const valueText = traceStepDisplayText(step, imperial(), weightText);
         if (valueText) {
             const valueEl = document.createElement('span');
             valueEl.className = 'workout-estimate-trace-step-value';

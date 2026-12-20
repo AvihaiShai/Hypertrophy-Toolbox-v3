@@ -11,11 +11,19 @@ from __future__ import annotations
 import pytest
 
 from tests.suggestion_support import seed_rows_all
-from utils.lift_matching import EXACT_NAME_DIRECT_LIFTS, direct_lift_match, match_direct_lift_key
+from utils.lift_matching import (
+    EXACT_NAME_DIRECT_LIFTS,
+    base_exercise_name,
+    direct_lift_match,
+    match_direct_lift_key,
+)
 from utils.movement_patterns import derive_missing_patterns
 from utils.normalization import normalize_equipment
 from utils.profile_estimator import classify_tier
 from utils._profile_estimator.constants import COMPLEX_EXACT_NAMES
+
+# Issue #978 owns the matching, tier and key of these seed presses (Section 0 AC8).
+ISSUE_978_INCLINES = ("Barbell Incline Bench Press", "Dumbbell Incline Bench Press", "Incline Dumbbell Press")
 
 SQUAT = "barbell_back_squat"
 BENCH = "barbell_bench_press"
@@ -157,6 +165,7 @@ def test_exact_tables_touch_exactly_the_30_changed_entries(seed_rows):
 
 def test_exact_complex_names_change_no_other_seed_tier(seed_rows):
     complex_names = {name for name, (tier, _, _) in _expected().items() if tier == "complex"}
+    complex_names |= set(ISSUE_978_INCLINES)
     for name, row in seed_rows.items():
         before = classify_tier(row, include_exact_names=False)
         if name in complex_names:
@@ -166,12 +175,66 @@ def test_exact_complex_names_change_no_other_seed_tier(seed_rows):
 
 
 def test_no_incline_name_gains_a_tier_or_key(seed_rows):
-    inclines = [row for name, row in seed_rows.items() if "incline" in name.lower()]
+    inclines = [
+        row for name, row in seed_rows.items()
+        if "incline" in name.lower() and name not in ISSUE_978_INCLINES
+    ]
     assert inclines
     for row in inclines:
         name = row["exercise_name"]
         assert classify_tier(row) == classify_tier(row, include_exact_names=False), name
         assert _key(row) == match_direct_lift_key(name), name
+
+
+# --------------------------------------------------------------------------- #
+# Issue #978 — equipment-gated standard names
+# --------------------------------------------------------------------------- #
+
+ISSUE_978_SEED_ROWS = {
+    "Barbell Incline Bench Press": ("Barbell", "incline_bench_press"),
+    "Dumbbell Incline Bench Press": ("Dumbbells", "incline_dumbbell_bench_press"),
+    "Incline Dumbbell Press": ("Dumbbells", "incline_dumbbell_bench_press"),
+    "Dumbbell Bulgarian Split Squat": ("Dumbbells", "dumbbell_bulgarian_split_squat"),
+    "Dumbbell Bulgarian Split Squat - quadriceps focused": ("Dumbbells", "dumbbell_bulgarian_split_squat"),
+    "Dumbbell Reverse Lunge": ("Dumbbells", "dumbbell_reverse_lunge"),
+}
+
+
+def _pre_978_key(row: dict) -> str | None:
+    name = row["exercise_name"]
+    if normalize_equipment(row.get("equipment")) == "Barbell":
+        exact = EXACT_NAME_DIRECT_LIFTS.get(base_exercise_name(name))
+        if exact:
+            return exact
+    return match_direct_lift_key(name)
+
+
+def test_equipment_exact_table_touches_exactly_the_listed_seed_rows(seed_rows):
+    matched = {
+        name: (normalize_equipment(row.get("equipment")), _key(row))
+        for name, row in seed_rows.items()
+        if direct_lift_match(name, row.get("equipment"))[1] == "equipment_exact"
+    }
+    assert matched == ISSUE_978_SEED_ROWS
+
+    changed = {name for name, row in seed_rows.items() if _key(row) != _pre_978_key(row)}
+    assert changed == set(ISSUE_978_SEED_ROWS) - {"Barbell Incline Bench Press"}
+
+
+def test_978_incline_decisions_match_the_seed(seed_rows):
+    expected = {
+        "Barbell Incline Bench Press": ("complex", "accessory", "incline_bench_press", "equipment_exact"),
+        "Dumbbell Incline Bench Press": ("complex", "accessory", "incline_dumbbell_bench_press", "equipment_exact"),
+        "Incline Dumbbell Press": ("complex", "accessory", "incline_dumbbell_bench_press", "equipment_exact"),
+    }
+    assert set(expected) == set(ISSUE_978_INCLINES)
+    for name, decision in expected.items():
+        row = seed_rows[name]
+        assert (
+            classify_tier(row),
+            classify_tier(row, include_exact_names=False),
+            *direct_lift_match(name, row.get("equipment")),
+        ) == decision, name
 
 
 @pytest.mark.parametrize("equipment", ["Cables", "Dumbbells", "Smith Machine", None])

@@ -5,8 +5,9 @@ Extracted from ``profile_estimator.py`` so both the estimator and
 circular import chain.
 
 Public API: the ``DIRECT_LIFT_MATCHERS`` keyword table, the
-``EXACT_NAME_DIRECT_LIFTS`` table, ``base_exercise_name()``,
-``direct_lift_match()`` and ``match_direct_lift_key()``. Order in
+``EXACT_NAME_DIRECT_LIFTS`` and ``EQUIPMENT_EXACT_NAMES`` tables,
+``base_exercise_name()``, ``exercise_name_tokens()``, ``direct_lift_match()``
+and ``match_direct_lift_key()``. Order in
 ``DIRECT_LIFT_MATCHERS`` matters: longer/more-specific keywords must come
 before shorter ones (e.g. "weighted pull up" before "pull up").
 """
@@ -214,7 +215,7 @@ EXACT_NAME_EQUIPMENT = "Barbell"
 _FOCUS_WORD = " focused"
 _FOCUS_MUSCLE_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz ")
 
-DirectMatchOrigin = Literal["exact_name", "keyword"]
+DirectMatchOrigin = Literal["exact_name", "equipment_exact", "keyword"]
 
 
 def base_exercise_name(exercise_name: Optional[str]) -> str:
@@ -230,6 +231,28 @@ def base_exercise_name(exercise_name: Optional[str]) -> str:
     return collapsed
 
 
+def exercise_name_tokens(exercise_name: Optional[str]) -> frozenset[str]:
+    """Words of ``base_exercise_name`` with hyphens read as spaces, ignoring order."""
+    return frozenset(base_exercise_name(exercise_name).replace("-", " ").split())
+
+
+# Issue #978 — standard names matched by normalized equipment and word set,
+# so "Incline Dumbbell Bench Press" and "Dumbbell Incline Bench Press" agree.
+# Variants with extra words (High, Neutral, Goblet, Deficit, ...) keep their
+# keyword key.
+EQUIPMENT_EXACT_NAMES: tuple[tuple[str, frozenset[str], str], ...] = (
+    ("Barbell", frozenset({"barbell", "incline", "bench", "press"}), "incline_bench_press"),
+    ("Dumbbells", frozenset({"dumbbell", "incline", "bench", "press"}), "incline_dumbbell_bench_press"),
+    ("Dumbbells", frozenset({"dumbbell", "incline", "press"}), "incline_dumbbell_bench_press"),
+    ("Dumbbells", frozenset({"dumbbell", "bulgarian", "split", "squat"}), "dumbbell_bulgarian_split_squat"),
+    ("Dumbbells", frozenset({"dumbbell", "reverse", "lunge"}), "dumbbell_reverse_lunge"),
+)
+
+_EQUIPMENT_EXACT_INDEX: dict[tuple[str, frozenset[str]], str] = {
+    (equipment, tokens): key for equipment, tokens, key in EQUIPMENT_EXACT_NAMES
+}
+
+
 def is_exact_name_equipment(equipment: Optional[str]) -> bool:
     return normalize_equipment(equipment) == EXACT_NAME_EQUIPMENT
 
@@ -239,15 +262,23 @@ def direct_lift_match(
 ) -> tuple[Optional[str], Optional[DirectMatchOrigin]]:
     """Return ``(lift_key, origin)`` for the exercise, or ``(None, None)``.
 
-    The exact-name table is consulted first, and only for Barbell equipment;
-    a call without equipment is keyword-only.
+    The Barbell exact-name table is consulted first, then the
+    equipment-gated ``EQUIPMENT_EXACT_NAMES``, then the keywords; a call
+    without equipment is keyword-only.
     """
     if not exercise_name:
         return None, None
-    if is_exact_name_equipment(equipment):
+    normalized_equipment = normalize_equipment(equipment)
+    if normalized_equipment == EXACT_NAME_EQUIPMENT:
         exact_key = EXACT_NAME_DIRECT_LIFTS.get(base_exercise_name(exercise_name))
         if exact_key:
             return exact_key, "exact_name"
+    if normalized_equipment:
+        equipment_key = _EQUIPMENT_EXACT_INDEX.get(
+            (normalized_equipment, exercise_name_tokens(exercise_name))
+        )
+        if equipment_key:
+            return equipment_key, "equipment_exact"
     name = exercise_name.lower()
     for keyword, lift_key in DIRECT_LIFT_MATCHERS:
         if keyword in name:
@@ -265,6 +296,6 @@ def match_direct_lift_key(
     (e.g. estimating "Barbell Romanian Deadlift" should use the user's
     ``romanian_deadlift`` reference directly, not fall through Hamstrings'
     leg_curl-first chain). Pass ``equipment`` to include the Barbell
-    exact-name table.
+    exact-name table and ``EQUIPMENT_EXACT_NAMES``.
     """
     return direct_lift_match(exercise_name, equipment)[0]

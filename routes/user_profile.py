@@ -45,6 +45,7 @@ from utils.profile_estimator import (
     DUMBBELL_LIFT_KEYS,
     KEY_LIFTS,
     REP_RANGE_PRESETS,
+    TOTAL_LOAD_HINT_KEYS,
     accuracy_band,
     cohort_bars,
     cohort_ranges,
@@ -52,6 +53,7 @@ from utils.profile_estimator import (
     coverage_donut,
     estimate_for_exercise,
     filled_lift_keys,
+    lift_basis,
     muscle_coverage_state,
     next_high_impact_lifts,
     replaced_anchor_lifts,
@@ -78,7 +80,8 @@ REFERENCE_LIFT_GROUPS: list[tuple[str, str, list[tuple[str, str]]]] = [
     ("Chest", "anterior", [
         ("barbell_bench_press", "Barbell Bench Press"),
         ("dumbbell_bench_press", "Dumbbell Bench Press"),
-        ("incline_bench_press", "Incline Barbell/Dumbbell Bench Press"),
+        ("incline_bench_press", "Incline Barbell Bench Press"),
+        ("incline_dumbbell_bench_press", "Incline Dumbbell Bench Press"),
         ("smith_machine_bench_press", "Smith Machine Bench Press"),
         ("machine_chest_press", "Machine Chest Press"),
         ("dumbbell_fly", "Dumbbell Fly"),
@@ -110,8 +113,10 @@ REFERENCE_LIFT_GROUPS: list[tuple[str, str, list[tuple[str, str]]]] = [
         ("dumbbell_squat", "Dumbbell Squat"),
         ("dumbbell_lunge", "Dumbbell Lunge"),
         ("reverse_lunge", "Reverse Lunge"),
+        ("dumbbell_reverse_lunge", "Dumbbell Reverse Lunge"),
         ("dumbbell_step_up", "Dumbbell Step-Up"),
         ("bulgarian_split_squat", "Bulgarian Split Squat"),
+        ("dumbbell_bulgarian_split_squat", "Dumbbell Bulgarian Split Squat"),
     ]),
     ("Upper Back", "posterior", [
         ("barbell_row", "Barbell Row"),
@@ -175,6 +180,7 @@ REFERENCE_LIFT_IMAGE_PATHS: dict[str, str] = {
     "barbell_bench_press": "Barbell_Bench_Press_-_Medium_Grip/0.jpg",
     "dumbbell_bench_press": "Dumbbell_Bench_Press/0.jpg",
     "incline_bench_press": "Barbell_Incline_Bench_Press_-_Medium_Grip/0.jpg",
+    "incline_dumbbell_bench_press": "Incline_Dumbbell_Press/0.jpg",
     "smith_machine_bench_press": "Smith_Machine_Bench_Press/0.jpg",
     "machine_chest_press": "Leverage_Chest_Press/0.jpg",
     "dumbbell_fly": "Dumbbell_Flyes/0.jpg",
@@ -198,8 +204,10 @@ REFERENCE_LIFT_IMAGE_PATHS: dict[str, str] = {
     "dumbbell_squat": "Dumbbell_Squat/0.jpg",
     "dumbbell_lunge": "Dumbbell_Lunges/0.jpg",
     "reverse_lunge": "Crossover_Reverse_Lunge/0.jpg",
+    "dumbbell_reverse_lunge": "Dumbbell_Rear_Lunge/0.jpg",
     "dumbbell_step_up": "Dumbbell_Step_Ups/0.jpg",
     "bulgarian_split_squat": "Split_Squat_with_Dumbbells/0.jpg",
+    "dumbbell_bulgarian_split_squat": "Split_Squat_with_Dumbbells/0.jpg",
     "barbell_row": "Bent_Over_Barbell_Row/0.jpg",
     "machine_row": "Leverage_Iso_Row/0.jpg",
     "weighted_pullups": "Weighted_Pull_Ups/0.jpg",
@@ -361,6 +369,8 @@ def _load_profile_context(db: DatabaseHandler) -> dict[str, Any]:
                     "weight_kg": lifts.get(lift_key, {}).get("weight_kg"),
                     "reps": lifts.get(lift_key, {}).get("reps"),
                     "is_dumbbell": lift_key in DUMBBELL_LIFT_KEYS,
+                    "lift_basis": lift_basis(lift_key),
+                    "total_hint": lift_key in TOTAL_LOAD_HINT_KEYS,
                     "image_path": REFERENCE_LIFT_IMAGE_PATHS.get(lift_key),
                 }
                 for lift_key, label in entries
@@ -891,17 +901,21 @@ def promote_calibration_route():
                 "A Profile reference lift already exists for this lift; confirm to overwrite it.",
                 400,
             )
+        promoted = {
+            "exercise": exercise,
+            "lift_key": result["lift_key"],
+            "lift_label": result["lift_label"],
+            "weight_kg": result["weight_kg"],
+            "reps": result["reps"],
+            "overwrote": result["overwrote"],
+            "previous": result["previous"],
+        }
+        for optional in ("lift_basis", "measured_weight_kg", "measured_lift_basis"):
+            if result.get(optional) is not None:
+                promoted[optional] = result[optional]
         return jsonify(
             success_response(
-                data={
-                    "exercise": exercise,
-                    "lift_key": result["lift_key"],
-                    "lift_label": result["lift_label"],
-                    "weight_kg": result["weight_kg"],
-                    "reps": result["reps"],
-                    "overwrote": result["overwrote"],
-                    "previous": result["previous"],
-                },
+                data=promoted,
                 message="Promoted to Profile reference lift",
             )
         )

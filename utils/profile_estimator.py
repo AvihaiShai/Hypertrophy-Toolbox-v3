@@ -68,12 +68,15 @@ from utils._profile_estimator.constants import (  # noqa: F401
     KEY_LIFT_SIDE,
     KEY_LIFT_TIER,
     KEY_LIFTS,
+    lift_basis,
     match_direct_lift_key,
     MUSCLE_TO_KEY_LIFT,
+    PER_HAND_PAIRED_TOTAL,
     PROFILE_DEFAULT_SETS,
     REP_RANGE_PRESETS,
     Tier,
     TIER_RATIOS,
+    TOTAL_LOAD_HINT_KEYS,
 )
 from utils._profile_estimator.core_math import (  # noqa: F401
     _classify_experience_tier,
@@ -451,19 +454,25 @@ def _estimate_from_profile(
     equipment = exercise_row.get("equipment")
     target_is_per_hand = normalize_equipment(equipment) == "Dumbbells"
 
-    direct_lift_key, direct_origin = direct_lift_match(
-        exercise_row.get("exercise_name", ""), equipment
-    )
+    exercise_name = exercise_row.get("exercise_name", "")
+    direct_lift_key, _ = direct_lift_match(exercise_name, equipment)
+    keyword_key, _ = direct_lift_match(exercise_name)
 
     candidates: list[tuple[str, bool, str]] = []
     if direct_lift_key:
         candidates.append((direct_lift_key, False, "direct"))
+        # A blank per-hand field falls back to its total-load partner, but only
+        # for names whose keyword match already was that partner (#978 B1).
+        paired_key = PER_HAND_PAIRED_TOTAL.get(direct_lift_key)
+        if paired_key and keyword_key == paired_key:
+            candidates.append((paired_key, False, "paired"))
+    tried = {lift_key for lift_key, _, _ in candidates}
     for index, lift_key in enumerate(lift_chain):
-        if direct_lift_key and lift_key == direct_lift_key:
+        if lift_key in tried:
             continue
-        # An exact-name match keeps the muscle-list factors it had without a
-        # key; a keyword match discounts every muscle-list entry, as before.
-        is_cross = index > 0 or direct_origin == "keyword"
+        # A name without a keyword key keeps the muscle-list factors it had
+        # without a direct key; a keyword key discounts every muscle-list entry.
+        is_cross = index > 0 or keyword_key is not None
         candidates.append((lift_key, is_cross, "cross_muscle" if is_cross else "muscle"))
 
     if not candidates:

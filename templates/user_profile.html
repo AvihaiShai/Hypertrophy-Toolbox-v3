@@ -394,10 +394,10 @@
                                     <div class="profile-field">
                                         <label id="lift-{{ lift.lift_key }}-weight-label" for="lift-{{ lift.lift_key }}-weight" class="form-label">
                                             {% if lift.lift_key.startswith('bodyweight_') %}Added load{% else %}Weight{% endif %} (<span data-entry-unit>kg</span>)
-                                            {% if lift.is_dumbbell %}<small id="lift-{{ lift.lift_key }}-hand-hint" class="reference-lift-hand-hint" title="Per hand — one dumbbell"> (per hand)</small>{% endif %}
+                                            {% if lift.is_dumbbell %}<small id="lift-{{ lift.lift_key }}-hand-hint" class="reference-lift-hand-hint" title="Per hand — one dumbbell"> (per hand)</small>{% elif lift.total_hint %}<small id="lift-{{ lift.lift_key }}-total-hint" class="reference-lift-hand-hint" title="Total load — all weight moved"> (total)</small>{% endif %}
                                         </label>
                                         <input id="lift-{{ lift.lift_key }}-weight" name="weight_kg" type="number" data-measurement="weight" min="0" max="1000" step="0.1" class="ui-field" value="{{ lift.weight_kg if lift.weight_kg is not none else '' }}"
-                                               aria-labelledby="lift-{{ lift.lift_key }}-title lift-{{ lift.lift_key }}-weight-label"{% if lift.is_dumbbell %} aria-describedby="lift-{{ lift.lift_key }}-hand-hint"{% endif %}>
+                                               aria-labelledby="lift-{{ lift.lift_key }}-title lift-{{ lift.lift_key }}-weight-label"{% if lift.is_dumbbell %} aria-describedby="lift-{{ lift.lift_key }}-hand-hint"{% elif lift.total_hint %} aria-describedby="lift-{{ lift.lift_key }}-total-hint"{% endif %}>
                                     </div>
                                     <div class="profile-field">
                                         <label id="lift-{{ lift.lift_key }}-reps-label" for="lift-{{ lift.lift_key }}-reps" class="form-label">Reps</label>
@@ -407,6 +407,9 @@
                                     <p class="ui-notice reference-lift-save-note" data-lift-save-note role="status" hidden></p>
                                 </div>
                                 {% endfor %}
+                                {% if group.group in ('Chest', 'Quads') %}
+                                <p class="reference-lift-hand-hint" data-total-load-note>Fields marked (total) hold the total load. If you saved a per-hand weight in one, enter it in the matching (per hand) field.</p>
+                                {% endif %}
                                 {% endfor %}
                             </div>
                         </div>

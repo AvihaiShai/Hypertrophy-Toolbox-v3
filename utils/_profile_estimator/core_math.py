@@ -14,13 +14,14 @@ from __future__ import annotations
 import math
 from typing import Any, Optional
 
-from utils.lift_matching import base_exercise_name, is_exact_name_equipment
+from utils.lift_matching import base_exercise_name, exercise_name_tokens, is_exact_name_equipment
 from utils.measurement_units import KG_PER_LB
 from utils.normalization import normalize_equipment, normalize_muscle
 
 from utils._profile_estimator.constants import (
     COLD_START_RATIOS,
     COMPLEX_ALLOWLIST,
+    COMPLEX_EQUIPMENT_EXACT_NAMES,
     COMPLEX_EXACT_NAMES,
     DUMBBELL_LIFT_KEYS,
     EXCLUDED_EQUIPMENT,
@@ -55,7 +56,8 @@ _COMPLEX_ALLOWLIST_NORMALIZED: tuple[str, ...] = tuple(
 
 
 def classify_tier(exercise_row: dict[str, Any], *, include_exact_names: bool = True) -> Tier:
-    """Tier of a catalog row; ``include_exact_names=False`` ignores ``COMPLEX_EXACT_NAMES``."""
+    """Tier of a catalog row; ``include_exact_names=False`` ignores ``COMPLEX_EXACT_NAMES``
+    and ``COMPLEX_EQUIPMENT_EXACT_NAMES``."""
     equipment = normalize_equipment(exercise_row.get("equipment"))
     if equipment in EXCLUDED_EQUIPMENT:
         return "excluded"
@@ -70,6 +72,11 @@ def classify_tier(exercise_row: dict[str, Any], *, include_exact_names: bool = T
         include_exact_names
         and is_exact_name_equipment(exercise_row.get("equipment"))
         and base_exercise_name(raw_name) in COMPLEX_EXACT_NAMES
+    ):
+        return "complex"
+    if (
+        include_exact_names
+        and (equipment, exercise_name_tokens(raw_name)) in COMPLEX_EQUIPMENT_EXACT_NAMES
     ):
         return "complex"
 

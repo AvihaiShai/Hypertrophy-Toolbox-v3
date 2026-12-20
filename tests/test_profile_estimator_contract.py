@@ -27,7 +27,9 @@ SUPPORTED_ESTIMATOR_EXPORTS = {
     "KEY_LIFT_SIDE",
     "KEY_LIFT_TIER",
     "MUSCLE_TO_KEY_LIFT",
+    "PER_HAND_PAIRED_TOTAL",
     "REP_RANGE_PRESETS",
+    "TOTAL_LOAD_HINT_KEYS",
     "_load_basis_factor",
     "_match_direct_lift_key",
     "accuracy_band",
@@ -39,6 +41,7 @@ SUPPORTED_ESTIMATOR_EXPORTS = {
     "coverage_donut",
     "epley_1rm",
     "estimate_for_exercise",
+    "lift_basis",
     "match_direct_lift_key",
     "muscle_coverage_state",
     "next_high_impact_lifts",
@@ -56,6 +59,36 @@ def test_lift_matching_aliases_preserve_object_identity():
     assert profile_estimator.DIRECT_LIFT_MATCHERS is lift_matching.DIRECT_LIFT_MATCHERS
     assert profile_estimator.match_direct_lift_key is lift_matching.match_direct_lift_key
     assert profile_estimator._match_direct_lift_key is lift_matching.match_direct_lift_key
+
+
+def test_lift_basis_is_per_hand_for_dumbbell_keys_and_total_for_every_other_key():
+    from utils._profile_estimator import constants
+
+    assert profile_estimator.lift_basis is constants.lift_basis
+    for key in profile_estimator.KEY_LIFTS:
+        expected = "per_hand" if key in profile_estimator.DUMBBELL_LIFT_KEYS else "total"
+        assert profile_estimator.lift_basis(key) == expected, key
+    assert profile_estimator.lift_basis("incline_dumbbell_bench_press") == "per_hand"
+    assert profile_estimator.lift_basis("incline_bench_press") == "total"
+    assert profile_estimator.lift_basis("barbell_back_squat") == "total"
+    assert profile_estimator.lift_basis("not_a_lift") is None
+    assert profile_estimator.lift_basis(None) is None
+
+
+def test_978_pairs_and_total_load_hints():
+    pairs = profile_estimator.PER_HAND_PAIRED_TOTAL
+    assert pairs == {
+        "incline_dumbbell_bench_press": "incline_bench_press",
+        "dumbbell_bulgarian_split_squat": "bulgarian_split_squat",
+        "dumbbell_reverse_lunge": "reverse_lunge",
+    }
+    for per_hand, total in pairs.items():
+        assert profile_estimator.lift_basis(per_hand) == "per_hand"
+        assert profile_estimator.lift_basis(total) == "total"
+    assert profile_estimator.TOTAL_LOAD_HINT_KEYS == frozenset(
+        {"incline_bench_press", "bulgarian_split_squat", "reverse_lunge", "triceps_extension", "side_bend"}
+    )
+    assert profile_estimator.TOTAL_LOAD_HINT_KEYS <= profile_estimator.KEY_LIFTS - profile_estimator.DUMBBELL_LIFT_KEYS
 
 
 def _names_imported_from_estimator(module) -> set[str]:

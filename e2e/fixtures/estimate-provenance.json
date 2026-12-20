@@ -956,6 +956,143 @@
           }
         }
       }
+    },
+    {
+      "name": "profile paired total for a blank per-hand field",
+      "setup": {
+        "exercise": "Dumbbell Incline Bench Press",
+        "lifts": {
+          "incline_bench_press": [
+            24,
+            8
+          ]
+        }
+      },
+      "provenance": "from your profile",
+      "headline": "From your saved reference lift",
+      "estimate": {
+        "weight": 8.0,
+        "sets": 3,
+        "min_rep": 6,
+        "max_rep": 8,
+        "rir": 2,
+        "rpe": 8.0,
+        "source": "profile",
+        "reason": "profile",
+        "trace": {
+          "source": "profile",
+          "reference_match": "paired",
+          "steps": [
+            {
+              "label": "Reference lift",
+              "value": "Incline Barbell Bench Press 24 kg × 8",
+              "detail": "Your Incline Dumbbell Bench Press (per hand) is empty, so your Incline Barbell Bench Press (total) is used.",
+              "basis": "total"
+            },
+            {
+              "label": "Estimated 1RM (Epley)",
+              "value": 30.4,
+              "unit": "kg",
+              "detail": "Epley(24, 8) ≈ 30.4 kg"
+            },
+            {
+              "label": "Tier scaling: complex → accessory",
+              "factor": 0.7,
+              "detail": "Accessory tier used because no direct Incline Dumbbell Bench Press reference is saved."
+            },
+            {
+              "label": "Dumbbell load conversion",
+              "factor": 0.5,
+              "detail": "Reference and target use different load bases (total load → per-hand dumbbell); applying the two-dumbbells-per-barbell factor."
+            },
+            {
+              "label": "Preset: Moderate",
+              "factor": 0.77,
+              "detail": "RIR 2, RPE 8.0, 6–8 reps @ 0.77 of 1RM."
+            },
+            {
+              "label": "Working weight",
+              "value": 8.0,
+              "unit": "kg",
+              "detail": "≈ 8.19 kg before rounding",
+              "basis": "per hand"
+            },
+            {
+              "label": "Rounding",
+              "value": "dumbbell (per-hand, 0.5–1.0 kg increments)"
+            }
+          ],
+          "improvement_hint": {
+            "action": "enter_reference_lift",
+            "lift_key": "incline_dumbbell_bench_press",
+            "copy": "Enter Incline Dumbbell Bench Press (per hand) in your Reference Lifts for a direct match."
+          }
+        },
+        "is_dumbbell": true
+      }
+    },
+    {
+      "name": "profile equipment variant of the barbell incline",
+      "setup": {
+        "exercise": "Smith Machine Incline Bench Press",
+        "lifts": {
+          "incline_bench_press": [
+            24,
+            8
+          ]
+        }
+      },
+      "provenance": "from your profile",
+      "headline": "From your saved reference lift",
+      "estimate": {
+        "weight": 16.25,
+        "sets": 3,
+        "min_rep": 6,
+        "max_rep": 8,
+        "rir": 2,
+        "rpe": 8.0,
+        "source": "profile",
+        "reason": "profile",
+        "trace": {
+          "source": "profile",
+          "reference_match": "direct",
+          "steps": [
+            {
+              "label": "Reference lift",
+              "value": "Incline Barbell Bench Press 24 kg × 8",
+              "detail": "Equipment variant — no saved reference matches this Smith machine exercise exactly, so your Incline Barbell Bench Press (total) is used.",
+              "basis": "total"
+            },
+            {
+              "label": "Estimated 1RM (Epley)",
+              "value": 30.4,
+              "unit": "kg",
+              "detail": "Epley(24, 8) ≈ 30.4 kg"
+            },
+            {
+              "label": "Tier scaling: complex → accessory",
+              "factor": 0.7
+            },
+            {
+              "label": "Preset: Moderate",
+              "factor": 0.77,
+              "detail": "RIR 2, RPE 8.0, 6–8 reps @ 0.77 of 1RM."
+            },
+            {
+              "label": "Working weight",
+              "value": 16.25,
+              "unit": "kg",
+              "detail": "≈ 16.39 kg before rounding"
+            },
+            {
+              "label": "Rounding",
+              "value": "barbell (1.25 kg increments)"
+            }
+          ],
+          "reference_equipment_variant": true
+        },
+        "is_dumbbell": false
+      }
     }
   ]
 }

@@ -1859,6 +1859,7 @@ test.describe('User Profile', () => {
       for (const leg of [
         'barbell_back_squat', 'barbell_glute_bridge', 'cable_pull_through', 'bulgarian_split_squat',
         'b_stance_hip_thrust', 'reverse_lunge', 'sumo_deadlift',
+        'dumbbell_bulgarian_split_squat', 'dumbbell_reverse_lunge',
       ]) {
         await expect(band).toHaveAttribute('data-band-key', 'partial');
         await fillRow(leg, '60', '5');
@@ -1872,6 +1873,18 @@ test.describe('User Profile', () => {
         }, leg).toEqual({ saved: 'mostly', live: 'mostly', label: 'Mostly personalised' });
         await fillRow(leg, '', '');
       }
+      // A second Chest row must qualify Chest on its own once the bench press is gone.
+      await fillRow('barbell_bench_press', '', '');
+      await fillRow('barbell_back_squat', '60', '5');
+      await expect(band).toHaveAttribute('data-band-key', 'partial');
+      await fillRow('incline_dumbbell_bench_press', '24', '8');
+      await expect(card.locator('[data-band-count]')).toHaveText(/^6 of \d+$/);
+      await expect(liftStatus(page)).toHaveAttribute('data-autosave-status', 'saved');
+      expect({
+        saved: (await profileServerReading(page)).band,
+        live: await band.getAttribute('data-band-key'),
+      }, 'incline_dumbbell_bench_press').toEqual({ saved: 'mostly', live: 'mostly' });
+      await fillRow('incline_dumbbell_bench_press', '', '');
       await expect(liftStatus(page)).toHaveAttribute('data-autosave-status', 'saved');
     } finally {
       await post(page.request, LIFTS, emptyLifts);
@@ -2263,7 +2276,165 @@ test.describe('User Profile', () => {
   });
 });
 
+const HAND_PAIRS = [
+  { total: 'incline_bench_press', hand: 'incline_dumbbell_bench_press', group: /^Chest$/ },
+  { total: 'bulgarian_split_squat', hand: 'dumbbell_bulgarian_split_squat', group: /^Quads$/ },
+  { total: 'reverse_lunge', hand: 'dumbbell_reverse_lunge', group: /^Quads$/ },
+] as const;
+const TOTAL_HINT_KEYS = [
+  'incline_bench_press', 'bulgarian_split_squat', 'reverse_lunge', 'triceps_extension', 'side_bend',
+] as const;
+const PAIR_KEYS: string[] = HAND_PAIRS.flatMap(pair => [pair.total, pair.hand]);
+const clearPairs = () => PAIR_KEYS.map(lift_key => ({ lift_key, weight_kg: null, reps: null }));
+const MEASUREMENT_SYSTEM = '/api/user_profile/measurement_system';
 
+async function expectSaved(page: Page, expected: Lift) {
+  await expect.poll(() => readSavedLift(page, expected.lift_key)).toEqual(expected);
+}
+
+test.describe('Per-hand reference lift pairs (#978)', () => {
+  test.beforeEach(async ({ page }) => {
+    await post(page.request, LIFTS, clearPairs());
+    await page.goto(ROUTES.USER_PROFILE);
+    await waitForPageReady(page);
+  });
+  test.afterEach(async ({ page }) => {
+    await post(page.request, MEASUREMENT_SYSTEM, { measurement_system: 'metric' });
+    await post(page.request, LIFTS, clearPairs());
+  });
+
+  test('each per-hand row follows its total partner with the right hint, and the note sits under Chest and Quads', async ({ page }) => {
+    for (const pair of HAND_PAIRS) {
+      const total = page.locator(`.reference-lift-row[data-lift-key="${pair.total}"]`);
+      const hand = page.locator(`.reference-lift-row[data-lift-key="${pair.hand}"]`);
+      await expect(hand, pair.hand).toHaveAttribute('data-dumbbell', 'true');
+      await expect(hand.locator('.reference-lift-hand-hint')).toHaveText('(per hand)');
+      await expect(total.locator('.reference-lift-hand-hint')).toHaveText('(total)');
+      expect(await hand.evaluate(el => el.previousElementSibling?.getAttribute('data-lift-key')), pair.hand)
+        .toBe(pair.total);
+      expect(await hand.evaluate(el => {
+        let cursor: Element | null = el.previousElementSibling;
+        while (cursor && !cursor.classList.contains('reference-lift-group-title')) cursor = cursor.previousElementSibling;
+        return cursor?.textContent?.trim() ?? '';
+      }), pair.hand).toMatch(pair.group);
+    }
+    await expect(page.locator('.reference-lift-row[data-lift-key="incline_bench_press"] .reference-lift-label-text span'))
+      .toHaveText('Incline Barbell Bench Press');
+    for (const key of TOTAL_HINT_KEYS) {
+      const row = page.locator(`.reference-lift-row[data-lift-key="${key}"]`);
+      await expect(row.locator('.reference-lift-hand-hint'), key).toHaveText('(total)');
+      await expect(row).not.toHaveAttribute('data-dumbbell', 'true');
+    }
+    const notes = page.locator('[data-total-load-note]');
+    await expect(notes).toHaveCount(2);
+    for (const note of await notes.all()) {
+      await expect(note).toBeVisible();
+      await expect(note).toHaveText(/Fields marked \(total\) hold the total load\. If you saved a per-hand weight in one, enter it in the matching \(per hand\) field\./);
+    }
+    for (const group of ['Chest', 'Quads']) {
+      expect(await page.locator('.reference-lift-group-title', { hasText: new RegExp(`^${group}$`) }).evaluate(el => {
+        let cursor = el.nextElementSibling;
+        while (cursor && !cursor.classList.contains('reference-lift-group-title')) {
+          if (cursor.hasAttribute('data-total-load-note')) return true;
+          cursor = cursor.nextElementSibling;
+        }
+        return false;
+      }), group).toBe(true);
+    }
+  });
+
+  for (const pair of HAND_PAIRS) {
+    test(`autosaving ${pair.hand} leaves ${pair.total} unchanged through a reload and a clear (AC3)`, async ({ page }) => {
+      const total = savedLift(pair.total, 60, 6);
+      await post(page.request, LIFTS, [total]);
+      await page.reload();
+      await waitForPageReady(page);
+      await expectLift(page, total);
+
+      await liftField(page, pair.hand, 'weight').fill('24');
+      await liftField(page, pair.hand, 'reps').fill('8');
+      await expectSaved(page, savedLift(pair.hand, 24, 8));
+      await expect(liftStatus(page)).toHaveAttribute('data-autosave-status', 'saved');
+      await reloadProfile(page);
+      await waitForPageReady(page);
+      await expectLift(page, savedLift(pair.hand, 24, 8));
+      await expectLift(page, total);
+      expect(await readSavedLift(page, pair.total)).toEqual(total);
+
+      await liftField(page, pair.hand, 'weight').fill('');
+      await liftField(page, pair.hand, 'reps').fill('');
+      await expectSaved(page, savedLift(pair.hand, null, null));
+      await reloadProfile(page);
+      await waitForPageReady(page);
+      await expectLift(page, savedLift(pair.hand, null, null));
+      await expectLift(page, total);
+      expect(await readSavedLift(page, pair.total)).toEqual(total);
+    });
+  }
+
+  test('a saved per-hand weight shows in lb on an imperial Profile while the stored value stays in kg', async ({ page }) => {
+    const hand = 'incline_dumbbell_bench_press';
+    await post(page.request, LIFTS, [savedLift(hand, 24, 8)]);
+    await post(page.request, MEASUREMENT_SYSTEM, { measurement_system: 'imperial' });
+    await reloadProfile(page);
+    await waitForPageReady(page);
+    await expect(liftField(page, hand, 'weight')).toHaveValue('52.91');
+    await expect(liftField(page, hand, 'reps')).toHaveValue('8');
+    await expect(page.locator(`.reference-lift-row[data-lift-key="${hand}"] [data-entry-unit]`)).toHaveText('lb');
+    expect(await readSavedLift(page, hand)).toEqual(savedLift(hand, 24, 8));
+  });
+
+  guardedTest.describe('failed lift save', () => {
+    const resource = 'Failed to load resource: the server responded with a status of 500';
+    guardedTest.use({ consoleAllowlist: { expected: [
+      {
+        match: new RegExp(`^${resource} \\((?:Internal Server Error|INTERNAL SERVER ERROR)\\)$`),
+        reason: 'Chromium reports the deliberate Profile HTTP 500 without its request URL',
+      },
+      {
+        match: /^\[req_\d+_[a-z0-9]+\] API Error(?: \(final\))?: \{url: \/api\/user_profile\/lifts, method: POST, (?:status: 500, )?error: Object\}$/,
+        reason: 'fetch-wrapper reports the expected 500 from POST /api/user_profile/lifts',
+      },
+    ] } });
+
+    guardedTest('shows the form-level error and Retry, and the other row of the pair is unchanged after the retry', async ({ page }) => {
+      const pair = HAND_PAIRS[0];
+      const total = savedLift(pair.total, 60, 6);
+      await post(page.request, LIFTS, [total]);
+      await page.goto(ROUTES.USER_PROFILE);
+      await waitForPageReady(page);
+
+      let failing = true;
+      await page.route(`**${LIFTS}`, route => failing
+        ? route.fulfill({ status: 500, json: {
+          ok: false, status: 'error', message: 'Failed to save reference lifts',
+          error: { code: 'INTERNAL_ERROR', message: 'Failed to save reference lifts' },
+        } })
+        : route.continue());
+      await liftField(page, pair.hand, 'weight').fill('24');
+      await liftField(page, pair.hand, 'reps').fill('8');
+      const status = liftStatus(page);
+      await expect(status).toHaveAttribute('data-autosave-status', 'error');
+      const retry = liftForm(page).getByRole('button', { name: 'Retry', exact: true });
+      await expect(retry).toBeVisible();
+      await expect(status).toContainText('Save failed — Failed to save reference lifts');
+      await expect(page.locator(SELECTORS.TOAST)).toContainText('Failed to save reference lifts');
+      await expect(page.locator(`.reference-lift-row[data-lift-key="${pair.hand}"] [data-lift-save-note]`)).toBeHidden();
+      await expect(page.locator(`.reference-lift-row[data-lift-key="${pair.total}"] [data-lift-save-note]`)).toBeHidden();
+      expect(await readSavedLift(page, pair.hand)).toEqual(savedLift(pair.hand, null, null));
+
+      failing = false;
+      const saved = reply(page, LIFTS, 'POST');
+      await retry.click();
+      await readSuccess(await saved);
+      await expect(status).toHaveAttribute('data-autosave-status', 'saved');
+      await expect(retry).toBeHidden();
+      await expectSaved(page, savedLift(pair.hand, 24, 8));
+      expect(await readSavedLift(page, pair.total)).toEqual(total);
+      await expectLift(page, total);
+    });
+  });
+});
 
 test.describe('Motion acceptance · Profile disclosure and body-map focus', () => {
   for (const reducedMotion of ['no-preference', 'reduce'] as const) {
