@@ -50,7 +50,6 @@ The archive container is indexed separately below.
 - [ai_workflow/](ai_workflow/) — current workflow rules and navigation
 - [ci_cd_expansion/](ci_cd_expansion/) — CI/CD expansion plan, settings-activation records and the machine-read B1 action inventory
 - [ci_cd_phase3/](ci_cd_phase3/) — pinned Pyright baseline used by CI
-- [ki005_controls_persistence/](ki005_controls_persistence/) — shipped KI-005; retains the held Stage 4 restoration baseline
 - [product/](product/) — always-active reference for shipped behavior, schema, and design
 - [project_direction/](project_direction/) — agreed project direction, owner decisions and workstream sequencing
 - [r23_js_unit_promotion/](r23_js_unit_promotion/) — JS-unit Q4/D2 decision record
@@ -71,6 +70,7 @@ The [earlier handover entries](https://github.com/AvihaiShai/Hypertrophy-Toolbox
 For current UI work, use the [design brief](product/DESIGN_BRIEF.md) for the shipped visual design and [app flow](product/APP_FLOW.md) for screen behavior. [PR #813](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/813) links to the retired redesign plans and mockups.
 
 - **[archive/VOLUME_TAXONOMY_AUDIT.md](archive/VOLUME_TAXONOMY_AUDIT.md)** - Phase 0 live database audit (2026-04-25). Completed audit, now archived.
+- **[archive/2026/ki005_controls_persistence/PLANNING.md](archive/2026/ki005_controls_persistence/PLANNING.md)** - KI-005 Workout Controls persistence plan and owner rulings (shipped 2026-07-13). The reasons for each rule are summarized in the KI-005 block of [`e2e/ui-hardening.spec.ts`](../e2e/ui-hardening.spec.ts); the held Stage 4 restore is in the [handover](MASTER_HANDOVER.md#preserved-obligations-in-feature-folders).
 
 ## Removed From Active Docs
 

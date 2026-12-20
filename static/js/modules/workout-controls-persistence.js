@@ -4,7 +4,7 @@ import { imperial, metricValue, setMeasurement } from './measurement-units.js';
 // Persists the six Workout Controls (weight, sets, RIR, RPE, min-rep, max-rep)
 // for the current tab so a page refresh mid-entry does not discard them.
 //
-// Contract (owner rulings recorded in docs/ki005_controls_persistence/PLANNING.md):
+// Contract (owner rulings; reasons under "WHY THESE RULES" in e2e/ui-hardening.spec.ts):
 //   - Storage (OWNER-3): ONE JSON record under the single namespaced, versioned
 //     key `hypertrophy_workout_controls_v1`. Never six keys, never an
 //     unversioned name. `sessionStorage` only — never `localStorage`, so the

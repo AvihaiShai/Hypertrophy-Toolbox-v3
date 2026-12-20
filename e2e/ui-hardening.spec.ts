@@ -11,8 +11,8 @@
  *
  * CONTRACT FLIP (KI-005, criterion 10): the previous contract — "full reload resets Workout
  * Controls to template defaults" — is deliberately INVERTED. Per the approved acceptance
- * criteria in docs/ki005_controls_persistence/PLANNING.md §0, a reload within the same tab
- * now RESTORES weight/sets/RIR/RPE/min-rep/max-rep. See the KI-005 describe block below.
+ * criteria, a reload within the same tab now RESTORES weight/sets/RIR/RPE/min-rep/max-rep.
+ * See the KI-005 describe block below, whose "WHY THESE RULES" note gives the reasons.
  *
  * These are smoke-style guards — they assert observable contract, not new product behavior.
  * Failures here mean a change shifted the user-visible behavior described above.
@@ -78,8 +78,8 @@ async function trackPageScroll(page: Page): Promise<() => Promise<void>> {
 /* ------------------------------------------------------------------------- *
  * KI-005 — Workout Controls persistence helpers
  *
- * Derived from the approved acceptance criteria in
- * docs/ki005_controls_persistence/PLANNING.md §0 + the four Gate 1 rulings
+ * Derived from the approved acceptance criteria ("WHY THESE RULES" in the KI-005
+ * describe block below) + the four Gate 1 rulings
  * (AR-3, AR-4, TS-7, OWNER-1), plus the owner's 2026-07-13 rulings pinning the storage
  * contract and resolving criterion 3 to Reading A.
  * ------------------------------------------------------------------------- */
@@ -856,11 +856,44 @@ test.describe('UI Hardening — Workout Log Modal Keyboard & Focus', () => {
  *
  * GREEN REGRESSION LOCKS. KI-005 shipped 2026-07-13 (`2426c89`); these tests have
  * been green since. Authored by `automation-qa` from the approved acceptance criteria
- * (docs/ki005_controls_persistence/PLANNING.md §0) and the four Gate 1 rulings — AR-3
- * (restored weight marks dirty), AR-4 (synchronous `input` capture, no commit-on-blur),
- * TS-7 (fallback = the six pinned defaults), OWNER-1 (hydration ordering). They were
- * written BEFORE any implementation existed (Plan v2 Sequence Step 0,
- * blindness-by-sequencing), so they were RED by design until it landed.
+ * and the four Gate 1 rulings — AR-3 (restored weight marks dirty), AR-4 (synchronous
+ * `input` capture, no commit-on-blur), TS-7 (fallback = the six pinned defaults),
+ * OWNER-1 (hydration ordering). They were written BEFORE any implementation existed
+ * (Plan v2 Sequence Step 0, blindness-by-sequencing), so they were RED by design until
+ * it landed.
+ *
+ * WHY THESE RULES (owner decisions, July 2026). The full record, including the
+ * rejected alternatives, is archived at
+ * docs/archive/2026/ki005_controls_persistence/PLANNING.md.
+ *   - sessionStorage, never localStorage: the goal is surviving a refresh in this
+ *     tab, not remembering preferences across sessions. Closing the tab drops them.
+ *   - All six fields, RPE included: one visible control group; restoring five
+ *     would be inconsistent.
+ *   - One record per tab, not per routine: a routine switch keeps the values,
+ *     matching the routine-cascade contract.
+ *   - One JSON record under the versioned key hypertrophy_workout_controls_v1,
+ *     never six keys. Pinned so the tests can check the stored shape.
+ *   - A typed value survives reload without leaving the field: it is captured on
+ *     `input`, not on blur, because the bug was losing a value mid-entry.
+ *   - Saved wins over template defaults. A missing, malformed, non-numeric or
+ *     out-of-range value falls back to that field's default, never to an
+ *     exercise's recommendation.
+ *   - "Out of range" means only the input's own min/max attributes. Invented caps
+ *     (weight <= 1000 etc.) were rejected: a reload should change nothing, and the
+ *     server already rejects weight > 1000 at add time.
+ *   - Add Exercise keeps the values the user typed BEFORE the add. Saving whatever
+ *     the post-add estimate showed was rejected: it would overwrite the user's
+ *     input and still count as "kept".
+ *   - Clear Filters keeps the values (filters are unrelated). Clear Plan resets to
+ *     defaults only after the server clear succeeds, and removes the key last so it
+ *     stays absent rather than re-saved.
+ *   - Restore runs under a hydration guard so default population can never
+ *     overwrite a stored record before restore has read it.
+ *   - Apply Suggestion, the ± nudges and Reset to Suggestion save as well;
+ *     otherwise a reload restores a plausible but stale value with no warning.
+ *   - With no exercise selected, the suggestion controls must not act on the
+ *     de-selected exercise and the estimate labels must not claim it. The values
+ *     themselves are left alone.
  *
  * Criterion → test map:
  *   1 + 2  restore all six on reload ......... "full reload restores all six Workout Controls"
@@ -1170,7 +1203,8 @@ test.describe('UI Hardening — Workout Controls Persistence (KI-005)', () => {
  * cleanup (b)). Authored at Sequence Step 17, BEFORE the corrective
  * implementation exists (blindness-by-sequencing). Every assertion below is
  * derived from the OWNER-9 / OWNER-10 / AR-3 RULING TEXT in
- * docs/ki005_controls_persistence/PLANNING.md — never from an implementation.
+ * docs/archive/2026/ki005_controls_persistence/PLANNING.md — never from an
+ * implementation.
  *
  * OWNER-9 (required behavior, verbatim): after Apply Suggestion / ± nudge /
  * Reset to Suggestion / learned reset / ignore-transfer, "the displayed six
