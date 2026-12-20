@@ -822,6 +822,28 @@ QUOTE_CASES = [
     ("drive-sub", "Bash", r'echo "$(tool "a\" /d/out")"', "Refused: '/d/out'"),
     ("drive-stdin", "Bash", r'printf "a\"b" <<< /d/out', "Refused: '/d/out'"),
     ("continued-stdin", "Bash", 'cat <<< \\\n/d/out', "Refused: '/d/out'"),
+    # Bash ANSI-C quotes treat an escaped apostrophe as data. An ordinary
+    # single-quoted backslash at the end still closes at the next apostrophe.
+    ("ansi-delete", "Bash", r"echo $'\'' ; rm -rf x ; '\'", DELETE),
+    ("ansi-branch", "Bash", r"echo $'\'' ; git branch -D old ; '\'", "git branch delete"),
+    ("ansi-echo", "Bash", r"echo $'\'' ; rm -rf x ; echo \'", DELETE),
+    ("ansi-echo-branch", "Bash", r"echo $'\'' ; git branch -D old ; echo \'", "git branch delete"),
+    ("ansi-literal", "Bash", r"printf $'it\'s $(rm -rf x)'", None),
+    ("ansi-even", "Bash", r"echo $'\\' ; git branch -D old", "git branch delete"),
+    ("ansi-open", "Bash", r"echo $'\'", UNBALANCED),
+    ("ansi-sub", "Bash", r"echo $(echo $'\'' ; rm -rf x ; '\')", DELETE),
+    ("ansi-eval", "Bash", r"eval $'echo \'ok\' ; rm -rf x'", DELETE),
+    ("ansi-stdin", "Bash", r"echo $'\'' <<< /d/out", "Refused: '/d/out'"),
+    ("ansi-stdin-word", "Bash", r"cat <<< $'it\'s /d/out'", "Refused: '/d/out'"),
+    ("ansi-stdin-tab", "Bash", r"cat <<< $'\t/d/out'", "Refused: '/d/out'"),
+    ("ansi-stdin-end", "Bash", r"cat <<< $'it\'s fine' /d/out", None),
+    ("ansi-heredoc", "Bash", r"cat <<$'E\'O\'F'" + "\ntext\nE'O'F\nls /d/out", None),
+    ("ansi-empty", "Bash", "git update-ref refs/heads/x $'' HEAD", "git update-ref with an empty new value"),
+    ("ansi-double", "Bash", r"""echo "$'it\'s fine'" ok""", None),
+    ("ansi-unknown", OMIT, r"echo $'\'' ; rm -rf x ; '\'", "ambiguous ANSI-C quoting"),
+    ("ansi-encoded", "Bash", r"$'\x72m' -rf x", "unsupported ANSI-C escape"),
+    ("ansi-continued", "Bash", "echo $\\\n" + r"'\'' ; rm -rf x ; '\'", DELETE),
+    ("ansi-ps", "PowerShell", r"echo $'a\' ; git branch -D old", "git branch delete"),
 ]
 
 

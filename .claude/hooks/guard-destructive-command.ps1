@@ -267,6 +267,33 @@ function Test-QuoteEscape([char]$ch, [char]$next, [char]$quote, [string]$shell) 
     return $next -eq "'" -or $next -eq '(' -or $next -eq ')'
 }
 
+function Read-BashAnsiQuote([string]$text, [int]$start) {
+    # $'...' is a single literal, including any separators or $(...) in it.
+    # Consume escape pairs before looking for the closing apostrophe. Only
+    # decode values we can pass faithfully to a delegated shell.
+    $value = New-Object System.Text.StringBuilder
+    for ($i = $start + 2; $i -lt $text.Length; $i++) {
+        $ch = $text[$i]
+        if ($ch -eq "'") { return @{ End = $i; Value = $value.ToString() } }
+        if ($ch -eq '\') {
+            $i++
+            if ($i -ge $text.Length) { break }
+            $ch = $text[$i]
+            switch -CaseSensitive ($ch) {
+                "'" { }
+                '"' { }
+                '\' { }
+                'n' { $ch = "`n" }
+                'r' { $ch = "`r" }
+                't' { $ch = "`t" }
+                default { return @{ Error = "unsupported ANSI-C escape; the command cannot be classified: $text" } }
+            }
+        }
+        [void]$value.Append($ch)
+    }
+    return @{ Error = "unbalanced quoting; the command cannot be classified: $text" }
+}
+
 function Split-Segments([string]$text, [string]$shell, [switch]$DriveWords) {
     # Quote-aware split into segments (on unquoted ; && || | & newline) and
     # tokens (on unquoted whitespace). Quote characters are removed, so a
@@ -325,17 +352,32 @@ function Split-Segments([string]$text, [string]$shell, [switch]$DriveWords) {
         }
         # Only an unpaired escape continues the line. Keep single-quoted
         # newlines for the next shell to read. A continuation can even
-        # fall between the dollar and the opening parenthesis of $(...).
+        # fall between the dollar and the opening delimiter of $(...) or $'...'.
         if ($ch -eq $continuation -and $quote -ne "'") {
             if ($next -eq "`n") { $characterIndex++; continue }
             if ($next -eq "`r" -and $text[$characterIndex + 2] -eq "`n") { $characterIndex += 2; continue }
         }
+        if ($ch -eq '$') { $dollarIndex = $characterIndex }
         if ($ch -eq '$' -and $next -eq $continuation -and $quote -ne "'") {
             $rest = $text.Substring($characterIndex + 1)
-            if ($rest -match ('^(?:' + [regex]::Escape($continuation) + '\r?\n)+(?=\()')) {
+            if ($rest -match ('^(?:' + [regex]::Escape($continuation) + '\r?\n)+(?=[(''])')) {
                 $characterIndex += $matches[0].Length
-                $next = '('
+                $next = $text[$characterIndex + 1]
             }
+        }
+        if ($quote -eq [char]0 -and $ch -eq '$' -and $next -eq "'" -and $shell -in @('Bash', 'Unknown')) {
+            # An escaped dollar or the tail of $$ need not be an opener.
+            if ($shell -eq 'Unknown' -or ($dollarIndex -gt 0 -and $text[$dollarIndex - 1] -in @('\', '$'))) {
+                return @{ Error = "ambiguous ANSI-C quoting; the command cannot be classified: $text" }
+            }
+            $literal = Read-BashAnsiQuote $text $characterIndex
+            if ($literal.Error) { return $literal }
+            if ($parents.Count -eq 0) {
+                [void]$buffer.Append($literal.Value)
+                $quoted.Seen = $true
+            }
+            $characterIndex = $literal.End
+            continue
         }
         if ($ch -eq '$' -and $next -eq '(' -and $quote -ne "'") {
             $parents.Push(@{ Start = $characterIndex + 2; Quote = $quote; Level = $level })
@@ -881,8 +923,7 @@ function Get-VerbCandidates([string]$token) {
     # reading.
     $candidates = New-Object System.Collections.ArrayList
     [void]$candidates.Add((Get-BareName $token))
-    # Bash ANSI-C quoting: the tokenizer strips the quotes from `$'rm'`, leaving
-    # a leading `$` that the shell never passes to exec.
+    # Retain the conservative reading of a leading dollar in a verb.
     $bare = $token -replace '^\$', ''
     $unescaped = $bare -replace '\\', ''
     foreach ($form in @($bare, $unescaped)) {
@@ -1406,6 +1447,13 @@ function Split-DriveTokenHeredocs([string]$text) {
     $i = 0
     while ($i -lt $text.Length) {
         $ch = $text[$i]
+        if ($quote -eq [char]0 -and $ch -eq '$' -and $text[$i + 1] -eq "'") {
+            $literal = Read-BashAnsiQuote $text $i
+            if ($literal.Error) { return @{ Text = $text; Bodies = @() } }
+            [void]$out.Append($text, $i, $literal.End - $i + 1)
+            $i = $literal.End + 1
+            continue
+        }
         if ($ch -eq '\' -and $i + 1 -lt $text.Length -and
             (Test-QuoteEscape $ch $text[$i + 1] $quote 'Bash')) {
             [void]$out.Append($text, $i, 2); $i += 2; continue
@@ -1426,9 +1474,19 @@ function Split-DriveTokenHeredocs([string]$text) {
             if (-not $isHereString -and $j -lt $text.Length -and $text[$j] -eq '-') { $stripTabs = $true; $j++ }
             while ($j -lt $text.Length -and ($text[$j] -eq ' ' -or $text[$j] -eq "`t")) { $j++ }
             $wordStart = $j
+            $decodedWord = ''
+            $partStart = $j
             $wordQuote = [char]0
             while ($j -lt $text.Length) {
                 $w = $text[$j]
+                if ($wordQuote -eq [char]0 -and $w -eq '$' -and $text[$j + 1] -eq "'") {
+                    $literal = Read-BashAnsiQuote $text $j
+                    if ($literal.Error) { return @{ Text = $text; Bodies = @() } }
+                    $decodedWord += ($text.Substring($partStart, $j - $partStart) -replace '[''"\\]', '') + $literal.Value
+                    $j = $literal.End + 1
+                    $partStart = $j
+                    continue
+                }
                 if ($w -eq '\' -and $j + 1 -lt $text.Length -and
                     (Test-QuoteEscape $w $text[$j + 1] $wordQuote 'Bash')) { $j += 2; continue }
                 if ($wordQuote -ne [char]0) { if ($w -eq $wordQuote) { $wordQuote = [char]0 }; $j++; continue }
@@ -1437,15 +1495,17 @@ function Split-DriveTokenHeredocs([string]$text) {
                 $j++
             }
             $word = $text.Substring($wordStart, $j - $wordStart)
+            $decodedWord += $text.Substring($partStart, $j - $partStart) -replace '[''"\\]', ''
             if ($isHereString) {
                 [void]$out.Append($text.Substring($i, $wordStart - $i))
                 [void]$bodies.Add($word)
+                # ANSI-C whitespace can introduce a path boundary invisible in the raw word.
+                if ($partStart -ne $wordStart) { [void]$bodies.Add($decodedWord) }
                 $i = $j
                 continue
             }
-            $delimiter = $word -replace '[''"\\]', ''
             [void]$out.Append($text.Substring($i, $j - $i))
-            if ($delimiter.Length -gt 0) { [void]$pending.Add(@{ Delimiter = $delimiter; StripTabs = $stripTabs }) }
+            if ($decodedWord.Length -gt 0) { [void]$pending.Add(@{ Delimiter = $decodedWord; StripTabs = $stripTabs }) }
             $i = $j
             continue
         }
