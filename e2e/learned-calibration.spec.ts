@@ -317,6 +317,7 @@ test.describe('Learned Calibration — Profile review', () => {
       { system: 'metric', exercise: VARIANT, preview: 'Save 48 kg total (from 24 kg per hand) × 8 as your declared Profile reference lift for Incline Barbell Bench Press?' },
       { system: 'imperial', exercise: PER_HAND, preview: 'Save 52.91 lb per hand × 8 as your declared Profile reference lift for Incline Dumbbell Bench Press?' },
       { system: 'imperial', exercise: VARIANT, preview: 'Save 105.82 lb total (from 52.91 lb per hand) × 8 as your declared Profile reference lift for Incline Barbell Bench Press?' },
+      { system: 'metric', exercise: WEIGHTED, preview: 'Save 20 kg × 8 as your declared Profile reference lift for Weighted Pull-ups?' },
     ];
 
     for (const { system, exercise, preview } of CASES) {

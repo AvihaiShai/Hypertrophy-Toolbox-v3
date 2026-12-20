@@ -12,19 +12,12 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1337** |
+| Playwright tests (chromium) | **1338** |
 | Playwright spec files | **36** |
-<<<<<<< HEAD
-| Required functional gate — `E2E Functional (Chromium)` | **1032** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **7139** across 180 files |
-| pytest test files (all) | **181** |
-| JS unit cases (Vitest) | **564** across 24 files |
-=======
-| Required functional gate — `E2E Functional (Chromium)` | **1043** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **7303** across 182 files |
+| Required functional gate — `E2E Functional (Chromium)` | **1044** tests across 25 specs |
+| pytest collected nodes (deterministic subset) | **7313** across 182 files |
 | pytest test files (all) | **183** |
 | JS unit cases (Vitest) | **575** across 25 files |
->>>>>>> 6d9e2c9d (Regenerate the test inventory for #978)
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
 
 The required-functional figure is derived from the `e2e-functional-shard` job in `.github/workflows/ci.yml`, not typed in, so it cannot disagree with what CI runs.
@@ -46,7 +39,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `fatigue-context.spec.ts` | 7 | — |
 | `fatigue-stage4-smokes.spec.ts` | 5 | yes |
 | `fatigue.spec.ts` | 27 | yes |
-| `learned-calibration.spec.ts` | 13 | yes |
+| `learned-calibration.spec.ts` | 14 | yes |
 | `listener-cleanup.spec.ts` | 3 | — |
 | `measurement-units.spec.ts` | 25 | — |
 | `nav-dropdown.spec.ts` | 44 | yes |
