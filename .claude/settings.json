@@ -1,5 +1,4 @@
 {
-  "autoCompactWindow": 300000,
   "permissions": {
     "allow": [
       "Bash(.venv/Scripts/python.exe:*)",
@@ -22,12 +21,9 @@
       "Bash(gh pr view *)",
       "Bash(gh pr list *)",
       "Bash(gh pr checks *)",
-      "Skill(requirements)",
-      "Skill(council-plan)",
       "Skill(run-tests)",
       "Skill(run-e2e)",
       "Skill(verify-suite)",
-      "Skill(verify-and-polish)",
       "Skill(verify)",
       "Skill(run)",
       "Skill(build-css)",

@@ -1319,7 +1319,7 @@ jobs:
     - name: Collect and select the six Windows identities
       run: |
         New-Item -ItemType Directory -Force artifacts/workflow-contracts-windows | Out-Null
-        python -m pytest --collect-only -q tests/test_agent_workflow_contracts.py::test_skill_guard_decides_as_the_senior_developer_allowlist_says tests/test_agent_workflow_contracts.py::test_all_effective_destructive_registrations_execute_deny_allow > artifacts/workflow-contracts-windows/collected.txt
+        python -m pytest --collect-only -q tests/test_agent_workflow_contracts.py::test_project_hook_with_agent_id tests/test_agent_workflow_contracts.py::test_all_effective_destructive_registrations_execute_deny_allow > artifacts/workflow-contracts-windows/collected.txt
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         python scripts/ci_selected_report.py select-windows artifacts/workflow-contracts-windows/collected.txt > artifacts/workflow-contracts-windows/selected.txt
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

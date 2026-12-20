@@ -2,7 +2,7 @@
 description: Create a worktree with verified lifecycle, consistent SQLite seed and isolated launch setup.
 ---
 
-Use the owner-created manager checkout for parallel work. Agents within one feature
+Use the owner-approved checkout for parallel work. Agents within one feature
 stay in that checkout. Read [PARALLEL_WORKFLOW.md](../../docs/ai_workflow/PARALLEL_WORKFLOW.md)
 and [WORKSTREAM_OWNERSHIP.md](../../docs/ai_workflow/WORKSTREAM_OWNERSHIP.md) first.
 

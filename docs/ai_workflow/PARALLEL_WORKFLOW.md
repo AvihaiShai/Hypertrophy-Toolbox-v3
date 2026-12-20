@@ -1,6 +1,6 @@
 # Parallel Workflow
 
-*How to run more than one Claude (or any concurrent dev) on this repo without corrupting state. This file is the canonical authority for checkout and DB isolation — [AUTONOMY.md](AUTONOMY.md#workflow-roles) defers to it for the tracked-DB commit rule. Path claims live in [WORKSTREAM_OWNERSHIP.md](WORKSTREAM_OWNERSHIP.md).*
+*How to run more than one Claude (or any concurrent dev) on this repo without corrupting state. This file is the canonical authority for checkout and DB isolation.*
 
 ## Why this exists
 
@@ -32,13 +32,12 @@ Don't fork for:
 - Single-agent sequential work — the main checkout is fine.
 - Docs-only edits that don't touch `data/`.
 
-## Manager-session ownership
+## Checkout ownership
 
 One feature owns one checkout. For sequential work, use the main checkout. Before
 starting a second feature concurrently, obtain the owner's explicit approval and
 create its isolated checkout first and launch a separate lead session there.
-Subagents stay in their lead's checkout. The dormant `manager` role cannot create,
-merge or move worktrees.
+Subagents stay in their lead's checkout.
 
 ## Forking — the short version
 
@@ -108,13 +107,6 @@ been addressed; it is untracked and ignored today. The commit rule above still s
 the exceptional case where the owner deliberately prepares a DB change from the main
 checkout.
 
-## Conflict avoidance
-
-- Read [WORKSTREAM_OWNERSHIP.md](WORKSTREAM_OWNERSHIP.md) before claiming files.
-- Put your live claim in `MASTER_HANDOVER.local.md` (gitignored) or in a local `WORKSTREAM_OWNERSHIP.local.md` (also gitignored). The committed `WORKSTREAM_OWNERSHIP.md` is rules + template only — keeping live rows out of git avoids merge churn on every claim/release.
-- Coordinate explicitly on the **never-claimed shared paths**: `app.py`, root [`CLAUDE.md`](../../CLAUDE.md) and folder-level `CLAUDE.md` files, [`.claude/settings.json`](../../.claude/settings.json), [`docs/MASTER_HANDOVER.md`](../MASTER_HANDOVER.md), [`.gitignore`](../../.gitignore).
-- If two worktrees both need to edit a claimed glob, finish one branch and rebase the other.
-
 ## Completion and retained worktrees
 
 Use the normal authorized PR/test/review/merge flow.
@@ -169,5 +161,5 @@ resolve exactly one full blob OID with `ls-tree`, then pass it to `cat-file blob
 ## See also
 
 - [`.claude/commands/worktree.md`](../../.claude/commands/worktree.md) — slash command.
-- [WORKSTREAM_OWNERSHIP.md](WORKSTREAM_OWNERSHIP.md) — path-claim rules.
+- [WORKSTREAM_OWNERSHIP.md](WORKSTREAM_OWNERSHIP.md) — lifecycle annotations.
 - [`main()` in app.py](../../app.py) defaults the reloader to off. See the [database rule](../../.claude/rules/database.md) for `FLASK_USE_RELOADER` and startup under the reloader.
