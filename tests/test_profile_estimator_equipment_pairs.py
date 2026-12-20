@@ -600,3 +600,61 @@ def test_cross_rule_equivalence_for_977_exact_names(name):
     estimate = _estimate_from_profile(row, _b977_lifts(), _PREFERENCES)
     actual = None if estimate is None else (estimate["weight"], estimate["trace"]["reference_match"])
     assert actual == B977_AT_BASE[name]
+
+
+# --- Acceptance criterion 5: the 21 shared keys ------------------------------
+
+_RETAINED_TOTALS = {
+    "incline_bench_press": "incline_dumbbell_bench_press",
+    "bulgarian_split_squat": "dumbbell_bulgarian_split_squat",
+    "reverse_lunge": "dumbbell_reverse_lunge",
+}
+_HINT_ONLY = ("triceps_extension", "side_bend")
+_PER_HAND_UNCHANGED = ("dumbbell_lateral_raise", "dumbbell_lunge", "dumbbell_step_up", "incline_dumbbell_curl")
+_TOTAL_UNCHANGED = (
+    "barbell_glute_bridge", "barbell_row", "barbell_shrugs", "good_morning", "hip_thrust",
+    "jefferson_curl", "military_press", "preacher_curl", "romanian_deadlift",
+    "seated_calf_raise", "standing_calf_raise", "stiff_leg_deadlift",
+)
+
+
+def test_21_key_table():
+    from utils._profile_estimator.constants import (
+        DUMBBELL_LIFT_KEYS,
+        PER_HAND_PAIRED_TOTAL,
+        TOTAL_LOAD_HINT_KEYS,
+        lift_basis,
+    )
+    from utils._profile_estimator.core_math import _load_basis_factor
+
+    table = (*_RETAINED_TOTALS, *_HINT_ONLY, *_PER_HAND_UNCHANGED, *_TOTAL_UNCHANGED)
+    assert len(table) == len(set(table)) == 21
+    assert set(table) <= KEY_LIFTS
+    assert len(KEY_LIFTS) == 67
+    assert set(PER_HAND_PAIRED_TOTAL) == NEW_KEYS == set(_RETAINED_TOTALS.values())
+    assert PER_HAND_PAIRED_TOTAL == {v: k for k, v in _RETAINED_TOTALS.items()}
+    assert NEW_KEYS <= KEY_LIFTS and NEW_KEYS <= DUMBBELL_LIFT_KEYS
+
+    for total_key, per_hand_key in _RETAINED_TOTALS.items():
+        assert lift_basis(total_key) == "total" and total_key not in DUMBBELL_LIFT_KEYS
+        assert total_key in TOTAL_LOAD_HINT_KEYS
+        assert lift_basis(per_hand_key) == "per_hand"
+        assert per_hand_key not in TOTAL_LOAD_HINT_KEYS
+
+    partners = set(PER_HAND_PAIRED_TOTAL) | set(PER_HAND_PAIRED_TOTAL.values())
+    for key in _HINT_ONLY:
+        assert lift_basis(key) == "total" and key not in DUMBBELL_LIFT_KEYS
+        assert key in TOTAL_LOAD_HINT_KEYS and key not in partners
+
+    for key in _PER_HAND_UNCHANGED:
+        assert lift_basis(key) == "per_hand" and key in DUMBBELL_LIFT_KEYS
+        assert key not in TOTAL_LOAD_HINT_KEYS and key not in partners
+        # Same factors as at dc03f78c: the function depends only on DUMBBELL_LIFT_KEYS membership.
+        assert _load_basis_factor(key, True) == 1.0
+        assert _load_basis_factor(key, False) == 2.0
+
+    for key in _TOTAL_UNCHANGED:
+        assert lift_basis(key) == "total" and key not in DUMBBELL_LIFT_KEYS
+        assert key not in TOTAL_LOAD_HINT_KEYS and key not in partners
+        assert _load_basis_factor(key, True) == 0.5
+        assert _load_basis_factor(key, False) == 1.0

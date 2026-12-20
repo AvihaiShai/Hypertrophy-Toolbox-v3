@@ -915,6 +915,113 @@ test.describe('Workout Plan Page', () => {
     }
   });
 
+  test('incline references carry their load basis: per hand for dumbbells, total for barbells, in kg and lb (#978)', async ({ page }) => {
+    const DUMBBELL = 'Dumbbell Incline Bench Press';
+    const BARBELL = 'Barbell Incline Bench Press';
+    const LIFT_KEYS = ['incline_dumbbell_bench_press', 'incline_bench_press'];
+    const TIERS = ['complex', 'accessory', 'isolated'];
+    const okPost = async (url: string, data: unknown) => {
+      const response = await page.request.post(url, { data });
+      expect(response.ok(), `${url} should succeed`).toBeTruthy();
+      return response;
+    };
+
+    const units = (await (await page.request.get('/api/user_profile/measurement_system')).json()).data.measurement_system;
+    const profileHtml = await (await page.request.get('/user_profile')).text();
+    const inputValue = (id: string) => {
+      const match = profileHtml.match(new RegExp(`id="${id}"[^>]*?value="([^"]*)"`));
+      expect(match, `${id} rendered on /user_profile`).not.toBeNull();
+      return match![1] === '' ? null : Number(match![1]);
+    };
+    const savedLifts = LIFT_KEYS.map((key) => ({
+      lift_key: key, weight_kg: inputValue(`lift-${key}-weight`), reps: inputValue(`lift-${key}-reps`),
+    }));
+    const savedPresets = Object.fromEntries(TIERS.map((tier) => {
+      const match = profileHtml.match(new RegExp(`name="${tier}" value="(\\w+)" checked`));
+      expect(match, `${tier} preset rendered on /user_profile`).not.toBeNull();
+      return [tier, match![1]];
+    }));
+
+    const selectAndReadEstimate = async (exercise: string) => {
+      const estimated = page.waitForResponse((r) => r.url().includes('/api/user_profile/estimate')
+        && new URL(r.url()).searchParams.get('exercise') === exercise);
+      await page.locator(SELECTORS.EXERCISE_SEARCH).selectOption(exercise);
+      await estimated;
+      await waitForWorkoutPlanReady(page);
+    };
+    const openMath = async () => {
+      const toggle = page.locator('#workout-estimate-trace-toggle');
+      if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+      const container = page.locator('#workout-estimate-trace');
+      await expect(container).toBeVisible();
+      return container;
+    };
+    const step = (container: Locator, label: string) => container.locator('li').filter({
+      has: page.locator('.workout-estimate-trace-step-label', { hasText: new RegExp(`^${label}$`) }),
+    });
+    const reloadToPlan = async () => {
+      await page.reload();
+      await waitForWorkoutPlanReady(page);
+      await chooseRoutineDay(page, 'Workout A');
+    };
+
+    try {
+      await okPost('/api/user_profile/measurement_system', { measurement_system: 'metric' });
+      await okPost('/api/user_profile/preferences', { complex: 'heavy', accessory: 'moderate', isolated: 'light' });
+      await okPost('/api/user_profile/lifts', [
+        { lift_key: 'incline_dumbbell_bench_press', weight_kg: 24, reps: 8 },
+        { lift_key: 'incline_bench_press', weight_kg: 24, reps: 8 },
+      ]);
+      await reloadToPlan();
+
+      // Metric, dumbbell: per-hand reference and per-hand working weight.
+      await selectAndReadEstimate(DUMBBELL);
+      await expect(page.locator('#weight')).toHaveValue('26');
+      await expect(page.locator('#weight-hand-hint')).toBeVisible();
+      const dumbbellMath = await openMath();
+      await expect(step(dumbbellMath, 'Reference lift')).toContainText('24 kg × 8');
+      await expect(step(dumbbellMath, 'Reference lift').locator('.workout-estimate-trace-step-value')).toHaveText(/ per hand$/);
+      await expect(step(dumbbellMath, 'Working weight').locator('.workout-estimate-trace-step-value')).toHaveText('26 kg per hand');
+
+      // Metric, barbell: total reference, no hand hint and no conversion step.
+      await selectAndReadEstimate(BARBELL);
+      await expect(page.locator('#weight')).toHaveValue('26.25');
+      await expect(page.locator('#weight-hand-hint')).toBeHidden();
+      const barbellMath = await openMath();
+      await expect(step(barbellMath, 'Reference lift').locator('.workout-estimate-trace-step-value')).toHaveText(/ total$/);
+      await expect(step(barbellMath, 'Dumbbell load conversion')).toHaveCount(0);
+      await expect(step(barbellMath, 'Working weight').locator('.workout-estimate-trace-step-value')).not.toContainText('per hand');
+
+      // Imperial: converted lb numbers, never kg.
+      await okPost('/api/user_profile/measurement_system', { measurement_system: 'imperial' });
+      await reloadToPlan();
+      await selectAndReadEstimate(DUMBBELL);
+      await expect(page.locator('#weight')).toHaveValue('55');
+      await expect(page.locator('#weight-hand-hint')).toBeVisible();
+      const dumbbellLb = await openMath();
+      const dumbbellReference = step(dumbbellLb, 'Reference lift');
+      await expect(dumbbellReference).toContainText(/lb/);
+      await expect(dumbbellReference.locator('.workout-estimate-trace-step-value')).toHaveText(/ per hand$/);
+      await expect(dumbbellReference.locator('.workout-estimate-trace-step-value')).not.toContainText('kg');
+      await expect(step(dumbbellLb, 'Working weight').locator('.workout-estimate-trace-step-value')).toHaveText('55 lb per hand');
+
+      await selectAndReadEstimate(BARBELL);
+      await expect(page.locator('#weight')).toHaveValue('57.5');
+      await expect(page.locator('#weight-hand-hint')).toBeHidden();
+      const barbellLb = await openMath();
+      const barbellReference = step(barbellLb, 'Reference lift').locator('.workout-estimate-trace-step-value');
+      await expect(barbellReference).toHaveText(/ total$/);
+      await expect(barbellReference).not.toContainText('kg');
+      await expect(step(barbellLb, 'Dumbbell load conversion')).toHaveCount(0);
+      await expect(step(barbellLb, 'Working weight').locator('.workout-estimate-trace-step-value')).toHaveText('57.5 lb');
+    } finally {
+      await resetWorkoutPlan(page);
+      await okPost('/api/user_profile/lifts', savedLifts);
+      await okPost('/api/user_profile/preferences', savedPresets);
+      await okPost('/api/user_profile/measurement_system', { measurement_system: units });
+    }
+  });
+
   test('generate starter plan modal opens', async ({ page }) => {
     // Click generate starter plan button
     await moreButton(page).click();

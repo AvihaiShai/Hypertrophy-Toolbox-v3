@@ -273,6 +273,75 @@ test.describe('Learned Calibration — Profile review', () => {
       'Promoted to Profile reference lift: Barbell Bench Press 100 kg × 8',
     );
   });
+
+  test.describe('promotion preview names the load basis (#978)', () => {
+    const learnedRow = (extra: Record<string, unknown>) => ({
+      confidence: 'medium',
+      sample_count: 1,
+      estimated_1rm: 30,
+      suggested_weight: 24,
+      suggested_min_reps: 6,
+      suggested_max_reps: 8,
+      last_observed_at: '2026-06-06 10:00:00',
+      last_observed_day: '2026-06-06',
+      promotable: true,
+      existing_reference: null,
+      promote_reps: 8,
+      ...extra,
+    });
+    const PER_HAND = learnedRow({
+      exercise_name: 'Dumbbell Incline Bench Press',
+      lift_key: 'incline_dumbbell_bench_press',
+      lift_label: 'Incline Dumbbell Bench Press',
+      lift_basis: 'per_hand',
+      promote_weight_kg: 24,
+    });
+    const VARIANT = learnedRow({
+      exercise_name: 'Dumbbell High Incline Bench Press',
+      lift_key: 'incline_bench_press',
+      lift_label: 'Incline Bench Press',
+      lift_basis: 'total',
+      promote_weight_kg: 48,
+      measured_weight_kg: 24,
+      measured_lift_basis: 'per_hand',
+    });
+    const CASES = [
+      { system: 'metric', exercise: PER_HAND, preview: 'Save 24 kg per hand × 8 as your declared Profile reference lift for Incline Dumbbell Bench Press?' },
+      { system: 'metric', exercise: VARIANT, preview: 'Save 48 kg total (from 24 kg per hand) × 8 as your declared Profile reference lift for Incline Bench Press?' },
+      { system: 'imperial', exercise: PER_HAND, preview: 'Save 52.91 lb per hand × 8 as your declared Profile reference lift for Incline Dumbbell Bench Press?' },
+      { system: 'imperial', exercise: VARIANT, preview: 'Save 105.82 lb total (from 52.91 lb per hand) × 8 as your declared Profile reference lift for Incline Bench Press?' },
+    ];
+
+    for (const { system, exercise, preview } of CASES) {
+      test(`${exercise.exercise_name} previews its basis in ${system}`, async ({ page }) => {
+        const saved = (await (await page.request.get('/api/user_profile/measurement_system')).json()).data.measurement_system;
+        await page.request.post('/api/user_profile/measurement_system', { data: { measurement_system: system } });
+        try {
+          await page.route(`**${CALIBRATION_DASHBOARD}`, (route) => route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({ ok: true, status: 'success', data: { learned: [exercise], ignored_transfers: [] } }),
+          }));
+          await page.goto(ROUTES.USER_PROFILE);
+          await waitForPageReady(page);
+
+          const button = page.locator(`[data-promote-exercise="${exercise.exercise_name}"]`);
+          await expect(button).toBeVisible();
+          const dialogMessage = new Promise<string>((resolve) => {
+            page.once('dialog', async (dialog) => {
+              const message = dialog.message();
+              await dialog.dismiss();
+              resolve(message);
+            });
+          });
+          await button.click();
+          expect(await dialogMessage).toContain(preview);
+        } finally {
+          await page.request.post('/api/user_profile/measurement_system', { data: { measurement_system: saved } });
+        }
+      });
+    }
+  });
 });
 
 test.describe('Learned Calibration — Workout Controls badge & actions', () => {
