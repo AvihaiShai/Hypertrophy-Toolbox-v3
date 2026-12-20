@@ -82,9 +82,15 @@ HANDLER_CLASS = "DatabaseHandler"
 
 # Reviewed functions the check still flags, keyed "<posix path>::<qualified name>".
 # Every reason names its verdict in REVIEW_RECORD.md.
-_SCHEMA_SETUP = (
-    "Schema setup (review record: Outside the fix list). Runs at startup or after Erase, inside "
-    "migration_transaction for an upgrade of an existing database; the owner exempted schema "
+_SCHEMA_UPGRADE = (
+    "Schema setup (review record: Outside the fix list). Runs only in a startup upgrade of an "
+    "existing database, inside migration_transaction, which commits once; the owner exempted "
+    "schema setup by function name."
+)
+_SCHEMA_INITIALIZER = (
+    "Schema setup (review record: Outside the fix list). Runs at startup and after Erase, one "
+    "committed statement at a time; each statement can be re-run, and an upgrade of a database "
+    "that holds rows runs behind the verified pre-upgrade backup; the owner exempted schema "
     "setup by function name."
 )
 _EXCLUSIVE_BRANCHES = (
@@ -92,25 +98,26 @@ _EXCLUSIVE_BRANCHES = (
     "branches, which the check does not follow (plan row C7)."
 )
 NAMED_EXCEPTIONS: dict[str, str] = {
-    "utils/catalog_upgrade.py::upgrade_protected_catalog": _SCHEMA_SETUP,
+    "utils/catalog_upgrade.py::upgrade_protected_catalog": _SCHEMA_UPGRADE,
     "utils/database.py::upsert_user_profile_demographics": _EXCLUSIVE_BRANCHES,
     "utils/database.py::upsert_user_profile_lift": _EXCLUSIVE_BRANCHES,
     "utils/database.py::upsert_user_profile_preference": _EXCLUSIVE_BRANCHES,
     "utils/db_initializer.py::_initialize_base": (
-        f"{_SCHEMA_SETUP} It orchestrates the base table initializers; each one creates missing "
-        "tables and columns and can be re-run."
+        f"{_SCHEMA_INITIALIZER} It orchestrates the base table initializers; each one creates "
+        "missing tables and columns and can be re-run. It also backfills NULL workout-log plan "
+        "links, which can be re-run."
     ),
     "utils/db_initializer.py::_initialize_isolated_muscles_table": (
-        f"{_SCHEMA_SETUP} It creates the table and its index when missing; _drop_unsupported_layout "
+        f"{_SCHEMA_INITIALIZER} It creates the table and its index when missing; _drop_unsupported_layout "
         "drops the table only when its layout is unsupported and it holds no rows."
     ),
     "utils/db_initializer.py::_initialize_user_selection_table": (
-        f"{_SCHEMA_SETUP} The two flagged calls are exclusive branches: a DROP TABLE IF EXISTS that "
+        f"{_SCHEMA_INITIALIZER} The two flagged calls are exclusive branches: a DROP TABLE IF EXISTS that "
         "runs only under TESTING=1, or _drop_unsupported_layout, which never drops a table that "
         "holds rows."
     ),
     "utils/db_initializer.py::_initialize_workout_log_table": (
-        f"{_SCHEMA_SETUP} The two flagged calls are exclusive branches: a DROP TABLE IF EXISTS that "
+        f"{_SCHEMA_INITIALIZER} The two flagged calls are exclusive branches: a DROP TABLE IF EXISTS that "
         "runs only under TESTING=1, or _drop_unsupported_layout, which never drops a table that "
         "holds rows."
     ),
@@ -118,9 +125,9 @@ NAMED_EXCEPTIONS: dict[str, str] = {
         "Safe as it is (review record). Not on the startup path since PR #972; each update fills "
         "one blank catalogue value and can be re-run."
     ),
-    "utils/legacy_upgrade.py::_rebuild": _SCHEMA_SETUP,
-    "utils/legacy_upgrade.py::convert_legacy_schema": _SCHEMA_SETUP,
-    "utils/runtime_init.py::_apply_schema_upgrade": _SCHEMA_SETUP,
+    "utils/legacy_upgrade.py::_rebuild": _SCHEMA_UPGRADE,
+    "utils/legacy_upgrade.py::convert_legacy_schema": _SCHEMA_UPGRADE,
+    "utils/runtime_init.py::_apply_schema_upgrade": _SCHEMA_UPGRADE,
     "utils/strength_calibration.py::set_calibration_settings": _EXCLUSIVE_BRANCHES,
     "utils/strength_calibration.py::update_calibration_for_exercise": (
         "Safe as it is (review record). At most one write per call: each path returns after its "
@@ -625,8 +632,8 @@ def test_commit_false_on_all_but_the_last_write_passes():
 
 # --- Self-tests: the passing side of the matcher ----------------------------
 
-# Without the exclusions these stubs would make execute_query and executemany
-# committing helpers, so every db.executemany(...) would count twice.
+# These stubs prove that the DatabaseHandler class body is skipped and that the
+# write-method names stay out of the committing-helper set.
 _STUB_METHODS = """
     def execute_query(self, query, params=None, *, commit=True):
         self.executemany(query, [params], commit=commit)

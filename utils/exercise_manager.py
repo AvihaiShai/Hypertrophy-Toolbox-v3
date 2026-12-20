@@ -146,12 +146,7 @@ class ExerciseManager:
     # -- Exercise catalogue maintenance -------------------------------------
     @staticmethod
     def save_exercise(exercise_data: Dict[str, Any]) -> Dict[str, Any]:
-        """Insert or update an exercise row after normalising its payload.
-
-        The row and its isolated-muscle mappings are one transaction: every
-        write passes ``commit=False`` and the handler's ``__exit__`` commits
-        once, or rolls back if any write fails.
-        """
+        """Insert or update an exercise row after normalising its payload; the row and its mappings commit as one transaction."""
         normalised = normalize_exercise_row(exercise_data)
         exercise_name = normalised.get("exercise_name")
         if not exercise_name:
@@ -202,11 +197,7 @@ class ExerciseManager:
 
     @staticmethod
     def remove_exercise_by_name(exercise_name: str) -> None:
-        """Delete an exercise and any associated isolated muscle mappings.
-
-        Both deletes are one transaction: each passes ``commit=False`` and the
-        handler's ``__exit__`` commits once, or rolls back if either fails.
-        """
+        """Delete an exercise and any associated isolated muscle mappings in one transaction."""
         with DatabaseHandler() as db:
             db.execute_query(
                 "DELETE FROM exercise_isolated_muscles WHERE exercise_name = ?",
@@ -231,7 +222,7 @@ class ExerciseManager:
     # -- Internal helpers ---------------------------------------------------
     @staticmethod
     def _sync_isolated_muscles(db: DatabaseHandler, exercise_name: str, csv_muscles: Optional[str]) -> None:
-        """Replace an exercise's mappings without committing; the caller's handler commits."""
+        """Replace the mappings without committing; the caller's handler commits."""
         db.execute_query(
             "DELETE FROM exercise_isolated_muscles WHERE exercise_name = ?",
             (exercise_name,),

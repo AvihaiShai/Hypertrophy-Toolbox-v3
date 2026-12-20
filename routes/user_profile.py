@@ -614,7 +614,7 @@ def save_user_profile_lifts():
             raise ValidationError("Expected a list of lift entries")
 
         # Validate the whole payload before the first write, so a bad later
-        # entry saves nothing (#957). The reply follows the request order.
+        # entry saves nothing. The reply follows the request order.
         rows: list[tuple[str, Optional[float], Optional[int]]] = []
         for entry in entries:
             if not isinstance(entry, dict):
@@ -656,7 +656,7 @@ def save_user_profile_preferences():
             raise ValidationError("Unknown tier")
 
         # Validate every tier before the first write, so a bad later tier
-        # saves nothing (#957).
+        # saves nothing.
         rows: list[tuple[str, Optional[str]]] = []
         for tier, rep_range in data.items():
             normalized_rep_range = _nullable_text(rep_range)

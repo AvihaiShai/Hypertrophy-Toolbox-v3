@@ -455,7 +455,7 @@ class TestProgramBackup:
         finally:
             admin.close()
 
-        with pytest.raises(sqlite3.Error):
+        with pytest.raises(sqlite3.Error, match="forced header delete failure"):
             delete_backup(backup_id)
 
         assert snapshot() == before

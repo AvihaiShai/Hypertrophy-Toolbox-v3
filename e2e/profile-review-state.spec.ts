@@ -650,7 +650,7 @@ test.describe('Profile promotion persistence', () => {
       test(`reconciles lift form status after real validation failure with ${outcome}`, async ({ page, request }) => {
         const bench = savedLift(BENCH_KEY, 90, 5);
         const squat = savedLift(SQUAT_KEY, 100, 5);
-        // A rejected payload saves none of its rows (#957), so a valid Bench edit stays a draft.
+        // A rejected payload saves none of its rows, so a valid Bench edit stays a draft.
         const validBench = outcome === 'unsaved valid Bench';
         await post(request, LIFTS, [bench, squat]);
         await openProfile(page);

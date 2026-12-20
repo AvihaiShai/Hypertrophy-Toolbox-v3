@@ -801,7 +801,7 @@ def delete_backup(backup_id: int) -> bool:
         
         backup_name = backup['name']
         
-        # Delete backup items first (cascading delete should handle this, but be explicit).
+        # Delete backup items first (cascading delete should handle this, but be explicit)
         # commit=False: the header delete below commits both as one transaction, so a
         # failing header delete rolls the items delete back too.
         db.execute_query("""

@@ -760,12 +760,7 @@ def upsert_user_profile_lifts(
     *,
     db: Optional[DatabaseHandler] = None,
 ) -> None:
-    """Upsert validated ``(lift_key, weight_kg, reps)`` rows in one transaction.
-
-    Rows are written in the given order, so a repeated key keeps its last
-    values. One ``executemany`` commits the batch, and a failure on any row
-    rolls back every row of it (#957).
-    """
+    """Upsert the rows in one transaction; a failure on any row rolls back all of them."""
     query = """
         INSERT INTO user_profile_lifts (lift_key, weight_kg, reps, updated_at)
         VALUES (?, ?, ?, CURRENT_TIMESTAMP)
@@ -805,11 +800,7 @@ def upsert_user_profile_preferences(
     *,
     db: Optional[DatabaseHandler] = None,
 ) -> None:
-    """Upsert validated ``(tier, rep_range)`` rows in one transaction.
-
-    One ``executemany`` commits the batch, and a failure on any row rolls
-    back every row of it (#957).
-    """
+    """Upsert the rows in one transaction; a failure on any row rolls back all of them."""
     query = """
         INSERT INTO user_profile_preferences (tier, rep_range, updated_at)
         VALUES (?, ?, CURRENT_TIMESTAMP)
