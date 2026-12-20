@@ -46,7 +46,7 @@ New cross-cutting or durable project decisions should be added here as lightweig
   | Application entry points | `app.py`, `app_launcher.py` |
   | User-facing start / readme files | `README.md`, `QUICK_START.md`, `START.bat`, `RUN_APP.bat` |
   | Build manifests | `Hypertrophy-Toolbox.spec`, `build_exe.bat`, `requirements.txt`, `requirements-build.txt`, `package.json`, `package-lock.json` |
-  | Tool configuration that relies on root discovery | `.gitignore`, `.mcp.json`, `.python-version`, `pyproject.toml`, `pyrightconfig.json`, `pytest.ini`, `.stylelintrc.json`, `.stylelintignore`, `tsconfig.json`, `vitest.config.js`, `playwright.config.ts` |
+  | Tool configuration that relies on root discovery | `.gitignore`, `.python-version`, `pyproject.toml`, `pyrightconfig.json`, `pytest.ini`, `.stylelintrc.json`, `.stylelintignore`, `tsconfig.json`, `vitest.config.js`, `playwright.config.ts` |
   | Repository operating instructions | `CLAUDE.md`, `AGENTS.md` |
 
   Generated reports, screenshots, scratch databases, baselines, and personal state do not belong in the root. They go under the gitignored `artifacts/` (build output under `build/` and `dist/`; runtime state under the path `utils/runtime_paths.py` resolves).
