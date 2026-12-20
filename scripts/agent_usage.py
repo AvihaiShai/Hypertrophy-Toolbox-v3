@@ -85,7 +85,7 @@ class Sample:
 
 
 def metrics(rows):
-    result = {"requests": len(rows)}
+    result: dict[str, int | None] = {"requests": len(rows)}
     for field in ("input_tokens", "uncached_input_tokens", "cache_read_tokens", "cache_write_tokens", "output_tokens"):
         values = [getattr(r.usage, field) for r in rows]
         result[field] = None if None in values else sum(values)
