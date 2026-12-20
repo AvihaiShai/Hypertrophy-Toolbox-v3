@@ -20,11 +20,24 @@ from utils.normalization import normalize_equipment
 from utils._profile_estimator.constants import (
     COLD_START_CANONICAL_COMPOUND,
     DEFAULT_ESTIMATE,
+    DUMBBELL_LIFT_KEYS,
     KEY_LIFT_LABELS,
     MUSCLE_TO_KEY_LIFT,
+    TOTAL_LOAD_HINT_KEYS,
     Tier,
     _match_direct_lift_key,
 )
+
+# Issue #978 — a keyword match to this total-load key on other equipment is
+# labelled an equipment variant; the key's own equipment is the value.
+_EQUIPMENT_VARIANT_KEYS = {"incline_bench_press": "Barbell"}
+_VARIANT_EQUIPMENT_DISPLAY = {
+    "Cables": "cable",
+    "Smith_Machine": "Smith machine",
+    "Machine": "machine",
+    "Kettlebells": "kettlebell",
+    "Dumbbells": "dumbbell",
+}
 
 
 def _default(reason: str, *, is_dumbbell: bool = False) -> dict[str, Any]:
@@ -223,6 +236,42 @@ def _tier_fallback_detail(direct_lift_key: Optional[str]) -> Optional[str]:
     return f"Accessory tier used because no direct {label} reference is saved."
 
 
+def _reference_basis(lift_key: str) -> Optional[str]:
+    if lift_key in DUMBBELL_LIFT_KEYS:
+        return "per hand"
+    if lift_key in TOTAL_LOAD_HINT_KEYS:
+        return "total"
+    return None
+
+
+def _is_equipment_variant(lift_key: str, equipment: Optional[str], reference_match: str) -> bool:
+    key_equipment = _EQUIPMENT_VARIANT_KEYS.get(lift_key)
+    return (
+        reference_match == "direct"
+        and key_equipment is not None
+        and normalize_equipment(equipment) != key_equipment
+    )
+
+
+def _equipment_variant_detail(label: str, equipment: Optional[str]) -> str:
+    display = _VARIANT_EQUIPMENT_DISPLAY.get(normalize_equipment(equipment) or "")
+    exercise = f"this {display} exercise" if display else "this exercise"
+    return (
+        f"Equipment variant — no saved reference matches {exercise} exactly, "
+        f"so your {label} (total) is used."
+    )
+
+
+def _paired_hint(per_hand_slug: Optional[str]) -> Optional[dict[str, Any]]:
+    if not per_hand_slug or per_hand_slug not in KEY_LIFT_LABELS:
+        return None
+    return {
+        "action": "enter_reference_lift",
+        "lift_key": per_hand_slug,
+        "copy": f"Enter {KEY_LIFT_LABELS[per_hand_slug]} (per hand) in your Reference Lifts for a direct match.",
+    }
+
+
 def _direct_field_hint(direct_slug: Optional[str], *, is_cross: bool) -> Optional[dict[str, Any]]:
     if not direct_slug or direct_slug not in KEY_LIFT_LABELS:
         return None
@@ -261,6 +310,8 @@ def _build_profile_trace(
 ) -> dict[str, Any]:
     label_friendly = KEY_LIFT_LABELS.get(lift_key, lift_key)
     pct = preset["pct_1rm"]
+    direct_slug = _match_direct_lift_key(target_exercise_name, equipment)
+    is_equipment_variant = _is_equipment_variant(lift_key, equipment, reference_match)
 
     if reference_match == "cross_muscle":
         detail_for_reference = (
@@ -271,8 +322,24 @@ def _build_profile_trace(
         detail_for_reference = _muscle_based_reference_detail(
             label_friendly, target_primary_muscle, bodyweight=False
         )
+    elif reference_match == "paired":
+        per_hand_label = KEY_LIFT_LABELS.get(direct_slug or "", direct_slug)
+        detail_for_reference = (
+            f"Your {per_hand_label} (per hand) is empty, so your {label_friendly} (total) is used."
+        )
+    elif is_equipment_variant:
+        detail_for_reference = _equipment_variant_detail(label_friendly, equipment)
     else:
         detail_for_reference = "Direct match — this is the questionnaire entry that maps to the target exercise."
+
+    reference_step: dict[str, Any] = {
+        "label": "Reference lift",
+        "value": f"{label_friendly} {_trace_load(reference_weight, system)} × {reference_reps:g}",
+        "detail": detail_for_reference,
+    }
+    reference_basis = _reference_basis(lift_key)
+    if reference_basis:
+        reference_step["basis"] = reference_basis
 
     tier_step: dict[str, Any] = {
         "label": f"Tier scaling: {reference_tier} → {target_tier}",
@@ -283,11 +350,7 @@ def _build_profile_trace(
         tier_step["detail"] = tier_fallback
 
     steps: list[dict[str, Any]] = [
-        {
-            "label": "Reference lift",
-            "value": f"{label_friendly} {_trace_load(reference_weight, system)} × {reference_reps:g}",
-            "detail": detail_for_reference,
-        },
+        reference_step,
         {
             "label": "Estimated 1RM (Epley)",
             "value": reference_1rm if system == "imperial" else round(reference_1rm, 1),
@@ -329,25 +392,34 @@ def _build_profile_trace(
         ),
     })
 
-    steps.append({
+    working_step: dict[str, Any] = {
         "label": "Working weight",
         "value": working_weight,
         "unit": "kg",
         "detail": f"≈ {_trace_load(pre_round_weight, system, 2)} before rounding",
-    })
+    }
+    if normalize_equipment(equipment) == "Dumbbells":
+        working_step["basis"] = "per hand"
+    steps.append(working_step)
     steps.append({
         "label": "Rounding",
         "value": _format_rounding_label(equipment, system, target_tier, pre_round_weight),
     })
 
     trace: dict[str, Any] = {"source": "profile", "reference_match": reference_match, "steps": steps}
+    if is_equipment_variant:
+        trace["reference_equipment_variant"] = True
 
     if reference_match == "muscle":
-        hint = _direct_field_hint(_match_direct_lift_key(target_exercise_name, equipment), is_cross=False)
+        hint = _direct_field_hint(direct_slug, is_cross=False)
+        if hint:
+            trace["improvement_hint"] = hint
+    elif reference_match == "paired":
+        hint = _paired_hint(direct_slug)
         if hint:
             trace["improvement_hint"] = hint
     elif is_cross:
-        hint = _direct_field_hint(_match_direct_lift_key(target_exercise_name, equipment), is_cross=True)
+        hint = _direct_field_hint(direct_slug, is_cross=True)
         if hint:
             trace["improvement_hint"] = hint
         else:

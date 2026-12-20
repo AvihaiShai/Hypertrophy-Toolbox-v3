@@ -13,9 +13,10 @@ function-local lazy imports in the orchestration core, which stay in the facade.
 """
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, Optional
 
 from utils.lift_matching import DIRECT_LIFT_MATCHERS  # noqa: F401
+from utils.lift_matching import EQUIPMENT_EXACT_NAMES
 from utils.lift_matching import match_direct_lift_key as match_direct_lift_key  # noqa: F401
 
 Tier = Literal["complex", "accessory", "isolated", "excluded"]
@@ -32,6 +33,10 @@ DUMBBELL_LIFT_KEYS = frozenset(
         "dumbbell_lunge",
         "dumbbell_step_up",
         "arnold_press",
+        # Issue #978 — per-hand partners of total-load keys.
+        "incline_dumbbell_bench_press",
+        "dumbbell_bulgarian_split_squat",
+        "dumbbell_reverse_lunge",
     }
 )
 
@@ -117,8 +122,35 @@ KEY_LIFTS = frozenset(
         "reverse_hyperextension",
         "seated_good_morning",
         "jefferson_curl",
+        # Issue #978 — per-hand partners of total-load keys.
+        "incline_dumbbell_bench_press",
+        "dumbbell_bulgarian_split_squat",
+        "dumbbell_reverse_lunge",
     }
 )
+
+# Issue #978 — each per-hand key and its total-load partner.
+PER_HAND_PAIRED_TOTAL: dict[str, str] = {
+    "incline_dumbbell_bench_press": "incline_bench_press",
+    "dumbbell_bulgarian_split_squat": "bulgarian_split_squat",
+    "dumbbell_reverse_lunge": "reverse_lunge",
+}
+
+# Total-load keys whose Profile field carries a "(total)" hint.
+TOTAL_LOAD_HINT_KEYS = frozenset(
+    {"incline_bench_press", "bulgarian_split_squat", "reverse_lunge", "triceps_extension", "side_bend"}
+)
+
+LiftBasis = Literal["per_hand", "total"]
+
+
+def lift_basis(lift_key: Optional[str]) -> Optional[LiftBasis]:
+    """``"per_hand"`` for dumbbell keys, ``"total"`` for every other key, ``None`` if unknown."""
+    if lift_key in DUMBBELL_LIFT_KEYS:
+        return "per_hand"
+    if lift_key in KEY_LIFTS:
+        return "total"
+    return None
 
 COMPLEX_ALLOWLIST = frozenset(
     {
@@ -185,6 +217,14 @@ COMPLEX_EXACT_NAMES = frozenset(
     }
 )
 
+# Issue #978 — the incline rows of ``EQUIPMENT_EXACT_NAMES`` as
+# (normalized equipment, word set); complex only under ``include_exact_names``.
+COMPLEX_EQUIPMENT_EXACT_NAMES: frozenset[tuple[str, frozenset[str]]] = frozenset(
+    (equipment, tokens)
+    for equipment, tokens, key in EQUIPMENT_EXACT_NAMES
+    if key in {"incline_bench_press", "incline_dumbbell_bench_press"}
+)
+
 EXCLUDED_EQUIPMENT = frozenset(
     {"Trx", "Bosu_Ball", "Cardio", "Recovery", "Yoga", "Vitruvian", "Band", "Stretches"}
 )
@@ -209,6 +249,7 @@ KEY_LIFT_TIER: dict[str, Tier] = {
     "barbell_bench_press": "complex",
     "dumbbell_bench_press": "complex",
     "incline_bench_press": "complex",
+    "incline_dumbbell_bench_press": "complex",
     "barbell_back_squat": "complex",
     "romanian_deadlift": "complex",
     "conventional_deadlift": "complex",
@@ -247,7 +288,9 @@ KEY_LIFT_TIER: dict[str, Tier] = {
     # Issue #20 — additional accessory variants.
     "cable_pull_through": "accessory",
     "bulgarian_split_squat": "accessory",
+    "dumbbell_bulgarian_split_squat": "accessory",
     "reverse_lunge": "accessory",
+    "dumbbell_reverse_lunge": "accessory",
     "loaded_back_extension": "accessory",
     # Isolation lifts (single-joint).
     "triceps_extension": "isolated",
@@ -310,7 +353,8 @@ PROFILE_DEFAULT_SETS = 3
 KEY_LIFT_LABELS: dict[str, str] = {
     "barbell_bench_press": "Barbell Bench Press",
     "dumbbell_bench_press": "Dumbbell Bench Press",
-    "incline_bench_press": "Incline Bench Press",
+    "incline_bench_press": "Incline Barbell Bench Press",
+    "incline_dumbbell_bench_press": "Incline Dumbbell Bench Press",
     "smith_machine_bench_press": "Smith Machine Bench Press",
     "machine_chest_press": "Machine Chest Press",
     "dumbbell_fly": "Dumbbell Fly",
@@ -358,8 +402,10 @@ KEY_LIFT_LABELS: dict[str, str] = {
     "barbell_glute_bridge": "Barbell Glute Bridge",
     "cable_pull_through": "Cable Pull-Through",
     "bulgarian_split_squat": "Bulgarian Split Squat",
+    "dumbbell_bulgarian_split_squat": "Dumbbell Bulgarian Split Squat",
     "b_stance_hip_thrust": "B-Stance Hip Thrust",
     "reverse_lunge": "Reverse Lunge",
+    "dumbbell_reverse_lunge": "Dumbbell Reverse Lunge",
     "sumo_deadlift": "Sumo Deadlift",
     "cable_kickback": "Cable Kickback",
     "cable_crunch": "Cable Crunch",
@@ -386,6 +432,7 @@ KEY_LIFT_SIDE: dict[str, str] = {
     "barbell_bench_press": "anterior",
     "dumbbell_bench_press": "anterior",
     "incline_bench_press": "anterior",
+    "incline_dumbbell_bench_press": "anterior",
     "smith_machine_bench_press": "anterior",
     "machine_chest_press": "anterior",
     "dumbbell_fly": "anterior",
@@ -404,8 +451,10 @@ KEY_LIFT_SIDE: dict[str, str] = {
     "dumbbell_squat": "anterior",
     "dumbbell_lunge": "anterior",
     "reverse_lunge": "anterior",
+    "dumbbell_reverse_lunge": "anterior",
     "dumbbell_step_up": "anterior",
     "bulgarian_split_squat": "anterior",
+    "dumbbell_bulgarian_split_squat": "anterior",
     "cable_crunch": "anterior",
     "machine_crunch": "anterior",
     "weighted_crunch": "anterior",
@@ -534,6 +583,7 @@ ACCURACY_MAJOR_MUSCLE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "barbell_bench_press",
         "dumbbell_bench_press",
         "incline_bench_press",
+        "incline_dumbbell_bench_press",
         "smith_machine_bench_press",
         "machine_chest_press",
         "dumbbell_fly",
@@ -563,8 +613,10 @@ ACCURACY_MAJOR_MUSCLE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "barbell_glute_bridge",
         "cable_pull_through",
         "bulgarian_split_squat",
+        "dumbbell_bulgarian_split_squat",
         "b_stance_hip_thrust",
         "reverse_lunge",
+        "dumbbell_reverse_lunge",
         "sumo_deadlift",
     )),
     ("Shoulders", (
@@ -598,6 +650,7 @@ MUSCLE_TO_KEY_LIFT = {
         "barbell_bench_press",
         "dumbbell_bench_press",
         "incline_bench_press",
+        "incline_dumbbell_bench_press",
         "smith_machine_bench_press",
         "machine_chest_press",
         "dumbbell_fly",
@@ -609,7 +662,9 @@ MUSCLE_TO_KEY_LIFT = {
         "dumbbell_lunge",
         "dumbbell_step_up",
         "bulgarian_split_squat",
+        "dumbbell_bulgarian_split_squat",
         "reverse_lunge",
+        "dumbbell_reverse_lunge",
         "romanian_deadlift",
         "conventional_deadlift",
     ],
@@ -633,9 +688,11 @@ MUSCLE_TO_KEY_LIFT = {
         "sumo_deadlift",
         "barbell_back_squat",
         "bulgarian_split_squat",
+        "dumbbell_bulgarian_split_squat",
         "dumbbell_squat",
         "dumbbell_lunge",
         "reverse_lunge",
+        "dumbbell_reverse_lunge",
         "dumbbell_step_up",
         "cable_pull_through",
         "cable_kickback",
@@ -650,9 +707,11 @@ MUSCLE_TO_KEY_LIFT = {
         "sumo_deadlift",
         "barbell_back_squat",
         "bulgarian_split_squat",
+        "dumbbell_bulgarian_split_squat",
         "dumbbell_squat",
         "dumbbell_lunge",
         "reverse_lunge",
+        "dumbbell_reverse_lunge",
         "dumbbell_step_up",
         "cable_pull_through",
         "cable_kickback",

@@ -38,6 +38,7 @@ from utils.profile_estimator import (
     KEY_LIFTS,
     classify_tier,
     epley_1rm,
+    lift_basis,
 )
 from utils.progression_plan import decide_progression_target, progression_preferences
 
@@ -311,6 +312,8 @@ def get_related_calibration_candidate(
             c.confidence AS source_confidence,
             c.sample_count AS source_sample_count,
             c.last_observed_at AS source_last_observed_at,
+            se.exercise_name AS source_catalog_name,
+            se.equipment AS source_equipment,
             r.id AS transfer_ratio_id,
             r.source_lift_key AS ratio_source_lift_key,
             r.target_lift_key AS ratio_target_lift_key,
@@ -322,6 +325,8 @@ def get_related_calibration_candidate(
         FROM exercise_transfer_ratios r
         JOIN learned_strength_calibrations c
           ON c.exercise_name = r.source_exercise_name COLLATE NOCASE
+        LEFT JOIN exercises se
+          ON se.exercise_name = c.exercise_name
         LEFT JOIN ignored_calibration_transfers ignored
           ON ignored.source_exercise_name = r.source_exercise_name COLLATE NOCASE
          AND ignored.target_exercise_name = r.target_exercise_name COLLATE NOCASE
@@ -357,13 +362,22 @@ def get_related_calibration_candidate(
             continue
         ratio_source_key = row.get("ratio_source_lift_key")
         ratio_target_key = row.get("ratio_target_lift_key")
-        if ratio_source_key and row.get("source_lift_key") and ratio_source_key != row.get("source_lift_key"):
+        # The source's current match wins over its stored key, which may be stale
+        # or NULL; with no catalog row the stored key is all there is (#978).
+        if row.get("source_catalog_name") is not None:
+            source_key = direct_lift_match(row["source_exercise_name"], row.get("source_equipment"))[0]
+        else:
+            source_key = row.get("source_lift_key")
+        if ratio_source_key and source_key and ratio_source_key != source_key:
             continue
         if ratio_target_key and target_lift_key and ratio_target_key != target_lift_key:
             continue
 
         target_e1rm = source_e1rm * transfer_ratio * basis_factor
-        candidate = dict(row)
+        candidate = {
+            key: value for key, value in row.items()
+            if key not in ("source_catalog_name", "source_equipment")
+        }
         candidate.update({
             "target_exercise_name": target_name,
             "target_lift_key": target_lift_key,
@@ -524,6 +538,9 @@ def reset_all_calibrations(*, db: DatabaseHandler) -> None:
 # (plan §"Phase 2C").
 
 
+_MEASURED_KEYS = ("measured_weight_kg", "measured_lift_basis")
+
+
 def _promotion_basis_factor(source_is_per_hand: bool, target_is_per_hand: bool) -> float:
     """Convert a measured load from the *exercise* basis to the *lift_key* basis.
 
@@ -613,15 +630,21 @@ def resolve_promotion_target(
             "reps": existing.get("reps"),
         }
 
-    return {
+    target: dict[str, Any] = {
         "exercise_name": canonical_name,
         "lift_key": lift_key,
         "lift_label": KEY_LIFT_LABELS.get(lift_key, lift_key),
+        "lift_basis": lift_basis(lift_key),
         "weight_kg": weight_kg,
         "reps": scored_reps,
         "confidence": row.get("confidence"),
         "existing_reference": existing_reference,
     }
+    if factor != 1:
+        # Conversions also carry the measured value so the preview can show both.
+        target["measured_weight_kg"] = scored_weight
+        target["measured_lift_basis"] = "per_hand" if source_is_per_hand else "total"
+    return target
 
 
 def promote_calibration_to_profile(
@@ -647,26 +670,32 @@ def promote_calibration_to_profile(
     upsert_user_profile_lift(
         target["lift_key"], target["weight_kg"], target["reps"], db=db
     )
-    return {
+    result: dict[str, Any] = {
         "status": "promoted",
         "lift_key": target["lift_key"],
         "lift_label": target["lift_label"],
+        "lift_basis": target["lift_basis"],
         "weight_kg": target["weight_kg"],
         "reps": target["reps"],
         "overwrote": target["existing_reference"] is not None,
         "previous": target["existing_reference"],
     }
+    for key in _MEASURED_KEYS:
+        if key in target:
+            result[key] = target[key]
+    return result
 
 
 def get_calibration_dashboard(*, db: DatabaseHandler) -> dict[str, Any]:
     """Learned + ignored review payload, with per-row promotion annotations.
 
     Read-only. Each learned row gains ``lift_key`` / ``lift_label`` /
-    ``promotable`` / ``existing_reference`` / ``promote_weight_kg`` /
-    ``promote_reps`` so the Profile review table can render the right button
-    label and confirm copy without a per-click round-trip (plan §"Phase 2C /
-    Route contract"), and ``last_observed_day``: the local ``YYYY-MM-DD`` the
-    table shows, or ``None``. Never mutates state.
+    ``lift_basis`` / ``promotable`` / ``existing_reference`` /
+    ``promote_weight_kg`` / ``promote_reps`` (plus ``measured_weight_kg`` /
+    ``measured_lift_basis`` on a basis conversion) so the Profile review table
+    can render the right button label and confirm copy without a per-click
+    round-trip (plan §"Phase 2C / Route contract"), and ``last_observed_day``:
+    the local ``YYYY-MM-DD`` the table shows, or ``None``. Never mutates state.
     """
     learned = list_learned_calibrations(db=db)
     for row in learned:
@@ -680,6 +709,7 @@ def get_calibration_dashboard(*, db: DatabaseHandler) -> dict[str, Any]:
             row["promotable"] = False
             row["lift_key"] = None
             row["lift_label"] = None
+            row["lift_basis"] = None
             row["existing_reference"] = None
             row["promote_weight_kg"] = None
             row["promote_reps"] = None
@@ -687,9 +717,13 @@ def get_calibration_dashboard(*, db: DatabaseHandler) -> dict[str, Any]:
             row["promotable"] = True
             row["lift_key"] = target["lift_key"]
             row["lift_label"] = target["lift_label"]
+            row["lift_basis"] = target["lift_basis"]
             row["existing_reference"] = target["existing_reference"]
             row["promote_weight_kg"] = target["weight_kg"]
             row["promote_reps"] = target["reps"]
+            for key in _MEASURED_KEYS:
+                if key in target:
+                    row[key] = target[key]
     return {
         "learned": learned,
         "ignored_transfers": list_ignored_transfers(db=db),

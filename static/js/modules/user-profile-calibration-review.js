@@ -187,14 +187,36 @@ function sameLiftValues(left, right) {
         && (left?.reps ?? null) === (right?.reps ?? null);
 }
 
+const BASIS_WORDS = { per_hand: 'per hand', total: 'total' };
+
+function basisText(basis) {
+    return BASIS_WORDS[basis] ? ` ${BASIS_WORDS[basis]}` : '';
+}
+
+function withBasis(lift, basis) {
+    if (lift.weight_kg == null) return formatReferenceLift(lift);
+    return `${weightText(lift.weight_kg)}${basisText(basis)} × ${lift.reps ?? 'blank reps'}`;
+}
+
+function proposedLiftText(row) {
+    const basis = basisText(row.lift_basis);
+    const reps = row.promote_reps ?? 'blank reps';
+    if (row.promote_weight_kg == null) return formatReferenceLift({ weight_kg: null, reps: row.promote_reps });
+    const measuredBasis = basisText(row.measured_lift_basis);
+    const measured = row.measured_weight_kg != null && measuredBasis
+        ? ` (from ${weightText(row.measured_weight_kg)}${measuredBasis})`
+        : '';
+    return `${weightText(row.promote_weight_kg)}${basis}${measured} × ${reps}`;
+}
+
 function promotionPrompt(row, draft) {
     const label = row.lift_label || row.lift_key;
-    const proposed = formatReferenceLift({ weight_kg: row.promote_weight_kg, reps: row.promote_reps });
+    const proposed = proposedLiftText(row);
     const existing = row.existing_reference;
     const lines = existing
         ? [
             `Replace the saved Profile reference lift for ${label}?`,
-            `Current: ${formatReferenceLift(existing)}`,
+            `Current: ${withBasis(existing, row.lift_basis)}`,
             `New (from your logged set): ${proposed}`,
             'This updates your saved baseline.',
         ]

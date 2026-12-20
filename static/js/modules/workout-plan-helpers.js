@@ -398,6 +398,11 @@ export function traceStepValueText(step) {
     return parts.join(' ');
 }
 
+export function traceStepDisplayText(step, isImperial, formatWeight) {
+    const text = isImperial && step.unit === 'kg' ? formatWeight(step.value) : traceStepValueText(step);
+    return text && step.basis ? `${text} ${step.basis}` : text;
+}
+
 export function resolveStep(rawStepAttr) { const raw = parseFloat(rawStepAttr); return Number.isFinite(raw) && raw > 0 ? raw : 1; }
 export function resolveMin(rawMinAttr) { const raw = parseFloat(rawMinAttr); return Number.isFinite(raw) ? raw : null; }
 

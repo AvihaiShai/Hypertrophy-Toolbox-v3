@@ -414,10 +414,29 @@ def test_resolve_promotion_target_uses_measured_top_set(
     assert target["existing_reference"] is None
 
 
+def test_resolve_promotion_target_keeps_per_hand_dumbbell_incline(
+    clean_db, exercise_factory, workout_plan_factory
+):
+    # #978: the standard dumbbell incline promotes per hand, no longer doubled.
+    ex = exercise_factory("Incline Dumbbell Bench Press", equipment="Dumbbells")
+    plan = workout_plan_factory(exercise_name=ex)
+    _log(clean_db, plan, ex, scored_weight=36.0, scored_max_reps=8)
+    update_calibration_for_exercise(ex, db=clean_db)
+
+    target = resolve_promotion_target(ex, db=clean_db)
+    assert target is not None
+    assert target["lift_key"] == "incline_dumbbell_bench_press"
+    assert target["lift_basis"] == "per_hand"
+    assert target["weight_kg"] == 36.0
+    assert target["reps"] == 8
+    assert "measured_weight_kg" not in target
+    assert "measured_lift_basis" not in target
+
+
 def test_resolve_promotion_target_converts_dumbbell_to_total_lift_basis(
     clean_db, exercise_factory, workout_plan_factory
 ):
-    ex = exercise_factory("Incline Dumbbell Bench Press", equipment="Dumbbells")
+    ex = exercise_factory("Dumbbell High Incline Bench Press", equipment="Dumbbells")
     plan = workout_plan_factory(exercise_name=ex)
     _log(clean_db, plan, ex, scored_weight=36.0, scored_max_reps=8)
     update_calibration_for_exercise(ex, db=clean_db)
@@ -427,6 +446,9 @@ def test_resolve_promotion_target_converts_dumbbell_to_total_lift_basis(
     assert target["lift_key"] == "incline_bench_press"
     assert target["weight_kg"] == 72.0
     assert target["reps"] == 8
+    assert target["lift_basis"] == "total"
+    assert target["measured_weight_kg"] == 36.0
+    assert target["measured_lift_basis"] == "per_hand"
 
 
 def test_resolve_promotion_target_converts_total_to_dumbbell_lift_basis(
@@ -442,6 +464,9 @@ def test_resolve_promotion_target_converts_total_to_dumbbell_lift_basis(
     assert target["lift_key"] == "dumbbell_bench_press"
     assert target["weight_kg"] == 40.0
     assert target["reps"] == 8
+    assert target["lift_basis"] == "per_hand"
+    assert target["measured_weight_kg"] == 80.0
+    assert target["measured_lift_basis"] == "total"
 
 
 def test_resolve_promotion_target_blocks_low_confidence_and_unmapped_exercises(
@@ -498,7 +523,8 @@ def test_resolve_promotion_target_requires_source_log(
 
 @pytest.mark.parametrize("name,equipment,factor", [
     ("Barbell Bench Press", "Barbell", 1),
-    ("Incline Dumbbell Bench Press", "Dumbbells", 2),
+    ("Incline Dumbbell Bench Press", "Dumbbells", 1),
+    ("Dumbbell High Incline Bench Press", "Dumbbells", 2),
     ("Machine Dumbbell Bench Press", "Machine", 0.5),
 ])
 def test_promote_and_overwrite_preserve_exact_logged_units(
@@ -592,6 +618,7 @@ def test_calibration_dashboard_adds_promotion_annotations(
     assert row["promotable"] is True
     assert row["lift_key"] == "barbell_bench_press"
     assert row["lift_label"] == "Barbell Bench Press"
+    assert row["lift_basis"] == "total"
     assert row["promote_weight_kg"] == 100.0
     assert row["promote_reps"] == 8
 
@@ -745,3 +772,297 @@ def test_reading_promotion_never_rewrites_a_stored_lift_key(clean_db):
     assert target is not None and target["lift_key"] == "barbell_back_squat"
     get_calibration_dashboard(db=clean_db)
     assert _stored_lift_key(clean_db, name) is None
+
+
+# --------------------------------------------------------------------------- #
+# Issue #978 — per-hand reference lifts in promotion and transfer
+# --------------------------------------------------------------------------- #
+
+_PROFILE_LIFT = "SELECT weight_kg, reps FROM user_profile_lifts WHERE lift_key = ?"
+
+
+def _profile_lift(db, key):
+    row = db.fetch_one(_PROFILE_LIFT, (key,))
+    return None if row is None else (row["weight_kg"], row["reps"])
+
+
+def _set_profile_lift(db, key, weight, reps):
+    db.execute_query(
+        "INSERT INTO user_profile_lifts (lift_key, weight_kg, reps, updated_at) "
+        "VALUES (?, ?, ?, CURRENT_TIMESTAMP)",
+        (key, weight, reps),
+    )
+
+
+def _learned_seed_exercise(db, name, weight, reps):
+    from tests.suggestion_support import seed_exercise
+
+    name = seed_exercise(db, name)
+    _scored_set(db, name, weight=weight, reps=reps)
+    update_calibration_for_exercise(name, db=db)
+    return name
+
+
+def _dashboard_row(db, name):
+    rows = [row for row in get_calibration_dashboard(db=db)["learned"] if row["exercise_name"] == name]
+    assert len(rows) == 1
+    return rows[0]
+
+
+@pytest.mark.parametrize(
+    "name, lift_key, basis, partner",
+    [
+        ("Dumbbell Incline Bench Press", "incline_dumbbell_bench_press", "per_hand", "incline_bench_press"),
+        ("Dumbbell Bulgarian Split Squat", "dumbbell_bulgarian_split_squat", "per_hand", "bulgarian_split_squat"),
+        ("Dumbbell Reverse Lunge", "dumbbell_reverse_lunge", "per_hand", "reverse_lunge"),
+        ("Barbell Incline Bench Press", "incline_bench_press", "total", "incline_dumbbell_bench_press"),
+    ],
+    ids=["incline", "bulgarian", "reverse_lunge", "barbell_incline"],
+)
+def test_promote_per_hand_pairs(clean_db, name, lift_key, basis, partner):
+    name = _learned_seed_exercise(clean_db, name, 24.0, 8)
+    row = _dashboard_row(clean_db, name)
+    preview = (row["lift_key"], row["promote_weight_kg"], row["promote_reps"], row["lift_basis"])
+    assert preview == (lift_key, 24.0, 8, basis)
+    assert "measured_weight_kg" not in row and "measured_lift_basis" not in row
+
+    result = promote_calibration_to_profile(name, db=clean_db)
+    assert result["status"] == "promoted"
+    assert (result["lift_key"], result["weight_kg"], result["reps"], result["lift_basis"]) == preview
+    assert "measured_weight_kg" not in result and "measured_lift_basis" not in result
+    assert _profile_lift(clean_db, lift_key) == (24.0, 8)
+    assert _profile_lift(clean_db, partner) is None
+
+
+def test_promote_per_hand_overwrite_and_cancel(clean_db):
+    name = _learned_seed_exercise(clean_db, "Dumbbell Incline Bench Press", 24.0, 8)
+    _set_profile_lift(clean_db, "incline_dumbbell_bench_press", 20.0, 8)
+    _set_profile_lift(clean_db, "incline_bench_press", 60.0, 5)
+    learned_before = _calibration_row(clean_db, name)
+
+    row = _dashboard_row(clean_db, name)
+    assert row["existing_reference"] == {"weight_kg": 20.0, "reps": 8}
+    blocked = promote_calibration_to_profile(name, db=clean_db)
+    assert blocked["status"] == "exists"
+    assert blocked["target"]["lift_basis"] == "per_hand"
+    # Cancelling is not calling promote again: nothing was written.
+    assert _profile_lift(clean_db, "incline_dumbbell_bench_press") == (20.0, 8)
+    assert _calibration_row(clean_db, name) == learned_before
+
+    overwritten = promote_calibration_to_profile(name, db=clean_db, overwrite=True)
+    assert overwritten["status"] == "promoted"
+    assert overwritten["overwrote"] is True
+    assert overwritten["previous"] == {"weight_kg": 20.0, "reps": 8}
+    assert _profile_lift(clean_db, "incline_dumbbell_bench_press") == (24.0, 8)
+    assert _profile_lift(clean_db, "incline_bench_press") == (60.0, 5)
+
+
+def test_promote_barbell_incline_total(clean_db):
+    _set_profile_lift(clean_db, "incline_dumbbell_bench_press", 22.0, 10)
+    name = _learned_seed_exercise(clean_db, "Barbell Incline Bench Press", 60.0, 8)
+
+    result = promote_calibration_to_profile(name, db=clean_db)
+    assert result["status"] == "promoted"
+    assert (result["lift_key"], result["lift_label"], result["lift_basis"]) == (
+        "incline_bench_press", "Incline Barbell Bench Press", "total",
+    )
+    assert _profile_lift(clean_db, "incline_bench_press") == (60.0, 8)
+    assert _profile_lift(clean_db, "incline_dumbbell_bench_press") == (22.0, 10)
+
+
+def test_variant_promotion_preview_shows_measured_value(clean_db):
+    name = _learned_seed_exercise(clean_db, "Dumbbell High Incline Bench Press", 24.0, 8)
+    row = _dashboard_row(clean_db, name)
+    assert (row["lift_key"], row["lift_basis"], row["promote_weight_kg"], row["promote_reps"]) == (
+        "incline_bench_press", "total", 48.0, 8,
+    )
+    assert (row["measured_weight_kg"], row["measured_lift_basis"]) == (24.0, "per_hand")
+
+    result = promote_calibration_to_profile(name, db=clean_db)
+    assert (result["lift_key"], result["lift_basis"], result["weight_kg"], result["reps"]) == (
+        "incline_bench_press", "total", 48.0, 8,
+    )
+    assert (result["measured_weight_kg"], result["measured_lift_basis"]) == (24.0, "per_hand")
+    assert _profile_lift(clean_db, "incline_bench_press") == (48.0, 8)
+    assert _profile_lift(clean_db, "incline_dumbbell_bench_press") is None
+
+
+def test_doubled_promotion_into_unhinted_total_key_names_total(clean_db):
+    from utils.profile_estimator import TOTAL_LOAD_HINT_KEYS
+
+    name = _learned_seed_exercise(clean_db, "Dumbbell Romanian Deadlift", 30.0, 10)
+    target = resolve_promotion_target(name, db=clean_db)
+    assert target is not None
+    assert target["lift_key"] == "romanian_deadlift"
+    assert target["lift_key"] not in TOTAL_LOAD_HINT_KEYS
+    assert (target["lift_basis"], target["weight_kg"]) == ("total", 60.0)
+    assert (target["measured_lift_basis"], target["measured_weight_kg"]) == ("per_hand", 30.0)
+
+
+def test_dashboard_row_shape_978(clean_db):
+    blocked = _learned_seed_exercise(clean_db, "Barbell Pause Squat", 100.0, 5)
+    direct = _learned_seed_exercise(clean_db, "Dumbbell Reverse Lunge", 20.0, 10)
+    promotion_keys = ("lift_key", "lift_label", "lift_basis", "existing_reference",
+                      "promote_weight_kg", "promote_reps")
+
+    row = _dashboard_row(clean_db, blocked)
+    assert row["promotable"] is False
+    assert all(row[key] is None for key in promotion_keys)
+    assert "measured_weight_kg" not in row and "measured_lift_basis" not in row
+
+    row = _dashboard_row(clean_db, direct)
+    assert row["promotable"] is True
+    assert set(promotion_keys) <= set(row)
+    assert row["lift_basis"] == "per_hand"
+    assert "measured_weight_kg" not in row and "measured_lift_basis" not in row
+
+
+_EQUIPMENT_EXACT_PROMOTIONS = [
+    ("Barbell Incline Bench Press", "Barbell", "incline_bench_press"),
+    ("Incline Barbell Bench Press", "Barbell", "incline_bench_press"),
+    ("Dumbbell Incline Bench Press", "Dumbbells", "incline_dumbbell_bench_press"),
+    ("Incline Dumbbell Bench Press", "Dumbbells", "incline_dumbbell_bench_press"),
+    ("Incline Dumbbell Press", "Dumbbells", "incline_dumbbell_bench_press"),
+    ("Dumbbell Bulgarian Split Squat", "Dumbbells", "dumbbell_bulgarian_split_squat"),
+    ("Dumbbell Reverse Lunge", "Dumbbells", "dumbbell_reverse_lunge"),
+]
+
+
+@pytest.mark.parametrize("name, equipment, lift_key", _EQUIPMENT_EXACT_PROMOTIONS)
+def test_every_equipment_exact_name_is_promotable(clean_db, name, equipment, lift_key):
+    from tests.suggestion_support import insert_exercise
+    from utils.lift_matching import direct_lift_match
+    from utils.profile_estimator import KEY_LIFT_TIER, classify_tier
+
+    row = {"exercise_name": name, "primary_muscle_group": "Chest", "equipment": equipment,
+           "mechanic": "Compound", "movement_pattern": None}
+    assert direct_lift_match(name, equipment) == (lift_key, "equipment_exact")
+    # #977's D6 tier rule only checks exact_name origins, but these pass it anyway.
+    assert classify_tier(row) == KEY_LIFT_TIER[lift_key]
+    insert_exercise(clean_db, row)
+    _scored_set(clean_db, name, weight=24.0, reps=8)
+    update_calibration_for_exercise(name, db=clean_db)
+    target = resolve_promotion_target(name, db=clean_db)
+    assert target is not None
+    assert (target["lift_key"], target["weight_kg"]) == (lift_key, 24.0)
+
+
+def test_recompute_stores_per_hand_key(clean_db):
+    from utils.strength_calibration import get_related_calibration_candidate
+
+    name = _learned_seed_exercise(clean_db, "Dumbbell Incline Bench Press", 24.0, 8)
+    assert _stored_lift_key(clean_db, name) == "incline_dumbbell_bench_press"
+    clean_db.execute_query(
+        "UPDATE learned_strength_calibrations SET lift_key = 'incline_bench_press' WHERE exercise_name = ?",
+        (name,),
+    )
+    resolve_promotion_target(name, db=clean_db)
+    get_calibration_dashboard(db=clean_db)
+    target_row = clean_db.fetch_one("SELECT * FROM exercises WHERE exercise_name = ?", (name,))
+    get_related_calibration_candidate(target_row, db=clean_db)
+    assert _stored_lift_key(clean_db, name) == "incline_bench_press"
+
+    _scored_set(clean_db, name, weight=26.0, reps=8)
+    update_calibration_for_exercise(name, db=clean_db)
+    assert _stored_lift_key(clean_db, name) == "incline_dumbbell_bench_press"
+
+
+def _related_candidate(db, target):
+    from utils.strength_calibration import get_related_calibration_candidate
+
+    target_row = db.fetch_one("SELECT * FROM exercises WHERE exercise_name = ?", (target,))
+    return get_related_calibration_candidate(target_row, db=db)
+
+
+@pytest.mark.parametrize(
+    "ratio_target_key, kept",
+    [("incline_bench_press", False), (None, True), ("incline_dumbbell_bench_press", True)],
+    ids=["old_total_key", "null", "per_hand_key"],
+)
+def test_transfer_target_key_conflict_978(clean_db, ratio_target_key, kept):
+    from tests.suggestion_support import insert_transfer_ratio, learned_related_source, seed_exercise
+
+    source = seed_exercise(clean_db, "Barbell Bench Press")
+    target = seed_exercise(clean_db, "Dumbbell Incline Bench Press")
+    learned_related_source(clean_db, source)
+    insert_transfer_ratio(clean_db, source, target, target_key=ratio_target_key)
+    candidate = _related_candidate(clean_db, target)
+    assert (candidate is not None) is kept
+    if candidate is not None:
+        assert candidate["target_lift_key"] == "incline_dumbbell_bench_press"
+
+
+@pytest.mark.parametrize(
+    "stored_key, ratio_source_key, kept",
+    [
+        ("incline_bench_press", "incline_bench_press", False),
+        ("incline_bench_press", "incline_dumbbell_bench_press", True),
+        (None, "incline_bench_press", False),
+        ("incline_dumbbell_bench_press", "incline_dumbbell_bench_press", True),
+        ("incline_bench_press", None, True),
+    ],
+    ids=["both_obsolete", "ratio_current_stored_stale", "stale_null_conflict", "current", "ratio_null"],
+)
+def test_transfer_source_key_uses_current_match(clean_db, stored_key, ratio_source_key, kept):
+    from tests.suggestion_support import insert_transfer_ratio, learned_related_source, seed_exercise
+
+    source = seed_exercise(clean_db, "Dumbbell Incline Bench Press")
+    target = seed_exercise(clean_db, "Barbell Incline Bench Press")
+    learned_related_source(clean_db, source, weight=24.0, reps=8)
+    clean_db.execute_query(
+        "UPDATE learned_strength_calibrations SET lift_key = ? WHERE exercise_name = ?",
+        (stored_key, source),
+    )
+    insert_transfer_ratio(clean_db, source, target, source_key=ratio_source_key)
+    candidate = _related_candidate(clean_db, target)
+    assert (candidate is not None) is kept
+    assert _stored_lift_key(clean_db, source) == stored_key
+    if candidate is not None:
+        assert candidate["source_lift_key"] == stored_key
+        assert "source_equipment" not in candidate and "source_catalog_name" not in candidate
+
+
+@pytest.mark.parametrize(
+    "ratio_source_key, kept",
+    [("incline_dumbbell_bench_press", True), ("incline_bench_press", False)],
+    ids=["equals_stored", "equals_keyword_only_match"],
+)
+def test_transfer_source_row_missing_uses_stored_key(clean_db, ratio_source_key, kept):
+    from tests.suggestion_support import insert_transfer_ratio, seed_exercise
+    from utils.strength_calibration import set_calibration_settings
+
+    # A learned row whose exercise is no longer in the catalog: only the stored
+    # key is known. A keyword-only match of the name would give the old total key.
+    source = "Dumbbell Incline Bench Press"
+    target = seed_exercise(clean_db, "Barbell Incline Bench Press")
+    set_calibration_settings("suggest", db=clean_db, allow_related_exercise_learning=True)
+    clean_db.execute_query(
+        """
+        INSERT INTO learned_strength_calibrations (
+            exercise_name, lift_key, estimated_1rm, suggested_weight,
+            confidence, sample_count, last_observed_at, source, created_at, updated_at
+        ) VALUES (?, 'incline_dumbbell_bench_press', 30.4, 24.0, 'high', 3,
+                  CURRENT_TIMESTAMP, 'exact_logs', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+        """,
+        (source,),
+    )
+    assert clean_db.fetch_one("SELECT 1 FROM exercises WHERE exercise_name = ?", (source,)) is None
+    insert_transfer_ratio(clean_db, source, target, source_key=ratio_source_key)
+    assert (_related_candidate(clean_db, target) is not None) is kept
+
+
+def test_transfer_opt_out_preserved_978(clean_db):
+    from tests.suggestion_support import insert_transfer_ratio, learned_related_source, seed_exercise
+
+    source = seed_exercise(clean_db, "Barbell Bench Press")
+    target = seed_exercise(clean_db, "Dumbbell Incline Bench Press")
+    learned_related_source(clean_db, source)
+    insert_transfer_ratio(
+        clean_db, source, target,
+        source_key="barbell_bench_press", target_key="incline_dumbbell_bench_press",
+    )
+    assert _related_candidate(clean_db, target) is not None
+
+    ignore_calibration_transfer(source, target, db=clean_db)
+    assert _related_candidate(clean_db, target) is None
+    assert _calibration_row(clean_db, source) is not None

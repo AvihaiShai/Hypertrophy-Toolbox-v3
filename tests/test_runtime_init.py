@@ -534,6 +534,44 @@ def test_init_runtime_upgrades_old_schema_database(tmp_path):
     assert Path(report["snapshot_path"]).resolve() == snapshots[0].resolve()
 
 
+def test_older_snapshot_startup_leaves_profile_lifts_unchanged(tmp_path):
+    """Issue #978: startup never rewrites, moves or relabels saved reference lifts.
+
+    A database from before the per-hand keys holds one combined incline value.
+    A real startup in a fresh interpreter, on scratch ``DB_FILE`` and
+    ``HT_RUNTIME_DIR`` paths, must leave every ``user_profile_lifts`` row as it was.
+    """
+    database = tmp_path / "old.db"
+    env = _probe_env(HT_RUNTIME_DIR=str(tmp_path / "rt"), DB_FILE=str(database))
+    _run_python(
+        tmp_path,
+        [str(ROOT / "tests" / "fixtures" / "make_old_schema_db.py"), "--output", str(database)],
+        env,
+    )
+    installation = stage_probe_installation(tmp_path)
+    run_probe(tmp_path, OUTCOME_PROBE, "", str(database), env=env, installation=installation)
+
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "INSERT INTO user_profile_lifts (lift_key, weight_kg, reps, updated_at) "
+            "VALUES ('incline_bench_press', 24.0, 8, '2026-01-02 03:04:05')"
+        )
+        connection.execute(
+            "INSERT INTO user_profile_lifts (lift_key, weight_kg, reps, updated_at) "
+            "VALUES ('barbell_bench_press', 100.0, 5, '2026-01-02 03:04:05')"
+        )
+        before = connection.execute("SELECT * FROM user_profile_lifts ORDER BY lift_key").fetchall()
+    connection.close()
+    assert len(before) == 2
+
+    run_probe(tmp_path, OUTCOME_PROBE, "", str(database), env=env, installation=installation)
+
+    with sqlite3.connect(database) as connection:
+        after = connection.execute("SELECT * FROM user_profile_lifts ORDER BY lift_key").fetchall()
+    connection.close()
+    assert after == before
+
+
 # --- AC7: reloader rule --------------------------------------------------------
 
 

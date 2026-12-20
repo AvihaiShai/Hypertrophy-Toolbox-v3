@@ -330,7 +330,10 @@ def test_user_profile_page_renders_grouped_questionnaire(client, clean_db):
 
     expected_labels = [
         "Dumbbell Bench Press",
-        "Incline Barbell/Dumbbell Bench Press",
+        "Incline Barbell Bench Press",
+        "Incline Dumbbell Bench Press",
+        "Dumbbell Bulgarian Split Squat",
+        "Dumbbell Reverse Lunge",
         "Smith Machine Bench Press",
         "Machine Chest Press",
         "Dumbbell Fly",
@@ -367,6 +370,8 @@ def test_user_profile_page_renders_grouped_questionnaire(client, clean_db):
     ]
     for label in expected_labels:
         assert label in html, f"missing label {label!r}"
+    assert "Incline Barbell/Dumbbell Bench Press" not in html
+    assert "Incline Bench Press<" not in html
 
 
 def test_save_user_profile_lifts_rejects_unknown_lift_key(client, clean_db):
@@ -900,3 +905,141 @@ def test_profile_page_falls_back_to_bmi_bfp_when_navy_null(client, clean_db):
     assert "22.0%" in html
     assert "Fitness (ACE)" in html
     assert "Lean mass: 60.0 kg" in html
+
+
+PAIRS = [
+    ("incline_bench_press", "incline_dumbbell_bench_press"),
+    ("bulgarian_split_squat", "dumbbell_bulgarian_split_squat"),
+    ("reverse_lunge", "dumbbell_reverse_lunge"),
+]
+
+
+def _post_lifts(client, rows):
+    response = client.post("/api/user_profile/lifts", json=rows, headers=XHR_HEADERS)
+    assert response.status_code == 200
+    assert_success(response.get_json())
+
+
+def _stored(db, key):
+    row = db.fetch_one(
+        "SELECT weight_kg, reps FROM user_profile_lifts WHERE lift_key = ?", (key,)
+    )
+    return None if row is None else (row["weight_kg"], row["reps"])
+
+
+def _context_values(keys):
+    from routes.user_profile import _load_profile_context
+    from utils.database import DatabaseHandler
+
+    with DatabaseHandler() as db:
+        context = _load_profile_context(db)
+    lifts = {lift["lift_key"]: lift for lift in context["reference_lifts"]}
+    return {key: (lifts[key]["weight_kg"], lifts[key]["reps"]) for key in keys}
+
+
+PAIR_OPERATIONS = {
+    "save": ({"weight_kg": 70.0, "reps": 6}, (70.0, 6)),
+    "change_weight": ({"weight_kg": 85.0, "reps": 8}, (85.0, 8)),
+    "change_reps": ({"weight_kg": 60.0, "reps": 12}, (60.0, 12)),
+    "clear": ({"weight_kg": None, "reps": None}, (None, None)),
+}
+
+
+@pytest.mark.parametrize("op", list(PAIR_OPERATIONS))
+@pytest.mark.parametrize("side", ["total", "per_hand"])
+@pytest.mark.parametrize("pair", PAIRS, ids=[pair[1] for pair in PAIRS])
+def test_pair_isolation(client, clean_db, pair, side, op):
+    total_key, per_hand_key = pair
+    edited, other = (total_key, per_hand_key) if side == "total" else (per_hand_key, total_key)
+    _post_lifts(
+        client,
+        [
+            {"lift_key": total_key, "weight_kg": 60.0, "reps": 8},
+            {"lift_key": per_hand_key, "weight_kg": 24.0, "reps": 10},
+        ],
+    )
+    before_other = _stored(clean_db, other)
+    new_values, expected = PAIR_OPERATIONS[op]
+    _post_lifts(client, [{"lift_key": edited, **new_values}])
+
+    assert _stored(clean_db, other) == before_other
+    assert _stored(clean_db, edited) == expected
+    context = _context_values([edited, other])
+    assert context[other] == before_other
+    assert context[edited] == expected
+
+
+def test_older_snapshot_values_stay_in_original_fields(client, clean_db):
+    """A combined value saved before #978 stays in the total field, untouched."""
+    clean_db.execute_query(
+        "INSERT INTO user_profile_lifts (lift_key, weight_kg, reps, updated_at) "
+        "VALUES ('incline_bench_press', 24.0, 8, CURRENT_TIMESTAMP)"
+    )
+    context = _context_values(["incline_bench_press", "incline_dumbbell_bench_press"])
+    assert context["incline_bench_press"] == (24.0, 8)
+    assert context["incline_dumbbell_bench_press"] == (None, None)
+    html = client.get("/user_profile").get_data(as_text=True)
+    assert 'id="lift-incline_bench_press-weight"' in html
+
+
+def test_profile_context_carries_lift_basis_and_total_hint(client, clean_db):
+    from routes.user_profile import _load_profile_context
+    from utils.database import DatabaseHandler
+
+    with DatabaseHandler() as db:
+        context = _load_profile_context(db)
+    lifts = {lift["lift_key"]: lift for lift in context["reference_lifts"]}
+    assert lifts["incline_dumbbell_bench_press"]["lift_basis"] == "per_hand"
+    assert lifts["incline_bench_press"]["lift_basis"] == "total"
+    assert lifts["barbell_bench_press"]["lift_basis"] == "total"
+    assert lifts["incline_bench_press"]["total_hint"] is True
+    assert lifts["barbell_bench_press"]["total_hint"] is False
+
+    html = client.get("/user_profile").get_data(as_text=True)
+    assert 'id="lift-incline_bench_press-total-hint"' in html
+    assert 'aria-describedby="lift-incline_bench_press-total-hint"' in html
+    assert 'id="lift-barbell_bench_press-total-hint"' not in html
+    assert html.count("data-total-load-note") == 2
+
+
+def _promote_with(client, monkeypatch, result):
+    monkeypatch.setattr(
+        "routes.user_profile.promote_calibration_to_profile",
+        lambda exercise, db, overwrite: result,
+    )
+    response = client.post(
+        "/api/user_profile/calibration/promote",
+        json={"exercise": "Barbell Bench Press"},
+        headers=XHR_HEADERS,
+    )
+    assert response.status_code == 200
+    return response.get_json()["data"]
+
+
+BASE_PROMOTION = {
+    "status": "promoted",
+    "lift_key": "incline_bench_press",
+    "lift_label": "Incline Barbell Bench Press",
+    "weight_kg": 48.0,
+    "reps": 8,
+    "overwrote": False,
+    "previous": None,
+}
+
+
+def test_promote_response_passes_basis_fields_through_only_when_present(client, clean_db, monkeypatch):
+    data = _promote_with(
+        client,
+        monkeypatch,
+        {**BASE_PROMOTION, "lift_basis": "total", "measured_weight_kg": 24.0, "measured_lift_basis": "per_hand"},
+    )
+    assert data["lift_basis"] == "total"
+    assert data["measured_weight_kg"] == 24.0
+    assert data["measured_lift_basis"] == "per_hand"
+
+    data = _promote_with(client, monkeypatch, {**BASE_PROMOTION, "lift_basis": "per_hand"})
+    assert data["lift_basis"] == "per_hand"
+    assert "measured_weight_kg" not in data and "measured_lift_basis" not in data
+
+    data = _promote_with(client, monkeypatch, BASE_PROMOTION)
+    assert "lift_basis" not in data
