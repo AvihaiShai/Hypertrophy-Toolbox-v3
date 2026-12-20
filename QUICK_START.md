@@ -75,8 +75,10 @@ current that day.
   or `build_exe.bat` to create a fresh environment.
 - For development, retain the previous `.venv` and create a fresh one with Python 3.15.1+; reinstall
   `requirements.txt`.
-- Keep the previous checkout and copied database/backups for recovery; the
-  [migration record](docs/python315_migration/EXECUTION.md) describes rollback.
+- Keep the previous checkout and copied database/backups for recovery. To roll
+  back, run the previous checkout with its own environment against a **copy** of
+  the data. Do not downgrade a 3.15 environment in place or test against the
+  live database.
 
 ### App Won't Start
 - Make sure no other app is using port 5000

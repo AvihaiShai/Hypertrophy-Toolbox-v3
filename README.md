@@ -87,7 +87,7 @@ Startup checks the selected database and verifies a backup before upgrading a po
    before using either batch entry point. Rename an old launcher/build `venv`
    folder to `venv-3.14-backup`, then rerun the batch entry point to create its
    replacement. See the
-   [migration and rollback record](docs/python315_migration/EXECUTION.md).
+   [migration record](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/3232b0a3fd5238a5f85693bd52944a3050ee43f2/docs/python315_migration/EXECUTION.md).
 
 3. **Install dependencies:**
    ```bash
