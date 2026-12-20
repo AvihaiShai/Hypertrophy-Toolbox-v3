@@ -250,7 +250,7 @@ Several functions make related writes that each commit on their own, so a failur
 
 **Date** — `2026-12-20` · **Matrix and Plan v2 writer** — `fresh` · **Round-2 correction writer** — `fresh` · **Round-3 correction writer** — `fresh`
 
-The lead is the primary Claude Code session (Fable) running the council. Every agent below was dispatched with `opus` except the two record-only `product-manager` writers (round 4 record and this Gate 1 record), which were dispatched with `sonnet`. Every round-2 and round-3 reviewer was a fresh agent.
+The lead is the primary Claude Code session (Fable) running the council. Every agent below was dispatched with `opus` except the three record-only `product-manager` writers (round 4 record, Gate 1 sign-off record and closeout retention line), which were dispatched with `sonnet`. Every round-2 and round-3 reviewer was a fresh agent.
 
 | Role and work | Model, if known | Agent ID |
 |---|---|---|
@@ -272,7 +272,8 @@ The lead is the primary Claude Code session (Fable) running the council. Every a
 | `test-strategist` — round 4 (fresh) | `opus` (dispatched) | `a27097461cdabdfa4` |
 | `product-risk-reviewer` — round 4 (fresh) | `opus` (dispatched) | `ae7294a86c7b2e5b0` |
 | `product-manager` — round-4 record (fresh writer) | `sonnet` (dispatched) | `aca08ad1765f8f9c1` |
-| `product-manager` — Gate 1 sign-off record (fresh) | `sonnet` (dispatched) | `not recorded` |
+| `product-manager` — Gate 1 sign-off record (fresh) | `sonnet` (dispatched) | `aba4f9ec029d2fce5` |
+| `product-manager` — closeout retention line (fresh) | `sonnet` (dispatched) | `not recorded` |
 
 ---
 
@@ -838,7 +839,9 @@ Decided 2026-12-20: all three approved by the owner (see Sign-off).
 - [x] Owner approved Plan v2 (Gate 1). (2026-12-20) The owner selected "Approve Plan v2" in a decision dialog whose question named Plan v2, the criterion 11 documentation amendment and matrix row C10. The description read: "Approves Plan v2 as written, the criterion 11 documentation amendment, and no separate busy-writer Erase test. I start implementation in the scratch copy and stop again at Gate 2 with the diff and evidence, before any commit is pushed." This also confirms the criterion 11 amendment (row R1) and row C10 (no separate busy-writer Erase test).
 - [x] Ready to implement — proceed to code, then `/unslop` or `/verify-and-polish` for the diff-time gate. (2026-12-20) The diff-time gate is `/verify-and-polish` (High risk). The owner asked for a stop at Gate 2 before any commit is pushed.
 
-*Round 2 on Plan v2 ran on 2026-12-20, and Plan v2 was corrected once in place. Round 3 checked that correction on 2026-12-20, and Plan v2 was corrected a second time in place. Round 4 (2026-12-20): all three reviewers passed Plan v2 as corrected after rounds 2 and 3. Four nonblocking notes are recorded as implementation notes (matrix rows A8/T19, A9, T17, T18). Plan v2 is ready for the owner's Gate 1 decision.*
+*Round 2 on Plan v2 ran on 2026-12-20, and Plan v2 was corrected once in place. Round 3 checked that correction on 2026-12-20, and Plan v2 was corrected a second time in place. Round 4 (2026-12-20): all three reviewers passed Plan v2 as corrected after rounds 2 and 3. Four nonblocking notes are recorded as implementation notes (matrix rows A8/T19, A9, T17, T18). Plan v2 was approved by the owner at Gate 1 on 2026-12-20 (see the boxes above).*
+
+Docs retention at closeout: keep active — `docs/multi-step-writes/REVIEW_RECORD.md` and `docs/multi-step-writes/PLANNING.md`; current replacement source: none; reason: `tests/test_multi_step_write_guard.py` points every named exception at a verdict in `REVIEW_RECORD.md`, so the record stays the maintained home of those verdicts; `PLANNING.md` holds the approved requirements and council record the PR cites, and retiring it is a separate bounded change under DOC_RETENTION. Open follow-ups are in the PR's Follow-up disposition.
 
 ---
 
