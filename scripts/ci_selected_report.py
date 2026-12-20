@@ -21,10 +21,10 @@ else:
 
 ROOT = Path(__file__).resolve().parents[1]
 WINDOWS_NODES = (
-    "tests/test_agent_workflow_contracts.py::test_skill_guard_decides_as_the_senior_developer_allowlist_says[handover-0-powershell]",
-    "tests/test_agent_workflow_contracts.py::test_skill_guard_decides_as_the_senior_developer_allowlist_says[verify-and-polish-0-powershell]",
-    "tests/test_agent_workflow_contracts.py::test_skill_guard_decides_as_the_senior_developer_allowlist_says[council-plan-2-powershell]",
-    "tests/test_agent_workflow_contracts.py::test_skill_guard_decides_as_the_senior_developer_allowlist_says[-2-powershell]",
+    "tests/test_agent_workflow_contracts.py::test_project_hook_with_agent_id[push-powershell]",
+    "tests/test_agent_workflow_contracts.py::test_project_hook_with_agent_id[merge-powershell]",
+    "tests/test_agent_workflow_contracts.py::test_project_hook_with_agent_id[rm-powershell]",
+    "tests/test_agent_workflow_contracts.py::test_project_hook_with_agent_id[status-powershell]",
     "tests/test_agent_workflow_contracts.py::test_all_effective_destructive_registrations_execute_deny_allow[default-powershell]",
     "tests/test_agent_workflow_contracts.py::test_all_effective_destructive_registrations_execute_deny_allow[bypassPermissions-powershell]",
 )
@@ -120,7 +120,8 @@ def preflight(group: str) -> None:
         if sys.platform != "win32" or host is None:
             raise ValueError("native Windows and Windows PowerShell are required")
         command = [host, "-NoProfile", "-NonInteractive", "-Command",
-                   "if ($PSVersionTable.PSEdition -ne 'Desktop') { exit 1 }; $PSVersionTable.PSVersion.ToString()"]
+                   "if ($PSVersionTable.PSEdition -ne 'Desktop' -or "
+                   "$PSVersionTable.PSVersion.ToString(2) -ne '5.1') { exit 1 }"]
     elif group == "dependencies":
         node = shutil.which("node")
         if not (ROOT / "node_modules").is_dir() or node is None:

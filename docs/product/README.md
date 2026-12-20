@@ -162,19 +162,11 @@ the checked-in sources instead of restating them.*
 
 | Stage | Source |
 |---|---|
-| Which approval gates a change needs, by planning size | [`../ai_workflow/QUALITY_GATE.md`](../ai_workflow/QUALITY_GATE.md#plan-stage-routing) |
 | Which tests and reviewers a change needs, by changed path | [`../ai_workflow/QUALITY_GATE.md`](../ai_workflow/QUALITY_GATE.md) |
-| The plan-review council — three reviewers, response matrix, Plan v2 | [`../../.claude/commands/council-plan.md`](../../.claude/commands/council-plan.md) |
-| The planning-document shell to fill in | [`../ai_workflow/PLAN_REVIEW_TEMPLATE.md`](../ai_workflow/PLAN_REVIEW_TEMPLATE.md) |
 | Working in parallel without corrupting shared state | [`../ai_workflow/PARALLEL_WORKFLOW.md`](../ai_workflow/PARALLEL_WORKFLOW.md) |
-| Who owns which shared file | [`../ai_workflow/WORKSTREAM_OWNERSHIP.md`](../ai_workflow/WORKSTREAM_OWNERSHIP.md) |
 | Autonomy model and its safety layers | [`../ai_workflow/AUTONOMY.md`](../ai_workflow/AUTONOMY.md) |
 | Keeping, archiving, or deleting a document | [`../ai_workflow/DOC_RETENTION.md`](../ai_workflow/DOC_RETENTION.md) |
 | Navigation spine for all of the above | [`../ai_workflow/INDEX.md`](../ai_workflow/INDEX.md) |
-
-In short: work is scoped in a `docs/<feature>/PLANNING.md`, sized against the plan-stage routing
-table, reviewed by the three-agent council when it is large or ambiguous, gated on the
-change-type table, and recorded on merge. The active feature plan is the engineering plan.
 
 ---
 
@@ -243,7 +235,7 @@ those explicitly, because a token's presence in `tokens.css` is not evidence tha
 [`../ai_workflow/DOC_RETENTION.md`](../ai_workflow/DOC_RETENTION.md). It is not a feature
 workstream and must not be archived when one closes. No file in this directory may be named
 `PLANNING.md` or `EXECUTION_LOG.md` — those names are claimed by the Active-workstream retention
-class and by the `/status` sweep, and would contradict this classification.
+class, and would contradict this classification.
 
 The plan and council review that produced this suite are recorded in
 [`../PRODUCT_DOCS_PLAN.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/archive/2026/product-docs/PRODUCT_DOCS_PLAN.md) §8.

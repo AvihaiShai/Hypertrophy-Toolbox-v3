@@ -256,8 +256,8 @@
     "total_tests": 1338
   },
   "pytest": {
-    "collected_deterministic": 7335,
-    "deterministic_files": 183,
+    "collected_deterministic": 6948,
+    "deterministic_files": 182,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -271,7 +271,7 @@
       },
       {
         "file": "tests/test_agent_workflow_contracts.py",
-        "tests": 114
+        "tests": 33
       },
       {
         "file": "tests/test_app_factory.py",
@@ -352,10 +352,6 @@
       {
         "file": "tests/test_constants.py",
         "tests": 45
-      },
-      {
-        "file": "tests/test_consult_adapter.py",
-        "tests": 306
       },
       {
         "file": "tests/test_contrast_ci_browser_identity.py",
@@ -1002,7 +998,7 @@
         "tests": 41
       }
     ],
-    "total_files": 184
+    "total_files": 183
   },
   "schema_version": 2,
   "vitest": {

@@ -1,6 +1,6 @@
 # Plan Review — Week preview on Workout Plan (#885)
 
-*Implements [`docs/ai_workflow/PLAN_REVIEW_TEMPLATE.md`](../ai_workflow/PLAN_REVIEW_TEMPLATE.md). Section 0 authored via `/requirements` on 2026-12-11 against `main` at `645555d8`. Revised the same day, before sign-off, from Sol's second relayed message: every count starts at 0, and rows with no routine name get an **Unassigned** entry. Gate 0 was approved by the owner on 2026-12-11. **Gate 1 (Plan v2) was approved by the owner on 2026-12-11.***
+*Implements `docs/ai_workflow/PLAN_REVIEW_TEMPLATE.md`. Section 0 authored via `/requirements` on 2026-12-11 against `main` at `645555d8`. Revised the same day, before sign-off, from Sol's second relayed message: every count starts at 0, and rows with no routine name get an **Unassigned** entry. Gate 0 was approved by the owner on 2026-12-11. **Gate 1 (Plan v2) was approved by the owner on 2026-12-11.***
 
 *Issue: [#885](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/885), the second release on the Training Advisor roadmap in [#794](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/794), after Routine Review ([#871](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/871); its brief and decisions C1–C7 are in [`../training-advisor/PLANNING.md`](../training-advisor/PLANNING.md)). Planning size: **Large** — a new calculation (the week total) and a new workflow on Workout Plan, possibly with an API addition (Q7) — so it needs Gate 0 and a council-reviewed Gate 1 ([plan-stage routing](../ai_workflow/QUALITY_GATE.md#plan-stage-routing)).*
 
@@ -216,7 +216,7 @@ The missing outcome: the trainee says how many times each routine occurs this we
 
 ## Plan v1
 
-*Drafted by `product-manager` (`a26d03f4f432a2631`) on 2026-12-11 against `main` at `645555d8`, under [`.claude/commands/council-plan.md`](../../.claude/commands/council-plan.md) step 1. Section 0 is unchanged. ⚠️ marks what this plan invents.*
+*Drafted by `product-manager` (`a26d03f4f432a2631`) on 2026-12-11 against `main` at `645555d8`, under `.claude/commands/council-plan.md` step 1. Section 0 is unchanged. ⚠️ marks what this plan invents.*
 
 **Goal**: On Workout Plan, the trainee opens **Preview a week** inside the Routine Review on All, sets how often each routine occurs, and sees that week's prescribed sets and muscle credits. The browser computes them from the All review the page already loads; nothing is sent or saved.
 

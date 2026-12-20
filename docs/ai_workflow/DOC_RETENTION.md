@@ -15,7 +15,7 @@ Keep active docs focused on current project truth. Archive completed plans when 
 > (criterion 3) is not evidence of staleness. Do not nominate it as an orphan candidate.
 >
 > No file inside it may be named `PLANNING.md` or `EXECUTION_LOG.md`; those names belong to the
-> Active workstream class below and to the `/status` sweep, and would contradict this
+> Active workstream class below, and would contradict this
 > classification.
 
 ## Retention Classes

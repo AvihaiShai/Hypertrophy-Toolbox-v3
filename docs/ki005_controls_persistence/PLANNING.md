@@ -1,6 +1,6 @@
 # Plan Review — KI-005 Workout Controls persistence across reload
 
-*Implements [`docs/ai_workflow/PLAN_REVIEW_TEMPLATE.md`](../ai_workflow/PLAN_REVIEW_TEMPLATE.md). Section 0 authored via `/requirements`. Sections below Gate 0 are intentionally left for the planning stage — do not draft ahead of Gate 0 sign-off.*
+*Implements `docs/ai_workflow/PLAN_REVIEW_TEMPLATE.md`. Section 0 authored via `/requirements`. Sections below Gate 0 are intentionally left for the planning stage — do not draft ahead of Gate 0 sign-off.*
 
 ---
 
@@ -51,7 +51,7 @@ A page refresh mid-entry discards unsaved Workout Controls values (weight / sets
 
 **Routing exception (TS-3)**
 - KI-005's natural planning size is **MEDIUM** (bounded UI interaction with known E2E coverage) per [`QUALITY_GATE.md` plan-stage routing](../ai_workflow/QUALITY_GATE.md#plan-stage-routing).
-- This is the Phase 5 end-to-end workflow dry-run (KI-005) tracked in [`docs/agent_roles/PLANNING.md`](../agent_roles/PLANNING.md). Per the **TS-3 disposition** (accepted) in that doc, the dry-run **deliberately runs the full LARGE-size path** (Gate 0 + council / Gate 1) to exercise it end-to-end.
+- This is the Phase 5 end-to-end workflow dry-run (KI-005) tracked in `docs/agent_roles/PLANNING.md`. Per the **TS-3 disposition** (accepted) in that doc, the dry-run **deliberately runs the full LARGE-size path** (Gate 0 + council / Gate 1) to exercise it end-to-end.
 - Recorded explicitly as a **routing exception**: the LARGE-path gating here is chosen to prove the workflow, not because the change's intrinsic size demands it.
 
 **Existing-contract call-out (migration item)**
@@ -433,7 +433,7 @@ All five blocking questions were answered by the owner. Decisions recorded verba
 **Sequence**
 
 *Two orderings below are load-bearing and must not be collapsed:*
-- ***Step 0 precedes all implementation.*** `automation-qa` authors the criteria-derived acceptance tests **BEFORE any KI-005 implementation exists**. This is the **blindness-by-sequencing** mechanism (TS-5 / AR-2b in [`docs/agent_roles/PLANNING.md`](../agent_roles/PLANNING.md)): tests are derived from the **acceptance criteria**, never from the diff, and sequencing is what guarantees that independence. Implementation may not start until Step 0's expected-red results are captured.
+- ***Step 0 precedes all implementation.*** `automation-qa` authors the criteria-derived acceptance tests **BEFORE any KI-005 implementation exists**. This is the **blindness-by-sequencing** mechanism (TS-5 / AR-2b in `docs/agent_roles/PLANNING.md`): tests are derived from the **acceptance criteria**, never from the diff, and sequencing is what guarantees that independence. Implementation may not start until Step 0's expected-red results are captured.
 - *Within implementation, steps 1–3 establish the OWNER-1 hydration guard, and no save path may go live before restore has run.*
 
 **Step 0 — pre-implementation acceptance tests (`automation-qa`, before ANY implementation exists).** Author the criteria-derived acceptance tests **from Section 0's acceptance criteria and the four Gate 1 rulings only** — not from any implementation, which does not yet exist. Coverage to author: restore-on-reload across **all six** fields incl `#rir`/`#rpe` (criteria 1, 2; TS-2); **mid-entry no-blur** reload (criterion 1 clarification / AR-4 ruling); saved-wins precedence (criterion 8); invalid-value fallback to the **pinned defaults** — weight 25 / sets 3 / RIR 3 / RPE 7 / min-rep 6 / max-rep 8 (criterion 9; TS-7 ruling; AR-6 — this lives in `ui-hardening`, not `validation-boundary`); **retain-on-Add-Exercise asserted as Reading A** — set the six controls to distinct user values, Add Exercise successfully, then assert **all six still hold the PRE-ADD user values** (not post-success defaults/estimates) **and** survive a reload afterward (criterion 3 + OWNER-2 ruling; TS-3); Clear-Plan reset-to-defaults **and key absent, not re-saved** (criterion 4; TS-4; OWNER-1.4); Clear-Filters retain (criterion 5; TS-5); `sessionStorage`-not-`localStorage` tab-scope proxy, asserted against the **pinned key `hypertrophy_workout_controls_v1`** holding **one JSON record** (criterion 6; TS-6; OWNER-3); routine-cascade retain (criterion 7); and the **hydration-order** case — a pre-seeded stored record survives page init and is **not** overwritten by default population (OWNER-1.1/.2). **Run them and record the expected-red results as pre-implementation evidence** (the contract-flip case should fail against today's reset-on-reload behavior). That captured evidence is the gate on Step 1.
@@ -583,7 +583,7 @@ All five blocking questions were answered by the owner. Decisions recorded verba
 
 ## Agent provenance
 
-*Per the convention encoded in [`.claude/commands/council-plan.md`](../../.claude/commands/council-plan.md) and [`docs/ai_workflow/PLAN_REVIEW_TEMPLATE.md`](../ai_workflow/PLAN_REVIEW_TEMPLATE.md). Stamped truthfully; continuity is **not** overstated.*
+*Per the convention encoded in `.claude/commands/council-plan.md` and `docs/ai_workflow/PLAN_REVIEW_TEMPLATE.md`. Stamped truthfully; continuity is **not** overstated.*
 
 | Role | Agent ID | Wrote |
 |---|---|---|
@@ -1152,13 +1152,13 @@ Because the runtime QA caused **NO production-code change**, the three already-s
 - [x] ~~**Gate 2 — the owner's. NOT marked approved here.** Nothing is staged, committed, or pushed.~~
   > **APPROVED (2026-07-18) — the original wording above is preserved struck-through as superseded history, NOT deleted.** The repository owner **EXPLICITLY APPROVED Gate 2** for KI-005 on **2026-07-18**, in an **interactive `claude --agent manager` session** launched from the workflow worktree **`wt/agent-workflow`**. Acceptance criteria **1–9** and **all implementation + runtime evidence were already complete** before this sign-off; this box records **only** the owner's Gate 2 approval. **NOTHING was staged, committed, pushed, or merged.** The **permanent Stage 4 restore stays HELD** — DISTINCT from the already-completed runtime-hygiene dirty-continuity-DB swap-back, and NOT materialized or authorized here. See the **"Gate 2 owner approval (2026-07-18)"** Evidence entry above.
 
-- [x] **Ready for pre-implementation automation-QA test authoring** — **GATE 1 PASSED** (owner accepted the folded Plan v2, 2026-07-12). Handover to **`automation-qa`** to author the criteria-derived acceptance tests (Plan v2 Sequence **Step 0**) **before any KI-005 implementation exists** — this is the blindness-by-sequencing mechanism (TS-5 / AR-2b in [`docs/agent_roles/PLANNING.md`](../agent_roles/PLANNING.md)); tests come from the acceptance criteria, not the diff. **Only after** Step 0's expected-red evidence is captured does `senior-developer` implement (Steps 1–11), with `/verify-and-polish` as the diff-time gate after implementation. *(The product-manager stops here and does not implement.)*
+- [x] **Ready for pre-implementation automation-QA test authoring** — **GATE 1 PASSED** (owner accepted the folded Plan v2, 2026-07-12). Handover to **`automation-qa`** to author the criteria-derived acceptance tests (Plan v2 Sequence **Step 0**) **before any KI-005 implementation exists** — this is the blindness-by-sequencing mechanism (TS-5 / AR-2b in `docs/agent_roles/PLANNING.md`); tests come from the acceptance criteria, not the diff. **Only after** Step 0's expected-red evidence is captured does `senior-developer` implement (Steps 1–11), with `/verify-and-polish` as the diff-time gate after implementation. *(The product-manager stops here and does not implement.)*
 
 ---
 
 ## Integration port onto origin/main@8c6acb6 + reopened diff-dependent gate (2026-07-18)
 
-*Append-only. Recorded by a **FRESH** `product-manager` (agent `a135a0d6ef5e60972`) via **D2 direct-read** — this artifact and [`docs/agent_roles/PLANNING.md`](../agent_roles/PLANNING.md) were both read DIRECTLY (no manager relay). **The entire prior audit trail above is preserved verbatim; this section APPENDS/ANNOTATES only — nothing was deleted, reworded, or collapsed, and no completed work was rerun.** This section records the integration port of KI-005 (and the Agent Workflow v2 changes) from the authoring base `dd40069` onto the on-disk `origin/main@8c6acb6`, and the consequent re-run of the diff-dependent gate on the PORTED diff. **The 2026-07-18 Gate 2 owner approval recorded above was for the `dd40069` diff; Gate 2 for the PORTED diff is NOT approved here — see "Reopened diff-dependent gate" below.***
+*Append-only. Recorded by a **FRESH** `product-manager` (agent `a135a0d6ef5e60972`) via **D2 direct-read** — this artifact and `docs/agent_roles/PLANNING.md` were both read DIRECTLY (no manager relay). **The entire prior audit trail above is preserved verbatim; this section APPENDS/ANNOTATES only — nothing was deleted, reworded, or collapsed, and no completed work was rerun.** This section records the integration port of KI-005 (and the Agent Workflow v2 changes) from the authoring base `dd40069` onto the on-disk `origin/main@8c6acb6`, and the consequent re-run of the diff-dependent gate on the PORTED diff. **The 2026-07-18 Gate 2 owner approval recorded above was for the `dd40069` diff; Gate 2 for the PORTED diff is NOT approved here — see "Reopened diff-dependent gate" below.***
 
 ### 1. The port
 
@@ -1231,7 +1231,7 @@ The port **changed the production diff AFTER the previously-recorded Gate-2 evid
 
 ## Gate 2 reapproval — ported diff (2026-07-18)
 
-*Append-only. Recorded by a **FRESH** `product-manager` (agent `aa825f129bb6d4e0a`) via **D2 direct-read** — this artifact and [`docs/agent_roles/PLANNING.md`](../agent_roles/PLANNING.md) were both read DIRECTLY (no manager relay). **The entire prior audit trail above is preserved verbatim; this section APPENDS/ANNOTATES only — nothing was deleted, reworded, or collapsed, and no completed work was rerun.** This section records the owner's **explicit Gate 2 REAPPROVAL for the PORTED diff**, which the "Integration port onto origin/main@8c6acb6 + reopened diff-dependent gate (2026-07-18)" section above had left AWAITING owner reapproval.*
+*Append-only. Recorded by a **FRESH** `product-manager` (agent `aa825f129bb6d4e0a`) via **D2 direct-read** — this artifact and `docs/agent_roles/PLANNING.md` were both read DIRECTLY (no manager relay). **The entire prior audit trail above is preserved verbatim; this section APPENDS/ANNOTATES only — nothing was deleted, reworded, or collapsed, and no completed work was rerun.** This section records the owner's **explicit Gate 2 REAPPROVAL for the PORTED diff**, which the "Integration port onto origin/main@8c6acb6 + reopened diff-dependent gate (2026-07-18)" section above had left AWAITING owner reapproval.*
 
 ### The reapproval
 

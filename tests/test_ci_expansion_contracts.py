@@ -2600,12 +2600,12 @@ def test_a3_actual_aggregate_shell_fails_closed_for_every_non_success_result(res
 # ------------------------------------------------ G6: fixed, executed selected identities
 
 G6_WINDOWS_FILE = "tests/test_agent_workflow_contracts.py"
-G6_SKILL_FAMILY = "test_skill_guard_decides_as_the_senior_developer_allowlist_says"
+G6_AGENT_FAMILY = "test_project_hook_with_agent_id"
 G6_DESTRUCTIVE_FAMILY = "test_all_effective_destructive_registrations_execute_deny_allow"
 G6_WINDOWS = tuple(
     f"{G6_WINDOWS_FILE}::{family}[{parameter}-powershell]"
     for family, parameters in (
-        (G6_SKILL_FAMILY, ("handover-0", "verify-and-polish-0", "council-plan-2", "-2")),
+        (G6_AGENT_FAMILY, ("push", "merge", "rm", "status")),
         (G6_DESTRUCTIVE_FAMILY, ("default", "bypassPermissions")),
     )
     for parameter in parameters
@@ -2652,7 +2652,7 @@ def test_g6_collection_cannot_hide_removal_of_any_windows_identity(missing):
 def test_g6_windows_collection_rejects_unreviewed_membership(mutation):
     nodes = list(G6_WINDOWS)
     if mutation == "extra-parameter":
-        nodes.append(G6_WINDOWS[0].replace("handover-0", "new-parameter-0"))
+        nodes.append(G6_WINDOWS[0].replace("push", "new-parameter-0"))
     elif mutation == "duplicate":
         nodes.append(nodes[0])
     elif mutation == "wrong-host":
@@ -2831,7 +2831,7 @@ def test_g6_windows_route_collects_whole_families_and_preserves_pytest_exit():
     select = by_name["Collect and select the six Windows identities"]
     script = run_script(select)
     assert script is not None
-    collects = f"python -m pytest --collect-only -q {G6_WINDOWS_FILE}::{G6_SKILL_FAMILY} {G6_WINDOWS_FILE}::{G6_DESTRUCTIVE_FAMILY}"
+    collects = f"python -m pytest --collect-only -q {G6_WINDOWS_FILE}::{G6_AGENT_FAMILY} {G6_WINDOWS_FILE}::{G6_DESTRUCTIVE_FAMILY}"
     assert collects + " > artifacts/workflow-contracts-windows/collected.txt" in script
     assert "python scripts/ci_selected_report.py select-windows artifacts/workflow-contracts-windows/collected.txt > artifacts/workflow-contracts-windows/selected.txt" in script
     assert script.count("if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }") == 2

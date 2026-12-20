@@ -320,4 +320,4 @@ These checks apply to future implementation. This planning PR changes documentat
 
 ## See also
 
-[Council procedure](../../.claude/commands/council-plan.md) · [Plan review template](../ai_workflow/PLAN_REVIEW_TEMPLATE.md) · [Quality gates](../ai_workflow/QUALITY_GATE.md)
+Council procedure · Plan review template · [Quality gates](../ai_workflow/QUALITY_GATE.md)

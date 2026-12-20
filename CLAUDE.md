@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Operational guidance for Claude Code. Keep this file under 200 lines and limited to what most tasks need. Subsystem-specific detail lives in `.claude/rules/*.md` and loads only when the matching files enter context. **For long-running work, read [`docs/MASTER_HANDOVER.md`](docs/MASTER_HANDOVER.md) first** for runtime handover and operating context. For migrated public work, read the owning [GitHub issue](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues) for current status and decisions; [`docs/OPEN_WORK_EXECUTION_PLAN.md`](docs/OPEN_WORK_EXECUTION_PLAN.md) retains unmigrated entries and sequencing. Folder orientation lives in `<dir>/CLAUDE.md` files.
+Operational guidance for Claude Code. Keep this file under 200 lines and limited to what most tasks need. Subsystem-specific detail lives in `.claude/rules/*.md` and loads only when the matching files enter context. For migrated public work, read the owning [GitHub issue](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues) for current status and decisions; [`docs/OPEN_WORK_EXECUTION_PLAN.md`](docs/OPEN_WORK_EXECUTION_PLAN.md) retains unmigrated entries and sequencing. Folder orientation lives in `<dir>/CLAUDE.md` files.
 
 ---
 
@@ -80,40 +80,6 @@ The root holds five categories only — entry points, user-facing start/readme f
 ### Constants and normalization
 `utils/constants.py` has canonical enums. Always normalize before persisting: `normalize_muscle()`, `normalize_equipment()`, etc. from `utils/normalization.py`.
 
-### Reasoning effort is not agent authorization
-
-Applies to every kind of task — implementation, audits, migrations, research and reviews alike.
-Reasoning-effort words such as "high", "max" and "ultra" do not authorize additional agents. Use
-the minimum agents required by the explicit request and applicable repository workflow, such as
-the gates in
-[`docs/ai_workflow/QUALITY_GATE.md`](docs/ai_workflow/QUALITY_GATE.md#plan-stage-routing).
-Additional optional agents, review layers, or per-finding verifier pairs require explicit user
-authorization — propose them and let the owner decide. Preserve mandatory delegation, approval
-gates, and reviewer independence.
-
-A review that did not run, or whose reviewer failed, is **incomplete** — never record it as
-"no findings" or "refuted", and never let it move an approval status.
-
-### Worker model selection
-
-For each authorized delegation, select the worker by task.
-
-| Client | Lead | Planning, judgment, complex work or independent review | Narrow mechanical work |
-|---|---|---|---|
-| Claude Code | Fable | Opus | Sonnet |
-| Codex | Astra | Sol | Terra |
-
-Select the model explicitly on every dispatch, even when the charter says `inherit`.
-Never inherit the lead's model or use Haiku or Luna. If the interface cannot honor
-the selection, stop before dispatch and report the limitation to the owner.
-
-Get separate owner approval before running the [Sol and Terra compatibility checks](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/902#issuecomment-7792450271).
-Rely on Sol or Terra only after that family's check passes. If the answering model
-for that check is unverified, report this to the owner before relying on that family.
-
-Give each worker a complete [handoff](docs/ai_workflow/AUTONOMY.md#handoff-contract)
-covering the objective, scope, inputs, constraints and expected result.
-
 ### Run commands
 `npm run test:e2e -- e2e/smoke-navigation.spec.ts` uses installed Chrome on local
 Windows. Use the npm wrapper for mixed or visual runs so each group gets its own
@@ -154,7 +120,7 @@ Follow the checklist in `.claude/rules/routes.md` (*Adding a feature end to end*
 ### B. Refactor safely
 1. **Scope**: search the function/class name across `routes/`, `utils/`, `templates/`, `tests/`.
 2. **Change**: keep the old interface as a thin wrapper while callers span multiple files.
-3. **Gate**: finish with the gate the change's risk tier selects; the tier, tests and reviewers follow `docs/ai_workflow/QUALITY_GATE.md`. No blanket pre-change baseline; if a failure's origin is unclear, reproduce it in an isolated base checkout, not by stashing.
+3. **Gate**: tests and review follow `docs/ai_workflow/QUALITY_GATE.md`. No blanket pre-change baseline; if a failure's origin is unclear, reproduce it in an isolated base checkout, not by stashing.
 
 ---
 

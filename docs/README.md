@@ -47,7 +47,6 @@ The archive container is indexed separately below.
 
 ### Active
 
-- [agent_roles/](agent_roles/) — role rollout; Phase 6 default-manager activation remains conditional
 - [ai_workflow/](ai_workflow/) — current workflow rules and navigation
 - [ci_cd_expansion/](ci_cd_expansion/) — CI/CD expansion plan, settings-activation records and the machine-read B1 action inventory
 - [ci_cd_phase3/](ci_cd_phase3/) — pinned Pyright baseline used by CI

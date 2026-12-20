@@ -1,33 +1,4 @@
-"""Contracts that keep the committed agent configuration consistent with itself.
-
-Two defects motivated this file. Neither was reachable by any existing gate,
-because every file involved is Markdown and no gate reads prose:
-
-1. `senior-developer` was permitted to invoke `/verify-and-polish` but not the
-   `/handover` that command names as its own step 4. The agent could start a
-   command it was allowed to run and be blocked partway through -- after step 1
-   had already spent a full pytest + Chromium run.
-2. Eleven sites across eight files told a reader to act "per
-   `.claude/SHARED_PLAN.md` Tier 2.1 / Appendix A1.1 / ...". That file is
-   gitignored and absent, so the instruction resolved to nothing, and the
-   numbering it asked readers to honor no longer mapped to anything.
-
-Both are configuration truth rather than code, which is why they are asserted
-here instead of being left to review.
-
-Scope notes, all deliberate:
-
-* **The surface is non-recursive.** Nested agent worktrees under
-  `.claude/worktrees/` carry their own copies of these files; they are other
-  checkouts' configuration, not this one's.
-* **`docs/ai_workflow/*_PLAN.md` is excluded from the numbering check.** A
-  proposal document owns whatever internal numbering it defines in its own text
-  (`CROSS_MODEL_ORCHESTRATION_PLAN.md` builds in Tier 1/2/3). What an *authority*
-  document may not do is import numbering from a file that does not exist.
-* **Only a command's `## Steps` section is scanned for invocations.** A skill
-  named in a "See also" or "Difference vs" section is a cross-reference, not
-  something the agent will be stopped on mid-run.
-"""
+"""Project shell hook registration and database isolation contracts."""
 
 from __future__ import annotations
 
@@ -41,35 +12,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
-COMMANDS = REPO / ".claude" / "commands"
 AGENTS = REPO / ".claude" / "agents"
-SKILLS = REPO / ".claude" / "skills"
-GUARD = REPO / ".claude" / "hooks" / "guard-skill.ps1"
-STATUS_COMMAND = COMMANDS / "status.md"
-
-# Every authority document here has an optional gitignored local twin: the
-# `.local.md` layer that PARALLEL_WORKFLOW.md tells a developer to put live
-# workstream claims in, so claim churn stays out of git. `.gitignore` names
-# today's two individually (MASTER_HANDOVER.local.md,
-# WORKSTREAM_OWNERSHIP.local.md); the suffix is the convention behind both.
-#
-# Those files must not reach these contracts, for two separate reasons:
-#
-# * **Assertion scope.** This file asserts what the *committed* configuration
-#   says. One machine's uncommitted scratch is not configuration truth, and
-#   nothing it contains can be true of a fresh clone.
-# * **Collection determinism**, which is the sharper hazard. SURFACE is
-#   parametrized, so a filesystem glob makes this file's node count depend on
-#   whatever happens to sit in those directories. That count feeds the committed
-#   `docs/test_inventory/` artifact, so a purely local file reds
-#   `--check` against an artifact that is in fact correct -- and the tempting
-#   repair, regenerating, *corrupts* the artifact by baking the local file in.
-#
-# This is the same principle the HOSTS note below states: node count must not
-# depend on the machine. `ENVIRONMENT_DEPENDENT_PYTEST_FILES` in
-# scripts/generate_test_inventory.py exists to absorb variance that is genuinely
-# by design; this variance was an accident, so it is removed rather than
-# allowlisted.
 LOCAL_ONLY_SUFFIX = ".local.md"
 
 
@@ -77,26 +20,6 @@ def committed_markdown(paths: Iterable[Path]) -> list[Path]:
     """Sorted committed-configuration Markdown, minus local-only layers."""
     return sorted(p for p in paths if not p.name.endswith(LOCAL_ONLY_SUFFIX))
 
-
-SURFACE = [
-    *committed_markdown(COMMANDS.glob("*.md")),
-    *committed_markdown(AGENTS.glob("*.md")),
-    *committed_markdown((REPO / ".claude" / "rules").glob("*.md")),
-    *committed_markdown((REPO / "docs" / "ai_workflow").glob("*.md")),
-    REPO / "CLAUDE.md",
-    REPO / "AGENTS.md",
-]
-
-# The one file permitted to name the retired plan file, and only to say it is
-# retired. Removing that note would let a future session recreate the ghost.
-ANTI_RECREATION_NOTE = REPO / "docs" / "ai_workflow" / "INDEX.md"
-
-RETIRED_NUMBERING = re.compile(r"\bTier \d|\bAppendix A\d")
-ALLOWED_CSV = re.compile(r"-AllowedCsv\s+([A-Za-z0-9,\-]+)")
-STEPS_SECTION = re.compile(r"^## Steps$(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL)
-# A slash command reference, never a path segment: `/handover` matches,
-# `.claude/commands/handover.md` and `docs/ai_workflow/X.md` do not.
-SLASH_COMMAND = re.compile(r"(?<![\w./-])/([a-z0-9][a-z0-9-]*)")
 
 # Parametrized over both hosts unconditionally and skipped at *run* time, not
 # collection time. Deciding this at collection would make the file's node count
@@ -109,72 +32,6 @@ def read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def invocable_names() -> set[str]:
-    skills = {d.name for d in SKILLS.iterdir() if (d / "SKILL.md").is_file()}
-    return skills | {p.stem for p in committed_markdown(COMMANDS.glob("*.md"))}
-
-
-def allowlist(charter: Path) -> list[str]:
-    found = ALLOWED_CSV.search(read(charter))
-    if found is None:
-        return []
-    return [name.strip().lstrip("/") for name in found.group(1).split(",")]
-
-
-def guarded_charters() -> list[Path]:
-    return [p for p in committed_markdown(AGENTS.glob("*.md")) if allowlist(p)]
-
-
-def step_invocations(command: Path) -> set[str]:
-    section = STEPS_SECTION.search(read(command))
-    if section is None:
-        return set()
-    known = invocable_names()
-    return {name for name in SLASH_COMMAND.findall(section.group(1)) if name in known}
-
-
-def surface_ids() -> list[str]:
-    return [p.relative_to(REPO).as_posix() for p in SURFACE]
-
-
-@pytest.mark.parametrize("path", SURFACE, ids=surface_ids())
-def test_surface_does_not_direct_readers_to_the_retired_plan_file(path: Path) -> None:
-    hits = [
-        f"{path.relative_to(REPO).as_posix()}:{n}: {line.strip()}"
-        for n, line in enumerate(read(path).splitlines(), start=1)
-        if "SHARED_PLAN" in line
-    ]
-    if path == ANTI_RECREATION_NOTE:
-        assert len(hits) == 1, (
-            "INDEX.md may name the retired plan file exactly once, in the note "
-            f"that says it is retired. Found {len(hits)}:\n" + "\n".join(hits)
-        )
-        return
-    assert not hits, (
-        ".claude/SHARED_PLAN.md does not exist and is gitignored. Point at the "
-        "document that actually owns the rule -- see docs/ai_workflow/INDEX.md.\n"
-        + "\n".join(hits)
-    )
-
-
-@pytest.mark.parametrize(
-    "path",
-    [p for p in SURFACE if not p.name.endswith("_PLAN.md")],
-    ids=[p.relative_to(REPO).as_posix() for p in SURFACE if not p.name.endswith("_PLAN.md")],
-)
-def test_surface_does_not_use_the_retired_tier_numbering(path: Path) -> None:
-    hits = [
-        f"{path.relative_to(REPO).as_posix()}:{n}: {line.strip()}"
-        for n, line in enumerate(read(path).splitlines(), start=1)
-        if RETIRED_NUMBERING.search(line)
-    ]
-    assert not hits, (
-        "The Tier / Appendix numbering was retired with .claude/SHARED_PLAN.md "
-        "and resolves to nothing. Name the authority document instead.\n"
-        + "\n".join(hits)
-    )
-
-
 def test_gitignore_still_blocks_a_tracked_shared_plan() -> None:
     """The backstop, not a leftover.
 
@@ -183,123 +40,6 @@ def test_gitignore_still_blocks_a_tracked_shared_plan() -> None:
     """
     lines = [line.strip() for line in read(REPO / ".gitignore").splitlines()]
     assert ".claude/SHARED_PLAN.md" in lines
-
-
-def test_local_only_authority_layers_cannot_reach_these_contracts() -> None:
-    """A gitignored ``*.local.md`` twin must not enter the parametrized surface.
-
-    Asserted on the derivation rather than only on the result: checking SURFACE
-    alone would pass vacuously on any machine that happens to have no local
-    layer, which is every CI runner and so exactly the machine that cannot
-    catch the regression.
-    """
-    leaked = [p.name for p in SURFACE if p.name.endswith(LOCAL_ONLY_SUFFIX)]
-    assert not leaked, f"local-only layers reached SURFACE: {leaked}"
-
-    committed = Path("docs/ai_workflow/WORKSTREAM_OWNERSHIP.md")
-    local = Path("docs/ai_workflow/WORKSTREAM_OWNERSHIP.local.md")
-    assert committed_markdown([committed, local]) == [committed]
-
-    # The suffix rule reaches the other two derivations too, so a local twin can
-    # neither invent a slash command nor add an agent charter.
-    assert "WORKSTREAM_OWNERSHIP.local" not in invocable_names()
-
-
-def test_every_surface_file_is_tracked_by_git() -> None:
-    """Collection must not depend on any untracked file, local twin or not.
-
-    The suffix rule above covers the documented convention. This is the general
-    form: anything untracked in these directories changes this file's node
-    count, which drifts the committed ``docs/test_inventory/`` artifact on one
-    machine only. Failing here names the file; the fix is to commit it or to
-    give it the ``.local.md`` suffix, never to regenerate the inventory around
-    it.
-    """
-    if shutil.which("git") is None:
-        pytest.skip("git not on PATH")
-
-    listed = subprocess.run(
-        ["git", "ls-files", "-z"],
-        cwd=REPO,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    tracked = {entry for entry in listed.stdout.split("\0") if entry}
-
-    untracked = [
-        path.relative_to(REPO).as_posix()
-        for path in SURFACE
-        if path.relative_to(REPO).as_posix() not in tracked
-    ]
-    assert not untracked, (
-        "untracked files are being collected as configuration surface, so this "
-        "file's node count differs from a clean checkout: "
-        + ", ".join(untracked)
-        + ". Commit them, or name them *.local.md if they are local-only."
-    )
-
-
-def test_status_uses_object_ids_instead_of_disabling_msys_conversion() -> None:
-    """Historical blob reads must not disable Git for Windows path conversion."""
-    status = read(STATUS_COMMAND)
-    assert "MSYS_NO_PATHCONV=" not in status
-    assert "MSYS2_ARG_CONV_EXCL=" not in status
-    assert "git ls-tree" in status
-    assert "git cat-file blob" in status
-
-
-@pytest.mark.parametrize(
-    "charter", guarded_charters(), ids=[p.stem for p in guarded_charters()]
-)
-def test_allowed_commands_do_not_have_forbidden_steps(charter: Path) -> None:
-    """An agent must not be able to start a command it cannot finish.
-
-    This is the P1.3 regression: `/verify-and-polish` was allowed while the
-    `/handover` it names as step 4 was not.
-    """
-    allowed = set(allowlist(charter))
-    for name in sorted(allowed):
-        command = COMMANDS / f"{name}.md"
-        if not command.is_file():
-            continue
-        missing = step_invocations(command) - allowed
-        assert not missing, (
-            f"{charter.stem} may invoke /{name}, whose documented steps also "
-            f"invoke {sorted('/' + m for m in missing)} -- not in its allowlist. "
-            "The agent would be blocked partway through a command it was "
-            "permitted to start."
-        )
-
-
-@pytest.mark.parametrize("host", HOSTS)
-@pytest.mark.parametrize(
-    ("skill", "expected"),
-    [("handover", 0), ("verify-and-polish", 0), ("council-plan", 2), ("", 2)],
-)
-def test_skill_guard_decides_as_the_senior_developer_allowlist_says(
-    host: str, skill: str, expected: int
-) -> None:
-    """Run the real hook with the real allowlist, on every host present.
-
-    `test_guard_destructive_command.py` established why this is per-host: a
-    guard green under pwsh 7 was a parser error under Windows PowerShell 5.1,
-    which exits 1 -- a non-blocking code, so the hook failed open.
-    """
-    if shutil.which(host) is None:
-        pytest.skip(f"{host} is not installed on this platform")
-    csv = ",".join(allowlist(AGENTS / "senior-developer.md"))
-    result = subprocess.run(
-        [host, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(GUARD),
-         "-AllowedCsv", csv],
-        input=json.dumps({"tool_input": {"skill": skill}}),
-        capture_output=True,
-        text=True,
-    )
-    assert result.returncode == expected, (
-        f"{host} skill={skill!r} exit={result.returncode} "
-        f"(expected {expected})\n{result.stderr}"
-    )
 
 
 FRONTMATTER = re.compile(r"\A---\r?\n(.*?)^---[ \t]*\r?$", re.DOTALL | re.MULTILINE)
@@ -326,32 +66,6 @@ def frontmatter(content: str, name: str) -> str:
     found = FRONTMATTER.search(content)
     assert found is not None, name + " has no YAML frontmatter"
     return found.group(1)
-
-
-def test_claude_compaction_windows():
-    settings = json.loads(read(REPO / ".claude/settings.json"))
-    assert settings["autoCompactWindow"] == 300_000
-    for model, overrides in settings.get("modelSettings", {}).items():
-        assert overrides.get("autoCompactWindow", 300_000) == 300_000, model
-
-    expected = {
-        "manager": 200_000,
-        "senior-developer": 200_000,
-        "architecture-reviewer": 150_000,
-        "code-reviewer": 150_000,
-        "manual-qa-reviewer": 150_000,
-        "product-manager": 150_000,
-        "automation-qa": 120_000,
-        "product-risk-reviewer": 120_000,
-        "test-strategist": 120_000,
-        "unslop-reviewer": 120_000,
-    }
-    agents = committed_markdown(AGENTS.glob("*.md"))
-    assert {path.stem for path in agents} == set(expected)
-    for path in agents:
-        header = frontmatter(read(path), path.name)
-        values = re.findall(r"^autoCompactWindow:[ \t]*(.*)$", header, re.MULTILINE)
-        assert values == [str(expected[path.stem])], path.name
 
 
 def indent_of(line: str) -> int:
@@ -565,6 +279,35 @@ def destructive_registrations(settings=None, charters=None):
 
 
 @pytest.mark.parametrize("host", HOSTS)
+@pytest.mark.parametrize(
+    ("probe", "expected"),
+    [
+        pytest.param("git push origin HEAD", 2, id="push"),
+        pytest.param("git merge origin/main", 2, id="merge"),
+        pytest.param("git rm retained", 2, id="rm"),
+        pytest.param("git status --short", 0, id="status"),
+    ],
+)
+def test_project_hook_with_agent_id(host, probe, expected):
+    executable = shutil.which(host)
+    if executable is None:
+        pytest.skip(f"{host} unavailable")
+    name, command, profile = destructive_registrations()[0]
+    assert (name, profile) == ("project", "main")
+    resolved = command.replace("${CLAUDE_PROJECT_DIR}", str(REPO))
+    host_prefix = "& '" + executable.replace("'", "''") + "'"
+    resolved = re.sub(r"^powershell\b", lambda _: host_prefix, resolved)
+    payload = {"agent_id": "agent_test", "permission_mode": "default", "tool_input": {"command": probe}}
+    result = subprocess.run(
+        [executable, "-NoProfile", "-Command", resolved + "; exit $LASTEXITCODE"],
+        input=json.dumps(payload), capture_output=True, text=True, timeout=20,
+    )
+    assert result.returncode == expected, (probe, result.stdout, result.stderr)
+    if expected == 2:
+        assert "Blocked by agent guard: subagents do not" in result.stderr
+
+
+@pytest.mark.parametrize("host", HOSTS)
 @pytest.mark.parametrize("permission", ("default", "bypassPermissions"))
 def test_all_effective_destructive_registrations_execute_deny_allow(host, permission):
     if shutil.which(host) is None:
@@ -684,140 +427,16 @@ def test_missing_or_misrouted_registration_is_detected(mutation):
     if mutation == "remove_project":
         settings["hooks"]["PreToolUse"] = []
     elif mutation == "misroute_project":
-        settings = json.loads(json.dumps(settings).replace("guard-destructive-command.ps1", "guard-skill.ps1"))
+        settings = json.loads(json.dumps(settings).replace("guard-destructive-command.ps1", "missing.ps1"))
     elif mutation == "remove_agent":
-        charters["automation-qa.md"] = charters["automation-qa.md"].replace("guard-destructive-command.ps1", "guard-skill.ps1")
+        charters["rogue.md"] = _rogue("tools: Bash\n")
     elif mutation == "main_agent":
-        charters["automation-qa.md"] = charters["automation-qa.md"].replace('guard-destructive-command.ps1"', 'guard-destructive-command.ps1" -GuardProfile main')
+        charters["rogue.md"] = _rogue_hook('"Bash|PowerShell"', " -GuardProfile main")
     else:
         charters["rogue.md"] = UNGUARDED_CHARTERS[mutation][0]
     reason = MUTATION_REASONS.get(mutation) or UNGUARDED_CHARTERS[mutation][1]
     with pytest.raises(AssertionError, match=re.escape(reason)):
         destructive_registrations(settings, charters)
-
-
-# Charter path citations. Two forms count: a Markdown link target, resolved from
-# the charter's own folder, and an inline-code token containing "/", resolved
-# from the repository root. A bare file name such as `AUTONOMY.md` or `core.py`
-# is relative to its sentence, not to the root, so it is not a citation here.
-# Placeholders and patterns are skipped: `<...>`, globs, `${...}`, and a path
-# part named by a single capital letter (`routes/X.py`). An inline token is cut
-# at a `::` node id or a `#` anchor, and a `:line` suffix is dropped: only the
-# path is checked, never a line number or range.
-INLINE_CODE = re.compile(r"`([^`\n]+)`")
-LINK_TARGET = re.compile(r"\]\(([^)\s]+)\)")
-NODE_OR_ANCHOR = re.compile(r"::|#")
-LINE_SUFFIX = re.compile(r":\d[\d,\-]*$")
-PLACEHOLDER = re.compile(r"[<>*{}$]|(?:^|/)[A-Z](?:\.|/|$)")
-
-
-def cited_paths(text: str, charter_dir: Path) -> list[tuple[str, Path]]:
-    """Every repository path a charter cites, as (cited text, resolved path)."""
-    found: list[tuple[str, Path]] = []
-    for token in INLINE_CODE.findall(text):
-        if any(char.isspace() for char in token):
-            continue
-        path = LINE_SUFFIX.sub("", NODE_OR_ANCHOR.split(token, maxsplit=1)[0])
-        if "/" not in path or path.startswith("/") or "://" in path or PLACEHOLDER.search(path):
-            continue
-        found.append((token, (REPO / path).resolve()))
-    for target in LINK_TARGET.findall(text):
-        path = target.split("#", 1)[0]
-        if not path or "://" in path or PLACEHOLDER.search(path):
-            continue
-        found.append((target, (charter_dir / path).resolve()))
-    return found
-
-
-def test_every_path_a_charter_cites_exists() -> None:
-    # Pins the skip and strip rules: placeholders, slash commands and bare names
-    # are skipped; a node id, anchor or line suffix is cut; a span with a space
-    # does not shift backtick pairing; an inline `..` path resolves outside REPO.
-    sample = (
-        "`routes/X.py` `utils/X.py` `docs/<feature>/PLANNING.md` `utils/volume_*.py` "
-        "`/verify` `AUTONOMY.md` `utils/database.py:185` `routes/weekly_summary.py:152,158` "
-        "`tests/test_x.py::test_y` `docs/x.md#anchor` `a b`/`utils/x.py` `../escape.md` "
-        "[rule](../../.claude/rules/database.md#x)"
-    )
-    assert cited_paths(sample, AGENTS) == [
-        ("utils/database.py:185", REPO / "utils" / "database.py"),
-        ("routes/weekly_summary.py:152,158", REPO / "routes" / "weekly_summary.py"),
-        ("tests/test_x.py::test_y", REPO / "tests" / "test_x.py"),
-        ("docs/x.md#anchor", REPO / "docs" / "x.md"),
-        ("utils/x.py", REPO / "utils" / "x.py"),
-        ("../escape.md", REPO.parent / "escape.md"),
-        ("../../.claude/rules/database.md#x", REPO / ".claude" / "rules" / "database.md"),
-    ]
-
-    checked = 0
-    missing: list[str] = []
-    for charter in committed_markdown(AGENTS.glob("*.md")):
-        for cited, resolved in cited_paths(read(charter), charter.parent):
-            checked += 1
-            if not resolved.is_relative_to(REPO) or not resolved.exists():
-                missing.append(f"{charter.relative_to(REPO).as_posix()}: {cited}")
-    assert checked, "no path citation was extracted from any charter"
-    assert not missing, (
-        "charters cite repository paths that do not exist; cite a path that "
-        "exists and name the symbol rather than a line number:\n" + "\n".join(missing)
-    )
-
-
-# Claude Code loads root CLAUDE.md, the rule's home; Codex reaches it through
-# AGENTS.md, and the routing examples in QUALITY_GATE.md point to it too.
-EFFORT_RULE_HEADING = "### Reasoning effort is not agent authorization"
-# Strict for the home, so the rule's opposite fails; loose for copies, so a
-# reworded copy is still caught.
-EFFORT_RULE_STATEMENT = re.compile(
-    r"\bdo(?:es)?\s+not\s+authorize\s+additional\s+agents", re.IGNORECASE
-)
-EFFORT_RULE_COPY = re.compile(
-    r"authoriz\w*\s+(?:additional|extra|more)\s+agents", re.IGNORECASE
-)
-EFFORT_RULE_POINTERS = (
-    REPO / "AGENTS.md",
-    REPO / "docs" / "ai_workflow" / "QUALITY_GATE.md",
-)
-
-
-def test_effort_rule_has_one_home_and_both_clients_reach_it() -> None:
-    """Text only: one heading, one statement, two links to its anchor.
-
-    It cannot see what a session does when a request says "max effort". The
-    copy scan covers SURFACE only, and a paraphrase that avoids the pinned
-    wording passes.
-    """
-    home = REPO / "CLAUDE.md"
-    lines = read(home).splitlines()
-    assert lines.count(EFFORT_RULE_HEADING) == 1, (
-        "CLAUDE.md must hold the reasoning-effort heading exactly once"
-    )
-    start = lines.index(EFFORT_RULE_HEADING) + 1
-    end = next(
-        (n for n in range(start, len(lines)) if lines[n].startswith("#")), len(lines)
-    )
-    assert EFFORT_RULE_STATEMENT.search("\n".join(lines[start:end])), (
-        "the reasoning-effort section no longer states that effort words do not "
-        "authorize additional agents"
-    )
-
-    copies = [
-        path.relative_to(REPO).as_posix()
-        for path in SURFACE
-        if path != home and EFFORT_RULE_COPY.search(read(path))
-    ]
-    assert not copies, (
-        "the reasoning-effort rule is restated outside CLAUDE.md; link to its "
-        "heading instead: " + ", ".join(copies)
-    )
-
-    anchor = "CLAUDE.md#" + EFFORT_RULE_HEADING.lstrip("# ").lower().replace(" ", "-")
-    unlinked = [
-        pointer.relative_to(REPO).as_posix()
-        for pointer in EFFORT_RULE_POINTERS
-        if anchor not in read(pointer)
-    ]
-    assert not unlinked, f"no link to {anchor} in: " + ", ".join(unlinked)
 
 
 def test_snapshot_exception_is_named_and_keeps_application_rules():
@@ -828,79 +447,3 @@ def test_snapshot_exception_is_named_and_keeps_application_rules():
         assert "DatabaseHandler" in text
     assert len(root.splitlines()) < 200
     assert "get_logger()" in root
-
-
-QUALITY_GATE = REPO / "docs" / "ai_workflow" / "QUALITY_GATE.md"
-RISK_TIERS = ("Small", "Standard", "High risk")
-RISK_TIER_ANCHOR = "QUALITY_GATE.md#risk-tiers"
-REVIEWER_AGENT = re.compile(r"`([a-z-]+-reviewer)`")
-
-
-def risk_tier_rows() -> dict[str, dict[str, str]]:
-    """The canonical tier table as {row label: {tier: cell}}."""
-    section = read(QUALITY_GATE).split("\n## Risk tiers\n", 1)[1].split("\n### ", 1)[0]
-    rows = [
-        [cell.strip() for cell in line.strip().strip("|").split("|")]
-        for line in section.splitlines()
-        if line.startswith("|")
-    ]
-    tiers = tuple(cell.strip("*") for cell in rows[0][1:])
-    assert tiers == RISK_TIERS, f"the tier table's columns are {tiers}"
-    return {row[0]: dict(zip(tiers, row[1:])) for row in rows[2:]}
-
-
-SPECIALISTS = {"architecture-reviewer", "product-risk-reviewer"}
-COUNT_TRIGGER = re.compile(
-    r"multiple (?:modules|files)|multi-module|(?:module|file) count", re.IGNORECASE
-)
-FULL_SUITE_SURFACES = (
-    COMMANDS / "unslop.md",
-    COMMANDS / "verify-and-polish.md",
-    SKILLS / "verify-suite" / "SKILL.md",
-)
-
-
-def test_review_grows_with_risk_and_never_starts_with_two_reviewers() -> None:
-    review = risk_tier_rows()["Review"]
-    named = {tier: set(REVIEWER_AGENT.findall(cell)) for tier, cell in review.items()}
-    assert named["Small"] == set() and "self-review" in review["Small"].lower(), (
-        "a Small change is self-reviewed, not unreviewed"
-    )
-    assert named["Standard"] == {"code-reviewer"}, (
-        "a Standard change gets exactly one independent reviewer"
-    )
-    assert named["High risk"] == {"code-reviewer"} | SPECIALISTS, (
-        "a High-risk change gets code-reviewer and names both specialists"
-    )
-
-
-def test_only_high_risk_adds_the_full_local_suite() -> None:
-    local_tests = risk_tier_rows()["Local tests"]
-    assert "/verify-suite" in local_tests["High risk"]
-    for tier in ("Small", "Standard"):
-        assert "/verify-suite" not in local_tests[tier], (
-            f"the {tier} cell must not add /verify-suite"
-        )
-    restated = [
-        path.relative_to(REPO).as_posix()
-        for path in FULL_SUITE_SURFACES
-        if COUNT_TRIGGER.search(read(path))
-    ]
-    assert not restated, (
-        "a file or module count is offered as a full-suite trigger in: "
-        + ", ".join(restated)
-    )
-
-
-def test_both_gate_commands_take_their_trigger_from_the_tier_table() -> None:
-    for name in ("unslop", "verify-and-polish"):
-        command = read(COMMANDS / f"{name}.md")
-        assert RISK_TIER_ANCHOR in command, f"/{name} does not point at the risk tiers"
-        section = STEPS_SECTION.search(command)
-        assert section is not None
-        reviewers = set(REVIEWER_AGENT.findall(section.group(1)))
-        assert "unslop-reviewer" not in reviewers
-        if name == "verify-and-polish":
-            assert reviewers >= {"code-reviewer"} | SPECIALISTS, (
-                "the High-risk gate no longer runs code-reviewer and the specialists"
-            )
