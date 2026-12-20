@@ -654,7 +654,31 @@ async function exercisePilot(page: Page, fixture: Record<string, unknown>[]) {
       if (key === 'click') await sort.click();
       else await sort.press('Enter');
       await expect(sort.locator('..')).toHaveAttribute('aria-sort', direction);
-      await expect(sort.locator(direction === 'ascending' ? '.fa-sort-up' : '.fa-sort-down')).toBeVisible();
+      // From 1360 px the Planned and Logged sort marks take no layout width (they overhang
+      // the label), which toBeVisible() reads as hidden. Require a glyph that is styled
+      // visible, has drawn size and is not cut off by any clipping ancestor.
+      const mark = sort.locator(direction === 'ascending' ? '.fa-sort-up' : '.fa-sort-down');
+      await expect(mark).toHaveCount(1);
+      const unseen = await mark.evaluate(el => {
+        const style = getComputedStyle(el), glyph = getComputedStyle(el, '::before').content;
+        const box = el.getBoundingClientRect(), right = box.left + el.scrollWidth;
+        const faults: string[] = [];
+        if (!el.checkVisibility({opacityProperty: true, visibilityProperty: true}))
+          faults.push(`styled hidden: display ${style.display}, visibility ${style.visibility}, opacity ${style.opacity}`);
+        if (el.scrollWidth <= 0 || box.height <= 0) faults.push(`no drawn size: ${el.scrollWidth} x ${box.height}`);
+        if (!/^".+"$/s.test(glyph)) faults.push(`no glyph: content ${glyph}`);
+        if (faults.length) return faults;
+        for (let node = el.parentElement; node; node = node.parentElement) {
+          const clip = getComputedStyle(node), edge = node.getBoundingClientRect();
+          const left = edge.left + node.clientLeft, top = edge.top + node.clientTop;
+          if (clip.overflowX !== 'visible' && (box.left < left || right > left + node.clientWidth))
+            faults.push(`cut off sideways by ${node.tagName} ${node.className}`);
+          if (clip.overflowY !== 'visible' && (box.top < top || box.bottom > top + node.clientHeight))
+            faults.push(`cut off vertically by ${node.tagName} ${node.className}`);
+        }
+        return faults;
+      });
+      expect(unseen, `${field} ${direction} sort mark`).toEqual([]);
       await expect(page.locator('th:not([aria-sort]) .log-sort .fa-sort')).toHaveCount(15);
       const sorted = await rows.allTextContents();
       if (field === 'exercise') expect(sorted).toEqual(direction === 'ascending' ? names : [...names].reverse());

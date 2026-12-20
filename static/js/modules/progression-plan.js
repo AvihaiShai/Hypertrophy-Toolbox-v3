@@ -394,6 +394,7 @@ export function initializeProgressionPlan() {
 
         if (fatigue.period === 'this_week' && fatigue.source !== 'planned' && fatigue.period_label) {
             const period = document.createElement('p');
+            period.className = 'progression-fatigue__period';
             const plannedOnly = fatigue.source === 'both' && fatigue.planned?.band && !fatigue.logged?.band;
             period.textContent = `${plannedOnly ? 'No logged reading' : 'Logged'} · ${fatigue.period_label}`;
             section.appendChild(period);

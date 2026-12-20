@@ -60,6 +60,12 @@
     font-weight: 600;
 }
 
+/* Keep the transparent native radio on the same radius as its visible control. */
+.volume-splitter-page .ui-segmented__input {
+    appearance: none;
+    border-radius: var(--ui-control-radius);
+}
+
 .volume-actions {
     display: flex;
     align-items: center;
