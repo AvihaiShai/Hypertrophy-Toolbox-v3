@@ -10,7 +10,7 @@ categories:
 
 A few places fall outside the fix list. Each is listed with the reason.
 
-File references are to `main` at `afd7d60a`, the base of this work. Files that this PR changes
+File references are to `main` at `46cf9d6d`, the base of this work. Files that this PR changes
 are cited by function name only, because their line numbers move.
 
 ## How a save stops part-way
@@ -77,7 +77,7 @@ still persists.
 | Function | File | Why it is outside the fix list |
 |---|---|---|
 | Schema setup: `init_runtime`, `_apply_schema_upgrade`, `run_all_initializers`, `initialize_database`, `_initialize_base`, `_initialize_isolated_muscles_table`, `_initialize_user_selection_table`, `_initialize_workout_log_table`, `initialize_exercise_order`, `convert_legacy_schema`, `legacy_upgrade._rebuild`, `_populate_missing_mappings`, `repair_october_volumes`, `upgrade_catalog_from_seed`, `_apply_catalog`, `upgrade_protected_catalog` | `utils/runtime_init.py:72`, `:149`; `utils/schema_registry.py`; `utils/db_initializer.py:526`, `:564`, `:233`, `:252`, `:306`; `utils/legacy_upgrade.py:418`, `:347`, `:392`, `:384`; `utils/catalog_upgrade.py:230`, `:322`, `:265` | These create or upgrade tables at startup or after Erase. A schema upgrade of an existing database runs inside `migration_transaction` (`utils/database.py`), which commits once at the end, after the startup pre-upgrade check. The catalog import also runs inside `migration_transaction`. The ordinary initializers create missing tables and columns and can be re-run. A table initializer drops a table in only two cases: `_drop_unsupported_layout` (`utils/db_initializer.py:163`) drops one whose layout is unsupported and refuses while it holds rows, and the plan and log initializers drop their table under `TESTING=1`. The owner chose to exempt schema setup by function name. |
-| `normalize_and_rebuild_eim` | `utils/maintenance.py:107` | A multi-step save on `main`. Issue #967 replaces it with a refusal, in separate work. |
+| `normalize_and_rebuild_eim` | `utils/maintenance.py` | A multi-step save when it was audited. PR #985 (#967) then replaced it with a refusal, so it no longer writes anything. |
 | `create_startup_backup` | `utils/auto_backup.py:92` | A file write, not a database write: a failed copy can leave a partial snapshot file. Moved to #984 together with the question of whether Erase may go ahead without a snapshot. |
 
 ## The check for new multi-step saves
@@ -89,9 +89,9 @@ a function that itself commits counts as a write.
 A reviewed function that still has that shape passes only as a named exception. The exceptions
 are listed by function name in that test, each with its reason, and each must agree with a
 verdict in this record: the schema-setup functions the check flags, the single-statement
-helpers with two exclusive branches, `update_calibration_for_exercise`,
-`_repair_known_exercise_metadata`, and `normalize_and_rebuild_eim` until #967 replaces it. An
-entry for a function that no longer exists, or no longer has the shape, fails the check.
+helpers with two exclusive branches, `update_calibration_for_exercise` and
+`_repair_known_exercise_metadata`. An entry for a function that no longer exists, or no longer
+has the shape, fails the check.
 
 What the check cannot see is listed in the test's module docstring. The main gaps are a route
 that calls several writing services one after another, and a write paired with a file write.
@@ -155,7 +155,7 @@ audit found that one by reading the code.
 | 15 | `ExerciseManager.remove_exercise_by_name` | `utils/exercise_manager.py` | Audited here: **Fixed** in this PR |
 | 16 | `ExerciseManager.save_exercise` | `utils/exercise_manager.py` | Audited here: **Fixed** in this PR |
 | 17 | `export_plan_to_workout_log` | `utils/export_service.py` | Fixed by PR #980 (#956): the import runs in `plan_action_transaction()` with `commit=False` inserts |
-| 18 | `normalize_and_rebuild_eim` | `utils/maintenance.py` | Audited here: outside the fix list (#967) |
+| 18 | `normalize_and_rebuild_eim` | `utils/maintenance.py` | Fixed by PR #985 (#967): replaced with a refusal that writes nothing |
 | 19 | `PlanGenerator._delete_routine_family` | `utils/plan_generator.py` | Fixed by PR #963 (#954): its deletes pass `commit=False` inside `persist`'s transaction |
 | 20 | `PlanGenerator._insert_plan_routines` | `utils/plan_generator.py` | Fixed by PR #963 (#954): its inserts pass `commit=False` inside `persist`'s transaction |
 | 21 | `PlanGenerator._prepare_routines_for_persistence` | `utils/plan_generator.py` | Fixed by PR #963 (#954): it runs inside `persist`'s transaction |
@@ -174,13 +174,13 @@ audit found that one by reading the code.
 
 | Outcome | Count |
 |---|---|
-| Fixed by an earlier PR: #963 (4), #980 (3), #972 (2), #965 (1) | 10 |
+| Fixed by another PR: #963 (4), #980 (3), #972 (2), #965 (1), #985 (1) | 11 |
 | Removed by PR #972 | 3 |
 | Audited here: Fixed in this PR | 6 |
 | Audited here: Safe as it is | 6 |
 | Audited here: Partial saving intended | 2 |
-| Audited here: outside the fix list (schema setup 3, #967 1) | 4 |
+| Audited here: outside the fix list (schema setup) | 3 |
 | **Total** | **31** |
 
 Each "fixed by" and "removed by" line was checked against the merged commit that changed the
-function between `952e0786` and `afd7d60a`.
+function between `952e0786` and `46cf9d6d`.
