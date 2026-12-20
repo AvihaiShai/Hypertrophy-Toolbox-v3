@@ -334,7 +334,31 @@ const CONFIDENCE_LABELS = {
 };
 
 export function resolveProfileEstimate(estimate) { return { ...DEFAULT_PROFILE_ESTIMATE, ...(estimate || {}) }; }
-export function estimateProvenanceLabel(source) { return ESTIMATE_SOURCE_LABELS[source] || ESTIMATE_SOURCE_LABELS.default; }
+function logProvenanceCaption(trace) {
+    const planned = Array.isArray(trace?.planned_fields) ? trace.planned_fields : [];
+    const defaults = Array.isArray(trace?.default_fields) ? trace.default_fields : [];
+    const plannedWeight = planned.includes('weight');
+    const plannedEffort = planned.includes('rir') || planned.includes('rpe');
+    const defaultEffort = defaults.includes('rir') || defaults.includes('rpe');
+    let effort = '';
+    if (plannedEffort && defaultEffort) effort = 'planned and default effort';
+    else if (plannedEffort) effort = 'planned effort';
+    else if (defaultEffort) effort = 'default effort';
+    if (!plannedWeight) return effort;
+    if (effort === 'planned effort') return 'planned weight and effort';
+    return effort ? `planned weight, ${effort}` : 'planned weight';
+}
+
+export function estimateProvenanceLabel(source, estimate) {
+    const label = ESTIMATE_SOURCE_LABELS[source] || ESTIMATE_SOURCE_LABELS.default;
+    const trace = estimate?.trace;
+    if (source === 'profile' && trace?.reference_match === 'muscle') return `${label} (muscle-based)`;
+    if (source === 'log') {
+        const caption = logProvenanceCaption(trace);
+        if (caption) return `${label} (${caption})`;
+    }
+    return label;
+}
 
 export function learnedBadgeText(estimate) {
     const isLearned = ['learned', 'related_learned'].includes(estimate?.source);
@@ -357,7 +381,8 @@ export function fatigueChipTitle(fatigue) {
     return fatigue.headline ? `${fatigue.headline} ${fatigue.advisory || ''}`.trim() : 'Fatigue context';
 }
 
-export function traceHeadline(source) {
+export function traceHeadline(source, trace) {
+    if (source === 'profile' && trace?.reference_match === 'muscle') return 'Muscle-based estimate from your saved reference lift';
     const headlineMap = { learned: 'Learned from your recent logs', related_learned: 'Learned from a related exercise', log: 'From your last logged set', profile: 'From your saved reference lift', cold_start: 'From a population estimate', default: 'Default values' };
     return headlineMap[source] || headlineMap.default;
 }

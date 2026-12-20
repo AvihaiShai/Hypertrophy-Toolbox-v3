@@ -14,12 +14,14 @@ from __future__ import annotations
 import math
 from typing import Any, Optional
 
+from utils.lift_matching import base_exercise_name, is_exact_name_equipment
 from utils.measurement_units import KG_PER_LB
 from utils.normalization import normalize_equipment, normalize_muscle
 
 from utils._profile_estimator.constants import (
     COLD_START_RATIOS,
     COMPLEX_ALLOWLIST,
+    COMPLEX_EXACT_NAMES,
     DUMBBELL_LIFT_KEYS,
     EXCLUDED_EQUIPMENT,
     EXPERIENCE_MULTIPLIERS,
@@ -52,7 +54,8 @@ _COMPLEX_ALLOWLIST_NORMALIZED: tuple[str, ...] = tuple(
 )
 
 
-def classify_tier(exercise_row: dict[str, Any]) -> Tier:
+def classify_tier(exercise_row: dict[str, Any], *, include_exact_names: bool = True) -> Tier:
+    """Tier of a catalog row; ``include_exact_names=False`` ignores ``COMPLEX_EXACT_NAMES``."""
     equipment = normalize_equipment(exercise_row.get("equipment"))
     if equipment in EXCLUDED_EQUIPMENT:
         return "excluded"
@@ -62,7 +65,15 @@ def classify_tier(exercise_row: dict[str, Any]) -> Tier:
     if mechanic == "isolation" or movement_pattern in {"upper_isolation", "lower_isolation"}:
         return "isolated"
 
-    name = _normalize_for_matching(str(exercise_row.get("exercise_name") or ""))
+    raw_name = str(exercise_row.get("exercise_name") or "")
+    if (
+        include_exact_names
+        and is_exact_name_equipment(exercise_row.get("equipment"))
+        and base_exercise_name(raw_name) in COMPLEX_EXACT_NAMES
+    ):
+        return "complex"
+
+    name = _normalize_for_matching(raw_name)
     if any(keyword in name for keyword in _COMPLEX_ALLOWLIST_NORMALIZED):
         return "complex"
 

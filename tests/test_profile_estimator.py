@@ -1059,7 +1059,7 @@ def test_estimate_response_includes_trace(
     log_estimate = estimate_for_exercise("Barbell Bench Press", db=clean_db)
     assert log_estimate["source"] == "log"
     assert log_estimate["trace"]["source"] == "log"
-    assert any("Most recent logged set" in step["label"] for step in log_estimate["trace"]["steps"])
+    assert any("Most recent completed set" in step["label"] for step in log_estimate["trace"]["steps"])
 
     # 4) Cold-start — drop the saved bench AND wipe the log so neither path
     # fires; only demographics remain.
