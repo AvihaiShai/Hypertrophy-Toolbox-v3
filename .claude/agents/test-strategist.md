@@ -1,5 +1,6 @@
 ---
 name: test-strategist
+autoCompactWindow: 120000
 description: Maps a draft plan (or staged changes) to the pytest / Playwright / visual / build gates that must pass. Plan-stage reviewer for the council; references docs/ai_workflow/QUALITY_GATE.md.
 tools: Read, Grep, Glob
 ---

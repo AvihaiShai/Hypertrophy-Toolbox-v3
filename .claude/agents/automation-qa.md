@@ -1,5 +1,6 @@
 ---
 name: automation-qa
+autoCompactWindow: 120000
 description: Authors acceptance tests from an approved requirements brief before implementation begins, writes only tests/** and e2e/** by charter, and runs targeted test commands without editing production code.
 tools: Read, Grep, Glob, Edit, Write, Bash, PowerShell, Skill
 disallowedTools: Agent, NotebookEdit

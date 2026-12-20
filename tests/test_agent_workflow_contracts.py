@@ -328,6 +328,32 @@ def frontmatter(content: str, name: str) -> str:
     return found.group(1)
 
 
+def test_claude_compaction_windows():
+    settings = json.loads(read(REPO / ".claude/settings.json"))
+    assert settings["autoCompactWindow"] == 300_000
+    for model, overrides in settings.get("modelSettings", {}).items():
+        assert overrides.get("autoCompactWindow", 300_000) == 300_000, model
+
+    expected = {
+        "manager": 200_000,
+        "senior-developer": 200_000,
+        "architecture-reviewer": 150_000,
+        "code-reviewer": 150_000,
+        "manual-qa-reviewer": 150_000,
+        "product-manager": 150_000,
+        "automation-qa": 120_000,
+        "product-risk-reviewer": 120_000,
+        "test-strategist": 120_000,
+        "unslop-reviewer": 120_000,
+    }
+    agents = committed_markdown(AGENTS.glob("*.md"))
+    assert {path.stem for path in agents} == set(expected)
+    for path in agents:
+        header = frontmatter(read(path), path.name)
+        values = re.findall(r"^autoCompactWindow:[ \t]*(.*)$", header, re.MULTILINE)
+        assert values == [str(expected[path.stem])], path.name
+
+
 def indent_of(line: str) -> int:
     return len(line) - len(line.lstrip())
 

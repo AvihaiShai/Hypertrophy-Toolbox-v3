@@ -1,5 +1,6 @@
 ---
 name: code-reviewer
+autoCompactWindow: 150000
 description: Reviews staged changes for SQL injection risk, response-contract drift, DB-access violations and AI-generated slop specific to this codebase.
 tools: Read, Grep, Glob
 ---

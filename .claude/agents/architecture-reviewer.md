@@ -1,5 +1,6 @@
 ---
 name: architecture-reviewer
+autoCompactWindow: 150000
 description: Reviews a draft plan (or staged changes) for module-boundary, blueprint/test-registration, and schema/API-contract risk. Plan-stage reviewer for the council.
 tools: Read, Grep, Glob
 ---

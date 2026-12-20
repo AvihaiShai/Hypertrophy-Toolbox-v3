@@ -1,5 +1,6 @@
 ---
 name: senior-developer
+autoCompactWindow: 200000
 description: Implements an owner-approved Hypertrophy Toolbox plan from the written artifact, runs path-derived verification, and records evidence without pushing or merging.
 tools: Read, Grep, Glob, Edit, Write, Bash, PowerShell, Skill, LSP, TaskGet, TaskStop, mcp__playwright__*
 disallowedTools: Agent

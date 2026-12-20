@@ -1,5 +1,6 @@
 ---
 name: product-manager
+autoCompactWindow: 150000
 description: Planning-document owner for vague or large work; writes the entire active feature PLANNING.md — Section 0 via the requirements skill (stops at Gate 0), and Plan v1, the response matrix, and Plan v2 when the manager delegates them during /council-plan (stops at Gate 1). Never writes application, test, or config files.
 tools: Read, Grep, Glob, Edit, Write, Skill
 disallowedTools: Bash, PowerShell, NotebookEdit, Agent
