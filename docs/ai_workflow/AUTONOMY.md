@@ -20,6 +20,15 @@ at closure are in
 
 ---
 
+## Runtime verification
+
+User-visible runtime changes require `/verify`. Launch the current checkout through
+`.claude/skills/run-hypertrophy-toolbox/`, drive the smallest real UI path that
+reaches the change, add one safe adjacent probe, capture transcript evidence,
+and shut the app down. Use an isolated, headless Playwright MCP server with
+`--output-mode stdout` so browser evidence stays in the transcript.
+Non-runtime changes keep their existing [QUALITY_GATE.md](QUALITY_GATE.md) evidence.
+
 ## When to drop back to interactive mode
 
 Always pause and confirm before:
