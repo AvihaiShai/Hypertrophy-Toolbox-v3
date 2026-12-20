@@ -89,12 +89,7 @@ def test_unlink_partner_for_removal_nulls_only_the_partner(
 def test_unlink_partner_for_removal_uses_passed_handler(
     clean_db, workout_plan_factory, exercise_factory
 ):
-    """The write flows through the caller's handler and auto-commits there.
-
-    ``remove_exercise`` runs partner-unlink, log-delete, and exercise-delete
-    in one ``DatabaseHandler``; each ``execute_query`` commits (commit=True).
-    A separate connection therefore sees the null before the block exits.
-    """
+    """The caller sees the update immediately; independent readers need the commit."""
     from utils.database import DatabaseHandler
     from utils.supersets import unlink_partner_for_removal
 
@@ -102,39 +97,47 @@ def test_unlink_partner_for_removal_uses_passed_handler(
         clean_db, workout_plan_factory, exercise_factory, "SS-R-2"
     )
 
-    with DatabaseHandler() as db:
+    query = "SELECT superset_group FROM user_selection WHERE id = ?"
+    with DatabaseHandler() as db, DatabaseHandler() as independent:
+        db.connection.execute("BEGIN IMMEDIATE")
         unlink_partner_for_removal(db, removed_id, "SS-R-2")
-        # Still inside the caller's context: a distinct handler already sees it.
-        early = clean_db.fetch_one(
-            "SELECT superset_group FROM user_selection WHERE id = ?",
-            (partner_id,),
-        )
-        assert early["superset_group"] is None
+        assert db.fetch_one(query, (partner_id,)) == {"superset_group": None}
+        assert independent.fetch_one(query, (partner_id,)) == {"superset_group": "SS-R-2"}
+        db.connection.commit()
+
+    with DatabaseHandler() as fresh:
+        assert fresh.fetch_one(query, (partner_id,)) == {"superset_group": None}
 
 
 def test_unlink_partner_for_removal_logs_removal(
-    clean_db, workout_plan_factory, exercise_factory, caplog
+    clean_db, workout_plan_factory, exercise_factory, caplog, monkeypatch,
 ):
     """Preserve the removal log message and the raw removed_exercise_id."""
     from utils.database import DatabaseHandler
-    from utils.supersets import unlink_partner_for_removal
+    from utils.workout_plan_service import remove_plan_exercise
 
     removed_id, _partner_id = _link_pair(
         clean_db, workout_plan_factory, exercise_factory, "SS-R-3"
     )
 
-    with caplog.at_level(logging.INFO, logger="hypertrophy_toolbox"):
-        with DatabaseHandler() as db:
-            unlink_partner_for_removal(db, str(removed_id), "SS-R-3")
+    message = "Unlinked partner exercise from superset due to removal"
+    close = DatabaseHandler.close
+    logs_at_close = []
 
-    record = next(
-        rec
-        for rec in caplog.records
-        if rec.message == "Unlinked partner exercise from superset due to removal"
-    )
+    def observe_close(db):
+        logs_at_close.append(caplog.messages.count(message))
+        return close(db)
+
+    monkeypatch.setattr(DatabaseHandler, "close", observe_close)
+    with caplog.at_level(logging.INFO, logger="hypertrophy_toolbox"):
+        assert remove_plan_exercise(f"00{removed_id}") is not None
+
+    assert logs_at_close == [0]
+    assert caplog.messages.count(message) == 1
+    record = next(rec for rec in caplog.records if rec.getMessage() == message)
     assert "superset_group" not in vars(record)
     # Raw value is logged unchanged, not the int()-coerced SQL param.
-    assert record.removed_exercise_id == str(removed_id)
+    assert record.removed_exercise_id == f"00{removed_id}"
 
 
 def test_link_preserves_timestamp_id_and_database_row_order(

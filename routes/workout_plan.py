@@ -322,13 +322,7 @@ def remove_exercise():
 def clear_workout_plan():
     """Clear all exercises from the workout plan."""
     try:
-        with DatabaseHandler() as db_handler:
-            # First delete all related workout logs to avoid foreign key constraint errors
-            db_handler.execute_query("DELETE FROM workout_log WHERE workout_plan_id IN (SELECT id FROM user_selection)")
-            
-            # Then delete all exercises from user_selection
-            db_handler.execute_query("DELETE FROM user_selection")
-
+        plan_service.clear_workout_plan()
         logger.info("Workout plan cleared - all exercises removed")
         return jsonify(success_response(message="Workout plan cleared successfully"))
     except Exception as e:

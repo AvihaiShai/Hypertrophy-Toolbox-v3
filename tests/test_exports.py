@@ -6,17 +6,24 @@ Tests for data export functionality with focus on:
 - Streaming exports
 """
 
+import logging
 import os
+import sqlite3
 import pytest
 import json
 import re
+import sys
 import time
+from concurrent.futures import Future
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from io import BytesIO
+from threading import Event, Thread, current_thread
 from unittest.mock import Mock
 from openpyxl import load_workbook
 from openpyxl.utils.datetime import to_excel
+import utils.database as database
+from utils.database import DatabaseHandler
 from utils.export_utils import (
     sanitize_filename,
     create_content_disposition_header,
@@ -28,6 +35,271 @@ from utils.export_utils import (
 )
 from utils.export_service import build_export_query
 from utils.fatigue import reporting_day
+from utils.logger import get_logger
+
+
+class TestPlanToLogImport:
+    headers = {"X-Request-ID": "req_atomic_import"}
+    inserted_body = (
+        b'{"message":"Workout plan exported successfully (2 exercises)","ok":true,'
+        b'"requestId":"req_atomic_import","status":"success"}\n'
+    )
+    skipped_body = (
+        b'{"message":"All exercises already exist in the workout log (3 skipped)","ok":true,'
+        b'"requestId":"req_atomic_import","status":"success"}\n'
+    )
+    inserted_log = "Successfully exported 2 exercises to workout log (skipped 1 duplicates)"
+    skipped_log = "All 3 exercises already in workout log"
+
+    @pytest.fixture
+    def import_plan(self, exercise_factory, workout_plan_factory, workout_log_factory):
+        press = exercise_factory("Atomic Import Press")
+        row = exercise_factory("Atomic Import Row")
+        existing = workout_plan_factory(exercise_name=press, routine="Import A")
+        first = workout_plan_factory(
+            exercise_name=press, routine="Import B", sets=4, rir=1, rpe=9, weight=60,
+        )
+        second = workout_plan_factory(
+            exercise_name=row, routine="Import B", min_rep_range=10, max_rep_range=14,
+        )
+        workout_log_factory(plan_id=existing, exercise=press, routine="Import A")
+        workout_log_factory(
+            plan_id=existing, exercise=press, routine="Import A", scored_weight=65,
+        )
+        workout_log_factory(
+            plan_id=first, workout_plan_id=None, exercise=press, routine="Import B",
+            scored_weight=72.5,
+        )
+        before = self._snapshot()
+        assert [log["workout_plan_id"] for log in before["workout_log"]] == [existing, existing, None]
+        return first, second, before
+
+    @staticmethod
+    def _snapshot():
+        with DatabaseHandler() as db:
+            return {
+                "user_selection": db.fetch_all("SELECT * FROM user_selection ORDER BY id"),
+                "workout_log": db.fetch_all("SELECT * FROM workout_log ORDER BY id"),
+            }
+
+    def _post(self, client):
+        return client.post("/export_to_workout_log", headers=self.headers)
+
+    @staticmethod
+    def _assert_success(response, expected_body):
+        assert response.status_code == 200
+        assert response.content_type == "application/json"
+        assert response.data == expected_body
+
+    def _assert_imported(self, before, missing_ids):
+        after = self._snapshot()
+        assert after["user_selection"] == before["user_selection"]
+        old_log_count = len(before["workout_log"])
+        assert after["workout_log"][:old_log_count] == before["workout_log"]
+        inserted = after["workout_log"][old_log_count:]
+        expected_columns = {
+            "workout_plan_id": "id",
+            "exercise": "exercise",
+            "routine": "routine",
+            "planned_sets": "sets",
+            "planned_min_reps": "min_rep_range",
+            "planned_max_reps": "max_rep_range",
+            "planned_rir": "rir",
+            "planned_rpe": "rpe",
+            "planned_weight": "weight",
+        }
+        assert [row["workout_plan_id"] for row in inserted] == list(missing_ids)
+        planned = {row["id"]: row for row in before["user_selection"]}
+        for log in inserted:
+            source = planned[log["workout_plan_id"]]
+            assert {column: log[column] for column in expected_columns} == {
+                column: source[key] for column, key in expected_columns.items()
+            }
+            assert log["created_at"]
+            assert all(value is None for key, value in log.items() if key.startswith("scored_"))
+        return after
+
+    def test_same_name_and_legacy_logs_preserve_success_contracts(self, client, import_plan, caplog):
+        first, second, before = import_plan
+        with caplog.at_level(logging.INFO, logger="hypertrophy_toolbox"):
+            self._assert_success(self._post(client), self.inserted_body)
+            after = self._assert_imported(before, (first, second))
+            self._assert_success(self._post(client), self.skipped_body)
+        assert self._snapshot() == after
+        assert caplog.messages.count(self.inserted_log) == 1
+        assert caplog.messages.count(self.skipped_log) == 1
+
+    def test_overlapping_imports_insert_each_missing_plan_id_once(
+        self, app, import_plan, monkeypatch,
+    ):
+        first, second, before = import_plan
+        wait_seconds = 5
+        second_connected = Event()
+        first_checked_missing = Event()
+        second_contending = Event()
+        first_may_insert = Event()
+        first_finished = Event()
+        connections = {}
+        original_init = DatabaseHandler.__init__
+        fetch_one = DatabaseHandler.fetch_one
+        original_lock = database._DB_LOCK
+
+        class ObservedLock:
+            def acquire(self, blocking=True, timeout=-1):
+                if current_thread() is second_thread and first_checked_missing.is_set():
+                    if original_lock.acquire(blocking=False):
+                        return True
+                    second_contending.set()
+                return original_lock.acquire(blocking, timeout)
+
+            def release(self):
+                original_lock.release()
+
+            def __enter__(self):
+                self.acquire()
+                return self
+
+            def __exit__(self, *_):
+                self.release()
+
+        def init(db, *args, **kwargs):
+            original_init(db, *args, **kwargs)
+            if current_thread() is first_thread:
+                connections["first"] = db.connection
+                assert second_connected.wait(wait_seconds), "Second import handler did not open"
+            elif current_thread() is second_thread:
+                connections["second"] = db.connection
+                second_connected.set()
+                assert first_checked_missing.wait(wait_seconds), "First import did not reach its write window"
+
+        def observe_duplicate_check(db, sql, params=None):
+            found = fetch_one(db, sql, params)
+            if params != (first,) or "FROM workout_log" not in sql:
+                return found
+            if current_thread() is first_thread:
+                assert found is None
+                first_checked_missing.set()
+                assert first_may_insert.wait(wait_seconds), "First import was never released"
+            elif current_thread() is second_thread and found is None:
+                # Without reservation, both requests can get a stale missing result.
+                # Retain the stale result until the first request commits its inserts.
+                second_contending.set()
+                assert first_finished.wait(wait_seconds), "First import did not complete"
+            return found
+
+        observed_lock = ObservedLock()
+        monkeypatch.setattr(database, "_DB_LOCK", observed_lock)
+        transaction = sys.modules.get("utils.plan_action_transaction")
+        if transaction is not None and getattr(transaction, "_DB_LOCK", None) is original_lock:
+            monkeypatch.setattr(transaction, "_DB_LOCK", observed_lock)
+        monkeypatch.setattr(DatabaseHandler, "__init__", init)
+        monkeypatch.setattr(DatabaseHandler, "fetch_one", observe_duplicate_check)
+
+        first_result, second_result = Future(), Future()
+
+        def import_request(result):
+            try:
+                result.set_result(self._post(app.test_client()))
+            except BaseException as exc:
+                result.set_exception(exc)
+            finally:
+                if current_thread() is first_thread:
+                    first_finished.set()
+
+        first_thread = Thread(target=import_request, args=(first_result,), daemon=True)
+        second_thread = Thread(target=import_request, args=(second_result,), daemon=True)
+        first_thread.start()
+        second_thread.start()
+        try:
+            assert second_contending.wait(wait_seconds), "Second import did not overlap the first write window"
+            assert not first_result.done() and not second_result.done()
+            assert connections["first"] is not connections["second"]
+        finally:
+            first_may_insert.set()
+            second_connected.set()
+            first_checked_missing.set()
+            first_thread.join(wait_seconds)
+            second_thread.join(wait_seconds)
+            assert not first_thread.is_alive() and not second_thread.is_alive()
+
+        inserted_response, skipped_response = first_result.result(), second_result.result()
+        self._assert_success(inserted_response, self.inserted_body)
+        assert skipped_response.status_code == 200
+        self._assert_imported(before, (first, second))
+        self._assert_success(skipped_response, self.skipped_body)
+
+    def test_import_completion_logs_follow_handler_exit(self, client, import_plan, monkeypatch):
+        events = []
+        close = DatabaseHandler.close
+
+        def observe_close(db):
+            close(db)
+            events.append("handler closed")
+
+        class ObserveCompletion(logging.Handler):
+            def emit(self, record):
+                message = record.getMessage()
+                if message in (self_inserted_log, self_skipped_log):
+                    events.append(message)
+
+        self_inserted_log, self_skipped_log = self.inserted_log, self.skipped_log
+        logger = get_logger()
+        handler = ObserveCompletion(logging.INFO)
+        logger.addHandler(handler)
+        monkeypatch.setattr(DatabaseHandler, "close", observe_close)
+        try:
+            self._assert_success(self._post(client), self.inserted_body)
+            self._assert_success(self._post(client), self.skipped_body)
+        finally:
+            logger.removeHandler(handler)
+        assert events == ["handler closed", self.inserted_log, "handler closed", self.skipped_log]
+
+    def test_import_rolls_back_first_insert_then_retries_and_skips(
+        self, client, clean_db, import_plan, caplog,
+    ):
+        first, second, before = import_plan
+        fault = "plan import failed after the first missing row was inserted"
+        clean_db.execute_query(f"""
+            CREATE TRIGGER fail_plan_import BEFORE INSERT ON workout_log
+            WHEN NEW.workout_plan_id = {second}
+                AND EXISTS (SELECT 1 FROM workout_log WHERE workout_plan_id = {first})
+            BEGIN SELECT RAISE(ABORT, '{fault}'); END
+        """)
+
+        with caplog.at_level(logging.INFO, logger="hypertrophy_toolbox"):
+            response = self._post(client)
+        assert response.status_code == 500
+        assert response.get_json() == {
+            "ok": False,
+            "status": "error",
+            "message": "Failed to export workout plan",
+            "error": {
+                "code": "EXPORT_FAILED",
+                "message": "Failed to export workout plan",
+                "requestId": self.headers["X-Request-ID"],
+            },
+        }
+        assert any(
+            record.exc_info
+            and isinstance(record.exc_info[1], sqlite3.IntegrityError)
+            and str(record.exc_info[1]) == fault
+            for record in caplog.records
+        )
+        assert self._snapshot() == before
+        assert not any(
+            message.startswith(("Successfully exported ", "All 3 exercises already"))
+            for message in caplog.messages
+        )
+
+        clean_db.execute_query("DROP TRIGGER fail_plan_import")
+        caplog.clear()
+        with caplog.at_level(logging.INFO, logger="hypertrophy_toolbox"):
+            self._assert_success(self._post(client), self.inserted_body)
+            after = self._assert_imported(before, (first, second))
+            self._assert_success(self._post(client), self.skipped_body)
+        assert self._snapshot() == after
+        assert caplog.messages.count(self.inserted_log) == 1
+        assert caplog.messages.count(self.skipped_log) == 1
 
 
 @pytest.fixture
@@ -1128,7 +1400,7 @@ class TestExportDiagnosticsNameTheOffendingRow:
         duplicate_plan_id = workout_plan_factory(exercise_name=duplicate, routine="Import B")
         workout_log_factory(plan_id=duplicate_plan_id, exercise=duplicate, routine="Import B")
         clean_db.execute_query("UPDATE user_selection SET sets = ? WHERE id = ?", (-2, duplicate_plan_id))
-        before = clean_db.fetch_all("SELECT * FROM workout_log ORDER BY id")
+        before = TestPlanToLogImport._snapshot()
 
         response = client.post("/export_to_workout_log")
 
@@ -1138,7 +1410,7 @@ class TestExportDiagnosticsNameTheOffendingRow:
         assert error["message"].startswith("Sets must be at least 1.")
         assert "Import B" in error["message"]
         assert duplicate in error["message"]
-        assert clean_db.fetch_all("SELECT * FROM workout_log ORDER BY id") == before
+        assert TestPlanToLogImport._snapshot() == before
 
         clean_db.execute_query("UPDATE user_selection SET sets = ? WHERE id = ?", (2, duplicate_plan_id))
         response = client.post("/export_to_workout_log")

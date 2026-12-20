@@ -226,18 +226,19 @@ def unlink_partner_for_removal(
 ) -> None:
     """Unlink the surviving partner(s) when a supersetted exercise is removed.
 
-    Unlike :func:`unlink_superset`, this reuses the caller's ``DatabaseHandler``
-    rather than opening its own: ``remove_exercise`` performs the partner-null,
-    log-delete, and exercise-delete through one handler so they share its
-    connection. Each statement takes and releases the write lock on its own, so
-    the three are not one atomic unit. It nulls every group member except the
-    exercise being removed (``id != ?``); that row is deleted by the caller next.
+    The caller owns the transaction and deletes the target row after clearing
+    the other group members' links.
     """
     db.execute_query(
         "UPDATE user_selection SET superset_group = NULL "
         "WHERE superset_group = ? AND id != ?",
         (superset_group, int(exercise_id)),
+        commit=False,
     )
+
+
+def log_partner_unlink_for_removal(exercise_id: Any) -> None:
+    """Log the unlink after the caller completes the removal transaction."""
     logger.info(
         "Unlinked partner exercise from superset due to removal",
         extra={

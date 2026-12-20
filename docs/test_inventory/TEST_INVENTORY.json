@@ -256,7 +256,7 @@
     "total_tests": 1326
   },
   "pytest": {
-    "collected_deterministic": 7119,
+    "collected_deterministic": 7129,
     "deterministic_files": 180,
     "environment_dependent_files": [
       {
@@ -515,7 +515,7 @@
       },
       {
         "file": "tests/test_exports.py",
-        "tests": 101
+        "tests": 105
       },
       {
         "file": "tests/test_fatigue.py",
@@ -963,7 +963,7 @@
       },
       {
         "file": "tests/test_workout_plan_routes.py",
-        "tests": 160
+        "tests": 166
       },
       {
         "file": "tests/test_workout_plan_service.py",
