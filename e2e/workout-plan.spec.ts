@@ -980,15 +980,15 @@ test.describe('Workout Plan Page', () => {
       await expect(page.locator('#weight-hand-hint')).toBeVisible();
       const dumbbellMath = await openMath();
       await expect(step(dumbbellMath, 'Reference lift')).toContainText('24 kg × 8');
-      await expect(step(dumbbellMath, 'Reference lift').locator('.workout-estimate-trace-step-value')).toHaveText(/ per hand$/);
-      await expect(step(dumbbellMath, 'Working weight').locator('.workout-estimate-trace-step-value')).toHaveText('26 kg per hand');
+      await expect(step(dumbbellMath, 'Reference lift').locator('.workout-estimate-trace-step-value')).toHaveText(/ \(per hand\)$/);
+      await expect(step(dumbbellMath, 'Working weight').locator('.workout-estimate-trace-step-value')).toHaveText('26 kg (per hand)');
 
       // Metric, barbell: total reference, no hand hint and no conversion step.
       await selectAndReadEstimate(BARBELL);
       await expect(page.locator('#weight')).toHaveValue('26.25');
       await expect(page.locator('#weight-hand-hint')).toBeHidden();
       const barbellMath = await openMath();
-      await expect(step(barbellMath, 'Reference lift').locator('.workout-estimate-trace-step-value')).toHaveText(/ total$/);
+      await expect(step(barbellMath, 'Reference lift').locator('.workout-estimate-trace-step-value')).toHaveText(/ \(total\)$/);
       await expect(step(barbellMath, 'Dumbbell load conversion')).toHaveCount(0);
       await expect(step(barbellMath, 'Working weight').locator('.workout-estimate-trace-step-value')).not.toContainText('per hand');
 
@@ -1001,16 +1001,16 @@ test.describe('Workout Plan Page', () => {
       const dumbbellLb = await openMath();
       const dumbbellReference = step(dumbbellLb, 'Reference lift');
       await expect(dumbbellReference).toContainText(/lb/);
-      await expect(dumbbellReference.locator('.workout-estimate-trace-step-value')).toHaveText(/ per hand$/);
+      await expect(dumbbellReference.locator('.workout-estimate-trace-step-value')).toHaveText(/ \(per hand\)$/);
       await expect(dumbbellReference.locator('.workout-estimate-trace-step-value')).not.toContainText('kg');
-      await expect(step(dumbbellLb, 'Working weight').locator('.workout-estimate-trace-step-value')).toHaveText('55 lb per hand');
+      await expect(step(dumbbellLb, 'Working weight').locator('.workout-estimate-trace-step-value')).toHaveText('55 lb (per hand)');
 
       await selectAndReadEstimate(BARBELL);
       await expect(page.locator('#weight')).toHaveValue('57.5');
       await expect(page.locator('#weight-hand-hint')).toBeHidden();
       const barbellLb = await openMath();
       const barbellReference = step(barbellLb, 'Reference lift').locator('.workout-estimate-trace-step-value');
-      await expect(barbellReference).toHaveText(/ total$/);
+      await expect(barbellReference).toHaveText(/ \(total\)$/);
       await expect(barbellReference).not.toContainText('kg');
       await expect(step(barbellLb, 'Dumbbell load conversion')).toHaveCount(0);
       await expect(step(barbellLb, 'Working weight').locator('.workout-estimate-trace-step-value')).toHaveText('57.5 lb');

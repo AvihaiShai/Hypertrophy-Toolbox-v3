@@ -287,16 +287,16 @@ describe('estimate rendering data seams', () => {
             expect(traceStepDisplayText(step, false, lb)).toBe(traceStepValueText(step));
         });
         it('appends per hand in kg', () => {
-            expect(traceStepDisplayText({ value: 24, unit: 'kg', basis: 'per hand' }, false, lb)).toBe('24 kg per hand');
+            expect(traceStepDisplayText({ value: 24, unit: 'kg', basis: 'per hand' }, false, lb)).toBe('24 kg (per hand)');
         });
         it('appends per hand after the converted lb value', () => {
-            expect(traceStepDisplayText({ value: 24, unit: 'kg', basis: 'per hand' }, true, lb)).toBe('52.9 lb per hand');
+            expect(traceStepDisplayText({ value: 24, unit: 'kg', basis: 'per hand' }, true, lb)).toBe('52.9 lb (per hand)');
         });
         it('appends total after the converted lb value', () => {
-            expect(traceStepDisplayText({ value: 100, unit: 'kg', basis: 'total' }, true, lb)).toBe('220.5 lb total');
+            expect(traceStepDisplayText({ value: 100, unit: 'kg', basis: 'total' }, true, lb)).toBe('220.5 lb (total)');
         });
         it('appends basis to a non-kg step without conversion', () => {
-            expect(traceStepDisplayText({ value: 3, unit: 'reps', basis: 'total' }, true, lb)).toBe('3 reps total');
+            expect(traceStepDisplayText({ value: 3, unit: 'reps', basis: 'total' }, true, lb)).toBe('3 reps (total)');
         });
     });
 

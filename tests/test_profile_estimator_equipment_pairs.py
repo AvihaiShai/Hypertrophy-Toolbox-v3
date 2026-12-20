@@ -107,7 +107,7 @@ MODERATE = (6, 8), 2
 # --------------------------------------------------------------------------- #
 
 def test_reproduction_then_per_hand_entries(clean_db):
-    """Today's 16.25 / 8 / 5 kg with only the combined field; 26.25 / 26 / 26 once per-hand is saved."""
+    """pre-#978 16.25 / 8 / 5 kg; now 26.25 / 8 / 5 with only the combined field; 26.25 / 26 / 26 once per-hand is saved."""
     _setup(clean_db, [BARBELL, DUMBBELL, INCLINE_DB_PRESS], {"incline_bench_press": TOTAL})
     totals_only = [estimate_for_exercise(n, db=clean_db)["weight"] for n in (BARBELL, DUMBBELL, INCLINE_DB_PRESS)]
     # Barbell moves only through its requested complex tier; the dumbbell names keep their numbers.

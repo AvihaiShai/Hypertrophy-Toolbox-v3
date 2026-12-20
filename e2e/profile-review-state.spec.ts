@@ -487,7 +487,7 @@ test.describe('Profile promotion persistence', () => {
     const previousBand = await band.locator('[data-band-count]').innerText();
     const writes = observeWrites(page, [PROMOTE, LIFTS]);
     const promoted = reply(page, PROMOTE, 'POST');
-    expect(await confirmFrom(page, promote(page), true)).toMatch(/112\.5 kg total\s*[×x]\s*8/);
+    expect(await confirmFrom(page, promote(page), true)).toMatch(/112\.5 kg\s*[×x]\s*8/);
     const returned = await readSuccess<Promotion>(await promoted);
     expect(returned).toMatchObject({ ...savedLift(BENCH_KEY, 112.5, 8), overwrote: false, previous: null });
     expect((await dashboard(request)).learned[0].existing_reference).toEqual({ weight_kg: 112.5, reps: 8 });
@@ -568,9 +568,9 @@ test.describe('Profile promotion persistence', () => {
       releaseOlder.release();
       await promotionArrived.reached;
       expect.soft(ordering).toEqual(['old write committed', 'dashboard read', 'confirm', 'promotion dispatched']);
-      expect.soft(prompt).toMatch(/95 kg total\s*[×x]\s*5/);
+      expect.soft(prompt).toMatch(/95 kg\s*[×x]\s*5/);
       expect.soft(prompt).toMatch(/(?:unsaved|draft)[\s\S]*95 kg\s*[×x]\s*7/i);
-      expect.soft(prompt).toMatch(/112\.5 kg total\s*[×x]\s*8/);
+      expect.soft(prompt).toMatch(/112\.5 kg\s*[×x]\s*8/);
       expect.soft(writes).toHaveLength(2);
       expect(writes.find((write) => write.path === PROMOTE)?.data)
         .toEqual({ exercise: BENCH, overwrite: true });
@@ -626,7 +626,7 @@ test.describe('Profile promotion persistence', () => {
       await expect(check).toBeVisible({ timeout: 3500 });
       expect(writes[0].data).not.toEqual(expect.arrayContaining([expect.objectContaining({ lift_key: BENCH_KEY })]));
       const promoted = reply(page, PROMOTE, 'POST');
-      expect(await confirmFrom(page, promote(page), true)).toMatch(/112\.5 kg total\s*[×x]\s*101/);
+      expect(await confirmFrom(page, promote(page), true)).toMatch(/112\.5 kg\s*[×x]\s*101/);
       expect(await readSuccess(await promoted)).toMatchObject(savedLift(BENCH_KEY, 112.5, 8));
       await expectLift(page, savedLift(BENCH_KEY, 112.5, 8));
       await expect(check).toBeVisible();
@@ -668,7 +668,7 @@ test.describe('Profile promotion persistence', () => {
         expect(await readSavedLift(page, SQUAT_KEY)).toEqual(squat);
 
         const acknowledged = reply(page, PROMOTE, 'POST');
-        expect(await confirmFrom(page, promote(page), true)).toMatch(partial ? /Current: 95 kg total × 5/ : /Current: 90 kg total × 5/);
+        expect(await confirmFrom(page, promote(page), true)).toMatch(partial ? /Current: 95 kg × 5/ : /Current: 90 kg × 5/);
         const promoted = savedLift(BENCH_KEY, 112.5, 8);
         expect(await readSuccess(await acknowledged)).toMatchObject(promoted);
         await expectLift(page, promoted);
@@ -700,7 +700,7 @@ test.describe('Profile promotion persistence', () => {
       expect(await validation.json()).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } });
       await expect(liftStatus(page)).toHaveAttribute('data-autosave-status', 'error');
 
-      expect(await confirmFrom(page, promote(page), false)).toMatch(/90 kg total\s*[×x]\s*5/);
+      expect(await confirmFrom(page, promote(page), false)).toMatch(/90 kg\s*[×x]\s*5/);
       await expect(promote(page)).toBeFocused();
       await expectLift(page, savedLift(BENCH_KEY, 96, 5));
       expect(writes).toEqual([]);
@@ -728,7 +728,7 @@ test.describe('Profile promotion persistence', () => {
       expect(await readSuccess<Lift[]>(await recovered)).toContainEqual(savedLift(BENCH_KEY, 96, 5));
       await expect(liftStatus(page)).toHaveAttribute('data-autosave-status', 'saved');
       const successful = reply(page, PROMOTE, 'POST');
-      expect.soft(await confirmFrom(page, promote(page), true)).toMatch(/96 kg total\s*[×x]\s*5/);
+      expect.soft(await confirmFrom(page, promote(page), true)).toMatch(/96 kg\s*[×x]\s*5/);
       const returned = await readSuccess<Promotion>(await successful);
       expect(returned).toMatchObject({
         ...savedLift(BENCH_KEY, 112.5, 8), overwrote: true, previous: { weight_kg: 96, reps: 5 },

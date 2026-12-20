@@ -4,8 +4,6 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import pytest
-
 from utils.profile_estimator import (
     ACCURACY_MAJOR_MUSCLE_GROUPS,
     KEY_LIFT_LABELS,

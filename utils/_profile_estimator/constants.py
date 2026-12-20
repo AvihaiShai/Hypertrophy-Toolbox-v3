@@ -152,6 +152,7 @@ def lift_basis(lift_key: Optional[str]) -> Optional[LiftBasis]:
         return "total"
     return None
 
+
 COMPLEX_ALLOWLIST = frozenset(
     {
         "barbell back squat",

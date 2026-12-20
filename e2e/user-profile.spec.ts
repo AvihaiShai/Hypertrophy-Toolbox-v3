@@ -463,7 +463,7 @@ guardedTest.describe('Profile reference lift persistence', () => {
       const { committed, drop } = await loseCommittedPromotion(page, { ...promotedBench, overwrote: true });
 
       try {
-        expect(await confirmFrom(page, promote(page), true)).toMatch(/Current: 90 kg total × 5/);
+        expect(await confirmFrom(page, promote(page), true)).toMatch(/Current: 90 kg × 5/);
         await committed;
         expect(await readSavedLift(page, BENCH_KEY)).toEqual(promotedBench);
         await liftField(page, SQUAT_KEY, 'weight').fill('104');
@@ -587,8 +587,8 @@ guardedTest.describe('Profile reference lift persistence', () => {
 
       try {
         const prompt = await confirmFrom(page, promote(page), true);
-        expect(prompt).toMatch(/Current: 112\.5 kg total × 8/);
-        expect(prompt).toMatch(/New[^:]*: 112\.5 kg total × 8/);
+        expect(prompt).toMatch(/Current: 112\.5 kg × 8/);
+        expect(prompt).toMatch(/New[^:]*: 112\.5 kg × 8/);
         await committed;
         await liftField(page, BENCH_KEY, 'weight').fill('117');
         await liftField(page, SQUAT_KEY, 'weight').fill('104');
@@ -653,7 +653,7 @@ guardedTest.describe('Profile reference lift persistence', () => {
       await openProfile(page);
       const exceptional = savedLift(BENCH_KEY, 112.5, 101);
       const promotion = reply(page, PROMOTE, 'POST');
-      expect(await confirmFrom(page, promote(page), true)).toMatch(/112\.5 kg total × 101/);
+      expect(await confirmFrom(page, promote(page), true)).toMatch(/112\.5 kg × 101/);
       expect(await readSuccess(await promotion)).toMatchObject(exceptional);
       await expectLift(page, exceptional);
       expect(await readSavedLift(page, BENCH_KEY)).toEqual(exceptional);

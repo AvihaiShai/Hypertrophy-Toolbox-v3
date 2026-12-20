@@ -275,7 +275,7 @@ test.describe('Learned Calibration — Profile review', () => {
   });
 
   test.describe('promotion preview names the load basis (#978)', () => {
-    const learnedRow = (extra: Record<string, unknown>) => ({
+    const learnedRow = (extra: { exercise_name: string } & Record<string, unknown>) => ({
       confidence: 'medium',
       sample_count: 1,
       estimated_1rm: 30,
@@ -299,17 +299,24 @@ test.describe('Learned Calibration — Profile review', () => {
     const VARIANT = learnedRow({
       exercise_name: 'Dumbbell High Incline Bench Press',
       lift_key: 'incline_bench_press',
-      lift_label: 'Incline Bench Press',
+      lift_label: 'Incline Barbell Bench Press',
       lift_basis: 'total',
       promote_weight_kg: 48,
       measured_weight_kg: 24,
       measured_lift_basis: 'per_hand',
     });
+    const WEIGHTED = learnedRow({
+      exercise_name: 'Weighted Pull-ups',
+      lift_key: 'weighted_pullups',
+      lift_label: 'Weighted Pull-ups',
+      lift_basis: 'total',
+      promote_weight_kg: 20,
+    });
     const CASES = [
       { system: 'metric', exercise: PER_HAND, preview: 'Save 24 kg per hand × 8 as your declared Profile reference lift for Incline Dumbbell Bench Press?' },
-      { system: 'metric', exercise: VARIANT, preview: 'Save 48 kg total (from 24 kg per hand) × 8 as your declared Profile reference lift for Incline Bench Press?' },
+      { system: 'metric', exercise: VARIANT, preview: 'Save 48 kg total (from 24 kg per hand) × 8 as your declared Profile reference lift for Incline Barbell Bench Press?' },
       { system: 'imperial', exercise: PER_HAND, preview: 'Save 52.91 lb per hand × 8 as your declared Profile reference lift for Incline Dumbbell Bench Press?' },
-      { system: 'imperial', exercise: VARIANT, preview: 'Save 105.82 lb total (from 52.91 lb per hand) × 8 as your declared Profile reference lift for Incline Bench Press?' },
+      { system: 'imperial', exercise: VARIANT, preview: 'Save 105.82 lb total (from 52.91 lb per hand) × 8 as your declared Profile reference lift for Incline Barbell Bench Press?' },
     ];
 
     for (const { system, exercise, preview } of CASES) {

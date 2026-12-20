@@ -187,42 +187,41 @@ function sameLiftValues(left, right) {
         && (left?.reps ?? null) === (right?.reps ?? null);
 }
 
-const BASIS_WORDS = { per_hand: 'per hand', total: 'total' };
-
-function basisText(basis) {
-    return BASIS_WORDS[basis] ? ` ${BASIS_WORDS[basis]}` : '';
+function displayBasis(row) {
+    if (row.lift_basis === 'per_hand') return 'per hand';
+    if (row.measured_weight_kg != null) return 'total';
+    return document.getElementById(`lift-${row.lift_key}-total-hint`) ? 'total' : '';
 }
 
 function withBasis(lift, basis) {
     if (lift.weight_kg == null) return formatReferenceLift(lift);
-    return `${weightText(lift.weight_kg)}${basisText(basis)} × ${lift.reps ?? 'blank reps'}`;
+    return `${weightText(lift.weight_kg)}${basis ? ` ${basis}` : ''} × ${lift.reps ?? 'blank reps'}`;
 }
 
-function proposedLiftText(row) {
-    const basis = basisText(row.lift_basis);
-    const reps = row.promote_reps ?? 'blank reps';
+function proposedLiftText(row, basis) {
     if (row.promote_weight_kg == null) return formatReferenceLift({ weight_kg: null, reps: row.promote_reps });
-    const measuredBasis = basisText(row.measured_lift_basis);
-    const measured = row.measured_weight_kg != null && measuredBasis
-        ? ` (from ${weightText(row.measured_weight_kg)}${measuredBasis})`
+    const measured = row.measured_weight_kg != null && row.measured_lift_basis === 'per_hand'
+        ? ` (from ${weightText(row.measured_weight_kg)} per hand)`
         : '';
-    return `${weightText(row.promote_weight_kg)}${basis}${measured} × ${reps}`;
+    const reps = row.promote_reps ?? 'blank reps';
+    return `${weightText(row.promote_weight_kg)}${basis ? ` ${basis}` : ''}${measured} × ${reps}`;
 }
 
 function promotionPrompt(row, draft) {
     const label = row.lift_label || row.lift_key;
-    const proposed = proposedLiftText(row);
+    const basis = displayBasis(row);
+    const proposed = proposedLiftText(row, basis);
     const existing = row.existing_reference;
     const lines = existing
         ? [
             `Replace the saved Profile reference lift for ${label}?`,
-            `Current: ${withBasis(existing, row.lift_basis)}`,
+            `Current: ${withBasis(existing, basis)}`,
             `New (from your logged set): ${proposed}`,
             'This updates your saved baseline.',
         ]
         : [`Save ${proposed} as your declared Profile reference lift for ${label}?`];
     if (!sameLiftValues(draft, existing)) {
-        lines.push(`Unsaved: ${formatReferenceLift(draft)}. Confirming replaces these draft values for this lift.`);
+        lines.push(`Unsaved: ${withBasis(draft, basis)}. Confirming replaces these draft values for this lift.`);
     }
     return lines.join('\n\n');
 }
@@ -423,7 +422,7 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
         return data;
     }
 
-    function applyConfirmedPromotion(lift, revisions, label, verified = false) {
+    function applyConfirmedPromotion(lift, revisions, label, basis, verified = false) {
         const hasNewerDraft = referenceLifts.applyPromotion(lift, revisions);
         if (verified && hasNewerDraft) referenceLifts.saveSoon();
         refreshLiftCoverage();
@@ -431,7 +430,7 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
         dashboard.learned = dashboard.learned.map(entry => entry.lift_key === lift.lift_key
             ? { ...entry, existing_reference: existing }
             : entry);
-        showToast('success', `Promoted to Profile reference lift: ${label} ${formatReferenceLift(lift)}`);
+        showToast('success', `Promoted to Profile reference lift: ${label} ${withBasis(lift, basis)}`);
         refreshDashboard();
     }
 
@@ -462,7 +461,7 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
                     (action ?? learned.heading).focus();
                 }
                 notice.remove();
-                applyConfirmedPromotion(observed, revisions, label, true);
+                applyConfirmedPromotion(observed, revisions, label, displayBasis(row), true);
                 return;
             }
             const saved = observed ? ` The saved value read was ${formatReferenceLift(observed)}.` : '';
@@ -520,7 +519,7 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
             if (response?.ok === true && response.status === 'success' && saved?.lift_key === row.lift_key
                 && Number.isFinite(saved.weight_kg) && saved.weight_kg >= 0
                 && Number.isInteger(saved.reps) && saved.reps > 0) {
-                applyConfirmedPromotion(saved, revisions, saved.lift_label || row.lift_label || row.lift_key);
+                applyConfirmedPromotion(saved, revisions, saved.lift_label || row.lift_label || row.lift_key, displayBasis(row));
             } else {
                 await protectPromotion(row, revisions);
             }
