@@ -1,20 +1,31 @@
-"""Maintenance utilities for normalizing and rebuilding isolated muscle mappings."""
+"""Maintenance utilities for normalizing and rebuilding isolated muscle mappings.
+
+The manual rebuild is disabled. This module must not import the logger or the
+database layer at runtime, so importing or invoking it creates no runtime files.
+"""
 from __future__ import annotations
 
 import sqlite3
+import sys
 import time
-from typing import Iterable, List, Optional, Tuple
+from typing import TYPE_CHECKING, Iterable, List, Optional, Tuple
 
 try:  # Prefer package-relative imports when available
-    from utils.database import DatabaseHandler
-    from utils.db_initializer import EXERCISE_ISOLATED_MUSCLES_DDL
-    from utils.logger import get_logger
     from utils.normalization import normalize_advanced_muscles
 except ImportError:  # pragma: no cover - fallback for direct invocation
-    from database import DatabaseHandler  # type: ignore
-    from db_initializer import EXERCISE_ISOLATED_MUSCLES_DDL  # type: ignore
-    from logger import get_logger  # type: ignore
     from normalization import normalize_advanced_muscles  # type: ignore
+
+if TYPE_CHECKING:
+    from utils.database import DatabaseHandler
+
+REBUILD_DISABLED_MESSAGE = (
+    "Manual isolated-muscle rebuild is disabled because it can discard saved "
+    "muscle labels and associations. No database changes were made."
+)
+
+
+class RebuildDisabledError(Exception):
+    """Raised when the disabled manual isolated-muscle rebuild is invoked."""
 
 
 NORMALIZE_SQL: tuple[str, ...] = (
@@ -61,7 +72,6 @@ REBUILD_EIM_SQL: tuple[str, ...] = (
     "CREATE INDEX IF NOT EXISTS idx_eim_muscle  ON exercise_isolated_muscles(muscle);",
     "CREATE INDEX IF NOT EXISTS idx_eim_ex      ON exercise_isolated_muscles(exercise_name);",
 )
-logger = get_logger()
 
 
 def _exec_many(db: DatabaseHandler, statements: Iterable[str]) -> None:
@@ -105,19 +115,12 @@ def _normalize_existing_rows(db: DatabaseHandler) -> None:
 
 
 def normalize_and_rebuild_eim() -> None:
-    """Normalise legacy CSV labels then rebuild exercise_isolated_muscles."""
-    with DatabaseHandler() as db:
-        _exec_many(db, NORMALIZE_SQL)
-        _normalize_existing_rows(db)
-        db.execute_query(EXERCISE_ISOLATED_MUSCLES_DDL)
-        _exec_many(db, REBUILD_EIM_SQL)
+    """Refuse to run: the rebuild can discard saved muscle labels and pairs."""
+    raise RebuildDisabledError(REBUILD_DISABLED_MESSAGE)
 
 
 if __name__ == "__main__":  # pragma: no cover - CLI entry point
-    import sys
-
     if len(sys.argv) > 1 and sys.argv[1] == "normalize_and_rebuild_eim":
-        normalize_and_rebuild_eim()
-        logger.info("OK: normalized CSV and rebuilt exercise_isolated_muscles")
-    else:
-        logger.info("Usage: python -m utils.maintenance normalize_and_rebuild_eim")
+        sys.stderr.write(REBUILD_DISABLED_MESSAGE + "\n")
+        raise SystemExit(1)
+    sys.stderr.write("Usage: python -m utils.maintenance normalize_and_rebuild_eim\n")

@@ -6,9 +6,10 @@ All business logic and DB access. Routes call into here; nothing in here imports
 ## Conventions
 - DB access via `with DatabaseHandler() as db:` only (`database.py`). No `sqlite3.connect()` calls.
 - Logger via `get_logger()` (`logger.py`). Never `print()` or a custom logger.
-  Sole exception: `python_version.py`, the pre-flight interpreter guard, writes to
-  stdout/stderr — `get_logger()` would create the runtime tree as a side effect,
-  and its batch-file callers need the message on stderr. Rationale in its docstring.
+  Two exceptions write to stdout/stderr, because `get_logger()` would create the runtime
+  tree as a side effect: `python_version.py`, the pre-flight interpreter guard, whose
+  batch-file callers need the message on stderr (rationale in its docstring), and
+  `maintenance.py`, whose disabled rebuild command must refuse without creating runtime files.
 - Normalize before persisting: `normalize_muscle()`, `normalize_equipment()`, etc. from `normalization.py`.
 - `utils/__init__.py` is **not** an authoritative facade for new code — import the concrete module (`from utils.db_initializer import ...`).
 - Every calendar-week total must read Profile's first day through `utils.week_start.get_week_start()` once per operation. Use that choice for `week_bounds(local_date, choice)`, `week_label(choice)` and `picker_weekday(choice)` as applicable. Test each new consumer across a non-Monday boundary. For example, with Sunday selected, a late Saturday workout and an early Sunday workout fall in different weeks. Keep rolling windows and undated plan totals independent of this setting.

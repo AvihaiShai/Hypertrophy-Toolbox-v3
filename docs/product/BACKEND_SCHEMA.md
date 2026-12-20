@@ -47,16 +47,26 @@ seed does not carry is `catalog_version`; the initializers add it.
 
 ### Two objects that neither path creates
 
-`utils/maintenance.py` contains three `CREATE INDEX` statements on `exercise_isolated_muscles`.
-One of them, `idx_eim_muscle`, **is** in the runtime schema — the initializers create it
-independently. The other two are not: a UNIQUE `idx_eim_exercise_muscle` and a single-column
-`idx_eim_ex`. Both are absent because `normalize_and_rebuild_eim()` is reachable only from an
-explicit `python -m utils.maintenance` invocation and is not part of the startup call graph.
+`utils/maintenance.py` still holds three `CREATE INDEX` statements on
+`exercise_isolated_muscles` in `REBUILD_EIM_SQL`, but the command that ran them is disabled.
+`python -m utils.maintenance normalize_and_rebuild_eim` now prints "Manual isolated-muscle
+rebuild is disabled because it can discard saved muscle labels and associations. No database
+changes were made." to stderr and exits nonzero. Calling `normalize_and_rebuild_eim()` raises
+`RebuildDisabledError` with the same text. Neither the command nor the function opens a database
+connection or creates runtime files; the refusal is the only effect. The command used to rewrite
+the original muscle text and drop saved pairs not present in it. Disabling it prevents future
+loss only: it does not recover pairs or text lost by earlier runs, and a lossless rebuild is
+separate work (#982).
 
-The UNIQUE one is also redundant: `exercise_isolated_muscles` already declares
+One of the three indexes, `idx_eim_muscle`, **is** in the runtime schema — the initializers
+create it independently. The other two, a UNIQUE `idx_eim_exercise_muscle` and a single-column
+`idx_eim_ex`, are not created at startup, and nothing adds them to a database that lacks them.
+They may still exist in a long-lived database because an earlier manual run added them. Existing
+indexes are left in place.
+
+The UNIQUE one is redundant: `exercise_isolated_muscles` already declares
 `PRIMARY KEY (exercise_name, muscle)`, which SQLite implements as
-`sqlite_autoindex_exercise_isolated_muscles_1`. So running maintenance adds `idx_eim_ex` and a
-duplicate of a constraint that already holds. Recorded here so a future reader who finds those
+`sqlite_autoindex_exercise_isolated_muscles_1`. Recorded here so a future reader who finds those
 indexes in a long-lived database knows where they came from.
 
 ## Constraint enforcement — read this before trusting a foreign key
