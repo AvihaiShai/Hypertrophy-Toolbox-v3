@@ -7,8 +7,24 @@ from utils.database import (
     add_user_profile_tables,
     upsert_user_profile_demographics,
     upsert_user_profile_lift,
+    upsert_user_profile_lifts,
     upsert_user_profile_preference,
+    upsert_user_profile_preferences,
 )
+
+# A stamp no write can produce, so an overwrite with the same values still shows.
+STORED_STAMP = "2020-01-01 00:00:00"
+LIFT_ROWS_SQL = "SELECT id, lift_key, weight_kg, reps, updated_at FROM user_profile_lifts ORDER BY id"
+PREFERENCE_ROWS_SQL = "SELECT id, tier, rep_range, updated_at FROM user_profile_preferences ORDER BY id"
+
+
+def _fresh_rows(db_path, query):
+    """Read full rows on a new connection, outside the handler under test."""
+    connection = sqlite3.connect(db_path)
+    try:
+        return [tuple(row) for row in connection.execute(query).fetchall()]
+    finally:
+        connection.close()
 
 
 PROFILE_TABLES = {
@@ -143,6 +159,130 @@ def test_user_profile_upserts_update_without_replacing_rows(clean_db):
         ("complex",),
     )
     assert updated_preference == {"id": first_preference["id"], "rep_range": "moderate"}
+
+
+@pytest.mark.parametrize("pass_handler", [True, False], ids=["caller-handler", "own-handler"])
+def test_batch_lift_upsert_saves_in_order_and_keeps_row_ids(clean_db, test_db_path, pass_handler):
+    upsert_user_profile_lift("barbell_bench_press", 100, 5, db=clean_db)
+    bench_id = clean_db.fetch_one(
+        "SELECT id FROM user_profile_lifts WHERE lift_key = 'barbell_bench_press'"
+    )["id"]
+    rows = [
+        ("barbell_back_squat", 140.0, 5),
+        ("barbell_bench_press", 105.0, None),
+        ("barbell_back_squat", 150.0, 3),
+    ]
+
+    if pass_handler:
+        upsert_user_profile_lifts([], db=clean_db)
+        upsert_user_profile_lifts(rows, db=clean_db)
+    else:
+        upsert_user_profile_lifts([])
+        upsert_user_profile_lifts(rows)
+
+    stored = {
+        lift_key: (row_id, weight_kg, reps)
+        for row_id, lift_key, weight_kg, reps, _stamp in _fresh_rows(test_db_path, LIFT_ROWS_SQL)
+    }
+    assert set(stored) == {"barbell_bench_press", "barbell_back_squat"}
+    assert stored["barbell_bench_press"] == (bench_id, 105.0, None)
+    # A repeated key is written in payload order, so its last entry wins.
+    assert stored["barbell_back_squat"][1:] == (150.0, 3)
+
+
+@pytest.mark.parametrize("pass_handler", [True, False], ids=["caller-handler", "own-handler"])
+def test_batch_lift_upsert_rolls_back_every_row_when_a_later_row_fails(
+    clean_db, test_db_path, pass_handler
+):
+    """#957 N2: one failing row leaves the stored lifts as they were."""
+    for lift_key, weight_kg, reps in (("barbell_bench_press", 100, 5), ("barbell_back_squat", 140, 5)):
+        clean_db.execute_query(
+            "INSERT INTO user_profile_lifts (lift_key, weight_kg, reps, updated_at) VALUES (?, ?, ?, ?)",
+            (lift_key, weight_kg, reps, STORED_STAMP),
+        )
+    clean_db.execute_query(
+        """
+        CREATE TRIGGER force_squat_write_failure
+        BEFORE UPDATE ON user_profile_lifts
+        WHEN NEW.lift_key = 'barbell_back_squat'
+        BEGIN
+            SELECT RAISE(ABORT, 'forced lift write failure');
+        END
+        """
+    )
+    before = _fresh_rows(test_db_path, LIFT_ROWS_SQL)
+    rows = [
+        ("barbell_bench_press", 110.0, 6),
+        ("conventional_deadlift", 180.0, 3),
+        ("barbell_back_squat", 150.0, 4),
+    ]
+
+    with pytest.raises(sqlite3.IntegrityError, match="forced lift write failure"):
+        if pass_handler:
+            upsert_user_profile_lifts(rows, db=clean_db)
+        else:
+            upsert_user_profile_lifts(rows)
+
+    assert _fresh_rows(test_db_path, LIFT_ROWS_SQL) == before
+
+
+@pytest.mark.parametrize("pass_handler", [True, False], ids=["caller-handler", "own-handler"])
+def test_batch_preference_upsert_saves_every_tier_and_keeps_row_ids(
+    clean_db, test_db_path, pass_handler
+):
+    upsert_user_profile_preference("complex", "heavy", db=clean_db)
+    complex_id = clean_db.fetch_one(
+        "SELECT id FROM user_profile_preferences WHERE tier = 'complex'"
+    )["id"]
+    rows = [("complex", "moderate"), ("accessory", "light"), ("isolated", "heavy")]
+
+    if pass_handler:
+        upsert_user_profile_preferences([], db=clean_db)
+        upsert_user_profile_preferences(rows, db=clean_db)
+    else:
+        upsert_user_profile_preferences([])
+        upsert_user_profile_preferences(rows)
+
+    stored = {
+        tier: (row_id, rep_range)
+        for row_id, tier, rep_range, _stamp in _fresh_rows(test_db_path, PREFERENCE_ROWS_SQL)
+    }
+    assert set(stored) == {"complex", "accessory", "isolated"}
+    assert stored["complex"] == (complex_id, "moderate")
+    assert stored["accessory"][1] == "light"
+    assert stored["isolated"][1] == "heavy"
+
+
+@pytest.mark.parametrize("pass_handler", [True, False], ids=["caller-handler", "own-handler"])
+def test_batch_preference_upsert_rolls_back_every_tier_when_a_later_tier_fails(
+    clean_db, test_db_path, pass_handler
+):
+    """#957 S2: one failing tier leaves the stored preferences as they were."""
+    for tier in ("complex", "accessory", "isolated"):
+        clean_db.execute_query(
+            "INSERT INTO user_profile_preferences (tier, rep_range, updated_at) VALUES (?, 'heavy', ?)",
+            (tier, STORED_STAMP),
+        )
+    clean_db.execute_query(
+        """
+        CREATE TRIGGER force_isolated_write_failure
+        BEFORE UPDATE ON user_profile_preferences
+        WHEN NEW.tier = 'isolated'
+        BEGIN
+            SELECT RAISE(ABORT, 'forced preference write failure');
+        END
+        """
+    )
+    before = _fresh_rows(test_db_path, PREFERENCE_ROWS_SQL)
+    rows = [("complex", "moderate"), ("accessory", "light"), ("isolated", "light")]
+
+    with pytest.raises(sqlite3.IntegrityError, match="forced preference write failure"):
+        if pass_handler:
+            upsert_user_profile_preferences(rows, db=clean_db)
+        else:
+            upsert_user_profile_preferences(rows)
+
+    assert _fresh_rows(test_db_path, PREFERENCE_ROWS_SQL) == before
 
 
 def test_erase_data_recreates_user_profile_tables(client, clean_db):
