@@ -13,6 +13,7 @@ from flask import Flask, current_app, jsonify, request  # noqa: E402
 import utils.config  # noqa: E402
 from utils.database import DatabaseHandler  # noqa: E402
 from utils.auto_backup import create_startup_backup, describe_quarantine, describe_snapshot  # noqa: E402
+from utils.plan_action_transaction import plan_action_transaction  # noqa: E402
 from utils.schema_registry import drop_all_owned_tables, run_all_initializers  # noqa: E402
 from routes.workout_log import workout_log_bp  # noqa: E402
 from routes.weekly_summary import weekly_summary_bp  # noqa: E402
@@ -175,8 +176,9 @@ def erase_data():
     try:
         # Snapshot before wiping so the nuke is recoverable from data/auto_backup/.
         snapshot_path = create_startup_backup()
-        # Drop ALL tables including backup tables (full reset)
-        with DatabaseHandler() as db:
+        # Drop ALL tables including backup tables (full reset) in one
+        # transaction, so a failed drop leaves every table in place.
+        with plan_action_transaction() as db:
             drop_all_owned_tables(db)
 
         # Reinitialize database - force=True to bypass the initialization guard

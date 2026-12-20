@@ -167,6 +167,16 @@ def run_all_initializers(
 
 
 def drop_all_owned_tables(db: DatabaseHandler) -> None:
-    """Drop application-owned user-state tables in FK-safe order."""
+    """Drop application-owned user-state tables in FK-safe order.
+
+    The caller owns the transaction and commits once. Outside an open
+    transaction each ``DROP TABLE`` would commit on its own, so a failure
+    part-way would leave some tables dropped; refuse before the first drop.
+    """
+    if not db.connection.in_transaction:
+        raise RuntimeError(
+            "drop_all_owned_tables requires an open transaction; "
+            "call it inside plan_action_transaction()"
+        )
     for table in OWNED_TABLES_DROP_ORDER:
-        db.execute_query(f"DROP TABLE IF EXISTS {table}")
+        db.execute_query(f"DROP TABLE IF EXISTS {table}", commit=False)
