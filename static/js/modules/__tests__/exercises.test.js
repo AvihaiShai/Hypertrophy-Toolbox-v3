@@ -37,7 +37,7 @@
 // ORDERED-LOG STRICTNESS (§11.11-R8). One relation here is a contract:
 // api.post -> resetControls, i.e. the reset runs only after the server clear
 // resolves and never on the error path (KI-005 criterion 4,
-// ki005_controls_persistence/PLANNING.md:448), pinned by C19's ordering and
+// "WHY THESE RULES" in e2e/ui-hardening.spec.ts), pinned by C19's ordering and
 // decisively by C25. EVERY OTHER RELATION IS CHARACTERIZATION of current call
 // order: fetchWorkoutPlan() touches no workout control (workout-plan.js:90-117)
 // and the Volume targets drawer's workout-plan:volume-affecting-change listener is
@@ -441,7 +441,7 @@ describe('clearWorkoutPlan - the three modal branches', () => {
         // TWO CLAIMS OF DIFFERENT STRENGTH.
         // (a) CONTRACT: resetControls runs AFTER api.post resolves -- what KI-005
         //     criterion 4 actually states
-        //     (ki005_controls_persistence/PLANNING.md:448).
+        //     ("WHY THESE RULES" in e2e/ui-hardening.spec.ts).
         // (b) CHARACTERIZATION: everything else in this sequence, including
         //     hide() before api.post and fetchWorkoutPlan before notifyVolume
         //     before resetControls. None of (b) is observable in production.

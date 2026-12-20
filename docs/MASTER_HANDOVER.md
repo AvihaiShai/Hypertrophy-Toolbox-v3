@@ -120,7 +120,7 @@ Constraints to know before acting. Decisions and obligations live in queue §0.2
 
 ### Preserved obligations in feature folders
 
-- [`ki005_controls_persistence/`](ki005_controls_persistence/PLANNING.md): Stage 4 restoration held.
+- KI-005 Stage 4 restore, held for the owner since 2026-07-17: whether to replace `data/database.db` with the clean baseline `cleanup-20260716-191838/main-database.db` kept in the `Hypertrophy-Toolbox-v3-git-backups` folder. KI-005 itself stores nothing in the database. Background: the [archived KI-005 plan](archive/2026/ki005_controls_persistence/PLANNING.md).
 - [`release_pipeline/`](release_pipeline/PLANNING.md): R3, deep-gate entry conditions.
 - H-LINUX-UNSYNC-01 ([Gate 1 record](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/deep_gate_linux_visual_failure_20260831/GATE1.md), retired): option C landed as #548; the three scheduled compare readings are in CI PLANNING §16.11 (#583 / #641; queue §0.2).
 - The ADR-011 visual residual: [ADR-011](DECISIONS.md#adr-011-the-terminal-visual-contract-is-81-byte-gated-captures-plus-five-semantic-exemptions) holds the terminal contract, and the retired [visual-determinism plan](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/5a3f74b6b21cc4192d6cffad8e018bbb264cb841/docs/visual_determinism/PLANNING.md) keeps the evidence.
