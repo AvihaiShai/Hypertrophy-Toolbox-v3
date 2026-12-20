@@ -1,9 +1,4 @@
-"""Characterization of ``POST /remove_exercise`` (WS4 slice 1, written before extraction).
-
-Every node here must pass on the unmodified route AND, unedited, after the
-statements move from ``routes/workout_plan.py`` into ``utils/workout_plan_service.py``.
-
-Observation seams, chosen so they survive that move:
+"""HTTP, statement order, and atomicity contracts for ``POST /remove_exercise``.
 
 * HTTP: exact JSON bodies. ``requestId`` is made deterministic by sending
   ``X-Request-ID`` (``utils/request_id.py`` adopts a client-supplied id), so the
@@ -12,19 +7,15 @@ Observation seams, chosen so they survive that move:
   (``utils.database.DatabaseHandler``), not a module-level name in the route. A
   service doing ``from utils.database import DatabaseHandler`` gets the same class
   object, so its calls are still seen. A sqlite3 trace callback on every handler
-  opened during the request records what actually reached SQLite, so a bypass of
-  ``execute_query`` is visible too. The ``BEGIN``/``COMMIT`` pairs in that trace
-  are sqlite3's implicit per-statement transactions; "no BEGIN" (AC6) means that
-  no explicit ``BEGIN`` statement is issued through the handler.
-* DB state: read back through ``clean_db``'s own connection.
+  opened during the request records what actually reached SQLite, including
+  reservation and commit through the underlying connection.
+* DB state: rollback is checked in fresh connections; ``clean_db`` seeds the fixtures.
 * Failure injection: a SQLite trigger, so the real ``execute_query`` error path runs
   and no Python name has to be patched.
 * Logs: caplog on ``hypertrophy_toolbox``, minus records emitted by
   ``utils/database.py`` (their level flips DEBUG->WARNING above 100 ms, so pinning
-  them would be timing-dependent). The full ordered record list is pinned once per
-  distinct route record sequence; every other error node checks only its
-  ``API error`` record. No node pins traceback text, ``lineno`` or ``funcName``:
-  the extraction adds a ``remove_plan_exercise`` frame and shifts line numbers.
+  them would be timing-dependent). Contract assertions use message, level,
+  exception type, and structured fields.
 """
 from __future__ import annotations
 
@@ -317,7 +308,11 @@ class TestSuccessContract:
         resp = _post_json(client, {"id": sent})
 
         assert resp.status_code == 200
-        assert resp.mimetype == "application/json"
+        assert resp.content_type == "application/json"
+        assert resp.data == (
+            b'{"message":"Exercise removed successfully","ok":true,'
+            b'"requestId":"req_ws4_remove_characterization","status":"success"}\n'
+        )
         assert resp.get_json() == SUCCESS_BODY
         assert _snapshot(clean_db) == _expected_after_removal(before, plan.target)
 
@@ -369,7 +364,7 @@ class TestSuccessContract:
 class TestStatementScope:
     @pytest.mark.parametrize("group", [None, ""], ids=["null-group", "empty-group"])
     def test_without_superset(self, client, clean_db, plan, monkeypatch, group):
-        """AC6: one handler; SELECT -> DELETE log -> DELETE row; each write commits alone."""
+        """Reserve, look up the row, then delete logs and plan row in one transaction."""
         _group(clean_db, group, plan.target)
         rec = _Recorder.install(monkeypatch)
 
@@ -380,16 +375,14 @@ class TestStatementScope:
         n = plan.target
         assert handler.calls == [
             ("fetch_one", SELECT_SQL, (n,)),
-            ("execute_query", DELETE_LOGS_SQL, (n,), True),
-            ("execute_query", DELETE_ROW_SQL, (n,), True),
+            ("execute_query", DELETE_LOGS_SQL, (n,), False),
+            ("execute_query", DELETE_ROW_SQL, (n,), False),
         ]
         assert handler.exit_exc == [None]
         assert _sql_trace(handler) == [
+            "BEGIN IMMEDIATE",
             _bound(SELECT_SQL, n),
-            "BEGIN",
             _bound(DELETE_LOGS_SQL, n),
-            "COMMIT",
-            "BEGIN",
             _bound(DELETE_ROW_SQL, n),
             "COMMIT",
         ], TRACE_PLATFORM
@@ -408,20 +401,16 @@ class TestStatementScope:
         n = plan.target
         assert handler.calls == [
             ("fetch_one", SELECT_SQL, (n,)),
-            ("execute_query", UNLINK_SQL, ("SS-A", n), True),
-            ("execute_query", DELETE_LOGS_SQL, (n,), True),
-            ("execute_query", DELETE_ROW_SQL, (n,), True),
+            ("execute_query", UNLINK_SQL, ("SS-A", n), False),
+            ("execute_query", DELETE_LOGS_SQL, (n,), False),
+            ("execute_query", DELETE_ROW_SQL, (n,), False),
         ]
         assert handler.exit_exc == [None]
         assert _sql_trace(handler) == [
+            "BEGIN IMMEDIATE",
             _bound(SELECT_SQL, n),
-            "BEGIN",
             _bound(UNLINK_SQL, "SS-A", n),
-            "COMMIT",
-            "BEGIN",
             _bound(DELETE_LOGS_SQL, n),
-            "COMMIT",
-            "BEGIN",
             _bound(DELETE_ROW_SQL, n),
             "COMMIT",
         ], TRACE_PLATFORM
@@ -548,7 +537,9 @@ class TestNotFoundContract:
         assert resp.get_json() == _error_body("NOT_FOUND", message)
         handler = rec.only_handler()
         assert handler.calls == [("fetch_one", SELECT_SQL, (looked_up,))]
-        assert _sql_trace(handler) == [_bound(SELECT_SQL, looked_up)], TRACE_PLATFORM
+        assert _sql_trace(handler) == [
+            "BEGIN IMMEDIATE", _bound(SELECT_SQL, looked_up), "COMMIT",
+        ], TRACE_PLATFORM
         assert _snapshot(clean_db) == before
         _assert_api_error(_contract_records(caplog)[-1], "NOT_FOUND", message, 404)
 
@@ -660,53 +651,56 @@ class TestFailureContract:
 # --------------------------------------------------------------------------- Q-WS4-3 (a)
 
 
-def test_known_behaviour_partial_commit_survives_late_failure(
-    client, clean_db, plan, monkeypatch
+def test_removal_rolls_back_partner_and_logs_on_late_failure(
+    client, clean_db, plan, caplog, workout_log_factory,
 ):
-    """CURRENT BEHAVIOUR, NOT ENDORSED (Q-WS4-3(a)).
-
-    Removal commits statement by statement. When the final ``DELETE FROM
-    user_selection`` fails, the partner unlink and the log delete have already
-    committed and stay committed; only the failing statement rolls back. The plan
-    row survives with its own ``superset_group`` intact (the unlink's ``id != ?``).
-
-    Issue #594 records this limitation. If removal becomes atomic, update this
-    test to assert that the logs and the superset link both survive the failed
-    delete.
-    """
     _group(clean_db, "SS-A", plan.target, plan.partner)
-    _fail_delete_of(clean_db, plan.target)
-    before = _snapshot(clean_db)
-    rec = _Recorder.install(monkeypatch)
+    _group(clean_db, "SS-B", plan.other_a, plan.other_b)
+    unlinked = workout_log_factory(plan_id=plan.target, workout_plan_id=None)
+    fault = "removal failed after partner unlink and linked log delete"
+    clean_db.execute_query(f"""
+        CREATE TRIGGER fail_remove_plan BEFORE DELETE ON user_selection
+        WHEN OLD.id = {plan.target}
+            AND EXISTS (
+                SELECT 1 FROM user_selection
+                WHERE id = {plan.partner} AND superset_group IS NULL
+            )
+            AND NOT EXISTS (SELECT 1 FROM workout_log WHERE workout_plan_id = OLD.id)
+        BEGIN SELECT RAISE(ABORT, '{fault}'); END
+    """)
+    with DatabaseHandler() as db:
+        before = _snapshot(db)
+    assert [row["id"] for row in before["workout_log"] if row["workout_plan_id"] is None] == [unlinked]
 
-    resp = _post_json(client, {"id": plan.target})
+    sent = f"00{plan.target}"
+    with caplog.at_level(logging.INFO, logger=LOGGER_NAME):
+        resp = _post_json(client, {"id": sent})
 
     assert resp.status_code == 500
     assert resp.get_json() == _error_body("INTERNAL_ERROR", UNABLE)
+    route_error = next(record for record in caplog.records if record.message == "Error removing exercise")
+    assert route_error.exc_info is not None
+    assert isinstance(route_error.exc_info[1], sqlite3.IntegrityError)
+    assert str(route_error.exc_info[1]) == fault
+    with DatabaseHandler() as db:
+        assert _snapshot(db) == before
 
-    handler = rec.only_handler()
-    assert [call[-1] for call in handler.calls if call[0] == "execute_query"] == [True] * 3
-    assert len(handler.exit_exc) == 1 and handler.exit_exc[0] is not None, handler.exit_exc
-    assert _sql_trace(handler) == [
-        _bound(SELECT_SQL, plan.target),
-        "BEGIN",
-        _bound(UNLINK_SQL, "SS-A", plan.target),
-        "COMMIT",
-        "BEGIN",
-        _bound(DELETE_LOGS_SQL, plan.target),
-        "COMMIT",
-        "BEGIN",
-        _bound(DELETE_ROW_SQL, plan.target),
-        "ROLLBACK",  # execute_query rolls back only the failing statement
-    ], TRACE_PLATFORM
+    unlink_message = "Unlinked partner exercise from superset due to removal"
+    remove_message = "Exercise removed from workout plan"
+    assert unlink_message not in caplog.messages
+    assert remove_message not in caplog.messages
 
-    after = _snapshot(clean_db)
-    rows = {row["id"]: row for row in after["user_selection"]}
-    assert rows[plan.target]["superset_group"] == "SS-A"  # row survives, group untouched
-    assert rows[plan.partner]["superset_group"] is None  # partner unlink committed
-    assert [log["id"] for log in after["workout_log"]] == [
-        log["id"] for log in before["workout_log"] if log["workout_plan_id"] != plan.target
-    ]  # target's logs deleted and committed; every other log intact
+    clean_db.execute_query("DROP TRIGGER fail_remove_plan")
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger=LOGGER_NAME):
+        resp = _post_json(client, {"id": sent})
+    assert resp.status_code == 200
+    assert resp.get_json() == SUCCESS_BODY
+    with DatabaseHandler() as db:
+        assert _snapshot(db) == _expected_after_removal(before, plan.target, (plan.partner,))
+    records = _contract_records(caplog)
+    assert _shape(records) == [("INFO", unlink_message), ("INFO", remove_message)]
+    assert _extra(records[0], "removed_exercise_id") == {"removed_exercise_id": sent}
 
 
 # --------------------------------------------------------------------------- Q-WS4-8

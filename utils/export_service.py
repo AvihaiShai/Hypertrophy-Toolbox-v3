@@ -14,6 +14,7 @@ from utils.export_utils import MAX_EXPORT_ROWS
 from utils.fatigue import reporting_day
 from utils.measurement_units import get_measurement_system, load_in_units
 from utils.logger import get_logger
+from utils.plan_action_transaction import plan_action_transaction
 from utils.progression_plan import progression_goal_metric, saved_goal_label
 from utils.weekly_summary import (
     calculate_exercise_categories,
@@ -541,7 +542,7 @@ def export_plan_to_workout_log():
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
     """
 
-    with DatabaseHandler() as db:
+    with plan_action_transaction() as db:
         workout_plan = db.fetch_all(query)
 
         if not workout_plan:
@@ -572,18 +573,17 @@ def export_plan_to_workout_log():
                 exercise["sets"], exercise["min_rep_range"], exercise["max_rep_range"],
                 exercise["rir"], exercise["rpe"], exercise["weight"]
             )
-            db.execute_query(insert_query, params)
+            db.execute_query(insert_query, params, commit=False)
             exported_count += 1
 
-        if exported_count == 0 and skipped_count > 0:
-            logger.info(f"All {skipped_count} exercises already in workout log")
-            return PlanExportResult(
-                True,
-                f"All exercises already exist in the workout log ({skipped_count} skipped)",
-            )
+    if exported_count == 0 and skipped_count > 0:
+        logger.info(f"All {skipped_count} exercises already in workout log")
+        return PlanExportResult(
+            True,
+            f"All exercises already exist in the workout log ({skipped_count} skipped)",
+        )
 
-        logger.info(f"Successfully exported {exported_count} exercises to workout log (skipped {skipped_count} duplicates)")
-
+    logger.info(f"Successfully exported {exported_count} exercises to workout log (skipped {skipped_count} duplicates)")
     return PlanExportResult(
         True,
         f"Workout plan exported successfully ({exported_count} exercises)",

@@ -7,7 +7,23 @@ superset handling, and plan generation with focus on:
 - Validation (invalid IDs, missing fields)
 - Error responses (404, 400, 500)
 """
+import logging
+import sqlite3
+from collections.abc import Callable
+from concurrent.futures import Future
+from threading import Event, Thread, current_thread
+from time import sleep
+from typing import TypeVar, overload
+
 import pytest
+from werkzeug.test import TestResponse
+
+import utils.plan_action_transaction as plan_action_transaction
+from utils.database import DatabaseHandler, _DB_LOCK
+from utils.program_backup import create_backup
+
+
+_CursorT = TypeVar("_CursorT", bound=sqlite3.Cursor)
 
 
 class TestWorkoutPlanPage:
@@ -431,19 +447,441 @@ class TestRemoveExerciseWithSuperset:
 class TestClearWorkoutPlan:
     """Tests for POST /clear_workout_plan endpoint."""
 
+    headers = {"X-Request-ID": "req_atomic_clear"}
+    success_body = (
+        b'{"message":"Workout plan cleared successfully","ok":true,'
+        b'"requestId":"req_atomic_clear","status":"success"}\n'
+    )
+    success_log = "Workout plan cleared - all exercises removed"
+
+    @pytest.fixture
+    def populated_plan(self, exercise_factory, workout_plan_factory, workout_log_factory):
+        first = workout_plan_factory(exercise_name=exercise_factory("Atomic Clear Press"))
+        second = workout_plan_factory(exercise_name=exercise_factory("Atomic Clear Row"))
+        workout_log_factory(plan_id=first)
+        workout_log_factory(plan_id=second)
+        workout_log_factory(plan_id=first, workout_plan_id=None)
+        before = self._snapshot()
+        assert [row["workout_plan_id"] for row in before["workout_log"]] == [first, second, None]
+        return before
+
+    @staticmethod
+    def _snapshot():
+        with DatabaseHandler() as db:
+            return {
+                "user_selection": db.fetch_all("SELECT * FROM user_selection ORDER BY id"),
+                "workout_log": db.fetch_all("SELECT * FROM workout_log ORDER BY id"),
+            }
+
+    @staticmethod
+    def _after_clear(before):
+        return {
+            "user_selection": [],
+            "workout_log": [row for row in before["workout_log"] if row["workout_plan_id"] is None],
+        }
+
+    def _assert_success(self, response):
+        assert response.status_code == 200
+        assert response.content_type == "application/json"
+        assert response.data == self.success_body
+
+    def _assert_failure(self, response):
+        assert response.status_code == 500
+        assert response.get_json() == {
+            "ok": False,
+            "status": "error",
+            "message": "Unable to clear workout plan",
+            "error": {
+                "code": "INTERNAL_ERROR",
+                "message": "Unable to clear workout plan",
+                "requestId": self.headers["X-Request-ID"],
+            },
+        }
+
     def test_clear_workout_plan_empty(self, client, clean_db):
         """Should handle clearing empty workout plan."""
-        resp = client.post("/clear_workout_plan")
-        assert resp.status_code == 200
+        self._assert_success(client.post("/clear_workout_plan", headers=self.headers))
 
-    def test_clear_workout_plan_with_exercises(self, client, clean_db, workout_plan_fixture):
-        """Should clear all exercises from workout plan."""
-        resp = client.post("/clear_workout_plan")
-        assert resp.status_code == 200
-        
-        # Verify plan is empty
-        resp = client.get("/get_workout_plan")
-        assert resp.get_json()["data"] == []
+    def test_clear_workout_plan_with_exercises(self, client, populated_plan):
+        self._assert_success(client.post("/clear_workout_plan", headers=self.headers))
+        assert self._snapshot() == self._after_clear(populated_plan)
+        assert client.get("/get_workout_plan").get_json()["data"] == []
+
+    def test_clear_workout_plan_rolls_back_linked_logs_on_late_failure(
+        self, client, clean_db, populated_plan, caplog,
+    ):
+        fault = "clear failed after linked log delete"
+        clean_db.execute_query(f"""
+            CREATE TRIGGER fail_clear_plan BEFORE DELETE ON user_selection
+            WHEN NOT EXISTS (
+                SELECT 1 FROM workout_log
+                WHERE workout_plan_id IN (SELECT id FROM user_selection)
+            )
+            BEGIN SELECT RAISE(ABORT, '{fault}'); END
+        """)
+
+        with caplog.at_level(logging.INFO, logger="hypertrophy_toolbox"):
+            self._assert_failure(client.post("/clear_workout_plan", headers=self.headers))
+        assert any(
+            record.exc_info
+            and isinstance(record.exc_info[1], sqlite3.IntegrityError)
+            and str(record.exc_info[1]) == fault
+            for record in caplog.records
+        )
+        assert self._snapshot() == populated_plan
+        assert self.success_log not in caplog.messages
+
+        clean_db.execute_query("DROP TRIGGER fail_clear_plan")
+        caplog.clear()
+        with caplog.at_level(logging.INFO, logger="hypertrophy_toolbox"):
+            self._assert_success(client.post("/clear_workout_plan", headers=self.headers))
+        assert self._snapshot() == self._after_clear(populated_plan)
+        assert caplog.messages.count(self.success_log) == 1
+
+    def test_clear_workout_plan_rolls_back_on_commit_failure(
+        self, client, clean_db, populated_plan, caplog,
+    ):
+        # The trigger's insert succeeds during DELETE. Its deferred FK is checked at COMMIT.
+        clean_db.execute_query("""
+            CREATE TABLE fail_clear_commit (
+                missing_plan_id INTEGER REFERENCES user_selection(id) DEFERRABLE INITIALLY DEFERRED
+            )
+        """)
+        clean_db.execute_query("""
+            CREATE TRIGGER defer_clear_failure AFTER DELETE ON user_selection
+            BEGIN INSERT INTO fail_clear_commit (missing_plan_id) VALUES (OLD.id); END
+        """)
+        with caplog.at_level(logging.INFO, logger="hypertrophy_toolbox"):
+            self._assert_failure(client.post("/clear_workout_plan", headers=self.headers))
+        assert any(
+            record.exc_info
+            and isinstance(record.exc_info[1], sqlite3.IntegrityError)
+            and record.exc_info[1].sqlite_errorcode == sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY
+            for record in caplog.records
+        )
+        assert self._snapshot() == populated_plan
+        assert self.success_log not in caplog.messages
+        with DatabaseHandler() as db:
+            assert db.fetch_all("SELECT * FROM fail_clear_commit") == []
+
+        clean_db.execute_query("DROP TRIGGER defer_clear_failure")
+        caplog.clear()
+        with caplog.at_level(logging.INFO, logger="hypertrophy_toolbox"):
+            self._assert_success(client.post("/clear_workout_plan", headers=self.headers))
+        assert self._snapshot() == self._after_clear(populated_plan)
+        assert caplog.messages.count(self.success_log) == 1
+
+    @staticmethod
+    def _observe_reservations(monkeypatch, observe, *, timeout_ms):
+        """Wrap the real SQLite reservation, including calls through the handler cursor."""
+        connect = sqlite3.connect
+
+        class ObservedCursor(sqlite3.Cursor):
+            def execute(self, sql, parameters=()):
+                statement = super().execute
+                if sql.strip().rstrip(";").upper() == "BEGIN IMMEDIATE":
+                    return observe(self.connection, lambda: statement(sql, parameters))
+                return statement(sql, parameters)
+
+        class ObservedConnection(sqlite3.Connection):
+            @overload
+            def cursor(self, factory: None = None) -> sqlite3.Cursor: ...
+
+            @overload
+            def cursor(self, factory: Callable[[sqlite3.Connection], _CursorT]) -> _CursorT: ...
+
+            def cursor(
+                self, factory: Callable[[sqlite3.Connection], _CursorT] | None = None
+            ) -> sqlite3.Cursor:
+                if factory is None:
+                    return super().cursor(ObservedCursor)
+                return super().cursor(factory)
+
+            def execute(self, sql, parameters=()):
+                statement = super().execute
+                if sql.strip().rstrip(";").upper() == "BEGIN IMMEDIATE":
+                    return observe(self, lambda: statement(sql, parameters))
+                return statement(sql, parameters)
+
+        def connect_observed(*args, **kwargs):
+            return connect(*args, **kwargs, factory=ObservedConnection)
+
+        original_init = DatabaseHandler.__init__
+
+        def init(db, *args, **kwargs):
+            original_init(db, *args, **kwargs)
+            db.connection.execute(f"PRAGMA busy_timeout = {timeout_ms}")
+
+        monkeypatch.setattr(sqlite3, "connect", connect_observed)
+        monkeypatch.setattr(DatabaseHandler, "__init__", init)
+
+    @staticmethod
+    def _observe_delete_timeouts(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+        timeouts: list[int] = []
+        execute = DatabaseHandler.execute_query
+
+        def observe_delete(db, sql, params=None, *, commit=True):
+            if sql.lstrip().upper().startswith("DELETE FROM"):
+                timeouts.append(db.connection.execute("PRAGMA busy_timeout").fetchone()[0])
+            return execute(db, sql, params, commit=commit)
+
+        monkeypatch.setattr(DatabaseHandler, "execute_query", observe_delete)
+        return timeouts
+
+    def test_clear_reservation_deadline_expires_before_first_mutation(
+        self, app, clean_db, populated_plan, monkeypatch, caplog,
+    ):
+        busy_attempts: list[int] = []
+        timeout_ms = 150
+        now = 0.0
+
+        def advance_clock(seconds: float) -> None:
+            nonlocal now
+            now += seconds
+            sleep(0)
+
+        monkeypatch.setattr(plan_action_transaction, "monotonic", lambda: now)
+        monkeypatch.setattr(plan_action_transaction, "sleep", advance_clock)
+
+        def observe(
+            connection: sqlite3.Connection, reserve: Callable[[], sqlite3.Cursor],
+        ) -> sqlite3.Cursor:
+            assert connection is not clean_db.connection
+            try:
+                return reserve()
+            except sqlite3.OperationalError as exc:
+                if exc.sqlite_errorcode == sqlite3.SQLITE_BUSY:
+                    busy_attempts.append(connection.execute("PRAGMA busy_timeout").fetchone()[0])
+                raise
+
+        self._observe_reservations(monkeypatch, observe, timeout_ms=timeout_ms)
+        mutations = self._observe_delete_timeouts(monkeypatch)
+        result: Future[TestResponse] = Future()
+
+        def clear_while_busy() -> None:
+            try:
+                result.set_result(app.test_client().post("/clear_workout_plan", headers=self.headers))
+            except BaseException as exc:
+                result.set_exception(exc)
+
+        thread = Thread(target=clear_while_busy, daemon=True)
+        clean_db.connection.execute("BEGIN IMMEDIATE")
+        try:
+            with caplog.at_level(logging.INFO, logger="hypertrophy_toolbox"):
+                thread.start()
+                response = result.result(timeout=5)
+            self._assert_failure(response)
+            assert self._snapshot() == populated_plan
+            assert mutations == [], "Plan mutations must wait until the writer slot is reserved"
+            assert len(busy_attempts) >= 2
+            assert set(busy_attempts) == {0}
+            assert now >= timeout_ms / 1000
+            assert any(
+                record.exc_info
+                and isinstance(record.exc_info[1], sqlite3.OperationalError)
+                and record.exc_info[1].sqlite_errorcode == sqlite3.SQLITE_BUSY
+                for record in caplog.records
+            )
+            assert self.success_log not in caplog.messages
+        finally:
+            clean_db.connection.rollback()
+            if thread.ident is not None:
+                thread.join(5)
+            assert not thread.is_alive(), "Clear Plan did not finish after releasing the writer slot"
+
+        self._assert_success(app.test_client().post("/clear_workout_plan", headers=self.headers))
+        assert self._snapshot() == self._after_clear(populated_plan)
+        assert mutations == [timeout_ms, timeout_ms]
+
+    def test_clear_deadline_expires_during_first_process_lock_acquisition(
+        self, client, populated_plan, monkeypatch, caplog,
+    ):
+        timeout_ms = 150
+        wait_seconds = 5
+        now = 0.0
+        lock_held = Event()
+        release_lock = Event()
+
+        def hold_lock_through_expiry() -> None:
+            nonlocal now
+            if _DB_LOCK.acquire(timeout=wait_seconds):
+                try:
+                    lock_held.set()
+                    if release_lock.wait(wait_seconds):
+                        now = 2 * timeout_ms / 1000
+                finally:
+                    _DB_LOCK.release()
+
+        holder = Thread(target=hold_lock_through_expiry, daemon=True)
+
+        class ExpiringLock:
+            def acquire(self, *, timeout: float) -> bool:
+                if holder.ident is not None:
+                    return _DB_LOCK.acquire(timeout=timeout)
+
+                # Start the holder after the request opens its SQLite connection.
+                holder.start()
+                try:
+                    assert lock_held.wait(wait_seconds), "Holder did not take the process lock"
+                    if _DB_LOCK.acquire(blocking=False):
+                        _DB_LOCK.release()
+                        pytest.fail("Clear Plan did not contend for the process lock")
+                finally:
+                    release_lock.set()
+                    holder.join(wait_seconds)
+                assert not holder.is_alive(), "Holder did not release the process lock"
+                assert 0 < timeout < now
+                assert _DB_LOCK.acquire(timeout=timeout), "First process lock acquisition failed"
+                return True
+
+            def release(self) -> None:
+                _DB_LOCK.release()
+
+        reservations: list[sqlite3.Connection] = []
+
+        def observe(
+            connection: sqlite3.Connection, reserve: Callable[[], sqlite3.Cursor],
+        ) -> sqlite3.Cursor:
+            reservations.append(connection)
+            return reserve()
+
+        self._observe_reservations(monkeypatch, observe, timeout_ms=timeout_ms)
+        mutations = self._observe_delete_timeouts(monkeypatch)
+        monkeypatch.setattr(plan_action_transaction, "monotonic", lambda: now)
+        monkeypatch.setattr(plan_action_transaction, "_DB_LOCK", ExpiringLock())
+
+        with caplog.at_level(logging.INFO, logger="hypertrophy_toolbox"):
+            response = client.post("/clear_workout_plan", headers=self.headers)
+        self._assert_failure(response)
+        assert any(
+            record.exc_info and isinstance(record.exc_info[1], TimeoutError)
+            for record in caplog.records
+        )
+        assert self.success_log not in caplog.messages
+        assert reservations == []
+        assert mutations == []
+        assert self._snapshot() == populated_plan
+
+        self._assert_success(client.post("/clear_workout_plan", headers=self.headers))
+        assert self._snapshot() == self._after_clear(populated_plan)
+
+    def test_clear_allows_backup_holding_writer_slot_to_finish(
+        self, app, populated_plan, monkeypatch,
+    ):
+        wait_seconds = 5
+        backup_reserved = Event()
+        clear_attempted = Event()
+        clear_busy = Event()
+        backup_wrote_after_busy = Event()
+        connections = {}
+
+        def observe(connection, reserve):
+            if current_thread() is backup_thread:
+                result = reserve()
+                connections["backup"] = connection
+                backup_reserved.set()
+                assert clear_attempted.wait(wait_seconds), "Clear Plan never attempted reservation"
+                return result
+            connections["clear"] = connection
+            clear_attempted.set()
+            try:
+                return reserve()
+            except sqlite3.OperationalError as exc:
+                if exc.sqlite_errorcode == sqlite3.SQLITE_BUSY:
+                    clear_busy.set()
+                raise
+
+        self._observe_reservations(monkeypatch, observe, timeout_ms=750)
+        execute = DatabaseHandler.execute_query
+
+        def observe_write(db, sql, params=None, *, commit=True):
+            statement = sql.strip().upper()
+            if statement.startswith("INSERT INTO PROGRAM_BACKUPS"):
+                # Backup has the SQLite reservation and needs this same lock to write.
+                with _DB_LOCK:
+                    if clear_busy.is_set():
+                        backup_wrote_after_busy.set()
+                    return execute(db, sql, params, commit=commit)
+            if statement.startswith("DELETE FROM WORKOUT_LOG"):
+                # The original code reaches a write without a reservation. Let backup
+                # finish in that path so the missing reservation fails the assertion.
+                clear_attempted.set()
+            return execute(db, sql, params, commit=commit)
+
+        monkeypatch.setattr(DatabaseHandler, "execute_query", observe_write)
+        backup, clear = Future(), Future()
+
+        def run(result, action):
+            try:
+                result.set_result(action())
+            except BaseException as exc:
+                result.set_exception(exc)
+
+        backup_thread = Thread(
+            target=run, args=(backup, lambda: create_backup("Before Clear Plan")), daemon=True,
+        )
+        clear_thread = Thread(
+            target=run,
+            args=(clear, lambda: app.test_client().post("/clear_workout_plan", headers=self.headers)),
+            daemon=True,
+        )
+        backup_thread.start()
+        try:
+            assert backup_reserved.wait(wait_seconds), "Backup did not reserve the writer slot"
+            clear_thread.start()
+            response = clear.result(timeout=wait_seconds)
+            backup_result = backup.result(timeout=wait_seconds)
+        finally:
+            clear_attempted.set()
+            if clear_thread.ident is not None:
+                clear_thread.join(wait_seconds)
+            backup_thread.join(wait_seconds)
+            assert not clear_thread.is_alive() and not backup_thread.is_alive()
+
+        assert clear_busy.is_set(), "Clear Plan did not encounter backup's SQLite writer reservation"
+        assert connections["backup"] is not connections["clear"]
+        self._assert_success(response)
+        assert backup_wrote_after_busy.is_set(), "Backup could not write after Clear Plan hit SQLITE_BUSY"
+        assert backup_result["item_count"] == len(populated_plan["user_selection"])
+        with DatabaseHandler() as db:
+            columns = (
+                "routine, exercise, sets, min_rep_range, max_rep_range, rir, rpe, weight, "
+                "exercise_order, superset_group, execution_style, time_cap_seconds, "
+                "emom_interval_seconds, emom_rounds"
+            )
+            items = db.fetch_all(
+                f"SELECT {columns} FROM program_backup_items WHERE backup_id = ? ORDER BY id",
+                (backup_result["id"],),
+            )
+        assert items == [
+            {key: row[key] for key in columns.split(", ")} for row in populated_plan["user_selection"]
+        ]
+        assert self._snapshot() == self._after_clear(populated_plan)
+
+    def test_clear_releases_process_lock_before_handler_cleanup(
+        self, client, populated_plan, monkeypatch,
+    ):
+        close = DatabaseHandler.close
+        observations = []
+
+        def probe_lock():
+            acquired = _DB_LOCK.acquire(blocking=False)
+            if acquired:
+                _DB_LOCK.release()
+            observations.append(acquired)
+
+        def observe_close(db):
+            thread = Thread(target=probe_lock, daemon=True)
+            thread.start()
+            thread.join(5)
+            assert not thread.is_alive(), "Lock probe did not complete before checkpoint and close"
+            return close(db)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(DatabaseHandler, "close", observe_close)
+            self._assert_success(client.post("/clear_workout_plan", headers=self.headers))
+        assert observations == [True]
+        assert self._snapshot() == self._after_clear(populated_plan)
 
 
 class TestGetExerciseInfo:

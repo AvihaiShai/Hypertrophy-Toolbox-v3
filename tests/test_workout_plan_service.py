@@ -284,18 +284,18 @@ def test_service_emits_no_log_records(clean_db, rows, caplog):
 
 
 @pytest.mark.parametrize("group", ["SS-A", ""], ids=["grouped", "empty-group"])
-def test_one_handler_ordered_writes_each_committed(clean_db, rows, monkeypatch, group):
-    """SELECT -> UPDATE (grouped only) -> DELETE log -> DELETE row, every write ``commit=True``."""
+def test_one_handler_ordered_writes_defer_commit(clean_db, rows, monkeypatch, group):
+    """SELECT -> UPDATE (grouped only) -> DELETE log -> DELETE row before commit."""
     _group(clean_db, group, rows.target, rows.partner)
     rec = _Recorder.install(monkeypatch)
     n = rows.target
 
     remove_plan_exercise(n)
 
-    unlink = [("execute_query", UNLINK_SQL, (group, n), True)] if group else []
+    unlink = [("execute_query", UNLINK_SQL, (group, n), False)] if group else []
     assert rec.only_handler().calls == [
         ("fetch_one", SELECT_SQL, (n,)),
         *unlink,
-        ("execute_query", DELETE_LOGS_SQL, (n,), True),
-        ("execute_query", DELETE_ROW_SQL, (n,), True),
+        ("execute_query", DELETE_LOGS_SQL, (n,), False),
+        ("execute_query", DELETE_ROW_SQL, (n,), False),
     ]

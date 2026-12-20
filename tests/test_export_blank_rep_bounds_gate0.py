@@ -220,24 +220,21 @@ def test_export_scanner_and_per_item_restore_agree_on_blank(
     ]
 
 
-class _CapturingDatabase:
+class _CapturingDatabase(DatabaseHandler):
     def __init__(self, row: dict[str, Any]):
+        super().__init__(":memory:")
         self.row = row
         self.insert_params: list[tuple[Any, ...]] = []
 
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_args):
-        return None
-
-    def fetch_all(self, _query, _params=None):
+    def fetch_all(self, query, params=None):
         return [self.row]
 
-    def fetch_one(self, _query, _params=None):
+    def fetch_one(self, query, params=None):
         return None
 
-    def execute_query(self, _query, params=None):
+    def execute_query(self, query, params=None, *, commit=True):
+        assert query.lstrip().startswith("INSERT INTO workout_log")
+        assert commit is False
         self.insert_params.append(tuple(params or ()))
         return 1
 
@@ -251,6 +248,8 @@ def test_actual_none_remains_nullable_at_export_service_boundary(
     monkeypatch, minimum, maximum
 ):
     """A fake source is required: canonical rep-bound source columns are NOT NULL."""
+    from utils import plan_action_transaction
+
     row = {
         "id": 1,
         "routine": ROUTINE,
@@ -263,7 +262,7 @@ def test_actual_none_remains_nullable_at_export_service_boundary(
         "weight": 50,
     }
     capturing_db = _CapturingDatabase(row)
-    monkeypatch.setattr(export_service, "DatabaseHandler", lambda: capturing_db)
+    monkeypatch.setattr(plan_action_transaction, "DatabaseHandler", lambda: capturing_db)
 
     result = export_service.export_plan_to_workout_log()
 
@@ -276,6 +275,8 @@ def test_actual_none_remains_nullable_at_export_service_boundary(
 
 def test_numeric_strings_remain_accepted_at_export_service_boundary(monkeypatch):
     """The validator accepts numeric strings and the export does not rewrite them."""
+    from utils import plan_action_transaction
+
     row = {
         "id": 1,
         "routine": ROUTINE,
@@ -288,7 +289,7 @@ def test_numeric_strings_remain_accepted_at_export_service_boundary(monkeypatch)
         "weight": "50",
     }
     capturing_db = _CapturingDatabase(row)
-    monkeypatch.setattr(export_service, "DatabaseHandler", lambda: capturing_db)
+    monkeypatch.setattr(plan_action_transaction, "DatabaseHandler", lambda: capturing_db)
 
     result = export_service.export_plan_to_workout_log()
 

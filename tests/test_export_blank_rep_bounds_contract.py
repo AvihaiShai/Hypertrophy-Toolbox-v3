@@ -94,31 +94,28 @@ def test_mixed_valid_and_blank_source_set_rejects_atomically(
         assert db.fetch_all("SELECT * FROM workout_log ORDER BY id") == log_before
 
 
-class _TracingDatabase:
+class _TracingDatabase(DatabaseHandler):
     def __init__(self, rows: list[dict[str, Any]]):
+        super().__init__(":memory:")
         self.rows = rows
         self.calls: list[str] = []
 
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_args):
-        return None
-
-    def fetch_all(self, _query, _params=None):
+    def fetch_all(self, query, params=None):
         self.calls.append("fetch_all")
         return self.rows
 
-    def fetch_one(self, _query, _params=None):
+    def fetch_one(self, query, params=None):
         self.calls.append("fetch_one")
         return None
 
-    def execute_query(self, _query, _params=None):
+    def execute_query(self, query, params=None, *, commit=True):
         self.calls.append("execute_query")
         return 1
 
 
 def test_full_source_set_is_validated_before_duplicate_checks_or_inserts(monkeypatch):
+    from utils import plan_action_transaction
+
     valid = {
         "id": 1,
         "routine": ROUTINE,
@@ -138,7 +135,7 @@ def test_full_source_set_is_validated_before_duplicate_checks_or_inserts(monkeyp
         "max_rep_range": "",
     }
     tracing_db = _TracingDatabase([valid, blank])
-    monkeypatch.setattr(export_service, "DatabaseHandler", lambda: tracing_db)
+    monkeypatch.setattr(plan_action_transaction, "DatabaseHandler", lambda: tracing_db)
 
     result = export_service.export_plan_to_workout_log()
 
