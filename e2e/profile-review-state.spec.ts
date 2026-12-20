@@ -646,29 +646,32 @@ test.describe('Profile promotion persistence', () => {
       ...expectedHttpError('POST', 400, PROMOTE),
     ] } });
 
-    for (const outcome of ['unsaved Squat', 'partially saved Bench'] as const) {
+    for (const outcome of ['unsaved Squat', 'unsaved valid Bench'] as const) {
       test(`reconciles lift form status after real validation failure with ${outcome}`, async ({ page, request }) => {
         const bench = savedLift(BENCH_KEY, 90, 5);
         const squat = savedLift(SQUAT_KEY, 100, 5);
-        const partial = outcome === 'partially saved Bench';
+        // A rejected payload saves none of its rows (#957), so a valid Bench edit stays a draft.
+        const validBench = outcome === 'unsaved valid Bench';
         await post(request, LIFTS, [bench, squat]);
         await openProfile(page);
         const writes = observeWrites(page, [LIFTS, PROMOTE]);
         const rejected = reply(page, LIFTS, 'POST');
         await liftField(page, SQUAT_KEY, 'reps').fill('101');
-        const field = liftField(page, BENCH_KEY, partial ? 'weight' : 'reps');
-        await field.fill(partial ? '95' : '101');
+        const field = liftField(page, BENCH_KEY, validBench ? 'weight' : 'reps');
+        await field.fill(validBench ? '95' : '101');
         await field.blur();
         const response = await rejected;
         expect(response.status()).toBe(400);
         expect(await response.json()).toMatchObject({ ok: false, status: 'error', error: { code: 'VALIDATION_ERROR' } });
         const retry = liftForm(page).getByRole('button', { name: 'Retry', exact: true });
         await expect(retry).toBeVisible();
-        expect(await readSavedLift(page, BENCH_KEY)).toEqual(partial ? savedLift(BENCH_KEY, 95, 5) : bench);
+        expect(await readSavedLift(page, BENCH_KEY)).toEqual(bench);
         expect(await readSavedLift(page, SQUAT_KEY)).toEqual(squat);
 
         const acknowledged = reply(page, PROMOTE, 'POST');
-        expect(await confirmFrom(page, promote(page), true)).toMatch(partial ? /Current: 95 kg × 5/ : /Current: 90 kg × 5/);
+        const prompt = await confirmFrom(page, promote(page), true);
+        expect(prompt).toMatch(/Current: 90 kg × 5/);
+        if (validBench) expect(prompt).toMatch(/Unsaved: 95 kg\s*[×x]\s*5/);
         const promoted = savedLift(BENCH_KEY, 112.5, 8);
         expect(await readSuccess(await acknowledged)).toMatchObject(promoted);
         await expectLift(page, promoted);
