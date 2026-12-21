@@ -539,8 +539,7 @@ superset dark-tint gap (G4), and unlinking `theme-dark.css` (R4).
 > 2026-07-31; stale once #212, #215, #216 and #217 merged. Packet `k` reconciled
 > the Current State block at the top of this file but left this section and
 > `## Blockers` untouched, so the file asserted both "the arc is closed" and
-> "packet i is active" at once — the precise drift class the note at the end of
-> this section says `/status` exists to catch.
+> "packet i is active" at once. Check both sections against merged work.
 
 **`f2` closeout findings later packets must not undo:** layer membership is
 frozen (N2), the last `@layer navbar` block survives (G11), and the block still
@@ -629,11 +628,8 @@ evidence, never eroded rule by rule.
 > **Superseded 2026-07-28.** This section previously read "no WP4.4 work is
 > authorized", which contradicted the Current State block above it and
 > contradicted merged history: Gate 1 was approved 2026-07-27 and PR #187 and
-> PR #188 both landed. That contradiction is what `/status`
-> (`.claude/commands/status.md`) exists to
-> catch — the same drift previously caused agents to be dispatched at
-> already-shipped WP3.5 and WP4.3g work. Reconcile this file, [`ACTIVE_DEVELOPMENT.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/77058bd0b8ef8a2c40771aa68f2b40a8f77ad9cd/docs/ACTIVE_DEVELOPMENT.md)
-> and `REFACTOR_PLAN.md` together, or not at all.
+> PR #188 both landed. Similar discrepancies led to duplicate work on WP3.5
+> and WP4.3g. Check the owning issue and merged PRs before resuming work.
 
 ~~Use [ACTIVE_DEVELOPMENT.md](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/77058bd0b8ef8a2c40771aa68f2b40a8f77ad9cd/docs/ACTIVE_DEVELOPMENT.md) as the execution source
 of truth.~~ **Superseded 2026-10-20:** the queue is

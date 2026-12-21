@@ -1,5 +1,7 @@
 # Project Direction — Agreed Plan (working draft)
 
+For current [workflow guidance](../README.md#working-on-the-project) and [retention rules](../README.md#documentation-retention), use the documentation index. References below to the old workflow files and line numbers describe the cited revisions. The [retirement record](../CHANGELOG.md#retired-documentation) links their last copies.
+
 *Status: DRAFT v2 — not yet approved for execution. Owner: Yaakov Avihai Shai.
 Reviewers: Fable (Claude Code) and Astra. This file is the single integration point
 for the two reviewers' positions. Nothing in it is authorized for execution until the

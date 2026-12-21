@@ -43,6 +43,8 @@ The red Frame Check on `main` is out of scope. It is tracked in #925.
 
 **Evidence references.** `E1` to `E12` are rows in `artifacts/issue-921/GATE0_EVIDENCE.md`. The lead measured them read-only on 2026-12-15. That folder is gitignored, so the key facts are restated below. "Checked in source" means this brief's author re-read the file at `336c47c6`. "Owner, 2026-12-15" marks facts from the owner's additions.
 
+The quoted request preserves the original reading list. Current [approval](../../CLAUDE.md#scope-and-approval) and [checkout](../../CLAUDE.md#checkout-isolation-and-retirement) rules replace the [autonomy](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/90c11e67c44e72062d83b022f1d641f5442a92c5/docs/ai_workflow/AUTONOMY.md) and [parallel workflow](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/90c11e67c44e72062d83b022f1d641f5442a92c5/docs/ai_workflow/PARALLEL_WORKFLOW.md) guides.
+
 **Raw request** (verbatim)
 
 > Start work on GitHub issue #921 — Run the pinned-Chromium contrast

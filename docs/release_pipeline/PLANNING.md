@@ -1,6 +1,8 @@
 # Plan Review — Release/tag pipeline, Packet R1
 
-*Planning size: **Large / new workflow** under [QUALITY_GATE.md](../ai_workflow/QUALITY_GATE.md#plan-stage-routing) — a new CI workflow with new trigger surfaces. Gate 0 + Gate 1 both required, both signed.*
+Packet R1 received both approvals under the [original planning rules](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/90c11e67c44e72062d83b022f1d641f5442a92c5/docs/ai_workflow/QUALITY_GATE.md#plan-stage-routing). For new changes use the [current quality gate](../ai_workflow/QUALITY_GATE.md).
+
+Follow the [release checklist](../RELEASE_CHECKLIST.md). Historical totals below describe R1. The current [provenance check](../../scripts/release_gate.py) uses `RELEASE_EXPECTED_CONTEXTS`, which includes `PR_REQUIRED_CONTEXTS` and the Windows visual comparison. The original approvals grant no release authority.
 
 ---
 
@@ -655,8 +657,8 @@ Recorded so the diff is not read as scope creep. None expands the packet.
 ## Plan v2 — approved for implementation
 
 **Goal** (rewritten per P-B2). A **dispatch** of `release.yml` proves, on the exact commit
-under test, that the two version sources agree, that this commit's 12 expected CI
-check-runs all concluded success, that the frozen Windows executable builds and starts
+under test, that the two version sources agree, that every expected CI check on this commit
+concluded success, that the frozen Windows executable builds and starts
 from a fresh runtime, and that a source checkout boots both a freshly-seeded database
 and a historical-schema one. A **tag push** is expected to do the same, but **that
 trigger path has never executed** (owner option (c)). The frozen executable is proven
