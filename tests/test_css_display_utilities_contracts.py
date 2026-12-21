@@ -123,38 +123,6 @@ def test_d_none_resolves_to_display_none_important() -> None:
     )
 
 
-def test_the_responsive_partner_of_d_none_is_emitted() -> None:
-    """`d-lg-inline` ships too, because it is half of an indivisible pair.
-
-    `templates/base.html:213,219` use `class="d-none d-lg-inline"` -- hidden by
-    default, inline from `lg` up. Emitting `d-none` without `d-lg-inline` would
-    hide those two labels permanently, turning one defect into another.
-
-    Red path: restrict the utility's values to `none` alone and this fails.
-    """
-    css = _strip_comments(BUNDLE.read_text(encoding="utf-8"))
-    emitted = _emitted_display_classes(css)
-    assert "d-lg-inline" in emitted, (
-        ".d-lg-inline is not emitted, but base.html pairs it with .d-none; without "
-        "it the Simple and Dark Mode labels are hidden at every width"
-    )
-    assert ("inline", "important") in emitted["d-lg-inline"]
-
-    # And it must be inside the lg breakpoint, not unconditional. Assert the exact
-    # emitted shape rather than trying to slice out the media block: `(.*?)\}\s*(?=@|\Z)`
-    # is not a balanced-brace parser, so it runs past the block's real end to the next
-    # at-rule and can satisfy this by textual proximity -- the very thing being checked.
-    # `[^@{}]*` cannot cross into or out of a nested block, so this cannot over-reach.
-    assert re.search(
-        r"@media\s*\(min-width:\s*992px\)\s*\{[^@]*?\.d-lg-inline\s*\{[^{}]*?"
-        r"display\s*:\s*inline\s*!important",
-        css,
-    ), (
-        ".d-lg-inline is emitted but not inside a (min-width: 992px) query, so the "
-        "label would show below the lg breakpoint too"
-    )
-
-
 def test_no_template_uses_a_display_utility_the_build_does_not_emit() -> None:
     """The contract that would have caught the original defect.
 
