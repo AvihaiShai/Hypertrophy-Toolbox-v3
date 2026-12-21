@@ -5,6 +5,10 @@ paths:
   - "utils/schema_registry.py"
   - "utils/catalog_upgrade.py"
   - "utils/config.py"
+  - "utils/runtime_init.py"
+  - "utils/runtime_migration.py"
+  - "utils/runtime_paths.py"
+  - "utils/upgrade_guard.py"
   - "utils/program_backup.py"
   - "utils/auto_backup.py"
 ---

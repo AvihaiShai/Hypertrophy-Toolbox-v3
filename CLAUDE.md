@@ -162,10 +162,10 @@ and browser diagnostics. Never weaken Windows security settings to run a browser
 If Smart App Control blocks a browser or module, stop retrying it and follow
 [After a confirmed block](docs/E2E_TESTING.md#after-a-confirmed-block).
 
-```bash
-# Dev server
-.venv/Scripts/python.exe app.py
+Before starting the app, follow the [agent launch guide](.claude/skills/run-hypertrophy-toolbox/SKILL.md)
+to set both `DB_FILE` and `HT_RUNTIME_DIR` to fresh scratch paths and select an exclusive port.
 
+```bash
 # Tests — use the /run-tests skill, or:
 .venv/Scripts/python.exe -m pytest tests/ -q
 
