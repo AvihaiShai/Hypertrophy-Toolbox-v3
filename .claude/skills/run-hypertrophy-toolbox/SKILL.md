@@ -1,57 +1,68 @@
 ---
 name: run-hypertrophy-toolbox
-description: Launch and stop the Hypertrophy Toolbox Flask app safely for runtime verification from the current checkout, with debug and the reloader forced off.
+description: Launch and stop Hypertrophy Toolbox for agent verification with a fresh scratch database, private runtime and exclusive port.
 argument-hint: [optional flow to verify]
 ---
 
-Run Hypertrophy Toolbox from the repository root.
+Run from the current checkout root. Record `git status --short` before launch.
+Use the private virtual environment. Never use personal data without explicit
+owner approval. Setting only `HT_RUNTIME_DIR` can migrate the checkout database
+or fall back to it on failure. An explicit `DB_FILE` skips that migration.
 
-1. Confirm port 5000 is free. Do not stop an unknown listener.
-2. Record `git status --short` before launch. Treat `data/database.db`,
-   `data/auto_backup/`, and `logs/**` as expected runtime-write surfaces; never
-   stage or commit them.
-3. Start this exact command with the Bash tool's `run_in_background: true`:
-
-   ```text
-   env FLASK_DEBUG=0 FLASK_USE_RELOADER=0 .venv/Scripts/python.exe app.py
-   ```
-
-   Do not wrap, redirect, or chain the command. The app uses this checkout's
-   `data/database.db` through `utils.config.DB_FILE`.
-4. Wait for `Running on http://127.0.0.1:5000` in task output. **Record the launched
-   PID now** — the Flask process that owns port 5000 — and keep it for shutdown.
-   Get it from the port itself, immediately after the server binds:
+1. Run this whole block in one dedicated background PowerShell 7 task. Keep its
+   task handle and record the printed shell PID and port. Pick a different free
+   port if needed. Leave existing listeners alone.
 
    ```powershell
-   (Get-NetTCPConnection -LocalPort 5000 -State Listen).OwningProcess
+   $ErrorActionPreference = 'Stop'
+   $root = (Get-Location).Path
+   $env:HT_RUNTIME_DIR = Join-Path $root ("artifacts\agent-" + [guid]::NewGuid())
+   $env:DB_FILE = Join-Path $env:HT_RUNTIME_DIR 'data\database.db'
+   [int]$port = 5071
+   if ($port -lt 1 -or $port -gt 65535 -or $port -eq 5000) { throw 'Invalid port' }
+   $env:HT_PORT = [string]$port
+   $env:FLASK_DEBUG = '0'
+   $env:FLASK_USE_RELOADER = '0'
+
+   $check = & .\scripts\preflight-worktree-environment.ps1 -ApprovedRoot $root `
+       -RuntimeRoot $env:HT_RUNTIME_DIR -DatabasePath $env:DB_FILE | ConvertFrom-Json
+   if (!$check.ok) { throw $check.errors }
+   $check.paths | Format-List
+   if (Test-Path -LiteralPath $env:HT_RUNTIME_DIR) { throw 'Runtime already exists' }
+   if (Get-NetTCPConnection -State Listen | Where-Object LocalPort -eq $port) {
+       throw 'Port in use'
+   }
+   "Shell PID $PID, port $env:HT_PORT"
+   $python = Join-Path $root '.venv\Scripts\python.exe'
+   & $python e2e\scripts\prepare_e2e_db.py --output $env:DB_FILE
+   if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $env:DB_FILE -PathType Leaf)) {
+       throw 'Scratch seed failed'
+   }
+   & $python app.py
    ```
 
-   Drive the requested flow through Playwright MCP; do not substitute pytest, curl,
-   or imports.
-5. Use the agent-scoped Playwright server configured with `--output-mode stdout`.
-   Capture evidence with accessibility snapshots, console/network output, or
-   transcript-native screenshots without filenames. Do not save artifacts into
-   the checkout.
-6. Shut down. Stop the background task with `TaskStop`, then **verify the port
-   regardless of what `TaskStop` reported**:
+2. Check the reported runtime, database and logs are under the fresh scratch
+   directory. Wait for Flask to report `Running on http://127.0.0.1:<port>`.
+   In a separate PowerShell call, use the printed port to find the listener.
 
    ```powershell
-   Get-NetTCPConnection -LocalPort 5000 -State Listen -ErrorAction SilentlyContinue
+   $port = 5071 # use the recorded value
+   Get-NetTCPConnection -LocalPort $port -State Listen | Select-Object LocalAddress, OwningProcess
    ```
 
-   **`TaskStop` reporting "No task found with ID: ..." does NOT mean the server
-   stopped.** The background-task handle can be reaped across a standby turn while
-   the Flask process stays alive and bound to `127.0.0.1:5000`. Taking that error at
-   face value leaves a stray listener that collides with the next Playwright
-   `webServer` on port 5000. If no task is found, or the port is still LISTENING:
+   Verify the listener belongs to this launch. Use `Get-CimInstance Win32_Process`
+   to trace its `ParentProcessId` back to the recorded shell PID through any
+   virtual environment launcher. Record the listener PID and creation time.
+   Stop and report any mismatch.
 
-   - Confirm the listener's `OwningProcess` **is the PID you recorded at launch (step 4)**.
-   - Terminate **only that PID**: `Stop-Process -Id <recorded-pid>`.
-   - Re-check the port and confirm it is free.
+3. Drive the requested flow at that URL through isolated headless Playwright
+   MCP with `--output-mode stdout`. Capture accessibility snapshots,
+   console/network output or screenshots without filenames in the transcript.
+   Report unavailable browser tooling as a gap.
 
-   Never sweep port 5000, never kill a listener you did not launch, and never kill by
-   image name (`python.exe`) — a PID you did not record is someone else's process, and
-   the correct move is to report it, not to kill it. If the recorded PID is gone but
-   the port is still held, stop and report the unknown listener as a finding.
-7. Compare `git status --short` with the baseline. Report unexpected writes as
-   findings.
+4. Even on failure, stop the background task and check the port again. A missing
+   task handle does not prove Flask stopped. If a listener remains, verify its
+   PID and creation time match the recorded process before using
+   `Stop-Process -Id <recorded-pid>`. Never terminate an unknown process.
+   Confirm the port is free, compare `git status --short` with the baseline and
+   report unexpected writes. Keep the scratch runtime out of commits.
