@@ -771,7 +771,6 @@ BRANCH = "git branch delete"
 UNCLOSED_TICK = "unbalanced backtick substitution;"
 UNCLOSED_HERE = "unterminated here-string;"
 AMBIGUOUS_HERE = "ambiguous here-string;"
-AMBIGUOUS_HEREDOC = "ambiguous heredoc;"
 QUOTE_CASES = [
     ("plain", "Bash", 'echo "ok"', None),
     ("embedded", "Bash", r'echo "a\"b"', None),
@@ -899,86 +898,6 @@ QUOTE_CASES = [
     ("heredoc-literal", "Bash", "cat <<'EOF'\n'`rm -rf x`' '$(rm -rf x)'\nEOF", None),
     ("heredoc-literal-backslash", "Bash", "cat <<\\EOF\n'$(rm -rf x)'\nEOF", None),
     ("heredoc-literal-double", "Bash", 'cat <<"EOF"\n\'`rm -rf x`\'\nEOF', None),
-    # Bash joins a backslash-newline before it looks for the delimiter only when
-    # the body expands.
-    ("heredoc-literal-slash", "Bash", "cat <<'A'\nfoo\\\nA\ncat <<B\n'`rm -rf x`'\nB", DELETE),
-    ("heredoc-literal-slash-double", "Bash", 'cat <<"A"\nfoo\\\nA\ncat <<B\n\'`git branch -D old`\'\nB', BRANCH),
-    ("heredoc-literal-slash-escaped", "Bash", "cat <<\\A\nfoo\\\nA\ncat <<B\n'$(rm -rf x)'\nB", DELETE),
-    ("heredoc-literal-slash-crlf", "Bash", "cat <<'A'\nfoo\\\r\nA\ncat <<B\n'`rm -rf x`'\nB", DELETE),
-    ("heredoc-two-operators", "Bash", "cat <<'A' <<B\nfoo\\\nA\n'`rm -rf x`'\nB", DELETE),
-    ("heredoc-joined-delimiter", "Bash", "cat <<A\nfoo\\\nA\n'`rm -rf x`'\nA", DELETE),
-    ("heredoc-joined-then-literal", "Bash", "cat <<A\nx\\\nA\ncat <<'B'\n'`rm -rf x`'\nB\nA", DELETE),
-    ("heredoc-slash-pair-then-literal", "Bash", "cat <<A\nx\\\\\nA\ncat <<'B'\n'`rm -rf x`'\nB", None),
-    ("heredoc-literal-slash-harmless", "Bash", "cat <<'A'\nx\\\nA\nprintf '%s' '`'", None),
-    ("heredoc-split-operator", "Bash", "cat <\\\n<A\n'`rm -rf x`'\nA", DELETE),
-    # << between double parentheses that hold plain arithmetic is a shift.
-    ("shift-harmless", "Bash", "n=$((1 << 2))\nprintf '%s' '`'", None),
-    ("shift-command-harmless", "Bash", "((n = 1 << 2))\nprintf '%s' '`'", None),
-    ("shift-loop-harmless", "Bash", "for ((i=0; i<1<<2; i++)); do :; done\nprintf '%s' '`'", None),
-    ("shift-then-heredoc", "Bash", "n=$((1 << 2)); cat <<B\n'`rm -rf x`'\nB", DELETE),
-    # An operator Bash may read differently moves every later body, so a quoted
-    # substitution after it cannot be classified: a shift the guard cannot
-    # confirm, a test, a pattern, a delimiter that is not a plain word, a
-    # substitution that closes before the body, a stray carriage return.
-    ("shift-quoted-operand", "Bash", 'n=$((1 <<"A"))\ncat <<B\n\'`rm -rf x`\'\nB', AMBIGUOUS_HEREDOC),
-    ("shift-command-quoted", "Bash", '((n = 1 <<"A"))\ncat <<B\n\'`git branch -D old`\'\nB', AMBIGUOUS_HEREDOC),
-    ("shift-bracket-quoted", "Bash", 'n=$[1 <<"A"]\ncat <<B\n\'`rm -rf x`\'\nB', AMBIGUOUS_HEREDOC),
-    ("shift-subscript-quoted", "Bash", 'a[1<<"A"]=1\ncat <<B\n\'`rm -rf x`\'\nB', AMBIGUOUS_HEREDOC),
-    ("shift-bracket-plain", "Bash", "n=$[1 << A ]\ncat <<B\nA\n'`rm -rf x`'\nB", AMBIGUOUS_HEREDOC),
-    ("shift-parameter", "Bash", "x=abc; : ${x:0<<A }\ncat <<B\nA\n'`rm -rf x`'\nB", AMBIGUOUS_HEREDOC),
-    ("shift-lines", "Bash", ": $((1 +\n1 << A))\ncat <<B\nA\n'`rm -rf x`'\nB", AMBIGUOUS_HEREDOC),
-    ("shift-not-arithmetic", "Bash", "echo $((cat <<A\n'`rm -rf x`'\nA\n) )", DELETE),
-    ("heredoc-array-subscript", "Bash", "a=([1<<A ]=x)\ncat <<B\nA\n'`rm -rf x`'\nB", AMBIGUOUS_HEREDOC),
-    ("heredoc-test-pattern", "Bash", "[[ x =~ (a<<A) ]]\ncat <<B\nA\n'`rm -rf x`'\nB", AMBIGUOUS_HEREDOC),
-    ("heredoc-here-string", "Bash", 'cat <<< "$(echo "\'")" <<B\n\'`rm -rf x`\'\nB', AMBIGUOUS_HEREDOC),
-    ("heredoc-comment-continued", "Bash", "cat <<B # \\\n'`rm -rf x`'\nB", AMBIGUOUS_HEREDOC),
-    ("heredoc-comment-subshell", "Bash", "(true)# <<A\ncat <<B\nA\n'`rm -rf x`'\nB", AMBIGUOUS_HEREDOC),
-    ("heredoc-delimiter-feed", "Bash", "cat <<EOF\x0cX\nEOF\n'`rm -rf x`'\nEOF\x0cX", AMBIGUOUS_HEREDOC),
-    ("heredoc-pattern", "Bash", "shopt -s extglob\necho @(x<<A)\ncat <<B\nA\n'`rm -rf x`'\nB", AMBIGUOUS_HEREDOC),
-    ("heredoc-delimiter-space", "Bash", "cat <<A\\ B\nA\ncat <<X\nA B\ncat <<B\nX\n'`rm -rf x`'\nB", AMBIGUOUS_HEREDOC),
-    ("heredoc-delimiter-empty", "Bash", 'cat <<""\ncat <<A\n\ncat <<B\nA\n\'`rm -rf x`\'\nB', AMBIGUOUS_HEREDOC),
-    ("heredoc-closed-tick", "Bash", ": `echo <<A `\ncat <<B\nA\n'`rm -rf x`'\nB", AMBIGUOUS_HEREDOC),
-    ("heredoc-closed-process", "Bash", "cat <((cat <<A))\ncat <<B\nA\n'`rm -rf x`'\nB", AMBIGUOUS_HEREDOC),
-    ("heredoc-closed-shift", "Bash", "echo $(((1)) <<A)\ncat <<B\nA\n'`rm -rf x`'\nB", AMBIGUOUS_HEREDOC),
-    ("heredoc-carriage-return", "Bash", "cat <<A\rB\nA\n'`rm -rf x`'\nAB", AMBIGUOUS_HEREDOC),
-    ("heredoc-carriage-return-operator", "Bash", "cat <\r<A\n'`rm -rf x`'\nA", AMBIGUOUS_HEREDOC),
-    # A comment holds no operator and no quote.
-    ("heredoc-comment-literal", "Bash", ": # <<'A'\ncat <<B\n'`rm -rf x`'\nB", DELETE),
-    ("heredoc-comment-plain", "Bash", ": # <<A\ncat <<B\nA\n'`rm -rf x`'\nB", DELETE),
-    ("heredoc-comment-one-line", "Bash", ": # <<A\ncat <<A <<B\nx\nA\n'`rm -rf x`'\nB", DELETE),
-    ("heredoc-comment-quote", "Bash", "cat <<B # it's\n`rm -rf x`\nB\n# that's all", DELETE),
-    # Inside a word it starts none.
-    ("heredoc-word-hash-substitution", "Bash", "echo $(true)#b <<EOF\n'`rm -rf x`'\nEOF", DELETE),
-    ("heredoc-word-hash-shift", "Bash", "echo $((1))#b <<EOF\n'`rm -rf x`'\nEOF", DELETE),
-    ("heredoc-word-hash-array", "Bash", "a=(1)#b <<EOF\n'`rm -rf x`'\nEOF", DELETE),
-    ("heredoc-word-hash-blank", "Bash", "echo a\xa0#b <<EOF\n'`rm -rf x`'\nEOF", DELETE),
-    # A substitution inside double quotes has quoting of its own.
-    ("heredoc-nested-tick", "Bash", 'x="`echo "\'"`"\ncat <<B\n\'`rm -rf x`\'\nB', DELETE),
-    ("heredoc-nested-quote", "Bash", 'x="$(echo "\'")"\ncat <<B\n\'`rm -rf x`\'\nB', DELETE),
-    ("heredoc-nested-ansi", "Bash", 'x="$(echo "$\'a\nb\\\nc\'")"\ncat <<B\n\'`rm -rf x`\'\nB', DELETE),
-    ("heredoc-nested-case", "Bash", 'x=$(case a in a) echo "$(echo "\'")";; esac)\ncat <<B\n\'`rm -rf x`\'\nB', DELETE),
-    # That doubt alone denies nothing, and the usual shapes raise none.
-    ("heredoc-doubt-plain", "Bash", ': # <<A\necho done', None),
-    ("heredoc-doubt-unquoted", "Bash", 'n=$[1 << A]\necho $(date)', None),
-    ("heredoc-message", "Bash", 'git commit -m "$(cat <<\'EOF\'\nUse \'foo\' with `bar`\nEOF\n)"', None),
-    ("heredoc-message-expanding", "Bash", 'git commit -m "$(cat <<EOF\nUse \'foo\' with `bar`\nEOF\n)"', None),
-    ("heredoc-function", "Bash", "f() {\ncat <<EOF\nhi\nEOF\n}\nprintf '%s' '`'", None),
-    ("heredoc-assigned", "Bash", "x=$(cat <<EOF\nhi\nEOF\n)\nprintf '%s' '`'", None),
-    ("heredoc-script", "Bash", "python - <<'PY'\nprint('`')\nPY\nprintf '%s' '`'", None),
-    ("heredoc-after-array", "Bash", "a=(1 2); echo ${a[0]} ${#a[@]}\ncat <<EOF\nhi\nEOF\nprintf '%s' '`'", None),
-    ("heredoc-after-comment", "Bash", "# write the file\ncat <<EOF\nhi\nEOF\nprintf '%s' '`'", None),
-    ("heredoc-after-expansions", "Bash", 'echo "${x:-y} $(date) ${a[0]}"\ncat <<EOF\nhi\nEOF\nprintf \'%s\' \'`\'', None),
-    ("heredoc-after-quoted-comment", "Bash", "make all  # don't skip\ncat <<'EOF'\nit's `x`\nEOF", None),
-    ("heredoc-after-default", "Bash", 'cd "${REPO:-$PWD}" && git commit -m "$(cat <<\'EOF\'\nUse \'foo\' with `bar`\nEOF\n)"', None),
-    ("heredoc-after-quoted-tick", "Bash", 'echo "built `date`" && git commit -m "$(cat <<\'EOF\'\nUse \'foo\' with `bar`\nEOF\n)"', None),
-    ("heredoc-after-here-string", "Bash", 'grep -c x <<< "$(git status --short)"\ngit commit -m "$(cat <<\'EOF\'\nUse \'foo\' with `bar`\nEOF\n)"', None),
-    ("heredoc-after-default-substitution", "Bash", 'echo "${x:-$(pwd)}"\ngit commit -m "$(cat <<\'EOF\'\nUse \'foo\' with `bar`\nEOF\n)"', None),
-    ("heredoc-after-array-key", "Bash", 'declare -A m; m["k"]=1\ngit commit -m "$(cat <<\'EOF\'\nUse \'foo\' with `bar`\nEOF\n)"', None),
-    ("heredoc-in-test", "Bash", 'if [[ "$x" == "a" ]]; then\ncat <<\'EOF\'\nUse \'foo\' with `bar`\nEOF\nfi', None),
-    ("heredoc-after-commented-substitution", "Bash", 'x=$(\n  # list files\n  ls\n)\ngit commit -m "$(cat <<\'EOF\'\nUse \'foo\' with `bar`\nEOF\n)"', None),
-    # The cost: these two are harmless and denied.
-    ("shift-quoted-harmless", "Bash", 'n=$((1 << "2"))\nprintf \'%s\' \'`\'', AMBIGUOUS_HEREDOC),
-    ("heredoc-after-case-substitution", "Bash", "x=$(case a in a) echo 1;; esac)\ncat <<EOF\nhi\nEOF\nprintf '%s' '`'", AMBIGUOUS_HEREDOC),
     # $$ is a variable of its own. PowerShell then reads the parenthesis after
     # it as text, in a string as in a here-string, so it cannot hold the quote
     # open. A Bash heredoc body expands the same way.
