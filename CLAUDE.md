@@ -130,8 +130,8 @@ recovery archives and evidence out of routine backup rotation. The same preserva
 and approval rules apply to them.
 
 The cleanup hold ended on 2026-11-10. Record waived `PREVENTION_COMPLETE` captures as unperformed.
-Claude Code project Bash denies cover selected branch, tag, local ref deletion and worktree
-removal commands. PowerShell Git, global options and other spellings can escape these rules.
+Claude Code project rules for Bash and PowerShell deny selected branch, tag and local ref
+deletions and worktree removals. Global options and other spellings can escape these rules.
 The repository guard still checks recursive deletion, remote deletion, mirror/prune and force
 pushes, worktree pruning, hard reset, forced clean/checkout, `git rm`, subagents and Windows paths.
 Native Bash denies also block prune previews. Installed user guards remain separate and unchanged.
