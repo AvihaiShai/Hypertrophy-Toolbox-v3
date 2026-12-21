@@ -842,7 +842,7 @@ def test_workout_plan_drops_remaining_dead_defined_token_fallbacks() -> None:
         assert definition in tokens
 
 
-def test_workout_plan_drops_obsolete_theme_selector_mechanisms() -> None:
+def test_workout_plan_dark_rules_are_gated_on_data_theme() -> None:
     """The app toggles dark mode with `data-theme` only.
 
     The runtime never writes Bootstrap's `data-bs-theme`, which would switch on
@@ -912,7 +912,7 @@ def test_workout_plan_drops_overridden_rest_state_declarations() -> None:
     assert not re.search(r"!\s*important\b", log, re.IGNORECASE)
 
 
-def test_workout_plan_drops_dead_filter_button_family() -> None:
+def test_workout_plan_filtering_is_change_driven_with_one_clear_button() -> None:
     """Workout Plan filtering is change-driven, with one shared Clear button.
 
     `filters.js` reacts to the filter dropdowns, and the only filter button is

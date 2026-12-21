@@ -91,6 +91,7 @@ def test_layer_membership_is_recorded_exactly_and_frozen() -> None:
     baseline = _baseline()
     layers = baseline["layers"]
 
+    assert layers["frozenForArc"] is True
     assert layers["order"] == ["workout", "navbar", "workout-dropdowns", "welcome"]
     assert layers["orderDeclaredIn"] == "static/css/tokens.css"
 

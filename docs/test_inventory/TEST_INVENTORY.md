@@ -15,7 +15,7 @@ Every test count in this repository's prose should link here rather than restate
 | Playwright tests (chromium) | **1338** |
 | Playwright spec files | **36** |
 | Required functional gate — `E2E Functional (Chromium)` | **1044** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **6634** across 180 files |
+| pytest collected nodes (deterministic subset) | **6636** across 180 files |
 | pytest test files (all) | **181** |
 | JS unit cases (Vitest) | **575** across 25 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
@@ -106,10 +106,10 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_css_motion_redesign_contracts.py` | 39 |
 | `tests/test_css_theme_animating_contracts.py` | 4 |
 | `tests/test_css_theme_dark_p3_audit_contracts.py` | 5 |
-| `tests/test_css_wp4_4_a11y_contracts.py` | 11 |
+| `tests/test_css_wp4_4_a11y_contracts.py` | 12 |
 | `tests/test_css_wp4_4_a_baseline_contracts.py` | 29 |
 | `tests/test_css_wp4_4_base_contracts.py` | 4 |
-| `tests/test_css_wp4_4_components_contracts.py` | 4 |
+| `tests/test_css_wp4_4_components_contracts.py` | 5 |
 | `tests/test_css_wp4_4_i_is_repair_contracts.py` | 1 |
 | `tests/test_css_wp4_4_layout_contracts.py` | 5 |
 | `tests/test_css_wp4_4_motion_contracts.py` | 5 |

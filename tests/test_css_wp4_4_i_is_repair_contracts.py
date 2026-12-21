@@ -77,6 +77,10 @@ def test_the_lowest_arm_still_depends_on_the_pr_211_visual_hook() -> None:
     `tests/test_visual_selector_contracts.py` pins the hook, but it was written
     for PR #211 and says nothing about the specificity band this packet vacated.
     This is the missing back-reference: if the split exists, so must the hook.
+
+    The Progression table no longer carries `table-calm`, so the split does not
+    reach it today. The check is kept as a conservative back-reference while the
+    family's rules remain in `components.css`.
     """
     if not _family_lines(_css()):
         return  # the split was reverted; the dependency no longer applies

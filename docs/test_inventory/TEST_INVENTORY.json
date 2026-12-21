@@ -256,7 +256,7 @@
     "total_tests": 1338
   },
   "pytest": {
-    "collected_deterministic": 6634,
+    "collected_deterministic": 6636,
     "deterministic_files": 180,
     "environment_dependent_files": [
       {
@@ -407,7 +407,7 @@
       },
       {
         "file": "tests/test_css_wp4_4_a11y_contracts.py",
-        "tests": 11
+        "tests": 12
       },
       {
         "file": "tests/test_css_wp4_4_a_baseline_contracts.py",
@@ -419,7 +419,7 @@
       },
       {
         "file": "tests/test_css_wp4_4_components_contracts.py",
-        "tests": 4
+        "tests": 5
       },
       {
         "file": "tests/test_css_wp4_4_i_is_repair_contracts.py",

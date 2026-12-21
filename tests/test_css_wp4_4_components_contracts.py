@@ -157,11 +157,13 @@ def _rule_heads(css: str, selector: str) -> int:
 
 
 # ---------------------------------------------------------------------------
-# The deleted generation whose target still renders.
+# The deleted generation whose class is still in use.
 #
-# It sits inside `:where(#workout, .workout-log-page, .summary-frame)`, and the
-# Workout Plan execution-style picker renders a `.btn-primary` Save button
-# inside `#workout`. The assertion is that nothing with that head survives.
+# It sat inside `:where(#workout, .workout-log-page, .summary-frame)`. Script-built
+# controls still apply `.btn-primary` (the execution-style picker's Save button,
+# the filter view-mode toggle). Neither renders inside that scope today, but a
+# returning rule would start matching as soon as one did. The assertion is that
+# nothing with that head survives.
 # ---------------------------------------------------------------------------
 WHOLE_RULE_DELETIONS = {
     "[data-theme='dark'] & .btn-primary": 1,
@@ -353,6 +355,16 @@ def test_where_and_hover_are_frozen_outside_the_i_owned_family() -> None:
     # The disabled-button selector and shared press own the outside :is() branches.
     assert BODY_BACKUP_DISABLED_BUTTON_HEAD in outside_heads
     assert rest.count(":is(") == BODY_BACKUP_FAMILY_COUNTS[r":is\("] + shared_press_count
+
+
+def test_the_important_total_is_unchanged() -> None:
+    """Every `!important` in `components.css` is accounted for.
+
+    Most of them sit on rules that render today (toasts, modals, focus states)
+    and no other test names them one by one, so the whole-file total is what
+    notices one being dropped or added.
+    """
+    assert len(re.findall(r"!important", _strip_comments(_css()))) == 500
 
 
 def _assert_volume_shared_component_scope(css: str) -> None:

@@ -122,6 +122,26 @@ def test_live_compact_generation_is_still_rendered() -> None:
     )
 
 
+def test_important_count_is_exactly_the_d2_certified_result() -> None:
+    """The d1/d2 boundary and d2's own result, expressed as a count.
+
+    d1 was pure deletion: every one of its 14 deleted rules contained zero
+    `!important`, so all 51 survived it. d2 re-weighted **one** of them --
+    `.is-invalid { box-shadow }` -- after certifying that the declaration
+    remains the effective owner in every state it is intended to own, so the
+    file then carried 50.
+
+    #607 removed the eight annotations in the Firefox exclusion with owner
+    approval and added one for the capability fallback. The new total is 43.
+
+    Red path: one fewer or one more annotation fails.
+    """
+    assert _strip_comments(_css()).count("!important") == 43, (
+        "Expected 43 a11y.css annotations: 50 from d2, minus 8 from the "
+        "owner-approved Firefox exclusion removal, plus 1 capability fallback."
+    )
+
+
 def _rule_body(selector: str) -> str:
     """The declaration block of the first rule whose selector list matches."""
     css = _strip_comments(_css())

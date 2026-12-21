@@ -202,8 +202,9 @@ def test_navbar_adds_no_important_declarations() -> None:
     assert not re.search(r"!\s*important", _strip_comments(_css()), re.I)
 
 
-def test_navbar_declares_its_live_custom_properties() -> None:
+def test_navbar_custom_property_count_matches_contract() -> None:
     decls = [d for r in _rules(_css()) for d in r["decls"] if d.lstrip().startswith("--")]
+    assert len(decls) == 8
     assert "--bs-navbar-active-color: var(--ink-2)" in decls
     assert decls.count("--mobile-menu-height: calc(100dvh - 100% - 1px)") == 1
 
