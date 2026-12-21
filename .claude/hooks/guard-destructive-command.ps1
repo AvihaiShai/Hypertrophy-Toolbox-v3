@@ -250,7 +250,51 @@ function Test-EnvironmentMutation([string[]]$tokens, [string]$printable) {
     return $null
 }
 
-function Split-Segments([string]$text) {
+function Get-CommandShell($toolName) {
+    # The host running this guard says nothing about the command language.
+    if ($toolName -is [string] -and $toolName -cin @('Bash', 'PowerShell')) { return $toolName }
+    return 'Unknown'
+}
+
+function Test-QuoteEscape([char]$ch, [char]$next, [char]$quote, [string]$shell) {
+    # Consume pairs from the left. Only an odd run escapes the next quote.
+    # Bash double quotes leave a backslash before an apostrophe intact.
+    if ($quote -eq "'" -or -not (($shell -eq 'Bash' -and $ch -eq '\') -or
+        ($shell -eq 'PowerShell' -and $ch -eq '`'))) { return $false }
+    if ($next -eq $ch -or $next -eq '"') { return $true }
+    # A literal dollar must not open a substitution across quote boundaries.
+    if ($quote -eq '"') { return $next -eq '$' }
+    return $next -eq "'" -or $next -eq '(' -or $next -eq ')'
+}
+
+function Read-BashAnsiQuote([string]$text, [int]$start) {
+    # $'...' is a single literal, including any separators or $(...) in it.
+    # Consume escape pairs before looking for the closing apostrophe. Only
+    # decode values we can pass faithfully to a delegated shell.
+    $value = New-Object System.Text.StringBuilder
+    for ($i = $start + 2; $i -lt $text.Length; $i++) {
+        $ch = $text[$i]
+        if ($ch -eq "'") { return @{ End = $i; Value = $value.ToString() } }
+        if ($ch -eq '\') {
+            $i++
+            if ($i -ge $text.Length) { break }
+            $ch = $text[$i]
+            switch -CaseSensitive ($ch) {
+                "'" { }
+                '"' { }
+                '\' { }
+                'n' { $ch = "`n" }
+                'r' { $ch = "`r" }
+                't' { $ch = "`t" }
+                default { return @{ Error = "unsupported ANSI-C escape; the command cannot be classified: $text" } }
+            }
+        }
+        [void]$value.Append($ch)
+    }
+    return @{ Error = "unbalanced quoting; the command cannot be classified: $text" }
+}
+
+function Split-Segments([string]$text, [string]$shell, [switch]$DriveWords) {
     # Quote-aware split into segments (on unquoted ; && || | & newline) and
     # tokens (on unquoted whitespace). Quote characters are removed, so a
     # quoted executable path containing spaces survives as one token.
@@ -281,13 +325,92 @@ function Split-Segments([string]$text) {
         }
     }
 
+    # Each $(...) has its own quote context. Save the enclosing quote and
+    # parenthesis count, even for a substitution inside another double quote.
+    # Scan each outermost body separately, preserving the original source for
+    # that scan. Only the drive rule drops spans when measuring word offsets.
+    $spans = New-Object System.Collections.ArrayList
+    $parents = New-Object System.Collections.Stack
+    $continuation = if ($shell -eq 'PowerShell') { '`' } else { '\' }
+    $ambiguous = $false
+    $level = 0
     for ($characterIndex = 0; $characterIndex -lt $text.Length; $characterIndex++) {
         $ch = $text[$characterIndex]
-        if ($quote -ne [char]0) {
-            if ($ch -eq $quote) { $quote = [char]0 } else { [void]$buffer.Append($ch) }
+        $next = $text[$characterIndex + 1]
+        $escape = $ch -eq '\' -or $ch -eq '`'
+        if ($shell -eq 'Unknown' -and $escape -and $quote -ne "'" -and
+            ($next -eq '"' -or ($next -eq '$' -and $text[$characterIndex + 2] -eq '(') -or
+            ($quote -eq [char]0 -and $next -in @("'", '(', ')')))) {
+            # The old literal reading can balance yet hide a separator.
+            $ambiguous = $true
+        }
+        $doubled = $shell -eq 'PowerShell' -and $ch -eq $quote -and $next -eq $quote
+        if ($doubled -or ($escape -and $null -ne $next -and (Test-QuoteEscape $ch $next $quote $shell))) {
+            if ($parents.Count -eq 0) { [void]$buffer.Append($next) }
+            $characterIndex++
             continue
         }
-        if ($ch -eq '"' -or $ch -eq "'") { $quote = $ch; $quoted.Seen = $true; continue }
+        # Only an unpaired escape continues the line. Keep single-quoted
+        # newlines for the next shell to read. A continuation can even
+        # fall between the dollar and the opening delimiter of $(...) or $'...'.
+        if ($ch -eq $continuation -and $quote -ne "'") {
+            if ($next -eq "`n") { $characterIndex++; continue }
+            if ($next -eq "`r" -and $text[$characterIndex + 2] -eq "`n") { $characterIndex += 2; continue }
+        }
+        if ($ch -eq '$') { $dollarIndex = $characterIndex }
+        if ($ch -eq '$' -and $next -eq $continuation -and $quote -ne "'") {
+            $rest = $text.Substring($characterIndex + 1)
+            if ($rest -match ('^(?:' + [regex]::Escape($continuation) + '\r?\n)+(?=[(''])')) {
+                $characterIndex += $matches[0].Length
+                $next = $text[$characterIndex + 1]
+            }
+        }
+        if ($quote -eq [char]0 -and $ch -eq '$' -and $next -eq "'" -and $shell -in @('Bash', 'Unknown')) {
+            # An escaped dollar or the tail of $$ need not be an opener.
+            if ($shell -eq 'Unknown' -or ($dollarIndex -gt 0 -and $text[$dollarIndex - 1] -in @('\', '$'))) {
+                return @{ Error = "ambiguous ANSI-C quoting; the command cannot be classified: $text" }
+            }
+            $literal = Read-BashAnsiQuote $text $characterIndex
+            if ($literal.Error) { return $literal }
+            if ($parents.Count -eq 0) {
+                [void]$buffer.Append($literal.Value)
+                $quoted.Seen = $true
+            }
+            $characterIndex = $literal.End
+            continue
+        }
+        if ($ch -eq '$' -and $next -eq '(' -and $quote -ne "'") {
+            $parents.Push(@{ Start = $characterIndex + 2; Quote = $quote; Level = $level })
+            $quote = [char]0
+            $level = 1
+            $characterIndex++
+            continue
+        }
+        if ($quote -ne [char]0) {
+            if ($ch -eq $quote) { $quote = [char]0 }
+            elseif ($parents.Count -eq 0) { [void]$buffer.Append($ch) }
+            continue
+        }
+        if ($ch -eq '"' -or $ch -eq "'") {
+            $quote = $ch
+            if ($parents.Count -eq 0) { $quoted.Seen = $true }
+            continue
+        }
+        if ($parents.Count -gt 0) {
+            if ($ch -eq '(') { $level++ }
+            if ($ch -eq ')') { $level-- }
+            if ($level -eq 0) {
+                $parent = $parents.Pop()
+                $quote = $parent.Quote
+                $level = $parent.Level
+                if ($parents.Count -eq 0) {
+                    $body = $text.Substring($parent.Start, $characterIndex - $parent.Start)
+                    [void]$spans.Add($body)
+                    if (-not $DriveWords) { [void]$buffer.Append('$(').Append($body).Append(')') }
+                }
+            }
+            continue
+        }
         # Preserve cmd arithmetic compound operators long enough to classify
         # their assignment target; the shell boundary otherwise splits & and |.
         if (($ch -eq '&' -or $ch -eq '|') -and $characterIndex + 1 -lt $text.Length -and
@@ -303,8 +426,11 @@ function Split-Segments([string]$text) {
         if ([char]::IsWhiteSpace($ch)) { Complete-Token; continue }
         [void]$buffer.Append($ch)
     }
+    if ($parents.Count -gt 0) { return @{ Error = 'unbalanced command substitution' } }
+    if ($quote -ne [char]0) { return @{ Error = "unbalanced quoting; the command cannot be classified: $text" } }
+    if ($ambiguous) { return @{ Error = "ambiguous quoting without a known shell: $text" } }
     Complete-Segment
-    return , $segments.ToArray()
+    return @{ Segments = $segments.ToArray(); Spans = $spans.ToArray() }
 }
 
 function Get-BareName([string]$token) {
@@ -797,8 +923,7 @@ function Get-VerbCandidates([string]$token) {
     # reading.
     $candidates = New-Object System.Collections.ArrayList
     [void]$candidates.Add((Get-BareName $token))
-    # Bash ANSI-C quoting: the tokenizer strips the quotes from `$'rm'`, leaving
-    # a leading `$` that the shell never passes to exec.
+    # Retain the conservative reading of a leading dollar in a verb.
     $bare = $token -replace '^\$', ''
     $unescaped = $bare -replace '\\', ''
     foreach ($form in @($bare, $unescaped)) {
@@ -810,19 +935,7 @@ function Get-VerbCandidates([string]$token) {
     return $candidates.ToArray()
 }
 
-function Test-QuotesBalanced([string]$text) {
-    $quote = [char]0
-    foreach ($ch in $text.ToCharArray()) {
-        if ($quote -ne [char]0) {
-            if ($ch -eq $quote) { $quote = [char]0 }
-            continue
-        }
-        if ($ch -eq '"' -or $ch -eq "'") { $quote = $ch }
-    }
-    return ($quote -eq [char]0)
-}
-
-function Get-Delegation([string[]]$tokens) {
+function Get-Delegation([string[]]$tokens, [string]$parentShell) {
     # Returns how to treat a program that runs another command:
     #   script -> the nested command string, to be scanned recursively
     #   deny   -> the nested command cannot be recovered (base64)
@@ -859,7 +972,7 @@ function Get-Delegation([string[]]$tokens) {
 
     if ($shell -eq 'eval') {
         if ($rest.Count -eq 0) { return $null }
-        return @{ Kind = 'script'; Script = ($rest -join ' ') }
+        return @{ Kind = 'script'; Script = ($rest -join ' '); Shell = $parentShell }
     }
     if ($flagIndex -ge 0) {
         $nested = ''
@@ -872,7 +985,9 @@ function Get-Delegation([string[]]$tokens) {
         if ([string]::IsNullOrWhiteSpace($nested)) {
             return @{ Kind = 'deny'; Reason = "shell invoked with an empty command argument: $printable" }
         }
-        return @{ Kind = 'script'; Script = $nested }
+        if ($posixShells -contains $shell) { $shell = 'Bash' }
+        elseif ($psShells -contains $shell) { $shell = 'PowerShell' }
+        return @{ Kind = 'script'; Script = $nested; Shell = $shell }
     }
 
     # A shell handed a script FILE (`bash run.sh`, `powershell -File x.ps1`) is
@@ -1121,55 +1236,20 @@ function Get-CandidateCommands($toolInput) {
     return $found.ToArray()
 }
 
-function Invoke-CommandScan([string]$command, [int]$depth) {
+function Invoke-CommandScan([string]$command, [int]$depth, [string]$shell) {
     if ($depth -gt $maxDelegationDepth) {
         [void]$script:denials.Add("command nesting exceeds $maxDelegationDepth levels; cannot classify: $command")
         return
     }
 
-    # A backslash before a newline is a line continuation: the shell joins the
-    # two lines into one word, so `r\<newline>m -rf tmp` runs `rm`. Join first,
-    # or the newline reads as a segment break and hides the verb.
-    $command = $command -replace '\\\r?\n', ''
-
-    # Literal-output commands still execute $() outside single quotes. Inspect
-    # those nested command strings before applying the text-inspection allow rule.
-    $outerQuote = [char]0
-    for ($position = 0; $position -lt $command.Length; $position++) {
-        $character = $command[$position]
-        if ($character -eq "'" -and $outerQuote -ne '"') {
-            if ($outerQuote -eq "'") { $outerQuote = [char]0 } else { $outerQuote = "'" }
-            continue
-        }
-        if ($character -eq '"' -and $outerQuote -ne "'") {
-            if ($outerQuote -eq '"') { $outerQuote = [char]0 } else { $outerQuote = '"' }
-            continue
-        }
-        if ($outerQuote -eq "'" -or $character -ne '$' -or $position + 1 -ge $command.Length -or $command[$position + 1] -ne '(') { continue }
-        $level = 1
-        $end = $position + 2
-        $innerQuote = [char]0
-        for (; $end -lt $command.Length; $end++) {
-            $inner = $command[$end]
-            if ($innerQuote -ne [char]0) { if ($inner -eq $innerQuote) { $innerQuote = [char]0 }; continue }
-            if ($inner -eq "'" -or $inner -eq '"') { $innerQuote = $inner; continue }
-            if ($inner -eq '(') { $level++ }
-            if ($inner -eq ')') { $level--; if ($level -eq 0) { break } }
-        }
-        if ($level -ne 0) { [void]$script:denials.Add('unbalanced command substitution'); return }
-        Invoke-CommandScan $command.Substring($position + 2, $end - $position - 2) ($depth + 1)
-        $position = $end
-    }
-
-    if (-not (Test-QuotesBalanced $command)) {
-        # Quoting the guard cannot close means its tokenization is not
-        # trustworthy at all: a quote may be hiding a separator, as in
-        # `echo "; rm -rf tmp`. Unclassifiable syntax is denied, not guessed at.
-        [void]$script:denials.Add("unbalanced quoting; the command cannot be classified: $command")
+    $parsed = Split-Segments $command $shell
+    if ($parsed.Error) {
+        [void]$script:denials.Add($parsed.Error)
         return
     }
+    foreach ($span in $parsed.Spans) { Invoke-CommandScan $span ($depth + 1) $shell }
 
-    foreach ($tokens in (Split-Segments $command)) {
+    foreach ($tokens in $parsed.Segments) {
         if ($tokens.Count -eq 0) { continue }
 
         $environmentMutation = Test-EnvironmentMutation $tokens ($tokens -join ' ')
@@ -1186,12 +1266,12 @@ function Invoke-CommandScan([string]$command, [int]$depth) {
         if ((Get-VerbCandidates $stripped[0]) -contains 'xargs') {
             $inner = @(Get-XargsCommand $stripped)
             if ($inner.Count -gt 0) {
-                $delegation = Get-Delegation $inner
+                $delegation = Get-Delegation $inner $shell
                 if ($null -ne $delegation) {
                     switch ($delegation.Kind) {
                         'deny' { [void]$script:denials.Add($delegation.Reason) }
                         'ask' { [void]$script:asks.Add($delegation.Reason) }
-                        'script' { Invoke-CommandScan $delegation.Script ($depth + 1) }
+                        'script' { Invoke-CommandScan $delegation.Script ($depth + 1) $delegation.Shell }
                     }
                 }
                 else {
@@ -1224,12 +1304,12 @@ function Invoke-CommandScan([string]$command, [int]$depth) {
         for ($i = 0; $i -lt $stripped.Count; $i++) {
             $suffix = @($stripped[$i..($stripped.Count - 1)])
 
-            $delegation = Get-Delegation $suffix
+            $delegation = Get-Delegation $suffix $shell
             if ($null -ne $delegation) {
                 switch ($delegation.Kind) {
                     'deny' { [void]$script:denials.Add($delegation.Reason) }
                     'ask' { [void]$script:asks.Add($delegation.Reason) }
-                    'script' { Invoke-CommandScan $delegation.Script ($depth + 1) }
+                    'script' { Invoke-CommandScan $delegation.Script ($depth + 1) $delegation.Shell }
                 }
                 # The rest of this segment is the nested command's own argument.
                 break
@@ -1298,12 +1378,6 @@ $pythonValueLetters = 'WX'
 $nodeCodeFlags = @('-e', '--eval', '-p', '--print')
 $nodeValueOptions = @('-r', '--require', '--import', '--input-type', '--loader', '--experimental-loader')
 
-function Get-DriveTokenRegion($toolName) {
-    # Strict: only the exact string Bash gets the converted grammar.
-    if ($toolName -is [string] -and $toolName -ceq 'Bash') { return 'Bash' }
-    return 'Unconverted'
-}
-
 function Get-DriveTokenCwdLetter($cwd) {
     # A resolved path is named only for a drive-letter cwd.
     if ($cwd -is [string] -and $cwd -match '^([A-Za-z]):[\\/]') { return $matches[1].ToUpperInvariant() }
@@ -1362,6 +1436,10 @@ function Add-DriveTokenRawRefusals([string]$text, [bool]$conservative, [string[]
 function Split-DriveTokenHeredocs([string]$text) {
     # Heredoc bodies (<< and <<-) and here-string words (<<<) are stdin,
     # which nothing converts. Returns them, and the text with them removed.
+    if (-not $text.Contains('<')) { return @{ Text = $text; Bodies = @() } }
+    # A continuation can split the operator or precede its word. Preserve
+    # pairs so a real line boundary cannot turn into an escaped quote.
+    $text = $text -replace '(?<!\\)((?:\\\\)*)\\\r?\n', '$1'
     $bodies = New-Object System.Collections.ArrayList
     $out = New-Object System.Text.StringBuilder
     $pending = New-Object System.Collections.ArrayList
@@ -1369,6 +1447,17 @@ function Split-DriveTokenHeredocs([string]$text) {
     $i = 0
     while ($i -lt $text.Length) {
         $ch = $text[$i]
+        if ($quote -eq [char]0 -and $ch -eq '$' -and $text[$i + 1] -eq "'") {
+            $literal = Read-BashAnsiQuote $text $i
+            if ($literal.Error) { return @{ Text = $text; Bodies = @() } }
+            [void]$out.Append($text, $i, $literal.End - $i + 1)
+            $i = $literal.End + 1
+            continue
+        }
+        if ($ch -eq '\' -and $i + 1 -lt $text.Length -and
+            (Test-QuoteEscape $ch $text[$i + 1] $quote 'Bash')) {
+            [void]$out.Append($text, $i, 2); $i += 2; continue
+        }
         if ($quote -ne [char]0) {
             if ($ch -eq $quote) { $quote = [char]0 }
             [void]$out.Append($ch); $i++; continue
@@ -1385,24 +1474,38 @@ function Split-DriveTokenHeredocs([string]$text) {
             if (-not $isHereString -and $j -lt $text.Length -and $text[$j] -eq '-') { $stripTabs = $true; $j++ }
             while ($j -lt $text.Length -and ($text[$j] -eq ' ' -or $text[$j] -eq "`t")) { $j++ }
             $wordStart = $j
+            $decodedWord = ''
+            $partStart = $j
             $wordQuote = [char]0
             while ($j -lt $text.Length) {
                 $w = $text[$j]
+                if ($wordQuote -eq [char]0 -and $w -eq '$' -and $text[$j + 1] -eq "'") {
+                    $literal = Read-BashAnsiQuote $text $j
+                    if ($literal.Error) { return @{ Text = $text; Bodies = @() } }
+                    $decodedWord += ($text.Substring($partStart, $j - $partStart) -replace '[''"\\]', '') + $literal.Value
+                    $j = $literal.End + 1
+                    $partStart = $j
+                    continue
+                }
+                if ($w -eq '\' -and $j + 1 -lt $text.Length -and
+                    (Test-QuoteEscape $w $text[$j + 1] $wordQuote 'Bash')) { $j += 2; continue }
                 if ($wordQuote -ne [char]0) { if ($w -eq $wordQuote) { $wordQuote = [char]0 }; $j++; continue }
                 if ($w -eq "'" -or $w -eq '"') { $wordQuote = $w; $j++; continue }
                 if ([char]::IsWhiteSpace($w) -or ';&|<>()'.IndexOf($w) -ge 0) { break }
                 $j++
             }
             $word = $text.Substring($wordStart, $j - $wordStart)
+            $decodedWord += $text.Substring($partStart, $j - $partStart) -replace '[''"\\]', ''
             if ($isHereString) {
                 [void]$out.Append($text.Substring($i, $wordStart - $i))
                 [void]$bodies.Add($word)
+                # ANSI-C whitespace can introduce a path boundary invisible in the raw word.
+                if ($partStart -ne $wordStart) { [void]$bodies.Add($decodedWord) }
                 $i = $j
                 continue
             }
-            $delimiter = $word -replace '[''"\\]', ''
             [void]$out.Append($text.Substring($i, $j - $i))
-            if ($delimiter.Length -gt 0) { [void]$pending.Add(@{ Delimiter = $delimiter; StripTabs = $stripTabs }) }
+            if ($decodedWord.Length -gt 0) { [void]$pending.Add(@{ Delimiter = $decodedWord; StripTabs = $stripTabs }) }
             $i = $j
             continue
         }
@@ -1434,45 +1537,6 @@ function Split-DriveTokenHeredocs([string]$text) {
         $i++
     }
     return @{ Text = $out.ToString(); Bodies = @($bodies.ToArray()) }
-}
-
-function Get-DriveTokenSubstitutions([string]$text) {
-    # The $(...) spans, found the way Invoke-CommandScan finds them
-    # (outside single quotes, quote-aware inside), and the text without them.
-    $spans = New-Object System.Collections.ArrayList
-    $out = New-Object System.Text.StringBuilder
-    $outerQuote = [char]0
-    for ($position = 0; $position -lt $text.Length; $position++) {
-        $character = $text[$position]
-        if ($character -eq "'" -and $outerQuote -ne '"') {
-            if ($outerQuote -eq "'") { $outerQuote = [char]0 } else { $outerQuote = "'" }
-            [void]$out.Append($character)
-            continue
-        }
-        if ($character -eq '"' -and $outerQuote -ne "'") {
-            if ($outerQuote -eq '"') { $outerQuote = [char]0 } else { $outerQuote = '"' }
-            [void]$out.Append($character)
-            continue
-        }
-        if ($outerQuote -eq "'" -or $character -ne '$' -or $position + 1 -ge $text.Length -or $text[$position + 1] -ne '(') {
-            [void]$out.Append($character)
-            continue
-        }
-        $level = 1
-        $end = $position + 2
-        $innerQuote = [char]0
-        for (; $end -lt $text.Length; $end++) {
-            $inner = $text[$end]
-            if ($innerQuote -ne [char]0) { if ($inner -eq $innerQuote) { $innerQuote = [char]0 }; continue }
-            if ($inner -eq "'" -or $inner -eq '"') { $innerQuote = $inner; continue }
-            if ($inner -eq '(') { $level++ }
-            if ($inner -eq ')') { $level--; if ($level -eq 0) { break } }
-        }
-        if ($level -ne 0) { return @{ Balanced = $false } }
-        [void]$spans.Add($text.Substring($position + 2, $end - $position - 2))
-        $position = $end
-    }
-    return @{ Balanced = $true; Text = $out.ToString(); Spans = @($spans.ToArray()) }
 }
 
 function Get-DriveTokenInterpreterBody([string[]]$tokens) {
@@ -1522,8 +1586,8 @@ function Get-DriveTokenInterpreterBody([string[]]$tokens) {
 }
 
 function Invoke-DriveTokenScan([string]$text, [string]$region, [int]$depth, [bool]$conservative = $false, [string[]]$hints = @()) {
-    # Owns its own recursion and depth limit. $region is Bash (the MSYS word
-    # grammar) or Unconverted (a raw scan). $conservative marks a body MSYS
+    # Owns its own recursion and depth limit. Only Bash uses the MSYS word
+    # grammar. All other regions get a raw scan. $conservative marks a body MSYS
     # may still convert when it is passed.
     if ($depth -gt $maxDelegationDepth) {
         [void]$script:denials.Add("Drive-token rule: nesting exceeds $maxDelegationDepth levels, so the command cannot be checked for POSIX drive paths.")
@@ -1535,28 +1599,22 @@ function Invoke-DriveTokenScan([string]$text, [string]$region, [int]$depth, [boo
         return
     }
 
-    $work = $text -replace '\\\r?\n', ''
     # Stdin bodies first, on the raw text.
-    $heredocs = Split-DriveTokenHeredocs $work
+    $heredocs = Split-DriveTokenHeredocs $text
     foreach ($body in $heredocs.Bodies) { Invoke-DriveTokenScan $body 'Unconverted' $depth $false $hints }
     $work = $heredocs.Text
 
     # $(...) spans are Bash commands of their own, removed from the outer
     # word before its positions are read.
-    $substitutions = Get-DriveTokenSubstitutions $work
-    if (-not $substitutions.Balanced) {
+    $parsed = Split-Segments $work 'Bash' -DriveWords
+    if ($parsed.Error) {
         # Unparseable: every token is refused (fail closed).
         Add-DriveTokenRawRefusals $work $conservative $hints
         return
     }
-    foreach ($span in $substitutions.Spans) { Invoke-DriveTokenScan $span 'Bash' ($depth + 1) $false $hints }
-    $work = $substitutions.Text
-    if (-not (Test-QuotesBalanced $work)) {
-        Add-DriveTokenRawRefusals $work $conservative $hints
-        return
-    }
+    foreach ($span in $parsed.Spans) { Invoke-DriveTokenScan $span 'Bash' ($depth + 1) $false $hints }
 
-    foreach ($segment in (Split-Segments $work)) {
+    foreach ($segment in $parsed.Segments) {
         $tokens = @($segment)
         if ($tokens.Count -eq 0) { continue }
         $exempt = @{}
@@ -1564,19 +1622,15 @@ function Invoke-DriveTokenScan([string]$text, [string]$region, [int]$depth, [boo
         $offset = $tokens.Count - $stripped.Count
         for ($i = 0; $i -lt $stripped.Count; $i++) {
             $suffix = @($stripped[$i..($stripped.Count - 1)])
-            $delegation = Get-Delegation $suffix
+            $delegation = Get-Delegation $suffix 'Bash'
             if ($null -ne $delegation) {
                 if ($delegation.Kind -eq 'script') {
                     # The delegated words are decided by the nested scan.
                     for ($j = $offset + $i + 1; $j -lt $tokens.Count; $j++) { $exempt[$j] = $true }
-                    $shell = $null
-                    foreach ($v in (Get-VerbCandidates $suffix[0])) {
-                        if ($shellDelegators -contains $v) { $shell = $v; break }
-                    }
-                    if ($shell -eq 'cmd') {
+                    if ($delegation.Shell -eq 'cmd') {
                         Invoke-DriveTokenScan $delegation.Script 'Unconverted' ($depth + 1) $true (@($hints) + $driveTokenCmdHint)
                     }
-                    elseif ($psShells -contains $shell) {
+                    elseif ($delegation.Shell -eq 'PowerShell') {
                         Invoke-DriveTokenScan $delegation.Script 'Unconverted' ($depth + 1) $true $hints
                     }
                     else {
@@ -1650,13 +1704,13 @@ try {
     # approving the prompt would run both.
     $script:denials = New-Object System.Collections.ArrayList
     $script:asks = New-Object System.Collections.ArrayList
-    $driveTokenRegion = Get-DriveTokenRegion $payload.tool_name
+    $commandShell = Get-CommandShell $payload.tool_name
     $script:driveTokenCwdLetter = Get-DriveTokenCwdLetter $payload.cwd
 
     foreach ($command in $commands) {
-        Invoke-CommandScan $command 0
+        Invoke-CommandScan $command 0 $commandShell
         $script:driveTokenHedge = ($command -match $driveTokenDirectoryChange)
-        Invoke-DriveTokenScan $command $driveTokenRegion 0
+        Invoke-DriveTokenScan $command $commandShell 0
     }
 
     $denials = @($script:denials | Select-Object -Unique)

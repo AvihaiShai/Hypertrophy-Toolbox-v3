@@ -762,6 +762,104 @@ def test_guard_outcome(host: str, command: str, profile: str, expected: str) -> 
     assert outcome(host, command, profile) == expected
 
 
+# #992. These strings only travel as JSON on stdin. None is a host command.
+# A missing reason means a silent allow. Pin the rule on every denial so
+# neither a parser failure nor a fail-closed exception can satisfy the case.
+DELETE = "recursive force delete:"
+UNBALANCED = "unbalanced quoting;"
+QUOTE_CASES = [
+    ("plain", "Bash", 'echo "ok"', None),
+    ("embedded", "Bash", r'echo "a\"b"', None),
+    ("open", "Bash", 'echo "open', UNBALANCED),
+    ("following", "Bash", r'echo "a\"b" ; rm -rf x', DELETE),
+    ("outside", "Bash", r'echo \" ; rm -rf x ; echo \"', DELETE),
+    ("single", "Bash", r"""echo 'a\' ; rm -rf x ; echo 'b'""", DELETE),
+    ("even", "Bash", r'echo "a\\" ; rm -rf x', DELETE),
+    ("bash-bash", "Bash", r'bash -c "echo \\\" ; rm -rf x ; echo \\\""', DELETE),
+    ("ps-path", "PowerShell", r'Write-Output "a\" ; Remove-Item -Recurse -Force x', DELETE),
+    ("substitution", "Bash", r'echo "a\"$(rm -rf x)"', DELETE),
+    ("ps-bash", "PowerShell", r"""bash -c 'echo \" ; rm -rf x ; echo \"'""", DELETE),
+    ("bash-ps", "Bash", r'powershell -Command "Write-Output \"a\\\" ; Remove-Item -Recurse -Force x"', DELETE),
+    ("unknown", "Other", r'echo "a\"b"', UNBALANCED),
+    # Additional controls derived from argument boundaries and rule targets.
+    ("missing", OMIT, r'echo "a\"b"', UNBALANCED),
+    ("wrong-case", "bash", r'echo "a\"b"', UNBALANCED),
+    ("ambiguous", OMIT, r'echo \" ; git tag -d old ; echo \"', "ambiguous quoting"),
+    ("missing-opener", OMIT, r'echo "\$(" ; rm -rf x ; echo ")"', "ambiguous quoting"),
+    ("unknown-opener", "Other", 'echo "`$(" ; rm -rf x ; echo ")"', "ambiguous quoting"),
+    ("odd-open", "Bash", r'printf "end\"', UNBALANCED),
+    ("odd-three", "Bash", r'printf "a\\\"b"', None),
+    ("even-four", "Bash", r'printf "end\\\\" && git branch -D old', "git branch delete"),
+    ("literal", "Bash", r"""printf 'a\"$(rm -rf x)'""", None),
+    ("apostrophe", "Bash", r"echo \' | git tag -d old | echo \'", "git tag delete"),
+    ("empty-ref", "Bash", r'echo \" && git update-ref refs/heads/x "" HEAD && echo \"', "git update-ref with an empty new value"),
+    ("eval-bash", "Bash", r"""eval 'printf "a\"b"'""", None),
+    ("eval-ps", "PowerShell", r"""eval 'Write-Output "a\" ; git branch -D old'""", "git branch delete"),
+    ("cmd-c", "Bash", r"""cmd /c 'echo "a\" & rmdir /s /q tmp'""", DELETE),
+    ("cmd-k", "Bash", r"""cmd /k 'echo "a\" & rmdir /s /q tmp'""", DELETE),
+    ("xargs-bash", "PowerShell", r"""xargs bash -c 'echo \" ; git tag -d old ; echo \"'""", "git tag delete"),
+    ("ps-literal", "PowerShell", r'Write-Output "C:\temp\"', None),
+    ("ps-escape", "PowerShell", 'Write-Output "a`"b"', None),
+    ("ps-doubled", "PowerShell", """bash -c 'echo ''rm -rf tmp'''""", None),
+    ("ps-doubled-double", "PowerShell", 'bash -c "echo ""rm -rf tmp"""', None),
+    ("ps-boundary", "PowerShell", 'echo `" ; git tag -d old ; echo `"', "git tag delete"),
+    ("inner-close", "Bash", r'echo "$(printf "a\")b")"', None),
+    ("inner-verb", "Bash", r'echo "$(echo \" ; git branch -D old ; echo \")"', "git branch delete"),
+    ("literal-dollar", "Bash", r'echo "\$(rm -rf x)"', None),
+    ("literal-opener", "Bash", r'echo "\$(" ; rm -rf x ; echo ")"', DELETE),
+    ("ps-literal-opener", "PowerShell", 'echo "`$(" ; rm -rf x ; echo ")"', DELETE),
+    ("live-opener", "Bash", r'echo "\\$(rm -rf x)"', DELETE),
+    ("delegated-dollar", "Bash", r'bash -c "echo \$(rm -rf x)"', DELETE),
+    ("escaped-parens", "Bash", r'echo "$(echo \) ; rm -rf x ; echo \()"', DELETE),
+    ("even-lf", "Bash", r'echo "a\\' + '\n' + r'" ; rm -rf x ; echo "b\\' + '\n"', DELETE),
+    ("even-crlf", "Bash", r'echo "a\\' + '\r\n' + r'" ; rm -rf x ; echo "b\\' + '\r\n"', DELETE),
+    ("even-drive", "Bash", r'echo "a\\' + '\n' + r'" /d/out', None),
+    ("nested-line", "Bash", "pwsh -Command 'echo x\\\nRemove-Item -Force -Recurse x'", DELETE),
+    ("ps-line", "PowerShell", 'Write-Output "a`' + '\n' + '" ; git tag -d old', "git tag delete"),
+    ("continued-sub", "Bash", 'echo "$\\\n(rm -rf x)"', DELETE),
+    ("drive-converted", "Bash", r'printf "a\"b" /d/out', None),
+    ("drive-word", "Bash", r'tool "a\" /d/out"', "Refused: '/d/out'"),
+    ("drive-sub", "Bash", r'echo "$(tool "a\" /d/out")"', "Refused: '/d/out'"),
+    ("drive-stdin", "Bash", r'printf "a\"b" <<< /d/out', "Refused: '/d/out'"),
+    ("continued-stdin", "Bash", 'cat <<< \\\n/d/out', "Refused: '/d/out'"),
+    # Bash ANSI-C quotes treat an escaped apostrophe as data. An ordinary
+    # single-quoted backslash at the end still closes at the next apostrophe.
+    ("ansi-delete", "Bash", r"echo $'\'' ; rm -rf x ; '\'", DELETE),
+    ("ansi-branch", "Bash", r"echo $'\'' ; git branch -D old ; '\'", "git branch delete"),
+    ("ansi-echo", "Bash", r"echo $'\'' ; rm -rf x ; echo \'", DELETE),
+    ("ansi-echo-branch", "Bash", r"echo $'\'' ; git branch -D old ; echo \'", "git branch delete"),
+    ("ansi-literal", "Bash", r"printf $'it\'s $(rm -rf x)'", None),
+    ("ansi-even", "Bash", r"echo $'\\' ; git branch -D old", "git branch delete"),
+    ("ansi-open", "Bash", r"echo $'\'", UNBALANCED),
+    ("ansi-sub", "Bash", r"echo $(echo $'\'' ; rm -rf x ; '\')", DELETE),
+    ("ansi-eval", "Bash", r"eval $'echo \'ok\' ; rm -rf x'", DELETE),
+    ("ansi-stdin", "Bash", r"echo $'\'' <<< /d/out", "Refused: '/d/out'"),
+    ("ansi-stdin-word", "Bash", r"cat <<< $'it\'s /d/out'", "Refused: '/d/out'"),
+    ("ansi-stdin-tab", "Bash", r"cat <<< $'\t/d/out'", "Refused: '/d/out'"),
+    ("ansi-stdin-end", "Bash", r"cat <<< $'it\'s fine' /d/out", None),
+    ("ansi-heredoc", "Bash", r"cat <<$'E\'O\'F'" + "\ntext\nE'O'F\nls /d/out", None),
+    ("ansi-empty", "Bash", "git update-ref refs/heads/x $'' HEAD", "git update-ref with an empty new value"),
+    ("ansi-double", "Bash", r"""echo "$'it\'s fine'" ok""", None),
+    ("ansi-unknown", OMIT, r"echo $'\'' ; rm -rf x ; '\'", "ambiguous ANSI-C quoting"),
+    ("ansi-encoded", "Bash", r"$'\x72m' -rf x", "unsupported ANSI-C escape"),
+    ("ansi-continued", "Bash", "echo $\\\n" + r"'\'' ; rm -rf x ; '\'", DELETE),
+    ("ansi-ps", "PowerShell", r"echo $'a\' ; git branch -D old", "git branch delete"),
+]
+
+
+@pytest.mark.parametrize("host", HOSTS)
+@pytest.mark.parametrize("case_id,tool,command,reason", QUOTE_CASES, ids=[row[0] for row in QUOTE_CASES])
+def test_shell_quotes(host: str, case_id: str, tool: object, command: str, reason: str | None) -> None:
+    proc = invoke(host, drive_token_payload(command, tool_name=tool), "main")
+    assert proc.stdout == ""
+    if reason is None:
+        assert (proc.returncode, proc.stderr) == (0, "")
+    else:
+        assert proc.returncode == 2, proc.stderr
+        assert proc.stderr.startswith(f"Blocked by main guard: {reason}"), proc.stderr
+        assert " | " not in proc.stderr, proc.stderr
+
+
 # Malformed or unrecognised payloads must fail CLOSED: any exit code other than
 # 2 is non-blocking, so "I could not parse this" has to mean "block".
 MALFORMED = [
