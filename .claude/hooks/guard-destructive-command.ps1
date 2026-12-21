@@ -467,9 +467,12 @@ function Split-Segments([string]$text, [string]$shell, [switch]$DriveWords, [swi
             $characterIndex = $substitution.End
             continue
         }
-        if ($ch -eq '$' -and $next -eq '$' -and $quote -eq '"') {
-            # Both shells read $$ as a variable of its own, so inside double
-            # quotes a parenthesis after it is text and opens nothing.
+        if ($ch -eq '$' -and $next -eq '$' -and $quote -eq '"' -and
+            ($shell -eq 'PowerShell' -or ($Heredoc -and $parents.Count -eq 0))) {
+            # $$ is a variable of its own, so the parenthesis after it is text
+            # in a PowerShell string and in a heredoc body. Bash still pairs
+            # that parenthesis when it reads an ordinary double-quoted word,
+            # so there it stays an opener.
             if ($parents.Count -eq 0) { [void]$buffer.Append('$$') }
             $characterIndex++
             continue

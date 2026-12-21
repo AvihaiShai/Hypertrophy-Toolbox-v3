@@ -898,14 +898,20 @@ QUOTE_CASES = [
     ("heredoc-literal", "Bash", "cat <<'EOF'\n'`rm -rf x`' '$(rm -rf x)'\nEOF", None),
     ("heredoc-literal-backslash", "Bash", "cat <<\\EOF\n'$(rm -rf x)'\nEOF", None),
     ("heredoc-literal-double", "Bash", 'cat <<"EOF"\n\'`rm -rf x`\'\nEOF', None),
-    # Both shells read $$ as a variable of its own. Inside double quotes the
-    # parenthesis after it is text, so it cannot hold the quote open.
-    ("pair-bash", "Bash", 'echo "$$(" ; rm -rf x ; echo ")"', DELETE),
+    # $$ is a variable of its own. PowerShell then reads the parenthesis after
+    # it as text, in a string as in a here-string, so it cannot hold the quote
+    # open. A Bash heredoc body expands the same way.
     ("pair-ps", "PowerShell", 'Write-Output "$$(" ; Remove-Item -Recurse -Force x ; Write-Output ")"', DELETE),
-    ("pair-sub", "Bash", 'echo "$$$(rm -rf x)"', DELETE),
     ("pair-sub-ps", "PowerShell", 'Write-Output "$$$(git branch -D old)"', BRANCH),
-    ("pair-text", "Bash", 'echo "pid $$ ($$)"', None),
-    ("pair-heredoc", "Bash", "cat <<EOF\n'$$(rm -rf x)'\nEOF", None),
+    ("pair-heredoc", "Bash", "cat <<EOF\n$$(' `rm -rf x` ')\nEOF", DELETE),
+    ("pair-heredoc-sub", "Bash", "cat <<EOF\n'$$$(rm -rf x)'\nEOF", DELETE),
+    ("pair-heredoc-text", "Bash", "cat <<EOF\n'$$(rm -rf x)'\nEOF", None),
+    # Bash still pairs that parenthesis when it reads an ordinary double-quoted
+    # word, so the first row is one word and runs nothing. Measured in Bash.
+    ("pair-bash", "Bash", 'echo "$$(" ; rm -rf x ; echo ")"', None),
+    ("pair-bash-quote", "Bash", """echo "$$( '"' )" ; rm -rf x ; echo \\'""", DELETE),
+    ("pair-bash-sub", "Bash", 'echo "$$$(rm -rf x)"', DELETE),
+    ("pair-bash-text", "Bash", 'echo "pid $$ ($$)"', None),
     # #997. A PowerShell here-string closes only at its footer opening a line.
     ("here-delete", "PowerShell", "Write-Output @'\n'\n'@ ; Remove-Item -Recurse -Force x ; Write-Output `'", DELETE),
     ("here-branch", "PowerShell", "Write-Output @'\n'\n'@ ; git branch -D old ; Write-Output `'", BRANCH),
