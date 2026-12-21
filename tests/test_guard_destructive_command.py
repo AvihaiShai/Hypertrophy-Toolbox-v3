@@ -251,7 +251,7 @@ CASES = [
     ("git push -f origin HEAD", "main", "deny"),
     ("git push --force-with-lease origin HEAD", "main", "deny"),
     ("git push --delete origin wt/foo", "main", "deny"),
-    # --- index and branch surgery is confirmable -----------------------------
+    # --- index and forced checkout are confirmable in the main profile ------
     ("git rm -r --cached .idea", "main", "ask"),
     ("git rm --cached --dry-run x", "main", "allow"),
     ("git rm src/foo.py", "main", "ask"),
@@ -286,8 +286,8 @@ CASES = [
     # --- aggregation: an early ask must never mask a later deny --------------
     ("rm -r a && rm -rf b", "main", "deny"),
     ("git rm file ; git reset --hard HEAD", "main", "deny"),
-    ("git branch -D old && git push --force origin main", "main", "deny"),
-    ("git worktree remove ../wt && git status", "main", "deny"),
+    ("git checkout -f old && git push --force origin main", "main", "deny"),
+    ("git worktree prune && git status", "main", "deny"),
     ("git status && git log --oneline -5", "main", "allow"),
     # --- delegated execution: the nested command must be scanned too ---------
     ('sh -c "rm -rf tmp"', "main", "deny"),
@@ -393,110 +393,9 @@ CASES = [
     (".venv/Scripts/python.exe -m pytest -q", "main", "allow"),
     ("npm run build:css", "main", "allow"),
     ("gh pr list --state all --limit 20", "main", "allow"),
-    # --- worktree-retention hold: prohibited, so deny rather than ask -------
-    # These deny in BOTH profiles and in every permission mode; the matrix in
-    # test_retention_hold_verdict_is_mode_and_profile_independent pins that.
-    # The rows here also pin the option variants and the neighbours that must
-    # stay allowed.
-    #
-    # git worktree remove. `git worktree -h` gives it `[-f] <worktree>` and no
-    # dry-run option at all, so the generic Test-DryRun exemption -- which
-    # matches a bare --dry-run/-n/--whatif token anywhere -- must not reach it.
-    ("git worktree remove ../wt", "main", "deny"),
-    ("git worktree remove ../wt", "agent", "deny"),
-    ("git worktree remove -f ../wt", "main", "deny"),
-    ("git worktree remove --force ../wt", "main", "deny"),
-    # Bare form: exactly one token after the subcommand, which is where a
-    # single-element array unrolls to a scalar string and $rest[0] becomes 'r'.
-    ("git worktree remove", "main", "deny"),
-    ("git -C ../wt worktree remove ../wt", "main", "deny"),
-    ("git worktree remove -n ../wt", "main", "deny"),
-    ("git worktree remove --dry-run ../wt", "main", "deny"),
-    ("git worktree remove ../wt --whatif", "main", "deny"),
+    # Other worktree operations remain usable alongside the prune rule.
     ("git worktree add ../wt -b feat origin/main", "main", "allow"),
     ("git worktree repair", "main", "allow"),
-    #
-    # Branch deletion. -d and -D both delete, short options bundle, and git's
-    # parse-opt accepts any unambiguous abbreviation of --delete.
-    ("git branch -d wt/foo", "main", "deny"),
-    ("git branch -d wt/foo", "agent", "deny"),
-    ("git branch -D wt/foo", "main", "deny"),
-    ("git branch --delete wt/foo", "main", "deny"),
-    ("git branch --delete --force wt/foo", "main", "deny"),
-    ("git branch -rd origin/wt/foo", "main", "deny"),
-    ("git branch -dr origin/wt/foo", "main", "deny"),
-    ("git branch -rD origin/wt/foo", "main", "deny"),
-    ("git branch --del wt/foo", "main", "deny"),
-    ("git branch --d wt/foo", "main", "deny"),
-    # git branch has no -n and no --dry-run, so neither token exempts anything.
-    ("git branch -d -n wt/foo", "main", "deny"),
-    ("git branch --delete --dry-run wt/foo", "main", "deny"),
-    ("git -C ../wt branch -D wt/foo", "main", "deny"),
-    # Listing, renaming, copying and creating are untouched.
-    ("git branch", "main", "allow"),
-    ("git branch -a", "main", "allow"),
-    ("git branch -vv", "main", "allow"),
-    ("git branch --show-current", "main", "allow"),
-    ("git branch --list wt/*", "main", "allow"),
-    ("git branch --merged origin/main", "main", "allow"),
-    ("git branch --no-merged origin/main", "main", "allow"),
-    ("git branch --sort=-committerdate", "main", "allow"),
-    ("git branch --format=%(refname)", "main", "allow"),
-    ("git branch --contains HEAD", "main", "allow"),
-    ("git branch -m old new", "main", "allow"),
-    ("git branch -c old copy", "main", "allow"),
-    ("git branch feat origin/main", "main", "allow"),
-    #
-    # Tag deletion. This subcommand is the reason the generic dry-run exemption
-    # cannot be reused: `-n[<num>]` is git tag's annotation-line count, so
-    # Test-DryRun reads the bare -n of `git tag -n -d v1` as a dry run and would
-    # wave through a command that still deletes the tag.
-    ("git tag -d v1", "main", "deny"),
-    ("git tag -d v1", "agent", "deny"),
-    ("git tag --delete v1", "main", "deny"),
-    ("git tag --del v1", "main", "deny"),
-    ("git tag -n -d v1", "main", "deny"),
-    ("git tag -d -n v1", "main", "deny"),
-    ("git tag --dry-run -d v1", "main", "deny"),
-    ("git tag", "main", "allow"),
-    ("git tag -l v1*", "main", "allow"),
-    ("git tag -n5 -l", "main", "allow"),
-    ("git tag -a v1 -m release", "main", "allow"),
-    ("git tag --points-at HEAD", "main", "allow"),
-    ("git tag --column", "main", "allow"),
-    ("git tag -v v1", "main", "allow"),
-    #
-    # update-ref deletion. There is NO --delete long option here, and --d/--de
-    # are ambiguous with --deref/--no-deref, so only the short -d spells
-    # deletion -- which is why this subcommand does not share the long-option
-    # prefix helper. --stdin carries updates the guard cannot read, so it denies
-    # as unclassifiable rather than being guessed at.
-    ("git update-ref -d refs/heads/wt/foo", "main", "deny"),
-    ("git update-ref -d refs/heads/wt/foo", "agent", "deny"),
-    ("git update-ref -d refs/heads/wt/foo abc123", "main", "deny"),
-    ("git update-ref -dz refs/heads/wt/foo", "main", "deny"),
-    ("git update-ref --stdin", "main", "deny"),
-    ("git update-ref --stdin -z", "main", "deny"),
-    ("git update-ref --s", "main", "deny"),
-    ("git update-ref -m reason -d refs/heads/wt/foo", "main", "deny"),
-    # `git update-ref <ref> ""` deletes by writing an empty new value. The
-    # tokenizer preserves the empty quoted argument so the new-value deletion
-    # cannot be mistaken for an ordinary update.
-    ('git update-ref refs/heads/wt/foo ""', "main", "deny"),
-    ("git update-ref -d -n refs/heads/wt/foo", "main", "deny"),
-    ("git update-ref --dry-run -d refs/heads/wt/foo", "main", "deny"),
-    # -m consumes the next token as the reflog reason, so it is never an
-    # operand; these are ordinary two- and three-operand updates.
-    ("git update-ref refs/archive/wt-foo abc123", "main", "allow"),
-    ("git update-ref --no-deref refs/archive/x abc123", "main", "allow"),
-    ("git update-ref -m archive refs/archive/x abc123 def456", "main", "allow"),
-    #
-    # symbolic-ref deletion.
-    ("git symbolic-ref -d refs/heads/x", "main", "deny"),
-    ("git symbolic-ref --delete refs/heads/x", "main", "deny"),
-    ("git symbolic-ref --d refs/heads/x", "main", "deny"),
-    ("git symbolic-ref HEAD", "main", "allow"),
-    ("git symbolic-ref -q --short HEAD", "main", "allow"),
     #
     # A refspec with an empty source deletes the remote ref, which the existing
     # --delete check does not cover. A source-bearing colon refspec is an
@@ -507,17 +406,17 @@ CASES = [
     ("git push origin HEAD:refs/heads/feat", "agent", "deny"),
     #
     # Chaining and delegation: an allow or an ask must never mask the deny.
-    ("git status && git worktree remove ../wt", "main", "deny"),
-    ("git worktree remove ../wt && git status", "agent", "deny"),
-    ("git branch -d a; git branch -d b", "main", "deny"),
-    ("git log --oneline | head -5 && git tag -d v1", "main", "deny"),
-    ("git rm src/foo.py && git branch -D old", "main", "deny"),
-    ('sh -c "git worktree remove ../wt"', "main", "deny"),
-    ('bash -lc "git branch -D wt/foo"', "main", "deny"),
-    ('cmd /c "git update-ref -d refs/heads/x"', "main", "deny"),
-    ("xargs -I {} git branch -D {}", "main", "deny"),
-    ('bash -c "sh -c \'git tag -d v1\'"', "main", "deny"),
-    ("git\\ branch -D wt/foo", "main", "deny"),
+    ("git status && git push origin :old", "main", "deny"),
+    ("git worktree prune && git status", "agent", "deny"),
+    ("git reset --hard HEAD; git worktree prune", "main", "deny"),
+    ("git log --oneline | head -5 && git worktree prune", "main", "deny"),
+    ("git rm src/foo.py && git worktree prune", "main", "deny"),
+    ('sh -c "git push origin :old"', "main", "deny"),
+    ('bash -lc "git worktree prune"', "main", "deny"),
+    ('cmd /c "git reset --hard HEAD"', "main", "deny"),
+    ("xargs -I {} git reset --hard {}", "main", "deny"),
+    ('bash -c "sh -c \'git worktree prune\'"', "main", "deny"),
+    ("git\\ reset --hard HEAD", "main", "deny"),
     ("git for-each-ref refs/heads", "main", "allow"),
     # --- rev 2: option values, negation and ordering in the push dry-run ---
     # Test-DryRun matches a bare --dry-run/-n token anywhere in the list, so
@@ -560,39 +459,13 @@ CASES = [
     ("git push -4 origin HEAD", "main", "allow"),
     ("git push --signed=if-asked origin HEAD", "main", "allow"),
     #
-    # --- rev 2: update-ref deletes by VALUE, not only by operand count ------
-    # `<refname> <new-oid>` deletes whenever the new value is the empty string
-    # or the all-zero object id, and both of those are two-operand calls.
-    ('git update-ref refs/heads/wt-example "" 1111111111111111111111111111111111111111', "main", "deny"),
-    ('git update-ref refs/heads/wt-example ""', "main", "deny"),
-    ("git update-ref refs/heads/wt-example 0000000000000000000000000000000000000000", "main", "deny"),
-    ("git update-ref refs/heads/wt-example 0000000000000000000000000000000000000000", "agent", "deny"),
-    ("git update-ref refs/heads/wt-example 0000000000000000000000000000000000000000 1111111111111111111111111111111111111111", "main", "deny"),
-    ("git update-ref -m retire refs/heads/wt-example 0000000000000000000000000000000000000000", "main", "deny"),
-    ("git update-ref refs/heads/wt-example 0", "main", "deny"),
-    ("git update-ref -- refs/heads/wt-example 0000000000000000000000000000000000000000", "main", "deny"),
-    # An unexpanded expansion could be the empty string or the null oid, so it
-    # cannot be classified and denies.
-    ("git update-ref refs/heads/wt-example $SHA", "main", "deny"),
-    # No documented form takes four operands.
-    ("git update-ref refs/heads/wt-example 1111111111111111111111111111111111111111 1111111111111111111111111111111111111111 extra", "main", "deny"),
-    # The empty position has to survive delegation and chaining too.
-    ('sh -c \'git update-ref refs/heads/wt-example "" 1111111111111111111111111111111111111111\'', "main", "deny"),
-    ("git status && git update-ref refs/heads/wt-example 0000000000000000000000000000000000000000", "main", "deny"),
-    # An all-zero OLD value is the "must not exist yet" guard on a creation.
-    # Only the NEW value position means deletion.
-    ("git update-ref refs/archive/wt-foo 1111111111111111111111111111111111111111 0000000000000000000000000000000000000000", "main", "allow"),
-    ("git update-ref refs/archive/wt-foo 1111111111111111111111111111111111111111", "main", "allow"),
-    ("git update-ref refs/archive/wt-foo 0abc123", "main", "allow"),
-    ("git update-ref -m archive refs/archive/x 1111111111111111111111111111111111111111 1111111111111111111111111111111111111111", "main", "allow"),
-    #
-    # --- rev 2: empty argument positions survive tokenization ---------------
-    # Dropping an empty quoted argument is what made the update-ref deletion
-    # above read as an ordinary two-operand update. Preserving it must not
-    # disturb anything else, and an empty token is never an executable.
+    # Empty arguments occupy positions. Losing the value of -o would
+    # hide the force flag, even in delegated commands.
+    ('sh -c \'git push -o "" --force origin HEAD\'', "main", "deny"),
+    ("git status && git push --mirror origin", "main", "deny"),
     ('rm -rf ""', "main", "deny"),
     ('xargs "" rm -rf', "main", "deny"),
-    ('git "" branch -D wt/foo', "main", "deny"),
+    ('git "" reset --hard HEAD', "main", "deny"),
     # An absent command argument and an explicitly empty one are the same
     # malformed call.
     ('sh -c ""', "main", "deny"),
@@ -784,27 +657,27 @@ QUOTE_CASES = [
     # Additional controls derived from argument boundaries and rule targets.
     ("missing", OMIT, r'echo "a\"b"', UNBALANCED),
     ("wrong-case", "bash", r'echo "a\"b"', UNBALANCED),
-    ("ambiguous", OMIT, r'echo \" ; git tag -d old ; echo \"', "ambiguous quoting"),
+    ("ambiguous", OMIT, r'echo \" ; git reset --hard HEAD ; echo \"', "ambiguous quoting"),
     ("missing-opener", OMIT, r'echo "\$(" ; rm -rf x ; echo ")"', "ambiguous quoting"),
     ("unknown-opener", "Other", 'echo "`$(" ; rm -rf x ; echo ")"', "ambiguous quoting"),
     ("odd-open", "Bash", r'printf "end\"', UNBALANCED),
     ("odd-three", "Bash", r'printf "a\\\"b"', None),
-    ("even-four", "Bash", r'printf "end\\\\" && git branch -D old', "git branch delete"),
+    ("even-four", "Bash", r'printf "end\\\\" && git worktree prune', "git worktree prune retires worktree registrations"),
     ("literal", "Bash", r"""printf 'a\"$(rm -rf x)'""", None),
-    ("apostrophe", "Bash", r"echo \' | git tag -d old | echo \'", "git tag delete"),
-    ("empty-ref", "Bash", r'echo \" && git update-ref refs/heads/x "" HEAD && echo \"', "git update-ref with an empty new value"),
+    ("apostrophe", "Bash", r"echo \' | git reset --hard HEAD | echo \'", "git reset --hard discards working-tree changes"),
+    ("empty-option", "Bash", r'echo \" && git push -o "" --force origin HEAD && echo \"', "force push rewrites remote history:"),
     ("eval-bash", "Bash", r"""eval 'printf "a\"b"'""", None),
-    ("eval-ps", "PowerShell", r"""eval 'Write-Output "a\" ; git branch -D old'""", "git branch delete"),
+    ("eval-ps", "PowerShell", r"""eval 'Write-Output "a\" ; git worktree prune'""", "git worktree prune retires worktree registrations"),
     ("cmd-c", "Bash", r"""cmd /c 'echo "a\" & rmdir /s /q tmp'""", DELETE),
     ("cmd-k", "Bash", r"""cmd /k 'echo "a\" & rmdir /s /q tmp'""", DELETE),
-    ("xargs-bash", "PowerShell", r"""xargs bash -c 'echo \" ; git tag -d old ; echo \"'""", "git tag delete"),
+    ("xargs-bash", "PowerShell", r"""xargs bash -c 'echo \" ; git reset --hard HEAD ; echo \"'""", "git reset --hard discards working-tree changes"),
     ("ps-literal", "PowerShell", r'Write-Output "C:\temp\"', None),
     ("ps-escape", "PowerShell", 'Write-Output "a`"b"', None),
     ("ps-doubled", "PowerShell", """bash -c 'echo ''rm -rf tmp'''""", None),
     ("ps-doubled-double", "PowerShell", 'bash -c "echo ""rm -rf tmp"""', None),
-    ("ps-boundary", "PowerShell", 'echo `" ; git tag -d old ; echo `"', "git tag delete"),
+    ("ps-boundary", "PowerShell", 'echo `" ; git reset --hard HEAD ; echo `"', "git reset --hard discards working-tree changes"),
     ("inner-close", "Bash", r'echo "$(printf "a\")b")"', None),
-    ("inner-verb", "Bash", r'echo "$(echo \" ; git branch -D old ; echo \")"', "git branch delete"),
+    ("inner-verb", "Bash", r'echo "$(echo \" ; git worktree prune ; echo \")"', "git worktree prune retires worktree registrations"),
     ("literal-dollar", "Bash", r'echo "\$(rm -rf x)"', None),
     ("literal-opener", "Bash", r'echo "\$(" ; rm -rf x ; echo ")"', DELETE),
     ("ps-literal-opener", "PowerShell", 'echo "`$(" ; rm -rf x ; echo ")"', DELETE),
@@ -815,7 +688,7 @@ QUOTE_CASES = [
     ("even-crlf", "Bash", r'echo "a\\' + '\r\n' + r'" ; rm -rf x ; echo "b\\' + '\r\n"', DELETE),
     ("even-drive", "Bash", r'echo "a\\' + '\n' + r'" /d/out', None),
     ("nested-line", "Bash", "pwsh -Command 'echo x\\\nRemove-Item -Force -Recurse x'", DELETE),
-    ("ps-line", "PowerShell", 'Write-Output "a`' + '\n' + '" ; git tag -d old', "git tag delete"),
+    ("ps-line", "PowerShell", 'Write-Output "a`' + '\n' + '" ; git reset --hard HEAD', "git reset --hard discards working-tree changes"),
     ("continued-sub", "Bash", 'echo "$\\\n(rm -rf x)"', DELETE),
     ("drive-converted", "Bash", r'printf "a\"b" /d/out', None),
     ("drive-word", "Bash", r'tool "a\" /d/out"', "Refused: '/d/out'"),
@@ -825,11 +698,11 @@ QUOTE_CASES = [
     # Bash ANSI-C quotes treat an escaped apostrophe as data. An ordinary
     # single-quoted backslash at the end still closes at the next apostrophe.
     ("ansi-delete", "Bash", r"echo $'\'' ; rm -rf x ; '\'", DELETE),
-    ("ansi-branch", "Bash", r"echo $'\'' ; git branch -D old ; '\'", "git branch delete"),
+    ("ansi-prune", "Bash", r"echo $'\'' ; git worktree prune ; '\'", "git worktree prune retires worktree registrations"),
     ("ansi-echo", "Bash", r"echo $'\'' ; rm -rf x ; echo \'", DELETE),
-    ("ansi-echo-branch", "Bash", r"echo $'\'' ; git branch -D old ; echo \'", "git branch delete"),
+    ("ansi-echo-prune", "Bash", r"echo $'\'' ; git worktree prune ; echo \'", "git worktree prune retires worktree registrations"),
     ("ansi-literal", "Bash", r"printf $'it\'s $(rm -rf x)'", None),
-    ("ansi-even", "Bash", r"echo $'\\' ; git branch -D old", "git branch delete"),
+    ("ansi-even", "Bash", r"echo $'\\' ; git worktree prune", "git worktree prune retires worktree registrations"),
     ("ansi-open", "Bash", r"echo $'\'", UNBALANCED),
     ("ansi-sub", "Bash", r"echo $(echo $'\'' ; rm -rf x ; '\')", DELETE),
     ("ansi-eval", "Bash", r"eval $'echo \'ok\' ; rm -rf x'", DELETE),
@@ -838,12 +711,12 @@ QUOTE_CASES = [
     ("ansi-stdin-tab", "Bash", r"cat <<< $'\t/d/out'", "Refused: '/d/out'"),
     ("ansi-stdin-end", "Bash", r"cat <<< $'it\'s fine' /d/out", None),
     ("ansi-heredoc", "Bash", r"cat <<$'E\'O\'F'" + "\ntext\nE'O'F\nls /d/out", None),
-    ("ansi-empty", "Bash", "git update-ref refs/heads/x $'' HEAD", "git update-ref with an empty new value"),
+    ("ansi-empty", "Bash", "git push -o $'' --force origin HEAD", "force push rewrites remote history:"),
     ("ansi-double", "Bash", r"""echo "$'it\'s fine'" ok""", None),
     ("ansi-unknown", OMIT, r"echo $'\'' ; rm -rf x ; '\'", "ambiguous ANSI-C quoting"),
     ("ansi-encoded", "Bash", r"$'\x72m' -rf x", "unsupported ANSI-C escape"),
     ("ansi-continued", "Bash", "echo $\\\n" + r"'\'' ; rm -rf x ; '\'", DELETE),
-    ("ansi-ps", "PowerShell", r"echo $'a\' ; git branch -D old", "git branch delete"),
+    ("ansi-ps", "PowerShell", r"echo $'a\' ; git worktree prune", "git worktree prune retires worktree registrations"),
 ]
 
 
@@ -897,7 +770,6 @@ def test_unknown_command_field_is_still_inspected(host: str) -> None:
     [
         ("MSYS_NO_PATHCONV=1 git status", "deny"),
         ("setx MSYS2_ARG_CONV_EXCL *", "deny"),
-        ("git worktree remove ../wt", "deny"),
         ("git rm src/foo.py", "deny"),
         ("rm -r tmp", "deny"),
         ("rm -rf tmp", "deny"),
@@ -921,17 +793,10 @@ def test_missing_permission_mode_denies_confirmation_tier(host: str) -> None:
 
 
 RETENTION_HOLD = [
-    ("git worktree remove ../wt", "deny"),
     ("git worktree prune", "deny"),
-    ("git branch -D wt/foo", "deny"),
-    ("git branch --delete wt/foo", "deny"),
-    ("git tag -d v1", "deny"),
-    ("git update-ref -d refs/heads/wt/foo", "deny"),
-    ("git symbolic-ref --delete refs/heads/x", "deny"),
     ("git push origin :wt/foo", "deny"),
     ("git push origin +:refs/heads/wt-example", "deny"),
     ("git push --dry-run --no-dry-run origin :wt/foo", "deny"),
-    ("git update-ref refs/heads/wt-example 0000000000000000000000000000000000000000", "deny"),
     ("git push --del origin wt-example", "deny"),
     ("git push -4d origin wt-example", "deny"),
     # xargs re-opens the argument list, so push and prune dry-run proofs are no
@@ -944,9 +809,6 @@ RETENTION_HOLD = [
     # The neighbours must stay reachable under every mode too, or the hold
     # would be indistinguishable from a guard that simply blocks git.
     ("git worktree list", "allow"),
-    ("git branch --show-current", "allow"),
-    ("git tag -l v1*", "allow"),
-    ("git update-ref refs/archive/x abc123", "allow"),
     ("git push --dry-run origin :wt/foo", "allow"),
 ]
 
@@ -1483,13 +1345,13 @@ def test_a_benign_command_field_cannot_shield_a_second_one(host, profile):
         {
             "tool_name": "Bash",
             "permission_mode": "default",
-            "tool_input": {"command": "git status --short", "code": "git branch -D wt/foo"},
+            "tool_input": {"command": "git status --short", "code": "git worktree prune"},
         }
     )
     proc = invoke(host, payload, profile)
     where = f"profile={profile}"
     assert proc.returncode == 2, f"{where}: {proc.stdout}{proc.stderr}"
-    assert "git branch delete retires a ref" in proc.stderr, f"{where}: {proc.stderr}"
+    assert "git worktree prune retires worktree registrations" in proc.stderr, f"{where}: {proc.stderr}"
     assert "failing closed" not in proc.stderr, f"{where}: {proc.stderr}"
     # `description` is free text alongside a real command field. On its own it
     # leaves no command field at all, which MALFORMED pins as a fail-closed
@@ -1498,7 +1360,7 @@ def test_a_benign_command_field_cannot_shield_a_second_one(host, profile):
         {
             "tool_name": "Bash",
             "permission_mode": "default",
-            "tool_input": {"command": "git status --short", "description": "git branch -D wt/foo"},
+            "tool_input": {"command": "git status --short", "description": "git worktree prune"},
         }
     )
     assert invoke(host, benign, profile).returncode == 0, where
@@ -1592,12 +1454,12 @@ def test_the_supported_profile_spellings_still_resolve(host, arguments, expected
 # field was found, so a payload pairing a benign declared field with a renamed or
 # additional command-bearing one had that second field examined by nothing.
 MIXED_FIELD_PAYLOADS = [
-    ({"command": "git status --short", "shellLine": "git branch -D wt/foo"}, 2),
-    ({"script": "git status --short", "shellLine": "git branch -D wt/foo"}, 2),
-    ({"command": "git status --short", "code": "git branch -D wt/foo"}, 2),
-    ({"zzz": "git status --short", "shellLine": "git branch -D wt/foo"}, 2),
+    ({"command": "git status --short", "shellLine": "git worktree prune"}, 2),
+    ({"script": "git status --short", "shellLine": "git worktree prune"}, 2),
+    ({"command": "git status --short", "code": "git worktree prune"}, 2),
+    ({"zzz": "git status --short", "shellLine": "git worktree prune"}, 2),
     # description stays free-text metadata, with a real command field present.
-    ({"command": "git status --short", "description": "git branch -D wt/foo"}, 0),
+    ({"command": "git status --short", "description": "git worktree prune"}, 0),
     # A non-string field alongside a benign command is not a command.
     ({"command": "git status --short", "timeout": 120}, 0),
     ({"command": "git status --short", "script": "git status", "note": "git log -1"}, 0),
@@ -1615,7 +1477,7 @@ def test_every_string_field_of_tool_input_is_classified(host, profile, fields, e
     where = f"fields={sorted(fields)} profile={profile}"
     assert proc.returncode == expected, f"{where}: {proc.stdout}{proc.stderr}"
     if expected == 2:
-        assert "git branch delete retires a ref" in proc.stderr, f"{where}: {proc.stderr}"
+        assert "git worktree prune retires worktree registrations" in proc.stderr, f"{where}: {proc.stderr}"
         # A verdict, not a crash or a fail-closed bail-out.
         assert "failing closed" not in proc.stderr, f"{where}: {proc.stderr}"
 
@@ -1712,7 +1574,7 @@ def test_a_subagent_payload_still_allows_read_only_work(host, mode):
 def test_the_retention_hold_is_unaffected_by_agent_identity(host, mode):
     # The hold already denied under every profile and mode; identity must not
     # change that in either direction.
-    for command in ("git worktree remove ../wt", "git branch -D wt/foo", "git push origin :wt/foo"):
+    for command in ("git worktree prune", "git push --mirror origin", "git push origin :wt/foo"):
         for kwargs in ({}, {"agent_id": "agent_01HZX"}):
             proc = invoke_identified(host, command, "main", mode=mode, **kwargs)
             assert proc.returncode == 2, f"{context(command, 'main', mode)}: {proc.stdout}{proc.stderr}"

@@ -75,8 +75,8 @@ Constraints to know before acting. Decisions and obligations live in queue §0.2
   [`WORKTREE_CLEANUP_PLAN.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/ai_workflow/WORKTREE_CLEANUP_PLAN.md) §1.2 operation order no
   longer binds. The standing rule and the limits accepted at closure are in
   [CLAUDE.md](../CLAUDE.md#checkout-isolation-and-retirement). Any additional worktree or clone needs explicit owner approval.
-  The guard still denies worktree removal and branch or ref deletion, so retirement is an owner
-  action. Retained refs are in [`worktree_cleanup/CLOSEOUT.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/worktree_cleanup/CLOSEOUT.md) §20.
+  Retirement remains an owner action regardless of command coverage.
+  Retained refs are in [`worktree_cleanup/CLOSEOUT.md`](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/worktree_cleanup/CLOSEOUT.md) §20.
 - **Sequencing.** Application-factory, service-extraction and dependency-group slices each still
   need their own gates, and WS5 implementation is eligible only after its manifest and
   applicable gates are approved (Q8(a) in

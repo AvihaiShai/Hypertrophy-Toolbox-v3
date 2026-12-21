@@ -20,16 +20,12 @@ Windows PowerShell 5.1 decodes a BOM-less .ps1 as CP1252. A UTF-8 em dash
 producing a parser error, exit code 1, and a guard that silently fails open.
 tests/test_guard_destructive_command.py pins this.
 
-Worktree-retention hold: worktree removal and branch, tag, symbolic-ref,
-update-ref and remote-ref deletion deny in both profiles and every permission
-mode. Destructive push forms, worktree prune and git rm are exempt only for a
-proven dry run from their own option parsers. Every one of those three
-proofs is voided by xargs anywhere in the same segment: xargs appends
-arguments the guard never sees, and the last of --dry-run / --no-dry-run
-wins. Other retention checks precede the generic dry-run exemption;
-those subcommands have no dry-run option, and git tag -n means annotation lines.
-This is bounded Claude-tool coverage; opaque scripts, non-Claude tools and
-non-delete ref retirement remain outside it.
+Remote ref deletion, destructive pushes and worktree pruning deny in both
+profiles. Push, prune and git rm each require their own dry-run proof for
+an exemption. xargs in the same segment can append unseen arguments and
+invalidate that proof (the last dry-run flag wins).
+Project Bash rules cover selected local ref deletion and worktree removal
+forms separately. This hook does not inspect script contents.
 
 Drive-token rule: a POSIX drive path such as /d/x that reaches a native
 Windows program unconverted resolves against the root of the CURRENT drive
@@ -302,12 +298,10 @@ function Split-Segments([string]$text, [string]$shell, [switch]$DriveWords) {
     $tokens = New-Object System.Collections.ArrayList
     $buffer = New-Object System.Text.StringBuilder
     $quote = [char]0
-    # An EMPTY quoted argument is a real argument position. Dropping it makes
-    # `git update-ref <ref> "" <old-oid>` -- which deletes the ref -- read as an
-    # ordinary two-operand update. A hashtable is used rather than a plain
-    # variable because a nested function assigning to a parent-scope variable
-    # would only create its own local copy; mutating a hashtable property does
-    # reach the caller.
+    # Empty quoted arguments occupy positions. In git push -o "" --force,
+    # dropping the empty value would turn --force into the value of -o.
+    # A nested function can mutate a shared hashtable property, whereas
+    # assigning to a parent-scope variable would create a local copy.
     $quoted = @{ Seen = $false }
 
     function Complete-Token {
@@ -694,136 +688,6 @@ function Get-GitPushParse([string[]]$pushArgs) {
     return $state
 }
 
-function Test-LongOptionPrefix([string]$token, [string]$name) {
-    # git's parse-opt accepts any UNAMBIGUOUS abbreviation of a long option, so
-    # `git branch --del x` deletes exactly as `--delete` does and must classify
-    # the same way. Callers pass only names that are unambiguous WITHIN their
-    # own subcommand; `git update-ref` deliberately does not use this helper,
-    # because there `--d` is ambiguous between --deref and --no-deref and there
-    # is no --delete long option at all.
-    # A `--no-` negation never matches: it starts with n, so the safe direction
-    # (classify as the deleting form) is what an operator gets.
-    if ($token -cnotmatch '^--[a-z-]+$') { return $false }
-    $given = $token.Substring(2)
-    if ($given.Length -eq 0) { return $false }
-    return $name.StartsWith($given)
-}
-
-function Test-GitBranchDelete([string[]]$branchArgs) {
-    # git branch [<options>] [-r] (-d | -D) <branch-name>...
-    # Verified against `git branch -h`: -d/--delete deletes a merged branch, -D
-    # deletes regardless, and NO other short option of git branch is spelled d
-    # in either case. Short options bundle, so -rd and -dr are the same call.
-    # There is no --dry-run and no -n, which is why this runs before the
-    # generic Test-DryRun exemption.
-    # `--no-delete` is not credited: writing `--delete --no-delete` is not a
-    # real invocation, and refusing to reason about it keeps the failure on the
-    # deny side.
-    foreach ($t in $branchArgs) {
-        if (Test-ShortFlag $t 'd') { return $true }
-        if (Test-ShortFlag $t 'D') { return $true }
-        if (Test-LongOptionPrefix $t 'delete') { return $true }
-    }
-    return $false
-}
-
-function Test-GitTagDelete([string[]]$tagArgs) {
-    # git tag -d <tagname>...
-    # Verified against `git tag -h`. This subcommand is exactly why the generic
-    # dry-run exemption cannot be reused: `-n[<num>]` prints annotation lines,
-    # so Test-DryRun reads the bare `-n` of `git tag -n -d v1` as a dry run and
-    # would exempt a command that still deletes the tag. git tag has no
-    # --dry-run in any form.
-    foreach ($t in $tagArgs) {
-        if (Test-ShortFlag $t 'd') { return $true }
-        if (Test-LongOptionPrefix $t 'delete') { return $true }
-    }
-    return $false
-}
-
-function Test-GitSymbolicRefDelete([string[]]$symArgs) {
-    # git symbolic-ref --delete [-q] <name>
-    # Verified against `git symbolic-ref -h`: long options are --delete,
-    # --quiet, --short, --recurse and --no-recurse, so --d is unambiguous.
-    # No dry-run option exists.
-    foreach ($t in $symArgs) {
-        if (Test-ShortFlag $t 'd') { return $true }
-        if (Test-LongOptionPrefix $t 'delete') { return $true }
-    }
-    return $false
-}
-
-function Get-GitUpdateRefDenial([string[]]$refArgs) {
-    # git update-ref [<options>] -d <refname> [<old-oid>]
-    #   or:          [<options>]    <refname> <new-oid> [<old-oid>]
-    #   or:          [<options>] --stdin [-z] [--batch-updates]
-    # Verified against `git update-ref -h`. Returns a deny reason, or $null
-    # when the call is not a ref deletion.
-    #
-    # Three option facts drive this parser:
-    #   * There is NO --delete long option, and --d/--de are ambiguous with
-    #     --deref/--no-deref, so ONLY the short -d spells deletion. Passing
-    #     'delete' to Test-LongOptionPrefix here would be wrong.
-    #   * -m consumes the next token as the reflog reason, so that token is a
-    #     value and never an operand.
-    #   * There is no --dry-run and no -n, so the generic exemption must not
-    #     reach this subcommand.
-    #   * Counting operands is NOT enough. `<refname> <new-oid>` deletes the ref
-    #     whenever <new-oid> is the empty string or the all-zero object id, and
-    #     both of those are two-operand calls. The new value is inspected.
-    $operands = New-Object System.Collections.ArrayList
-    $i = 0
-    while ($i -lt $refArgs.Count) {
-        $t = $refArgs[$i]
-        if ($t -eq '--') {
-            $i++
-            while ($i -lt $refArgs.Count) { [void]$operands.Add($refArgs[$i]); $i++ }
-            break
-        }
-        if ($t -eq '-m') {
-            if ($i + 1 -ge $refArgs.Count) {
-                return 'git update-ref -m is missing its reason and cannot be classified:'
-            }
-            $i += 2
-            continue
-        }
-        if (Test-LongOptionPrefix $t 'stdin') {
-            return 'git update-ref --stdin carries ref updates this guard cannot read:'
-        }
-        if ($t -cmatch '^-.') {
-            if (Test-ShortFlag $t 'd') {
-                return 'git update-ref -d deletes a ref; not authorized during the worktree-retention hold:'
-            }
-            $i++
-            continue
-        }
-        [void]$operands.Add($t)
-        $i++
-    }
-    if ($operands.Count -lt 2 -or $operands.Count -gt 3) {
-        return 'git update-ref operand count matches no documented form; cannot be classified:'
-    }
-    $newValue = [string]$operands[1]
-    if ($newValue.Length -eq 0) {
-        # `git update-ref <ref> ""` deletes by writing an empty new value. This
-        # position survives only because Split-Segments keeps empty quoted
-        # arguments; without that it would look like a two-operand update.
-        return 'git update-ref with an empty new value deletes a ref; not authorized during the worktree-retention hold:'
-    }
-    if ($newValue -cmatch '^0+$') {
-        # The all-zero object id is git's deletion sentinel. Only the NEW value
-        # position means deletion: an all-zero OLD value is the "must not exist
-        # yet" guard on a creation, which is not a deletion.
-        return 'git update-ref to the all-zero object id deletes a ref; not authorized during the worktree-retention hold:'
-    }
-    if ($newValue -match '[$`]') {
-        # An unexpanded variable or substitution could be the empty string or
-        # the null oid. Unclassifiable, so it denies rather than being guessed.
-        return 'git update-ref new value contains an unexpanded expansion and cannot be classified:'
-    }
-    return $null
-}
-
 function Test-ShortFlag([string]$token, [string]$letter) {
     # Bundled unix short flag anywhere in the cluster: -f, -fdx, -qf.
     # Excludes PowerShell-style single-dash words such as -Force or -Recurse.
@@ -1083,43 +947,10 @@ function Test-Segment([string[]]$tokens, [string]$printable, [bool]$openArgs) {
         if (-not $openArgs -and (Test-WorktreePruneDryRun $pruneArgs)) { return $null }
         return @{ Decision = 'deny'; Reason = "git worktree prune retires worktree registrations; not authorized during the worktree-cleanup hold: $printable" }
     }
-    # --- worktree-retention hold ------------------------------------------
-    # These operations are prohibited outright, so they DENY rather than ask:
-    # an ask is softened by permission mode and by whoever answers the prompt,
-    # and the hold is neither mode-dependent nor profile-dependent.
-    #
-    # They are classified HERE, above `Test-DryRun`, for the same reason the
-    # prune block above is. Test-DryRun matches a bare --dry-run, -n, --whatif
-    # or -WhatIf token ANYWHERE in the argument list, and NONE of the
-    # subcommands below has a dry-run option at all (checked against
-    # `git worktree -h`, `git branch -h`, `git tag -h`, `git update-ref -h`
-    # and `git symbolic-ref -h`). Worse, `git tag` gives -n an unrelated
-    # meaning, so reusing the generic exemption would wave through
-    # `git tag -n -d v1`, which deletes.
-    if ($sub.Name -eq 'worktree' -and $subRest.Count -ge 1 -and $subRest[0] -eq 'remove') {
-        return @{ Decision = 'deny'; Reason = "git worktree remove retires a worktree registration; not authorized during the worktree-retention hold: $printable" }
-    }
-    if ($sub.Name -eq 'branch' -and (Test-GitBranchDelete $subRest)) {
-        return @{ Decision = 'deny'; Reason = "git branch delete retires a ref; not authorized during the worktree-retention hold: $printable" }
-    }
-    if ($sub.Name -eq 'tag' -and (Test-GitTagDelete $subRest)) {
-        return @{ Decision = 'deny'; Reason = "git tag delete retires a ref; not authorized during the worktree-retention hold: $printable" }
-    }
-    if ($sub.Name -eq 'symbolic-ref' -and (Test-GitSymbolicRefDelete $subRest)) {
-        return @{ Decision = 'deny'; Reason = "git symbolic-ref delete retires a ref; not authorized during the worktree-retention hold: $printable" }
-    }
-    if ($sub.Name -eq 'update-ref') {
-        $updateRefDenial = Get-GitUpdateRefDenial $subRest
-        if ($null -ne $updateRefDenial) {
-            return @{ Decision = 'deny'; Reason = "$updateRefDenial $printable" }
-        }
-    }
 
     if ($sub.Name -eq 'push') {
-        # git push HAS a real --dry-run, so unlike the subcommands above it can
-        # legitimately be exempted -- but only by its own grammar, and the SAME
-        # parse decides deletion and force. Reading intent two different ways is
-        # what let `git push --del ...` and `git push -4d ...` through.
+        # Use one parse for dry-run, deletion and force. Separate readings
+        # missed abbreviated and bundled delete options.
         $push = Get-GitPushParse $subRest
         if (-not $push.Parsed) {
             # The guard's contract is "confidently classified, or denied". An
@@ -1197,9 +1028,6 @@ function Test-Segment([string[]]$tokens, [string]$printable, [bool]$openArgs) {
                 return @{ Decision = 'deny'; Reason = "subagents do not merge; hand the branch to the owner" }
             }
         }
-        # 'branch' and 'worktree remove' are handled above the dry-run
-        # exemption, as hard denies. They previously asked; the retention hold
-        # is not something a confirmation prompt may waive.
         'checkout' {
             if (Test-AnyForce $subRest) {
                 return @{ Decision = 'ask'; Reason = "git checkout --force overwrites local modifications: $printable" }
