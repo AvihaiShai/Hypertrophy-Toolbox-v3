@@ -145,6 +145,21 @@ def test_only_exact_local_values_use_shared_aliases() -> None:
 
 
 def test_stylelint_and_postcss_scss_versions_are_pinned() -> None:
+    """Keep local CSS and SCSS lint results reproducible.
+
+    A change to either the rule engine or the parser can change warnings
+    on identical input. Review both pins when upgrading the lint tools.
+    The braces contract also checks Stylelint in the lockfile.
+
+    The local lint command includes SCSS. The seven-surface audit uses
+    the same lint rules on a narrower set of files. The historical WP4.1
+    totals describe a different scope and cannot validate either run.
+    """
+
+    # Keep the next test on line 168. The WP4.4 contractAnchors register
+    # records the source ranges and assertion lines of later tests in this
+    # file. See test_contract_anchor_register_covers_every_shared_surface
+    # in test_css_wp4_4_a_baseline_contracts.py.
     package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
     assert package["devDependencies"]["stylelint"] == "16.11.0"
     assert package["devDependencies"]["postcss-scss"] == "4.0.9"
