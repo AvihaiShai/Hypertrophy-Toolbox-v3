@@ -55,7 +55,14 @@
       "Bash(git clean -fdx *)",
       "Bash(git clean -xdf *)",
       "Bash(git checkout -f *)",
-      "Bash(git checkout --force *)"
+      "Bash(git checkout --force *)",
+      "PowerShell(git branch -D *)",
+      "PowerShell(git branch -d *)",
+      "PowerShell(git branch --delete *)",
+      "PowerShell(git tag -d *)",
+      "PowerShell(git update-ref -d *)",
+      "PowerShell(git symbolic-ref --delete *)",
+      "PowerShell(git worktree remove *)"
     ]
   },
   "hooks": {
