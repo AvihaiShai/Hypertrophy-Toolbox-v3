@@ -58,14 +58,48 @@ Subsystem detail lives in `.claude/rules/{routes,database,frontend,testing,debug
 
 ## 3. Conventions
 
+### Scope and approval
+
+Once the owner authorizes implementation, the lead may create a task branch,
+edit and test within scope, commit, push normally to that feature branch and
+open or update its PR. That authority covers the CI edits and tracked file
+retirements the owner explicitly approved. Respect narrower instructions and
+provider permissions. Preserve unrelated work. Investigation alone grants
+no implementation authority.
+
+Get explicit owner approval before any of the following actions.
+
+- Change live data, the schema, anything covered by the [database rule](.claude/rules/database.md)
+  or blueprint registration in `create_app()`. Only the app or a migration
+  should write the live database.
+- Edit CI workflows, change settings or protected branches, push outside the
+  scope above, create a release tag or publish a release.
+- Merge a PR. Each merge needs separate confirmation naming the PR.
+- Perform destructive operations, including deletions outside `data/auto_backup/`,
+  or dispose of unique local material. Follow the checkout rules below.
+- Add or change third-party content with unclear licensing or attribution.
+
+Check the actual sandbox and hook coverage. If permissions are unclear or a guard
+denies an operation, stop that operation and report it. Never bypass a refusal.
+Claude Code tightens its shell guard when it receives `agent_id`. Codex shell
+access alone proves no interception. Subagents retain their restrictions.
+Use provider-native delegation when authorized. Usage reporting is optional.
+
+After a Claude Code session, use `/fewer-permission-prompts` to propose only
+read-only or repo-scoped entries for the allowlist in `.claude/settings.json`.
+Never allow `Bash(*)`.
+
 ### Windows workflow safety
-Never set or export `MSYS_NO_PATHCONV` or `MSYS2_ARG_CONV_EXCL`. In each fresh
-Windows session, run [the environment preflight](scripts/preflight-worktree-environment.ps1)
+Never set or export `MSYS_NO_PATHCONV` or `MSYS2_ARG_CONV_EXCL`. Even
+`bypassPermissions` cannot waive this restriction. In each fresh Windows
+session, run [the environment preflight](scripts/preflight-worktree-environment.ps1)
 with `-ApprovedRoot`, `-RuntimeRoot` and `-DatabasePath` set to the actual absolute
-paths. Stop and report a refusal. Never clear persistent settings or try a different
-checkout to get around it. Use PowerShell end to end, argument arrays and
-drive-qualified native output paths. For Git blobs, resolve exactly one validated
-full OID with `ls-tree` before passing it to `cat-file blob`.
+paths. The check covers process, user and machine scopes, including empty values
+and unreadable scopes. Stop and report a refusal. Never clear persistent
+settings or try a different checkout to get around it. Use PowerShell end to end,
+argument arrays and drive-qualified native output paths. For Git blobs,
+resolve exactly one validated full OID with `ls-tree` before passing it to
+`cat-file blob`.
 
 ### Checkout isolation and retirement
 Use one active checkout by default. Subagents stay in their lead's checkout.
@@ -95,8 +129,10 @@ and requires path-specific owner approval. Keep local records, cleanup backups,
 recovery archives and evidence out of routine backup rotation. The same preservation
 and approval rules apply to them.
 
-The 2026 cleanup campaign is closed. The Claude Code guard denies worktree removal
-and branch or ref deletion. It checks command text only and cannot inspect scripts,
+The 2026 cleanup campaign and retention hold ended on 2026-11-10.
+The owner waived the remaining `PREVENTION_COMPLETE` captures. Record them as
+unperformed. The Claude Code guard denies worktree removal and branch or ref
+deletion. It checks command text only and cannot inspect scripts,
 constrain checkout locations or bind other tools. The drive-root monitor reports
 only new direct children of a drive root between session start and stop. Check
 the running session's actual sandbox for containment.
@@ -150,7 +186,7 @@ Follow the checklist in `.claude/rules/routes.md` (*Adding a feature end to end*
 ### B. Refactor safely
 1. **Scope**: search the function/class name across `routes/`, `utils/`, `templates/`, `tests/`.
 2. **Change**: keep the old interface as a thin wrapper while callers span multiple files.
-3. **Gate**: tests and review follow `docs/ai_workflow/QUALITY_GATE.md`. No blanket pre-change baseline; if a failure's origin is unclear, reproduce it in an isolated base checkout, not by stashing.
+3. **Gate**: tests, [live UI verification](docs/ai_workflow/QUALITY_GATE.md#live-ui-verification) and review follow the quality gate. No blanket pre-change baseline; if a failure's origin is unclear, reproduce it in an isolated base checkout, not by stashing.
 
 ---
 

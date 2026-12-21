@@ -630,15 +630,16 @@ handoff awards no scheduled qualification before the 2026-10-26 slot.
 > outside `Run Tests` and branch protection. Any future promotion needs the
 > current name, evidence for that scope and separate owner approval.
 
-Let R0 be the exact twelve existing strings in
-[`scripts/release_gate.py`](../../scripts/release_gate.py)'s `REQUIRED_CONTEXTS`;
-preserve their historical suffixes. Let J = `JS Unit (Vitest)` and
+Use [`scripts/release_gate.py`](../../scripts/release_gate.py) for the current
+`PR_REQUIRED_CONTEXTS` and `RELEASE_EXPECTED_CONTEXTS`. The table preserves
+the proposal and its rollback baseline. R0 denotes `BASE_PR_REQUIRED_CONTEXTS`.
+Preserve the historical suffixes. Let J = `JS Unit (Vitest)` and
 V = `Visual Regression (Windows baselines)`.
 
 | Stage | PR required contexts | Release expected contexts |
 |---|---|---|
-| Current | R0, 12 | R0 + V, 13 |
-| First proposed C4 stage | R0 + J, 13 | R0 + V + J, 14 |
+| Before JS Unit promotion | R0, 12 | R0 + V, 13 |
+| JS Unit promoted 2026-12-07 (#801) | R0 + J, 13 | R0 + V + J, 14 |
 | Future full adoption | R0 + J + Operation A Windows Tests + packaged composite + V + Workflow Lint + Dependency Review, 18 | Same excluding PR-only Dependency Review, 17 |
 
 The future packaged context is `Packaged Smoke (Windows bootloader, non-required) / Build and smoke`;
@@ -647,7 +648,7 @@ target, not this payload. Windows visual occurs once in release. Dependency Revi
 never becomes release evidence; Linux and all unrelated candidates are excluded
 from this first promotion.
 
-After explicit owner approval naming **JS Unit C4 code/contracts implementation**:
+The following was the scope proposed for **JS Unit C4 code/contracts implementation**. See the activation and rollback record below.
 
 | Path | Proposed bounded delta |
 |---|---|

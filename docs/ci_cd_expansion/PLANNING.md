@@ -6,7 +6,7 @@
 | Authors | Historical draft: Claude and Astra, 2026-10-18. Formal council document owner: `product-manager` `/root/product_manager`, 2026-10-19; read-only manager `/root`. |
 | Source of truth | This file. The chat threads that produced it are not. |
 | Baseline measured | `origin/main` `7ac1af2d`, CI run `39125460089`, 2026-10-18 |
-| Planning size | Large (new workflows, new jobs, repo-settings changes) — per `docs/ai_workflow/QUALITY_GATE.md` plan-stage routing: Gate 0 → council (`/council-plan`) → Gate 1 → implementation |
+| Original planning process | Large. The numbered approvals and council below describe the process before #991. Use the [current quality gate](../ai_workflow/QUALITY_GATE.md) for new work. All outstanding owner decisions and rollout conditions still apply. |
 | Branch / PR | G6 [#552](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/552), final head `2e480330930f01fc4dffd3f68689c2d4227c74ec`, merged `155181d67a89fe72e86c75a1ff438caec250a9bd`; Q4 [#554](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/554), final head `316d7f69930b11d80b089b8c7956d296949f08ac`, merged `73de866ecb22bc8472dafb85f1405a27caf6513b`; G7 [#557](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/557), final head `4473c913cbb060602981e73696e682f31d81a9f3`, merged `b77cb742f3af5222d9d80b608d497390c4b3e4f2`. Retain branches and dated receipts. Lane07's bounded record PR changes no workflow or setting. |
 
 ### Review log
@@ -681,7 +681,7 @@ Evidence reused: §§2/10/11.3's audited commit/run and ten-run sample; ADR-007/
 
 **One requested owner decision: approve the complete CI-D1–CI-D11 Gate 0 requirements package in §§11.4–11.8 for formal council planning.** This includes core scope, conditional promotion criteria, review limits, deferrals, and the separately gated delivery direction. It does not sign Q4/D2, Gate 1 or a delivery plan, supply credentials, approve a purchase, change settings, claim packets, merge a PR or authorize publication. Those remain distinct owner actions at their stated gates.
 
-Authority: [QUALITY_GATE.md, Plan-stage routing](../ai_workflow/QUALITY_GATE.md#plan-stage-routing) requires **“Gate 0 (requirements approval) + Gate 1 (council-reviewed plan approval)”** for large/new-workflow work. This plan §0.1 additionally states **“Nothing in §4 starts before Gate 1.”** After Gate 0 approval, reconcile §§3–7 to this package through the formal council workflow; only its separately approved Gate 1 can permit implementation.
+The [planning rules then in force](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/90c11e67c44e72062d83b022f1d641f5442a92c5/docs/ai_workflow/QUALITY_GATE.md#plan-stage-routing) required **“Gate 0 (requirements approval) + Gate 1 (council-reviewed plan approval)”** for large/new-workflow work. This plan §0.1 additionally states **“Nothing in §4 starts before Gate 1.”** The subsequent council review and separate owner approval are recorded below.
 
 ---
 

@@ -13,8 +13,8 @@ name: Release Gate
 # permission below at `read`.
 #
 # It deliberately does NOT re-run the PR pipeline on the tag. `ci-provenance` asserts
-# that the 12 expected check-runs already concluded success on this exact commit
-# (R1-D2), which reuses the runs rather than the definitions. What runs here is only
+# success on this exact commit for RELEASE_EXPECTED_CONTEXTS in scripts/release_gate.py
+# (R1-D2), including the Windows visual comparison. What runs here is only
 # what ci.yml structurally cannot do for a tag: version identity, the frozen Windows
 # build, and the two source-checkout database smokes.
 #

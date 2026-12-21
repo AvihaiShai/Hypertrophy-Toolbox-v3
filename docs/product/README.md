@@ -164,9 +164,9 @@ the checked-in sources instead of restating them.*
 |---|---|
 | Which tests and reviewers a change needs, by changed path | [`../ai_workflow/QUALITY_GATE.md`](../ai_workflow/QUALITY_GATE.md) |
 | Working in parallel without corrupting shared state | [checkout isolation and retirement](../../CLAUDE.md#checkout-isolation-and-retirement) |
-| Autonomy model and its safety layers | [`../ai_workflow/AUTONOMY.md`](../ai_workflow/AUTONOMY.md) |
-| Keeping, archiving, or deleting a document | [`../ai_workflow/DOC_RETENTION.md`](../ai_workflow/DOC_RETENTION.md) |
-| Navigation spine for all of the above | [`../ai_workflow/INDEX.md`](../ai_workflow/INDEX.md) |
+| Autonomy model and its safety layers | [Scope and approval](../../CLAUDE.md#scope-and-approval) |
+| Keeping, archiving, or deleting a document | [Documentation retention](../README.md#documentation-retention) |
+| Workflow guides | [Working on the project](../README.md#working-on-the-project) |
 
 ---
 
@@ -232,7 +232,7 @@ those explicitly, because a token's presence in `tokens.css` is not evidence tha
 ## Retention
 
 `docs/product/**` is classified **Always active** in
-[`../ai_workflow/DOC_RETENTION.md`](../ai_workflow/DOC_RETENTION.md). It is not a feature
+[Documentation retention](../README.md#documentation-retention). It is not a feature
 workstream and must not be archived when one closes. No file in this directory may be named
 `PLANNING.md` or `EXECUTION_LOG.md` — those names are claimed by the Active-workstream retention
 class, and would contradict this classification.
