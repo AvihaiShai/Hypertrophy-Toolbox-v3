@@ -49,7 +49,8 @@ docs/msys_destination_validation/PLANNING.md.
 
 Contract: confidently classified, or denied. Syntax this guard cannot parse
 (unbalanced quoting, an unclosed backtick or here-string, a here-string
-header inside a word, base64 -EncodedCommand, nesting past depth 4) denies.
+header inside a word, a quoted substitution after a heredoc operator Bash may
+read differently, base64 -EncodedCommand, nesting past depth 4) denies.
 That extends to this script's own arguments and to the payload: a malformed
 -GuardProfile registration and every string field of tool_input except
 description are classified, never ignored.
@@ -1409,10 +1410,31 @@ function Invoke-CommandScan([string]$command, [int]$depth, [string]$shell) {
     # cannot stop Bash from running a substitution there. The scan below still
     # reads every body as commands; this adds what those quotes would hide.
     if ($shell -eq 'Bash') {
-        foreach ($body in (Split-DriveTokenHeredocs $command).Expanding) {
+        $heredocs = Split-DriveTokenHeredocs $command
+        $known = $script:denials.Count
+        foreach ($body in $heredocs.Expanding) {
             $expanded = Split-Segments $body 'Bash' -Heredoc
             if ($expanded.Error) { [void]$script:denials.Add($expanded.Error) }
             else { foreach ($span in $expanded.Spans) { Invoke-CommandScan $span ($depth + 1) 'Bash' } }
+        }
+        # An operator Bash may read differently moves every later body. Then
+        # no reading can show that the lines after it keep a quoted
+        # substitution literal, so one there cannot be classified.
+        if ($heredocs.Uncertain -and $script:denials.Count -eq $known) {
+            # Read the operator's line both ways: a backslash that ends a
+            # comment does not continue it.
+            $raw = [string]$heredocs.Uncertain -replace '\r', ''
+            foreach ($doubt in @($raw, ($raw -replace '(?<!\\)((?:\\\\)*)\\\n', '$1'))) {
+                $operator = [regex]::Match($doubt, '(?<!<)<<(?!<)')
+                $lineEnd = -1
+                if ($operator.Success) { $lineEnd = $doubt.IndexOf("`n", $operator.Index) }
+                if ($lineEnd -lt 0) { continue }
+                $after = $doubt.Substring($lineEnd)
+                if ($after.Contains("'") -and $after -match '`|\$\(') {
+                    [void]$script:denials.Add("ambiguous heredoc; the command cannot be classified: $command")
+                    break
+                }
+            }
         }
     }
 
@@ -1607,39 +1629,237 @@ function Add-DriveTokenRawRefusals([string]$text, [bool]$conservative, [string[]
     }
 }
 
-function Split-DriveTokenHeredocs([string]$text) {
+function Find-BashArithmeticEnd([string]$text, [int]$start) {
+    # $start is the first of two opening parentheses. Bash reads the span as
+    # arithmetic, where << is a shift, when the inner pair closes right before
+    # another ")". Returns the index of that one, or -1. Only a span on one
+    # line and free of quoting and nested expansion is trusted: there counting
+    # parentheses is all Bash does. Anything else keeps the heredoc reading.
+    $depth = 0
+    for ($k = $start + 1; $k -lt $text.Length; $k++) {
+        $c = $text[$k]
+        if ($c -eq '(') { $depth++; continue }
+        if ($c -eq ')') {
+            $depth--
+            if ($depth -gt 0) { continue }
+            if ($text[$k + 1] -eq ')') { return $k + 1 }
+            return -1
+        }
+        if ($c -eq '$') {
+            if ([string]$text[$k + 1] -notmatch '^[A-Za-z0-9_]$') { return -1 }
+            continue
+        }
+        if ([string]$c -notmatch '^[A-Za-z0-9_ \t+\-*/%<>=!&|^~?:,;.\[\]]$') { return -1 }
+    }
+    return -1
+}
+
+function Split-DriveTokenHeredocs([string]$text, [switch]$JoinFirst) {
     # Heredoc bodies (<< and <<-) and here-string words (<<<) are stdin,
     # which nothing converts. Returns them, and the text with them removed.
+    # Expanding holds the bodies Bash expands. Uncertain is the text from the
+    # line of the first operator Bash may read differently, or $null when
+    # there is none: one in arithmetic, a parameter expansion, a test or a
+    # pattern, one whose body a closing substitution cuts off, one with a
+    # delimiter that is not a plain word, or any after quoting this scan
+    # cannot follow.
     if (-not $text.Contains('<')) { return @{ Text = $text; Bodies = @() } }
     # A continuation can split the operator or precede its word. Preserve
     # pairs so a real line boundary cannot turn into an escaped quote.
-    $text = $text -replace '(?<!\\)((?:\\\\)*)\\\r?\n', '$1'
+    $continuation = '(?<!\\)((?:\\\\)*)\\\r?\n'
+    $original = $text
+    $flat = $text -replace $continuation, '$1'
     $bodies = New-Object System.Collections.ArrayList
     $expanding = New-Object System.Collections.ArrayList
     $out = New-Object System.Text.StringBuilder
     $pending = New-Object System.Collections.ArrayList
+    # Open $( ), <( ) and backtick substitutions, and the brackets of a span
+    # where << is not an operator.
+    $frames = New-Object System.Collections.Stack
+    $plainWord = '^(?:[A-Za-z0-9_.!-]+|''[A-Za-z0-9_.!-]+''|"[A-Za-z0-9_.!-]+"|\\[A-Za-z0-9_.!-]+)$'
+    # Neither may hold a quote, so neither can change what the quotes around
+    # it mean.
+    $plainExpansion = [regex]'\G\$\{(?:[^"''`\\(){}\r\n]|\$\([^"''`\\(){}\r\n]*\)|`[^"''`\\{}\r\n]*`)*\}'
+    $plainHereWord = '^(?:"\$\([^"''`\\()\r\n]*\)"|"`[^"''`\\\r\n]*`"|`[^"''`\\\s]*`)$'
+    $caseWord = [regex]'\G(?:case|esac)(?![A-Za-z0-9_])'
+    $uncertain = -1
+    # Git for Windows Bash drops a carriage return wherever it stands, and no
+    # Bash splits a word at the other blanks .NET knows.
+    if ($text -match '\r(?!\n)|[\f\v\x85\xA0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]') { $uncertain = 0 }
+    # Both count in the text as given: joining shortens the working copy.
+    $removed = 0
+    $lineRaw = 0
+    $lose = {
+        # An operator still waiting for its body is in doubt as well.
+        $mark = $lineRaw
+        foreach ($waiting in $pending) { if ($waiting.Raw -lt $mark) { $mark = $waiting.Raw } }
+        if ($uncertain -lt 0 -or $mark -lt $uncertain) { $uncertain = $mark }
+    }
+    $continued = $false
+    $escapeEnd = -1
+    $quotedTicks = 0
     $quote = [char]0
+    $joined = 0
+    if ($JoinFirst) { $text = $flat; $joined = [int]::MaxValue }
     $i = 0
     while ($i -lt $text.Length) {
+        if ($i -ge $joined) {
+            # Join one command line at a time. A heredoc body follows the rule
+            # of its own delimiter, so it must still hold its line breaks.
+            $lineEnd = $i
+            while ($true) {
+                $lineEnd = $text.IndexOf("`n", $lineEnd)
+                if ($lineEnd -lt 0) { $lineEnd = $text.Length; break }
+                $k = $lineEnd - 1
+                if ($k -ge $i -and $text[$k] -eq "`r") { $k-- }
+                $slashes = 0
+                while ($k -ge $i -and $text[$k] -eq '\') { $slashes++; $k-- }
+                if ($slashes % 2 -eq 0) { break }
+                $lineEnd++
+            }
+            $line = $text.Substring($i, $lineEnd - $i) -replace $continuation, '$1'
+            $continued = ($line.Length -ne $lineEnd - $i)
+            $lineRaw = $i + $removed
+            $removed += $lineEnd - $i - $line.Length
+            $text = $text.Substring(0, $i) + $line + $text.Substring($lineEnd)
+            $joined = $i + $line.Length + 1
+            if ($i -ge $text.Length) { break }
+        }
         $ch = $text[$i]
-        if ($quote -eq [char]0 -and $ch -eq '$' -and $text[$i + 1] -eq "'") {
+        $next = $text[$i + 1]
+        if ($quote -eq [char]0 -and $ch -eq '$' -and $next -eq "'") {
             $literal = Read-BashAnsiQuote $text $i
-            if ($literal.Error) { return @{ Text = $text; Bodies = @() } }
+            if ($literal.Error) {
+                # The read may have met a continuation on a line not joined yet.
+                . $lose
+                $doubt = $original.Substring($uncertain)
+                $fallback = @{ Text = $flat; Bodies = @() }
+                if (-not $JoinFirst) { $fallback = Split-DriveTokenHeredocs $original -JoinFirst }
+                $fallback.Uncertain = $doubt
+                return $fallback
+            }
             [void]$out.Append($text, $i, $literal.End - $i + 1)
             $i = $literal.End + 1
             continue
         }
+        # Inside backticks inside double quotes a backslash follows other rules.
+        if ($ch -eq '\' -and $quotedTicks -gt 0) { . $lose }
         if ($ch -eq '\' -and $i + 1 -lt $text.Length -and
-            (Test-QuoteEscape $ch $text[$i + 1] $quote 'Bash')) {
-            [void]$out.Append($text, $i, 2); $i += 2; continue
+            (Test-QuoteEscape $ch $next $quote 'Bash')) {
+            [void]$out.Append($text, $i, 2); $i += 2; $escapeEnd = $i; continue
         }
         if ($quote -ne [char]0) {
             if ($ch -eq $quote) { $quote = [char]0 }
+            elseif ($quote -eq '"' -and $ch -eq '`') {
+                $frames.Push(@{ Kind = 'tick'; Quote = $quote; Parens = 0 })
+                $quotedTicks++
+                $quote = [char]0
+                [void]$out.Append($ch); $i++; continue
+            }
+            elseif ($quote -eq '"' -and $ch -eq '$' -and $next -eq '(' -and $text[$i + 2] -ne '(') {
+                # A substitution starts its own quoting, until its parenthesis.
+                $frames.Push(@{ Kind = 'sub'; Quote = $quote; Parens = 0 })
+                $quote = [char]0
+                [void]$out.Append($text, $i, 2); $i += 2; continue
+            }
+            elseif ($quote -eq '"' -and $ch -eq '$' -and $next -eq '(') {
+                $close = Find-BashArithmeticEnd $text ($i + 1)
+                if ($close -gt $i) { [void]$out.Append($text, $i, $close - $i + 1); $i = $close + 1; continue }
+                . $lose
+            }
+            elseif ($quote -eq '"' -and $ch -eq '$' -and $next -eq '{') {
+                $plain = $plainExpansion.Match($text, $i)
+                if ($plain.Success) { [void]$out.Append($plain.Value); $i += $plain.Length; continue }
+                . $lose
+            }
             [void]$out.Append($ch); $i++; continue
         }
-        if ($ch -eq "'" -or $ch -eq '"') { $quote = $ch; [void]$out.Append($ch); $i++; continue }
-        if ($ch -eq '\' -and $i + 1 -lt $text.Length -and $text[$i + 1] -ne "`n") {
-            [void]$out.Append($ch); [void]$out.Append($text[$i + 1]); $i += 2; continue
+        $top = $null
+        if ($frames.Count -gt 0) { $top = $frames.Peek() }
+        $bracketed = ($null -ne $top -and $top.Kind -eq 'span')
+        if ($ch -eq "'" -or $ch -eq '"') {
+            # Arithmetic and patterns do not quote the way a command does.
+            if ($bracketed -and -not $top.Test) { . $lose }
+            $quote = $ch; [void]$out.Append($ch); $i++; continue
+        }
+        if ($ch -eq '\' -and $i + 1 -lt $text.Length -and $next -ne "`n") {
+            [void]$out.Append($ch); [void]$out.Append($next); $i += 2; $escapeEnd = $i; continue
+        }
+        $previous = [char]0
+        if ($i -gt 0) { $previous = $text[$i - 1] }
+        $atWord = ($i -eq 0 -or ($i -ne $escapeEnd -and " `t`n;&|()".IndexOf($previous) -ge 0))
+        if ($ch -eq '#' -and $atWord -and -not $bracketed -and $previous -eq ')') {
+            # After a subshell this starts a comment. After a substitution,
+            # arithmetic or an array it is part of the word.
+            . $lose
+        }
+        elseif ($ch -eq '#' -and $atWord -and -not $bracketed) {
+            # A comment: Bash reads no quote, bracket or operator in it. It
+            # ends with its line, which a joined continuation has hidden, or
+            # with the backticks around it.
+            if ($continued) { . $lose }
+            $stop = $text.IndexOf("`n", $i)
+            if ($stop -lt 0) { $stop = $text.Length }
+            if (@($frames | Where-Object { $_.Kind -eq 'tick' }).Count -gt 0) {
+                $tick = $text.IndexOf('`', $i)
+                if ($tick -ge 0 -and $tick -lt $stop) { $stop = $tick }
+            }
+            [void]$out.Append($text, $i, $stop - $i); $i = $stop; continue
+        }
+        if ($frames.Count -gt 0 -and $atWord -and $caseWord.Match($text, $i).Success) { . $lose }
+        if ($ch -eq '`') {
+            if ($null -ne $top -and $top.Kind -eq 'tick') {
+                [void]$frames.Pop()
+                if ($top.Quote -ne [char]0) { $quotedTicks-- }
+                $quote = $top.Quote
+                if (@($pending | Where-Object { $_.Depth -gt $frames.Count }).Count -gt 0) { . $lose }
+            }
+            else { $frames.Push(@{ Kind = 'tick'; Quote = [char]0; Parens = 0 }) }
+            [void]$out.Append($ch); $i++; continue
+        }
+        if ($ch -eq '(' -and $next -eq '(' -and '<>'.IndexOf($previous) -lt 0) {
+            $close = Find-BashArithmeticEnd $text $i
+            if ($close -gt $i) { [void]$out.Append($text, $i, $close - $i + 1); $i = $close + 1; continue }
+            $frames.Push(@{ Kind = 'span'; Closer = [char]')' })
+            $frames.Push(@{ Kind = 'span'; Closer = [char]')' })
+            [void]$out.Append($text, $i, 2); $i += 2; continue
+        }
+        if ($next -eq '(' -and -not $bracketed -and
+            (($ch -eq '$' -and $text[$i + 2] -ne '(') -or $ch -eq '<' -or $ch -eq '>')) {
+            $frames.Push(@{ Kind = 'sub'; Quote = [char]0; Parens = 0 })
+            [void]$out.Append($text, $i, 2); $i += 2; continue
+        }
+        if ($ch -eq '$' -and ($next -eq '{' -or $next -eq '[')) {
+            $closer = [char]'}'
+            if ($next -eq '[') { $closer = [char]']' }
+            # The word of a parameter expansion quotes as a command does.
+            $frames.Push(@{ Kind = 'span'; Closer = $closer; Test = ($next -eq '{'); Word = $true })
+            [void]$out.Append($text, $i, 2); $i += 2; continue
+        }
+        if ($bracketed) {
+            $nested = ($top.Test -and -not $top.Word)
+            if ($ch -eq '(') { $frames.Push(@{ Kind = 'span'; Closer = [char]')'; Test = $nested }) }
+            elseif ($ch -eq '[') { $frames.Push(@{ Kind = 'span'; Closer = [char]']'; Test = $nested }) }
+            elseif ($ch -eq '{') { $frames.Push(@{ Kind = 'span'; Closer = [char]'}'; Test = $nested }) }
+            elseif ($ch -eq $top.Closer) { [void]$frames.Pop() }
+        }
+        elseif ($ch -eq '[') {
+            # A test, a subscript or a pattern: part of a word, quoted as one.
+            $frames.Push(@{ Kind = 'span'; Closer = [char]']'; Test = $true })
+        }
+        elseif ($ch -eq '(' -and '@?*+!'.IndexOf($previous) -ge 0) {
+            $frames.Push(@{ Kind = 'span'; Closer = [char]')' })
+        }
+        elseif ($ch -eq '(' -and $null -ne $top) { $top.Parens++ }
+        elseif ($ch -eq ')' -and $null -ne $top -and $top.Kind -eq 'sub') {
+            if ($top.Parens -gt 0) { $top.Parens-- }
+            else {
+                [void]$frames.Pop()
+                $quote = $top.Quote
+                # Bash ends a body at the parenthesis that closes its command.
+                if (@($pending | Where-Object { $_.Depth -gt $frames.Count }).Count -gt 0) { . $lose }
+                [void]$out.Append($ch); $i++; continue
+            }
         }
         if ($ch -eq '<' -and $i + 1 -lt $text.Length -and $text[$i + 1] -eq '<') {
             $isHereString = ($i + 2 -lt $text.Length -and $text[$i + 2] -eq '<')
@@ -1656,7 +1876,10 @@ function Split-DriveTokenHeredocs([string]$text) {
                 $w = $text[$j]
                 if ($wordQuote -eq [char]0 -and $w -eq '$' -and $text[$j + 1] -eq "'") {
                     $literal = Read-BashAnsiQuote $text $j
-                    if ($literal.Error) { return @{ Text = $text; Bodies = @() } }
+                    if ($literal.Error) {
+                        . $lose
+                        return @{ Text = $flat; Bodies = @(); Uncertain = $original.Substring($uncertain) }
+                    }
                     $decodedWord += ($text.Substring($partStart, $j - $partStart) -replace '[''"\\]', '') + $literal.Value
                     $j = $literal.End + 1
                     $partStart = $j
@@ -1672,6 +1895,8 @@ function Split-DriveTokenHeredocs([string]$text) {
             $word = $text.Substring($wordStart, $j - $wordStart)
             $decodedWord += $text.Substring($partStart, $j - $partStart) -replace '[''"\\]', ''
             if ($isHereString) {
+                # The word loop above follows no substitution inside quotes.
+                if ($word -match '`|\$[({]' -and $word -notmatch $plainHereWord) { . $lose }
                 [void]$out.Append($text.Substring($i, $wordStart - $i))
                 [void]$bodies.Add($word)
                 # ANSI-C whitespace can introduce a path boundary invisible in the raw word.
@@ -1681,13 +1906,17 @@ function Split-DriveTokenHeredocs([string]$text) {
             }
             [void]$out.Append($text.Substring($i, $j - $i))
             # Any quoting in the delimiter word makes the body literal.
+            if ($bracketed -or $word -notmatch $plainWord) { . $lose }
             if ($decodedWord.Length -gt 0) {
-                [void]$pending.Add(@{ Delimiter = $decodedWord; StripTabs = $stripTabs; Expands = ($word -ceq $decodedWord) })
+                [void]$pending.Add(@{ Delimiter = $decodedWord; StripTabs = $stripTabs; Expands = ($word -ceq $decodedWord)
+                    Raw = $lineRaw; Depth = $frames.Count })
             }
             $i = $j
             continue
         }
         if ($ch -eq "`n" -and $pending.Count -gt 0) {
+            # A line break inside such a span does not start the body.
+            if ($bracketed) { . $lose }
             [void]$out.Append($ch)
             $position = $i + 1
             foreach ($heredoc in $pending) {
@@ -1697,9 +1926,17 @@ function Split-DriveTokenHeredocs([string]$text) {
                     $lineEnd = $text.IndexOf("`n", $position)
                     if ($lineEnd -lt 0) { $lineEnd = $text.Length }
                     $line = $text.Substring($position, $lineEnd - $position)
+                    $position = $lineEnd + 1
+                    # Bash joins a continued line before it looks for the
+                    # delimiter, and only in a body that expands.
+                    while ($heredoc.Expands -and $position -le $text.Length -and $line -match '(?<!\\)(?:\\\\)*\\\r?\z') {
+                        $lineEnd = $text.IndexOf("`n", $position)
+                        if ($lineEnd -lt 0) { $lineEnd = $text.Length }
+                        $line = ($line -replace '\\\r?\z', '') + $text.Substring($position, $lineEnd - $position)
+                        $position = $lineEnd + 1
+                    }
                     $candidate = $line.TrimEnd("`r")
                     if ($heredoc.StripTabs) { $candidate = $candidate.TrimStart("`t") }
-                    $position = $lineEnd + 1
                     if ($candidate -ceq $heredoc.Delimiter) { $terminated = $true; break }
                     [void]$body.Append($line).Append("`n")
                 }
@@ -1715,7 +1952,9 @@ function Split-DriveTokenHeredocs([string]$text) {
         [void]$out.Append($ch)
         $i++
     }
-    return @{ Text = $out.ToString(); Bodies = @($bodies.ToArray()); Expanding = @($expanding.ToArray()) }
+    $doubt = $null
+    if ($uncertain -ge 0) { $doubt = $original.Substring([Math]::Min($uncertain, $original.Length)) }
+    return @{ Text = $out.ToString(); Bodies = @($bodies.ToArray()); Expanding = @($expanding.ToArray()); Uncertain = $doubt }
 }
 
 function Get-DriveTokenInterpreterBody([string[]]$tokens) {
