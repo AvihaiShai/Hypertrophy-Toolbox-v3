@@ -278,9 +278,7 @@ async function startServer() {
   mkdirSync(resolve('artifacts/scale_btn'), { recursive: true });
   for (const suffix of ['', '-wal', '-shm']) rmSync(`${dbPath}${suffix}`, { force: true });
 
-  // A worktree created by `scripts/new-worktree.ps1` has no `.venv` of its own
-  // (PARALLEL_WORKFLOW.md "Python environment"), so allow an explicit
-  // interpreter. The default stays the repo-local venv.
+  // Use the checkout's private interpreter if its location differs from .venv.
   const python =
     process.env.HT_PROBE_PYTHON ??
     (process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python');

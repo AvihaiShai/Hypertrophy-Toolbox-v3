@@ -18,8 +18,8 @@ Git blob. The guard now denies observable attempts to set or export either
 conversion override, without blocking environment inspection or quoted text.
 
 So every case runs against EVERY PowerShell host on the machine, and the source
-encoding is asserted directly. `.claude/settings.json` and the agent charters
-invoke `powershell`; if that host is present it must be covered.
+encoding is asserted directly. `.claude/settings.json` invokes
+`powershell`, so that host must be covered when present.
 
 Outcome vocabulary matches the PreToolUse contract:
   deny  - exit code 2 (the only blocking exit code)
@@ -1093,7 +1093,7 @@ def test_suppression_forms_are_profile_and_permission_invariant(host, profile, p
 @pytest.mark.parametrize("permission", ("default", "auto", "bypassPermissions"))
 def test_safe_native_and_full_blob_controls_allow(host, profile, permission):
     for command in (r"npx playwright test --output D:\scratch\results", "git status --short",
-                    "git ls-tree -z HEAD -- scripts/new-worktree.ps1",
+                    "git ls-tree -z HEAD -- scripts/preflight-worktree-environment.ps1",
                     "git cat-file blob " + "a" * 40,
                     "Write-Output 'MSYS_NO_PATHCONV=1'", "rg 'export MSYS_NO_PATHCONV' .",
                     "git commit -m 'Document MSYS_NO_PATHCONV=1 as historical input'"):
@@ -1391,13 +1391,8 @@ def test_retention_and_confirmation_aggregation_preserves_stricter_verdict(host,
         assert_agent_hard_deny(invoke(host, chained, profile), safe_dry_run + "; git rm retained", mode)
 
 
-# --- the invocation the agent charters actually register ----------------------
-#
-# `.claude/agents/automation-qa.md` and `.claude/agents/senior-developer.md`
-# register this guard with no `-GuardProfile` argument, relying on the default
-# the guard applies when the argument is absent. Every helper above supplies the profile explicitly, so the one
-# invocation a subagent ever runs had no coverage and `Blocked by agent guard:`
-# had never been observed from it.
+# Omitting -GuardProfile must still select the restrictive agent profile.
+# Most helpers supply the profile explicitly, so exercise the default separately.
 def invoke_default_profile(host: str, command: str, mode: str | None) -> subprocess.CompletedProcess:
     body: dict = {"tool_name": "Bash", "tool_input": {"command": command}}
     if mode is not None:
@@ -1462,8 +1457,8 @@ def test_an_unrecognised_profile_fails_closed(host, profile):
 # PowerShell's `-in` / `-eq` are case-insensitive, so `MAIN` resolves to the
 # PERMISSIVE profile. This is load-bearing, not trivia: it is why
 # tests/test_agent_workflow_contracts.py has to resolve a registration's profile
-# instead of comparing it to the literal string "-GuardProfile main", which a
-# charter spelled `-GuardProfile MAIN` or `-G main` would slip past.
+# instead of comparing it to the literal string "-GuardProfile main", which would
+# miss `-GuardProfile MAIN` or `-G main`.
 @pytest.mark.parametrize("host", HOSTS)
 def test_profile_matching_is_case_insensitive_in_both_directions(host):
     push = json.dumps({"tool_name": "Bash", "permission_mode": "default",
@@ -1627,11 +1622,8 @@ def test_every_string_field_of_tool_input_is_classified(host, profile, fields, e
 
 # --- a subagent is identified by agent_id, and tightens to the agent profile --
 #
-# The charter contract in tests/test_agent_workflow_contracts.py can only reach
-# the ten charters under .claude/agents/. The harness also provides agent types
-# with no charter file -- general-purpose, claude, Explore, Plan -- which carry
-# Bash and therefore ran under the settings-level `-GuardProfile main` with the
-# three agent-only denials not in force.
+# The project hook runs with -GuardProfile main. Subagent calls depend on the
+# harness supplying agent_id to activate the three extra restrictions.
 #
 # `agent_id` is the harness's own answer. The installed CLI's hook schema (2.1.296)
 # documents it as "Present only when the hook fires from within a subagent" and

@@ -131,8 +131,7 @@ records the WP4.4 authorization granted at Gate 1:**
    allowed only where marked; do not combine a large move with logic cleanup.
 9. **Never stage `data/database.db`; never rename CI job `name:` values.**
 10. **Parallel work requires isolation.** Before concurrent work involving the DB, dev
-    server, pytest, or E2E, follow `docs/ai_workflow/PARALLEL_WORKFLOW.md` and create
-    worktrees with `scripts/new-worktree.ps1`.
+    server, pytest, or E2E, follow the [checkout isolation rules](../CLAUDE.md#checkout-isolation-and-retirement).
 11. **Stop quickly.** If a gate fails and one focused correction does not explain it,
     stop and report rather than widening scope; reproduce an unclear failure in an isolated base checkout, never by stashing (CLAUDE.md §4B).
 12. **Use symbols, not line numbers, as execution anchors.** Scan line numbers are evidence
@@ -140,8 +139,7 @@ records the WP4.4 authorization granted at Gate 1:**
 
 > **Precedence (2026-12-06).** Where a rule above conflicts with current guidance, the current
 > guidance wins: [`CLAUDE.md`](../CLAUDE.md), [`ai_workflow/QUALITY_GATE.md`](ai_workflow/QUALITY_GATE.md)
-> and the one-checkout rule in [`ai_workflow/PARALLEL_WORKFLOW.md`](ai_workflow/PARALLEL_WORKFLOW.md)
-> (rule 10's worktree step).
+> and the [one-checkout rule](../CLAUDE.md#checkout-isolation-and-retirement) for rule 10.
 
 ---
 

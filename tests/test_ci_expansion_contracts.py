@@ -2881,7 +2881,7 @@ def test_g6_execution_reports_are_always_retained_and_required(job, step, artifa
     assert "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9" in upload
 
 
-def test_g6_fan_in_requires_the_narrow_leg_without_promoting_operation_a():
+def test_g6_fan_in_requires_the_narrow_leg_without_promoting_windows_preflight():
     assert "workflow-contracts-windows" in fan_in_gate("run-tests")
     assert "worktree-windows" not in fan_in_gate("run-tests")
     assert needs_of(strip_comments(ci_job("run-tests"))) == list(FAN_IN_DEPENDENCIES)

@@ -50,7 +50,6 @@ app.py                 ← create_app() + middleware + entry points only; no bus
 - All DB access via `DatabaseHandler` context manager (class + `__enter__` / `__exit__` in `utils/database.py`).
 - All JSON responses via `success_response()` / `error_response()` (`utils/errors.py`).
 - All logging via `get_logger()` (`utils/logger.py`).
-- Named infrastructure exception: `scripts/seed_worktree_snapshot.py` (validated worktree seeding only); see `.claude/rules/database.md`.
 
 ### Deeper references
 Subsystem detail lives in `.claude/rules/{routes,database,frontend,testing,debugging,verification}.md`. Read the matching rule before working in that area; Claude Code also loads these rules when a file matching their `paths` frontmatter enters context.
@@ -60,16 +59,47 @@ Subsystem detail lives in `.claude/rules/{routes,database,frontend,testing,debug
 ## 3. Conventions
 
 ### Windows workflow safety
-Never set/export `MSYS_NO_PATHCONV` or `MSYS2_ARG_CONV_EXCL`; run the worktree
-environment preflight in fresh sessions. Use PowerShell end to end, argument arrays
-and drive-qualified native output paths. Resolve Git blobs via one validated full
-OID before `cat-file blob`. The command-text guard is bounded prevention, not a sandbox.
-Work in the existing checkout by default. An additional worktree needs explicit owner
-approval and `scripts/new-worktree.ps1`; a standalone clone needs a separately approved
-reason and exact path. If the script refuses, stop that attempt; do not improvise a
-checkout elsewhere. Generated scratch output goes under `artifacts/`. The guard still
-denies worktree removal and branch or ref deletion, so retirement is an owner action.
-The 2026 cleanup campaign is closed; rule and limits: `docs/ai_workflow/PARALLEL_WORKFLOW.md`.
+Never set or export `MSYS_NO_PATHCONV` or `MSYS2_ARG_CONV_EXCL`. In each fresh
+Windows session, run [the environment preflight](scripts/preflight-worktree-environment.ps1)
+with `-ApprovedRoot`, `-RuntimeRoot` and `-DatabasePath` set to the actual absolute
+paths. Stop and report a refusal. Never clear persistent settings or try a different
+checkout to get around it. Use PowerShell end to end, argument arrays and
+drive-qualified native output paths. For Git blobs, resolve exactly one validated
+full OID with `ls-tree` before passing it to `cat-file blob`.
+
+### Checkout isolation and retirement
+Use one active checkout by default. Subagents stay in their lead's checkout.
+A concurrent feature needs its own checkout and lead session. Get explicit owner
+approval for each additional worktree or clone, including its purpose and exact
+path. Keep scratch output under `artifacts/`.
+
+Before using an additional checkout, verify isolation.
+The preflight checks environment scopes and path containment. It cannot detect
+collisions with other checkouts. Check the following separately.
+
+- Verify the effective `HT_RUNTIME_DIR` and `DB_FILE`, including inherited values.
+  Keep the runtime, logs, `data/database.db`, SQLite sidecars (`-wal`, `-shm`,
+  `-journal`) and `data/auto_backup/` private. Never share a database via links
+  or environment overrides, even for reads. Never stage the runtime DB in a
+  feature checkout. Only the owner may commit it from the main checkout after
+  coordinating exclusive access.
+- Use private dependencies (`.venv/`, `node_modules/`), temporary files, caches
+  and local handover records. Verify the server belongs to this checkout and
+  has an exclusive port. Serialize runs that need the same port.
+- If isolation is uncertain, stop and report. Retain the checkout and its files.
+
+After merge, propose a retirement review. A merge grants no disposal authority.
+Inspect local commits, tracked changes, untracked and ignored files. Verify that
+everything unique is preserved before disposal. Retirement is an owner action
+and requires path-specific owner approval. Keep local records, cleanup backups,
+recovery archives and evidence out of routine backup rotation. The same preservation
+and approval rules apply to them.
+
+The 2026 cleanup campaign is closed. The Claude Code guard denies worktree removal
+and branch or ref deletion. It checks command text only and cannot inspect scripts,
+constrain checkout locations or bind other tools. The drive-root monitor reports
+only new direct children of a drive root between session start and stop. Check
+the running session's actual sandbox for containment.
 
 ### Logging and paths
 `get_logger()` returns the `'hypertrophy_toolbox'` logger (`utils/logger.py`), writing to `<runtime root>/logs/app.log` and the console. The runtime root is the repository in a source checkout and `%LOCALAPPDATA%\HypertrophyToolbox` in a frozen build — never assume repository-local paths (`utils/runtime_paths.py`). `DB_FILE` overrides the SQLite path (tests patch `utils.config.DB_FILE`) and `HT_RUNTIME_DIR` relocates the whole runtime tree; the full env-var table is in `.claude/rules/database.md`.

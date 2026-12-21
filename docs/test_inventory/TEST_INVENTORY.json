@@ -256,8 +256,8 @@
     "total_tests": 1338
   },
   "pytest": {
-    "collected_deterministic": 6948,
-    "deterministic_files": 182,
+    "collected_deterministic": 6744,
+    "deterministic_files": 180,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -271,7 +271,7 @@
       },
       {
         "file": "tests/test_agent_workflow_contracts.py",
-        "tests": 33
+        "tests": 18
       },
       {
         "file": "tests/test_app_factory.py",
@@ -986,19 +986,11 @@
         "tests": 72
       },
       {
-        "file": "tests/test_worktree_lifecycle.py",
-        "tests": 156
-      },
-      {
-        "file": "tests/test_worktree_snapshot.py",
-        "tests": 33
-      },
-      {
         "file": "tests/test_youtube_video_id.py",
         "tests": 41
       }
     ],
-    "total_files": 183
+    "total_files": 181
   },
   "schema_version": 2,
   "vitest": {

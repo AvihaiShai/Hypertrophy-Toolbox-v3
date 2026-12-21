@@ -163,7 +163,7 @@ the checked-in sources instead of restating them.*
 | Stage | Source |
 |---|---|
 | Which tests and reviewers a change needs, by changed path | [`../ai_workflow/QUALITY_GATE.md`](../ai_workflow/QUALITY_GATE.md) |
-| Working in parallel without corrupting shared state | [`../ai_workflow/PARALLEL_WORKFLOW.md`](../ai_workflow/PARALLEL_WORKFLOW.md) |
+| Working in parallel without corrupting shared state | [checkout isolation and retirement](../../CLAUDE.md#checkout-isolation-and-retirement) |
 | Autonomy model and its safety layers | [`../ai_workflow/AUTONOMY.md`](../ai_workflow/AUTONOMY.md) |
 | Keeping, archiving, or deleting a document | [`../ai_workflow/DOC_RETENTION.md`](../ai_workflow/DOC_RETENTION.md) |
 | Navigation spine for all of the above | [`../ai_workflow/INDEX.md`](../ai_workflow/INDEX.md) |

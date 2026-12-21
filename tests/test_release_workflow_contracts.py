@@ -163,7 +163,6 @@ UNEXPECTED_CI_JOB_NAMES = (
     "Guard Hook Tests (Linux pwsh) shard ${{ matrix.shard }}/4",
     "Guard Hook Tests (Linux pwsh)",
     "Workflow Contracts (Windows PowerShell)",
-    "CSS Stylelint Measurement (non-required)",
     PACKAGED_SMOKE_JOB_NAME,
 )
 
@@ -1106,8 +1105,7 @@ def test_no_deep_gate_job_makes_its_own_failure_non_blocking(path, job_id):
     `gh run list --workflow=deep-gate.yml --event=schedule`, which reads the run's
     conclusion and not the job's. `ci.yml` states the mechanism in its own comments
     above the `test-inventory` job -- "continue-on-error swallows a real failure" --
-    and uses the key deliberately on `css-stylelint-measure`, a non-required
-    measurement job. It has no business on a job that carries evidence.
+    so evidence jobs must reject it.
 
     Measured (Packet R1): one job-level line added after each job's `name:` in turn,
     all six at once, and in the `${{ true }}`, value-on-the-next-line and tab-separated
