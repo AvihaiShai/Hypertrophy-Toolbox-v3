@@ -46,7 +46,7 @@ and green on all 16 others. Failing assertions read from the CI logs (runs
 | PR | Bump | Failing assertion |
 |---|---|---|
 | **#288** | `@playwright/test` 1.61.0 → **1.62.1** | `test_python_and_npm_playwright_pins_are_exact_and_identical` — *"Playwright is skewed across ecosystems: requirements.txt pins 1.61.0, package.json pins 1.62.1."* |
-| **#287** | `stylelint` 16.11.0 → **16.26.1** | `test_stylelint_is_pinned_measure_only_with_committed_baseline` — `assert '16.26.1' == '16.11.0'` ([`test_css_cascade_contracts.py:166`](../tests/test_css_cascade_contracts.py#L166)) |
+| **#287** | `stylelint` 16.11.0 → **16.26.1** | `test_stylelint_is_pinned_measure_only_with_committed_baseline` — `assert '16.26.1' == '16.11.0'` ([version assertion](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f991a76c491105e41cd045444eaa19eae80e83da/tests/test_css_cascade_contracts.py#L158)) |
 
 Neither red was a defect. In both cases the contract test did exactly the job it
 was written for, which is why the disposition is a config rule rather than a fix.
@@ -139,8 +139,8 @@ retry-report validation. [Post-redesign review and package evidence](https://git
 
 ### 4.1 Why the pin is a contract
 
-[`test_css_cascade_contracts.py:155-173`](../tests/test_css_cascade_contracts.py#L155-L173)
-pins the entire measure-only design: `stylelint == "16.11.0"`,
+The [contract before #992](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f991a76c491105e41cd045444eaa19eae80e83da/tests/test_css_cascade_contracts.py#L147-L165)
+pinned the entire measure-only design: `stylelint == "16.11.0"`,
 `postcss-scss == "4.0.9"`, the job name, `continue-on-error: true`, and three
 counters in [`CSS_PHASE4_WP4_1_STYLELINT_BASELINE.json`](CSS_PHASE4_WP4_1_STYLELINT_BASELINE.json)
 (`sourceCommit 9ee7638`, `warningCount 7202`, `parseErrorCount 0`). The pin is

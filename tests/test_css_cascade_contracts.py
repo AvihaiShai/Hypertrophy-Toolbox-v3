@@ -144,25 +144,10 @@ def test_only_exact_local_values_use_shared_aliases() -> None:
     assert "border-bottom: 1px solid var(--ui-hairline);" in navbar
 
 
-def test_stylelint_is_pinned_measure_only_with_committed_baseline() -> None:
+def test_stylelint_and_postcss_scss_versions_are_pinned() -> None:
     package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
-    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(
-        encoding="utf-8"
-    )
-    baseline = json.loads(
-        (ROOT / "docs" / "CSS_PHASE4_WP4_1_STYLELINT_BASELINE.json").read_text(
-            encoding="utf-8"
-        )
-    )
-
     assert package["devDependencies"]["stylelint"] == "16.11.0"
     assert package["devDependencies"]["postcss-scss"] == "4.0.9"
-    assert "css-stylelint-measure:" in workflow
-    assert "name: CSS Stylelint Measurement (non-required)" in workflow
-    assert "continue-on-error: true" in workflow
-    assert baseline["sourceCommit"] == "9ee763889e1e021d6cd1fe8d8782dccb4cb40d52"
-    assert baseline["warningCount"] == 7202
-    assert baseline["parseErrorCount"] == 0
 
 
 def test_shared_frame_and_route_surfaces_have_one_owner() -> None:

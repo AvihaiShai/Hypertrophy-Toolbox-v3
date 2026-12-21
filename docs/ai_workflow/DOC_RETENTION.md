@@ -66,9 +66,10 @@ Recheck references against the proposed diff, including shorthand such as
 `CSS_PHASE4_WP4_4_*` and check which files tests actually read.
 
 Keep both JSON baselines in place. [`_baseline()`](../../tests/test_css_wp4_4_a_baseline_contracts.py)
-reads `docs/CSS_PHASE4_WP4_4_A_BASELINE.json` and
-[`test_stylelint_is_pinned_measure_only_with_committed_baseline`](../../tests/test_css_cascade_contracts.py)
-reads `docs/CSS_PHASE4_WP4_1_STYLELINT_BASELINE.json`.
+reads `docs/CSS_PHASE4_WP4_4_A_BASELINE.json`. The
+[baseline emitter](../../scripts/css_audit/emit_baseline.py) cites
+[`CSS_PHASE4_WP4_1_STYLELINT_BASELINE.json`](../CSS_PHASE4_WP4_1_STYLELINT_BASELINE.json)
+as historical evidence. Its counters no longer feed a CI report or a test.
 
 ## Archive Procedure
 

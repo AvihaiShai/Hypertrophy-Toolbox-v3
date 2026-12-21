@@ -351,7 +351,7 @@ their declared versions untouched.
 ### 3.1 The one real risk in remediating, and how to bound it
 
 `stylelint`'s warning count is a committed measurement instrument:
-[`tests/test_css_cascade_contracts.py`](../tests/test_css_cascade_contracts.py) pins
+the [contract before #992](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/f991a76c491105e41cd045444eaa19eae80e83da/tests/test_css_cascade_contracts.py#L147-L165) pinned
 `warningCount 7202` at `sourceCommit 9ee7638` in
 [`CSS_PHASE4_WP4_1_STYLELINT_BASELINE.json`](CSS_PHASE4_WP4_1_STYLELINT_BASELINE.json).
 `postcss` and `js-yaml` are inside stylelint's own dependency tree — `postcss` is the

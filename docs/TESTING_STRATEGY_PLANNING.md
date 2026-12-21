@@ -766,8 +766,8 @@ The execution plan is [`testing_d4_invariants/PLANNING.md`](https://github.com/A
 ### 8.2 The port-5000 single-runner rule
 
 `playwright.config.ts` pins `baseURL http://127.0.0.1:5000` and its `webServer` auto-starts Flask
-on that port. Two concurrent E2E runs on one machine collide — and the `/worktree` skill isolates
-the **SQLite database, not the port**.
+on that port. Two concurrent runs using port 5000 collide even with
+[isolated checkouts](../CLAUDE.md#checkout-isolation-and-retirement) and separate databases.
 
 This is the same constraint recorded as
 [`APP_PY_REVIEW_PLAN.md` §5 D4](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d9ff09105f6af769c64d33719017a475f05a7522/docs/APP_PY_REVIEW_PLAN.md), extended here from two contenders to

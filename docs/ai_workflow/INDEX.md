@@ -18,7 +18,7 @@
   [#603](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/603).
 - [Quality Gate](QUALITY_GATE.md) — change-type → required tests/reviewers map
 - [Autonomy Model](AUTONOMY.md) — approval, sandbox and worktree boundaries
-- [Parallel Workflow](PARALLEL_WORKFLOW.md) — checkout and database isolation
+- [Checkout isolation and retirement](../../CLAUDE.md#checkout-isolation-and-retirement)
 
 ## Generated output (gitignored)
 - No standing pre-change baseline files are kept; `CLAUDE.md` §4 B says how to establish the

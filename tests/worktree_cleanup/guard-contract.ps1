@@ -25,7 +25,7 @@ $cases = @(
     @{command='cmd /c "set /a harmless=0,MSYS2_ARG_CONV_EXCL=1"';exit=2},
     @{command='git status --short';exit=0},
     @{command='npx playwright test --output D:\scratch\results';exit=0},
-    @{command='git ls-tree -z HEAD -- scripts/new-worktree.ps1';exit=0},
+    @{command='git ls-tree -z HEAD -- scripts/preflight-worktree-environment.ps1';exit=0},
     @{command=('git cat-file blob ' + ('a' * 40));exit=0}
 )
 foreach ($hostName in @('powershell','pwsh')) {

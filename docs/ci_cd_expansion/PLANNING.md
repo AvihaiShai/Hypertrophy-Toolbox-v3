@@ -40,14 +40,14 @@ Other sessions share this repository; preserve their changes. The council origin
    *Dated supersession, 2026-10-20 (2026-10-19 UTC):* the text above is retained as written. A1 (§14) and E3 later received their own authority and merged. The 2026-10-20 owner authorization adds execution authority for **B2 and E1+D3 only** (§§15–16); B3 and every later packet still lack it.
    *Dated supersession, 2026-10-20 (B3):* the text and note above are retained as written. A later 2026-10-20 owner authorization adds execution authority for **B3 only** (§17), stopping before merge. A2 and every later packet still lack it.
 2. **Claim before you start.** Write your name and the date in the §7 ledger row. One packet is one PR. Two agents never hold the same packet.
-3. **Isolated implementation copies.** Follow `docs/ai_workflow/PARALLEL_WORKFLOW.md` and `scripts/new-worktree.ps1` before parallel work touching tests, DB or dev servers, preserving the Operation A hold. Read-only council reviewers and one planning-document writer need no DB/worktree activity. Never stash, reset or incorporate another session's changes.
+3. **Isolated implementation copies.** Follow the rules for [checkout isolation and retirement](../../CLAUDE.md#checkout-isolation-and-retirement) before parallel work touching tests, DBs or dev servers. Read-only council reviewers and one planning-document writer need no DB/worktree activity. Never stash, reset or incorporate another session's changes.
 4. **One `ci.yml` PR in flight at a time.** Proposed order: B1 → A1 → B2 → B3 → A2 → A3 → G6 → G7; B4 may follow any merged slot after A1, but **must never delay B1**. E1/D3 and promotion-contract packets also serialize whenever they touch the same workflow. Each starts from current `origin/main` after the prior merge; merges require owner authority. B2/B3/G6/G7 priorities may move between free slots without weakening their dependencies or gates.
    *Dated note, 2026-10-20:* the text above is retained as written. E1+D3 departs from "each starts from current `origin/main`": its PR carries B2's commits and merges after B2 (§15.2 and §16.2).
 5. **Evidence is tied to a commit.** Every ledger number names the PR head SHA and the run id it came from. A reviewer that did not run is `incomplete`, never `no findings`.
 6. **Reuse sufficient evidence; refresh only what the packet changes.** §2 remains the dated audit at `7ac1af2d`; manager confirmed the existing `origin/main` ref still matches that SHA on 2026-10-19 without a new live audit. New implementation evidence records tested SHA, run/event/attempt, exact job/step, executed identities, and current settings snapshots where relevant.
 7. **Never rename a protected check in isolation.** Preserve §2.3's exact twelve names and all adopted composite caller/child names. §11.5 defines distinct PR/release target sets; PR-only B3 is never demanded from a `main` release carrier. Preserve trusted-app binding `app_id: 15368`, exact-SHA and newest-run release checks.
 8. **Agents never change repository settings or branch protection.** Agents prepare the §6 commands; the owner runs them.
-9. **Each future PR runs the union of its change-type gates.** Workflow edits require full `pytest` + `code-reviewer`; adding/removing/converting jobs also requires `architecture-reviewer`. Script edits derive real coverage by stem/directory-token search, with `/verify-suite` for the required exceptions or uncovered changes; any Python edit also runs the pyright baseline diff. Inventory regeneration follows the canonical drift triggers, with installed dependencies and no stray globbed Markdown. The present product-doc-only council runs no tests.
+9. **Each future PR runs the union of its change-type gates.** Workflow edits require full `pytest` + `code-reviewer`; adding/removing/converting jobs also requires `architecture-reviewer`. Script edits derive real coverage by stem/directory-token search, with `/verify-suite` for the required exceptions or uncovered changes; any Python edit also runs the pyright baseline diff. Inventory regeneration follows the canonical drift triggers, with installed dependencies. The present product-doc-only council runs no tests.
 10. **No PR work, push, merge or release is authorized by this council request.** Later PR handling follows separately authorized scope; merging requires a separate owner message naming the PR and saying "merge". Settings and release tags remain owner-run.
 11. **Do not re-litigate** the decisions in §1.4.
 
@@ -438,7 +438,7 @@ B1 was claimed by Codex `/root`, 2026-10-19, and merged through #521 (§13.2). A
 ## 8. Known traps for these packets
 
 - Required names/app bindings are exact contracts (§0.7/§11.5). Compare live checks to the staged PR set; release evidence excludes B3. Composite child renames affect every caller.
-- Adding or removing any test trips `Test Inventory Drift`; regenerate with `node_modules` present and no gitignored `.md` in `.claude/rules`, `.claude/commands`, `.claude/agents`, `docs/ai_workflow`.
+- When tests change, follow the [inventory rules](../ai_workflow/QUALITY_GATE.md) and regenerate with `node_modules` present.
 - `tests/test_playwright_shard_launcher_contracts.py` pins the required E2E spec list at 25; A3 changes shard count, not the list.
 - `main` has zero pyright headroom.
 - Any uncommitted change under `static/css/` reds full pytest until committed.
@@ -573,6 +573,12 @@ window is declared here. Candidate-specific JS-only implementation and later
 owner settings/proof approval remain separate; preserve fresh strict (C2 is
 independent). The append-only C4 supplement in SETTINGS_ACTIVATION.md supplies
 the concrete implementation/tests, 13-check snapshot and owner action sheet.
+
+> **Windows coverage update (#992).** The proposed `Operation A Windows Tests`
+> context below now runs as `Windows Environment Preflight` (`worktree-windows`).
+> It covers environment preflight on both PowerShell hosts only. It remains
+> outside `Run Tests` and branch protection. Any future promotion needs the
+> current name, evidence for that scope and separate owner approval.
 
 These are **target sets after each named promotion qualifies**, not a report of changed protection. Keep every existing requirement throughout transition. Let `R0` be the exact twelve strings in §2.3 and define:
 
@@ -795,7 +801,7 @@ Coverage references below use audited `origin/main` commit `7ac1af2d2dc10be6bf6a
 | `ci.yml`, A1/A2 | `tests/test_guard_destructive_command.py` exercises the real hook in available PowerShell hosts. `tests/test_worktree_ci_contracts.py` verifies Operation A module/host selection and report rejection; `tests/worktree_cleanup/verify_ci_report.py` rejects empty, skipped, failed and errored reports and unequal host coverage. These do not yet establish the new A1 fan-in. |
 | `ci.yml`, A3 | `tests/test_playwright_shard_launcher_contracts.py` pins equivalence with the required functional set, its 25-spec floor and resource isolation. It does not independently prove all four new matrix legs executed or propagated their failures. |
 | Existing workflows and E1 | `tests/test_release_workflow_contracts.py` covers workflow/job/step census, protected names, reusable callers, weekly execution, skip/error suppression and generation guards. `tests/test_playwright_runner_contracts.py` binds visual consumers to the proper seed and checks functional exclusion. Both contain explicit references that must migrate with E1. |
-| Workflow runtime/build conventions | `tests/test_python_version_contract.py`, `tests/test_node_version_contract.py`, `tests/test_css_cascade_contracts.py`, and `tests/test_compiled_css_drift_gate_contracts.py` cover runtime floors, measurement policy and compiled-CSS enforcement. Full pytest preserves these checks. |
+| Workflow runtime/build conventions | `tests/test_python_version_contract.py`, `tests/test_node_version_contract.py`, `tests/test_css_cascade_contracts.py`, and `tests/test_compiled_css_drift_gate_contracts.py` cover runtime floors, local lint versions and compiled-CSS enforcement. Full pytest preserves these checks. |
 | `scripts/release_gate.py`, C4 | `tests/test_release_gate.py` exercises newest-run selection, foreign-app exclusion, pending/missing/non-success evidence, pagination, version guards and fail-closed release fan-in. `tests/test_release_workflow_contracts.py` provides workflow wiring and name contracts. |
 | G6 | At audited main, `tests/test_agent_workflow_contracts.py:275` has four skill cases per host and `:541` has two registration cases per host. The six `powershell` cases skip on Linux. `tests/test_braces_override_contracts.py:76` and `:91` provide three installed-dependency cases; `_run_node()` at `:29` skips them without `node_modules`. |
 | G7 | `scripts/playwright_timing_report.py:46` reads attempts but sums duration at `:56`; it does not report first failures or recovered retries. `tests/test_playwright_runner_contracts.py:289` verifies report-path wiring, not retry-report behavior. |
@@ -931,7 +937,7 @@ Manager proposed the following dispositions; the same PM incorporated every acce
 | `tests/test_worktree_ci_contracts.py` | A1 parser migration | `test` → `pytest-core` while retaining Operation A module/host/report guarantees |
 | `tests/test_playwright_runner_contracts.py` | E1 visual-source migration; G7 wiring | Move visual-source/seed reads; retain functional exclusion and report wiring |
 | `tests/test_playwright_shard_launcher_contracts.py` | A3 existing contract preservation | Exact unchanged 25-spec set and resource isolation; real four-runner evidence supplements parser tests |
-| `tests/test_python_version_contract.py`, `tests/test_node_version_contract.py`, `tests/test_css_cascade_contracts.py`, `tests/test_compiled_css_drift_gate_contracts.py` | Existing preservation gates | Full pytest retains runtime/measurement/CSS contracts; change assertions only when the approved wiring requires it |
+| `tests/test_python_version_contract.py`, `tests/test_node_version_contract.py`, `tests/test_css_cascade_contracts.py`, `tests/test_compiled_css_drift_gate_contracts.py` | Existing preservation gates | Full pytest retains runtime, lint version and CSS contracts; change assertions only when the approved wiring requires it |
 | `tests/test_ci_expansion_contracts.py` | New behavioral suite | A1/G6 executed report/partition decisions, A1/A3/G6 aggregate result matrix, D1 trust/freshness/classification, D3 clock/API/recovery paths, B2/B3 policy wiring; test real decisions, not mirrored constants |
 | `tests/test_agent_workflow_contracts.py`, `tests/test_braces_override_contracts.py` | Existing selected cases, destination enforcement as needed | Six Windows `powershell` identities plus three installed-dependency identities execute; no deletion/skip accepted as coverage |
 | `scripts/ci_retry_report.py`, `tests/test_ci_retry_report.py` | New G7 reporter and behavioral tests | Attempts/statuses, distinct tests/shards, first failures/recovery/exhaustion, existing reruns, unavailable report handling; preserve original verdict/policy |

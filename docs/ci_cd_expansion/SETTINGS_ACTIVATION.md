@@ -624,6 +624,12 @@ handoff awards no scheduled qualification before the 2026-10-26 slot.
 
 ### Exact first-stage membership and implementation proposal
 
+> **Windows coverage update (#992).** The proposed `Operation A Windows Tests`
+> context below now runs as `Windows Environment Preflight` (`worktree-windows`).
+> It covers environment preflight on both PowerShell hosts only. It remains
+> outside `Run Tests` and branch protection. Any future promotion needs the
+> current name, evidence for that scope and separate owner approval.
+
 Let R0 be the exact twelve existing strings in
 [`scripts/release_gate.py`](../../scripts/release_gate.py)'s `REQUIRED_CONTEXTS`;
 preserve their historical suffixes. Let J = `JS Unit (Vitest)` and

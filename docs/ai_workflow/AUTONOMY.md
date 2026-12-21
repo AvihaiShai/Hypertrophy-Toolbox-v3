@@ -1,22 +1,19 @@
 # Autonomy Model
 
 The runtime transport's actual settings must be measured.
-Claude's project and shell-agent hooks are bounded command-text controls. Codex
-shell transport does not prove those hooks intercepted a call. Unknown permission
-semantics fail closed; even `bypassPermissions` cannot waive suppression denial.
+Claude's project hook checks command text. Its stricter subagent rules depend
+on receiving `agent_id`. Codex shell transport does not prove interception.
+Unknown permission semantics fail closed. Even `bypassPermissions` cannot waive
+suppression denial.
 Never set/export `MSYS_NO_PATHCONV` or `MSYS2_ARG_CONV_EXCL`. Fresh-session
 `scripts/preflight-worktree-environment.ps1` independently checks Process/User/Machine
 presence, including zero/empty values and unreadable scopes. Agents do not clear
 persistent settings. Use PowerShell end to end and drive-qualified native paths.
 
-A new worktree requires the creation script's lifecycle/baseline preflight, validated
-online SQLite seeding, and the emitted process-only target launch setup. Its named
-stdlib SQLite/diagnostics exception is in the database rule. The 2026 worktree cleanup
-campaign was closed by owner decision on 2026-11-10: its retention hold and
-`PREVENTION_COMPLETE` acceptance impose no current obligation, and its unperformed
-acceptance captures are waived, not passed. The standing rule and the limits accepted
-at closure are in
-[Parallel Workflow](PARALLEL_WORKFLOW.md#completion-and-retained-worktrees).
+Follow the rules for [checkout isolation and retirement](../../CLAUDE.md#checkout-isolation-and-retirement).
+The owner closed the 2026 worktree cleanup campaign on 2026-11-10. Its retention
+hold and `PREVENTION_COMPLETE` acceptance impose no current obligation. The owner
+waived the unperformed acceptance captures. They do not count as passes.
 
 ---
 
