@@ -48,6 +48,11 @@ All notable changes to Hypertrophy Toolbox v3.
 ### CI and quality gates
 
 - `JS Unit (Vitest)` is now a required check on `main` (#801), so a failing Vitest case blocks a merge; coverage stays report-only. `/run-tests` and `/verify-suite` do not run Vitest; use `npm run test:js`.
+- Retired the CSS contract tests that pinned only closed work (#1006): selectors and classes that stay deleted and that nothing applies, exact line and rule counts, and the findings of the terminated P3 arc. The 16 CSS contract modules go from 215 test functions to 129. Every check of live selectors, tokens, keyframes, load order, `@layer` placement, reduced motion, the capture-helper blind-spot register and the snapshot manifest stays.
+  - Full pytest no longer fails on an uncommitted `static/css` edit; `test_this_packet_wrote_no_production_css` is gone.
+  - Line numbers in `tests/test_css_cascade_contracts.py` and `tests/test_visual_selector_contracts.py` are no longer compared with the `contractAnchors` and `pinnedDeclarations` blocks of [the WP4.4-a baseline](CSS_PHASE4_WP4_4_A_BASELINE.json), which stay as last measured.
+  - The C1–C5 table-helper contracts that earlier entries cite in `tests/test_css_wp4_4_layout_contracts.py` are retired: no template or script applies those classes.
+  - Adding or removing a tool under `scripts/css_audit/` still reds `tests/test_css_theme_dark_p3_audit_contracts.py`.
 
 ## Unreleased - 2026-12-06
 

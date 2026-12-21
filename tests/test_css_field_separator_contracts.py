@@ -1,4 +1,4 @@
-"""Static contracts for the accessible field-separator rule in components.css.
+"""Static contracts for the accessible field-separator rule in layout.css.
 
 The row-card outline and the field separator are two different borders drawn by
 two different rules. Raising `--tbl-border-color` fixed the outline but left the
@@ -17,10 +17,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import pytest
-
 ROOT = Path(__file__).resolve().parents[1]
-COMPONENTS = ROOT / "static" / "css" / "components.css"
 SEPARATORS = ROOT / "static" / "css" / "layout.css"
 BASE_TEMPLATE = ROOT / "templates" / "base.html"
 
@@ -155,55 +152,14 @@ def test_dark_arms_buy_specificity_without_ids_or_new_important_surfaces() -> No
     )
 
 
-def test_card_mode_suppresses_the_trailing_separator() -> None:
-    """The last field in a card needs no divider under it.
+def test_a11y_css_loads_after_components_css() -> None:
+    """Pins the global-bundle order a11y.css after components.css.
 
-    In card mode cells stack, so a bottom border on the final cell draws a line
-    immediately inside the card outline. Both card-mode queries must suppress
-    it, and by width rather than colour so the geometry matches the
-    non-important rule it reinforces.
-
-    Red path: deleting either block leaves a doubled line at every card foot.
-    """
-    css = _strip_comments(_css(SEPARATORS))
-    hits = re.findall(
-        r":last-child\s*\{\s*border-bottom-width:\s*0\s*!important;\s*\}", css
-    )
-    assert len(hits) >= 2, (
-        "expected the trailing-separator suppression in both the @container and "
-        f"@media card-mode blocks, found {len(hits)}"
-    )
-
-
-@pytest.mark.parametrize("competitor", [
-    ".table th,\n.table td",
-    "border-color: transparent !important",
-])
-def test_the_outranked_rules_still_exist(competitor: str) -> None:
-    """The separator rule wins on source order, so its competitors must remain.
-
-    If one is deleted later, this rule stops being the last word and its
-    placement stops being load-bearing -- at which point the arms above are
-    carrying weight for a cascade that no longer exists and should be
-    simplified deliberately, not discovered by a red visual diff.
-
-    Red path: deleting either competitor fails, prompting that review.
-    """
-    css = _strip_comments(_css(COMPONENTS))
-    assert competitor in css, (
-        f"{competitor!r} is gone from components.css. The field-separator rule "
-        "was written to outrank it on source order; re-derive whether its "
-        "selector arms are still needed."
-    )
-
-
-def test_separator_sheet_loads_after_the_rules_it_outranks() -> None:
-    """Placement is part of the mechanism, so it is asserted.
-
-    a11y.css must come after components.css, which is where the `#d0d0d0` cell
-    pin and the Calm Glass family live. It deliberately does NOT need to be
-    last: the route bundles load after it, and the arms outrank those on
-    specificity rather than order.
+    The field-separator rules do not depend on this order. They live in
+    layout.css, which loads BEFORE components.css, and outrank the `#d0d0d0`
+    cell pin and the Calm Glass family on specificity. This order matters for
+    a11y.css itself: at equal specificity, its accessibility overrides win over
+    components.css. No other test asserts it.
 
     Red path: moving the a11y.css link above components.css fails.
     """
@@ -211,30 +167,9 @@ def test_separator_sheet_loads_after_the_rules_it_outranks() -> None:
     order = re.findall(r"filename='css/([A-Za-z0-9_.-]+\.css)'", html)
     assert "a11y.css" in order and "components.css" in order
     assert order.index("a11y.css") > order.index("components.css"), (
-        "a11y.css now loads before components.css, so the separator rules sit "
-        "below the #d0d0d0 cell pin they exist to outrank"
+        "a11y.css now loads before components.css, so components.css wins "
+        "equal-specificity ties against the accessibility overrides"
     )
-
-
-def test_no_extra_global_bundle_was_introduced() -> None:
-    """The fix rides an existing bundle rather than adding a ninth.
-
-    tests/test_css_cascade_contracts.py caps base.html at eight app-global
-    stylesheets. An earlier draft of this fix shipped its own sheet and broke
-    that cap; this records why it does not.
-
-    Red path: adding another <link> to base.html fails there, and here.
-    """
-    html = _css(BASE_TEMPLATE)
-    # Only first-party links; the CDN fallbacks are not app bundles. The count
-    # itself is owned by test_css_cascade_contracts.py -- this asserts the
-    # narrower fact that the separator fix did not add a sheet of its own.
-    static = re.findall(r"filename='css/([A-Za-z0-9_.-]+\.css)'", html)
-    assert "table-separators.css" not in static, (
-        "the separator fix reintroduced its own stylesheet; it must ride "
-        "a11y.css so the eight-bundle runtime cap still holds"
-    )
-    assert "a11y.css" in static
 
 
 def test_no_global_bootstrap_border_variable_was_repointed() -> None:

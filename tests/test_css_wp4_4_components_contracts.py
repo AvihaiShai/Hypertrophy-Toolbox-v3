@@ -46,12 +46,6 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENTS = ROOT / "static" / "css" / "components.css"
-# The existing rules keep their measured line anchors after the opt-in Summary styles.
-SUMMARY_PREFIX_LINES = 104
-PROFILE_DISABLED_SELECT_LINES = 8
-PROFILE_SHARED_COMPONENT_LINES = 66
-SHARED_TOAST_FOCUS_LINES = 16
-SHARED_TOAST_PHONE_LINES = 9
 LEGACY_START = "/* Button Base Styles - Glass Effect Enhancement */"
 SUMMARY_FAMILY_COUNTS = {r":where\(": 5, r":focus": 3, r"::[\w-]+": 3, r"@media": 2}
 PROFILE_DISABLED_SELECT = re.compile(
@@ -61,8 +55,7 @@ PROFILE_DISABLED_SELECT = re.compile(
     r"opacity: 1;\s*cursor: not-allowed;\s*\}", re.M,
 )
 
-# The Body Composition and Backup control variants follow the old line anchors.
-BODY_BACKUP_CONTROL_LINES = 24
+# The Body Composition and Backup control variants.
 BODY_BACKUP_FAMILY_COUNTS = {r":is\(": 1, r"@media": 1}
 BODY_BACKUP_DISABLED_BUTTON_HEAD = (
     '.ui-controls .ui-btn:is(:disabled, [aria-disabled="true"]) {'
@@ -73,15 +66,9 @@ BODY_BACKUP_MOBILE_CONTROLS = re.compile(
     r"\.ui-field\.ui-field--text \{[^{}]+\}\s*\}"
 )
 
-# The Volume components also follow the old line anchors. The rules that add
-# an interaction or media token are allowed only in these forms.
-VOLUME_SHARED_COMPONENT_LINES = 86
-VOLUME_RETIRED_COMPONENT_LINES = 64
-VOLUME_PRESS_OPT_IN_LINES = 1
-VOLUME_RETIRED_IMPORTANT_DECLARATIONS = 24
+# The Volume component rules that add an interaction or media token are allowed
+# only in these forms.
 VOLUME_RETIRED_HOVERS = 1
-MOTION_COMPONENT_LINES_DELTA = -44
-MOTION_IMPORTANT_DELTA = -15
 SHARED_PRESS_RULE = re.compile(
     r"^:is\(\.ui-btn, \.ui-menu__item, \.ui-chip, \.ui-tab, \.vp-close, \.ui-modal__close, "
     r"\.btn-swap, \.btn-close,\s*\.number-spinner-btn\):not\(:disabled, \[aria-disabled=\"true\"\]\):active,\s*"
@@ -145,13 +132,7 @@ def _css() -> str:
 
 
 def _strip_comments(css: str) -> str:
-    """Blank comments in place, preserving both length and newlines.
-
-    Length-preserving alone is not enough: blanking a multi-line comment to
-    spaces keeps every offset valid but collapses the lines inside it, so any
-    line number derived afterwards is wrong. This file asserts two absolute line
-    numbers, and the first draft of this helper put them out by 70.
-    """
+    """Blank comments in place, preserving both length and newlines."""
     return re.sub(
         r"/\*.*?\*/",
         lambda m: re.sub(r"[^\n]", " ", m.group(0)),
@@ -175,128 +156,17 @@ def _rule_heads(css: str, selector: str) -> int:
     return len(re.findall(_head_pattern(selector), css, flags=re.S))
 
 
-def _body_from(css: str, brace: int) -> str:
-    """Brace-matched body starting at `brace`.
-
-    Brace-matched rather than regex-delimited because the frame families are
-    nested (`[data-theme='dark'] & .frame-header`), so a rule body legitimately
-    contains further `{}` pairs.
-    """
-    depth = 0
-    for index in range(brace, len(css)):
-        if css[index] == "{":
-            depth += 1
-        elif css[index] == "}":
-            depth -= 1
-            if depth == 0:
-                return css[brace + 1 : index]
-    raise AssertionError("unbalanced braces")
-
-
-def _rule_body_for_generation(css: str, selector: str, historical_line: int) -> str:
-    """Resolve each deletion by its exact head and generation within the shared frame."""
-    owner = ":where(#workout, .workout-log-page, .summary-frame) {"
-    assert css.count(owner) == 1
-    frame = _body_from(css, css.index(owner) + len(owner) - 1)
-    matches = []
-    start = 0
-    while (brace := frame.find("{", start)) != -1:
-        head = " ".join(frame[start:brace].rsplit(";", 1)[-1].split())
-        body = _body_from(frame, brace)
-        if head == selector:
-            matches.append(body)
-        # Each historical generation is a direct child of the frame. A
-        # conditional rule can reuse its head without becoming that generation.
-        start = brace + len(body) + 2
-    reused_heads = {3473: 0, 3707: 1, 3770: 0, 3955: 1}
-    expected = 2 if historical_line in reused_heads else 1
-    assert len(matches) == expected, f"{selector!r} at historical line {historical_line}: {len(matches)} heads"
-    return matches[reused_heads.get(historical_line, 0)]
-
-
 # ---------------------------------------------------------------------------
-# The eleven generations deleted whole.
+# The deleted generation whose class is still in use.
 #
-# Each owned ZERO longhands in all 446 audited contexts. The comment records the
-# pre-deletion head count so a reviewer can see the size of each cut; the
-# assertion is that nothing with that head survives.
+# It sat inside `:where(#workout, .workout-log-page, .summary-frame)`. Script-built
+# controls still apply `.btn-primary` (the execution-style picker's Save button,
+# the filter view-mode toggle). Neither renders inside that scope today, but a
+# returning rule would start matching as soon as one did. The assertion is that
+# nothing with that head survives.
 # ---------------------------------------------------------------------------
-
-# The `.summary-frame` glass table generation. Every declaration is `!important`
-# and every one lost: the Weekly and Session bundles repaint the same longhands
-# later in the same origin, and `components.css` loads before both on all four
-# routes that mount a summary frame.
 WHOLE_RULE_DELETIONS = {
-    ".summary-frame.frame-calm-glass .table": 1,
-    ".summary-frame.frame-calm-glass .table thead th": 2,
-    ".summary-frame.frame-calm-glass .table tbody td": 2,
-    "[data-theme='dark'] .summary-frame.frame-calm-glass .table thead th": 1,
-    "[data-theme='dark'] .summary-frame.frame-calm-glass .table tbody td": 1,
-    # The Bootstrap-era dark generation, superseded by the token surfaces in
-    # `theme-dark.css`. Two `.collapsible-frame` rules share one head.
-    "[data-theme='dark'] & .collapsible-frame": 2,
-    "[data-theme='dark'] & .input-fields-group": 1,
     "[data-theme='dark'] & .btn-primary": 1,
-    "[data-theme='dark'] & .btn-secondary": 1,
-}
-
-# ---------------------------------------------------------------------------
-# The nineteen rules that survive with dead declarations removed.
-#
-# Keyed by (selector, post-deletion line) — `.frame-content` and the dark
-# `.frame-title` pair each have two generations and only one of each was cut,
-# and several of these selectors also appear as the tail of longer compounds.
-# The assertion is per-property inside that rule's own body, so a resurrection
-# cannot hide in a different rule that happens to set the same property.
-# ---------------------------------------------------------------------------
-COLLAPSE_TOGGLE_LINE = 3713
-
-PARTIAL_RULE_DELETIONS: dict[tuple[str, int], tuple[str, ...]] = {
-    (".frame-title", 3464): (
-        "background", "color", "font-size", "font-weight", "letter-spacing",
-        "padding", "position", "text-transform",
-    ),
-    ("[data-theme='dark'] & .frame-title, [data-theme='dark'] & .filters-title", 3473): (
-        "backdrop-filter", "background", "color",
-    ),
-    (
-        "[data-theme='dark'] & .action-frame .frame-title, "
-        "[data-theme='dark'] & .filters-section .filters-title",
-        3478,
-    ): ("background", "color"),
-    (".filters-section", 3486): (
-        "backdrop-filter", "background", "border", "border-radius", "box-shadow",
-        "contain", "isolation", "position",
-    ),
-    (".filters-title", 3493): (
-        "backdrop-filter", "background", "color", "font-size", "font-weight",
-        "letter-spacing", "padding", "position", "text-transform",
-    ),
-    (".action-frame", 3546): ("background-color", "display", "flex-direction", "margin-bottom"),
-    (".collapsible-frame", 3610): ("background", "border", "border-radius", "box-shadow"),
-    (".frame-header", 3634): (
-        "align-items", "background", "display", "padding", "position", "z-index",
-    ),
-    (".frame-title, .filters-title", 3659): ("font-size", "padding-bottom", "position"),
-    ("[data-theme='dark'] & .frame-header", 3693): ("background", "border-bottom"),
-    ("[data-theme='dark'] & .frame-title, [data-theme='dark'] & .filters-title", 3707): ("color",),
-    # `background` and `color` are absent from this tuple on purpose: the
-    # removal oracle withdrew both from the deletion set (see the module
-    # docstring), so they must still be present in the rule. They are asserted
-    # positively by `test_the_two_withdrawn_declarations_are_still_present`.
-    (".collapse-toggle", COLLAPSE_TOGGLE_LINE): (
-        "align-items", "background-color", "border", "border-radius",
-        "box-shadow", "cursor", "display", "font-size", "font-weight",
-        "gap", "height", "letter-spacing", "margin", "min-width", "padding",
-        "transition",
-    ),
-    (".collapse-toggle i", 3732): ("transition",),
-    (".frame-content", 3770): ("overflow", "transition"),
-    (".filters-section .frame-header", 3832): ("padding",),
-    ("[data-theme='dark'] & .collapsible-frame .frame-header", 3880): ("background-color",),
-    (".frame-header-2025", 3906): ("display", "align-items"),
-    (".collapse-toggle .toggle-icon", 3940): ("transition",),
-    (".frame-content", 3955): ("overflow",),
 }
 
 # ---------------------------------------------------------------------------
@@ -316,13 +186,8 @@ FROZEN_FAMILY_COUNTS = {
     # `:where\(` and `:hover` were 58 and 115 here before WP4.4-i. The packet
     # split fourteen family selector lines, which moved 2 and 4 occurrences from
     # outside the family to inside it, so the global totals rose by exactly the
-    # in-family counts. The partition — frozen outside, exact shapes inside — is
-    # asserted by `test_where_and_hover_are_frozen_outside_the_i_owned_family`
-    # and `test_the_i_owned_family_carries_only_the_approved_progression_splits`.
-    #
-    # The global totals stay in this dict as well. Holding the invariant only as
-    # the sum of two separate test functions means deleting either one silently
-    # halves the lock, and nothing would red.
+    # in-family counts. The outside half is asserted by
+    # `test_where_and_hover_are_frozen_outside_the_i_owned_family`.
     r":where\(": 65 + 1 + 1,  # Static pencil placement and enabled button timing.
     r":hover": 79 - VOLUME_RETIRED_HOVERS - 2,  # Swap rotation and redundant reduced frame arm.
     # M10 / PR#3: reachable only through a JS-applied class.
@@ -371,7 +236,6 @@ DONOR_GROUP = (
 # The reduced-motion rule omits `.summary-frame.frame-calm-glass` deliberately:
 # summary table cells are not transition-suppressed under reduced motion.
 DONOR_GROUP_REDUCED_MOTION = ':is(#workout[data-page="workout-plan"], .workout-log-page)'
-PROGRESSION_BRANCH = ".progression-plan-container"
 
 I_OWNED_SELECTOR_LINES = 14
 
@@ -379,54 +243,17 @@ I_OWNED_SELECTOR_LINES = 14
 WHERE_OUTSIDE_FAMILY = 63 + 1 + 1
 HOVER_OUTSIDE_FAMILY = 75 - VOLUME_RETIRED_HOVERS - 2
 
-# The exact attributable delta. R1's first arm is the only family line carrying
-# `:where(`; R6 and R12 are the only two carrying `:hover`. Each gains exactly
-# one duplicate from its progression arm.
-WHERE_INSIDE_FAMILY = 2
-HOVER_INSIDE_FAMILY = 4
-IS_INSIDE_FAMILY = 14
-
-BEFORE_LINES = 5345
-AFTER_LINES = 5207
-BEFORE_IMPORTANT = 939
-AFTER_IMPORTANT = 919
-
-# The two candidates the removal oracle withdrew, kept as a positive assertion
-# so a later packet cannot quietly delete them by widening this one.
-WITHDRAWN = (
-    ("background", "none"),
-    ("color", "#6c757d"),
-)
-
 
 def test_whole_rule_generations_are_gone() -> None:
-    """The eleven zero-winner generations have no surviving rule head.
+    """The zero-winner generation with a live target has no surviving rule head.
 
-    Counted rather than merely detected. `.collapsible-frame` and
-    `.input-fields-group` legitimately survive as the tail of longer selectors,
-    so "is it still mentioned" is too weak to notice that a deleted rule came
-    back — the WP4.4-e red path proved exactly that failure mode on
-    `.tbl-show-sm`.
+    Counted rather than merely detected, so a selector that survives as the
+    tail of a longer compound cannot hide a deleted rule that came back — the
+    WP4.4-e red path proved exactly that failure mode on `.tbl-show-sm`.
     """
     css = _strip_comments(_css())
     for selector in WHOLE_RULE_DELETIONS:
         assert _rule_heads(css, selector) == 0, selector
-
-
-def test_partial_rules_survive_without_their_dead_declarations() -> None:
-    """Nineteen rules keep their live declarations and lose only the dead ones.
-
-    Both halves matter. If the rule vanished the packet would have deleted more
-    than it proved; if a listed property reappeared inside it, a later edit
-    resurrected a declaration this packet measured as owning nothing.
-    """
-    css = _strip_comments(_css())
-    for (selector, line), properties in PARTIAL_RULE_DELETIONS.items():
-        body = _rule_body_for_generation(css, selector, line)
-        assert body.strip(), f"{selector}:{line} was emptied, not trimmed"
-        for prop in properties:
-            found = re.search(rf"(?<![\w-]){re.escape(prop)}\s*:", body)
-            assert not found, f"{selector}:{line} regained {prop}"
 
 
 def test_excluded_families_are_numerically_frozen() -> None:
@@ -439,7 +266,7 @@ def test_excluded_families_are_numerically_frozen() -> None:
     """
     raw = _css()
     prefix, marker, legacy = raw.partition(LEGACY_START)
-    assert marker and prefix.count("\n") == SUMMARY_PREFIX_LINES + PROFILE_DISABLED_SELECT_LINES
+    assert marker
     summary_css, count = PROFILE_DISABLED_SELECT.subn("", _strip_comments(prefix))
     assert count == 1
     legacy_css = _strip_comments(legacy)
@@ -530,101 +357,14 @@ def test_where_and_hover_are_frozen_outside_the_i_owned_family() -> None:
     assert rest.count(":is(") == BODY_BACKUP_FAMILY_COUNTS[r":is\("] + shared_press_count
 
 
-def test_the_i_owned_family_carries_only_the_approved_progression_splits() -> None:
-    """The other half: the family lines carry the approved shapes and nothing else.
+def test_the_important_total_is_unchanged() -> None:
+    """Every `!important` in `components.css` is accounted for.
 
-    Each of the fourteen lines is `<progression arm>, <donor-group arm>` on one
-    physical line. So every token on a split line appears exactly twice, and the
-    attributable delta against WP4.4-h is exactly +1 `:where(` (R1's first arm)
-    and +2 `:hover` (R6 and R12). Any other token movement on these lines — a
-    fourth branch, a normalised reduced-motion set, a dropped `:where(.table)`
-    arm — changes one of these counts and reds.
+    Most of them sit on rules that render today (toasts, modals, focus states)
+    and no other test names them one by one, so the whole-file total is what
+    notices one being dropped or added.
     """
-    css = _strip_comments(_css())
-    inside, _ = _family_partition(css)
-    family = "\n".join(inside)
-
-    assert family.count(":where(") == WHERE_INSIDE_FAMILY
-    assert family.count(":hover") == HOVER_INSIDE_FAMILY
-    assert family.count(":is(") == IS_INSIDE_FAMILY
-    # Every family line carries the progression arm exactly once, and no line
-    # re-admits the branch into the `:is()` list it was split out of.
-    for line in inside:
-        assert line.count(PROGRESSION_BRANCH) == 1, line
-        assert f", {PROGRESSION_BRANCH})" not in line, line
-
-    # The three rules the old global counts made unrepairable, pinned by shape.
-    stripped = [line.strip() for line in inside]
-    for expected in (
-        f"{PROGRESSION_BRANCH} :where(.table).table-calm, "
-        f"{DONOR_GROUP} :where(.table).table-calm,",
-        f"{PROGRESSION_BRANCH} .table.table-calm, {DONOR_GROUP} .table.table-calm {{",
-        f"{PROGRESSION_BRANCH} .table.table-calm tbody tr:hover td, "
-        f"{DONOR_GROUP} .table.table-calm tbody tr:hover td {{",
-        f"[data-theme='dark'] {PROGRESSION_BRANCH} .table.table-calm tbody tr:hover td, "
-        f"[data-theme='dark'] {DONOR_GROUP} .table.table-calm tbody tr:hover td {{",
-    ):
-        assert expected in stripped, expected
-
-
-def test_the_packet_stayed_above_the_frozen_layer_span() -> None:
-    """The old Plan-only layer was retired with the rules it contained."""
-    assert "@layer" not in _strip_comments(_css())
-
-
-def test_the_deletion_was_pure_removal() -> None:
-    """Pin the original h deletion and the current post-migration totals."""
-    raw = _css()
-    before_volume_retirement = 4576 + SUMMARY_PREFIX_LINES + BODY_BACKUP_CONTROL_LINES + VOLUME_SHARED_COMPONENT_LINES
-    profile_control_lines = PROFILE_DISABLED_SELECT_LINES + PROFILE_SHARED_COMPONENT_LINES
-    toast_lines = SHARED_TOAST_FOCUS_LINES + SHARED_TOAST_PHONE_LINES
-    assert raw.count("\n") == (
-        before_volume_retirement - VOLUME_RETIRED_COMPONENT_LINES + VOLUME_PRESS_OPT_IN_LINES
-        + profile_control_lines + toast_lines + MOTION_COMPONENT_LINES_DELTA
-    )
-    assert len(re.findall(r"!important", _strip_comments(raw))) == (
-        539 - VOLUME_RETIRED_IMPORTANT_DECLARATIONS + MOTION_IMPORTANT_DELTA
-    )
-    assert BEFORE_IMPORTANT - AFTER_IMPORTANT == 20
-    assert BEFORE_LINES - AFTER_LINES == 138
-
-
-def test_the_two_withdrawn_declarations_are_still_present() -> None:
-    """`.collapse-toggle` keeps the two declarations the removal oracle saved.
-
-    The 446-context census classified both as zero-winner, but the oracle that
-    actually removes a declaration from the live CSSOM disagreed: deleting
-    `color: #6c757d` moved the computed colour of every `.collapse-toggle` and
-    its `.toggle-icon` child from `rgb(0, 131, 143)` to `rgb(102, 102, 102)` in
-    42 element-property pairs, and `background: none` was never probed at all.
-    Both were withdrawn under the oracle-disagreement and never-probed rules.
-
-    Asserted positively, because their absence from `PARTIAL_RULE_DELETIONS` is
-    only the absence of a claim — it would not notice their deletion.
-    """
-    css = _strip_comments(_css())
-    body = _rule_body_for_generation(css, ".collapse-toggle", COLLAPSE_TOGGLE_LINE)
-    for prop, value in WITHDRAWN:
-        found = re.search(rf"(?<![\w-]){re.escape(prop)}\s*:\s*{re.escape(value)}", body)
-        assert found, f".collapse-toggle lost the withdrawn declaration {prop}: {value}"
-
-
-def test_shared_cascade_premises_inside_components_are_intact() -> None:
-    """The strings `tests/test_css_cascade_contracts.py` pins are all still here.
-
-    That file is the arc's shared ceiling and only WP4.4-i may amend it (N6).
-    Echoing its `components.css` premises locally means this packet fails in its
-    own file, naming the packet, rather than surfacing as a red in a shared
-    contract with no indication of which packet broke it.
-    """
-    raw = _css()
-    assert raw.count("/* Shared frame infrastructure used by Workout Plan") == 1
-    assert raw.count("/* Frame Base Styles - Glass Effect */") == 1
-    assert raw.count(":where(#workout, .workout-log-page, .summary-frame) {") == 1
-    assert raw.count("[data-theme='dark'] & .frame-title") == 2
-    assert len(re.findall(r"^\.frame-header-2025 \{", raw, re.M)) == 1
-    assert "html:has(" not in raw
-    assert "&[data-theme='dark']" not in raw
+    assert len(re.findall(r"!important", _strip_comments(_css()))) == 500
 
 
 def _assert_volume_shared_component_scope(css: str) -> None:

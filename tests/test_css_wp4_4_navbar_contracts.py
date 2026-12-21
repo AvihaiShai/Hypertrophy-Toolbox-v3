@@ -81,40 +81,6 @@ def _rules(css: str) -> list[dict]:
 
 
 # --------------------------------------------------------------------------
-# The deletion
-# --------------------------------------------------------------------------
-
-# The one rule WP4.4-f1 deleted. It was unreachable by construction, not merely
-# by census: navbar.css is linked only from templates/base.html, and that
-# template renders <header id="navbar"> unconditionally, so a document that
-# loads this stylesheet always contains #navbar and `body:not(:has(#navbar))`
-# can never be satisfied. The runtime census agreed at 0/522 contexts.
-DELETED_SELECTOR = "body:not(:has(#navbar)) .navbar"
-DELETED_DECLS = ("background-color: #212529", "height: 40px")
-
-
-def test_the_unreachable_legacy_rule_stays_deleted() -> None:
-    """Occurrence count, not substring: `.navbar` survives in a retained rule."""
-    selectors = [r["selector"] for r in _rules(_css())]
-    assert selectors.count(DELETED_SELECTOR) == 0
-
-
-def test_the_deleted_guard_compound_appears_nowhere() -> None:
-    """`:not(:has(#navbar))` was unique to the deleted rule."""
-    assert _strip_comments(_css()).count(":not(:has(#navbar))") == 0
-
-
-def test_no_rule_reintroduces_the_deleted_declarations_under_a_navbar_guard() -> None:
-    """A restore under a renamed selector is still a restore."""
-    for rule in _rules(_css()):
-        if ":has(#navbar)" not in rule["selector"]:
-            continue
-        joined = " ".join(rule["decls"])
-        for decl in DELETED_DECLS:
-            assert decl not in joined, f"{rule['selector']} at line {rule['line']}"
-
-
-# --------------------------------------------------------------------------
 # Live Navigation layout and paint
 # --------------------------------------------------------------------------
 
@@ -241,7 +207,6 @@ def test_navbar_custom_property_count_matches_contract() -> None:
     assert len(decls) == 8
     assert "--bs-navbar-active-color: var(--ink-2)" in decls
     assert decls.count("--mobile-menu-height: calc(100dvh - 100% - 1px)") == 1
-    assert not any(re.match(r"--nav-(?:gap|padding-[xy])\s*:", decl) for decl in decls)
 
 
 def test_the_navbar_layer_contains_only_frame_and_theme_tokens() -> None:
@@ -255,14 +220,6 @@ def test_the_navbar_layer_contains_only_frame_and_theme_tokens() -> None:
         ("@layer navbar", "@media (max-width: 1359.98px)"),
     ]
     assert all(decl.startswith("--") for rule in layered for decl in rule["decls"])
-
-
-def test_navbar_rule_count_matches_contract() -> None:
-    rules = _rules(_css())
-    # Motion adds a held-press rule and one Collapse phase rule at each viewport band.
-    # Configuration adds one unlayered desktop spacing rule for the longer row.
-    assert len(rules) == 41
-    assert sum(rule["layer"] is None for rule in rules) == 37
 
 
 def test_compact_motion_uses_a_transition_and_respects_reduced_motion() -> None:

@@ -3,20 +3,27 @@
 Per-packet contract file (owner ruling N1: per-packet files permanently, no
 consolidation at WP4.4-k). This file is owned by packet **a** alone.
 
-Three things are locked here:
+Four things are locked here:
 
-* **F13** — packets b-k cite `docs/CSS_PHASE4_WP4_4_A_BASELINE.json` instead of
-  quoting projections. The pin re-derives the per-surface line counts from the
-  surfaces **as they were at the baseline's own `sourceCommit`**, so a baseline
-  whose recorded numbers never matched the code it claims to describe reds
-  pytest rather than being quietly inherited as fact. It deliberately does not
-  compare against the working tree: that would couple an immutable measurement
-  to every later packet and red on the arc's first authorized deletion.
+* **Layer spans** — the `@layer` spans recorded in
+  `docs/CSS_PHASE4_WP4_4_A_BASELINE.json` equal the live stylesheets, because
+  moving a rule across a layer boundary flips its precedence.
+* **Blind spots** — the register of what `prepareForScreenshot()` neutralizes
+  matches `e2e/visual-helpers.ts` in both directions, so the pixel oracle's
+  blind spots are known rather than assumed.
 * **F12** — V2 ("no rebaseline") and R3 condition 6 were honour-system. A
   manifest over the committed screenshot trees turns an accidental
   `--update-snapshots` into a pytest red, instead of a Playwright green.
 * **M4** — the specificity model the whole arc's ownership reasoning rests on
   must agree with its hand-computed cases before any packet uses it.
+
+The `!important` unit reconciliation and the `isFamily` census are also checked
+against their recorded values. Both red on a whole-file regeneration of the
+baseline, which `.claude/rules/verification.md` forbids.
+
+The `surfaces`, `fatigueBaselines`, `contractAnchors` and `pinnedDeclarations`
+blocks are a record of the WP4.4-a measurement and are not compared with the
+working tree or with history.
 """
 
 from __future__ import annotations
@@ -24,7 +31,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -50,69 +56,9 @@ EXPECTED_SNAPSHOT_COUNTS = {
     "linux/visual-baseline-thumbnails.spec.ts-snapshots": 15,
 }
 
-SEVEN_SURFACES = (
-    "motion.css",
-    "base.css",
-    "layout.css",
-    "components.css",
-    "navbar.css",
-    "theme-dark.css",
-    "a11y.css",
-)
-
 
 def _baseline() -> dict:
     return json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
-
-
-def test_wp4_4_baseline_is_pinned_and_matches_its_source_commit() -> None:
-    """The baseline's per-surface counts equal the surfaces AT ITS OWN COMMIT.
-
-    This is the gate that makes "no later packet may inherit a projection as
-    fact" mechanical. Plan v1 projected 2,681 Stylelint warnings across the
-    seven surfaces and 1,787 for components.css; the measured values are 2,883
-    and 1,989. Prose could not have caught that.
-
-    Checked against `sourceCommit` rather than the working tree. A baseline
-    claims "these were the counts when I measured them", and that is what makes
-    it citable; comparing it to HEAD instead couples it to every later packet,
-    so the arc's first legitimate deletion reds it — WP4.4-c hit exactly that
-    and fixed the semantics here. The `git show` form is also the stronger
-    check: it cannot be satisfied by editing the CSS and the JSON together.
-    """
-    baseline = _baseline()
-
-    assert baseline["packet"] == "WP4.4-a"
-    commit = baseline["sourceCommit"]
-    assert re.fullmatch(r"[0-9a-f]{40}", commit)
-
-    # The pin is only meaningful if the commit is in this history. `main` is not
-    # checked by name: a worktree or a detached CI checkout has no local `main`.
-    # This also fails readably, before `git show` raises CalledProcessError on a
-    # missing object or a shallow clone.
-    ancestry = subprocess.run(
-        ["git", "merge-base", "--is-ancestor", commit, "HEAD"],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-    )
-    assert ancestry.returncode == 0, (
-        f"baseline sourceCommit {commit} is not an ancestor of HEAD. A baseline "
-        f"pinned to a pre-squash branch commit passes locally and dies on a "
-        f"fresh clone; re-pin it to the merged commit. {ancestry.stderr.strip()}"
-    )
-
-    total = 0
-    for name in SEVEN_SURFACES:
-        recorded = baseline["surfaces"][name]
-        at_commit = measure.counts_from_text(measure.surface_text_at(commit, name))
-        assert recorded["lines"] == at_commit["lines"], name
-        assert (
-            recorded["importantDeclarations"] == at_commit["importantDeclarations"]
-        ), name
-        total += at_commit["lines"]
-
-    assert baseline["totals"]["sharedSurfaceLines"] == total
 
 
 def test_important_is_counted_in_reconcilable_units() -> None:
@@ -337,12 +283,6 @@ BLIND_SPOT_MUTATIONS = [
         id="a-registered-declaration-deleted",
     ),
     pytest.param(
-        "        backdrop-filter: none !important;\n",
-        "",
-        "{ backdrop-filter:",
-        id="the-unprefixed-backdrop-filter-deleted",
-    ),
-    pytest.param(
         "      html[data-theme='dark'] {\n"
         "        --visual-surface-0: #090c16;\n"
         "        --visual-surface-1: #0d101d;\n"
@@ -404,6 +344,29 @@ def test_a_helper_mutation_reds_the_blind_spot_contract(
     assert any(named in line for line in failures), (
         f"no failure names {named!r}; a red that cannot say what moved is not a "
         f"usable gate. Got: {failures}"
+    )
+
+
+def test_the_two_backdrop_filter_neutralizers_are_registered_independently() -> None:
+    """One property cannot stand in for another in the register.
+
+    The helper's `-webkit-backdrop-filter: none !important;` line *contains* the
+    unprefixed declaration's text, so a substring match would leave the
+    unprefixed entry satisfied after its own line was deleted. Identity is
+    `(stage, selector, property)`; this deletes the unprefixed line, confirms the
+    prefixed one is still there, and requires the failure to name the property.
+    """
+    without_unprefixed = _mutated_helper(
+        "        backdrop-filter: none !important;\n", ""
+    )
+    assert "-webkit-backdrop-filter: none !important;" in without_unprefixed, (
+        "the prefixed line is gone too, so this no longer exercises shadowing"
+    )
+
+    failures = measure.verify_blind_spots(without_unprefixed)
+    assert any("{ backdrop-filter:" in line for line in failures), (
+        "the surviving -webkit- line still satisfies the unprefixed property's "
+        f"registration. Got: {failures}"
     )
 
 
@@ -568,28 +531,6 @@ def test_formatting_churn_alone_leaves_the_blind_spot_contract_green() -> None:
     assert measure.verify_blind_spots(reformatted) == []
 
 
-def test_a_tampered_baseline_entry_reds_even_at_an_unchanged_length() -> None:
-    """Why the pin is equality and not `len(...) == len(...)`.
-
-    Both tampered arrays below keep the committed entry count, so the length
-    pin this replaces accepted both: one rewrites curated prose, the other
-    rewrites a machine-verified value.
-    """
-    register = _serialized_register()
-
-    reworded = [dict(entry) for entry in register]
-    reworded[0] = dict(reworded[0], why="something else entirely")
-
-    revalued = [dict(entry) for entry in register]
-    declarations = [dict(item) for item in revalued[0]["declarations"]]
-    declarations[0] = dict(declarations[0], value="9s")
-    revalued[0] = dict(revalued[0], declarations=declarations)
-
-    for tampered in (reworded, revalued):
-        assert len(tampered) == len(measure.BLIND_SPOT_REGISTER)
-        assert tampered != register
-
-
 def test_two_register_entries_cannot_claim_one_machine_signature(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -637,96 +578,3 @@ def test_snapshot_manifest_makes_an_accidental_rebaseline_a_pytest_red() -> None
             digest.update(name.encode("utf-8"))
             digest.update(str((directory / name).stat().st_size).encode("utf-8"))
         assert manifest[relative]["nameAndSizeSha256"] == digest.hexdigest(), relative
-
-
-def test_fatigue_baselines_exist_on_both_platforms() -> None:
-    """N7 — creation on both platforms, all-or-nothing per platform.
-
-    Windows generated locally; Linux generated by the `visual-linux` deep-gate
-    job (`run_visual=true`, `visual_mode=generate`) and copied in file-by-file.
-    Since E1 that job is `deep-gate-visual.yml`, dispatched with
-    `visual_mode=generate`; `run_visual` no longer exists.
-    The all-or-nothing assertion is what keeps a half-created set from looking
-    finished.
-    """
-    baseline = _baseline()
-    fatigue = baseline["fatigueBaselines"]
-
-    win32 = SCREENSHOT_ROOT / "win32" / "visual.spec.ts-snapshots"
-    linux = SCREENSHOT_ROOT / "linux" / "visual.spec.ts-snapshots"
-    expected = [
-        f"fatigue-{viewport}-{theme}.png"
-        for viewport in ("mobile", "tablet", "desktop")
-        for theme in ("light", "dark")
-    ]
-
-    assert all((win32 / name).is_file() for name in expected)
-    assert fatigue["win32"] == "created"
-
-    linux_present = [name for name in expected if (linux / name).is_file()]
-    assert fatigue["linux"] == ("created" if len(linux_present) == 6 else "pending")
-    assert len(linux_present) in (0, 6)
-
-
-def test_contract_anchor_register_covers_every_shared_surface(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A8 + F6 — each packet must know its ceiling before it starts.
-
-    The shared cascade contract pins literal strings *inside* the surfaces b-f
-    own, so "proven disjoint at the file level" was already false for them. Only
-    packet **i** may amend that file, and only to re-express the same premise
-    (N6); every other packet runs it and never edits it.
-    """
-    baseline = _baseline()
-    anchors = baseline["contractAnchors"]
-    pins = baseline["pinnedDeclarations"]
-
-    assert anchors == measure.contract_anchors()
-    assert pins == measure.pinned_declarations()
-
-    bound = {surface for anchor in anchors for surface in anchor["surfaces"]}
-    for surface in ("navbar.css", "a11y.css", "theme-dark.css", "components.css"):
-        assert surface in bound, surface
-
-    # Navigation's gutter and the surviving keyboard-focus hook.
-    pinned_strings = {pin["pinnedString"] for pin in pins}
-    assert "padding: 0 var(--ui-gutter);" in pinned_strings
-    assert "*:focus-visible," in pinned_strings
-
-    # G9 — Region H was retired with the Workout Log pilot (#736). The lock is now
-    # its absence, and the cascade contract that refuses its return.
-    _assert_region_h_stays_retired(tmp_path, monkeypatch)
-
-
-# Region H was the metric-lane colour block of the Workout Log bundle, locked byte
-# for byte until the pilot deleted it (Section 0, assumption A7). The markers are
-# matched on the raw, lower-cased file, so the anchor in a comment counts as well.
-REGION_H_BUNDLE = "pages-workout-log.css"
-REGION_H_MARKERS = ("explicit metric lane pairing", ".metric-lane")
-REGION_H_RULE = "\n.workout-log-table .metric-lane--rir { background: rgb(0 0 0 / 4%); }\n"
-
-
-def _assert_region_h_stays_retired(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    css_root = ROOT / "static" / "css"
-    log_css = (css_root / REGION_H_BUNDLE).read_text(encoding="utf-8")
-    for marker in REGION_H_MARKERS:
-        assert marker not in log_css.lower(), f"Region H is back: {marker}"
-
-    # The cascade contract must still refuse the block. Its guard runs here on a
-    # copy of the two bundles it reads: as committed, then with one rule restored.
-    from tests import test_css_cascade_contracts as cascade
-
-    guard = cascade.test_workout_log_drops_cascade_dead_header_and_cell_glass
-    scratch = tmp_path / "static" / "css"
-    scratch.mkdir(parents=True)
-    for name in ("components.css", REGION_H_BUNDLE):
-        committed = (css_root / name).read_text(encoding="utf-8")
-        (scratch / name).write_text(committed, encoding="utf-8")
-    monkeypatch.setattr(cascade, "ROOT", tmp_path)
-    guard()
-    (scratch / REGION_H_BUNDLE).write_text(log_css + REGION_H_RULE, encoding="utf-8")
-    with pytest.raises(AssertionError):
-        guard()

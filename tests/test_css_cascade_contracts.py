@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-# This line once imported hashlib for the Region H lock; kept so pinned lines hold.
 import json
 import re
 from pathlib import Path
@@ -38,11 +37,6 @@ ROUTE_BUNDLES = {
     "backup.html": "pages-backup.css",
 }
 LAYER_ORDER = ("workout", "navbar", "workout-dropdowns", "welcome")
-# Region H, the metric-lane colour block of pages-workout-log.css, was retired
-# with the Workout Log pilot (#736, Section 0 assumption A7), and its byte lock
-# went with it. Its absence is asserted below, in
-# test_workout_log_drops_cascade_dead_header_and_cell_glass, and G9 in
-# tests/test_css_wp4_4_a_baseline_contracts.py runs that test against the block.
 FRAME_ROUTE_BUNDLES = {
     "plan": "pages-workout-plan.css",
     "log": "pages-workout-log.css",
@@ -156,10 +150,6 @@ def test_stylelint_and_postcss_scss_versions_are_pinned() -> None:
     totals describe a different scope and cannot validate either run.
     """
 
-    # Keep the next test on line 168. The WP4.4 contractAnchors register
-    # records the source ranges and assertion lines of later tests in this
-    # file. See test_contract_anchor_register_covers_every_shared_surface
-    # in test_css_wp4_4_a_baseline_contracts.py.
     package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
     assert package["devDependencies"]["stylelint"] == "16.11.0"
     assert package["devDependencies"]["postcss-scss"] == "4.0.9"
@@ -175,8 +165,6 @@ def test_shared_frame_and_route_surfaces_have_one_owner() -> None:
 
     shared_marker = "/* Shared frame infrastructure used by Workout Plan"
     shared_start = "/* Frame Base Styles - Glass Effect */"
-    log_start = "/* Base Layer Frame for Workout Log - 2026 Glass Style */"
-    summary_start = "/* Summary Frame Styles - 2026 Glass Style */"
 
     assert components.count(shared_marker) == 1
     assert components.count(shared_start) == 1
@@ -188,25 +176,8 @@ def test_shared_frame_and_route_surfaces_have_one_owner() -> None:
     assert components.count("[data-theme='dark'] & .frame-title") == 2
     assert sum(css.count(shared_start) for css in routes.values()) == 0
     assert len(re.findall(r"^\.frame-header-2025 \{", components, re.MULTILINE)) == 1
-    assert sum(
-        len(re.findall(r"^\.frame-header-2025 \{", css, re.MULTILINE))
-        for css in routes.values()
-    ) == 0
 
-    assert log_start not in routes["log"]
-    assert routes["log"].count(summary_start) == 0
-    assert summary_start not in routes["weekly"]
-    assert summary_start not in routes["session"]
     assert ".ui-summary-table" in components
-    assert routes["weekly"].count(log_start) == 0
-    assert routes["session"].count(log_start) == 0
-    assert routes["plan"].count(log_start) == 0
-    assert routes["plan"].count(summary_start) == 0
-
-    # The Summary selector controls muscle contribution. The isolated-muscle
-    # catalog filter lives on Plan and has no styling in either Summary bundle.
-    for name in ("weekly", "session"):
-        assert "#isolated_muscles_filter" not in routes[name]
 
 
 def test_relocated_frame_selectors_remain_reachable_from_runtime_hooks() -> None:
@@ -311,7 +282,6 @@ def test_backup_uses_the_shared_frame_under_the_late_global_theme() -> None:
 
     assert base.index("{% block page_css %}") < base.index("css/theme-dark.css")
     assert all(pattern not in css for pattern in (":root", "html:has(", "[data-theme", "!important"))
-    assert "--backup-warm" not in css
     assert 'data-page="backup-center"' in template
     assert "ui-page-frame" in template and "ui-page-header" in template
     assert """document.querySelector('[data-page="backup-center"]')""" in backup_js
@@ -423,8 +393,6 @@ def test_volume_splitter_tokens_preserve_runtime_ownership_and_dark_winners() ->
         assert f'id="{element_id}"' in template
     for css_class in ("volume-sliders", "results-section", "ai-suggestions-section", "volume-history-section"):
         assert re.search(rf'class="[^"]*\b{css_class}\b[^"]*"', template)
-    assert ".volume-splitter-container" not in css
-    assert all("volume-splitter-container" not in source for source in (template, volume_js))
     press_color = "ui-btn--press-color"
     assert re.search(r'<button\b[^>]*id="calculate-volume"[^>]*class="[^"]*\bui-btn--press-color\b', template)
     assert template.count(press_color) == 1
@@ -450,8 +418,6 @@ def test_home_inherits_shared_frame_surfaces_and_button_paint() -> None:
     assert "html:has(" not in css
 
     # Home layout must not revive the legacy hero or layer paint above shared components.
-    assert "--wl-" not in css
-    assert "bento-featured" not in css
     assert "gradient(" not in css
     assert "!important" not in css
     assert not re.search(r"(?:color|background|border)\s*:\s*#[0-9a-f]{3,8}\b", css, re.IGNORECASE)
@@ -501,7 +467,7 @@ def test_weekly_summary_pattern_and_shared_record_styles_remain_separate() -> No
     css = (ROOT / "static/css/pages-weekly-summary.css").read_text(encoding="utf-8")
     panels = (ROOT / "templates/partials/_summary_panels.html").read_text(encoding="utf-8")
     shared = (ROOT / "static/css/components.css").read_text(encoding="utf-8")
-    for retired in ("!important", "html:has(", ".frame-calm-glass", ".table-striped"):
+    for retired in ("!important", "html:has("):
         assert retired not in css
     assert ".pattern-groups { grid-template-columns:" in css
     assert '.summary-page .method-selector' in shared
@@ -523,7 +489,7 @@ def test_user_profile_uses_shared_frame_and_semantic_tokens() -> None:
     assert base.index("{% block page_css %}") < base.index("css/motion.css")
     assert base.index("css/motion.css") < base.index("css/theme-dark.css")
     assert _css_links(template) == ["pages-user-profile.css"]
-    for retired in ("html:has(", "!important", ".frame-calm-glass", "--up-"):
+    for retired in ("html:has(", "!important"):
         assert retired not in css
 
     # The shared frame lives on main. The Profile root and lift form still
@@ -581,16 +547,12 @@ def test_workout_plan_dormant_filter_glass_cluster_removed() -> None:
 
     # WP4.3i-i supersedes the abandoned i-a token extraction: browser
     # declaration-owner proof showed that the old light/dark glass surfaces
-    # never win after workout-dropdown enhancement. No soon-to-be-deleted
-    # --wp-dark-* vocabulary is introduced.
-    assert "--wp-dark-" not in css
+    # never win after workout-dropdown enhancement.
     for dead_pattern in (
         r"(?m)^\.filter-dropdown:hover\s*\{\s*box-shadow:",
         r"(?m)^\.filter-dropdown\.filter-active,",
         r"(?m)^\.routine-dropdown",
-        r"(?m)^#exercise-search\.uniform-input",
         r"(?m)^\.filter-view-toggle",
-        r"(?m)^\[data-theme='dark'\] \.filters-section",
         r"(?m)^\[data-theme='dark'\] \.filter-dropdown \{",
         r"(?m)^\[data-theme='dark'\] \.exercise-dropdown",
     ):
@@ -693,10 +655,7 @@ def test_workout_plan_wpdd_route_ownership_cleanup() -> None:
     ):
         assert live_contract in dropdown_layer
 
-    # Two pre-existing zero-consumer tokens are removed. Every remaining wpdd
-    # token has at least one consumer beyond its definition/override.
-    assert "--wpdd-accent-hover" not in css
-    assert "--wpdd-radius" not in css
+    # Every wpdd token has at least one consumer beyond its definition/override.
     for token in (
         "--wpdd-font",
         "--wpdd-bg",
@@ -738,15 +697,8 @@ def test_workout_plan_page_header_and_collapsible_frame_ownership_cleanup() -> N
     assert ':where([data-theme="dark"] .frame-header) {' in theme_dark
     assert "backdrop-filter: blur(8px) !important;" in theme_dark
 
-    for retired in (
-        r"\.frame-calm-glass\b",
-        r"\.collapsible-frame\b",
-        r"\.collapse-toggle\b",
-        r"\.frame-header-2025\b",
-        r"\.unified-frames-container\b",
-        r"\.table-header\b",
-    ):
-        assert not re.search(retired, COMMENT_RE.sub("", css)), retired
+    # `.collapse-toggle` is live on the Profile page; the Plan bundle keeps no rule for it.
+    assert not re.search(r"\.collapse-toggle\b", COMMENT_RE.sub("", css))
 
     assert '<header class="ui-page-header">' in template
     assert '<h1 class="ui-page-title">Workout Plan</h1>' in template
@@ -805,9 +757,6 @@ def test_workout_plan_muscle_selector_drops_dead_local_token_fallbacks() -> None
         body = _wp_rule_body(region, selector)
         assert "color: var(--ink-2);" in body
         assert "--bs-secondary-color" not in body
-
-    # No artificial packet-local token was invented; the fix is pure removal.
-    assert "--wp-ms-" not in region
 
 
 def test_workout_plan_wpdd_popover_drops_dead_local_token_fallbacks() -> None:
@@ -872,7 +821,6 @@ def test_workout_plan_table_drops_dead_global_token_fallbacks() -> None:
     ):
         assert rule in components
     assert '.workout-plan-table th[data-label="Exercise"] {' in css
-    assert "table-calm" not in COMMENT_RE.sub("", css)
 
 
 def test_workout_plan_drops_remaining_dead_defined_token_fallbacks() -> None:
@@ -881,13 +829,10 @@ def test_workout_plan_drops_remaining_dead_defined_token_fallbacks() -> None:
     )
     tokens = (ROOT / "static" / "css" / "tokens.css").read_text(encoding="utf-8")
 
-    # Bootstrap fallbacks in the retained muscle map are independent of the
-    # retired Plan-local sizing and color families.
+    # Bootstrap fallbacks in the retained muscle map are the only var() fallbacks.
     fallbacks = re.findall(r"var\(\s*(--[a-z0-9-]+)\s*,", css)
     assert fallbacks
     assert all(token.startswith("--bs-") for token in fallbacks), fallbacks
-    for retired in ("--wp-fw-medium", "--wp-text-muted", "--wp-border", "--superset-row-color"):
-        assert retired not in css
     for definition in (
         "--input-height-md: 38px;",
         "--input-padding-x:",
@@ -897,12 +842,12 @@ def test_workout_plan_drops_remaining_dead_defined_token_fallbacks() -> None:
         assert definition in tokens
 
 
-def test_workout_plan_drops_obsolete_theme_selector_mechanisms() -> None:
-    """WP4.3i-h: `[data-bs-theme]` and `.dark-mode` never match at runtime.
+def test_workout_plan_dark_rules_are_gated_on_data_theme() -> None:
+    """The app toggles dark mode with `data-theme` only.
 
-    The app toggles dark mode with `data-theme` only. Rules gated on Bootstrap's
-    `data-bs-theme` attribute or on a `.dark-mode` class could never render, so
-    the Workout Plan bundle must not reintroduce either mechanism.
+    The runtime never writes Bootstrap's `data-bs-theme`, which would switch on
+    the Bootstrap build's own dark variables, and the Workout Plan bundle gates
+    its dark rules on `data-theme`.
     """
     css = (ROOT / "static" / "css" / "pages-workout-plan.css").read_text(
         encoding="utf-8"
@@ -911,30 +856,8 @@ def test_workout_plan_drops_obsolete_theme_selector_mechanisms() -> None:
         encoding="utf-8"
     )
 
-    # Premise 1: the runtime writes data-theme and never data-bs-theme.
     assert "setAttribute('data-theme', 'dark')" in dark_mode_js
     assert "data-bs-theme" not in dark_mode_js
-
-    # Premise 2: nothing applies `dark-mode` as a class.
-    applies_class = re.compile(
-        r"classList\.(?:add|toggle|replace)\([^)]*['\"]dark-mode(?![\w-])"
-    )
-    class_attr = re.compile(r"class\s*=\s*['\"][^'\"]*\bdark-mode(?![\w-])")
-    sources = [
-        *(ROOT / "templates").rglob("*.html"),
-        *(ROOT / "static" / "js").rglob("*.js"),
-        *(ROOT / "e2e").rglob("*.ts"),
-    ]
-    for path in sources:
-        text = path.read_text(encoding="utf-8")
-        assert not applies_class.search(text), path
-        assert not class_attr.search(text), path
-
-    # Contract: no rule in the bundle is gated on either dead mechanism.
-    assert "data-bs-theme" not in css
-    assert ".dark-mode" not in css
-
-    # ...while the live dark-mode mechanism is untouched.
     assert "[data-theme='dark']" in css
 
 
@@ -962,14 +885,10 @@ def test_workout_plan_drops_overridden_rest_state_declarations() -> None:
     for retired in (
         r"\.btn-calm-[\w-]+",
         r"\.input-calm-inset\b",
-        r"\.tbl-wrap--full\b",
         r"\.routine-tab(?:-btn)?\b",
-        r"\.selection-actions\b",
-        r"--superset-color-[1-4]\b",
         r"#clear-filters-btn\b",
     ):
         assert not re.search(retired, code), retired
-    assert not re.search(r"\{\s*\}", code)
     # The mobile execution picker retains the three declarations it needs
     # to override its runtime positioning. The redesign adds no annotations.
     assert re.findall(r"(?mi)^\s*([^\n]*!\s*important\s*;)", code) == [
@@ -993,41 +912,16 @@ def test_workout_plan_drops_overridden_rest_state_declarations() -> None:
     assert not re.search(r"!\s*important\b", log, re.IGNORECASE)
 
 
-def test_workout_plan_drops_dead_filter_button_family() -> None:
-    """WP4.3i-filter-btn: the `#filter-btn` rule family is gone and stays gone.
+def test_workout_plan_filtering_is_change_driven_with_one_clear_button() -> None:
+    """Workout Plan filtering is change-driven, with one shared Clear button.
 
-    Workout Plan has no "Apply Filters" button. Filtering is change-driven --
-    `filters.js` reacts to the filter dropdowns -- and the only real filter
-    button is `#clear-filters-btn`. The five rules styling `#filter-btn` could
-    never match, so they were deleted. This contract pins both halves: the dead
-    family is absent, and the route still supplies no `#filter-btn` consumer, so
-    reintroducing the element forces a deliberate restyle rather than silently
-    reviving dead CSS.
+    `filters.js` reacts to the filter dropdowns, and the only filter button is
+    `#clear-filters-btn`, styled by the shared button with no route rule.
     """
     css = (ROOT / "static" / "css" / "pages-workout-plan.css").read_text(
         encoding="utf-8"
     )
 
-    # --- 1. The dead family is gone from the page bundle. ---
-    assert "#filter-btn" not in css
-
-    # --- 2. No route surface creates the element. ---
-    # (`backup-filter-btn` on the Backup page is a different, live control.)
-    sources = [
-        *(ROOT / "templates").rglob("*.html"),
-        *(ROOT / "static" / "js").rglob("*.js"),
-        *(ROOT / "e2e").rglob("*.ts"),
-        ROOT / "app.py",
-    ]
-    for path in sources:
-        text = path.read_text(encoding="utf-8")
-        stripped = text.replace("backup-filter-btn", "").replace("clear-filters-btn", "")
-        assert 'id="filter-btn"' not in stripped, path
-        assert "getElementById('filter-btn')" not in stripped, path
-        assert 'getElementById("filter-btn")' not in stripped, path
-        assert "#filter-btn" not in stripped, path
-
-    # --- 3. The live filter hooks and shared button remain wired. ---
     template = (ROOT / "templates" / "workout_plan.html").read_text(encoding="utf-8")
     clear_filters = re.search(r'<button\b[^>]*\bid="clear-filters-btn"[^>]*>', template)
     assert clear_filters is not None
@@ -1051,7 +945,7 @@ def test_workout_plan_drops_dead_filter_button_family() -> None:
 
 def test_workout_log_drops_inert_responsive_table_and_frame_families() -> None:
     css = COMMENT_RE.sub("", (ROOT / "static/css/pages-workout-log.css").read_text(encoding="utf-8"))
-    for selector in (".workout-log-frame", ".tbl--responsive", ".collapsible-frame", "--frame-padding"):
+    for selector in (".workout-log-frame", "--frame-padding"):
         assert selector not in css
     assert 'col[data-column="routine"]' in css
     assert "grid-template-columns: repeat(2, minmax(0, 1fr))" in css
@@ -1061,11 +955,10 @@ def test_workout_log_drops_inert_responsive_table_and_frame_families() -> None:
 
 def test_workout_log_drops_cascade_dead_header_and_cell_glass() -> None:
     css = COMMENT_RE.sub("", (ROOT / "static/css/pages-workout-log.css").read_text(encoding="utf-8"))
-    for declaration in ("backdrop-filter:", "linear-gradient(", "box-shadow:", ".metric-lane", "nth-child("):
+    for declaration in ("backdrop-filter:", "linear-gradient(", "box-shadow:", "nth-child("):
         assert declaration not in css
     shared = (ROOT / "static/css/components.css").read_text(encoding="utf-8")
     assert ".workout-log-frame td" not in shared
-    assert ".summary-frame.frame-calm-glass" in shared
 
 
 def test_workout_log_hover_rules_own_only_their_live_filters() -> None:

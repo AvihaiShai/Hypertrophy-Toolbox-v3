@@ -200,16 +200,6 @@ def test_motion_shorthand_supplies_and_resets_ordered_longhands() -> None:
     assert len(errors) == 1 and "requires an authored transition-duration" in errors[0], errors
 
 
-def test_motion_retired_modal_opt_in_cannot_own_travel() -> None:
-    css = ".modal.fade { transition: opacity var(--dur-base) var(--ease-out); }"
-    stock = {"tokens.css": TOKENS, "components.css": css}
-    assert _check("fixture", sheets=stock) == []
-    marker = css.replace(".modal.fade", ".modal.fade.ui-modal-fade")
-    errors = _check("fixture", sheets={**stock, "components.css": css + marker})
-    assert len(errors) == 1 and "retired modal opt-in" in errors[0] and ".ui-modal-fade" in errors[0], errors
-    assert _check("fixture", sheets=stock) == []
-
-
 @pytest.mark.parametrize(
     ("file", "selector"),
     [

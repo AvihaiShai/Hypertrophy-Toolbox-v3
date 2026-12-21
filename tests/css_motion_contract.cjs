@@ -256,10 +256,6 @@ function checkTransitions(records) {
     };
     const reduced = conditions.some(condition => normalized(condition).includes(reducedMotion));
     const allowedBase = overlayProperties(record);
-    if ((prop === 'transition' || prop.startsWith('transition-')) && mentions(record, '.ui-modal-fade')) {
-      report('retired modal opt-in cannot own a transition; use the shared .modal.fade');
-      continue;
-    }
     if (prop === 'transition') {
       if (lower === 'none') continue;
       if (reduced) report('reduced-motion declarations must suppress travel');
@@ -406,7 +402,7 @@ function checkOverlayChannels(records) {
   const rules = localTransitionRules(records);
   for (const [label, property, matches] of [
     ['phone Collapse', 'height', record => mentions(record, '.collapsing') && mentions(record, '#navbarNav', '.navbar-collapse', '#navbar', '.navbar')],
-    ['Bootstrap modal root', 'opacity', record => mentions(record, '.modal') && mentions(record, '.fade') && !mentions(record, '.modal-dialog', '.ui-modal-fade')],
+    ['Bootstrap modal root', 'opacity', record => mentions(record, '.modal') && mentions(record, '.fade') && !mentions(record, '.modal-dialog')],
     ['Bootstrap dialog', 'transform', record => mentions(record, '.modal-dialog')],
     ['Plan Volume drawer', 'transform', record => mentions(record, '#vpDrawer', '.vp-drawer', '.ui-drawer')],
   ]) {

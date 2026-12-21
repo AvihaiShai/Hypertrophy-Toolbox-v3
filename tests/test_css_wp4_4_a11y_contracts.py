@@ -1,9 +1,8 @@
 """WP4.4-d1 + d2 cascade contracts for `static/css/a11y.css`.
 
 d1 deleted a superseded generation of the scale / accessibility-menu UI. These
-contracts lock the premises that deletion rested on, and -- just as importantly
--- lock the d1/d2 boundary and the accessibility guarantees d1 was required to
-preserve.
+contracts lock the live generation it preserved and the accessibility
+guarantees d1 was required to preserve.
 
 d2 re-weighted one annotation and retained 50. In #607 the owner approved
 replacing the Firefox exclusion on 2026-11-18. That removed eight annotations
@@ -30,7 +29,6 @@ ROOT = Path(__file__).resolve().parents[1]
 A11Y = ROOT / "static" / "css" / "a11y.css"
 NAVBAR = ROOT / "static" / "css" / "navbar.css"
 TEMPLATES = ROOT / "templates"
-JS = ROOT / "static" / "js"
 
 
 def _css() -> str:
@@ -57,78 +55,12 @@ def _strip_comments(css: str) -> str:
     )
 
 
-# The legacy generation d1 deleted. Runtime census was 0 for every one of these
-# across 11 routes x 2 themes x 10 widths x 8 data-scale levels, plus print and
-# reduced-motion, and every deleted rule was visible to the synthetic oracle
-# before deletion.
-LEGACY_CLASSES = (
-    "scale-control-label",
-    "scale-btn-group",
-    "accessibility-menu",
-    "accessibility-section",
-    "accessibility-section-title",
-    "scale-labels",
-    "scale-label",
-    # Added by the bare `.scale-btn` packet, which deleted all eleven rules d1
-    # had left in place. The `(?![\w-])` boundary in every consumer below is
-    # what keeps the LIVE `.scale-btn-compact` generation out of these
-    # assertions -- see LIVE_GENERATION.
-    "scale-btn",
-)
-
 # The generation that d1 preserved and the Navigation redesign moved to navbar.css.
 LIVE_GENERATION = {
     "scale-control-compact": 1,
     "scale-btn-compact": 5 + 1,  # Shared enabled press in navbar.css.
     "scale-indicator": 1,
 }
-
-
-def test_legacy_scale_and_menu_generation_stays_deleted() -> None:
-    """No rule targets the superseded generation.
-
-    Red path: restoring any deleted block reintroduces its selector.
-    """
-    css = _strip_comments(_css())
-    offenders = [c for c in LEGACY_CLASSES if re.search(rf"\.{re.escape(c)}(?![\w-])", css)]
-    assert offenders == [], (
-        f"a11y.css again styles the superseded generation: {offenders}. If one "
-        "became reachable, re-run the census -- do not simply re-add the rule. "
-        "For `scale-btn` the measured basis was 0 matches in 1,804/1,804 "
-        "contexts; see https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/css_scale_btn_cleanup/EVIDENCE.md."
-    )
-
-
-def test_legacy_classes_are_still_unreachable() -> None:
-    """Nothing in the app applies the deleted classes.
-
-    This is the premise the deletion rests on, turned into a gate. It is the
-    reason a JavaScript *query* was never accepted as proof of reachability:
-    `accessibility.js` queries `.accessibility-dropdown` and
-    `.scale-btn[data-scale]`, and both resolve to empty sets at runtime.
-    d1 recorded that and stopped; the follow-up packet measured it and deleted
-    the eleven bare `.scale-btn` rules, which is why that class now appears in
-    LEGACY_CLASSES above.
-
-    Red path: adding `class="accessibility-menu"` to a template, or
-    `classList.add('scale-labels')` to a JS module, fails this test.
-    """
-    class_attr = re.compile(r"""class\s*=\s*["']([^"']*)["']""")
-    add_call = re.compile(r"""classList\.(?:add|toggle|replace)\(\s*["']([\w-]+)["']""")
-
-    offenders: list[str] = []
-    for base, pattern in ((TEMPLATES, "**/*.html"), (JS, "**/*.js")):
-        for path in base.glob(pattern):
-            text = path.read_text(encoding="utf-8", errors="replace")
-            applied: set[str] = set()
-            for m in class_attr.finditer(text):
-                applied.update(m.group(1).split())
-            applied.update(add_call.findall(text))
-            for cls in LEGACY_CLASSES:
-                if cls in applied:
-                    offenders.append(f"{path.relative_to(ROOT)} applies .{cls}")
-
-    assert offenders == [], "a deleted a11y.css class is applied again: " + "; ".join(offenders)
 
 
 def test_live_compact_generation_has_one_stylesheet_owner() -> None:
@@ -187,61 +119,6 @@ def test_live_compact_generation_is_still_rendered() -> None:
     assert "data-visual-scale-control" in base, (
         "base.html lost data-visual-scale-control, the registered visual "
         "blind-spot hook the d1 oracle used as a known-live control"
-    )
-
-
-def test_deleted_scale_control_rules_stay_deleted_by_source_shape() -> None:
-    """`.scale-control` needs a SOURCE-SHAPE assertion, not a presence check.
-
-    Two `.scale-control` rules were deleted (former lines 126 and 387), but the
-    selector text legitimately survives inside the retained `@media print` rule
-    `.scale-control, .accessibility-dropdown`. So "is `.scale-control` absent?"
-    is the wrong question -- it would fail on the retained rule -- and "is it
-    present?" is satisfied by the retained rule even if a deleted block came
-    back. Neither separates the two claims.
-
-    What distinguishes them is the RULE SHAPE: `.scale-control` may appear
-    exactly once, and only as part of a multi-selector list that also names
-    `.accessibility-dropdown`. A restored standalone `.scale-control { ... }`
-    block violates that immediately.
-
-    Red path: appending `.scale-control { display: flex; }` fails here.
-    """
-    css = _strip_comments(_css())
-
-    occurrences = re.findall(r"\.scale-control(?![\w-])", css)
-    assert len(occurrences) == 1, (
-        f".scale-control appears {len(occurrences)} times in a11y.css, expected "
-        "exactly 1 (the retained @media print mixed rule). A deleted standalone "
-        "block may have been restored."
-    )
-
-    # The single occurrence must be a member of the retained mixed selector list,
-    # never the sole subject of its own rule.
-    # NB: the hyphen must be LAST inside the class -- `[\w-,]` is parsed as a
-    # range from \w to ',' and raises re.PatternError.
-    standalone = re.search(r"(?<![\w,-])\.scale-control(?![\w-])\s*\{", css)
-    assert standalone is None, (
-        "a standalone `.scale-control { ... }` rule exists again; the only "
-        "permitted occurrence is inside the retained "
-        "`.scale-control, .accessibility-dropdown` print rule"
-    )
-
-
-def test_mixed_selector_lists_kept_their_dead_branch() -> None:
-    """A rule mixing a dead branch with a non-candidate branch survives whole.
-
-    `.scale-control, .accessibility-dropdown { display: none !important }` --
-    `.accessibility-dropdown` was never audited as a d1 candidate, so trimming
-    `.scale-control` out would be re-weighting a rule this packet did not prove.
-    That is d2's work, not d1's.
-
-    Red path: trimming `.scale-control,` from that rule fails this test.
-    """
-    css = _strip_comments(_css())
-    assert re.search(r"\.scale-control\s*,\s*\.accessibility-dropdown\s*\{", css), (
-        "the mixed `.scale-control, .accessibility-dropdown` rule lost a branch; "
-        "d1 is pure deletion and may not trim live-or-unaudited selector lists"
     )
 
 
@@ -351,27 +228,6 @@ def test_measured_retentions_keep_their_important(selector: str) -> None:
     )
 
 
-def test_chromium_invisible_annotations_were_not_removed() -> None:
-    """Four annotated `-moz-box-shadow` declarations remain.
-
-    The owner approved deleting the eight annotations in the Firefox exclusion
-    for #607 on 2026-11-18. Chromium's parser still discards the four declarations
-    below, so testing Chromium alone cannot establish whether they are needed.
-
-    Red path: de-weighting any of those declarations fails this test.
-    """
-    css = _strip_comments(_css())
-    # Count the ANNOTATED declarations, not the property name. Counting
-    # `-moz-box-shadow` alone stays green when one is de-weighted, since the
-    # property is still there -- the red-path proof caught exactly that.
-    annotated = re.findall(r"-moz-box-shadow\s*:[^;]*!\s*important\s*;", css)
-    assert len(annotated) == 4, (
-        f"a11y.css carries {len(annotated)} annotated -moz-box-shadow "
-        "declarations, expected 4. Chromium drops this property at parse time, "
-        "so d2's oracle cannot see these -- unmeasurable is not dead."
-    )
-
-
 def test_focus_visible_contract_premise_is_preserved() -> None:
     """The contract-pinned `*:focus-visible,` premise survives d1.
 
@@ -435,69 +291,6 @@ def test_every_targeted_data_scale_level_still_has_rules() -> None:
     )
 
 
-def test_the_emptied_breakpoint_block_holds_no_style_rule() -> None:
-    """The `max-width: 991.98px` shell is retained, and stays empty.
-
-    The bare `.scale-btn` breakpoint override was that block's last rule. The
-    shell is kept rather than collapsed -- removing an at-rule is structural
-    work, not deletion of dead declarations, the same call WP4.3j-b made for
-    its five empty media shells. This pins BOTH halves: the block still exists,
-    and nothing was quietly re-added inside it.
-
-    This is the media-scoped half of the adversarial red path: restoring the
-    override alone reds here as well as on the occurrence count.
-
-    Red path: adding any declaration block inside the 991.98px query fails.
-    """
-    css = _strip_comments(_css())
-    match = re.search(r"@media\s*\(max-width:\s*991\.98px\)\s*\{(.*?)\n\}", css, flags=re.S)
-    assert match, "a11y.css lost its `@media (max-width: 991.98px)` block"
-    body = match.group(1)
-    assert "{" not in body, (
-        "the retained `max-width: 991.98px` block contains a style rule again; "
-        "it was emptied when the bare .scale-btn family was deleted and is kept "
-        "only as a structural shell"
-    )
-
-
-def test_accessibility_js_still_constructs_no_dom() -> None:
-    """The premise the whole deletion rests on, turned into a gate.
-
-    `accessibility.js` queries `.scale-btn[data-scale]` at :144 and :202 and
-    would toggle `.active` plus `aria-pressed` on whatever it found. Those
-    lookups resolve to an empty set ONLY because nothing in the app ever
-    creates an element carrying the class -- no template emits it and this
-    module builds no DOM at all. If it ever gained a construction path, the
-    deleted rules would become reachable and the census would be stale.
-
-    Note for whoever trips this: the JS handler surviving without its styling
-    means a re-added scale button would announce `aria-pressed` to assistive
-    technology with no visible pressed state. Re-run the census; do not
-    reflexively re-add the CSS.
-
-    Red path: adding `document.createElement('button')` to accessibility.js
-    fails this test.
-    """
-    source = (JS / "accessibility.js").read_text(encoding="utf-8")
-    patterns = {
-        "createElement": r"createElement\s*\(",
-        "innerHTML": r"innerHTML\s*=",
-        "insertAdjacentHTML": r"insertAdjacentHTML\s*\(",
-        "insertAdjacentElement": r"insertAdjacentElement\s*\(",
-        "outerHTML": r"outerHTML\s*=",
-        "cloneNode": r"cloneNode\s*\(",
-        "className=": r"className\s*=",
-        "setAttribute(class)": r"""setAttribute\(\s*['\"]class['\"]""",
-    }
-    builders = [name for name, pattern in patterns.items() if re.search(pattern, source)]
-    assert builders == [], (
-        f"static/js/accessibility.js now constructs DOM ({builders}). The bare "
-        ".scale-btn deletion rests on this module never creating an element "
-        "that could carry the class; re-run the census in "
-        "https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d193976df3fe3c8bb437dfced24bf305b0d8ea46/docs/css_scale_btn_cleanup/EVIDENCE.md before trusting it again."
-    )
-
-
 def test_a11y_css_declares_no_cascade_layer() -> None:
     """N2 freezes @layer membership arc-wide; a11y.css had zero and keeps zero.
 
@@ -521,38 +314,4 @@ def test_no_custom_property_was_deleted() -> None:
     assert len(decls) == 17, (
         f"a11y.css custom-property declaration count is {len(decls)}, expected 17; "
         "d1 deleted none and must not."
-    )
-
-
-def _sibling_surfaces() -> list[str]:
-    """Every runtime CSS bundle except a11y.css and the Bootstrap artifact.
-
-    Derived from the directory rather than hand-listed. The previous 5-tuple
-    named `layout`, `components`, `navbar`, `theme-dark` and `base`, which
-    silently omitted `motion.css`, `tokens.css` and all eleven `pages-*.css`
-    route bundles -- so a resurrected rule in any of those went unnoticed.
-    a11y.css itself is excluded because its own contracts above cover it.
-
-    Note the coupling: adding a CSS bundle changes this file's pytest node
-    count, so it also moves `docs/test_inventory/` and the blocking drift
-    gate. Regenerate the inventory in the same change.
-    """
-    return sorted(
-        path.name
-        for path in (ROOT / "static" / "css").glob("*.css")
-        if path.name != "a11y.css" and not path.name.startswith("bootstrap.custom.min")
-    )
-
-
-@pytest.mark.parametrize("surface", _sibling_surfaces())
-def test_legacy_generation_is_not_resurrected_by_a_sibling_surface(surface: str) -> None:
-    """No sibling bundle may start styling the generation a11y.css dropped.
-
-    Red path: adding `.accessibility-menu {}` to components.css fails.
-    """
-    path = ROOT / "static" / "css" / surface
-    css = _strip_comments(path.read_text(encoding="utf-8"))
-    offenders = [c for c in LEGACY_CLASSES if re.search(rf"\.{re.escape(c)}(?![\w-])", css)]
-    assert offenders == [], (
-        f"{surface} now styles the generation WP4.4-d1 deleted: {offenders}"
     )

@@ -256,7 +256,7 @@
     "total_tests": 1338
   },
   "pytest": {
-    "collected_deterministic": 6744,
+    "collected_deterministic": 6636,
     "deterministic_files": 180,
     "environment_dependent_files": [
       {
@@ -387,15 +387,15 @@
       },
       {
         "file": "tests/test_css_display_utilities_contracts.py",
-        "tests": 7
+        "tests": 6
       },
       {
         "file": "tests/test_css_field_separator_contracts.py",
-        "tests": 10
+        "tests": 6
       },
       {
         "file": "tests/test_css_motion_redesign_contracts.py",
-        "tests": 40
+        "tests": 39
       },
       {
         "file": "tests/test_css_theme_animating_contracts.py",
@@ -403,31 +403,31 @@
       },
       {
         "file": "tests/test_css_theme_dark_p3_audit_contracts.py",
-        "tests": 44
+        "tests": 5
       },
       {
         "file": "tests/test_css_wp4_4_a11y_contracts.py",
-        "tests": 36
+        "tests": 12
       },
       {
         "file": "tests/test_css_wp4_4_a_baseline_contracts.py",
-        "tests": 33
+        "tests": 29
       },
       {
         "file": "tests/test_css_wp4_4_base_contracts.py",
-        "tests": 8
+        "tests": 4
       },
       {
         "file": "tests/test_css_wp4_4_components_contracts.py",
-        "tests": 10
+        "tests": 5
       },
       {
         "file": "tests/test_css_wp4_4_i_is_repair_contracts.py",
-        "tests": 8
+        "tests": 1
       },
       {
         "file": "tests/test_css_wp4_4_layout_contracts.py",
-        "tests": 20
+        "tests": 5
       },
       {
         "file": "tests/test_css_wp4_4_motion_contracts.py",
@@ -435,7 +435,7 @@
       },
       {
         "file": "tests/test_css_wp4_4_navbar_contracts.py",
-        "tests": 19
+        "tests": 15
       },
       {
         "file": "tests/test_css_wp4_4_theme_dark_contracts.py",

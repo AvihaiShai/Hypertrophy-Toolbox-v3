@@ -1045,8 +1045,9 @@ jobs:
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
-        # WP4.4's immutable baseline contract verifies the seven shared CSS
-        # surfaces at the merged Packet-a commit via `git show`.
+        # Full history. The WP4.4 baseline contract that read the merged
+        # Packet-a commit via `git show` was retired in #1006; a shallow
+        # checkout has not been tried against the rest of the suite.
         fetch-depth: 0
       
     - name: Set up Python
