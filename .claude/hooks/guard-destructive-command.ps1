@@ -48,7 +48,8 @@ scripts read from files and paths built at run time are not seen. Design:
 docs/msys_destination_validation/PLANNING.md.
 
 Contract: confidently classified, or denied. Syntax this guard cannot parse
-(unbalanced quoting, base64 -EncodedCommand, nesting past depth 4) denies.
+(unbalanced quoting, an unclosed backtick or here-string, a here-string
+header inside a word, base64 -EncodedCommand, nesting past depth 4) denies.
 That extends to this script's own arguments and to the payload: a malformed
 -GuardProfile registration and every string field of tool_input except
 description are classified, never ignored.
@@ -262,6 +263,8 @@ function Test-QuoteEscape([char]$ch, [char]$next, [char]$quote, [string]$shell) 
     if ($quote -eq "'" -or -not (($shell -eq 'Bash' -and $ch -eq '\') -or
         ($shell -eq 'PowerShell' -and $ch -eq '`'))) { return $false }
     if ($next -eq $ch -or $next -eq '"') { return $true }
+    # A backslash keeps a Bash backtick literal in and out of double quotes.
+    if ($shell -eq 'Bash' -and $next -eq '`') { return $true }
     # A literal dollar must not open a substitution across quote boundaries.
     if ($quote -eq '"') { return $next -eq '$' }
     return $next -eq "'" -or $next -eq '(' -or $next -eq ')'
@@ -292,6 +295,41 @@ function Read-BashAnsiQuote([string]$text, [int]$start) {
         [void]$value.Append($ch)
     }
     return @{ Error = "unbalanced quoting; the command cannot be classified: $text" }
+}
+
+function Read-BashBacktick([string]$text, [int]$start, [bool]$doubleQuoted) {
+    # `...` ends at the first backtick that no backslash precedes, whatever
+    # quotes the body holds. Bash drops a backslash there only before another
+    # backslash, a backtick or a dollar. Inside double quotes Bash also turns
+    # \" into a live quote and other shells may not, so both readings return.
+    $body = New-Object System.Text.StringBuilder
+    $alternate = New-Object System.Text.StringBuilder
+    for ($i = $start + 1; $i -lt $text.Length; $i++) {
+        $ch = $text[$i]
+        if ($ch -eq '`') {
+            $bodies = @($body.ToString())
+            if ($doubleQuoted -and $alternate.ToString() -cne $bodies[0]) { $bodies += $alternate.ToString() }
+            return @{ End = $i; Bodies = $bodies }
+        }
+        if ($ch -eq '\' -and $i + 1 -lt $text.Length) {
+            $escaped = $text[$i + 1]
+            if ($escaped -in @('\', '`', '$')) {
+                [void]$body.Append($escaped)
+                [void]$alternate.Append($escaped)
+                $i++
+                continue
+            }
+            if ($escaped -eq '"') {
+                [void]$body.Append('\"')
+                [void]$alternate.Append('"')
+                $i++
+                continue
+            }
+        }
+        [void]$body.Append($ch)
+        [void]$alternate.Append($ch)
+    }
+    return @{ Error = "unbalanced backtick substitution; the command cannot be classified: $text" }
 }
 
 function Split-Segments([string]$text, [string]$shell, [switch]$DriveWords) {
@@ -334,9 +372,57 @@ function Split-Segments([string]$text, [string]$shell, [switch]$DriveWords) {
     $continuation = if ($shell -eq 'PowerShell') { '`' } else { '\' }
     $ambiguous = $false
     $level = 0
+    # Inside a PowerShell @"..."@ here-string, where a quote is only data.
+    $here = $false
+    $literalFooter = [regex]'(?:\r\n?|\n)''@'
     for ($characterIndex = 0; $characterIndex -lt $text.Length; $characterIndex++) {
         $ch = $text[$characterIndex]
         $next = $text[$characterIndex + 1]
+        if ($here) {
+            # A backtick takes exactly one character with it, even a line
+            # break, so the footer cannot follow an escaped one.
+            if ($ch -eq '`' -and $null -ne $next) {
+                if ($parents.Count -eq 0) { [void]$buffer.Append($next) }
+                $characterIndex++
+                continue
+            }
+            if ($ch -eq "`r" -or $ch -eq "`n") {
+                $footer = $characterIndex + 1
+                if ($ch -eq "`r" -and $next -eq "`n") { $footer++ }
+                if ($text[$footer] -eq '"' -and $text[$footer + 1] -eq '@') {
+                    $here = $false
+                    $characterIndex = $footer + 1
+                    continue
+                }
+            }
+            if ($ch -eq '$' -and $next -eq '{') {
+                # A braced variable name runs to its brace, footer text included.
+                $close = $characterIndex + 2
+                while ($close -lt $text.Length -and $text[$close] -ne '}') {
+                    if ($text[$close] -eq '`') { $close++ }
+                    $close++
+                }
+                if ($close -ge $text.Length) {
+                    return @{ Error = "unterminated here-string; the command cannot be classified: $text" }
+                }
+                if ($parents.Count -eq 0) { [void]$buffer.Append($text, $characterIndex, $close - $characterIndex + 1) }
+                $characterIndex = $close
+                continue
+            }
+            if ($ch -eq '$' -and $next -eq '(') {
+                $parents.Push(@{ Start = $characterIndex + 2; Quote = $quote; Level = $level; Here = $true })
+                $here = $false
+                $level = 1
+                $characterIndex++
+                continue
+            }
+            if ($parents.Count -eq 0) { [void]$buffer.Append($ch) }
+            continue
+        }
+        if ($shell -eq 'Unknown' -and $ch -eq '`' -and $quote -ne "'") {
+            # Bash would run a backtick body that PowerShell reads as an escape.
+            $ambiguous = $true
+        }
         $escape = $ch -eq '\' -or $ch -eq '`'
         if ($shell -eq 'Unknown' -and $escape -and $quote -ne "'" -and
             ($next -eq '"' -or ($next -eq '$' -and $text[$characterIndex + 2] -eq '(') -or
@@ -356,6 +442,19 @@ function Split-Segments([string]$text, [string]$shell, [switch]$DriveWords) {
         if ($ch -eq $continuation -and $quote -ne "'") {
             if ($next -eq "`n") { $characterIndex++; continue }
             if ($next -eq "`r" -and $text[$characterIndex + 2] -eq "`n") { $characterIndex += 2; continue }
+        }
+        if ($ch -eq '`' -and $shell -eq 'Bash' -and $quote -ne "'") {
+            # Bash runs `...` wherever it would run $(...).
+            $substitution = Read-BashBacktick $text $characterIndex ($quote -eq '"')
+            if ($substitution.Error) { return $substitution }
+            if ($parents.Count -eq 0) {
+                foreach ($reading in $substitution.Bodies) { [void]$spans.Add($reading) }
+                if (-not $DriveWords) {
+                    [void]$buffer.Append($text, $characterIndex, $substitution.End - $characterIndex + 1)
+                }
+            }
+            $characterIndex = $substitution.End
+            continue
         }
         if ($ch -eq '$') { $dollarIndex = $characterIndex }
         if ($ch -eq '$' -and $next -eq $continuation -and $quote -ne "'") {
@@ -391,7 +490,43 @@ function Split-Segments([string]$text, [string]$shell, [switch]$DriveWords) {
             elseif ($parents.Count -eq 0) { [void]$buffer.Append($ch) }
             continue
         }
-        if ($ch -eq '"' -or $ch -eq "'") {
+        if ($ch -eq '@' -and ($next -eq "'" -or $next -eq '"') -and $shell -in @('PowerShell', 'Unknown')) {
+            # @' or @" ending its line opens a PowerShell here-string, which
+            # closes only at '@ or "@ opening a later line.
+            $lineEnd = $characterIndex + 2
+            while ($lineEnd -lt $text.Length -and $text[$lineEnd] -ne "`r" -and $text[$lineEnd] -ne "`n" -and
+                [char]::IsWhiteSpace($text[$lineEnd])) { $lineEnd++ }
+            $opensHere = $lineEnd -lt $text.Length -and ($text[$lineEnd] -eq "`r" -or $text[$lineEnd] -eq "`n")
+            if ($opensHere -and $shell -eq 'Unknown') { $ambiguous = $true }
+            elseif ($opensHere) {
+                # Inside a word PowerShell reads an ordinary quote instead, and
+                # an escaped space or separator does not end the word.
+                if ($parents.Count -eq 0 -and ($buffer.Length -gt 0 -or $quoted.Seen -or
+                    ($characterIndex -ge 2 -and $text[$characterIndex - 2] -eq '`'))) {
+                    return @{ Error = "ambiguous here-string; the command cannot be classified: $text" }
+                }
+                if ($parents.Count -eq 0) { $quoted.Seen = $true }
+                if ($next -eq '"') {
+                    # Resume at the line break so an empty body finds its footer.
+                    $here = $true
+                    $characterIndex = $lineEnd - 1
+                    continue
+                }
+                $footer = $literalFooter.Match($text, $lineEnd)
+                if (-not $footer.Success) {
+                    return @{ Error = "unterminated here-string; the command cannot be classified: $text" }
+                }
+                $bodyStart = $lineEnd + 1
+                if ($text[$lineEnd] -eq "`r" -and $text[$bodyStart] -eq "`n") { $bodyStart++ }
+                if ($parents.Count -eq 0 -and $footer.Index -gt $bodyStart) {
+                    [void]$buffer.Append($text, $bodyStart, $footer.Index - $bodyStart)
+                }
+                $characterIndex = $footer.Index + $footer.Length - 1
+                continue
+            }
+        }
+        # cmd.exe reads an apostrophe as data; see Invoke-CommandScan.
+        if ($ch -eq '"' -or ($ch -eq "'" -and $shell -ne 'cmd-literal')) {
             $quote = $ch
             if ($parents.Count -eq 0) { $quoted.Seen = $true }
             continue
@@ -403,6 +538,7 @@ function Split-Segments([string]$text, [string]$shell, [switch]$DriveWords) {
                 $parent = $parents.Pop()
                 $quote = $parent.Quote
                 $level = $parent.Level
+                $here = [bool]$parent.Here
                 if ($parents.Count -eq 0) {
                     $body = $text.Substring($parent.Start, $characterIndex - $parent.Start)
                     [void]$spans.Add($body)
@@ -427,6 +563,7 @@ function Split-Segments([string]$text, [string]$shell, [switch]$DriveWords) {
         [void]$buffer.Append($ch)
     }
     if ($parents.Count -gt 0) { return @{ Error = 'unbalanced command substitution' } }
+    if ($here) { return @{ Error = "unterminated here-string; the command cannot be classified: $text" } }
     if ($quote -ne [char]0) { return @{ Error = "unbalanced quoting; the command cannot be classified: $text" } }
     if ($ambiguous) { return @{ Error = "ambiguous quoting without a known shell: $text" } }
     Complete-Segment
@@ -1241,6 +1378,11 @@ function Invoke-CommandScan([string]$command, [int]$depth, [string]$shell) {
         [void]$script:denials.Add("command nesting exceeds $maxDelegationDepth levels; cannot classify: $command")
         return
     }
+
+    # cmd.exe reads an apostrophe as data, so & and | between two of them still
+    # separate commands. A program cmd starts may group its own arguments with
+    # them. Keep the quoting reading below and add the literal one.
+    if ($shell -eq 'cmd') { Invoke-CommandScan $command $depth 'cmd-literal' }
 
     $parsed = Split-Segments $command $shell
     if ($parsed.Error) {

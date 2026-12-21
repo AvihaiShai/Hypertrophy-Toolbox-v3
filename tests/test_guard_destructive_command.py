@@ -767,6 +767,10 @@ def test_guard_outcome(host: str, command: str, profile: str, expected: str) -> 
 # neither a parser failure nor a fail-closed exception can satisfy the case.
 DELETE = "recursive force delete:"
 UNBALANCED = "unbalanced quoting;"
+BRANCH = "git branch delete"
+UNCLOSED_TICK = "unbalanced backtick substitution;"
+UNCLOSED_HERE = "unterminated here-string;"
+AMBIGUOUS_HERE = "ambiguous here-string;"
 QUOTE_CASES = [
     ("plain", "Bash", 'echo "ok"', None),
     ("embedded", "Bash", r'echo "a\"b"', None),
@@ -844,6 +848,83 @@ QUOTE_CASES = [
     ("ansi-encoded", "Bash", r"$'\x72m' -rf x", "unsupported ANSI-C escape"),
     ("ansi-continued", "Bash", "echo $\\\n" + r"'\'' ; rm -rf x ; '\'", DELETE),
     ("ansi-ps", "PowerShell", r"echo $'a\' ; git branch -D old", "git branch delete"),
+    # #997. Bash runs a backtick body wherever it would run $(...).
+    ("tick-plain", "Bash", "echo `rm -rf x`", DELETE),
+    ("tick-double", "Bash", 'echo "`git branch -D old`"', BRANCH),
+    ("tick-ps-bash", "PowerShell", "bash -c 'echo `rm -rf x`'", DELETE),
+    ("tick-harmless", "Bash", "echo `date`", None),
+    ("tick-harmless-double", "Bash", 'echo "today is `date +%F`"', None),
+    ("tick-single", "Bash", "echo '`rm -rf x`'", None),
+    ("tick-escaped", "Bash", r"echo \`rm -rf x\`", None),
+    ("tick-escaped-double", "Bash", r'echo "\`rm -rf x\`"', None),
+    ("tick-open", "Bash", "echo `date", UNCLOSED_TICK),
+    ("tick-open-double", "Bash", 'echo "`date"', UNCLOSED_TICK),
+    ("tick-open-rm", "Bash", "git rm -n x `--no-dry-run", UNCLOSED_TICK),
+    ("tick-even", "Bash", r"echo \\`rm -rf x`", DELETE),
+    ("tick-nested", "Bash", r"echo `echo \`rm -rf x\``", DELETE),
+    ("tick-dollar", "Bash", r"echo `echo \$(rm -rf x)`", DELETE),
+    ("tick-in-sub", "Bash", "echo $(echo `rm -rf x`)", DELETE),
+    ("tick-paren", "Bash", "echo $(echo `echo )` ; rm -rf x)", DELETE),
+    # The first unescaped backtick ends the body, whatever quotes it holds.
+    ("tick-quoted-body", "Bash", "echo `echo ' ; rm -rf x ; echo '`", None),
+    ("tick-ends-in-quote", "Bash", "echo `echo '` ok", UNBALANCED),
+    # Inside double quotes Bash turns \" into a live quote. Another shell may
+    # keep it escaped, so the stricter reading also counts.
+    ("tick-live-quote", "Bash", r'echo "`echo \"a b\"`"', None),
+    ("tick-kept-quote", "Bash", r'echo "`echo \" ; rm -rf x ; echo \"`"', DELETE),
+    ("tick-delegated", "Bash", r'bash -c "echo \`rm -rf x\`"', DELETE),
+    ("tick-delegated-outer", "Bash", 'bash -c "echo `git branch -D old`"', BRANCH),
+    ("tick-eval", "Bash", "eval 'echo `rm -rf x`'", DELETE),
+    ("tick-xargs", "PowerShell", "xargs sh -c 'echo `git branch -D old`'", BRANCH),
+    ("tick-ansi", "Bash", "echo $'`' ; rm -rf x ; echo $'`'", DELETE),
+    ("tick-ps-escape", "PowerShell", 'Write-Output "a`"b"', None),
+    ("tick-ps-continued", "PowerShell", "Write-Output a `\n b", None),
+    ("tick-unknown", "Other", "echo `rm -rf x`", "ambiguous quoting"),
+    ("tick-missing", OMIT, "echo `date`", "ambiguous quoting"),
+    ("tick-drive", "Bash", "echo `tool 'a /d/out'`", "Refused: '/d/out'"),
+    ("tick-drive-converted", "Bash", "echo `cat /d/out`", None),
+    # #997. A PowerShell here-string closes only at its footer opening a line.
+    ("here-delete", "PowerShell", "Write-Output @'\n'\n'@ ; Remove-Item -Recurse -Force x ; Write-Output `'", DELETE),
+    ("here-branch", "PowerShell", "Write-Output @'\n'\n'@ ; git branch -D old ; Write-Output `'", BRANCH),
+    ("here-double", "PowerShell", 'Write-Output @"\n"\n"@ ; Remove-Item -Recurse -Force x ; Write-Output `"', DELETE),
+    ("here-harmless", "PowerShell", "Write-Output @'\nit's fine\n'@", None),
+    ("here-harmless-double", "PowerShell", 'Write-Output @"\nsay "hi"\n"@', None),
+    ("here-crlf", "PowerShell", "Write-Output @'\r\nit's\r\n'@ ; Remove-Item -Recurse -Force x", DELETE),
+    ("here-empty", "PowerShell", "Write-Output @'\n'@ ; git branch -D old", BRANCH),
+    ("here-empty-double", "PowerShell", 'Write-Output @"\n"@ ; git branch -D old', BRANCH),
+    ("here-header-space", "PowerShell", "Write-Output @'  \n'\n'@ ; Remove-Item -Recurse -Force x ; Write-Output `'", DELETE),
+    ("here-body", "PowerShell", "Write-Output @'\nRemove-Item -Recurse -Force x\n$(Remove-Item -Recurse -Force x)\n'@", None),
+    ("here-body-double", "PowerShell", 'Write-Output @"\nRemove-Item -Recurse -Force x\n"@', None),
+    ("here-sub", "PowerShell", 'Write-Output @"\n$(Remove-Item -Recurse -Force x)\n"@', DELETE),
+    ("here-sub-escaped", "PowerShell", 'Write-Output @"\n`$(Remove-Item -Recurse -Force x)\n"@', None),
+    ("here-sub-quote", "PowerShell", 'Write-Output @"\n$(Write-Output ")" ; git branch -D old)\n"@', BRANCH),
+    ("here-open", "PowerShell", "Write-Output @'\ntext", UNCLOSED_HERE),
+    ("here-open-double", "PowerShell", 'Write-Output @"\ntext', UNCLOSED_HERE),
+    ("here-indented-footer", "PowerShell", "Write-Output @'\n '@ ; Remove-Item -Recurse -Force x", UNCLOSED_HERE),
+    ("here-inline-footer", "PowerShell", "Write-Output @'\na '@ ; Remove-Item -Recurse -Force x\n'@", None),
+    # A backtick takes one character with it. A CR LF pair keeps its LF.
+    ("here-escaped-break", "PowerShell", 'Write-Output @"\na`\n"@ ; Remove-Item -Recurse -Force x\n"@', None),
+    ("here-escaped-cr", "PowerShell", 'Write-Output @"\na`\r\n"@ ; Remove-Item -Recurse -Force x', DELETE),
+    ("here-braced", "PowerShell", 'Write-Output @"\n${a\n"@b}\n"@ ; Remove-Item -Recurse -Force x', DELETE),
+    # Inside a word the same characters open an ordinary string.
+    ("here-word", "PowerShell", "Write-Output a@'\n' ; Remove-Item -Recurse -Force x ; '\n'@", AMBIGUOUS_HERE),
+    ("here-escaped-space", "PowerShell", "Write-Output a` @'\n' ; Remove-Item -Recurse -Force x ; '\n'@", AMBIGUOUS_HERE),
+    ("here-in-sub", "PowerShell", "Write-Output $(@'\n)'\n'@ ; git branch -D old)", BRANCH),
+    ("here-same-line", "PowerShell", "Write-Output @'a' ; Remove-Item -Recurse -Force x", DELETE),
+    ("here-array", "PowerShell", "Write-Output @('a', 'b')", None),
+    ("here-delegated", "Bash", "pwsh -Command \"Write-Output @'\n'\n'@ ; Remove-Item -Recurse -Force x ; Write-Output \\`'\"", DELETE),
+    ("here-delegated-harmless", "Bash", "pwsh -Command \"Write-Output @'\nit's\n'@\"", None),
+    ("here-bash", "Bash", "echo @'\n' ; rm -rf x ; echo '\n'@", DELETE),
+    ("here-unknown", "Other", "Write-Output @'\nx\n'@", "ambiguous quoting"),
+    # #997. cmd.exe reads an apostrophe as data. A program it starts may not.
+    ("cmd-apostrophe", "Bash", """cmd /c "echo ' & rmdir /s /q tmp & echo '\"""", DELETE),
+    ("cmd-apostrophe-ps", "PowerShell", """cmd /c "echo ' & rmdir /s /q tmp & echo '\"""", DELETE),
+    ("cmd-apostrophe-k", "Bash", """cmd /k "echo ' & rmdir /s /q tmp & echo '\"""", DELETE),
+    ("cmd-apostrophe-pipe", "PowerShell", """cmd /c "echo ' | rmdir /s /q tmp | echo '\"""", DELETE),
+    ("cmd-apostrophe-pair", "Bash", """cmd /c "echo 'a & b'\"""", None),
+    ("cmd-apostrophe-odd", "Bash", """cmd /c "echo it's\"""", UNBALANCED),
+    ("cmd-apostrophe-bash", "Bash", """cmd /c "bash -c 'rm -rf x'\"""", DELETE),
+    ("cmd-double-kept", "Bash", """cmd /c 'echo "a & rmdir /s /q tmp"'""", None),
 ]
 
 
@@ -1321,7 +1402,9 @@ GIT_RM_DRY_RUN_GRAMMAR = [
     ("git rm -n x \\--no-dry-run", False),
     ("git rm -n x $'--no-dry-run'", False),
     ("git rm -n {--no-dry-run,x}", False),
-    ("git rm -n x `--no-dry-run", False),
+    # #997: an unclosed backtick now denies outright (tick-open-rm below), so
+    # this row closes the substitution that hands git the flag.
+    ("git rm -n x `echo --no-dry-run`", False),
     ("git rm -n x,--no-dry-run", False),
     ("git rm -n *", False),
     ("echo --no-dry-run | xargs git rm -n x", False),
