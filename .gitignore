@@ -89,7 +89,7 @@ static/bodymaps/GPT/
 /preview*.png
 
 # AI workflow scratch — local-only layers, never committed.
-# See docs/ai_workflow/INDEX.md for which document owns which rule.
+# See docs/README.md for the workflow guides.
 MASTER_HANDOVER.local.md
 WORKSTREAM_OWNERSHIP.local.md
 # Retired planning file. The rule below is deliberate: it keeps a local scratch

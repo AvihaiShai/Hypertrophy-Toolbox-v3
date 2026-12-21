@@ -14,14 +14,14 @@ merge requires a separate approval naming the PR number and exact head SHA. See 
 ## Decision rules
 
 Privacy, holds and actual consumers take precedence. Apply these rules together
-with [Documentation Retention](../ai_workflow/DOC_RETENTION.md):
+with [Documentation Retention](../README.md#documentation-retention):
 
 | Action | Use when | Required result |
 |---|---|---|
 | KEEP | Current guidance, active or paused work, durable contracts, needed evidence, qualification ledgers or machine inputs | Stable home, explicit role and reason; current public task status points to its owning issue. Dated evidence and handoffs are identified as historical. |
 | SPLIT | Durable reference or evidence is mixed with duplicated task status or closed history | Preserve technical conditions, decisions, evidence and anchors; replace duplicate public tracking with verified issue links. Extract history only if it independently qualifies for archive. |
 | ARCHIVE | Shipped or explicitly abandoned, no live follow-up or hold, named current replacement, all references and consumers repairable in the same change | Complete historical content in `docs/archive/<year>/<workstream>/`, with repaired navigation and source/destination identities. Pure moves preserve bytes; link-only edits are declared separately. |
-| RETIRE | A completed or abandoned plan whose remaining useful information has a maintained home, and which meets the [Retirement Criteria](../ai_workflow/DOC_RETENTION.md#retirement-criteria) | Removed from the checkout in one small reviewed batch of exact files, following the [Retirement Procedure](../ai_workflow/DOC_RETENTION.md#retirement-procedure); surviving references repaired, with commit-pinned links where the record stays relevant. Irreplaceable evidence is archived or kept instead. |
+| RETIRE | A completed or abandoned plan whose remaining useful information has a maintained home, and which meets the [Retirement Criteria](../README.md#retirement-criteria) | Removed from the checkout in one small reviewed batch of exact files, following the [reference checks](../README.md#reference-checks-for-both-procedures); surviving references repaired, with commit-pinned links where the record stays relevant. Irreplaceable evidence is archived or kept instead. |
 
 Always-active product and workflow references remain active. Machine inputs stay at
 their consumed paths. A blocked move can become KEEP with a documented durable role;

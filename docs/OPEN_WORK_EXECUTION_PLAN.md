@@ -157,7 +157,7 @@ evidence. Do not reactivate the old implementation plan.
 - The superseded Fatigue Stage-4 handoff was retired to Git history on 2026-12-05, after its
   2026-11-20 review date ([last copy](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/52f88e048a09536b0f6af8d7d7a2bb6f23d0bd14/docs/fatigue_meter/STAGE4_PARKED_HANDOFF.md)).
 - Archive completed execution artifacts only under
-  [`ai_workflow/DOC_RETENTION.md`](ai_workflow/DOC_RETENTION.md). Do not delete evidence merely
+  [documentation retention](README.md#documentation-retention). Do not delete evidence merely
   to reduce the file count.
 - Do not deprecate shipped Body Composition, plan-volume, workout.cool, or AI workflow behavior.
   Retire only stale planning surfaces around them.
@@ -169,6 +169,9 @@ evidence. Do not reactivate the old implementation plan.
       [owner approval and isolation rules](../CLAUDE.md#checkout-isolation-and-retirement).
 - [ ] Route the change through `ai_workflow/QUALITY_GATE.md`.
 - [ ] Keep unrelated dirty-worktree changes untouched.
-- [ ] Pass the gates that packet **itself** owes, as recorded in §4 and §8 — **not every packet
-      owes both**; U2 owes Gate 1 only. A gate satisfied by a sibling packet does not carry over.
+- [ ] Check the owning issue for explicit approvals, sequencing and limits. An approval
+      for another packet does not carry over. [#991](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/991)
+      retired general numbered gates and councils. Sections 4 and 8 record earlier decisions.
+      Preserve issue-specific requirements, including [#957](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/957)
+      under its [existing rules](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/90c11e67c44e72062d83b022f1d641f5442a92c5/docs/ai_workflow/QUALITY_GATE.md).
 - [ ] Record a closed, parked, or rejected outcome so the item does not remain ambiguously open.
