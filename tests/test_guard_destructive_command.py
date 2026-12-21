@@ -883,6 +883,29 @@ QUOTE_CASES = [
     ("tick-missing", OMIT, "echo `date`", "ambiguous quoting"),
     ("tick-drive", "Bash", "echo `tool 'a /d/out'`", "Refused: '/d/out'"),
     ("tick-drive-converted", "Bash", "echo `cat /d/out`", None),
+    # Quotes are text in a heredoc body whose delimiter is unquoted, so Bash
+    # still runs a substitution between them. A quoted delimiter makes the
+    # body literal.
+    ("heredoc-tick", "Bash", "cat <<EOF\n'`rm -rf x`'\nEOF", DELETE),
+    ("heredoc-sub", "Bash", "cat <<EOF\n'$(rm -rf x)'\nEOF", DELETE),
+    ("heredoc-tick-double", "Bash", 'cat <<EOF\n"`git branch -D old`"\nEOF', BRANCH),
+    ("heredoc-dash", "Bash", "cat <<-EOF\n\t'`git branch -D old`'\n\tEOF", BRANCH),
+    ("heredoc-nested", "Bash", 'echo "$(cat <<EOF\n\'`rm -rf x`\'\nEOF\n)"', DELETE),
+    ("heredoc-delegated", "PowerShell", "bash -c \"cat <<EOF\n'`$(rm -rf x)'\nEOF\"", DELETE),
+    ("heredoc-open-tick", "Bash", "cat <<EOF\n'`date'\nEOF", UNCLOSED_TICK),
+    ("heredoc-escaped", "Bash", "cat <<EOF\n'\\`rm -rf x\\`' '\\$(rm -rf x)'\nEOF", None),
+    ("heredoc-harmless", "Bash", "cat <<EOF\nit is `date` in '$(pwd)'\nEOF", None),
+    ("heredoc-literal", "Bash", "cat <<'EOF'\n'`rm -rf x`' '$(rm -rf x)'\nEOF", None),
+    ("heredoc-literal-backslash", "Bash", "cat <<\\EOF\n'$(rm -rf x)'\nEOF", None),
+    ("heredoc-literal-double", "Bash", 'cat <<"EOF"\n\'`rm -rf x`\'\nEOF', None),
+    # Both shells read $$ as a variable of its own. Inside double quotes the
+    # parenthesis after it is text, so it cannot hold the quote open.
+    ("pair-bash", "Bash", 'echo "$$(" ; rm -rf x ; echo ")"', DELETE),
+    ("pair-ps", "PowerShell", 'Write-Output "$$(" ; Remove-Item -Recurse -Force x ; Write-Output ")"', DELETE),
+    ("pair-sub", "Bash", 'echo "$$$(rm -rf x)"', DELETE),
+    ("pair-sub-ps", "PowerShell", 'Write-Output "$$$(git branch -D old)"', BRANCH),
+    ("pair-text", "Bash", 'echo "pid $$ ($$)"', None),
+    ("pair-heredoc", "Bash", "cat <<EOF\n'$$(rm -rf x)'\nEOF", None),
     # #997. A PowerShell here-string closes only at its footer opening a line.
     ("here-delete", "PowerShell", "Write-Output @'\n'\n'@ ; Remove-Item -Recurse -Force x ; Write-Output `'", DELETE),
     ("here-branch", "PowerShell", "Write-Output @'\n'\n'@ ; git branch -D old ; Write-Output `'", BRANCH),
@@ -906,6 +929,12 @@ QUOTE_CASES = [
     ("here-escaped-break", "PowerShell", 'Write-Output @"\na`\n"@ ; Remove-Item -Recurse -Force x\n"@', None),
     ("here-escaped-cr", "PowerShell", 'Write-Output @"\na`\r\n"@ ; Remove-Item -Recurse -Force x', DELETE),
     ("here-braced", "PowerShell", 'Write-Output @"\n${a\n"@b}\n"@ ; Remove-Item -Recurse -Force x', DELETE),
+    # $$ is a variable of its own, so the brace or parenthesis after it is
+    # text. Read as an opener, it would swallow the footer and hide what follows.
+    ("here-dollar-brace", "PowerShell", 'Write-Output @"\n$${\n"@ ; Remove-Item -Recurse -Force x ; Write-Output @"\n}\n"@', DELETE),
+    ("here-dollar-paren", "PowerShell", 'Write-Output @"\n$$(\n"@ ; Remove-Item -Recurse -Force x ; Write-Output @"\n)\n"@', DELETE),
+    ("here-dollar-sub", "PowerShell", 'Write-Output @"\n$$$(git branch -D old)\n"@', BRANCH),
+    ("here-dollar-harmless", "PowerShell", 'Write-Output @"\npid $$ and ${name}\n"@', None),
     # Inside a word the same characters open an ordinary string.
     ("here-word", "PowerShell", "Write-Output a@'\n' ; Remove-Item -Recurse -Force x ; '\n'@", AMBIGUOUS_HERE),
     ("here-escaped-space", "PowerShell", "Write-Output a` @'\n' ; Remove-Item -Recurse -Force x ; '\n'@", AMBIGUOUS_HERE),

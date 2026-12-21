@@ -332,7 +332,7 @@ function Read-BashBacktick([string]$text, [int]$start, [bool]$doubleQuoted) {
     return @{ Error = "unbalanced backtick substitution; the command cannot be classified: $text" }
 }
 
-function Split-Segments([string]$text, [string]$shell, [switch]$DriveWords) {
+function Split-Segments([string]$text, [string]$shell, [switch]$DriveWords, [switch]$Heredoc) {
     # Quote-aware split into segments (on unquoted ; && || | & newline) and
     # tokens (on unquoted whitespace). Quote characters are removed, so a
     # quoted executable path containing spaces survives as one token.
@@ -340,6 +340,10 @@ function Split-Segments([string]$text, [string]$shell, [switch]$DriveWords) {
     $tokens = New-Object System.Collections.ArrayList
     $buffer = New-Object System.Text.StringBuilder
     $quote = [char]0
+    # -Heredoc reads the body of a Bash heredoc whose delimiter is unquoted.
+    # Bash expands it like one double-quoted string that no quote character
+    # can close, so only the Spans of the result mean anything.
+    if ($Heredoc) { $quote = [char]'"' }
     # An EMPTY quoted argument is a real argument position. Dropping it makes
     # `git update-ref <ref> "" <old-oid>` -- which deletes the ref -- read as an
     # ordinary two-operand update. A hashtable is used rather than a plain
@@ -394,6 +398,13 @@ function Split-Segments([string]$text, [string]$shell, [switch]$DriveWords) {
                     $characterIndex = $footer + 1
                     continue
                 }
+            }
+            if ($ch -eq '$' -and $next -eq '$') {
+                # $$ is a variable of its own, so a brace or parenthesis
+                # after it is text and opens nothing.
+                if ($parents.Count -eq 0) { [void]$buffer.Append('$$') }
+                $characterIndex++
+                continue
             }
             if ($ch -eq '$' -and $next -eq '{') {
                 # A braced variable name runs to its brace, footer text included.
@@ -456,6 +467,13 @@ function Split-Segments([string]$text, [string]$shell, [switch]$DriveWords) {
             $characterIndex = $substitution.End
             continue
         }
+        if ($ch -eq '$' -and $next -eq '$' -and $quote -eq '"') {
+            # Both shells read $$ as a variable of its own, so inside double
+            # quotes a parenthesis after it is text and opens nothing.
+            if ($parents.Count -eq 0) { [void]$buffer.Append('$$') }
+            $characterIndex++
+            continue
+        }
         if ($ch -eq '$') { $dollarIndex = $characterIndex }
         if ($ch -eq '$' -and $next -eq $continuation -and $quote -ne "'") {
             $rest = $text.Substring($characterIndex + 1)
@@ -486,7 +504,7 @@ function Split-Segments([string]$text, [string]$shell, [switch]$DriveWords) {
             continue
         }
         if ($quote -ne [char]0) {
-            if ($ch -eq $quote) { $quote = [char]0 }
+            if ($ch -eq $quote -and -not ($Heredoc -and $parents.Count -eq 0)) { $quote = [char]0 }
             elseif ($parents.Count -eq 0) { [void]$buffer.Append($ch) }
             continue
         }
@@ -564,7 +582,7 @@ function Split-Segments([string]$text, [string]$shell, [switch]$DriveWords) {
     }
     if ($parents.Count -gt 0) { return @{ Error = 'unbalanced command substitution' } }
     if ($here) { return @{ Error = "unterminated here-string; the command cannot be classified: $text" } }
-    if ($quote -ne [char]0) { return @{ Error = "unbalanced quoting; the command cannot be classified: $text" } }
+    if ($quote -ne [char]0 -and -not $Heredoc) { return @{ Error = "unbalanced quoting; the command cannot be classified: $text" } }
     if ($ambiguous) { return @{ Error = "ambiguous quoting without a known shell: $text" } }
     Complete-Segment
     return @{ Segments = $segments.ToArray(); Spans = $spans.ToArray() }
@@ -1384,6 +1402,17 @@ function Invoke-CommandScan([string]$command, [int]$depth, [string]$shell) {
     # them. Keep the quoting reading below and add the literal one.
     if ($shell -eq 'cmd') { Invoke-CommandScan $command $depth 'cmd-literal' }
 
+    # Quotes are text in a heredoc body whose delimiter is unquoted, so they
+    # cannot stop Bash from running a substitution there. The scan below still
+    # reads every body as commands; this adds what those quotes would hide.
+    if ($shell -eq 'Bash') {
+        foreach ($body in (Split-DriveTokenHeredocs $command).Expanding) {
+            $expanded = Split-Segments $body 'Bash' -Heredoc
+            if ($expanded.Error) { [void]$script:denials.Add($expanded.Error) }
+            else { foreach ($span in $expanded.Spans) { Invoke-CommandScan $span ($depth + 1) 'Bash' } }
+        }
+    }
+
     $parsed = Split-Segments $command $shell
     if ($parsed.Error) {
         [void]$script:denials.Add($parsed.Error)
@@ -1583,6 +1612,7 @@ function Split-DriveTokenHeredocs([string]$text) {
     # pairs so a real line boundary cannot turn into an escaped quote.
     $text = $text -replace '(?<!\\)((?:\\\\)*)\\\r?\n', '$1'
     $bodies = New-Object System.Collections.ArrayList
+    $expanding = New-Object System.Collections.ArrayList
     $out = New-Object System.Text.StringBuilder
     $pending = New-Object System.Collections.ArrayList
     $quote = [char]0
@@ -1647,7 +1677,10 @@ function Split-DriveTokenHeredocs([string]$text) {
                 continue
             }
             [void]$out.Append($text.Substring($i, $j - $i))
-            if ($decodedWord.Length -gt 0) { [void]$pending.Add(@{ Delimiter = $decodedWord; StripTabs = $stripTabs }) }
+            # Any quoting in the delimiter word makes the body literal.
+            if ($decodedWord.Length -gt 0) {
+                [void]$pending.Add(@{ Delimiter = $decodedWord; StripTabs = $stripTabs; Expands = ($word -ceq $decodedWord) })
+            }
             $i = $j
             continue
         }
@@ -1668,6 +1701,7 @@ function Split-DriveTokenHeredocs([string]$text) {
                     [void]$body.Append($line).Append("`n")
                 }
                 [void]$bodies.Add($body.ToString())
+                if ($heredoc.Expands) { [void]$expanding.Add($body.ToString()) }
                 if (-not $terminated) { $position = $text.Length }
             }
             [void]$pending.Clear()
@@ -1678,7 +1712,7 @@ function Split-DriveTokenHeredocs([string]$text) {
         [void]$out.Append($ch)
         $i++
     }
-    return @{ Text = $out.ToString(); Bodies = @($bodies.ToArray()) }
+    return @{ Text = $out.ToString(); Bodies = @($bodies.ToArray()); Expanding = @($expanding.ToArray()) }
 }
 
 function Get-DriveTokenInterpreterBody([string[]]$tokens) {
