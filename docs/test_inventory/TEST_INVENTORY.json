@@ -2525,6 +2525,18 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "T71 a routine emptied between two removals starts at 0 (lost reply: false, receipt kept: true)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "T71 a routine emptied between two removals starts at 0 (lost reply: true, receipt kept: false)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "T71 a routine emptied between two removals starts at 0 (lost reply: true, receipt kept: true)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
         "name": "checks safety, liveness and convergence across deterministic schedules"
       },
       {
@@ -2609,6 +2621,10 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 an earlier addition overlapped the row left, then is removed beside a new row: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 an earlier addition overlapped the row left: 2"
       },
       {
@@ -2673,6 +2689,10 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 decides before the next read when another tab emptied the routine before an earlier addition: 0"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 decides before the next read when nothing is left: 0"
       },
       {
@@ -2694,6 +2714,10 @@
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 nothing is left and an older edit is pending: 0"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 that earlier addition is then removed beside a new row: 0"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
@@ -2766,6 +2790,10 @@
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 this tab's own requests were reordered: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 two additions are removed in reverse beside another tab's row: 2"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
@@ -3767,11 +3795,11 @@
         "file": "static/js/modules/__tests__/volume-splitter.test.js"
       },
       {
-        "cases": 24,
+        "cases": 27,
         "file": "static/js/modules/__tests__/week-counts-schedules.test.js"
       },
       {
-        "cases": 123,
+        "cases": 127,
         "file": "static/js/modules/__tests__/week-counts.test.js"
       },
       {
@@ -3799,7 +3827,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 671,
+    "total_cases": 678,
     "total_files": 26
   }
 }
