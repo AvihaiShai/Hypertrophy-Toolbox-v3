@@ -187,9 +187,16 @@ function sameLiftValues(left, right) {
         && (left?.reps ?? null) === (right?.reps ?? null);
 }
 
+function measuredBasis(row) {
+    if (!Number.isFinite(row.measured_weight_kg)) return '';
+    if (row.lift_basis === 'per_hand' && row.measured_lift_basis === 'total') return 'total';
+    if (row.lift_basis === 'total' && row.measured_lift_basis === 'per_hand') return 'per hand';
+    return '';
+}
+
 function displayBasis(row) {
     if (row.lift_basis === 'per_hand') return 'per hand';
-    if (row.measured_weight_kg != null) return 'total';
+    if (measuredBasis(row)) return 'total';
     return document.getElementById(`lift-${row.lift_key}-total-hint`) ? 'total' : '';
 }
 
@@ -200,8 +207,9 @@ function withBasis(lift, basis) {
 
 function proposedLiftText(row, basis) {
     if (row.promote_weight_kg == null) return formatReferenceLift({ weight_kg: null, reps: row.promote_reps });
-    const measured = row.measured_weight_kg != null && row.measured_lift_basis === 'per_hand'
-        ? ` (from ${weightText(row.measured_weight_kg)} per hand)`
+    const loggedBasis = measuredBasis(row);
+    const measured = loggedBasis
+        ? ` (from ${weightText(row.measured_weight_kg)} ${loggedBasis})`
         : '';
     const reps = row.promote_reps ?? 'blank reps';
     return `${weightText(row.promote_weight_kg)}${basis ? ` ${basis}` : ''}${measured} × ${reps}`;
@@ -464,7 +472,7 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
                 applyConfirmedPromotion(observed, revisions, label, displayBasis(row), true);
                 return;
             }
-            const saved = observed ? ` The saved value read was ${formatReferenceLift(observed)}.` : '';
+            const saved = observed ? ` The saved value read was ${withBasis(observed, displayBasis(row))}.` : '';
             status.textContent = `Unable to verify the promotion for ${label}.${saved} This lift is excluded from automatic saves until verified.`;
             check.removeAttribute('aria-disabled');
         }
