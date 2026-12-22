@@ -117,6 +117,11 @@ export function createWeekCounts() {
                 ? relatedIds.filter(id => generation.ids.has(id) && !generation.unconfirmedRemovals.has(id))
                 : relatedIds;
             insertions.set(result, edit);
+            // The server can insert a later request first. An addition linked ahead
+            // of this one is then not the first replacement after all.
+            for (const id of generation.anchors) {
+                if (id > result && generation.additions.has(id)) generation.anchors.delete(id);
+            }
             generation.ids.add(result);
             generation.additions.set(result, peers);
         } else if (kind === 'remove') {

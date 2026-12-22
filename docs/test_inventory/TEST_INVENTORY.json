@@ -2461,6 +2461,14 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 a removal of an unseen row sits between linked additions: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 a removal of an unseen row sits between reordered additions: 0"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 a replaced routine's new row was removed: 0"
       },
       {
@@ -2498,6 +2506,14 @@
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 an earlier addition with a lost reply is the row left: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 an unrelated removal sits between linked additions: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 an unrelated removal sits between reordered additions: 0"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
@@ -3715,7 +3731,7 @@
         "file": "static/js/modules/__tests__/week-counts-schedules.test.js"
       },
       {
-        "cases": 142,
+        "cases": 146,
         "file": "static/js/modules/__tests__/week-counts.test.js"
       },
       {
@@ -3743,7 +3759,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 659,
+    "total_cases": 663,
     "total_files": 25
   }
 }
