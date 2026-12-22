@@ -102,6 +102,8 @@ for (const route of [ROUTES.WEEKLY_SUMMARY, ROUTES.SESSION_SUMMARY]) {
     releaseRefresh();
     await expect.poll(() => oldCell!.evaluate(element => element.isConnected)).toBe(false);
     await expect(page.locator('.tooltip')).toHaveCount(0);
+    // A finished hide removes this attribute. dispose() leaves it, so it proves the callback is still queued.
+    expect(await oldCell!.evaluate(element => element.hasAttribute('aria-describedby')), 'the refresh landed mid-fade').toBe(true);
     // Bootstrap's own timer ends a fade the same way, even on a tip that has left the page. Its queued
     // callback runs here, and the guard fails the test if that throws.
     await oldTip!.evaluate(tip => tip.dispatchEvent(new Event('transitionend')));
