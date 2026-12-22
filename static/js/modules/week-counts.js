@@ -191,7 +191,11 @@ export function createWeekCounts() {
                 done: true, settled: ++sequence, ok, result,
                 listed, relatedIds: listed ? relatedIds : [],
             });
-            while (queue[0]?.done && !waiting(queue[0])) {
+            while (queue[0]?.done) {
+                // Link earlier additions before a removal can take one of them. The
+                // count must not depend on how late the replies arrived.
+                if (queue[0].kind === 'remove') confirmReplacements();
+                if (waiting(queue[0])) break;
                 const next = queue.shift();
                 if (next.kind === 'starter' && next.key) confirmReplacements();
                 if (next.ok || next.kind === 'remove') apply(next);

@@ -2433,6 +2433,10 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 a linked addition is removed before the first removal has its reply: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 a lost Clear Plan had committed: 0"
       },
       {
@@ -2649,7 +2653,19 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 the same after another tab recreated the routine: 0"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 the same with another addition pending: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 the same with the addition committed before the removal (seed 76737): 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 the same with the first reply on time: 2"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
@@ -3699,7 +3715,7 @@
         "file": "static/js/modules/__tests__/week-counts-schedules.test.js"
       },
       {
-        "cases": 138,
+        "cases": 142,
         "file": "static/js/modules/__tests__/week-counts.test.js"
       },
       {
@@ -3727,7 +3743,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 655,
+    "total_cases": 659,
     "total_files": 25
   }
 }
