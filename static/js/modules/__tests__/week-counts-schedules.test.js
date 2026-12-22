@@ -415,6 +415,45 @@ it.each([
     }
 });
 
+// Another tab empties the routine between this page's two removals. A receipt
+// that arrives late must not carry the count across that gap.
+it.each([[false, true], [true, true], [true, false]])(
+    'T71 a routine emptied between two removals starts at 0 (lost reply: %s, receipt kept: %s)', async (lost, kept) => {
+        receiptsKept = kept;
+        receipts.clear();
+        const server = new Map([[1, current]]);
+        const model = createWeekCounts();
+        model.beginRead()(server);
+        model.set(current, 2);
+        const stop = observeMembership(model);
+        const other = (op, id) => commit(server, { name: current, op, id });
+        try {
+            const added = { name: current, op: 'add', id: 3 };
+            const first = { name: current, op: 'remove', id: 1, lost };
+            const last = { name: current, op: 'remove', id: 3 };
+            const adding = send(added), removing = send(first);
+            other('add', 2);
+            commit(server, first);
+            other('remove', 2);
+            expect(server.size).toBe(0);
+            commit(server, added);
+            added.replyNow();
+            await adding;
+            other('add', 4);
+            const removingLast = send(last);
+            commit(server, last);
+            last.replyNow();
+            await removingLast;
+            first.replyNow();
+            expect(await removing).toBe(!lost || kept);
+            expect(model.beginRead()(server)).toBe(true);
+            expect([...model.rows()]).toEqual([[4, current]]);
+            expect(model.get(current)).toBe(0);
+        } finally {
+            stop();
+        }
+    });
+
 // Without receipts, a lost removal may reset a live count but never keep a stale
 // one. That excuse also covers seed 49993.
 it.each([
