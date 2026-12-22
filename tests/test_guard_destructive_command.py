@@ -376,6 +376,14 @@ CASES = [
     ("git push --force-if-includes origin HEAD", "main", "allow"),
     ("git push --exec /usr/bin/git-receive-pack origin HEAD", "main", "allow"),
     ("git push --receive-pack=/usr/bin/grp origin HEAD", "main", "allow"),
+    # The option parser must still recognize negations and unique prefixes.
+    ("git push --no-del origin wt-example", "main", "allow"),
+    ("git push --no-mirror origin HEAD", "main", "allow"),
+    ("git push --no-prune origin HEAD", "main", "allow"),
+    ("git push --no-force origin HEAD", "main", "allow"),
+    ("git push --no-force-with-lease origin HEAD", "main", "allow"),
+    ("git push --no-force --no-force-with-lease origin HEAD", "main", "allow"),
+    ("git push --force-if-includes --no-force origin HEAD", "main", "allow"),
     ("gh pr checks 188", "main", "allow"),
 
     ('MSYS_NO_PATHCONV=1 git status', 'main', 'deny'),
@@ -846,10 +854,18 @@ def test_auto_keeps_profile_policy(host, profile):
 
 
 @pytest.mark.parametrize("host", HOSTS)
+@pytest.mark.parametrize("profile", ("main", "agent"))
+@pytest.mark.parametrize("mode", EVERY_MODE, ids=EVERY_MODE_IDS)
+def test_push_preview_is_allowed_in_every_mode(host, profile, mode):
+    command = "git push --dry-run origin :wt/foo"
+    proc = invoke_mode(host, command, profile, mode)
+    assert (proc.returncode, proc.stdout, proc.stderr) == (0, "", ""), context(command, profile, mode)
+
+
+@pytest.mark.parametrize("host", HOSTS)
 @pytest.mark.parametrize("mode", ("default", "auto", "bypassPermissions"))
 def test_agent_push_preview_cannot_mask_removal(host, mode):
     preview = "git push --dry-run origin :retained"
-    assert outcome(host, preview, "agent", mode) == "allow"
     for command in (preview + "; git rm retained", "git rm retained; " + preview):
         assert_agent_hard_deny(invoke_mode(host, command, "agent", mode), command, mode)
 
