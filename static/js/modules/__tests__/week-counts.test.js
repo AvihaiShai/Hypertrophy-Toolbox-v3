@@ -505,6 +505,11 @@ describe('Rows left beside a removed exercise (#912)', () => {
         ['an unrelated removal sits between linked additions', 2, 'A1 B2 B3', 'Ay R1 R2 Az', 'R1 R2 Az Ay'],
         ['a removal of an unseen row sits between reordered additions', 0, A1, 'Ay R1 <R1 R2 <R2 Az <Az', 'R1 x+ R2 Az x-3 Ay'],
         ['a removal of an unseen row sits between linked additions', 2, A1, 'Ay R1 <R1 R2 <R2 Az <Az', 'R1 x+ R2 Az Ay'],
+        ['a later addition bridges the row left and an earlier addition', 2, A1, 'Ay R1 Az', 'x+ R1 Az x-2 Ay'],
+        ['two later additions bridge them in turn', 2, A1, 'Ay R1 Az Az2', 'x+ R1 Az x-2 Az2 x-3 Ay'],
+        ['the row left went before the later addition', 0, A1, 'Ay R1 Az', 'x+ R1 x-2 Az Ay'],
+        ['the bridging addition went before the earlier one was saved', 0, A1, 'Ay R1 Az', 'x+ R1 Az x-2 x-3 Ay'],
+        ['the bridging addition has a lost reply, cannot tell', 0, A1, 'Ay R1 Az', 'x+ R1 Az x-2 Ay', 'Az~'],
         ['two additions are removed in reverse beside another tab\'s row', 2, A1, 'Ay <Ay R1 <R1 Az <Az R4 R2', 'Ay x+ R1 Az R2 R4'],
         ['this tab\'s own requests were reordered', 2, A1, 'Ay R1', 'R1 Ay'],
         ['an earlier addition overlapped the row left', 2, A1, 'Ay R1', 'x+ R1 Ay x-2'],
@@ -579,6 +584,19 @@ describe('Rows left beside a removed exercise (#912)', () => {
             added(true, id, id === 2 ? [1] : [2]);
             check(id === 2 ? 0 : 2);
             expect(model.pending).toBe(false);
+        }
+    });
+
+    it('T68 waits for a later addition that could bridge, but not for one to another routine', () => {
+        for (const routine of [A, 'B']) {
+            const { model, startRemove, startAdd, check } = fixture();
+            const first = startAdd(), removed = startRemove(1), later = model.beginEdit('add', routine);
+            // Another tab added row 2, then removed it before row 3 was inserted.
+            removed(true, undefined, [2]);
+            first(true, 3, []);
+            check(routine === A ? 2 : 0);
+            later(true, 4, routine === A ? [3] : []);
+            check(0);
         }
     });
 });

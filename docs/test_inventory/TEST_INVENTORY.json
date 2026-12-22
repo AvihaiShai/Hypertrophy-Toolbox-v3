@@ -2429,6 +2429,10 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 a later addition bridges the row left and an earlier addition: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 a later addition with a lost reply may be the row left, cannot tell: 0"
       },
       {
@@ -2609,6 +2613,14 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 the bridging addition has a lost reply, cannot tell: 0"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 the bridging addition went before the earlier one was saved: 0"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 the known row is removed last: 0"
       },
       {
@@ -2654,6 +2666,10 @@
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 the row left was replaced before it went, cannot tell: 0"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 the row left went before the later addition: 0"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
@@ -2733,7 +2749,15 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 two later additions bridge them in turn: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 unseen rows are removed one by one: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 waits for a later addition that could bridge, but not for one to another routine"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
@@ -3731,7 +3755,7 @@
         "file": "static/js/modules/__tests__/week-counts-schedules.test.js"
       },
       {
-        "cases": 146,
+        "cases": 152,
         "file": "static/js/modules/__tests__/week-counts.test.js"
       },
       {
@@ -3759,7 +3783,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 663,
+    "total_cases": 669,
     "total_files": 25
   }
 }
