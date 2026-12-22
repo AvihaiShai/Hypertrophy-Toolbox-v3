@@ -22,26 +22,32 @@ const CONTRIBUTION_MODE_OPTIONS = [
 const UNASSIGNED_LABEL = 'Unassigned (no routine name)';
 const CONTRIBUTION_MODE_HELP = 'Total credits primary, secondary and tertiary muscles. Direct Only counts the primary muscle.';
 
+// Serves summary rows with tooltips and holds the Direct refresh until the returned function is called.
+async function holdDirectRefresh(page: Page, route: string) {
+  let releaseRefresh!: () => void;
+  const refreshGate = new Promise<void>(resolve => { releaseRefresh = resolve; });
+  const row = {
+    routine: 'Tooltip test', muscle_group: 'Chest', effective_sets: 12,
+    raw_sets: 12, total_volume: 100, total_exercises: 1,
+  };
+  await page.route(`**${route}?**`, async request => {
+    const direct = request.request().url().includes('contribution_mode=direct');
+    if (direct) await refreshGate;
+    // #941: the Direct refresh carries the server's label for a group with no routine name.
+    const shown = direct ? { ...row, routine: 'Unassigned', routine_label: UNASSIGNED_LABEL } : row;
+    await request.fulfill({ json: {
+      ok: true, status: 'success', data: {
+        weekly_summary: [shown], session_summary: [shown], isolated_muscles: [],
+        categories: [{ category: 'Mechanic', subcategory: 'Compound', total_exercises: 1 }],
+      },
+    } });
+  });
+  return releaseRefresh;
+}
+
 for (const route of [ROUTES.WEEKLY_SUMMARY, ROUTES.SESSION_SUMMARY]) {
   guardedTest(`refresh removes open category tooltips on ${route}`, async ({ page }) => {
-    let releaseRefresh!: () => void;
-    const refreshGate = new Promise<void>(resolve => { releaseRefresh = resolve; });
-    const row = {
-      routine: 'Tooltip test', muscle_group: 'Chest', effective_sets: 12,
-      raw_sets: 12, total_volume: 100, total_exercises: 1,
-    };
-    await page.route(`**${route}?**`, async request => {
-      const direct = request.request().url().includes('contribution_mode=direct');
-      if (direct) await refreshGate;
-      // #941: the Direct refresh carries the server's label for a group with no routine name.
-      const shown = direct ? { ...row, routine: 'Unassigned', routine_label: UNASSIGNED_LABEL } : row;
-      await request.fulfill({ json: {
-        ok: true, status: 'success', data: {
-          weekly_summary: [shown], session_summary: [shown], isolated_muscles: [],
-          categories: [{ category: 'Mechanic', subcategory: 'Compound', total_exercises: 1 }],
-        },
-      } });
-    });
+    const releaseRefresh = await holdDirectRefresh(page, route);
     await page.goto(route);
     await waitForPageReady(page);
     const selector = page.locator('#contribution-mode');
@@ -73,6 +79,41 @@ for (const route of [ROUTES.WEEKLY_SUMMARY, ROUTES.SESSION_SUMMARY]) {
     await expect.poll(() => page.locator('.tooltip.show').evaluateAll(tips =>
       tips.filter(tip => !document.querySelector(`[aria-describedby~="${tip.id}"]`)).length,
     )).toBe(0);
+  });
+
+  guardedTest(`refresh during a tooltip fade-out raises no page error on ${route}`, async ({ page }) => {
+    const releaseRefresh = await holdDirectRefresh(page, route);
+    await page.goto(route);
+    await waitForPageReady(page);
+    // A long fade holds the tip in the state the refresh must meet (#911).
+    await page.addStyleTag({ content: '.tooltip.fade { transition-duration: 2s !important; }' });
+    const cell = page.locator('#categories-table-body [data-bs-toggle="tooltip"]').first();
+    await expect(cell).toBeVisible();
+    const refreshRequest = page.waitForRequest(request =>
+      request.url().includes(`${route}?`) && request.url().includes('contribution_mode=direct'));
+    await page.locator('#contribution-mode').selectOption('direct');
+    await refreshRequest;
+    await cell.hover();
+    await expect(page.locator('.tooltip.show')).toHaveCount(1);
+    const oldCell = await cell.elementHandle();
+    const oldTip = await page.locator('.tooltip.show').elementHandle();
+    await page.mouse.move(5, 5);
+    await expect(page.locator('.tooltip:not(.show)')).toHaveCount(1);
+    // Bootstrap ends every fade with a transitionend on the tip, even after the tip has left the page.
+    // This listener is added after Bootstrap's own, so it runs once the queued callback has finished.
+    await oldTip!.evaluate(tip => tip.addEventListener('transitionend', () => {
+      (tip as HTMLElement).dataset.fadeEnded = 'true';
+    }));
+    releaseRefresh();
+    await expect.poll(() => oldCell!.evaluate(element => element.isConnected)).toBe(false);
+    expect(await oldTip!.evaluate(tip => (tip as HTMLElement).dataset.fadeEnded), 'the refresh landed mid-fade').toBeUndefined();
+    await expect(page.locator('.tooltip')).toHaveCount(0);
+    await expect.poll(() => oldTip!.evaluate(tip => (tip as HTMLElement).dataset.fadeEnded)).toBe('true');
+
+    await cell.hover();
+    await expect(page.locator('.tooltip.show')).toHaveText('Classification based on joint involvement in the exercise');
+    await page.mouse.move(5, 5);
+    await expect(page.locator('.tooltip')).toHaveCount(0);
   });
 }
 
