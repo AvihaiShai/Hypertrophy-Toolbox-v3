@@ -15,6 +15,7 @@ from utils import workout_plan_service as plan_service
 from utils.measurement_units import get_measurement_system
 from utils.logger import get_logger
 from utils.movement_patterns import derive_missing_patterns
+from utils.plan_edit_receipts import is_valid_edit_id, plan_edit_receipts
 from utils.filter_values import catalog_option_kind, fetch_filter_values
 from utils.plan_generator import GENERATOR_ROUTINE_PROGRAMS, generate_starter_plan
 from utils import schema_registry
@@ -328,6 +329,17 @@ def clear_workout_plan():
     except Exception as e:
         logger.exception("Error clearing workout plan")
         return error_response("INTERNAL_ERROR", "Unable to clear workout plan", 500)
+
+
+@workout_plan_bp.route("/api/plan_edits/<edit_id>", methods=["GET"])
+def get_plan_edit(edit_id: str):
+    """Report whether one identified plan edit committed, and with which response."""
+    if not is_valid_edit_id(edit_id):
+        return error_response("VALIDATION_ERROR", "Invalid edit ID", 400)
+    receipt = plan_edit_receipts.lookup(edit_id)
+    response = jsonify(success_response(data=receipt._asdict()))
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @workout_plan_bp.route("/get_exercise_info/<exercise_name>")
