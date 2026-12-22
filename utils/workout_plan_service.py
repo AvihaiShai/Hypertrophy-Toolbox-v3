@@ -6,10 +6,14 @@ from utils.plan_action_transaction import plan_action_transaction
 
 
 class RemovedPlanExercise(NamedTuple):
-    """The removed row's ``routine`` and ``exercise``, verbatim from the database."""
+    """The removed row's ``routine`` and ``exercise``, verbatim from the database.
+
+    ``remaining_ids`` are the sorted plan row ids still in exactly that routine.
+    """
 
     routine: Any
     exercise: Any
+    remaining_ids: list[int]
 
 
 def clear_workout_plan() -> None:
@@ -45,6 +49,15 @@ def remove_plan_exercise(exercise_id: Any) -> Optional[RemovedPlanExercise]:
         db_handler.execute_query(
             "DELETE FROM user_selection WHERE id = ?", (int(exercise_id),), commit=False
         )
+        # Another tab's edit must not separate this read from the delete.
+        remaining = db_handler.fetch_all(
+            "SELECT id FROM user_selection WHERE routine = ? ORDER BY id",
+            (exercise_info.get('routine'),),
+        )
     if superset_group:
         superset_service.log_partner_unlink_for_removal(exercise_id)
-    return RemovedPlanExercise(exercise_info.get('routine'), exercise_info.get('exercise'))
+    return RemovedPlanExercise(
+        exercise_info.get('routine'),
+        exercise_info.get('exercise'),
+        [row['id'] for row in remaining],
+    )

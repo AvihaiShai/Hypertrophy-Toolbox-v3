@@ -22,9 +22,9 @@ function notify(callback) {
 
 export function beginPlanEdit(kind, key) {
     const completions = Array.from(observers, observer => notify(() => observer.beginEdit(kind, key)));
-    return (ok, result, peerIds) => {
+    return (ok, result, relatedIds) => {
         for (const complete of completions) {
-            if (complete) notify(() => complete(ok, result, peerIds));
+            if (complete) notify(() => complete(ok, result, relatedIds));
         }
     };
 }
@@ -63,12 +63,14 @@ export async function postPlanEdit(url, payload, options) {
     try {
         response = await request;
     } catch (error) {
-        finish(false);
+        // Only a validation error proves that nothing was saved.
+        finish(false, error?.code === 'VALIDATION_ERROR' ? 'refused' : undefined);
         throw error;
     } finally {
         writes.delete(request);
         if (starter === request) starter = undefined;
     }
-    finish(kind !== 'starter' || response.data?.persisted !== false, response.data?.id, response.data?.peer_ids);
+    const { id, persisted, peer_ids: peers, remaining_ids: remaining } = response.data ?? {};
+    finish(kind !== 'starter' || persisted !== false, id, kind === 'remove' ? remaining : peers);
     return response;
 }
