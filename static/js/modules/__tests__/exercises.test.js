@@ -222,7 +222,11 @@ describe('removeExercise - success path', () => {
         // The deep equality on POST_OPTIONS is what pins showErrorToast: false --
         // which is why the module toasts for itself at :31/:36. Flipping it would
         // double-toast in production, and P10 reds this row through this line.
-        expect(h.post).toHaveBeenCalledWith('/remove_exercise', { id: 7 }, POST_OPTIONS);
+        // The edit id lets postPlanEdit recover a lost reply (#905).
+        expect(h.post).toHaveBeenCalledWith('/remove_exercise', { id: 7 }, {
+            ...POST_OPTIONS,
+            headers: { ...POST_OPTIONS.headers, 'X-Plan-Edit-ID': expect.stringMatching(/^[0-9a-f]{32}$/) },
+        });
     });
 
     it('C4: result.message is passed through verbatim, one argument', async () => {
