@@ -76,11 +76,15 @@ class PlanEditReceipts:
                 raise EditIdReused(edit_id)
             self._pending.add(edit_id)
 
+        pending = True
+
         def save(response: dict[str, Any]) -> None:
+            nonlocal pending
             saved = deepcopy(response)
             with self._lock:
                 self._drop_expired()
-                self._pending.discard(edit_id)
+                self._pending.remove(edit_id)
+                pending = False
                 self._committed[edit_id] = (self._clock() + self._ttl, saved)
                 while len(self._committed) > self._limit:
                     self._committed.popitem(last=False)
@@ -88,8 +92,11 @@ class PlanEditReceipts:
         try:
             yield save
         finally:
-            with self._lock:
-                self._pending.discard(edit_id)
+            # After save, the receipt may already have expired or been evicted
+            # and another request may own this id.
+            if pending:
+                with self._lock:
+                    self._pending.remove(edit_id)
 
     def lookup(self, edit_id: str) -> Receipt:
         with self._lock:

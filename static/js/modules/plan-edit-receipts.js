@@ -44,7 +44,8 @@ async function lookup(editId, timeout) {
 
 // Only a complete success reply to a removal may settle it.
 function isRemoveSuccess(response) {
-    return response?.ok === true && Array.isArray(response.data?.remaining_ids);
+    const ids = response?.data?.remaining_ids;
+    return response?.ok === true && Array.isArray(ids) && ids.every(Number.isSafeInteger);
 }
 
 // Resolves to the reply of the committed removal, or null when the outcome

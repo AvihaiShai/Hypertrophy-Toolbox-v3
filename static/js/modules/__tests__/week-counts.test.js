@@ -497,6 +497,33 @@ describe('Rows left beside a removed exercise (#912)', () => {
         ['the same, then this tab removes that addition', 2, A1, 'Ay R1 R2 <Ay R4', 'x+ R1 x+ R2 Ay R4'],
         ['another tab removed that new row before the addition', 0, A1, 'Ay R1 R2', 'x+ R1 x+ R2 x-3 Ay'],
         ['another tab took the row this tab also tried to remove', 0, A1, 'Ay R1 R2', 'x+ R1 x-2 Ay'],
+        ['a linked addition is removed before the first removal has its reply', 2, A1, 'R1 Ay <Ay R3', 'x+ R1 Ay x-2 x+ R3'],
+        ['the same with the first reply on time', 2, A1, 'R1 Ay <Ay <R1 R3', 'x+ R1 Ay x-2 x+ R3'],
+        ['the same with another addition pending', 2, AB, 'By R1 Ay <Ay <R1 R4 Az', 'x+ R1 Ay x-3 x+ R4 Az By'],
+        ['the same after another tab recreated the routine', 0, A1, 'R1 Ay <Ay R3', 'x+ R1 x-2 Ay x+ R3'],
+        ['an unrelated removal sits between reordered additions', 0, 'A1 B2 B3', 'Ay R1 R2 Az', 'R1 R2 Az x-4 Ay'],
+        ['an unrelated removal sits between linked additions', 2, 'A1 B2 B3', 'Ay R1 R2 Az', 'R1 R2 Az Ay'],
+        ['a removal of an unseen row sits between reordered additions', 0, A1, 'Ay R1 <R1 R2 <R2 Az <Az', 'R1 x+ R2 Az x-3 Ay'],
+        ['a removal of an unseen row sits between linked additions', 2, A1, 'Ay R1 <R1 R2 <R2 Az <Az', 'R1 x+ R2 Az Ay'],
+        ['a later addition bridges the row left and an earlier addition', 2, A1, 'Ay R1 Az', 'x+ R1 Az x-2 Ay'],
+        ['two later additions bridge them in turn', 2, A1, 'Ay R1 Az Az2', 'x+ R1 Az x-2 Az2 x-3 Ay'],
+        ['the row left went before the later addition', 0, A1, 'Ay R1 Az', 'x+ R1 x-2 Az Ay'],
+        ['the bridging addition went before the earlier one was saved', 0, A1, 'Ay R1 Az', 'x+ R1 Az x-2 x-3 Ay'],
+        ['the bridging addition has a lost reply, cannot tell', 0, A1, 'Ay R1 Az', 'x+ R1 Az x-2 Ay', 'Az~'],
+        ['a known addition went before an unseen row arrived', 2, 'A1', 'Ay R1', 'Ay x-2 x+ R1'],
+        ['the last removal has no list while another row is known', 2, 'A1 A2 A3', 'R2 R3', 'R3 R2', 'R2?'],
+        ['a third known row went before reordered removals', 2, 'A1 A2 A3', 'R2 R1', 'x+ x-3 R1 R2'],
+        ['an addition follows reordered removals', 2, 'A1 A2', 'R2 R1 Ay', 'x+ Ay R1 R2'],
+        ['an addition went between reordered removals', 2, 'A1 A2', 'R2 Ay R1', 'R1 Ay x-3 x+ R2'],
+        ['an unseen row was removed after a known addition went', 2, 'A1', 'Ay <Ay R3 R1', 'Ay x+ x-2 R1 x+ R3'],
+        ['an addition overlapped a row added between reordered removals', 2, 'A1 A2', 'R2 Ay R1', 'R1 x+ R2 Ay x-3'],
+        ['nothing is left before another removal has its reply', 2, 'A1', 'Ay <Ay R2 R1', 'Ay x+ R1 R2'],
+        ['an addition starts after the first of two reordered replies', 0, 'A1 A2', 'R2 R1 <R1 Ay <R2', 'R1 Ay R2'],
+        ['a removed later row must not explain the gap', 0, 'A1', 'Ay R1 R4 <Ay R5', 'x+ R1 x-2 x+ x+ Ay x+ x+ R4 R5 x-3'],
+        ['the first of two rows left goes', 2, 'A1', 'R1 R3', 'x+ x+ R1 x-2 x+ R3'],
+        ['the second of two rows left goes', 2, 'A1', 'R1 R2', 'x+ x+ R1 x-3 x+ R2'],
+        ['a lost removal does not weaken later rows left', 2, 'A1 A2', 'R2 R1 Ay Az', 'x+ R2 R1 x+ Ay x-3 x-5 Az', 'R2~'],
+        ['one row was removed here and another elsewhere', 2, 'A1', 'R1 <R1 R2 Az R3', 'x+ x+ x+ R1 x-4 R3 Az R2'],
         ['two additions are removed in reverse beside another tab\'s row', 2, A1, 'Ay <Ay R1 <R1 Az <Az R4 R2', 'Ay x+ R1 Az R2 R4'],
         ['this tab\'s own requests were reordered', 2, A1, 'Ay R1', 'R1 Ay'],
         ['an earlier addition overlapped the row left', 2, A1, 'Ay R1', 'x+ R1 Ay x-2'],
@@ -572,5 +599,89 @@ describe('Rows left beside a removed exercise (#912)', () => {
             check(id === 2 ? 0 : 2);
             expect(model.pending).toBe(false);
         }
+    });
+
+    it('T68 waits for a later addition that could bridge, but not for one to another routine', () => {
+        for (const routine of [A, 'B']) {
+            const { model, startRemove, startAdd, check } = fixture();
+            const first = startAdd(), removed = startRemove(1), later = model.beginEdit('add', routine);
+            // Another tab added row 2, then removed it before row 3 was inserted.
+            removed(true, undefined, [2]);
+            first(true, 3, []);
+            check(routine === A ? 2 : 0);
+            later(true, 4, routine === A ? [3] : []);
+            check(0);
+        }
+    });
+
+    it('T68 keeps earlier links when a later insertion turns up', () => {
+        const { model, add, startRemove, startAdd, read, check } = fixture();
+        const remove = (id, left) => startRemove(id)(true, undefined, left);
+        add(2, [1]); add(3, [1, 2]); remove(1, [2, 3]); startRemove(3)(false);
+        const y = startAdd(), z = startAdd(), r2 = startRemove(2);
+        y(true, 4, [2, 3]);
+        const r4 = startRemove(4), w = startAdd();
+        z(true, 6, [2, 3, 4, 5]); r2(true, undefined, [3, 4, 5, 6]); r4(true, undefined, [3, 5, 6]); w(true, 5, [2, 3, 4]);
+        remove(3, [5, 6]); add(7, [5, 6]);
+        expect(model.pending).toBe(false);
+        read(6); check(2);
+    });
+
+    it('T68 a repeated removal clears its earlier failure', () => {
+        const { add, startRemove, read, check } = fixture();
+        const remove = (id, left) => startRemove(id)(true, undefined, left);
+        remove(1, [2, 3]); startRemove(3)(false); remove(3, [2]);
+        add(5, [2, 4]); add(6, [4]);
+        read(4, 6); check(2);
+    });
+
+    it('T68 does not link a removed row', () => {
+        const { add, startRemove, read, check } = fixture();
+        const remove = (id, left) => startRemove(id)(true, undefined, left);
+        add(2, [1]); remove(1, [2]); add(3, [2]); remove(3, [2]);
+        startRemove(2)(false); add(4, [2]); remove(2, [4]);
+        read(4); check(2);
+    });
+
+    it('T68 forgets a routine at once when another tab took the other row', () => {
+        const { startRemove, check } = fixture([1, 2]);
+        startRemove(1)(true, undefined, []); check(0);
+    });
+
+    it('T68 a removed row does not linger under Unassigned', () => {
+        const model = createWeekCounts();
+        model.beginRead()([[1, UNASSIGNED]]);
+        model.set(UNASSIGNED, 2);
+        [[2], []].forEach((list, index) => model.beginEdit('remove', index + 1)(true, undefined, list));
+        expect(model.get(UNASSIGNED)).toBe(0);
+    });
+
+    it('T68 forgets an empty routine without waiting for a later addition', () => {
+        const { startRemove, startAdd, check } = fixture();
+        const removed = startRemove(1); startAdd();
+        removed(true, undefined, []); check(0);
+    });
+
+    it('T68 a failed repeat of a removal does not hide the first', () => {
+        const { startRemove, startAdd, read, check } = fixture([1, 2]);
+        const first = startRemove(1), added = startAdd(), second = startRemove(2);
+        second(true, undefined, [1, 3]); startRemove(2)(false);
+        added(true, 3, [1, 2]); first(true, undefined, [3]);
+        read(3); check(2);
+    });
+
+    it('T68 remembers settled removals after another routine is gone', () => {
+        for (const order of orders(['R1', 'R3', 'R2'])) {
+            expect(schedule({ start: 'A1 A2 B3', page: 'R1 R3 R2', server: 'R2 R1 R3' }, order).before, order.join(' ')).toBe(0);
+        }
+    });
+
+    it('T68 a repeated removal counts after its first try failed', () => {
+        const { startRemove, startAdd, read, check } = fixture([1, 2]);
+        const first = startRemove(1), added = startAdd();
+        startRemove(2)(false);
+        startRemove(2)(true, undefined, [1, 3]);
+        added(true, 3, [1, 2]); first(true, undefined, [3]);
+        read(3); check(2);
     });
 });

@@ -15,9 +15,9 @@ Every test count in this repository's prose should link here rather than restate
 | Playwright tests (chromium) | **1346** |
 | Playwright spec files | **36** |
 | Required functional gate — `E2E Functional (Chromium)` | **1052** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **6692** across 183 files |
+| pytest collected nodes (deterministic subset) | **6693** across 183 files |
 | pytest test files (all) | **184** |
-| JS unit cases (Vitest) | **698** across 26 files |
+| JS unit cases (Vitest) | **737** across 26 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
 
 The required-functional figure is derived from the `e2e-functional-shard` job in `.github/workflows/ci.yml`, not typed in, so it cannot disagree with what CI runs.
@@ -165,7 +165,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_packaging_contract.py` | 5 |
 | `tests/test_pattern_coverage.py` | 24 |
 | `tests/test_phase3_features.py` | 19 |
-| `tests/test_plan_edit_receipts.py` | 31 |
+| `tests/test_plan_edit_receipts.py` | 32 |
 | `tests/test_plan_generator.py` | 56 |
 | `tests/test_plan_generator_eligibility.py` | 7 |
 | `tests/test_plan_generator_refactor_contracts.py` | 6 |
@@ -258,7 +258,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 
 ## Vitest test files
 
-Collected with `vitest list --staticParse=false --json=<path>`, which lists cases without running them. `.skip`, `.todo` and `describe.skip` cases are omitted by the lister entirely, so a disabled case is indistinguishable here from a deleted one and **no status is recorded**: a count of 698 means 698 cases that would run.
+Collected with `vitest list --staticParse=false --json=<path>`, which lists cases without running them. `.skip`, `.todo` and `describe.skip` cases are omitted by the lister entirely, so a disabled case is indistinguishable here from a deleted one and **no status is recorded**: a count of 737 means 737 cases that would run.
 
 The per-case identity list -- what detects a case being renamed rather than removed -- lives in `TEST_INVENTORY.json` under `vitest.cases`, not here.
 
@@ -271,7 +271,7 @@ The per-case identity list -- what detects a case being renamed rather than remo
 | `static/js/modules/__tests__/fatigue-heatmap.test.js` | 15 |
 | `static/js/modules/__tests__/fetch-wrapper.test.js` | 5 |
 | `static/js/modules/__tests__/measurement-units.test.js` | 20 |
-| `static/js/modules/__tests__/plan-edit-receipts.test.js` | 25 |
+| `static/js/modules/__tests__/plan-edit-receipts.test.js` | 27 |
 | `static/js/modules/__tests__/plan-membership.test.js` | 9 |
 | `static/js/modules/__tests__/recovery-notice.test.js` | 6 |
 | `static/js/modules/__tests__/routine-review.test.js` | 65 |
@@ -283,7 +283,7 @@ The per-case identity list -- what detects a case being renamed rather than remo
 | `static/js/modules/__tests__/user-profile-data.test.js` | 12 |
 | `static/js/modules/__tests__/volume-splitter.test.js` | 24 |
 | `static/js/modules/__tests__/week-counts-schedules.test.js` | 27 |
-| `static/js/modules/__tests__/week-counts.test.js` | 138 |
+| `static/js/modules/__tests__/week-counts.test.js` | 175 |
 | `static/js/modules/__tests__/week-preview.test.js` | 49 |
 | `static/js/modules/__tests__/workout-controls-persistence.test.js` | 35 |
 | `static/js/modules/__tests__/workout-plan-helpers.test.js` | 16 |

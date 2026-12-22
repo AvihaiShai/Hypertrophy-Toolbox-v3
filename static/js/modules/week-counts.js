@@ -34,9 +34,18 @@ export function createWeekCounts() {
         return removal;
     }
 
-    // Whether another tab took every row the removal left. This page may have
-    // removed them itself, in later requests that are still queued.
-    function emptiedByOther(removal, peers) {
+    // Whether another tab took every row the removal left before the row with
+    // these peers was inserted. This page may have removed them itself, in later
+    // requests that are still queued. A queued addition of this page that was
+    // there at the insertion extends the peers by its own.
+    function emptiedByOther(removal, direct, entry) {
+        const adds = queue.filter(edit => edit.kind === 'add' && edit.key === entry);
+        const peers = [...direct];
+        for (const peer of peers) {
+            const bridge = adds.find(edit => edit.result === peer);
+            for (const id of bridge?.relatedIds ?? []) if (!peers.includes(id)) peers.push(id);
+        }
+        const open = adds.some(edit => !edit.done);
         const seen = new Set();
         for (let next = removal; next && !seen.has(next);) {
             const { relatedIds } = next;
@@ -46,7 +55,7 @@ export function createWeekCounts() {
             if (own.some(edit => !edit.done)) return { wait: true };
             next = own.find(edit => edit.ok);
         }
-        return { wait: false };
+        return { wait: open };
     }
 
     // What a confirmed removal leaves of its generation: null while a known row
@@ -68,16 +77,17 @@ export function createWeekCounts() {
             if (peers && id > key && !peers.includes(key)) {
                 // The server inserted this row after the last removal. It still counts
                 // as earlier unless every row left then had gone, by another tab.
-                const gap = emptiedByOther(last, peers);
+                const gap = emptiedByOther(last, peers, entry);
                 if (!gap) return null;
                 broken = true;
                 wait ||= gap.wait;
                 continue;
             }
             // Another tab removed the row, unless this page did in a later request.
-            const later = queue.find(edit => edit.kind === 'remove' && edit.key === id);
-            kept ||= Boolean(later?.done && later.ok);
-            wait ||= Boolean(later && !later.done);
+            // A failed try may be followed by another that succeeds.
+            const later = queue.filter(edit => edit.kind === 'remove' && edit.key === id);
+            kept ||= later.some(edit => edit.done && edit.ok);
+            wait ||= later.some(edit => !edit.done);
         }
         // A break ends the routine now. A queued removal of the row that proves it
         // would otherwise take the proof with it.
@@ -117,6 +127,11 @@ export function createWeekCounts() {
                 ? relatedIds.filter(id => generation.ids.has(id) && !generation.unconfirmedRemovals.has(id))
                 : relatedIds;
             insertions.set(result, edit);
+            // The server can insert a later request first. An addition linked ahead
+            // of this one is then not the first replacement after all.
+            for (const id of generation.anchors) {
+                if (id > result && generation.additions.has(id)) generation.anchors.delete(id);
+            }
             generation.ids.add(result);
             generation.additions.set(result, peers);
         } else if (kind === 'remove') {
@@ -191,7 +206,11 @@ export function createWeekCounts() {
                 done: true, settled: ++sequence, ok, result,
                 listed, relatedIds: listed ? relatedIds : [],
             });
-            while (queue[0]?.done && !waiting(queue[0])) {
+            while (queue[0]?.done) {
+                // Link earlier additions before a removal can take one of them. The
+                // count must not depend on how late the replies arrived.
+                if (queue[0].kind === 'remove') confirmReplacements();
+                if (waiting(queue[0])) break;
                 const next = queue.shift();
                 if (next.kind === 'starter' && next.key) confirmReplacements();
                 if (next.ok || next.kind === 'remove') apply(next);

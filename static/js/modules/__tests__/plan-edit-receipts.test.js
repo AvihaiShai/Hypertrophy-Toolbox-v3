@@ -70,6 +70,8 @@ it.each([
     ['a committed receipt without ok', () => h.get.mockResolvedValue(reply('committed', { data: saved.data }))],
     ['a committed receipt without remaining ids', () => h.get.mockResolvedValue(reply('committed', { ok: true, data: {} }))],
     ['a committed receipt with malformed ids', () => h.get.mockResolvedValue(reply('committed', { ok: true, data: { remaining_ids: '2' } }))],
+    ['a committed receipt with a null row id', () => h.get.mockResolvedValue(reply('committed', { ok: true, data: { remaining_ids: [2, null] } }))],
+    ['a committed receipt with a string row id', () => h.get.mockResolvedValue(reply('committed', { ok: true, data: { remaining_ids: ['2'] } }))],
     ['a committed receipt that is text', () => h.get.mockResolvedValue(reply('committed', 'removed'))],
 ])('gives up after three reads on %s', async (_, answer) => {
     answer();

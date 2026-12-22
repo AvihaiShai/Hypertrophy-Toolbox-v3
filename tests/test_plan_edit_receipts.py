@@ -3,7 +3,7 @@ receipts that ``POST /remove_exercise`` leaves (#905).
 """
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from threading import Barrier, Event
 from time import monotonic, sleep
 from uuid import uuid4
@@ -93,6 +93,20 @@ def test_receipts_expire_from_the_moment_of_the_commit():
     clock.now += 0.1
     assert store.lookup("a") == ("unknown", None)
     assert not store._committed
+
+
+def test_exiting_after_expiry_does_not_release_a_new_reservation():
+    clock = _Clock()
+    store = PlanEditReceipts(ttl=10, clock=clock)
+    with ExitStack() as second:
+        with store.track("a") as save:
+            save(REPLY)
+            clock.now += 10
+            second.enter_context(store.track("a"))
+        assert store.lookup("a").state == "pending"
+        with pytest.raises(EditIdReused), store.track("a"):
+            pytest.fail("a third edit took the second edit's id")
+    assert store.lookup("a").state == "unknown"
 
 
 def test_the_oldest_receipt_is_evicted_but_a_running_edit_is_not():
