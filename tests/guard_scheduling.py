@@ -4,6 +4,9 @@
 the length of a full Windows run. It shares no state between tests, so each
 PowerShell host's cases get their own worker. They stay together per host because
 CI saw pwsh crash when several workers ran it at once under one profile.
+
+``_split_scope`` is private to xdist. tests/test_guard_scheduling.py drives the real
+scheduler, so an upgrade that stops calling it fails there.
 """
 from xdist.scheduler import LoadFileScheduling
 

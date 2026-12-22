@@ -21,19 +21,18 @@ took 19m 42s (8,205 passed, 8 skipped). The [2026-08-10 measurements](https://gi
 used an isolated Windows worktree virtual environment with a smaller suite (2,553 passed, 2 skipped).
 Medians then were 195s serial and 76s with `-n 8 --dist loadfile`. Do not use these timings as timeouts.
 
-Parallel is opt-in; without `-n` the plugin does nothing. CI runs no xdist: the
-guard-hook file is split across four runners, serial within each, and
-`pytest-core` is serial (`docs/ci_cd_expansion/PLANNING.md` §14 — xdist workers
-crashed concurrent pwsh there). Keep using serial to
-diagnose a failure — worker output is interleaved, and a test that only fails in
-parallel is itself the finding.
+Parallel is opt-in; without `-n` the plugin does nothing. CI uses xdist only for
+the Windows environment preflight (`-n 4 --dist load`). The guard-hook file is split
+across four runners, serial within each, and `pytest-core` is serial
+(`docs/ci_cd_expansion/PLANNING.md` §14 — xdist workers crashed concurrent pwsh
+there). Keep using serial to diagnose a failure — worker output is interleaved, and
+a test that only fails in parallel is itself the finding.
 
 **One file is split by host.** `loadfile` keeps each file on one worker, so the
 slowest file sets the length of the run. On Windows that was
 `test_guard_destructive_command.py`, so `tests/guard_scheduling.py` gives it one
 worker per PowerShell host. Its tests share no state, and its cases never run two
-processes of the same host at once. Test names and serial runs, including CI, are
-unaffected.
+processes of the same host at once. Test names, serial runs and CI are unaffected.
 
 More workers do not shorten the run while one of those two groups is the longest.
 Derive any CI worker count from CI: the Ubuntu runner has one host and fewer cases.
