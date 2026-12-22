@@ -2512,6 +2512,10 @@
         "name": "checks safety, liveness and convergence across deterministic schedules"
       },
       {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "checks the same schedules when no lost removal can be recovered"
+      },
+      {
         "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 Clear Plan commits before a later addition: 0"
       },
@@ -3743,7 +3747,7 @@
         "file": "static/js/modules/__tests__/volume-splitter.test.js"
       },
       {
-        "cases": 23,
+        "cases": 24,
         "file": "static/js/modules/__tests__/week-counts-schedules.test.js"
       },
       {
@@ -3775,7 +3779,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 665,
+    "total_cases": 666,
     "total_files": 26
   }
 }

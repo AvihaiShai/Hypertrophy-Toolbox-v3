@@ -75,7 +75,9 @@ def test_the_saved_response_is_a_copy():
     response = {"data": {"remaining_ids": [2]}}
     _commit(store, "a", response)
     response["data"]["remaining_ids"].append(9)
-    store.lookup("a").response["data"]["remaining_ids"].append(8)
+    first = store.lookup("a").response
+    assert first is not None
+    first["data"]["remaining_ids"].append(8)
     assert store.lookup("a").response == {"data": {"remaining_ids": [2]}}
 
 

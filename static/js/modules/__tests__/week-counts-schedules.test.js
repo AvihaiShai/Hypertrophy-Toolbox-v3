@@ -1,11 +1,13 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { createWeekCounts } from '../week-counts.js';
 import { observeMembership, postPlanEdit } from '../plan-membership.js';
 
 // Run the page's actual write path. The simulated network sees a request
 // only when the browser sends it. The reference never sees the client queue.
 // Every committed removal leaves a receipt, as routes/workout_plan.py does.
+// Without receiptsKept, those of lost replies are gone, as after a restart.
 const receipts = vi.hoisted(() => new Map());
+let receiptsKept = true;
 vi.mock('../fetch-wrapper.js', () => ({ api: {
     post: (url, payload, { send, headers }) => send(headers?.['X-Plan-Edit-ID']),
     get: async url => {
@@ -98,7 +100,7 @@ function send(edit) {
     const dispatch = editId => new Promise((resolve, reject) => {
         edit.replyNow = () => {
             const removed = { data: { remaining_ids: edit.remaining } };
-            if (op === 'remove' && !edit.fail) receipts.set(editId, removed);
+            if (op === 'remove' && !edit.fail && (receiptsKept || !edit.lost)) receipts.set(editId, removed);
             // The server refuses an addition it doesn't save.
             if (edit.fail && op === 'add') reject({ code: 'VALIDATION_ERROR' });
             else if (edit.fail || edit.lost) reject({ code: 'NETWORK_ERROR' });
@@ -207,9 +209,9 @@ async function replay({ names, trace }, stats) {
                         delete edit.replyNow;
                         const ok = await edit.done;
                         // Only a removal can recover its lost reply.
-                        const settled = !edit.fail && (!edit.lost || edit.op === 'remove');
-                        if (ok !== settled) throw Error('wrong request outcome');
-                        if (edit.op === 'remove' && edit.lost && !edit.fail) stats.recovered++;
+                        const recovered = !edit.fail && edit.lost && edit.op === 'remove' && receiptsKept;
+                        if (ok !== (recovered || !(edit.fail || edit.lost))) throw Error('wrong request outcome');
+                        if (recovered) stats.recovered++;
                         if (--left) {
                             stats.partial++;
                             partial ||= model.beginRead()(server);
@@ -229,6 +231,7 @@ async function replay({ names, trace }, stats) {
                 if (edit.op === 'remove' && edit.external && previous.has(edit.id)) {
                     uncertain.set(edit.name, 'external');
                 }
+                if (edit.op === 'remove' && edit.lost && !receiptsKept) uncertain.set(edit.name, 'unrecovered');
                 if (edit.external && edit.op === 'add') unseenAdds.add(edit.id);
                 if (!edit.external && edit.op === 'add') confirmedAdds.add(edit.id);
                 apply(intent, edit, name => expected.delete(name));
@@ -251,6 +254,8 @@ async function replay({ names, trace }, stats) {
         stop();
     }
 }
+
+afterEach(() => { receiptsKept = true; });
 
 // T51 (original seed 213) and the copy, legacy and lost-reply variants.
 // The server attempts remove → overwrite → add, replying to the remove last.
@@ -410,8 +415,14 @@ it.each([
     }
 });
 
-it('checks safety, liveness and convergence across deterministic schedules', async () => {
-    const stats = { external: 0, recovered: 0, T63: 0, lostOverwrite: 0, notSaved: 0, partial: 0 };
+// Without receipts, a lost removal may reset a live count but never keep a stale
+// one. That excuse also covers seed 49993.
+it.each([
+    ['checks safety, liveness and convergence across deterministic schedules', true, [18476, 32616, 48117, 49993]],
+    ['checks the same schedules when no lost removal can be recovered', false, [18476, 32616, 48117]],
+])('%s', async (_, kept, knownT63) => {
+    receiptsKept = kept;
+    const stats = { external: 0, [kept ? 'recovered' : 'unrecovered']: 0, T63: 0, lostOverwrite: 0, notSaved: 0, partial: 0 };
     const t63Seeds = [];
     const total = process.env.WEEK_QUICK === '1' ? 2000 : 50000;
     for (let seed = 1; seed <= total; seed++) {
@@ -438,7 +449,7 @@ it('checks safety, liveness and convergence across deterministic schedules', asy
     }
     if (process.env.WEEK_REPORT === '1') console.info(total, stats);
     const { T63, ...coverage } = stats;
-    expect(t63Seeds).toEqual([18476, 32616, 48117, 49993].filter(seed => seed <= total));
+    expect(t63Seeds).toEqual(knownT63.filter(seed => seed <= total));
     expect(T63).toBe(t63Seeds.length);
     for (const hits of Object.values(coverage)) expect(hits).toBeGreaterThan(0);
 }, 30000);
