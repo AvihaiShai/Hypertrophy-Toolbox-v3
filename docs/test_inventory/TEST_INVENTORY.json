@@ -256,8 +256,8 @@
     "total_tests": 1338
   },
   "pytest": {
-    "collected_deterministic": 6636,
-    "deterministic_files": 180,
+    "collected_deterministic": 6637,
+    "deterministic_files": 181,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -572,6 +572,10 @@
       {
         "file": "tests/test_guard_destructive_command.py",
         "tests": null
+      },
+      {
+        "file": "tests/test_guard_scheduling.py",
+        "tests": 1
       },
       {
         "file": "tests/test_harness_isolation.py",
@@ -990,7 +994,7 @@
         "tests": 41
       }
     ],
-    "total_files": 181
+    "total_files": 182
   },
   "schema_version": 2,
   "vitest": {
