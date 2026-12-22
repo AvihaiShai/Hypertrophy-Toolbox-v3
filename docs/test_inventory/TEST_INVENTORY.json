@@ -2545,6 +2545,10 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 lists for one blank name do not cover the other blank names under Unassigned"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 nothing is left and an older edit is pending: 0"
       },
       {
@@ -3619,7 +3623,7 @@
         "file": "static/js/modules/__tests__/week-counts-schedules.test.js"
       },
       {
-        "cases": 122,
+        "cases": 123,
         "file": "static/js/modules/__tests__/week-counts.test.js"
       },
       {
@@ -3647,7 +3651,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 635,
+    "total_cases": 636,
     "total_files": 25
   }
 }

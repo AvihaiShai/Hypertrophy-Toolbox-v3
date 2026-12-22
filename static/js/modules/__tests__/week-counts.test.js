@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createWeekCounts } from '../week-counts.js';
+import { UNASSIGNED } from '../workout-plan-helpers.js';
 
 // Reads supply row IDs and entry names directly to the membership model.
 const A = 'Workout A';
@@ -528,6 +529,22 @@ describe('Rows left beside a removed exercise (#912)', () => {
         for (const order of orders(page.split(' '))) {
             expect(schedule({ start: A1, page, server }, order).before, order.join(' ')).toBe(expected);
         }
+    });
+
+    it('T68 lists for one blank name do not cover the other blank names under Unassigned', () => {
+        const count = (rows, ...lists) => {
+            const model = createWeekCounts();
+            model.beginRead()(rows.map(id => [id, UNASSIGNED]));
+            model.set(UNASSIGNED, 2);
+            lists.forEach((list, index) => model.beginEdit('remove', index + 1)(true, undefined, list));
+            return model.get(UNASSIGNED);
+        };
+        // Row 1 has an empty name and row 2 has spaces.
+        expect(count([1, 2], [])).toBe(2);
+        expect(count([1, 2], [], [])).toBe(0);
+        // Another tab added row 2 under the same blank name, then under another one.
+        expect(count([1], [2])).toBe(2);
+        expect(count([1], [])).toBe(0);
     });
 
     it('T68 keeps deciding while a later addition has no reply yet', () => {

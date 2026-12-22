@@ -1,3 +1,5 @@
+import { UNASSIGNED } from './workout-plan-helpers.js';
+
 // A generation lives only as long as its routine does. Dropping the entry
 // drops its count too, even if a later routine has the same display name.
 export function createWeekCounts() {
@@ -43,7 +45,8 @@ export function createWeekCounts() {
         let wait = false;
         for (const id of generation.ids) {
             if (id === removal.key) continue;
-            if (!listed || relatedIds.includes(id)) return null;
+            // Blank names share the Unassigned entry, but each list covers one exact name.
+            if (!listed || entry === UNASSIGNED || relatedIds.includes(id)) return null;
             const peers = insertions.get(id)?.relatedIds;
             if (peers && !peers.includes(key)) {
                 // The server inserted this row after the last removal. It still counts
