@@ -4,15 +4,11 @@ PreToolUse guard for Bash/PowerShell tool calls.
 Outcomes (Claude Code PreToolUse contract):
   deny  -> exit 2. The ONLY exit code that blocks. Every other code, including
            1, is non-blocking, so any internal failure here must also exit 2.
-  ask   -> permissionDecision JSON on stdout, exit 0. Owner confirms. In
-           auto and bypassPermissions, without verified owner confirmation, ask-tier
-           operations are denied instead of silently proceeding.
   allow -> exit 0, silent.
 
 Profiles:
-  agent (default) - charter contract: subagents never push, merge, or git rm.
-  main            - the owner pushes and merges, so those are allowed; every
-                    filesystem-destructive verb still applies.
+  agent (default) - blocks subagent pushes, merges and git rm.
+  main            - no subagent restrictions unless the payload has agent_id.
 
 THIS FILE MUST STAY PURE ASCII AND KEEP ITS UTF-8 BOM.
 Windows PowerShell 5.1 decodes a BOM-less .ps1 as CP1252. A UTF-8 em dash
@@ -20,12 +16,10 @@ Windows PowerShell 5.1 decodes a BOM-less .ps1 as CP1252. A UTF-8 em dash
 producing a parser error, exit code 1, and a guard that silently fails open.
 tests/test_guard_destructive_command.py pins this.
 
-Remote ref deletion, destructive pushes and worktree pruning deny in both
-profiles. Push, prune and git rm each require their own dry-run proof for
-an exemption. xargs in the same segment can append unseen arguments and
-invalidate that proof (the last dry-run flag wins).
-Project Bash rules cover selected local ref deletion and worktree removal
-forms separately. This hook does not inspect script contents.
+Both profiles reject MSYS overrides, unconverted drive paths and inputs the
+guard cannot classify. Push and git rm have separate dry-run grammars. xargs
+in the same segment can append unseen arguments and invalidate that proof.
+Project permission rules apply separately to selected destructive commands.
 
 Drive-token rule: a POSIX drive path such as /d/x that reaches a native
 Windows program unconverted resolves against the root of the CURRENT drive
@@ -49,13 +43,9 @@ That extends to this script's own arguments and to the payload: a malformed
 -GuardProfile registration and every string field of tool_input except
 description are classified, never ignored.
 
-Substring regexes were tried first and leaked: rm -fr, rm -r -f, leading
-whitespace, sudo rm -rf, git -C <path> clean -fdx, git clean --force -d, and
-git checkout -fq, while blocking the harmless git merge-base. This version
-tokenizes with quote awareness, strips wrapper prefixes and their options,
-resolves the git subcommand past global options, follows delegated execution
-into the command string, and evaluates EVERY position of EVERY segment before
-deciding.
+The guard tokenizes with quote awareness, strips wrapper prefixes and their
+options, resolves the git subcommand past global options, follows delegated
+execution and evaluates every position of every segment before deciding.
 
 Two deliberate limitations, documented so they are not mistaken for oversights:
 
@@ -85,14 +75,11 @@ $prefixValueFlags = @('-u', '-g', '-p', '-C', '-t', '-r', '-h', '--user', '--gro
 $gitOptsWithValue = @('-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env')
 $gitOptsBare = @('--no-pager', '--paginate', '--bare', '--literal-pathspecs', '--no-replace-objects', '--no-optional-locks')
 
-$rmFamily = @('rm', 'del', 'erase', 'rd', 'rmdir', 'remove-item', 'ri')
-
 # Programs that execute a command string given to them. Their argument has to be
-# scanned too, or `sh -c "rm -rf tmp"` reads as a harmless call to `sh`.
+# scanned too, or `sh -c "git push"` reads as a harmless call to `sh`.
 $posixShells = @('sh', 'bash', 'zsh', 'dash', 'ksh', 'ash')
 $psShells = @('powershell', 'pwsh')
-# `xargs` deliberately absent: it takes a plain command, not a command string,
-# so the every-position scan already reaches the verb in `xargs -I {} rm -rf {}`.
+# xargs takes a plain command and has its own argument scan.
 $shellDelegators = $posixShells + $psShells + @('cmd', 'eval')
 $maxDelegationDepth = 4
 
@@ -298,8 +285,8 @@ function Split-Segments([string]$text, [string]$shell, [switch]$DriveWords) {
     $tokens = New-Object System.Collections.ArrayList
     $buffer = New-Object System.Text.StringBuilder
     $quote = [char]0
-    # Empty quoted arguments occupy positions. In git push -o "" --force,
-    # dropping the empty value would turn --force into the value of -o.
+    # Empty arguments occupy positions. In git push -o "" --dry-run,
+    # dropping the empty value would hide the dry-run flag.
     # A nested function can mutate a shared hashtable property, whereas
     # assigning to a parent-scope variable would create a local copy.
     $quoted = @{ Seen = $false }
@@ -457,48 +444,6 @@ function Test-DryRun([string[]]$tokens) {
     return $false
 }
 
-function Test-WorktreePruneDryRun([string[]]$pruneArgs) {
-    # `git worktree prune` accepts -n/--dry-run, -v/--verbose and
-    # --expire <expiry-date>, each with a --no- negation (git 2.55 usage).
-    # Test-DryRun above matches a bare --dry-run token ANYWHERE, which two
-    # real invocations defeat:
-    #   git worktree prune --dry-run --no-dry-run  (last flag wins: prunes)
-    #   git worktree prune --expire --dry-run      (--dry-run is eaten as the
-    #                                               expiry value: prunes)
-    # So prune parses its own grammar, tracking negation and flag order.
-    # $true means PROVEN dry run. A proven real prune and anything this parser
-    # does not recognise both return $false, so an unknown option is denied
-    # rather than exempted.
-    $dry = $false
-    $i = 0
-    while ($i -lt $pruneArgs.Count) {
-        $t = $pruneArgs[$i]
-        if ($t -eq '--') {
-            # prune takes no operands; a trailing one is a malformed call.
-            if ($i -ne $pruneArgs.Count - 1) { return $false }
-            return $dry
-        }
-        elseif ($t -eq '--dry-run') { $dry = $true; $i++ }
-        elseif ($t -eq '--no-dry-run') { $dry = $false; $i++ }
-        elseif ($t -eq '--verbose' -or $t -eq '--no-verbose' -or $t -eq '--no-expire') { $i++ }
-        elseif ($t -like '--expire=*') { $i++ }
-        elseif ($t -eq '--expire') {
-            # Consumes the next token as its value, whatever it looks like.
-            # A missing value is malformed: fail closed.
-            if ($i + 1 -ge $pruneArgs.Count) { return $false }
-            $i += 2
-        }
-        elseif ($t -cmatch '^-[nv]+$') {
-            # Bundled short flags; only n and v are valid here. Case-sensitive:
-            # -N and -V are not options of this subcommand.
-            if ($t -cmatch 'n') { $dry = $true }
-            $i++
-        }
-        else { return $false }
-    }
-    return $dry
-}
-
 function Test-GitRmDryRun([string[]]$rmArgs) {
     # git rm options, transcribed from git-rm(1) (git 2.55): -f/--force,
     # -n/--dry-run, -r, --cached, --ignore-unmatch, --sparse, -q/--quiet,
@@ -531,14 +476,8 @@ function Test-GitRmDryRun([string[]]$rmArgs) {
 }
 
 # git push option grammar, transcribed from `git push -h` (git 2.55).
-# EVERY push verdict -- dry run, deletion, force, and the operand list the
-# refspec check reads -- comes from this one table and the one parser below.
-# Two defects came from having more than one reading of the same argument list:
-#   git push --del origin wt-example   an exact-string test for '--delete' misses
-#                                      an unambiguous parse-opt abbreviation
-#   git push -4d origin wt-example     Test-ShortFlag's ^-[a-zA-Z]+$ rejects a
-#                                      cluster containing a digit, hiding -d
-# Both are real deletions of a remote ref.
+# Keep the complete option list to resolve abbreviations and distinguish a
+# dry-run flag from an option value. Unknown or ambiguous options fail closed.
 $pushLongNames = @(
     'verbose', 'quiet', 'repo', 'all', 'branches', 'mirror', 'delete', 'tags',
     'dry-run', 'porcelain', 'force', 'force-with-lease', 'force-if-includes',
@@ -556,74 +495,31 @@ $pushLongNames = @(
 # absent: they bind a value only with '=', so written alone they consume nothing.
 $pushValueNames = @('repo', 'receive-pack', 'exec', 'push-option',
     'recurse-submodules')
-# Short options carrying no meaning for this guard. -n, -d, -f and -o are
-# handled by name. Digits are included because -4 and -6 are real options, and a
-# cluster may mix them with letters, as in -4d.
-$pushShortBare = 'vqu46'
+# -n changes the verdict and -o consumes a value. Other flags may be bundled.
+$pushShortBare = 'vqu46df'
 
 function Resolve-GitPushOption([string]$given) {
-    # git's parse-opt takes an exact match first, then a UNIQUE prefix, so
-    # `--del` resolves to --delete and deletes. Returns the canonical name, or
-    # $null when the token is unknown OR ambiguous -- `--f` matches force,
-    # force-with-lease, force-if-includes and follow-tags, and git rejects it.
+    # Git takes an exact match first, then a unique prefix.
     if ($pushLongNames -ccontains $given) { return $given }
     $candidates = @($pushLongNames | Where-Object { $_.StartsWith($given) })
     if ($candidates.Count -eq 1) { return $candidates[0] }
     return $null
 }
 
-function Set-GitPushIntent($state, [string]$name) {
-    # Dry-run, delete, mirror and prune honor their own last positive/negative
-    # option. Force and force-with-lease are separately latched during the
-    # retention hold: neither negation clears positive force intent. This is
-    # deliberately conservative, including self-cancelling force options.
-    # A proven dry run remains exempt before the force verdict is evaluated.
-    if ($name -ceq 'dry-run') { $state.Dry = $true }
-    elseif ($name -ceq 'no-dry-run') { $state.Dry = $false }
-    elseif ($name -ceq 'delete') { $state.Delete = $true }
-    elseif ($name -ceq 'no-delete') { $state.Delete = $false }
-    elseif ($name -ceq 'force') { $state.Force = $true }
-    elseif ($name -ceq 'force-with-lease') { $state.ForceWithLease = $true }
-    elseif ($name -ceq 'no-force' -or $name -ceq 'no-force-with-lease') {
-        # Recognised, so the option resolves and the parse still succeeds, but
-        # deliberately inert: a positive force option is not cancellable here.
-    }
-    elseif ($name -ceq 'mirror') { $state.Mirror = $true }
-    elseif ($name -ceq 'no-mirror') { $state.Mirror = $false }
-    elseif ($name -ceq 'prune') { $state.Prune = $true }
-    elseif ($name -ceq 'no-prune') { $state.Prune = $false }
-}
-
 function Get-GitPushParse([string[]]$pushArgs) {
     # git push [<options>] [<repository> [<refspec>...]]
-    # One pass produces every intent the caller needs:
-    #   Dry / Delete / Mirror / Prune          option intent, negation-aware
-    #   Force / ForceWithLease                 option intent, LATCHED; see
-    #                                          Set-GitPushIntent for why
-    #   Operands                               repository and refspec positions
-    #   Parsed                                 $false if any token was not
-    #                                          recognised; Unrecognised names it
-    #
     # Test-DryRun cannot be used for any of this. It matches a bare --dry-run or
     # -n token anywhere in the list, and all three of these defeat it:
     #   git push --dry-run --no-dry-run ...  last flag wins, so this PUSHES
     #   git push -o --dry-run ...            --dry-run is -o's value
     #   git push --repo --dry-run ...        likewise
     $state = @{
-        Dry = $false; Delete = $false; Force = $false; ForceWithLease = $false;
-        Mirror = $false; Prune = $false; Operands = @(); Parsed = $true;
-        Unrecognised = ''
+        Dry = $false; Parsed = $true; Unrecognised = ''
     }
-    $operands = New-Object System.Collections.ArrayList
     $i = 0
     while ($i -lt $pushArgs.Count) {
         $t = $pushArgs[$i]
-        if ($t -eq '--') {
-            $i++
-            while ($i -lt $pushArgs.Count) { [void]$operands.Add($pushArgs[$i]); $i++ }
-            break
-        }
-        if ($t -ceq '-') { [void]$operands.Add($t); $i++; continue }
+        if ($t -ceq '--') { break }
         if ($t -cmatch '^--') {
             $given = $t.Substring(2)
             $attached = $false
@@ -637,7 +533,8 @@ function Get-GitPushParse([string[]]$pushArgs) {
                 $state.Unrecognised = $t
                 return $state
             }
-            Set-GitPushIntent $state $name
+            if ($name -ceq 'dry-run') { $state.Dry = $true }
+            elseif ($name -ceq 'no-dry-run') { $state.Dry = $false }
             if (-not $attached -and ($pushValueNames -ccontains $name)) {
                 # The value is the following token, whatever it looks like.
                 if ($i + 1 -ge $pushArgs.Count) {
@@ -657,8 +554,6 @@ function Get-GitPushParse([string[]]$pushArgs) {
             for ($c = 0; $c -lt $cluster.Length; $c++) {
                 $letter = [string]$cluster[$c]
                 if ($letter -ceq 'n') { $state.Dry = $true; continue }
-                if ($letter -ceq 'd') { $state.Delete = $true; continue }
-                if ($letter -ceq 'f') { $state.Force = $true; continue }
                 if ($letter -ceq 'o') {
                     # -o wants a value: the rest of the cluster if there is one,
                     # otherwise the next token. Either way the cluster ends here.
@@ -681,77 +576,9 @@ function Get-GitPushParse([string[]]$pushArgs) {
             }
             continue
         }
-        [void]$operands.Add($t)
         $i++
     }
-    $state.Operands = @($operands.ToArray())
     return $state
-}
-
-function Test-ShortFlag([string]$token, [string]$letter) {
-    # Bundled unix short flag anywhere in the cluster: -f, -fdx, -qf.
-    # Excludes PowerShell-style single-dash words such as -Force or -Recurse.
-    if ($token -cmatch '^-[a-zA-Z]+$' -and $token -cnotmatch '^-[A-Z][a-z]{2,}$') {
-        return $token.Substring(1).Contains($letter)
-    }
-    return $false
-}
-
-function Get-PsParameter([string]$token) {
-    # PowerShell parameters may be abbreviated to any unambiguous prefix and may
-    # carry an explicit switch value: -Rec, -Fo, -Recurse:$true, -Force:$false.
-    if ($token -notmatch '^-([A-Za-z]+)(?::(.*))?$') { return $null }
-    return @{
-        Name     = $matches[1].ToLowerInvariant()
-        HasValue = $token.Contains(':')
-        Value    = $matches[2]
-    }
-}
-
-function Test-PsSwitchOn($param) {
-    # Conservative: a switch is ON unless it is explicitly given a false value.
-    # Anything unrecognised (a variable, an expression) is treated as ON.
-    if (-not $param.HasValue) { return $true }
-    $value = ($param.Value -replace '^\$', '').ToLowerInvariant()
-    return -not ($value -eq 'false' -or $value -eq '0')
-}
-
-function Get-RmFlags([string[]]$tokens, [string]$verb) {
-    $recursive = $false
-    $force = $false
-    # cmd.exe deletion commands take slash-flags: rmdir /s /q, del /f /s /q.
-    # Only parsed for those verbs, because `/s` after POSIX `rm` is a path.
-    $slashFlagVerbs = @('del', 'erase', 'rd', 'rmdir')
-    foreach ($t in $tokens) {
-        if ($slashFlagVerbs -contains $verb -and $t -match '^/[a-zA-Z]+$') {
-            $letters = $t.Substring(1).ToLowerInvariant()
-            if ($letters.Contains('s')) { $recursive = $true }
-            if ($letters.Contains('q') -or $letters.Contains('f')) { $force = $true }
-            continue
-        }
-        $psParam = Get-PsParameter $t
-        if ($null -ne $psParam) {
-            $handled = $true
-            if ('recurse'.StartsWith($psParam.Name)) {
-                if (Test-PsSwitchOn $psParam) { $recursive = $true }
-            }
-            elseif ('force'.StartsWith($psParam.Name)) {
-                if (Test-PsSwitchOn $psParam) { $force = $true }
-            }
-            elseif ($psParam.Name.Length -ge 2 -and 'confirm'.StartsWith($psParam.Name)) {
-                # -Confirm:$false suppresses the prompt, which is what -Force does.
-                if (-not (Test-PsSwitchOn $psParam)) { $force = $true }
-            }
-            else { $handled = $false }
-            if ($handled) { continue }
-        }
-        if ($t -match '^--recursive$') { $recursive = $true; continue }
-        if ($t -match '^--force$') { $force = $true; continue }
-        if ($t -match '^--no-preserve-root$') { $force = $true; continue }
-        if ((Test-ShortFlag $t 'r') -or (Test-ShortFlag $t 'R')) { $recursive = $true }
-        if (Test-ShortFlag $t 'f') { $force = $true }
-    }
-    return @{ Recursive = $recursive; Force = $force }
 }
 
 function Get-GitSubcommand([string[]]$tokens) {
@@ -772,19 +599,10 @@ function Get-GitSubcommand([string[]]$tokens) {
     return $null
 }
 
-function Test-AnyForce([string[]]$tokens) {
-    foreach ($t in $tokens) {
-        if ($t -eq '--force' -or (Test-ShortFlag $t 'f')) { return $true }
-    }
-    return $false
-}
-
 function Get-VerbCandidates([string]$token) {
     # Both readings of the program name, because they disagree on escapes:
-    # `r\m` is a path whose basename is `m`, but Bash reads the backslash as an
-    # escape and runs `rm`. Anything matching EITHER reading is treated as that
-    # program. `/bin/rm` and `"C:\...\rm.exe"` still resolve through the path
-    # reading.
+    # Bash treats the backslash in g\it as an escape. A Windows path parser
+    # sees a directory separator. Check the basename under both readings.
     $candidates = New-Object System.Collections.ArrayList
     [void]$candidates.Add((Get-BareName $token))
     # Retain the conservative reading of a leading dollar in a verb.
@@ -803,7 +621,6 @@ function Get-Delegation([string[]]$tokens, [string]$parentShell) {
     # Returns how to treat a program that runs another command:
     #   script -> the nested command string, to be scanned recursively
     #   deny   -> the nested command cannot be recovered (base64)
-    #   ask    -> an opaque script file is being executed
     #   $null  -> not a delegator
     $verbs = Get-VerbCandidates $tokens[0]
     $shell = $null
@@ -869,13 +686,13 @@ $xargsOptionalShort = @('-i', '-l', '-e')
 $xargsRequiredLong = @('--max-args', '--max-procs', '--max-chars', '--delimiter',
     '--arg-file', '--process-slot-var')
 # Optional-value long options bind ONLY as --opt=value. Written alone, the next
-# token is the command, so consuming it would hide `xargs --replace rm -rf`.
+# token is the command, so consuming it would hide `xargs --replace git push`.
 $xargsOptionalLong = @('--replace', '--max-lines', '--eof')
 
 function Get-XargsCommand([string[]]$tokens) {
     # Everything before the first non-option token belongs to xargs itself; what
     # follows is the program it will run. This boundary matters: in
-    # `xargs -n1 echo rm -rf` the executable is `echo` and `rm` is data being
+    # `xargs -n1 echo git push` the executable is `echo` and `git push` is data being
     # printed, so the every-position rule must not be applied to this segment.
     $i = 1
     while ($i -lt $tokens.Count) {
@@ -906,132 +723,31 @@ function Get-XargsCommand([string[]]$tokens) {
     return @($tokens[$i..($tokens.Count - 1)])
 }
 
-function Test-Segment([string[]]$tokens, [string]$printable, [bool]$openArgs) {
+function Get-GitDenial([string[]]$tokens, [bool]$openArgs) {
     # $openArgs: xargs appears in this segment, at the head or behind control
     # syntax, so arguments this guard never sees are appended to the command.
     $tokens = @(Remove-Wrappers $tokens)
     if ($tokens.Count -eq 0) { return $null }
-
-    $verbs = @(Get-VerbCandidates $tokens[0])
-    $verb = $null
-    foreach ($v in $verbs) {
-        if ($rmFamily -contains $v -or $v -eq 'git') { $verb = $v; break }
-    }
-    if ($null -eq $verb) { return $null }
-    $rest = @()
-    if ($tokens.Count -gt 1) { $rest = @($tokens[1..($tokens.Count - 1)]) }
-
-    if ($rmFamily -contains $verb) {
-        if (Test-DryRun $rest) { return $null }
-        $flags = Get-RmFlags $rest $verb
-        $inherentlyRecursive = @('rd', 'rmdir') -contains $verb
-        if ($flags.Recursive -or $inherentlyRecursive) {
-            if ($flags.Force) {
-                return @{ Decision = 'deny'; Reason = "recursive force delete: $printable" }
-            }
-            return @{ Decision = 'ask'; Reason = "recursive delete, confirm the target: $printable" }
-        }
-        return $null
-    }
-
-    if ($verb -ne 'git') { return $null }
+    if ((Get-VerbCandidates $tokens[0]) -notcontains 'git') { return $null }
     $sub = Get-GitSubcommand $tokens
     if ($null -eq $sub) { return $null }
     $subRest = $sub.Rest
-    # Evaluated BEFORE the generic dry-run exemption below, which cannot see
-    # negation, flag order, or an option that swallows the next token.
-    if ($sub.Name -eq 'worktree' -and $subRest.Count -ge 1 -and $subRest[0] -eq 'prune') {
-        $pruneArgs = @()
-        if ($subRest.Count -gt 1) { $pruneArgs = @($subRest[1..($subRest.Count - 1)]) }
-        # xargs in this segment can append --no-dry-run, so the proof is void.
-        if (-not $openArgs -and (Test-WorktreePruneDryRun $pruneArgs)) { return $null }
-        return @{ Decision = 'deny'; Reason = "git worktree prune retires worktree registrations; not authorized during the worktree-cleanup hold: $printable" }
-    }
 
     if ($sub.Name -eq 'push') {
-        # Use one parse for dry-run, deletion and force. Separate readings
-        # missed abbreviated and bundled delete options.
         $push = Get-GitPushParse $subRest
         if (-not $push.Parsed) {
-            # The guard's contract is "confidently classified, or denied". An
-            # option it cannot resolve makes every other verdict here a guess --
-            # including whether an operand is a refspec at all -- so it denies
-            # rather than falling back to a second, looser reading.
-            return @{ Decision = 'deny'; Reason = "git push option '$($push.Unrecognised)' is unknown or ambiguous, so the push cannot be classified: $printable" }
+            return "git push option '$($push.Unrecognised)' is unknown or ambiguous, so the push cannot be classified: $($tokens -join ' ')"
         }
-        # Same open-argument void as prune and rm: git runs the appended
-        # --no-dry-run last, and last flag wins, so the push is real.
-        if ($push.Dry -and -not $openArgs) { return $null }
-        if ($push.Delete) {
-            return @{ Decision = 'deny'; Reason = "git push delete removes a remote ref; not authorized during the worktree-retention hold: $printable" }
+        if ($GuardProfile -eq 'agent' -and ($openArgs -or -not $push.Dry)) {
+            return "subagents do not push; hand the branch to the owner"
         }
-        if ($push.Mirror -or $push.Prune) {
-            # Both delete every remote ref with no local counterpart, without
-            # naming any of them.
-            return @{ Decision = 'deny'; Reason = "git push mirror or prune removes remote refs that have no local counterpart; not authorized during the worktree-retention hold: $printable" }
-        }
-        if ($push.Force -or $push.ForceWithLease) {
-            # Either positive force option blocks, and neither is cancellable.
-            return @{ Decision = 'deny'; Reason = "force push rewrites remote history: $printable" }
-        }
-        # Refspec grammar is [+]<src>:<dst>. Only operand positions are
-        # refspecs; an option VALUE that happens to look like one is not.
-        foreach ($t in $push.Operands) {
-            if ($t -cmatch '^\+?:.+') {
-                # The optional force marker sits BEFORE the empty source, so
-                # `+:dst` deletes exactly as `:dst` does.
-                return @{ Decision = 'deny'; Reason = "empty-source refspec deletes a remote ref: $printable" }
-            }
-            if ($t -cmatch '^\+[^:]+:') {
-                # Same force intent as --force, just spelled in the refspec.
-                return @{ Decision = 'deny'; Reason = "leading + in a refspec forces the remote update: $printable" }
-            }
-        }
-        if ($GuardProfile -eq 'agent') {
-            return @{ Decision = 'deny'; Reason = "subagents do not push; hand the branch to the owner" }
-        }
-        return $null
     }
-
-    if ($sub.Name -eq 'rm') {
-        # Above the generic exemption, like prune: see Test-GitRmDryRun.
-        if (-not $openArgs -and (Test-GitRmDryRun $subRest)) { return $null }
-        if ($GuardProfile -eq 'agent') {
-            return @{ Decision = 'deny'; Reason = "subagents do not run git rm; hand the removal to the owner: $printable" }
+    elseif ($GuardProfile -eq 'agent') {
+        if ($sub.Name -eq 'rm' -and ($openArgs -or -not (Test-GitRmDryRun $subRest))) {
+            return "subagents do not run git rm; hand the removal to the owner: $($tokens -join ' ')"
         }
-        if ($subRest -contains '--cached') {
-            # --cached only edits the index; the working tree is left alone.
-            # The risk is downstream: once untracked, a later clean removes it.
-            return @{ Decision = 'ask'; Reason = "git rm --cached untracks files, exposing them to a later clean: $printable" }
-        }
-        return @{ Decision = 'ask'; Reason = "git rm deletes working-tree files: $printable" }
-    }
-
-    if (Test-DryRun $subRest) { return $null }
-
-    switch ($sub.Name) {
-        'reset' {
-            if ($subRest -contains '--hard') {
-                return @{ Decision = 'deny'; Reason = "git reset --hard discards working-tree changes: $printable" }
-            }
-        }
-        'clean' {
-            if (Test-AnyForce $subRest) {
-                return @{ Decision = 'deny'; Reason = "git clean force deletes untracked files: $printable" }
-            }
-        }
-        # 'push' and 'rm' are handled above the generic dry-run exemption, because that
-        # exemption cannot see negation, ordering, or an option that swallows
-        # the next token.
-        'merge' {
-            if ($GuardProfile -eq 'agent') {
-                return @{ Decision = 'deny'; Reason = "subagents do not merge; hand the branch to the owner" }
-            }
-        }
-        'checkout' {
-            if (Test-AnyForce $subRest) {
-                return @{ Decision = 'ask'; Reason = "git checkout --force overwrites local modifications: $printable" }
-            }
+        if ($sub.Name -eq 'merge' -and -not (Test-DryRun $subRest)) {
+            return "subagents do not merge; hand the branch to the owner"
         }
     }
     return $null
@@ -1098,16 +814,12 @@ function Invoke-CommandScan([string]$command, [int]$depth, [string]$shell) {
                 if ($null -ne $delegation) {
                     switch ($delegation.Kind) {
                         'deny' { [void]$script:denials.Add($delegation.Reason) }
-                        'ask' { [void]$script:asks.Add($delegation.Reason) }
                         'script' { Invoke-CommandScan $delegation.Script ($depth + 1) $delegation.Shell }
                     }
                 }
                 else {
-                    $result = Test-Segment $inner ($inner -join ' ') $true
-                    if ($null -ne $result) {
-                        if ($result.Decision -eq 'deny') { [void]$script:denials.Add($result.Reason) }
-                        elseif ($result.Decision -eq 'ask') { [void]$script:asks.Add($result.Reason) }
-                    }
+                    $reason = Get-GitDenial $inner $true
+                    if ($reason) { [void]$script:denials.Add($reason) }
                 }
             }
             continue
@@ -1115,10 +827,7 @@ function Invoke-CommandScan([string]$command, [int]$depth, [string]$shell) {
 
         # Evaluate EVERY position, not just the head of the segment. A verb
         # reaches command position behind control syntax the guard does not
-        # model -- `then rm -rf x`, `if exist x rmdir /s /q x`, `& { Remove-Item
-        # ... }`, `try { ... } catch {}`, `xargs -I {} rm -rf {}`. Enumerating
-        # keywords would be an endless list of two-shell grammar; scanning every
-        # position removes the whole class instead.
+        # model, for example in `if true; then git push; fi`.
         # The branch above catches xargs only at the segment head. Behind `{`,
         # `then`, `(` or any other control token it reaches this scan instead,
         # and the arguments it appends are just as invisible there -- so the
@@ -1136,17 +845,14 @@ function Invoke-CommandScan([string]$command, [int]$depth, [string]$shell) {
             if ($null -ne $delegation) {
                 switch ($delegation.Kind) {
                     'deny' { [void]$script:denials.Add($delegation.Reason) }
-                    'ask' { [void]$script:asks.Add($delegation.Reason) }
                     'script' { Invoke-CommandScan $delegation.Script ($depth + 1) $delegation.Shell }
                 }
                 # The rest of this segment is the nested command's own argument.
                 break
             }
 
-            $result = Test-Segment $suffix ($suffix -join ' ') $segmentOpensArgs
-            if ($null -eq $result) { continue }
-            if ($result.Decision -eq 'deny') { [void]$script:denials.Add($result.Reason) }
-            elseif ($result.Decision -eq 'ask') { [void]$script:asks.Add($result.Reason) }
+            $reason = Get-GitDenial $suffix $segmentOpensArgs
+            if ($reason) { [void]$script:denials.Add($reason) }
         }
     }
 }
@@ -1527,11 +1233,8 @@ try {
         exit 2
     }
 
-    # Evaluate EVERY segment of EVERY candidate before deciding. An early ask
-    # must not mask a later deny: `rm -r a && rm -rf b` is a deny, because
-    # approving the prompt would run both.
+    # Evaluate every segment of every candidate before deciding.
     $script:denials = New-Object System.Collections.ArrayList
-    $script:asks = New-Object System.Collections.ArrayList
     $commandShell = Get-CommandShell $payload.tool_name
     $script:driveTokenCwdLetter = Get-DriveTokenCwdLetter $payload.cwd
 
@@ -1542,31 +1245,10 @@ try {
     }
 
     $denials = @($script:denials | Select-Object -Unique)
-    $asks = @($script:asks | Select-Object -Unique)
 
     if ($denials.Count -gt 0) {
         [Console]::Error.WriteLine("Blocked by $GuardProfile guard: " + ($denials -join ' | '))
         exit 2
-    }
-    if ($asks.Count -gt 0) {
-        $askReason = ($asks -join ' | ') + " ($GuardProfile guard)"
-        if ([string]::IsNullOrWhiteSpace($permissionMode) -or $permissionMode -in @('auto','bypassPermissions')) {
-            [Console]::Error.WriteLine(
-                "Blocked by $GuardProfile guard: confirmation is required, but permission mode " +
-                "'$permissionMode' has no verified owner confirmation for this guard. Use default mode " +
-                "and retry, or run the command manually. $askReason"
-            )
-            exit 2
-        }
-        $decision = @{
-            hookSpecificOutput = @{
-                hookEventName            = 'PreToolUse'
-                permissionDecision       = 'ask'
-                permissionDecisionReason = $askReason
-            }
-        }
-        [Console]::Out.WriteLine(($decision | ConvertTo-Json -Compress -Depth 5))
-        exit 0
     }
     exit 0
 }

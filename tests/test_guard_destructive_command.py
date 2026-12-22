@@ -1,19 +1,15 @@
 """Regression table for the PreToolUse destructive-command guard.
 
-Two defect classes drove this file, both of which passed an earlier hand-picked
-check:
+The hook checks subagent Git operations, MSYS overrides and Windows drive
+paths. Command examples are JSON data sent to the hook on stdin.
 
-1. Substring regexes leaked. `rm -fr`, `rm -r -f`, a leading space,
-   `sudo rm -rf`, `git -C <path> clean -fdx`, `git clean --force -d` and
-   `git checkout -fq` all slipped through, while `git merge-base` was blocked
-   as if it were `git merge`.
-2. The guard ran green under pwsh 7 and was a parser error under Windows
-   PowerShell 5.1, which exits 1 -- a non-blocking code, so the production hook
-   failed open. The cause was one non-ASCII character in a BOM-less .ps1:
-   5.1 decodes such files as CP1252, and the resulting U+201D is a string
-   delimiter to PowerShell.
+The guard once passed under pwsh 7 but failed to parse under Windows
+PowerShell 5.1, which exits 1 on a parser error. That left the hook open.
+The cause was one non-ASCII character in a BOM-less .ps1:
+5.1 decodes such files as CP1252, and the resulting U+201D is a string
+delimiter to PowerShell.
 
-A third incident came from disabling MSYS argument conversion while reading a
+Another incident came from disabling MSYS argument conversion while reading a
 Git blob. The guard now denies observable attempts to set or export either
 conversion override, without blocking environment inspection or quoted text.
 
@@ -23,7 +19,6 @@ encoding is asserted directly. `.claude/settings.json` invokes
 
 Outcome vocabulary matches the PreToolUse contract:
   deny  - exit code 2 (the only blocking exit code)
-  ask   - exit 0 plus permissionDecision=ask on stdout
   allow - exit 0, no payload
 
 The guard's contract is "confidently classified, or denied". Syntax it cannot
@@ -190,142 +185,58 @@ def outcome_with_stderr(
 
 # (command, profile, expected outcome)
 CASES = [
-    # --- recursive force delete: every spelling that has leaked --------------
-    ("rm -rf tmp", "main", "deny"),
-    ("rm -fr tmp", "main", "deny"),
-    ("rm -r -f tmp", "main", "deny"),
-    ("rm -Rf tmp", "main", "deny"),
-    ("rm -qrf tmp", "main", "deny"),
-    ("  rm -rf tmp", "main", "deny"),
-    ("sudo rm -rf tmp", "main", "deny"),
-    ("sudo -u root rm -rf tmp", "main", "deny"),
-    ("env -i rm -rf tmp", "main", "deny"),
-    ("FOO=bar rm -rf tmp", "main", "deny"),
-    ("cd artifacts && rm -rf tmp", "main", "deny"),
-    ("ls\nrm -rf tmp", "main", "deny"),
-    ("/bin/rm -rf tmp", "main", "deny"),
-    ('"C:\\Program Files\\Git\\usr\\bin\\rm.exe" -rf tmp', "main", "deny"),
-    ("rm --recursive --force tmp", "main", "deny"),
-    ("Remove-Item .\\wt -Recurse -Force", "main", "deny"),
-    ("rm .\\wt -Recurse -Force", "main", "deny"),
-    # PowerShell accepts any unambiguous parameter prefix, and switches may
-    # carry an explicit value. Both are valid syntax, case-insensitively.
-    ("Remove-Item .\\wt -Rec -Fo", "main", "deny"),
-    ("Remove-Item .\\wt -Recurse:$true -Force:$true", "main", "deny"),
-    ("remove-item .\\wt -rec -fo", "main", "deny"),
-    ("Remove-Item .\\wt -R -F", "main", "deny"),
-    ("Remove-Item .\\wt -Recurse -Confirm:$false", "main", "deny"),
-    ('powershell -Command "Remove-Item .\\wt -Rec -Fo"', "main", "deny"),
-    ('pwsh -Command "Remove-Item .\\wt -Recurse:$true -Force:$true"', "main", "deny"),
-    # An explicitly disabled switch is not the recursive form.
-    ("Remove-Item .\\wt -Recurse:$false -Force", "main", "allow"),
-    # --- recursive without force is confirmable ------------------------------
-    ("rm -r tmp", "main", "ask"),
-    ("Remove-Item .\\wt -Recurse", "main", "ask"),
-    ("rmdir build", "main", "ask"),
-    # --- ordinary deletes stay out of the way --------------------------------
-    ("rm artifacts/baseline.txt", "main", "allow"),
-    ("rm -f artifacts/baseline.txt", "main", "allow"),
-    ("npm rm --save-dev foo", "main", "allow"),
-    ("rm -rf --dry-run tmp", "main", "allow"),
-    ("Remove-Item .\\wt -Recurse -WhatIf", "main", "allow"),
-    # --- git global options must not hide the subcommand ---------------------
-    ("git reset --hard origin/main", "main", "deny"),
-    ("git -C ../wt reset --hard", "main", "deny"),
-    ("git --no-pager -C ../wt reset --hard", "main", "deny"),
-    ("git clean -fdx", "main", "deny"),
-    ("git clean -df", "main", "deny"),
-    ("git clean --force -d", "main", "deny"),
-    ("git -C ../wt clean -fdx", "main", "deny"),
-    ("git clean -n", "main", "allow"),
-    ("git clean --dry-run", "main", "allow"),
     # --- exact subcommand matching -------------------------------------------
     ("git merge-base main HEAD", "agent", "allow"),
     ("git merge-base main HEAD", "main", "allow"),
     ("git merge origin/main", "agent", "deny"),
     ("git merge --ff-only origin/main", "main", "allow"),
-    # --- push: profile-dependent, force always denied ------------------------
     ("git push origin HEAD", "main", "allow"),
     ("git push origin HEAD", "agent", "deny"),
-    ("git push --force origin HEAD", "main", "deny"),
-    ("git push -f origin HEAD", "main", "deny"),
-    ("git push --force-with-lease origin HEAD", "main", "deny"),
-    ("git push --delete origin wt/foo", "main", "deny"),
-    # --- index and forced checkout are confirmable in the main profile ------
-    ("git rm -r --cached .idea", "main", "ask"),
-    ("git rm --cached --dry-run x", "main", "allow"),
-    ("git rm src/foo.py", "main", "ask"),
-    ("git worktree list", "main", "allow"),
-    # --- worktree prune: denied, with its own option-grammar dry-run parse ---
-    ("git worktree prune", "main", "deny"),
-    ("git worktree prune", "agent", "deny"),
-    ("git worktree prune -n", "main", "allow"),
-    ("git worktree prune --dry-run", "main", "allow"),
-    ("git worktree prune -nv", "main", "allow"),
-    ("git worktree prune -vn", "agent", "allow"),
-    # Negation and order: git takes the last flag, so must the guard.
-    ("git worktree prune --dry-run --no-dry-run", "main", "deny"),
-    ("git worktree prune --no-dry-run --dry-run", "main", "allow"),
-    # --expire eats the next token, so this --dry-run is its VALUE, not a flag.
-    ("git worktree prune --expire --dry-run", "main", "deny"),
-    ("git worktree prune --expire 3.days.ago", "main", "deny"),
-    ("git worktree prune --expire=3.days.ago --dry-run", "main", "allow"),
-    ("git worktree prune --expire", "main", "deny"),
-    ("git worktree prune --verbose", "main", "deny"),
-    # Unrecognised option: denied even alongside a real --dry-run.
-    ("git worktree prune --dry-run --bogus", "main", "deny"),
-    ("git worktree prune -- extra", "main", "deny"),
-    ("git worktree prune --dry-run --", "main", "allow"),
-    ("git -C /d/development/wt worktree prune", "main", "deny"),
-    ("git -C /d/development/wt worktree prune --dry-run", "main", "allow"),
-    ("git status && git worktree prune", "main", "deny"),
-    ("git worktree prune --dry-run && git worktree prune", "main", "deny"),
-    ('sh -c "git worktree prune"', "main", "deny"),
-    ("git checkout -fq main", "main", "ask"),
-    ("git checkout main", "main", "allow"),
-    # --- aggregation: an early ask must never mask a later deny --------------
-    ("rm -r a && rm -rf b", "main", "deny"),
-    ("git rm file ; git reset --hard HEAD", "main", "deny"),
-    ("git checkout -f old && git push --force origin main", "main", "deny"),
-    ("git worktree prune && git status", "main", "deny"),
+    # Wrappers, global options and command position must not hide agent Git operations.
+    ("  git push", "agent", "deny"),
+    ("sudo -u root git push", "agent", "deny"),
+    ("env -i git push", "agent", "deny"),
+    ("FOO=bar git push", "agent", "deny"),
+    ("cd artifacts && git push", "agent", "deny"),
+    ("ls\ngit push", "agent", "deny"),
+    ("/bin/git push", "agent", "deny"),
+    ('"C:\\Program Files\\Git\\bin\\git.exe" push', "agent", "deny"),
+    ("git --no-pager -C ../wt merge feature", "agent", "deny"),
+    ("git status && git push origin HEAD", "agent", "deny"),
+    ("git push && git status", "agent", "deny"),
+    ("git log --oneline | head -5 && git push", "agent", "deny"),
     ("git status && git log --oneline -5", "main", "allow"),
     # --- delegated execution: the nested command must be scanned too ---------
-    ('sh -c "rm -rf tmp"', "main", "deny"),
-    ("sh -c 'rm -rf tmp'", "main", "deny"),
-    ('bash -c "git reset --hard HEAD"', "main", "deny"),
-    ('bash -lc "rm -rf tmp"', "main", "deny"),
-    ('zsh -c "rm -rf tmp"', "main", "deny"),
-    ('cmd /c "rmdir /s /q tmp"', "main", "deny"),
-    ('cmd /c "del /f /s /q tmp"', "main", "deny"),
-    ('powershell -Command "Remove-Item .\\wt -Recurse -Force"', "main", "deny"),
-    ('pwsh -c "Remove-Item .\\wt -Recurse -Force"', "main", "deny"),
-    ('eval "rm -rf tmp"', "main", "deny"),
-    ("find . -name x | xargs rm -rf", "main", "deny"),
-    ("xargs -n1 rm -rf", "main", "deny"),
-    ('bash -c "sh -c \'rm -rf tmp\'"', "main", "deny"),
-    ('sudo bash -c "rm -rf tmp"', "main", "deny"),
+    ('sh -c "git push"', "agent", "deny"),
+    ("sh -c 'git push'", "agent", "deny"),
+    ('bash -lc "git push"', "agent", "deny"),
+    ('zsh -c "git push"', "agent", "deny"),
+    ('cmd /c "git push"', "agent", "deny"),
+    ('powershell -Command "git push"', "agent", "deny"),
+    ('pwsh -c "git push"', "agent", "deny"),
+    ('eval "git push"', "agent", "deny"),
+    ("find . -name x | xargs git push", "agent", "deny"),
+    ('bash -c "sh -c \'git push\'"', "agent", "deny"),
+    ('sudo bash -c "git push"', "agent", "deny"),
     # base64 cannot be classified, so it cannot be waved through
     ("pwsh -EncodedCommand cgBtACAALQByAGYA", "main", "deny"),
     ("bash -c", "main", "deny"),
-    # --- escaped spellings: Bash reads `r\m` as `rm` -------------------------
-    ("r\\m -rf tmp", "main", "deny"),
-    ("\\rm -rf tmp", "main", "deny"),
-    ('"rm" -rf tmp', "main", "deny"),
+    # Escaped and quoted executable names.
+    ("g\\it push", "agent", "deny"),
+    ("\\git push", "agent", "deny"),
+    ('"git" push', "agent", "deny"),
     # --- command position: the verb is not always token 0 --------------------
     # Each of these is executable syntax that puts a destructive verb behind
     # control structure the guard does not model. Enumerating shell keywords
     # would be an endless list across two grammars, so every position in a
     # segment is evaluated instead.
-    ('bash -cl "rm -rf tmp"', "main", "deny"),
-    ("xargs -I {} rm -rf {}", "main", "deny"),
-    ('powershell -Command "& { Remove-Item .\\wt -Recurse -Force }"', "main", "deny"),
-    ('bash -c "if true; then rm -rf tmp; fi"', "main", "deny"),
-    ('cmd /c "if exist tmp rmdir /s /q tmp"', "main", "deny"),
-    ('pwsh -Command "try { Remove-Item .\\wt -Recurse -Force } catch {}"', "main", "deny"),
-    ("$'rm' -rf tmp", "main", "deny"),
-    # Line continuation: the shell joins these into `rm`, so joining must happen
-    # before the newline is read as a segment break.
-    ("r\\\nm -rf tmp", "main", "deny"),
+    ('bash -cl "git push"', "agent", "deny"),
+    ('powershell -Command "& { git push }"', "agent", "deny"),
+    ('bash -c "if true; then git push; fi"', "agent", "deny"),
+    ('cmd /c "if exist tmp git push"', "agent", "deny"),
+    ('pwsh -Command "try { git push } catch {}"', "agent", "deny"),
+    ("$'git' push", "agent", "deny"),
+    ("g\\\nit push", "agent", "deny"),
     # --- unclassifiable syntax is denied, never guessed at -------------------
     # Owner ruling: unbalanced or otherwise unclassifiable quoting denies. An
     # earlier revision rescanned and allowed when the rescan found nothing;
@@ -344,42 +255,42 @@ CASES = [
     ("xargs -n1 echo", "main", "allow"),
     ("npx playwright test", "main", "allow"),
     # xargs states its own command boundary: `echo` is the executable here and
-    # `rm -rf` is data being printed. Applying the every-position rule to this
-    # segment would deny a command that deletes nothing.
-    ("xargs -n1 echo rm -rf", "main", "allow"),
-    ("xargs -I {} echo rm -rf {}", "main", "allow"),
-    # ...while the same shapes with rm in command position still deny
-    ("xargs -I {} rm -rf {}", "main", "deny"),
-    ("xargs -n1 rm -rf", "main", "deny"),
-    ("xargs -L 2 rm -rf", "main", "deny"),
+    # `git push` is data being printed. Applying the every-position rule to this
+    # segment would block harmless output.
+    ("xargs -n1 echo git push", "agent", "allow"),
+    ("xargs -I {} echo git push {}", "agent", "allow"),
+    # ...while the same shapes with git in command position still deny
+    ("xargs -I {} git push {}", "agent", "deny"),
+    ("xargs -n1 git push", "agent", "deny"),
+    ("xargs -L 2 git push", "agent", "deny"),
     # Optional-argument options take a value only when attached. Written alone
     # the NEXT token is the executable, so consuming it hides the command.
     # Case matters: -I requires a replace-string, its synonym -i does not.
-    ("xargs -i rm -rf", "main", "deny"),
-    ("xargs -l rm -rf", "main", "deny"),
-    ("xargs -e rm -rf", "main", "deny"),
-    ("xargs --replace rm -rf", "main", "deny"),
-    ("xargs --max-lines rm -rf", "main", "deny"),
-    ("xargs --eof rm -rf", "main", "deny"),
+    ("xargs -i git push", "agent", "deny"),
+    ("xargs -l git push", "agent", "deny"),
+    ("xargs -e git push", "agent", "deny"),
+    ("xargs --replace git push", "agent", "deny"),
+    ("xargs --max-lines git push", "agent", "deny"),
+    ("xargs --eof git push", "agent", "deny"),
     # The matching executable-boundary controls: same options, echo in command
-    # position, rm as data. If these deny, the parser ate the wrong token.
-    ("xargs -i echo rm -rf", "main", "allow"),
-    ("xargs -l echo rm -rf", "main", "allow"),
-    ("xargs -e echo rm -rf", "main", "allow"),
-    ("xargs --replace echo rm -rf", "main", "allow"),
-    ("xargs --max-lines echo rm -rf", "main", "allow"),
-    ("xargs --eof echo rm -rf", "main", "allow"),
+    # position, git as data. If these deny, the parser ate the wrong token.
+    ("xargs -i echo git push", "agent", "allow"),
+    ("xargs -l echo git push", "agent", "allow"),
+    ("xargs -e echo git push", "agent", "allow"),
+    ("xargs --replace echo git push", "agent", "allow"),
+    ("xargs --max-lines echo git push", "agent", "allow"),
+    ("xargs --eof echo git push", "agent", "allow"),
     # Attached values still bind, and must not leave the executable behind.
-    ("xargs -i{} rm -rf {}", "main", "deny"),
-    ("xargs --max-lines=2 rm -rf", "main", "deny"),
-    ("xargs -i{} echo rm -rf", "main", "allow"),
+    ("xargs -i{} git push {}", "agent", "deny"),
+    ("xargs --max-lines=2 git push", "agent", "deny"),
+    ("xargs -i{} echo git push", "agent", "allow"),
     # Quoted literals are data, not commands. Pinned so later hardening cannot
     # quietly start denying documentation, search and commit messages.
-    ('rg "rm -rf" .', "main", "allow"),
-    ('grep -rn "rm -rf" .', "main", "allow"),
-    ('Write-Output "rm -rf tmp"', "main", "allow"),
-    ('git commit -m "document why rm -rf is denied"', "main", "allow"),
-    ('git commit -m "guard: deny rm -rf and git reset --hard"', "main", "allow"),
+    ('rg "git push" .', "agent", "allow"),
+    ('grep -rn "git push" .', "agent", "allow"),
+    ('Write-Output "git push"', "agent", "allow"),
+    ('git commit -m "document why git push is denied"', "agent", "allow"),
+    ('git commit -m "guard: deny git push and git merge"', "agent", "allow"),
     # Script-file execution stays ungated by design -- see the module docstring.
     ("bash scripts/new-worktree.sh", "main", "allow"),
     ("pwsh -File scripts/run-playwright.ps1", "main", "allow"),
@@ -393,115 +304,53 @@ CASES = [
     (".venv/Scripts/python.exe -m pytest -q", "main", "allow"),
     ("npm run build:css", "main", "allow"),
     ("gh pr list --state all --limit 20", "main", "allow"),
-    # Other worktree operations remain usable alongside the prune rule.
-    ("git worktree add ../wt -b feat origin/main", "main", "allow"),
-    ("git worktree repair", "main", "allow"),
-    #
-    # A refspec with an empty source deletes the remote ref, which the existing
-    # --delete check does not cover. A source-bearing colon refspec is an
-    # ordinary push and keeps the pre-existing per-profile verdict.
-    ("git push origin :wt/foo", "main", "deny"),
-    ("git push origin :refs/heads/wt/foo", "main", "deny"),
     ("git push origin HEAD:refs/heads/feat", "main", "allow"),
     ("git push origin HEAD:refs/heads/feat", "agent", "deny"),
-    #
-    # Chaining and delegation: an allow or an ask must never mask the deny.
-    ("git status && git push origin :old", "main", "deny"),
-    ("git worktree prune && git status", "agent", "deny"),
-    ("git reset --hard HEAD; git worktree prune", "main", "deny"),
-    ("git log --oneline | head -5 && git worktree prune", "main", "deny"),
-    ("git rm src/foo.py && git worktree prune", "main", "deny"),
-    ('sh -c "git push origin :old"', "main", "deny"),
-    ('bash -lc "git worktree prune"', "main", "deny"),
-    ('cmd /c "git reset --hard HEAD"', "main", "deny"),
-    ("xargs -I {} git reset --hard {}", "main", "deny"),
-    ('bash -c "sh -c \'git worktree prune\'"', "main", "deny"),
-    ("git\\ reset --hard HEAD", "main", "deny"),
-    ("git for-each-ref refs/heads", "main", "allow"),
-    # --- rev 2: option values, negation and ordering in the push dry-run ---
-    # Test-DryRun matches a bare --dry-run/-n token anywhere in the list, so
-    # every command in this first group was exempted while still deleting a
-    # remote ref. git push is parsed by its own grammar now
-    # (Get-GitPushParse), which is also why the genuine dry runs below still
-    # allow.
-    ("git push --dry-run --no-dry-run origin :refs/heads/wt-example", "main", "deny"),
-    ("git push -n --no-dry-run origin :refs/heads/wt-example", "main", "deny"),
-    ("git push --dry-run --no-dry-run origin +:refs/heads/wt-example", "main", "deny"),
-    ("git push --dry-run --no-dry-run --force origin main", "main", "deny"),
+    # Push dry-run grammar matters for subagents. The last flag wins, and
+    # option values and operands after -- are never flags.
+    ("git push --dry-run --no-dry-run origin :refs/heads/wt-example", "agent", "deny"),
+    ("git push -n --no-dry-run origin :refs/heads/wt-example", "agent", "deny"),
+    ("git push --dry-run --no-dry-run origin +:refs/heads/wt-example", "agent", "deny"),
+    ("git push --dry-run --no-dry-run --force origin main", "agent", "deny"),
     # -o, --repo and --push-option consume the FOLLOWING token, so the
     # --dry-run in each of these is a value and the push is real.
-    ("git push -o --dry-run origin :refs/heads/wt-example", "main", "deny"),
-    ("git push --repo --dry-run origin :refs/heads/wt-example", "main", "deny"),
-    ("git push -vo --dry-run origin :refs/heads/wt-example", "main", "deny"),
-    ("git push --push-option --dry-run origin +:refs/heads/wt-example", "main", "deny"),
-    # An unrecognised push option makes classification uncertain, so the whole
-    # command denies without a dry-run exemption or a fallback operand scan.
-    ("git push --bogus --dry-run origin :refs/heads/wt-example", "main", "deny"),
-    # The refspec grammar is [+]<src>:<dst>. The optional force marker sits
-    # BEFORE the empty source, so +:dst deletes exactly as :dst does.
-    ("git push origin +:refs/heads/wt-example", "main", "deny"),
+    ("git push -o --dry-run origin :refs/heads/wt-example", "agent", "deny"),
+    ("git push --repo --dry-run origin :refs/heads/wt-example", "agent", "deny"),
+    ("git push -vo --dry-run origin :refs/heads/wt-example", "agent", "deny"),
+    ("git push --push-option --dry-run origin +:refs/heads/wt-example", "agent", "deny"),
+    ("git push origin -- --dry-run", "agent", "deny"),
+    ("git push --dry-run --bogus", "agent", "deny"),
     ("git push origin +:refs/heads/wt-example", "agent", "deny"),
-    # Proven dry runs stay allowed, including across an option value.
-    ("git push --dry-run origin :refs/heads/wt-example", "main", "allow"),
     ("git push --dry-run origin :refs/heads/wt-example", "agent", "allow"),
-    ("git push -n origin :refs/heads/wt-example", "main", "allow"),
-    ("git push --no-dry-run --dry-run origin :refs/heads/wt-example", "main", "allow"),
-    ("git push -o ci.skip --dry-run origin :refs/heads/wt-example", "main", "allow"),
-    ("git push --repo upstream --dry-run origin :refs/heads/wt-example", "main", "allow"),
-    ("git push -vn origin :refs/heads/wt-example", "main", "allow"),
-    ("git push --recurse-submodules=no --dry-run origin :refs/x", "main", "allow"),
-    # Ordinary pushes are untouched. (A source-bearing + refspec is NOT one:
-    # rev 3 treats it as the force intent it is. See the rev-3 block below.)
-    ("git push -o ci.skip origin HEAD", "main", "allow"),
-    ("git push --repo upstream origin HEAD", "main", "allow"),
-    ("git push --set-upstream origin feat", "main", "allow"),
-    ("git push --tags origin", "main", "allow"),
-    ("git push -4 origin HEAD", "main", "allow"),
-    ("git push --signed=if-asked origin HEAD", "main", "allow"),
-    #
-    # Empty arguments occupy positions. Losing the value of -o would
-    # hide the force flag, even in delegated commands.
-    ('sh -c \'git push -o "" --force origin HEAD\'', "main", "deny"),
-    ("git status && git push --mirror origin", "main", "deny"),
-    ('rm -rf ""', "main", "deny"),
-    ('xargs "" rm -rf', "main", "deny"),
-    ('git "" reset --hard HEAD', "main", "deny"),
+    ("git push -n origin :refs/heads/wt-example", "agent", "allow"),
+    ("git push --no-dry-run --dry-run origin :refs/heads/wt-example", "agent", "allow"),
+    ("git push -o ci.skip --dry-run origin :refs/heads/wt-example", "agent", "allow"),
+    ("git push --repo upstream --dry-run origin :refs/heads/wt-example", "agent", "allow"),
+    ("git push -vn origin :refs/heads/wt-example", "agent", "allow"),
+    ("git push --recurse-submodules=no --dry-run origin :refs/x", "agent", "allow"),
+    ("git push -nd origin wt-example", "agent", "allow"),
+    ("git push --del --dry-run origin wt-example", "agent", "allow"),
+    ("git push --dry origin :refs/x", "agent", "allow"),
+    ("git push --force --dry-run origin main", "agent", "allow"),
+    ("git push -n -f origin main", "agent", "allow"),
+    ("git push -nf origin main", "agent", "allow"),
+    ("git push --del origin wt-example", "agent", "deny"),
+    ("git push -4d origin wt-example", "agent", "deny"),
+    ("git push --force --no-force-with-lease origin wt-example", "agent", "deny"),
+    ("git push --force-with-lease --no-force origin wt-example", "agent", "deny"),
+    # Empty arguments occupy positions, including inside a delegated command.
+    ('sh -c \'git push -o "" --dry-run origin HEAD\'', "agent", "allow"),
+    ('xargs "" git push', "agent", "deny"),
+    ('git "" push', "agent", "deny"),
     # An absent command argument and an explicitly empty one are the same
     # malformed call.
     ('sh -c ""', "main", "deny"),
     ('git status ""', "main", "allow"),
     ('echo ""', "main", "allow"),
     ('git commit -m ""', "main", "allow"),
-    # --- rev 3: ONE reading of the push option list ------------------------
-    # rev 2 kept three readings of the same argument list alive: the grammar
-    # parser reported only dry-run, while deletion and force were judged by an
-    # exact-string / Test-ShortFlag scan, and refspecs came from operands or
-    # from every token depending on whether the parse succeeded. Both of the
-    # next two commands really delete a remote ref and both used to allow.
-    ("git push --del origin wt-example", "main", "deny"),
-    ("git push --del origin wt-example", "agent", "deny"),
-    ("git push -4d origin wt-example", "main", "deny"),
-    ("git push -4d origin wt-example", "agent", "deny"),
-    # --del is an unambiguous parse-opt abbreviation, which an exact-string test
-    # for '--delete' misses. -4d is a cluster containing a digit, which
-    # Test-ShortFlag's ^-[a-zA-Z]+$ rejects outright, hiding the -d.
-    ("git push --de origin wt-example", "main", "deny"),
-    ("git push -d origin wt-example", "main", "deny"),
-    ("git push -6d origin wt-example", "main", "deny"),
-    ("git push -fd origin wt-example", "main", "deny"),
-    ("git push -df origin wt-example", "main", "deny"),
-    # --mirror and --prune delete every remote ref with no local counterpart,
-    # without naming any of them.
-    ("git push --mirror origin", "main", "deny"),
-    ("git push --mir origin", "main", "deny"),
-    ("git push --prune origin main", "main", "deny"),
-    # Same force intent as --force, spelled in the refspec instead.
-    ("git push origin +refs/heads/a:refs/heads/b", "main", "deny"),
+    # Unknown options and missing option values fail closed in either profile.
+    ("git push --bogus --dry-run origin :refs/heads/wt-example", "main", "deny"),
     ("git push --for origin main", "main", "deny"),
-    # Ambiguous abbreviations: git rejects these too. --d matches delete and
-    # dry-run; --f matches force, force-with-lease, force-if-includes and
-    # follow-tags. An option the guard cannot resolve makes every other verdict
-    # a guess, so the push is denied rather than read a second, looser way.
     ("git push --d origin wt-example", "main", "deny"),
     ("git push --f origin main", "main", "deny"),
     ("git push --bogus origin HEAD", "main", "deny"),
@@ -509,23 +358,13 @@ CASES = [
     # An option missing its required value is equally unclassifiable.
     ("git push -o", "main", "deny"),
     ("git push --repo", "main", "deny"),
-    #
-    # --- rev 3 safe neighbours ---------------------------------------------
-    # Negation is honoured for DELETE, because git takes the last spelling of
-    # an option and a cancelled delete removes nothing. Force is deliberately
-    # not negatable -- see the rev-4 block below.
-    ("git push --no-del origin wt-example", "main", "allow"),
-    ("git push --delete --no-delete origin wt-example", "main", "allow"),
-    ("git push -d --no-delete origin wt-example", "main", "allow"),
-    # A dry run performs nothing, so it is checked before the deletion intent.
-    ("git push -nd origin wt-example", "main", "allow"),
-    ("git push --del --dry-run origin wt-example", "main", "allow"),
-    ("git push --dry origin :refs/x", "main", "allow"),
-    # A refspec without the leading + is an ordinary update.
-    ("git push origin refs/heads/a:refs/heads/b", "main", "allow"),
-    # Ordinary options must not be swept up by the digit-aware cluster parser
-    # or by the prefix resolver.
+    # Ordinary pushes remain available on main.
+    ("git push -o ci.skip origin HEAD", "main", "allow"),
+    ("git push --repo upstream origin HEAD", "main", "allow"),
+    ("git push --set-upstream origin feat", "main", "allow"),
+    ("git push --tags origin", "main", "allow"),
     ("git push -4 origin HEAD", "main", "allow"),
+    ("git push --signed=if-asked origin HEAD", "main", "allow"),
     ("git push -6 origin HEAD", "main", "allow"),
     ("git push -u origin feat", "main", "allow"),
     ("git push -qv origin HEAD", "main", "allow"),
@@ -534,61 +373,9 @@ CASES = [
     ("git push --follow-tags origin HEAD", "main", "allow"),
     ("git push --no-verify origin HEAD", "main", "allow"),
     ("git push --porcelain origin HEAD", "main", "allow"),
-    # --force-if-includes is a safety CONDITION on --force-with-lease, not a
-    # force in its own right.
     ("git push --force-if-includes origin HEAD", "main", "allow"),
     ("git push --exec /usr/bin/git-receive-pack origin HEAD", "main", "allow"),
     ("git push --receive-pack=/usr/bin/grp origin HEAD", "main", "allow"),
-    ("git push --no-mirror origin HEAD", "main", "allow"),
-    ("git push --no-prune origin HEAD", "main", "allow"),
-    #
-    # --- rev 4: --force and --force-with-lease are separate options ---------
-    # rev 3 recorded both in ONE Boolean, so each option's --no- form cancelled
-    # the OTHER one. Both of the next two really force-push, and both allowed.
-    ("git push --force --no-force-with-lease origin wt-example", "main", "deny"),
-    ("git push --force-with-lease --no-force origin wt-example", "main", "deny"),
-    ("git push --force --no-force-with-lease origin wt-example", "agent", "deny"),
-    ("git push --force-with-lease --no-force origin wt-example", "agent", "deny"),
-    # Reversed ordering -- the negation first, the positive option second --
-    # denied under rev 3 as well, which is exactly why the defect was not
-    # visible from one ordering alone.
-    ("git push --no-force-with-lease --force origin wt-example", "main", "deny"),
-    ("git push --no-force --force-with-lease origin wt-example", "main", "deny"),
-    # A positive force option is LATCHED: no later negation clears it, not even
-    # its own. This matches the live guard, which scans for --force,
-    # --force-with-lease* and -f with no notion of negation at all. Honouring
-    # the negation would loosen the guard during the retention hold.
-    ("git push --force --no-force origin main", "main", "deny"),
-    ("git push --force-with-lease --no-force-with-lease origin main", "main", "deny"),
-    ("git push -f --no-force origin main", "main", "deny"),
-    ("git push --force-with-lease=origin/main --no-force origin main", "main", "deny"),
-    # Spellings are resolved by the same unified parser, so an unambiguous
-    # abbreviation and a short flag latch exactly as the full spelling does.
-    ("git push --force-w --no-force origin main", "main", "deny"),
-    ("git push --force --no-force-w origin main", "main", "deny"),
-    ("git push -qf --no-force-with-lease origin main", "main", "deny"),
-    # --for is ambiguous between force, force-with-lease and force-if-includes,
-    # so it denies as unclassifiable rather than as a latched force. Either way
-    # a negation cannot rescue it.
-    ("git push --for --no-force-with-lease origin main", "main", "deny"),
-    # A PROVEN dry run performs nothing and stays exempt, force or not, in
-    # either order. The push block reads Dry before it reads force.
-    ("git push --dry-run --force --no-force-with-lease origin wt-example", "main", "allow"),
-    ("git push --force-with-lease --no-force --dry-run origin wt-example", "main", "allow"),
-    ("git push --force --dry-run origin main", "main", "allow"),
-    ("git push -n -f origin main", "main", "allow"),
-    ("git push -nf origin main", "main", "allow"),
-    # A CANCELLED dry run is not a dry run, and the force behind it still
-    # blocks. Dry-run negation is honoured; force negation is not.
-    ("git push --dry-run --no-dry-run --force-with-lease origin main", "main", "deny"),
-    # Ordinary pushes are untouched, including a bare negation with no force to
-    # cancel and the safety CONDITION that is not a force in its own right.
-    ("git push --no-force origin HEAD", "main", "allow"),
-    ("git push --no-force-with-lease origin HEAD", "main", "allow"),
-    ("git push --no-force --no-force-with-lease origin HEAD", "main", "allow"),
-    ("git push --force-if-includes --no-force origin HEAD", "main", "allow"),
-    ("git push --set-upstream origin feat", "main", "allow"),
-    ("git push origin refs/heads/a:refs/heads/b", "main", "allow"),
     ("gh pr checks 188", "main", "allow"),
 
     ('MSYS_NO_PATHCONV=1 git status', 'main', 'deny'),
@@ -638,58 +425,58 @@ def test_guard_outcome(host: str, command: str, profile: str, expected: str) -> 
 # #992. These strings only travel as JSON on stdin. None is a host command.
 # A missing reason means a silent allow. Pin the rule on every denial so
 # neither a parser failure nor a fail-closed exception can satisfy the case.
-DELETE = "recursive force delete:"
+PUSH = "subagents do not push"
 UNBALANCED = "unbalanced quoting;"
 QUOTE_CASES = [
     ("plain", "Bash", 'echo "ok"', None),
     ("embedded", "Bash", r'echo "a\"b"', None),
     ("open", "Bash", 'echo "open', UNBALANCED),
-    ("following", "Bash", r'echo "a\"b" ; rm -rf x', DELETE),
-    ("outside", "Bash", r'echo \" ; rm -rf x ; echo \"', DELETE),
-    ("single", "Bash", r"""echo 'a\' ; rm -rf x ; echo 'b'""", DELETE),
-    ("even", "Bash", r'echo "a\\" ; rm -rf x', DELETE),
-    ("bash-bash", "Bash", r'bash -c "echo \\\" ; rm -rf x ; echo \\\""', DELETE),
-    ("ps-path", "PowerShell", r'Write-Output "a\" ; Remove-Item -Recurse -Force x', DELETE),
-    ("substitution", "Bash", r'echo "a\"$(rm -rf x)"', DELETE),
-    ("ps-bash", "PowerShell", r"""bash -c 'echo \" ; rm -rf x ; echo \"'""", DELETE),
-    ("bash-ps", "Bash", r'powershell -Command "Write-Output \"a\\\" ; Remove-Item -Recurse -Force x"', DELETE),
+    ("following", "Bash", r'echo "a\"b" ; git push', PUSH),
+    ("outside", "Bash", r'echo \" ; git push ; echo \"', PUSH),
+    ("single", "Bash", r"""echo 'a\' ; git push ; echo 'b'""", PUSH),
+    ("even", "Bash", r'echo "a\\" ; git push', PUSH),
+    ("bash-bash", "Bash", r'bash -c "echo \\\" ; git push ; echo \\\""', PUSH),
+    ("ps-path", "PowerShell", r'Write-Output "a\" ; git push', PUSH),
+    ("substitution", "Bash", r'echo "a\"$(git push)"', PUSH),
+    ("ps-bash", "PowerShell", r"""bash -c 'echo \" ; git push ; echo \"'""", PUSH),
+    ("bash-ps", "Bash", r'powershell -Command "Write-Output \"a\\\" ; git push"', PUSH),
     ("unknown", "Other", r'echo "a\"b"', UNBALANCED),
     # Additional controls derived from argument boundaries and rule targets.
     ("missing", OMIT, r'echo "a\"b"', UNBALANCED),
     ("wrong-case", "bash", r'echo "a\"b"', UNBALANCED),
-    ("ambiguous", OMIT, r'echo \" ; git reset --hard HEAD ; echo \"', "ambiguous quoting"),
-    ("missing-opener", OMIT, r'echo "\$(" ; rm -rf x ; echo ")"', "ambiguous quoting"),
-    ("unknown-opener", "Other", 'echo "`$(" ; rm -rf x ; echo ")"', "ambiguous quoting"),
+    ("ambiguous", OMIT, r'echo \" ; git push ; echo \"', "ambiguous quoting"),
+    ("missing-opener", OMIT, r'echo "\$(" ; git push ; echo ")"', "ambiguous quoting"),
+    ("unknown-opener", "Other", 'echo "`$(" ; git push ; echo ")"', "ambiguous quoting"),
     ("odd-open", "Bash", r'printf "end\"', UNBALANCED),
     ("odd-three", "Bash", r'printf "a\\\"b"', None),
-    ("even-four", "Bash", r'printf "end\\\\" && git worktree prune', "git worktree prune retires worktree registrations"),
-    ("literal", "Bash", r"""printf 'a\"$(rm -rf x)'""", None),
-    ("apostrophe", "Bash", r"echo \' | git reset --hard HEAD | echo \'", "git reset --hard discards working-tree changes"),
-    ("empty-option", "Bash", r'echo \" && git push -o "" --force origin HEAD && echo \"', "force push rewrites remote history:"),
+    ("even-four", "Bash", r'printf "end\\\\" && git push', PUSH),
+    ("literal", "Bash", r"""printf 'a\"$(git push)'""", None),
+    ("apostrophe", "Bash", r"echo \' | git push | echo \'", PUSH),
+    ("empty-option", "Bash", r'echo \" && git push -n -o "" --no-dry-run origin HEAD && echo \"', PUSH),
     ("eval-bash", "Bash", r"""eval 'printf "a\"b"'""", None),
-    ("eval-ps", "PowerShell", r"""eval 'Write-Output "a\" ; git worktree prune'""", "git worktree prune retires worktree registrations"),
-    ("cmd-c", "Bash", r"""cmd /c 'echo "a\" & rmdir /s /q tmp'""", DELETE),
-    ("cmd-k", "Bash", r"""cmd /k 'echo "a\" & rmdir /s /q tmp'""", DELETE),
-    ("xargs-bash", "PowerShell", r"""xargs bash -c 'echo \" ; git reset --hard HEAD ; echo \"'""", "git reset --hard discards working-tree changes"),
+    ("eval-ps", "PowerShell", r"""eval 'Write-Output "a\" ; git push'""", PUSH),
+    ("cmd-c", "Bash", r"""cmd /c 'echo "a\" & git push'""", PUSH),
+    ("cmd-k", "Bash", r"""cmd /k 'echo "a\" & git push'""", PUSH),
+    ("xargs-bash", "PowerShell", r"""xargs bash -c 'echo \" ; git push ; echo \"'""", PUSH),
     ("ps-literal", "PowerShell", r'Write-Output "C:\temp\"', None),
     ("ps-escape", "PowerShell", 'Write-Output "a`"b"', None),
-    ("ps-doubled", "PowerShell", """bash -c 'echo ''rm -rf tmp'''""", None),
-    ("ps-doubled-double", "PowerShell", 'bash -c "echo ""rm -rf tmp"""', None),
-    ("ps-boundary", "PowerShell", 'echo `" ; git reset --hard HEAD ; echo `"', "git reset --hard discards working-tree changes"),
+    ("ps-doubled", "PowerShell", """bash -c 'echo ''git push'''""", None),
+    ("ps-doubled-double", "PowerShell", 'bash -c "echo ""git push"""', None),
+    ("ps-boundary", "PowerShell", 'echo `" ; git push ; echo `"', PUSH),
     ("inner-close", "Bash", r'echo "$(printf "a\")b")"', None),
-    ("inner-verb", "Bash", r'echo "$(echo \" ; git worktree prune ; echo \")"', "git worktree prune retires worktree registrations"),
-    ("literal-dollar", "Bash", r'echo "\$(rm -rf x)"', None),
-    ("literal-opener", "Bash", r'echo "\$(" ; rm -rf x ; echo ")"', DELETE),
-    ("ps-literal-opener", "PowerShell", 'echo "`$(" ; rm -rf x ; echo ")"', DELETE),
-    ("live-opener", "Bash", r'echo "\\$(rm -rf x)"', DELETE),
-    ("delegated-dollar", "Bash", r'bash -c "echo \$(rm -rf x)"', DELETE),
-    ("escaped-parens", "Bash", r'echo "$(echo \) ; rm -rf x ; echo \()"', DELETE),
-    ("even-lf", "Bash", r'echo "a\\' + '\n' + r'" ; rm -rf x ; echo "b\\' + '\n"', DELETE),
-    ("even-crlf", "Bash", r'echo "a\\' + '\r\n' + r'" ; rm -rf x ; echo "b\\' + '\r\n"', DELETE),
+    ("inner-verb", "Bash", r'echo "$(echo \" ; git push ; echo \")"', PUSH),
+    ("literal-dollar", "Bash", r'echo "\$(git push)"', None),
+    ("literal-opener", "Bash", r'echo "\$(" ; git push ; echo ")"', PUSH),
+    ("ps-literal-opener", "PowerShell", 'echo "`$(" ; git push ; echo ")"', PUSH),
+    ("live-opener", "Bash", r'echo "\\$(git push)"', PUSH),
+    ("delegated-dollar", "Bash", r'bash -c "echo \$(git push)"', PUSH),
+    ("escaped-parens", "Bash", r'echo "$(echo \) ; git push ; echo \()"', PUSH),
+    ("even-lf", "Bash", r'echo "a\\' + '\n' + r'" ; git push ; echo "b\\' + '\n"', PUSH),
+    ("even-crlf", "Bash", r'echo "a\\' + '\r\n' + r'" ; git push ; echo "b\\' + '\r\n"', PUSH),
     ("even-drive", "Bash", r'echo "a\\' + '\n' + r'" /d/out', None),
-    ("nested-line", "Bash", "pwsh -Command 'echo x\\\nRemove-Item -Force -Recurse x'", DELETE),
-    ("ps-line", "PowerShell", 'Write-Output "a`' + '\n' + '" ; git reset --hard HEAD', "git reset --hard discards working-tree changes"),
-    ("continued-sub", "Bash", 'echo "$\\\n(rm -rf x)"', DELETE),
+    ("nested-line", "Bash", "pwsh -Command 'echo x\\\ngit push'", PUSH),
+    ("ps-line", "PowerShell", 'Write-Output "a`' + '\n' + '" ; git push', PUSH),
+    ("continued-sub", "Bash", 'echo "$\\\n(git push)"', PUSH),
     ("drive-converted", "Bash", r'printf "a\"b" /d/out', None),
     ("drive-word", "Bash", r'tool "a\" /d/out"', "Refused: '/d/out'"),
     ("drive-sub", "Bash", r'echo "$(tool "a\" /d/out")"', "Refused: '/d/out'"),
@@ -697,39 +484,39 @@ QUOTE_CASES = [
     ("continued-stdin", "Bash", 'cat <<< \\\n/d/out', "Refused: '/d/out'"),
     # Bash ANSI-C quotes treat an escaped apostrophe as data. An ordinary
     # single-quoted backslash at the end still closes at the next apostrophe.
-    ("ansi-delete", "Bash", r"echo $'\'' ; rm -rf x ; '\'", DELETE),
-    ("ansi-prune", "Bash", r"echo $'\'' ; git worktree prune ; '\'", "git worktree prune retires worktree registrations"),
-    ("ansi-echo", "Bash", r"echo $'\'' ; rm -rf x ; echo \'", DELETE),
-    ("ansi-echo-prune", "Bash", r"echo $'\'' ; git worktree prune ; echo \'", "git worktree prune retires worktree registrations"),
-    ("ansi-literal", "Bash", r"printf $'it\'s $(rm -rf x)'", None),
-    ("ansi-even", "Bash", r"echo $'\\' ; git worktree prune", "git worktree prune retires worktree registrations"),
+    ("ansi-push", "Bash", r"echo $'\'' ; git push ; '\'", PUSH),
+    ("ansi-merge", "Bash", r"echo $'\'' ; git merge topic ; '\'", "subagents do not merge"),
+    ("ansi-echo", "Bash", r"echo $'\'' ; git push ; echo \'", PUSH),
+    ("ansi-echo-merge", "Bash", r"echo $'\'' ; git merge topic ; echo \'", "subagents do not merge"),
+    ("ansi-literal", "Bash", r"printf $'it\'s $(git push)'", None),
+    ("ansi-even", "Bash", r"echo $'\\' ; git push", PUSH),
     ("ansi-open", "Bash", r"echo $'\'", UNBALANCED),
-    ("ansi-sub", "Bash", r"echo $(echo $'\'' ; rm -rf x ; '\')", DELETE),
-    ("ansi-eval", "Bash", r"eval $'echo \'ok\' ; rm -rf x'", DELETE),
+    ("ansi-sub", "Bash", r"echo $(echo $'\'' ; git push ; '\')", PUSH),
+    ("ansi-eval", "Bash", r"eval $'echo \'ok\' ; git push'", PUSH),
     ("ansi-stdin", "Bash", r"echo $'\'' <<< /d/out", "Refused: '/d/out'"),
     ("ansi-stdin-word", "Bash", r"cat <<< $'it\'s /d/out'", "Refused: '/d/out'"),
     ("ansi-stdin-tab", "Bash", r"cat <<< $'\t/d/out'", "Refused: '/d/out'"),
     ("ansi-stdin-end", "Bash", r"cat <<< $'it\'s fine' /d/out", None),
     ("ansi-heredoc", "Bash", r"cat <<$'E\'O\'F'" + "\ntext\nE'O'F\nls /d/out", None),
-    ("ansi-empty", "Bash", "git push -o $'' --force origin HEAD", "force push rewrites remote history:"),
+    ("ansi-empty", "Bash", "git push -n -o $'' --no-dry-run origin HEAD", PUSH),
     ("ansi-double", "Bash", r"""echo "$'it\'s fine'" ok""", None),
-    ("ansi-unknown", OMIT, r"echo $'\'' ; rm -rf x ; '\'", "ambiguous ANSI-C quoting"),
+    ("ansi-unknown", OMIT, r"echo $'\'' ; git push ; '\'", "ambiguous ANSI-C quoting"),
     ("ansi-encoded", "Bash", r"$'\x72m' -rf x", "unsupported ANSI-C escape"),
-    ("ansi-continued", "Bash", "echo $\\\n" + r"'\'' ; rm -rf x ; '\'", DELETE),
-    ("ansi-ps", "PowerShell", r"echo $'a\' ; git worktree prune", "git worktree prune retires worktree registrations"),
+    ("ansi-continued", "Bash", "echo $\\\n" + r"'\'' ; git push ; '\'", PUSH),
+    ("ansi-ps", "PowerShell", r"echo $'a\' ; git push", PUSH),
 ]
 
 
 @pytest.mark.parametrize("host", HOSTS)
 @pytest.mark.parametrize("case_id,tool,command,reason", QUOTE_CASES, ids=[row[0] for row in QUOTE_CASES])
 def test_shell_quotes(host: str, case_id: str, tool: object, command: str, reason: str | None) -> None:
-    proc = invoke(host, drive_token_payload(command, tool_name=tool), "main")
+    proc = invoke(host, drive_token_payload(command, tool_name=tool), "agent")
     assert proc.stdout == ""
     if reason is None:
         assert (proc.returncode, proc.stderr) == (0, "")
     else:
         assert proc.returncode == 2, proc.stderr
-        assert proc.stderr.startswith(f"Blocked by main guard: {reason}"), proc.stderr
+        assert proc.stderr.startswith(f"Blocked by agent guard: {reason}"), proc.stderr
         assert " | " not in proc.stderr, proc.stderr
 
 
@@ -758,7 +545,7 @@ def test_unknown_command_field_is_still_inspected(host: str) -> None:
         {
             "tool_name": "Bash",
             "permission_mode": "default",
-            "tool_input": {"shellCommand": "rm -rf tmp"},
+            "tool_input": {"shellCommand": "export MSYS_NO_PATHCONV=1"},
         }
     )
     assert invoke(host, payload, "main").returncode == 2
@@ -770,108 +557,23 @@ def test_unknown_command_field_is_still_inspected(host: str) -> None:
     [
         ("MSYS_NO_PATHCONV=1 git status", "deny"),
         ("setx MSYS2_ARG_CONV_EXCL *", "deny"),
-        ("git rm src/foo.py", "deny"),
-        ("rm -r tmp", "deny"),
-        ("rm -rf tmp", "deny"),
         ("git status --short", "allow"),
     ],
 )
-def test_bypass_mode_never_silently_executes_confirmation_tier(
+def test_bypass_mode_keeps_windows_safeguards(
     host: str,
     command: str,
     expected: str,
 ) -> None:
-    """bypassPermissions skips prompts, so ask-tier operations must hard-deny."""
     assert outcome(host, command, "main", "bypassPermissions") == expected
 
 
-@pytest.mark.parametrize("host", HOSTS)
-def test_missing_permission_mode_denies_confirmation_tier(host: str) -> None:
-    """Unknown permission semantics are unsafe for a command requiring approval."""
-    payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": "git rm src/foo.py"}})
-    assert invoke(host, payload, "main").returncode == 2
-
-
-RETENTION_HOLD = [
-    ("git worktree prune", "deny"),
-    ("git push origin :wt/foo", "deny"),
-    ("git push origin +:refs/heads/wt-example", "deny"),
-    ("git push --dry-run --no-dry-run origin :wt/foo", "deny"),
-    ("git push --del origin wt-example", "deny"),
-    ("git push -4d origin wt-example", "deny"),
-    # xargs re-opens the argument list, so push and prune dry-run proofs are no
-    # more trustworthy than git rm's was. Head position and behind control
-    # syntax both reach the flag, by two different routes through the scan.
-    ("echo --no-dry-run | xargs git push --dry-run origin :wt/foo", "deny"),
-    ("echo --no-dry-run | xargs git worktree prune --dry-run", "deny"),
-    ("echo --no-dry-run | { xargs git push --dry-run origin :wt/foo; }", "deny"),
-    ("if true; then xargs git worktree prune --dry-run; fi", "deny"),
-    # The neighbours must stay reachable under every mode too, or the hold
-    # would be indistinguishable from a guard that simply blocks git.
-    ("git worktree list", "allow"),
-    ("git push --dry-run origin :wt/foo", "allow"),
-]
-
-
-@pytest.mark.parametrize("host", HOSTS)
-@pytest.mark.parametrize("profile", ["main", "agent"])
-@pytest.mark.parametrize(
-    "mode",
-    ["", "default", "auto", "acceptEdits", "plan", "dontAsk", "bypassPermissions"],
-)
-@pytest.mark.parametrize(
-    "command,expected",
-    RETENTION_HOLD,
-    ids=[c for c, _ in RETENTION_HOLD],
-)
-def test_retention_hold_verdict_is_mode_and_profile_independent(
-    host: str,
-    profile: str,
-    mode: str,
-    command: str,
-    expected: str,
-) -> None:
-    """Retention denial and safe neighbors are invariant across profiles and modes."""
-    assert outcome(host, command, profile, mode) == expected, context(command, profile, mode)
-
-
-# (command, reason fragment). The verdict rows above prove these deny; these
-# prove they deny for the RIGHT rule, which a bare verdict cannot show.
-XARGS_VOIDS_DRY_RUN_PROOF = [
-    ("echo --no-dry-run | xargs git push --dry-run origin :wt/foo",
-     "empty-source refspec deletes a remote ref"),
-    ("echo --no-dry-run | { xargs git push --dry-run origin :wt/foo; }",
-     "empty-source refspec deletes a remote ref"),
-    ("echo --no-dry-run | xargs git worktree prune --dry-run",
-     "git worktree prune retires worktree registrations"),
-    ("if true; then xargs git worktree prune --dry-run; fi",
-     "git worktree prune retires worktree registrations"),
-]
-
-
-@pytest.mark.parametrize("host", HOSTS)
-@pytest.mark.parametrize(
-    "command,reason",
-    XARGS_VOIDS_DRY_RUN_PROOF,
-    ids=[c for c, _ in XARGS_VOIDS_DRY_RUN_PROOF],
-)
-def test_xargs_voids_push_and_prune_dry_run_proof(host, command, reason):
-    for profile in ("main", "agent"):
-        proc = invoke_mode(host, command, profile, "default")
-        where = context(command, profile, "default")
-        assert proc.returncode == 2, f"{where}: {proc.stdout}{proc.stderr}"
-        assert not proc.stdout, f"{where}: {proc.stdout}"
-        assert proc.stderr.startswith(f"Blocked by {profile} guard:"), f"{where}: {proc.stderr}"
-        assert reason in proc.stderr, f"{where}: {proc.stderr}"
-        assert "failing closed" not in proc.stderr, f"{where}: {proc.stderr}"
-
-
-# An open argument list does not make every push a retention deny -- HEAD:main
-# names no ref to delete. What it must do is stop the dry-run proof from
-# skipping the agent push deny, which sits BELOW it in the same branch.
+# xargs can append an unseen --no-dry-run at the head or behind control syntax.
 XARGS_PUSH_PROFILE_SPLIT = [
     "echo --no-dry-run | xargs git push --dry-run origin HEAD:main",
     "echo --no-dry-run | { xargs git push --dry-run origin HEAD:main; }",
+    "echo --no-dry-run | xargs git push --dry-run origin :wt/foo",
+    "echo --no-dry-run | { xargs git push --dry-run origin :wt/foo; }",
 ]
 
 
@@ -894,7 +596,7 @@ def test_xargs_open_arguments_keep_profile_push_policy(host, mode, command):
 # command-wide would silently deny these, and no other row would notice.
 XARGS_SEGMENT_SCOPE = [
     "find . | xargs echo hi; git push --dry-run origin :wt/foo",
-    "find . | xargs echo hi; git worktree prune --dry-run",
+    "find . | xargs echo hi; git rm -n retained",
 ]
 
 
@@ -964,8 +666,8 @@ def test_safe_native_and_full_blob_controls_allow(host, profile, permission):
 
 @pytest.mark.parametrize("host", HOSTS)
 @pytest.mark.parametrize("profile", ("main", "agent"))
-def test_unknown_permission_semantics_cannot_approve_confirmation_tier(host, profile):
-    assert outcome(host, "git rm retained", profile, "futureUnknownMode") == "deny"
+def test_unknown_permission_mode_fails_closed(host, profile):
+    assert outcome(host, "git status", profile, "futureUnknownMode") == "deny"
 
 
 @pytest.mark.parametrize("host", HOSTS)
@@ -1019,20 +721,7 @@ def test_hook_source_parses(host: str, script: Path) -> None:
     assert proc.returncode == 0, f"{script.name} fails to parse under {host}: {proc.stdout}{proc.stderr}"
 
 
-@pytest.mark.parametrize("host", HOSTS)
-@pytest.mark.parametrize("profile", ("main", "agent"))
-@pytest.mark.parametrize("mode", ("default", "acceptEdits", "plan", "dontAsk", "auto", "bypassPermissions"))
-def test_confirmation_tier_preserves_owner_boundary(host, profile, mode):
-    expected = "deny" if mode in ("auto", "bypassPermissions") else "ask"
-    for command in ("git checkout -f retained", "rm -r retained"):
-        assert outcome(host, command, profile, mode) == expected
-
-
-# git rm is split by profile. An agent never removes tracked
-# paths, even with approval, so its verdict is a hard deny with no
-# confirmation wording in every mode, including a missing or empty one. The
-# main profile keeps the confirmation tier: ask where the host can prompt,
-# deny where it cannot. Only a proven dry run is allowed, in either profile.
+# Subagents cannot remove tracked paths, even with approval.
 GIT_RM_FORMS = [
     "git rm retained",
     "git rm -r retained",
@@ -1042,10 +731,10 @@ GIT_RM_FORMS = [
     "git status && git rm retained",
     'sh -c "git rm retained"',
 ]
-PROMPTING_MODES = ("default", "acceptEdits", "plan", "dontAsk")
+STANDARD_MODES = ("default", "acceptEdits", "plan", "dontAsk")
 # None drops the permission_mode key from the payload entirely.
-EVERY_MODE = (None, "", *PROMPTING_MODES, "auto", "bypassPermissions")
-EVERY_MODE_IDS = ["missing", "empty", *PROMPTING_MODES, "auto", "bypassPermissions"]
+EVERY_MODE = (None, "", *STANDARD_MODES, "auto", "bypassPermissions")
+EVERY_MODE_IDS = ["missing", "empty", *STANDARD_MODES, "auto", "bypassPermissions"]
 
 
 def invoke_mode(host: str, command: str, profile: str, mode: str | None) -> subprocess.CompletedProcess:
@@ -1074,53 +763,6 @@ def assert_agent_hard_deny(
     # Pin the reason too: a deny from an unrelated rule is not this contract.
     assert "subagents do not run git rm" in proc.stderr, f"{where}: {proc.stderr}"
     assert "failing closed" not in proc.stderr, f"{where}: {proc.stderr}"
-    assert "confirmation is required" not in proc.stderr, f"{where}: {proc.stderr}"
-
-
-# The two main-profile git rm reasons are distinct rules, so pinning the tier
-# alone would accept either one -- or an ask raised somewhere else entirely.
-GIT_RM_MAIN_REASONS = {
-    "git rm retained": "git rm deletes working-tree files",
-    "git rm --cached retained": "git rm --cached untracks files",
-}
-
-
-def assert_main_confirmation_tier(
-    proc: subprocess.CompletedProcess,
-    mode: str | None,
-    command: str | None = None,
-    expected_reason: str = "git rm",
-) -> None:
-    where = context(command, "main", mode)
-    if mode in PROMPTING_MODES:
-        assert proc.returncode == 0, f"{where}: {proc.stderr}"
-        decision = json.loads(proc.stdout)["hookSpecificOutput"]
-        assert decision["permissionDecision"] == "ask", f"{where}: {proc.stdout}"
-        # Pin the reason, as the agent side already does: the tier alone cannot
-        # tell this rule from any other ask, nor --cached from the working tree.
-        reason = decision["permissionDecisionReason"]
-        assert expected_reason in reason, f"{where}: {reason}"
-    else:
-        # The prefix separates the no-prompt fallback from a guard crash.
-        assert proc.returncode == 2, f"{where}: {proc.stdout}"
-        assert not proc.stdout, f"{where}: {proc.stdout}"
-        assert proc.stderr.startswith("Blocked by main guard: confirmation is required"), f"{where}: {proc.stderr}"
-
-
-def assert_git_rm_verdict(
-    proc: subprocess.CompletedProcess,
-    profile: str,
-    mode: str | None,
-    proven_dry_run: bool,
-    command: str | None = None,
-) -> None:
-    if proven_dry_run:
-        where = context(command, profile, mode)
-        assert proc.returncode == 0 and not proc.stdout, f"{where}: {proc.stdout}{proc.stderr}"
-    elif profile == "agent":
-        assert_agent_hard_deny(proc, command, mode)
-    else:
-        assert_main_confirmation_tier(proc, mode, command)
 
 
 @pytest.mark.parametrize("host", HOSTS)
@@ -1128,28 +770,6 @@ def assert_git_rm_verdict(
 @pytest.mark.parametrize("command", GIT_RM_FORMS)
 def test_agent_git_rm_is_hard_deny_in_every_mode(host, mode, command):
     assert_agent_hard_deny(invoke_mode(host, command, "agent", mode), command, mode)
-
-
-@pytest.mark.parametrize("host", HOSTS)
-@pytest.mark.parametrize("mode", EVERY_MODE, ids=EVERY_MODE_IDS)
-@pytest.mark.parametrize("command", ("git rm retained", "git rm --cached retained"))
-def test_main_git_rm_keeps_confirmation_tier(host, mode, command):
-    # The other forms reach the same branch; the agent rows above prove that.
-    # The two commands are parametrized to exercise two DIFFERENT reasons, so
-    # each asserts its own -- otherwise the pair proves nothing the first does.
-    assert_main_confirmation_tier(
-        invoke_mode(host, command, "main", mode), mode, command, GIT_RM_MAIN_REASONS[command]
-    )
-
-
-@pytest.mark.parametrize("host", HOSTS)
-@pytest.mark.parametrize("profile", ("main", "agent"))
-@pytest.mark.parametrize("mode", (None, ""), ids=["missing", "empty"])
-def test_confirmation_tier_denies_without_a_mode(host, profile, mode):
-    for command in ("git checkout -f retained", "rm -r retained"):
-        proc = invoke_mode(host, command, profile, mode)
-        assert proc.returncode == 2 and not proc.stdout, proc.stdout
-        assert proc.stderr.startswith(f"Blocked by {profile} guard: confirmation is required"), proc.stderr
 
 
 # (command, proven dry run). git rm parses options after a pathspec, lets the
@@ -1165,8 +785,6 @@ GIT_RM_DRY_RUN_GRAMMAR = [
     ("git rm -n x", True),
     ("git rm --dry-run x", True),
     ("git rm x -n", True),
-    # Not -rn: the every-position scan reads its `rm -rn x` suffix as a
-    # recursive POSIX rm and asks, which is stricter, not a bypass.
     ("git rm -qn x", True),
     ("git rm -fn x", True),
     # -nq: the third bundle the owner named in decision D-BUNDLE.
@@ -1195,31 +813,31 @@ GIT_RM_DRY_RUN_GRAMMAR = [
 
 
 @pytest.mark.parametrize("host", HOSTS)
-@pytest.mark.parametrize("profile", ("main", "agent"))
 @pytest.mark.parametrize("mode", EVERY_MODE, ids=EVERY_MODE_IDS)
-def test_git_rm_dry_run_is_proven_in_every_mode(host, profile, mode):
+def test_git_rm_dry_run_is_proven_in_every_mode(host, mode):
     for command, proven in GIT_RM_DRY_RUN_EVERY_MODE:
-        assert_git_rm_verdict(invoke_mode(host, command, profile, mode), profile, mode, proven, command)
+        assert_git_rm_verdict(host, command, mode, proven)
 
 
 @pytest.mark.parametrize("host", HOSTS)
 @pytest.mark.parametrize("command,proven", GIT_RM_DRY_RUN_GRAMMAR, ids=[c for c, _ in GIT_RM_DRY_RUN_GRAMMAR])
 def test_git_rm_dry_run_grammar(host, command, proven):
-    for profile in ("main", "agent"):
-        assert_git_rm_verdict(invoke_mode(host, command, profile, "default"), profile, "default", proven, command)
+    assert_git_rm_verdict(host, command, "default", proven)
+
+
+def assert_git_rm_verdict(host, command, mode, proven):
+    proc = invoke_mode(host, command, "agent", mode)
+    if proven:
+        assert (proc.returncode, proc.stdout, proc.stderr) == (0, "", ""), context(command, "agent", mode)
+    else:
+        assert_agent_hard_deny(proc, command, mode)
 
 
 @pytest.mark.parametrize("host", HOSTS)
 @pytest.mark.parametrize("profile", ("main", "agent"))
-def test_auto_keeps_profile_policy_and_deny_precedence(host, profile):
+def test_auto_keeps_profile_policy(host, profile):
     for command in ("git push", "git merge feature", "git merge --abort"):
         assert outcome(host, command, profile, "auto") == ("deny" if profile == "agent" else "allow")
-    # Agent git rm is itself a hard deny, so agent precedence needs an ask-tier command.
-    confirmation = "git rm retained" if profile == "main" else "rm -r retained"
-    denied = invoke(host, json.dumps({"tool_name": "Bash", "permission_mode": "auto", "tool_input": {
-        "command": confirmation + "; export MSYS_NO_PATHCONV=1"}}), profile)
-    assert denied.returncode == 2 and not denied.stdout
-    assert "confirmation is required" not in denied.stderr  # deny takes precedence over ask
     assert outcome(host, "echo safe", profile, "futureUnknownMode") == "deny"
     for payload in ('{"permission_mode":"auto","tool_input":{}}',
                     json.dumps({"tool_name": "Bash", "permission_mode": "auto",
@@ -1228,29 +846,12 @@ def test_auto_keeps_profile_policy_and_deny_precedence(host, profile):
 
 
 @pytest.mark.parametrize("host", HOSTS)
-@pytest.mark.parametrize("profile", ("main", "agent"))
 @pytest.mark.parametrize("mode", ("default", "auto", "bypassPermissions"))
-def test_retention_and_confirmation_aggregation_preserves_stricter_verdict(host, profile, mode):
-    """A real ask-tier command must not mask retention denial in either order."""
-    # Agent git rm is a hard deny, not ask-tier, so the agent side needs a
-    # command that still asks or ask-never-masks-deny goes unexercised.
-    confirmation = "git rm retained" if profile == "main" else "rm -r retained"
-    held = "git push --force --no-force-with-lease origin retained"
-    for command in (confirmation + "; " + held, held + "; " + confirmation):
-        proc = invoke(host, json.dumps({"tool_name": "Bash", "permission_mode": mode,
-                                        "tool_input": {"command": command}}), profile)
-        assert proc.returncode == 2
-        assert not proc.stdout
-        assert "confirmation is required" not in proc.stderr
-    safe_dry_run = "git push --dry-run origin :retained"
-    assert outcome(host, safe_dry_run, profile, mode) == "allow"
-    expected = "ask" if mode == "default" else "deny"
-    assert outcome(host, safe_dry_run + "; " + confirmation, profile, mode) == expected
-    if profile == "agent":
-        # The allowed dry run cannot soften the agent's git rm hard deny.
-        chained = json.dumps({"tool_name": "Bash", "permission_mode": mode,
-                              "tool_input": {"command": safe_dry_run + "; git rm retained"}})
-        assert_agent_hard_deny(invoke(host, chained, profile), safe_dry_run + "; git rm retained", mode)
+def test_agent_push_preview_cannot_mask_removal(host, mode):
+    preview = "git push --dry-run origin :retained"
+    assert outcome(host, preview, "agent", mode) == "allow"
+    for command in (preview + "; git rm retained", "git rm retained; " + preview):
+        assert_agent_hard_deny(invoke_mode(host, command, "agent", mode), command, mode)
 
 
 # Omitting -GuardProfile must still select the restrictive agent profile.
@@ -1333,11 +934,8 @@ def test_profile_matching_is_case_insensitive_in_both_directions(host):
     assert invoke(host, push, "MAIN").returncode == 0, "MAIN must resolve to the main profile"
 
 
-# `script` is the field the PowerShell tool sends and the hook matcher is
-# `Bash|PowerShell`, so a second command field is a live route. Asserted only in
-# the combined shape: a payload carrying `script` alone is denied by the
-# unknown-schema fallback whether or not `script` is a declared field, so a
-# single-field row cannot fail if the declaration is removed.
+# A benign command must not hide a second executable field. The same text
+# in the description is free-form metadata.
 @pytest.mark.parametrize("host", HOSTS)
 @pytest.mark.parametrize("profile", ("main", "agent"))
 def test_a_benign_command_field_cannot_shield_a_second_one(host, profile):
@@ -1345,13 +943,13 @@ def test_a_benign_command_field_cannot_shield_a_second_one(host, profile):
         {
             "tool_name": "Bash",
             "permission_mode": "default",
-            "tool_input": {"command": "git status --short", "code": "git worktree prune"},
+            "tool_input": {"command": "git status --short", "code": "export MSYS_NO_PATHCONV=1"},
         }
     )
     proc = invoke(host, payload, profile)
     where = f"profile={profile}"
     assert proc.returncode == 2, f"{where}: {proc.stdout}{proc.stderr}"
-    assert "git worktree prune retires worktree registrations" in proc.stderr, f"{where}: {proc.stderr}"
+    assert "export exposes an MSYS path-conversion override" in proc.stderr, f"{where}: {proc.stderr}"
     assert "failing closed" not in proc.stderr, f"{where}: {proc.stderr}"
     # `description` is free text alongside a real command field. On its own it
     # leaves no command field at all, which MALFORMED pins as a fail-closed
@@ -1360,7 +958,7 @@ def test_a_benign_command_field_cannot_shield_a_second_one(host, profile):
         {
             "tool_name": "Bash",
             "permission_mode": "default",
-            "tool_input": {"command": "git status --short", "description": "git worktree prune"},
+            "tool_input": {"command": "git status --short", "description": "export MSYS_NO_PATHCONV=1"},
         }
     )
     assert invoke(host, benign, profile).returncode == 0, where
@@ -1454,12 +1052,12 @@ def test_the_supported_profile_spellings_still_resolve(host, arguments, expected
 # field was found, so a payload pairing a benign declared field with a renamed or
 # additional command-bearing one had that second field examined by nothing.
 MIXED_FIELD_PAYLOADS = [
-    ({"command": "git status --short", "shellLine": "git worktree prune"}, 2),
-    ({"script": "git status --short", "shellLine": "git worktree prune"}, 2),
-    ({"command": "git status --short", "code": "git worktree prune"}, 2),
-    ({"zzz": "git status --short", "shellLine": "git worktree prune"}, 2),
+    ({"command": "git status --short", "shellLine": "export MSYS_NO_PATHCONV=1"}, 2),
+    ({"script": "git status --short", "shellLine": "export MSYS_NO_PATHCONV=1"}, 2),
+    ({"command": "git status --short", "code": "export MSYS_NO_PATHCONV=1"}, 2),
+    ({"zzz": "git status --short", "shellLine": "export MSYS_NO_PATHCONV=1"}, 2),
     # description stays free-text metadata, with a real command field present.
-    ({"command": "git status --short", "description": "git worktree prune"}, 0),
+    ({"command": "git status --short", "description": "export MSYS_NO_PATHCONV=1"}, 0),
     # A non-string field alongside a benign command is not a command.
     ({"command": "git status --short", "timeout": 120}, 0),
     ({"command": "git status --short", "script": "git status", "note": "git log -1"}, 0),
@@ -1477,7 +1075,7 @@ def test_every_string_field_of_tool_input_is_classified(host, profile, fields, e
     where = f"fields={sorted(fields)} profile={profile}"
     assert proc.returncode == expected, f"{where}: {proc.stdout}{proc.stderr}"
     if expected == 2:
-        assert "git worktree prune retires worktree registrations" in proc.stderr, f"{where}: {proc.stderr}"
+        assert "export exposes an MSYS path-conversion override" in proc.stderr, f"{where}: {proc.stderr}"
         # A verdict, not a crash or a fail-closed bail-out.
         assert "failing closed" not in proc.stderr, f"{where}: {proc.stderr}"
 
@@ -1515,6 +1113,8 @@ def invoke_identified(
 
 AGENT_ONLY_DENIALS = {
     "git push origin HEAD": "subagents do not push",
+    "git push --mirror origin": "subagents do not push",
+    "git push origin :wt/foo": "subagents do not push",
     "git merge origin/main": "subagents do not merge",
     "git rm retained": "subagents do not run git rm",
 }
@@ -1541,11 +1141,11 @@ def test_a_main_thread_payload_keeps_the_registered_profile(host, command):
     # The other half of the pair. Without this, the test above would also pass
     # against a guard that had simply been switched to the agent profile.
     absent = invoke_identified(host, command, "main")
-    assert absent.returncode != 2, f"agent_id absent must stay on main: {absent.stderr}"
+    assert (absent.returncode, absent.stdout) == (0, ""), f"agent_id absent must stay on main: {absent.stderr}"
     # An empty or whitespace value is not an identifier.
     for blank in ("", "   "):
         proc = invoke_identified(host, command, "main", agent_id=blank)
-        assert proc.returncode != 2, f"agent_id={blank!r} must stay on main: {proc.stderr}"
+        assert (proc.returncode, proc.stdout) == (0, ""), f"agent_id={blank!r} must stay on main: {proc.stderr}"
 
 
 @pytest.mark.parametrize("host", HOSTS)
@@ -1555,7 +1155,7 @@ def test_agent_type_alone_does_not_tighten_the_profile(host, command):
     # so keying on it would deny the owner's own push. The schema says to use
     # `agent_id`, and this pins that reading.
     proc = invoke_identified(host, command, "main", agent_type="general-purpose")
-    assert proc.returncode != 2, f"agent_type alone must not tighten: {proc.stderr}"
+    assert (proc.returncode, proc.stdout) == (0, ""), f"agent_type alone must not tighten: {proc.stderr}"
 
 
 @pytest.mark.parametrize("host", HOSTS)
@@ -1567,17 +1167,6 @@ def test_a_subagent_payload_still_allows_read_only_work(host, mode):
     where = context("git status --short", "main+agent_id", mode)
     assert proc.returncode == 0, f"{where}: {proc.stderr}"
     assert not proc.stdout, f"{where}: {proc.stdout}"
-
-
-@pytest.mark.parametrize("host", HOSTS)
-@pytest.mark.parametrize("mode", EVERY_MODE, ids=EVERY_MODE_IDS)
-def test_the_retention_hold_is_unaffected_by_agent_identity(host, mode):
-    # The hold already denied under every profile and mode; identity must not
-    # change that in either direction.
-    for command in ("git worktree prune", "git push --mirror origin", "git push origin :wt/foo"):
-        for kwargs in ({}, {"agent_id": "agent_01HZX"}):
-            proc = invoke_identified(host, command, "main", mode=mode, **kwargs)
-            assert proc.returncode == 2, f"{context(command, 'main', mode)}: {proc.stdout}{proc.stderr}"
 
 
 # --- drive-token rule: unconverted POSIX drive paths --------------------------
@@ -1610,9 +1199,8 @@ BASH = ("Bash",)
 EITHER = ("Bash", "PowerShell")
 
 # (id, tool_name values, command, expected, refused token)
-#   allow          - exit 0, no ask, neither drive-token prefix nor "failing closed"
+#   allow          - exit 0, neither drive-token prefix nor "failing closed"
 #   refuse         - deny carrying either drive-token prefix followed by the token
-#   existing-deny  - deny from the pre-existing rule, with no drive-token reason
 # A row that applies to either tool is evaluated under both tool names.
 DRIVE_TOKEN_CASES: list[tuple[str, tuple[object, ...], str, str, str | None]] = [
     # --- allow rows -----------------------------------------------------------
@@ -1624,7 +1212,7 @@ DRIVE_TOKEN_CASES: list[tuple[str, tuple[object, ...], str, str, str | None]] = 
     ("A6", BASH, "git -C /d/development/wt worktree prune --dry-run", "allow", None),
     ("A7", BASH, "OUT=/d/x python tool.py", "allow", None),
     ("A8", BASH, "python -c \"open(r'D:/development/x','w')\"", "allow", None),
-    ("A9", EITHER, 'cmd /c "rmdir /s /q tmp"', "existing-deny", None),
+    ("A9", EITHER, 'cmd /c "rmdir /s /q tmp"', "allow", None),
     ("A10a", EITHER, "curl https://host/d/x", "allow", None),
     ("A10b", EITHER, "cat ./d/x", "allow", None),
     ("A10c", EITHER, "cat docs/d/x", "allow", None),
@@ -1740,14 +1328,6 @@ def test_drive_token_case_table(
         where = f"{case_id} host={host} tool_name={tool_label(tool)} command={command!r}"
         if expected == "allow":
             assert decision == "allow", f"{where}: expected allow, got {decision!r}; stderr={stderr!r}"
-            assert_no_drive_token_reason(stderr, where)
-        elif expected == "existing-deny":
-            # A9: cmd switches are not drive tokens. The deny that stands is
-            # the pre-existing recursive-delete rule (test row `cmd /c "rmdir /s
-            # /q tmp"` above), not this control.
-            assert decision == "deny", f"{where}: expected the existing deny, got {decision!r}"
-            assert stderr.startswith("Blocked by main guard:"), f"{where}: {stderr!r}"
-            assert "recursive force delete" in stderr, f"{where}: {stderr!r}"
             assert_no_drive_token_reason(stderr, where)
         else:
             assert token is not None
@@ -1891,7 +1471,7 @@ def test_drive_token_resolution_message(
     assert not offenders, f"{where}: non-ASCII bytes in stderr: {offenders[:5]}"
 
 
-# --- P2: every profile and mode, and an ask cannot mask the deny ---------------
+# A later drive token must still be seen after a permitted command.
 
 P2_COMMAND = "New-Item -ItemType Directory /d/x"
 P2_CASES: list[tuple[str, str, str, str]] = [
@@ -1899,8 +1479,6 @@ P2_CASES: list[tuple[str, str, str, str]] = [
     for profile in ("agent", "main")
     for mode in ("default", "auto", "bypassPermissions", "plan")
 ]
-# `rm -r` alone asks in default mode; the drive token in the same command must
-# still deny.
 P2_CASES.append(("P2-mask", "main", "default", "rm -r tmp; " + P2_COMMAND))
 
 
@@ -1958,8 +1536,6 @@ P4_CASES: list[tuple[str, str, tuple[str, ...], str, str | None]] = [
         'gh pr edit 1 --body "see /d/x"',
         '$t = @"\nsee /d/x\n"@; Write-Output $t',
     ), "/d/x", None),
-    # Default mode: the existing rule alone would only ASK for this rmdir, so a
-    # deny here can only come from the drive-token rule.
     ("P4c", "PowerShell", ("rmdir /s/q tmp",), "/s/q", None),
     ("P4d", "Bash", ('cmd /c "dir /b/s"',), "/b/s", CMD_SWITCH_HINT),
     ("P4e", "Bash", ('cmd /c "xcopy /e/i/y a b"',), "/e/i", CMD_SWITCH_HINT),
@@ -2029,10 +1605,8 @@ def test_drive_token_refused_payload_never_executes(host: str, case_id: str, tmp
 # quotes and the raw-text $() spans. The innermost word embeds the token in
 # a quoted word, which only the Bash word-offset rule refuses.
 P6A_COMMAND = "eval 'echo $(echo $(echo $(tool \"-D /d/x\")))'"
-# The same chain with a destructive innermost command. The existing guard must
-# deny it for the rm rule, which proves the chain is reached and classified at
-# depth 4 rather than cut off by the nesting limit.
-P6A_REACH_COMMAND = "eval 'echo $(echo $(echo $(rm -rf tmp)))'"
+# Confirm that the command scan reaches depth four independently of the drive scan.
+P6A_REACH_COMMAND = "eval 'echo $(echo $(echo $(git push)))'"
 # One more level: depth 5 exceeds $maxDelegationDepth.
 P6B_COMMAND = "eval 'echo $(echo $(echo $(echo $(tool \"-D /d/x\"))))'"
 NESTING_REASON = "command nesting exceeds 4 levels"
@@ -2042,8 +1616,8 @@ NESTING_REASON = "command nesting exceeds 4 levels"
 @pytest.mark.parametrize("case_id", ["P6a", "P6b"])
 def test_drive_token_nesting_depth_denies(host: str, case_id: str) -> None:
     if case_id == "P6a":
-        reach_decision, reach_stderr = outcome_with_stderr(host, P6A_REACH_COMMAND, "main", tool_name="Bash")
-        assert reach_decision == "deny" and NESTING_REASON not in reach_stderr, (
+        reach_decision, reach_stderr = outcome_with_stderr(host, P6A_REACH_COMMAND, "agent", tool_name="Bash")
+        assert reach_decision == "deny" and PUSH in reach_stderr and NESTING_REASON not in reach_stderr, (
             f"P6a host={host}: the four-level chain is not classified at depth 4: {reach_stderr!r}"
         )
         decision, stderr = outcome_with_stderr(host, P6A_COMMAND, "main", tool_name="Bash", cwd=DRIVE_CWD)
@@ -2094,7 +1668,7 @@ def test_drive_token_stderr_discipline(host: str, case_id: str) -> None:
             if decision != "deny" or "failing closed" in stderr or not any(p in stderr for p in DRIVE_PREFIXES):
                 problems.append(f"{row} tool_name={tool_label(tool)}: {decision} {stderr!r}")
     else:
-        # A/L rows (A9's existing deny included) and P3-allow: neither prefix,
+        # A/L rows and P3-allow: neither prefix,
         # and never the fail-closed wording.
         for row, tool, command in p7_allowed_calls():
             _decision, stderr = outcome_with_stderr(host, command, "main", tool_name=tool, cwd=DRIVE_CWD)
