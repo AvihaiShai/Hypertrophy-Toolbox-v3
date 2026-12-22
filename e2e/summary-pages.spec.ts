@@ -85,8 +85,8 @@ for (const route of [ROUTES.WEEKLY_SUMMARY, ROUTES.SESSION_SUMMARY]) {
     const releaseRefresh = await holdDirectRefresh(page, route);
     await page.goto(route);
     await waitForPageReady(page);
-    // A long fade holds the tip in the state the refresh must meet (#911).
-    await page.addStyleTag({ content: '.tooltip.fade { transition-duration: 2s !important; }' });
+    // The page's own fade lasts about 5 ms. This one outlasts the test, which ends it by hand below (#911).
+    const longFade = await page.addStyleTag({ content: '.tooltip.fade { transition-duration: 60s !important; }' });
     const cell = page.locator('#categories-table-body [data-bs-toggle="tooltip"]').first();
     await expect(cell).toBeVisible();
     const refreshRequest = page.waitForRequest(request =>
@@ -99,17 +99,14 @@ for (const route of [ROUTES.WEEKLY_SUMMARY, ROUTES.SESSION_SUMMARY]) {
     const oldTip = await page.locator('.tooltip.show').elementHandle();
     await page.mouse.move(5, 5);
     await expect(page.locator('.tooltip:not(.show)')).toHaveCount(1);
-    // Bootstrap ends every fade with a transitionend on the tip, even after the tip has left the page.
-    // This listener is added after Bootstrap's own, so it runs once the queued callback has finished.
-    await oldTip!.evaluate(tip => tip.addEventListener('transitionend', () => {
-      (tip as HTMLElement).dataset.fadeEnded = 'true';
-    }));
     releaseRefresh();
     await expect.poll(() => oldCell!.evaluate(element => element.isConnected)).toBe(false);
-    expect(await oldTip!.evaluate(tip => (tip as HTMLElement).dataset.fadeEnded), 'the refresh landed mid-fade').toBeUndefined();
     await expect(page.locator('.tooltip')).toHaveCount(0);
-    await expect.poll(() => oldTip!.evaluate(tip => (tip as HTMLElement).dataset.fadeEnded)).toBe('true');
+    // Bootstrap's own timer ends a fade the same way, even on a tip that has left the page. Its queued
+    // callback runs here, and the guard fails the test if that throws.
+    await oldTip!.evaluate(tip => tip.dispatchEvent(new Event('transitionend')));
 
+    await longFade.evaluate(style => (style as Element).remove());
     await cell.hover();
     await expect(page.locator('.tooltip.show')).toHaveText('Classification based on joint involvement in the exercise');
     await page.mouse.move(5, 5);

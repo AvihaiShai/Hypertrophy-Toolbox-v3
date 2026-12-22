@@ -123,7 +123,7 @@ export function getSubcategoryTooltip(category, subcategory) {
 }
 
 // Bootstrap 5.3.9 queues a callback for the end of each tooltip fade. dispose() sets every field to
-// null but cannot cancel those callbacks, and they then read the null trigger map and throw (#911).
+// null but cannot cancel those callbacks, and one that then reads the null trigger map throws (#911).
 // An active trigger is the state in which they do nothing. Running them early, as toast.js does, is
 // not enough here: a tip that reopened during its fade-out has a second one on a discarded element.
 function disposeTooltip(tooltip) {
