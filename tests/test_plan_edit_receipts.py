@@ -1,10 +1,19 @@
-"""The in-memory receipt store and ``GET /api/plan_edits/<edit_id>``."""
+"""The in-memory receipt store, ``GET /api/plan_edits/<edit_id>`` and the
+receipts that ``POST /remove_exercise`` leaves (#905).
+"""
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from threading import Barrier, Event
+from time import monotonic, sleep
 from uuid import uuid4
 
 import pytest
 
+import utils.config
+from utils import workout_plan_service
+from utils.database import DatabaseHandler
+from utils.plan_action_transaction import plan_action_transaction
 from utils.plan_edit_receipts import (
     EditIdReused,
     PlanEditReceipts,
@@ -165,3 +174,146 @@ class TestLookupRoute:
         response = client.get("/api/plan_edits/short")
         assert response.status_code == 400
         assert response.get_json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+class TestRemoveExerciseReceipt:
+    @pytest.fixture
+    def rows(self, clean_db, exercise_factory, workout_plan_factory):
+        for name in ("Bench Press", "Cable Fly", "Pull Up"):
+            exercise_factory(name)
+        return [workout_plan_factory(exercise_name=name, routine="Push")
+                for name in ("Bench Press", "Cable Fly")]
+
+    @staticmethod
+    def _remove(client, row_id, edit_id=None):
+        headers = {} if edit_id is None else {"X-Plan-Edit-ID": edit_id}
+        return client.post("/remove_exercise", json={"id": row_id}, headers=headers)
+
+    @staticmethod
+    def _receipt(client, edit_id):
+        return client.get(f"/api/plan_edits/{edit_id}").get_json()["data"]
+
+    @staticmethod
+    def _ids():
+        with DatabaseHandler() as db:
+            return [row["id"] for row in db.fetch_all("SELECT id FROM user_selection ORDER BY id")]
+
+    def test_the_receipt_is_the_exact_reply(self, client, rows, workout_plan_factory):
+        edit_id = uuid4().hex
+        reply = self._remove(client, rows[0], edit_id)
+        assert reply.status_code == 200
+        assert reply.get_json()["data"] == {"remaining_ids": [rows[1]]}
+
+        # Later edits must not leak into what the removal saw.
+        added = workout_plan_factory(exercise_name="Pull Up", routine="Push")
+        assert self._remove(client, rows[1]).status_code == 200
+        assert self._ids() == [added]
+        assert self._receipt(client, edit_id) == {
+            "state": "committed", "response": reply.get_json()}
+
+    def test_a_client_without_an_id_is_unchanged(self, client, rows):
+        before = dict(plan_edit_receipts._committed)
+        reply = self._remove(client, rows[0])
+        assert reply.status_code == 200
+        assert set(reply.get_json()) == {"ok", "status", "message", "data", "requestId"}
+        assert dict(plan_edit_receipts._committed) == before
+
+    def test_an_invalid_id_is_refused_before_any_write(self, client, rows):
+        for edit_id in ("", "short", "a" * 65, "a b" * 8):
+            reply = self._remove(client, rows[0], edit_id)
+            assert reply.status_code == 400
+            assert reply.get_json()["error"]["code"] == "VALIDATION_ERROR"
+        assert self._ids() == rows
+
+    def test_a_reused_id_removes_nothing(self, client, rows):
+        edit_id = uuid4().hex
+        reply = self._remove(client, rows[0], edit_id)
+        for row_id in rows:
+            again = self._remove(client, row_id, edit_id)
+            assert again.status_code == 409
+            assert again.get_json()["error"]["code"] == "EDIT_ID_REUSED"
+        assert self._ids() == [rows[1]]
+        assert self._receipt(client, edit_id)["response"] == reply.get_json()
+
+    def test_a_missing_row_leaves_no_receipt(self, client, rows):
+        edit_id = uuid4().hex
+        assert self._remove(client, 99999, edit_id).status_code == 404
+        assert self._receipt(client, edit_id)["state"] == "unknown"
+
+    @pytest.mark.parametrize("failure", ["delete", "commit"])
+    def test_a_rolled_back_removal_leaves_no_receipt(
+        self, client, rows, clean_db, monkeypatch, failure
+    ):
+        if failure == "delete":
+            clean_db.execute_query(
+                "CREATE TRIGGER fail_delete BEFORE DELETE ON user_selection "
+                "BEGIN SELECT RAISE(ABORT, 'injected failure'); END"
+            )
+        else:
+            @contextmanager
+            def failing_commit():
+                with plan_action_transaction() as db:
+                    yield db
+                    raise sqlite3.OperationalError("disk I/O error")
+
+            monkeypatch.setattr(workout_plan_service, "plan_action_transaction", failing_commit)
+        edit_id = uuid4().hex
+        assert self._remove(client, rows[0], edit_id).status_code == 500
+        assert self._receipt(client, edit_id) == {"state": "unknown", "response": None}
+        assert self._ids() == rows
+
+    def test_the_removal_is_only_pending_inside_its_transaction(self, client, rows, monkeypatch):
+        edit_id = uuid4().hex
+        seen = []
+
+        @contextmanager
+        def watched():
+            with plan_action_transaction() as db:
+                yield db
+                # Every statement has run and nothing is committed yet.
+                assert db.connection.in_transaction
+                seen.append(plan_edit_receipts.lookup(edit_id))
+            seen.append(plan_edit_receipts.lookup(edit_id))
+
+        monkeypatch.setattr(workout_plan_service, "plan_action_transaction", watched)
+        assert self._remove(client, rows[0], edit_id).status_code == 200
+        assert seen == [("pending", None)] * 2
+        assert self._receipt(client, edit_id)["state"] == "committed"
+
+    def test_a_lookup_can_overtake_a_removal_waiting_for_the_database(self, app, client, rows):
+        edit_id = uuid4().hex
+        writer = sqlite3.connect(utils.config.DB_FILE, isolation_level=None)
+        try:
+            writer.execute("BEGIN IMMEDIATE")
+            with ThreadPoolExecutor(1) as pool:
+                try:
+                    removal = pool.submit(self._remove, app.test_client(), rows[0], edit_id)
+                    deadline = monotonic() + 10
+                    while self._receipt(client, edit_id)["state"] == "unknown":
+                        assert monotonic() < deadline, "the removal never started"
+                        sleep(0.01)
+                    assert self._receipt(client, edit_id) == {"state": "pending", "response": None}
+                    assert not removal.done()
+                finally:
+                    writer.execute("ROLLBACK")
+                reply = removal.result(timeout=30)
+        finally:
+            writer.close()
+        assert reply.status_code == 200
+        assert self._receipt(client, edit_id) == {
+            "state": "committed", "response": reply.get_json()}
+
+    @pytest.mark.parametrize("order", ["before", "after"])
+    def test_the_receipt_tells_a_surviving_routine_from_a_recreated_one(
+        self, client, rows, workout_plan_factory, order
+    ):
+        """#905 with #912: another tab adds x around the removal of the last known row."""
+        self._remove(client, rows[1])
+        edit_id = uuid4().hex
+        added = []
+        if order == "before":
+            added.append(workout_plan_factory(exercise_name="Pull Up", routine="Push"))
+        self._remove(client, rows[0], edit_id)  # the page never sees this reply
+        if order == "after":
+            workout_plan_factory(exercise_name="Pull Up", routine="Push")
+        assert self._receipt(client, edit_id)["response"]["data"] == {"remaining_ids": added}

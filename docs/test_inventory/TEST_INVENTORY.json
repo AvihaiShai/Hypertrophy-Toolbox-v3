@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1046
+      "tests": 1050
     },
     "specs": [
       {
@@ -249,15 +249,15 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 168
+        "tests": 172
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1340
+    "total_tests": 1344
   },
   "pytest": {
-    "collected_deterministic": 6661,
-    "deterministic_files": 182,
+    "collected_deterministic": 6692,
+    "deterministic_files": 183,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -642,6 +642,10 @@
         "tests": 19
       },
       {
+        "file": "tests/test_plan_edit_receipts.py",
+        "tests": 31
+      },
+      {
         "file": "tests/test_plan_generator.py",
         "tests": 56
       },
@@ -998,7 +1002,7 @@
         "tests": 41
       }
     ],
-    "total_files": 183
+    "total_files": 184
   },
   "schema_version": 2,
   "vitest": {
@@ -1468,8 +1472,96 @@
         "name": "conversion and draft precision > shows physical limits in the confirmed system without altering other errors"
       },
       {
+        "file": "static/js/modules/__tests__/plan-edit-receipts.test.js",
+        "name": "creates distinct ids in the format the server accepts"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-edit-receipts.test.js",
+        "name": "gives up after three reads on a committed state without a response"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-edit-receipts.test.js",
+        "name": "gives up after three reads on a malformed answer"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-edit-receipts.test.js",
+        "name": "gives up after three reads on an unreachable server"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-edit-receipts.test.js",
+        "name": "gives up after three reads on no receipt"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-edit-receipts.test.js",
+        "name": "gives up when the edit rolls back after running"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-edit-receipts.test.js",
+        "name": "returns the saved response with one silent read"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-edit-receipts.test.js",
+        "name": "stops waiting for an edit that never finishes"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-edit-receipts.test.js",
+        "name": "treats EDIT_ID_REUSED as an unknown outcome: true"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-edit-receipts.test.js",
+        "name": "treats INTERNAL_ERROR as an unknown outcome: false"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-edit-receipts.test.js",
+        "name": "treats NETWORK_ERROR as an unknown outcome: true"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-edit-receipts.test.js",
+        "name": "treats NOT_FOUND as an unknown outcome: false"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-edit-receipts.test.js",
+        "name": "treats VALIDATION_ERROR as an unknown outcome: false"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-edit-receipts.test.js",
+        "name": "tries again when the lookup fails"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-edit-receipts.test.js",
+        "name": "tries again when the request has not arrived yet"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-edit-receipts.test.js",
+        "name": "waits while the original request is still running"
+      },
+      {
         "file": "static/js/modules/__tests__/plan-membership.test.js",
         "name": "T57 seed 49 keeps a live count when a generated plan was not persisted"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-membership.test.js",
+        "name": "a removal whose reply is lost (#905) > does not look up an outcome the server reported"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-membership.test.js",
+        "name": "a removal whose reply is lost (#905) > holds a later Starter Plan until the outcome is known"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-membership.test.js",
+        "name": "a removal whose reply is lost (#905) > settles from its receipt after EDIT_ID_REUSED, without a second POST"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-membership.test.js",
+        "name": "a removal whose reply is lost (#905) > settles from its receipt after NETWORK_ERROR, without a second POST"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-membership.test.js",
+        "name": "a removal whose reply is lost (#905) > stays unknown, not refused, when no receipt is found"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-membership.test.js",
+        "name": "a removal whose reply is lost (#905) > uses a new id for every removal and none for other edits"
       },
       {
         "file": "static/js/modules/__tests__/plan-membership.test.js",
@@ -2361,6 +2453,22 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "T63 seed 49993 later local edits cannot vouch for the swap (lost reply: false, removes the swapped row: false)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "T63 seed 49993 later local edits cannot vouch for the swap (lost reply: false, removes the swapped row: true)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "T63 seed 49993 later local edits cannot vouch for the swap (lost reply: true, removes the swapped row: false)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "T63 seed 49993 later local edits cannot vouch for the swap (lost reply: true, removes the swapped row: true)"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
         "name": "T64 continuous during a delayed removal, add started first: false"
       },
       {
@@ -2382,6 +2490,22 @@
       {
         "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
         "name": "T64 recreated during a delayed removal, add started first: true"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "T69 this tab added a row after its last removal: a lost reply settles as if it had arrived"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "T69 this tab added a row before the removal: a lost reply settles as if it had arrived"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "T70 another tab added a row after the removal: a lost reply settles as if it had arrived"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
+        "name": "T70 another tab added a row before the removal: a lost reply settles as if it had arrived"
       },
       {
         "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
@@ -3575,7 +3699,11 @@
         "file": "static/js/modules/__tests__/measurement-units.test.js"
       },
       {
-        "cases": 3,
+        "cases": 16,
+        "file": "static/js/modules/__tests__/plan-edit-receipts.test.js"
+      },
+      {
+        "cases": 9,
         "file": "static/js/modules/__tests__/plan-membership.test.js"
       },
       {
@@ -3615,7 +3743,7 @@
         "file": "static/js/modules/__tests__/volume-splitter.test.js"
       },
       {
-        "cases": 15,
+        "cases": 23,
         "file": "static/js/modules/__tests__/week-counts-schedules.test.js"
       },
       {
@@ -3647,7 +3775,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 635,
-    "total_files": 25
+    "total_cases": 665,
+    "total_files": 26
   }
 }

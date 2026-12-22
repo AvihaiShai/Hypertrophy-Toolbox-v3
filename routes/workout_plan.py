@@ -15,7 +15,12 @@ from utils import workout_plan_service as plan_service
 from utils.measurement_units import get_measurement_system
 from utils.logger import get_logger
 from utils.movement_patterns import derive_missing_patterns
-from utils.plan_edit_receipts import is_valid_edit_id, plan_edit_receipts
+from utils.plan_edit_receipts import (
+    EDIT_ID_HEADER,
+    EditIdReused,
+    is_valid_edit_id,
+    plan_edit_receipts,
+)
 from utils.filter_values import catalog_option_kind, fetch_filter_values
 from utils.plan_generator import GENERATOR_ROUTINE_PROGRAMS, generate_starter_plan
 from utils import schema_registry
@@ -299,9 +304,20 @@ def remove_exercise():
         if not exercise_id or not str(exercise_id).isdigit():
             return error_response("VALIDATION_ERROR", "Invalid exercise ID", 400)
 
-        removed = plan_service.remove_plan_exercise(exercise_id)
-        if removed is None:
-            return error_response("NOT_FOUND", f"Exercise with ID {exercise_id} not found", 404)
+        edit_id = request.headers.get(EDIT_ID_HEADER)
+        if edit_id is not None and not is_valid_edit_id(edit_id):
+            return error_response("VALIDATION_ERROR", "Invalid edit ID", 400)
+
+        with plan_edit_receipts.track(edit_id) as save_receipt:
+            removed = plan_service.remove_plan_exercise(exercise_id)
+            if removed is None:
+                return error_response("NOT_FOUND", f"Exercise with ID {exercise_id} not found", 404)
+            # The delete has committed. Keep its reply in case the page never gets it.
+            response = success_response(
+                data={"remaining_ids": removed.remaining_ids},
+                message="Exercise removed successfully",
+            )
+            save_receipt(response)
 
         logger.info(
             "Exercise removed from workout plan",
@@ -310,10 +326,9 @@ def remove_exercise():
                 'exercise': removed.exercise
             }
         )
-        return jsonify(success_response(
-            data={"remaining_ids": removed.remaining_ids},
-            message="Exercise removed successfully",
-        ))
+        return jsonify(response)
+    except EditIdReused:
+        return error_response("EDIT_ID_REUSED", "This edit was already sent", 409)
     except Exception as e:
         logger.exception(
             "Error removing exercise",

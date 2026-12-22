@@ -4887,6 +4887,104 @@ test.describe('Routine Review', () => {
         });
       }
 
+      test.describe('a removal whose reply is lost (#905)', () => {
+        test.use({
+          consoleAllowlist: { expected: [
+            {
+              match: 'Failed to load resource: net::ERR_CONNECTION_RESET',
+              reason: 'Chromium reports the deliberately dropped reply to /remove_exercise',
+            },
+            {
+              match: /^\[req_\d+_[a-z0-9]+\] API Error \(final\): \{url: \/remove_exercise, method: POST, error: Object\}$/,
+              reason: 'fetch-wrapper.js reports the dropped reply to /remove_exercise',
+            },
+            {
+              match: /^Error removing exercise: \{code: NETWORK_ERROR, message: Failed to fetch, requestId: req_\d+_[a-z0-9]+\}$/,
+              reason: 'exercises.js reports the removal whose outcome could not be established',
+            },
+          ] },
+        });
+
+        // The server commits the removal, but the connection drops before its reply.
+        // Without its edit id the server keeps no receipt, as after a restart.
+        async function removeAndLoseReply(page: Page, id: number, { receipt = true } = {}) {
+          const posts: string[] = [];
+          page.on('request', request => {
+            if (new URL(request.url()).pathname === API_ENDPOINTS.REMOVE_EXERCISE) posts.push(request.url());
+          });
+          const held = await holdNextRoute(page, '**' + API_ENDPOINTS.REMOVE_EXERCISE);
+          await planRow(page, id).getByRole('button', { name: 'Remove' }).click();
+          const route = await held.next;
+          const headers = await route.request().allHeaders();
+          expect(headers['x-plan-edit-id']).toMatch(/^[0-9a-f]{32}$/);
+          if (!receipt) delete headers['x-plan-edit-id'];
+          expect((await route.fetch({ headers })).ok()).toBe(true);
+          return { posts, drop: () => route.abort('connectionreset') };
+        }
+
+        for (const receipt of [true, false]) {
+          const outcome = receipt ? 'keeps the count from its receipt' : 'resets the count without a receipt';
+          test(`T69: a row added before the lost removal ${outcome}`, async ({ page }) => {
+            await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+            const [original] = await planData(page.request);
+            await loadPlan(page);
+            const finish = await startPreview(page, false);
+            const table = await holdRequest(page, '**/get_workout_plan', 'GET');
+            const review = await holdRequest(page, '**/api/routine_review', 'GET');
+            let posts: string[] = [];
+            try {
+              await submitThroughForm(page, 'Barbell Curl', 2, 'Workout A');
+              const removal = await removeAndLoseReply(page, original.id, { receipt });
+              posts = removal.posts;
+              await removal.drop();
+              await expectToast(page, receipt ? 'Exercise removed successfully' : 'Unable to remove exercise');
+            } finally {
+              table.release();
+              review.release();
+            }
+            if (!receipt) await page.evaluate(() => (window as unknown as PlanReads).fetchWorkoutPlan());
+            await finish();
+            await expect(planRows(page).locator('.exercise-name')).toHaveText('Barbell Curl');
+            await expectWeekCounts(page, [[LABEL_A, receipt ? '2' : '0']]);
+            await expectWeekText(page, [receipt ? '4 prescribed sets' : WEEK_PROMPT]);
+            expect(posts, 'the removal is never sent again').toHaveLength(1);
+          });
+        }
+
+        for (const order of ['before', 'after']) {
+          test(`T70: a second tab adds a row ${order} the lost removal of the last row this tab knows`, async ({ page, context }) => {
+            const before = order === 'before';
+            await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+            const [original] = await planData(page.request);
+            await loadPlan(page);
+            const finish = await startPreview(page, false);
+            const other = await context.newPage();
+            let posts: string[] = [];
+            try {
+              await loadPlan(other);
+              if (before) await addThroughForm(other, REVIEW_PULL_UPS, 4);
+              const removal = await removeAndLoseReply(page, original.id);
+              posts = removal.posts;
+              if (!before) {
+                expect(await planData(page.request)).toHaveLength(0);
+                await addThroughForm(other, REVIEW_PULL_UPS, 4);
+              }
+              expect(await cachedPlanIds(page)).toEqual([original.id]);
+              await removal.drop();
+              await expectToast(page, 'Exercise removed successfully');
+            } finally {
+              await other.close();
+            }
+            await expect(planRows(page).locator('.exercise-name')).toHaveText(REVIEW_PULL_UPS);
+            await finish();
+            await expectWeekCounts(page, [[LABEL_A, before ? '2' : '0']]);
+            await expectWeekText(page, [before ? '8 prescribed sets' : WEEK_PROMPT],
+              [before ? WEEK_PROMPT : '8 prescribed sets']);
+            expect(posts, 'the removal is never sent again').toHaveLength(1);
+          });
+        }
+      });
+
       for (const closed of [false, true]) {
         const state = closed ? 'closed' : 'open';
 

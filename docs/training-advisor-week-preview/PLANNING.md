@@ -770,7 +770,7 @@ Nothing is missing, so no server addition is needed. Reasons for the browser:
 
 The owner directed implementation of model v2.2 on `3f020349` following the #885 Section 0 approval and the decision to return the inserted row ID.
 
-Preserve criteria 18–24 with the review open or closed. A count lasts while its routine continues. Emptying or replacing the routine ends that count even if the name returns. T36, T48, the lost remove in C6/T49 and the separately approved T52 (resolved by #912 on 2026-12-22) allow conservative resets for this release. No stale count may transfer to a replacement. No persistence, schema change, new endpoint or change to Routine Review GET/POST. Separate work covers request timeouts and [lost remove responses](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/905).
+Preserve criteria 18–24 with the review open or closed. A count lasts while its routine continues. Emptying or replacing the routine ends that count even if the name returns. T36, T48, the lost remove in C6/T49 (resolved by #905 on 2026-12-22, except when no receipt is found) and the separately approved T52 (resolved by #912 on 2026-12-22) allow conservative resets for this release. No stale count may transfer to a replacement. No persistence, schema change, new endpoint or change to Routine Review GET/POST. Separate work covers request timeouts and [lost remove responses](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/905).
 
 The week arithmetic in `week-preview.js` stays unchanged. With a three-set bench and a two-set curl at count 2, removing the curl should change 10 prescribed sets to 6. A delayed confirmation currently can erase all 10. Recreating the routine must instead start at 0. The PR migration note must describe the count behavior and additive response below.
 
@@ -828,7 +828,7 @@ The week arithmetic in `week-preview.js` stays unchanged. With a three-set bench
 | T27 | C3, remove a1 then add x | server adds first | 0 | M2 |
 | T28 | C4, add x then clear | server clears first, x survives | 0 | M2, M3 |
 | T29 | C5, add duplicate then delete a1 | server accepts or rejects add | keep on successful add, 0 on rejection | M2 |
-| T30 | C6, committed edit loses reply | read after network error | extra row or surviving anchor keeps count, lost remove with no anchor resets it (#905) | M5 |
+| T30 | C6, committed edit loses reply | read after network error | extra row or surviving anchor keeps count, lost remove with no anchor resets it only if its receipt cannot be found (#905) | M5 |
 | T31 | C7, last row removed | change count before redraw | refuse, show 0 | M6 |
 | T32 | C8, overlapping reads | no edits during either read | newest start wins | M4 |
 | T33 | C9, ordinary edit pending | change count | store on current generation, wait for fresh totals | M6, M7 |
@@ -847,7 +847,7 @@ The week arithmetic in `week-preview.js` stays unchanged. With a three-set bench
 | T46 | T44 with another tab's overwrite in place of the Starter Plan | | 0 | M5(b) |
 | T47 | Another tab removes a2, a1 survives, this page adds x | read {a1, x} | keep (anchor a1 survives) | M5(a) |
 | T48 | Another tab removes a1 (E's only anchor row) after this page added x, E never empty | read {x} | **0**: owner-accepted under T36, 2026-12-13 (no row from the last read survives, another tab removed one, E never empty) | M5, T36 |
-| T49 | Lost **remove** response for a1 after this page added x (C6) | read {x} | **0** (conservative, owner-accepted for this release, 2026-12-13, #905) | M5, C6 |
+| T49 | Lost **remove** response for a1 after this page added x (C6) | read {x} | **0** (conservative, owner-accepted for this release, 2026-12-13, #905). Since 2026-12-22 this applies only without a receipt. With one, the count stays (T69) | M5, C6 |
 | T50 | Lost remove response for E's **last** row, then this page adds x | read {x} | 0 (correct by intent, shows why C6 cannot be excused) | M5 |
 
 **Sequence and expected gates**
@@ -949,6 +949,17 @@ The original `week-counts-schedules.test.js` run at `5a6e57c0` checked seeds 1�
 
 **T52 resolution, 2026-12-22.** #912 resolves this accepted limitation. A successful `POST /remove_exercise` now returns `data.remaining_ids`, the IDs still in the removed row's routine, read in the delete's transaction. The evidence is what the server held at the delete. If a row this page did not add after the removal remained, the count stays. If none remained, it resets to 0. Rows this page added in a request started after the removal do not count as survivors, and neither do rows inserted after one of those. When the outcome of such an add is unknown, the count resets. When several removals overlap, the list from the last one to commit decides. The T68 cases in `week-counts.test.js` cover these orders. A reply without the field resets it as before. T36, T48, T63 and the lost remove reply (#905) are unchanged.
 
+**Lost remove reply resolution, 2026-12-22.** #905 resolves T49 when the server still holds the removal's receipt. Each removal carries a new ID, and the server saves its success response under that ID after the delete commits. When the reply is lost, `postPlanEdit` reads the receipt and settles the removal exactly as the reply would have. The saved response includes #912's `remaining_ids`, so the receipt also tells a surviving routine from a recreated one. The page never sends the removal again. It waits up to 35 seconds while the removal is `pending` and allows three reads, over about one second, that find nothing. If the outcome is still unknown, it keeps the T49 reset. That happens after a server restart, after 300 seconds, after 256 newer removals, or when the server cannot be reached. A lost Starter Plan, Clear Plan or add reply is handled as before.
+
+| Case | Order | Expected with the reply lost |
+|---|---|---|
+| T69 | This page adds x to A = {a1}, then removes a1. | 2, or 0 without a receipt |
+| T69 | This page removes a1, then adds x. | 0 |
+| T70 | Another tab adds x to A = {a1} before this page removes a1 without refreshing. | 2 |
+| T70 | Another tab adds x after that removal. | 0 |
+
+The generated-schedule test no longer excuses lost remove replies. That exception had also hidden seed 49993, which resets with or without the lost reply. This page replaces the last original row, another tab swaps that replacement for its own row, and this page edits A again before a read. It is a T63 reset with later local edits, so the reference now records T63 when the swap happens. The pinned T63 seeds are 18476, 32616, 48117 and 49993.
+
 **Local verification on the candidate based on `3f020349`.** Full pytest passed 7,911 with 8 skipped. Vitest passed 494 after adding T52. The targeted Chromium selection passed 394. The full Chromium run passed 1,305 across functional, backup, erase, fatigue, desktop contract and visual stages with one worker and no retries. These counts exclude the separate T52 diagnostic. TypeScript, Pyright baseline, blocking flake8 and inventory checks passed. Stylelint reported 58 warnings and no errors in the unchanged Workout Plan stylesheet. The synthetic smoke check returned 20 sets on All and 38 at counts 2 and 1, with no count requests or saved changes. All eight Windows open-preview images matched the previous capture bytes. Linux checks, fresh owner sign-off and independent implementation reviews remain pending.
 
 ### Starter Plan write ordering and regression evidence (2026-12-14)
@@ -984,7 +995,7 @@ The reference checks that an external removal took a row from the previous read 
 
 The test results and pending actions above describe earlier revisions. See [PR #887](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/887) for final verification, approvals and follow-up issues.
 
-Docs retention at closeout: keep active — `docs/training-advisor-week-preview/PLANNING.md`. ADR-017 and `docs/product/APP_FLOW.md` describe the feature. The transition table and accepted limits remain relevant to #905 and #912.
+Docs retention at closeout: keep active — `docs/training-advisor-week-preview/PLANNING.md`. ADR-017 and `docs/product/APP_FLOW.md` describe the feature. The transition table and accepted limits remain relevant after #905 and #912.
 
 ## T64 amendment — overlapping edits in two tabs (2026-12-14)
 

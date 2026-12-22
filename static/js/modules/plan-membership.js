@@ -1,6 +1,7 @@
 // Register with the review at request start. Waiting until the usual
 // post-save notification loses the ordering of concurrent edits.
 import { api } from './fetch-wrapper.js';
+import { EDIT_ID_HEADER, newEditId, outcomeUnknown, recoverEdit } from './plan-edit-receipts.js';
 import { entryOf } from './week-preview.js';
 
 const observers = new Set();
@@ -44,6 +45,20 @@ const kinds = {
     '/generate_starter_plan': 'starter',
 };
 
+// A remove can commit and lose its reply. Its saved receipt then settles it
+// exactly as the reply would have. Without one, the outcome stays unknown.
+async function postRemove(url, payload, options) {
+    const editId = newEditId();
+    const headers = { ...options?.headers, [EDIT_ID_HEADER]: editId };
+    try {
+        return await api.post(url, payload, { ...options, headers });
+    } catch (error) {
+        const response = outcomeUnknown(error) ? await recoverEdit(editId) : null;
+        if (response) return response;
+        throw error;
+    }
+}
+
 export async function postPlanEdit(url, payload, options) {
     const kind = kinds[url];
     let key = payload?.id;
@@ -55,7 +70,7 @@ export async function postPlanEdit(url, payload, options) {
     // Keep other writes on their intended side of it, even on a lost reply.
     // Ordinary edits between Starter Plans can still run concurrently.
     const wait = kind === 'starter' && writes.size ? Promise.allSettled(writes) : starter;
-    const post = async () => api.post(url, payload, options);
+    const post = async () => (kind === 'remove' ? postRemove : api.post)(url, payload, options);
     const request = wait ? wait.then(post, post) : post();
     writes.add(request);
     if (kind === 'starter') starter = request;

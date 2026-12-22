@@ -4,7 +4,17 @@ import { observeMembership, postPlanEdit } from '../plan-membership.js';
 
 // Run the page's actual write path. The simulated network sees a request
 // only when the browser sends it. The reference never sees the client queue.
-vi.mock('../fetch-wrapper.js', () => ({ api: { post: (url, payload, send) => send() } }));
+// Every committed removal leaves a receipt, as routes/workout_plan.py does.
+const receipts = vi.hoisted(() => new Map());
+vi.mock('../fetch-wrapper.js', () => ({ api: {
+    post: (url, payload, { send, headers }) => send(headers?.['X-Plan-Edit-ID']),
+    get: async url => {
+        const response = receipts.get(url.split('/').pop());
+        return { data: response ? { state: 'committed', response } : { state: 'unknown', response: null } };
+    },
+} }));
+// Retry a missing receipt at once: the simulated server has already finished.
+vi.stubGlobal('setTimeout', callback => queueMicrotask(callback));
 
 const current = 'GYM - Full Body - Workout A';
 const legacy = 'A';
@@ -85,20 +95,24 @@ function send(edit) {
         overwrite: ['/generate_starter_plan', { overwrite: true, persist: true, training_days: 1 }],
         generate: ['/generate_starter_plan', { overwrite: false, persist: true, training_days: 1 }],
     }[op];
-    return postPlanEdit(url, payload, () => new Promise((resolve, reject) => {
+    const dispatch = editId => new Promise((resolve, reject) => {
         edit.replyNow = () => {
+            const removed = { data: { remaining_ids: edit.remaining } };
+            if (op === 'remove' && !edit.fail) receipts.set(editId, removed);
             // The server refuses an addition it doesn't save.
             if (edit.fail && op === 'add') reject({ code: 'VALIDATION_ERROR' });
             else if (edit.fail || edit.lost) reject({ code: 'NETWORK_ERROR' });
-            else if (op === 'remove') resolve({ data: { remaining_ids: edit.remaining } });
+            else if (op === 'remove') resolve(removed);
             else if (starter(op)) resolve({ data: { routines: { [edit.name]: [] }, persisted: !edit.notSaved } });
             else resolve({ data: { id: edit.id, peer_ids: edit.peers } });
         };
-    })).then(() => true, () => false);
+    });
+    return postPlanEdit(url, payload, { send: dispatch }).then(() => true, () => false);
 }
 
 async function replay({ names, trace }, stats) {
     let next = 0;
+    receipts.clear();
     const model = createWeekCounts();
     const server = new Map(names.map(name => [++next, name]));
     const expected = new Map(names.map(name => [name, 2]));
@@ -106,19 +120,13 @@ async function replay({ names, trace }, stats) {
     for (const name of names) model.set(name, 2);
     const uncertain = new Map();
     const unseenAdds = new Set();
-    const confirmedAdds = new Map();
-    const removedByOther = new Set();
+    const confirmedAdds = new Set();
+    // T63: another tab removed the last row this page knew in a live generation
+    // and left only rows this page has not seen. Until the next read, no later
+    // edit by this page can show that the routine never emptied.
+    const swapped = new Set();
     let previous = new Map(server);
     let intent = new Map(server);
-
-    // T63 requires a still-live generation, all its confirmed replacements
-    // removed by another tab and an unseen addition in their place.
-    function replacedByOther(name) {
-        const replacements = [...confirmedAdds].filter(([, routine]) => routine === name);
-        return replacements.length > 0
-            && replacements.every(([id]) => removedByOther.has(id) && !server.has(id))
-            && [...unseenAdds].some(id => server.get(id) === name);
-    }
 
     function reconcile() {
         if (!model.beginRead()(server)) throw Error('final read rejected');
@@ -132,7 +140,7 @@ async function replay({ names, trace }, stats) {
             const want = expected.get(name) ?? 0;
             if (count !== want) {
                 if (count) throw Error('stale count on ' + name);
-                const reason = uncertain.get(name) ?? (replacedByOther(name) ? 'T63' : null);
+                const reason = uncertain.get(name) ?? (swapped.has(name) ? 'T63' : null);
                 const survived = [...previous].some(([id, routine]) => routine === name && server.has(id));
                 if (!reason || survived) throw Error('lost live count on ' + name);
                 stats[reason]++;
@@ -142,7 +150,7 @@ async function replay({ names, trace }, stats) {
         uncertain.clear();
         unseenAdds.clear();
         confirmedAdds.clear();
-        removedByOther.clear();
+        swapped.clear();
         previous = new Map(server);
         intent = new Map(server);
     }
@@ -198,7 +206,10 @@ async function replay({ names, trace }, stats) {
                         edit.replyNow();
                         delete edit.replyNow;
                         const ok = await edit.done;
-                        if (ok === Boolean(edit.fail || edit.lost)) throw Error('wrong request outcome');
+                        // Only a removal can recover its lost reply.
+                        const settled = !edit.fail && (!edit.lost || edit.op === 'remove');
+                        if (ok !== settled) throw Error('wrong request outcome');
+                        if (edit.op === 'remove' && edit.lost && !edit.fail) stats.recovered++;
                         if (--left) {
                             stats.partial++;
                             partial ||= model.beginRead()(server);
@@ -215,13 +226,16 @@ async function replay({ names, trace }, stats) {
             // including committed writes whose response never reached this page.
             for (const edit of external ? execution : requests) {
                 if (edit.fail || edit.notSaved) continue;
-                if (edit.op === 'remove' && ((edit.external && previous.has(edit.id)) || edit.lost)) {
-                    uncertain.set(edit.name, edit.external ? 'external' : 'lostReply');
+                if (edit.op === 'remove' && edit.external && previous.has(edit.id)) {
+                    uncertain.set(edit.name, 'external');
                 }
                 if (edit.external && edit.op === 'add') unseenAdds.add(edit.id);
-                if (!edit.external && edit.op === 'add') confirmedAdds.set(edit.id, edit.name);
-                if (edit.external && edit.op === 'remove') removedByOther.add(edit.id);
+                if (!edit.external && edit.op === 'add') confirmedAdds.add(edit.id);
                 apply(intent, edit, name => expected.delete(name));
+                if (edit.external && edit.op === 'remove' && confirmedAdds.has(edit.id)) {
+                    const left = [...intent].filter(([, name]) => name === edit.name);
+                    if (left.length && left.every(([id]) => unseenAdds.has(id))) swapped.add(edit.name);
+                }
             }
             if (read) {
                 reconcile();
@@ -294,6 +308,26 @@ it('T63 only excuses a continuous external replacement of all confirmed rows', a
     }
 });
 
+// Another tab swaps this page's only replacement for its own row, then this page
+// adds again. That addition overlaps only rows this page has never seen, so it
+// cannot show whether the routine emptied. A lost reply changes nothing here:
+// before #905 its own exception hid this seed.
+it.each([
+    [false, false], [true, false], [false, true], [true, true],
+])('T63 seed 49993 later local edits cannot vouch for the swap (lost reply: %s, removes the swapped row: %s)', async (lost, removes) => {
+    const name = 'A_gen12';
+    const stats = { T63: 0, recovered: 0 };
+    await replay({ names: [name], trace: [
+        { batch: [{ name, op: 'add', execution: 1 }, { name, op: 'remove', execution: 2, lost }] },
+        { batch: [
+            { name, op: 'add', external: true, execution: 1 },
+            { name, op: 'remove', external: true, execution: 2 },
+        ] },
+        { batch: [{ name, op: 'add', execution: 1 }, ...(removes ? [{ name, op: 'remove', execution: 2 }] : [])], read: true },
+    ] }, stats);
+    expect(stats).toMatchObject({ T63: 1, recovered: lost ? 1 : 0 });
+});
+
 // Both edits are in flight in tab 1. Tab 2 can commit a write between
 // their server executions, even when tab 1 started the addition first.
 for (const order of ['continuous', 'recreated', 'overwritten']) {
@@ -334,8 +368,50 @@ for (const order of ['continuous', 'recreated', 'overwritten']) {
     });
 }
 
+// #905: the reply to a committed removal never arrives. Combined with #912, the
+// receipt also has to say whether another tab's row was there at the delete.
+it.each([
+    ['T69 this tab added a row before the removal', 'local', 2],
+    ['T69 this tab added a row after its last removal', 'recreated', 0],
+    ['T70 another tab added a row before the removal', 'before', 2],
+    ['T70 another tab added a row after the removal', 'after', 0],
+])('%s: a lost reply settles as if it had arrived', async (_, order, want) => {
+    for (const lost of [false, true]) {
+        receipts.clear();
+        const server = new Map([[1, current], [2, 'B']]);
+        const model = createWeekCounts();
+        model.beginRead()(server);
+        model.set(current, 2);
+        model.set('B', 1);
+        const stop = observeMembership(model);
+        try {
+            const add = async external => {
+                const edit = { name: current, op: 'add', id: 3 };
+                const done = external || send(edit);
+                commit(server, edit);
+                if (!external) edit.replyNow();
+                expect(await done).toBe(true);
+            };
+            if (order === 'local') await add(false);
+            if (order === 'before') await add(true);
+            const removal = { name: current, op: 'remove', id: 1, lost };
+            const done = send(removal);
+            commit(server, removal);
+            if (order === 'after') await add(true);
+            removal.replyNow();
+            expect(await done).toBe(true);
+            if (order === 'recreated') await add(false);
+            expect(model.beginRead()(server)).toBe(true);
+            expect(model.get(current), `lost ${lost}`).toBe(want);
+            expect(model.get('B')).toBe(1);
+        } finally {
+            stop();
+        }
+    }
+});
+
 it('checks safety, liveness and convergence across deterministic schedules', async () => {
-    const stats = { external: 0, lostReply: 0, T63: 0, lostOverwrite: 0, notSaved: 0, partial: 0 };
+    const stats = { external: 0, recovered: 0, T63: 0, lostOverwrite: 0, notSaved: 0, partial: 0 };
     const t63Seeds = [];
     const total = process.env.WEEK_QUICK === '1' ? 2000 : 50000;
     for (let seed = 1; seed <= total; seed++) {
@@ -362,7 +438,7 @@ it('checks safety, liveness and convergence across deterministic schedules', asy
     }
     if (process.env.WEEK_REPORT === '1') console.info(total, stats);
     const { T63, ...coverage } = stats;
-    expect(t63Seeds).toEqual([18476, 32616, 48117].filter(seed => seed <= total));
+    expect(t63Seeds).toEqual([18476, 32616, 48117, 49993].filter(seed => seed <= total));
     expect(T63).toBe(t63Seeds.length);
     for (const hits of Object.values(coverage)) expect(hits).toBeGreaterThan(0);
 }, 30000);
