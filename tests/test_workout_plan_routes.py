@@ -1928,18 +1928,33 @@ class TestStarterPlanPersistence:
         self._assert_failed_save(result, preview)
 
 
-    @pytest.mark.parametrize("merge_mode", [False, True], ids=["overwrite", "merge"])
+    @pytest.mark.parametrize(
+        ("metadata", "filters"),
+        [
+            pytest.param({}, {"exclude_exercises": ["Bench Press"]}, id="overwrite"),
+            pytest.param({}, {"merge_mode": True, "exclude_exercises": ["Bench Press"]}, id="merge"),
+            pytest.param(
+                {"primary_muscle_group": None, "secondary_muscle_group": " "},
+                {"target_muscle_groups": ["Chest"]},
+                id="missing-muscles",
+            ),
+            pytest.param({"equipment": None}, {}, id="missing-equipment-gym"),
+            pytest.param(
+                {"equipment": " "}, {"equipment_whitelist": ["Dumbbells"]}, id="blank-equipment-whitelist",
+            ),
+        ],
+    )
     def test_empty_save_preserves_existing_plan_and_logs(
-        self, client, exercise_factory, workout_plan_factory, workout_log_factory, merge_mode,
+        self, client, exercise_factory, workout_plan_factory, workout_log_factory, metadata, filters,
     ):
         from utils.plan_generator import get_generator_routine_names
 
         routine_a, _ = get_generator_routine_names(2, "gym")
-        exercise_factory("Bench Press")
+        exercise_factory("Bench Press", **metadata)
         plan_id = workout_plan_factory("Bench Press", routine=routine_a)
         workout_log_factory(plan_id, routine=routine_a, exercise="Bench Press")
         before = self._stored_rows()
-        request = {**self.REQUEST, "merge_mode": merge_mode, "exclude_exercises": ["Bench Press"]}
+        request = {**self.REQUEST, **filters}
         preview = self._post(client, **request, persist=False)
         assert preview["total_exercises"] == 0
         assert not any(preview["routines"].values())
