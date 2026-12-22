@@ -99,7 +99,7 @@ function send(edit) {
     }[op];
     const dispatch = editId => new Promise((resolve, reject) => {
         edit.replyNow = () => {
-            const removed = { data: { remaining_ids: edit.remaining } };
+            const removed = { ok: true, data: { remaining_ids: edit.remaining } };
             if (op === 'remove' && !edit.fail && (receiptsKept || !edit.lost)) receipts.set(editId, removed);
             // The server refuses an addition it doesn't save.
             if (edit.fail && op === 'add') reject({ code: 'VALIDATION_ERROR' });

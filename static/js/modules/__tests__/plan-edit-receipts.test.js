@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { newEditId, outcomeUnknown, recoverEdit } from '../plan-edit-receipts.js';
+import { newEditId, outcomeUnknown, recoverRemove } from '../plan-edit-receipts.js';
 
 const h = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('../fetch-wrapper.js', () => ({ api: { get: h.get } }));
@@ -12,10 +12,13 @@ beforeEach(() => {
     vi.useFakeTimers();
     h.get.mockReset();
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+});
 
 async function recover() {
-    const result = recoverEdit(id);
+    const result = recoverRemove(id);
     await vi.runAllTimersAsync();
     return result;
 }
@@ -63,6 +66,11 @@ it.each([
     ['an unreachable server', () => h.get.mockRejectedValue({ code: 'NETWORK_ERROR' })],
     ['a malformed answer', () => h.get.mockResolvedValue({ data: 'html' })],
     ['a committed state without a response', () => h.get.mockResolvedValue(reply('committed'))],
+    ['a committed receipt that is not a success', () => h.get.mockResolvedValue(reply('committed', { ...saved, ok: false }))],
+    ['a committed receipt without ok', () => h.get.mockResolvedValue(reply('committed', { data: saved.data }))],
+    ['a committed receipt without remaining ids', () => h.get.mockResolvedValue(reply('committed', { ok: true, data: {} }))],
+    ['a committed receipt with malformed ids', () => h.get.mockResolvedValue(reply('committed', { ok: true, data: { remaining_ids: '2' } }))],
+    ['a committed receipt that is text', () => h.get.mockResolvedValue(reply('committed', 'removed'))],
 ])('gives up after three reads on %s', async (_, answer) => {
     answer();
     expect(await recover()).toBeNull();
@@ -80,4 +88,26 @@ it('stops waiting for an edit that never finishes', async () => {
     const started = Date.now();
     expect(await recover()).toBeNull();
     expect(Date.now() - started).toBe(35000);
+});
+
+it.each([0, 500, 33900, 34500])('never exceeds 35 seconds when lookups hang after %i ms of pending', async pendingFor => {
+    // Fake timers do not drive AbortSignal.timeout().
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => {
+        const controller = new AbortController();
+        setTimeout(() => controller.abort(), ms);
+        return controller.signal;
+    });
+    const started = Date.now();
+    h.get.mockImplementation((_, { signal }) => (Date.now() - started < pendingFor
+        ? Promise.resolve(reply('pending'))
+        : new Promise((_, reject) => { signal.addEventListener('abort', () => reject({ code: 'NETWORK_ERROR' })); })));
+    let elapsed;
+    const recovery = recoverRemove(id).then(result => {
+        elapsed = Date.now() - started;
+        return result;
+    });
+    await vi.runAllTimersAsync();
+    expect(await recovery).toBeNull();
+    // Three hung reads of 2 seconds and two waits, cut off at the limit.
+    expect(elapsed).toBe(Math.min(Math.ceil(pendingFor / 500) * 500 + 7000, 35000));
 });

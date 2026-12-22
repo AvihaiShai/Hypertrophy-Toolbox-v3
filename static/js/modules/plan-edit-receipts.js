@@ -7,9 +7,10 @@ export const EDIT_ID_HEADER = 'X-Plan-Edit-ID';
 // The request may still be on its way to the server, so one miss is not final.
 const MISS_DELAYS = [250, 750];
 const PENDING_DELAY = 500;
-// A write can wait 30 seconds for the database before it fails.
-const PENDING_LIMIT = 35000;
 const LOOKUP_TIMEOUT = 2000;
+// Bounds the whole recovery, lookups included. A write can wait 30 seconds for
+// the database before it fails.
+const RECOVERY_LIMIT = 35000;
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -26,14 +27,14 @@ export function outcomeUnknown(error) {
     return error?.code === 'NETWORK_ERROR' || error?.code === 'EDIT_ID_REUSED';
 }
 
-async function lookup(editId) {
+async function lookup(editId, timeout) {
     try {
         const { data } = await api.get(`/api/plan_edits/${editId}`, {
             cache: 'no-store',
             retries: 0,
             showLoading: false,
             showErrorToast: false,
-            signal: AbortSignal.timeout(LOOKUP_TIMEOUT),
+            signal: AbortSignal.timeout(timeout),
         });
         return data ?? {};
     } catch {
@@ -41,20 +42,23 @@ async function lookup(editId) {
     }
 }
 
-// Resolves to the response of the committed edit, or null when the outcome
-// cannot be established. Null does not mean that the edit failed.
-export async function recoverEdit(editId) {
-    const deadline = Date.now() + PENDING_LIMIT;
+// Only a complete success reply to a removal may settle it.
+function isRemoveSuccess(response) {
+    return response?.ok === true && Array.isArray(response.data?.remaining_ids);
+}
+
+// Resolves to the reply of the committed removal, or null when the outcome
+// cannot be established. Null does not mean that the removal failed.
+export async function recoverRemove(editId) {
+    const deadline = Date.now() + RECOVERY_LIMIT;
     let misses = 0;
     while (true) {
-        const { state, response } = await lookup(editId);
-        if (state === 'committed' && response) return response;
-        if (state === 'pending') {
-            if (Date.now() >= deadline) return null;
-            await wait(PENDING_DELAY);
-        } else {
-            if (misses === MISS_DELAYS.length) return null;
-            await wait(MISS_DELAYS[misses++]);
-        }
+        const left = deadline - Date.now();
+        if (left <= 0) return null;
+        const { state, response } = await lookup(editId, Math.min(LOOKUP_TIMEOUT, left));
+        if (state === 'committed' && isRemoveSuccess(response)) return response;
+        if (state !== 'pending' && misses === MISS_DELAYS.length) return null;
+        const delay = state === 'pending' ? PENDING_DELAY : MISS_DELAYS[misses++];
+        await wait(Math.min(delay, Math.max(0, deadline - Date.now())));
     }
 }

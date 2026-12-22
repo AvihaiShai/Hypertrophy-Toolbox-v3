@@ -1,7 +1,7 @@
 // Register with the review at request start. Waiting until the usual
 // post-save notification loses the ordering of concurrent edits.
 import { api } from './fetch-wrapper.js';
-import { EDIT_ID_HEADER, newEditId, outcomeUnknown, recoverEdit } from './plan-edit-receipts.js';
+import { EDIT_ID_HEADER, newEditId, outcomeUnknown, recoverRemove } from './plan-edit-receipts.js';
 import { entryOf } from './week-preview.js';
 
 const observers = new Set();
@@ -53,7 +53,7 @@ async function postRemove(url, payload, options) {
     try {
         return await api.post(url, payload, { ...options, headers });
     } catch (error) {
-        const response = outcomeUnknown(error) ? await recoverEdit(editId) : null;
+        const response = outcomeUnknown(error) ? await recoverRemove(editId) : null;
         if (response) return response;
         throw error;
     }
