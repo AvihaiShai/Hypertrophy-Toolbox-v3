@@ -71,6 +71,9 @@ function commit(rows, edit, retire) {
         edit.peers = [...rows].filter(([, name]) => name === edit.name).map(([id]) => id);
     }
     apply(rows, edit, retire);
+    if (edit.op === 'remove') {
+        edit.remaining = [...rows].filter(([, name]) => name === edit.name).map(([id]) => id);
+    }
 }
 
 function send(edit) {
@@ -84,7 +87,10 @@ function send(edit) {
     }[op];
     return postPlanEdit(url, payload, () => new Promise((resolve, reject) => {
         edit.replyNow = () => {
-            if (edit.fail || edit.lost) reject({ code: 'NETWORK_ERROR' });
+            // The server refuses an addition it doesn't save.
+            if (edit.fail && op === 'add') reject({ code: 'VALIDATION_ERROR' });
+            else if (edit.fail || edit.lost) reject({ code: 'NETWORK_ERROR' });
+            else if (op === 'remove') resolve({ data: { remaining_ids: edit.remaining } });
             else if (starter(op)) resolve({ data: { routines: { [edit.name]: [] }, persisted: !edit.notSaved } });
             else resolve({ data: { id: edit.id, peer_ids: edit.peers } });
         };
@@ -102,7 +108,6 @@ async function replay({ names, trace }, stats) {
     const unseenAdds = new Set();
     const confirmedAdds = new Map();
     const removedByOther = new Set();
-    const lastVisibleDeletes = new Map();
     let previous = new Map(server);
     let intent = new Map(server);
 
@@ -127,8 +132,7 @@ async function replay({ names, trace }, stats) {
             const want = expected.get(name) ?? 0;
             if (count !== want) {
                 if (count) throw Error('stale count on ' + name);
-                const unseenSurvivor = lastVisibleDeletes.get(name)?.some(id => server.get(id) === name);
-                const reason = uncertain.get(name) ?? (unseenSurvivor ? 'T52' : replacedByOther(name) ? 'T63' : null);
+                const reason = uncertain.get(name) ?? (replacedByOther(name) ? 'T63' : null);
                 const survived = [...previous].some(([id, routine]) => routine === name && server.has(id));
                 if (!reason || survived) throw Error('lost live count on ' + name);
                 stats[reason]++;
@@ -139,7 +143,6 @@ async function replay({ names, trace }, stats) {
         unseenAdds.clear();
         confirmedAdds.clear();
         removedByOther.clear();
-        lastVisibleDeletes.clear();
         previous = new Map(server);
         intent = new Map(server);
     }
@@ -218,13 +221,6 @@ async function replay({ names, trace }, stats) {
                 if (edit.external && edit.op === 'add') unseenAdds.add(edit.id);
                 if (!edit.external && edit.op === 'add') confirmedAdds.set(edit.id, edit.name);
                 if (edit.external && edit.op === 'remove') removedByOther.add(edit.id);
-                if (edit.op === 'remove' && !edit.external && !edit.lost
-                    && intent.get(edit.id) === edit.name && !unseenAdds.has(edit.id)) {
-                    const others = [...intent].filter(([id, name]) => name === edit.name && id !== edit.id);
-                    if (others.length && others.every(([id]) => unseenAdds.has(id))) {
-                        lastVisibleDeletes.set(edit.name, others.map(([id]) => id));
-                    }
-                }
                 apply(intent, edit, name => expected.delete(name));
             }
             if (read) {
@@ -339,7 +335,7 @@ for (const order of ['continuous', 'recreated', 'overwritten']) {
 }
 
 it('checks safety, liveness and convergence across deterministic schedules', async () => {
-    const stats = { external: 0, lostReply: 0, T52: 0, T63: 0, lostOverwrite: 0, notSaved: 0, partial: 0 };
+    const stats = { external: 0, lostReply: 0, T63: 0, lostOverwrite: 0, notSaved: 0, partial: 0 };
     const t63Seeds = [];
     const total = process.env.WEEK_QUICK === '1' ? 2000 : 50000;
     for (let seed = 1; seed <= total; seed++) {

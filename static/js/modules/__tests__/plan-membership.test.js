@@ -47,3 +47,22 @@ it('preserves the API result and notifies other observers when one throws', asyn
     expect(counts.pending).toBe(false);
     expect(log).toHaveBeenCalledTimes(4);
 });
+
+it('passes on the rows left by a removal and tells a refused edit from a lost one', async () => {
+    const finish = vi.fn();
+    subscriptions.push(observeMembership({ beginEdit: () => finish }));
+    api.post.mockResolvedValueOnce({ data: { remaining_ids: [4, 7] } })
+        .mockResolvedValueOnce({ message: 'Exercise removed successfully' })
+        .mockResolvedValueOnce({ data: { id: 8, peer_ids: [4] } })
+        .mockRejectedValueOnce({ code: 'VALIDATION_ERROR' })
+        .mockRejectedValueOnce({ code: 'INTERNAL_ERROR' });
+    await postPlanEdit('/remove_exercise', { id: 1 });
+    await postPlanEdit('/remove_exercise', { id: 1 });
+    await postPlanEdit('/add_exercise', { routine: current });
+    await expect(postPlanEdit('/add_exercise', { routine: current })).rejects.toBeDefined();
+    await expect(postPlanEdit('/add_exercise', { routine: current })).rejects.toBeDefined();
+    expect(finish.mock.calls).toEqual([
+        [true, undefined, [4, 7]], [true, undefined, undefined], [true, 8, [4]],
+        [false, 'refused', undefined], [false, undefined, undefined],
+    ]);
+});

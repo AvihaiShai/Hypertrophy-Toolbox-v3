@@ -34,6 +34,7 @@ UNLINK_SQL = (
 )
 DELETE_LOGS_SQL = "DELETE FROM workout_log WHERE workout_plan_id = ?"
 DELETE_ROW_SQL = "DELETE FROM user_selection WHERE id = ?"
+REMAINING_SQL = "SELECT id FROM user_selection WHERE routine = ? ORDER BY id"
 
 
 def _norm(sql: str) -> str:
@@ -207,7 +208,7 @@ def test_existing_id_returns_the_raw_row_values(clean_db, exercise_factory, work
     result = remove_plan_exercise(row_id)
 
     assert type(result) is RemovedPlanExercise
-    assert (result.routine, result.exercise) == ("  Push Day  ", "  Bench Press  ")
+    assert result == RemovedPlanExercise("  Push Day  ", "  Bench Press  ", [])
     assert _snapshot(clean_db) == {"user_selection": [], "workout_log": []}
 
 
@@ -285,12 +286,12 @@ def test_service_emits_no_log_records(clean_db, rows, caplog):
 
 @pytest.mark.parametrize("group", ["SS-A", ""], ids=["grouped", "empty-group"])
 def test_one_handler_ordered_writes_defer_commit(clean_db, rows, monkeypatch, group):
-    """SELECT -> UPDATE (grouped only) -> DELETE log -> DELETE row before commit."""
+    """SELECT -> UPDATE (grouped only) -> DELETE log -> DELETE row -> remaining ids."""
     _group(clean_db, group, rows.target, rows.partner)
     rec = _Recorder.install(monkeypatch)
     n = rows.target
 
-    remove_plan_exercise(n)
+    assert remove_plan_exercise(n) == RemovedPlanExercise("Push", "Bench Press", [rows.partner])
 
     unlink = [("execute_query", UNLINK_SQL, (group, n), False)] if group else []
     assert rec.only_handler().calls == [
@@ -298,4 +299,5 @@ def test_one_handler_ordered_writes_defer_commit(clean_db, rows, monkeypatch, gr
         *unlink,
         ("execute_query", DELETE_LOGS_SQL, (n,), False),
         ("execute_query", DELETE_ROW_SQL, (n,), False),
+        ("fetch_all", REMAINING_SQL, ("Push",)),
     ]

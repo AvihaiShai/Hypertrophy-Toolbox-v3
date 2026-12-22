@@ -309,7 +309,10 @@ def remove_exercise():
                 'exercise': removed.exercise
             }
         )
-        return jsonify(success_response(message="Exercise removed successfully"))
+        return jsonify(success_response(
+            data={"remaining_ids": removed.remaining_ids},
+            message="Exercise removed successfully",
+        ))
     except Exception as e:
         logger.exception(
             "Error removing exercise",

@@ -11,7 +11,8 @@
   reservation and commit through the underlying connection.
 * DB state: rollback is checked in fresh connections; ``clean_db`` seeds the fixtures.
 * Failure injection: a SQLite trigger, so the real ``execute_query`` error path runs
-  and no Python name has to be patched.
+  and no Python name has to be patched. No trigger fires on a SELECT, so the
+  remaining-ids read is failed by redirecting its query to a missing table.
 * Logs: caplog on ``hypertrophy_toolbox``, minus records emitted by
   ``utils/database.py`` (their level flips DEBUG->WARNING above 100 ms, so pinning
   them would be timing-dependent). Contract assertions use message, level,
@@ -45,6 +46,7 @@ UNLINK_SQL = (
 )
 DELETE_LOGS_SQL = "DELETE FROM workout_log WHERE workout_plan_id = ?"
 DELETE_ROW_SQL = "DELETE FROM user_selection WHERE id = ?"
+REMAINING_SQL = "SELECT id FROM user_selection WHERE routine = ? ORDER BY id"
 
 # Failure message of every trace equality: the trace text is only measured on
 # Windows, so a mismatch elsewhere names the SQLite and Python it ran on.
@@ -185,12 +187,14 @@ def _post_raw(client: Any, data: str | None, content_type: str | None) -> Any:
     )
 
 
-SUCCESS_BODY = {
-    "ok": True,
-    "status": "success",
-    "message": SUCCESS_MESSAGE,
-    "requestId": REQUEST_ID,
-}
+def _success_body(*remaining_ids: int) -> dict[str, Any]:
+    return {
+        "ok": True,
+        "status": "success",
+        "data": {"remaining_ids": list(remaining_ids)},
+        "message": SUCCESS_MESSAGE,
+        "requestId": REQUEST_ID,
+    }
 
 
 def _error_body(code: str, message: str) -> dict[str, Any]:
@@ -301,7 +305,7 @@ def _expected_after_removal(
 class TestSuccessContract:
     @pytest.mark.parametrize("as_string", [False, True], ids=["int-id", "string-id"])
     def test_envelope_and_rows(self, client, clean_db, plan, as_string):
-        """AC2: exact keys/message, no ``data``; row + its logs gone, nothing else."""
+        """AC2: exact keys/message/``data``; row + its logs gone, nothing else."""
         before = _snapshot(clean_db)
         sent = str(plan.target) if as_string else plan.target
 
@@ -310,11 +314,35 @@ class TestSuccessContract:
         assert resp.status_code == 200
         assert resp.content_type == "application/json"
         assert resp.data == (
-            b'{"message":"Exercise removed successfully","ok":true,'
+            b'{"data":{"remaining_ids":[%d]},'
+            b'"message":"Exercise removed successfully","ok":true,'
             b'"requestId":"req_ws4_remove_characterization","status":"success"}\n'
-        )
-        assert resp.get_json() == SUCCESS_BODY
+        ) % plan.partner
+        assert resp.get_json() == _success_body(plan.partner)
         assert _snapshot(clean_db) == _expected_after_removal(before, plan.target)
+
+    def test_remaining_ids_match_the_exact_routine(
+        self, client, clean_db, exercise_factory, workout_plan_factory
+    ):
+        """Three, two, one, then no rows left; blank and whitespace-only routines differ.
+
+        Exercise names descend while ids ascend, so the UNIQUE index would return
+        the ids unsorted without ``ORDER BY``.
+        """
+        names = [exercise_factory(name) for name in ("Row D", "Row C", "Row B", "Row A")]
+        routines = ("Push", "push", "Push ", "", "  ")
+        left: dict[str, list[int]] = {routine: [] for routine in routines}
+        for name in names:
+            for routine in routines:
+                left[routine].append(workout_plan_factory(exercise_name=name, routine=routine))
+
+        for position in (1, 0, 1, 0):
+            for routine in routines:
+                resp = _post_json(client, {"id": left[routine].pop(position)})
+
+                assert resp.status_code == 200
+                assert resp.get_json() == _success_body(*left[routine]), repr(routine)
+                assert all(type(i) is int for i in resp.get_json()["data"]["remaining_ids"])
 
     def test_leading_zero_string_id_resolves_the_row(self, client, clean_db, plan, caplog):
         """F3: ``"00N"`` passes ``isdigit`` and ``int()`` finds row N; logs keep the raw id."""
@@ -325,7 +353,7 @@ class TestSuccessContract:
             resp = _post_json(client, {"id": sent})
 
         assert resp.status_code == 200
-        assert resp.get_json() == SUCCESS_BODY
+        assert resp.get_json() == _success_body(plan.partner)
         assert _snapshot(clean_db) == _expected_after_removal(before, plan.target)
         info = _contract_records(caplog)[-1]
         assert _extra(info, "exercise_id") == {"exercise_id": sent}
@@ -364,7 +392,7 @@ class TestSuccessContract:
 class TestStatementScope:
     @pytest.mark.parametrize("group", [None, ""], ids=["null-group", "empty-group"])
     def test_without_superset(self, client, clean_db, plan, monkeypatch, group):
-        """Reserve, look up the row, then delete logs and plan row in one transaction."""
+        """Reserve, look up, delete logs and plan row, read the rest: one transaction."""
         _group(clean_db, group, plan.target)
         rec = _Recorder.install(monkeypatch)
 
@@ -377,6 +405,7 @@ class TestStatementScope:
             ("fetch_one", SELECT_SQL, (n,)),
             ("execute_query", DELETE_LOGS_SQL, (n,), False),
             ("execute_query", DELETE_ROW_SQL, (n,), False),
+            ("fetch_all", REMAINING_SQL, ("Push",)),
         ]
         assert handler.exit_exc == [None]
         assert _sql_trace(handler) == [
@@ -384,6 +413,7 @@ class TestStatementScope:
             _bound(SELECT_SQL, n),
             _bound(DELETE_LOGS_SQL, n),
             _bound(DELETE_ROW_SQL, n),
+            _bound(REMAINING_SQL, "Push"),
             "COMMIT",
         ], TRACE_PLATFORM
 
@@ -397,6 +427,7 @@ class TestStatementScope:
         resp = _post_json(client, {"id": str(plan.target)})
 
         assert resp.status_code == 200
+        assert resp.get_json() == _success_body(plan.partner)
         handler = rec.only_handler()
         n = plan.target
         assert handler.calls == [
@@ -404,6 +435,7 @@ class TestStatementScope:
             ("execute_query", UNLINK_SQL, ("SS-A", n), False),
             ("execute_query", DELETE_LOGS_SQL, (n,), False),
             ("execute_query", DELETE_ROW_SQL, (n,), False),
+            ("fetch_all", REMAINING_SQL, ("Push",)),
         ]
         assert handler.exit_exc == [None]
         assert _sql_trace(handler) == [
@@ -412,6 +444,7 @@ class TestStatementScope:
             _bound(UNLINK_SQL, "SS-A", n),
             _bound(DELETE_LOGS_SQL, n),
             _bound(DELETE_ROW_SQL, n),
+            _bound(REMAINING_SQL, "Push"),
             "COMMIT",
         ], TRACE_PLATFORM
         assert _snapshot(clean_db) == _expected_after_removal(
@@ -695,12 +728,46 @@ def test_removal_rolls_back_partner_and_logs_on_late_failure(
     with caplog.at_level(logging.INFO, logger=LOGGER_NAME):
         resp = _post_json(client, {"id": sent})
     assert resp.status_code == 200
-    assert resp.get_json() == SUCCESS_BODY
+    assert resp.get_json() == _success_body(plan.partner)
     with DatabaseHandler() as db:
         assert _snapshot(db) == _expected_after_removal(before, plan.target, (plan.partner,))
     records = _contract_records(caplog)
     assert _shape(records) == [("INFO", unlink_message), ("INFO", remove_message)]
     assert _extra(records[0], "removed_exercise_id") == {"removed_exercise_id": sent}
+
+
+def test_removal_rolls_back_when_the_remaining_read_fails(
+    client, clean_db, plan, monkeypatch, caplog,
+):
+    """The read follows every write; its failure undoes them all and gives the usual 500."""
+    _group(clean_db, "SS-A", plan.target, plan.partner)
+    before = _snapshot(clean_db)
+    original = DatabaseHandler.fetch_all
+    at_read: list[dict[str, list[dict[str, Any]]]] = []
+
+    def fail_remaining_read(self: DatabaseHandler, query: str, params: Any = None) -> Any:
+        if _norm(query) == REMAINING_SQL:
+            at_read.append(_snapshot(self))
+            return original(self, "SELECT id FROM missing_table")
+        return original(self, query, params)
+
+    monkeypatch.setattr(DatabaseHandler, "fetch_all", fail_remaining_read)
+    with caplog.at_level(logging.DEBUG, logger=LOGGER_NAME):
+        resp = _post_json(client, {"id": plan.target})
+
+    assert at_read == [_expected_after_removal(before, plan.target, (plan.partner,))]
+    assert resp.status_code == 500
+    assert resp.get_json() == _error_body("INTERNAL_ERROR", UNABLE)
+    with DatabaseHandler() as db:
+        assert _snapshot(db) == before
+    records = _contract_records(caplog)
+    assert _shape(records) == [
+        ("DEBUG", "Received remove_exercise request"),
+        ("ERROR", "Error removing exercise"),
+        ("ERROR", f"API error: INTERNAL_ERROR - {UNABLE}"),
+    ]
+    assert records[1].exc_info is not None
+    assert isinstance(records[1].exc_info[1], sqlite3.OperationalError)
 
 
 # --------------------------------------------------------------------------- Q-WS4-8

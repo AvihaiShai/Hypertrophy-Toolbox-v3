@@ -4842,6 +4842,51 @@ test.describe('Routine Review', () => {
         });
       }
 
+      for (const order of ['before', 'after']) {
+        test(`T52: a second tab adds a row ${order} this tab removes the last row it knows`, async ({ page, context }) => {
+          const before = order === 'before';
+          await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+          const [original] = await planData(page.request);
+          await loadPlan(page);
+          const finish = await startPreview(page, false);
+          const table = await holdRequest(page, '**/get_workout_plan', 'GET');
+          const review = await holdRequest(page, '**/api/routine_review', 'GET');
+          const other = await context.newPage();
+          const handled = await reviewHandled(page);
+          let remainingIds: unknown;
+          try {
+            await loadPlan(other);
+            if (before) await addThroughForm(other, REVIEW_PULL_UPS, 4);
+            const removed = page.waitForResponse('**/remove_exercise');
+            await planRow(page, original.id).getByRole('button', { name: 'Remove' }).click();
+            const response = await removed;
+            expect(response.ok()).toBe(true);
+            remainingIds = (await response.json()).data?.remaining_ids;
+            // Both follow-up reads are held, so this tab has seen neither the added row nor an empty plan.
+            await expect.poll(table.count).toBe(1);
+            await expect.poll(review.count).toBeGreaterThan(0);
+            if (!before) {
+              expect(await planData(page.request)).toHaveLength(0);
+              await addThroughForm(other, REVIEW_PULL_UPS, 4);
+            }
+            expect(await cachedPlanIds(page)).toEqual([original.id]);
+          } finally {
+            table.release();
+            review.release();
+            await other.close();
+          }
+          await expect.poll(() => reviewHandled(page)).toBeGreaterThan(handled);
+          await finish();
+          const plan = await planData(page.request);
+          expect(plan).toMatchObject([{ routine: ROUTINE_A, exercise: REVIEW_PULL_UPS, sets: 4 }]);
+          await expect(planRows(page).locator('.exercise-name')).toHaveText(REVIEW_PULL_UPS);
+          await expectWeekCounts(page, [[LABEL_A, before ? '2' : '0']]);
+          await expectWeekText(page, [before ? '8 prescribed sets' : WEEK_PROMPT],
+            [before ? WEEK_PROMPT : '8 prescribed sets']);
+          expect(remainingIds, 'rows left in the routine when the removal committed').toEqual(before ? [plan[0].id] : []);
+        });
+      }
+
       for (const closed of [false, true]) {
         const state = closed ? 'closed' : 'open';
 
