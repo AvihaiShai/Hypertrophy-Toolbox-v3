@@ -50,6 +50,16 @@ def pytest_configure(config):
     config.add_cleanup(close_log)
 
 
+@pytest.hookimpl(optionalhook=True)
+def pytest_xdist_make_scheduler(config, log):
+    """Under --dist loadfile, run the guard-hook file on one worker per PowerShell host."""
+    if config.getvalue("dist") != "loadfile":
+        return None
+    from tests.guard_scheduling import GuardHostScheduling
+
+    return GuardHostScheduling(config, log)
+
+
 # Hypothesis profiles (Testing Strategy D4, signed 2026-08-29; F5-3's operational
 # preconditions). `ci` is the DEFAULT so a local run reproduces CI: `Run Tests` is
 # a required check with no retry, and randomized generation would be the suite's

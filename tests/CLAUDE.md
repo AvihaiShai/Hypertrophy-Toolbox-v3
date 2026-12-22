@@ -7,7 +7,8 @@ Pytest suite covering routes, utils, and integration paths. Each test gets a uni
 
 ```bash
 # Recommended local fast lane. --dist loadfile is REQUIRED, not a tuning knob:
-# module-scoped fixtures mean a file's tests must stay on one worker.
+# module-scoped fixtures mean a file's tests must stay on one worker. The one
+# exception is described below.
 .venv/Scripts/python.exe -m pytest tests/ -q -n 8 --dist loadfile
 
 # Serial — diagnostic mode, and the form to use when investigating a failure.
@@ -27,20 +28,15 @@ crashed concurrent pwsh there). Keep using serial to
 diagnose a failure — worker output is interleaved, and a test that only fails in
 parallel is itself the finding.
 
-**More workers stop helping early.** `loadfile` makes a file indivisible, so
-under this scheduler the slowest single file is the floor. Here that is
-`test_guard_destructive_command.py`, which is parametrized over the installed
-PowerShell hosts and dominates the suite on Windows, where both hosts exist.
-Past a handful of workers the run is bounded by that one file. In the same
-2026-08-10 measurements, `-n 16` did no better than `-n 8`. That floor is platform-dependent: the ubuntu
-runner has one host and collects far fewer of those nodes, so a CI worker count
-must be derived from CI, never from these numbers.
+**One file is split by host.** `loadfile` keeps each file on one worker, so the
+slowest file sets the length of the run. On Windows that was
+`test_guard_destructive_command.py`, so `tests/guard_scheduling.py` gives it one
+worker per PowerShell host. Its tests share no state, and its cases never run two
+processes of the same host at once. Test names and serial runs, including CI, are
+unaffected.
 
-That floor belongs to the scheduler, not to the suite. A `loadgroup` design
-could group only the modules that genuinely share state and let the independent
-tests inside this file spread across workers. Establishing which modules those
-are needs a suite-wide isolation audit, so it is separate work — not a
-prerequisite for the command above.
+More workers do not shorten the run while one of those two groups is the longest.
+Derive any CI worker count from CI: the Ubuntu runner has one host and fewer cases.
 
 ## Conventions
 - Use the shared `app` / `client` / `db_handler` fixtures unless you need a specialized setup.
