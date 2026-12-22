@@ -130,13 +130,14 @@ recovery archives and evidence out of routine backup rotation. The same preserva
 and approval rules apply to them.
 
 The cleanup hold ended on 2026-11-10. Record waived `PREVENTION_COMPLETE` captures as unperformed.
-Claude Code project rules for Bash and PowerShell deny selected branch, tag and local ref
-deletions and worktree removals. Global options and other spellings can escape these rules.
-The repository guard still checks recursive deletion, remote deletion, mirror/prune and force
-pushes, worktree pruning, hard reset, forced clean/checkout, `git rm`, subagents and Windows paths.
-Native Bash denies also block prune previews. Installed user guards remain separate and unchanged.
-Syncing them requires owner approval and verification. Command checks cannot inspect scripts,
-constrain checkout locations or bind other tools. Check the session's sandbox for containment.
+The Claude Code repository hook checks MSYS overrides, Windows drive paths and subagent
+`git push`, `git merge` and `git rm`. It misses `gh pr merge` and `git merge -n`. It rejects
+unclassifiable inputs. Owner approval still applies. Native Bash and PowerShell rules deny
+selected recursive deletions, ref deletions, destructive pushes, hard resets, forced cleans
+and checkouts, worktree removal and pruning, and `git rm`. Blocked previews include recursive
+PowerShell `-WhatIf`, worktree prune and `git rm`. Other spellings can escape these checks.
+Syncing separate installed guards requires owner approval and verification. Command checks cannot
+inspect scripts, constrain checkout locations or bind other tools. Check the session's sandbox.
 The drive-root monitor reports only new direct children of drive roots between session start and stop.
 
 ### Logging and paths
