@@ -110,11 +110,12 @@ export function createWeekCounts() {
                 const left = ok && afterLastRow(edit, entry, generation);
                 if (left) {
                     if (left.rows.length) {
-                        // Continue from the rows left, as if they had just been read.
+                        // Continue from the rows left. They were there together, so an addition
+                        // beside any of them continues too, unless its own removal is unanswered.
                         generation.ids = new Set(left.rows);
                         generation.anchors = new Set(left.rows);
-                        generation.additions.clear();
-                        generation.unconfirmedRemovals.clear();
+                        generation.additions = new Map(left.rows.map(id => [id, left.rows]));
+                        generation.unconfirmedRemovals = new Set(left.rows.filter(id => removals.has(id)));
                     } else {
                         entries.delete(entry);
                     }

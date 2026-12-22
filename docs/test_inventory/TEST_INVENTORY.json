@@ -2641,11 +2641,31 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 the same with the addition committed before the removal (seed 76737): 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 this tab also tries to remove the addition another tab removed: 0"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 this tab had already removed the row left, with a lost reply: 0"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 this tab had tried to remove the row left and failed: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 this tab removed its later addition first: 0"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 this tab's addition overlapped only the second row left: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 this tab's addition overlapped the row left, then that row went: 2"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
@@ -3655,7 +3675,7 @@
         "file": "static/js/modules/__tests__/week-counts-schedules.test.js"
       },
       {
-        "cases": 127,
+        "cases": 132,
         "file": "static/js/modules/__tests__/week-counts.test.js"
       },
       {
@@ -3683,7 +3703,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 644,
+    "total_cases": 649,
     "total_files": 25
   }
 }
