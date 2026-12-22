@@ -256,15 +256,38 @@ def test_generator_uses_known_muscle_aliases_without_guessing_at_custom_labels()
     assert config.priority_muscles == ["gluteus maximus"]
     assert GeneratorConfig(priority_muscles=["Chest extension"]).priority_muscles is None
     selector = ExerciseSelector(config)
-    assert selector._is_exercise_allowed({"primary_muscle_group": "lowerback"})
-    assert not selector._is_exercise_allowed({"primary_muscle_group": "Lower Back extra"})
+    row = {"primary_muscle_group": "lowerback", "equipment": "Barbell"}
+    assert selector._is_exercise_allowed(row)
+    assert not selector._is_exercise_allowed({**row, "primary_muscle_group": "Lower Back extra"})
 
 
 def test_generator_preserves_case_insensitive_custom_targets():
     selector = ExerciseSelector(GeneratorConfig(target_muscle_groups=["custom pull"]))
-    row = {"primary_muscle_group": "Custom Pull", "secondary_muscle_group": "Chest"}
+    row = {"primary_muscle_group": "Custom Pull", "secondary_muscle_group": "Chest", "equipment": "Band"}
     assert selector._is_exercise_allowed(row)
     assert not selector._is_exercise_allowed({**row, "primary_muscle_group": "Custom Pull Extra"})
+
+
+@pytest.mark.parametrize("roles", [
+    {},
+    {"primary_muscle_group": None, "secondary_muscle_group": "  "},
+    {"primary_muscle_group": "", "secondary_muscle_group": None},
+    {"primary_muscle_group": " unassigned ", "secondary_muscle_group": "Quadriceps"},
+])
+def test_generator_requires_an_assigned_role_for_muscle_targets(roles):
+    selector = ExerciseSelector(GeneratorConfig(target_muscle_groups=["Chest", "Unassigned"]))
+    row = {"equipment": "Bodyweight", **roles}
+    assert not selector._is_exercise_allowed(row)
+    assert selector._is_exercise_allowed({**row, "secondary_muscle_group": " chest "})
+
+
+@pytest.mark.parametrize("environment", ["gym", "home"])
+@pytest.mark.parametrize("metadata", [{}, {"equipment": None}, {"equipment": ""}, {"equipment": " \t "}])
+def test_generator_needs_explicit_equipment_even_for_bodyweight_exercises(environment, metadata):
+    selector = ExerciseSelector(GeneratorConfig(environment=environment))
+    row = {"exercise_name": "Bodyweight Squat", **metadata}
+    assert not selector._is_exercise_allowed(row)
+    assert selector._is_exercise_allowed({**row, "equipment": " bodyweight "})
 
 
 def test_unknown_association_with_separator_keeps_its_identity(
@@ -439,7 +462,7 @@ def test_generator_keeps_known_parent_and_child_matches(target, role, exercise_f
     name = exercise_factory("Priority movement", primary_muscle_group=role, secondary_muscle_group=None)
     config = GeneratorConfig(priority_muscles=[target], target_muscle_groups=[target])
     generator = PlanGenerator(config)
-    assert generator.selector._is_exercise_allowed({"primary_muscle_group": role})
+    assert generator.selector._is_exercise_allowed({"primary_muscle_group": role, "equipment": "Barbell"})
     assert config.priority_muscles
     assert generator._get_priority_pattern_targets(config.priority_muscles)[0]
     assert generator._exercise_targets_priority_muscle(name, config.priority_muscles)
