@@ -2713,11 +2713,19 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 another tab removed that new row before the addition: 0"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 another tab removed the earlier addition and this tab added again: 0"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 another tab removed the later addition first: 0"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 another tab took the row this tab also tried to remove: 0"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
@@ -2821,6 +2829,14 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 the same without another tab: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 the same, then this tab removes that addition: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 this tab also tries to remove the addition another tab removed: 0"
       },
       {
@@ -2834,6 +2850,14 @@
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 this tab removed its later addition first: 0"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 this tab removed the row left before an earlier addition: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 this tab removed the row left beside a new row: 2"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
@@ -3855,7 +3879,7 @@
         "file": "static/js/modules/__tests__/week-counts-schedules.test.js"
       },
       {
-        "cases": 132,
+        "cases": 138,
         "file": "static/js/modules/__tests__/week-counts.test.js"
       },
       {
@@ -3883,7 +3907,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 692,
+    "total_cases": 698,
     "total_files": 26
   }
 }

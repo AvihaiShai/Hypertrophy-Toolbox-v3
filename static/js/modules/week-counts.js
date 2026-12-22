@@ -34,6 +34,21 @@ export function createWeekCounts() {
         return removal;
     }
 
+    // Whether another tab took every row the removal left. This page may have
+    // removed them itself, in later requests that are still queued.
+    function emptiedByOther(removal, peers) {
+        const seen = new Set();
+        for (let next = removal; next && !seen.has(next);) {
+            const { relatedIds } = next;
+            if (!relatedIds.length || peers.some(peer => relatedIds.includes(peer))) return null;
+            seen.add(next);
+            const own = queue.filter(edit => edit.kind === 'remove' && relatedIds.includes(edit.key));
+            if (own.some(edit => !edit.done)) return { wait: true };
+            next = own.find(edit => edit.ok);
+        }
+        return { wait: false };
+    }
+
     // What a confirmed removal leaves of its generation: null while a known row
     // may remain, otherwise the unseen rows that continue it. `wait` means the
     // answer still depends on a request made after the removal.
@@ -53,8 +68,10 @@ export function createWeekCounts() {
             if (peers && id > key && !peers.includes(key)) {
                 // The server inserted this row after the last removal. It still counts
                 // as earlier unless every row left then had gone, by another tab.
-                if (!relatedIds.length || peers.some(peer => relatedIds.includes(peer))) return null;
+                const gap = emptiedByOther(last, peers);
+                if (!gap) return null;
                 broken = true;
+                wait ||= gap.wait;
                 continue;
             }
             // Another tab removed the row, unless this page did in a later request.
@@ -64,7 +81,7 @@ export function createWeekCounts() {
         }
         // A break ends the routine now. A queued removal of the row that proves it
         // would otherwise take the proof with it.
-        if (broken) return { wait: false, rows: [] };
+        if (broken) return { wait, rows: [] };
         if (kept) return null;
         const rows = continuous ? relatedIds : [];
         if (!rows.length) return { wait, rows };
