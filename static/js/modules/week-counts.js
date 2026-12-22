@@ -84,9 +84,10 @@ export function createWeekCounts() {
                 continue;
             }
             // Another tab removed the row, unless this page did in a later request.
-            const later = queue.find(edit => edit.kind === 'remove' && edit.key === id);
-            kept ||= Boolean(later?.done && later.ok);
-            wait ||= Boolean(later && !later.done);
+            // A failed try may be followed by another that succeeds.
+            const later = queue.filter(edit => edit.kind === 'remove' && edit.key === id);
+            kept ||= later.some(edit => edit.done && edit.ok);
+            wait ||= later.some(edit => !edit.done);
         }
         // A break ends the routine now. A queued removal of the row that proves it
         // would otherwise take the proof with it.

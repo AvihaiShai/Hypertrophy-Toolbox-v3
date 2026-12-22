@@ -2421,6 +2421,14 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 a failed repeat of a removal does not hide the first"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 a known addition went before an unseen row arrived: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 a known row bridges two unseen rows: 2"
       },
       {
@@ -2461,6 +2469,10 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 a lost removal does not weaken later rows left: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 a removal list names a row this tab also removed: 0"
       },
       {
@@ -2470,6 +2482,22 @@
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 a removal of an unseen row sits between reordered additions: 0"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 a removed later row must not explain the gap: 0"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 a removed row does not linger under Unassigned"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 a repeated removal clears its earlier failure"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 a repeated removal counts after its first try failed"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
@@ -2485,11 +2513,31 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 a third known row went before reordered removals: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 an addition follows reordered removals: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 an addition overlapped a row added between reordered removals: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 an addition requested after both removals: 0"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 an addition requested between the removals: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 an addition starts after the first of two reordered replies: 0"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 an addition went between reordered removals: 2"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
@@ -2522,6 +2570,10 @@
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 an unseen row is removed after the known row went, cannot tell: 0"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 an unseen row was removed after a known addition went: 2"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
@@ -2593,11 +2645,27 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 does not link a removed row"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 every unseen row is removed before an addition: 0"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 forgets a routine at once when another tab took the other row"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 forgets an empty routine without waiting for a later addition"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 keeps deciding while a later addition has no reply yet"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 keeps earlier links when a later insertion turns up"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
@@ -2606,6 +2674,18 @@
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 nothing is left and an older edit is pending: 0"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 nothing is left before another removal has its reply: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 one row was removed here and another elsewhere: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 remembers settled removals after another routine is gone"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
@@ -2621,7 +2701,15 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 the first of two rows left goes: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 the known row is removed last: 0"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 the last removal has no list while another row is known: 2"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
@@ -2706,6 +2794,10 @@
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 the same, then this tab removes that addition: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 the second of two rows left goes: 2"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
@@ -3755,7 +3847,7 @@
         "file": "static/js/modules/__tests__/week-counts-schedules.test.js"
       },
       {
-        "cases": 152,
+        "cases": 175,
         "file": "static/js/modules/__tests__/week-counts.test.js"
       },
       {
@@ -3783,7 +3875,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 669,
+    "total_cases": 692,
     "total_files": 25
   }
 }
