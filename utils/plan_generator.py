@@ -455,21 +455,19 @@ class ExerciseSelector:
             if exercise_name in self.config.exclude_exercises:
                 return False
         
-        # Check equipment constraints
+        # Even an environment-only request requires explicit equipment metadata.
         equipment = EQUIPMENT.display(exercise.get("equipment"))
-        if equipment:
-            available = self._get_available_equipment()
-            if equipment not in available:
-                return False
+        if equipment is None or equipment not in self._get_available_equipment():
+            return False
         
         # Check target muscle groups filter
         if self.config.target_muscle_groups:
             roles = {
                 role.lower() for field in ("primary_muscle_group", "secondary_muscle_group")
-                if (role := MUSCLES.display(exercise.get(field)))
+                if (role := MUSCLES.display(exercise.get(field))) and role != "Unassigned"
             }
             targets = {role.lower() for role in _target_roles(self.config.target_muscle_groups)}
-            if roles and roles.isdisjoint(targets):
+            if roles.isdisjoint(targets):
                 return False
         
         # Check difficulty level
