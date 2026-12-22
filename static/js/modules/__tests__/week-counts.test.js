@@ -484,6 +484,9 @@ describe('Rows left beside a removed exercise (#912)', () => {
         ['a lost addition started after the removal\'s reply', 2, AB, 'By R1 <R1 Ay', 'x+ R1 Ay By', 'Ay~'],
         ['nothing is left and an older edit is pending', 0, AB, 'By R1 <R1 Ay', 'R1 Ay By'],
         ['another tab emptied the routine before an earlier addition', 0, A1, 'Ay R1', 'x+ R1 x-2 Ay'],
+        ['that earlier addition is then removed beside a new row', 0, A1, 'Ay R1 <Ay R3', 'x+ R1 x-2 Ay x+ R3'],
+        ['an earlier addition overlapped the row left, then is removed beside a new row', 2, A1, 'Ay R1 <Ay R3', 'x+ R1 Ay x-2 x+ R3'],
+        ['two additions are removed in reverse beside another tab\'s row', 2, A1, 'Ay <Ay R1 <R1 Az <Az R4 R2', 'Ay x+ R1 Az R2 R4'],
         ['this tab\'s own requests were reordered', 2, A1, 'Ay R1', 'R1 Ay'],
         ['an earlier addition overlapped the row left', 2, A1, 'Ay R1', 'x+ R1 Ay x-2'],
         ['an earlier addition was refused', 0, A1, 'Ay R1 <R1 Az', 'R1 Az', 'Ay!'],
@@ -525,6 +528,7 @@ describe('Rows left beside a removed exercise (#912)', () => {
         ['another tab added a row', 2, 'R1', 'x+ R1'],
         ['only a later addition is left', 0, 'R1 Ay', 'Ay R1'],
         ['nothing is left', 0, 'R1', 'R1 x+'],
+        ['another tab emptied the routine before an earlier addition', 0, 'Ay R1', 'x+ R1 x-2 Ay'],
     ])('T68 decides before the next read when %s: %i', (_, expected, page, server) => {
         for (const order of orders(page.split(' '))) {
             expect(schedule({ start: A1, page, server }, order).before, order.join(' ')).toBe(expected);

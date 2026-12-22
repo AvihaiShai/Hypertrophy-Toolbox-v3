@@ -41,24 +41,31 @@ export function createWeekCounts() {
         const last = lastCommitted(removal);
         const { key, listed, relatedIds } = last;
         // Without a chain of known rows, a row left beside this one proves nothing.
-        let continuous = generation.ids.size === 1 || generation.anchors.has(removal.key);
+        const continuous = generation.ids.size === 1 || generation.anchors.has(removal.key);
+        let broken = false;
+        let kept = false;
         let wait = false;
         for (const id of generation.ids) {
             if (id === removal.key) continue;
             // Blank names share the Unassigned entry, but each list covers one exact name.
             if (!listed || entry === UNASSIGNED || relatedIds.includes(id)) return null;
             const peers = insertions.get(id)?.relatedIds;
-            if (peers && !peers.includes(key)) {
+            if (peers && id > key && !peers.includes(key)) {
                 // The server inserted this row after the last removal. It still counts
                 // as earlier unless every row left then had gone, by another tab.
                 if (!relatedIds.length || peers.some(peer => relatedIds.includes(peer))) return null;
-                continuous = false;
+                broken = true;
+                continue;
             }
             // Another tab removed the row, unless this page did in a later request.
             const later = queue.find(edit => edit.kind === 'remove' && edit.key === id);
-            if (later?.done && later.ok) return null;
+            kept ||= Boolean(later?.done && later.ok);
             wait ||= Boolean(later && !later.done);
         }
+        // A break ends the routine now. A queued removal of the row that proves it
+        // would otherwise take the proof with it.
+        if (broken) return { wait: false, rows: [] };
+        if (kept) return null;
         const rows = continuous ? relatedIds : [];
         if (!rows.length) return { wait, rows };
 
