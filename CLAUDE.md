@@ -129,13 +129,15 @@ and requires path-specific owner approval. Keep local records, cleanup backups,
 recovery archives and evidence out of routine backup rotation. The same preservation
 and approval rules apply to them.
 
-The 2026 cleanup campaign and retention hold ended on 2026-11-10.
-The owner waived the remaining `PREVENTION_COMPLETE` captures. Record them as
-unperformed. The Claude Code guard denies worktree removal and branch or ref
-deletion. It checks command text only and cannot inspect scripts,
-constrain checkout locations or bind other tools. The drive-root monitor reports
-only new direct children of a drive root between session start and stop. Check
-the running session's actual sandbox for containment.
+The cleanup hold ended on 2026-11-10. Record waived `PREVENTION_COMPLETE` captures as unperformed.
+Claude Code project rules for Bash and PowerShell deny selected branch, tag and local ref
+deletions and worktree removals. Global options and other spellings can escape these rules.
+The repository guard still checks recursive deletion, remote deletion, mirror/prune and force
+pushes, worktree pruning, hard reset, forced clean/checkout, `git rm`, subagents and Windows paths.
+Native Bash denies also block prune previews. Installed user guards remain separate and unchanged.
+Syncing them requires owner approval and verification. Command checks cannot inspect scripts,
+constrain checkout locations or bind other tools. Check the session's sandbox for containment.
+The drive-root monitor reports only new direct children of drive roots between session start and stop.
 
 ### Logging and paths
 `get_logger()` returns the `'hypertrophy_toolbox'` logger (`utils/logger.py`), writing to `<runtime root>/logs/app.log` and the console. The runtime root is the repository in a source checkout and `%LOCALAPPDATA%\HypertrophyToolbox` in a frozen build — never assume repository-local paths (`utils/runtime_paths.py`). `DB_FILE` overrides the SQLite path (tests patch `utils.config.DB_FILE`) and `HT_RUNTIME_DIR` relocates the whole runtime tree; the full env-var table is in `.claude/rules/database.md`.
