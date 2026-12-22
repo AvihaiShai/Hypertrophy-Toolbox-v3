@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1046
+      "tests": 1048
     },
     "specs": [
       {
@@ -189,7 +189,7 @@
       {
         "in_required_functional_set": true,
         "spec": "summary-pages.spec.ts",
-        "tests": 40
+        "tests": 42
       },
       {
         "in_required_functional_set": true,
@@ -253,7 +253,7 @@
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1340
+    "total_tests": 1342
   },
   "pytest": {
     "collected_deterministic": 6661,
@@ -1921,6 +1921,22 @@
       },
       {
         "file": "static/js/modules/__tests__/summary-tooltips.test.js",
+        "name": "refreshes rows whose tip is fading in without a late Bootstrap error"
+      },
+      {
+        "file": "static/js/modules/__tests__/summary-tooltips.test.js",
+        "name": "refreshes rows whose tip is fading out without a late Bootstrap error"
+      },
+      {
+        "file": "static/js/modules/__tests__/summary-tooltips.test.js",
+        "name": "refreshes rows whose tip is reopened and fading out again without a late Bootstrap error"
+      },
+      {
+        "file": "static/js/modules/__tests__/summary-tooltips.test.js",
+        "name": "refreshes rows whose tip is reopened while fading out without a late Bootstrap error"
+      },
+      {
+        "file": "static/js/modules/__tests__/summary-tooltips.test.js",
         "name": "replaces rows without leaving an open tip or replacing persistent instances"
       },
       {
@@ -2465,6 +2481,10 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 an earlier addition overlapped the row left, then is removed beside a new row: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 an earlier addition overlapped the row left: 2"
       },
       {
@@ -2529,6 +2549,10 @@
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 decides before the next read when another tab emptied the routine before an earlier addition: 0"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 decides before the next read when nothing is left: 0"
       },
       {
@@ -2550,6 +2574,10 @@
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 nothing is left and an older edit is pending: 0"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 that earlier addition is then removed beside a new row: 0"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
@@ -2622,6 +2650,10 @@
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
         "name": "Rows left beside a removed exercise (#912) > T68 this tab's own requests were reordered: 2"
+      },
+      {
+        "file": "static/js/modules/__tests__/week-counts.test.js",
+        "name": "Rows left beside a removed exercise (#912) > T68 two additions are removed in reverse beside another tab's row: 2"
       },
       {
         "file": "static/js/modules/__tests__/week-counts.test.js",
@@ -3599,7 +3631,7 @@
         "file": "static/js/modules/__tests__/summary-helpers.test.js"
       },
       {
-        "cases": 1,
+        "cases": 5,
         "file": "static/js/modules/__tests__/summary-tooltips.test.js"
       },
       {
@@ -3623,7 +3655,7 @@
         "file": "static/js/modules/__tests__/week-counts-schedules.test.js"
       },
       {
-        "cases": 123,
+        "cases": 127,
         "file": "static/js/modules/__tests__/week-counts.test.js"
       },
       {
@@ -3651,7 +3683,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 636,
+    "total_cases": 644,
     "total_files": 25
   }
 }
