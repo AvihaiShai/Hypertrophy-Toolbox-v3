@@ -454,7 +454,12 @@ describe('Rows left beside a removed exercise (#912)', () => {
         ['another tab added a row after the removal', 0, A1, 'R1', 'R1 x+'],
         ['the row left was replaced after it went', 0, A1, 'R1', 'x+ R1 x-2 x+'],
         ['the row left was replaced before it went, cannot tell', 0, A1, 'R1', 'x+ R1 x+ x-2'],
+        ['this tab\'s addition overlapped the row left, then that row went', 2, A1, 'R1 Ay', 'x+ R1 Ay x-2'],
+        ['the same with the addition committed before the removal (seed 76737)', 2, A1, 'R1 Ay', 'x+ Ay R1 x-2'],
         ['the row left went before this tab added', 0, A1, 'R1 Ay', 'x+ R1 x-2 Ay'],
+        ['this tab\'s addition overlapped only the second row left', 2, A1, 'R1 Ay', 'x+ x+ R1 x-2 Ay x-3'],
+        ['this tab had already removed the row left, with a lost reply', 0, A1, 'R2 R1 Ay', 'x+ R1 Ay R2', 'R2~'],
+        ['this tab had tried to remove the row left and failed', 2, A1, 'R2 R1 Ay', 'x+ R1 Ay', 'R2~'],
         ['another tab recreated the routine before this tab added', 0, A1, 'R1 Ay', 'x+ R1 x-2 x+ Ay'],
 
         ['a removal list names a row this tab also removed', 0, A12, 'R1 R2', 'R2 R1 x+'],
