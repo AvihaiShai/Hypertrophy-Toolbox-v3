@@ -103,7 +103,7 @@ every platform's committed visual corpus:
   values moving to fix one digest. Edit the affected `snapshotManifest` digest in
   `docs/CSS_PHASE4_WP4_4_A_BASELINE.json` by hand.
 - **Never `git add -A`, `git reset --hard`, `git clean`, a broad `git stash` or a
-  force-push** while regenerating; the guard hook blocks several of these.
+  force-push** while regenerating. This applies even when the client permits the command.
 
 A regeneration updates its contracts in the same change. When a platform's file
 count changes, move its entry in `EXPECTED_SNAPSHOT_COUNTS`
