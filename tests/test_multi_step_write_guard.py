@@ -87,11 +87,21 @@ _SCHEMA_UPGRADE = (
     "existing database, inside migration_transaction, which commits once; the owner exempted "
     "schema setup by function name."
 )
+_SCHEMA_UPGRADE_THEN_INITIALIZERS = (
+    "Schema setup (review record: Outside the fix list). Runs only in a startup upgrade of an "
+    "existing database. The layout rebuild, the volume repair and the protected-catalog upgrade, "
+    "with the initializers that upgrade calls, run inside migration_transaction, which commits "
+    "once. After that transaction closes, an additive upgrade runs the ordinary initializers or "
+    "the exercise-order backfill, which commit outside it; each of those steps can be re-run, "
+    "and an upgrade of a database that holds rows runs behind the verified pre-upgrade backup; "
+    "the owner exempted schema setup by function name."
+)
 _SCHEMA_INITIALIZER = (
     "Schema setup (review record: Outside the fix list). Runs at startup and after Erase, one "
-    "committed statement at a time; each statement can be re-run, and an upgrade of a database "
-    "that holds rows runs behind the verified pre-upgrade backup; the owner exempted schema "
-    "setup by function name."
+    "committed statement at a time, except inside the migration_transaction of a "
+    "protected-catalog upgrade, which commits once; each statement can be re-run, and an upgrade "
+    "of a database that holds rows runs behind the verified pre-upgrade backup; the owner "
+    "exempted schema setup by function name."
 )
 _EXCLUSIVE_BRANCHES = (
     "Safe as it is (review record). One write per call: its writes sit in mutually exclusive "
@@ -127,7 +137,7 @@ NAMED_EXCEPTIONS: dict[str, str] = {
     ),
     "utils/legacy_upgrade.py::_rebuild": _SCHEMA_UPGRADE,
     "utils/legacy_upgrade.py::convert_legacy_schema": _SCHEMA_UPGRADE,
-    "utils/runtime_init.py::_apply_schema_upgrade": _SCHEMA_UPGRADE,
+    "utils/runtime_init.py::_apply_schema_upgrade": _SCHEMA_UPGRADE_THEN_INITIALIZERS,
     "utils/strength_calibration.py::set_calibration_settings": _EXCLUSIVE_BRANCHES,
     "utils/strength_calibration.py::update_calibration_for_exercise": (
         "Safe as it is (review record). At most one write per call: each path returns after its "
