@@ -310,7 +310,7 @@ function Get-HereStringRefusal([string]$after, [char]$opener, [string]$shell) {
         $after[$close] -eq $opener -and $after[$close - 1] -in @("`r", "`n") -and
         $after[$close + 1] -eq '@' -and
         -not ($opener -eq '"' -and $after.Substring(0, $close) -match '[$`]')) { return $null }
-    return 'here-string cannot be classified. For literal text, pass it from a file with -F or --body-file. A here-string is accepted only in a PowerShell command, with ASCII quote delimiters, without its opening quote character in the body, and without $ or a backtick in the expandable form. ' + $stopAndReport
+    return 'here-string cannot be classified. For literal text, pass it from a file with -F or --body-file. A here-string is accepted only in a PowerShell command, with ASCII quote delimiters, with no quote of its delimiter''s kind (ASCII or typographic) in the body, and with no $ or backtick in the expandable form. ' + $stopAndReport
 }
 
 function Split-Segments([string]$text, [string]$shell, [switch]$DriveWords) {

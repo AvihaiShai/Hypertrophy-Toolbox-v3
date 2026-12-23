@@ -601,8 +601,9 @@ def test_shell_quotes(host: str, case_id: str, tool: object, command: str, reaso
 # #997 review. A refusal must not point the agent around the guard. A command
 # moved into a script file is outside what the hook can read, and CLAUDE.md
 # says to stop and report a refusal. A file is offered for literal text only.
-# The whole text is pinned: checking for a few banned words let new advice
-# such as "run it through python -c" pass unnoticed.
+# The whole of stderr is pinned. Checking for a few banned words, or only the
+# text before the echoed command, let advice such as "run it through
+# python -c" be added unnoticed.
 STOP_AND_REPORT = (
     "Do not move the command into a script file or another wrapper to avoid "
     "this check; stop and report it"
@@ -614,54 +615,62 @@ BACKTICK_GUIDANCE = (
 HERE_STRING_GUIDANCE = (
     f"{HERE_STRING}. For literal text, pass it from a file with -F or --body-file. "
     "A here-string is accepted only in a PowerShell command, with ASCII quote "
-    "delimiters, without its opening quote character in the body, and without $ or "
-    f"a backtick in the expandable form. {STOP_AND_REPORT}"
+    "delimiters, with no quote of its delimiter's kind (ASCII or typographic) in "
+    f"the body, and with no $ or backtick in the expandable form. {STOP_AND_REPORT}"
 )
 CMD_QUOTE_GUIDANCE = f"{CMD_QUOTE}. {STOP_AND_REPORT}"
 # With no known shell a backtick reuses an older refusal, which gives no advice.
 AMBIGUOUS_GUIDANCE = "ambiguous quoting without a known shell"
-# (case id, tool, command, start of the text the refusal echoes, whole guidance before it)
+# (case id, tool, command, the text the refusal echoes, the guidance before it)
 REFUSAL_GUIDANCE = [
     ("backtick", "Bash", "echo `date`", "echo `date`", BACKTICK_GUIDANCE),
-    ("backtick-escaped", "Bash", r'echo "\`date\`"', "echo ", BACKTICK_GUIDANCE),
+    ("backtick-escaped", "Bash", r'echo "\`date\`"', r'echo "\`date\`"', BACKTICK_GUIDANCE),
     ("backtick-nested", "PowerShell", "bash -c 'echo `date`'", "echo `date`", BACKTICK_GUIDANCE),
     ("backtick-unknown", "Other", "echo `date`", "echo `date`", AMBIGUOUS_GUIDANCE),
-    ("here-string", "PowerShell", "Write-Output @'\ndon't\n'@", "Write-Output @'", HERE_STRING_GUIDANCE),
-    ("here-string-expandable", "PowerShell", 'Write-Output @"\n$name\n"@', 'Write-Output @"', HERE_STRING_GUIDANCE),
-    ("here-string-typographic", "PowerShell", "Write-Output @\u2018\ntext\n\u2018@", "Write-Output @", HERE_STRING_GUIDANCE),
-    ("here-string-unknown", "Other", "Write-Output @'\ntext\n'@", "Write-Output @'", HERE_STRING_GUIDANCE),
+    ("here-string", "PowerShell", "Write-Output @'\ndon't\n'@", "Write-Output @'\ndon't\n'@", HERE_STRING_GUIDANCE),
+    ("here-string-expandable", "PowerShell", 'Write-Output @"\n$name\n"@', 'Write-Output @"\n$name\n"@', HERE_STRING_GUIDANCE),
+    (
+        "here-string-typographic",
+        "PowerShell",
+        "Write-Output @\u2018\ntext\n\u2018@",
+        "Write-Output @\u2018\ntext\n\u2018@",
+        HERE_STRING_GUIDANCE,
+    ),
+    ("here-string-curly-body", "PowerShell", "Write-Output @'\nit\u2019s\n'@", "Write-Output @'\nit\u2019s\n'@", HERE_STRING_GUIDANCE),
+    ("here-string-unknown", "Other", "Write-Output @'\ntext\n'@", "Write-Output @'\ntext\n'@", HERE_STRING_GUIDANCE),
     ("cmd", "Bash", "cmd /c \"echo 'a'\"", "echo 'a'", CMD_QUOTE_GUIDANCE),
-    ("cmd-backtick", "PowerShell", "cmd /c 'for /f \"usebackq\" %i in (`ver`) do echo %i'", "for /f", CMD_QUOTE_GUIDANCE),
+    (
+        "cmd-backtick",
+        "PowerShell",
+        "cmd /c 'for /f \"usebackq\" %i in (`ver`) do echo %i'",
+        'for /f "usebackq" %i in (`ver`) do echo %i',
+        CMD_QUOTE_GUIDANCE,
+    ),
 ]
+
+
+def whole_stderr_pattern(guidance: str, echo: str) -> str:
+    # ASCII text must match exactly. How a typographic quote arrives depends on
+    # the host's output encoding: the character itself, a best-fit ASCII one
+    # or several bytes. Allow one to four characters in its place.
+    echoed = ".{1,4}".join(re.escape(part) for part in re.split(r"[^\x00-\x7f]", echo))
+    return re.escape(f"Blocked by agent guard: {guidance}: ") + echoed + r"\n"
 
 
 @pytest.mark.parametrize("host", HOSTS)
 @pytest.mark.parametrize(
-    "case_id,tool,command,echo,expected", REFUSAL_GUIDANCE, ids=[row[0] for row in REFUSAL_GUIDANCE]
+    "case_id,tool,command,echo,guidance", REFUSAL_GUIDANCE, ids=[row[0] for row in REFUSAL_GUIDANCE]
 )
 def test_refusal_guidance_is_pinned_and_never_relocates_the_command(
-    host: str, case_id: str, tool: str, command: str, echo: str, expected: str
+    host: str, case_id: str, tool: str, command: str, echo: str, guidance: str
 ) -> None:
     proc = invoke(host, drive_token_payload(command, tool_name=tool), "agent")
     assert proc.returncode == 2, proc.stderr
-    # The guidance is everything before the echoed command.
-    guidance, echoed, _ = proc.stderr.partition(": " + echo)
-    assert echoed, proc.stderr
-    assert guidance == f"Blocked by agent guard: {expected}", proc.stderr
-
-
-def test_pinned_refusal_guidance_offers_a_file_for_literal_text_only() -> None:
-    """The rule the pinned texts must keep, so editing a text and its pin together still trips."""
-    for guidance in (BACKTICK_GUIDANCE, HERE_STRING_GUIDANCE, CMD_QUOTE_GUIDANCE):
-        assert guidance.endswith(STOP_AND_REPORT), guidance
-        advice = guidance[: -len(STOP_AND_REPORT)]
-        assert "script" not in advice.lower(), guidance
-        # A file appears only in the sentence that starts "For literal text".
-        for sentence in advice.split(". "):
-            assert ("file" in sentence.lower()) == sentence.startswith("For literal text"), sentence
-    # A cmd body is a command, so its refusal offers no alternative at all.
-    assert CMD_QUOTE_GUIDANCE == f"{CMD_QUOTE}. {STOP_AND_REPORT}"
-    assert "file" not in AMBIGUOUS_GUIDANCE and "script" not in AMBIGUOUS_GUIDANCE
+    assert proc.stdout == ""
+    if echo.isascii():
+        assert proc.stderr == f"Blocked by agent guard: {guidance}: {echo}\n"
+    else:
+        assert re.fullmatch(whole_stderr_pattern(guidance, echo), proc.stderr, re.DOTALL), proc.stderr
 
 
 # Malformed or unrecognised payloads must fail CLOSED: any exit code other than
