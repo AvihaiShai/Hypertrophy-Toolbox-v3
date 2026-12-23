@@ -281,6 +281,11 @@ function Read-BashAnsiQuote([string]$text, [int]$start) {
     return @{ Error = "unbalanced quoting; the command cannot be classified: $text" }
 }
 
+# Closes every #997 refusal. A command moved into a script file is outside what
+# this guard can read, so no refusal may offer one as a way to run it. A file
+# is offered for literal text only (a message or a body).
+$stopAndReport = 'Do not move the command into a script file or another wrapper to avoid this check; stop and report it'
+
 # PowerShell also takes these typographic quotes as string delimiters, and any
 # of them closes a here-string. Built from code points: this file is ASCII.
 $hereStringSingles = "'" + [char]0x2018 + [char]0x2019 + [char]0x201A + [char]0x201B
@@ -304,7 +309,7 @@ function Get-HereStringRefusal([string]$after, [char]$opener, [string]$shell) {
         $after[$close] -eq $opener -and $after[$close - 1] -in @("`r", "`n") -and
         $after[$close + 1] -eq '@' -and
         -not ($opener -eq '"' -and $after.Substring(0, $close) -match '[$`]')) { return $null }
-    return 'here-string cannot be classified; write the text to a file, or keep its own quote character out of it and $ and backticks out of the expandable form'
+    return 'here-string cannot be classified. For literal text, pass it from a file with -F or --body-file, or keep the opening quote character out of the body and $ and backticks out of the expandable form. ' + $stopAndReport
 }
 
 function Split-Segments([string]$text, [string]$shell, [switch]$DriveWords) {
@@ -353,7 +358,7 @@ function Split-Segments([string]$text, [string]$shell, [switch]$DriveWords) {
         if ($ch -eq '`' -and $quote -ne "'") {
             # A Bash backtick body is a command this scan would not classify.
             if ($shell -eq 'Bash') {
-                return @{ Backtick = $true; Error = 'backtick command substitution cannot be classified; use $(...), or single quotes or a file for literal text: ' + $text }
+                return @{ Backtick = $true; Error = 'backtick command substitution cannot be classified. Write a substitution as $(...) so it is checked. For literal text, use single quotes or pass it from a file with -F or --body-file. ' + $stopAndReport + ': ' + $text }
             }
             if ($shell -eq 'Unknown') { $ambiguous = $true }
         }
@@ -835,7 +840,7 @@ function Invoke-CommandScan([string]$command, [int]$depth, [string]$shell) {
     # may group its arguments with them. No single reading covers both, and
     # for /f runs the text between apostrophes or backticks. Refuse them all.
     if ($shell -eq 'cmd' -and $command -match "['``]") {
-        [void]$script:denials.Add("cmd command with an apostrophe or backtick cannot be classified; run it without cmd or from a script file: $command")
+        [void]$script:denials.Add("cmd command with an apostrophe or backtick cannot be classified. $stopAndReport`: $command")
         return
     }
 

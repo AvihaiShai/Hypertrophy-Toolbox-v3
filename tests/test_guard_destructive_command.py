@@ -598,6 +598,47 @@ def test_shell_quotes(host: str, case_id: str, tool: object, command: str, reaso
         assert " | " not in proc.stderr, proc.stderr
 
 
+# #997 review. A refusal must not point the agent around the guard. A command
+# moved into a script file is outside what the hook can read, and CLAUDE.md
+# says to stop and report a refusal. A file is offered for literal text only.
+STOP_AND_REPORT = (
+    "Do not move the command into a script file or another wrapper to avoid "
+    "this check; stop and report it"
+)
+# (case id, tool, command, start of the text the refusal echoes, reason, offers a file)
+REFUSAL_GUIDANCE = [
+    ("backtick", "Bash", "echo `date`", "echo `date`", BACKTICK, True),
+    ("here-string", "PowerShell", "Write-Output @'\ndon't\n'@", "Write-Output @'", HERE_STRING, True),
+    ("here-string-unknown", "Other", "Write-Output @'\ntext\n'@", "Write-Output @'", HERE_STRING, True),
+    ("cmd", "Bash", "cmd /c \"echo 'a'\"", "echo 'a'", CMD_QUOTE, False),
+    ("cmd-backtick", "PowerShell", "cmd /c 'for /f \"usebackq\" %i in (`ver`) do echo %i'", "for /f", CMD_QUOTE, False),
+]
+
+
+@pytest.mark.parametrize("host", HOSTS)
+@pytest.mark.parametrize(
+    "case_id,tool,command,echo,reason,offers_file", REFUSAL_GUIDANCE, ids=[row[0] for row in REFUSAL_GUIDANCE]
+)
+def test_refusal_guidance_stops_instead_of_relocating_the_command(
+    host: str, case_id: str, tool: str, command: str, echo: str, reason: str, offers_file: bool
+) -> None:
+    proc = invoke(host, drive_token_payload(command, tool_name=tool), "agent")
+    assert proc.returncode == 2, proc.stderr
+    # The guidance is everything before the echoed command.
+    guidance, echoed, _ = proc.stderr.partition(": " + echo)
+    assert echoed, proc.stderr
+    assert guidance.startswith(f"Blocked by agent guard: {reason}. "), proc.stderr
+    assert guidance.endswith(STOP_AND_REPORT), proc.stderr
+    # Outside that sentence a file may appear only as the place for literal
+    # text. A cmd body is a command, so its refusal offers no file at all.
+    advice = guidance[: -len(STOP_AND_REPORT)].lower()
+    assert ("file" in advice) == offers_file, proc.stderr
+    if offers_file:
+        assert "for literal text" in advice, proc.stderr
+    assert "script" not in advice, proc.stderr
+    assert "without cmd" not in advice, proc.stderr
+
+
 # Malformed or unrecognised payloads must fail CLOSED: any exit code other than
 # 2 is non-blocking, so "I could not parse this" has to mean "block".
 MALFORMED = [
