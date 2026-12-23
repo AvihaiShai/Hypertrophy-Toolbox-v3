@@ -233,6 +233,16 @@ def test_commit_false_on_a_plain_write_opens_a_transaction(statement: str):
     assert _state() == ([1, 2], True)
 
 
+@pytest.mark.parametrize("manager", [DatabaseHandler, plan_action_transaction])
+def test_an_error_caught_inside_the_block_lets_the_exit_commit_the_first_write(manager: Manager):
+    with manager() as db:
+        db.execute_query("DELETE FROM multi_step_probe WHERE id = 1", commit=False)
+        with pytest.raises(sqlite3.IntegrityError, match="forced second step failure"):
+            db.execute_query("DELETE FROM multi_step_probe WHERE id = 2", commit=False)
+    # The block ended cleanly, so its exit committed the delete that succeeded.
+    assert _state() == FIRST_DELETE_SAVED
+
+
 def test_a_default_commit_read_ends_an_explicit_transaction():
     with plan_action_transaction() as db:
         db.execute_query("DELETE FROM multi_step_probe WHERE id = 1", commit=False)

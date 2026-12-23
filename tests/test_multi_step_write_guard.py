@@ -65,6 +65,8 @@ Limitations: the check cannot see
   block had written;
 - two helpers that each commit on a handler of their own while passing
   ``commit=False`` to every write: the save spans two connections;
+- an error from a ``commit=False`` write that is caught inside the ``with``
+  block: the handler's clean exit commits the writes that succeeded;
 - writes through a raw cursor or connection (``cursor.execute``,
   ``cursor.executemany``, ``connection.execute``, ``connection.executemany``)
   and explicit ``.commit()`` calls;
@@ -94,9 +96,11 @@ The last two were reported in review on 2026-12-23. The check does not detect
 them; ``tests/test_multi_step_write_runtime.py`` pins both at run time, beside
 what the check accepts. A probe of the scanned tree on that date, with the
 callers read by hand, found the second shape nowhere, and the first only in
-DDL that runs inside an explicit transaction. It could not read SQL passed in
-as a parameter (``_exec_many`` in ``utils/maintenance.py``, which no production
-code calls).
+DDL that runs inside an explicit transaction. It could not read two
+``commit=False`` calls: ``save_exercise`` in ``utils/exercise_manager.py``, a
+plain ``INSERT`` built with ``.format()``, and ``_exec_many`` in
+``utils/maintenance.py``, which runs SQL passed in as a parameter and which no
+production code calls.
 """
 from __future__ import annotations
 
@@ -484,8 +488,9 @@ ADVICE = (
     "final commit, pass commit=False on every execute_query() and executemany() call, reads "
     "included, also inside helpers that receive the handler: a call without it commits whatever is "
     "pending, even inside plan_action_transaction(), and ends that transaction. Let one final write "
-    "or the handler's exit commit them all. commit=False alone opens no transaction: sqlite3 opens "
-    "one only before a statement that starts with INSERT, UPDATE, DELETE or REPLACE, so a "
+    "or the handler's exit commit them all. Let an error leave the with block: if it is caught "
+    "inside, the exit commits the writes that succeeded. commit=False alone opens no transaction: "
+    "sqlite3 opens one only before a statement that starts with INSERT, UPDATE, DELETE or REPLACE, so a "
     "WITH-prefixed write or DDL such as DROP TABLE is saved at once unless a transaction is still "
     "open when it runs; run it inside plan_action_transaction(). commit=False on a later write does "
     "not help while an earlier write still commits."
@@ -863,6 +868,7 @@ def test_the_advice_names_one_final_commit_not_any_commit_false():
     assert "commit=False on every execute_query() and executemany() call, reads included" in ADVICE
     assert "also inside helpers that receive the handler" in ADVICE
     assert "commits whatever is pending, even inside plan_action_transaction(), and ends that transaction" in ADVICE
+    assert "if it is caught inside, the exit commits the writes that succeeded" in ADVICE
     # commit=False is not a transaction: WITH-prefixed writes and DDL need one that is still open.
     assert "commit=False alone opens no transaction" in ADVICE
     assert "saved at once unless a transaction is still open when it runs" in ADVICE

@@ -127,9 +127,11 @@ function by function, found:
   `ensure_exercise_order_column` is called only inside one, and `drop_all_owned_tables`
   refuses to run outside one;
 - no `WITH`-prefixed write that passes `commit=False` where the SQL is literal. The probe
-  cannot read `_exec_many` in `utils/maintenance.py`, which runs statements it is given with
-  `commit=False`. Only tests call it, and its `REBUILD_EIM_SQL` starts with a plain `DELETE`,
-  which opens the transaction for the `WITH` insert and index statements after it.
+  cannot read `save_exercise` in `utils/exercise_manager.py`, whose SQL is a plain `INSERT`
+  built with `.format()`. Nor can it read `_exec_many` in `utils/maintenance.py`, which runs
+  statements it is given with `commit=False`. Only tests call it, and its `REBUILD_EIM_SQL`
+  starts with a plain `DELETE`, which opens the transaction for the `WITH` insert and index
+  statements after it.
 
 The check does not detect either shape; detection would be a new rule beyond the approved plan
 and was not added. Two things changed instead. The check's failure message now says that
