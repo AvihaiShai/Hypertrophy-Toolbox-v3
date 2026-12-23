@@ -15,7 +15,7 @@ Every test count in this repository's prose should link here rather than restate
 | Playwright tests (chromium) | **1350** |
 | Playwright spec files | **36** |
 | Required functional gate — `E2E Functional (Chromium)` | **1056** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **6783** across 185 files |
+| pytest collected nodes (deterministic subset) | **6795** across 185 files |
 | pytest test files (all) | **186** |
 | JS unit cases (Vitest) | **737** across 26 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
@@ -158,7 +158,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_logger.py` | 16 |
 | `tests/test_maintenance.py` | 29 |
 | `tests/test_measurement_units.py` | 47 |
-| `tests/test_multi_step_write_guard.py` | 61 |
+| `tests/test_multi_step_write_guard.py` | 72 |
 | `tests/test_muscle_selector_mapping.py` | 15 |
 | `tests/test_node_version_contract.py` | 6 |
 | `tests/test_normalization.py` | 6 |
@@ -185,7 +185,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_profile_estimator_equipment_pairs.py` | 89 |
 | `tests/test_profile_estimator_log_source.py` | 28 |
 | `tests/test_profile_estimator_reference_match.py` | 60 |
-| `tests/test_program_backup.py` | 49 |
+| `tests/test_program_backup.py` | 50 |
 | `tests/test_program_backup_execution_fields.py` | 17 |
 | `tests/test_program_backup_restore_fuzz.py` | 58 |
 | `tests/test_program_backup_restore_the_rest.py` | 48 |

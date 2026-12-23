@@ -256,7 +256,7 @@
     "total_tests": 1350
   },
   "pytest": {
-    "collected_deterministic": 6783,
+    "collected_deterministic": 6795,
     "deterministic_files": 185,
     "environment_dependent_files": [
       {
@@ -615,7 +615,7 @@
       },
       {
         "file": "tests/test_multi_step_write_guard.py",
-        "tests": 61
+        "tests": 72
       },
       {
         "file": "tests/test_muscle_selector_mapping.py",
@@ -723,7 +723,7 @@
       },
       {
         "file": "tests/test_program_backup.py",
-        "tests": 49
+        "tests": 50
       },
       {
         "file": "tests/test_program_backup_execution_fields.py",
