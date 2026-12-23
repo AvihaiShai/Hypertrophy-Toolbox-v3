@@ -3,6 +3,7 @@ import { showToast } from './toast.js';
 import { api, isHandledApiError, logApiError } from './fetch-wrapper.js';
 import { openExerciseVideoModal } from './exercise-video-modal.js';
 import { storedCountText } from './workout-plan-helpers.js';
+import { effortPair } from './effort-pair.js';
 
 const ASSISTED_BODYWEIGHT_EXERCISES = new Set([
     'machine assisted chin up',
@@ -31,7 +32,7 @@ function computeProgressionState(row) {
         const plannedCell = row.querySelector(`[data-field="planned_${metric}"]`);
         const planned = parseFloat(plannedCell?.closest('td')?.dataset.sortValue ?? plannedCell?.textContent);
         const cell = row.querySelector(`[data-field="scored_${metric}"]`);
-        const scored = parseFloat(cell?.dataset.sortValue ?? cell?.querySelector('.editable-text')?.textContent);
+        const scored = parseFloat(cell?.dataset.previewValue ?? cell?.dataset.sortValue ?? cell?.querySelector('.editable-text')?.textContent);
         if (!Number.isFinite(planned) || !Number.isFinite(scored)) return false;
         return lowerIsBetter ? scored < planned : scored > planned;
     }
@@ -191,6 +192,10 @@ function moveModalToBody() {
  * Import exercises from the current workout plan into the workout log
  */
 export async function importFromWorkoutPlan() {
+    if (pendingLogWrites.size) {
+        showToast('warning', 'A log entry is still saving. Try importing again after it finishes.');
+        return;
+    }
     try {
         const importBtn = document.getElementById('import-from-plan-btn');
         if (importBtn) {
@@ -278,8 +283,9 @@ function trackLogWrite(write) {
     return write.finally(() => pendingLogWrites.delete(write));
 }
 
-export function saveEditedScore(id, field, value) {
-    return trackLogWrite(updateScoredValue(id, field, value));
+export function updateScoredValue(id, field, value) {
+    const save = isScoredEffort(field) ? saveEffort : saveScore;
+    return trackLogWrite(save(id, field, value));
 }
 
 function initializeFieldSorting(table) {
@@ -337,6 +343,12 @@ function placeRecordCells(row, desktop) {
     // Leave the focused cell attached while moving its siblings into reading order.
     const active = document.activeElement;
     const anchor = active?.closest('td');
+    // A desktop draft must stay reachable when RPE moves behind Details.
+    if (!desktop && row.dataset.mainRpe === 'false' && anchor === byKey.get('scored_rpe') &&
+        active.closest('.number-input-wrapper')) {
+        row.classList.add('details-open');
+        row.querySelector('.log-details').setAttribute('aria-expanded', 'true');
+    }
     const order = (desktop ? desktopOrder : phoneOrder).map(key => byKey.get(key));
     const pivot = order.indexOf(anchor);
     for (const [index, cell] of order.entries()) {
@@ -355,8 +367,8 @@ function placeRecordCells(row, desktop) {
     }
 }
 
-function fitRecordFields(body) {
-    const rows = Array.from(body.querySelectorAll('tr[data-log-id]'));
+function fitRecordFields(body, changedRow) {
+    const rows = changedRow ? [changedRow] : Array.from(body.querySelectorAll('tr[data-log-id]'));
     if (window.matchMedia('(min-width: 1360px)').matches) {
         for (const row of rows) delete row.dataset.fieldRows;
         return;
@@ -501,7 +513,108 @@ export async function updateProgressionStatus(logId) {
     }
 }
 
-export async function updateScoredValue(logId, field, value) {
+const effortFields = ['scored_rir', 'scored_rpe'];
+const savingEffort = new Set();
+
+export function isScoredEffort(field) {
+    return effortFields.includes(field);
+}
+
+export function effortBusy(logId) {
+    return savingEffort.has(String(logId));
+}
+
+function effortUpdates(field, value) {
+    if (value === '' || value === null) return { scored_rir: null, scored_rpe: null };
+    const pair = effortPair(field.slice('scored_'.length), value);
+    return pair && { scored_rir: pair.rir, scored_rpe: pair.rpe };
+}
+
+function lockEffort(row, busy) {
+    for (const field of effortFields) {
+        const cell = row.querySelector(`[data-field="${field}"]`);
+        for (const control of cell.querySelectorAll('input, .number-spinner-btn')) control.disabled = busy;
+        // Keep the button focusable after Enter even during a slow save.
+        const trigger = cell.querySelector('.log-trigger');
+        for (const attr of ['aria-disabled', 'aria-busy']) {
+            if (busy) trigger.setAttribute(attr, 'true');
+            else trigger.removeAttribute(attr);
+        }
+        trigger.style.opacity = busy ? '0.55' : '';
+        trigger.style.cursor = busy ? 'wait' : '';
+    }
+}
+
+// data-sort-value holds the exact confirmed text, including historical fractions.
+// Keep the active input untouched while painting both triggers and indicators.
+export function renderScoredEffort(row, editingField, draft) {
+    const preview = editingField && draft !== '' && effortUpdates(editingField, draft);
+    paintScoredEffort(row, preview, editingField);
+}
+
+function paintScoredEffort(row, preview, editingField) {
+    for (const field of effortFields) {
+        const cell = row.querySelector(`[data-field="${field}"]`);
+        const value = preview ? String(preview[field] ?? '') : cell.dataset.sortValue;
+        if (preview) cell.dataset.previewValue = value;
+        else delete cell.dataset.previewValue;
+        if (field !== editingField) cell.querySelector('input').value = value;
+        cell.querySelector('.editable-text').textContent = value || '--';
+        updateProgressionIndicator(row, field, value);
+    }
+    refreshRpePlacement(row);
+    fitRecordFields(row.parentElement, row);
+    updateProgressionBadge(row);
+}
+
+async function saveEffort(logId, field, value) {
+    const currentRow = () => document.querySelector(`tr[data-log-id="${logId}"]`);
+    const row = currentRow();
+    if (!row || effortBusy(logId)) return;
+    const updates = effortUpdates(field, value);
+    if (!updates) {
+        renderScoredEffort(row);
+        showToast('warning', 'Logged RIR and RPE must be whole numbers from 0 to 10.');
+        return;
+    }
+    const unchanged = effortFields.every(key => {
+        const stored = row.querySelector(`[data-field="${key}"]`).dataset.sortValue;
+        return (stored === '' ? null : Number(stored)) === updates[key];
+    });
+    if (unchanged) {
+        renderScoredEffort(row);
+        return;
+    }
+    savingEffort.add(String(logId));
+    lockEffort(row, true);
+    try {
+        paintScoredEffort(row, updates);
+        const response = await api.post('/update_workout_log', { id: logId, updates },
+            { showErrorToast: false, showLoading: false });
+        if (response?.ok !== true) {
+            throw new Error(response?.error?.message || 'Could not confirm whether effort was saved. Reload the log to check.');
+        }
+        const savedRow = currentRow();
+        if (!savedRow) return;
+        for (const key of effortFields) {
+            savedRow.querySelector(`[data-field="${key}"]`).dataset.sortValue = updates[key] ?? '';
+        }
+        notifyCalibrationOutcome(response?.data?.calibration);
+    } catch (error) {
+        showToast('error', error.code === 'NETWORK_ERROR'
+            ? 'Could not confirm whether effort was saved. Reload the log to check.'
+            : error.message || 'Failed to save logged effort.');
+    } finally {
+        savingEffort.delete(String(logId));
+        const liveRow = currentRow();
+        if (liveRow) {
+            lockEffort(liveRow, false);
+            renderScoredEffort(liveRow);
+        }
+    }
+}
+
+async function saveScore(logId, field, value) {
     const isRep = isScoredRepField(field);
     try {
         const response = await api.post('/update_workout_log', {
@@ -513,6 +626,7 @@ export async function updateScoredValue(logId, field, value) {
 
         // Update the display text
         const row = document.querySelector(`tr[data-log-id="${logId}"]`);
+        if (!row) return;
         const cell = row.querySelector(`[data-field="${field}"]`);
         if (cell) {
             const display = cell.querySelector('.editable-text');
@@ -526,7 +640,6 @@ export async function updateScoredValue(logId, field, value) {
             
             // Update progression indicator for this cell
             updateProgressionIndicator(row, field, value);
-            if (field === 'scored_rpe') refreshRpePlacement(row);
             fitRecordFields(row.parentElement);
         }
 
@@ -676,6 +789,7 @@ export function isScoredRepField(field) {
 
 export function validateScoredValue(value, field) {
     if (value === '') return true;
+    if (isScoredEffort(field)) return effortUpdates(field, value) !== null;
     
     const num = Number(value);
     if (isNaN(num)) return false;
@@ -690,9 +804,6 @@ export function validateScoredValue(value, field) {
             return Number.isInteger(num) && num >= 0;
         case 'scored_weight':
             return num >= 0 && num <= 1000;
-        case 'scored_rir':
-        case 'scored_rpe':
-            return num >= 0 && num <= 10;
         default:
             return true;
     }

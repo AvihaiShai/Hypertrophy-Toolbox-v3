@@ -11,6 +11,7 @@ import { metricValue, setMeasurement, weightUnit, weightValue, workoutError } fr
 // injects them once at load via configureWorkoutPlanTable(). The shared mutable
 // state singleton (workout-plan-state.js, WP3.3) is imported directly.
 import { workoutPlanState } from './workout-plan-state.js';
+import { effortPair } from './effort-pair.js';
 import {
     ALL,
     applyRoutineTabFilter,
@@ -45,6 +46,23 @@ const COUNT_FIELD_LABELS = {
 };
 // A tab change can replace a saving cell before its request settles.
 const savingCells = new Map();
+const effortFields = ['rir', 'rpe'];
+
+export function hasPendingPlanEdit() {
+    return savingCells.size > 0;
+}
+
+function setSaving(cell, busy) {
+    if (busy) cell.setAttribute('aria-busy', 'true');
+    else cell.removeAttribute('aria-busy');
+    if (!effortFields.includes(cell.dataset.field)) return;
+    // Keep the keyboard focus target while preventing another activation.
+    const button = cell.querySelector('.ui-field');
+    if (busy) button.setAttribute('aria-disabled', 'true');
+    else button.removeAttribute('aria-disabled');
+    button.style.opacity = busy ? '0.55' : '';
+    button.style.cursor = busy ? 'wait' : '';
+}
 
 // Feature callbacks injected by workout-plan.js so the table module never
 // imports back into the monolith (no circular import). Defaults are no-ops so a
@@ -58,6 +76,7 @@ const tableDeps = {
     updateSupersetActionButtons: () => {},  // superset action bar sync (WP3.4g)
     initializeSupersetActions: () => {},    // superset action bar init (WP3.4g)
     refreshPlan: () => {},                  // re-fetch + re-render the plan
+    onEffortSaved: () => {},
 };
 
 /**
@@ -320,7 +339,7 @@ export function initializePlanDetails() {
             if (button) paintWeight(button, exercise.weight);
             const cell = row.querySelector('[data-field="weight"]');
             if (button && cell) cell.dataset.label = `Weight (${weightUnit()})`;
-            row.querySelector('.plan-prescription').textContent = formatPrescription(exercise);
+            paintPrescription(row, exercise);
         }
     });
     tbody?.addEventListener('click', event => {
@@ -555,7 +574,7 @@ export function updateWorkoutPlanTable(exercises) {
             const fieldKey = `${exercise.id}:${cell.dataset.field}`;
             if (savingCells.has(fieldKey)) {
                 savingCells.set(fieldKey, cell);
-                cell.setAttribute('aria-busy', 'true');
+                setSaving(cell, true);
             }
             cell.addEventListener('click', () => {
                 makeTableCellEditable(cell, exercise, fieldKey);
@@ -590,7 +609,29 @@ export function updateWorkoutPlanTable(exercises) {
 
         rows.appendChild(row);
     });
+    // A refresh can finish while the user is still typing. Move the live
+    // number input so even a partial value hidden by badInput survives.
+    const active = tbody.querySelector('.editable input:focus');
+    const activeId = active?.closest('tr').dataset.exerciseId;
+    const replacement = active && rows.querySelector(`tr[data-exercise-id="${activeId}"]`);
+    if (replacement) {
+        const field = active.closest('.editable').dataset.field;
+        if (active.closest('tr').classList.contains('details-open')) {
+            replacement.classList.add('details-open');
+            replacement.querySelector('.plan-details-toggle').setAttribute('aria-expanded', 'true');
+        }
+        active.dataset.moving = 'true';
+        replacement.querySelector(`[data-field="${field}"] button`).replaceWith(active);
+        if (effortFields.includes(field)) {
+            const exercise = exercises.find(item => String(item.id) === activeId);
+            paintPrescription(replacement, exercise);
+        }
+    }
     tbody.replaceChildren(rows);
+    if (replacement) {
+        delete active.dataset.moving;
+        active.focus({ preventScroll: true });
+    }
 
     // Initialize drag and drop after populating the table
     initializeDragAndDrop();
@@ -648,12 +689,68 @@ export function updateCachedExercise(exerciseId, updatedData) {
 }
 
 
+function paintPrescription(row, exercise) {
+    const active = row.querySelector('input[data-effort-edit="valid"]');
+    if (active) {
+        const field = active.closest('.editable').dataset.field;
+        exercise = { ...exercise, ...effortPair(field, active.value) };
+    }
+    for (const field of effortFields) {
+        const button = row.querySelector(`[data-field="${field}"] button`);
+        if (!button) continue; // The edited field remains an input until commit.
+        const value = exercise[field] ?? 'N/A';
+        button.textContent = value;
+        button.setAttribute('aria-label', `Edit ${field.toUpperCase()}: ${value}`);
+    }
+    row.querySelector('.plan-prescription').textContent = formatPrescription(exercise);
+}
+
+async function saveEffort(row, exercise, pair) {
+    const { id, rir, rpe } = exercise;
+    for (const field of effortFields) {
+        const cell = row.querySelector(`[data-field="${field}"]`);
+        savingCells.set(`${id}:${field}`, cell);
+        setSaving(cell, true);
+    }
+    let confirmed = { rir, rpe };
+    try {
+        const response = await api.post('/update_exercise', { id, updates: pair },
+            { showLoading: false, showErrorToast: false });
+        if (!response.ok) throw new Error('Update failed');
+        confirmed = pair;
+        showToast('Exercise updated successfully');
+        tableDeps.onEffortSaved();
+    } catch (error) {
+        if (error.code === 'NETWORK_ERROR') {
+            showToast('error', 'Could not confirm the effort update. Reload to check the saved values.');
+        } else if (error.code === 'VALIDATION_ERROR') {
+            showToast('warning', workoutError(error.message));
+        } else {
+            showToast('error', 'Failed to update exercise');
+        }
+    } finally {
+        const current = updateCachedExercise(id, confirmed);
+        const savedRow = savingCells.get(`${id}:rir`).closest('tr');
+        for (const field of effortFields) {
+            const key = `${id}:${field}`;
+            setSaving(savingCells.get(key), false);
+            savingCells.delete(key);
+        }
+        if (savedRow.isConnected) paintPrescription(savedRow, current ?? { ...exercise, ...confirmed });
+    }
+}
+
 function makeTableCellEditable(cell, exercise, fieldKey) {
+    // Programmatic activation can arrive without the usual pointer blur.
+    const active = cell.closest('tr').querySelector('.editable input:focus');
+    if (active && !cell.contains(active)) active.blur();
     // Prevent creating multiple inputs if already editing or saving
     const button = cell.querySelector('.ui-field');
     if (!button || cell.getAttribute('aria-busy') === 'true') return;
 
     const fieldName = cell.dataset.field;
+    const isEffort = effortFields.includes(fieldName);
+    const currentExercise = () => workoutPlanState.allExercisesCache.find(item => item.id === exercise.id) ?? exercise;
     const countLabel = COUNT_FIELD_LABELS[fieldName];
     const originalValue = button.textContent.trim();
     const input = document.createElement('input');
@@ -674,13 +771,15 @@ function makeTableCellEditable(cell, exercise, fieldKey) {
             input.max = 30;
             break;
         case 'rir':
+        case 'rpe':
             input.min = 0;
             input.max = 10;
-            break;
-        case 'rpe':
-            input.min = 1;
-            input.max = 10;
-            input.step = 0.5;
+            input.step = 1;
+            input.addEventListener('input', () => {
+                // A browser can sanitize an incomplete value to blank on blur.
+                input.dataset.effortEdit = input.validity.badInput ? 'bad-input' : 'valid';
+                paintPrescription(input.closest('tr'), currentExercise());
+            });
             break;
         case 'weight':
             input.min = 0;
@@ -688,14 +787,29 @@ function makeTableCellEditable(cell, exercise, fieldKey) {
             break;
     }
 
+    // Keep the focused editor visible if the layout switches to cards.
+    // Hiding its cell would fire a native blur and commit the draft.
+    const editRow = cell.closest('tr');
+    const revealDetails = isEffort && !editRow.classList.contains('details-open');
+    if (revealDetails) {
+        editRow.classList.add('details-open');
+        editRow.querySelector('.plan-details-toggle')?.setAttribute('aria-expanded', 'true');
+    }
     button.replaceWith(input);
     input.focus();
     input.select();
 
     let editing = true;
     const finishEditing = async (save, restoreFocus = false) => {
-        if (!editing) return;
+        if (!editing || input.dataset.moving) return;
         editing = false;
+        cell = input.closest('.editable');
+        if (!cell?.isConnected) return;
+        if (revealDetails && window.matchMedia?.('(min-width: 1360px)').matches) {
+            const row = cell.closest('tr');
+            row.classList.remove('details-open');
+            row.querySelector('.plan-details-toggle')?.setAttribute('aria-expanded', 'false');
+        }
         const isWeight = fieldName === 'weight';
         const newValue = isWeight ? String(metricValue(input) ?? '') : input.value.trim();
         if (isWeight) {
@@ -703,8 +817,26 @@ function makeTableCellEditable(cell, exercise, fieldKey) {
             paintWeight(button, exercise.weight);
         }
         const badCountInput = countLabel && input.validity.badInput;
+        const badEffortInput = input.dataset.effortEdit === 'bad-input' || input.validity.badInput;
         input.replaceWith(button);
         if (restoreFocus) button.focus({ preventScroll: true });
+
+        if (isEffort) {
+            const current = currentExercise();
+            const row = cell.closest('tr');
+            const edited = save && input.dataset.effortEdit;
+            const pair = edited && !badEffortInput && effortPair(fieldName, newValue);
+            paintPrescription(row, { ...current, ...pair });
+            if (!pair) {
+                if (edited && (newValue || badEffortInput)) {
+                    showToast('warning', 'RIR and RPE must be whole numbers from 0 to 10.');
+                }
+                return;
+            }
+            if (effortFields.every(field => current[field] != null && current[field] !== '' &&
+                Number(current[field]) === pair[field])) return;
+            return saveEffort(row, current, pair);
+        }
 
         if (save && isWeight && !Number.isFinite(Number(newValue))) {
             showToast('warning', `Enter a valid weight in ${weightUnit()}.`);
@@ -732,7 +864,7 @@ function makeTableCellEditable(cell, exercise, fieldKey) {
             exercise[fieldName] = Number(value);
             if (isWeight) paintWeight(savedButton, exercise.weight);
             const updatedExercise = updateCachedExercise(exercise.id, { [fieldName]: exercise[fieldName] });
-            savedCell.closest('tr').querySelector('.plan-prescription').textContent = formatPrescription(updatedExercise ?? exercise);
+            paintPrescription(savedCell.closest('tr'), updatedExercise ?? exercise);
             showToast('Exercise updated successfully');
             if (fieldName === 'sets') {
                 notifyVolumeAffectingPlanChange('sets-edit');

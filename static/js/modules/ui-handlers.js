@@ -1,6 +1,9 @@
 import { imperial, measurementRange, metricValue, refreshSpinnerNames, setMeasurement } from './measurement-units.js';
 import { fetchWeeklySummary, fetchSessionSummary } from './summary.js';
-import { handleDateChange, isScoredRepField, saveEditedScore, validateProgressionDate, validateScoredValue } from './workout-log.js';
+import {
+    effortBusy, handleDateChange, isScoredEffort, isScoredRepField, renderScoredEffort,
+    updateScoredValue, validateProgressionDate, validateScoredValue
+} from './workout-log.js';
 import { showToast } from './toast.js';
 
 /**
@@ -50,6 +53,12 @@ function addCustomSpinnerButtons(input) {
     
     // Handler to change value
     function changeValue(delta) {
+        if (input.disabled || wrapper.hidden) return;
+        const field = input.closest('.scored-cell').dataset.field;
+        if (isScoredEffort(field) && (input.validity.badInput || !validateScoredValue(input.value, field))) {
+            showToast('warning', 'Enter a whole number from 0 to 10 before stepping.');
+            return;
+        }
         const max = input.max !== '' ? parseFloat(input.max) : null;
         let currentValue = parseFloat(input.value) || 0;
         let newValue = currentValue + delta;
@@ -188,9 +197,12 @@ export function initializeUIHandlers() {
     }
 
     function initializeScoreEditor(input, cell, field) {
-        const logId = cell.closest('tr[data-log-id]').dataset.logId;
+        const row = cell.closest('tr[data-log-id]');
+        const logId = row.dataset.logId;
+        const effort = isScoredEffort(field);
         const wrapper = input.closest('.number-input-wrapper');
         let edited = false;
+        let badEffortInput = false;
         const editor = { cell, finish };
 
         async function finish(save, restoreFocus = false) {
@@ -198,48 +210,55 @@ export function initializeUIHandlers() {
             activeScoreEditor = null;
 
             const value = field === 'scored_weight' ? String(metricValue(input) ?? '') : input.value;
-            const valid = !input.validity.badInput && validateScoredValue(value, field);
+            const valid = !badEffortInput && !input.validity.badInput && validateScoredValue(value, field);
             const changed = save && edited;
-            const submit = changed && valid && value !== (cell.dataset.sortValue ?? confirmedScore(cell));
+            // The effort writer compares both confirmed scores, including nulls.
+            const submit = changed && valid && (effort || value !== (cell.dataset.sortValue ?? confirmedScore(cell)));
             edited = false;
+            badEffortInput = false;
             input.classList.remove('is-invalid', 'is-valid');
-            if (submit) input.disabled = true;
+            if (submit && !effort) input.disabled = true;
             input.style.display = 'none';
             if (field === 'scored_weight') setMeasurement(input, submit ? value : cell.dataset.sortValue);
             wrapper.hidden = true;
             const trigger = cell.querySelector('.log-trigger, .editable-text');
             trigger.disabled = false;
+            if (effort && !submit) renderScoredEffort(row);
 
             if (changed && !valid) {
                 const message = field === 'scored_weight' && imperial()
                     ? `Enter a weight between ${measurementRange(0, 1000)}.`
                     : isScoredRepField(field)
                     ? 'Logged reps must be a whole number of at least 0.'
+                    : effort
+                    ? 'Logged RIR and RPE must be whole numbers from 0 to 10.'
                     : `Enter a number from ${input.min} to ${input.max} for ${cell.dataset.label}.`;
                 showToast('warning', message);
             }
             if (restoreFocus) trigger.focus();
             if (submit) {
                 try {
-                    await saveEditedScore(logId, field, value);
+                    await updateScoredValue(logId, field, value);
                 } finally {
-                    input.disabled = false;
+                    if (!effort) input.disabled = false;
                 }
-                if (restoreFocus && !trigger.getClientRects().length && document.activeElement === document.body) {
-                    cell.closest('tr').querySelector('.log-details')?.focus();
+                if (restoreFocus && row.isConnected && !trigger.getClientRects().length && document.activeElement === document.body) {
+                    row.querySelector('.log-details')?.focus();
                 }
             }
         }
 
-        // Keep drafts local until the editor closes. The API updates the visible
-        // value only after confirming the save, so Escape and rejection leave it intact.
         input.addEventListener('focus', () => { activeScoreEditor = editor; });
         input.addEventListener('input', () => {
+            if (input.disabled || activeScoreEditor !== editor) return;
             edited = true;
+            // The browser can sanitize an incomplete number to an empty value on blur.
+            badEffortInput = effort && input.validity.badInput;
             const value = field === 'scored_weight' ? String(metricValue(input) ?? '') : input.value;
             const valid = !input.validity.badInput && validateScoredValue(value, field);
             input.classList.toggle('is-invalid', !valid);
             input.classList.toggle('is-valid', valid);
+            if (effort) renderScoredEffort(row, field, valid ? value : '');
         });
         wrapper.addEventListener('focusout', (event) => {
             if (!wrapper.contains(event.relatedTarget)) void finish(true);
@@ -272,6 +291,9 @@ export function initializeUIHandlers() {
             
             if (input && !input.readOnly) {
                 if (this.classList.contains('scored-cell')) {
+                    // An activation without a pointer can precede the old editor's focusout.
+                    if (activeScoreEditor && activeScoreEditor.cell !== this) void activeScoreEditor.finish(true);
+                    if (isScoredEffort(this.dataset.field) && effortBusy(this.closest('tr').dataset.logId)) return;
                     if (input.disabled || input.style.display !== 'none') return;
                     if (this.dataset.field === 'scored_weight') setMeasurement(input, this.dataset.sortValue);
                     else input.value = confirmedScore(this);

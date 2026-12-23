@@ -32,6 +32,17 @@ function setWorkoutControlValue(id, value) {
 // exercise selection. While true, the profile estimate must not overwrite the
 // user's value (Issue #5).
 let weightUserDirty = false;
+let effortRevision = 0;
+
+export function markEffortEdited() {
+    ++effortRevision;
+}
+
+// A request may still supply weight, reps and the trace after an effort edit.
+export function guardEffortDraft() {
+    const revision = effortRevision;
+    return () => revision === effortRevision;
+}
 
 export function resetWeightUserDirty() {
     weightUserDirty = false;
@@ -49,7 +60,7 @@ export function initializeWeightDirtyTracking() {
     document.addEventListener('measurements:changed', refreshEstimateTrace);
 }
 
-function applyEstimateToWorkoutControls(estimate) {
+function applyEstimateToWorkoutControls(estimate, applyEffort) {
     const resolved = resolveProfileEstimate(estimate);
     if (!weightUserDirty) {
         setWorkoutControlValue('weight', resolved.weight);
@@ -57,8 +68,10 @@ function applyEstimateToWorkoutControls(estimate) {
     setWorkoutControlValue('sets', resolved.sets);
     setWorkoutControlValue('min_rep', resolved.min_rep);
     setWorkoutControlValue('max_rep_range', resolved.max_rep);
-    setWorkoutControlValue('rir', resolved.rir);
-    setWorkoutControlValue('rpe', resolved.rpe);
+    if (applyEffort) {
+        setWorkoutControlValue('rir', resolved.rir);
+        setWorkoutControlValue('rpe', resolved.rpe);
+    }
 
     const provenance = document.getElementById('workout-estimate-provenance');
     if (provenance) {
@@ -98,7 +111,8 @@ function applyEstimateToWorkoutControls(estimate) {
 // never a false source claim.
 export function neutralizeEstimateState() {
     ++estimateVersion;
-    applyingControls = false;
+    markEffortEdited();
+    pendingEffortGuard = null;
     document.documentElement.removeAttribute(CONTROLS_BUSY_ATTR);
     // Forget the remembered estimate so the learned Apply/Keep/Reset actions, the
     // ± nudges, and "Reset to suggestion" — all of which read latestTracePayload —
@@ -191,6 +205,7 @@ function updateFatigueContextChip(estimate) {
 function applyLearnedSuggestionToInputs() {
     const estimate = latestTracePayload;
     if (!estimate) return;
+    markEffortEdited();
     setWorkoutControlValue('weight', estimate.weight);
     setWorkoutControlValue('sets', estimate.sets);
     setWorkoutControlValue('min_rep', estimate.min_rep);
@@ -209,11 +224,13 @@ function applyLearnedSuggestionToInputs() {
 async function resetLearnedForCurrentExercise() {
     const exerciseName = document.getElementById('exercise')?.value || '';
     if (!exerciseName) return;
+    const version = estimateVersion;
+    const guard = guardEffortDraft();
     try {
         await api.post('/api/user_profile/calibration/reset', { exercise: exerciseName });
         showToast('success', 'Learned data reset for this exercise');
         // Re-fetch so the controls fall back to the last-log / Profile estimate.
-        await applyUserProfileEstimateForSelectedExercise();
+        if (version === estimateVersion) await requestEstimate(guard);
     } catch (error) {
         showToast('error', error?.message || 'Failed to reset learned data', {
             requestId: error?.requestId,
@@ -228,13 +245,15 @@ async function ignoreRelatedTransferForCurrentExercise() {
         || document.getElementById('exercise')?.value
         || '';
     if (!sourceExercise || !targetExercise) return;
+    const version = estimateVersion;
+    const guard = guardEffortDraft();
     try {
         await api.post('/api/user_profile/calibration/ignore_transfer', {
             source_exercise: sourceExercise,
             target_exercise: targetExercise,
         });
         showToast('success', 'Related suggestion ignored for this exercise');
-        await applyUserProfileEstimateForSelectedExercise();
+        if (version === estimateVersion) await requestEstimate(guard);
     } catch (error) {
         showToast('error', error?.message || 'Failed to ignore related suggestion', {
             requestId: error?.requestId,
@@ -248,7 +267,7 @@ async function ignoreRelatedTransferForCurrentExercise() {
 // reconstructs the math.
 let latestTracePayload = null;
 let estimateVersion = 0;
-let applyingControls = false;
+let pendingEffortGuard = null;
 
 function beginEstimateRequest(exercise) {
     const version = ++estimateVersion;
@@ -283,10 +302,10 @@ function updateEstimateTraceUI(estimate) {
 async function refreshEstimateTrace() {
     const exercise = document.getElementById('exercise')?.value;
     if (!exercise) return;
-    if (applyingControls) {
+    if (pendingEffortGuard) {
         // The earlier recommendation hasn't arrived. Resolve this selection
         // in the new system and let only its current response update controls.
-        await applyUserProfileEstimateForSelectedExercise();
+        await requestEstimate(pendingEffortGuard);
         return;
     }
     if (!latestTracePayload) return;
@@ -609,10 +628,14 @@ export function bindEstimateTraceToggle() {
 const CONTROLS_BUSY_ATTR = 'data-workout-controls-busy';
 
 export async function applyUserProfileEstimateForSelectedExercise() {
+    return requestEstimate(guardEffortDraft());
+}
+
+async function requestEstimate(guard) {
     const exerciseName = document.getElementById('exercise')?.value || '';
 
     const isCurrent = beginEstimateRequest(exerciseName);
-    applyingControls = true;
+    pendingEffortGuard = guard;
     updateEstimateTraceUI(null);
     document.documentElement.setAttribute(CONTROLS_BUSY_ATTR, '1');
     try {
@@ -620,14 +643,14 @@ export async function applyUserProfileEstimateForSelectedExercise() {
             `/api/user_profile/estimate?exercise=${encodeURIComponent(exerciseName)}`,
             { showLoading: false, showErrorToast: false, retries: 0 }
         );
-        if (isCurrent()) applyEstimateToWorkoutControls(response.data || response);
+        if (isCurrent()) applyEstimateToWorkoutControls(response.data || response, guard());
     } catch (error) {
         if (!isCurrent()) return;
         console.warn('Unable to apply user profile estimate:', error);
-        applyEstimateToWorkoutControls(null);
+        applyEstimateToWorkoutControls(null, guard());
     } finally {
         if (isCurrent()) {
-            applyingControls = false;
+            pendingEffortGuard = null;
             document.documentElement.removeAttribute(CONTROLS_BUSY_ATTR);
         }
     }

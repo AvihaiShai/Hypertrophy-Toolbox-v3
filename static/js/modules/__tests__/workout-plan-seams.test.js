@@ -55,11 +55,24 @@ describe('estimate provenance from shared payloads (#977)', () => {
             'from your last set (planned weight and effort)',
             'from your last set (default effort)',
             'from your last set (planned weight, default effort)',
-            'from your last set (planned and default effort)',
             'from your profile (muscle-based)',
         ]) {
             expect(captions).toContain(expected);
         }
+
+        // A missing companion in a new estimate is derived. Older server
+        // traces may still describe one planned field and one default.
+        const partial = provenance.cases.filter(item => item.name.includes('planned and default effort'));
+        expect(partial).toHaveLength(2);
+        for (const { estimate } of partial) {
+            expect(estimate.trace.steps.find(step => step.label === 'Effort').detail)
+                .toBe('RIR planned, RPE derived from RIR');
+            expect(resolveProfileEstimate(estimate)).toMatchObject({ rir: 2, rpe: 8 });
+        }
+        const legacy = { planned_fields: ['rir'], default_fields: ['rpe'] };
+        expect(estimateProvenanceLabel('log', { trace: legacy })).toBe('from your last set (planned and default effort)');
+        legacy.planned_fields.push('weight');
+        expect(estimateProvenanceLabel('log', { trace: legacy })).toBe('from your last set (planned weight, planned and default effort)');
     });
 
     it('keeps one-argument captions and headlines byte-identical', () => {
@@ -151,12 +164,15 @@ describe('execution style seams', () => {
 describe('payload builders', () => {
     it('preserves add-exercise count text and applies RIR/RPE empty semantics', () => {
         const base = { exercise: 'Squat', routine: 'GYM - A - 1', sets: '3', minRepRange: '6', maxRepRange: '10', weight: '82.5' };
-        expect(buildAddExercisePayload({ ...base, rir: '', rpe: '' })).toEqual({
+        for (const [rir, rpe] of [['', ''], ['', 10], [2, ''], [1, 7], ['1.5', 9], [2, '8.5']]) {
+            expect(buildAddExercisePayload({ ...base, rir, rpe })).toBeNull();
+        }
+        expect(buildAddExercisePayload({ ...base, rir: '0', rpe: '10' })).toEqual({
             exercise: 'Squat', routine: 'GYM - A - 1', sets: '3', min_rep_range: '6',
-            max_rep_range: '10', rir: 0, weight: 82.5, rpe: null,
+            max_rep_range: '10', rir: 0, weight: 82.5, rpe: 10,
         });
-        expect(buildAddExercisePayload({ ...base, rir: '2', rpe: '8.5' })).toMatchObject({ rir: 2, rpe: 8.5 });
-        expect(buildAddExercisePayload({ ...base, sets: '9223372036854775807', minRepRange: '6.5', maxRepRange: '-10' })).toMatchObject({
+        expect(buildAddExercisePayload({ ...base, rir: 10, rpe: 0 })).toMatchObject({ rir: 10, rpe: 0 });
+        expect(buildAddExercisePayload({ ...base, rir: '2', rpe: '8', sets: '9223372036854775807', minRepRange: '6.5', maxRepRange: '-10' })).toMatchObject({
             sets: '9223372036854775807', min_rep_range: '6.5', max_rep_range: '-10',
         });
     });
@@ -229,6 +245,8 @@ describe('replacement and superset seams', () => {
 
 describe('estimate rendering data seams', () => {
     it('resolves profile defaults and lets estimates override them', () => {
+        expect(resolveProfileEstimate({ rpe: 9 })).toMatchObject({ rir: 1, rpe: 9 });
+        expect(resolveProfileEstimate({ rir: 1.5, rpe: 0 })).toMatchObject({ rir: 10, rpe: 0 });
         expect(resolveProfileEstimate(null)).toEqual({ weight: 25, sets: 3, min_rep: 6, max_rep: 8, rir: 3, rpe: 7, source: 'default', is_dumbbell: false });
         expect(resolveProfileEstimate({ weight: 40, source: 'profile' })).toMatchObject({ weight: 40, sets: 3, source: 'profile' });
     });

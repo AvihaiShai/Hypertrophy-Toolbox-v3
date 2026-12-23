@@ -24,15 +24,15 @@ import {
 
 const STORAGE_KEY = 'hypertrophy_workout_controls_v1';
 
-// Copied from templates/workout_plan.html lines 88-108. The min/max attributes
+// Copied from templates/workout_plan.html. The min/max attributes
 // are load-bearing: declaredRange() reads them off these elements, so a fixture
 // that loses them makes every bounds case pass vacuously. A31 pins them.
 // class/name/placeholder/aria-label are omitted - the module never reads them.
 const CONTROLS_FIXTURE = `
     <input type="number" id="weight" min="0" step="any" value="25">
     <input type="number" id="sets" min="1" value="3">
-    <input type="number" id="rir" min="0" max="10" value="3">
-    <input type="number" id="rpe" min="1" max="10" step="0.5" value="7">
+    <input type="number" id="rir" min="0" max="10" step="1" value="3">
+    <input type="number" id="rpe" min="0" max="10" step="1" value="7">
     <input type="number" id="min_rep" min="1" value="6">
     <input type="number" id="max_rep_range" min="1" value="8">
 `;
@@ -158,6 +158,7 @@ describe('A8-A13 saveWorkoutControls (OWNER-3)', () => {
     it('A10: values are read from the live DOM, not from the defaults', () => {
         el('weight').value = '77';
         el('rir').value = '1';
+        el('rpe').value = '9';
         saveWorkoutControls();
         expect(storedRecord().weight).toBe('77');
         expect(storedRecord().rir).toBe('1');
@@ -394,7 +395,9 @@ describe('A31 fixture self-check', () => {
         expect(el('weight').getAttribute('min')).toBe('0');
         expect(el('sets').getAttribute('min')).toBe('1');
         expect(el('rir').getAttribute('min')).toBe('0');
-        expect(el('rpe').getAttribute('min')).toBe('1');
+        expect(el('rpe').getAttribute('min')).toBe('0');
+        expect(el('rir').step).toBe('1');
+        expect(el('rpe').step).toBe('1');
         expect(el('min_rep').getAttribute('min')).toBe('1');
         expect(el('max_rep_range').getAttribute('min')).toBe('1');
     });
@@ -433,6 +436,28 @@ describe('A33-A35 storage failures degrade silently', () => {
         });
 
         expect(() => clearWorkoutControls()).not.toThrow();
+    });
+});
+
+describe('paired effort drafts', () => {
+    it('restores valid RIR first, then valid RPE, then defaults without mutating the source', () => {
+        for (const [rir, rpe, expected] of [[0, 7, 0], [2, 7.5, 2], [1.5, 0, 10], [null, 9, 1], ['', 7.5, 3]]) {
+            seed({ rir, rpe });
+            restoreWorkoutControls();
+            expect(currentValues()).toMatchObject({ rir: String(expected), rpe: String(10 - expected) });
+            expect(storedRecord()).toEqual({ rir, rpe });
+        }
+    });
+
+    it('retains both last good effort values while another field is saved', () => {
+        seed({ rir: '1', rpe: '9' });
+        restoreWorkoutControls();
+        el('sets').value = '5';
+        for (const value of ['', '7.5', '-1', '11']) {
+            el('rir').value = value;
+            saveWorkoutControls();
+            expect(storedRecord()).toMatchObject({ sets: '5', rir: '1', rpe: '9' });
+        }
     });
 });
 
