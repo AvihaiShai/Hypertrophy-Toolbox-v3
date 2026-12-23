@@ -129,6 +129,108 @@ class TestPlanToLogImport:
         assert caplog.messages.count(self.inserted_log) == 1
         assert caplog.messages.count(self.skipped_log) == 1
 
+    def test_each_effort_edit_uses_one_write_and_survives_reload(
+        self, client, exercise_factory, monkeypatch,
+    ):
+        writes = []
+        execute = DatabaseHandler.execute_query
+
+        def record(db, query, *args, **kwargs):
+            sql = " ".join(query.lower().split())
+            if sql.startswith(("insert into user_selection ", "update user_selection ", "update workout_log ")):
+                writes.append(sql)
+            return execute(db, query, *args, **kwargs)
+
+        monkeypatch.setattr(DatabaseHandler, "execute_query", record)
+        response = client.post("/add_exercise", json={
+            "routine": "Push", "exercise": exercise_factory("Chest Press"), "weight": 60,
+            "sets": 3, "min_rep_range": 8, "max_rep_range": 12, "rir": 2,
+        })
+        assert response.status_code == 200
+        plan_id = response.get_json()["data"]["id"]
+        assert len(writes) == 1
+        plan, = client.get("/get_workout_plan").get_json()["data"]
+        assert (plan["rir"], plan["rpe"]) == (2, 8)
+        assert client.post("/update_exercise", json={
+            "id": plan_id, "updates": {"rpe": 9},
+        }).status_code == 200
+        assert len(writes) == 2
+        assert self._post(client).status_code == 200
+        plan, = client.get("/get_workout_plan").get_json()["data"]
+        assert (plan["rir"], plan["rpe"]) == (1, 9)
+        log, = client.get("/get_workout_logs").get_json()["data"]
+        assert (log["scored_rir"], log["scored_rpe"]) == (None, None)
+        assert log["workout_plan_id"] == plan_id
+        for updates, scores in [
+            ({"scored_rir": 0}, (0, 10)),
+            ({"scored_rpe": 8}, (2, 8)),
+            ({"scored_rir": ""}, (None, None)),
+        ]:
+            writes.clear()
+            response = client.post("/update_workout_log", json={"id": log["id"], "updates": updates})
+            assert response.status_code == 200
+            assert len(writes) == 1
+            row, = client.get("/get_workout_logs").get_json()["data"]
+            assert (row["planned_rir"], row["planned_rpe"]) == (1, 9)
+            assert (row["scored_rir"], row["scored_rpe"]) == scores
+            assert client.get("/get_workout_plan").get_json()["data"] == [plan]
+
+    def test_effort_history_survives_import_scoring_and_repeat_import(
+        self, client, exercise_factory, workout_plan_factory,
+    ):
+        pairs = [(1, 7), (2, 8.5), (None, 9), (0, None), (None, None), (10, 0), (3, 7)]
+        plan_ids = [
+            workout_plan_factory(exercise_name=exercise_factory(f"Lift {i}"), rir=rir, rpe=rpe)
+            for i, (rir, rpe) in enumerate(pairs)
+        ]
+        first_id, edited_id = plan_ids[0], plan_ids[-1]
+        for plan_id in plan_ids:
+            assert client.post("/update_exercise", json={
+                "id": plan_id, "updates": {"weight": 65},
+            }).status_code == 200
+        assert client.post("/update_exercise", json={
+            "id": edited_id, "updates": {"rpe": 9},
+        }).status_code == 200
+        plan = client.get("/get_workout_plan").get_json()["data"]
+        assert {row["id"]: (row["rir"], row["rpe"]) for row in plan} == {
+            **dict(zip(plan_ids, pairs)), edited_id: (1, 9),
+        }
+
+        before = self._snapshot()
+        assert self._post(client).status_code == 200
+        imported = self._assert_imported(before, plan_ids)
+        first = imported["workout_log"][0]
+        assert first["workout_plan_id"] == first_id
+        for updates, expected, status in [
+            ({"scored_rir": 1}, (1, 9), "Achieved"),
+            ({"scored_rpe": None}, (None, None), "Pending"),
+            ({"scored_rir": 0}, (0, 10), "Achieved"),
+        ]:
+            assert client.post("/update_workout_log", json={
+                "id": first["id"], "updates": updates,
+            }).status_code == 200
+            logs = client.get("/get_workout_logs").get_json()["data"]
+            log = next(row for row in logs if row["id"] == first["id"])
+            assert (log["scored_rir"], log["scored_rpe"]) == expected
+            assert client.get(f"/check_progression/{first['id']}").get_json()["data"]["status"] == status
+            assert self._snapshot() == {
+                "user_selection": before["user_selection"],
+                "workout_log": [
+                    {**first, "scored_rir": expected[0], "scored_rpe": expected[1]},
+                    *imported["workout_log"][1:],
+                ],
+            }
+
+        # Editing the source later must not replace any linked log or its scores.
+        assert client.post("/update_exercise", json={
+            "id": first_id, "updates": {"rir": 1},
+        }).status_code == 200
+        extra_id = workout_plan_factory(exercise_name=exercise_factory("New lift"))
+        before_repeat = self._snapshot()
+        assert before_repeat["user_selection"][0]["rpe"] == 9
+        assert self._post(client).status_code == 200
+        self._assert_imported(before_repeat, [extra_id])
+
     def test_overlapping_imports_insert_each_missing_plan_id_once(
         self, app, import_plan, monkeypatch,
     ):

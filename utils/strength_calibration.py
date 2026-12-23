@@ -39,6 +39,7 @@ from utils.profile_estimator import (
     classify_tier,
     epley_1rm,
     lift_basis,
+    log_draft_effort,
 )
 from utils.progression_plan import decide_progression_target, progression_preferences
 
@@ -798,6 +799,7 @@ def update_calibration_for_exercise(
         rpe=scored_rpe,
     )
 
+    suggested_rir, suggested_rpe, _, _ = log_draft_effort(latest)
     payload = {
         "exercise_name": canonical_name,
         "lift_key": match_direct_lift_key(canonical_name, exercise_row.get("equipment")),
@@ -806,8 +808,8 @@ def update_calibration_for_exercise(
         "suggested_weight": decision["suggested_weight"],
         "suggested_min_reps": decision["suggested_min_reps"],
         "suggested_max_reps": decision["suggested_max_reps"],
-        "suggested_rir": scored_rir if scored_rir is not None else latest.get("planned_rir"),
-        "suggested_rpe": scored_rpe if scored_rpe is not None else latest.get("planned_rpe"),
+        "suggested_rir": suggested_rir,
+        "suggested_rpe": suggested_rpe,
         "confidence": confidence,
         "sample_count": len(valid_logs),
         "last_log_id": latest["id"],

@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1056
+      "tests": 1074
     },
     "specs": [
       {
@@ -199,7 +199,7 @@
       {
         "in_required_functional_set": true,
         "spec": "ui-hardening.spec.ts",
-        "tests": 47
+        "tests": 48
       },
       {
         "in_required_functional_set": true,
@@ -209,7 +209,7 @@
       {
         "in_required_functional_set": true,
         "spec": "validation-boundary.spec.ts",
-        "tests": 27
+        "tests": 31
       },
       {
         "in_required_functional_set": false,
@@ -249,15 +249,15 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 172
+        "tests": 185
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1350
+    "total_tests": 1368
   },
   "pytest": {
-    "collected_deterministic": 6818,
-    "deterministic_files": 186,
+    "collected_deterministic": 6969,
+    "deterministic_files": 188,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -279,7 +279,7 @@
       },
       {
         "file": "tests/test_auto_backup.py",
-        "tests": 43
+        "tests": 44
       },
       {
         "file": "tests/test_axe_contracts.py",
@@ -478,6 +478,10 @@
         "tests": 63
       },
       {
+        "file": "tests/test_effort_analysis.py",
+        "tests": 2
+      },
+      {
         "file": "tests/test_erase_data_atomicity.py",
         "tests": 3
       },
@@ -519,7 +523,7 @@
       },
       {
         "file": "tests/test_exports.py",
-        "tests": 105
+        "tests": 107
       },
       {
         "file": "tests/test_fatigue.py",
@@ -719,7 +723,7 @@
       },
       {
         "file": "tests/test_profile_estimator_log_source.py",
-        "tests": 28
+        "tests": 44
       },
       {
         "file": "tests/test_profile_estimator_reference_match.py",
@@ -727,7 +731,7 @@
       },
       {
         "file": "tests/test_program_backup.py",
-        "tests": 50
+        "tests": 51
       },
       {
         "file": "tests/test_program_backup_execution_fields.py",
@@ -979,7 +983,7 @@
       },
       {
         "file": "tests/test_workout_log_calibration_route.py",
-        "tests": 11
+        "tests": 18
       },
       {
         "file": "tests/test_workout_log_frame_runner.py",
@@ -987,7 +991,7 @@
       },
       {
         "file": "tests/test_workout_log_routes.py",
-        "tests": 98
+        "tests": 103
       },
       {
         "file": "tests/test_workout_log_utils.py",
@@ -1002,6 +1006,10 @@
         "tests": 11
       },
       {
+        "file": "tests/test_workout_validation.py",
+        "tests": 117
+      },
+      {
         "file": "tests/test_worktree_ci_contracts.py",
         "tests": 12
       },
@@ -1014,7 +1022,7 @@
         "tests": 41
       }
     ],
-    "total_files": 187
+    "total_files": 189
   },
   "schema_version": 2,
   "vitest": {
@@ -1078,6 +1086,18 @@
       {
         "file": "static/js/modules/__tests__/configuration.test.js",
         "name": "week_start sends only its own fields and pauses on an invalid echo"
+      },
+      {
+        "file": "static/js/modules/__tests__/effort-pair.test.js",
+        "name": "explicit effort > derives both ways for every whole number including zero"
+      },
+      {
+        "file": "static/js/modules/__tests__/effort-pair.test.js",
+        "name": "explicit effort > prefers a usable RIR then RPE then defaults only in drafts"
+      },
+      {
+        "file": "static/js/modules/__tests__/effort-pair.test.js",
+        "name": "explicit effort > rejects invalid input before coercion, including fractions that round to integers"
       },
       {
         "file": "static/js/modules/__tests__/exercise-helpers.test.js",
@@ -3636,6 +3656,214 @@
         "name": "A8-A13 saveWorkoutControls (OWNER-3) > A9: the stored record holds exactly the six control ids"
       },
       {
+        "file": "static/js/modules/__tests__/workout-controls-persistence.test.js",
+        "name": "paired effort drafts > restores valid RIR first, then valid RPE, then defaults without mutating the source"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-controls-persistence.test.js",
+        "name": "paired effort drafts > retains both last good effort values while another field is saved"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > Escape restores historical effort after spinner"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > Escape restores historical effort after typing"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > clears both scores from rir on blur and returns RPE to Details"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > clears both scores from rpe on blur and returns RPE to Details"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > compares each score to its own historical target and ignores a numeric no-op"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > handles companion activation before focus leaves the first draft"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > keeps untouched history but deliberate same-value re-entry replaces the pair"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > locks a row until HTML reply, then accepts another save"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > locks a row until empty 204, then accepts another save"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > locks a row until empty response, then accepts another save"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > locks a row until error envelope, then accepts another save"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > locks a row until lost reply, then accepts another save"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > locks a row until rejection, then accepts another save"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > locks a row until success, then accepts another save"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > previews and saves rir 0 once"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > previews and saves rir 1 once"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > previews and saves rir 10 once"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > previews and saves rir 2 once"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > previews and saves rir 3 once"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > previews and saves rir 4 once"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > previews and saves rir 5 once"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > previews and saves rir 6 once"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > previews and saves rir 7 once"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > previews and saves rir 8 once"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > previews and saves rir 9 once"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > previews and saves rpe 0 once"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > previews and saves rpe 1 once"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > previews and saves rpe 10 once"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > previews and saves rpe 2 once"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > previews and saves rpe 3 once"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > previews and saves rpe 4 once"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > previews and saves rpe 5 once"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > previews and saves rpe 6 once"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > previews and saves rpe 7 once"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > previews and saves rpe 8 once"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > previews and saves rpe 9 once"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > rejects -1 without clearing or clamping"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > rejects 11 without clearing or clamping"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > rejects 8.0000000000000001 without clearing or clamping"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > rejects 8.5 without clearing or clamping"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > rejects badInput without clearing or clamping"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "adds exactly the displayed pair once"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "blocks incomplete or invalid Add without clamping or persisting invalid effort"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "does not regress a confirmed edit when an earlier Plan read finally returns"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "handles zero and delayed manual edits through the legacy form entry point"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps Clear Plan defaults and absent storage through a delayed estimate"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "pairs every input both ways without moving focus, including paste and stepping"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "protects a manual edit from a delayed estimate failure"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "protects a manual edit from a delayed estimate success"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "resolves learned effort before display and explicit Apply while keeping the original evidence"
+      },
+      {
         "file": "static/js/modules/__tests__/workout-plan-helpers.test.js",
         "name": "equipmentForEnvironment > returns the full gym equipment list for gym"
       },
@@ -3941,11 +4169,55 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > keeps history until deliberate same-value input and skips numerically unchanged pairs"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > keeps the active effort preview when a count save updates the prescription"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
         "name": "grouped Plan table cells > keeps the replacement muscles after a swap and through Simple, Scientific and back"
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > keeps the saved pair when an older swap returns its original prescription"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > locks both fields through redraw and HTML reply without losing another draft"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > locks both fields through redraw and empty 204 without losing another draft"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > locks both fields through redraw and network error without losing another draft"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > locks both fields through redraw and rejection without losing another draft"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > locks both fields through redraw and success without losing another draft"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > previews and saves each whole pair both ways, once per Enter or blur"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > remembers native bad input even when the browser sanitizes it before blur"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
         "name": "grouped Plan table cells > renders each Muscles line with a decorative key, a hidden full label and the value in the current mode"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > reverts both previews on Escape after typing or stepping, and on blank or invalid edits"
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-table.test.js",
@@ -3973,6 +4245,10 @@
       {
         "cases": 15,
         "file": "static/js/modules/__tests__/configuration.test.js"
+      },
+      {
+        "cases": 3,
+        "file": "static/js/modules/__tests__/effort-pair.test.js"
       },
       {
         "cases": 15,
@@ -4055,8 +4331,16 @@
         "file": "static/js/modules/__tests__/week-preview.test.js"
       },
       {
-        "cases": 35,
+        "cases": 37,
         "file": "static/js/modules/__tests__/workout-controls-persistence.test.js"
+      },
+      {
+        "cases": 41,
+        "file": "static/js/modules/__tests__/workout-log.test.js"
+      },
+      {
+        "cases": 9,
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js"
       },
       {
         "cases": 16,
@@ -4071,11 +4355,11 @@
         "file": "static/js/modules/__tests__/workout-plan-state.test.js"
       },
       {
-        "cases": 8,
+        "cases": 19,
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 737,
-    "total_files": 26
+    "total_cases": 803,
+    "total_files": 29
   }
 }

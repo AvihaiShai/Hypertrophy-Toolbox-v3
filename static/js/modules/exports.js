@@ -1,4 +1,5 @@
 import { showToast } from './toast.js';
+import { hasPendingPlanEdit } from './workout-plan-table.js';
 import { api, isHandledApiError, logApiError, withLoadingIndicator } from './fetch-wrapper.js';
 
 /**
@@ -112,6 +113,10 @@ export async function exportToExcel() {
 }
 
 export async function exportToWorkoutLog() {
+    if (hasPendingPlanEdit()) {
+        showToast('warning', 'The plan is still saving. Try exporting again when it finishes.');
+        return;
+    }
     try {
         // Check for empty plan before export
         if (!hasExercisesInPlan()) {

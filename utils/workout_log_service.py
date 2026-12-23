@@ -21,6 +21,7 @@ from utils.strength_calibration import (
 )
 from utils.workout_validation import (
     UNSET,
+    parse_effort_pair,
     parse_workout_count,
     rep_bound_for_update,
     validate_workout_bounds,
@@ -75,13 +76,17 @@ def update_log_entry(log_id: Any, updates: dict) -> Optional[dict]:
                 "NOT_FOUND", f"Workout log entry with ID {log_id} not found", 404
             )
 
+        effort, error = parse_effort_pair(valid_updates, operation="log")
+        if error:
+            raise WorkoutLogServiceError("VALIDATION_ERROR", error, 400)
+        valid_updates.update(effort)
+
         min_reps = max_reps = UNSET
         if "scored_min_reps" in valid_updates or "scored_max_reps" in valid_updates:
             min_reps = rep_bound_for_update(valid_updates, existing, "scored_min_reps", minimum=0)
             max_reps = rep_bound_for_update(valid_updates, existing, "scored_max_reps", minimum=0)
         bounds_error = validate_workout_bounds(
             weight=valid_updates.get("scored_weight", UNSET),
-            rir=valid_updates.get("scored_rir", UNSET),
             min_reps=min_reps,
             max_reps=max_reps,
             rep_minimum=0,

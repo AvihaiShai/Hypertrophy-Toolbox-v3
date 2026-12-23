@@ -8,6 +8,7 @@
  * - Zero and empty value handling
  * - Decimal/float handling
  */
+import { test as guardedTest } from './console-guard';
 import type { Page } from '@playwright/test';
 import { test, expect, ROUTES, SELECTORS, expectToast, waitForWorkoutPlanReady, resetWorkoutPlan } from './fixtures';
 
@@ -230,73 +231,41 @@ test.describe('Zero Value Validation', () => {
   });
 });
 
-test.describe('RIR/RPE Value Validation', () => {
-  test.beforeEach(async ({ page, consoleErrors }) => {
-    consoleErrors.startCollecting();
+guardedTest.describe('RIR/RPE Value Validation', () => {
+  guardedTest.beforeEach(async ({ page }) => {
     await page.goto(ROUTES.WORKOUT_PLAN);
     await waitForWorkoutPlanReady(page);
     await selectRoutine(page);
     await selectExercise(page);
-  });
-
-  test.afterEach(async ({ consoleErrors }) => {
-    consoleErrors.assertNoErrors();
-  });
-
-  test('rejects RIR greater than 10', async ({ page }) => {
     await page.fill('#sets', '3');
     await page.fill('#min_rep', '8');
     await page.fill('#max_rep_range', '12');
     await page.fill('#weight', '100');
-    
-    const rirField = page.locator('#rir');
-    if (await rirField.isVisible()) {
-      await rirField.fill('15');  // RIR > 10 doesn't make sense
-    }
-
-    await expectExerciseSubmission(page, 200, { rir: 10 });
   });
 
-  test('rejects negative RIR', async ({ page }) => {
-    await page.fill('#sets', '3');
-    await page.fill('#min_rep', '8');
-    await page.fill('#max_rep_range', '12');
-    await page.fill('#weight', '100');
-    
-    const rirField = page.locator('#rir');
-    if (await rirField.isVisible()) {
-      await rirField.fill('-2');
-    }
+  for (const [field, value] of [
+    ['rir', '15'], ['rir', '-2'], ['rpe', '12'], ['rpe', '8.5'], ['rir', '1.5'], ['rir', ''], ['rpe', ''],
+  ]) {
+    guardedTest(`rejects ${field} ${value || 'blank'} without changing or submitting the draft`, async ({ page }) => {
+      const before = await readPlanEntries(page);
+      const writes: string[] = [];
+      page.on('request', request => {
+        if (request.url().endsWith('/add_exercise')) writes.push(request.url());
+      });
+      const input = page.locator('#' + field);
+      await input.fill(value);
+      await page.locator(SELECTORS.ADD_EXERCISE_BTN).click();
+      await expectToast(page, /RIR and RPE.*whole numbers/);
+      await expect(input).toHaveValue(value);
+      expect(await readPlanEntries(page)).toEqual(before);
+      expect(writes).toEqual([]);
+    });
+  }
 
-    await expectExerciseSubmission(page, 200, { rir: 0 });
-  });
-
-  test('rejects RPE greater than 10', async ({ page }) => {
-    await page.fill('#sets', '3');
-    await page.fill('#min_rep', '8');
-    await page.fill('#max_rep_range', '12');
-    await page.fill('#weight', '100');
-    
-    const rpeField = page.locator('#rpe');
-    if (await rpeField.isVisible()) {
-      await rpeField.fill('12');  // RPE scale is 1-10
-    }
-
-    await expectExerciseSubmission(page, 200, { rpe: 10 });
-  });
-
-  test('accepts valid RIR value (0-4 typical range)', async ({ page }) => {
-    await page.fill('#sets', '3');
-    await page.fill('#min_rep', '8');
-    await page.fill('#max_rep_range', '12');
-    await page.fill('#weight', '100');
-    
-    const rirField = page.locator('#rir');
-    if (await rirField.isVisible()) {
-      await rirField.fill('2');
-    }
-
-    await expectExerciseSubmission(page, 200, { rir: 2 });
+  guardedTest('accepts the displayed pair', async ({ page }) => {
+    await page.fill('#rir', '2');
+    await expect(page.locator('#rpe')).toHaveValue('8');
+    await expectExerciseSubmission(page, 200, { rir: 2, rpe: 8 });
   });
 });
 

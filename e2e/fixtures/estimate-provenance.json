@@ -562,7 +562,7 @@
             {
               "label": "Most recent completed set wins",
               "value": "80 kg × 8",
-              "detail": "Reps are what you performed on your most recent completed set of this exercise. Default values, because neither the set nor the plan had them: sets, RIR, RPE."
+              "detail": "Reps are what you performed on your most recent completed set of this exercise. The set and plan supplied no usable values, so defaults were used for sets, RIR, RPE."
             },
             {
               "label": "Sets",
@@ -618,7 +618,7 @@
             {
               "label": "Most recent completed set wins",
               "value": "60 kg (planned) × 8",
-              "detail": "Reps are what you performed on your most recent completed set of this exercise. Taken from your plan because that set did not record a usable value for them: weight. Default values, because neither the set nor the plan had them: RIR, RPE."
+              "detail": "Reps are what you performed on your most recent completed set of this exercise. Taken from your plan because that set did not record a usable value for them: weight. The set and plan supplied no usable values, so defaults were used for RIR, RPE."
             },
             {
               "label": "Sets",
@@ -649,7 +649,7 @@
           }
         ]
       },
-      "provenance": "from your last set (planned and default effort)",
+      "provenance": "from your last set (planned effort)",
       "headline": "From your last logged set",
       "estimate": {
         "weight": 80.0,
@@ -657,7 +657,7 @@
         "min_rep": 8,
         "max_rep": 8,
         "rir": 2,
-        "rpe": 7.0,
+        "rpe": 8.0,
         "source": "log",
         "reason": "log",
         "trace": {
@@ -666,14 +666,12 @@
           "planned_fields": [
             "rir"
           ],
-          "default_fields": [
-            "rpe"
-          ],
+          "default_fields": [],
           "steps": [
             {
               "label": "Most recent completed set wins",
               "value": "80 kg × 8",
-              "detail": "Reps are what you performed on your most recent completed set of this exercise. Taken from your plan because that set did not record a usable value for them: RIR. Default values, because neither the set nor the plan had them: RPE."
+              "detail": "Reps are what you performed on your most recent completed set of this exercise. Taken from your plan because that set did not record a usable value for them: RIR."
             },
             {
               "label": "Sets",
@@ -682,8 +680,8 @@
             },
             {
               "label": "Effort",
-              "value": "RIR 2, RPE 7.0",
-              "detail": "RIR planned, RPE default"
+              "value": "RIR 2, RPE 8.0",
+              "detail": "RIR planned, RPE derived from RIR"
             }
           ]
         },
@@ -704,7 +702,7 @@
           }
         ]
       },
-      "provenance": "from your last set (planned weight, planned and default effort)",
+      "provenance": "from your last set (planned weight and effort)",
       "headline": "From your last logged set",
       "estimate": {
         "weight": 60.0,
@@ -712,7 +710,7 @@
         "min_rep": 8,
         "max_rep": 8,
         "rir": 2,
-        "rpe": 7.0,
+        "rpe": 8.0,
         "source": "log",
         "reason": "log",
         "trace": {
@@ -722,14 +720,12 @@
             "weight",
             "rir"
           ],
-          "default_fields": [
-            "rpe"
-          ],
+          "default_fields": [],
           "steps": [
             {
               "label": "Most recent completed set wins",
               "value": "60 kg (planned) × 8",
-              "detail": "Reps are what you performed on your most recent completed set of this exercise. Taken from your plan because that set did not record a usable value for them: weight, RIR. Default values, because neither the set nor the plan had them: RPE."
+              "detail": "Reps are what you performed on your most recent completed set of this exercise. Taken from your plan because that set did not record a usable value for them: weight, RIR."
             },
             {
               "label": "Sets",
@@ -738,8 +734,8 @@
             },
             {
               "label": "Effort",
-              "value": "RIR 2, RPE 7.0",
-              "detail": "RIR planned, RPE default"
+              "value": "RIR 2, RPE 8.0",
+              "detail": "RIR planned, RPE derived from RIR"
             }
           ]
         },
@@ -783,7 +779,7 @@
             {
               "label": "Most recent completed set wins",
               "value": "80 kg × 8",
-              "detail": "Reps are what you performed on your most recent completed set of this exercise. Default values, because neither the set nor the plan had them: sets."
+              "detail": "Reps are what you performed on your most recent completed set of this exercise. The set and plan supplied no usable values, so defaults were used for sets."
             },
             {
               "label": "Sets",
@@ -840,6 +836,11 @@
               "label": "Estimated strength",
               "value": "~126.67 kg e1RM",
               "detail": "Canonical Epley estimate from your best recent top set."
+            },
+            {
+              "label": "Effort",
+              "value": "RIR 2, RPE 8.0",
+              "detail": "Both values come from your learned calibration."
             }
           ]
         },
@@ -864,7 +865,7 @@
         "min_rep": 10,
         "max_rep": 15,
         "rir": 2,
-        "rpe": 7.5,
+        "rpe": 8.0,
         "source": "cold_start",
         "reason": "profile_cold_start",
         "trace": {
@@ -902,7 +903,7 @@
             {
               "label": "Preset: Light (forced for cold-start safety)",
               "factor": 0.65,
-              "detail": "RIR 2, RPE 7.5, 10–15 reps @ 0.65 of 1RM."
+              "detail": "RIR 2, RPE 8.0, 10–15 reps @ 0.65 of 1RM."
             },
             {
               "label": "Working weight",

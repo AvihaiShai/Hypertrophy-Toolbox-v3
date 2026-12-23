@@ -1,4 +1,5 @@
 import { setMeasurement } from './measurement-units.js';
+import { draftEffort, effortPair } from './effort-pair.js';
 import { showToast } from './toast.js';
 import { api } from './fetch-wrapper.js';
 import { beginTableRead } from './plan-membership.js';
@@ -17,7 +18,9 @@ import { applyRoutineTabFilter, openingRoutineKey } from './workout-plan-helpers
 import {
     applyUserProfileEstimateForSelectedExercise,
     bindEstimateTraceToggle,
+    guardEffortDraft,
     initializeWeightDirtyTracking,
+    markEffortEdited,
     neutralizeEstimateState,
     resetWeightUserDirty,
 } from './workout-plan-estimates.js';
@@ -79,6 +82,10 @@ configureWorkoutPlanTable({
     updateSupersetActionButtons,
     initializeSupersetActions,
     refreshPlan: fetchWorkoutPlan,
+    onEffortSaved: () => {
+        // Supersede a read that may have captured the pre-save prescription.
+        if (readingPlan) fetchWorkoutPlan();
+    },
 });
 
 // Wire the execution-style picker's plan-refresh callback (orchestration that
@@ -96,6 +103,7 @@ configureSupersets({ refreshPlan: fetchWorkoutPlan });
 // Workout plan functionality
 let openingRoutineSelected = false;
 let planReads = 0;
+let readingPlan = false;
 let newestPlanRead = Promise.resolve();
 
 function renderWorkoutPlan(exercises) {
@@ -121,6 +129,7 @@ export function fetchWorkoutPlan() {
 
 async function readWorkoutPlan(read) {
     const acceptTable = beginTableRead();
+    readingPlan = true;
     try {
         const data = await api.get('/get_workout_plan');
         const exercises = data.data !== undefined ? data.data : data;
@@ -135,6 +144,8 @@ async function readWorkoutPlan(read) {
         if (!error.code) {
             showToast(error.message || 'Failed to load workout plan', true);
         }
+    } finally {
+        if (read === planReads) readingPlan = false;
     }
 }
 
@@ -185,6 +196,14 @@ export async function updateExerciseDetails(exercise) {
 
 export async function updateExerciseForm(exercise) {
     if (!exercise) return;
+    markEffortEdited();
+    const canApplyEffort = guardEffortDraft();
+    const applyEffort = (info = {}) => {
+        if (!canApplyEffort()) return;
+        const pair = draftEffort(info.recommended_rir, info.recommended_rpe);
+        document.getElementById('rir').value = pair.rir;
+        document.getElementById('rpe').value = pair.rpe;
+    };
 
     // Preserve the currently selected routine
     const selectedRoutine = document.getElementById('routine').value;
@@ -202,9 +221,8 @@ export async function updateExerciseForm(exercise) {
         document.getElementById('sets').value = info.recommended_sets || defaultValues.sets;
         document.getElementById('min_rep').value = info.min_reps || defaultValues.min_rep;
         document.getElementById('max_rep_range').value = info.max_reps || defaultValues.max_rep_range;
-        document.getElementById('rir').value = info.recommended_rir || defaultValues.rir;
+        applyEffort(info);
         setMeasurement(document.getElementById('weight'), info.recommended_weight ?? defaultValues.weight);
-        document.getElementById('rpe').value = info.rpe_based ? (info.recommended_rpe || defaultValues.rpe) : defaultValues.rpe;
 
         // Restore the selected routine
         if (selectedRoutine) {
@@ -218,9 +236,8 @@ export async function updateExerciseForm(exercise) {
         document.getElementById('sets').value = defaultValues.sets;
         document.getElementById('min_rep').value = defaultValues.min_rep;
         document.getElementById('max_rep_range').value = defaultValues.max_rep_range;
-        document.getElementById('rir').value = defaultValues.rir;
+        applyEffort();
         setMeasurement(document.getElementById('weight'), defaultValues.weight);
-        document.getElementById('rpe').value = defaultValues.rpe;
     }
 
     // KI-005 cleanup: no persistence hook here. `updateExerciseForm()` has no
@@ -265,6 +282,7 @@ function handleExerciseSelection() {
         // the new estimate overwrites whatever the user typed for the previous
         // exercise.
         resetWeightUserDirty();
+        markEffortEdited();
         // The winning estimate persists the six fields together.
         void applyUserProfileEstimateForSelectedExercise();
     });
@@ -400,18 +418,22 @@ export function updateWorkoutPlanUI(data) {
  * KI-005 — attach the Workout Controls capture listeners. Called only after
  * hydration has restored the stored record (OWNER-1.2).
  *
- * `input` (AR-4 ruling) is the capture trigger: synchronous, no debounce, and
- * purely a read — it never clamps, parses back into, or otherwise mutates the
- * field, so a mid-entry value survives a reload without the user ever blurring.
- * The pre-existing `change` handler (registered above, so it runs first) still
- * owns commit-time clamping; the listener below then persists the final clamped
- * value.
+ * Synchronize only the companion before saving. The active input keeps its
+ * focus and draft text, including incomplete numbers.
  */
 function initializeWorkoutControlsPersistence() {
     WORKOUT_CONTROL_IDS.forEach((id) => {
         const input = document.getElementById(id);
         if (!input) return;
-        input.addEventListener('input', () => saveWorkoutControls());
+        input.addEventListener('input', () => {
+            if (id === 'rir' || id === 'rpe') {
+                markEffortEdited();
+                const pair = !input.validity.badInput && effortPair(id, input.value);
+                const other = id === 'rir' ? 'rpe' : 'rir';
+                if (pair) document.getElementById(other).value = pair[other];
+            }
+            saveWorkoutControls();
+        });
         input.addEventListener('change', () => saveWorkoutControls());
     });
 }
@@ -424,6 +446,7 @@ function initializeWorkoutControlsPersistence() {
  * left ABSENT rather than immediately re-saved as defaults.
  */
 export function resetWorkoutControlsToDefaults() {
+    neutralizeEstimateState();
     withHydrationSuppressed(() => {
         applyWorkoutControlDefaults();
     });

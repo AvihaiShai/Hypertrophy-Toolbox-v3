@@ -8,8 +8,12 @@ vi.mock('../workout-plan-events.js', () => ({ notifyVolumeAffectingPlanChange: v
 vi.mock('../workout-plan-media.js', () => ({
     appendExerciseVideoButton: vi.fn(),
     buildExerciseThumbnailHtml: vi.fn(() => ''),
+    refreshExerciseMedia: vi.fn(),
 }));
 
+import { exportToWorkoutLog } from '../exports.js';
+import { handleSwapExercise } from '../workout-plan-replacement.js';
+import { showToast } from '../toast.js';
 import { api } from '../fetch-wrapper.js';
 import { ALL, UNASSIGNED } from '../workout-plan-helpers.js';
 import { workoutPlanState } from '../workout-plan-state.js';
@@ -144,6 +148,7 @@ describe('grouped Plan table cells', () => {
         vi.stubGlobal('FilterViewMode', filterViewMode);
         vi.stubGlobal('Sortable', { create: vi.fn() });
         vi.mocked(api.post).mockReset();
+        vi.mocked(showToast).mockReset();
         configureWorkoutPlanTable({
             onSwap: () => {},
             onRoutineTabSelect: () => {},
@@ -159,6 +164,171 @@ describe('grouped Plan table cells', () => {
 
     afterEach(() => {
         vi.unstubAllGlobals();
+        vi.useRealTimers();
+    });
+
+    const cell = (field, id = 7) => document.querySelector(`tr[data-exercise-id="${id}"] [data-field="${field}"]`);
+    function edit(field, value, id) {
+        const target = cell(field, id);
+        target.querySelector('button').click();
+        const input = target.querySelector('input');
+        if (value !== undefined) {
+            input.value = value;
+            input.dispatchEvent(new Event('input'));
+        }
+        return input;
+    }
+    const key = (input, key) => input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+
+    function checkEffort(rir, rpe) {
+        expect(workoutPlanState.allExercisesCache[0]).toMatchObject({ rir, rpe });
+        for (const [field, value] of Object.entries({ rir, rpe })) {
+            const button = cell(field).querySelector('button');
+            expect(button.textContent).toBe(String(value ?? 'N/A'));
+            expect(button.getAttribute('aria-label')).toBe(`Edit ${field.toUpperCase()}: ${value ?? 'N/A'}`);
+            expect(cell(field).hasAttribute('aria-busy')).toBe(false);
+            expect(button.hasAttribute('aria-disabled')).toBe(false);
+        }
+        const compact = cell('rir').closest('tr').querySelector('.plan-prescription');
+        expect(compact.textContent).toContain(`RIR ${rir ?? 'N/A'}${rpe == null ? '' : ' · RPE ' + rpe}`);
+    }
+
+    it('previews and saves each whole pair both ways, once per Enter or blur', async () => {
+        api.post.mockResolvedValue({ ok: true, status: 'success' });
+        for (const field of ['rir', 'rpe']) {
+            renderRow(planRow({ rir: null, rpe: null }));
+            for (let i = 0; i <= 10; i++) {
+                const input = edit(field, i);
+                expect(cell(field === 'rir' ? 'rpe' : 'rir').querySelector('button').textContent).toBe(String(10 - i));
+                expect([input.min, input.max, input.step]).toEqual(['0', '10', '1']);
+                expect(document.activeElement).toBe(input);
+                if (field === 'rir') key(input, 'Enter');
+                input.dispatchEvent(new Event('blur'));
+                await flushPromises();
+                const rir = field === 'rir' ? i : 10 - i;
+                expect(api.post).toHaveBeenCalledExactlyOnceWith('/update_exercise',
+                    { id: 7, updates: { rir, rpe: 10 - rir } }, { showErrorToast: false, showLoading: false });
+                checkEffort(rir, 10 - rir);
+                api.post.mockClear();
+            }
+        }
+    });
+
+    it('reverts both previews on Escape after typing or stepping, and on blank or invalid edits', () => {
+        renderRow(planRow({ rir: 1, rpe: 8.5 }));
+        const typing = edit('rpe', 6);
+        expect(cell('rir').textContent.trim()).toBe('4');
+        key(typing, 'Escape');
+        checkEffort(1, 8.5);
+        const spinner = edit('rir');
+        spinner.stepUp();
+        spinner.dispatchEvent(new Event('input'));
+        spinner.dispatchEvent(new Event('change'));
+        expect(cell('rpe').textContent.trim()).toBe('8');
+        key(spinner, 'Escape');
+        checkEffort(1, 8.5);
+        for (const invalid of ['', '1.5', '11', '-1']) {
+            edit('rir', invalid).blur();
+            checkEffort(1, 8.5);
+        }
+        expect(showToast).toHaveBeenCalledTimes(3);
+        expect(showToast).toHaveBeenCalledWith('warning', expect.stringMatching(/whole number/i));
+        expect(api.post).not.toHaveBeenCalled();
+    });
+
+    it('keeps history until deliberate same-value input and skips numerically unchanged pairs', async () => {
+        api.post.mockResolvedValue({ ok: true, status: 'success' });
+        for (const [rir, rpe] of [[0, null], [null, 8.5], [null, null], [1, 7]]) {
+            renderRow(planRow({ rir, rpe }));
+            edit('rir').blur();
+            key(edit('rpe'), 'Enter');
+            checkEffort(rir, rpe);
+        }
+        expect(api.post).not.toHaveBeenCalled();
+        edit('rir', '1').blur();
+        await flushPromises();
+        checkEffort(1, 9);
+        edit('rpe', '9.0').blur();
+        expect(api.post).toHaveBeenCalledTimes(1);
+    });
+
+    it('remembers native bad input even when the browser sanitizes it before blur', () => {
+        renderRow(planRow({ rpe: 8 }));
+        const input = edit('rpe');
+        input.value = '';
+        const validity = vi.spyOn(input, 'validity', 'get').mockReturnValue({ badInput: true });
+        input.dispatchEvent(new Event('input'));
+        validity.mockRestore();
+        input.blur();
+        expect(showToast).toHaveBeenCalledWith('warning', expect.stringMatching(/whole number/i));
+        expect(api.post).not.toHaveBeenCalled();
+        checkEffort(2, 8);
+    });
+
+    it('keeps the active effort preview when a count save updates the prescription', async () => {
+        const request = Promise.withResolvers();
+        api.post.mockReturnValueOnce(request.promise);
+        const row = renderRow(planRow({ rpe: 8 }));
+        edit('sets', '4').blur();
+        const draft = edit('rir', 0);
+        request.resolve({ ok: true });
+        await flushPromises();
+        expect(row.querySelector('.plan-prescription').textContent).toMatch(/4 sets.*RIR 0 · RPE 10/);
+        key(draft, 'Escape');
+        checkEffort(2, 8);
+    });
+
+    it.each(['success', 'rejection', 'network error', 'empty 204', 'HTML reply'])('locks both fields through redraw and %s without losing another draft', async outcome => {
+        const request = Promise.withResolvers();
+        api.post.mockReturnValueOnce(request.promise).mockResolvedValue({ ok: true, status: 'success' });
+        const redraw = () => {
+            workoutPlanState.allExercisesCache = [planRow({ rpe: 8 }), planRow({ id: 8 })];
+            updateWorkoutPlanTable(workoutPlanState.allExercisesCache);
+        };
+        redraw();
+        key(edit('rpe', 9), 'Enter');
+        const other = edit('rir', 4, 8);
+        redraw();
+        const locks = ['rir', 'rpe'].map(field => cell(field).getAttribute('aria-busy'));
+        for (const field of ['rir', 'rpe']) {
+            cell(field).querySelector('button').click();
+        }
+        await exportToWorkoutLog();
+        if (outcome === 'success') request.resolve({ ok: true, status: 'success' });
+        else if (outcome === 'empty 204') request.resolve({ ok: true, data: '' });
+        else if (outcome === 'HTML reply') request.resolve({ ok: true, data: '<html></html>' });
+        else request.reject(outcome === 'rejection'
+            ? { code: 'VALIDATION_ERROR', message: 'Refused' } : { code: 'NETWORK_ERROR' });
+        await flushPromises();
+        expect(locks).toEqual(['true', 'true']);
+        expect(showToast).toHaveBeenCalledWith('warning', expect.stringMatching(/saving/i));
+        expect(showToast).toHaveBeenCalledTimes(2);
+        if (['network error', 'empty 204', 'HTML reply'].includes(outcome)) expect(showToast).toHaveBeenCalledWith('error', expect.stringMatching(/confirm/i));
+        expect(api.post).toHaveBeenCalledTimes(1);
+        expect(document.activeElement).toBe(other);
+        expect(other.value).toBe('4');
+        expect(cell('rpe', 8).textContent.trim()).toBe('6');
+        key(other, 'Escape');
+        if (outcome === 'success') checkEffort(1, 9);
+        else checkEffort(2, 8);
+        edit('rir', 0).blur();
+        await flushPromises();
+        checkEffort(0, 10);
+        expect(api.post).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the saved pair when an older swap returns its original prescription', async () => {
+        vi.useFakeTimers();
+        const swap = Promise.withResolvers();
+        api.post.mockReturnValueOnce(swap.promise).mockResolvedValue({ ok: true, status: 'success' });
+        renderRow(planRow({ rpe: 8 }));
+        const pending = handleSwapExercise(7, 'Barbell Bench Press');
+        edit('rpe', 9).blur();
+        await flushPromises();
+        swap.resolve({ data: { updated_row: { ...REPLACEMENT, rir: 2, rpe: 8 }, new_exercise: 'Barbell Curl' } });
+        await pending;
+        expect(workoutPlanState.allExercisesCache[0].exercise).toBe('Barbell Curl');
+        checkEffort(1, 9);
     });
 
     it('renders each Muscles line with a decorative key, a hidden full label and the value in the current mode', () => {

@@ -61,8 +61,9 @@ export async function handleSwapExercise(exerciseId, currentExerciseName) {
             row.querySelector('.superset-checkbox')
                 ?.setAttribute('aria-label', `Select ${newExercise} for superset`);
 
-            // Update the cached data
-            updateCachedExercise(exerciseId, updatedRow);
+            // A swap only changes metadata. Its snapshot can predate a paired edit.
+            const { rir, rpe, ...metadata } = updatedRow;
+            updateCachedExercise(exerciseId, metadata);
             
             // Show success toast with remaining options count
             const remaining = responseData.remaining_options ?? 0;

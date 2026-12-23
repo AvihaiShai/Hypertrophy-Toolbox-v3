@@ -1,4 +1,5 @@
 import { escapeHtml } from './exercise-helpers.js';
+import { displayedEffort, draftEffort } from './effort-pair.js';
 
 // Pure helpers for the workout plan page.
 //
@@ -238,14 +239,15 @@ export function storedCountText(draft) {
 }
 
 export function buildAddExercisePayload({ exercise, routine, sets, minRepRange, maxRepRange, rir, weight, rpe }) {
+    const effort = displayedEffort(rir, rpe);
+    if (!effort) return null;
     return {
         exercise, routine,
         sets,
         min_rep_range: minRepRange,
         max_rep_range: maxRepRange,
-        rir: parseInt(rir || 0),
+        ...effort,
         weight: parseFloat(weight),
-        rpe: rpe ? parseFloat(rpe) : null,
     };
 }
 
@@ -312,8 +314,6 @@ const DEFAULT_PROFILE_ESTIMATE = {
     sets: 3,
     min_rep: 6,
     max_rep: 8,
-    rir: 3,
-    rpe: 7,
     source: 'default',
     is_dumbbell: false,
 };
@@ -333,7 +333,10 @@ const CONFIDENCE_LABELS = {
     low: 'low confidence',
 };
 
-export function resolveProfileEstimate(estimate) { return { ...DEFAULT_PROFILE_ESTIMATE, ...(estimate || {}) }; }
+export function resolveProfileEstimate(estimate) {
+    return { ...DEFAULT_PROFILE_ESTIMATE, ...estimate, ...draftEffort(estimate?.rir, estimate?.rpe) };
+}
+
 function logProvenanceCaption(trace) {
     const planned = Array.isArray(trace?.planned_fields) ? trace.planned_fields : [];
     const defaults = Array.isArray(trace?.default_fields) ? trace.default_fields : [];

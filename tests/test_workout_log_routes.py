@@ -235,10 +235,33 @@ class TestUpdateWorkoutLog:
             "id": workout_log_entry["id"],
             "updates": {
                 "scored_rir": 2,
-                "scored_rpe": 8.5
+                "scored_rpe": 8
             }
         })
         assert resp.status_code == 200
+        scores = {"scored_rir": 2, "scored_rpe": 8}
+        assert clean_db.fetch_one("SELECT scored_rir, scored_rpe FROM workout_log") == scores
+
+        invalid = client.post("/update_workout_log", json={
+            "id": workout_log_entry["id"],
+            "updates": {"scored_rir": 2, "scored_rpe": 8.5},
+        })
+        assert invalid.status_code == 400
+        assert invalid.get_json()["error"]["code"] == "VALIDATION_ERROR"
+        assert clean_db.fetch_one("SELECT scored_rir, scored_rpe FROM workout_log") == scores
+
+    @pytest.mark.parametrize(("rir", "rpe"), [(1, 7), (2, 8.5), (None, 8.5), (0, None), (None, None)])
+    def test_unrelated_update_preserves_history_until_rescored(self, client, workout_log_factory, rir, rpe):
+        log_id = workout_log_factory(
+            planned_rir=rir, planned_rpe=rpe, scored_rir=rir, scored_rpe=rpe,
+        )
+        for updates, scores in [({"scored_weight": 60}, (rir, rpe)), ({"scored_rir": 1}, (1, 9))]:
+            response = client.post("/update_workout_log", json={"id": log_id, "updates": updates})
+            assert response.status_code == 200
+            row, = client.get("/get_workout_logs").get_json()["data"]
+            assert row["scored_weight"] == 60
+            assert (row["planned_rir"], row["planned_rpe"]) == (rir, rpe)
+            assert (row["scored_rir"], row["scored_rpe"]) == scores
 
     def test_update_progression_date(self, client, clean_db, workout_log_entry):
         """Should update last_progression_date field."""

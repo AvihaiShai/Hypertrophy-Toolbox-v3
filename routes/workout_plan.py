@@ -27,7 +27,9 @@ from utils import schema_registry
 from utils.volume_progress import get_volume_progress
 from utils.routine_review import build_routine_review
 from utils.workout_validation import (
+    workout_write_json,
     UNSET,
+    parse_effort_pair,
     parse_workout_count,
     rep_bound_for_update,
     validate_workout_bounds,
@@ -124,13 +126,15 @@ def add_exercise():
     """Add a new exercise to the workout plan."""
     data = None
     try:
-        data = request.get_json()
+        data = workout_write_json(request, update=False)
         if not data:
             return error_response("VALIDATION_ERROR", "No data provided", 400)
 
+        effort, error = parse_effort_pair(data, operation="add")
+        if error:
+            return error_response("VALIDATION_ERROR", error, 400)
         bounds_error = validate_workout_bounds(
             weight=data.get('weight', UNSET),
-            rir=data.get('rir', UNSET),
             min_reps=data.get('min_rep_range', UNSET),
             max_reps=data.get('max_rep_range', UNSET),
             sets=data.get('sets', UNSET),
@@ -158,9 +162,9 @@ def add_exercise():
             sets=data.get('sets'),
             min_rep_range=data.get('min_rep_range'),
             max_rep_range=data.get('max_rep_range'),
-            rir=data.get('rir'),
+            rir=effort.get('rir'),
             weight=data.get('weight'),
-            rpe=data.get('rpe')
+            rpe=effort.get('rpe')
         )
 
         if isinstance(result, str):
@@ -383,7 +387,7 @@ def update_exercise():
     """Update exercise details in the workout plan."""
     exercise_id = None
     try:
-        data = request.get_json()
+        data = workout_write_json(request, update=True)
         if not data:
             return error_response("VALIDATION_ERROR", "No data provided", 400)
         
@@ -407,6 +411,11 @@ def update_exercise():
         if not bounded_updates:
             return error_response("VALIDATION_ERROR", "No valid fields to update", 400)
 
+        effort, error = parse_effort_pair(bounded_updates, operation="plan")
+        if error:
+            return error_response("VALIDATION_ERROR", error, 400)
+        bounded_updates.update(effort)
+
         with DatabaseHandler() as db:
             min_reps = max_reps = UNSET
             if 'min_rep_range' in bounded_updates or 'max_rep_range' in bounded_updates:
@@ -419,7 +428,6 @@ def update_exercise():
 
             bounds_error = validate_workout_bounds(
                 weight=bounded_updates.get('weight', UNSET),
-                rir=bounded_updates.get('rir', UNSET),
                 min_reps=min_reps,
                 max_reps=max_reps,
                 sets=bounded_updates.get('sets', UNSET),

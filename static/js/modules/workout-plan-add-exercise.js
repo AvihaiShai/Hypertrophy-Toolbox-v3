@@ -259,9 +259,9 @@ export function handleAddExercise(e) {
     const sets = document.getElementById('sets')?.value;
     const minRepRange = document.getElementById('min_rep')?.value;
     const maxRepRange = document.getElementById('max_rep_range')?.value;
-    const rir = document.getElementById('rir')?.value;
+    const rir = document.getElementById('rir');
     const weight = String(metricValue(document.getElementById('weight')) ?? '');
-    const rpe = document.getElementById('rpe')?.value;
+    const rpe = document.getElementById('rpe');
 
     if (!Number.isFinite(Number(weight))) {
         showToast('warning', `Enter a valid weight in ${weightUnit()}.`);
@@ -278,7 +278,15 @@ export function handleAddExercise(e) {
     }
 
     // Prepare exercise data
-    const exerciseData = buildAddExercisePayload({ exercise, routine, sets, minRepRange, maxRepRange, rir, weight, rpe });
+    const exerciseData = buildAddExercisePayload({
+        exercise, routine, sets, minRepRange, maxRepRange, weight,
+        rir: rir?.validity.badInput ? null : rir?.value,
+        rpe: rpe?.validity.badInput ? null : rpe?.value,
+    });
+    if (!exerciseData) {
+        showToast('warning', 'Enter RIR and RPE as whole numbers from 0 to 10 that add up to 10.');
+        return;
+    }
 
     void sendExerciseData(exerciseData);
 }
@@ -359,8 +367,8 @@ export function initializeDefaultValues() {
         if (id === 'weight') setMeasurement(input, value);
         else input.value = value;
 
-        // Counts are sent as typed so the server can reject them, never clamped.
-        if (Object.hasOwn(COUNT_INPUT_LABELS, id)) return;
+        // Only weight clamps. Counts and effort must be validated as typed.
+        if (id !== 'weight') return;
 
         // Clamp to min/max on commit (blur / Enter). Using `change`
         // instead of `input` so we don't overwrite mid-typing — that

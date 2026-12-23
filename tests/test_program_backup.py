@@ -236,6 +236,26 @@ class TestProgramBackup:
             assert exercises["Squat"]['sets'] == 4
             assert exercises["Squat"]['weight'] == 120.0
 
+    def test_restore_preserves_historical_effort_and_clears_sessions(
+        self, clean_db, exercise_factory, workout_plan_factory, workout_log_factory
+    ):
+        pairs = [(1, 7), (None, 8.5), (0, None), (None, None), (10, 0)]
+        for index, (rir, rpe) in enumerate(pairs):
+            exercise = exercise_factory(f"Legacy {index}")
+            plan_id = workout_plan_factory(exercise, rir=rir, rpe=rpe)
+            workout_log_factory(plan_id, exercise=exercise, planned_rir=rir, planned_rpe=rpe)
+
+        backup = create_backup(name="Historical effort")
+        clean_db.execute_query("UPDATE user_selection SET rir = 3, rpe = 7")
+        assert len(clean_db.fetch_all("SELECT id FROM workout_log")) == len(pairs)
+        assert restore_backup(backup["id"])["restored_count"] == len(pairs)
+        rows = clean_db.fetch_all("SELECT exercise, rir, rpe FROM user_selection ORDER BY exercise")
+        assert rows == [
+            {"exercise": f"Legacy {index}", "rir": rir, "rpe": rpe}
+            for index, (rir, rpe) in enumerate(pairs)
+        ]
+        assert clean_db.fetch_all("SELECT id FROM workout_log") == []
+
     def test_restore_rollback_preserves_active_program_on_failure(
         self,
         clean_db,

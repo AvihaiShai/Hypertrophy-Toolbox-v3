@@ -21,6 +21,7 @@ import pytest
 import utils.auto_backup as auto_backup
 import utils.config
 from utils.auto_backup import describe_snapshot
+from utils.database import DatabaseHandler
 from utils.schema_registry import OWNED_TABLES_DROP_ORDER
 
 
@@ -245,6 +246,42 @@ def catalog_live_db(catalog_db_path, tmp_path, monkeypatch) -> Path:
     monkeypatch.delenv("TESTING", raising=False)
     monkeypatch.setattr(utils.config, "DB_FILE", str(live_db))
     return live_db
+
+
+def test_full_snapshot_recovers_historical_effort(catalog_live_db, tmp_path):
+    pairs = [(1, 7), (None, 8.5), (0, None), (None, None), (10, 0)]
+    plan_query = "SELECT * FROM user_selection ORDER BY id"
+    log_query = "SELECT * FROM workout_log ORDER BY id"
+    with DatabaseHandler(str(catalog_live_db)) as db:
+        exercises = db.fetch_all("SELECT exercise_name FROM exercises ORDER BY exercise_name LIMIT ?", (len(pairs),))
+        for index, (rir, rpe) in enumerate(pairs):
+            exercise = exercises[index]["exercise_name"]
+            db.execute_query(
+                """INSERT INTO user_selection (routine, exercise, sets, min_rep_range, max_rep_range, weight, rir, rpe)
+                   VALUES ('Legacy', ?, 3, 6, 8, 50, ?, ?)""",
+                (exercise, rir, rpe),
+            )
+            # Deliberately differ from Plan so a re-import cannot masquerade as recovery.
+            target = pairs[index - 1]
+            score = pairs[index - 2]
+            db.execute_query(
+                """INSERT INTO workout_log (workout_plan_id, routine, exercise, planned_rir, planned_rpe,
+                                            scored_rir, scored_rpe)
+                   SELECT id, routine, exercise, ?, ?, ?, ? FROM user_selection WHERE exercise = ?""",
+                (*target, *score, exercise),
+            )
+        plan = db.fetch_all(plan_query)
+        logs = db.fetch_all(log_query)
+    assert len(plan) == len(logs) == len(pairs)
+    snapshot = auto_backup.create_startup_backup(require_user_data=True)
+    assert snapshot is not None
+
+    recovered = tmp_path / "recovered" / "data" / "database.db"
+    recovered.parent.mkdir(parents=True)
+    shutil.copyfile(snapshot, recovered)
+    with DatabaseHandler(str(recovered)) as db:
+        assert db.fetch_all(plan_query) == plan
+        assert db.fetch_all(log_query) == logs
 
 
 def test_has_user_data_treats_missing_owned_tables_as_empty(tmp_path):

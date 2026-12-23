@@ -8,6 +8,9 @@
  * - Export actions
  */
 import {
+  effortEditor, verifyEffortAfterSwap, verifyEffortControls, verifyEffortHistory, verifyEffortTransfer, verifyPlanEffortResize,
+} from './effort-sync';
+import {
   armColdMotion, armMotion, armScroll, expectImmediateDisclosure, expectInstantVertical, expectKeyboardPaint, holdRequest,
   noNamedMotion, observed, ordinaryWitness, readMotion, readScroll, stationaryHover,
 } from './motion-feedback';
@@ -26,7 +29,7 @@ import {
   resetWorkoutPlan,
 } from './fixtures';
 import {
-  BENCH, DEADLIFT, ROUTINE_A, ROUTINE_B, ROW, SQUAT, addPlanRow, addTheWidePhoneValues,
+  BENCH, DEADLIFT, ROUTINE_A, ROUTINE_B, ROW, SQUAT, addHistoricalPlanRow, addPlanRow, addTheWidePhoneValues,
   allTab, details, loadPlan, planData, planPost, planRow, planRows, routineTab, unassignedTab, type PlanRow,
 } from './workout-plan-fixture';
 import {
@@ -75,6 +78,79 @@ async function chooseRoutineDay(page: Page, day: string) {
 
 test.beforeEach(async ({ page }) => {
   await resetWorkoutPlan(page);
+});
+
+// Both transfer actions start with independent Plan and Log fixtures.
+test.describe('Paired effort', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+  test.beforeEach(async ({ page }) => { await planPost(page.request, '/clear_workout_log'); });
+  test.afterEach(async ({ page }) => { await planPost(page.request, '/clear_workout_log'); });
+
+  test('desktop Export to Workout Log saves, reloads, skips duplicates and clears both scores', async ({ page }) => {
+    await verifyEffortTransfer(page, 'Plan');
+  });
+
+  test('mobile Import from Plan saves, reloads, skips duplicates and clears both scores', async ({ page }) => {
+    await verifyEffortTransfer(page, 'Log');
+  });
+
+  test('typing, paste, steps and incomplete drafts preserve the last valid controls', async ({ page }) => {
+    await verifyEffortControls(page);
+  });
+
+  test('resizing Plan from desktop to phone keeps the RPE draft focused and cancellable', async ({ page }) => {
+    await verifyPlanEffortResize(page);
+  });
+
+  for (const surface of ['Plan', 'Log'] as const) {
+    const editor = effortEditor(surface);
+    test(surface + ' previews all whole values and cancels typing, stepping and invalid drafts without writes', async ({ page }) => {
+      await editor.verifyDrafts(page);
+    });
+
+    for (const reject of [false, true]) {
+      test.describe(surface + (reject ? ' delayed rejection' : ' delayed success'), () => {
+        if (reject) test.use({ consoleAllowlist: { expected: editor.rejectionErrors } });
+        test('locks just this pair, preserves another draft and accepts a retry after unlock', async ({ page }) => {
+          await editor.verifyLock(page, reject);
+        });
+      });
+    }
+  }
+
+  test('historical targets survive scoring, duplicate import and explicit same-value re-entry', async ({ page }) => {
+    await verifyEffortHistory(page);
+  });
+
+  test('a late Plan read cannot replace a newer effort pair', async ({ page }) => {
+    await addPlanRow(page.request, ROUTINE_A, BENCH);
+    const [entry] = await planData(page.request);
+    await loadPlan(page);
+    const row = planRow(page, entry.id);
+    const held = await holdNextRoute(page, PLAN_PATH);
+    await startPlanRead(page);
+    const route = await held.next;
+    const before = await route.fetch();
+    expect((await before.json()).data).toMatchObject([{ rir: 2, rpe: 8 }]);
+    try {
+      const refresh = page.waitForResponse(PLAN_PATH);
+      await row.locator('[data-field="rir"] button').click();
+      const input = row.locator('[data-field="rir"] input');
+      await input.fill('1');
+      await expect(row.locator('[data-field="rpe"] button')).toHaveText('9');
+      await input.press('Enter');
+      expect((await (await refresh).json()).data).toMatchObject([{ rir: 1, rpe: 9 }]);
+    } finally {
+      await route.fulfill({ response: before });
+    }
+    await finishPlanRead(page);
+    await allTab(page).click();
+    await expect(row.locator('.plan-prescription')).toContainText('RIR 1 · RPE 9');
+  });
+
+  test('a late swap response cannot replace the newer effort pair in the cached Plan', async ({ page }) => {
+    await verifyEffortAfterSwap(page);
+  });
 });
 
 test.describe('Workout Plan Page', () => {
@@ -1906,7 +1982,7 @@ test.describe('Plan redesign acceptance', () => {
     expect(response.status()).toBe(200);
     expect((await response.json()).ok).toBe(true);
     await route.fulfill({ response });
-    await expect(row.locator('.plan-prescription')).toHaveText('5 sets × 6–10 · 50 kg · RIR 2');
+    await expect(row.locator('.plan-prescription')).toHaveText('5 sets × 6–10 · 50 kg · RIR 2 · RPE 8');
     await expect(field).toHaveText('5');
     await expect(all).toHaveAttribute('aria-selected', 'true');
   });
@@ -3635,7 +3711,7 @@ test.describe('Grouped desktop Plan table', () => {
       (weekOpen ? ' with the week preview open' : reviewOpen ? ' with the Routine Review open' : ''), async ({ page }) => {
       await page.setViewportSize(viewport);
       const exercises = [...new Set([...LONGEST_VALUES.map(([exercise]) => exercise), LONGEST_NAME])];
-      for (const exercise of exercises) await addPlanRow(page.request, ROUTINE_A, exercise, WIDEST_NUMBERS);
+      for (const exercise of exercises) await addHistoricalPlanRow(page.request, ROUTINE_A, exercise, WIDEST_NUMBERS);
       const records: CatalogRow[] = await planData(page.request);
       expect(records.map(record => record.exercise).sort()).toEqual([...exercises].sort());
       for (const record of records) expect(record, record.exercise).toMatchObject(WIDEST_NUMBERS);
@@ -5601,7 +5677,7 @@ test.describe('Routine Review', () => {
         // and a decimal credit (Bench Press gives Triceps 1.5 per session).
         await page.setViewportSize({ width, height: 844 });
         await addPlanRow(page.request, WIDEST_ROUTINE, REVIEW_BENCH);
-        await addPlanRow(page.request, WIDEST_ROUTINE, LONGEST_NAME, WIDEST_NUMBERS);
+        await addHistoricalPlanRow(page.request, WIDEST_ROUTINE, LONGEST_NAME, WIDEST_NUMBERS);
         await loadPlan(page);
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
         await openAllReview(page);

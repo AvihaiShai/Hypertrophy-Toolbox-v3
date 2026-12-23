@@ -1,4 +1,5 @@
 import { imperial, metricValue, setMeasurement } from './measurement-units.js';
+import { displayedEffort, draftEffort, effortPair } from './effort-pair.js';
 // KI-005 — Workout Controls persistence across reload.
 //
 // Persists the six Workout Controls (weight, sets, RIR, RPE, min-rep, max-rep)
@@ -14,7 +15,7 @@ import { imperial, metricValue, setMeasurement } from './measurement-units.js';
 //     never overwrite an existing stored record before restore has run.
 //   - Fallback (TS-7): a missing / malformed / non-numeric / out-of-range
 //     stored value falls back to the pinned template default for that field —
-//     never to a per-exercise recommendation.
+//     except effort, where either valid value can restore the pair.
 //
 // Storage failures (private mode, quota, disabled storage) degrade silently to
 // the pre-KI-005 behavior (reset-on-reload); they never throw into the caller.
@@ -90,9 +91,7 @@ function readRecord() {
 }
 
 /**
- * The field's declared bounds — and ONLY those (OWNER-5). "Out of range" is
- * whatever the input's own `min` / `max` attributes say, so it bites on `#rir`
- * / `#rpe` (max 10) and on every field's `min`. Fields the template leaves
+ * Non-effort fields use only the declared bounds (OWNER-5). Fields the template leaves
  * unbounded above (weight, sets, min-rep, max-rep) have NO upper bound here:
  * inventing one would be an implementer-authored product rule, and a reload
  * must be a no-op. `utils/workout_validation.py:65-71` still rejects an absurd
@@ -138,6 +137,14 @@ export function saveWorkoutControls() {
     const store = getStore();
     if (!store) return;
 
+    const rir = document.getElementById('rir');
+    const rpe = document.getElementById('rpe');
+    let effort = !rir?.validity.badInput && !rpe?.validity.badInput && displayedEffort(rir?.value, rpe?.value);
+    if (!effort && (rir || rpe)) {
+        // An unrelated save must not capture a blank or invalid effort draft.
+        const previous = readRecord();
+        effort = draftEffort(previous?.rir, previous?.rpe);
+    }
     const record = {};
     let found = false;
     for (const field of WORKOUT_CONTROL_IDS) {
@@ -159,6 +166,8 @@ export function saveWorkoutControls() {
                 record.weight = String(weight ?? '');
                 if (imperial()) record.version = 2;
             }
+        } else if (field === 'rir' || field === 'rpe') {
+            record[field] = String(effort[field]);
         } else record[field] = input.value;
         found = true;
     }
@@ -187,8 +196,8 @@ export function applyWorkoutControlDefaults() {
 
 /**
  * Restore the stored record into the six fields, saved-wins over the
- * server-rendered defaults (criterion 8). Invalid fields fall back to the
- * pinned defaults (criterion 9). Never writes to storage — the caller runs this
+ * server-rendered defaults (criterion 8). Resolve effort as one pair and fall
+ * back per field elsewhere (criterion 9). Never writes to storage — the caller runs this
  * under the hydration guard, so a pre-existing record survives init untouched
  * (OWNER-1.1/.2).
  *
@@ -198,10 +207,16 @@ export function restoreWorkoutControls() {
     const record = readRecord();
     if (record === null) return { restored: [] };
 
+    const effort = draftEffort(record.rir, record.rpe);
     const restored = [];
     for (const field of WORKOUT_CONTROL_IDS) {
         const input = document.getElementById(field);
         if (!input) continue;
+        if (field === 'rir' || field === 'rpe') {
+            input.value = String(effort[field]);
+            if (effortPair(field, record[field])?.[field] === effort[field]) restored.push(field);
+            continue;
+        }
         const value = validateStoredValue(record[field], input);
         if (value === null) {
             if (field === 'weight') setMeasurement(input, WORKOUT_CONTROL_DEFAULTS.weight);

@@ -1012,12 +1012,26 @@ guardedTest.describe('Plan redesign acceptance', () => {
         for (const [key, invalid, saved, message] of [
           ['sets', '3.5', '5', 'Sets must be a whole number.'],
           ['weight', '-1', '50', 'Weight must be between 0 and 1000 kg.'],
-          ['rir', '11', '2', 'RIR must be between 0 and 10.'],
+          ['rir', '11', '2', 'RIR and RPE must be whole numbers from 0 to 10.'],
         ] as const) {
           const cell = planRow(page, record.id).locator(`[data-field="${key}"]`);
           await cell.getByRole('button').press('Enter');
           const editor = cell.getByRole('spinbutton');
           await editor.fill(invalid);
+          if (key === 'rir') {
+            await editor.press('Enter');
+            await expectToast(page, message);
+            await expect(page.locator('#liveToast')).toHaveClass(/bg-warning/);
+            await expect(cell).toHaveText(saved);
+            await expect(planRow(page, record.id).locator('[data-field="rpe"]')).toHaveText('8');
+            expect(posts, 'invalid effort is rejected before submission').toHaveLength(4);
+            const direct = await page.request.post('/update_exercise', {
+              data: { id: record.id, updates: { rir: invalid } },
+            });
+            expect(direct.status()).toBe(400);
+            expect((await direct.json()).error).toMatchObject({ code: 'VALIDATION_ERROR', message: 'RIR must be between 0 and 10.' });
+            continue;
+          }
           const rejected = page.waitForResponse(response => isUpdate(response.url()) && response.request().method() === 'POST');
           await editor.press('Enter');
           const response = await rejected;
@@ -1028,8 +1042,8 @@ guardedTest.describe('Plan redesign acceptance', () => {
           await expect(page.locator('#liveToast')).toHaveClass(/bg-warning/);
           await expect(cell).toHaveText(saved);
         }
-        expect(posts).toHaveLength(5);
-        expect((await planData(page.request))[0]).toMatchObject({ sets: 5, weight: 50, rir: 2 });
+        expect(posts).toHaveLength(4);
+        expect((await planData(page.request))[0]).toMatchObject({ sets: 5, weight: 50, rir: 2, rpe: 8 });
 
         // Min Rep and Max Rep, edited separately with the keyboard only, in both modes.
         // From 1360 px they share the grouped Reps cell (#848); each keeps its own
@@ -1088,7 +1102,7 @@ guardedTest.describe('Plan redesign acceptance', () => {
             await expect(reps.min_rep_range.field.getByRole('button')).toHaveAccessibleName(`Edit Min Rep: ${min}`);
           }
         }
-        expect(posts, 'two Min/Max saves per mode and one rejection').toHaveLength(10);
+        expect(posts, 'two Min/Max saves per mode and one rejection').toHaveLength(9);
         expect((await planData(page.request))[0]).toMatchObject({ min_rep_range: 7, max_rep_range: 11 });
 
         await loadPlan(page, true);
