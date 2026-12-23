@@ -591,7 +591,7 @@ async function saveEffort(logId, field, value) {
         paintScoredEffort(row, updates);
         const response = await api.post('/update_workout_log', { id: logId, updates },
             { showErrorToast: false, showLoading: false });
-        if (response?.ok !== true) {
+        if (response?.ok !== true || response.status !== 'success') {
             throw new Error(response?.error?.message || 'Could not confirm whether effort was saved. Reload the log to check.');
         }
         const savedRow = currentRow();

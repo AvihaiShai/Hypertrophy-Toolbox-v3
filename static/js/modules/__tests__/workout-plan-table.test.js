@@ -194,7 +194,7 @@ describe('grouped Plan table cells', () => {
     }
 
     it('previews and saves each whole pair both ways, once per Enter or blur', async () => {
-        api.post.mockResolvedValue({ ok: true });
+        api.post.mockResolvedValue({ ok: true, status: 'success' });
         for (const field of ['rir', 'rpe']) {
             renderRow(planRow({ rir: null, rpe: null }));
             for (let i = 0; i <= 10; i++) {
@@ -237,7 +237,7 @@ describe('grouped Plan table cells', () => {
     });
 
     it('keeps history until deliberate same-value input and skips numerically unchanged pairs', async () => {
-        api.post.mockResolvedValue({ ok: true });
+        api.post.mockResolvedValue({ ok: true, status: 'success' });
         for (const [rir, rpe] of [[0, null], [null, 8.5], [null, null], [1, 7]]) {
             renderRow(planRow({ rir, rpe }));
             edit('rir').blur();
@@ -278,9 +278,9 @@ describe('grouped Plan table cells', () => {
         checkEffort(2, 8);
     });
 
-    it.each(['success', 'rejection', 'network error'])('locks both fields through redraw and %s without losing another draft', async outcome => {
+    it.each(['success', 'rejection', 'network error', 'empty 204', 'HTML reply'])('locks both fields through redraw and %s without losing another draft', async outcome => {
         const request = Promise.withResolvers();
-        api.post.mockReturnValueOnce(request.promise).mockResolvedValue({ ok: true });
+        api.post.mockReturnValueOnce(request.promise).mockResolvedValue({ ok: true, status: 'success' });
         const redraw = () => {
             workoutPlanState.allExercisesCache = [planRow({ rpe: 8 }), planRow({ id: 8 })];
             updateWorkoutPlanTable(workoutPlanState.allExercisesCache);
@@ -294,14 +294,16 @@ describe('grouped Plan table cells', () => {
             cell(field).querySelector('button').click();
         }
         await exportToWorkoutLog();
-        if (outcome === 'success') request.resolve({ ok: true });
+        if (outcome === 'success') request.resolve({ ok: true, status: 'success' });
+        else if (outcome === 'empty 204') request.resolve({ ok: true, data: '' });
+        else if (outcome === 'HTML reply') request.resolve({ ok: true, data: '<html></html>' });
         else request.reject(outcome === 'rejection'
             ? { code: 'VALIDATION_ERROR', message: 'Refused' } : { code: 'NETWORK_ERROR' });
         await flushPromises();
         expect(locks).toEqual(['true', 'true']);
         expect(showToast).toHaveBeenCalledWith('warning', expect.stringMatching(/saving/i));
         expect(showToast).toHaveBeenCalledTimes(2);
-        if (outcome === 'network error') expect(showToast).toHaveBeenCalledWith('error', expect.stringMatching(/confirm/i));
+        if (['network error', 'empty 204', 'HTML reply'].includes(outcome)) expect(showToast).toHaveBeenCalledWith('error', expect.stringMatching(/confirm/i));
         expect(api.post).toHaveBeenCalledTimes(1);
         expect(document.activeElement).toBe(other);
         expect(other.value).toBe('4');
@@ -318,7 +320,7 @@ describe('grouped Plan table cells', () => {
     it('keeps the saved pair when an older swap returns its original prescription', async () => {
         vi.useFakeTimers();
         const swap = Promise.withResolvers();
-        api.post.mockReturnValueOnce(swap.promise).mockResolvedValue({ ok: true });
+        api.post.mockReturnValueOnce(swap.promise).mockResolvedValue({ ok: true, status: 'success' });
         renderRow(planRow({ rpe: 8 }));
         const pending = handleSwapExercise(7, 'Barbell Bench Press');
         edit('rpe', 9).blur();

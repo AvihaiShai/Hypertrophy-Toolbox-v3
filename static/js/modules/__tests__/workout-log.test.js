@@ -72,7 +72,7 @@ beforeEach(async () => {
     vi.useFakeTimers();
     sessionStorage.clear();
     localStorage.clear();
-    api.post.mockReset().mockResolvedValue({ ok: true, data: { calibration: { status: 'off' } } });
+    api.post.mockReset().mockResolvedValue({ ok: true, status: 'success', data: { calibration: { status: 'off' } } });
     showToast.mockClear();
     document.body.innerHTML = `<div class="workout-log-page"><div class="progression-legend"></div>
         <button id="import-from-plan-btn">Import Current Workout Plan</button>
@@ -201,7 +201,7 @@ describe('logged effort', () => {
         checkPair('1', '9');
     });
 
-    it.each(['success', 'rejection', 'lost reply', 'error envelope', 'empty response'])('locks a row until %s, then accepts another save', async outcome => {
+    it.each(['success', 'rejection', 'lost reply', 'error envelope', 'empty response', 'empty 204', 'HTML reply'])('locks a row until %s, then accepts another save', async outcome => {
         let resolve, reject;
         api.post.mockReturnValueOnce(new Promise((done, fail) => { resolve = done; reject = fail; }));
         keypress(edit('rir', 0), 'Enter');
@@ -221,7 +221,9 @@ describe('logged effort', () => {
         expect(showToast).toHaveBeenCalledWith('warning', expect.stringMatching(/saving|save/i));
         showToast.mockClear();
         const draft = edit('rpe', '8', 22);
-        if (outcome === 'success') resolve({ ok: true });
+        if (outcome === 'success') resolve({ ok: true, status: 'success' });
+        else if (outcome === 'empty 204') resolve({ ok: true, data: '' });
+        else if (outcome === 'HTML reply') resolve({ ok: true, data: '<html></html>' });
         else if (outcome === 'error envelope') resolve({ ok: false, error: { message: 'Rejected' } });
         else if (outcome === 'empty response') resolve(null);
         else reject({ code: outcome === 'lost reply' ? 'NETWORK_ERROR' : 'VALIDATION_ERROR', message: 'Rejected' });
@@ -238,7 +240,7 @@ describe('logged effort', () => {
             expect(row().querySelector('.progression-indicator')).toBeNull();
             expect(row().querySelector('.badge').textContent).toBe('Pending');
             expect(row().dataset.mainRpe).toBe('false');
-            if (['lost reply', 'empty response'].includes(outcome)) expect(showToast.mock.calls[0][1]).toMatch(/confirm|uncertain/i);
+            if (['lost reply', 'empty response', 'empty 204', 'HTML reply'].includes(outcome)) expect(showToast.mock.calls[0][1]).toMatch(/confirm|uncertain/i);
         }
         expect(document.activeElement).toBe(draft);
         expect(draft.value).toBe('8');

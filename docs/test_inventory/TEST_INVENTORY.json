@@ -3693,6 +3693,14 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > locks a row until HTML reply, then accepts another save"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "logged effort > locks a row until empty 204, then accepts another save"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
         "name": "logged effort > locks a row until empty response, then accepts another save"
       },
       {
@@ -4177,6 +4185,14 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > locks both fields through redraw and HTML reply without losing another draft"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > locks both fields through redraw and empty 204 without losing another draft"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
         "name": "grouped Plan table cells > locks both fields through redraw and network error without losing another draft"
       },
       {
@@ -4319,7 +4335,7 @@
         "file": "static/js/modules/__tests__/workout-controls-persistence.test.js"
       },
       {
-        "cases": 39,
+        "cases": 41,
         "file": "static/js/modules/__tests__/workout-log.test.js"
       },
       {
@@ -4339,11 +4355,11 @@
         "file": "static/js/modules/__tests__/workout-plan-state.test.js"
       },
       {
-        "cases": 17,
+        "cases": 19,
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 799,
+    "total_cases": 803,
     "total_files": 29
   }
 }

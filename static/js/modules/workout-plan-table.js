@@ -716,7 +716,11 @@ async function saveEffort(row, exercise, pair) {
     try {
         const response = await api.post('/update_exercise', { id, updates: pair },
             { showLoading: false, showErrorToast: false });
-        if (!response.ok) throw new Error('Update failed');
+        // The fetch wrapper also returns ok for empty or HTML responses.
+        if (response?.ok !== true || response.status !== 'success') {
+            showToast('error', 'Could not confirm the effort update. Reload to check the saved values.');
+            return;
+        }
         confirmed = pair;
         showToast('Exercise updated successfully');
         tableDeps.onEffortSaved();
