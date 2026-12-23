@@ -32,8 +32,10 @@ unsure, it stays High risk.
 - It leaves commit, rollback and atomicity behavior unchanged. A new read inside an
   existing transaction is fine if those guarantees stay intact.
 - It touches none of these: schema, migrations, database integrity, backup and restore,
-  erase or other bulk deletion, startup, sensitive data, CI enforcement, or shared
-  test, database or page infrastructure (such as `base.html` or `fetch-wrapper.js`).
+  erase, startup, sensitive data, CI enforcement, or shared test, database or page
+  infrastructure (such as `base.html` or `fetch-wrapper.js`).
+- It does not add or change a bulk insert, update or delete. A batch written one row at
+  a time is still bulk.
 
 A calculation is shared if its result reaches more than one page, an export or saved
 data. Shared calculations stay High risk, and so does a change that alters behavior
