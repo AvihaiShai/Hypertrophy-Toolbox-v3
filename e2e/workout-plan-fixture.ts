@@ -1,3 +1,4 @@
+import { seedEffortHistory } from './effort-history';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { API_ENDPOINTS, ROUTES, expect } from './strict-fixtures';
 
@@ -63,6 +64,17 @@ export async function addPlanRow(
   });
 }
 
+/** Keep the wide legacy display cases independent of today's Add validation. */
+export async function addHistoricalPlanRow(
+  request: APIRequestContext, routine: string, exercise: string,
+  { rir, rpe, ...fields }: Partial<PlanRow> & { rir: number; rpe: number | null },
+) {
+  const { data } = await planPost(request, API_ENDPOINTS.ADD_EXERCISE, {
+    routine, exercise, sets: 3, min_rep_range: 6, max_rep_range: 10, weight: 50, ...fields,
+  });
+  seedEffortHistory('plan', { id: data.id, routine, exercise }, [null, null], [rir, rpe]);
+}
+
 export async function loadPlan(page: Page, reload = false) {
   const checked = page.waitForResponse(response =>
     new URL(response.url()).pathname === API_ENDPOINTS.GET_WORKOUT_PLAN && response.request().method() === 'GET',
@@ -76,7 +88,7 @@ export async function loadPlan(page: Page, reload = false) {
 }
 
 export async function addTheWidePhoneValues(request: APIRequestContext) {
-  await addPlanRow(request, ROUTINE_A, SQUAT, SQUAT_FIELDS);
+  await addHistoricalPlanRow(request, ROUTINE_A, SQUAT, SQUAT_FIELDS);
   await addPlanRow(request, ROUTINE_A, DEADLIFT, { weight: 999.5 });
   const entries = await planData(request);
   const squat = entries.find(entry => entry.exercise === SQUAT);
@@ -86,7 +98,7 @@ export async function addTheWidePhoneValues(request: APIRequestContext) {
   return { squat: squat!, deadlift: deadlift! };
 }
 
-/** Edit the checked-in six-row visual seed through the same routes as the page. */
+/** Edit the visual seed through the page routes, then reproduce pre-sync effort. */
 export async function editVisualPlanFixture(request: APIRequestContext): Promise<PlanRow[]> {
   const seed = await planData(request);
   expect(seed.map(row => [row.routine, row.exercise])).toEqual(
@@ -95,7 +107,9 @@ export async function editVisualPlanFixture(request: APIRequestContext): Promise
   const byName = Object.fromEntries(seed.map(row => [row.exercise, row.id]));
 
   await planPost(request, API_ENDPOINTS.SUPERSET_LINK, { exercise_ids: [byName[BENCH], byName[ROW]] });
-  await planPost(request, API_ENDPOINTS.UPDATE_EXERCISE, { id: byName[SQUAT], updates: SQUAT_FIELDS });
+  const { rir, rpe, ...squat } = SQUAT_FIELDS;
+  await planPost(request, API_ENDPOINTS.UPDATE_EXERCISE, { id: byName[SQUAT], updates: squat });
+  seedEffortHistory('plan', seed[2], [seed[2].rir, seed[2].rpe], [rir, rpe]);
   await planPost(request, API_ENDPOINTS.UPDATE_EXERCISE, { id: byName[DEADLIFT], updates: { weight: 999.5 } });
   await planPost(request, '/api/execution_style', {
     exercise_id: byName[CURL], execution_style: 'amrap', time_cap_seconds: 60,
@@ -107,7 +121,7 @@ export async function editVisualPlanFixture(request: APIRequestContext): Promise
     { routine: LONG_ROUTINE, exercise: ROW, sets: 3, min_rep_range: 10, max_rep_range: 12, weight: 55 },
   ];
   for (const { routine, exercise, ...fields } of additions) {
-    await addPlanRow(request, routine, exercise, fields);
+    await addHistoricalPlanRow(request, routine, exercise, { ...fields, rir: 2, rpe: null });
   }
 
   const rows = await planData(request);

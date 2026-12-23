@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { expectFrameRun, expectFrameSettings, installFrameSettings } from './frame-check';
+import { seedEffortHistory } from './effort-history';
 import { expect, ROUTES, test } from './strict-fixtures';
 
 // From the repository root, with the installed Playwright Chromium:
@@ -20,6 +21,11 @@ const rir = score(owner, 'rir');
 const rpe = score(owner, 'rpe');
 const details = `${owner} .log-details`;
 const expectedIds = [5, 3, 4, 7, 6, 8, 9];
+
+function restoreSquatEffort() {
+  seedEffortHistory('log', { id: 5, routine: 'GYM - Full Body - Workout A', exercise: 'Barbell Squat' },
+    [1, 9], [1, 10]);
+}
 type Edges = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom' | 'width' | 'height'>;
 type Sample = {
   time: number; mark: string; width: number; overflow: number; card: Edges; fit: string | null;
@@ -603,9 +609,11 @@ for (const motion of ['no-preference', 'reduce'] as const) {
         await page.locator(`${rpe} .log-trigger`).click();
         await expect(input).toBeFocused();
         await input.press('ControlOrMeta+a');
-        await page.keyboard.type('9.5');
-        await expect(input).toHaveValue('9.5');
-        await expect(value).toHaveText('10.0');
+        await page.keyboard.type('9');
+        await expect(input).toHaveValue('9');
+        await expect(value).toHaveText('9');
+        await expect(page.locator(rpe)).toHaveAttribute('data-sort-value', '10.0');
+        await expect(page.locator(`${score(owner, 'rir')} .editable-text`)).toHaveText('1');
         expect(await storedRpe()).toBe(10);
         expect(writes).toHaveLength(0);
         if (otherRow) {
@@ -630,7 +638,7 @@ for (const motion of ['no-preference', 'reduce'] as const) {
           try {
             await nextPaint();
             await expect(input).toBeFocused();
-            await expect(input).toHaveValue('9.5');
+            await expect(input).toHaveValue('9');
             await expect(button).toHaveAttribute('aria-expanded', 'false');
             expect(writes).toHaveLength(0);
             await page.mouse.move(endPoint.x, endPoint.y, { steps: 4 });
@@ -647,8 +655,8 @@ for (const motion of ['no-preference', 'reduce'] as const) {
           expect.soft(requests, 'dragging off Details discarded the click without submitting the draft').toEqual([]);
           expect.soft(persisted).toBe(10);
           expect.soft(focused).toBe(true);
-          expect.soft(draft).toBe('9.5');
-          if (requests.length || persisted !== 10 || !focused || draft !== '9.5') return;
+          expect.soft(draft).toBe('9');
+          if (requests.length || persisted !== 10 || !focused || draft !== '9') return;
         }
 
         // The next bona fide outside click uses the same live draft. Its
@@ -687,19 +695,16 @@ for (const motion of ['no-preference', 'reduce'] as const) {
         expect(expanded).toBe(accepted ? 'true' : 'false');
         if (accepted) await expect(button).toBeFocused();
         await expect(input).toBeHidden();
-        await expect(value).toHaveText('9.5');
+        await expect(value).toHaveText('9');
         expect(requests).toHaveLength(1);
         expect(String(requests[0].body.id)).toBe('5');
-        expect(Object.keys(requests[0].body.updates)).toEqual(['scored_rpe']);
-        expect(Number(requests[0].body.updates.scored_rpe)).toBe(9.5);
-        expect(persisted).toBe(9.5);
+        expect(requests[0].body.updates).toEqual({ scored_rir: 1, scored_rpe: 9 });
+        expect(persisted).toBe(9);
       } finally {
         // Keep red and green arms independent on the shared disposable server.
         await Promise.all(writes.map(request => request.response()));
         if (await storedRpe() !== 10) {
-          const restore = await page.request.post('/update_workout_log', { data: { id: 5, updates: { scored_rpe: '10.0' } } });
-          expect(restore.ok()).toBe(true);
-          expect((await restore.json()).ok).toBe(true);
+          restoreSquatEffort();
           expect(await storedRpe()).toBe(10);
         }
       }
@@ -737,9 +742,11 @@ for (const [motion, holdMs] of [['no-preference', 180], ['reduce', 0]] as const)
       await page.locator(`${rpe} .log-trigger`).click();
       await expect(input).toBeFocused();
       await input.press('ControlOrMeta+a');
-      await page.keyboard.type('9.5');
-      await expect(input).toHaveValue('9.5');
-      await expect(value).toHaveText('10.0');
+      await page.keyboard.type('9');
+      await expect(input).toHaveValue('9');
+      await expect(value).toHaveText('9');
+      await expect(page.locator(rpe)).toHaveAttribute('data-sort-value', '10.0');
+      await expect(page.locator(`${score(owner, 'rir')} .editable-text`)).toHaveText('1');
       const viewport = page.viewportSize()!;
       const bounds = await benchDetails.boundingBox();
       if (!bounds) throw new Error('Bench Details has no box');
@@ -758,7 +765,7 @@ for (const [motion, holdMs] of [['no-preference', 180], ['reduce', 0]] as const)
       }, `${bench} .log-details`);
       expect(await page.evaluate(() => scrollY)).toBeGreaterThan(beforeWheel);
       await expect(input).toBeFocused();
-      await expect(input).toHaveValue('9.5');
+      await expect(input).toHaveValue('9');
       await expect(squatDetails).toHaveAttribute('aria-expanded', 'false');
       await expect(benchDetails).toHaveAttribute('aria-expanded', 'false');
       expect(await savedScores()).toEqual(baseline);
@@ -801,26 +808,25 @@ for (const [motion, holdMs] of [['no-preference', 180], ['reduce', 0]] as const)
       }));
       if (holdMs) {
         expect.soft(holdObservedMs).toBeGreaterThanOrEqual(holdMs - 5);
-        expect.soft(held).toMatchObject({ writes: 0, expanded: 'false', focused: true, draft: '9.5' });
+        expect.soft(held).toMatchObject({ writes: 0, expanded: 'false', focused: true, draft: '9' });
       }
       expect(events.map(event => event.type)).toEqual(['pointerdown', 'pointerup', 'click']);
       expect.soft(events.every(event => event.x === x && event.y === y && event.targetRow === '3' && event.onAnyDetails),
         'all native events at the fixed point reached Bench Details').toBe(true);
       expect.soft(expanded, 'Bench expanded on the first attempt').toBe('true');
       expect(response?.ok() && body?.ok).toBe(true);
-      expect(requests).toEqual([{ id: '5', updates: { scored_rpe: '9.5' } }]);
-      expect(persisted).toEqual([{ id: 5, rpe: 9.5 }, baseline[1]]);
+      expect(requests).toEqual([{ id: '5', updates: { scored_rir: 1, scored_rpe: 9 } }]);
+      expect(persisted).toEqual([{ id: 5, rpe: 9 }, baseline[1]]);
       await expect(benchDetails).toBeFocused();
       await expect(squatDetails).toHaveAttribute('aria-expanded', 'false');
       await expect(input).toBeHidden();
-      await expect(value).toHaveText('9.5');
+      await expect(value).toHaveText('9');
     } finally {
       await Promise.all(writes.map(request => request.response()));
       for (const { id, rpe } of await savedScores()) {
         if (rpe === 10) continue;
-        const restore = await page.request.post('/update_workout_log', { data: { id, updates: { scored_rpe: '10.0' } } });
-        expect(restore.ok()).toBe(true);
-        expect((await restore.json()).ok).toBe(true);
+        expect(id).toBe(5);
+        restoreSquatEffort();
       }
       expect(await savedScores()).toEqual(baseline);
     }

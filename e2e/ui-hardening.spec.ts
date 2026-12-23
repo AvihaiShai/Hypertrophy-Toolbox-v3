@@ -30,6 +30,8 @@ import {
 import { moreButton } from './workout-plan-redesign';
 import { withScoredBench } from './progression-fixture';
 import { test as motionTest } from './strict-fixtures';
+import { test as guardedTest } from './console-guard';
+import { holdRequest } from './motion-feedback';
 import {
   armMotionTrace, expectHeldPress, expectModalMotion, heldPress, modalCancel, nextMotionFrames,
   targetPaint, targetPosition, traceModalAction,
@@ -206,14 +208,14 @@ async function readControlsRecord(page: Page): Promise<string> {
  * OWNER-5 RULING (2026-07-13) — "out of range" is defined by the inputs' DECLARED min/max
  * attributes ONLY; the module-invented caps are dropped. The declared bounds are:
  *   #weight  min 0, no max      #sets          min 1, no max
- *   #rir     min 0, MAX 10      #rpe           min 1, MAX 10
+ *   #rir     min 0, MAX 10      #rpe           min 0, MAX 10
  *   #min_rep min 1, no max      #max_rep_range min 1, no max
  * Hence the two out-of-range shapes below:
  *   'above-max' — 999999 exceeds a declared `max` on #rir/#rpe ONLY. The four fields that
  *                 declare no `max` are NOT out of range and restore as stored (the owner's
  *                 verbatim accepted trade-off: "identical to typing 999999 without reloading,
  *                 and the server still rejects it at add time").
- *   'below-min' — -1 violates the declared `min` of ALL SIX (0 for #weight/#rir, 1 for the
+ *   'below-min' — -1 violates the declared `min` of ALL SIX (0 for #weight/#rir/#rpe, 1 for the
  *                 rest), so every field falls back to its pinned default.
  */
 async function corruptStoredControls(
@@ -1493,6 +1495,36 @@ async function expectDisplayedValuesPersistAcrossReload(page: Page): Promise<voi
   await waitForWorkoutPlanReady(page);
   await expectControls(page, displayed);
 }
+
+guardedTest('a delayed learned estimate respects manual effort until Apply Suggestion', async ({ page }) => {
+  await resetWorkoutPlan(page);
+  await mockEstimate(page, () => ({
+    ...LEARNED_ESTIMATE, data: { ...LEARNED_ESTIMATE.data, rir: 3, rpe: 7.5 },
+  }));
+  await page.goto(ROUTES.WORKOUT_PLAN);
+  await waitForWorkoutPlanReady(page);
+  await selectFullBodyRoutine(page);
+  const estimate = await holdRequest(page, `**${ESTIMATE_API}**`, 'GET');
+  try {
+    await page.locator(SELECTORS.EXERCISE_SEARCH).selectOption('Barbell Bench Press');
+    await expect.poll(estimate.count).toBe(1);
+    await page.fill('#rpe', '0');
+    await expect(page.locator('#rir')).toHaveValue('10');
+  } finally {
+    estimate.release();
+  }
+  await waitForWorkoutPlanReady(page);
+  await expect(page.locator('#weight')).toHaveValue('60');
+  await expect(page.locator('#rir')).toHaveValue('10');
+  await expect(page.locator('#rpe')).toHaveValue('0');
+  await expectStoredControls(page, await readAllControls(page));
+
+  await openEstimateTrace(page);
+  await page.locator('[data-learned-apply]').click();
+  await expect(page.locator('#rir')).toHaveValue('3');
+  await expect(page.locator('#rpe')).toHaveValue('7');
+  await expectDisplayedValuesPersistAcrossReload(page);
+});
 
 test.describe('UI Hardening — Estimate actions persist (KI-005 / OWNER-9)', () => {
   test.beforeEach(async ({ page, consoleErrors }) => {

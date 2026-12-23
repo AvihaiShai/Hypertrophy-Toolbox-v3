@@ -1,3 +1,4 @@
+import { seedEffortHistory } from './effort-history';
 import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
@@ -71,10 +72,14 @@ export const readPlan = (request: APIRequestContext) =>
 export const readLog = (request: APIRequestContext) =>
   apiData<Array<Record<string, unknown>>>(request, 'GET', '/get_workout_logs');
 
-export async function setPlan(request: APIRequestContext, rows: BackupRow[]) {
+export async function setPlan(request: APIRequestContext, rows: BackupRow[], historical = false) {
   await apiData(request, 'POST', '/clear_workout_log');
   await apiData(request, 'POST', '/clear_workout_plan');
-  for (const row of rows) await apiData(request, 'POST', '/add_exercise', row);
+  for (const row of rows) {
+    const { rir, rpe, ...fields } = row;
+    const { id } = await apiData<{ id: number }>(request, 'POST', '/add_exercise', historical ? fields : row);
+    if (historical) seedEffortHistory('plan', { ...row, id }, [null, null], [rir ?? null, rpe ?? null]);
+  }
   const plan = await readPlan(request);
   expect(plan).toHaveLength(rows.length);
   for (const row of rows) expect(plan).toContainEqual(expect.objectContaining(row));

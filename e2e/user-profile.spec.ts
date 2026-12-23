@@ -7,7 +7,7 @@ import { test, expect, ROUTES, SELECTORS, waitForPageReady, resetWorkoutPlan } f
 import {
   LONG_EXERCISE, LONG_EXERCISE_READINGS, PROFILE_LEARNED_LABELS, serveProfileDashboard,
 } from './profile-view-fixture';
-import { addPlanRow, BENCH, loadPlan, ROUTINE_A } from './workout-plan-fixture';
+import { addPlanRow, BENCH, loadPlan, planData, ROUTINE_A } from './workout-plan-fixture';
 import {
   type Lift, type Promotion, BENCH_KEY, LIFTS, PROMOTE, RESET, SQUAT_KEY,
   clearScoredFixture, confirmFrom, dashboard, expectLift, expectedHttpError, expectedNetworkFailure,
@@ -1922,13 +1922,13 @@ test.describe('User Profile', () => {
     // 75 kg M intermediate (3 yrs) × Chest male ratio 1.00 × intermediate
     // multiplier 1.0 × tier 1.0 × Light pct 0.65 ≈ 48.75 (barbell complex
     // increment 1.25). The forced Light preset gives 10–15 reps / RIR 2 /
-    // RPE 7.5 regardless of complex tier so the seeded suggestion errs
+    // RPE 8 regardless of complex tier so the seeded suggestion errs
     // toward under-prescription.
     await expect(page.locator('#weight')).toHaveValue('48.75');
     await expect(page.locator('#min_rep')).toHaveValue('10');
     await expect(page.locator('#max_rep_range')).toHaveValue('15');
     await expect(page.locator('#rir')).toHaveValue('2');
-    await expect(page.locator('#rpe')).toHaveValue('7.5');
+    await expect(page.locator('#rpe')).toHaveValue('8');
     await expect(page.locator('#workout-estimate-provenance')).toHaveText(
       'from population estimate',
     );
@@ -1971,12 +1971,18 @@ test.describe('User Profile', () => {
     await expect(page.locator('#min_rep')).toHaveValue('10');
     await expect(page.locator('#max_rep_range')).toHaveValue('15');
     await expect(page.locator('#rir')).toHaveValue('2');
-    await expect(page.locator('#rpe')).toHaveValue('7.5');
+    await expect(page.locator('#rpe')).toHaveValue('8');
     await expect(page.locator('#workout-estimate-provenance')).toHaveText('from your profile');
     expect(estimateRequests).toBe(1);
 
+    const added = reply(page, '/add_exercise', 'POST');
     await page.locator(SELECTORS.ADD_EXERCISE_BTN).click();
-    await expect(page.locator(SELECTORS.TOAST_BODY)).toContainText(/added|already/i);
+    const { id } = await readSuccess<{ id: number }>(await added);
+    await expect(page.locator(SELECTORS.TOAST_BODY)).toContainText(/added/i);
+    expect((await planData(page.request)).find(row => row.id === id)).toMatchObject({
+      exercise: 'EZ Bar Preacher Curl', sets: 3, weight: 28.75,
+      min_rep_range: 10, max_rep_range: 15, rir: 2, rpe: 8,
+    });
 
     // KI-005 / OWNER-2 (Reading A): a successful Add Exercise preserves the
     // PRE-ADD control values. The six assertions below are the contract.
@@ -1985,7 +1991,7 @@ test.describe('User Profile', () => {
     await expect(page.locator('#min_rep')).toHaveValue('10');
     await expect(page.locator('#max_rep_range')).toHaveValue('15');
     await expect(page.locator('#rir')).toHaveValue('2');
-    await expect(page.locator('#rpe')).toHaveValue('7.5');
+    await expect(page.locator('#rpe')).toHaveValue('8');
 
     // KI-005 / OWNER-10 (re-scoped OWNER-8): after a successful Add Exercise the
     // ancillary estimate metadata — provenance explicitly named — must be

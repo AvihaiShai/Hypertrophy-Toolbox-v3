@@ -1419,7 +1419,7 @@ guardedTest.describe('Backup acceptance · preview and Save entry', () => {
     await setPlan(request, [
       { ...backupRow(LONG_EXERCISE, 0), rir: 0, rpe: null },
       { ...backupRow('Bench Press', 62.5), rpe: 8.5 },
-    ]);
+    ], true);
     const snapshot = await makeSnapshot(request, 'Long name for geometry ' + randomUUID(), 'A note about the next block');
     expect(snapshot.items).toHaveLength(2);
     await openLibrary(page, snapshot.name);

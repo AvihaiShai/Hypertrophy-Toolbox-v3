@@ -8,6 +8,7 @@
  * - Deleting entries
  */
 import { test, expect, ROUTES, SELECTORS, expectToast, waitForPageReady } from './fixtures';
+import { seedEffortHistory } from './effort-history';
 import { test as guardedTest } from './console-guard';
 import { expectCalendar, withWeekStart } from './week-start-fixture';
 import { ROUTINE_A, SQUAT, addPlanRow, planPost } from './workout-plan-fixture';
@@ -267,6 +268,19 @@ async function expectMainRowFit(
 
 type LoggedSquat = { id: number; stored: () => Promise<Record<string, unknown>> };
 
+/** Preserve the original phone geometry fixtures, including one-sided and fractional scores. */
+async function seedLoggedSquat(
+  request: APIRequestContext, id: number, routine: string, logged: Record<string, number>,
+) {
+  const { scored_rir, scored_rpe, ...updates } = logged;
+  const written = await request.post('/update_workout_log', { data: { id, updates } });
+  expect(written.ok()).toBe(true);
+  if (scored_rir !== undefined || scored_rpe !== undefined) {
+    seedEffortHistory('log', { id, routine, exercise: 'Barbell Squat' },
+      [null, null], [scored_rir ?? null, scored_rpe ?? null]);
+  }
+}
+
 /**
  * Runs the body against one Barbell Squat record on a routine of its own, then removes it.
  * The plan is the owner's case on #736: 6 to 10 reps at 100 kg with RIR 2 and RPE 8, so
@@ -299,8 +313,7 @@ async function withLoggedSquat(
       return record!;
     };
     const id = Number((await stored()).id);
-    const written = await request.post('/update_workout_log', { data: { id, updates: logged } });
-    expect(written.ok()).toBe(true);
+    await seedLoggedSquat(request, id, routine, logged);
     expect(await stored()).toMatchObject({
       planned_min_reps: 6, planned_max_reps: 10, planned_weight: 100,
       planned_rir: 2, planned_rpe: 8, ...logged,
@@ -1013,12 +1026,13 @@ test('score edits preserve RIR zero and server progression, and Escape discards 
     await expect(rir.locator('.editable-text')).toHaveText('0');
     await expectProgression('Achieved');
 
-    const saved = { scored_rir: 0, scored_rpe: null, scored_weight: null, scored_min_reps: null, scored_max_reps: null };
+    const saved = { scored_rir: 0, scored_rpe: 10, scored_weight: null, scored_min_reps: null, scored_max_reps: null };
     for (const [field, original] of Object.entries(saved)) {
       const editor = cell(field);
       const input = editor.locator('input');
       await editor.locator('.editable-text').click();
-      await expect(input).toHaveValue(original === null ? '' : String(original));
+      const savedText = field === 'scored_rpe' ? '10.0' : String(original);
+      await expect(input).toHaveValue(original === null ? '' : savedText);
       if (field === 'scored_weight') {
         await editor.locator('.number-spinner-plus').click();
         await expect(input).toHaveValue('0.5');
@@ -1029,10 +1043,10 @@ test('score edits preserve RIR zero and server progression, and Escape discards 
       await page.clock.fastForward(750);
       await input.press('Escape');
       await expect(input).toBeHidden();
-      await expect(editor.locator('.editable-text')).toHaveText(original === null ? '--' : String(original));
+      await expect(editor.locator('.editable-text')).toHaveText(original === null ? '--' : savedText);
     }
     await page.clock.fastForward(750);
-    expect(updates).toEqual([{ scored_rir: '0' }]);
+    expect(updates).toEqual([{ scored_rir: 0, scored_rpe: 10 }]);
     expect(await readEntry()).toMatchObject(saved);
 
     await rir.locator('.editable-text').click();
@@ -1043,8 +1057,8 @@ test('score edits preserve RIR zero and server progression, and Escape discards 
     await page.reload();
     await expect(rir.locator('.editable-text')).toHaveText('--');
     await expectProgression('Pending');
-    expect((await readEntry()).scored_rir).toBeNull();
-    expect(updates).toEqual([{ scored_rir: '0' }, { scored_rir: null }]);
+    expect(await readEntry()).toMatchObject({ scored_rir: null, scored_rpe: null });
+    expect(updates).toEqual([{ scored_rir: 0, scored_rpe: 10 }, { scored_rir: null, scored_rpe: null }]);
   } finally {
     expect((await request.post('/remove_exercise', { data: { id: planRow.id } })).ok()).toBeTruthy();
   }
@@ -1058,12 +1072,14 @@ test('phone effort entry persists on the intended exercise and desktop sorting a
       ['Barbell Curl', {rir: 2}], ['Barbell Seated Military Press', {rpe: 8}],
     ] as const) {
       const response = await request.post('/add_exercise', {data: {
-        routine, exercise, sets: 3, min_rep_range: 8, max_rep_range: 12, weight: 30, ...effort,
+        routine, exercise, sets: 3, min_rep_range: 8, max_rep_range: 12, weight: 30,
       }});
       expect(response.ok()).toBe(true);
       const plan = (await (await request.get('/get_workout_plan')).json()).data as
         {id: number; routine: string; exercise: string}[];
-      planIds.push(plan.find(entry => entry.routine === routine && entry.exercise === exercise)!.id);
+      const row = plan.find(entry => entry.routine === routine && entry.exercise === exercise)!;
+      planIds.push(row.id);
+      seedEffortHistory('plan', row, [null, null], 'rir' in effort ? [effort.rir, null] : [null, effort.rpe]);
     }
     expect((await request.post('/export_to_workout_log')).ok()).toBe(true);
     const records = async () => (await (await request.get('/get_workout_logs')).json()).data as
@@ -1158,10 +1174,7 @@ test('phone card fits five logged fields at 320, 360 and 390 px at scale 8', asy
     const logged = {
       scored_min_reps: 10, scored_max_reps: 10, scored_weight: 100, scored_rir: 1, scored_rpe: 10,
     };
-    const written = await request.post('/update_workout_log', {
-      data: { id: imported!.id, updates: logged },
-    });
-    expect(written.ok()).toBe(true);
+    await seedLoggedSquat(request, Number(imported!.id), routine, logged);
     // Every logged field has a planned value to compare with, so every field carries a mark.
     expect(await stored()).toMatchObject({
       planned_min_reps: 6, planned_max_reps: 10, planned_weight: 100,
@@ -1313,7 +1326,7 @@ test('inline editor stays inside a wrapped phone card at 320 px at scale 8 and a
         await expect(card.locator(`[data-field="${field}"] .editable-text`), `${field} after Escape`)
           .toHaveText(SQUAT_LOGGED_TEXT[field]);
       } else {
-        await input.fill('9.5');
+        await input.fill('9');
         const saved = page.waitForResponse(response =>
           new URL(response.url()).pathname === '/update_workout_log' &&
           response.request().method() === 'POST');
@@ -1324,10 +1337,10 @@ test('inline editor stays inside a wrapped phone card at 320 px at scale 8 and a
     }
 
     const rpe = card.locator('[data-field="scored_rpe"]');
-    await expect(rpe.locator('.editable-text'), 'the saved RPE as shown').toHaveText('9.5');
+    await expect(rpe.locator('.editable-text'), 'the saved RPE as shown').toHaveText('9');
     await expect(rpe.locator('.log-trigger'), 'focus returns to the RPE field').toBeFocused();
-    expect(saves, 'only the RPE edit is written').toEqual([{ scored_rpe: '9.5' }]);
-    expect(await stored(), 'the saved RPE as stored').toMatchObject({ ...logged, scored_rpe: 9.5 });
+    expect(saves, 'one paired write').toEqual([{ scored_rir: 1, scored_rpe: 9 }]);
+    expect(await stored(), 'the saved RPE as stored').toMatchObject({ ...logged, scored_rpe: 9 });
     const after = await expectMainRowFit(card, MAIN_ROW_FIELDS, width, 'after the save');
     expect(mainRowGroups(after), 'rows after the save').toEqual(FIVE_FIELDS_WRAPPED);
 
@@ -1335,7 +1348,7 @@ test('inline editor stays inside a wrapped phone card at 320 px at scale 8 and a
     await page.reload();
     await expect(card.locator('.scored-cell .progression-indicator')).toHaveCount(5);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    await expect(rpe.locator('.editable-text'), 'the saved RPE after a reload').toHaveText('9.5');
+    await expect(rpe.locator('.editable-text'), 'the saved RPE after a reload').toHaveText('9.0');
     const reloaded = await expectMainRowFit(card, MAIN_ROW_FIELDS, width, 'after a reload');
     expect(mainRowGroups(reloaded), 'rows after a reload').toEqual(FIVE_FIELDS_WRAPPED);
   });
@@ -1401,8 +1414,7 @@ test('desktop table centres every value under its heading, keeps each mark clear
     const logs = (await (await request.get('/get_workout_logs')).json()).data as { id: number; routine: string }[];
     const logId = (routine: string) => logs.find(row => row.routine === routine)!.id;
     const logged = { scored_min_reps: 100, scored_max_reps: 100, scored_weight: 1000, scored_rir: 10, scored_rpe: 10 };
-    const written = await request.post('/update_workout_log', { data: { id: logId(routines.logged), updates: logged } });
-    expect(written.ok()).toBe(true);
+    await seedLoggedSquat(request, logId(routines.logged), routines.logged, logged);
     const wide = { scored_min_reps: 10_000, scored_max_reps: 1_000_000 };
     expect((await request.post('/update_workout_log', { data: { id: logId(routines.wide), updates: wide } })).ok()).toBe(true);
     const rows = {
