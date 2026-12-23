@@ -119,6 +119,48 @@ For each changed file:
 
 Run the union. If the union is empty, run `/verify-suite`.
 
+## One planned final pass
+
+Aim for one local verification pass, on the final revision. A pass is every check
+the change requires, across all runners. It is a goal, not a cap: a failed check
+still needs a fix and a passing run. The risk tiers and independent review above
+do not change.
+
+**Select once, for the whole diff.** Take every file changed since the merge base
+together, not commit by commit.
+
+1. Collect the checks from the risk tier, the change-type table, the derivation rules
+   above and the feature map below.
+2. Trace who consumes the changed behavior: callers, importers of a shared module,
+   and pages that read the same data. Add their tests. The feature map lists a
+   page's own specs, not its downstream pages. Specs marked `—` in the
+   [test inventory](../test_inventory/TEST_INVENTORY.md) are outside the required
+   functional gate, and no PR check runs some of them, such as `measurement-units`
+   and `profile-review-state`. Include them when the change can reach them.
+3. Merge overlaps and run each check once. Full `pytest` covers targeted pytest, and
+   `/verify-suite` covers all three suites. Path-specific requirements and live UI
+   verification still apply.
+4. If the scope is unclear, run `/verify-suite`.
+
+**Before the pass,** use focused tests while developing and resolve every known
+finding, including review findings. At High risk, wait for the independent reviewer's
+findings before starting the long suites. The reviewer still checks the final revision.
+
+**After the pass,** a passing result stands while its inputs are unchanged. Judge
+pytest, Vitest, Chromium and live checks separately. Inputs include the code, tests,
+fixtures, configuration and dependencies the check uses, and any files it reads. A
+merge from `main` counts as an edit. Pytest also reads templates, JavaScript, CSS,
+workflows and docs, so rerun it unless you can show that no test reads the changed file.
+
+| What happened | What to run |
+|---|---|
+| A later edit | Reassess the whole PR as above, then rerun every check whose inputs changed. At High risk that means the full suite, not a selection from it |
+| The scope is now wider than what was tested | The full selection for the new scope |
+| A check failed | Find the cause and fix it, then rerun the failed check and run any check that had not run. A fix that edits the PR is a later edit, so the first row applies too. A failed run is never a pass, even if its tests pass alone. The [known exceptions](#known-exceptions-to-treat-as-pre-existing) keep their own rule |
+| A failure's cause is unproven, or its fix could change other results | Full verification |
+
+In the PR's verification notes, give the reason for each repeated full run.
+
 ## Frontend feature → E2E map
 
 | Template / JS hint | Primary E2E specs |
