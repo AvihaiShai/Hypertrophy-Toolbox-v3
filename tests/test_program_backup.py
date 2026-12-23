@@ -413,6 +413,63 @@ class TestProgramBackup:
             )
             assert len(items) == 0
     
+    def test_delete_backup_failure_on_header_keeps_items_and_retry_removes_all(
+        self, clean_db, exercise_factory, workout_plan_factory
+    ):
+        """A failing header delete must not leave a listed backup with no items (N1)."""
+        import utils.config
+
+        ex1 = exercise_factory("Bench Press", primary_muscle_group="Chest")
+        ex2 = exercise_factory("Squat", primary_muscle_group="Quadriceps")
+        workout_plan_factory(exercise_name=ex1, routine="Workout A", sets=3, weight=100.0)
+        workout_plan_factory(exercise_name=ex2, routine="Workout B", sets=4, weight=120.0)
+        backup_id = create_backup(name="To Delete")['id']
+
+        def snapshot():
+            # Fresh connection each time, full row values (not counts).
+            conn = sqlite3.connect(utils.config.DB_FILE)
+            conn.row_factory = sqlite3.Row
+            try:
+                header = conn.execute(
+                    "SELECT * FROM program_backups WHERE id = ?", (backup_id,)
+                ).fetchall()
+                items = conn.execute(
+                    "SELECT * FROM program_backup_items WHERE backup_id = ? ORDER BY id",
+                    (backup_id,),
+                ).fetchall()
+                return [tuple(r) for r in header], [tuple(r) for r in items]
+            finally:
+                conn.close()
+
+        before = snapshot()
+        assert len(before[0]) == 1
+        assert len(before[1]) == 2
+
+        admin = sqlite3.connect(utils.config.DB_FILE)
+        try:
+            admin.execute(
+                "CREATE TRIGGER fail_header_delete BEFORE DELETE ON program_backups "
+                "BEGIN SELECT RAISE(ABORT, 'forced header delete failure'); END"
+            )
+            admin.commit()
+        finally:
+            admin.close()
+
+        with pytest.raises(sqlite3.Error, match="forced header delete failure"):
+            delete_backup(backup_id)
+
+        assert snapshot() == before
+
+        admin = sqlite3.connect(utils.config.DB_FILE)
+        try:
+            admin.execute("DROP TRIGGER fail_header_delete")
+            admin.commit()
+        finally:
+            admin.close()
+
+        assert delete_backup(backup_id) is True
+        assert snapshot() == ([], [])
+
     def test_delete_nonexistent_backup_returns_false(self, clean_db):
         """Test that deleting a non-existent backup returns False."""
         result = delete_backup(99999)
@@ -715,6 +772,78 @@ class TestProgramBackupAPI:
         
         # Verify backup is gone
         assert get_backup_details(backup['id']) is None
+
+    def test_delete_route_returns_500_and_keeps_backup_when_header_delete_fails(
+        self, client, clean_db, exercise_factory, workout_plan_factory
+    ):
+        """A failing header delete answers a generic 500 and leaves the backup whole."""
+        import utils.config
+
+        ex1 = exercise_factory("Bench Press", primary_muscle_group="Chest")
+        ex2 = exercise_factory("Squat", primary_muscle_group="Quadriceps")
+        workout_plan_factory(exercise_name=ex1, routine="Workout A", sets=3, weight=100.0)
+        workout_plan_factory(exercise_name=ex2, routine="Workout B", sets=4, weight=120.0)
+        backup_id = create_backup(name="To Delete")['id']
+
+        def snapshot():
+            # Fresh connection each time, full row values (not counts).
+            conn = sqlite3.connect(utils.config.DB_FILE)
+            try:
+                header = conn.execute(
+                    "SELECT * FROM program_backups WHERE id = ?", (backup_id,)
+                ).fetchall()
+                items = conn.execute(
+                    "SELECT * FROM program_backup_items WHERE backup_id = ? ORDER BY id",
+                    (backup_id,),
+                ).fetchall()
+                return header, items
+            finally:
+                conn.close()
+
+        def run_ddl(statement):
+            conn = sqlite3.connect(utils.config.DB_FILE)
+            try:
+                conn.execute(statement)
+                conn.commit()
+            finally:
+                conn.close()
+
+        before = snapshot()
+        assert len(before[0]) == 1
+        assert len(before[1]) == 2
+
+        run_ddl(
+            "CREATE TRIGGER fail_header_delete BEFORE DELETE ON program_backups "
+            "BEGIN SELECT RAISE(ABORT, 'forced header delete failure'); END"
+        )
+
+        response = client.delete(f'/api/backups/{backup_id}')
+
+        assert response.status_code == 500
+        data = response.get_json()
+        assert data == {
+            'ok': False,
+            'status': 'error',
+            'message': 'Failed to delete backup',
+            'error': {
+                'code': 'INTERNAL_ERROR',
+                'message': 'Failed to delete backup',
+                'requestId': data['error']['requestId'],
+            },
+        }
+        assert 'forced header delete failure' not in response.get_data(as_text=True)
+
+        assert snapshot() == before
+        detail = client.get(f'/api/backups/{backup_id}')
+        assert detail.status_code == 200
+        assert len(detail.get_json()['data']['items']) == 2
+
+        run_ddl("DROP TRIGGER fail_header_delete")
+        retry = client.delete(f'/api/backups/{backup_id}')
+
+        assert retry.status_code == 200
+        assert retry.get_json()['ok'] is True
+        assert snapshot() == ([], [])
 
     def test_api_patch_backup_updates_name(self, client, clean_db, exercise_factory, workout_plan_factory):
         """Test PATCH /api/backups/<id> updates the backup name."""

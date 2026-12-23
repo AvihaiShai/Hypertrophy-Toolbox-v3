@@ -146,7 +146,7 @@ class ExerciseManager:
     # -- Exercise catalogue maintenance -------------------------------------
     @staticmethod
     def save_exercise(exercise_data: Dict[str, Any]) -> Dict[str, Any]:
-        """Insert or update an exercise row after normalising its payload."""
+        """Insert or update an exercise row after normalising its payload; the row and its mappings commit as one transaction."""
         normalised = normalize_exercise_row(exercise_data)
         exercise_name = normalised.get("exercise_name")
         if not exercise_name:
@@ -189,6 +189,7 @@ class ExerciseManager:
                     "ON CONFLICT(exercise_name) DO UPDATE SET {updates}"
                 ).format(cols=", ".join(columns), vals=placeholders, updates=update_clause),
                 normalised,
+                commit=False,
             )
             ExerciseManager._sync_isolated_muscles(db, exercise_name, normalised.get("advanced_isolated_muscles"))
 
@@ -196,10 +197,18 @@ class ExerciseManager:
 
     @staticmethod
     def remove_exercise_by_name(exercise_name: str) -> None:
-        """Delete an exercise and any associated isolated muscle mappings."""
+        """Delete an exercise and any associated isolated muscle mappings in one transaction."""
         with DatabaseHandler() as db:
-            db.execute_query("DELETE FROM exercise_isolated_muscles WHERE exercise_name = ?", (exercise_name,))
-            db.execute_query("DELETE FROM exercises WHERE exercise_name = ?", (exercise_name,))
+            db.execute_query(
+                "DELETE FROM exercise_isolated_muscles WHERE exercise_name = ?",
+                (exercise_name,),
+                commit=False,
+            )
+            db.execute_query(
+                "DELETE FROM exercises WHERE exercise_name = ?",
+                (exercise_name,),
+                commit=False,
+            )
             logger.debug("Removed exercise '%s'", exercise_name)
 
     @staticmethod
@@ -213,15 +222,18 @@ class ExerciseManager:
     # -- Internal helpers ---------------------------------------------------
     @staticmethod
     def _sync_isolated_muscles(db: DatabaseHandler, exercise_name: str, csv_muscles: Optional[str]) -> None:
+        """Replace the mappings without committing; the caller's handler commits."""
         db.execute_query(
             "DELETE FROM exercise_isolated_muscles WHERE exercise_name = ?",
             (exercise_name,),
+            commit=False,
         )
         muscles = [muscle for muscle in split_csv(csv_muscles) if muscle]
         if muscles:
             db.executemany(
                 "INSERT OR IGNORE INTO exercise_isolated_muscles (exercise_name, muscle) VALUES (?, ?)",
                 [(exercise_name, muscle) for muscle in muscles],
+                commit=False,
             )
 
 

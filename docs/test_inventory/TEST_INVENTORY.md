@@ -15,8 +15,8 @@ Every test count in this repository's prose should link here rather than restate
 | Playwright tests (chromium) | **1350** |
 | Playwright spec files | **36** |
 | Required functional gate — `E2E Functional (Chromium)` | **1056** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **6693** across 183 files |
-| pytest test files (all) | **184** |
+| pytest collected nodes (deterministic subset) | **6818** across 186 files |
+| pytest test files (all) | **187** |
 | JS unit cases (Vitest) | **737** across 26 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
 
@@ -117,18 +117,19 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_css_wp4_4_theme_dark_contracts.py` | 7 |
 | `tests/test_database_dispatch.py` | 25 |
 | `tests/test_database_log_privacy.py` | 7 |
-| `tests/test_database_user_profile.py` | 4 |
+| `tests/test_database_user_profile.py` | 12 |
 | `tests/test_db_migration.py` | 9 |
 | `tests/test_double_progression.py` | 30 |
 | `tests/test_downstream_normalization.py` | 5 |
 | `tests/test_drive_root_monitor.py` | 49 |
 | `tests/test_effective_raw_parity.py` | 4 |
 | `tests/test_effective_sets.py` | 63 |
+| `tests/test_erase_data_atomicity.py` | 3 |
 | `tests/test_erase_data_guard.py` | 10 |
 | `tests/test_error_page_contract.py` | 12 |
 | `tests/test_errors_utils.py` | 36 |
 | `tests/test_exercise_labels.py` | 66 |
-| `tests/test_exercise_manager.py` | 40 |
+| `tests/test_exercise_manager.py` | 42 |
 | `tests/test_exercise_media.py` | 6 |
 | `tests/test_export_blank_rep_bounds_contract.py` | 5 |
 | `tests/test_export_blank_rep_bounds_gate0.py` | 12 |
@@ -157,6 +158,8 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_logger.py` | 16 |
 | `tests/test_maintenance.py` | 29 |
 | `tests/test_measurement_units.py` | 47 |
+| `tests/test_multi_step_write_guard.py` | 74 |
+| `tests/test_multi_step_write_runtime.py` | 21 |
 | `tests/test_muscle_selector_mapping.py` | 15 |
 | `tests/test_node_version_contract.py` | 6 |
 | `tests/test_normalization.py` | 6 |
@@ -183,7 +186,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_profile_estimator_equipment_pairs.py` | 89 |
 | `tests/test_profile_estimator_log_source.py` | 28 |
 | `tests/test_profile_estimator_reference_match.py` | 60 |
-| `tests/test_program_backup.py` | 48 |
+| `tests/test_program_backup.py` | 50 |
 | `tests/test_program_backup_execution_fields.py` | 17 |
 | `tests/test_program_backup_restore_fuzz.py` | 58 |
 | `tests/test_program_backup_restore_the_rest.py` | 48 |
@@ -211,7 +214,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_runtime_init.py` | 29 |
 | `tests/test_runtime_migration.py` | 24 |
 | `tests/test_runtime_paths.py` | 23 |
-| `tests/test_schema_registry.py` | 5 |
+| `tests/test_schema_registry.py` | 6 |
 | `tests/test_session_summary.py` | 41 |
 | `tests/test_session_summary_routes.py` | 106 |
 | `tests/test_static_cache_policy.py` | 12 |
@@ -226,7 +229,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_ui_flows.py` | 17 |
 | `tests/test_ui_scale_capability_contracts.py` | 5 |
 | `tests/test_upgrade_guard.py` | 51 |
-| `tests/test_user_profile_routes.py` | 61 |
+| `tests/test_user_profile_routes.py` | 71 |
 | `tests/test_utils_package.py` | 1 |
 | `tests/test_version.py` | 26 |
 | `tests/test_visual_capture_contracts.py` | 20 |
@@ -246,7 +249,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_weekly_summary_routes.py` | 41 |
 | `tests/test_weekly_summary_unassigned.py` | 20 |
 | `tests/test_workout_controls_busy_signal_contracts.py` | 9 |
-| `tests/test_workout_log_calibration_route.py` | 7 |
+| `tests/test_workout_log_calibration_route.py` | 11 |
 | `tests/test_workout_log_frame_runner.py` | 230 |
 | `tests/test_workout_log_routes.py` | 98 |
 | `tests/test_workout_log_utils.py` | 30 |

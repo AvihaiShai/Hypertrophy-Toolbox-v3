@@ -8,12 +8,20 @@ Non-scored updates (e.g. progression date) carry no calibration block.
 Also covers the pure :func:`recompute_calibration_after_log` status mapping.
 See ``docs/user_profile/LEARNED_CALIBRATION_PLAN.md``.
 """
+import logging
+import sqlite3
+from typing import Any
+
+import pytest
+
 from utils.strength_calibration import (
     recompute_calibration_after_log,
     set_calibration_mode,
 )
 
 SQUAT = "Barbell Back Squat"
+LOGGER_NAME = "hypertrophy_toolbox"
+INJECTED = "p1p2 injected calibration failure"
 
 
 def _seed_exercise(exercise_factory):
@@ -137,6 +145,132 @@ def test_non_scored_update_has_no_calibration_block(
     assert resp.status_code == 200
     body = resp.get_json()
     assert "data" not in body or body.get("data") is None
+
+
+# --------------------------------------------------------------------------- #
+# A failed calibration write never undoes the log change (#957 P1/P2)
+#
+# Partial saving is intended here: the log edit or delete commits first, and a
+# calibration failure is logged and swallowed by the guard in
+# ``utils/workout_log_service.py``. The stored calibration keeps its old values,
+# so Workout Controls offers the old learned suggestion until the next scored
+# change. The failure is a real SQLite error from a ``RAISE(ABORT)`` trigger.
+# --------------------------------------------------------------------------- #
+
+def _fresh_rows(db_path: str, query: str) -> list[dict[str, Any]]:
+    """Read rows on a new connection, independent of every handler in the test."""
+    connection = sqlite3.connect(db_path)
+    connection.row_factory = sqlite3.Row
+    try:
+        return [dict(row) for row in connection.execute(query)]
+    finally:
+        connection.close()
+
+
+def _log_rows(db_path: str) -> list[dict[str, Any]]:
+    return _fresh_rows(db_path, "SELECT * FROM workout_log ORDER BY id")
+
+
+def _calibration_rows(db_path: str) -> list[dict[str, Any]]:
+    return _fresh_rows(db_path, "SELECT * FROM learned_strength_calibrations ORDER BY exercise_name")
+
+
+def _block_calibration_writes(db) -> None:
+    """Make every insert, update or delete on the calibration table fail inside SQLite."""
+    for event in ("INSERT", "UPDATE", "DELETE"):
+        db.execute_query(
+            f"CREATE TRIGGER p1p2_block_calibration_{event.lower()} "
+            f"BEFORE {event} ON learned_strength_calibrations "
+            f"BEGIN SELECT RAISE(ABORT, '{INJECTED}'); END"
+        )
+
+
+def _assert_guard_swallowed_trigger_error(caplog, message_prefix: str) -> None:
+    records = [record for record in caplog.records if record.getMessage().startswith(message_prefix)]
+    assert len(records) == 1
+    exc_info = records[0].exc_info
+    assert exc_info is not None
+    assert isinstance(exc_info[1], sqlite3.IntegrityError)
+    assert str(exc_info[1]) == INJECTED
+
+
+@pytest.mark.parametrize(
+    "updates",
+    [
+        pytest.param({"scored_weight": 110.0}, id="recompute-upserts"),
+        pytest.param({"scored_weight": None}, id="recompute-deletes"),
+    ],
+)
+def test_scored_update_survives_failed_calibration_write(
+    client, clean_db, test_db_path, caplog,
+    exercise_factory, workout_plan_factory, workout_log_factory, updates,
+):
+    _seed_exercise(exercise_factory)
+    log_id = _seed_log(workout_plan_factory, workout_log_factory)
+    set_calibration_mode("suggest", db=clean_db)
+    recompute_calibration_after_log(SQUAT, db=clean_db)
+
+    logs_before = _log_rows(test_db_path)
+    calibration_before = _calibration_rows(test_db_path)
+    assert [row["exercise_name"] for row in calibration_before] == [SQUAT]
+    assert calibration_before[0]["last_log_id"] == log_id
+    # The payload differs from the stored log, so an unchanged row cannot pass.
+    assert logs_before[0]["scored_weight"] != updates["scored_weight"]
+
+    _block_calibration_writes(clean_db)
+    with caplog.at_level(logging.ERROR, logger=LOGGER_NAME):
+        resp = client.post("/update_workout_log", json={"id": log_id, "updates": updates})
+
+    assert resp.status_code == 200, resp.get_json()
+    body = resp.get_json()
+    assert body["ok"] is True
+    assert body["message"] == "Workout log updated successfully"
+    # The failed recompute leaves no summary to report.
+    assert "data" not in body
+    _assert_guard_swallowed_trigger_error(caplog, "Calibration recompute failed for log")
+
+    assert _log_rows(test_db_path) == [{**logs_before[0], **updates}]
+    assert _calibration_rows(test_db_path) == calibration_before
+
+
+@pytest.mark.parametrize("older_log_remains", [False, True], ids=["recompute-deletes", "recompute-upserts"])
+def test_log_delete_survives_failed_calibration_write(
+    client, clean_db, test_db_path, caplog,
+    exercise_factory, workout_plan_factory, workout_log_factory, older_log_remains,
+):
+    _seed_exercise(exercise_factory)
+    if older_log_remains:
+        older_plan = workout_plan_factory(exercise_name=SQUAT, routine="GYM - Full Body - Workout B")
+        older_id = workout_log_factory(
+            plan_id=older_plan, exercise=SQUAT, scored_weight=90.0,
+            scored_min_reps=6, scored_max_reps=8, scored_rir=2,
+        )
+        clean_db.execute_query(
+            "UPDATE workout_log SET created_at = datetime('now', '-1 day') WHERE id = ?",
+            (older_id,),
+        )
+    log_id = _seed_log(workout_plan_factory, workout_log_factory)
+    set_calibration_mode("suggest", db=clean_db)
+    recompute_calibration_after_log(SQUAT, db=clean_db)
+
+    logs_before = _log_rows(test_db_path)
+    calibration_before = _calibration_rows(test_db_path)
+    assert [row["exercise_name"] for row in calibration_before] == [SQUAT]
+    # The stored calibration comes from the log being deleted, so any recompute changes it.
+    assert calibration_before[0]["last_log_id"] == log_id
+
+    _block_calibration_writes(clean_db)
+    with caplog.at_level(logging.ERROR, logger=LOGGER_NAME):
+        resp = client.post("/delete_workout_log", json={"id": log_id})
+
+    assert resp.status_code == 200, resp.get_json()
+    body = resp.get_json()
+    assert body["ok"] is True
+    assert body["message"] == "Log entry deleted successfully"
+    _assert_guard_swallowed_trigger_error(caplog, "Calibration recompute failed after deleting log")
+
+    assert _log_rows(test_db_path) == [row for row in logs_before if row["id"] != log_id]
+    assert _calibration_rows(test_db_path) == calibration_before
 
 
 # --------------------------------------------------------------------------- #

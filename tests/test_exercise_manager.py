@@ -9,10 +9,13 @@ Tests the ExerciseManager class which handles:
 """
 import pytest
 import os
+import sqlite3
+from typing import Any, Dict, Optional
 
 # Set testing environment before imports
 os.environ['TESTING'] = '1'
 
+from utils.normalization import normalize_exercise_row
 from utils.exercise_manager import (
     ExerciseManager,
     get_exercises,
@@ -739,6 +742,119 @@ class TestSyncIsolatedMuscles:
                 )
             
             assert len(muscles) == 0
+
+
+def _catalog_payload(name: str, **overrides: Any) -> Dict[str, Any]:
+    payload: Dict[str, Any] = {
+        'exercise_name': name,
+        'primary_muscle_group': 'Chest',
+        'secondary_muscle_group': 'Triceps',
+        'tertiary_muscle_group': None,
+        'advanced_isolated_muscles': 'upper-pectoralis, mid-lower-pectoralis',
+        'utility': 'Basic',
+        'grips': None,
+        'stabilizers': None,
+        'synergists': None,
+        'force': 'Push',
+        'equipment': 'Barbell',
+        'mechanic': 'Compound',
+        'difficulty': 'Intermediate',
+    }
+    payload.update(overrides)
+    return payload
+
+
+def _stored_exercise(db_path: str, name: str) -> Dict[str, Any]:
+    """Read the exercise row and its mappings on a fresh connection."""
+    connection = sqlite3.connect(db_path)
+    connection.row_factory = sqlite3.Row
+    try:
+        row: Optional[sqlite3.Row] = connection.execute(
+            "SELECT * FROM exercises WHERE exercise_name = ?", (name,)
+        ).fetchone()
+        mappings = [
+            tuple(mapping) for mapping in connection.execute(
+                "SELECT exercise_name, muscle FROM exercise_isolated_muscles "
+                "WHERE exercise_name = ? ORDER BY muscle",
+                (name,),
+            )
+        ]
+    finally:
+        connection.close()
+    return {"exercise": dict(row) if row is not None else None, "mappings": mappings}
+
+
+class TestExerciseManagerForcedFailure:
+    """A failing later write leaves the catalogue row and its mappings as they were (#957 S5)."""
+
+    NAME = 'Forced Failure Fly'
+
+    def test_save_exercise_rolls_back_when_isolated_muscle_write_fails(
+        self, app, clean_db, test_db_path,
+    ):
+        with app.app_context():
+            ExerciseManager.save_exercise(_catalog_payload(self.NAME))
+            before = _stored_exercise(test_db_path, self.NAME)
+            assert before["exercise"] is not None
+            assert before["mappings"] == [
+                (self.NAME, 'mid-lower-pectoralis'),
+                (self.NAME, 'upper-pectoralis'),
+            ]
+
+            changed = _catalog_payload(
+                self.NAME,
+                secondary_muscle_group='Shoulders',
+                equipment='Cable',
+                difficulty='Advanced',
+                advanced_isolated_muscles='long-head-triceps',
+            )
+            # An overwrite must not be able to pass for a rollback.
+            normalised = normalize_exercise_row(changed)
+            # A recognised muscle, so the mapping insert really runs and hits the trigger.
+            assert normalised['advanced_isolated_muscles'] == 'long-head-triceps'
+            for column in ('secondary_muscle_group', 'equipment', 'difficulty', 'advanced_isolated_muscles'):
+                assert normalised[column] != before["exercise"][column], column
+
+            clean_db.execute_query(
+                "CREATE TRIGGER s5_fail_mapping_insert BEFORE INSERT ON exercise_isolated_muscles "
+                "BEGIN SELECT RAISE(ABORT, 's5 injected mapping failure'); END"
+            )
+
+            with pytest.raises(sqlite3.IntegrityError, match='s5 injected mapping failure'):
+                ExerciseManager.save_exercise(changed)
+
+            assert _stored_exercise(test_db_path, self.NAME) == before
+
+            # The failed save released its connection and write lock: a retry succeeds.
+            clean_db.execute_query("DROP TRIGGER s5_fail_mapping_insert")
+            ExerciseManager.save_exercise(changed)
+            after = _stored_exercise(test_db_path, self.NAME)
+            assert after["exercise"] is not None
+            assert after["exercise"]["equipment"] == normalised["equipment"]
+            assert after["mappings"] == [(self.NAME, 'long-head-triceps')]
+
+    def test_remove_exercise_by_name_rolls_back_when_exercise_delete_fails(
+        self, app, clean_db, test_db_path,
+    ):
+        with app.app_context():
+            ExerciseManager.save_exercise(_catalog_payload(self.NAME))
+            before = _stored_exercise(test_db_path, self.NAME)
+            assert before["exercise"] is not None
+            assert len(before["mappings"]) == 2
+
+            clean_db.execute_query(
+                "CREATE TRIGGER s5_fail_exercise_delete BEFORE DELETE ON exercises "
+                "BEGIN SELECT RAISE(ABORT, 's5 injected exercise delete failure'); END"
+            )
+
+            with pytest.raises(sqlite3.IntegrityError, match='s5 injected exercise delete failure'):
+                ExerciseManager.remove_exercise_by_name(self.NAME)
+
+            assert _stored_exercise(test_db_path, self.NAME) == before
+
+            clean_db.execute_query("DROP TRIGGER s5_fail_exercise_delete")
+            ExerciseManager.remove_exercise_by_name(self.NAME)
+            assert _stored_exercise(test_db_path, self.NAME) == {"exercise": None, "mappings": []}
 
 
 def test_unexpected_add_failure_is_generic_and_logged(app, monkeypatch, caplog):

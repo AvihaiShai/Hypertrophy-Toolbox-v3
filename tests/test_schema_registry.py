@@ -1,12 +1,15 @@
 """Contracts for the canonical schema initializer and owned-table registry."""
 from __future__ import annotations
 
+import sqlite3
+from contextlib import closing
 from unittest.mock import MagicMock
 
 import pytest
 
 from routes import workout_plan
 from utils import schema_registry
+from utils.database import DatabaseHandler
 
 
 def test_run_all_initializers_preserves_startup_order(monkeypatch):
@@ -102,6 +105,7 @@ def test_run_all_initializers_propagates_backup_table_failure(monkeypatch):
 
 def test_drop_all_owned_tables_uses_fk_safe_registry_order():
     db = MagicMock()
+    db.connection.in_transaction = True
     expected_order = (
         "program_backup_items",
         "program_backups",
@@ -128,8 +132,31 @@ def test_drop_all_owned_tables_uses_fk_safe_registry_order():
         f"DROP TABLE IF EXISTS {table}"
         for table in expected_order
     ]
+    # Each drop leaves the commit to the caller's single transaction.
+    assert [call.kwargs for call in db.execute_query.call_args_list] == [
+        {"commit": False}
+        for _table in expected_order
+    ]
     assert "exercises" not in expected_order
     assert "exercise_isolated_muscles" not in expected_order
+
+
+def test_drop_all_owned_tables_refuses_outside_a_transaction(app, test_db_path):
+    """A plain handler would drop the tables one by one, so nothing is dropped."""
+    def owned_tables() -> list[str]:
+        with closing(sqlite3.connect(test_db_path)) as connection:
+            rows = connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
+        return sorted(name for (name,) in rows if name in schema_registry.OWNED_TABLES_DROP_ORDER)
+
+    before = owned_tables()
+    assert before == sorted(schema_registry.OWNED_TABLES_DROP_ORDER)
+
+    with DatabaseHandler() as db:
+        assert not db.connection.in_transaction
+        with pytest.raises(RuntimeError, match="drop_all_owned_tables"):
+            schema_registry.drop_all_owned_tables(db)
+
+    assert owned_tables() == before
 
 
 def test_workout_plan_keeps_schema_helper_reexports():

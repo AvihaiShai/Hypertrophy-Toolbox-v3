@@ -8,8 +8,8 @@ from utils.body_fat import ace_category
 from utils.database import (
     DatabaseHandler,
     upsert_user_profile_demographics,
-    upsert_user_profile_lift,
-    upsert_user_profile_preference,
+    upsert_user_profile_lifts,
+    upsert_user_profile_preferences,
 )
 from utils.errors import (
     ValidationError,
@@ -613,22 +613,27 @@ def save_user_profile_lifts():
         if not isinstance(entries, list):
             raise ValidationError("Expected a list of lift entries")
 
-        saved_entries = []
+        # Validate the whole payload before the first write, so a bad later
+        # entry saves nothing. The reply follows the request order.
+        rows: list[tuple[str, Optional[float], Optional[int]]] = []
+        for entry in entries:
+            if not isinstance(entry, dict):
+                raise ValidationError("Each lift entry must be an object")
+            lift_key = _nullable_text(entry.get("lift_key"))
+            if lift_key not in KEY_LIFTS:
+                raise ValidationError("Unknown lift_key")
+
+            weight_kg = _nullable_float(entry.get("weight_kg"), "weight_kg", 0, 1000)
+            reps = _nullable_int(entry.get("reps"), "reps", 0, 100)
+            rows.append((lift_key, weight_kg, reps))
+
         with DatabaseHandler() as db:
-            for entry in entries:
-                if not isinstance(entry, dict):
-                    raise ValidationError("Each lift entry must be an object")
-                lift_key = _nullable_text(entry.get("lift_key"))
-                if lift_key not in KEY_LIFTS:
-                    raise ValidationError("Unknown lift_key")
+            upsert_user_profile_lifts(rows, db=db)
 
-                weight_kg = _nullable_float(entry.get("weight_kg"), "weight_kg", 0, 1000)
-                reps = _nullable_int(entry.get("reps"), "reps", 0, 100)
-                upsert_user_profile_lift(lift_key, weight_kg, reps, db=db)
-                saved_entries.append(
-                    {"lift_key": lift_key, "weight_kg": weight_kg, "reps": reps}
-                )
-
+        saved_entries = [
+            {"lift_key": lift_key, "weight_kg": weight_kg, "reps": reps}
+            for lift_key, weight_kg, reps in rows
+        ]
         return jsonify(success_response(data=saved_entries, message="Reference lifts saved"))
     except ValueError as exc:
         logger.warning("Validation error saving user profile lifts", extra={"error": str(exc)})
@@ -650,15 +655,19 @@ def save_user_profile_preferences():
         if unknown_tiers:
             raise ValidationError("Unknown tier")
 
-        saved = {}
-        with DatabaseHandler() as db:
-            for tier, rep_range in data.items():
-                normalized_rep_range = _nullable_text(rep_range)
-                if normalized_rep_range not in VALID_REP_RANGES:
-                    raise ValidationError("rep_range must be heavy, moderate, or light")
-                upsert_user_profile_preference(tier, normalized_rep_range, db=db)
-                saved[tier] = normalized_rep_range
+        # Validate every tier before the first write, so a bad later tier
+        # saves nothing.
+        rows: list[tuple[str, Optional[str]]] = []
+        for tier, rep_range in data.items():
+            normalized_rep_range = _nullable_text(rep_range)
+            if normalized_rep_range not in VALID_REP_RANGES:
+                raise ValidationError("rep_range must be heavy, moderate, or light")
+            rows.append((tier, normalized_rep_range))
 
+        with DatabaseHandler() as db:
+            upsert_user_profile_preferences(rows, db=db)
+
+        saved = dict(rows)
         return jsonify(success_response(data=saved, message="Preferences saved"))
     except ValueError as exc:
         logger.warning("Validation error saving user profile preferences", extra={"error": str(exc)})

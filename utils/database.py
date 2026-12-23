@@ -755,6 +755,24 @@ def upsert_user_profile_lift(
         handler.execute_query(query, params)
 
 
+def upsert_user_profile_lifts(
+    rows: Sequence[tuple[str, Optional[float], Optional[int]]],
+    *,
+    db: Optional[DatabaseHandler] = None,
+) -> None:
+    """Upsert the rows in one transaction; a failure on any row rolls back all of them."""
+    query = """
+        INSERT INTO user_profile_lifts (lift_key, weight_kg, reps, updated_at)
+        VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(lift_key) DO UPDATE SET
+            weight_kg = excluded.weight_kg,
+            reps = excluded.reps,
+            updated_at = excluded.updated_at
+    """
+    with (DatabaseHandler() if db is None else nullcontext(db)) as handler:
+        handler.executemany(query, rows)
+
+
 def upsert_user_profile_preference(
     tier: str,
     rep_range: Optional[str],
@@ -775,6 +793,23 @@ def upsert_user_profile_preference(
         return
     with DatabaseHandler() as handler:
         handler.execute_query(query, params)
+
+
+def upsert_user_profile_preferences(
+    rows: Sequence[tuple[str, Optional[str]]],
+    *,
+    db: Optional[DatabaseHandler] = None,
+) -> None:
+    """Upsert the rows in one transaction; a failure on any row rolls back all of them."""
+    query = """
+        INSERT INTO user_profile_preferences (tier, rep_range, updated_at)
+        VALUES (?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(tier) DO UPDATE SET
+            rep_range = excluded.rep_range,
+            updated_at = excluded.updated_at
+    """
+    with (DatabaseHandler() if db is None else nullcontext(db)) as handler:
+        handler.executemany(query, rows)
 
 
 def add_strength_calibration_tables(db: DatabaseHandler | None = None) -> None:

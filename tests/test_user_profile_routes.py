@@ -1,4 +1,5 @@
 import re
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,39 @@ XHR_HEADERS = {
     "Accept": "application/json",
     "X-Requested-With": "XMLHttpRequest",
 }
+
+# A stamp no request can write, so an overwrite with the same values still shows.
+STORED_STAMP = "2020-01-01 00:00:00"
+LIFT_ROWS_SQL = "SELECT id, lift_key, weight_kg, reps, updated_at FROM user_profile_lifts ORDER BY id"
+PREFERENCE_ROWS_SQL = "SELECT id, tier, rep_range, updated_at FROM user_profile_preferences ORDER BY id"
+
+
+def _fresh_rows(db_path, query):
+    """Read full rows on a new connection, outside every handler the app opened."""
+    connection = sqlite3.connect(db_path)
+    try:
+        return [tuple(row) for row in connection.execute(query).fetchall()]
+    finally:
+        connection.close()
+
+
+def _seed_stored_lifts(db):
+    for lift_key, weight_kg, reps in (
+        ("barbell_bench_press", 100, 5),
+        ("barbell_back_squat", 140, 5),
+    ):
+        db.execute_query(
+            "INSERT INTO user_profile_lifts (lift_key, weight_kg, reps, updated_at) VALUES (?, ?, ?, ?)",
+            (lift_key, weight_kg, reps, STORED_STAMP),
+        )
+
+
+def _seed_stored_preferences(db):
+    for tier in ("complex", "accessory", "isolated"):
+        db.execute_query(
+            "INSERT INTO user_profile_preferences (tier, rep_range, updated_at) VALUES (?, 'heavy', ?)",
+            (tier, STORED_STAMP),
+        )
 
 
 def assert_success(payload):
@@ -420,6 +454,191 @@ def test_save_user_profile_preferences_rejects_invalid_values(client, clean_db):
 
     assert response.status_code == 400
     assert_error(response.get_json(), "VALIDATION_ERROR")
+
+
+@pytest.mark.parametrize(
+    ("later_entry", "message"),
+    [
+        (
+            {"lift_key": "barbell_back_squat", "weight_kg": 5000, "reps": 4},
+            "weight_kg must be between 0 and 1000",
+        ),
+        (
+            {"lift_key": "barbell_back_squat", "weight_kg": 150, "reps": 101},
+            "reps must be between 0 and 100",
+        ),
+        ({"lift_key": "benchish", "weight_kg": 150, "reps": 4}, "Unknown lift_key"),
+        ("barbell_back_squat", "Each lift entry must be an object"),
+    ],
+    ids=["weight-out-of-range", "reps-out-of-range", "unknown-lift-key", "not-an-object"],
+)
+def test_save_user_profile_lifts_rejects_a_later_entry_before_any_write(
+    client, clean_db, test_db_path, later_entry, message
+):
+    """#957 N2: a payload is validated whole, so a bad later entry saves nothing."""
+    _seed_stored_lifts(clean_db)
+    before = _fresh_rows(test_db_path, LIFT_ROWS_SQL)
+
+    response = client.post(
+        "/api/user_profile/lifts",
+        json=[
+            {"lift_key": "barbell_bench_press", "weight_kg": 110, "reps": 6},
+            {"lift_key": "conventional_deadlift", "weight_kg": 180, "reps": 3},
+            later_entry,
+        ],
+        headers=XHR_HEADERS,
+    )
+
+    assert response.status_code == 400
+    payload = response.get_json()
+    assert_error(payload, "VALIDATION_ERROR")
+    assert payload["message"] == message
+    assert payload["error"]["message"] == message
+    assert _fresh_rows(test_db_path, LIFT_ROWS_SQL) == before
+
+
+def test_save_user_profile_lifts_rolls_back_the_whole_payload_on_a_database_failure(
+    client, clean_db, test_db_path
+):
+    """#957 N2: a database failure on a later lift leaves every stored lift as it was."""
+    _seed_stored_lifts(clean_db)
+    clean_db.execute_query(
+        """
+        CREATE TRIGGER force_squat_write_failure
+        BEFORE UPDATE ON user_profile_lifts
+        WHEN NEW.lift_key = 'barbell_back_squat'
+        BEGIN
+            SELECT RAISE(ABORT, 'forced lift write failure');
+        END
+        """
+    )
+    before = _fresh_rows(test_db_path, LIFT_ROWS_SQL)
+
+    response = client.post(
+        "/api/user_profile/lifts",
+        json=[
+            {"lift_key": "barbell_bench_press", "weight_kg": 110, "reps": 6},
+            {"lift_key": "conventional_deadlift", "weight_kg": 180, "reps": 3},
+            {"lift_key": "barbell_back_squat", "weight_kg": 150, "reps": 4},
+        ],
+        headers=XHR_HEADERS,
+    )
+
+    assert response.status_code == 500
+    payload = response.get_json()
+    assert_error(payload, "INTERNAL_ERROR")
+    assert payload["message"] == "Failed to save reference lifts"
+    assert _fresh_rows(test_db_path, LIFT_ROWS_SQL) == before
+
+
+def test_save_user_profile_lifts_reply_lists_every_entry_in_request_order(
+    client, clean_db, test_db_path
+):
+    """#957 R2: the reply follows the payload row by row, repeats included."""
+    response = client.post(
+        "/api/user_profile/lifts",
+        json={
+            "lifts": [
+                {"lift_key": "barbell_back_squat", "weight_kg": "150", "reps": 4},
+                {"lift_key": "barbell_bench_press", "weight_kg": 110, "reps": ""},
+                {"lift_key": "barbell_back_squat", "weight_kg": 155.5, "reps": "3"},
+            ]
+        },
+        headers=XHR_HEADERS,
+    )
+
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert_success(payload)
+    assert payload["message"] == "Reference lifts saved"
+    assert payload["data"] == [
+        {"lift_key": "barbell_back_squat", "weight_kg": 150.0, "reps": 4},
+        {"lift_key": "barbell_bench_press", "weight_kg": 110.0, "reps": None},
+        {"lift_key": "barbell_back_squat", "weight_kg": 155.5, "reps": 3},
+    ]
+    stored = {
+        lift_key: (weight_kg, reps)
+        for _id, lift_key, weight_kg, reps, _stamp in _fresh_rows(test_db_path, LIFT_ROWS_SQL)
+    }
+    assert stored == {
+        "barbell_back_squat": (155.5, 3),
+        "barbell_bench_press": (110.0, None),
+    }
+
+
+def test_save_user_profile_preferences_replies_with_every_saved_tier(
+    client, clean_db, test_db_path
+):
+    _seed_stored_preferences(clean_db)
+
+    response = client.post(
+        "/api/user_profile/preferences",
+        json={"complex": " moderate ", "accessory": "light", "isolated": "heavy"},
+        headers=XHR_HEADERS,
+    )
+
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert_success(payload)
+    assert payload["message"] == "Preferences saved"
+    assert payload["data"] == {"complex": "moderate", "accessory": "light", "isolated": "heavy"}
+    stored = {
+        tier: rep_range
+        for _id, tier, rep_range, _stamp in _fresh_rows(test_db_path, PREFERENCE_ROWS_SQL)
+    }
+    assert stored == {"complex": "moderate", "accessory": "light", "isolated": "heavy"}
+
+
+@pytest.mark.parametrize("later_rep_range", ["medium", None], ids=["unknown-value", "null"])
+def test_save_user_profile_preferences_rejects_a_later_tier_before_any_write(
+    client, clean_db, test_db_path, later_rep_range
+):
+    """#957 S2: a payload is validated whole, so a bad later tier saves nothing."""
+    _seed_stored_preferences(clean_db)
+    before = _fresh_rows(test_db_path, PREFERENCE_ROWS_SQL)
+
+    # The test client sorts keys, so "isolated" is the last tier the route reads.
+    response = client.post(
+        "/api/user_profile/preferences",
+        json={"accessory": "light", "complex": "moderate", "isolated": later_rep_range},
+        headers=XHR_HEADERS,
+    )
+
+    assert response.status_code == 400
+    payload = response.get_json()
+    assert_error(payload, "VALIDATION_ERROR")
+    assert payload["message"] == "rep_range must be heavy, moderate, or light"
+    assert _fresh_rows(test_db_path, PREFERENCE_ROWS_SQL) == before
+
+
+def test_save_user_profile_preferences_rolls_back_every_tier_on_a_database_failure(
+    client, clean_db, test_db_path
+):
+    """#957 S2: a database failure on a later tier leaves every stored tier as it was."""
+    _seed_stored_preferences(clean_db)
+    clean_db.execute_query(
+        """
+        CREATE TRIGGER force_isolated_write_failure
+        BEFORE UPDATE ON user_profile_preferences
+        WHEN NEW.tier = 'isolated'
+        BEGIN
+            SELECT RAISE(ABORT, 'forced preference write failure');
+        END
+        """
+    )
+    before = _fresh_rows(test_db_path, PREFERENCE_ROWS_SQL)
+
+    response = client.post(
+        "/api/user_profile/preferences",
+        json={"accessory": "light", "complex": "moderate", "isolated": "light"},
+        headers=XHR_HEADERS,
+    )
+
+    assert response.status_code == 500
+    payload = response.get_json()
+    assert_error(payload, "INTERNAL_ERROR")
+    assert payload["message"] == "Failed to save preferences"
+    assert _fresh_rows(test_db_path, PREFERENCE_ROWS_SQL) == before
 
 
 def test_estimate_endpoint_returns_profile_estimate(
