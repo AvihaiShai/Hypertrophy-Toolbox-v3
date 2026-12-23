@@ -2,11 +2,11 @@
 
 ## Risk tiers
 
-| | **Small** | **Standard** | **High risk** |
-|---|---|---|---|
-| What it is | Copy, labels, isolated styling, comments and documents. No stored data, computed number, request flow or control state can change | Everything in between: UI behavior, a bounded feature, an ordinary bug fix, a refactor that keeps its contracts | A mistake can lose, corrupt or expose data, or change a computed training number: schema and migrations, database integrity, backup and restore, destructive operations, calculation correctness, sensitive data exposure, the startup sequence, and CI enforcement |
-| Local tests | The targeted tests the change-type table names | The targeted tests the change-type table names | Full applicable verification: [`/verify-suite`](../../.claude/skills/verify-suite/SKILL.md) plus any smoke the change-type row names |
-| Review | Careful self-review | Careful self-review | One independent reviewer checks the final revision |
+| | **Small** | **Standard** | **Elevated** | **High risk** |
+|---|---|---|---|---|
+| What it is | Copy, labels, isolated styling, comments and documents. No stored data, computed number, request flow or control state can change | Everything in between: UI behavior, a bounded feature, an ordinary bug fix, a refactor that keeps its contracts | A change that would be High risk but meets every condition under [Elevated](#elevated-a-bounded-high-risk-change) | A mistake can lose, corrupt or expose data, or change a computed training number: schema and migrations, database integrity, backup and restore, destructive operations, calculation correctness, sensitive data exposure, the startup sequence, and CI enforcement |
+| Local tests | The targeted tests the change-type table names | The targeted tests the change-type table names | Full pytest, full Vitest and the [Elevated Chromium selection](#elevated-a-bounded-high-risk-change), plus any smoke the change-type row names | Full applicable verification: [`/verify-suite`](../../.claude/skills/verify-suite/SKILL.md) plus any smoke the change-type row names |
+| Review | Careful self-review | Careful self-review | One independent reviewer checks the final revision | One independent reviewer checks the final revision |
 
 The CI checks required by branch protection run on every PR at every tier, and
 merging a PR always needs the owner's confirmation naming it.
@@ -17,7 +17,53 @@ merging a PR always needs the owner's confirmation naming it.
 - **A change that touches a stated non-goal** ([CLAUDE.md §1](../../CLAUDE.md#non-goals))
   stops for the owner's decision before any work.
 - **Consequence outranks location.** A one-file change that can delete plan or log
-  rows is High risk even where the change-type table calls its path business logic.
+  rows is High risk, or Elevated if it qualifies, even where the change-type table
+  calls its path business logic.
+
+### Elevated: a bounded High-risk change
+
+A High-risk change is Elevated only if **all** of these hold. Otherwise, or if you are
+unsure, it stays High risk.
+
+- Its only High-risk effects are on a calculation used by one feature, or on how
+  individual plan or log rows are added, edited or removed, or how the page confirms it.
+- It does not change which rows a delete or update matches.
+- You traced every consumer, and each one is a known feature with tests you can name.
+- It leaves commit, rollback and atomicity behavior unchanged. A new read inside an
+  existing transaction is fine if those guarantees stay intact.
+- It touches none of these: schema, migrations, database integrity, backup and restore,
+  erase, startup, sensitive data, CI enforcement, or shared test, database or page
+  infrastructure (such as `base.html` or `fetch-wrapper.js`).
+- It does not add or change a bulk insert, update or delete. A batch written one row at
+  a time is still bulk.
+
+A calculation is shared if its result reaches more than one page, an export or saved
+data. Shared calculations stay High risk, and so does a change that alters behavior
+across several workflows.
+
+| Recent PR | Tier | Why |
+|---|---|---|
+| #1019, #1020 | Elevated | Change the reply to removing one plan row and how Workout Plan uses it. No saved data changes. #1020 adds a list to the reply. #1019 adds an edit ID, refuses a malformed or repeated one, and adds a lookup for a lost reply. The delete and its transaction guarantees are unchanged, so Weekly and Session Summary specs are not selected |
+| #1028 | High risk | Changes commit behavior, erase and backup |
+| #1032 | High risk | Changes shared estimates, calibration and validation used by several workflows |
+
+**Chromium selection.** Pass both groups to `npm run test:e2e --` in one command, each
+spec as `e2e/<name>.spec.ts`.
+
+1. The specs for the change and every traced consumer, selected as described in
+   [One planned final pass](#one-planned-final-pass).
+2. Every spec that no PR check runs, whatever the change: `exercise-catalog-fetch`,
+   `listener-cleanup`, `measurement-units`, `profile-native-geometry`,
+   `profile-review-state`, `visual-baseline-thumbnails` and
+   `workout-plan-desktop-contract`. A new spec that no job in `ci.yml` runs joins this list.
+
+Path-specific requirements and live UI verification still apply. Name the tier, the
+traced consumers and the selected specs in the PR's verification notes. Before the PR is
+ready to merge, `Visual Regression (Windows baselines)` must pass as well as the required
+checks. It covers `visual.spec.ts`, which this selection may leave out.
+
+If a failure's cause is unproven, or the scope turns out wider than traced, the change is
+High risk and needs full verification.
 
 ## Change-type → gates table
 
@@ -131,20 +177,40 @@ together, not commit by commit.
 
 1. Collect the checks from the risk tier, the change-type table, the derivation rules
    above and the feature map below.
-2. Trace who consumes the changed behavior: callers, importers of a shared module,
-   and pages that read the same data. Add their tests. The feature map lists a
-   page's own specs, not its downstream pages. Specs marked `—` in the
-   [test inventory](../test_inventory/TEST_INVENTORY.md) are outside the required
-   functional gate, and no PR check runs some of them, such as `measurement-units`
-   and `profile-review-state`. Include them when the change can reach them.
+2. Trace who consumes the changed behavior, starting with callers and importers of a
+   shared module, and add their tests. The feature map lists a page's own specs, not
+   its downstream pages.
+   - **Stored data changes:** the diff affects which rows or values are written or
+     deleted, or their order within a transaction. Add the tests of every page and
+     calculation that reads them. For plan or log rows, check Workout Plan (including
+     week preview, supersets, replacement and Starter Plan), Workout Log, Weekly and
+     Session Summary, Progression, fatigue, volume progress, profile estimates,
+     calibration, exports and backup.
+   - **Calculations, reads or display change:** add the tests of every page, export and
+     calculation that uses the result.
+   - **Only request or response handling changes:** saved values stay the same,
+     including any a page later saves from the response, and every request the app
+     could already send is accepted, refused or converted as before. Adding a read-only
+     lookup still counts here. So does refusing a malformed or repeated ID that the
+     same change introduces, if requests without an ID still work and every new user
+     action sends a fresh one. Add the tests of the callers that use the request,
+     response or lookup.
+
+   If the diff does not show that writes are unchanged, treat it as a stored-data change.
+
+   Specs marked `—` in the [test inventory](../test_inventory/TEST_INVENTORY.md) are
+   outside the required functional gate, and no PR check runs some of them, such as
+   `measurement-units` and `profile-review-state`. Include them when the change can
+   reach them.
 3. Merge overlaps and run each check once. Full `pytest` covers targeted pytest, and
    `/verify-suite` covers all three suites. Path-specific requirements and live UI
    verification still apply.
 4. If the scope is unclear, run `/verify-suite`.
 
 **Before the pass,** use focused tests while developing and resolve every known
-finding, including review findings. At High risk, wait for the independent reviewer's
-findings before starting the long suites. The reviewer still checks the final revision.
+finding, including review findings. At Elevated and High risk, wait for the independent
+reviewer's findings before starting the long suites. The reviewer still checks the
+final revision.
 
 **After the pass,** a passing result stands while its inputs are unchanged. Judge
 pytest, Vitest, Chromium and live checks separately. Inputs include the code, tests,
@@ -154,12 +220,13 @@ workflows and docs, so rerun it unless you can show that no test reads the chang
 
 | What happened | What to run |
 |---|---|
-| A later edit | Reassess the whole PR as above, then rerun every check whose inputs changed. At High risk that means the full suite, not a selection from it |
+| A later edit | Reassess the whole PR as above, then rerun every check whose inputs changed. At High risk that means the full suite, not a selection from it. At Elevated, a rerun is likewise all of pytest, all of Vitest or the whole Chromium selection |
 | The scope is now wider than what was tested | The full selection for the new scope |
 | A check failed | Find the cause and fix it, then rerun the failed check and run any check that had not run. A fix that edits the PR is a later edit, so the first row applies too. A failed run is never a pass, even if its tests pass alone. The [known exceptions](#known-exceptions-to-treat-as-pre-existing) keep their own rule |
 | A failure's cause is unproven, or its fix could change other results | Full verification |
 
-In the PR's verification notes, give the reason for each repeated full run.
+In the PR's verification notes, give the reason for each repeated full run. List
+failures you reproduced on `main` separately from regressions the PR caused.
 
 ## Frontend feature → E2E map
 
