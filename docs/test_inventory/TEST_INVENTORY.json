@@ -256,8 +256,8 @@
     "total_tests": 1350
   },
   "pytest": {
-    "collected_deterministic": 6797,
-    "deterministic_files": 185,
+    "collected_deterministic": 6814,
+    "deterministic_files": 186,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -616,6 +616,10 @@
       {
         "file": "tests/test_multi_step_write_guard.py",
         "tests": 74
+      },
+      {
+        "file": "tests/test_multi_step_write_runtime.py",
+        "tests": 17
       },
       {
         "file": "tests/test_muscle_selector_mapping.py",
@@ -1010,7 +1014,7 @@
         "tests": 41
       }
     ],
-    "total_files": 186
+    "total_files": 187
   },
   "schema_version": 2,
   "vitest": {
