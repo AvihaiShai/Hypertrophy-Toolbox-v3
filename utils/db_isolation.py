@@ -46,6 +46,7 @@ AGENT_MARKERS = ("CLAUDECODE", "CODEX_THREAD_ID")
 
 MAX_AGE_SECONDS = 24 * 60 * 60
 CLOCK_TOLERANCE_SECONDS = 5
+CLAIM_WAIT_SECONDS = 1.0
 CLEANUP_WAIT_SECONDS = 10.0
 REFUSED_EXIT_CODE = 86
 
@@ -328,12 +329,28 @@ _EVENTS: dict[str, tuple[tuple[int, ...], bool]] = {
     "os.link": ((0, 1), False),
     "os.symlink": ((0, 1), False),
     "shutil.copyfile": ((0, 1), False),
+    "_winapi.CopyFile2": ((0, 1), False),
     "shutil.copymode": ((0, 1), False),
     "shutil.copystat": ((0, 1), False),
     "shutil.move": ((0, 1), True),
     "shutil.rmtree": ((0,), True),
 }
+# Where an event names the open folder that a relative path starts from, for each path.
+_FOLDER_DESCRIPTORS: dict[str, tuple[int, ...]] = {
+    "os.remove": (1,), "os.rmdir": (1,), "os.mkdir": (2,), "os.chmod": (2,), "os.utime": (3,),
+    "os.rename": (2, 3), "os.link": (2, 3), "os.symlink": (2, 2),
+}
 _WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
+
+
+def _below_descriptor(text: str, descriptor: Any) -> str | None:
+    """The full path of a name inside an open folder, which shutil.rmtree() reports on Linux."""
+    if os.path.isabs(text) or not isinstance(descriptor, int) or descriptor < 0:
+        return text
+    try:
+        return os.path.join(os.readlink(f"/proc/self/fd/{descriptor}"), text)
+    except OSError:
+        return None
 
 
 def _audit(event: str, args: tuple[Any, ...]) -> None:
@@ -343,16 +360,22 @@ def _audit(event: str, args: tuple[Any, ...]) -> None:
             _state.heard = args[0]
         return
     positions, parents = rule
-    for position in positions:
+    descriptors = _FOLDER_DESCRIPTORS.get(event)
+    for index, position in enumerate(positions):
         text = _candidates(args[position])
+        if text is not None and descriptors is not None:
+            text = _below_descriptor(text, args[descriptors[index]])
         if text is None:
             continue
         # Every import opens files, so a plain read is compared by name only
         # unless it could be a database or a log.
-        thorough = event != "open" or bool(
-            isinstance(args[2], int) and args[2] & _WRITE_FLAGS
-        ) or text.endswith((".db", ".log"))
+        writes = event != "open" or bool(isinstance(args[2], int) and args[2] & _WRITE_FLAGS)
+        name = os.path.basename(text).lower()
+        thorough = writes or ".db" in name or ".log" in name
         if _find_protected(text, thorough=thorough, parents=parents):
+            # os.open() does not report its folder. Only a file has personal data to read.
+            if not writes and args[1] is None and not os.path.isfile(text):
+                continue
             _refuse(event, text, "it is personal data, or a folder that holds it")
 
 
@@ -586,7 +609,7 @@ def load_run(folder: str | os.PathLike[str], token: str) -> Run:
         run_id = str(body["id"])
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         raise DatabaseIsolationError(f"No usable run record in {where} ({type(error).__name__})") from None
-    if not hmac.compare_digest(str(seal), _seal(token, body)):
+    if not hmac.compare_digest(str(seal).encode(), _seal(token, body).encode()):
         raise DatabaseIsolationError(f"The token does not belong to the run in {where}, or its record changed")
     if recorded != identity:
         raise DatabaseIsolationError(f"The run folder was copied or replaced: {where}")
@@ -635,7 +658,12 @@ def claim_run(run: Run) -> None:
     except FileExistsError:
         raise DatabaseIsolationError(f"The run was already claimed: {run.folder}") from None
     descriptor = _open_lock(run.folder)
-    if not _try_lock(descriptor, exclusive=True):
+    deadline = time.monotonic() + CLAIM_WAIT_SECONDS
+    while not _try_lock(descriptor, exclusive=True):
+        # A participant shares the lock for a moment while it checks the run.
+        if time.monotonic() < deadline:
+            time.sleep(0.01)
+            continue
         os.close(descriptor)
         raise DatabaseIsolationError(f"The run's lock is already held: {run.folder}")
     _state.owner_fd = descriptor
@@ -664,6 +692,14 @@ def release_run() -> None:
     _state.run = None
 
 
+def _delete_read_only(function: Any, path: str, error: BaseException) -> None:
+    """Windows refuses to delete a read-only file, such as a Git object."""
+    if sys.platform != "win32" or not isinstance(error, PermissionError) or function not in (os.unlink, os.rmdir):
+        raise error
+    os.chmod(path, stat.S_IWRITE)
+    function(path)
+
+
 def finish_run(ticket: Ticket, *, passed: bool, keep: bool = False) -> str:
     """End a run, delete its private data after a pass, and say what happened.
 
@@ -677,7 +713,7 @@ def finish_run(ticket: Ticket, *, passed: bool, keep: bool = False) -> str:
     if keep or not passed:
         return kept
     body = json.loads((run.folder / RECORD_NAME).read_text(encoding="utf-8"))
-    if not hmac.compare_digest(str(body.get("cleanup")), _digest(ticket.cleanup_key)):
+    if not hmac.compare_digest(str(body.get("cleanup")).encode(), _digest(ticket.cleanup_key).encode()):
         raise DatabaseIsolationError(f"Only the requester of a run can clean it up: {run.folder}")
     if _identity(run.folder) != run.identity:
         raise DatabaseIsolationError(f"The run folder was replaced, so it is not cleaned up: {run.folder}")
@@ -703,11 +739,11 @@ def finish_run(ticket: Ticket, *, passed: bool, keep: bool = False) -> str:
                     return f"{kept} (a file is still in use: {type(error).__name__})"
                 time.sleep(0.05)
         logs = trash / "runtime" / "logs"
-        if logs.is_dir():
+        if logs.is_dir() and _outside(run, str(logs)) is None:
             target = run.folder / "logs"
             target.mkdir(exist_ok=True)
             os.rename(logs, target / "runtime")
-        shutil.rmtree(trash)
+        shutil.rmtree(trash, onexc=_delete_read_only)
     except OSError as error:
         return f"{kept} (cleanup stopped: {type(error).__name__})"
     finally:

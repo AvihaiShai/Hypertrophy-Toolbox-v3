@@ -1,0 +1,219 @@
+'use strict';
+
+// The isolation run of a browser test session, and the folders that Playwright
+// will clear. playwright.config.ts calls both while it loads, in the main
+// process, before Playwright deletes or starts anything.
+
+const { randomBytes } = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const RUN = 'HT_ISOLATION_RUN';
+const TOKEN = 'HT_ISOLATION_TOKEN';
+
+const isWorker = env => env.TEST_WORKER_INDEX !== undefined;
+const isListing = argv => argv.includes('--list');
+
+function isInside(folder, candidate) {
+  const relative = path.relative(folder, candidate);
+  return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
+}
+
+/**
+ * Decide where this session's database and runtime live, and pass that on through
+ * the environment. Nothing is created here: the run owner that `webServer.command`
+ * starts creates the folder, unless a requester such as the npm runner already did.
+ *
+ * The token only ever travels in the inherited environment. Never put it in
+ * `webServer.env`, `use` or `metadata`, because Playwright writes those to reports.
+ */
+function prepareRun({ env = process.env, argv = process.argv, root = process.cwd() } = {}) {
+  if (!env[RUN] !== !env[TOKEN]) {
+    throw new Error(`${RUN} and ${TOKEN} must be set together. Start a new terminal, or unset both.`);
+  }
+  let folder = env[RUN];
+  if (!folder) {
+    if (isWorker(env)) {
+      throw new Error('This Playwright worker did not inherit the isolation run of its session.');
+    }
+    if (env.PW_DB_PATH) {
+      folder = path.dirname(path.resolve(root, env.PW_DB_PATH));
+      if (fs.existsSync(folder) && !isListing(argv) && env.PW_REUSE_SERVER !== '1') {
+        throw new Error(
+          `PW_DB_PATH needs a folder that does not exist yet, because it may hold evidence: ${folder}. ` +
+          'Every run already gets its own database, so PW_DB_PATH is only needed to choose the place.'
+        );
+      }
+    } else {
+      const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+      folder = path.join(root, 'artifacts', 'e2e', `run-${stamp}-${randomBytes(3).toString('hex')}`);
+    }
+    env[RUN] = folder;
+    env[TOKEN] = randomBytes(16).toString('hex');
+  }
+
+  const chosen = env.PW_DB_PATH && path.resolve(root, env.PW_DB_PATH);
+  const database = chosen || path.join(folder, 'private', 'data', 'database.db');
+  const given = chosen && env.HT_RUNTIME_DIR && path.resolve(root, env.HT_RUNTIME_DIR);
+  const runtime = given && isInside(folder, given)
+    ? given
+    : chosen ? `${database}.runtime` : path.join(folder, 'private', 'runtime');
+
+  // The server, the workers and the fixture scripts they start all see the same paths.
+  Object.assign(env, {
+    HT_DB_ISOLATION: 'required', PW_DB_PATH: database, DB_FILE: database, HT_RUNTIME_DIR: runtime,
+  });
+  return { folder, database, runtime };
+}
+
+/** Every value given for one option, in both forms. Commander uses the last one. */
+function lastOption(argv, name) {
+  let value;
+  for (let index = 0; index < argv.length; index += 1) {
+    if (argv[index] === name) value = argv[index + 1];
+    else if (argv[index].startsWith(`${name}=`)) value = argv[index].slice(name.length + 1);
+  }
+  return value;
+}
+
+function selectedReporters(argv, configured) {
+  const names = value => (value ? value.split(',').map(name => [name.trim(), {}]) : undefined);
+  return [
+    ...(names(lastOption(argv, '--reporter')) ?? configured),
+    ...(names(lastOption(argv, '--add-reporter')) ?? []),
+  ];
+}
+
+/**
+ * The folders Playwright will clear and the files it will overwrite, after the
+ * command line and the environment have replaced what the config says.
+ *
+ * This mirrors Playwright's own rules. tests/test_playwright_output_contracts.py
+ * pins the version it was checked against.
+ */
+function effectiveOutputs({ env = process.env, argv = process.argv, root = process.cwd(), outputDir, reporters }) {
+  const at = value => path.resolve(root, value);
+  const output = lastOption(argv, '--output');
+  const folders = [{ source: output ? '--output' : 'outputDir', path: at(output || outputDir) }];
+  const files = [];
+
+  for (const [name, options = {}] of selectedReporters(argv, reporters)) {
+    if (name === 'html') {
+      const source = ['PLAYWRIGHT_HTML_OUTPUT_DIR', 'PLAYWRIGHT_HTML_REPORT'].find(key => env[key]);
+      folders.push({
+        source: source ?? 'the HTML report',
+        path: at((source && env[source]) || options.outputFolder || 'playwright-report'),
+      });
+      continue;
+    }
+    if (!['blob', 'json', 'junit', 'perfetto', 'coverage'].includes(name)) continue;
+    if (name === 'coverage') {
+      folders.push({ source: 'the coverage report', path: at(options.outputDir || 'coverage') });
+      continue;
+    }
+    const key = suffix => `PLAYWRIGHT_${name.toUpperCase()}_OUTPUT_${suffix}`;
+    const file = env[key('FILE')] || options.outputFile;
+    const folder = env[key('DIR')] || options.outputDir;
+    if (name === 'blob' && !file) {
+      folders.push({ source: env[key('DIR')] ? key('DIR') : 'the blob report', path: at(folder || 'blob-report') });
+      continue;
+    }
+    const fallback = name === 'perfetto' ? 'perfetto.json' : undefined;
+    const fileName = env[key('NAME')] ?? options.fileName ?? fallback;
+    if (file) files.push({ source: env[key('FILE')] ? key('FILE') : `the ${name} report`, path: at(file) });
+    else if (fileName) {
+      const base = folder || (name === 'perfetto' ? 'test-results' : '.');
+      files.push({ source: env[key('NAME')] ? key('NAME') : `the ${name} report`, path: path.resolve(at(base), fileName) });
+    }
+  }
+
+  const lastRun = lastOption(argv, '--last-failed-file') ?? env.PLAYWRIGHT_LAST_RUN_OUTPUT_FILE;
+  // Reading the previous result is the point of --last-failed, so only a new file is checked.
+  if (lastRun && !argv.includes('--last-failed')) files.push({ source: 'the last-run file', path: at(lastRun) });
+  return { folders, files, reporters: selectedReporters(argv, reporters).map(([name]) => name) };
+}
+
+/** Why Playwright must not use this folder, or undefined. */
+function problemWith(folder) {
+  const found = fs.lstatSync(folder, { throwIfNoEntry: false });
+  if (!found) return undefined;
+  if (found.isSymbolicLink()) return 'is a link';
+  if (!found.isDirectory()) return 'is not a folder';
+  return fs.readdirSync(folder).length ? 'is not empty' : undefined;
+}
+
+const CHECKED = Symbol.for('hypertrophy-toolbox.playwright-outputs');
+
+/**
+ * Stop before Playwright deletes an earlier result. It clears its output and
+ * report folders without asking, before any setup code can run.
+ */
+function refuseUsedOutputs(options) {
+  const { env = process.env, argv = process.argv, root = process.cwd() } = options;
+  const outputs = effectiveOutputs(options);
+  if (isWorker(env)) return outputs;
+  // UI mode loads the config again after its own first test run.
+  const key = JSON.stringify(outputs);
+  if (globalThis[CHECKED] === key) return outputs;
+
+  // CI uploads this fixed path, and its runners start empty.
+  const fixed = env.CI ? path.join(root, 'artifacts', 'playwright') : undefined;
+  const allowed = item => fixed && (item.path === fixed || isInside(fixed, item.path));
+  const problems = [];
+  // A listing leaves the output folder alone, but it still writes reports.
+  const folders = isListing(argv) ? outputs.folders.slice(1) : outputs.folders;
+  for (const item of folders) {
+    const reason = allowed(item) ? undefined : problemWith(item.path);
+    if (reason) problems.push(`${item.source} ${reason}: ${item.path}`);
+  }
+  for (const item of outputs.files) {
+    if (!allowed(item) && fs.existsSync(item.path)) problems.push(`${item.source} already exists: ${item.path}`);
+  }
+  for (const item of [...folders, ...outputs.files]) {
+    for (const name of ['data', 'logs']) {
+      const personal = path.join(root, name);
+      if (item.path === personal || isInside(personal, item.path) || isInside(item.path, personal)) {
+        problems.push(`${item.source} would use the application's own ${name} folder: ${item.path}`);
+      }
+    }
+  }
+  folders.forEach((item, index) => folders.slice(index + 1).forEach(other => {
+    if (item.path === other.path || isInside(item.path, other.path) || isInside(other.path, item.path)) {
+      problems.push(`${item.source} and ${other.source} share a folder: ${item.path} and ${other.path}`);
+    }
+  }));
+  if (problems.length) {
+    throw new Error(
+      `Playwright would overwrite existing results. Nothing was changed.\n  ${problems.join('\n  ')}\n` +
+      'Name a new or empty folder, or leave these settings unset.'
+    );
+  }
+  globalThis[CHECKED] = key;
+  return outputs;
+}
+
+const CLEARING_REPORTERS = ['html', 'blob', 'json', 'junit', 'perfetto', 'coverage'];
+
+/**
+ * Compare the checked folders with what Playwright really resolved. It is too late
+ * to protect this session's folders, but it shows that the rules above are incomplete.
+ */
+function assertExpectedOutputs(config) {
+  const { folders, reporters } = JSON.parse(globalThis[CHECKED] ?? '{"folders":[],"reporters":[]}');
+  const checked = new Set(folders.map(item => item.path));
+  const missed = [
+    ...config.projects.map(project => path.resolve(project.outputDir)).filter(folder => !checked.has(folder)),
+    ...config.reporter.map(([name]) => name)
+      .filter(name => CLEARING_REPORTERS.includes(name) && !reporters.includes(name)),
+  ];
+  if (missed.length) {
+    throw new Error(
+      `scripts/playwright-run.cjs did not check everything that Playwright writes: ${missed.join(', ')}. ` +
+      'Update effectiveOutputs() before running again.'
+    );
+  }
+}
+
+module.exports = {
+  assertExpectedOutputs, effectiveOutputs, isInside, isListing, prepareRun, problemWith, refuseUsedOutputs,
+};

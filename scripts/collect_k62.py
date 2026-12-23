@@ -35,6 +35,9 @@ ROUTES = ("/", "/workout_plan", "/workout_log", "/weekly_summary", "/session_sum
           "/progression", "/body_composition", "/volume_splitter", "/backup", "/user_profile", "/fatigue")
 SCRIPT = Path(__file__).absolute()
 COLLECTOR = SCRIPT.with_name("k62-diagnostic.cjs")
+sys.path.append(str(SCRIPT.parent))
+
+from launcher_isolation import isolated_run, run_paths  # noqa: E402
 
 
 def require(condition, message):
@@ -98,11 +101,11 @@ def preflight(repo, runtime, database):
     return result
 
 
-def new_run(repo, mode):
+def runs_directory(repo):
     runs = repo / "artifacts" / "k62"
     preflight(repo, runs, runs / "path-check")
     runs.mkdir(parents=True, exist_ok=True)
-    return Path(tempfile.mkdtemp(dir=runs, prefix=f"{mode}-"))
+    return runs
 
 
 def safe_source_name(name):
@@ -189,10 +192,9 @@ def prepare_source(repo, revision, run):
 
 
 def collect_raw(repo, run, source, identity):
-    runtime = run / "runtime"
-    database = runtime / "data" / "database.db"
+    database, runtime = run_paths(run)
     temp = run / "temp"
-    write_json(run / "preflight.json", preflight(repo, runtime, database))
+    write_json(run / "preflight.json", preflight(repo, runtime.parent, database))
     database.parent.mkdir(parents=True)
     temp.mkdir()
     env = {"DB_FILE": str(database), "HT_RUNTIME_DIR": str(runtime), "PW_DB_PATH": str(database)}
@@ -293,7 +295,12 @@ def validate_measurement(report):
 
 def collect(repo, args):
     revision = select_revision(repo, args)
-    run = new_run(repo, args.mode)
+    with isolated_run(parent=runs_directory(repo), prefix=f"{args.mode}-") as isolated:
+        measure(repo, args, revision, isolated.folder)
+        isolated.passed = True
+
+
+def measure(repo, args, revision, run):
     print(run, flush=True)
     source, source_identity = prepare_source(repo, revision, run)
     if args.mode == "delivered":
@@ -390,7 +397,7 @@ def main():
         after = read_report(repo, args.after)
         repeat = read_report(repo, args.repeat) if args.repeat else None
         result = reconcile(before, after, repeat)
-        run = new_run(repo, "comparison")
+        run = Path(tempfile.mkdtemp(dir=runs_directory(repo), prefix="comparison-"))
         write_json(run / "comparison.json", result)
         print(run / "comparison.json")
     else:

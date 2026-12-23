@@ -1,0 +1,393 @@
+"""Seeders, builders, maintenance scripts and the run owner stay away from personal data (#1031).
+
+Every tool runs as a real process in a stand-in installation that holds stand-in
+personal data. The guard itself is tested in ``test_db_isolation.py``.
+"""
+from __future__ import annotations
+
+import csv
+import json
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+from contextlib import closing
+from pathlib import Path
+
+import pytest
+
+from tests.isolation_support import ISOLATED, Installation, tree
+from utils import db_isolation as iso
+
+ROOT = Path(__file__).resolve().parents[1]
+SEED = "e2e/fixtures/database.visual.seed.db"
+MAPPING = "data/free_exercise_db_mapping.csv"
+REFUSED = iso.REFUSED_EXIT_CODE
+
+# Each tool that creates, replaces or edits a database, and how it is told which one.
+BUILDERS = {
+    "functional seeder": ["e2e/scripts/prepare_e2e_db.py", "--output"],
+    "visual seeder": ["e2e/scripts/prepare_visual_db.py", "--output"],
+    "visual seed builder": ["e2e/scripts/build_visual_seed.py", "--output"],
+    "old schema builder": ["tests/fixtures/make_old_schema_db.py", "--output"],
+    "probe seeder": ["scripts/css_audit/i_seed_probe_db.py", "--out"],
+    "summary seeder": ["e2e/scripts/seed_summary_regression_db.py"],
+}
+EDITORS = {
+    "stage 1 cleanup": ["scripts/fatigue_stage1_cleanup.py"],
+    "movement pattern cleanup": ["scripts/fatigue_movement_pattern_cleanup.py"],
+}
+TOOLS = BUILDERS | EDITORS
+
+
+@pytest.fixture(scope="module")
+def installation(tmp_path_factory) -> Installation:
+    installation = Installation(tmp_path_factory.mktemp("tools"), application=True)
+    sources = [ROOT / SEED, ROOT / "scripts" / "run_isolated.py", *(ROOT / "e2e" / "scripts").glob("*.py")]
+    sources += [ROOT / tool[0] for tool in TOOLS.values()]
+    sources += [ROOT / "scripts" / "apply_free_exercise_db_mapping.py", ROOT / MAPPING]
+    for source in sources:
+        target = installation.root / source.relative_to(ROOT)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+    # The visual seed builder only asks whether each picture exists.
+    with open(ROOT / MAPPING, encoding="utf-8", newline="") as stream:
+        for name in {row["suggested_image_path"] for row in csv.DictReader(stream)} - {""}:
+            picture = installation.root / "static" / "vendor" / "free-exercise-db" / "exercises" / name
+            picture.parent.mkdir(parents=True, exist_ok=True)
+            picture.touch()
+    installation.before = installation.personal()
+    return installation
+
+
+@pytest.fixture
+def run_env(installation, tmp_path):
+    """The environment of a process that belongs to a living run."""
+    with installation.owner(tmp_path / "run") as owner:
+        yield owner.env
+
+
+def launch(installation: Installation, command: list[str], env: dict[str, str] | None = None):
+    return subprocess.run(
+        [sys.executable, *command], cwd=installation.root, env=installation.environment(env),
+        capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120,
+    )
+
+
+def use(installation: Installation, tool: str, database: Path, env: dict[str, str], *more: str):
+    command = TOOLS[tool]
+    if command[-1].startswith("--"):
+        return launch(installation, [*command, str(database), *more], env)
+    return launch(installation, [*command, *more], {**env, "DB_FILE": str(database)})
+
+
+def assert_a_database(path: Path) -> None:
+    with closing(sqlite3.connect(path)) as connection:
+        assert connection.execute("SELECT count(*) FROM exercises").fetchone()[0] > 0
+
+
+@pytest.mark.parametrize("tool", TOOLS)
+def test_an_isolated_tool_uses_no_database_outside_its_run(installation, run_env, tmp_path, tool):
+    outside = tmp_path / "outside.db"
+    for database, env in (
+        (installation.database, run_env), (installation.installed, run_env), (outside, run_env), (outside, ISOLATED),
+    ):
+        result = use(installation, tool, database, env)
+        assert result.returncode != 0, result.stdout
+        assert "DatabaseIsolationError" in result.stderr or "Refusing" in result.stderr, result.stderr
+        assert not outside.exists()
+    installation.assert_untouched()
+
+
+@pytest.mark.parametrize("tool", BUILDERS)
+def test_an_isolated_tool_works_inside_its_run(installation, run_env, tmp_path, tool):
+    database = tmp_path / "run" / "private" / "data" / "database.db"
+    database.parent.mkdir()
+    if tool == "summary seeder":
+        # It fills a database that has the catalog's tables.
+        assert use(installation, "functional seeder", database, run_env).returncode == 0
+    result = use(installation, tool, database, run_env)
+    assert result.returncode == 0, result.stderr
+    assert_a_database(database)
+    assert [path.name for path in tmp_path.iterdir()] == ["run"]
+    installation.assert_untouched()
+
+
+@pytest.mark.parametrize("tool", EDITORS)
+def test_a_cleanup_script_works_on_the_database_of_its_run(installation, run_env, tmp_path, tool):
+    database = tmp_path / "run" / "private" / "data" / "database.db"
+    assert use(installation, "functional seeder", database, run_env).returncode == 0
+    result = use(installation, tool, database, run_env)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("tool", ["functional seeder", "visual seeder"])
+def test_personal_data_is_not_a_source_and_force_is_not_a_way_around(installation, run_env, tmp_path, tool):
+    database = tmp_path / "run" / "private" / "data" / "database.db"
+    result = use(installation, tool, database, run_env, "--source", str(installation.database))
+    assert result.returncode != 0 and "DatabaseIsolationError" in result.stderr
+    for target in (database, installation.database):
+        result = use(installation, tool, target, run_env, "--force")
+        assert result.returncode != 0 and "--force is for the owner" in result.stderr
+    assert not database.exists()
+    installation.assert_untouched()
+
+
+@pytest.mark.parametrize("tool", ["visual seed builder", "old schema builder", "probe seeder", "summary seeder"])
+def test_a_builder_never_replaces_personal_data_even_without_a_marker(installation, tool):
+    result = use(installation, tool, installation.database, {})
+    assert result.returncode != 0 and "Refusing to" in result.stderr, result.stderr
+    installation.assert_untouched()
+
+
+def test_the_historical_builder_never_replaces_personal_data_even_without_a_marker(installation):
+    code = (
+        "import sys; from pathlib import Path; from tests.fixtures import historical_schemas as h; "
+        "h.build(Path(sys.argv[1]), ())"
+    )
+    shutil.copyfile(
+        ROOT / "tests/fixtures/historical_schemas.py", installation.root / "tests/fixtures/historical_schemas.py",
+    )
+    result = launch(installation, ["-c", code, str(installation.database)], {"PYTHONPATH": str(installation.root)})
+    assert result.returncode != 0 and "Refusing to build a database" in result.stderr, result.stderr
+    installation.assert_untouched()
+
+
+@pytest.mark.parametrize("tool", ["functional seeder", "old schema builder"])
+def test_a_tool_that_the_owner_starts_still_needs_no_run(installation, tmp_path, tool):
+    # Its log would otherwise go to the installation, as it always did.
+    result = use(installation, tool, tmp_path / "scratch.db", {"HT_RUNTIME_DIR": str(tmp_path / "runtime")})
+    assert result.returncode == 0, result.stderr
+    assert_a_database(tmp_path / "scratch.db")
+
+
+def test_an_isolated_seed_build_leaves_the_committed_fixture_alone(installation, run_env, tmp_path):
+    before = (installation.root / SEED).read_bytes()
+    result = launch(installation, ["e2e/scripts/build_visual_seed.py"], run_env)
+    assert result.returncode == 0, result.stderr
+    assert (installation.root / SEED).read_bytes() == before
+    assert_a_database(tmp_path / "run" / "reports" / Path(SEED).name)
+
+
+# The run owner, scripts/run_isolated.py
+
+REPORT = """
+import json, os, sys
+from pathlib import Path
+data = Path(os.environ["DB_FILE"])
+data.parent.mkdir(parents=True, exist_ok=True)
+data.write_text("rows")
+logs = Path(os.environ["HT_RUNTIME_DIR"], "logs")
+logs.mkdir(parents=True, exist_ok=True)
+(logs / "app.log").write_text("log")
+print(json.dumps(dict(os.environ)))
+sys.exit(int(sys.argv[1]))
+"""
+
+
+def runs(installation: Installation, parent: str) -> set[Path]:
+    return set((installation.root / "artifacts" / parent).glob("run-*"))
+
+
+def assert_kept(folder: Path) -> None:
+    assert (folder / "private" / "data" / "database.db").read_text() == "rows"
+    assert (folder / "private" / "runtime" / "logs" / "app.log").read_text() == "log"
+
+
+def assert_cleaned_up(folder: Path) -> None:
+    assert not (folder / "private").exists()
+    assert (folder / "logs" / "runtime" / "app.log").read_text() == "log"
+
+
+def owner_command(installation: Installation, *arguments: str, env: dict[str, str] | None = None):
+    return launch(installation, ["scripts/run_isolated.py", *arguments], env)
+
+
+@pytest.mark.parametrize("code, options", [(0, []), (0, ["--keep"]), (3, [])], ids=["pass", "keep", "failure"])
+def test_exec_gives_one_command_a_run_and_deletes_only_after_a_pass(installation, tmp_path, code, options):
+    folder = tmp_path / "chosen"
+    # Paths of the caller's shell name personal data here.
+    caller = {**ISOLATED, "DB_FILE": str(installation.database), "HT_RUNTIME_DIR": str(installation.root)}
+    result = owner_command(
+        installation, "exec", *options, "--folder", str(folder), "--", sys.executable, "-c", REPORT, str(code), env=caller,
+    )
+    assert result.returncode == code, result.stderr
+    environment = json.loads(result.stdout)
+    assert environment[iso.RUN_ENV] == str(folder)
+    assert environment["DB_FILE"] == str(folder / "private" / "data" / "database.db")
+    assert environment["HT_RUNTIME_DIR"] == str(folder / "private" / "runtime")
+    assert str(folder) in result.stderr and environment[iso.TOKEN_ENV] not in result.stderr
+    assert_kept(folder) if code or options else assert_cleaned_up(folder)
+
+    kept = tree(folder)
+    again = owner_command(installation, "exec", "--folder", str(folder), "--", sys.executable, "-c", "print(1)")
+    assert again.returncode == REFUSED and "already exists" in again.stderr and not again.stdout
+    assert tree(folder) == kept
+    installation.assert_untouched()
+
+
+def test_exec_keeps_the_data_of_a_command_that_swallowed_a_refusal(installation, tmp_path):
+    code = (
+        "import sqlite3, sys\nfrom utils import db_isolation; db_isolation.activate()\n"
+        "try: sqlite3.connect(sys.argv[1])\nexcept Exception: pass\n"
+    )
+    result = owner_command(
+        installation, "exec", "--folder", str(tmp_path / "run"), "--",
+        sys.executable, "-c", code, str(installation.database),
+        env={"PYTHONPATH": str(installation.root)},
+    )
+    assert result.returncode == REFUSED
+    assert (tmp_path / "run" / "private").is_dir()
+    installation.assert_untouched()
+
+
+@pytest.fixture
+def playwright(installation):
+    """A stand-in for Playwright that reports its arguments and environment."""
+    cli = installation.root / "node_modules" / "@playwright" / "test" / "cli.js"
+    cli.parent.mkdir(parents=True, exist_ok=True)
+    cli.write_text(
+        "const fs = require('fs'), path = require('path');\n"
+        "const run = process.env.HT_ISOLATION_RUN;\n"
+        "if (run) {\n"
+        "  for (const [name, text] of [['data/database.db', 'rows'], ['runtime/logs/app.log', 'log']]) {\n"
+        "    const file = path.join(run, 'private', name);\n"
+        "    fs.mkdirSync(path.dirname(file), { recursive: true });\n"
+        "    fs.writeFileSync(file, text);\n"
+        "  }\n"
+        "}\n"
+        "console.log(JSON.stringify({ argv: process.argv.slice(2), env: process.env }));\n"
+        "process.exit(process.argv.includes('fails.spec.ts') ? 1 : 0);\n",
+        encoding="utf-8",
+    )
+    return installation
+
+
+@pytest.mark.parametrize("spec", ["passes.spec.ts", "fails.spec.ts"])
+def test_the_npm_runner_cleans_up_only_its_own_passing_run(playwright, spec):
+    before = runs(playwright, "e2e")
+    caller = {**ISOLATED, "DB_FILE": str(playwright.database), "HT_RUNTIME_DIR": str(playwright.root)}
+    result = owner_command(playwright, "playwright", "--", spec, "--grep", "a|b & c", env=caller)
+    assert result.returncode == (spec == "fails.spec.ts"), result.stderr
+    reported = json.loads(result.stdout.splitlines()[0])
+    assert reported["argv"] == ["test", spec, "--grep", "a|b & c"]
+    assert not {"DB_FILE", "HT_RUNTIME_DIR", "PW_DB_PATH"} & reported["env"].keys()
+    (folder,) = runs(playwright, "e2e") - before
+    assert reported["env"][iso.RUN_ENV] == str(folder) and str(folder) in result.stdout.splitlines()[-1]
+    assert_kept(folder) if result.returncode else assert_cleaned_up(folder)
+    playwright.assert_untouched()
+
+
+def test_the_npm_runner_creates_nothing_for_a_listing_or_a_chosen_database(playwright, tmp_path):
+    before = runs(playwright, "e2e")
+    assert owner_command(playwright, "playwright", "--", "--list").returncode == 0
+    refused = owner_command(playwright, "playwright", "--", "x.spec.ts", env={"PW_DB_PATH": str(tmp_path / "a" / "b.db")})
+    assert refused.returncode == 1 and "Unset PW_DB_PATH" in refused.stderr and not refused.stdout
+    assert runs(playwright, "e2e") == before
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory) -> Installation:
+    """An installation whose seeder and app only report what they got."""
+    installation = Installation(tmp_path_factory.mktemp("server"))
+    for name, code in {
+        "scripts/run_isolated.py": (ROOT / "scripts" / "run_isolated.py").read_text(encoding="utf-8"),
+        "utils/runtime_paths.py": (ROOT / "utils" / "runtime_paths.py").read_text(encoding="utf-8"),
+        "e2e/scripts/prepare_e2e_db.py": "import sys; print('seeded', sys.argv[2])",
+        "app.py": f"import sys; sys.argv[1:] = ['0']\n{REPORT}",
+    }.items():
+        (installation.root / name).parent.mkdir(parents=True, exist_ok=True)
+        (installation.root / name).write_text(code, encoding="utf-8")
+    return installation
+
+
+def session(folder: Path, token: str = "0" * 32) -> dict[str, str]:
+    """What playwright.config.ts passes on through the environment."""
+    return {
+        **ISOLATED, iso.RUN_ENV: str(folder), iso.TOKEN_ENV: token,
+        "DB_FILE": str(folder / "private" / "data" / "database.db"),
+        "HT_RUNTIME_DIR": str(folder / "private" / "runtime"),
+    }
+
+
+def test_the_server_of_a_direct_run_creates_it_and_leaves_nobody_able_to_delete_it(server, tmp_path):
+    env = session(tmp_path / "run")
+    result = owner_command(server, "serve", "--seed", "functional", env=env)
+    assert result.returncode == 0, result.stderr
+    assert f"always kept: {tmp_path / 'run'}" in result.stderr
+    seeded, app = result.stdout.splitlines()
+    assert seeded == f"seeded {env['DB_FILE']}" and json.loads(app)["DB_FILE"] == env["DB_FILE"]
+    assert_kept(tmp_path / "run")
+    texts = [result.stderr, *(path.read_text() for path in (tmp_path / "run").glob("*.json*"))]
+    assert not any(env[iso.TOKEN_ENV] in text or "cleanup key" in text.lower() for text in texts)
+
+    # The same terminal cannot serve that run a second time.
+    again = owner_command(server, "serve", "--seed", "functional", env=env)
+    assert again.returncode == REFUSED and not again.stdout, again.stderr
+    assert_kept(tmp_path / "run")
+
+
+def test_the_server_of_a_requested_run_owns_it_but_never_deletes_it(server, tmp_path):
+    ticket = iso.create_run(tmp_path / "run")
+    env = session(ticket.run.folder, ticket.run.token)
+    result = owner_command(server, "serve", "--seed", "functional", env=env)
+    assert result.returncode == 0 and "always kept" not in result.stderr, result.stderr
+    assert_kept(ticket.run.folder)
+    iso.finish_run(ticket, passed=True)
+    assert_cleaned_up(ticket.run.folder)
+
+
+@pytest.mark.parametrize("problem", ["no run", "wrong token", "folder with evidence", "database outside", "runtime outside"])
+def test_the_server_refuses_before_it_seeds_anything(server, tmp_path, problem):
+    env = session(tmp_path / "run")
+    if problem == "no run":
+        env = dict(ISOLATED)
+    elif problem == "wrong token":
+        iso.create_run(tmp_path / "run")
+    elif problem == "folder with evidence":
+        (tmp_path / "run").mkdir()
+        (tmp_path / "run" / "evidence.txt").write_text("keep me")
+    elif problem == "database outside":
+        env["DB_FILE"] = str(server.database)
+    else:
+        env["HT_RUNTIME_DIR"] = str(server.root)
+    result = owner_command(server, "serve", "--seed", "functional", env=env)
+    assert result.returncode in (1, REFUSED) and "seeded" not in result.stdout, result.stderr
+    if problem == "folder with evidence":
+        assert tree(tmp_path / "run") == {"evidence.txt": b"keep me"}
+    server.assert_untouched()
+
+
+# Every other place that opens SQLite
+
+# These receive a database that a checking caller has already accepted.
+CHECKED_BY_THE_CALLER = {
+    "e2e/scripts/seed_effort_history.py": "volume_database()",
+    "e2e/scripts/set_fatigue_log_timestamps.py": "volume_database()",
+    "e2e/scripts/set_volume_fixture_timestamps.py": "backup_fixture.require_disposable(",
+    # Reads or edits the packaged app's own scratch installation, inside a run.
+    "scripts/smoke_packaged_app.py": "launcher_isolation",
+}
+
+
+def test_every_file_that_opens_sqlite_checks_the_path_first():
+    files = [
+        path for folder in ("e2e", "scripts", "utils", "routes", "tests/fixtures")
+        for path in sorted((ROOT / folder).rglob("*.py"))
+    ] + [ROOT / "app.py", ROOT / "app_launcher.py"]
+    checks = re.compile(r"\b(?:db_isolation\.)?(?:require_database|require_source|require_runtime)\(")
+    opening = {}
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        if re.search(r"\bsqlite3\.connect\(|\bapsw\b|\baiosqlite\b|\bcreate_engine\(", text):
+            opening[path.relative_to(ROOT).as_posix()] = text
+        assert not re.search(r"\bATTACH\s+(?:DATABASE\b|['\"?])", text), (
+            f"{path} attaches a second database, which the SQLite hook cannot see"
+        )
+    assert "utils/database.py" in opening
+    unchecked = {
+        name for name, text in opening.items()
+        if not checks.search(text) and CHECKED_BY_THE_CALLER.get(name, "\0") not in text
+    }
+    assert not unchecked, "call utils.db_isolation.require_database() before opening a database"

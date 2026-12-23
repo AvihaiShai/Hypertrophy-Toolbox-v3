@@ -488,14 +488,14 @@ class TestPlanGeneratorIntegration:
     """Integration tests for the plan generator (require database)."""
     
     @pytest.fixture
-    def test_db(self, tmp_path):
+    def test_db(self, test_db_path):
         """Create a temporary test database.
 
         Per-test path, not a fixed name under the system temp directory: a
         fixed name is shared by every process on the machine, so two concurrent
         pytest runs delete and recreate the same file underneath each other.
         """
-        db_path = str(tmp_path / 'test_plan_generator.db')
+        db_path = test_db_path
 
         # Create test database with exercises
         conn = sqlite3.connect(db_path)
@@ -591,10 +591,7 @@ class TestPlanGeneratorIntegration:
         
         yield db_path
         
-        # Restore and cleanup
         utils.config.DB_FILE = original_db
-        if os.path.exists(db_path):
-            os.remove(db_path)
     
     def test_generate_two_day_plan(self, test_db):
         """Test generating a 2-day plan."""
@@ -850,12 +847,12 @@ class TestExcludeExercises:
     """Tests for exercise exclusion functionality."""
     
     @pytest.fixture
-    def test_db_with_exercises(self, tmp_path):
+    def test_db_with_exercises(self, test_db_path):
         """Create a test database with exercises.
 
         Per-test path for the same reason as ``test_db`` above.
         """
-        db_path = str(tmp_path / 'test_exclude.db')
+        db_path = test_db_path
 
         conn = sqlite3.connect(db_path)
         cursor = conn.cursor()
@@ -929,8 +926,6 @@ class TestExcludeExercises:
         yield db_path
         
         utils.config.DB_FILE = original_db
-        if os.path.exists(db_path):
-            os.remove(db_path)
     
     def test_exclude_specific_exercise(self, test_db_with_exercises):
         """Test that excluded exercises are not selected."""

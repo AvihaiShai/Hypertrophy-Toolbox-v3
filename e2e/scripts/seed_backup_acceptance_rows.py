@@ -11,6 +11,13 @@ from uuid import UUID
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from utils import db_isolation  # noqa: E402
+
+db_isolation.activate()
+
 ARTIFACTS = REPO_ROOT / "artifacts"
 DEFAULT_DB = ARTIFACTS / "e2e" / "database.e2e.db"
 ROUTINE = "GYM - Full Body - Workout A"
@@ -39,6 +46,17 @@ def in_default_directory(candidate: Path) -> bool:
     return candidate.parent == DEFAULT_DB.parent and candidate.suffix.casefold() == ".db"
 
 
+def isolation_run_folder() -> Path | None:
+    run = os.environ.get(db_isolation.RUN_ENV)
+    return Path(run) if run else None
+
+
+def is_isolation_run_database(candidate: Path) -> bool:
+    """The database of this process's own isolation run, which Playwright's server seeds."""
+    run = isolation_run_folder()
+    return run is not None and candidate == run / "private" / "data" / "database.db"
+
+
 def require_run_database(candidate: Path, label: str) -> None:
     """Accept only the database a run-root launcher allocated to this run."""
     run_root = Path(os.environ["TEST_ARTIFACTS_DIR"])
@@ -59,12 +77,13 @@ def require_disposable(candidate: Path, label: str) -> Path:
         or candidate.stat().st_nlink != 1
     ):
         raise ValueError(f"{label} requires a canonical, disposable Playwright database")
+    db_isolation.require_database(candidate, "edit a browser fixture")
     return candidate
 
 
 def scratch_database() -> Path:
     candidate = requested_database(LABEL)
-    if not in_default_directory(candidate):
+    if not (in_default_directory(candidate) or is_isolation_run_database(candidate)):
         require_run_database(candidate, LABEL)
     return require_disposable(candidate, LABEL)
 

@@ -27,9 +27,15 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from utils import db_isolation  # noqa: E402
+
+db_isolation.activate()
+
 
 def build(output: Path) -> Path:
     output = output.resolve()
+    db_isolation.refuse_personal(output, "replace a database")
+    db_isolation.require_database(output, "build the old-schema database")
     output.parent.mkdir(parents=True, exist_ok=True)
     if output.exists():
         output.unlink()

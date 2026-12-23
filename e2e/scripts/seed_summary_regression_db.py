@@ -14,13 +14,19 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-import utils.config as config
+from utils import db_isolation  # noqa: E402
+
+db_isolation.activate()
+
+import utils.config as config  # noqa: E402
 
 
 def main() -> None:
     db_file = os.environ.get("DB_FILE")
     if not db_file:
         raise RuntimeError("DB_FILE env var is required")
+    db_isolation.refuse_personal(db_file, "wipe a database")
+    db_isolation.require_database(db_file, "seed the regression database")
 
     # Ensure runtime config points to the requested DB before importing DB users.
     config.DB_FILE = db_file

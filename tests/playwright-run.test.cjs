@@ -1,0 +1,211 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { tmpdir } = require('node:os');
+const path = require('node:path');
+const { after, beforeEach, test } = require('node:test');
+const {
+  assertExpectedOutputs, effectiveOutputs, prepareRun, refuseUsedOutputs,
+} = require('../scripts/playwright-run.cjs');
+
+const temp = fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(), 'playwright run ')));
+after(() => fs.rmSync(temp, { recursive: true }));
+
+let root;
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(temp, 'root-'));
+  // refuseUsedOutputs() remembers its last result for UI mode.
+  delete globalThis[Symbol.for('hypertrophy-toolbox.playwright-outputs')];
+});
+
+const evidence = name => {
+  const folder = path.resolve(root, name);
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, 'evidence.txt'), 'keep me');
+  return folder;
+};
+const check = ({ argv = [], env = {}, reporters = [['html', { outputFolder: 'new/report' }]], outputDir = 'new/results' } = {}) =>
+  refuseUsedOutputs({ argv, env, root, outputDir, reporters });
+const reporter = name => [[name, {}]];
+
+// Every setting that made Playwright clear a folder with results in it.
+const SOURCES = {
+  '--output <dir>': dir => ({ argv: ['test', '--output', dir] }),
+  '--output=<dir>': dir => ({ argv: ['test', `--output=${dir}`] }),
+  'a repeated --output, where the last one wins': dir => ({ argv: ['--output', 'other', `--output=${dir}`] }),
+  'outputDir in the config': dir => ({ outputDir: dir }),
+  'the HTML folder in the config': dir => ({ reporters: [['html', { outputFolder: dir }]] }),
+  PLAYWRIGHT_HTML_OUTPUT_DIR: dir => ({ env: { PLAYWRIGHT_HTML_OUTPUT_DIR: dir } }),
+  PLAYWRIGHT_HTML_REPORT: dir => ({ env: { PLAYWRIGHT_HTML_REPORT: dir } }),
+  'PLAYWRIGHT_HTML_REPORT with --reporter=html': dir => ({
+    argv: ['--reporter=html'], env: { PLAYWRIGHT_HTML_REPORT: dir }, reporters: [['list']],
+  }),
+  'PLAYWRIGHT_HTML_REPORT with --add-reporter html': dir => ({
+    argv: ['--add-reporter', 'html'], env: { PLAYWRIGHT_HTML_REPORT: dir }, reporters: [['list']],
+  }),
+  'PLAYWRIGHT_BLOB_OUTPUT_DIR with the blob reporter': dir => ({
+    argv: ['--reporter', 'list,blob'], env: { PLAYWRIGHT_BLOB_OUTPUT_DIR: dir },
+  }),
+  'the coverage reporter': dir => ({ reporters: [['coverage', { outputDir: dir }]] }),
+  'UI mode with --output': dir => ({ argv: ['test', '--ui', '--output', dir] }),
+  'headed mode with --output': dir => ({ argv: ['test', '--headed', '--output', dir] }),
+};
+
+for (const [source, options] of Object.entries(SOURCES)) {
+  test(`${source}: a folder with results stops the run and stays unchanged`, () => {
+    for (const name of ['old results', path.join(root, 'absolute')]) {
+      const folder = evidence(name);
+      assert.throws(() => check(options(name)), error => error.message.includes(`is not empty: ${folder}`));
+      assert.equal(fs.readFileSync(path.join(folder, 'evidence.txt'), 'utf8'), 'keep me');
+    }
+  });
+
+  test(`${source}: a new and an empty folder both work`, () => {
+    check(options('brand new'));
+    fs.mkdirSync(path.join(root, 'empty'));
+    check(options('empty'));
+    assert.deepEqual(fs.readdirSync(root), ['empty']);
+  });
+}
+
+test('a link to an empty folder is refused', () => {
+  fs.mkdirSync(path.join(root, 'target'));
+  fs.symlinkSync(path.join(root, 'target'), path.join(root, 'link'), 'junction');
+  assert.throws(() => check({ argv: ['--output=link'] }), /--output is a link/);
+});
+
+const FILES = {
+  'json variable': ['json', { PLAYWRIGHT_JSON_OUTPUT_FILE: 'out/old.txt' }],
+  'junit variable': ['junit', { PLAYWRIGHT_JUNIT_OUTPUT_FILE: 'out/old.txt' }],
+  'json folder and name': ['json', { PLAYWRIGHT_JSON_OUTPUT_DIR: 'out', PLAYWRIGHT_JSON_OUTPUT_NAME: 'old.txt' }],
+  'blob file': ['blob', { PLAYWRIGHT_BLOB_OUTPUT_FILE: 'out/old.txt' }],
+  'last-run file': ['list', { PLAYWRIGHT_LAST_RUN_OUTPUT_FILE: 'out/old.txt' }],
+};
+for (const [source, [name, env]] of Object.entries(FILES)) {
+  test(`${source}: an existing file is refused, a new one is not`, () => {
+    check({ reporters: reporter(name), env });
+    fs.mkdirSync(path.join(root, 'out'));
+    fs.writeFileSync(path.join(root, 'out', 'old.txt'), 'keep me');
+    delete globalThis[Symbol.for('hypertrophy-toolbox.playwright-outputs')];
+    assert.throws(() => check({ reporters: reporter(name), env }), /already exists/);
+  });
+}
+
+test('--last-failed may read the previous result', () => {
+  fs.writeFileSync(path.join(root, 'last.json'), '{}');
+  const env = { PLAYWRIGHT_LAST_RUN_OUTPUT_FILE: 'last.json' };
+  assert.throws(() => check({ env }), /last-run file already exists/);
+  check({ env, argv: ['--last-failed'] });
+});
+
+test('two settings may not share a folder or put one inside the other', () => {
+  for (const report of ['same', 'same/report', '.']) {
+    assert.throws(
+      () => check({ argv: ['--output', 'same'], env: { PLAYWRIGHT_HTML_OUTPUT_DIR: report } }), /share a folder/, report,
+    );
+  }
+});
+
+test("the application's own folders are never an output, even when they do not exist yet", () => {
+  for (const name of ['data', 'data/results', 'logs', '.']) {
+    assert.throws(() => check({ argv: ['--output', name] }), /application's own (data|logs) folder/, name);
+  }
+});
+
+test('a listing may name a used output folder, because it does not clear it, but not a used report folder', () => {
+  evidence('old');
+  check({ argv: ['--list', '--output=old'], reporters: reporter('list') });
+  assert.throws(
+    () => check({ argv: ['--list', '--reporter=html'], env: { PLAYWRIGHT_HTML_REPORT: 'old' } }), /is not empty/,
+  );
+});
+
+test("CI keeps only its fixed results folder", () => {
+  evidence('artifacts/playwright/test-results');
+  evidence('elsewhere');
+  const outputDir = 'artifacts/playwright/test-results';
+  assert.throws(() => check({ outputDir }), /is not empty/);
+  assert.throws(() => check({ env: { CI: 'true' }, outputDir: 'elsewhere' }), /is not empty/);
+  check({ env: { CI: 'true' }, outputDir });
+});
+
+test('a worker does not check again, and neither does a second load of the same settings', () => {
+  check({ argv: ['--output=used'] });
+  evidence('used');
+  check({ argv: ['--output=used'] });
+  evidence('other');
+  check({ argv: ['--output=other'], env: { TEST_WORKER_INDEX: '0' } });
+  assert.throws(() => check({ argv: ['--output=other'] }), /is not empty/);
+});
+
+test('global setup reports a folder or a report that the check did not know', () => {
+  const resolved = { projects: [{ outputDir: path.join(root, 'new', 'results') }], reporter: [['html', {}]] };
+  assert.throws(() => assertExpectedOutputs(resolved), /did not check everything/);
+  check();
+  assertExpectedOutputs(resolved);
+  assert.throws(
+    () => assertExpectedOutputs({ ...resolved, projects: [{ outputDir: path.join(root, 'project') }] }), /project/,
+  );
+  assert.throws(() => assertExpectedOutputs({ ...resolved, reporter: [['html'], ['blob']] }), /: blob/);
+});
+
+test('the installed Playwright reads no output setting that the check does not know', () => {
+  const runner = path.join(__dirname, '..', 'node_modules', 'playwright', 'lib', 'runner', 'index.js');
+  const source = fs.readFileSync(runner, 'utf8');
+  const names = new Set(source.match(/PLAYWRIGHT_[A-Z_]*(?:OUTPUT|REPORT)[A-Z_]*/g));
+  assert.deepEqual([...names].sort(), [
+    'PLAYWRIGHT_HTML_OUTPUT_DIR', 'PLAYWRIGHT_HTML_REPORT', 'PLAYWRIGHT_LAST_RUN_OUTPUT_FILE',
+  ]);
+});
+
+test('one session gets one new run, and creates nothing itself', () => {
+  const env = {};
+  const run = prepareRun({ env, argv: [], root });
+  assert.equal(path.dirname(run.folder), path.join(root, 'artifacts', 'e2e'));
+  assert.equal(run.database, path.join(run.folder, 'private', 'data', 'database.db'));
+  assert.equal(run.runtime, path.join(run.folder, 'private', 'runtime'));
+  assert.equal(env.HT_ISOLATION_RUN, run.folder);
+  assert.match(env.HT_ISOLATION_TOKEN, /^[0-9a-f]{32}$/);
+  assert.deepEqual(
+    [env.HT_DB_ISOLATION, env.PW_DB_PATH, env.DB_FILE, env.HT_RUNTIME_DIR],
+    ['required', run.database, run.database, run.runtime],
+  );
+  // Workers and a second load of the config inherit it.
+  assert.deepEqual(prepareRun({ env: { ...env, TEST_WORKER_INDEX: '1' }, argv: [], root }), run);
+  assert.notEqual(prepareRun({ env: {}, argv: [], root }).folder, run.folder);
+  assert.deepEqual(fs.readdirSync(root), []);
+});
+
+test("paths from the caller's shell cannot point the session outside its run", () => {
+  const env = { DB_FILE: path.join(root, 'data', 'database.db'), HT_RUNTIME_DIR: root };
+  const run = prepareRun({ env, argv: [], root });
+  assert.equal(env.DB_FILE, run.database);
+  assert.equal(env.HT_RUNTIME_DIR, run.runtime);
+});
+
+test('PW_DB_PATH chooses a new folder only', () => {
+  const env = { PW_DB_PATH: 'chosen/browser.db' };
+  const run = prepareRun({ env, argv: [], root });
+  assert.equal(run.folder, path.join(root, 'chosen'));
+  assert.equal(run.database, path.join(root, 'chosen', 'browser.db'));
+  assert.equal(run.runtime, `${run.database}.runtime`);
+
+  fs.mkdirSync(path.join(root, 'chosen'));
+  assert.throws(
+    () => prepareRun({ env: { PW_DB_PATH: 'chosen/browser.db' }, argv: [], root }), /needs a folder that does not exist yet/,
+  );
+  prepareRun({ env: { PW_DB_PATH: 'chosen/browser.db' }, argv: ['--list'], root });
+});
+
+test('half a run in the environment is refused, and a worker never starts a run', () => {
+  assert.throws(() => prepareRun({ env: { HT_ISOLATION_RUN: root }, argv: [], root }), /must be set together/);
+  assert.throws(() => prepareRun({ env: { HT_ISOLATION_TOKEN: 'x' }, argv: [], root }), /must be set together/);
+  assert.throws(() => prepareRun({ env: { TEST_WORKER_INDEX: '0' }, argv: [], root }), /did not inherit/);
+});
+
+test('every reported output carries the setting that chose it', () => {
+  const outputs = effectiveOutputs({ argv: ['--output', 'a'], env: {}, root, outputDir: 'b', reporters: reporter('html') });
+  assert.deepEqual(outputs.folders, [
+    { source: '--output', path: path.join(root, 'a') },
+    { source: 'the HTML report', path: path.join(root, 'playwright-report') },
+  ]);
+});

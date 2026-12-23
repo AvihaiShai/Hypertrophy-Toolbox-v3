@@ -95,10 +95,22 @@ def test_web_server_serves_flask_on_the_resolved_port() -> None:
 
 def test_web_server_opens_the_parameterized_database() -> None:
     assert re.search(r"^\s*DB_FILE: e2eDbPath,$", web_server_block(), re.MULTILINE)
-    assert re.search(
-        r"^const e2eDbPath = path\.resolve\($", read(CONFIG), re.MULTILINE
-    ), "the e2e DB path stopped resolving from PW_DB_PATH"
-    assert "process.env.PW_DB_PATH" in read(CONFIG)
+    assert re.search(r"^\s*HT_RUNTIME_DIR: run\.runtime,$", web_server_block(), re.MULTILINE)
+    config = read(CONFIG)
+    assert re.search(r"^const run = prepareRun\(\);$", config, re.MULTILINE)
+    assert re.search(r"^const e2eDbPath = run\.database;$", config, re.MULTILINE), (
+        "the e2e DB path stopped coming from the session's isolation run"
+    )
+
+
+def test_web_server_starts_through_the_run_owner() -> None:
+    block = web_server_block()
+    assert "path.join('scripts', 'run_isolated.py')} serve --seed ${seed}`" in block
+    code = re.sub(r"/\*.*?\*/", "", block, flags=re.DOTALL)
+    assert "app.py" not in code, "the app must not start without a run owner"
+    assert "...process.env" not in code, (
+        "Playwright writes webServer.env to its reports, and the environment holds the run's token"
+    )
 
 
 def test_a_disagreeing_base_url_is_rejected_rather_than_ranked() -> None:
@@ -116,8 +128,10 @@ def test_a_disagreeing_base_url_is_rejected_rather_than_ranked() -> None:
     [
         ("port", r"^const DEFAULT_PORT = 5000;$"),
         ("host", r"^const DEFAULT_HOST = '127\.0\.0\.1';$"),
-        ("database", r"path\.join\('artifacts', 'e2e', 'database\.e2e\.db'\)"),
-        ("artifacts root", r"^const artifactsRoot = process\.env\.TEST_ARTIFACTS_DIR \?\? 'artifacts';$"),
+        (
+            "CI artifacts root",
+            r"^const artifactsRoot = process\.env\.TEST_ARTIFACTS_DIR \?\? \(process\.env\.CI \? 'artifacts' : ",
+        ),
         ("workers", r"^const configuredWorkers = Number\(process\.env\.PW_WORKERS \?\? '1'\);$"),
     ],
 )

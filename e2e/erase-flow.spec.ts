@@ -854,7 +854,7 @@ const SNAPSHOT_FILENAME = /^database_\d{8}_\d{6}\.db$/;
 function verifyScratchPath(file: string, scratch: string): void {
   expect(path.isAbsolute(file)).toBe(true);
   const relative = path.relative(scratch, file);
-  expect(relative, 'the path is under the checkout’s scratch artifacts').toMatch(/^(?!\.\.(?:[\\/]|$)).+/);
+  expect(relative, 'the path is inside this session’s isolation run').toMatch(/^(?!\.\.(?:[\\/]|$)).+/);
   expect(path.isAbsolute(relative)).toBe(false);
   expect(realpathSync(file), 'the complete path resolves inside the verified scratch directory').toBe(file);
 }
@@ -871,7 +871,7 @@ async function verifyScratchServer(page: Page, baseURL: string | undefined, info
   expect(info.retry, 'the genuine erase never executes a Playwright retry').toBe(0);
 
   const root = realpathSync(process.cwd());
-  const scratch = path.join(root, 'artifacts');
+  const scratch = realpathSync(process.env.HT_ISOLATION_RUN ?? '');
   const server = info.config.webServer;
   let database: string;
   let runtime: string;
@@ -880,9 +880,9 @@ async function verifyScratchServer(page: Page, baseURL: string | undefined, info
     expect(info.config.configFile).toBe(path.join(root, 'playwright.config.ts'));
     expect(server.reuseExistingServer).toBe(false);
     expect(new URL(server.url ?? '').origin).toBe(base.origin);
-    database = path.resolve(root, process.env.PW_DB_PATH || 'artifacts/e2e/database.e2e.db');
+    database = process.env.PW_DB_PATH ?? '';
     expect(server.env?.DB_FILE).toBe(database);
-    runtime = process.env.HT_RUNTIME_DIR || `${database}.runtime`;
+    runtime = process.env.HT_RUNTIME_DIR ?? '';
     expect(server.env?.HT_RUNTIME_DIR).toBe(runtime);
     expect(server.env?.TESTING).not.toBe('1');
   } else {

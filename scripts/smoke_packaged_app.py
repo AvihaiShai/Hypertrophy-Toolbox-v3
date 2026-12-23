@@ -16,7 +16,8 @@ Two modes, and the difference matters:
     executable starts.
 
 Static checks always run against the untouched build output; the server runs
-from a throwaway copy, so first-run writes never dirty ``dist/``.
+from a copy inside an isolation run, so first-run writes never dirty ``dist/``.
+The copy and its data are deleted after a pass and kept after a failure.
 """
 from __future__ import annotations
 
@@ -29,7 +30,6 @@ import socket
 import sqlite3
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -38,6 +38,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
+from scripts.launcher_isolation import isolated_run, run_paths  # noqa: E402
 from scripts.stage_package_assets import (  # noqa: E402
     DIGEST_FILENAME,
     STAGING_RELATIVE,
@@ -568,8 +569,11 @@ def main() -> None:
             print("[SMOKE] PASS (static checks only)")
             return
 
-        with tempfile.TemporaryDirectory(prefix="ht-smoke-") as temporary:
-            work_dir = Path(temporary) / dist.name
+        # The guard lets the app start without DB_FILE only from an installation inside its own run.
+        with isolated_run(prefix="ht-smoke-") as isolated:
+            _, runtime_root = run_paths(isolated.folder)
+            private = runtime_root.parent
+            work_dir = private / dist.name
             print(f"[SMOKE] copying distribution to {work_dir}")
             shutil.copytree(dist, work_dir)
             serve_and_check(
@@ -577,11 +581,12 @@ def main() -> None:
                 args.mode,
                 args.payload_python,
                 args.port,
-                Path(temporary) / "runtime",
+                runtime_root,
             )
 
             if not args.skip_upgrade:
-                upgrade_dir = Path(temporary) / f"{dist.name}-upgrade"
+                upgrade_dir = private / f"{dist.name}-upgrade"
+                upgrade_runtime = private / "runtime-upgrade"
                 print(f"[SMOKE] upgrade run from {upgrade_dir}")
                 shutil.copytree(dist, upgrade_dir)
                 check_upgrade_migration(
@@ -589,8 +594,11 @@ def main() -> None:
                     args.mode,
                     args.payload_python,
                     args.port,
-                    Path(temporary) / "runtime-upgrade",
+                    upgrade_runtime,
                 )
+                # The cleanup itself only saves the logs of the first runtime.
+                shutil.copytree(upgrade_runtime / "logs", isolated.folder / "logs" / "runtime-upgrade")
+            isolated.passed = True
     except (SmokeError, OSError, ValueError) as exc:
         raise SystemExit(f"[SMOKE] FAIL: {exc}") from exc
 

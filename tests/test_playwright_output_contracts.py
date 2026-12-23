@@ -1,0 +1,40 @@
+"""The folders that Playwright clears are worked out by hand, so its version is pinned.
+
+``effectiveOutputs()`` in ``scripts/playwright-run.cjs`` repeats Playwright's own
+rules, because Playwright deletes an old output folder before any of our code
+could ask it (#1031). ``tests/playwright-run.test.cjs`` tests that function.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CHECKED_VERSION = "1.66.0"
+
+
+def test_playwright_is_the_version_whose_output_rules_were_checked() -> None:
+    declared = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["devDependencies"]
+    locked = json.loads((ROOT / "package-lock.json").read_text(encoding="utf-8"))["packages"]
+    versions = {
+        declared["@playwright/test"],
+        *(locked[f"node_modules/{name}"]["version"] for name in ("@playwright/test", "playwright", "playwright-core")),
+    }
+    assert versions == {CHECKED_VERSION}, (
+        "Check every setting that chooses an output folder or file against the new Playwright "
+        "(reporters, --output, PLAYWRIGHT_* variables), update effectiveOutputs(), then this version."
+    )
+
+
+def test_the_config_checks_what_playwright_will_clear() -> None:
+    config = (ROOT / "playwright.config.ts").read_text(encoding="utf-8")
+    checked, exported = config.index("refuseUsedOutputs({ outputDir, reporters: reporter });"), config.index("export default")
+    assert checked < exported
+    assert "\n  reporter,\n  outputDir,\n  globalSetup: './e2e/global-setup.ts',\n" in config, (
+        "the config must use exactly the values it checked"
+    )
+
+
+def test_the_output_checks_run_with_the_javascript_tests() -> None:
+    scripts = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["scripts"]
+    assert "tests/playwright-run.test.cjs" in scripts["pretest:js"]

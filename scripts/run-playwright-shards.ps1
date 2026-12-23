@@ -51,8 +51,8 @@
     sets), which is why the config pins `fullyParallel: false` and `workers: 1`.
 
     This launcher parallelises a level up instead. Each shard is a separate
-    `npx playwright test` process with `--shard=i/N`, its own port, its own
-    SQLite file, and its own artifacts root, so nothing is shared and the
+    Playwright process with `--shard=i/N`, its own port, its own isolation run
+    with its own SQLite file, and its own artifacts root, so nothing is shared and the
     within-shard serial ordering the specs rely on is untouched. That is the
     same isolation CI's 2-way matrix gets from running each leg on its own
     runner -- reproduced locally on one machine.
@@ -75,9 +75,8 @@
     artifacts/shards/ so repeat runs never overwrite each other's evidence.
 
 .PARAMETER KeepDatabases
-    Keep each shard's SQLite file after the run. Off by default -- they are
-    seeded copies of the catalog and cost disk for nothing once the run is
-    scored.
+    Keep each shard's database and runtime (shard-i/run/private) after a pass
+    too. A failed shard always keeps them.
 
 .EXAMPLE
     ./scripts/run-playwright-shards.ps1
@@ -160,9 +159,6 @@ $ExcludedSpecs = @(
     "e2e/program-backup.spec.ts"
 )
 
-$LiveDatabase = (Join-Path $RepoRoot "data\database.db")
-$AutoBackupDir = (Join-Path $RepoRoot "data\auto_backup")
-
 function Test-PortFree {
     param([int] $Port)
 
@@ -182,7 +178,7 @@ function Test-PortFree {
 
 function Stop-ProcessTree {
     <#
-        Kill the shard and everything under it. `npx` is a launcher: the Node
+        Kill the shard and everything under it. Its top process only waits: the Node
         test process, the Flask server it starts through webServer, and the
         Chromium children all hang off it. Killing only the top pid orphans a
         Flask holding a port and a Chromium holding memory, which then breaks
@@ -209,7 +205,7 @@ for ($i = 1; $i -le $Shards; $i++) {
         Index      = $i
         Port       = $BasePort + ($i - 1)
         Directory  = $shardDir
-        Database   = Join-Path $shardDir "database.e2e.db"
+        Run        = Join-Path $shardDir "run"
         JsonReport = Join-Path $shardDir "report.json"
         Stdout     = Join-Path $shardDir "stdout.txt"
         Stderr     = Join-Path $shardDir "stderr.txt"
@@ -227,20 +223,13 @@ $problems = @()
 $duplicatePorts = $Plan.Port | Group-Object | Where-Object { $_.Count -gt 1 }
 if ($duplicatePorts) { $problems += "duplicate ports in plan: $($duplicatePorts.Name -join ', ')" }
 
-$duplicatePaths = $Plan.Database | Group-Object | Where-Object { $_.Count -gt 1 }
-if ($duplicatePaths) { $problems += "duplicate database paths in plan: $($duplicatePaths.Name -join ', ')" }
-
 foreach ($shard in $Plan) {
     if (-not (Test-PortFree -Port $shard.Port)) {
         $problems += "port $($shard.Port) is already in use (shard $($shard.Index))"
     }
 
-    $resolvedDb = [System.IO.Path]::GetFullPath($shard.Database)
-    if ($resolvedDb -eq [System.IO.Path]::GetFullPath($LiveDatabase)) {
-        $problems += "shard $($shard.Index) would write the live database"
-    }
-    if ($resolvedDb.StartsWith([System.IO.Path]::GetFullPath($AutoBackupDir), [System.StringComparison]::OrdinalIgnoreCase)) {
-        $problems += "shard $($shard.Index) would write under data/auto_backup"
+    if (Test-Path $shard.Directory) {
+        $problems += "$($shard.Directory) already exists and may hold results (shard $($shard.Index))"
     }
 }
 
@@ -254,7 +243,8 @@ foreach ($shard in $Plan) {
     New-Item -ItemType Directory -Force -Path $shard.Directory | Out-Null
 }
 
-$Npx = if ($env:OS -eq "Windows_NT") { "npx.cmd" } else { "npx" }
+$Python = Join-Path $RepoRoot $(if ($env:OS -eq "Windows_NT") { ".venv\Scripts\python.exe" } else { ".venv/bin/python" })
+if (-not (Test-Path $Python)) { $Python = "python" }
 
 if ($Shards -gt 1) {
     Write-Warning "UNSUPPORTED CONFIGURATION: -Shards $Shards. Same-machine N>1 is rejected by evidence (docs/DECISIONS.md ADR-006): this host's 16,384 ephemeral ports are exhausted by Werkzeug's per-request connection close, and a controlled clean-start N=2 still failed 4/477. This run is a diagnostic reproduction; its pass/fail and its timings are not evidence."
@@ -295,7 +285,6 @@ try {
         # gives every shard its own values even though all shards run at once.
         # Restored in the finally below so the caller's session is unchanged.
         $env:PW_PORT = "$($shard.Port)"
-        $env:PW_DB_PATH = $shard.Database
         $env:TEST_ARTIFACTS_DIR = $shard.Directory
         $env:PLAYWRIGHT_JSON_OUTPUT_NAME = $shard.JsonReport
         $env:PW_WORKERS = "1"
@@ -306,7 +295,10 @@ try {
         # every spec in the required set expects wiped user state.
         Remove-Item Env:PW_VISUAL_SEED -ErrorAction SilentlyContinue
 
-        $arguments = @("playwright", "test") + $RequiredSpecs + @(
+        # The run folder is new, and holds this shard's database and runtime.
+        $keep = if ($KeepDatabases) { @("--keep") } else { @() }
+        $isolated = @("`"$(Join-Path $RepoRoot 'scripts\run_isolated.py')`"", "playwright", "--folder", "`"$($shard.Run)`"") + $keep
+        $arguments = $isolated + @("--") + $RequiredSpecs + @(
             "--project=chromium",
             "--workers=1",
             "--shard=$($shard.Index)/$Shards",
@@ -314,7 +306,7 @@ try {
         )
 
         $shard.Process = Start-Process `
-            -FilePath $Npx `
+            -FilePath $Python `
             -ArgumentList $arguments `
             -WorkingDirectory $RepoRoot `
             -NoNewWindow `
@@ -365,7 +357,7 @@ finally {
             Stop-ProcessTree -ProcessId $shard.Process.Id
         }
     }
-    Remove-Item Env:PW_PORT, Env:PW_DB_PATH, Env:TEST_ARTIFACTS_DIR, `
+    Remove-Item Env:PW_PORT, Env:TEST_ARTIFACTS_DIR, `
         Env:PLAYWRIGHT_JSON_OUTPUT_NAME, Env:PW_WORKERS -ErrorAction SilentlyContinue
 }
 
@@ -402,14 +394,6 @@ if (Test-Path $python) {
 }
 else {
     Write-Host "No .venv python found; raw manifest at $ManifestPath"
-}
-
-if (-not $KeepDatabases) {
-    foreach ($shard in $Plan) {
-        foreach ($suffix in @("", "-wal", "-shm", "-journal")) {
-            Remove-Item -LiteralPath "$($shard.Database)$suffix" -Force -ErrorAction SilentlyContinue
-        }
-    }
 }
 
 $failed = @($Plan | Where-Object { $_.ExitCode -ne 0 })

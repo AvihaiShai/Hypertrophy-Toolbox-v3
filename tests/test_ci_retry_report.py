@@ -1385,14 +1385,18 @@ def test_ci_reporters_write_json_beside_junit_and_only_in_ci():
     reporters = re.findall(r"\[[^\[\]]*\]", ci.group(1))
     assert ",".join(reporters) == ci.group(1)
     assert sorted(reporters) == sorted([JUNIT_REPORTER, JSON_REPORTER])
-    local = re.findall(r"\[[^\[\]]*\]|\.\.\.\w+", literal_array(code, "reporter:["))
+    local = re.findall(r"\[[^\[\]]*\]|\.\.\.\w+", literal_array(code, "isListing(process.argv)?[['list']]:["))
+    assert "reporter,outputDir," in code
     assert "['list']" in local and "...ciReporters" in local
     assert "'json'" not in code.replace(ci.group(0), "")
 
 
 def test_the_json_report_lands_where_the_summary_reads_it():
     code = config_code()
-    assert "constartifactsRoot=process.env.TEST_ARTIFACTS_DIR??'artifacts';" in code
+    assert (
+        "constartifactsRoot=process.env.TEST_ARTIFACTS_DIR??(process.env.CI?'artifacts':path.join(run.folder,'reports'));"
+        in code
+    )
     assert "constplaywrightArtifactsDir=path.join(artifactsRoot,'playwright');" in code
     for job_id in PLAYWRIGHT_JOBS:
         assert "TEST_ARTIFACTS_DIR" not in ci_block(job_id), job_id

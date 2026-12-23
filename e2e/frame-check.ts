@@ -58,7 +58,7 @@ export async function expectFrameRun(page: Page, baseURL: string | undefined): P
   }
   const identity = await page.request.get('/__frame_identity');
   expect(await identity.json()).toEqual({
-    database: path.join(run, 'database.db'), runtime: path.join(run, 'runtime'), source,
+    database: path.join(run, 'private', 'data', 'database.db'), runtime: path.join(run, 'private', 'runtime'), source,
   });
   return { run, source, baseURL, control: !!process.env.FRAME_CONTROL };
 }

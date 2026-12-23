@@ -1,8 +1,8 @@
 """Create an isolated, deterministic SQLite DB for the Chromium E2E suite.
 
-The app honors ``DB_FILE``. Playwright's ``webServer.command`` runs this script
-before starting the Flask app (``prepare_e2e_db.py --output <db> && python
-app.py``) and points ``DB_FILE`` at the same output, so the whole suite runs
+The app honors ``DB_FILE``. Playwright's ``webServer.command`` starts
+``scripts/run_isolated.py serve``, which runs this script before the Flask app
+and points ``DB_FILE`` at the same output, so the whole suite runs
 against a throwaway DB derived from the committed seed
 (``e2e/fixtures/database.visual.seed.db``) — never the developer's live
 ``data/database.db``. Seeding lives in the web-server command (not
@@ -32,6 +32,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 from prepare_visual_db import (  # noqa: E402
     apply_migrations,
     assert_safe_output,
+    db_isolation,
     snapshot_database,
 )
 
@@ -60,6 +61,7 @@ USER_STATE_TABLES = (
 
 
 def wipe_user_state(database_path: Path) -> None:
+    db_isolation.require_database(database_path, "wipe the browser database")
     con = sqlite3.connect(str(database_path))
     try:
         existing = {

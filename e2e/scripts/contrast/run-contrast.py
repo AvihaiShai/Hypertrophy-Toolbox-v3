@@ -17,6 +17,10 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
+sys.path.append(str(ROOT / "scripts"))
+
+from launcher_isolation import isolated_run, join_run, run_paths  # noqa: E402
+
 OUTPUT = ROOT / "artifacts/design-736/step5-review/contrast-preparation"
 BROWSER = HERE / "contrast-probe.cjs"
 HOME_SQUASH = "fe6e35de701e6750a07bb2cb8a6be2f4760ffffb"
@@ -55,26 +59,24 @@ def private_paths(run):
     require(run.parent.parent == OUTPUT and run.name in ("incoming", "candidate"),
             "Run must be inside a newly allocated comparison folder")
     source = run / "source"
-    runtime = run / "runtime"
-    database = runtime / "data" / "database.db"
+    database, runtime = run_paths(run)
     for target in (source, runtime, database):
         require(target.resolve().is_relative_to(run), f"Fixture path escapes its run: {target}")
     return source, runtime, database
 
 
-def runner_env(runtime, database):
+def runner_env(run, runtime, database):
     env = os.environ.copy()
     for name in ("PYTHONPATH", "PYTHONHOME", "PW_BASE_URL", "PW_PORT", "FLASK_APP",
                  "FLASK_DEBUG", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
         env.pop(name, None)
     env.update(DB_FILE=str(database), PW_DB_PATH=str(database), HT_RUNTIME_DIR=str(runtime),
-               TEST_ARTIFACTS_DIR=str(runtime.parent), FLASK_USE_RELOADER="0",
+               TEST_ARTIFACTS_DIR=str(run), FLASK_USE_RELOADER="0",
                PYTHONDONTWRITEBYTECODE="1", PW_REUSE_SERVER="0")
     return env
 
 
 def materialize(run, oid, phase, node, assert_incoming):
-    run.mkdir()
     source, runtime, database = private_paths(run)
     require(not database.exists(), "A private database must start absent")
     archive = run / "source.zip"
@@ -90,7 +92,7 @@ def materialize(run, oid, phase, node, assert_incoming):
     if os.name == "nt":
         preflight = subprocess.check_output([
             "pwsh", "-NoProfile", "-File", str(ROOT / "scripts/preflight-worktree-environment.ps1"),
-            "-ApprovedRoot", str(OUTPUT), "-RuntimeRoot", str(runtime), "-DatabasePath", str(database),
+            "-ApprovedRoot", str(OUTPUT), "-RuntimeRoot", str(runtime.parent), "-DatabasePath", str(database),
         ], cwd=ROOT, encoding="utf-8")
         require(json.loads(preflight)["ok"], "Workspace preflight failed")
         (run / "preflight.json").write_text(preflight, encoding="utf-8")
@@ -108,7 +110,7 @@ def materialize(run, oid, phase, node, assert_incoming):
         "blobs": git("ls-tree", "-r", oid, "--", *INPUTS).splitlines(),
     }
     write_json(run / "source.json", manifest)
-    env = runner_env(runtime, database)
+    env = runner_env(run, runtime, database)
     with (run / "seed.log").open("w", encoding="utf-8") as log:
         subprocess.run([sys.executable, "-B", str(source / SEEDER), "--source", str(source / SEED),
                         "--output", str(database)], cwd=source, env=env, check=True,
@@ -131,6 +133,7 @@ def serve_private(run, node):
     require((manifest["source"], manifest["runtime"], manifest["database"]) ==
             (str(source), str(runtime), str(database)), "Private fixture manifest mismatch")
 
+    join_run(database, runtime, source)
     sys.path.insert(0, str(source))
     from utils import config, runtime_paths
     from utils.runtime_init import init_runtime
@@ -232,7 +235,9 @@ def main():
     outcomes = {}
     for phase, oid in revisions.items():
         try:
-            outcomes[phase] = materialize(comparison / phase, oid, phase, node, args.assert_incoming)
+            with isolated_run(comparison / phase) as isolated:
+                outcomes[phase] = materialize(isolated.folder, oid, phase, node, args.assert_incoming)
+                isolated.passed = outcomes[phase] == 0
         except (RuntimeError, subprocess.SubprocessError, OSError) as error:
             outcomes[phase] = str(error)
         print(f"{phase}: {outcomes[phase]}", flush=True)
