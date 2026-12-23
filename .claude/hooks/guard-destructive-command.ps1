@@ -963,7 +963,7 @@ $driveTokenPattern = '(?:(?<![\w./:\\~*%})\]$])|(?<=(?:^|[\s''"(])-[A-Za-z]+:?))
 # $ also matches before a trailing line feed.
 $driveTokenConvertedPrefix = '\A(?:[A-Za-z0-9_.-]+=)*(?:-[A-Za-z]+:?)?\z'
 $driveTokenDirectoryChange = '(?i)(?<![\w-])(?:cd|chdir|pushd|set-location|sl|push-location)(?![\w-])'
-$driveTokenNodeHint = 'If this is a JavaScript regex literal, use new RegExp(...) or a script file.'
+$driveTokenNodeHint = 'If this is a JavaScript regex literal, use new RegExp(...).'
 $driveTokenCmdHint = 'If these are cmd switches, separate them with spaces.'
 $driveTokenRawCmd = '(?i)(?<![\w.-])cmd(?:\.exe)?\s+[/-][ck](?!\w)'
 $driveTokenRawNode = '(?i)(?<![\w.-])node(?:\.exe)?(?![\w.-])'

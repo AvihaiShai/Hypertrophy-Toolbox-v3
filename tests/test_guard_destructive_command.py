@@ -673,6 +673,27 @@ def test_refusal_guidance_is_pinned_and_never_relocates_the_command(
         assert re.fullmatch(whole_stderr_pattern(guidance, echo), proc.stderr, re.DOTALL), proc.stderr
 
 
+@pytest.mark.parametrize("host", HOSTS)
+def test_backtick_refusal_with_a_node_drive_path_offers_no_script_file(host: str) -> None:
+    """Two refusals can share one stderr. The Node hint once ended "or a script
+    file", right after the backtick refusal said not to move the command into one."""
+    command = 'node -e "x=`y`.match(/d/out)"'
+    proc = invoke(host, drive_token_payload(command), "agent")
+    assert proc.returncode == 2, proc.stderr
+    drive_refusal = (
+        "Refused: '/d/out' is a POSIX drive path where nothing converts it. "
+        "cwd unavailable; no resolved path is claimed. "
+        "This is a textual check; it does not know what the command would do. "
+        "Write it drive-qualified (D:/... or D:\\...); for prose, write the text to a file "
+        "(for example with the Write tool) and pass it with -F / --body-file. "
+        "If this is a JavaScript regex literal, use new RegExp(...)."
+    )
+    assert proc.stderr == f"Blocked by agent guard: {BACKTICK_GUIDANCE}: {command} | {drive_refusal}\n"
+    # The only script file named is the one the agent is told not to use.
+    assert "script" not in proc.stderr.replace(STOP_AND_REPORT, "")
+    assert drive_refusal.endswith(NODE_REGEX_HINT)
+
+
 # Malformed or unrecognised payloads must fail CLOSED: any exit code other than
 # 2 is non-blocking, so "I could not parse this" has to mean "block".
 MALFORMED = [
@@ -1687,7 +1708,7 @@ def test_drive_token_converted_positions(
 
 # --- P4: accepted, pinned false positives ---------------------------------------
 
-NODE_REGEX_HINT = "If this is a JavaScript regex literal, use new RegExp(...) or a script file."
+NODE_REGEX_HINT = "If this is a JavaScript regex literal, use new RegExp(...)."
 CMD_SWITCH_HINT = "If these are cmd switches, separate them with spaces."
 
 # (id, tool_name, commands, token, required context hint or None)
