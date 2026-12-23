@@ -13,7 +13,7 @@ Run one command with the Bash tool, from the repository root:
   RT="$(cygpath -w "$PWD/artifacts/pytest-$(date +%Y%m%d-%H%M%S)")" && [ -n "$RT" ] &&
   mkdir -p "$RT\data" "$RT\logs" &&
   export HT_RUNTIME_DIR="$RT" DB_FILE="$RT\data\database.db" &&
-  .venv/Scripts/python.exe -c "import shutil, subprocess as s; assert s.check_output([shutil.which('bash'), '-c', 'uname -s']).startswith((b'MINGW', b'MSYS')), 'bash is not Git for Windows'" &&
+  .venv/Scripts/python.exe -c "import shutil, subprocess as s, sys; sys.exit(None if s.check_output([shutil.which('bash'), '-c', 'uname -s']).startswith((b'MINGW', b'MSYS')) else 'bash is not Git for Windows')" &&
   .venv/Scripts/python.exe -m pytest tests/ -q -n 8 --dist loadfile
   ```
 
