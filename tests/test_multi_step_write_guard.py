@@ -84,14 +84,19 @@ Limitations: the check cannot see
   runtime refusal outside a transaction and by
   ``tests/test_erase_data_atomicity.py``;
 - a read or other statement that is not a write, sent through
-  ``execute_query()`` or ``executemany()`` without ``commit=False`` between
-  deferred writes: the call commits the pending writes, even inside
-  ``plan_action_transaction()``, and the check does not count it.
+  ``execute_query()`` without ``commit=False`` between deferred writes: the
+  call commits the pending writes, even inside ``plan_action_transaction()``,
+  and ends the transaction, so a default-commit call before the first write
+  also exposes later ``WITH``-prefixed writes and DDL. The check does not
+  count it.
 
 The last two were reported in review on 2026-12-23. The check does not detect
 them; ``tests/test_multi_step_write_runtime.py`` pins both at run time, beside
-what the check accepts. A probe of the scanned tree on that date found no
-function with either shape outside an explicit transaction.
+what the check accepts. A probe of the scanned tree on that date, with the
+callers read by hand, found the second shape nowhere, and the first only in
+DDL that runs inside an explicit transaction. It could not read SQL passed in
+as a parameter (``_exec_many`` in ``utils/maintenance.py``, which no production
+code calls).
 """
 from __future__ import annotations
 
@@ -473,16 +478,17 @@ def scan_sources(sources: Mapping[str, str]) -> ScanResult:
     return ScanResult(functions, helpers, flagged)
 
 
-# Every sentence is pinned by a test here or in test_multi_step_write_runtime.py.
+# The main claims are pinned by tests here and in test_multi_step_write_runtime.py.
 ADVICE = (
-    "Make the save one transaction on one handler. Between the first write and the final commit, "
-    "pass commit=False on every execute_query() and executemany() call, reads included: a call "
-    "without it commits whatever is pending, even inside plan_action_transaction(). Let one final "
-    "write or the handler's exit commit them all. commit=False alone opens no transaction: sqlite3 "
-    "opens one only before a statement that starts with INSERT, UPDATE, DELETE or REPLACE, so a "
-    "WITH-prefixed write or DDL such as DROP TABLE is saved at once unless it runs inside "
-    "plan_action_transaction(). commit=False on a later write does not help while an earlier write "
-    "still commits."
+    "Make the save one transaction on one handler. From the moment the handler is opened until the "
+    "final commit, pass commit=False on every execute_query() and executemany() call, reads "
+    "included, also inside helpers that receive the handler: a call without it commits whatever is "
+    "pending, even inside plan_action_transaction(), and ends that transaction. Let one final write "
+    "or the handler's exit commit them all. commit=False alone opens no transaction: sqlite3 opens "
+    "one only before a statement that starts with INSERT, UPDATE, DELETE or REPLACE, so a "
+    "WITH-prefixed write or DDL such as DROP TABLE is saved at once unless a transaction is still "
+    "open when it runs; run it inside plan_action_transaction(). commit=False on a later write does "
+    "not help while an earlier write still commits."
 )
 
 
@@ -851,15 +857,21 @@ def test_the_advice_names_one_final_commit_not_any_commit_false():
     assert ADVICE in problem
     # One handler, and no call in between may commit, reads included.
     assert "one transaction on one handler" in ADVICE
+    # From the handler's opening, not from the first write: an earlier
+    # default-commit call ends an explicit transaction before any write runs.
+    assert "From the moment the handler is opened until the final commit" in ADVICE
     assert "commit=False on every execute_query() and executemany() call, reads included" in ADVICE
-    assert "commits whatever is pending, even inside plan_action_transaction()" in ADVICE
-    # commit=False is not a transaction: WITH-prefixed writes and DDL need a real one.
+    assert "also inside helpers that receive the handler" in ADVICE
+    assert "commits whatever is pending, even inside plan_action_transaction(), and ends that transaction" in ADVICE
+    # commit=False is not a transaction: WITH-prefixed writes and DDL need one that is still open.
     assert "commit=False alone opens no transaction" in ADVICE
-    assert "WITH-prefixed write or DDL such as DROP TABLE is saved at once unless it runs inside" in ADVICE
+    assert "saved at once unless a transaction is still open when it runs" in ADVICE
     assert "does not help while an earlier write still commits" in ADVICE
     # The advice that led to the shapes found in review must not come back.
     assert "on every write but the last" not in ADVICE
     assert "or run them with commit=False inside" not in ADVICE
+    assert "Between the first write and the final commit" not in ADVICE
+    assert "unless it runs inside plan_action_transaction()" not in ADVICE
 
 
 # --- Self-tests: the passing side of the matcher ----------------------------

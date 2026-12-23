@@ -109,11 +109,14 @@ reported in review on 2026-12-23 and reproduced with the real handler and SQLite
 - **A `WITH`-prefixed write or DDL that passes `commit=False` outside an explicit transaction.**
   `commit=False` opens no transaction. Python's `sqlite3` opens one only before a statement that
   starts with `INSERT`, `UPDATE`, `DELETE` or `REPLACE`, so these statements are saved as soon
-  as they run. Inside `plan_action_transaction()` they roll back together.
+  as they run. Inside `plan_action_transaction()` they roll back together, as long as no
+  earlier call on that handler has committed.
 - **A read sent through `execute_query()` without `commit=False` between deferred writes.**
-  `execute_query()` and `executemany()` commit after every call that does not pass
-  `commit=False`, whatever the statement. The read commits the pending writes, even inside
-  `plan_action_transaction()`. `fetch_one()` and `fetch_all()` do not commit.
+  `execute_query()` commits after every call that does not pass `commit=False`, whatever the
+  statement, except on a `migration=True` handler, which never commits. The read commits the
+  pending writes, even inside `plan_action_transaction()`, and ends that transaction. A
+  default-commit read before the first write therefore also leaves a later `WITH`-prefixed
+  write or DDL without a transaction. `fetch_one()` and `fetch_all()` do not commit.
 
 Neither shape is in the code this PR changes. A probe of `app.py`, `routes/` and `utils/`,
 function by function, found:
@@ -123,14 +126,17 @@ function by function, found:
   `add_progression_goals_table` begins one or joins its caller's,
   `ensure_exercise_order_column` is called only inside one, and `drop_all_owned_tables`
   refuses to run outside one;
-- no `WITH`-prefixed write that passes `commit=False`.
+- no `WITH`-prefixed write that passes `commit=False` where the SQL is literal. The probe
+  cannot read `_exec_many` in `utils/maintenance.py`, which runs statements it is given with
+  `commit=False`. Only tests call it, and its `REBUILD_EIM_SQL` starts with a plain `DELETE`,
+  which opens the transaction for the `WITH` insert and index statements after it.
 
 The check does not detect either shape; detection would be a new rule beyond the approved plan
 and was not added. Two things changed instead. The check's failure message now says that
-`commit=False` alone opens no transaction, and that no call between the first write and the
-final commit may commit, reads included. `tests/test_multi_step_write_runtime.py` runs each
-shape beside a passing control and records, side by side, that the check accepts the seed and
-whether the save is atomic.
+`commit=False` alone opens no transaction, and that no call from the moment the handler is
+opened until the final commit may commit, reads and calls inside helpers included.
+`tests/test_multi_step_write_runtime.py` runs each shape beside a passing control and records,
+side by side, that the check accepts the seed and whether the save is atomic.
 
 ## Known limitation of the `delete_backup` and `ExerciseManager` fixes
 

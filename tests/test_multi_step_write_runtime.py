@@ -17,10 +17,12 @@ Why a seed can be accepted and still not atomic:
   ``DELETE`` or ``REPLACE``. A ``WITH``-prefixed write and DDL such as
   ``DROP TABLE`` run in autocommit mode unless a transaction is already open,
   so each is saved as soon as it runs.
-- ``execute_query()`` and ``executemany()`` commit after every call that does
-  not pass ``commit=False``, whatever the statement. A read sent through
-  ``execute_query()`` between two deferred writes commits the first one, even
-  inside ``plan_action_transaction()``.
+- ``execute_query()`` commits after every call that does not pass
+  ``commit=False``, whatever the statement (a ``migration=True`` handler never
+  commits). A read sent through it between two deferred writes commits the
+  first one, even inside ``plan_action_transaction()``, and ends that
+  transaction. So a default-commit read before the first write also leaves a
+  later ``WITH``-prefixed write or DDL without a transaction.
 
 The cases marked not atomic pin today's behaviour as a known gap of the check.
 If one starts failing because the handler, Python or SQLite changed, or because
@@ -77,29 +79,62 @@ def run(db):
     db.execute_query("DROP TABLE multi_step_probe_extra", commit=False)
     db.execute_query("DROP TABLE multi_step_probe_missing", commit=False)
 '''
+# The read comes before the first write, so nothing is pending when it commits.
+# It still ends the explicit transaction, and the WITH-prefixed writes after it
+# open none of their own.
+DEFAULT_COMMIT_READ_BEFORE_WITH_PREFIXED_DELETES = '''
+def run(db):
+    db.execute_query("SELECT 1")
+    for row_id in (1, 2):
+        db.execute_query(
+            "WITH doomed AS (SELECT id FROM multi_step_probe WHERE id = ?) "
+            "DELETE FROM multi_step_probe WHERE id IN (SELECT id FROM doomed)",
+            (row_id,), commit=False,
+        )
+'''
+FETCH_BEFORE_WITH_PREFIXED_DELETES = '''
+def run(db):
+    db.fetch_one("SELECT 1 AS present")
+    for row_id in (1, 2):
+        db.execute_query(
+            "WITH doomed AS (SELECT id FROM multi_step_probe WHERE id = ?) "
+            "DELETE FROM multi_step_probe WHERE id IN (SELECT id FROM doomed)",
+            (row_id,), commit=False,
+        )
+'''
 
 Manager = Callable[[], AbstractContextManager[DatabaseHandler]]
-# id -> (seed, manager that owns the commit, atomic at run time)
-CASES: dict[str, tuple[str, Manager, bool]] = {
-    "plain deletes, handler exit commits": (PLAIN_DELETES, DatabaseHandler, True),
-    "plain deletes, explicit transaction": (PLAIN_DELETES, plan_action_transaction, True),
-    "WITH-prefixed deletes, handler exit commits": (WITH_PREFIXED_DELETES, DatabaseHandler, False),
-    "WITH-prefixed deletes, explicit transaction": (WITH_PREFIXED_DELETES, plan_action_transaction, True),
+State = tuple[list[int], bool]
+UNCHANGED: State = ([1, 2], True)       # atomic: the failed save left nothing behind
+FIRST_DELETE_SAVED: State = ([2], True)
+FIRST_DROP_SAVED: State = ([1, 2], False)
+# id -> (seed, manager that owns the commit, state a fresh connection sees afterwards)
+CASES: dict[str, tuple[str, Manager, State]] = {
+    "plain deletes, handler exit commits": (PLAIN_DELETES, DatabaseHandler, UNCHANGED),
+    "plain deletes, explicit transaction": (PLAIN_DELETES, plan_action_transaction, UNCHANGED),
+    "WITH-prefixed deletes, handler exit commits": (WITH_PREFIXED_DELETES, DatabaseHandler, FIRST_DELETE_SAVED),
+    "WITH-prefixed deletes, explicit transaction": (WITH_PREFIXED_DELETES, plan_action_transaction, UNCHANGED),
     "default-commit read between deletes, handler exit commits": (
-        DEFAULT_COMMIT_READ_BETWEEN_DELETES, DatabaseHandler, False,
+        DEFAULT_COMMIT_READ_BETWEEN_DELETES, DatabaseHandler, FIRST_DELETE_SAVED,
     ),
     "default-commit read between deletes, explicit transaction": (
-        DEFAULT_COMMIT_READ_BETWEEN_DELETES, plan_action_transaction, False,
+        DEFAULT_COMMIT_READ_BETWEEN_DELETES, plan_action_transaction, FIRST_DELETE_SAVED,
     ),
     "commit=False read between deletes, handler exit commits": (
-        DEFERRED_READ_BETWEEN_DELETES, DatabaseHandler, True,
+        DEFERRED_READ_BETWEEN_DELETES, DatabaseHandler, UNCHANGED,
     ),
     "commit=False read between deletes, explicit transaction": (
-        DEFERRED_READ_BETWEEN_DELETES, plan_action_transaction, True,
+        DEFERRED_READ_BETWEEN_DELETES, plan_action_transaction, UNCHANGED,
     ),
-    "fetch_one between deletes, handler exit commits": (FETCH_BETWEEN_DELETES, DatabaseHandler, True),
-    "deferred DROP TABLE statements, handler exit commits": (DEFERRED_DROPS, DatabaseHandler, False),
-    "deferred DROP TABLE statements, explicit transaction": (DEFERRED_DROPS, plan_action_transaction, True),
+    "fetch_one between deletes, handler exit commits": (FETCH_BETWEEN_DELETES, DatabaseHandler, UNCHANGED),
+    "deferred DROP TABLE statements, handler exit commits": (DEFERRED_DROPS, DatabaseHandler, FIRST_DROP_SAVED),
+    "deferred DROP TABLE statements, explicit transaction": (DEFERRED_DROPS, plan_action_transaction, UNCHANGED),
+    "default-commit read before WITH-prefixed deletes, explicit transaction": (
+        DEFAULT_COMMIT_READ_BEFORE_WITH_PREFIXED_DELETES, plan_action_transaction, FIRST_DELETE_SAVED,
+    ),
+    "fetch_one before WITH-prefixed deletes, explicit transaction": (
+        FETCH_BEFORE_WITH_PREFIXED_DELETES, plan_action_transaction, UNCHANGED,
+    ),
 }
 
 
@@ -107,7 +142,7 @@ def _connect() -> sqlite3.Connection:
     return sqlite3.connect(utils.config.DB_FILE)
 
 
-def _state() -> tuple[list[int], bool]:
+def _state() -> State:
     """Return the probe rows and whether the extra table exists, on a fresh connection."""
     connection = _connect()
     try:
@@ -146,9 +181,8 @@ pytestmark = pytest.mark.usefixtures("probe_tables")
 
 @pytest.mark.parametrize("case", list(CASES))
 def test_scanner_acceptance_beside_runtime_atomicity(case: str):
-    seed, manager, atomic = CASES[case]
-    before = _state()
-    assert before == ([1, 2], True)
+    seed, manager, expected = CASES[case]
+    assert _state() == UNCHANGED
 
     # The static check accepts every seed here, atomic or not.
     assert scan_sources({"utils/seed.py": seed}).flagged == {}
@@ -160,12 +194,12 @@ def test_scanner_acceptance_beside_runtime_atomicity(case: str):
             namespace["run"](db)
 
     after = _state()
-    if atomic:
-        assert after == before, "the first step was saved although the second failed"
+    if expected == UNCHANGED:
+        assert after == UNCHANGED, "the first step was saved although the second failed"
     else:
         # Known gap: the first step is saved on its own. See the module docstring.
-        assert after != before, "this seed is atomic now; update the check's advice and limitations"
-        assert after in (([2], True), ([1, 2], False))
+        assert after != UNCHANGED, "this seed is atomic now; update the check's advice and limitations"
+        assert after == expected
 
 
 def test_commit_false_alone_opens_no_transaction_for_with_or_ddl():
