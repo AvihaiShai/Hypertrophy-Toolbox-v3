@@ -85,8 +85,11 @@ still persists.
 ## The check for new multi-step saves
 
 `tests/test_multi_step_write_guard.py` scans `app.py`, `routes/` and `utils/` and fails when a
-function makes two committing writes, or one inside a loop, outside `commit=False`. A call to
-a function that itself commits counts as a write.
+function makes two committing writes, or one inside a loop. A call to a function that itself
+commits counts as a committing write. It also fails when a committing write comes before a
+later write that passes `commit=False`, because the first is then saved on its own. That order
+rule was added in review on 2026-12-23; it flags no function in the tree, so the exception
+list is unchanged.
 
 A reviewed function that still has that shape passes only as a named exception. The exceptions
 are listed by function name in that test, each with its reason, and each must agree with a

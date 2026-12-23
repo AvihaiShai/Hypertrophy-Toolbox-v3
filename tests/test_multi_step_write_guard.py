@@ -8,12 +8,14 @@ This module parses ``app.py`` and every ``.py`` file under ``routes/`` and
 ``_statement_operation`` from ``utils.database``, opens no database and writes
 no file.
 
-Rules (``docs/multi-step-writes/PLANNING.md``, Plan v2 "The check"):
+Rules (``docs/multi-step-writes/PLANNING.md``, Plan v2 "The check", plus the
+order rule below, added in review on 2026-12-23):
 
 - A **write** is a call to ``.execute_query(...)`` or ``.executemany(...)`` on
   any receiver except one whose chain ends in ``cursor`` or ``connection``,
-  without a literal ``commit=False``, whose SQL is ``INSERT``, ``UPDATE``,
-  ``DELETE``, ``REPLACE`` or ``DROP`` or cannot be resolved to a literal. The
+  whose SQL is ``INSERT``, ``UPDATE``, ``DELETE``, ``REPLACE`` or ``DROP`` or
+  cannot be resolved to a literal. A write **commits** unless the call passes
+  a literal ``commit=False``. The
   main verb is read the way ``_statement_operation`` reads it, so a CTE prefix
   and leading whitespace or comments do not hide a write. An f-string resolves
   to its literal prefix. A name resolves when every binding of it in the
@@ -21,15 +23,22 @@ Rules (``docs/multi-step-writes/PLANNING.md``, Plan v2 "The check"):
   value. Other statements (``CREATE``, ``ALTER``, ``PRAGMA``, ``BEGIN``,
   ``SELECT``) are not writes.
 - A **known committing helper** is any scanned function with at least one
-  write of its own (one level deep). Calls match it by name: the plain name of
-  a call, or the final attribute of ``Class.method(...)``, ``module.func(...)``
-  or ``self.method(...)``. The helper set never holds ``execute_query``,
-  ``executemany`` or any ``DatabaseHandler`` method, and the body of the
-  ``DatabaseHandler`` class is not scanned. A call that passes
-  ``commit=False`` does not count.
-- A function **fails** when it has two write units (its own writes plus calls
-  to committing helpers) or one unit inside a loop or comprehension. Branches
-  are not followed: two writes in exclusive branches still count as two.
+  committing write of its own (one level deep). Calls match it by name: the
+  plain name of a call, or the final attribute of ``Class.method(...)``,
+  ``module.func(...)`` or ``self.method(...)``. The helper set never holds
+  ``execute_query``, ``executemany`` or any ``DatabaseHandler`` method, and the
+  body of the ``DatabaseHandler`` class is not scanned. A call that passes
+  ``commit=False`` counts as a write that does not commit. So does a call to a
+  **deferring helper**: a scanned function whose own writes all pass
+  ``commit=False``, unless a committing helper shares its name.
+- A function **fails** when it has two committing units (its own writes plus
+  calls to committing helpers), or one committing unit inside a loop or
+  comprehension. Branches are not followed: two writes in exclusive branches
+  still count as two.
+- Order rule: a function also **fails** when a committing unit comes before,
+  in source order, a write that does not commit. The first write is saved on
+  its own, so ``commit=False`` on the later one does not join them. The plan's
+  rules counted committing writes only and let this shape pass.
 
 A flagged function is fixed by making the save one transaction, or, after a
 review recorded in ``docs/multi-step-writes/REVIEW_RECORD.md``, listed in
@@ -43,6 +52,9 @@ Limitations: the check cannot see
   several writing services, or a helper that takes ``db=`` and commits by
   default;
 - helpers deeper than one level;
+- the real order of execution: the order rule reads source order, so a
+  committing write placed after a ``commit=False`` write in the text but run
+  before it (in an earlier loop pass, or through a branch) is not flagged;
 - writes through a raw cursor or connection (``cursor.execute``,
   ``cursor.executemany``, ``connection.execute``, ``connection.executemany``)
   and explicit ``.commit()`` calls;
@@ -165,6 +177,8 @@ class WriteUnit:
     line: int
     label: str
     in_loop: bool
+    commits: bool = True
+    column: int = 0
 
 
 @dataclass(frozen=True)
@@ -172,6 +186,8 @@ class HelperCall:
     name: str
     line: int
     in_loop: bool
+    commits: bool = True
+    column: int = 0
 
 
 @dataclass(frozen=True)
@@ -340,16 +356,17 @@ def _scan_function(
     calls: list[HelperCall] = []
     for statement in function.body:
         for call, in_loop in _calls(statement, False):
-            if _passes_commit_false(call):
-                continue
             name = _final_name(call.func)
             if name is None:
                 continue
+            commits = not _passes_commit_false(call)
             if name in WRITE_METHODS and isinstance(call.func, ast.Attribute):
                 if not _is_raw_receiver(call.func.value) and _sql_is_write(_sql_argument(call), scopes):
-                    writes.append(WriteUnit(call.lineno, f"write at line {call.lineno}", in_loop))
+                    writes.append(WriteUnit(
+                        call.lineno, f"write at line {call.lineno}", in_loop, commits, call.col_offset,
+                    ))
             else:
-                calls.append(HelperCall(name, call.lineno, in_loop))
+                calls.append(HelperCall(name, call.lineno, in_loop, commits, call.col_offset))
     return FunctionScan(tuple(writes), tuple(calls))
 
 
@@ -390,29 +407,54 @@ def scan_sources(sources: Mapping[str, str]) -> ScanResult:
             functions[f"{path}::{qualified}"] = _scan_function(node, module_bindings)
 
     excluded = WRITE_METHODS | _handler_methods(trees)
-    helpers = frozenset(
-        key.rsplit("::", 1)[1].rsplit(".", 1)[-1] for key, scan in functions.items() if scan.writes
-    ) - excluded
+
+    def simple_names(committing: bool) -> frozenset[str]:
+        return frozenset(
+            key.rsplit("::", 1)[1].rsplit(".", 1)[-1]
+            for key, scan in functions.items()
+            if scan.writes and any(write.commits for write in scan.writes) is committing
+        ) - excluded
+
+    helpers = simple_names(committing=True)
+    # Helpers whose every write passes commit=False. Calls match by simple name,
+    # so a name that some function commits under counts as committing.
+    deferring = simple_names(committing=False) - helpers
 
     flagged: dict[str, str] = {}
     for key, scan in functions.items():
-        units = list(scan.writes) + [
-            WriteUnit(call.line, f"call to committing helper {call.name}() at line {call.line}", call.in_loop)
-            for call in scan.calls
-            if call.name in helpers
-        ]
-        looped = [unit for unit in units if unit.in_loop]
+        units = list(scan.writes)
+        for call in scan.calls:
+            if call.name in helpers:
+                label = f"call to committing helper {call.name}() at line {call.line}"
+                units.append(WriteUnit(call.line, label, call.in_loop, call.commits, call.column))
+            elif call.name in deferring:
+                label = f"call to {call.name}() at line {call.line}"
+                units.append(WriteUnit(call.line, label, call.in_loop, False, call.column))
+        units.sort(key=lambda unit: (unit.line, unit.column))
+        committing = [unit for unit in units if unit.commits]
+        looped = [unit for unit in committing if unit.in_loop]
         if looped:
             flagged[key] = f"commits inside a loop ({looped[0].label})"
-        elif len(units) >= 2:
-            flagged[key] = f"has {len(units)} committing write units ({'; '.join(unit.label for unit in units)})"
+        elif len(committing) >= 2:
+            labels = "; ".join(unit.label for unit in committing)
+            flagged[key] = f"has {len(committing)} committing write units ({labels})"
+        elif committing:
+            first = committing[0]
+            later = [unit for unit in units[units.index(first) + 1:] if not unit.commits]
+            if later:
+                flagged[key] = (
+                    f"commits ({first.label}) before a later write that does not commit "
+                    f"({later[0].label}), so the first stays saved when the later one fails"
+                )
     return ScanResult(functions, helpers, flagged)
 
 
 def find_problems(result: ScanResult, exceptions: Mapping[str, str]) -> list[str]:
     problems = [
-        f"{key} {reason}. Make the save one transaction (commit=False on every write but the last, "
-        f"or plan_action_transaction()), or after a review recorded in {REVIEW_RECORD} add it to "
+        f"{key} {reason}. Make the save one transaction: pass commit=False on every write and let "
+        "one final write or the handler's exit commit them all, or run them inside "
+        "plan_action_transaction(). commit=False on a later write does not help while an earlier "
+        f"write still commits. Or, after a review recorded in {REVIEW_RECORD}, add it to "
         "NAMED_EXCEPTIONS in tests/test_multi_step_write_guard.py with its reason."
         for key, reason in sorted(result.flagged.items())
         if key not in exceptions
@@ -641,6 +683,122 @@ def test_commit_false_on_all_but_the_last_write_passes():
         """)
 
     assert scan_sources({"utils/seed.py": source}).flagged == {}
+
+
+# --- Self-tests: a write that commits before a later commit=False write -----
+
+_DEFERRED_HELPER = _seed("""
+    def sync_rows(db, rows):
+        db.executemany("INSERT INTO u (a) VALUES (?)", rows, commit=False)
+    """)
+_COMMITTING_HELPER = _seed("""
+    def save_row(db, row):
+        db.execute_query("INSERT INTO t (a) VALUES (?)", (row,))
+    """)
+# One write commits and a later one passes commit=False, so the first stays
+# saved when the second fails. Counting only committing writes missed these.
+MIXED_COMMIT_SHAPES: dict[str, dict[str, str]] = {
+    "committing write, then a commit=False write": {"utils/seed.py": _seed("""
+        def save(db, a):
+            db.execute_query("INSERT INTO t (a) VALUES (?)", (a,))
+            db.execute_query("UPDATE u SET a = ?", (a,), commit=False)
+        """)},
+    "committing write, then commit=False writes in a loop": {"utils/seed.py": _seed("""
+        def save(db, a, rows):
+            db.execute_query("DELETE FROM t WHERE a = ?", (a,))
+            for row in rows:
+                db.execute_query("INSERT INTO t (a) VALUES (?)", (row,), commit=False)
+        """)},
+    "committing write between two commit=False writes": {"utils/seed.py": _seed("""
+        def save(db, a):
+            db.execute_query("DELETE FROM t WHERE a = ?", (a,), commit=False)
+            db.execute_query("INSERT INTO t (a) VALUES (?)", (a,))
+            db.executemany("INSERT INTO u (a) VALUES (?)", [(a,)], commit=False)
+        """)},
+    "committing helper call, then a commit=False write": {
+        "utils/store.py": _COMMITTING_HELPER,
+        "utils/seed.py": _seed("""
+            from utils.store import save_row
+
+            def save(db, a):
+                save_row(db, a)
+                db.execute_query("UPDATE u SET a = ?", (a,), commit=False)
+            """),
+    },
+    "committing write, then a committing helper called with commit=False": {
+        "utils/store.py": _COMMITTING_HELPER,
+        "utils/seed.py": _seed("""
+            from utils.store import save_row
+
+            def save(db, a):
+                db.execute_query("DELETE FROM u")
+                save_row(db, a, commit=False)
+            """),
+    },
+    "committing write, then a helper whose writes all pass commit=False": {
+        "utils/store.py": _DEFERRED_HELPER,
+        "utils/seed.py": _seed("""
+            from utils.store import sync_rows
+
+            def save(db, a, rows):
+                db.execute_query("INSERT INTO t (a) VALUES (?)", (a,))
+                sync_rows(db, rows)
+            """),
+    },
+}
+
+
+@pytest.mark.parametrize("shape", list(MIXED_COMMIT_SHAPES))
+def test_commit_before_a_later_uncommitted_write_is_flagged(shape: str):
+    problems = find_problems(scan_sources(MIXED_COMMIT_SHAPES[shape]), {})
+
+    assert len(problems) == 1 and problems[0].startswith("utils/seed.py::save "), problems
+    assert "before a later write that does not commit" in problems[0]
+    # The advice must not send the reader back to the shape that was just flagged.
+    assert "does not help while an earlier write still commits" in problems[0]
+
+
+@pytest.mark.parametrize("body", [
+    # Every write waits for the handler's exit.
+    """
+    db.execute_query("DELETE FROM t WHERE a = ?", (a,), commit=False)
+    db.execute_query("INSERT INTO t (a) VALUES (?)", (a,), commit=False)
+    """,
+    # Loop writes wait for one final committing write.
+    """
+    for row in rows:
+        db.execute_query("INSERT INTO t (a) VALUES (?)", (row,), commit=False)
+    db.execute_query("UPDATE u SET a = ?", (a,))
+    """,
+    # A helper that defers its writes, then one final committing write.
+    """
+    sync_rows(db, rows)
+    db.execute_query("UPDATE u SET a = ?", (a,))
+    """,
+    # A helper that defers its writes, called more than once, commits nothing.
+    """
+    for row in rows:
+        sync_rows(db, [row])
+    """,
+])
+def test_uncommitted_writes_before_one_final_commit_pass(body: str):
+    caller = "from utils.store import sync_rows\n\ndef save(db, a, rows):\n" + textwrap.indent(
+        textwrap.dedent(body).strip("\n"), "    "
+    ) + "\n"
+
+    result = scan_sources({"utils/store.py": _DEFERRED_HELPER, "utils/seed.py": caller})
+
+    assert result.flagged == {}
+    assert "sync_rows" not in result.helpers
+
+
+def test_the_advice_names_one_final_commit_not_any_commit_false():
+    sources, _ = UNSAFE_SHAPES["two default-commit writes"]
+
+    (problem,) = find_problems(scan_sources(_render(sources, "")), {})
+
+    assert "commit=False on every write and let one final write or the handler's exit commit" in problem
+    assert "does not help while an earlier write still commits" in problem
 
 
 # --- Self-tests: the passing side of the matcher ----------------------------
