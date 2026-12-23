@@ -4,7 +4,7 @@ description: Full local verification — runs pytest, then Vitest, then the Chro
 
 Run these with the Bash tool, from the repository root, as three separate calls. Start each one only after the previous command has exited with code 0.
 
-1. **pytest** — `.venv/Scripts/python.exe -m pytest tests/ -q -n 8 --dist loadfile`
+1. **pytest** — the no-arguments block in [run-tests](../run-tests/SKILL.md), including its setup lines
 2. **Vitest** — `npm run test:js`
 3. **Chromium E2E** — `npm run test:e2e`. It runs the functional-seed specs, then the visual-seed specs only if the first group passed. Environment and port rules: [run-e2e](../run-e2e/SKILL.md).
 

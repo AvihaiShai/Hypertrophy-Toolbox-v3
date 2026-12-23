@@ -15,6 +15,10 @@ Pytest suite covering routes, utils, and integration paths. Each test gets a uni
 .venv/Scripts/python.exe -m pytest tests/ -q
 ```
 
+Before a full run on Windows, use the setup lines in the
+[run-tests skill](../.claude/skills/run-tests/SKILL.md). They check that `bash` is
+Git for Windows and create a private runtime, so a setup fault does not cost a rerun.
+
 On the local Windows host, a [full parallel run](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/927)
 [reported on 2026-12-15](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/902#issuecomment-7744928082)
 took 19m 42s (8,205 passed, 8 skipped). The [2026-08-10 measurements](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/commit/8b5231ab5505c54e3a1ec987092124b90a4bf420)
