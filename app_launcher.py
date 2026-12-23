@@ -54,6 +54,7 @@ def main():
     # Honour HT_PORT so the packaged smoke can serve on a port it has confirmed
     # is free. This is the bootloader launch path; app.py's __main__ is the other.
     from utils.config import runtime_port
+    from utils.db_isolation import REFUSED_EXIT_CODE, DatabaseIsolationError
     port = runtime_port()
 
     print("\n" + "="*50)
@@ -101,6 +102,10 @@ def main():
         )
     except KeyboardInterrupt:
         print("\nShutting down...")
+    except DatabaseIsolationError as e:
+        # Only a test or an agent run can get here, and neither can press Enter.
+        print(f"\n  {e}")
+        sys.exit(REFUSED_EXIT_CODE)
     except Exception as e:
         print("\n" + "="*50)
         print("  ERROR: Application failed to start!")

@@ -8,6 +8,7 @@ from pathlib import Path
 
 import utils.config
 from utils.database import QUARANTINE_MARKER, QUARANTINE_STAMP_FORMAT
+from utils.db_isolation import require_database
 from utils.logger import get_logger
 from utils.schema_registry import OWNED_TABLES_DROP_ORDER
 
@@ -103,6 +104,7 @@ def create_startup_backup(*, require_user_data: bool = False) -> Path | None:
         return None
 
     live_db_path = Path(utils.config.DB_FILE).resolve()
+    require_database(live_db_path, "back up the database")
     if not live_db_path.exists():
         return None
 

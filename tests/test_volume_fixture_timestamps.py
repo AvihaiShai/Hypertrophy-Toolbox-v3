@@ -217,8 +217,10 @@ def test_refuses_a_relative_shard_root(artifacts, schema_template, api, monkeypa
 
 def test_refuses_a_hard_linked_database(database, api, monkeypatch, capsys):
     path, ids = database
+    # Read first: the app itself refuses a hard-linked database in a test process.
+    payload = [entry(api, ids["sparse"], TIE)]
     os.link(path, path.with_name("alias.db"))
-    assert_refused(path, [entry(api, ids["sparse"], TIE)], CANONICAL, monkeypatch, capsys)
+    assert_refused(path, payload, CANONICAL, monkeypatch, capsys)
 
 
 def test_refuses_db_file_naming_another_database(database, api, monkeypatch, capsys):

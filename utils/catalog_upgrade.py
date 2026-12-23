@@ -42,6 +42,7 @@ from pathlib import Path
 import utils.config
 from utils.catalog_seed import resolve_catalog_seed_path
 from utils.database import DatabaseHandler, migration_transaction
+from utils.db_isolation import require_source
 from utils.logger import get_logger
 
 logger = get_logger()
@@ -120,6 +121,7 @@ def _catalog_content_hash(connection: sqlite3.Connection) -> str:
 
 def _read_seed_catalog(seed: Path, *, private_copy: bool = False) -> tuple[dict, dict, str]:
     """Return the shipped exercises, their isolated muscles, and the hash."""
+    require_source(seed)
     options = "?mode=ro&immutable=1" if private_copy else "?mode=ro"
     with closing(
         sqlite3.connect(seed.resolve().as_uri() + options, uri=True)

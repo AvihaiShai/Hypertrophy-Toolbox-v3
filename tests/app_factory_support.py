@@ -12,7 +12,10 @@ from collections.abc import Callable
 from hashlib import sha256
 from pathlib import Path
 
+from utils import db_isolation
+
 ROOT = Path(__file__).resolve().parents[1]
+ISOLATION_VARIABLES = (db_isolation.ISOLATION_ENV, db_isolation.RUN_ENV, db_isolation.TOKEN_ENV)
 REQUEST_ID = re.compile(r"^req_[0-9a-f]{16}$")
 
 # (step name, positional args, keyword args, utils.config.DB_FILE at the call)
@@ -51,14 +54,18 @@ def install_runtime_steps(
 
     for name, result in results.items():
         monkeypatch.setattr(runtime_init, name, recorder(name, result))
+    # The recorded steps read no installation, so a startup without an explicit
+    # database cannot reach this checkout's own one. Tell the isolation check.
+    monkeypatch.setattr(runtime_init, "installation_root", lambda: database.parent)
     return calls
 
 
 def probe_env(**overrides: str) -> dict[str, str]:
-    """Keep host necessities and private caches; reset application settings."""
+    """Keep host necessities, private caches and the isolation run; reset application settings."""
     env = {
         name: value for name, value in os.environ.items()
-        if name not in ("TESTING", "DB_FILE") and not name.startswith("HT_")
+        if name not in ("TESTING", "DB_FILE")
+        and (not name.startswith("HT_") or name in ISOLATION_VARIABLES)
     }
     env.update(overrides)
     return env
