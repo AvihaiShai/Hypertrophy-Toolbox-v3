@@ -601,42 +601,67 @@ def test_shell_quotes(host: str, case_id: str, tool: object, command: str, reaso
 # #997 review. A refusal must not point the agent around the guard. A command
 # moved into a script file is outside what the hook can read, and CLAUDE.md
 # says to stop and report a refusal. A file is offered for literal text only.
+# The whole text is pinned: checking for a few banned words let new advice
+# such as "run it through python -c" pass unnoticed.
 STOP_AND_REPORT = (
     "Do not move the command into a script file or another wrapper to avoid "
     "this check; stop and report it"
 )
-# (case id, tool, command, start of the text the refusal echoes, reason, offers a file)
+BACKTICK_GUIDANCE = (
+    f"{BACKTICK}. Write a substitution as $(...) so it is checked. For literal text, "
+    f"use single quotes or pass it from a file with -F or --body-file. {STOP_AND_REPORT}"
+)
+HERE_STRING_GUIDANCE = (
+    f"{HERE_STRING}. For literal text, pass it from a file with -F or --body-file. "
+    "A here-string is accepted only in a PowerShell command, with ASCII quote "
+    "delimiters, without its opening quote character in the body, and without $ or "
+    f"a backtick in the expandable form. {STOP_AND_REPORT}"
+)
+CMD_QUOTE_GUIDANCE = f"{CMD_QUOTE}. {STOP_AND_REPORT}"
+# With no known shell a backtick reuses an older refusal, which gives no advice.
+AMBIGUOUS_GUIDANCE = "ambiguous quoting without a known shell"
+# (case id, tool, command, start of the text the refusal echoes, whole guidance before it)
 REFUSAL_GUIDANCE = [
-    ("backtick", "Bash", "echo `date`", "echo `date`", BACKTICK, True),
-    ("here-string", "PowerShell", "Write-Output @'\ndon't\n'@", "Write-Output @'", HERE_STRING, True),
-    ("here-string-unknown", "Other", "Write-Output @'\ntext\n'@", "Write-Output @'", HERE_STRING, True),
-    ("cmd", "Bash", "cmd /c \"echo 'a'\"", "echo 'a'", CMD_QUOTE, False),
-    ("cmd-backtick", "PowerShell", "cmd /c 'for /f \"usebackq\" %i in (`ver`) do echo %i'", "for /f", CMD_QUOTE, False),
+    ("backtick", "Bash", "echo `date`", "echo `date`", BACKTICK_GUIDANCE),
+    ("backtick-escaped", "Bash", r'echo "\`date\`"', "echo ", BACKTICK_GUIDANCE),
+    ("backtick-nested", "PowerShell", "bash -c 'echo `date`'", "echo `date`", BACKTICK_GUIDANCE),
+    ("backtick-unknown", "Other", "echo `date`", "echo `date`", AMBIGUOUS_GUIDANCE),
+    ("here-string", "PowerShell", "Write-Output @'\ndon't\n'@", "Write-Output @'", HERE_STRING_GUIDANCE),
+    ("here-string-expandable", "PowerShell", 'Write-Output @"\n$name\n"@', 'Write-Output @"', HERE_STRING_GUIDANCE),
+    ("here-string-typographic", "PowerShell", "Write-Output @\u2018\ntext\n\u2018@", "Write-Output @", HERE_STRING_GUIDANCE),
+    ("here-string-unknown", "Other", "Write-Output @'\ntext\n'@", "Write-Output @'", HERE_STRING_GUIDANCE),
+    ("cmd", "Bash", "cmd /c \"echo 'a'\"", "echo 'a'", CMD_QUOTE_GUIDANCE),
+    ("cmd-backtick", "PowerShell", "cmd /c 'for /f \"usebackq\" %i in (`ver`) do echo %i'", "for /f", CMD_QUOTE_GUIDANCE),
 ]
 
 
 @pytest.mark.parametrize("host", HOSTS)
 @pytest.mark.parametrize(
-    "case_id,tool,command,echo,reason,offers_file", REFUSAL_GUIDANCE, ids=[row[0] for row in REFUSAL_GUIDANCE]
+    "case_id,tool,command,echo,expected", REFUSAL_GUIDANCE, ids=[row[0] for row in REFUSAL_GUIDANCE]
 )
-def test_refusal_guidance_stops_instead_of_relocating_the_command(
-    host: str, case_id: str, tool: str, command: str, echo: str, reason: str, offers_file: bool
+def test_refusal_guidance_is_pinned_and_never_relocates_the_command(
+    host: str, case_id: str, tool: str, command: str, echo: str, expected: str
 ) -> None:
     proc = invoke(host, drive_token_payload(command, tool_name=tool), "agent")
     assert proc.returncode == 2, proc.stderr
     # The guidance is everything before the echoed command.
     guidance, echoed, _ = proc.stderr.partition(": " + echo)
     assert echoed, proc.stderr
-    assert guidance.startswith(f"Blocked by agent guard: {reason}. "), proc.stderr
-    assert guidance.endswith(STOP_AND_REPORT), proc.stderr
-    # Outside that sentence a file may appear only as the place for literal
-    # text. A cmd body is a command, so its refusal offers no file at all.
-    advice = guidance[: -len(STOP_AND_REPORT)].lower()
-    assert ("file" in advice) == offers_file, proc.stderr
-    if offers_file:
-        assert "for literal text" in advice, proc.stderr
-    assert "script" not in advice, proc.stderr
-    assert "without cmd" not in advice, proc.stderr
+    assert guidance == f"Blocked by agent guard: {expected}", proc.stderr
+
+
+def test_pinned_refusal_guidance_offers_a_file_for_literal_text_only() -> None:
+    """The rule the pinned texts must keep, so editing a text and its pin together still trips."""
+    for guidance in (BACKTICK_GUIDANCE, HERE_STRING_GUIDANCE, CMD_QUOTE_GUIDANCE):
+        assert guidance.endswith(STOP_AND_REPORT), guidance
+        advice = guidance[: -len(STOP_AND_REPORT)]
+        assert "script" not in advice.lower(), guidance
+        # A file appears only in the sentence that starts "For literal text".
+        for sentence in advice.split(". "):
+            assert ("file" in sentence.lower()) == sentence.startswith("For literal text"), sentence
+    # A cmd body is a command, so its refusal offers no alternative at all.
+    assert CMD_QUOTE_GUIDANCE == f"{CMD_QUOTE}. {STOP_AND_REPORT}"
+    assert "file" not in AMBIGUOUS_GUIDANCE and "script" not in AMBIGUOUS_GUIDANCE
 
 
 # Malformed or unrecognised payloads must fail CLOSED: any exit code other than

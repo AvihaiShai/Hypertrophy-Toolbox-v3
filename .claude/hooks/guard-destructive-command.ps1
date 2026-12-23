@@ -281,9 +281,10 @@ function Read-BashAnsiQuote([string]$text, [int]$start) {
     return @{ Error = "unbalanced quoting; the command cannot be classified: $text" }
 }
 
-# Closes every #997 refusal. A command moved into a script file is outside what
-# this guard can read, so no refusal may offer one as a way to run it. A file
-# is offered for literal text only (a message or a body).
+# Ends the backtick, here-string and cmd refusals (#997). A command moved into
+# a script file is outside what this guard can read, so none of the three may
+# offer one as a way to run it. A file is offered for literal text only (a
+# message or a body). tests/test_guard_destructive_command.py pins each text.
 $stopAndReport = 'Do not move the command into a script file or another wrapper to avoid this check; stop and report it'
 
 # PowerShell also takes these typographic quotes as string delimiters, and any
@@ -309,7 +310,7 @@ function Get-HereStringRefusal([string]$after, [char]$opener, [string]$shell) {
         $after[$close] -eq $opener -and $after[$close - 1] -in @("`r", "`n") -and
         $after[$close + 1] -eq '@' -and
         -not ($opener -eq '"' -and $after.Substring(0, $close) -match '[$`]')) { return $null }
-    return 'here-string cannot be classified. For literal text, pass it from a file with -F or --body-file, or keep the opening quote character out of the body and $ and backticks out of the expandable form. ' + $stopAndReport
+    return 'here-string cannot be classified. For literal text, pass it from a file with -F or --body-file. A here-string is accepted only in a PowerShell command, with ASCII quote delimiters, without its opening quote character in the body, and without $ or a backtick in the expandable form. ' + $stopAndReport
 }
 
 function Split-Segments([string]$text, [string]$shell, [switch]$DriveWords) {
