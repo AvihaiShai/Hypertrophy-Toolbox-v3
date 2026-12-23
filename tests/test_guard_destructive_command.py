@@ -23,7 +23,10 @@ Outcome vocabulary matches the PreToolUse contract:
 
 The guard's contract is "confidently classified, or denied". Syntax it cannot
 parse -- unbalanced quoting, base64 `-EncodedCommand`, nesting past depth 4 --
-denies rather than being guessed at.
+denies rather than being guessed at. So does syntax it does not model (#997):
+a Bash backtick outside single quotes, a PowerShell here-string that holds a
+quote of its opener's kind or, in the expandable form, any `$` or backtick, and
+a `cmd /c` body that holds an apostrophe or a backtick.
 
 Two limitations are deliberate, and are limitations rather than oversights:
 
@@ -435,6 +438,9 @@ def test_guard_outcome(host: str, command: str, profile: str, expected: str) -> 
 # neither a parser failure nor a fail-closed exception can satisfy the case.
 PUSH = "subagents do not push"
 UNBALANCED = "unbalanced quoting;"
+BACKTICK = "backtick command substitution cannot be classified"
+HERE_STRING = "here-string cannot be classified"
+CMD_QUOTE = "cmd command with an apostrophe or backtick cannot be classified"
 QUOTE_CASES = [
     ("plain", "Bash", 'echo "ok"', None),
     ("embedded", "Bash", r'echo "a\"b"', None),
@@ -512,6 +518,70 @@ QUOTE_CASES = [
     ("ansi-encoded", "Bash", r"$'\x72m' -rf x", "unsupported ANSI-C escape"),
     ("ansi-continued", "Bash", "echo $\\\n" + r"'\'' ; git push ; '\'", PUSH),
     ("ansi-ps", "PowerShell", r"echo $'a\' ; git push", PUSH),
+    # #997. Refusals only: Bash backticks, here-strings the scan would misread, cmd bodies with apostrophes.
+    ("bt-bare", "Bash", "echo `git push`", BACKTICK),
+    ("bt-dq", "Bash", 'echo "`git push`"', BACKTICK),
+    ("bt-ps-bash", "PowerShell", "bash -c 'echo `git push`'", BACKTICK),
+    ("bt-msys", "Bash", "x=`MSYS_NO_PATHCONV=1 git status`", BACKTICK),
+    ("bt-export", "Bash", "echo `export MSYS2_ARG_CONV_EXCL=*`", BACKTICK),
+    ("bt-in-sub", "Bash", "echo $(echo `git push`)", BACKTICK),
+    ("bt-eval", "Bash", "eval 'echo `git push`'", BACKTICK),
+    ("bt-escaped", "Bash", r'echo "\`git push\`"', BACKTICK),
+    ("bt-unknown", "Other", "echo `git push`", "ambiguous quoting"),
+    ("bt-sq-literal", "Bash", "printf '%s' 'use `git push` here'", None),
+    ("bt-ansi-literal", "Bash", r"printf $'a `git push` b'", None),
+    ("bt-ps-escape", "PowerShell", 'Write-Output "a`tb"', None),
+    ("bt-ps-continuation", "PowerShell", "Write-Output a `\n b", None),
+    ("bt-cmd-literal", "Bash", "cmd /c 'echo a`b'", CMD_QUOTE),
+    ("bt-cmd-dq-live", "Bash", 'cmd /c "echo a`b"', BACKTICK),
+    ("hs-sq-hide", "PowerShell", "Write-Output @'\n'\n'@ ; git push ; Write-Output `'", HERE_STRING),
+    ("hs-dq-hide", "PowerShell", 'Write-Output @"\n"\n"@ ; git push ; Write-Output `"', HERE_STRING),
+    ("hs-sq-msys", "PowerShell", "Write-Output @'\n'\n'@ ; $env:MSYS_NO_PATHCONV = 1 ; Write-Output `'", HERE_STRING),
+    ("hs-sq-apostrophe", "PowerShell", "Write-Output @'\ndon't\n'@", HERE_STRING),
+    ("hs-sq-unterminated", "PowerShell", "Write-Output @'\ntext", HERE_STRING),
+    ("hs-sq-indented-close", "PowerShell", "Write-Output @'\ntext\n '@", HERE_STRING),
+    ("hs-sq-then-push", "PowerShell", "Write-Output @'\ntext\n'@ ; git push", PUSH),
+    ("hs-dq-sub-push", "PowerShell", 'Write-Output @"\n$(git push)\n"@', HERE_STRING),
+    ("hs-smart-close", "PowerShell", "Write-Output @'\nx\n\u2019@ ; git push ; Write-Output \n'@ ; Write-Output `'", HERE_STRING),
+    ("hs-smart-open", "PowerShell", "Write-Output @\u2018\n'\n\u2019@ ; git push ; Write-Output `'", HERE_STRING),
+    ("hs-dq-footer-in-sub", "PowerShell", 'Write-Output @"\n$(\n"@ ; git push ; Write-Output "\n)"', HERE_STRING),
+    ("hs-sq-clean", "PowerShell", "git commit -m @'\nSubject line\n\nBody with \"double\" quotes; and git push text\n'@", None),
+    ("hs-dq-clean", "PowerShell", 'Write-Output @"\nit\'s fine\n"@', None),
+    ("hs-sq-crlf", "PowerShell", "Write-Output @'\r\ntext\r\n'@", None),
+    ("hs-sq-trailing-space", "PowerShell", "Write-Output @' \ntext\n'@", None),
+    ("hs-in-dq-string", "PowerShell", 'Write-Output "a @\'\nb"', None),
+    ("hs-not-header", "PowerShell", "Write-Output user@'host'", None),
+    ("hs-bash-literal", "Bash", "echo @'\nx'", None),
+    ("cmd-bash-hide", "Bash", "cmd /c \"echo ' & git push & echo '\"", CMD_QUOTE),
+    ("cmd-ps-hide", "PowerShell", "cmd /c \"echo ' & git push & echo '\"", CMD_QUOTE),
+    ("cmd-k-hide", "Bash", "cmd /k \"echo ' & git push & echo '\"", CMD_QUOTE),
+    ("cmd-pipe-hide", "Bash", "cmd /c \"echo '|git push|echo '\"", CMD_QUOTE),
+    ("cmd-msys-hide", "Bash", "cmd /c \"echo ' & set MSYS_NO_PATHCONV=1 & echo '\"", CMD_QUOTE),
+    ("cmd-fake-dry", "Bash", "cmd /c \"echo ' & git push origin x'-n'y & echo '\"", CMD_QUOTE),
+    ("cmd-nested-bash", "Bash", "cmd /c \"bash -c 'git push'\"", CMD_QUOTE),
+    ("cmd-apostrophe-data", "Bash", "cmd /c \"echo 'git push'\"", CMD_QUOTE),
+    ("cmd-apostrophe-pair", "Bash", "cmd /c \"echo 'a' & echo 'b'\"", CMD_QUOTE),
+    ("cmd-no-apostrophe", "Bash", 'cmd /c "echo a & echo b"', None),
+    ("cmd-child-quotes", "Bash", "cmd /c \"echo ' & bash -c 'git push' & echo '\"", CMD_QUOTE),
+    ("cmd-child-ps", "Bash", "cmd /c \"echo ' & powershell -c git 'push' & echo '\"", CMD_QUOTE),
+    ("cmd-for-f", "Bash", "cmd /c \"for /f %i in ('git push') do echo %i\"", CMD_QUOTE),
+    ("cmd-for-usebackq", "PowerShell", "cmd /c 'for /f \"usebackq\" %i in (`git push`) do echo %i'", CMD_QUOTE),
+    # A refusal must not weaken the drive-token rule: the raw fallback misses a quote-split path.
+    ("bt-drive-split", "Bash", "cat <<A\n'\nA\necho `date` x,\"/d\"/out\ncat <<B\n'\nB\n", BACKTICK),
+    # A backtick before the line break hides the footer from PowerShell and joins $ to ( for the scan.
+    ("hs-dq-joined-sub", "PowerShell", 'Write-Output @"\n$`\n(\n"@ ; git push ; Write-Output "\n)"', HERE_STRING),
+    ("hs-dq-hidden-footer", "PowerShell", "Write-Output @\"\nfoo `\n\"@ '\n\"@ ; git push ; Write-Output `'", HERE_STRING),
+    ("hs-dq-backtick", "PowerShell", 'Write-Output @"\nuse `x` here\n"@', HERE_STRING),
+    # PowerShell reads ${ through to } as one name, across the closing delimiter.
+    ("hs-dq-brace-var", "PowerShell", "echo @\"\n${\n\"@ ' }\n\"@ ; git push ; echo `'", HERE_STRING),
+    ("hs-dq-variable", "PowerShell", 'Write-Output @"\nhello $name\n"@', HERE_STRING),
+    # An arithmetic shift the heredoc reading mistakes must stay allowed.
+    ("shift-line", "Bash", "y=$(echo $((1<<2))\necho hi)", None),
+    ("hs-sq-backtick", "PowerShell", "Write-Output @'\nuse `x` here `\n'@ ; Write-Output ok", None),
+    ("hs-unknown", "Other", "Write-Output @'\ntext\n'@", HERE_STRING),
+    # Moved from GIT_RM_DRY_RUN_GRAMMAR: PowerShell hands git the escaped --no-dry-run.
+    ("rm-ps-escape", "PowerShell", "git rm -n x `--no-dry-run", "subagents do not run git rm"),
+    ("rm-bash-backtick", "Bash", "git rm -n x `--no-dry-run", BACKTICK),
 ]
 
 
@@ -809,7 +879,8 @@ GIT_RM_DRY_RUN_GRAMMAR = [
     ("git rm -n x \\--no-dry-run", False),
     ("git rm -n x $'--no-dry-run'", False),
     ("git rm -n {--no-dry-run,x}", False),
-    ("git rm -n x `--no-dry-run", False),
+    # The PowerShell backtick form is the QUOTE_CASES row "rm-ps-escape": this
+    # table sends Bash, where a backtick is now refused before the rm grammar.
     ("git rm -n x,--no-dry-run", False),
     ("git rm -n *", False),
     ("echo --no-dry-run | xargs git rm -n x", False),

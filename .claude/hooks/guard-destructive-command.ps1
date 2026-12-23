@@ -39,6 +39,10 @@ docs/msys_destination_validation/PLANNING.md.
 
 Contract: confidently classified, or denied. Syntax this guard cannot parse
 (unbalanced quoting, base64 -EncodedCommand, nesting past depth 4) denies.
+So does syntax it does not model (#997): a Bash backtick outside single
+quotes, escaped or not; a PowerShell here-string that holds a quote of its
+opener's kind (ASCII or typographic) or, in the expandable form, any $ or
+backtick; and a cmd /c or /k body that holds an apostrophe or a backtick.
 That extends to this script's own arguments and to the payload: a malformed
 -GuardProfile registration and every string field of tool_input except
 description are classified, never ignored.
@@ -277,6 +281,32 @@ function Read-BashAnsiQuote([string]$text, [int]$start) {
     return @{ Error = "unbalanced quoting; the command cannot be classified: $text" }
 }
 
+# PowerShell also takes these typographic quotes as string delimiters, and any
+# of them closes a here-string. Built from code points: this file is ASCII.
+$hereStringSingles = "'" + [char]0x2018 + [char]0x2019 + [char]0x201A + [char]0x201B
+$hereStringDoubles = '"' + [char]0x201C + [char]0x201D + [char]0x201E
+$hereStringQuotes = $hereStringSingles + $hereStringDoubles
+
+function Get-HereStringRefusal([string]$after, [char]$opener, [string]$shell) {
+    # $after follows @' or @". Quote characters are literal inside a
+    # here-string, but the scan toggles on each one. It reads the here-string
+    # as PowerShell does only when the first quote after the header is the
+    # closing delimiter: the opener itself, at the start of a line, before @.
+    # An expandable body is refused for any $ or backtick: ${ runs on to its }
+    # across the closing delimiter, and a backtick before the line break hides
+    # that delimiter from PowerShell. What is left is literal text.
+    # Returns $null when there is no header or the two readings agree.
+    if ($after -notmatch '\A[^\S\r\n]*[\r\n]') { return $null }
+    $family = $hereStringSingles
+    if ($hereStringDoubles.IndexOf($opener) -ge 0) { $family = $hereStringDoubles }
+    $close = $after.IndexOfAny($family.ToCharArray())
+    if ($shell -eq 'PowerShell' -and $opener -in @("'", '"') -and $close -gt 0 -and
+        $after[$close] -eq $opener -and $after[$close - 1] -in @("`r", "`n") -and
+        $after[$close + 1] -eq '@' -and
+        -not ($opener -eq '"' -and $after.Substring(0, $close) -match '[$`]')) { return $null }
+    return 'here-string cannot be classified; write the text to a file, or keep its own quote character out of it and $ and backticks out of the expandable form'
+}
+
 function Split-Segments([string]$text, [string]$shell, [switch]$DriveWords) {
     # Quote-aware split into segments (on unquoted ; && || | & newline) and
     # tokens (on unquoted whitespace). Quote characters are removed, so a
@@ -318,6 +348,20 @@ function Split-Segments([string]$text, [string]$shell, [switch]$DriveWords) {
     for ($characterIndex = 0; $characterIndex -lt $text.Length; $characterIndex++) {
         $ch = $text[$characterIndex]
         $next = $text[$characterIndex + 1]
+        # #997: these two rules only refuse. They never change how accepted
+        # text is read, so they cannot open a new way past the scan below.
+        if ($ch -eq '`' -and $quote -ne "'") {
+            # A Bash backtick body is a command this scan would not classify.
+            if ($shell -eq 'Bash') {
+                return @{ Backtick = $true; Error = 'backtick command substitution cannot be classified; use $(...), or single quotes or a file for literal text: ' + $text }
+            }
+            if ($shell -eq 'Unknown') { $ambiguous = $true }
+        }
+        if ($ch -eq '@' -and $quote -eq [char]0 -and $null -ne $next -and
+            $shell -in @('PowerShell', 'Unknown') -and $hereStringQuotes.IndexOf($next) -ge 0) {
+            $refusal = Get-HereStringRefusal $text.Substring($characterIndex + 2) $next $shell
+            if ($refusal) { return @{ Error = "$refusal`: $text" } }
+        }
         $escape = $ch -eq '\' -or $ch -eq '`'
         if ($shell -eq 'Unknown' -and $escape -and $quote -ne "'" -and
             ($next -eq '"' -or ($next -eq '$' -and $text[$characterIndex + 2] -eq '(') -or
@@ -786,6 +830,15 @@ function Invoke-CommandScan([string]$command, [int]$depth, [string]$shell) {
         return
     }
 
+    # #997: cmd reads an apostrophe as an ordinary character, so & and |
+    # between two of them still separate commands, while a program cmd starts
+    # may group its arguments with them. No single reading covers both, and
+    # for /f runs the text between apostrophes or backticks. Refuse them all.
+    if ($shell -eq 'cmd' -and $command -match "['``]") {
+        [void]$script:denials.Add("cmd command with an apostrophe or backtick cannot be classified; run it without cmd or from a script file: $command")
+        return
+    }
+
     $parsed = Split-Segments $command $shell
     if ($parsed.Error) {
         [void]$script:denials.Add($parsed.Error)
@@ -1142,7 +1195,11 @@ function Invoke-DriveTokenScan([string]$text, [string]$region, [int]$depth, [boo
     # word before its positions are read.
     $parsed = Split-Segments $work 'Bash' -DriveWords
     if ($parsed.Error) {
-        # Unparseable: every token is refused (fail closed).
+        # Unparseable: every token is refused (fail closed). The raw pattern
+        # misses a token split by quotes. The backtick refusal can stop text
+        # that used to parse here, so it denies by itself; the older failures
+        # keep their raw scan only, or an arithmetic << would deny.
+        if ($parsed.Backtick) { [void]$script:denials.Add($parsed.Error) }
         Add-DriveTokenRawRefusals $work $conservative $hints
         return
     }
