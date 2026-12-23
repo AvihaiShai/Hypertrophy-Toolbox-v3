@@ -239,6 +239,17 @@ def _draft_effort(raw_rir: Any, raw_rpe: Any) -> tuple[int, float, Optional[str]
     return DEFAULT_ESTIMATE["rir"], DEFAULT_ESTIMATE["rpe"], "default"
 
 
+def log_draft_effort(row: dict[str, Any]) -> tuple[int, float, Optional[str], list[str]]:
+    """Resolve one source at a time and report which planned fields supplied the draft."""
+    rir, rpe, derived = _draft_effort(row["scored_rir"], row["scored_rpe"])
+    if derived != "default":
+        return rir, rpe, derived, []
+
+    rir, rpe, derived = _draft_effort(row["planned_rir"], row["planned_rpe"])
+    planned = [] if derived == "default" else [field for field in ("rir", "rpe") if field != derived]
+    return rir, rpe, derived, planned
+
+
 def _lookup_last_logged(
     exercise_row: dict[str, Any], db: DatabaseHandler, *, system: str = "metric"
 ) -> Optional[dict[str, Any]]:
@@ -283,17 +294,10 @@ def _lookup_last_logged(
             sets = int(default["sets"])
             default_fields.append("sets")
 
-        effort = {
-            field: row[f"scored_{field}"] if row[f"scored_{field}"] is not None else row[f"planned_{field}"]
-            for field in ("rir", "rpe")
-        }
-        rir, rpe, derived = _draft_effort(effort["rir"], effort["rpe"])
+        rir, rpe, derived, planned_effort = log_draft_effort(row)
+        planned_fields.extend(planned_effort)
         if derived == "default":
             default_fields.extend(("rir", "rpe"))
-        else:
-            planned_fields.extend(
-                field for field in effort if field != derived and row[f"scored_{field}"] is None
-            )
 
         return {
             "weight": weight,

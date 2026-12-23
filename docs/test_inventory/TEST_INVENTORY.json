@@ -256,7 +256,7 @@
     "total_tests": 1368
   },
   "pytest": {
-    "collected_deterministic": 6963,
+    "collected_deterministic": 6969,
     "deterministic_files": 188,
     "environment_dependent_files": [
       {
@@ -723,7 +723,7 @@
       },
       {
         "file": "tests/test_profile_estimator_log_source.py",
-        "tests": 38
+        "tests": 44
       },
       {
         "file": "tests/test_profile_estimator_reference_match.py",
