@@ -311,6 +311,23 @@ def session(folder: Path, token: str = "0" * 32) -> dict[str, str]:
     }
 
 
+def test_exec_can_seed_the_database_and_stops_if_that_fails(server, tmp_path):
+    def execute(seed: str, folder: str):
+        return owner_command(
+            server, "exec", "--seed", seed, "--folder", str(tmp_path / folder), "--", sys.executable, "-c", REPORT, "0",
+        )
+
+    result = execute("functional", "run")
+    assert result.returncode == 0, result.stderr
+    seeded, command = result.stdout.splitlines()
+    assert seeded == f"seeded {json.loads(command)['DB_FILE']}"
+
+    # This installation has no visual seeder.
+    result = execute("visual", "unseeded")
+    assert result.returncode != 0 and not result.stdout
+    assert (tmp_path / "unseeded" / "private").is_dir()
+
+
 def test_the_server_of_a_direct_run_creates_it_and_leaves_nobody_able_to_delete_it(server, tmp_path):
     env = session(tmp_path / "run")
     result = owner_command(server, "serve", "--seed", "functional", env=env)

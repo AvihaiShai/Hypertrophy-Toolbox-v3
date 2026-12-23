@@ -1,7 +1,7 @@
 # e2e/ — Orientation
 
 ## Purpose
-Playwright Chromium specs covering UI flows end-to-end. `playwright.config.ts` auto-starts Flask via `.venv/Scripts/python.exe app.py` on port 5000; serial execution (`fullyParallel: false`).
+Playwright Chromium specs covering UI flows end-to-end. `playwright.config.ts` auto-starts Flask through `scripts/run_isolated.py serve` on port 5000; serial execution (`fullyParallel: false`).
 
 Per-spec coverage map: `.claude/rules/testing.md`. Generated test counts: `docs/test_inventory/TEST_INVENTORY.md`.
 
@@ -18,11 +18,12 @@ Per-spec coverage map: `.claude/rules/testing.md`. Generated test counts: `docs/
 - `PW_REUSE_SERVER=1` reuses an already-running Flask process.
 
 ## Database isolation (web-server command)
-- The suite runs against an **isolated throwaway DB**, never the developer's live `data/database.db`. `playwright.config.ts` points `webServer.env.DB_FILE` at `artifacts/e2e/database.e2e.db` and the `webServer.command` seeds it *before* launching the app: `prepare_e2e_db.py --output <db> && python app.py`.
+- Every session runs in its own new [isolation run](../docs/E2E_TESTING.md#isolation-runs), never against the developer's live `data/database.db`. `scripts/playwright-run.cjs` chooses the folder while the config loads. The `webServer.command`, `scripts/run_isolated.py serve`, owns the run, seeds its database and then starts the app.
+- `scripts/playwright-run.cjs` also refuses an output or report folder that holds earlier results, because Playwright clears those without asking. A new output setting or reporter belongs in `effectiveOutputs()`.
 - Seeding lives in the web-server command (not `globalSetup`) on purpose: Playwright starts `webServer` **before** `globalSetup`, so seeding in `globalSetup` races `app.py`'s first DB open (fails in CI on a fresh checkout).
 - `e2e/scripts/prepare_e2e_db.py` snapshots the committed seed (`fixtures/database.visual.seed.db`), applies migrations, ensures the learned-calibration tables exist, then **wipes all user-state** (profile, reference lifts, plan, logs, calibration, backups) — full exercise catalog preserved. Every run starts from an identical clean slate; tests must not depend on ambient saved data.
-- With `PW_REUSE_SERVER=1` and a server already running, the command (and reseed) is skipped — the reused server owns its own DB.
-- **Three fixture scripts write to the throwaway DB directly and refuse anything else.** `e2e/scripts/seed_backup_acceptance_rows.py` (Backup acceptance), `e2e/scripts/set_volume_fixture_timestamps.py` (the three History cutoff tests in `volume-splitter.spec.ts`) and `e2e/scripts/set_fatigue_log_timestamps.py` (the two week-boundary tests in `fatigue.spec.ts`) share one set of checks: a newly started server, a canonical single-link file under `artifacts/`, and `DB_FILE` (if exported) naming the same file as `PW_DB_PATH`. Those tests therefore fail on purpose, with a `Refused: …` message, under `PW_REUSE_SERVER=1` or in any shell that exports a different `DB_FILE`. The Volume script also accepts the local shard launcher's `shard-N/database.e2e.db`, and the Fatigue script accepts the same databases by calling the Volume script's check (so its refusals carry the Volume fixture's name); the Backup script does not.
+- With `PW_REUSE_SERVER=1` and a server already running, the command (and reseed) is skipped. The tests then write to whatever database that server has, so **leave it unset**: isolation does not cover it yet (#1031).
+- **Three fixture scripts write to the throwaway DB directly and refuse anything else.** `e2e/scripts/seed_backup_acceptance_rows.py` (Backup acceptance), `e2e/scripts/set_volume_fixture_timestamps.py` (the three History cutoff tests in `volume-splitter.spec.ts`) and `e2e/scripts/set_fatigue_log_timestamps.py` (the two week-boundary tests in `fatigue.spec.ts`) share one set of checks: a newly started server, a canonical single-link file under `artifacts/` that belongs to the session's isolation run, and `DB_FILE` naming the same file as `PW_DB_PATH`, which the config sets. Those tests therefore fail on purpose, with a `Refused: …` message, under `PW_REUSE_SERVER=1`. The Fatigue script calls the Volume script's check, so its refusals carry the Volume fixture's name.
 - `nav-dropdown.spec.ts` uses a real Playwright click for `#darkModeToggle`; keep it that way so desktop navbar actionability stays guarded. `workout-plan.spec.ts` still dispatches `#muscleModeToggle` because that broader workflow has its own historical layout note.
 
 ## CI inclusion contract (`e2e-functional-shard` matrix + `e2e-functional` gate / `e2e-backup` jobs)

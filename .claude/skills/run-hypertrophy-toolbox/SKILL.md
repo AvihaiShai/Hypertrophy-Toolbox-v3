@@ -5,9 +5,9 @@ argument-hint: [optional flow to verify]
 ---
 
 Run from the current checkout root. Record `git status --short` before launch.
-Use the private virtual environment. Never use personal data without explicit
-owner approval. Setting only `HT_RUNTIME_DIR` can migrate the checkout database
-or fall back to it on failure. An explicit `DB_FILE` skips that migration.
+Use the private virtual environment. Never use personal data. The app runs in an
+[isolation run](../../rules/database.md#isolation-of-tests-agents-and-tools-utilsdb_isolationpy)
+of its own. Started any other way from an agent shell, it refuses with exit code 86.
 
 1. Run this whole block in one dedicated background PowerShell 7 task. Keep its
    task handle and record the printed shell PID and port. Pick a different free
@@ -16,8 +16,7 @@ or fall back to it on failure. An explicit `DB_FILE` skips that migration.
    ```powershell
    $ErrorActionPreference = 'Stop'
    $root = (Get-Location).Path
-   $env:HT_RUNTIME_DIR = Join-Path $root ("artifacts\agent-" + [guid]::NewGuid())
-   $env:DB_FILE = Join-Path $env:HT_RUNTIME_DIR 'data\database.db'
+   $run = Join-Path $root ("artifacts\agent-" + [guid]::NewGuid())
    [int]$port = 5071
    if ($port -lt 1 -or $port -gt 65535 -or $port -eq 5000) { throw 'Invalid port' }
    $env:HT_PORT = [string]$port
@@ -25,24 +24,19 @@ or fall back to it on failure. An explicit `DB_FILE` skips that migration.
    $env:FLASK_USE_RELOADER = '0'
 
    $check = & .\scripts\preflight-worktree-environment.ps1 -ApprovedRoot $root `
-       -RuntimeRoot $env:HT_RUNTIME_DIR -DatabasePath $env:DB_FILE | ConvertFrom-Json
+       -RuntimeRoot "$run\private" -DatabasePath "$run\private\data\database.db" | ConvertFrom-Json
    if (!$check.ok) { throw $check.errors }
    $check.paths | Format-List
-   if (Test-Path -LiteralPath $env:HT_RUNTIME_DIR) { throw 'Runtime already exists' }
    if (Get-NetTCPConnection -State Listen | Where-Object LocalPort -eq $port) {
        throw 'Port in use'
    }
    "Shell PID $PID, port $env:HT_PORT"
    $python = Join-Path $root '.venv\Scripts\python.exe'
-   & $python e2e\scripts\prepare_e2e_db.py --output $env:DB_FILE
-   if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $env:DB_FILE -PathType Leaf)) {
-       throw 'Scratch seed failed'
-   }
-   & $python app.py
+   & $python scripts\run_isolated.py exec --seed functional --folder $run -- $python app.py
    ```
 
-2. Check the reported runtime, database and logs are under the fresh scratch
-   directory. Wait for Flask to report `Running on http://127.0.0.1:<port>`.
+2. Check the reported runtime, database and logs are under the printed run
+   folder. Wait for Flask to report `Running on http://127.0.0.1:<port>`.
    In a separate PowerShell call, use the printed port to find the listener.
 
    ```powershell
@@ -65,4 +59,5 @@ or fall back to it on failure. An explicit `DB_FILE` skips that migration.
    PID and creation time match the recorded process before using
    `Stop-Process -Id <recorded-pid>`. Never terminate an unknown process.
    Confirm the port is free, compare `git status --short` with the baseline and
-   report unexpected writes. Keep the scratch runtime out of commits.
+   report unexpected writes. A stopped app keeps its run folder. Keep it out of
+   commits.

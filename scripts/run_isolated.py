@@ -1,14 +1,14 @@
 """Give a command, a browser test session or its server an isolation run of its own.
 
-    python scripts/run_isolated.py exec -- .venv/Scripts/python.exe app.py
+    python scripts/run_isolated.py exec --seed functional -- .venv/Scripts/python.exe app.py
     python scripts/run_isolated.py playwright -- e2e/smoke-navigation.spec.ts
     python scripts/run_isolated.py serve --seed functional        (started by Playwright)
     python scripts/run_isolated.py app --root . --seed probe      (started by a Node script)
 
-``exec`` creates a run, points ``DB_FILE`` and ``HT_RUNTIME_DIR`` into it, and
-runs one command. ``playwright`` creates a run and starts Playwright, whose
-server then owns it. Both delete the run's private data after a pass and keep
-everything after a failure, or with ``--keep``.
+``exec`` creates a run, points ``DB_FILE`` and ``HT_RUNTIME_DIR`` into it, fills
+the database if ``--seed`` is given, and runs one command. ``playwright`` creates
+a run and starts Playwright, whose server then owns it. Both delete the run's
+private data after a pass and keep everything after a failure, or with ``--keep``.
 
 ``serve`` is that server. It seeds the run's database, starts the app and owns
 the run for as long as it lives. A direct ``npx playwright test`` has nobody to
@@ -83,15 +83,21 @@ def requested(folder: Path | None, parent: Path, prefix: str) -> db_isolation.Ti
     return db_isolation.create_run(parent=parent, prefix=prefix)
 
 
-def execute(command: list[str], *, folder: Path | None, keep: bool) -> int:
+def seed_database(seed: str, environment: dict[str, str]) -> int:
+    return call([sys.executable, str(SEEDERS[seed]), "--output", environment["DB_FILE"]], environment)
+
+
+def execute(command: list[str], *, folder: Path | None, keep: bool, seed: str | None = None) -> int:
     ticket = requested(folder, RUNS, "run-")
     run = ticket.run
     db_isolation.claim_run(run)
     print(f"Isolation run: {run.folder}", file=sys.stderr, flush=True)
     resolved = shutil.which(command[0]) or command[0]
+    environment = {**os.environ, **run.environment(), **run_paths(run)}
     code = 1
     try:
-        code = call([resolved, *command[1:]], {**os.environ, **run.environment(), **run_paths(run)})
+        code = seed_database(seed, environment) if seed else 0
+        code = code or call([resolved, *command[1:]], environment)
     finally:
         print(db_isolation.finish_run(ticket, passed=code == 0, keep=keep), file=sys.stderr, flush=True)
         db_isolation.release_run()
@@ -134,14 +140,11 @@ def serve(seed: str) -> int:
         print(f"Isolation run, always kept: {run.folder}", file=sys.stderr, flush=True)
     db_isolation.claim_run(run)
 
-    database = Path(os.environ["DB_FILE"])
+    environment = dict(os.environ)
     db_isolation.require_runtime(
-        Path(os.environ["HT_RUNTIME_DIR"]), database=database, installation=REPO_ROOT,
+        Path(environment["HT_RUNTIME_DIR"]), database=environment["DB_FILE"], installation=REPO_ROOT,
     )
-    seeded = subprocess.run([sys.executable, str(SEEDERS[seed]), "--output", str(database)], cwd=REPO_ROOT)
-    if seeded.returncode:
-        return seeded.returncode
-    return call([sys.executable, str(REPO_ROOT / "app.py")], dict(os.environ))
+    return seed_database(seed, environment) or call([sys.executable, str(REPO_ROOT / "app.py")], environment)
 
 
 def servable(root: Path) -> Path:
@@ -312,6 +315,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         mode = modes.add_parser(name, help=purpose)
         mode.add_argument("--keep", action="store_true", help="keep the private data after a pass too")
         mode.add_argument("--folder", type=Path, help="the run's folder; it must not exist yet")
+        if name == "exec":
+            mode.add_argument("--seed", choices=sorted(SEEDERS), help="fill the run's database first")
         mode.add_argument("arguments", nargs=argparse.REMAINDER)
     modes.add_parser("serve", help="the server of a browser test session").add_argument(
         "--seed", choices=sorted(SEEDERS), required=True,
@@ -329,7 +334,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return request_playwright(arguments, folder=args.folder, keep=args.keep)
     if not arguments:
         parser.error("exec needs a command after --")
-    return execute(arguments, folder=args.folder, keep=args.keep)
+    return execute(arguments, folder=args.folder, keep=args.keep, seed=args.seed)
 
 
 if __name__ == "__main__":

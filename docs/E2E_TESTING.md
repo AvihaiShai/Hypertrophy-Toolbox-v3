@@ -25,6 +25,27 @@ pip install -r requirements.txt
 | `npm run test:e2e:debug` | Run with Playwright Inspector |
 | `npx playwright test e2e/summary-pages.spec.ts --project=chromium` | Run one spec file directly |
 
+## Isolation runs
+
+Every browser session gets a new folder, `artifacts/e2e/run-*`, with its own seeded
+database, runtime, logs and reports. The session cannot use your personal database, and a
+later session cannot overwrite its results. The folder's path is printed.
+
+| Started with | Database and runtime | Logs and reports |
+|---|---|---|
+| `npm run test:e2e` | Deleted after a pass. Kept after a failure | Kept |
+| Direct `npx playwright test`, and the `:ui`, `:headed` and `:debug` commands | Always kept | Kept |
+| `--list` | Creates nothing | None |
+
+- `PW_DB_PATH` chooses another place for the database of a direct `npx` run. Its folder must
+  not exist yet. The npm runner refuses it.
+- `--output`, `TEST_ARTIFACTS_DIR` and the `PLAYWRIGHT_*` output variables still work, but only
+  with a new or empty folder. Playwright clears such a folder without asking, so a folder
+  with results stops the run before anything changes.
+- Leave `PW_REUSE_SERVER` unset. A reused server keeps its own database, which isolation does
+  not cover yet.
+- Nothing deletes old run folders. Remove them yourself when you no longer need them.
+
 ## Browser selection
 
 The project name stays `chromium`. For ordinary local Windows tests and review
@@ -304,8 +325,9 @@ Validated from `package.json`, `playwright.config.ts`, and `scripts/run-playwrig
 - Auto-start server: `app.py` via `.venv\Scripts\python.exe` when present, otherwise `python`
 - Default worker count: `1` unless `PW_WORKERS` is set
 - Reuse existing server: only when `PW_REUSE_SERVER=1` and not on CI
-- HTML report output: `artifacts/playwright/report/`
-- Test-results output: `artifacts/playwright/test-results/`
+- Auto-start owner: `scripts/run_isolated.py serve`, which seeds the database first
+- HTML report output: `reports/playwright/report/` in the [isolation run](#isolation-runs). On CI, `artifacts/playwright/report/`
+- Test-results output: `reports/playwright/test-results/` in the isolation run. On CI, `artifacts/playwright/test-results/`
 - Default retry policy: retries on CI only
 - Default timeout: `30s`
 - Default full-suite script: runs every functional-seed spec first; if that run passes, it runs the three visual-seed specs with `PW_VISUAL_SEED=1` — `visual.spec.ts`, `visual-baseline-thumbnails.spec.ts` and `workout-plan-desktop-contract.spec.ts`

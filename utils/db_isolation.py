@@ -291,7 +291,7 @@ def activate() -> bool:
             _state.isolated = True
             _install_hook()
             atexit.register(_exit_after_refusal)
-            if hasattr(os, "register_at_fork"):
+            if sys.platform != "win32":
                 os.register_at_fork(after_in_child=_forget_ownership)
             # Joining a run from the environment also tells the hook which
             # installation is disposable. A bad run is refused at first use.
