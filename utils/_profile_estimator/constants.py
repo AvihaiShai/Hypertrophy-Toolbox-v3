@@ -326,7 +326,7 @@ KEY_LIFT_TIER: dict[str, Tier] = {
 REP_RANGE_PRESETS = {
     "heavy": {"min_rep": 4, "max_rep": 6, "pct_1rm": 0.85, "rir": 1, "rpe": 9.0},
     "moderate": {"min_rep": 6, "max_rep": 8, "pct_1rm": 0.77, "rir": 2, "rpe": 8.0},
-    "light": {"min_rep": 10, "max_rep": 15, "pct_1rm": 0.65, "rir": 2, "rpe": 7.5},
+    "light": {"min_rep": 10, "max_rep": 15, "pct_1rm": 0.65, "rir": 2, "rpe": 8.0},
 }
 DEFAULT_PREFERENCES = {
     "complex": "heavy",

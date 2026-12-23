@@ -32,6 +32,7 @@ from utils.lift_matching import direct_lift_match
 from utils.movement_patterns import derive_missing_patterns
 from utils.normalization import normalize_equipment, normalize_muscle
 from utils.workout_log import is_assisted_bodyweight_exercise
+from utils.workout_validation import parse_workout_count
 
 logger = get_logger()
 
@@ -227,6 +228,17 @@ def _zero_weight_is_valid(exercise_row: dict[str, Any]) -> bool:
     return bool(direct_key and direct_key.startswith("bodyweight_"))
 
 
+def _draft_effort(raw_rir: Any, raw_rpe: Any) -> tuple[int, float, Optional[str]]:
+    """Resolve the draft before applying defaults and identify any derived field."""
+    rir, _ = parse_workout_count(raw_rir, 0, maximum=10)
+    rpe, _ = parse_workout_count(raw_rpe, 0, maximum=10)
+    if rir is not None:
+        return rir, float(10 - rir), None if rpe == 10 - rir else "rpe"
+    if rpe is not None:
+        return 10 - rpe, float(rpe), "rir"
+    return DEFAULT_ESTIMATE["rir"], DEFAULT_ESTIMATE["rpe"], "default"
+
+
 def _lookup_last_logged(
     exercise_row: dict[str, Any], db: DatabaseHandler, *, system: str = "metric"
 ) -> Optional[dict[str, Any]]:
@@ -271,18 +283,17 @@ def _lookup_last_logged(
             sets = int(default["sets"])
             default_fields.append("sets")
 
-        effort: dict[str, Any] = {}
-        for field in ("rir", "rpe"):
-            if row.get(f"scored_{field}") is not None:
-                effort[field] = row[f"scored_{field}"]
-            elif row.get(f"planned_{field}") is not None:
-                effort[field] = row[f"planned_{field}"]
-                planned_fields.append(field)
-            else:
-                effort[field] = default[field]
-                default_fields.append(field)
-        rir = int(effort["rir"])
-        rpe = float(effort["rpe"])
+        effort = {
+            field: row[f"scored_{field}"] if row[f"scored_{field}"] is not None else row[f"planned_{field}"]
+            for field in ("rir", "rpe")
+        }
+        rir, rpe, derived = _draft_effort(effort["rir"], effort["rpe"])
+        if derived == "default":
+            default_fields.extend(("rir", "rpe"))
+        else:
+            planned_fields.extend(
+                field for field in effort if field != derived and row[f"scored_{field}"] is None
+            )
 
         return {
             "weight": weight,
@@ -302,6 +313,7 @@ def _lookup_last_logged(
                 rir=rir,
                 rpe=rpe,
                 weight_basis=weight_basis,
+                derived=derived,
                 planned_fields=planned_fields,
                 default_fields=default_fields,
             ),
@@ -407,25 +419,25 @@ def _lookup_learned_calibration(
         if row.get("suggested_max_reps") is not None
         else default["max_rep"]
     )
+    rir, rpe, derived = _draft_effort(row.get("suggested_rir"), row.get("suggested_rpe"))
+    # Keep an exact learned pair (including historical half steps) on the
+    # wire. The Plan controls apply the whole-number draft described in the trace.
+    learned_rpe = row.get("suggested_rpe")
+    if (derived == "rpe" and isinstance(learned_rpe, (int, float))
+            and not isinstance(learned_rpe, bool) and 0 <= learned_rpe <= 10):
+        rpe = float(learned_rpe)
     return {
         "weight": weight,
         "sets": default["sets"],
         "min_rep": min_rep,
         "max_rep": max_rep,
-        "rir": (
-            int(row["suggested_rir"])
-            if row.get("suggested_rir") is not None
-            else default["rir"]
-        ),
-        "rpe": (
-            float(row["suggested_rpe"])
-            if row.get("suggested_rpe") is not None
-            else default["rpe"]
-        ),
+        "rir": rir,
+        "rpe": rpe,
         "source": "learned",
         "reason": "learned_calibration",
         "trace": _build_learned_trace(
-            row, weight=weight, reps_low=min_rep, reps_high=max_rep, system=system
+            row, weight=weight, reps_low=min_rep, reps_high=max_rep, system=system,
+            rir=rir, rpe=rpe, derived=derived,
         ),
     }
 

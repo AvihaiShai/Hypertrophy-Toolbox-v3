@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
+import json
 import math
-from typing import Any, Optional
+from typing import Any, Literal, Optional
+
+from flask import Request
 
 from utils.constants import (
     MAX_RIR,
@@ -31,7 +34,7 @@ def _number(value: Any, field_label: str) -> tuple[Optional[float], Optional[str
 
 
 def parse_workout_count(
-    value: Any, minimum: int, label: str = "Reps"
+    value: Any, minimum: int, label: str = "Reps", *, maximum: Optional[int] = None
 ) -> tuple[Optional[int], Optional[str]]:
     """Parse whole-number counts without rounding integers or numeric strings."""
     number_error = f"{label} must be a finite number."
@@ -47,11 +50,70 @@ def parse_workout_count(
         return None, number_error
     if number != number.to_integral_value():
         return None, f"{label} must be a whole number."
+    if maximum is not None and not minimum <= number <= maximum:
+        return None, f"{label} must be between {minimum} and {maximum}."
     if number < minimum:
         return None, f"{label} must be at least {minimum}."
     if number > SQLITE_INTEGER_MAX:
         return None, f"{label} is too large to store."
     return int(number), None
+
+
+def workout_write_json(request: Request, *, update: bool) -> Any:
+    """Preserve effort precision without changing Flask's other JSON types."""
+    data = request.get_json()
+    fields = data.get("updates") if update and isinstance(data, dict) else data
+    if not isinstance(fields, dict):
+        return data
+    keys = [key for key in ("rir", "rpe", "scored_rir", "scored_rpe")
+            if isinstance(fields.get(key), float)]
+    if not keys:
+        return data
+
+    # Flask floats may already have rounded a fraction to an integer or zero.
+    # Re-read the cached body only for such tokens, leaving cached JSON intact.
+    exact = json.loads(request.get_data(), parse_float=str)
+    source = exact["updates"] if update else exact
+    fields = {**fields, **{key: source[key] for key in keys}}
+    return {**data, "updates": fields} if update else fields
+
+
+def parse_effort_pair(
+    fields: dict[str, Any], *, operation: Literal["add", "plan", "log"]
+) -> tuple[dict[str, Optional[int]], Optional[str]]:
+    """Expand an explicit effort edit into both columns for a single write.
+
+    Add treats null as omitted. Only Log permits a clear, and a clear cannot
+    accompany a number. Omitted fields never trigger repairs to stored rows.
+    """
+    rir, rpe = ("scored_rir", "scored_rpe") if operation == "log" else ("rir", "rpe")
+    if rir not in fields and rpe not in fields:
+        return {}, None
+
+    values: dict[str, int] = {}
+    clear = False
+    for key, label in ((rir, "RIR"), (rpe, "RPE")):
+        if key not in fields:
+            continue
+        value = fields[key]
+        if operation == "add" and value is None:
+            continue
+        if operation == "log" and value in (None, ""):
+            clear = True
+            continue
+        number, error = parse_workout_count(value, 0, label, maximum=10)
+        if number is None:
+            return {}, error
+        values[key] = number
+
+    if not values:
+        return {rir: None, rpe: None}, None
+    if clear:
+        return {}, "Cannot clear one effort score and set the other."
+    if rir in values and rpe in values and values[rir] + values[rpe] != 10:
+        return {}, "RIR and RPE must add up to 10."
+    reps_in_reserve = values[rir] if rir in values else 10 - values[rpe]
+    return {rir: reps_in_reserve, rpe: 10 - reps_in_reserve}, None
 
 
 def rep_bound_for_update(

@@ -11,6 +11,7 @@ See ``docs/user_profile/LEARNED_CALIBRATION_PLAN.md``.
 import logging
 import sqlite3
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -147,6 +148,33 @@ def test_non_scored_update_has_no_calibration_block(
     assert "data" not in body or body.get("data") is None
 
 
+@pytest.mark.parametrize(("updates", "expected"), [
+    ({"scored_rir": 0}, (0, 10)),
+    ({"scored_rpe": 9}, (1, 9)),
+    ({"scored_rir": 3, "scored_rpe": 7}, (3, 7)),
+    ({"scored_rir": None}, (None, None)),
+    ({"scored_rpe": ""}, (None, None)),
+])
+def test_effort_recomputes_once_after_commit(
+    client, test_db_path, exercise_factory, workout_plan_factory, workout_log_factory, updates, expected,
+):
+    _seed_exercise(exercise_factory)
+    log_id = _seed_log(workout_plan_factory, workout_log_factory)
+    observed = []
+
+    def observe(exercise, *, db):
+        row = _log_rows(test_db_path)[0]
+        observed.append((exercise, row["scored_rir"], row["scored_rpe"]))
+        return recompute_calibration_after_log(exercise, db=db)
+
+    with patch("utils.workout_log_service.recompute_calibration_after_log", side_effect=observe) as recompute:
+        response = client.post("/update_workout_log", json={"id": log_id, "updates": updates})
+    assert response.status_code == 200
+    recompute.assert_called_once()
+    assert observed == [(SQUAT, *expected)]
+    assert response.get_json()["data"]["calibration"]["mode"] == "off"
+
+
 # --------------------------------------------------------------------------- #
 # A failed calibration write never undoes the log change (#957 P1/P2)
 #
@@ -195,15 +223,17 @@ def _assert_guard_swallowed_trigger_error(caplog, message_prefix: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "updates",
+    ("updates", "expected"),
     [
-        pytest.param({"scored_weight": 110.0}, id="recompute-upserts"),
-        pytest.param({"scored_weight": None}, id="recompute-deletes"),
+        pytest.param({"scored_weight": 110.0}, {"scored_weight": 110.0}, id="recompute-upserts"),
+        pytest.param({"scored_weight": None}, {"scored_weight": None}, id="recompute-deletes"),
+        pytest.param({"scored_rpe": 9}, {"scored_rir": 1, "scored_rpe": 9}, id="paired-effort"),
+        pytest.param({"scored_rir": None}, {"scored_rir": None, "scored_rpe": None}, id="paired-clear"),
     ],
 )
 def test_scored_update_survives_failed_calibration_write(
     client, clean_db, test_db_path, caplog,
-    exercise_factory, workout_plan_factory, workout_log_factory, updates,
+    exercise_factory, workout_plan_factory, workout_log_factory, updates, expected,
 ):
     _seed_exercise(exercise_factory)
     log_id = _seed_log(workout_plan_factory, workout_log_factory)
@@ -215,7 +245,7 @@ def test_scored_update_survives_failed_calibration_write(
     assert [row["exercise_name"] for row in calibration_before] == [SQUAT]
     assert calibration_before[0]["last_log_id"] == log_id
     # The payload differs from the stored log, so an unchanged row cannot pass.
-    assert logs_before[0]["scored_weight"] != updates["scored_weight"]
+    assert all(logs_before[0][key] != value for key, value in expected.items())
 
     _block_calibration_writes(clean_db)
     with caplog.at_level(logging.ERROR, logger=LOGGER_NAME):
@@ -229,7 +259,7 @@ def test_scored_update_survives_failed_calibration_write(
     assert "data" not in body
     _assert_guard_swallowed_trigger_error(caplog, "Calibration recompute failed for log")
 
-    assert _log_rows(test_db_path) == [{**logs_before[0], **updates}]
+    assert _log_rows(test_db_path) == [{**logs_before[0], **expected}]
     assert _calibration_rows(test_db_path) == calibration_before
 
 

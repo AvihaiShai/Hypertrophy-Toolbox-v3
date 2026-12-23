@@ -155,6 +155,7 @@ def _build_log_trace(
     rir: int,
     rpe: float,
     weight_basis: str,
+    derived: Optional[str],
     planned_fields: list[str],
     default_fields: list[str],
 ) -> dict[str, Any]:
@@ -163,7 +164,7 @@ def _build_log_trace(
     else:
         rep_label = f"{reps_low}–{reps_high}"
 
-    if not planned_fields and not default_fields:
+    if not planned_fields and not default_fields and not derived:
         detail = (
             "Suggestion mirrors what you performed last time you logged this "
             "exercise — measured data overrides reference-lift and cold-start "
@@ -179,7 +180,7 @@ def _build_log_trace(
         if default_fields:
             names = ", ".join(_LOG_FIELD_LABELS[field] for field in default_fields)
             sentences.append(
-                f"Default values, because neither the set nor the plan had them: {names}."
+                f"The set and plan supplied no usable values, so defaults were used for {names}."
             )
         detail = " ".join(sentences)
 
@@ -188,6 +189,10 @@ def _build_log_trace(
         load = f"{load} (planned)"
     rir_basis = _log_value_basis("rir", planned_fields, default_fields)
     rpe_basis = _log_value_basis("rpe", planned_fields, default_fields)
+    if derived == "rir":
+        rir_basis = "derived from RPE"
+    if derived == "rpe":
+        rpe_basis = "derived from RIR"
 
     return {
         "source": "log",
@@ -583,7 +588,8 @@ def _build_cold_start_trace(
 
 
 def _build_learned_trace(
-    row: dict[str, Any], *, weight: float, reps_low: int, reps_high: int, system: str = "metric"
+    row: dict[str, Any], *, weight: float, reps_low: int, reps_high: int, system: str = "metric",
+    rir: int, rpe: float, derived: Optional[str],
 ) -> dict[str, Any]:
     rep_label = f"{reps_low}" if reps_low == reps_high else f"{reps_low}–{reps_high}"
     sample_count = row.get("sample_count") or 0
@@ -606,6 +612,18 @@ def _build_learned_trace(
             "value": f"~{_trace_load(float(e1rm), system)} e1RM",
             "detail": "Canonical Epley estimate from your best recent top set.",
         })
+    if derived == "default":
+        detail = "No usable whole-number effort. The draft uses the default pair."
+    elif derived == "rir":
+        detail = "RIR derived from RPE."
+    elif derived == "rpe":
+        detail = (
+            f"The draft uses RPE {10 - rir} derived from RIR {rir}."
+            if rpe != 10 - rir else "RPE derived from RIR."
+        )
+    else:
+        detail = "Both values come from your learned calibration."
+    steps.append({"label": "Effort", "value": f"RIR {rir}, RPE {rpe}", "detail": detail})
     return {
         "source": "learned",
         "confidence": confidence,
@@ -677,7 +695,7 @@ def _build_related_learned_trace(
                 "value": f"{_trace_load(working_weight, system)} × {preset['min_rep']}–{preset['max_rep']}",
                 "detail": (
                     f"{preset_key.title()} preset for {target_tier} tier "
-                    f"({preset['pct_1rm']:.0%} e1RM), then rounded for "
+                    f"(RIR {preset['rir']}, RPE {preset['rpe']}, {preset['pct_1rm']:.0%} e1RM), then rounded for "
                     f"{normalize_equipment(equipment) or 'equipment'} from "
                     f"{_trace_load(pre_round_weight, system, 2)}."
                 ),

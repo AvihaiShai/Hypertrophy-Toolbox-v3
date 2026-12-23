@@ -13,6 +13,7 @@ from utils.export_service import measurement_rows
 from utils.export_utils import create_excel_workbook, generate_timestamped_filename
 from utils.measurement_units import get_measurement_system
 from utils.logger import get_logger
+from utils.workout_validation import workout_write_json
 from utils.workout_log_service import (
     WorkoutLogServiceError,
     clear_all_logs,
@@ -59,7 +60,7 @@ def workout_log():
 def update_workout_log():
     """Update workout log entry."""
     try:
-        data = request.get_json()
+        data = workout_write_json(request, update=True)
         log_id = data.get("id")
         updates = data.get("updates", {})
 

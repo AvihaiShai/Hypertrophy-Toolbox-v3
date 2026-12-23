@@ -222,6 +222,64 @@ def test_unscored_effort_is_never_presented_as_performed(clean_db, low_bar):
     )
 
 
+@pytest.mark.parametrize(
+    "rir, rpe, expected, basis",
+    [
+        (None, 0, (10, 0), "RIR derived from RPE, RPE recorded"),
+        (1.5, 9, (1, 9), "RIR derived from RPE, RPE recorded"),
+        (0, None, (0, 10), "RIR recorded, RPE derived from RIR"),
+        (1, 7, (1, 9), "RIR recorded, RPE derived from RIR"),
+        ("bad", 8.5, (3, 7), "RIR default, RPE default"),
+    ],
+)
+def test_log_draft_resolves_effort_before_defaults(clean_db, low_bar, rir, rpe, expected, basis):
+    log_row(clean_db, low_bar, planned_rir=None, planned_rpe=None, scored_weight=80,
+            scored_min_reps=8, scored_rir=rir, scored_rpe=rpe)
+    before = clean_db.fetch_all("SELECT * FROM workout_log")
+    estimate = _estimate(clean_db)
+    assert (estimate["rir"], estimate["rpe"]) == expected
+    assert (estimate["source"], estimate["weight"], estimate["min_rep"]) == ("log", 80, 8)
+    assert _steps(estimate)["Effort"]["detail"] == basis
+    assert estimate["trace"]["default_fields"] == (["rir", "rpe"] if expected == (3, 7) else [])
+    if expected == (3, 7):
+        assert "usable" in estimate["trace"]["steps"][0]["detail"]
+    assert clean_db.fetch_all("SELECT * FROM workout_log") == before
+
+
+@pytest.mark.parametrize(
+    "rir, rpe, expected, explanation",
+    [
+        (None, 9, (1, 9), "RIR derived from RPE"),
+        (1.5, 0, (10, 0), "RIR derived from RPE"),
+        (0, None, (0, 10), "RPE derived from RIR"),
+        (11, 8.5, (3, 7), "default"),
+        (3, 7.5, (3, 7.5), "RPE 7 derived from RIR 3"),
+    ],
+)
+def test_learned_effort_keeps_evidence_and_explains_draft(clean_db, low_bar, rir, rpe, expected, explanation):
+    set_calibration_mode("suggest", db=clean_db)
+    clean_db.execute_query(
+        """
+        INSERT INTO learned_strength_calibrations (
+            exercise_name, primary_muscle, estimated_1rm, suggested_weight,
+            suggested_min_reps, suggested_max_reps, suggested_rir, suggested_rpe,
+            confidence, sample_count, source
+        ) VALUES (?, 'Quadriceps', 120, 77.5, 7, 9, ?, ?, 'medium', 1, 'exact_logs')
+        """,
+        (low_bar, rir, rpe),
+    )
+    before = clean_db.fetch_all("SELECT * FROM learned_strength_calibrations")
+    estimate = _estimate(clean_db)
+    assert (estimate["rir"], estimate["rpe"]) == expected
+    assert (estimate["source"], estimate["weight"], estimate["trace"]["confidence"]) == ("learned", 77.5, "medium")
+    assert "Effort" in _steps(estimate)
+    step = _steps(estimate)["Effort"]
+    assert explanation in step["detail"]
+    if rpe == 7.5:
+        assert "7.5" in step["value"]
+    assert clean_db.fetch_all("SELECT * FROM learned_strength_calibrations") == before
+
+
 def test_default_fields_are_disclosed(clean_db, low_bar):
     log_row(clean_db, low_bar, planned_sets=None, planned_rir=None, planned_rpe=None,
             scored_weight=80.0, scored_min_reps=8, scored_max_reps=8)
@@ -235,7 +293,7 @@ def test_default_fields_are_disclosed(clean_db, low_bar):
     assert steps["Effort"]["detail"] == "RIR default, RPE default"
     assert steps["Most recent completed set wins"]["detail"] == (
         "Reps are what you performed on your most recent completed set of this exercise. "
-        "Default values, because neither the set nor the plan had them: sets, RIR, RPE."
+        "The set and plan supplied no usable values, so defaults were used for sets, RIR, RPE."
     )
 
 

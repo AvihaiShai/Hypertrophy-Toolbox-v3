@@ -192,11 +192,18 @@ def test_estimate_for_exercise_uses_profile_lift_for_isolated_barbell(clean_db):
         "min_rep": 10,
         "max_rep": 15,
         "rir": 2,
-        "rpe": 7.5,
+        "rpe": 8.0,
         "source": "profile",
         "reason": "profile",
         "is_dumbbell": False,
     }
+    _assert_light_trace(estimate)
+
+
+def _assert_light_trace(estimate):
+    preset = next(step for step in estimate["trace"]["steps"] if step["label"].startswith("Preset: Light"))
+    assert preset["factor"] == 0.65
+    assert "RIR 2, RPE 8.0, 10–15 reps" in preset["detail"]
 
 
 def test_estimate_for_exercise_respects_saved_tier_preference(clean_db):
@@ -864,7 +871,8 @@ def test_cold_start_used_only_when_chain_is_empty(clean_db):
     assert estimate["min_rep"] == 10
     assert estimate["max_rep"] == 15
     assert estimate["rir"] == 2
-    assert estimate["rpe"] == 7.5
+    assert estimate["rpe"] == 8.0
+    _assert_light_trace(estimate)
     # 80 kg × 1.00 (Chest M) × 1.0 (intermediate) × 1.0 (complex/complex)
     # × 0.65 (light) = 52.0 → barbell complex rounding stays 52.0.
     assert estimate["weight"] == pytest.approx(52.0, abs=0.5)

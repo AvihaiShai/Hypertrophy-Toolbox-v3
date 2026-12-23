@@ -152,6 +152,7 @@ class TestAddExercise:
             "weight": 100.0
         })
         assert resp.status_code == 200
+        assert clean_db.fetch_one("SELECT rir, rpe FROM user_selection") == {"rir": 2, "rpe": 8}
 
     def test_add_exercise_weight_zero_accepted(self, client, clean_db, exercise_factory):
         """weight=0 is valid for bodyweight/assisted exercises."""
