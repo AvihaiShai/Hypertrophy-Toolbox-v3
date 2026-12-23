@@ -12,9 +12,9 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1346** |
+| Playwright tests (chromium) | **1350** |
 | Playwright spec files | **36** |
-| Required functional gate — `E2E Functional (Chromium)` | **1052** tests across 25 specs |
+| Required functional gate — `E2E Functional (Chromium)` | **1056** tests across 25 specs |
 | pytest collected nodes (deterministic subset) | **6693** across 183 files |
 | pytest test files (all) | **184** |
 | JS unit cases (Vitest) | **737** across 26 files |
@@ -39,7 +39,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `fatigue-context.spec.ts` | 7 | — |
 | `fatigue-stage4-smokes.spec.ts` | 5 | yes |
 | `fatigue.spec.ts` | 27 | yes |
-| `learned-calibration.spec.ts` | 14 | yes |
+| `learned-calibration.spec.ts` | 18 | yes |
 | `listener-cleanup.spec.ts` | 3 | — |
 | `measurement-units.spec.ts` | 25 | — |
 | `nav-dropdown.spec.ts` | 44 | yes |

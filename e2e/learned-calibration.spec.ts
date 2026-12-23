@@ -13,7 +13,7 @@
  */
 import { test, expect } from './console-guard';
 import { ROUTES, SELECTORS, waitForPageReady } from './fixtures';
-import { expectedHttpError, observeWrites, readSuccess, reply } from './profile-state-fixture';
+import { confirmFrom, expectedHttpError, observeWrites, openProfile, post, readSuccess, reply } from './profile-state-fixture';
 import type { Locator, Page } from '@playwright/test';
 
 const CALIBRATION_SETTINGS = '/api/user_profile/calibration_settings';
@@ -274,7 +274,7 @@ test.describe('Learned Calibration — Profile review', () => {
     );
   });
 
-  test.describe('promotion preview names the load basis (#978)', () => {
+  test.describe('promotion preview and verification wording', () => {
     const learnedRow = (extra: { exercise_name: string } & Record<string, unknown>) => ({
       confidence: 'medium',
       sample_count: 1,
@@ -305,6 +305,15 @@ test.describe('Learned Calibration — Profile review', () => {
       measured_weight_kg: 24,
       measured_lift_basis: 'per_hand',
     });
+    const TOTAL_TO_PER_HAND = learnedRow({
+      exercise_name: 'Machine Dumbbell Bench Press',
+      lift_key: 'dumbbell_bench_press',
+      lift_label: 'Dumbbell Bench Press',
+      lift_basis: 'per_hand',
+      promote_weight_kg: 40,
+      measured_weight_kg: 80,
+      measured_lift_basis: 'total',
+    });
     const WEIGHTED = learnedRow({
       exercise_name: 'Weighted Pull-ups',
       lift_key: 'weighted_pullups',
@@ -315,40 +324,84 @@ test.describe('Learned Calibration — Profile review', () => {
     const CASES = [
       { system: 'metric', exercise: PER_HAND, preview: 'Save 24 kg per hand × 8 as your declared Profile reference lift for Incline Dumbbell Bench Press?' },
       { system: 'metric', exercise: VARIANT, preview: 'Save 48 kg total (from 24 kg per hand) × 8 as your declared Profile reference lift for Incline Barbell Bench Press?' },
+      { system: 'metric', exercise: TOTAL_TO_PER_HAND, preview: 'Save 40 kg per hand (from 80 kg total) × 8 as your declared Profile reference lift for Dumbbell Bench Press?' },
       { system: 'imperial', exercise: PER_HAND, preview: 'Save 52.91 lb per hand × 8 as your declared Profile reference lift for Incline Dumbbell Bench Press?' },
       { system: 'imperial', exercise: VARIANT, preview: 'Save 105.82 lb total (from 52.91 lb per hand) × 8 as your declared Profile reference lift for Incline Barbell Bench Press?' },
+      { system: 'imperial', exercise: TOTAL_TO_PER_HAND, preview: 'Save 88.18 lb per hand (from 176.37 lb total) × 8 as your declared Profile reference lift for Dumbbell Bench Press?' },
       { system: 'metric', exercise: WEIGHTED, preview: 'Save 20 kg × 8 as your declared Profile reference lift for Weighted Pull-ups?' },
     ];
 
-    for (const { system, exercise, preview } of CASES) {
-      test(`${exercise.exercise_name} previews its basis in ${system}`, async ({ page }) => {
-        const saved = (await (await page.request.get('/api/user_profile/measurement_system')).json()).data.measurement_system;
-        await page.request.post('/api/user_profile/measurement_system', { data: { measurement_system: system } });
-        try {
-          await page.route(`**${CALIBRATION_DASHBOARD}`, (route) => route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify({ ok: true, status: 'success', data: { learned: [exercise], ignored_transfers: [] } }),
-          }));
-          await page.goto(ROUTES.USER_PROFILE);
-          await waitForPageReady(page);
+    async function withDashboard(page: Page, system: string, learned: ReturnType<typeof learnedRow>[], check: () => Promise<void>) {
+      const settings = '/api/user_profile/measurement_system';
+      const saved = await readSuccess<{ measurement_system: string }>(await page.request.get(settings));
+      try {
+        await post(page.request, settings, { measurement_system: system });
+        await page.route(`**${CALIBRATION_DASHBOARD}`, route => route.fulfill({
+          json: { ok: true, status: 'success', data: { learned, ignored_transfers: [] } },
+        }));
+        await openProfile(page);
+        await check();
+      } finally {
+        await post(page.request, settings, { measurement_system: saved.measurement_system });
+      }
+    }
 
+    for (const { system, exercise, preview } of CASES) {
+      const wording = exercise === WEIGHTED ? 'omits the basis label' : 'shows the load basis';
+      test(`${exercise.exercise_name} preview ${wording} in ${system}`, async ({ page }) => {
+        await withDashboard(page, system, [exercise], async () => {
           const button = page.locator(`[data-promote-exercise="${exercise.exercise_name}"]`);
           await expect(button).toBeVisible();
-          const dialogMessage = new Promise<string>((resolve) => {
-            page.once('dialog', async (dialog) => {
-              const message = dialog.message();
-              await dialog.dismiss();
-              resolve(message);
-            });
+          const dialogMessage = page.waitForEvent('dialog').then(async dialog => {
+            await dialog.dismiss();
+            return dialog.message();
           });
           await button.click();
           expect(await dialogMessage).toContain(preview);
-        } finally {
-          await page.request.post('/api/user_profile/measurement_system', { data: { measurement_system: saved } });
-        }
+        });
       });
     }
+
+    test('shows total for each Profile lift with a total hint even without a conversion', async ({ page }) => {
+      const hinted = [
+        ['incline_bench_press', 'Incline Barbell Bench Press'],
+        ['bulgarian_split_squat', 'Bulgarian Split Squat'],
+        ['reverse_lunge', 'Reverse Lunge'],
+        ['triceps_extension', 'Triceps Extension'],
+        ['side_bend', 'Side Bend'],
+      ].map(([key, label]) => learnedRow({
+        exercise_name: label, lift_key: key, lift_label: label, lift_basis: 'total', promote_weight_kg: 60,
+      }));
+      await withDashboard(page, 'metric', hinted, async () => {
+        for (const { exercise_name } of hinted) {
+          const button = page.locator(`[data-promote-exercise="${exercise_name}"]`);
+          expect(await confirmFrom(page, button, false)).toContain(
+            `Save 60 kg total × 8 as your declared Profile reference lift for ${exercise_name}?`,
+          );
+        }
+      });
+    });
+
+    test('an unverified promotion labels the saved weight with the target basis', async ({ page }) => {
+      await withDashboard(page, 'metric', [TOTAL_TO_PER_HAND], async () => {
+        // An incomplete reply triggers a separate read of the saved Profile.
+        await page.route(`**${CALIBRATION_PROMOTE}`, route => route.fulfill({
+          json: { ok: true, status: 'success', data: {} },
+        }));
+        await page.route(`**${ROUTES.USER_PROFILE}`, route => route.fulfill({
+          contentType: 'text/html',
+          body: `<form id="profile-lifts-form">
+            <div class="reference-lift-row" data-lift-key="dumbbell_bench_press">
+              <input type="number" name="weight_kg" value="35">
+              <input type="number" name="reps" value="6">
+            </div>
+          </form>`,
+        }));
+        await confirmFrom(page, page.locator('[data-promote-exercise="Machine Dumbbell Bench Press"]'), true);
+        const notice = page.getByRole('group', { name: 'Promotion verification for Dumbbell Bench Press' });
+        await expect(notice.getByRole('status')).toContainText('The saved value read was 35 kg per hand × 6.');
+      });
+    });
   });
 });
 
