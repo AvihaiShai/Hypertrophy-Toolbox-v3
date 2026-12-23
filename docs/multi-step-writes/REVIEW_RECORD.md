@@ -10,8 +10,10 @@ categories:
 
 A few places fall outside the fix list. Each is listed with the reason.
 
-File references are to `main` at `46cf9d6d`, the base of this work. Files that this PR changes
-are cited by function name only, because their line numbers move.
+File references are to `main` at `78feb820`, the base of this work after its rebase on
+2026-12-23. The review was first made at `46cf9d6d`; the 29 commits `main` gained since then
+were checked and need no new row. Files that this PR changes are cited by function name only,
+because their line numbers move.
 
 ## How a save stops part-way
 
@@ -49,7 +51,7 @@ owner chose to fix them anyway, so they are safe if they are wired up later.
 |---|---|---|
 | `update_log_entry` | `utils/workout_log_service.py:51` | The log update commits first. The learned-calibration recompute then runs inside `try`/`except` (`:107-114`), so a calibration failure never rolls back the user's log change (module docstring, `:9-10`). Consequence: the log change is kept, and Workout Controls keeps offering the old learned suggestion for that exercise until its next scored change. Suggestions come from learned calibration only when it is set to Suggest. |
 | `delete_log_entry` | `utils/workout_log_service.py:120` | Same design. The delete commits, then the recompute is guarded (`:140-145`). Same consequence as above. |
-| `save_volume_plan` route | `routes/volume_splitter.py:125` | The plan is saved in one transaction (`export_volume_plan`), then activated on a second connection (`activate_volume_plan`). If activation fails, the route returns 500 "Failed to activate saved plan" and the page says the plan was saved but not activated. Tested in `tests/test_volume_splitter_api.py` and `e2e/volume-splitter.spec.ts`. |
+| `save_volume_plan` route | `routes/volume_splitter.py:125` | The plan is saved in one transaction (`export_volume_plan`), then activated on a second connection (`activate_volume_plan`). If activation reports failure, the route returns 500 "Failed to activate saved plan" and the page says the plan was saved but not activated. If activation raises a database error, the route returns 500 "Failed to save plan" although the plan is saved, and the page says it could not confirm the save and to check Volume History before saving again. Tested in `tests/test_volume_splitter_api.py` and `e2e/volume-splitter.spec.ts`. |
 
 This PR adds tests that make the calibration recompute fail and check that the log change
 still persists.
@@ -59,24 +61,24 @@ still persists.
 | Function | File | Reason |
 |---|---|---|
 | `upsert_user_profile_demographics`, `upsert_user_profile_lift`, `upsert_user_profile_preference` | `utils/database.py` | One statement per call. The two writes in each body are mutually exclusive branches: one uses the caller's handler, the other opens its own. |
-| `set_calibration_settings` | `utils/strength_calibration.py:127` | One statement per call, in one of two mutually exclusive branches. |
-| `update_calibration_for_exercise` | `utils/strength_calibration.py:699` | At most one write per call. Each path returns after its write. |
+| `set_calibration_settings` | `utils/strength_calibration.py:128` | One statement per call, in one of two mutually exclusive branches. |
+| `update_calibration_for_exercise` | `utils/strength_calibration.py:733` | At most one write per call. Each path returns after its write. |
 | `_repair_known_exercise_metadata` | `utils/db_initializer.py:499` | Not on the startup path since PR #972. Called only by `e2e/scripts/prepare_visual_db.py` and tests. Each update fills one blank value and can be re-run. |
 | `export_volume_plan` | `utils/volume_export.py:8` | Every write passes `commit=False`; the handler's `__exit__` commits once. |
 | `activate_volume_plan` | `utils/volume_progress.py:349` | Both writes pass `commit=False`, then one explicit commit, with rollback on failure. |
 | `create_backup`, `restore_backup_with_counts` | `utils/program_backup.py` | Each runs its writes inside `BEGIN IMMEDIATE` with one commit and a rollback on failure. When a caller passes its own handler to `create_backup`, the writes pass `commit=False` and join the caller's transaction. |
-| `update_exercise_order` route | `routes/workout_plan.py:427` | One `executemany` call. |
+| `update_exercise_order` route | `routes/workout_plan.py:457` | One `executemany` call. |
 | `link_superset`, `unlink_superset` | `utils/supersets.py:120`, `:151` | One write statement each. |
 | `delete_volume_plan_record` | `utils/volume_splitter_service.py:147` | One write statement. |
-| `clear_workout_plan`, `remove_plan_exercise` | `utils/workout_plan_service.py:15`, `:25` | One transaction each since PR #980 (#956). |
+| `clear_workout_plan`, `remove_plan_exercise` | `utils/workout_plan_service.py:19`, `:29` | One transaction each since PR #980 (#956). |
 | `export_plan_to_workout_log` | `utils/export_service.py:526` | One transaction since PR #980 (#956). |
-| `PlanGenerator.persist` | `utils/plan_generator.py:1371` | One `BEGIN IMMEDIATE` transaction since PR #963 (#954). |
+| `PlanGenerator.persist` | `utils/plan_generator.py:1369` | One `BEGIN IMMEDIATE` transaction since PR #963 (#954). |
 
 ### Outside the fix list
 
 | Function | File | Why it is outside the fix list |
 |---|---|---|
-| Schema setup: `init_runtime`, `_apply_schema_upgrade`, `run_all_initializers`, `initialize_database`, `_initialize_base`, `_initialize_isolated_muscles_table`, `_initialize_user_selection_table`, `_initialize_workout_log_table`, `initialize_exercise_order`, `convert_legacy_schema`, `legacy_upgrade._rebuild`, `_populate_missing_mappings`, `repair_october_volumes`, `upgrade_catalog_from_seed`, `_apply_catalog`, `upgrade_protected_catalog` | `utils/runtime_init.py:72`, `:149`; `utils/schema_registry.py`; `utils/db_initializer.py:526`, `:564`, `:233`, `:252`, `:306`; `utils/legacy_upgrade.py:418`, `:347`, `:392`, `:384`; `utils/catalog_upgrade.py:230`, `:322`, `:265` | These create or upgrade tables at startup or after Erase. A layout rebuild and a protected-catalog upgrade of an existing database run inside `migration_transaction` (`utils/database.py`), which commits once at the end. The catalog import also runs inside `migration_transaction`. The ordinary initializers run one committed statement at a time, at ordinary startup and for an additive upgrade: each statement creates a missing table or column, or fills NULL workout-log plan links, and can be re-run, and an upgrade of a database that holds rows runs behind the verified pre-upgrade backup from `prepare_schema_upgrade` (`utils/upgrade_guard.py`). A table initializer drops a table in only two cases: `_drop_unsupported_layout` (`utils/db_initializer.py:163`) drops one whose layout is unsupported and refuses while it holds rows, and the plan and log initializers drop their table under `TESTING=1`. The owner chose to exempt schema setup by function name. |
+| Schema setup: `init_runtime`, `_apply_schema_upgrade`, `run_all_initializers`, `initialize_database`, `_initialize_base`, `_initialize_isolated_muscles_table`, `_initialize_user_selection_table`, `_initialize_workout_log_table`, `initialize_exercise_order`, `convert_legacy_schema`, `legacy_upgrade._rebuild`, `_populate_missing_mappings`, `repair_october_volumes`, `upgrade_catalog_from_seed`, `_apply_catalog`, `upgrade_protected_catalog` | `utils/runtime_init.py:72`, `:149`; `utils/schema_registry.py`; `utils/db_initializer.py:526`, `:564`, `:233`, `:252`, `:306`; `utils/legacy_upgrade.py:418`, `:347`, `:392`, `:384`; `utils/catalog_upgrade.py:230`, `:322`, `:265` | These create or upgrade tables at startup or after Erase. A layout rebuild and a protected-catalog upgrade of an existing database run inside `migration_transaction` (`utils/database.py`), which commits once at the end; the initializers they call run inside it too. The catalog import also runs inside `migration_transaction`. Outside those transactions the ordinary initializers run one committed statement at a time, at ordinary startup, after Erase and in the tail of an additive upgrade: each statement creates a missing table or column, or fills NULL workout-log plan links, and can be re-run, and a pending change to a database that holds rows runs behind the verified pre-upgrade backup from `prepare_schema_upgrade` (`utils/upgrade_guard.py`). A table initializer drops a table in only two cases: `_drop_unsupported_layout` (`utils/db_initializer.py:163`) drops one whose layout is unsupported and refuses while it holds rows, and the plan and log initializers drop their table under `TESTING=1`. The owner chose to exempt schema setup by function name. |
 | `normalize_and_rebuild_eim` | `utils/maintenance.py` | A multi-step save when it was audited. PR #985 (#967) then replaced it with a refusal, so it no longer writes anything. |
 | `create_startup_backup` | `utils/auto_backup.py:92` | A file write, not a database write: a failed copy can leave a partial snapshot file. Moved to #984 together with the question of whether Erase may go ahead without a snapshot. |
 

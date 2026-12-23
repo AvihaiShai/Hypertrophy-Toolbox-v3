@@ -83,25 +83,25 @@ HANDLER_CLASS = "DatabaseHandler"
 # Reviewed functions the check still flags, keyed "<posix path>::<qualified name>".
 # Every reason names its verdict in REVIEW_RECORD.md.
 _SCHEMA_UPGRADE = (
-    "Schema setup (review record: Outside the fix list). Runs only in a startup upgrade of an "
-    "existing database, inside migration_transaction, which commits once; the owner exempted "
-    "schema setup by function name."
+    "Schema setup (review record: Outside the fix list). Runs only at startup on an existing "
+    "database, inside migration_transaction, which commits once; the owner exempted schema "
+    "setup by function name."
 )
 _SCHEMA_UPGRADE_THEN_INITIALIZERS = (
-    "Schema setup (review record: Outside the fix list). Runs only in a startup upgrade of an "
-    "existing database. The layout rebuild, the volume repair and the protected-catalog upgrade, "
-    "with the initializers that upgrade calls, run inside migration_transaction, which commits "
-    "once. After that transaction closes, an additive upgrade runs the ordinary initializers or "
-    "the exercise-order backfill, which commit outside it; each of those steps can be re-run, "
-    "and an upgrade of a database that holds rows runs behind the verified pre-upgrade backup; "
-    "the owner exempted schema setup by function name."
+    "Schema setup (review record: Outside the fix list). Runs only at startup on an existing "
+    "database. The layout rebuild, the volume repair, the protected-catalog upgrade with the "
+    "initializers it needs, and the exercise-order backfill when only the order is missing run "
+    "inside migration_transaction, which commits once. After that transaction closes, the "
+    "function runs the ordinary initializers or the exercise-order backfill outside it; each of "
+    "those steps can be re-run, and a pending change to a database that holds rows runs behind "
+    "the verified pre-upgrade backup; the owner exempted schema setup by function name."
 )
 _SCHEMA_INITIALIZER = (
     "Schema setup (review record: Outside the fix list). Runs at startup and after Erase, one "
-    "committed statement at a time, except inside the migration_transaction of a "
-    "protected-catalog upgrade, which commits once; each statement can be re-run, and an upgrade "
-    "of a database that holds rows runs behind the verified pre-upgrade backup; the owner "
-    "exempted schema setup by function name."
+    "committed statement at a time, except inside migration_transaction during a layout rebuild "
+    "or a protected-catalog upgrade, which commits once; each statement can be re-run, and a "
+    "pending change to a database that holds rows runs behind the verified pre-upgrade backup; "
+    "the owner exempted schema setup by function name."
 )
 _EXCLUSIVE_BRANCHES = (
     "Safe as it is (review record). One write per call: its writes sit in mutually exclusive "
