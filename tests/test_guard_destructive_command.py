@@ -23,7 +23,10 @@ Outcome vocabulary matches the PreToolUse contract:
 
 The guard's contract is "confidently classified, or denied". Syntax it cannot
 parse -- unbalanced quoting, base64 `-EncodedCommand`, nesting past depth 4 --
-denies rather than being guessed at.
+denies rather than being guessed at. So does syntax it does not model (#997):
+a Bash backtick outside single quotes, a PowerShell here-string that holds a
+quote of its opener's kind or, in the expandable form, any `$` or backtick, and
+a `cmd /c` body that holds an apostrophe or a backtick.
 
 Two limitations are deliberate, and are limitations rather than oversights:
 
@@ -435,6 +438,9 @@ def test_guard_outcome(host: str, command: str, profile: str, expected: str) -> 
 # neither a parser failure nor a fail-closed exception can satisfy the case.
 PUSH = "subagents do not push"
 UNBALANCED = "unbalanced quoting;"
+BACKTICK = "backtick command substitution cannot be classified"
+HERE_STRING = "here-string cannot be classified"
+CMD_QUOTE = "cmd command with an apostrophe or backtick cannot be classified"
 QUOTE_CASES = [
     ("plain", "Bash", 'echo "ok"', None),
     ("embedded", "Bash", r'echo "a\"b"', None),
@@ -512,6 +518,70 @@ QUOTE_CASES = [
     ("ansi-encoded", "Bash", r"$'\x72m' -rf x", "unsupported ANSI-C escape"),
     ("ansi-continued", "Bash", "echo $\\\n" + r"'\'' ; git push ; '\'", PUSH),
     ("ansi-ps", "PowerShell", r"echo $'a\' ; git push", PUSH),
+    # #997. Refusals only: Bash backticks, here-strings the scan would misread, cmd bodies with apostrophes.
+    ("bt-bare", "Bash", "echo `git push`", BACKTICK),
+    ("bt-dq", "Bash", 'echo "`git push`"', BACKTICK),
+    ("bt-ps-bash", "PowerShell", "bash -c 'echo `git push`'", BACKTICK),
+    ("bt-msys", "Bash", "x=`MSYS_NO_PATHCONV=1 git status`", BACKTICK),
+    ("bt-export", "Bash", "echo `export MSYS2_ARG_CONV_EXCL=*`", BACKTICK),
+    ("bt-in-sub", "Bash", "echo $(echo `git push`)", BACKTICK),
+    ("bt-eval", "Bash", "eval 'echo `git push`'", BACKTICK),
+    ("bt-escaped", "Bash", r'echo "\`git push\`"', BACKTICK),
+    ("bt-unknown", "Other", "echo `git push`", "ambiguous quoting"),
+    ("bt-sq-literal", "Bash", "printf '%s' 'use `git push` here'", None),
+    ("bt-ansi-literal", "Bash", r"printf $'a `git push` b'", None),
+    ("bt-ps-escape", "PowerShell", 'Write-Output "a`tb"', None),
+    ("bt-ps-continuation", "PowerShell", "Write-Output a `\n b", None),
+    ("bt-cmd-literal", "Bash", "cmd /c 'echo a`b'", CMD_QUOTE),
+    ("bt-cmd-dq-live", "Bash", 'cmd /c "echo a`b"', BACKTICK),
+    ("hs-sq-hide", "PowerShell", "Write-Output @'\n'\n'@ ; git push ; Write-Output `'", HERE_STRING),
+    ("hs-dq-hide", "PowerShell", 'Write-Output @"\n"\n"@ ; git push ; Write-Output `"', HERE_STRING),
+    ("hs-sq-msys", "PowerShell", "Write-Output @'\n'\n'@ ; $env:MSYS_NO_PATHCONV = 1 ; Write-Output `'", HERE_STRING),
+    ("hs-sq-apostrophe", "PowerShell", "Write-Output @'\ndon't\n'@", HERE_STRING),
+    ("hs-sq-unterminated", "PowerShell", "Write-Output @'\ntext", HERE_STRING),
+    ("hs-sq-indented-close", "PowerShell", "Write-Output @'\ntext\n '@", HERE_STRING),
+    ("hs-sq-then-push", "PowerShell", "Write-Output @'\ntext\n'@ ; git push", PUSH),
+    ("hs-dq-sub-push", "PowerShell", 'Write-Output @"\n$(git push)\n"@', HERE_STRING),
+    ("hs-smart-close", "PowerShell", "Write-Output @'\nx\n\u2019@ ; git push ; Write-Output \n'@ ; Write-Output `'", HERE_STRING),
+    ("hs-smart-open", "PowerShell", "Write-Output @\u2018\n'\n\u2019@ ; git push ; Write-Output `'", HERE_STRING),
+    ("hs-dq-footer-in-sub", "PowerShell", 'Write-Output @"\n$(\n"@ ; git push ; Write-Output "\n)"', HERE_STRING),
+    ("hs-sq-clean", "PowerShell", "git commit -m @'\nSubject line\n\nBody with \"double\" quotes; and git push text\n'@", None),
+    ("hs-dq-clean", "PowerShell", 'Write-Output @"\nit\'s fine\n"@', None),
+    ("hs-sq-crlf", "PowerShell", "Write-Output @'\r\ntext\r\n'@", None),
+    ("hs-sq-trailing-space", "PowerShell", "Write-Output @' \ntext\n'@", None),
+    ("hs-in-dq-string", "PowerShell", 'Write-Output "a @\'\nb"', None),
+    ("hs-not-header", "PowerShell", "Write-Output user@'host'", None),
+    ("hs-bash-literal", "Bash", "echo @'\nx'", None),
+    ("cmd-bash-hide", "Bash", "cmd /c \"echo ' & git push & echo '\"", CMD_QUOTE),
+    ("cmd-ps-hide", "PowerShell", "cmd /c \"echo ' & git push & echo '\"", CMD_QUOTE),
+    ("cmd-k-hide", "Bash", "cmd /k \"echo ' & git push & echo '\"", CMD_QUOTE),
+    ("cmd-pipe-hide", "Bash", "cmd /c \"echo '|git push|echo '\"", CMD_QUOTE),
+    ("cmd-msys-hide", "Bash", "cmd /c \"echo ' & set MSYS_NO_PATHCONV=1 & echo '\"", CMD_QUOTE),
+    ("cmd-fake-dry", "Bash", "cmd /c \"echo ' & git push origin x'-n'y & echo '\"", CMD_QUOTE),
+    ("cmd-nested-bash", "Bash", "cmd /c \"bash -c 'git push'\"", CMD_QUOTE),
+    ("cmd-apostrophe-data", "Bash", "cmd /c \"echo 'git push'\"", CMD_QUOTE),
+    ("cmd-apostrophe-pair", "Bash", "cmd /c \"echo 'a' & echo 'b'\"", CMD_QUOTE),
+    ("cmd-no-apostrophe", "Bash", 'cmd /c "echo a & echo b"', None),
+    ("cmd-child-quotes", "Bash", "cmd /c \"echo ' & bash -c 'git push' & echo '\"", CMD_QUOTE),
+    ("cmd-child-ps", "Bash", "cmd /c \"echo ' & powershell -c git 'push' & echo '\"", CMD_QUOTE),
+    ("cmd-for-f", "Bash", "cmd /c \"for /f %i in ('git push') do echo %i\"", CMD_QUOTE),
+    ("cmd-for-usebackq", "PowerShell", "cmd /c 'for /f \"usebackq\" %i in (`git push`) do echo %i'", CMD_QUOTE),
+    # A refusal must not weaken the drive-token rule: the raw fallback misses a quote-split path.
+    ("bt-drive-split", "Bash", "cat <<A\n'\nA\necho `date` x,\"/d\"/out\ncat <<B\n'\nB\n", BACKTICK),
+    # A backtick before the line break hides the footer from PowerShell and joins $ to ( for the scan.
+    ("hs-dq-joined-sub", "PowerShell", 'Write-Output @"\n$`\n(\n"@ ; git push ; Write-Output "\n)"', HERE_STRING),
+    ("hs-dq-hidden-footer", "PowerShell", "Write-Output @\"\nfoo `\n\"@ '\n\"@ ; git push ; Write-Output `'", HERE_STRING),
+    ("hs-dq-backtick", "PowerShell", 'Write-Output @"\nuse `x` here\n"@', HERE_STRING),
+    # PowerShell reads ${ through to } as one name, across the closing delimiter.
+    ("hs-dq-brace-var", "PowerShell", "echo @\"\n${\n\"@ ' }\n\"@ ; git push ; echo `'", HERE_STRING),
+    ("hs-dq-variable", "PowerShell", 'Write-Output @"\nhello $name\n"@', HERE_STRING),
+    # An arithmetic shift the heredoc reading mistakes must stay allowed.
+    ("shift-line", "Bash", "y=$(echo $((1<<2))\necho hi)", None),
+    ("hs-sq-backtick", "PowerShell", "Write-Output @'\nuse `x` here `\n'@ ; Write-Output ok", None),
+    ("hs-unknown", "Other", "Write-Output @'\ntext\n'@", HERE_STRING),
+    # Moved from GIT_RM_DRY_RUN_GRAMMAR: PowerShell hands git the escaped --no-dry-run.
+    ("rm-ps-escape", "PowerShell", "git rm -n x `--no-dry-run", "subagents do not run git rm"),
+    ("rm-bash-backtick", "Bash", "git rm -n x `--no-dry-run", BACKTICK),
 ]
 
 
@@ -526,6 +596,102 @@ def test_shell_quotes(host: str, case_id: str, tool: object, command: str, reaso
         assert proc.returncode == 2, proc.stderr
         assert proc.stderr.startswith(f"Blocked by agent guard: {reason}"), proc.stderr
         assert " | " not in proc.stderr, proc.stderr
+
+
+# #997 review. A refusal must not point the agent around the guard. A command
+# moved into a script file is outside what the hook can read, and CLAUDE.md
+# says to stop and report a refusal. A file is offered for literal text only.
+# The whole of stderr is pinned. Checking for a few banned words, or only the
+# text before the echoed command, let advice such as "run it through
+# python -c" be added unnoticed.
+STOP_AND_REPORT = (
+    "Do not move the command into a script file or another wrapper to avoid "
+    "this check; stop and report it"
+)
+BACKTICK_GUIDANCE = (
+    f"{BACKTICK}. Write a substitution as $(...) so it is checked. For literal text, "
+    f"use single quotes or pass it from a file with -F or --body-file. {STOP_AND_REPORT}"
+)
+HERE_STRING_GUIDANCE = (
+    f"{HERE_STRING}. For literal text, pass it from a file with -F or --body-file. "
+    "A here-string is accepted only in a PowerShell command, with ASCII quote "
+    "delimiters, with no quote of its delimiter's kind (ASCII or typographic) in "
+    f"the body, and with no $ or backtick in the expandable form. {STOP_AND_REPORT}"
+)
+CMD_QUOTE_GUIDANCE = f"{CMD_QUOTE}. {STOP_AND_REPORT}"
+# With no known shell a backtick reuses an older refusal, which gives no advice.
+AMBIGUOUS_GUIDANCE = "ambiguous quoting without a known shell"
+# (case id, tool, command, the text the refusal echoes, the guidance before it)
+REFUSAL_GUIDANCE = [
+    ("backtick", "Bash", "echo `date`", "echo `date`", BACKTICK_GUIDANCE),
+    ("backtick-escaped", "Bash", r'echo "\`date\`"', r'echo "\`date\`"', BACKTICK_GUIDANCE),
+    ("backtick-nested", "PowerShell", "bash -c 'echo `date`'", "echo `date`", BACKTICK_GUIDANCE),
+    ("backtick-unknown", "Other", "echo `date`", "echo `date`", AMBIGUOUS_GUIDANCE),
+    ("here-string", "PowerShell", "Write-Output @'\ndon't\n'@", "Write-Output @'\ndon't\n'@", HERE_STRING_GUIDANCE),
+    ("here-string-expandable", "PowerShell", 'Write-Output @"\n$name\n"@', 'Write-Output @"\n$name\n"@', HERE_STRING_GUIDANCE),
+    (
+        "here-string-typographic",
+        "PowerShell",
+        "Write-Output @\u2018\ntext\n\u2018@",
+        "Write-Output @\u2018\ntext\n\u2018@",
+        HERE_STRING_GUIDANCE,
+    ),
+    ("here-string-curly-body", "PowerShell", "Write-Output @'\nit\u2019s\n'@", "Write-Output @'\nit\u2019s\n'@", HERE_STRING_GUIDANCE),
+    ("here-string-unknown", "Other", "Write-Output @'\ntext\n'@", "Write-Output @'\ntext\n'@", HERE_STRING_GUIDANCE),
+    ("cmd", "Bash", "cmd /c \"echo 'a'\"", "echo 'a'", CMD_QUOTE_GUIDANCE),
+    (
+        "cmd-backtick",
+        "PowerShell",
+        "cmd /c 'for /f \"usebackq\" %i in (`ver`) do echo %i'",
+        'for /f "usebackq" %i in (`ver`) do echo %i',
+        CMD_QUOTE_GUIDANCE,
+    ),
+]
+
+
+def whole_stderr_pattern(guidance: str, echo: str) -> str:
+    # ASCII text must match exactly. How a typographic quote arrives depends on
+    # the host's output encoding: the character itself, a best-fit ASCII one
+    # or several bytes. Allow one to four characters in its place.
+    echoed = ".{1,4}".join(re.escape(part) for part in re.split(r"[^\x00-\x7f]", echo))
+    return re.escape(f"Blocked by agent guard: {guidance}: ") + echoed + r"\n"
+
+
+@pytest.mark.parametrize("host", HOSTS)
+@pytest.mark.parametrize(
+    "case_id,tool,command,echo,guidance", REFUSAL_GUIDANCE, ids=[row[0] for row in REFUSAL_GUIDANCE]
+)
+def test_refusal_guidance_is_pinned_and_never_relocates_the_command(
+    host: str, case_id: str, tool: str, command: str, echo: str, guidance: str
+) -> None:
+    proc = invoke(host, drive_token_payload(command, tool_name=tool), "agent")
+    assert proc.returncode == 2, proc.stderr
+    assert proc.stdout == ""
+    if echo.isascii():
+        assert proc.stderr == f"Blocked by agent guard: {guidance}: {echo}\n"
+    else:
+        assert re.fullmatch(whole_stderr_pattern(guidance, echo), proc.stderr, re.DOTALL), proc.stderr
+
+
+@pytest.mark.parametrize("host", HOSTS)
+def test_backtick_refusal_with_a_node_drive_path_offers_no_script_file(host: str) -> None:
+    """Two refusals can share one stderr. The Node hint once ended "or a script
+    file", right after the backtick refusal said not to move the command into one."""
+    command = 'node -e "x=`y`.match(/d/out)"'
+    proc = invoke(host, drive_token_payload(command), "agent")
+    assert proc.returncode == 2, proc.stderr
+    drive_refusal = (
+        "Refused: '/d/out' is a POSIX drive path where nothing converts it. "
+        "cwd unavailable; no resolved path is claimed. "
+        "This is a textual check; it does not know what the command would do. "
+        "Write it drive-qualified (D:/... or D:\\...); for prose, write the text to a file "
+        "(for example with the Write tool) and pass it with -F / --body-file. "
+        "If this is a JavaScript regex literal, use new RegExp(...)."
+    )
+    assert proc.stderr == f"Blocked by agent guard: {BACKTICK_GUIDANCE}: {command} | {drive_refusal}\n"
+    # The only script file named is the one the agent is told not to use.
+    assert "script" not in proc.stderr.replace(STOP_AND_REPORT, "")
+    assert drive_refusal.endswith(NODE_REGEX_HINT)
 
 
 # Malformed or unrecognised payloads must fail CLOSED: any exit code other than
@@ -809,7 +975,8 @@ GIT_RM_DRY_RUN_GRAMMAR = [
     ("git rm -n x \\--no-dry-run", False),
     ("git rm -n x $'--no-dry-run'", False),
     ("git rm -n {--no-dry-run,x}", False),
-    ("git rm -n x `--no-dry-run", False),
+    # The PowerShell backtick form is the QUOTE_CASES row "rm-ps-escape": this
+    # table sends Bash, where a backtick is now refused before the rm grammar.
     ("git rm -n x,--no-dry-run", False),
     ("git rm -n *", False),
     ("echo --no-dry-run | xargs git rm -n x", False),
@@ -1541,7 +1708,7 @@ def test_drive_token_converted_positions(
 
 # --- P4: accepted, pinned false positives ---------------------------------------
 
-NODE_REGEX_HINT = "If this is a JavaScript regex literal, use new RegExp(...) or a script file."
+NODE_REGEX_HINT = "If this is a JavaScript regex literal, use new RegExp(...)."
 CMD_SWITCH_HINT = "If these are cmd switches, separate them with spaces."
 
 # (id, tool_name, commands, token, required context hint or None)
