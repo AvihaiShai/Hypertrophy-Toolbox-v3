@@ -30,15 +30,18 @@ order rule below, added in review on 2026-12-23):
   body of the ``DatabaseHandler`` class is not scanned. A call that passes
   ``commit=False`` counts as a write that does not commit. So does a call to a
   **deferring helper**: a scanned function whose own writes all pass
-  ``commit=False``, unless a committing helper shares its name.
+  ``commit=False``, unless a committing helper shares its name. Such a helper
+  may still commit on a handler of its own; the check does not look.
 - A function **fails** when it has two committing units (its own writes plus
   calls to committing helpers), or one committing unit inside a loop or
   comprehension. Branches are not followed: two writes in exclusive branches
   still count as two.
-- Order rule: a function also **fails** when a committing unit comes before,
-  in source order, a write that does not commit. The first write is saved on
-  its own, so ``commit=False`` on the later one does not join them. The plan's
-  rules counted committing writes only and let this shape pass.
+- Order rule: a function also **fails** when a committing unit comes before a
+  write that does not commit. The first write is saved on its own, so
+  ``commit=False`` on the later one does not join them. Order is the position
+  where each call ends, so a call inside another call's arguments counts as
+  earlier than the outer call. Branches are not followed here either. The
+  plan's rules counted committing writes only and let this shape pass.
 
 A flagged function is fixed by making the save one transaction, or, after a
 review recorded in ``docs/multi-step-writes/REVIEW_RECORD.md``, listed in
@@ -52,9 +55,15 @@ Limitations: the check cannot see
   several writing services, or a helper that takes ``db=`` and commits by
   default;
 - helpers deeper than one level;
-- the real order of execution: the order rule reads source order, so a
-  committing write placed after a ``commit=False`` write in the text but run
-  before it (in an earlier loop pass, or through a branch) is not flagged;
+- the real order of execution where it differs from the text: a committing
+  call in the test of a conditional expression or in a comprehension's
+  iterable runs before a ``commit=False`` write written ahead of it, and is
+  not flagged;
+- a committing write in a ``finally`` or ``except`` block after
+  ``commit=False`` writes: it passes, although it saves whatever the failed
+  block had written;
+- two helpers that each commit on a handler of their own while passing
+  ``commit=False`` to every write: the save spans two connections;
 - writes through a raw cursor or connection (``cursor.execute``,
   ``cursor.executemany``, ``connection.execute``, ``connection.executemany``)
   and explicit ``.commit()`` calls;
@@ -178,7 +187,9 @@ class WriteUnit:
     label: str
     in_loop: bool
     commits: bool = True
-    column: int = 0
+    # Where the call ends. A call nested in another call's arguments ends, and
+    # runs, before the outer call, so this orders units by when they run.
+    end: tuple[int, int] = (0, 0)
 
 
 @dataclass(frozen=True)
@@ -187,7 +198,7 @@ class HelperCall:
     line: int
     in_loop: bool
     commits: bool = True
-    column: int = 0
+    end: tuple[int, int] = (0, 0)
 
 
 @dataclass(frozen=True)
@@ -360,13 +371,12 @@ def _scan_function(
             if name is None:
                 continue
             commits = not _passes_commit_false(call)
+            end = (call.end_lineno or call.lineno, call.end_col_offset or 0)
             if name in WRITE_METHODS and isinstance(call.func, ast.Attribute):
                 if not _is_raw_receiver(call.func.value) and _sql_is_write(_sql_argument(call), scopes):
-                    writes.append(WriteUnit(
-                        call.lineno, f"write at line {call.lineno}", in_loop, commits, call.col_offset,
-                    ))
+                    writes.append(WriteUnit(call.lineno, f"write at line {call.lineno}", in_loop, commits, end))
             else:
-                calls.append(HelperCall(name, call.lineno, in_loop, commits, call.col_offset))
+                calls.append(HelperCall(name, call.lineno, in_loop, commits, end))
     return FunctionScan(tuple(writes), tuple(calls))
 
 
@@ -426,11 +436,11 @@ def scan_sources(sources: Mapping[str, str]) -> ScanResult:
         for call in scan.calls:
             if call.name in helpers:
                 label = f"call to committing helper {call.name}() at line {call.line}"
-                units.append(WriteUnit(call.line, label, call.in_loop, call.commits, call.column))
+                units.append(WriteUnit(call.line, label, call.in_loop, call.commits, call.end))
             elif call.name in deferring:
                 label = f"call to {call.name}() at line {call.line}"
-                units.append(WriteUnit(call.line, label, call.in_loop, False, call.column))
-        units.sort(key=lambda unit: (unit.line, unit.column))
+                units.append(WriteUnit(call.line, label, call.in_loop, False, call.end))
+        units.sort(key=lambda unit: unit.end)
         committing = [unit for unit in units if unit.commits]
         looped = [unit for unit in committing if unit.in_loop]
         if looped:
@@ -451,10 +461,10 @@ def scan_sources(sources: Mapping[str, str]) -> ScanResult:
 
 def find_problems(result: ScanResult, exceptions: Mapping[str, str]) -> list[str]:
     problems = [
-        f"{key} {reason}. Make the save one transaction: pass commit=False on every write and let "
-        "one final write or the handler's exit commit them all, or run them inside "
-        "plan_action_transaction(). commit=False on a later write does not help while an earlier "
-        f"write still commits. Or, after a review recorded in {REVIEW_RECORD}, add it to "
+        f"{key} {reason}. Make the save one transaction: on one handler, pass commit=False on every "
+        "write and let one final write or the handler's exit commit them all, or run them with "
+        "commit=False inside plan_action_transaction(). commit=False on a later write does not help "
+        f"while an earlier write still commits. Or, after a review recorded in {REVIEW_RECORD}, add it to "
         "NAMED_EXCEPTIONS in tests/test_multi_step_write_guard.py with its reason."
         for key, reason in sorted(result.flagged.items())
         if key not in exceptions
@@ -735,6 +745,16 @@ MIXED_COMMIT_SHAPES: dict[str, dict[str, str]] = {
                 save_row(db, a, commit=False)
             """),
     },
+    # The inner call runs first although the outer call starts first in the text.
+    "committing helper call inside the arguments of a commit=False write": {
+        "utils/store.py": _COMMITTING_HELPER,
+        "utils/seed.py": _seed("""
+            from utils.store import save_row
+
+            def save(db, a):
+                db.execute_query("INSERT INTO c (a) VALUES (?)", (save_row(db, a),), commit=False)
+            """),
+    },
     "committing write, then a helper whose writes all pass commit=False": {
         "utils/store.py": _DEFERRED_HELPER,
         "utils/seed.py": _seed("""
@@ -780,6 +800,10 @@ def test_commit_before_a_later_uncommitted_write_is_flagged(shape: str):
     for row in rows:
         sync_rows(db, [row])
     """,
+    # The deferring helper runs inside the arguments of the one committing write.
+    """
+    db.execute_query("INSERT INTO c (a) VALUES (?)", (sync_rows(db, rows),))
+    """,
 ])
 def test_uncommitted_writes_before_one_final_commit_pass(body: str):
     caller = "from utils.store import sync_rows\n\ndef save(db, a, rows):\n" + textwrap.indent(
@@ -797,7 +821,9 @@ def test_the_advice_names_one_final_commit_not_any_commit_false():
 
     (problem,) = find_problems(scan_sources(_render(sources, "")), {})
 
-    assert "commit=False on every write and let one final write or the handler's exit commit" in problem
+    assert "on one handler, pass commit=False on every write" in problem
+    assert "let one final write or the handler's exit commit them all" in problem
+    assert "with commit=False inside plan_action_transaction()" in problem
     assert "does not help while an earlier write still commits" in problem
 
 
