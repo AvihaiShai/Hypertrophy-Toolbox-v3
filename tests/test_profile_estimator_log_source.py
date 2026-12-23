@@ -231,19 +231,57 @@ def test_last_log_prefers_scored_effort_to_plan(clean_db, low_bar, planned, scor
     assert clean_db.fetch_all("SELECT * FROM workout_log") == before
 
 
-def test_new_calibration_prefers_scored_effort_to_plan(clean_db, low_bar):
+@pytest.mark.parametrize(
+    "planned, scored, stored, weight",
+    [
+        ((None, None), (None, None), (None, None), 82.5),
+        ((None, 8.5), (None, None), (None, None), 82.5),
+        ((3, 7), (None, None), (3, 7), 82.5),
+        ((3, 7), (None, 9), (1, 9), 82.5),
+        ((3, 7), (None, 10), (0, 10), 80),
+        ((1, 9), (None, 6), (4, 6), 80),
+        ((3, 7), (1, None), (1, 9), 82.5),
+        ((2, 8), (None, 8.5), (2, 8), 82.5),
+        ((None, None), (3, 7), (3, 7), 82.5),
+        ((None, None), (None, 0), (10, 0), 80),
+    ],
+    ids=["empty", "fractional-plan", "planned", "scored-rpe", "rpe-ten", "override-plan",
+         "scored-rir", "fractional-score", "scored-three-seven", "rpe-zero"],
+)
+def test_new_calibration_effort(clean_db, low_bar, planned, scored, stored, weight):
     set_calibration_mode("suggest", db=clean_db)
-    log_row(clean_db, low_bar, planned_rir=3, planned_rpe=7, scored_weight=80,
-            scored_min_reps=8, scored_max_reps=8, scored_rir=None, scored_rpe=9)
+    log_row(clean_db, low_bar, planned_rir=planned[0], planned_rpe=planned[1],
+            scored_weight=80, scored_min_reps=8, scored_max_reps=8,
+            scored_rir=scored[0], scored_rpe=scored[1])
     update_calibration_for_exercise(low_bar, db=clean_db)
     saved = clean_db.fetch_one(
-        "SELECT suggested_rir, suggested_rpe FROM learned_strength_calibrations WHERE exercise_name = ?",
+        "SELECT * FROM learned_strength_calibrations WHERE exercise_name = ?",
         (low_bar,),
     )
     estimate = _estimate(clean_db)
     assert estimate["source"] == "learned"
-    assert (saved["suggested_rir"], saved["suggested_rpe"], estimate["rir"], estimate["rpe"]) == (1, 9, 1, 9)
-    assert _steps(estimate)["Effort"]["detail"] == "Both values come from your learned calibration."
+    assert (estimate["weight"], estimate["min_rep"], estimate["max_rep"]) == (weight, 6, 8)
+    assert (estimate["trace"]["confidence"], saved["estimated_1rm"]) == ("medium", 101.33)
+    defaulted = stored == (None, None)
+    assert (estimate["rir"], estimate["rpe"]) == ((3, 7) if defaulted else stored)
+    assert _steps(estimate)["Effort"]["detail"] == (
+        "No usable whole-number effort. The draft uses the default pair."
+        if defaulted else "Both values come from your learned calibration."
+    )
+    assert (saved["suggested_rir"], saved["suggested_rpe"]) == stored
+
+
+def test_recalculation_clears_obsolete_effort(clean_db, low_bar):
+    set_calibration_mode("suggest", db=clean_db)
+    row_id = log_row(clean_db, low_bar, planned_rir=None, planned_rpe=None,
+                     scored_weight=80, scored_min_reps=8, scored_max_reps=8, scored_rir=1)
+    update_calibration_for_exercise(low_bar, db=clean_db)
+    query = "SELECT suggested_rir, suggested_rpe FROM learned_strength_calibrations WHERE exercise_name = ?"
+    assert clean_db.fetch_one(query, (low_bar,)) == {"suggested_rir": 1, "suggested_rpe": 9}
+
+    clean_db.execute_query("UPDATE workout_log SET scored_rir = NULL WHERE id = ?", (row_id,))
+    update_calibration_for_exercise(low_bar, db=clean_db)
+    assert clean_db.fetch_one(query, (low_bar,)) == {"suggested_rir": None, "suggested_rpe": None}
 
 
 def test_unscored_effort_is_never_presented_as_performed(clean_db, low_bar):

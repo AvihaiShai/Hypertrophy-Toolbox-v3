@@ -799,7 +799,10 @@ def update_calibration_for_exercise(
         rpe=scored_rpe,
     )
 
-    suggested_rir, suggested_rpe, _, _ = log_draft_effort(latest)
+    suggested_rir, suggested_rpe, derived, _ = log_draft_effort(latest)
+    if derived == "default":
+        # Leave the fallback to the estimator so a real 3/7 stays distinguishable.
+        suggested_rir = suggested_rpe = None
     payload = {
         "exercise_name": canonical_name,
         "lift_key": match_direct_lift_key(canonical_name, exercise_row.get("equipment")),
