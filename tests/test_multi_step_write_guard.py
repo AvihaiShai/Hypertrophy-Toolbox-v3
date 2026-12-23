@@ -15,7 +15,8 @@ order rule below, added in review on 2026-12-23):
   any receiver except one whose chain ends in ``cursor`` or ``connection``,
   whose SQL is ``INSERT``, ``UPDATE``, ``DELETE``, ``REPLACE`` or ``DROP`` or
   cannot be resolved to a literal. A write **commits** unless the call passes
-  a literal ``commit=False``. The
+  a literal ``commit=False``. That is how the check reads the source; what
+  ``commit=False`` does at run time is narrower (see the limitations). The
   main verb is read the way ``_statement_operation`` reads it, so a CTE prefix
   and leading whitespace or comments do not hide a write. An f-string resolves
   to its literal prefix. A name resolves when every binding of it in the
@@ -73,11 +74,24 @@ Limitations: the check cannot see
 - statements at module level, outside any function;
 - a database write paired with a file write;
 - ``scripts/``, which is not scanned;
-- DDL with ``commit=False``, which opens no transaction in legacy mode. The
-  check accepts ``drop_all_owned_tables`` even if its
-  ``plan_action_transaction()`` wrapper in ``erase_data`` were removed. That
-  case is covered by the function's runtime refusal outside a transaction and
-  by ``tests/test_erase_data_atomicity.py``.
+- whether a ``commit=False`` write is really deferred. ``commit=False`` opens
+  no transaction: ``sqlite3`` opens one only before a statement that starts
+  with ``INSERT``, ``UPDATE``, ``DELETE`` or ``REPLACE``. A ``WITH``-prefixed
+  write or DDL that passes ``commit=False`` outside an explicit transaction is
+  saved at once, and the check accepts it. So it accepts
+  ``drop_all_owned_tables`` even if its ``plan_action_transaction()`` wrapper
+  in ``erase_data`` were removed; that case is covered by the function's
+  runtime refusal outside a transaction and by
+  ``tests/test_erase_data_atomicity.py``;
+- a read or other statement that is not a write, sent through
+  ``execute_query()`` or ``executemany()`` without ``commit=False`` between
+  deferred writes: the call commits the pending writes, even inside
+  ``plan_action_transaction()``, and the check does not count it.
+
+The last two were reported in review on 2026-12-23. The check does not detect
+them; ``tests/test_multi_step_write_runtime.py`` pins both at run time, beside
+what the check accepts. A probe of the scanned tree on that date found no
+function with either shape outside an explicit transaction.
 """
 from __future__ import annotations
 
@@ -459,12 +473,22 @@ def scan_sources(sources: Mapping[str, str]) -> ScanResult:
     return ScanResult(functions, helpers, flagged)
 
 
+# Every sentence is pinned by a test here or in test_multi_step_write_runtime.py.
+ADVICE = (
+    "Make the save one transaction on one handler. Between the first write and the final commit, "
+    "pass commit=False on every execute_query() and executemany() call, reads included: a call "
+    "without it commits whatever is pending, even inside plan_action_transaction(). Let one final "
+    "write or the handler's exit commit them all. commit=False alone opens no transaction: sqlite3 "
+    "opens one only before a statement that starts with INSERT, UPDATE, DELETE or REPLACE, so a "
+    "WITH-prefixed write or DDL such as DROP TABLE is saved at once unless it runs inside "
+    "plan_action_transaction(). commit=False on a later write does not help while an earlier write "
+    "still commits."
+)
+
+
 def find_problems(result: ScanResult, exceptions: Mapping[str, str]) -> list[str]:
     problems = [
-        f"{key} {reason}. Make the save one transaction: on one handler, pass commit=False on every "
-        "write and let one final write or the handler's exit commit them all, or run them with "
-        "commit=False inside plan_action_transaction(). commit=False on a later write does not help "
-        f"while an earlier write still commits. Or, after a review recorded in {REVIEW_RECORD}, add it to "
+        f"{key} {reason}. {ADVICE} Or, after a review recorded in {REVIEW_RECORD}, add it to "
         "NAMED_EXCEPTIONS in tests/test_multi_step_write_guard.py with its reason."
         for key, reason in sorted(result.flagged.items())
         if key not in exceptions
@@ -526,7 +550,10 @@ def _seed(text: str) -> str:
     return textwrap.dedent(text).lstrip("\n")
 
 
-# "<C>" marks where a variant adds ", commit=False"; with it every seed must pass.
+# "<C>" marks where a variant adds ", commit=False"; with it every seed must pass
+# the check. Passing the check is not atomicity: the CTE and DROP TABLE variants
+# are deferred at run time only inside an explicit transaction, which
+# tests/test_multi_step_write_runtime.py shows with the real handler.
 UNSAFE_SHAPES: dict[str, tuple[dict[str, str], str]] = {
     "two default-commit writes": ({"utils/seed.py": _seed("""
         def save(db, a):
@@ -821,10 +848,18 @@ def test_the_advice_names_one_final_commit_not_any_commit_false():
 
     (problem,) = find_problems(scan_sources(_render(sources, "")), {})
 
-    assert "on one handler, pass commit=False on every write" in problem
-    assert "let one final write or the handler's exit commit them all" in problem
-    assert "with commit=False inside plan_action_transaction()" in problem
-    assert "does not help while an earlier write still commits" in problem
+    assert ADVICE in problem
+    # One handler, and no call in between may commit, reads included.
+    assert "one transaction on one handler" in ADVICE
+    assert "commit=False on every execute_query() and executemany() call, reads included" in ADVICE
+    assert "commits whatever is pending, even inside plan_action_transaction()" in ADVICE
+    # commit=False is not a transaction: WITH-prefixed writes and DDL need a real one.
+    assert "commit=False alone opens no transaction" in ADVICE
+    assert "WITH-prefixed write or DDL such as DROP TABLE is saved at once unless it runs inside" in ADVICE
+    assert "does not help while an earlier write still commits" in ADVICE
+    # The advice that led to the shapes found in review must not come back.
+    assert "on every write but the last" not in ADVICE
+    assert "or run them with commit=False inside" not in ADVICE
 
 
 # --- Self-tests: the passing side of the matcher ----------------------------

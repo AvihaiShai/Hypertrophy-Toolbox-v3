@@ -101,6 +101,37 @@ has the shape, fails the check.
 What the check cannot see is listed in the test's module docstring. The main gaps are a route
 that calls several writing services one after another, and a write paired with a file write.
 
+### What `commit=False` does not do
+
+Two shapes pass the check and still save their first step when a later step fails. Both were
+reported in review on 2026-12-23 and reproduced with the real handler and SQLite.
+
+- **A `WITH`-prefixed write or DDL that passes `commit=False` outside an explicit transaction.**
+  `commit=False` opens no transaction. Python's `sqlite3` opens one only before a statement that
+  starts with `INSERT`, `UPDATE`, `DELETE` or `REPLACE`, so these statements are saved as soon
+  as they run. Inside `plan_action_transaction()` they roll back together.
+- **A read sent through `execute_query()` without `commit=False` between deferred writes.**
+  `execute_query()` and `executemany()` commit after every call that does not pass
+  `commit=False`, whatever the statement. The read commits the pending writes, even inside
+  `plan_action_transaction()`. `fetch_one()` and `fetch_all()` do not commit.
+
+Neither shape is in the code this PR changes. A probe of `app.py`, `routes/` and `utils/`,
+function by function, found:
+
+- no default-commit handler call that is not a write in any function that defers a write;
+- four `commit=False` DDL calls in three functions, each inside an explicit transaction:
+  `add_progression_goals_table` begins one or joins its caller's,
+  `ensure_exercise_order_column` is called only inside one, and `drop_all_owned_tables`
+  refuses to run outside one;
+- no `WITH`-prefixed write that passes `commit=False`.
+
+The check does not detect either shape; detection would be a new rule beyond the approved plan
+and was not added. Two things changed instead. The check's failure message now says that
+`commit=False` alone opens no transaction, and that no call between the first write and the
+final commit may commit, reads included. `tests/test_multi_step_write_runtime.py` runs each
+shape beside a passing control and records, side by side, that the check accepts the seed and
+whether the save is atomic.
+
 ## Known limitation of the `delete_backup` and `ExerciseManager` fixes
 
 `execute_query` releases the shared write lock `_DB_LOCK` after every statement. After a
