@@ -166,7 +166,7 @@ it('does not regress a confirmed edit when an earlier Plan read finally returns'
     const request = Promise.withResolvers();
     api.get.mockReturnValueOnce(request.promise).mockResolvedValue({ data: [{ ...row, rir: 1, rpe: 9 }] });
     const pending = plan.fetchWorkoutPlan();
-    api.post.mockResolvedValue({ ok: true });
+    api.post.mockResolvedValue({ ok: true, status: 'success' });
     const cell = document.querySelector('[data-field="rpe"]');
     cell.click();
     const editor = cell.querySelector('input');
