@@ -90,18 +90,21 @@ _SCHEMA_UPGRADE = (
 _SCHEMA_UPGRADE_THEN_INITIALIZERS = (
     "Schema setup (review record: Outside the fix list). Runs only at startup on an existing "
     "database. The layout rebuild, the volume repair, the protected-catalog upgrade with the "
-    "initializers it needs, and the exercise-order backfill when only the order is missing run "
-    "inside migration_transaction, which commits once. After that transaction closes, the "
-    "function runs the ordinary initializers or the exercise-order backfill outside it; each of "
-    "those steps can be re-run, and a pending change to a database that holds rows runs behind "
-    "the verified pre-upgrade backup; the owner exempted schema setup by function name."
+    "initializers it needs, and the backfill of a missing exercise-order column on a database "
+    "without preservation markers run inside migration_transaction, which commits once. After a "
+    "layout rebuild nothing more runs. Otherwise, after that transaction closes, the function "
+    "runs the ordinary initializers when the plan marker is absent, or the exercise-order "
+    "backfill when it is present and no initializer was needed; each of those steps can be "
+    "re-run, and a pending table, column or layout change to a database that holds rows runs "
+    "behind the verified pre-upgrade backup; the owner exempted schema setup by function name."
 )
 _SCHEMA_INITIALIZER = (
     "Schema setup (review record: Outside the fix list). Runs at startup and after Erase, one "
     "committed statement at a time, except inside migration_transaction during a layout rebuild "
-    "or a protected-catalog upgrade, which commits once; each statement can be re-run, and a "
-    "pending change to a database that holds rows runs behind the verified pre-upgrade backup; "
-    "the owner exempted schema setup by function name."
+    "or a protected-catalog upgrade, which commits once; each statement can be re-run, and at "
+    "startup of an existing database that holds rows, a pending table, column or layout change "
+    "runs behind the verified pre-upgrade backup (a first launch from the seed and the rebuild "
+    "after Erase do not use that backup); the owner exempted schema setup by function name."
 )
 _EXCLUSIVE_BRANCHES = (
     "Safe as it is (review record). One write per call: its writes sit in mutually exclusive "
