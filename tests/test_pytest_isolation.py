@@ -306,7 +306,8 @@ def test_pass(request):
 
     assert "1 passed" in output
     assert code == 1
-    assert "database.db-afterwards" in output, "nothing else explains the exit code"
+    # Nothing else explains the exit code. The child's own message is worded differently.
+    assert re.search(r"Database isolation refused:\n.*database\.db-afterwards", output)
     assert _kept_run(output).is_dir()
 
 
