@@ -12,7 +12,9 @@ const RUN = 'HT_ISOLATION_RUN';
 const TOKEN = 'HT_ISOLATION_TOKEN';
 
 const isWorker = env => env.TEST_WORKER_INDEX !== undefined;
-const isListing = argv => argv.includes('--list');
+// After "--" there are only test files.
+const optionsOf = argv => (argv.includes('--') ? argv.slice(0, argv.indexOf('--')) : argv);
+const isListing = argv => optionsOf(argv).includes('--list');
 
 function isInside(folder, candidate) {
   const relative = path.relative(folder, candidate);
@@ -76,21 +78,23 @@ function prepareRun({ env = process.env, argv = process.argv, root = process.cwd
   return { folder, database, runtime };
 }
 
-/** Every value given for one option, in both forms. Commander uses the last one. */
+/** The last value given for one option, in either form, as Commander does it. */
 function lastOption(argv, name) {
+  const options = optionsOf(argv);
   let value;
-  for (let index = 0; index < argv.length; index += 1) {
-    if (argv[index] === name) value = argv[index + 1];
-    else if (argv[index].startsWith(`${name}=`)) value = argv[index].slice(name.length + 1);
+  for (let index = 0; index < options.length; index += 1) {
+    if (options[index] === name) value = options[index + 1];
+    else if (options[index].startsWith(`${name}=`)) value = options[index].slice(name.length + 1);
   }
   return value;
 }
 
-function selectedReporters(argv, configured) {
+function selectedReporters(env, argv, configured) {
   const names = value => (value ? value.split(',').map(name => [name.trim(), {}]) : undefined);
   return [
     ...(names(lastOption(argv, '--reporter')) ?? configured),
     ...(names(lastOption(argv, '--add-reporter')) ?? []),
+    ...(env.PW_TEST_REPORTER ? [[env.PW_TEST_REPORTER, {}]] : []),
   ];
 }
 
@@ -107,7 +111,8 @@ function effectiveOutputs({ env = process.env, argv = process.argv, root = proce
   const folders = [{ source: output ? '--output' : 'outputDir', path: at(output || outputDir) }];
   const files = [];
 
-  for (const [name, options = {}] of selectedReporters(argv, reporters)) {
+  const selected = selectedReporters(env, argv, reporters);
+  for (const [name, options = {}] of selected) {
     if (name === 'html') {
       const source = ['PLAYWRIGHT_HTML_OUTPUT_DIR', 'PLAYWRIGHT_HTML_REPORT'].find(key => env[key]);
       folders.push({
@@ -139,8 +144,8 @@ function effectiveOutputs({ env = process.env, argv = process.argv, root = proce
 
   const lastRun = lastOption(argv, '--last-failed-file') ?? env.PLAYWRIGHT_LAST_RUN_OUTPUT_FILE;
   // --last-failed reads the previous result, and Playwright then replaces it with the new one.
-  if (lastRun) files.push({ source: 'the last-run file', path: at(lastRun), previous: argv.includes('--last-failed') });
-  return { folders, files, reporters: selectedReporters(argv, reporters).map(([name]) => name) };
+  if (lastRun) files.push({ source: 'the last-run file', path: at(lastRun), previous: optionsOf(argv).includes('--last-failed') });
+  return { folders, files, reporters: selected.map(([name]) => name) };
 }
 
 /** Why Playwright must not use this folder, or undefined. */

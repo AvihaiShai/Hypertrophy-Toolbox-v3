@@ -33,7 +33,8 @@ _TICKET = pytest.StashKey[db_isolation.Ticket]()
 _PASSED = pytest.StashKey[bool]()
 _REPORTS = pytest.StashKey[list[pytest.TestReport]]()
 _DATABASES = pytest.StashKey[list[Path]]()
-_REFUSED = pytest.StashKey[bool]()
+_SESSION = pytest.StashKey[pytest.Session]()
+_CLEAN = (pytest.ExitCode.OK, pytest.ExitCode.NO_TESTS_COLLECTED)
 _CHILD_REFUSALS_REPORTED: set[db_isolation.Refusal] = set()
 
 
@@ -74,6 +75,11 @@ def _create_session_run(config):
     def finish():
         message = db_isolation.finish_run(ticket, passed=config.stash[_PASSED])
         db_isolation.release_run()
+        # pytest returns this status after the cleanups. A child may still be refused after
+        # pytest_sessionfinish looked.
+        session = config.stash.get(_SESSION, None)
+        if session and session.exitstatus in _CLEAN and db_isolation.recorded_refusals(ticket.run.folder):
+            session.exitstatus = pytest.ExitCode.TESTS_FAILED
         if "cleaned up" not in message:
             print(message, file=sys.stderr)
 
@@ -143,10 +149,9 @@ def _new_refusals(nodeid):
     return found
 
 
-def _damaged_record_exists():
-    """Whether a killed process left a refusal that does not say which test it belongs to."""
+def _all_refusals():
     run = db_isolation.current_run()
-    return run is not None and any(not refusal.pid for refusal in db_isolation.recorded_refusals(run.folder))
+    return db_isolation.recorded_refusals(run.folder) if run else ()
 
 
 def _describe(refusals):
@@ -162,12 +167,10 @@ def _fail_on_refusals(item):
     except BaseException as error:
         refused = _new_refusals(item.nodeid)
         if refused:
-            item.stash[_REFUSED] = True
             error.add_note(_describe(refused))
         raise
     refused = _new_refusals(item.nodeid)
     if refused:
-        item.stash[_REFUSED] = True
         pytest.fail(_describe(refused), pytrace=False)
     return result
 
@@ -193,12 +196,14 @@ def pytest_runtest_makereport(item, call):
 
 @pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_runtest_protocol(item):
-    """Delete a test's databases only after every phase of it passed without a refusal."""
-    item.stash[_REPORTS], item.stash[_REFUSED] = [], False
+    """Delete a test's databases only after every phase of it passed and nothing was refused meanwhile."""
+    item.stash[_REPORTS] = []
+    before = _all_refusals()
     result = yield
     reports = item.stash[_REPORTS]
-    # xfail and skip turn the failure for a refusal into a report that did not fail.
-    refused = item.stash[_REFUSED] or _damaged_record_exists()
+    # The reports are not enough: xfail and skip hide a refusal, and the record of a child
+    # may name another test, or none.
+    refused = _all_refusals() != before
     if reports and reports[-1].when == "teardown" and not refused and not any(report.failed for report in reports):
         for database in item.stash.get(_DATABASES, []):
             _cleanup_database_files(str(database))
@@ -207,6 +212,7 @@ def pytest_runtest_protocol(item):
 
 def pytest_sessionstart(session):
     if not _is_worker(session.config):
+        session.config.stash[_SESSION] = session
         session.config.stash[_PASSED] = False
 
 
@@ -216,14 +222,13 @@ def pytest_sessionfinish(session, exitstatus):
     # Last, so xdist has already stopped its workers.
     if _is_worker(session.config):
         return
-    clean = (pytest.ExitCode.OK, pytest.ExitCode.NO_TESTS_COLLECTED)
     ticket = session.config.stash[_TICKET]
     if db_isolation.recorded_refusals(ticket.run.folder):
         # The terminal summary lists them, so this process may exit normally.
         db_isolation.take_refusals()
-        if session.exitstatus in clean:
+        if session.exitstatus in _CLEAN:
             session.exitstatus = pytest.ExitCode.TESTS_FAILED
-    session.config.stash[_PASSED] = session.exitstatus in clean
+    session.config.stash[_PASSED] = session.exitstatus in _CLEAN
 
 
 def pytest_terminal_summary(terminalreporter, config):

@@ -45,6 +45,12 @@ const SOURCES = {
   'PLAYWRIGHT_BLOB_OUTPUT_DIR with the blob reporter': dir => ({
     argv: ['--reporter', 'list,blob'], env: { PLAYWRIGHT_BLOB_OUTPUT_DIR: dir },
   }),
+  'PW_TEST_REPORTER, which Playwright adds by itself': dir => ({
+    env: { PW_TEST_REPORTER: 'blob', PLAYWRIGHT_BLOB_OUTPUT_DIR: dir },
+  }),
+  '--output before "--", where a later one is a test file': dir => ({
+    argv: ['--output', dir, '--', '--output=other', '--list'],
+  }),
   'the coverage reporter': dir => ({ reporters: [['coverage', { outputDir: dir }]] }),
   'UI mode with --output': dir => ({ argv: ['test', '--ui', '--output', dir] }),
   'headed mode with --output': dir => ({ argv: ['test', '--headed', '--output', dir] }),
@@ -200,10 +206,12 @@ test('global setup reports a folder or a report that the check did not know', ()
 test('the installed Playwright reads no output setting that the check does not know', () => {
   const runner = path.join(__dirname, '..', 'node_modules', 'playwright', 'lib', 'runner', 'index.js');
   const source = fs.readFileSync(runner, 'utf8');
-  const names = new Set(source.match(/PLAYWRIGHT_[A-Z_]*(?:OUTPUT|REPORT)[A-Z_]*/g));
+  const names = new Set(source.match(/(?:PLAYWRIGHT|PW)_[A-Z_]*(?:OUTPUT|REPORT)[A-Z_]*/g));
   assert.deepEqual([...names].sort(), [
     'PLAYWRIGHT_HTML_OUTPUT_DIR', 'PLAYWRIGHT_HTML_REPORT', 'PLAYWRIGHT_LAST_RUN_OUTPUT_FILE',
-  ]);
+    // The last two choose no output.
+    'PW_TEST_REPORTER', 'PW_TEST_DEBUG_REPORTERS', 'PW_TEST_HTML_REPORT_OPEN',
+  ].sort());
 });
 
 test('one session gets one new run, and creates nothing itself', () => {

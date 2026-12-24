@@ -749,6 +749,10 @@ def finish_run(ticket: Ticket, *, passed: bool, keep: bool = False) -> str:
                 if time.monotonic() > deadline:
                     return f"{kept} (a file is still in use: {type(error).__name__})"
                 time.sleep(0.05)
+        # A process that is not the owner may have recorded one just before the move.
+        if recorded_refusals(run.folder):
+            os.rename(trash, private)
+            return f"{kept} (it holds a refusal)"
         logs = trash / "runtime" / "logs"
         if logs.is_dir() and _outside(run, str(logs)) is None:
             target = run.folder / "logs"

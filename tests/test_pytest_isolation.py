@@ -178,8 +178,9 @@ def test_a_swallowed_refusal_fails_the_test_that_caused_it(inner, workers):
         "test_child": {"child"}, "test_raised": {"raised"}, "test_last_of_module": {"module"},
     }
     assert code == 1
-    kept = _kept_run(output).rglob("test_hypertrophy_toolbox.db")
-    assert [path.parent.name for path in kept] == ["test_body0"]
+    kept = {path.parent.name for path in _kept_run(output).rglob("test_hypertrophy_toolbox.db")}
+    # A refusal in another worker at the same moment keeps the innocent test's database as well.
+    assert kept == {"test_body0"} or workers and kept == {"test_body0", "test_innocent_after_body0"}
 
 
 def test_the_remaining_fixtures_are_checked_after_a_stop_at_the_first_failure(inner):
@@ -277,6 +278,13 @@ def test_pass(database):
 
 def test_interrupted_record(database):
     Path(os.environ["HT_ISOLATION_RUN"], "refusals-1-1.jsonl").touch()
+
+def test_pass_after_a_refusal(database):
+    pass
+
+def test_child_without_a_test_name(database, monkeypatch):
+    monkeypatch.delenv("PYTEST_CURRENT_TEST")
+    assert start_child("nameless").wait() == 86
 """})
     code, output = inner.run("evidence")
 
@@ -284,7 +292,21 @@ def test_interrupted_record(database):
     kept = {path.parent.name for path in _kept_run(output).rglob("test_hypertrophy_toolbox.db")}
     assert kept == {
         "test_xfail0", "test_xfail_raised0", "test_skip0", "test_xfail_late0", "test_interrupted_record0",
+        "test_child_without_a_test_name0",
     }, output
+
+
+def test_a_refusal_after_the_last_check_still_fails_the_session(inner):
+    inner.write("afterwards", {"test_afterwards.py": """
+def test_pass(request):
+    # Runs after pytest_sessionfinish and before the run is cleaned up.
+    request.config.add_cleanup(lambda: start_child("afterwards").wait())
+"""})
+    code, output = inner.run("afterwards")
+
+    assert "1 passed" in output
+    assert code == 1
+    assert _kept_run(output).is_dir()
 
 
 def test_a_refusal_during_collection_fails_the_session(inner):

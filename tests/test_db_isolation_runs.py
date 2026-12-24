@@ -267,6 +267,18 @@ def test_a_refusal_while_a_file_is_still_open_keeps_the_data(ticket, monkeypatch
     _assert_kept(ticket.run)
 
 
+def test_a_refusal_just_before_the_data_moves_puts_it_back(ticket, monkeypatch):
+    rename = os.rename
+
+    def refuse_first(source, target):
+        (ticket.run.folder / "refusals-1-1.jsonl").touch()
+        rename(source, target)
+
+    monkeypatch.setattr(os, "rename", refuse_first)
+    assert "it holds a refusal" in iso.finish_run(ticket, passed=True)
+    _assert_kept(ticket.run)
+
+
 @pytest.mark.parametrize("keep", ["failed", "asked to keep", "refusal", "damaged refusal", "empty refusal"])
 def test_the_data_stays_unless_everything_passed(ticket, keep):
     record = '{"operation": "open", "path": "a", "reason": "b", "test": "", "pid": 1}\n'
