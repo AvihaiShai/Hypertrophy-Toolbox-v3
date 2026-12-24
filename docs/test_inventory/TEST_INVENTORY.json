@@ -256,7 +256,7 @@
     "total_tests": 1368
   },
   "pytest": {
-    "collected_deterministic": 7364,
+    "collected_deterministic": 7365,
     "deterministic_files": 196,
     "environment_dependent_files": [
       {
@@ -695,7 +695,7 @@
       },
       {
         "file": "tests/test_playwright_output_contracts.py",
-        "tests": 3
+        "tests": 4
       },
       {
         "file": "tests/test_playwright_runner_contracts.py",

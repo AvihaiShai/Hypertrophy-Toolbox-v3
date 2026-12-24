@@ -39,8 +39,9 @@ later session cannot overwrite its results. The folder's path is printed.
 
 - Do not start Playwright inside `run_isolated.py exec`. That run already has an owner, so the
   server refuses to start.
-- Start Playwright in the repository root. In any other folder it stops, because Playwright
-  would resolve some output paths from there and others from the config.
+- Start Playwright in the repository root. The configs here stop in any other folder, because
+  Playwright would resolve some output paths from there and others from the config. A start
+  without one of these configs is not checked at all.
 - `PW_DB_PATH` chooses another place for the database of a direct `npx` run. Its folder must
   not exist yet. The npm runner refuses it.
 - `--output`, `TEST_ARTIFACTS_DIR` and the `PLAYWRIGHT_*` output variables still work, but only

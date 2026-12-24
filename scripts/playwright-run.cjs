@@ -10,6 +10,7 @@ const path = require('node:path');
 
 const RUN = 'HT_ISOLATION_RUN';
 const TOKEN = 'HT_ISOLATION_TOKEN';
+const CHECKED_BY = 'HT_PLAYWRIGHT_CHECKED_BY';
 
 const isWorker = env => env.TEST_WORKER_INDEX !== undefined;
 
@@ -28,7 +29,12 @@ function commandOptions(argv) {
 }
 
 // Every worker asks this, so load the parser only if the answer can be yes.
-const isListing = argv => argv.includes('--list') && commandOptions(argv).list === true;
+function isListing(argv) {
+  // UI mode and watch mode run tests even with --list.
+  if (!argv.includes('--list') || process.env.PWTEST_WATCH) return false;
+  const { list, ui, uiHost, uiPort } = commandOptions(argv);
+  return list === true && !ui && !uiHost && !uiPort;
+}
 
 /** Playwright resolves some outputs from the config and others from the current folder. */
 function requireRepositoryRoot(cwd = process.cwd()) {
@@ -116,10 +122,14 @@ function selectedReporters(env, given, configured) {
  * This mirrors Playwright's own rules. tests/test_playwright_output_contracts.py
  * pins the version it was checked against.
  */
-function effectiveOutputs({ env = process.env, argv = process.argv, root = process.cwd(), outputDir, reporters }) {
+function effectiveOutputs({
+  env = process.env, argv = process.argv, root = process.cwd(), configDir = root, outputDir, reporters,
+}) {
+  // The command line, the environment and the default folders start at the root, the config's own values at its folder.
   const at = value => path.resolve(root, value);
+  const fromConfig = value => value && path.resolve(configDir, value);
   const given = commandOptions(argv);
-  const folders = [{ source: given.output ? '--output' : 'outputDir', path: at(given.output || outputDir) }];
+  const folders = [{ source: given.output ? '--output' : 'outputDir', path: at(given.output || fromConfig(outputDir)) }];
   const files = [];
 
   const selected = selectedReporters(env, given, reporters);
@@ -128,19 +138,19 @@ function effectiveOutputs({ env = process.env, argv = process.argv, root = proce
       const source = ['PLAYWRIGHT_HTML_OUTPUT_DIR', 'PLAYWRIGHT_HTML_REPORT'].find(key => env[key]);
       folders.push({
         source: source ?? 'the HTML report',
-        path: at((source && env[source]) || options.outputFolder || 'playwright-report'),
+        path: at((source && env[source]) || fromConfig(options.outputFolder) || 'playwright-report'),
       });
       continue;
     }
     if (!['blob', 'json', 'junit', 'perfetto', 'coverage'].includes(name)) continue;
     if (name === 'coverage') {
-      folders.push({ source: 'the coverage report', path: at(options.outputDir || 'coverage') });
+      folders.push({ source: 'the coverage report', path: at(fromConfig(options.outputDir) || 'coverage') });
       continue;
     }
     const key = suffix => `PLAYWRIGHT_${name.toUpperCase()}_OUTPUT_${suffix}`;
-    const file = env[key('FILE')] || options.outputFile;
-    const folder = env[key('DIR')] || options.outputDir;
-    const base = at(folder || { blob: 'blob-report', perfetto: 'test-results' }[name] || '.');
+    const file = env[key('FILE')] || fromConfig(options.outputFile);
+    const folder = env[key('DIR')] || fromConfig(options.outputDir);
+    const base = at(folder || { blob: 'blob-report', perfetto: 'test-results' }[name] || configDir);
     if (name === 'blob' && !file) {
       folders.push({ source: env[key('DIR')] ? key('DIR') : 'the blob report', path: base });
     }
@@ -191,11 +201,13 @@ const CHECKED = Symbol.for('hypertrophy-toolbox.playwright-outputs');
  */
 function refuseUsedOutputs(options) {
   const { env = process.env, argv = process.argv, root = process.cwd() } = options;
-  if (isWorker(env)) return undefined;
+  // UI mode loads test files in a child process, which has neither the arguments nor a worker's index.
+  if (isWorker(env) || env[CHECKED_BY] === String(process.ppid)) return undefined;
   const outputs = effectiveOutputs(options);
   // UI mode loads the config again after its own first test run.
   const key = JSON.stringify(outputs);
-  if (globalThis[CHECKED] === key) return outputs;
+  const checked = globalThis[CHECKED] ??= new Set();
+  if (checked.has(key)) return outputs;
 
   // CI uploads this fixed path, and its runners start empty.
   const fixed = env.CI ? path.join(root, 'artifacts', 'playwright') : undefined;
@@ -233,7 +245,8 @@ function refuseUsedOutputs(options) {
       'Name a new or empty folder, or leave these settings unset.'
     );
   }
-  globalThis[CHECKED] = key;
+  checked.add(key);
+  env[CHECKED_BY] = String(process.pid);
   return outputs;
 }
 
@@ -244,8 +257,9 @@ const CLEARING_REPORTERS = ['html', 'blob', 'json', 'junit', 'perfetto', 'covera
  * to protect this session's folders, but it shows that the rules above are incomplete.
  */
 function assertExpectedOutputs(config) {
-  const { folders, reporters } = JSON.parse(globalThis[CHECKED] ?? '{"folders":[],"reporters":[]}');
-  const checked = new Set(folders.map(item => item.path));
+  const outputs = [...globalThis[CHECKED] ?? []].map(key => JSON.parse(key));
+  const checked = new Set(outputs.flatMap(({ folders }) => folders.map(item => item.path)));
+  const reporters = outputs.at(-1)?.reporters ?? [];
   const missed = [
     ...config.projects.map(project => path.resolve(project.outputDir)).filter(folder => !checked.has(folder)),
     ...config.reporter.map(([name]) => name)

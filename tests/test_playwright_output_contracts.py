@@ -36,6 +36,24 @@ def test_the_config_checks_what_playwright_will_clear() -> None:
     )
 
 
+def test_every_playwright_config_makes_the_checks() -> None:
+    found = {path.relative_to(ROOT).as_posix() for path in (*ROOT.glob("*.config.ts"), *(ROOT / "e2e").rglob("*.config.ts"))}
+    assert found == {
+        "playwright.config.ts",
+        "e2e/playwright.config.ts",  # Stops every start in e2e/.
+        "e2e/playwright.frame.config.ts",
+        "e2e/playwright.workout-log-frame.config.ts",  # Only calls frameConfig().
+    }
+    start_in_e2e = (ROOT / "e2e/playwright.config.ts").read_text(encoding="utf-8")
+    assert "\nrequireRepositoryRoot();\nthrow new Error(" in start_in_e2e and "export" not in start_in_e2e
+
+    frame = (ROOT / "e2e/playwright.frame.config.ts").read_text(encoding="utf-8")
+    check = "  refuseUsedOutputs({ configDir: __dirname, outputDir, reporters: reporter });\n  return defineConfig({\n"
+    assert check in frame
+    for used in ("\n    reporter,\n", "\n    outputDir,\n    globalSetup: './global-setup.ts',\n"):
+        assert used in frame[frame.index(check):], "the config must use exactly the values it checked"
+
+
 def test_the_output_checks_run_with_the_javascript_tests() -> None:
     scripts = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["scripts"]
     assert "tests/playwright-run.test.cjs" in scripts["pretest:js"]

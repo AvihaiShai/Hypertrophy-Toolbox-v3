@@ -154,6 +154,47 @@ for (const [source, options] of Object.entries(LAST_RUN_SETTINGS)) {
   });
 }
 
+// e2e/playwright.frame.config.ts is not in the folder that Playwright starts in.
+test("a config's own values start at its folder, everything else at the root", () => {
+  const paths = (more = {}) => {
+    const { folders, files } = effectiveOutputs({
+      argv: [], env: {}, root, configDir: path.join(root, 'e2e'), outputDir: 'results', reporters: [], ...more,
+    });
+    return [...folders, ...files].map(item => path.relative(root, item.path).replaceAll('\\', '/'));
+  };
+  assert.deepEqual(paths(), ['e2e/results']);
+  assert.deepEqual(paths({ argv: ['--output=results'] }), ['results']);
+  for (const [name, options, env, expected] of [
+    ['html', {}, {}, 'playwright-report'],
+    ['html', { outputFolder: 'report' }, {}, 'e2e/report'],
+    ['html', { outputFolder: 'report' }, { PLAYWRIGHT_HTML_OUTPUT_DIR: 'chosen' }, 'chosen'],
+    ['coverage', {}, {}, 'coverage'],
+    ['coverage', { outputDir: 'report' }, {}, 'e2e/report'],
+    ['blob', {}, {}, 'blob-report'],
+    ['blob', { outputDir: 'report' }, {}, 'e2e/report'],
+    ['perfetto', {}, {}, 'test-results/perfetto.json'],
+    ['json', { outputFile: 'a.json' }, {}, 'e2e/a.json'],
+    ['json', { outputFile: 'a.json' }, { PLAYWRIGHT_JSON_OUTPUT_FILE: 'b.json' }, 'b.json'],
+    ['json', {}, { PLAYWRIGHT_JSON_OUTPUT_NAME: 'b.json' }, 'e2e/b.json'],
+    ['junit', {}, { PLAYWRIGHT_JUNIT_OUTPUT_NAME: '../b.xml' }, 'b.xml'],
+    ['json', {}, { PLAYWRIGHT_JSON_OUTPUT_DIR: 'chosen', PLAYWRIGHT_JSON_OUTPUT_NAME: 'b.json' }, 'chosen/b.json'],
+  ]) {
+    assert.deepEqual(paths({ reporters: [[name, options]], env }).slice(1), [expected], `${name} ${JSON.stringify([options, env])}`);
+  }
+});
+
+test('only the process that made the check speaks for a child without the arguments', () => {
+  evidence('used');
+  const child = by => refuseUsedOutputs({
+    argv: [], env: { HT_PLAYWRIGHT_CHECKED_BY: String(by) }, root, outputDir: 'used', reporters: [],
+  });
+  assert.equal(child(process.ppid), undefined);
+  assert.throws(() => child(process.pid), /is not empty/);
+  const env = {};
+  check({ env });
+  assert.equal(env.HT_PLAYWRIGHT_CHECKED_BY, String(process.pid));
+});
+
 test("the application's own folders are refused without a look at what is in them", t => {
   const folder = evidence('data');
   fs.writeFileSync(path.join(folder, 'last.json'), LAST_RUN);
@@ -185,11 +226,18 @@ const LISTINGS = [
   [true, ['--debug', '--list']], [true, ['--list', '--', 'a.spec.ts']],
   [false, []], [false, ['-g', '--list']], [false, ['--grep', '--list']], [false, ['--', '--list']],
   [false, ['a.spec.ts', '--', '--list']], [false, ['--output', '--list']], [false, ['--grep=--list']],
+  [false, ['--ui', '--list']], [false, ['--list', '--ui-port', '0']], [false, ['--ui-host=localhost', '--list']],
 ];
 test('a listing is what Playwright takes for one, and the npm runner gets the same answer', () => {
   const script = path.join(__dirname, '..', 'scripts', 'playwright-run.cjs');
   for (const [listing, argv] of LISTINGS) {
     assert.equal(isListing(['node', 'cli.js', 'test', ...argv]), listing, argv.join(' '));
+  }
+  process.env.PWTEST_WATCH = '1';
+  try {
+    assert.equal(isListing(['--list']), false);
+  } finally {
+    delete process.env.PWTEST_WATCH;
   }
   for (const [listing, argv] of LISTINGS.slice(5, 9).concat([LISTINGS[0]])) {
     assert.equal(execFileSync(process.execPath, [script, ...argv], { encoding: 'utf8' }), `${listing}\n`, argv.join(' '));
@@ -253,6 +301,8 @@ test('global setup reports a folder or a report that the check did not know', ()
   const resolved = { projects: [{ outputDir: path.join(root, 'new', 'results') }], reporter: [['html', {}]] };
   assert.throws(() => assertExpectedOutputs(resolved), /did not check everything/);
   check();
+  // The frame config checks its own folders after the main config's.
+  check({ outputDir: 'frame/results' });
   assertExpectedOutputs(resolved);
   assert.throws(
     () => assertExpectedOutputs({ ...resolved, projects: [{ outputDir: path.join(root, 'project') }] }), /project/,
