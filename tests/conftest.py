@@ -78,9 +78,11 @@ def _create_session_run(config):
         # pytest returns this status after the cleanups. A child may still be refused after
         # pytest_sessionfinish looked.
         session = config.stash.get(_SESSION, None)
-        if session and session.exitstatus in _CLEAN and db_isolation.recorded_refusals(ticket.run.folder):
+        late = db_isolation.recorded_refusals(ticket.run.folder)
+        if late and session and session.exitstatus in _CLEAN:
             session.exitstatus = pytest.ExitCode.TESTS_FAILED
-        if "cleaned up" not in message:
+            message += "\n" + _describe(late)
+        if late or "cleaned up" not in message:
             print(message, file=sys.stderr)
 
     config.add_cleanup(finish)

@@ -306,6 +306,7 @@ def test_pass(request):
 
     assert "1 passed" in output
     assert code == 1
+    assert "database.db-afterwards" in output, "nothing else explains the exit code"
     assert _kept_run(output).is_dir()
 
 
