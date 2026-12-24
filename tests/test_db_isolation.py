@@ -574,18 +574,21 @@ def test_a_swallowed_refusal_is_recorded_and_changes_the_exit_code(untouched, tm
 
 
 def test_refusals_at_the_same_moment_are_all_recorded(untouched, tmp_path):
+    # The hook records every attempt. require_database() would not: while one thread's refusal is
+    # pending, it stops the other thread without a second record.
     code = """
 import threading
 iso.activate()
+iso.current_run()
 Path(sys.argv[1], str(os.getpid())).touch()
 while len(os.listdir(sys.argv[1])) < 4:
     time.sleep(0.001)
 def refuse():
     for _ in range(20):
         try:
-            iso.require_database("data/database.db")
+            open("data/database.db", "ab")
         except iso.DatabaseIsolationError:
-            iso.take_refusals()
+            pass
 threads = [threading.Thread(target=refuse) for _ in range(2)]
 [thread.start() for thread in threads]
 [thread.join() for thread in threads]
