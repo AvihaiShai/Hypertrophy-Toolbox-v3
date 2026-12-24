@@ -267,6 +267,13 @@ def _start_run(repo_root: Path, args: argparse.Namespace) -> Path:
     return reference.parent
 
 
+def _stop_if_refused(args: argparse.Namespace) -> None:
+    """Call this before writing an output: a run with a refusal must not leave a result behind."""
+    from scripts.launcher_isolation import stop_if_refused
+
+    stop_if_refused(args.isolated.folder)
+
+
 def _catalog_fields(repo_root: Path) -> dict[str, dict[str, Any]]:
     """Each scratch-catalog exercise's non-muscle fields the judged set and the template show."""
     import utils.config
@@ -1392,6 +1399,7 @@ def _cmd_select(args: argparse.Namespace) -> int:
         "uncommitted_inputs": [] if status is None else [line for line in status.splitlines() if line.strip()],
         **selection,
     }
+    _stop_if_refused(args)
     _write_new_or_unfrozen(out, json.dumps(document, indent=2, ensure_ascii=False) + "\n")
 
     print(f"Generated {selection['plans']} plans in {seconds:.1f} s; scratch directory {args.isolated.folder}")
@@ -1422,6 +1430,7 @@ def _cmd_labels_template(args: argparse.Namespace) -> int:
     from utils.volume_taxonomy import BASIC_MUSCLE_GROUPS
 
     text = render_labels_template(labels_template(judged_set, catalog, BASIC_MUSCLE_GROUPS))
+    _stop_if_refused(args)
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("x", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
@@ -1631,6 +1640,7 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
         assert previous is not None
         report = render_later_run(previous, {title: body for title, body in sections.items() if title != FIRST_RUN_TITLE})
 
+    _stop_if_refused(args)
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_bytes(report)
     if args.first_run:

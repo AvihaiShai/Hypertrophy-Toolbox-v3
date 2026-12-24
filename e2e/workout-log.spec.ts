@@ -1016,10 +1016,17 @@ test('score edits preserve RIR zero and server progression, and Escape discards 
       }
     });
 
+    // The cell shows a new value before its save is answered, so its text does not prove the save.
+    const waitForSave = () => page.waitForResponse(response =>
+      new URL(response.url()).pathname === '/update_workout_log' && response.request().method() === 'POST',
+    );
+
     await expectProgression('Pending');
     await rir.locator('.editable-text').click();
     await rir.locator('input').fill('0');
+    const entered = waitForSave();
     await rir.locator('input').press('Enter');
+    expect((await entered).ok()).toBe(true);
     await expect(rir.locator('.editable-text')).toHaveText('0');
     await expectProgression('Achieved');
     await page.reload();
@@ -1051,7 +1058,9 @@ test('score edits preserve RIR zero and server progression, and Escape discards 
 
     await rir.locator('.editable-text').click();
     await rir.locator('input').fill('');
+    const cleared = waitForSave();
     await row.locator('.exercise-name').click();
+    expect((await cleared).ok()).toBe(true);
     await expect(rir.locator('.editable-text')).toHaveText('--');
     await expectProgression('Pending');
     await page.reload();

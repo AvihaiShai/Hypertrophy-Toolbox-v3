@@ -9,6 +9,7 @@ from __future__ import annotations
 import dataclasses
 from datetime import datetime, timezone
 import importlib.util
+import inspect
 import json
 import logging
 import os
@@ -412,6 +413,38 @@ def test_a_launcher_that_finishes_with_an_error_code_keeps_the_data(
 
     assert commands.folder is not None
     assert (commands.folder / RUNTIME / "logs/app.log").read_bytes() == b"private work"
+
+
+@pytest.mark.parametrize("outcome", ["pass", "refusal"])
+def test_the_evaluation_writes_no_output_after_a_swallowed_refusal(
+    root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcome: str,
+) -> None:
+    """Its outputs live outside the run, where a later command would read them as a clean result."""
+    commands, _ = start_evaluate(monkeypatch, root, outcome)
+    judged = root.joinpath(*evaluate.JUDGED_SET_PARTS)
+    judged.parent.mkdir(parents=True)
+    judged.write_text("{}")
+    monkeypatch.setattr(evaluate, "_catalog_fields", lambda repo_root: {})
+    monkeypatch.setattr(evaluate, "labels_template", lambda *args: {})
+    monkeypatch.setattr(evaluate, "render_labels_template", lambda template: "labels")
+    out = tmp_path / "labels.json"
+
+    code = _launch(lambda: evaluate.main(["labels-template", "--out", str(out)]))
+
+    assert commands.folder is not None
+    assert (code, out.exists()) == ((0, True) if outcome == "pass" else (db_isolation.REFUSED_EXIT_CODE, False))
+
+
+@pytest.mark.parametrize("command, writes", [
+    (evaluate._cmd_select, "_write_new_or_unfrozen("),
+    (evaluate._cmd_labels_template, "out.open("),
+    (evaluate._cmd_evaluate, ".write_bytes("),
+])
+def test_every_evaluation_command_checks_for_a_refusal_before_it_writes(command: Any, writes: str) -> None:
+    before, after = inspect.getsource(command).split("    _stop_if_refused(args)\n")
+    assert writes in after
+    for write in ("_write_new_or_unfrozen(", ".open(", ".write_bytes(", ".write_text("):
+        assert write not in before, write
 
 
 @pytest.mark.parametrize("name", ["contrast", "motion", "evaluate"])
