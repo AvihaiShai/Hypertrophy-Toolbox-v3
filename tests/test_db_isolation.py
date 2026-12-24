@@ -315,7 +315,12 @@ print(json.dumps(outcomes))
     return report
 
 
-@pytest.mark.parametrize("name", PATHS)
+# Collected everywhere and skipped where they do not apply, because the test inventory counts
+# the same cases on every platform.
+@pytest.mark.parametrize("name", [
+    pytest.param(name, marks=pytest.mark.skipif(name not in PATHS, reason="Only Windows has such a path"))
+    for name in PATHS | WINDOWS_PATHS
+])
 def test_only_an_ordinary_path_inside_the_run_is_a_valid_database(path_report, untouched, name):
     assert PATHS[name] in path_report[name]
 
