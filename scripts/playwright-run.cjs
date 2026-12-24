@@ -49,6 +49,9 @@ function isInside(folder, candidate) {
   return relative !== '' && relative.split(path.sep)[0] !== '..' && !path.isAbsolute(relative);
 }
 
+/** Whether two paths are the same, or one lies inside the other. */
+const overlap = (one, other) => !path.relative(one, other) || isInside(one, other) || isInside(other, one);
+
 /** Where a path really leads, although its last parts may not exist yet. */
 function realPath(candidate) {
   try {
@@ -157,8 +160,8 @@ function effectiveOutputs({
     const fallback = name === 'perfetto' ? 'perfetto.json' : undefined;
     const fileName = env[key('NAME')] ?? options.fileName ?? fallback;
     if (file) files.push({ source: env[key('FILE')] ? key('FILE') : `the ${name} report`, path: at(file) });
-    // The name may be an absolute path, or lead out of the folder.
-    else if (fileName) {
+    // The name may be an absolute path, or lead out of the folder. A blob report is safe inside its own.
+    else if (fileName && !(name === 'blob' && isInside(base, path.resolve(base, fileName)))) {
       files.push({ source: env[key('NAME')] ? key('NAME') : `the ${name} report`, path: path.resolve(base, fileName) });
     }
   }
@@ -193,6 +196,19 @@ function isLastRun(file) {
   }
 }
 
+// The places in a run folder that hold nothing but outputs: the default one, and that of the frame checks.
+const OUTPUT_PLACES = ['reports', 'playwright'];
+
+/** Whether an output would touch what this session's run keeps: its database, runtime, refusals and records. */
+function touchesRun(target, env, root) {
+  if (!env[RUN]) return false;
+  const [run, ...kept] = [env[RUN], env.DB_FILE, env.HT_RUNTIME_DIR].filter(Boolean)
+    .map(value => realPath(path.resolve(root, value)));
+  const isPlace = OUTPUT_PLACES.map(name => path.join(run, name))
+    .some(place => !path.relative(place, target) || isInside(place, target));
+  return (overlap(run, target) && !isPlace) || kept.some(value => overlap(value, target));
+}
+
 const CHECKED = Symbol.for('hypertrophy-toolbox.playwright-outputs');
 
 /**
@@ -219,10 +235,7 @@ function refuseUsedOutputs(options) {
   // First, so that nothing below reads or lists what is in these folders.
   const isPersonal = item => {
     const target = realPath(item.path);
-    const names = ['data', 'logs'].filter(name => {
-      const personal = realPath(path.join(root, name));
-      return !path.relative(personal, target) || isInside(personal, target) || isInside(target, personal);
-    });
+    const names = ['data', 'logs'].filter(name => overlap(realPath(path.join(root, name)), target));
     names.forEach(name => problems.push(`${item.source} would use the application's own ${name} folder: ${item.path}`));
     return names.length > 0;
   };
@@ -235,14 +248,26 @@ function refuseUsedOutputs(options) {
     if (!item.previous) problems.push(`${item.source} already exists: ${item.path}`);
     else if (!isLastRun(item.path)) problems.push(`${item.source} is not the result of an earlier run: ${item.path}`);
   }
-  folders.forEach((item, index) => folders.slice(index + 1).forEach(other => {
-    if (!path.relative(item.path, other.path) || isInside(item.path, other.path) || isInside(other.path, item.path)) {
-      problems.push(`${item.source} and ${other.source} share a folder: ${item.path} and ${other.path}`);
+  // Reporters clear their folders when the tests have finished. By then the run holds its
+  // evidence, and another reporter may already have written its file.
+  const [clearing, reports] = [folders, outputs.files].map(items => items.map(item => ({ ...item, target: realPath(item.path) })));
+  const written = [...clearing, ...reports];
+  for (const item of written) {
+    if (touchesRun(item.target, env, root)) {
+      problems.push(`${item.source} would touch this run's own database, runtime or records: ${item.path}`);
+    }
+  }
+  written.forEach((item, index) => written.slice(index + 1).forEach(other => {
+    // Playwright clears its output folder before the tests, so a report written after them may lie in it.
+    const isReportInOutput =
+      folders[index] === outputs.folders[0] && reports.includes(other) && isInside(item.target, other.target);
+    if (!isReportInOutput && overlap(item.target, other.target)) {
+      problems.push(`${item.source} and ${other.source} share a folder or file: ${item.path} and ${other.path}`);
     }
   }));
   if (problems.length) {
     throw new Error(
-      `Playwright would overwrite existing results. Nothing was changed.\n  ${problems.join('\n  ')}\n` +
+      `Playwright would delete or overwrite results. Nothing was changed.\n  ${problems.join('\n  ')}\n` +
       'Name a new or empty folder, or leave these settings unset.'
     );
   }

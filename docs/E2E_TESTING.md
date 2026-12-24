@@ -47,6 +47,9 @@ later session cannot overwrite its results. The folder's path is printed.
 - `--output`, `TEST_ARTIFACTS_DIR` and the `PLAYWRIGHT_*` output variables still work, but only
   with a new or empty folder. Playwright clears such a folder without asking, so a folder
   with results stops the run before anything changes.
+- Give every report its own place. The HTML and blob reporters clear their folders after the
+  tests, so a run also stops if one of those folders holds another report or the run's own
+  database, runtime or records.
 - Leave `PW_REUSE_SERVER` unset. A reused server keeps its own database, which isolation does
   not cover yet.
 - `--last-failed` finds no earlier result in the new folder and runs every test. Add

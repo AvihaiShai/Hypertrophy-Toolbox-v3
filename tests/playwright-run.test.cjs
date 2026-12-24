@@ -265,6 +265,81 @@ test('two settings may not share a folder or put one inside the other', () => {
   }
 });
 
+// The HTML and blob reporters clear their folders after the tests, when the run holds its evidence.
+const OUTPUTS_AT = {
+  '--output': name => ({ argv: ['--output', name] }),
+  'the HTML report': name => ({ env: { PLAYWRIGHT_HTML_REPORT: name } }),
+  'the blob report': name => ({ argv: ['--reporter=blob'], env: { PLAYWRIGHT_BLOB_OUTPUT_DIR: name } }),
+  'a JSON file': name => ({ argv: ['--reporter=json'], env: { PLAYWRIGHT_JSON_OUTPUT_FILE: name } }),
+  'the last-run file': name => ({ argv: ['--last-failed-file', name] }),
+};
+const inRun = (output, more) => ({
+  ...output,
+  env: {
+    HT_ISOLATION_RUN: path.join(root, 'all', 'run'), DB_FILE: path.join(root, 'all', 'run', 'private', 'data', 'database.db'),
+    HT_RUNTIME_DIR: path.join(root, 'all', 'run', 'private', 'runtime'), ...more, ...output.env,
+  },
+});
+for (const [title, at] of Object.entries(OUTPUTS_AT)) {
+  test(`${title} never touches what its own run keeps, whether or not that exists yet`, () => {
+    const names = ['all', 'all/run', 'all/run/private', 'all/run/private/data/database.db', 'all/run/new', 'all/run/record.json'];
+    for (const step of ['before', 'after']) {
+      for (const name of names) {
+        assert.throws(() => check(inRun(at(name))), /would touch this run's own database/, `${step} ${name}`);
+      }
+      for (const place of ['reports', 'playwright']) check(inRun(at(`all/run/${place}/new`)));
+      fs.mkdirSync(path.join(root, 'all', 'run'), { recursive: true });
+    }
+    fs.symlinkSync(path.join(root, 'all'), path.join(root, 'link'), 'junction');
+    assert.throws(() => check(inRun(at('link/run/private'))), /would touch this run's own database/);
+    const runtime = { HT_RUNTIME_DIR: path.join(root, 'all', 'run', 'reports', 'runtime') };
+    assert.throws(() => check(inRun(at('all/run/reports'), runtime)), /would touch this run's own database/);
+  });
+}
+
+test('a database that the caller places in a report folder stops the run', () => {
+  const env = { PW_DB_PATH: 'example/playwright/report/probe.db' };
+  prepareRun({ env, argv: [], root });
+  const outputs = folder => ({
+    env, outputDir: `${folder}/playwright/test-results`, reporters: [['html', { outputFolder: `${folder}/playwright/report` }]],
+  });
+  assert.throws(() => check(outputs('example')), /the HTML report would touch this run's own database/);
+  check(outputs('separate'));
+});
+
+const html = { PLAYWRIGHT_HTML_REPORT: 'html' };
+const SHARED = {
+  'JSON in the HTML report': [['json', 'html'], { ...html, PLAYWRIGHT_JSON_OUTPUT_FILE: 'html/a.json' }],
+  'JSON in the HTML report, named after it': [['html', 'json'], { ...html, PLAYWRIGHT_JSON_OUTPUT_FILE: 'html/a.json' }],
+  'JUnit in the HTML report': [['junit', 'html'], { ...html, PLAYWRIGHT_JUNIT_OUTPUT_FILE: 'html/deep/a.xml' }],
+  'Perfetto in the HTML report': [['perfetto', 'html'], { ...html, PLAYWRIGHT_PERFETTO_OUTPUT_DIR: 'html' }],
+  'a blob file in the HTML report': [['blob', 'html'], { ...html, PLAYWRIGHT_BLOB_OUTPUT_FILE: 'html/a.zip' }],
+  'the last-run file in the HTML report': [['html'], { ...html, PLAYWRIGHT_LAST_RUN_OUTPUT_FILE: 'html/last.json' }],
+  'JSON in the blob report': [['json', 'blob'], { PLAYWRIGHT_BLOB_OUTPUT_DIR: 'blob', PLAYWRIGHT_JSON_OUTPUT_FILE: 'blob/a.json' }],
+  'JSON in the default blob report': [['json', 'blob'], { PLAYWRIGHT_JSON_OUTPUT_FILE: 'blob-report/a.json' }],
+  'two reports in one file': [['json', 'junit'], { PLAYWRIGHT_JSON_OUTPUT_FILE: 'a', PLAYWRIGHT_JUNIT_OUTPUT_FILE: './a' }],
+  'the last-run file is the JSON file': [['json'], { PLAYWRIGHT_JSON_OUTPUT_FILE: 'a', PLAYWRIGHT_LAST_RUN_OUTPUT_FILE: 'a' }],
+  'the HTML report in a report file': [['json', 'html'], { PLAYWRIGHT_HTML_REPORT: 'a/html', PLAYWRIGHT_JSON_OUTPUT_FILE: 'a' }],
+};
+for (const [title, [names, env]] of Object.entries(SHARED)) {
+  test(`${title}: refused, in a listing too`, () => {
+    for (const argv of [[], ['--list']]) {
+      assert.throws(() => check({ argv: [...argv, `--reporter=${names}`], env }), /share a folder or file/);
+    }
+  });
+}
+
+test('reports that nothing clears later are accepted', () => {
+  for (const [names, env] of [
+    [['json', 'junit', 'html', 'blob'], { PLAYWRIGHT_JSON_OUTPUT_FILE: 'out/a.json', PLAYWRIGHT_JUNIT_OUTPUT_FILE: 'out/a.xml' }],
+    // Playwright clears its output folder before the tests.
+    [['json'], { PLAYWRIGHT_JSON_OUTPUT_FILE: 'new/results/a.json' }],
+    [['blob'], { PLAYWRIGHT_BLOB_OUTPUT_NAME: 'mine.zip' }],
+  ]) {
+    check({ argv: [`--reporter=${names}`], env });
+  }
+});
+
 test("the application's own folders are never an output, even when they do not exist yet", () => {
   for (const name of ['data', 'data/results', 'logs', '.']) {
     assert.throws(() => check({ argv: ['--output', name] }), /application's own (data|logs) folder/, name);
