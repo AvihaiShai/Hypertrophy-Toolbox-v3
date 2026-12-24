@@ -25,11 +25,12 @@ from utils.catalog_upgrade import (
     upgrade_protected_catalog,
 )
 from utils.database import migration_transaction
+from utils.db_isolation import require_runtime
 from utils.db_initializer import PLAN_MARKER, UnsupportedSchemaError, preservation_markers
 from utils.legacy_upgrade import convert_legacy_schema, repair_october_volumes
-from utils.logger import get_logger
+from utils.logger import get_logger, start_file_log
 from utils.runtime_migration import prepare_runtime_database
-from utils.runtime_paths import runtime_root
+from utils.runtime_paths import installation_root, runtime_root
 from utils.schema_registry import initialize_exercise_order, run_all_initializers
 from utils.schema_snapshot import schema_fingerprint
 from utils.upgrade_guard import (
@@ -93,6 +94,9 @@ def init_runtime(db_file: str | os.PathLike[str] | None = None) -> RuntimeInitOu
                 "db_file or a DB_FILE environment variable. If this is not a test run, "
                 "unset TESTING; in a test, pass db_file=<scratch path>."
             )
+        # Before the migration step, which could copy a personal database or fall back to it.
+        require_runtime(runtime_root(), database=key[0], installation=installation_root())
+        start_file_log()
         if _completed is not None:
             done_key, done = _completed
             if key == done_key:

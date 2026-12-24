@@ -56,23 +56,23 @@
  *   node scripts/css_audit/n4_regions_abc.mjs \
  *     --side before|after \
  *     [--root <checkout>] \
- *     --frozen-db artifacts/wp4_4/probe-frozen.db \
- *     --expect-db-sha <sha256> \
- *     [--expect-components-sha <sha256>] \
- *     --out artifacts/wp4_4/n4-regions-abc
+ *     --expect-db-sha <sha256 that i_seed_probe_db.py prints> \
+ *     [--expect-components-sha <sha256>] [--expect-css-sha <sha256>] \
+ *     [--widths 375,768,1440] \
+ *     --out <new folder, default artifacts/wp4_4/n4-regions-abc>
+ *
+ * The starting database is always the output of `i_seed_probe_db.py`.
  */
 import { chromium } from '@playwright/test';
-import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync, readFileSync, copyFileSync, existsSync, unlinkSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { writeFileSync, readFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { connect } from 'node:net';
 import postcss from 'postcss';
+import { freshOutput, refuseRetiredOptions, startIsolatedApp } from '../isolated-app.cjs';
 
 const SELF_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const PORT = 5000;
-const BASE_URL = `http://127.0.0.1:${PORT}`;
 const PAGE_URL_SUFFIX = '/static/css/pages-workout-log.css';
 
 const argv = process.argv.slice(2);
@@ -80,16 +80,15 @@ const arg = (name, fallback = null) => {
   const i = argv.indexOf(name);
   return i < 0 ? fallback : argv[i + 1];
 };
+refuseRetiredOptions(argv);
 // Which checkout is served and measured. Defaults to this script's own tree, so
 // the after half needs no flag; the before half points at a checkout of the
 // pre-repair commit.
 const ROOT = resolve(arg('--root', SELF_ROOT));
 const CSS_PATH = join(ROOT, 'static/css/pages-workout-log.css');
 const outDir = resolve(arg('--out', 'artifacts/wp4_4/n4-regions-abc'));
-const frozenDb = resolve(arg('--frozen-db', 'artifacts/wp4_4/probe-frozen.db'));
 const expectDbSha = arg('--expect-db-sha');
 const expectCssSha = arg('--expect-css-sha');
-const dbPath = resolve('artifacts/wp4_4/n4-probe.db');
 
 // WP4.4-i corrective: which half of the G3 gate this run is, and which
 // components.css it must serve. `--side` is recorded, never inferred; the
@@ -532,37 +531,11 @@ async function settlePage(page) {
   });
 }
 
-const portOccupied = () =>
-  new Promise((done) => {
-    const socket = connect({ host: '127.0.0.1', port: PORT });
-    const settle = (value) => { socket.destroy(); done(value); };
-    socket.once('connect', () => settle(true));
-    socket.once('error', () => settle(false));
-    socket.setTimeout(1000, () => settle(false));
-  });
-
-/**
- * Refuse to measure a server this run did not start.
- *
- * `startServer` polls the port, so a server left listening by an earlier run
- * satisfies the wait instantly while the freshly spawned process fails to bind
- * and exits. The run then reports the sha of this checkout's file on disk while
- * having measured a different checkout entirely. `i_five_route_computed.mjs`
- * closed that hole for the computed differential; the G3 harness — which
- * measures the packet's declared *hard* gate — did not have it until now.
- */
-async function assertPortFree() {
-  if (await portOccupied()) {
-    throw new Error(
-      `port ${PORT} is already in use; another server would be measured instead of ${ROOT}. ` +
-      'Stop it first — do not assume it serves the same checkout.'
-    );
-  }
-}
+let app;
 
 /** The served bytes, not the bytes on disk, are what the browser cascaded. */
 async function assertServed(suffix, expectedSha) {
-  const response = await fetch(`${BASE_URL}${suffix}`);
+  const response = await fetch(`${app.url}${suffix}`);
   if (!response.ok) throw new Error(`could not fetch ${suffix}: ${response.status}`);
   const servedSha = createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex');
   if (servedSha !== expectedSha) {
@@ -580,38 +553,6 @@ function gitIdentity() {
     return result.status === 0 ? result.stdout.trim() : null;
   };
   return { head: run(['rev-parse', 'HEAD']), branch: run(['rev-parse', '--abbrev-ref', 'HEAD']), dirty: run(['status', '--porcelain']) !== '' };
-}
-
-async function startServer() {
-  await assertPortFree();
-  const python = join(ROOT, '.venv/Scripts/python.exe');
-  const server = spawn(python, ['app.py'], {
-    cwd: ROOT,
-    env: { ...process.env, DB_FILE: dbPath, FLASK_DEBUG: '0', FLASK_USE_RELOADER: '0', TESTING: '0' },
-    stdio: 'ignore',
-  });
-  // A child that dies before binding must fail the run, not fall through to a
-  // stale listener on the same port.
-  let exited = null;
-  server.once('exit', (code) => { exited = code ?? 'signal'; });
-  const portOpen = () =>
-    new Promise((done) => {
-      const socket = connect({ host: '127.0.0.1', port: PORT });
-      const settle = (value) => {
-        socket.destroy();
-        done(value);
-      };
-      socket.once('connect', () => settle(true));
-      socket.once('error', () => settle(false));
-      socket.setTimeout(1000, () => settle(false));
-    });
-  for (let attempt = 0; attempt < 120; attempt += 1) {
-    if (exited !== null) throw new Error(`app.py exited with ${exited} before the port opened`);
-    if (await portOpen()) return server;
-    await new Promise((done) => setTimeout(done, 500));
-  }
-  server.kill();
-  throw new Error('server did not start');
 }
 
 // ---------------------------------------------------------------------------
@@ -646,7 +587,7 @@ async function captureContext(browser, regions, declIndex, context) {
   client.on('CSS.styleSheetAdded', (event) => headers.set(event.header.styleSheetId, event.header));
   await client.send('CSS.enable');
 
-  await page.goto(`${BASE_URL}/workout_log`, { waitUntil: 'networkidle' });
+  await page.goto(`${app.url}/workout_log`, { waitUntil: 'networkidle' });
   await page.evaluate((theme) => {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('theme', theme);
@@ -849,6 +790,7 @@ async function captureContext(browser, regions, declIndex, context) {
 // ---------------------------------------------------------------------------
 async function main() {
   const unitChecks = checkSpecificityModel();
+  freshOutput(outDir);
 
   const cssSha = fileSha(CSS_PATH);
   if (expectCssSha && cssSha !== expectCssSha) {
@@ -859,7 +801,6 @@ async function main() {
     throw new Error(`components.css is ${componentsSha}, expected ${expectComponentsSha}`);
   }
   if (!expectDbSha) throw new Error('--expect-db-sha is required');
-  if (!existsSync(frozenDb)) throw new Error(`missing frozen database ${frozenDb}`);
 
   const regions = extractRegions(readFileSync(CSS_PATH, 'utf8'));
   const declIndex = indexDeclarationsByLine(regions);
@@ -877,22 +818,10 @@ async function main() {
     throw new Error(`G3 violated before measurement: ID-bearing region selectors ${JSON.stringify(idBearing)}`);
   }
 
-  mkdirSync(dirname(dbPath), { recursive: true });
-  // Sidecars first: a stale WAL from an earlier run replays over a freshly copied
-  // main file and silently reverts it (WP4.4-h run 1 rendered td=0 this way).
-  for (const sidecar of [`${dbPath}-wal`, `${dbPath}-shm`]) {
-    if (existsSync(sidecar)) unlinkSync(sidecar);
+  app = await startIsolatedApp({ root: ROOT, seed: 'probe' });
+  if (app.databaseSha256 !== expectDbSha) {
+    throw new Error(`the starting database is ${app.databaseSha256}, expected ${expectDbSha}`);
   }
-  copyFileSync(frozenDb, dbPath);
-  const copiedDbSha = fileSha(dbPath);
-  if (copiedDbSha !== expectDbSha) {
-    throw new Error(`frozen copy is ${copiedDbSha}, expected ${expectDbSha}`);
-  }
-
-  rmSync(outDir, { recursive: true, force: true });
-  mkdirSync(outDir, { recursive: true });
-
-  const server = await startServer();
   // Prove the browser will cascade THIS checkout's bytes before measuring
   // anything. components.css is the file the repair edits, so it is the digest
   // that distinguishes the two halves of the gate.
@@ -934,7 +863,6 @@ async function main() {
     }
   } finally {
     await browser.close();
-    server.kill();
   }
 
   // M5 same-CSS control.
@@ -1020,7 +948,7 @@ async function main() {
       // two halves indistinguishable, because no admissible repair touches it.
       componentsCssSha256: componentsSha,
       servedComponentsCssSha256: servedComponentsSha,
-      frozenDbSha256: copiedDbSha,
+      frozenDbSha256: app.databaseSha256,
       widths: WIDTHS,
       themes: THEMES,
       route: '/workout_log',
@@ -1085,6 +1013,7 @@ async function main() {
   summary.controls.fatal = fatal;
   summary.controls.passed = fatal.length === 0;
 
+  await app.stop({ passed: summary.controls.passed });
   writeFileSync(join(outDir, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
   writeFileSync(join(outDir, 'records.json'), `${JSON.stringify(passes.first, null, 2)}\n`);
   writeFileSync(join(outDir, 'same-css-control.json'), `${JSON.stringify(differing, null, 2)}\n`);

@@ -29,6 +29,7 @@ from utils.db_initializer import (
 from utils.legacy_upgrade import (
     CORE_TABLES, VOLUME_CASCADE, check_empty_replacements, has_october_volumes, historical_replacements,
 )
+from utils.db_isolation import require_database
 from utils.logger import get_logger
 from utils.runtime_migration import MigrationError, assert_sound, table_names
 from utils.runtime_paths import ensure_directory, publish_without_overwrite
@@ -121,6 +122,7 @@ def _open_without_writing(database: Path) -> sqlite3.Connection:
     Not ``mode=ro``: that cannot roll back the journal an interrupted run leaves
     behind, and it strands empty sidecar files beside a WAL database.
     """
+    require_database(database, "inspect a database")
     connection = sqlite3.connect(database, timeout=30)
     connection.execute("PRAGMA query_only = ON")
     return connection
@@ -177,6 +179,7 @@ def _verify_backup(copy: Path, expected: dict[str, str]) -> None:
     broken foreign keys: an exact copy of a database that already had them is
     still the backup its owner needs.
     """
+    require_database(copy, "check a backup")
     with closing(sqlite3.connect(copy)) as connection:
         assert_sound(connection)
         actual = schema_fingerprint(connection)
@@ -198,6 +201,7 @@ def _matches(copy: Path, expected: dict[str, str]) -> bool:
 
 def _write_backup(source: sqlite3.Connection, database: Path) -> Path:
     """Back *source* up beside *database* and verify it before it gets its name."""
+    require_database(database, "back up the database")
     expected = schema_fingerprint(source)
     folder = ensure_directory(database.parent / AUTO_BACKUP_DIRNAME)
     # A start that failed after its backup leaves the database unchanged, and

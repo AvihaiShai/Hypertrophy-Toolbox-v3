@@ -235,9 +235,9 @@ async function main() {
   assert.equal(url.hostname, '127.0.0.1');
   assert.ok(!['', '5000', '5060', '5061'].includes(url.port));
   assert.equal(base, url.origin);
-  assert.equal(identity.database, path.join(run, 'runtime', 'data', 'database.db'));
-  assert.equal(identity.backup, path.join(run, 'runtime', 'data', 'auto_backup'));
-  assert.equal(identity.runtime, path.join(run, 'runtime'));
+  assert.equal(identity.database, path.join(run, 'private', 'data', 'database.db'));
+  assert.equal(identity.backup, path.join(run, 'private', 'data', 'auto_backup'));
+  assert.equal(identity.runtime, path.join(run, 'private', 'runtime'));
   assert.equal(identity.source, path.join(run, 'source'));
   assert.equal(identity.head, source.head);
   const id = await fetch(`${base}/__ordinary_matrix_fixture`, { redirect: 'error' });

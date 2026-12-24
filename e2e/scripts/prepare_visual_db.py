@@ -22,6 +22,13 @@ from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from utils import db_isolation  # noqa: E402
+
+db_isolation.activate()
+
 DEFAULT_SEED = REPO_ROOT / "e2e" / "fixtures" / "database.visual.seed.db"
 DEFAULT_SOURCE = (
     DEFAULT_SEED
@@ -42,6 +49,8 @@ def assert_safe_output(output: Path, force: bool) -> None:
     live = LIVE_DB.resolve()
     auto_backup = AUTO_BACKUP_DIR.resolve()
     if force:
+        if db_isolation.activate():
+            raise SystemExit("--force is for the owner. A test or agent process cannot use it.")
         return
     if resolved == live or auto_backup in resolved.parents:
         raise SystemExit(
@@ -63,6 +72,8 @@ def _remove_sqlite_sidecars(database_path: Path) -> None:
 
 
 def snapshot_database(source: Path, output: Path) -> None:
+    db_isolation.require_database(output, "seed the browser database")
+    db_isolation.require_source(source, output)
     if not source.exists():
         raise FileNotFoundError(f"Source database not found: {source}")
 
@@ -77,9 +88,6 @@ def apply_migrations(database_path: Path, *, upgrade_catalog: bool = False) -> N
     # Without this, a seed file taken before a schema change silently
     # downgrades the live DB during visual-regression runs and breaks any
     # API that selects newly-added columns.
-    if str(REPO_ROOT) not in sys.path:
-        sys.path.insert(0, str(REPO_ROOT))
-
     import utils.config
     utils.config.DB_FILE = str(database_path)
 
@@ -165,6 +173,7 @@ def seed_visual_rows(database_path: Path) -> None:
     Explicit ids plus DELETE-then-INSERT keep a re-run byte-identical, which is
     what lets two independent generation runs be compared for equality.
     """
+    db_isolation.require_database(database_path, "seed the browser database")
     with sqlite3.connect(str(database_path)) as con:
         con.execute("DELETE FROM progression_goals")
         con.executemany(

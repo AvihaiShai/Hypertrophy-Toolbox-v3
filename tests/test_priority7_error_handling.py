@@ -94,10 +94,8 @@ def error_app(tmp_path_factory):
     
     yield app
     
-    # Cleanup
+    # The session's run deletes the database, unless something failed.
     utils.config.DB_FILE = original_db
-    if os.path.exists(test_db):
-        os.remove(test_db)
 
 
 @pytest.fixture

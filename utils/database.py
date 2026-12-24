@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Literal, Optional, Union, overload
 
 import utils.config  # For dynamic DB_FILE access in tests
+from utils.db_isolation import require_database
 from utils.logger import get_logger
 from utils.runtime_paths import ensure_directory
 
@@ -266,6 +267,7 @@ def get_db_connection(database_path: Optional[str] = None) -> sqlite3.Connection
     # effect. Creating it here instead keeps that guarantee for every entry
     # point, including a configured DB_FILE under a directory that does not
     # exist yet, without a filesystem write at import time.
+    require_database(db_path)
     target = Path(db_path)
     if not target.exists():
         ensure_directory(target.parent)
@@ -308,6 +310,7 @@ class DatabaseHandler:
         if migration:
             # The upgrade guard already opened and inspected this file. Preserve
             # its journal mode, bypass quarantine, and read raw SQLite values.
+            require_database(self.database_path)
             uri = Path(self.database_path).resolve().as_uri() + "?mode=rw"
             self.connection = sqlite3.connect(uri, uri=True, timeout=30)
             self.connection.row_factory = sqlite3.Row

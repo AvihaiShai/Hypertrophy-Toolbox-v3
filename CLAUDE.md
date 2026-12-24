@@ -169,7 +169,8 @@ If Smart App Control blocks a browser or module, stop retrying it and follow
 [After a confirmed block](docs/E2E_TESTING.md#after-a-confirmed-block).
 
 Before starting the app, follow the [agent launch guide](.claude/skills/run-hypertrophy-toolbox/SKILL.md)
-to set both `DB_FILE` and `HT_RUNTIME_DIR` to fresh scratch paths and select an exclusive port.
+to give it an [isolation run](.claude/rules/database.md#isolation-of-tests-agents-and-tools-utilsdb_isolationpy)
+and an exclusive port. Agent and test processes refuse any other database. Never remove a marker to get past that.
 
 ```bash
 # Affected tests only, at any time — name them to /run-tests or /run-e2e, or:

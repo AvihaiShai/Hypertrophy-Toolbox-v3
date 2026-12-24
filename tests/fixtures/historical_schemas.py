@@ -9,6 +9,8 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+from utils import db_isolation
+
 _LOG_COLUMNS = """
     planned_sets INTEGER,
     planned_min_reps INTEGER,
@@ -385,6 +387,8 @@ def create_layout(
     linked log. "unlinked" leaves just the NULL links. "no-logs" keeps the
     plan. "empty" leaves all tables empty.
     """
+    db_isolation.refuse_personal(path, "build a database")
+    db_isolation.require_database(path, "build a historical database")
     schemas = {
         **SHIPPED_LAYOUTS,
         **OCTOBER_VOLUME_LAYOUTS,
@@ -500,6 +504,8 @@ def _populate_layout(
 
 def build(path: Path, schema: tuple[str, ...], *, exercises: int = 5, logs: int = 1) -> Path:
     """Write *schema* to *path* with three plan rows and *logs* linked log rows."""
+    db_isolation.refuse_personal(path, "build a database")
+    db_isolation.require_database(path, "build a historical database")
     with closing(sqlite3.connect(path)) as connection, connection:
         for statement in schema:
             connection.execute(statement)

@@ -2,11 +2,21 @@
 Pytest configuration and fixtures for Priority 0 security tests.
 """
 import os
+
+# Before any other project import: from here on this process cannot open the
+# personal database, its snapshots or its log. It has no run yet, so nothing
+# else opens either until pytest_configure creates one.
+os.environ['TESTING'] = '1'
+os.environ['HT_DB_ISOLATION'] = 'required'
+
+from utils import db_isolation
+
+db_isolation.activate()
+
 import shutil
 import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 import pytest
 
@@ -14,20 +24,94 @@ import utils.config
 import utils.logger
 
 
-# Override config before importing app
-os.environ['TESTING'] = '1'
 TEST_DB_FILENAME = "test_hypertrophy_toolbox.db"
 # pytest suspends capture during pytest_configure. Keep the console handler
 # on the same captured stream it used at conftest import, including on xdist.
 _CAPTURED_STDERR = sys.stderr
 
+_TICKET = pytest.StashKey[db_isolation.Ticket]()
+_PASSED = pytest.StashKey[bool]()
+_REPORTS = pytest.StashKey[list[pytest.TestReport]]()
+_DATABASES = pytest.StashKey[list[Path]]()
+_SESSION = pytest.StashKey[pytest.Session]()
+_CLEAN = (pytest.ExitCode.OK, pytest.ExitCode.NO_TESTS_COLLECTED)
+_CHILD_REFUSALS_REPORTED: set[db_isolation.Refusal] = set()
 
+
+def _is_worker(config):
+    return hasattr(config, "workerinput")
+
+
+def _create_session_run(config):
+    """Create and own the run that holds everything this session writes.
+
+    pytest empties its base folder at startup, so a given ``--basetemp`` is only
+    used when there is nothing in it, and the run becomes a new folder inside.
+    """
+    given = config.option.basetemp
+    if given is None:
+        ticket = db_isolation.create_run(prefix="ht-pytest-")
+    else:
+        folder = Path(os.path.abspath(given))
+        if folder.is_symlink() or folder.is_junction():
+            raise pytest.UsageError(f"--basetemp must not be a link: {folder}")
+        if folder.exists() and (not folder.is_dir() or any(folder.iterdir())):
+            raise pytest.UsageError(
+                f"--basetemp must be a new or empty folder, because pytest would delete what is in it: {folder}"
+            )
+        try:
+            db_isolation.refuse_personal(folder, "use as the pytest base folder")
+        except db_isolation.DatabaseIsolationError as error:
+            db_isolation.take_refusals()
+            raise pytest.UsageError(str(error)) from None
+        ticket = db_isolation.create_run(parent=folder, prefix="r-")
+    db_isolation.claim_run(ticket.run)
+    os.environ.update(ticket.run.environment())
+    config.option.basetemp = str(ticket.run.private / "tmp")
+    config.stash[_TICKET] = ticket
+    # Commands that never start a session, such as --help, have nothing to keep.
+    config.stash[_PASSED] = True
+
+    def finish():
+        message = db_isolation.finish_run(ticket, passed=config.stash[_PASSED])
+        db_isolation.release_run()
+        # pytest returns this status after the cleanups. A child may still be refused after
+        # pytest_sessionfinish looked.
+        session = config.stash.get(_SESSION, None)
+        late = db_isolation.recorded_refusals(ticket.run.folder)
+        if late and session and session.exitstatus in _CLEAN:
+            session.exitstatus = pytest.ExitCode.TESTS_FAILED
+            message += "\n" + _describe(late)
+        if late or "cleaned up" not in message:
+            print(message, file=sys.stderr)
+
+    config.add_cleanup(finish)
+
+
+@pytest.hookimpl(tryfirst=True)
 def pytest_configure(config):
+    # First, so that pytest's own temporary folders and xdist's workers see the
+    # run. Workers join it through the environment and never create one.
+    if not _is_worker(config):
+        _create_session_run(config)
+    run = db_isolation.current_run()
+    if run is None:
+        raise pytest.UsageError("An xdist worker was started without the session's isolation run")
+    process = config.workerinput["workerid"] if _is_worker(config) else "main"
+
+    # The defaults of this process. A test that forgets to choose a database, or
+    # restores the default too early, reaches an empty private one.
+    runtime = run.private / process
+    os.environ["HT_RUNTIME_DIR"] = str(runtime)
+    os.environ["DB_FILE"] = str(runtime / "data" / "database.db")
+    utils.config.DATA_DIR = str(runtime / "data")
+    utils.config.LOGS_DIR = str(runtime / "logs")
+    utils.config.DB_FILE = os.environ["DB_FILE"]
+
+    # Outside the private data, so the log survives a cleaned-up run.
     # Keep database and runtime imports inside fixtures. They call get_logger()
-    # and would bind the process to the shared app.log before this hook.
-    logs = TemporaryDirectory(prefix="ht-pytest-logs-", ignore_cleanup_errors=True)
-    config.add_cleanup(logs.cleanup)
-    directory = Path(logs.name).resolve()
+    # and would bind the process to another app.log before this hook.
+    directory = run.folder / "logs" / process
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(utils.logger, "logs_dir", lambda: directory)
         patch.setattr(sys, "stderr", _CAPTURED_STDERR)
@@ -47,7 +131,114 @@ def pytest_configure(config):
         logger.removeHandler(handler)
         handler.close()
 
+    # Cleanups run in reverse order: the log closes before the run is deleted.
     config.add_cleanup(close_log)
+
+
+def _new_refusals(nodeid):
+    """Refusals to blame on this test: its process's own, and those of its children."""
+    found = list(db_isolation.take_refusals())
+    run = db_isolation.current_run()
+    if run is not None:
+        for refusal in db_isolation.recorded_refusals(run.folder):
+            if (
+                refusal.pid != os.getpid()
+                and refusal.test.rpartition(" (")[0] == nodeid
+                and refusal not in _CHILD_REFUSALS_REPORTED
+            ):
+                _CHILD_REFUSALS_REPORTED.add(refusal)
+                found.append(refusal)
+    return found
+
+
+def _all_refusals():
+    run = db_isolation.current_run()
+    return db_isolation.recorded_refusals(run.folder) if run else ()
+
+
+def _describe(refusals):
+    return "Database isolation refused:\n" + "\n".join(
+        f"  {r.operation}: {r.path}\n    {r.reason} (in {r.test or 'no test'})" for r in refusals
+    )
+
+
+def _fail_on_refusals(item):
+    """Run the wrapped phase, then fail it for a refusal that something swallowed."""
+    try:
+        result = yield
+    except BaseException as error:
+        refused = _new_refusals(item.nodeid)
+        if refused:
+            error.add_note(_describe(refused))
+        raise
+    refused = _new_refusals(item.nodeid)
+    if refused:
+        pytest.fail(_describe(refused), pytrace=False)
+    return result
+
+
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_runtest_call(item):
+    return (yield from _fail_on_refusals(item))
+
+
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_runtest_teardown(item):
+    # Outermost, so every fixture that ends with this test has finished,
+    # including module and session fixtures on their last test.
+    return (yield from _fail_on_refusals(item))
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    report = yield
+    item.stash.setdefault(_REPORTS, []).append(report)
+    return report
+
+
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_runtest_protocol(item):
+    """Delete a test's databases only after every phase of it passed and nothing was refused meanwhile."""
+    item.stash[_REPORTS] = []
+    before = _all_refusals()
+    result = yield
+    reports = item.stash[_REPORTS]
+    # The reports are not enough: xfail and skip hide a refusal, and the record of a child
+    # may name another test, or none.
+    refused = _all_refusals() != before
+    if reports and reports[-1].when == "teardown" and not refused and not any(report.failed for report in reports):
+        for database in item.stash.get(_DATABASES, []):
+            _cleanup_database_files(str(database))
+    return result
+
+
+def pytest_sessionstart(session):
+    if not _is_worker(session.config):
+        session.config.stash[_SESSION] = session
+        session.config.stash[_PASSED] = False
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_sessionfinish(session, exitstatus):
+    """Count refusals independently of test results, which xfail can hide."""
+    # Last, so xdist has already stopped its workers.
+    if _is_worker(session.config):
+        return
+    ticket = session.config.stash[_TICKET]
+    if db_isolation.recorded_refusals(ticket.run.folder):
+        # The terminal summary lists them, so this process may exit normally.
+        db_isolation.take_refusals()
+        if session.exitstatus in _CLEAN:
+            session.exitstatus = pytest.ExitCode.TESTS_FAILED
+    session.config.stash[_PASSED] = session.exitstatus in _CLEAN
+
+
+def pytest_terminal_summary(terminalreporter, config):
+    ticket = config.stash.get(_TICKET, None)
+    refused = db_isolation.recorded_refusals(ticket.run.folder) if ticket else ()
+    if refused:
+        terminalreporter.section("database isolation", red=True)
+        terminalreporter.write_line(_describe(refused))
 
 
 @pytest.hookimpl(optionalhook=True)
@@ -222,13 +413,18 @@ def real_app_client(tmp_path_factory):
             os.environ.pop('HT_RUNTIME_DIR', None)
         else:
             os.environ['HT_RUNTIME_DIR'] = original_env_runtime
-        _cleanup_database_files(str(scratch_db))
 
 
 @pytest.fixture
-def test_db_path(tmp_path):
-    """Create a unique temporary database file path per test."""
-    return str(tmp_path / TEST_DB_FILENAME)
+def test_db_path(request, tmp_path):
+    """Create a unique temporary database file path per test.
+
+    ``pytest_runtest_protocol`` deletes the database after the test, unless
+    something failed.
+    """
+    path = tmp_path / TEST_DB_FILENAME
+    request.node.stash.setdefault(_DATABASES, []).append(path)
+    return str(path)
 
 
 @pytest.fixture
@@ -272,7 +468,6 @@ def app(test_db_path, schema_template):
         yield app
     finally:
         utils.config.DB_FILE = original_db_file
-        _cleanup_database_files(test_db_path)
 
 
 @pytest.fixture

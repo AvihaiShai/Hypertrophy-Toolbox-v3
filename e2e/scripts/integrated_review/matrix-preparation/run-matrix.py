@@ -10,13 +10,16 @@ import shutil
 import stat
 import subprocess
 import sys
-import tempfile
 from threading import Thread
 import zipfile
 
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
+sys.path.append(str(ROOT / "scripts"))
+
+from launcher_isolation import isolated_run, join_run, run_paths  # noqa: E402
+
 SEED = "e2e/fixtures/database.visual.seed.db"
 SEEDER = "e2e/scripts/prepare_visual_db.py"
 INPUTS = ("app.py", "routes", "utils", "templates", "static", "data/catalog.seed.db",
@@ -40,8 +43,8 @@ def digest(path):
 def paths(run):
     run = run.resolve()
     require(run.parent == HERE and run.name.startswith("run-"), "Expected a private matrix run")
-    source, runtime, temp = run / "source", run / "runtime", run / "temp"
-    database = runtime / "data" / "database.db"
+    source, temp = run / "source", run / "temp"
+    database, runtime = run_paths(run)
     backup = database.parent / "auto_backup"
     require(all(entry.resolve().is_relative_to(run) for entry in (source, runtime, temp, database, backup)),
             "A private matrix path escaped its run")
@@ -70,12 +73,18 @@ def launch(args):
     require((ROOT / "node_modules/@playwright/test/package.json").is_file(),
             "Expected the installed lockfile-pinned Playwright environment")
 
-    run = Path(tempfile.mkdtemp(prefix="run-", dir=HERE))
+    with isolated_run(parent=HERE) as isolated:
+        code = capture(args, head, home, node, isolated.folder)
+        isolated.passed = code == 0
+    return code
+
+
+def capture(args, head, home, node, run):
     source, runtime, temp, database, backup = paths(run)
     print(run, flush=True)
     preflight = subprocess.check_output(
         ["pwsh", "-NoProfile", "-File", str(ROOT / "scripts/preflight-worktree-environment.ps1"),
-         "-ApprovedRoot", str(HERE), "-RuntimeRoot", str(runtime), "-DatabasePath", str(database)],
+         "-ApprovedRoot", str(HERE), "-RuntimeRoot", str(runtime.parent), "-DatabasePath", str(database)],
         cwd=ROOT, encoding="utf-8",
     )
     require(json.loads(preflight)["ok"], "Scratch path preflight failed")
@@ -130,6 +139,7 @@ def serve_private(run, node):
     require(tuple(manifest[name] for name in ("source", "runtime", "database", "backup")) ==
             tuple(map(str, (source, runtime, database, backup))), "Source manifest mismatch")
 
+    join_run(database, runtime, source)
     subprocess.run([sys.executable, "-B", str(source / SEEDER), "--source", str(source / SEED),
                     "--output", str(database)], cwd=source, check=True)
     require(database.is_file(), "Visual seeder did not produce the private database")
@@ -142,7 +152,7 @@ def serve_private(run, node):
 
     require(Path(app.__file__).resolve() == source / "app.py"
             and Path(config.DB_FILE).resolve() == database and runtime_paths.runtime_root() == runtime
-            and runtime_paths.runtime_data_dir() == database.parent, "Private app/runtime identity mismatch")
+            and runtime_paths.runtime_data_dir() == runtime / "data", "Private app/runtime identity mismatch")
     seed_workout_log(run, database, source)
     (run / "fixture.json").rename(run / "workout-log-fixture.json")
     seed_backup_preview(run, database, source)

@@ -15,10 +15,13 @@ import socket
 import stat
 import subprocess
 import sys
-import tempfile
 import zipfile
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path.append(str(REPO / "scripts"))
+
+from launcher_isolation import isolated_run, join_run, run_paths  # noqa: E402
+
 ROUTINE = "GYM - Full Body - Workout A"
 CABLE = "Cable Standing Single Arm Internally Rotated Incline Chest Fly"
 
@@ -258,12 +261,13 @@ def serve() -> None:
     source = Path(os.environ["FRAME_SOURCE"]).resolve()
     if source != (run / "source" if control or mode else REPO):
         raise ValueError(f"Unexpected frame source: {source}")
-    database, runtime = run / "database.db", run / "runtime"
+    database, runtime = run_paths(run)
     configured_database = Path(os.environ["DB_FILE"]).resolve()
     configured_runtime = Path(os.environ["HT_RUNTIME_DIR"]).resolve()
     validate_paths(run, configured_database, configured_runtime)
     if configured_database != database or configured_runtime != runtime:
         raise ValueError("Frame server paths differ from the prepared fixture")
+    join_run(database, runtime, source)
     sys.path.insert(0, str(source))
     from utils import config, runtime_paths
     if Path(config.DB_FILE).resolve() != database or runtime_paths.runtime_root().resolve() != runtime:
@@ -322,9 +326,14 @@ def main(argv: Sequence[str] | None = None, *, fixed_route: str | None = None) -
         ).strip()
     runs.mkdir(parents=True, exist_ok=True)
     validate_run_directory(runs)
-    run = Path(tempfile.mkdtemp(prefix="control-" if args.control_ref else "candidate-", dir=runs))
+    with isolated_run(parent=runs, prefix="control-" if args.control_ref else "candidate-") as isolated:
+        measure(key, route, args, revision, isolated.folder)
+        isolated.passed = True
+
+
+def measure(key: str, route: Route, args: argparse.Namespace, revision: str | None, run: Path) -> None:
     validate_run_directory(run)
-    database, runtime = run / "database.db", run / "runtime"
+    database, runtime = run_paths(run)
     validate_paths(run, database, runtime)
     source = REPO
     if revision:
@@ -370,7 +379,8 @@ def main(argv: Sequence[str] | None = None, *, fixed_route: str | None = None) -
     env = dict(os.environ, FRAME_RUN=str(run), FRAME_SOURCE=str(source), FRAME_PORT=str(port),
                FRAME_ROUTE=key, FRAME_CHECK=route.check,
                FRAME_CONTROL=args.control_ref or "", FRAME_URL=f"http://127.0.0.1:{port}",
-               FRAME_PYTHON=sys.executable, FRAME_SERVER=str(Path(__file__).resolve()))
+               FRAME_PYTHON=sys.executable, FRAME_SERVER=str(Path(__file__).resolve()),
+               TEST_ARTIFACTS_DIR=str(run))
     print(f"{route.label} evidence: {run}", flush=True)
     node = shutil.which("node")
     if node is None:

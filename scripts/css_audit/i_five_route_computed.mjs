@@ -31,31 +31,29 @@
  *
  * usage:
  *   node scripts/css_audit/i_five_route_computed.mjs \
- *     --root <checkout> --frozen-db artifacts/wp4_4/probe.db \
- *     --out artifacts/wp4_4/i/<label>
+ *     [--root <checkout>] [--widths 375,768,1440] \
+ *     --out <new folder, default artifacts/wp4_4/i/computed>
+ *
+ * The starting database is always the output of `i_seed_probe_db.py`.
  */
 import { chromium } from '@playwright/test';
-import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync, copyFileSync, existsSync, unlinkSync, readFileSync } from 'node:fs';
+import { writeFileSync, readFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { connect } from 'node:net';
+import { freshOutput, refuseRetiredOptions, startIsolatedApp } from '../isolated-app.cjs';
 
 const SELF_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const PORT = 5000;
-const BASE_URL = `http://127.0.0.1:${PORT}`;
 
 const argv = process.argv.slice(2);
 const arg = (name, fallback = null) => {
   const i = argv.indexOf(name);
   return i < 0 ? fallback : argv[i + 1];
 };
+refuseRetiredOptions(argv);
 
 const root = resolve(arg('--root', SELF_ROOT));
 const outDir = resolve(arg('--out', 'artifacts/wp4_4/i/computed'));
-const frozenDb = resolve(arg('--frozen-db', 'artifacts/wp4_4/probe.db'));
-const dbPath = resolve(arg('--work-db', 'artifacts/wp4_4/i/probe-work.db'));
 const WIDTHS = arg('--widths', '375,768,1440').split(',').map(Number);
 const THEMES = ['light', 'dark'];
 
@@ -103,65 +101,11 @@ const fileSha = (path) => createHash('sha256').update(readFileSync(path)).digest
 
 // ---------------------------------------------------------------------------
 
-async function startServer() {
-  // A git worktree carries no `.venv`, so the interpreter is allowed to come
-  // from elsewhere. `cwd` is what decides which checkout's CSS gets served.
-  const candidates = [
-    arg('--python'),
-    join(root, '.venv/Scripts/python.exe'),
-    join(SELF_ROOT, '.venv/Scripts/python.exe'),
-  ].filter(Boolean);
-  const interpreter = candidates.find((path) => existsSync(path));
-  if (!interpreter) throw new Error('no python interpreter found; pass --python');
-  const server = spawn(interpreter, ['app.py'], {
-    cwd: root,
-    env: { ...process.env, DB_FILE: dbPath, FLASK_DEBUG: '0', FLASK_USE_RELOADER: '0', TESTING: '0' },
-    stdio: 'ignore',
-  });
-  const portOpen = () =>
-    new Promise((done) => {
-      const socket = connect({ host: '127.0.0.1', port: PORT });
-      const settle = (value) => { socket.destroy(); done(value); };
-      socket.once('connect', () => settle(true));
-      socket.once('error', () => settle(false));
-      socket.setTimeout(1000, () => settle(false));
-    });
-  for (let attempt = 0; attempt < 120; attempt += 1) {
-    if (await portOpen()) return server;
-    await new Promise((done) => setTimeout(done, 500));
-  }
-  server.kill();
-  throw new Error('server did not start');
-}
-
-/**
- * Refuse to measure a server this run did not start.
- *
- * `startServer` polls the port, so a server left listening by an earlier run
- * satisfies the wait instantly while the freshly spawned process fails to bind
- * and exits. The run then reports the sha of the checkout's file on disk while
- * having measured a different checkout entirely — a false result that looks
- * clean. This cost a full round of before/after captures once.
- */
-async function assertPortFree() {
-  const busy = await new Promise((done) => {
-    const socket = connect({ host: '127.0.0.1', port: PORT });
-    const settle = (value) => { socket.destroy(); done(value); };
-    socket.once('connect', () => settle(true));
-    socket.once('error', () => settle(false));
-    socket.setTimeout(1000, () => settle(false));
-  });
-  if (busy) {
-    throw new Error(
-      `port ${PORT} is already in use; another server would be measured instead of --root. ` +
-      'Stop it first — do not assume it serves the same checkout.'
-    );
-  }
-}
+let app;
 
 /** The served bytes, not the bytes on disk, are what the browser cascaded. */
 async function assertServedCssMatches(expectedSha) {
-  const response = await fetch(`${BASE_URL}/static/css/components.css`);
+  const response = await fetch(`${app.url}/static/css/components.css`);
   if (!response.ok) throw new Error(`could not fetch components.css: ${response.status}`);
   const servedSha = createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex');
   if (servedSha !== expectedSha) {
@@ -192,7 +136,7 @@ async function capture(browser, route, theme, width, hover) {
     deviceScaleFactor: 1,
   });
   const page = await context.newPage();
-  await page.goto(BASE_URL + route.url, { waitUntil: 'networkidle' });
+  await page.goto(app.url + route.url, { waitUntil: 'networkidle' });
   await page.evaluate((t) => {
     document.documentElement.setAttribute('data-theme', t);
     localStorage.setItem('theme', t);
@@ -260,22 +204,14 @@ async function capture(browser, route, theme, width, hover) {
 // ---------------------------------------------------------------------------
 
 async function main() {
-  mkdirSync(outDir, { recursive: true });
-  mkdirSync(dirname(dbPath), { recursive: true });
-
-  // A stale WAL sidecar silently reverted a freshly seeded database during
-  // WP4.4-h and produced td = 0. Delete both before copying, every time.
-  for (const suffix of ['', '-wal', '-shm']) {
-    const path = dbPath + suffix;
-    if (existsSync(path)) unlinkSync(path);
-  }
-  copyFileSync(frozenDb, dbPath);
+  freshOutput(outDir);
+  app = await startIsolatedApp({ root, seed: 'probe' });
 
   const cssPath = join(root, 'static/css/components.css');
   const meta = {
     root,
     componentsCssSha256: fileSha(cssPath),
-    frozenDbSha256: fileSha(frozenDb),
+    frozenDbSha256: app.databaseSha256,
     widths: WIDTHS,
     themes: THEMES,
     routes: ROUTES.map((r) => r.key),
@@ -285,8 +221,6 @@ async function main() {
     properties: PROPERTIES,
   };
 
-  await assertPortFree();
-  const server = await startServer();
   meta.servedCssSha256 = await assertServedCssMatches(meta.componentsCssSha256);
   const browser = await chromium.launch();
   const contexts = {};
@@ -336,7 +270,6 @@ async function main() {
     }
   } finally {
     await browser.close();
-    server.kill();
   }
 
   // Positive hover control. The per-context checks above prove `:hover` matched;
@@ -353,6 +286,7 @@ async function main() {
   meta.hoverContextsThatMoved = `${movedByHover.length}/${hoverPairs.length}`;
   meta.controlsPassed = failures.length === 0;
 
+  await app.stop({ passed: meta.controlsPassed });
   writeFileSync(join(outDir, 'computed.json'), JSON.stringify({ meta, presence, contexts, failures }, null, 1));
   writeFileSync(join(outDir, 'meta.json'), JSON.stringify({ meta, presence, failures }, null, 1));
 

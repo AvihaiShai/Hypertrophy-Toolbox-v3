@@ -1,3 +1,6 @@
+# InsideRun is internal: the script restarts itself inside an isolation run of its own.
+param([switch]$InsideRun)
+
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
@@ -7,10 +10,16 @@ if (-not (Test-Path $python)) {
     throw "Python venv not found at $python"
 }
 
-$dbPath = Join-Path $env:TEMP ("summary_regression_" + [guid]::NewGuid().ToString("N") + ".db")
-$env:DB_FILE = $dbPath
+if (-not $InsideRun) {
+    $shell = (Get-Process -Id $PID).Path
+    & $python (Join-Path $repoRoot "scripts\run_isolated.py") exec -- $shell -NoProfile -File $MyInvocation.MyCommand.Path -InsideRun
+    if ($LASTEXITCODE -ne 0) {
+        throw "Puppeteer regression failed with exit code $LASTEXITCODE. The isolation run above keeps its data."
+    }
+    return
+}
 
-Write-Host "[1/4] Seeding temporary DB: $dbPath"
+Write-Host "[1/4] Seeding temporary DB: $env:DB_FILE"
 Push-Location $repoRoot
 try {
     & $python (Join-Path $repoRoot "e2e\scripts\seed_summary_regression_db.py")
@@ -57,14 +66,11 @@ try {
     }
 }
 finally {
-    Write-Host "[4/4] Stopping isolated server and cleaning temporary DB"
+    Write-Host "[4/4] Stopping isolated server"
     $env:FLASK_APP = $oldFlaskApp
     $env:FLASK_DEBUG = $oldFlaskDebug
     if ($null -ne $serverProc -and -not $serverProc.HasExited) {
         Stop-Process -Id $serverProc.Id -Force
-    }
-    if (Test-Path $dbPath) {
-        Remove-Item $dbPath -Force
     }
 }
 

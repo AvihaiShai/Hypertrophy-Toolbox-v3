@@ -25,82 +25,34 @@
  * Generated output goes to artifacts/wp4_4/ (gitignored); this script is
  * committed so packets b-k can re-run it (A11).
  *
- * usage: node scripts/css_audit/runtime_probe.mjs [--out artifacts/wp4_4/runtime] [--routes a,b]
+ * usage: node scripts/css_audit/runtime_probe.mjs \
+ *          [--routes a,b] --out <new folder, default artifacts/wp4_4/runtime>
+ *
+ * The app starts without a database and creates an empty one inside its run.
  */
 import { chromium } from '@playwright/test';
-import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { get as httpGet } from 'node:http';
-import { connect } from 'node:net';
-
-/* This harness spawns its own Flask and then drives whatever answers on the
-   port. Hard-coding 5000 made that a silent hazard rather than a collision: if
-   another checkout already owned 5000, the readiness probe succeeded on the
-   FIRST poll, the spawned server was ignored, and the differential certified
-   the other worktree's CSS under this one's name.
-
-   PW_PORT is honoured so a probe can be pinned to a port it owns, and it is the
-   same variable playwright.config.ts reads, so one export moves both. The
-   default is unchanged. */
-const DEFAULT_HOST = '127.0.0.1';
-const DEFAULT_PORT = 5000;
-const PROBE_PORT = Number(process.env.PW_PORT || DEFAULT_PORT);
-if (!Number.isInteger(PROBE_PORT) || PROBE_PORT < 1 || PROBE_PORT > 65535) {
-  throw new Error(`PW_PORT must be an integer between 1 and 65535, got "${process.env.PW_PORT}".`);
-}
+import { freshOutput, refuseRetiredOptions, startIsolatedApp } from '../isolated-app.cjs';
 
 /* An open port says only that SOMETHING accepts connections there (#574). A
-   foreign server already holding PW_PORT passed readiness while the spawned
-   Flask failed to bind, and a PW_BASE_URL naming another port sent navigation
-   to whatever answered it. So the probe drives only its own loopback origin,
-   and before it measures anything it proves that its own child answers there:
-   a one-time challenge request must come back 200 AND appear in that child's
-   own stderr access log. */
-const PROBE_ORIGIN = `http://${DEFAULT_HOST}:${PROBE_PORT}`;
-const IDENTITY_TIMEOUT_MS = 5000;
+   foreign server once passed readiness while the spawned Flask failed to bind,
+   and the differential certified the other worktree's CSS under this one's
+   name. So the probe drives only the origin of its own app, and before it
+   measures anything it proves that this app answers there: a one-time challenge
+   request must come back 200 AND appear in the app's own stderr access log. */
+const IDENTITY_TIMEOUT_MS = 5_000;
 
-function resolveBaseUrl() {
-  const declared = process.env.PW_BASE_URL;
-  if (!declared) return PROBE_ORIGIN;
-  let url;
-  try {
-    url = new URL(declared);
-  } catch {
-    throw new Error(`PW_BASE_URL is not a valid URL: "${declared}".`);
-  }
-  const matchesOwnOrigin =
-    url.protocol === 'http:' &&
-    url.hostname === DEFAULT_HOST &&
-    (url.port || '80') === String(PROBE_PORT) &&
-    url.pathname === '/' &&
-    !url.search &&
-    !url.hash;
-  if (!matchesOwnOrigin) {
-    throw new Error(
-      `PW_BASE_URL (${declared}) is not the probe's own origin ${PROBE_ORIGIN}. ` +
-        'The probe serves its own Flask on PW_PORT and drives only that origin. ' +
-        'Set PW_PORT instead, or leave PW_BASE_URL unset.',
-    );
-  }
-  return PROBE_ORIGIN;
-}
-
-const BASE_URL = resolveBaseUrl();
-
-/* The spawned Flask child. `childExit` is set the moment it exits; any exit the
-   probe did not ask for invalidates the run, because the port it held may now
-   belong to someone else. */
-let server = null;
-let childExit = null;
-let stoppingServer = false;
+/* Any exit the probe did not ask for invalidates the run, because the port the
+   app held may now belong to someone else. */
+let app = null;
 
 function assertChildAlive(stage) {
-  if (childExit) {
+  if (app.hasExited()) {
     throw new Error(
-      `the probe's Flask child exited unexpectedly (code ${childExit.code}, ` +
-        `signal ${childExit.signal}) before ${stage}; nothing it measured can be trusted.`,
+      `the probe's own app exited unexpectedly before ${stage}; nothing it measured can be trusted.`,
     );
   }
 }
@@ -169,6 +121,7 @@ const getArg = (flag, fallback) => {
   const index = args.indexOf(flag);
   return index === -1 ? fallback : args[index + 1];
 };
+refuseRetiredOptions(args);
 const outDir = resolve(getArg('--out', 'artifacts/wp4_4/runtime'));
 const routeFilter = getArg('--routes', null);
 const routes = routeFilter
@@ -607,7 +560,7 @@ async function probeContext(browser, route, theme, reducedMotion) {
   }, theme);
 
   assertChildAlive(`navigating to ${route.path}`);
-  await page.goto(`${BASE_URL}${route.path}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${app.url}${route.path}`, { waitUntil: 'domcontentloaded' });
   await page.waitForLoadState('networkidle').catch(() => {});
 
   // Webfonts must be resolved before anything is measured. The icon glyphs are
@@ -629,69 +582,21 @@ async function probeContext(browser, route, theme, reducedMotion) {
 }
 
 async function main() {
-  rmSync(outDir, { recursive: true, force: true });
-  mkdirSync(outDir, { recursive: true });
+  freshOutput(outDir);
 
-  const dbPath = resolve('artifacts/wp4_4/probe.db');
-  mkdirSync(resolve('artifacts/wp4_4'), { recursive: true });
-  rmSync(dbPath, { force: true });
-  for (const suffix of ['-wal', '-shm']) {
-    rmSync(`${dbPath}${suffix}`, { force: true });
-  }
-
-  const python = process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python';
-  server = spawn(python, ['app.py'], {
-    env: {
-      ...process.env,
-      DB_FILE: dbPath,
-      HT_PORT: String(PROBE_PORT),
-      FLASK_DEBUG: '0',
-      FLASK_USE_RELOADER: '0',
-    },
-    // stderr carries werkzeug's access log, the identity evidence below.
-    stdio: ['ignore', 'ignore', 'pipe'],
-  });
-  server.once('exit', (code, signal) => {
-    if (!stoppingServer) childExit = { code, signal };
-  });
-
-  // Consumed for the whole run, not just the handshake: a pipe nobody reads
-  // fills up and blocks the child mid-write. Only the text before the
-  // challenge is matched is kept.
+  // The app's stderr carries werkzeug's access log, the identity evidence below.
+  // Only the text before the challenge is matched is kept.
   let childStderr = '';
   let collectingStderr = true;
-  server.stderr.setEncoding('utf8');
-  server.stderr.on('data', (chunk) => {
-    if (collectingStderr) childStderr += chunk;
+  app = await startIsolatedApp({
+    seed: 'empty',
+    onStderr: (chunk) => {
+      if (collectingStderr) childStderr += chunk;
+    },
   });
 
-  // A raw TCP probe, not fetch(): undici asserts internally when it meets the
-  // half-open socket Flask leaves behind while it is still binding.
-  const portOpen = () =>
-    new Promise((done) => {
-      const socket = connect({ host: DEFAULT_HOST, port: PROBE_PORT });
-      const settle = (value) => {
-        socket.destroy();
-        done(value);
-      };
-      socket.once('connect', () => settle(true));
-      socket.once('error', () => settle(false));
-      socket.setTimeout(1000, () => settle(false));
-    });
-
-  const waitForServer = async () => {
-    for (let attempt = 0; attempt < 120; attempt += 1) {
-      if (await portOpen()) return true;
-      await new Promise((done) => setTimeout(done, 500));
-    }
-    return false;
-  };
-
-  if (!(await waitForServer())) {
-    throw new Error(`server did not come up at ${BASE_URL}`);
-  }
-
-  // node:http rather than fetch() for the same undici reason as above.
+  // node:http rather than fetch(): undici asserts internally when it meets a
+  // half-open socket.
   const requestStatus = (url) =>
     new Promise((done, fail) => {
       const request = httpGet(url, (response) => {
@@ -709,10 +614,10 @@ async function main() {
     const challengePath = `/?__probe_identity=${challenge}`;
     const expectedLine = `"GET ${challengePath} HTTP/1.1" 200`;
     assertChildAlive('the identity challenge');
-    const status = await requestStatus(`${BASE_URL}${challengePath}`);
+    const status = await requestStatus(`${app.url}${challengePath}`);
     if (status !== 200) {
       throw new Error(
-        `identity challenge to ${BASE_URL} returned HTTP ${status}, not 200; ` +
+        `identity challenge to ${app.url} returned HTTP ${status}, not 200; ` +
           'the answering server is not established as the probe\'s own Flask child.',
       );
     }
@@ -725,8 +630,8 @@ async function main() {
         childStderr = '';
         return {
           verified: true,
-          origin: BASE_URL,
-          childPid: server.pid,
+          origin: app.url,
+          childPid: app.pid,
           challengePath,
           status,
           childStderrLine: matchedLine.trim(),
@@ -736,8 +641,8 @@ async function main() {
       await new Promise((done) => setTimeout(done, 100));
     }
     throw new Error(
-      `the identity challenge to ${BASE_URL} was answered with 200, but the probe's ` +
-        `own Flask child (pid ${server.pid}) never logged it within ${IDENTITY_TIMEOUT_MS} ms. ` +
+      `the identity challenge to ${app.url} was answered with 200, but the probe's ` +
+        `own Flask child (pid ${app.pid}) never logged it within ${IDENTITY_TIMEOUT_MS} ms. ` +
         'Another server is answering on this origin; refusing to measure it.',
     );
   };
@@ -773,7 +678,7 @@ async function main() {
 
   const summary = {
     schemaVersion: 1,
-    baseUrl: BASE_URL,
+    baseUrl: app.url,
     serverIdentity,
     viewport: VIEWPORT,
     routes: routes.map((route) => route.name),
@@ -1057,8 +962,6 @@ async function main() {
 
   assertChildAlive('the run finished');
   await browser.close();
-  stoppingServer = true;
-  server.kill();
 
   const failed = [
     ...summary.selfChecks.sameCssControl.filter((entry) => !entry.pass),
@@ -1080,6 +983,7 @@ async function main() {
       .map(([url]) => url),
   };
 
+  await app.stop({ passed: summary.allSelfChecksPass });
   writeFileSync(
     join(outDir, 'summary.json'),
     `${JSON.stringify(summary, null, 2)}\n`,
@@ -1093,9 +997,5 @@ async function main() {
 
 main().catch((error) => {
   console.error(error);
-  if (server && !childExit) {
-    stoppingServer = true;
-    server.kill();
-  }
   process.exit(1);
 });

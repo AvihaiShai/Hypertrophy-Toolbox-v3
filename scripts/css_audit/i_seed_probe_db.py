@@ -26,12 +26,20 @@ usage:
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import sqlite3
+import sys
 from hashlib import sha256
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from utils import db_isolation  # noqa: E402
+
+db_isolation.activate()
+
 SEED = ROOT / "e2e" / "fixtures" / "database.visual.seed.db"
 
 # Fixed in every field. Anything derived from the clock would make the database
@@ -54,15 +62,17 @@ def main() -> None:
     parser.add_argument("--seed", default=str(SEED))
     args = parser.parse_args()
 
+    db_isolation.refuse_personal(args.out)
+    db_isolation.require_database(args.out)
+    db_isolation.require_source(args.seed, args.out)
     out = Path(args.out).resolve()
-    out.parent.mkdir(parents=True, exist_ok=True)
 
     # A stale WAL sidecar silently reverted a freshly seeded database during
-    # WP4.4-h and produced td = 0. Remove both before copying, every time.
-    for suffix in ("", "-wal", "-shm"):
-        candidate = Path(str(out) + suffix)
-        if candidate.exists():
-            candidate.unlink()
+    # WP4.4-h and produced td = 0, so a leftover one counts as an existing file.
+    for suffix in ("", "-wal", "-shm", "-journal"):
+        if os.path.lexists(f"{out}{suffix}"):
+            raise SystemExit(f"{out}{suffix} already exists and is not replaced. Name a new file.")
+    out.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(args.seed, out)
 
     connection = sqlite3.connect(out)

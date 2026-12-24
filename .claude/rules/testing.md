@@ -62,7 +62,8 @@ utils.config.DB_FILE = test_db_path   # ← correct: modifies module attribute
 | `no such table` in test | Test bypassed conftest init path | Use the shared `app` / `client` / `db_handler` fixtures or run the same init helpers |
 | Route returns 404 in test | Missing blueprint | For the shared `app` fixture, see [Adding a blueprint](routes.md#adding-a-blueprint--three-places). In a self-built minimal app, register the needed blueprint locally. |
 | FK constraint failed | Child row without parent | Use `exercise_factory` before `workout_plan_factory` |
-| Test hits live DB | `utils.config.DB_FILE` not patched | Ensure fixture patches it; use `clean_db` fixture |
+| `DatabaseIsolationError` or exit code 86 | Something reached a database, runtime or log outside the session's [isolation run](database.md#isolation-of-tests-agents-and-tools-utilsdb_isolationpy), often because `utils.config.DB_FILE` was not patched | Use the `test_db_path`, `app` or `clean_db` fixture. A child process must inherit the environment. Never remove a marker |
+| "Isolation run kept" after a run | A test failed, or a file was still open | The databases of failed tests are in `private/tmp` of that folder. Passing tests leave none |
 | `pytest` command not found | System Python, not venv | Use `.venv/Scripts/python.exe -m pytest` |
 
 ## Prove the test can fail
@@ -130,7 +131,7 @@ Support files:
 - `e2e/console-guard.ts` — strict console/page-error guard with a per-block allowlist
 - `e2e/strict-fixtures.ts` — the same guard, narrowed to zero allowance
 - `e2e/puppeteer_mcp_summary_regression.py` — Python-based Puppeteer regression (not Playwright)
-- `e2e/run_puppeteer_summary_regression.ps1` — PowerShell runner for above; serves `flask run --no-reload` against the `app:create_initialized_app` factory, which initializes the runtime database
+- `e2e/run_puppeteer_summary_regression.ps1` — PowerShell runner for above, inside an isolation run; serves `flask run --no-reload` against the `app:create_initialized_app` factory, which initializes the runtime database
 - `e2e/scripts/seed_summary_regression_db.py` — DB seeder for regression testing
 
 ## Adding a new blueprint — the test app follows automatically

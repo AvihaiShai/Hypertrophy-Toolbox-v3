@@ -1,6 +1,7 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig, type ReporterDescription } from '@playwright/test';
 import path from 'node:path';
 import defaults from '../playwright.config';
+import { refuseUsedOutputs } from '../scripts/playwright-run.cjs';
 
 // The default test pattern would select every spec, so no check file selects nothing.
 const NO_CHECK = 'no-frame-check-selected';
@@ -20,18 +21,23 @@ export function frameConfig(check: string | undefined) {
   const chromium = defaults.projects
     ?.filter(project => project.name === 'chromium')
     .map(project => ({ ...project, use: { ...project.use, channel: undefined } }));
+  // The import above checked the outputs of the main config, not these.
+  const outputDir = path.resolve(run ? path.join(run, 'playwright') : defaults.outputDir!);
+  const reporter: ReporterDescription[] = [['list']];
+  refuseUsedOutputs({ configDir: __dirname, outputDir, reporters: reporter });
   return defineConfig({
     testDir: __dirname,
     testMatch: check ?? NO_CHECK,
     workers: 1,
     retries: 0,
     timeout: 180_000,
-    reporter: 'list',
+    reporter,
     projects: check === 'workout-log-ordinary.check.ts'
       ? chromium?.map(project => ({ ...project, use: { ...project.use, launchOptions: { args: [] } } }))
       : chromium,
     use: { ...defaults.use, baseURL },
-    outputDir: run && path.join(run, 'playwright'),
+    outputDir,
+    globalSetup: './global-setup.ts',
     webServer: run && baseURL ? {
       command: `"${process.env.FRAME_PYTHON}" "${process.env.FRAME_SERVER}" --serve`,
       cwd: process.env.FRAME_SOURCE,

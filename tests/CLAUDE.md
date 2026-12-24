@@ -17,7 +17,13 @@ Pytest suite covering routes, utils, and integration paths. Each test gets a uni
 
 Before a full run on Windows, use the setup lines in the
 [run-tests skill](../.claude/skills/run-tests/SKILL.md). They check that `bash` is
-Git for Windows and create a private runtime, so a setup fault does not cost a rerun.
+Git for Windows, so a setup fault does not cost a rerun.
+
+Every session creates its own
+[isolation run](../.claude/rules/database.md#isolation-of-tests-agents-and-tools-utilsdb_isolationpy)
+in the temp folder, or in a new or empty `--basetemp`. A pass deletes its databases. After a
+failure the databases of the failed tests stay and the folder's path is printed. A test that
+starts a process passes the environment on, and `probe_env()` keeps the run when it resets it.
 
 On the local Windows host, a [full parallel run](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/pull/927)
 [reported on 2026-12-15](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/902#issuecomment-7744928082)

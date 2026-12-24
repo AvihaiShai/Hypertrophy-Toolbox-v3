@@ -1544,9 +1544,9 @@ async function main() {
   assert.equal(source.root, root);
   assert.equal(source.app_source, root);
   assert.equal(identity.run, output);
-  assert.equal(identity.runtime, path.join(output, 'runtime'));
-  assert.equal(identity.database, path.join(output, 'runtime', 'data', 'database.db'));
-  assert.equal(identity.backup, path.join(output, 'runtime', 'data', 'auto_backup'));
+  assert.equal(identity.runtime, path.join(output, 'private', 'runtime'));
+  assert.equal(identity.database, path.join(output, 'private', 'data', 'database.db'));
+  assert.equal(identity.backup, path.join(output, 'private', 'data', 'auto_backup'));
   assert.match(identity.nonce, /^[a-f0-9]{32}$/);
   assert.match(identity.seed_sha256, /^[a-f0-9]{64}$/);
   const setup = [];

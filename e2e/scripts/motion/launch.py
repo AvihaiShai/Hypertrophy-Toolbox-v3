@@ -1,6 +1,7 @@
 """Materialize and run the pinned Motion browser procedure against a clean checkout."""
 
 import argparse
+from contextlib import ExitStack
 import hashlib
 import json
 import os
@@ -16,6 +17,11 @@ from urllib.request import build_opener, ProxyHandler
 
 
 HERE = Path(__file__).absolute().parent
+# The mirror's own copy. The checkout may be an older commit without it.
+sys.path.append(str(HERE.parents[2] / "scripts"))
+
+from launcher_isolation import isolated_run, run_paths, stop_if_refused  # noqa: E402
+
 SCRIPT_PATH = Path("e2e/scripts/motion")
 PRIVATE_PATH = Path("artifacts/design-736/step5-motion")
 CONTROL = "c5b7bf67293ad179cb2d0454258eefd7b086ec32"
@@ -24,6 +30,8 @@ METHOD = (
     SCRIPT_PATH / "launch.py",
     SCRIPT_PATH / "capture.cjs",
     Path("e2e/scripts/integrated_review/ordinary-browser.cjs"),
+    Path("scripts/launcher_isolation.py"),
+    Path("utils/db_isolation.py"),
 )
 SEED = Path("e2e/fixtures/database.visual.seed.db")
 SEEDER = Path("e2e/scripts/prepare_visual_db.py")
@@ -233,32 +241,31 @@ def source_receipt(root, args, mirror):
             "seed_sha256": inputs[SEED.as_posix()]["sha256"]}
 
 
-def preflight(root, runtime, db):
+def preflight(root, private, db):
     if os.name != "nt":
         for key in ("MSYS_NO_PATHCONV", "MSYS2_ARG_CONV_EXCL"):
             require(key not in os.environ, f"Suppression variable is set: {key}")
-        return {"ok": True, "paths": {"runtime": str(runtime), "database": str(db)}}
+        return {"ok": True, "paths": {"runtime": str(private), "database": str(db)}}
     result = subprocess.check_output(["pwsh", "-NoProfile", "-File", str(root / PREFLIGHT),
-        "-ApprovedRoot", str(root), "-RuntimeRoot", str(runtime), "-DatabasePath", str(db)],
+        "-ApprovedRoot", str(root), "-RuntimeRoot", str(private), "-DatabasePath", str(db)],
         cwd=root, text=True, encoding="utf-8")
     receipt = json.loads(result)
-    require(receipt["ok"] and Path(receipt["paths"]["runtime"]) == runtime and
+    require(receipt["ok"] and Path(receipt["paths"]["runtime"]) == private and
             Path(receipt["paths"]["database"]) == db, "Worktree preflight did not approve the run paths")
     return receipt
 
 
-def allocate(root, mode):
+def allocate(root, mode, cleanup):
     run = ignored_path(root, PRIVATE_PATH / f"motion-{mode}-{secrets.token_hex(6)}")
-    runtime = run / "runtime"
-    db = runtime / "data/database.db"
+    db, runtime = run_paths(run)
     backup = db.parent / "auto_backup"
     children = (runtime, db.parent, db, backup, runtime / "logs", run / "tmp", run / "seed.input.db")
     for path in (run, *children):
         checked_path(path, expected_absent=True)
-    receipt = preflight(root, runtime, db)
+    receipt = preflight(root, runtime.parent, db)
     mkdir_chain(root, run.parent)
     parent_id = directory_identity(run.parent)
-    run.mkdir(mode=0o700)
+    isolated = cleanup.enter_context(isolated_run(run, checkout=root))
     run_id = directory_identity(run)
     require(directory_identity(run.parent) == parent_id, "Run parent changed during allocation")
     for path in children:
@@ -266,10 +273,10 @@ def allocate(root, mode):
     write_json(run / "preflight.json", receipt)
     (run / "tmp").mkdir(mode=0o700)
     require(directory_identity(run) == run_id, "Run directory changed during allocation")
-    return run, run_id, runtime, db, backup
+    return isolated, run, run_id, runtime, db, backup
 
 
-def record(root, args):
+def record(root, args, cleanup):
     validate_commit(root, args.qa)
     require(validate_commit(root, CONTROL) == CONTROL_TREE, "Control tree mismatch")
     subprocess.run(["git", "--no-optional-locks", "merge-base", "--is-ancestor", CONTROL, args.qa],
@@ -323,7 +330,7 @@ def record(root, args):
                 and comparison["secondNonce"] == second_identity["nonce"]
                 and comparison["firstNonce"] != comparison["secondNonce"]
                 and comparison["equivalentEndpoints"], "Before comparison does not bind two equivalent control runs")
-    run, run_id, runtime, db, backup = allocate(root, args.mode)
+    isolated, run, run_id, runtime, db, backup = allocate(root, args.mode, cleanup)
     print(run, flush=True)
     write_json(run / "source.json", source)
     if reference:
@@ -423,10 +430,12 @@ def record(root, args):
             worker.join()
     finally:
         server.server_close()
+    stop_if_refused(run)
     publish_completion(run / "complete.json", {"head": source["head"], "tree": source["tree"],
         "mode": args.mode, "method": source["method"], "mutation": args.mutation,
         "verdict": verdict["status"], "node_exit": status,
         "review_by_eye": "pending" if args.mode in ("before", "after") else None})
+    isolated.passed = status == 0
     return status
 
 
@@ -448,7 +457,8 @@ def main():
     if args.mode == "materialize":
         materialize(root, args.qa)
         return 0
-    return record(root, args)
+    with ExitStack() as cleanup:
+        return record(root, args, cleanup)
 
 
 if __name__ == "__main__":

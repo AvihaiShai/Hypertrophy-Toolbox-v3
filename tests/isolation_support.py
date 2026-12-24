@@ -1,0 +1,193 @@
+"""Stand-in installations and run owners for the database isolation tests.
+
+Every process started here sees only stand-in personal data, both in its
+installation and in the per-user folder of the installed app.
+"""
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+from collections.abc import Iterator
+from pathlib import Path
+
+from tests.app_factory_support import ROOT, stage_probe_installation
+from utils import db_isolation
+
+MARKERS = (db_isolation.ISOLATION_ENV, "TESTING", *db_isolation.AGENT_MARKERS)
+ISOLATED = {db_isolation.ISOLATION_ENV: "required"}
+
+PRELUDE = """
+import json, os, shutil, sqlite3, sys, time
+from pathlib import Path
+from utils import db_isolation as iso
+
+def attempt(action, *args, **kwargs):
+    with iso.expected_refusal() as refusals:
+        try:
+            action(*args, **kwargs)
+        except iso.DatabaseIsolationError as error:
+            return f"{refusals[0].operation}: {refusals[0].reason}" if refusals else str(error)
+        except Exception as error:
+            return repr(error)
+    return "allowed"
+"""
+
+OWNER = """
+import subprocess
+folder, offset = sys.argv[1], float(sys.argv[2])
+iso._clock = lambda: time.time() + offset
+token = sys.argv[4] if len(sys.argv) > 4 else None
+run = iso.load_run(folder, token) if token else iso.create_run(folder).run
+if sys.argv[3] == "claim":
+    iso.claim_run(run)
+print(json.dumps({"pid": os.getpid(), "token": run.token}), flush=True)
+for command in sys.stdin:
+    if command == "end\\n":
+        iso.end_run(run)
+    elif command == "release\\n":
+        iso.release_run()
+    elif command == "child\\n":
+        subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(5)"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+    print("done", flush=True)
+"""
+
+
+def hear(process: subprocess.Popen[str]) -> str:
+    assert process.stdout is not None
+    return process.stdout.readline()
+
+
+def tell(process: subprocess.Popen[str], line: str) -> None:
+    assert process.stdin is not None
+    process.stdin.write(line + "\n")
+    process.stdin.flush()
+
+
+class Owner:
+    def __init__(self, process: subprocess.Popen[str], folder: Path) -> None:
+        self.process, self.folder = process, folder
+        started = json.loads(hear(process))
+        self.pid, self.token = started["pid"], started["token"]
+        self.env = {
+            **ISOLATED, db_isolation.RUN_ENV: str(folder), db_isolation.TOKEN_ENV: self.token,
+        }
+
+    def tell(self, command: str) -> None:
+        tell(self.process, command)
+        assert hear(self.process) == "done\n"
+
+    def kill(self) -> None:
+        # A venv's python.exe on Windows is a launcher, so kill the real process.
+        os.kill(self.pid, signal.SIGTERM if sys.platform == "win32" else signal.SIGKILL)
+        self.process.wait(timeout=30)
+
+    def close(self) -> None:
+        self.process.communicate(timeout=30)
+
+
+class Installation:
+    def __init__(self, base: Path, *, application: bool = False) -> None:
+        self.base = base.resolve()
+        self.root = self.base / "installation"
+        self.home = self.base / "home"
+        if application:
+            stage_probe_installation(self.base)
+        else:
+            (self.root / "utils").mkdir(parents=True)
+            for name in ("__init__.py", "db_isolation.py"):
+                shutil.copyfile(ROOT / "utils" / name, self.root / "utils" / name)
+        (self.base / "temp").mkdir()
+        self.database = self.root / "data" / "database.db"
+        self.installed = self.user_data / "data" / "database.db"
+        for root in (self.root, self.user_data):
+            for name in ("data/database.db", "data/auto_backup/x.db", "logs/app.log"):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(f"personal {name}".encode())
+        self.before = self.personal()
+
+    @property
+    def user_data(self) -> Path:
+        return self.home / ("HypertrophyToolbox" if sys.platform == "win32" else "hypertrophy-toolbox")
+
+    def personal(self) -> dict[str, tuple[bytes, int] | None]:
+        return {
+            path.relative_to(self.base).as_posix():
+                (path.read_bytes(), path.stat().st_mtime_ns) if path.is_file() else None
+            for root in (self.root, self.user_data) for folder in ("data", "logs")
+            for path in (root / folder).rglob("*")
+        }
+
+    def assert_untouched(self) -> None:
+        assert self.personal() == self.before
+
+    def environment(self, overrides: dict[str, str] | None = None) -> dict[str, str]:
+        env = {
+            name: value for name, value in os.environ.items()
+            if not name.startswith(("HT_", "PYTEST_", "COV_"))
+            and name not in ("DB_FILE", *MARKERS)
+        }
+        env.update(
+            LOCALAPPDATA=str(self.home), APPDATA=str(self.home), XDG_DATA_HOME=str(self.home),
+            TEMP=str(self.base / "temp"), TMP=str(self.base / "temp"), TMPDIR=str(self.base / "temp"),
+            PYTHONDONTWRITEBYTECODE="1",
+        )
+        env.update(overrides or {})
+        return env
+
+    def start(self, code: str, *args: object, env: dict[str, str] | None = None) -> subprocess.Popen[str]:
+        return subprocess.Popen(
+            [sys.executable, "-c", PRELUDE + code, *map(str, args)],
+            cwd=self.root, env=self.environment(ISOLATED if env is None else env), text=True,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
+
+    def run(
+        self, code: str, *args: object, env: dict[str, str] | None = None, expect: int = 0,
+    ) -> subprocess.CompletedProcess[str]:
+        process = self.start(code, *args, env=env)
+        stdout, stderr = process.communicate(timeout=120)
+        assert process.returncode == expect, f"exit code {process.returncode}\n{stdout}\n{stderr}"
+        return subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr)
+
+    def report(self, code: str, *args: object, env: dict[str, str] | None = None):
+        return json.loads(self.run(code, *args, env=env).stdout.splitlines()[-1])
+
+    @contextlib.contextmanager
+    def owner(
+        self, folder: Path, token: str | None = None, *, offset: float = 0, claim: bool = True,
+    ) -> Iterator[Owner]:
+        """A living process that owns the run in *folder*, and whose clock is *offset* seconds wrong.
+
+        It creates the run, unless it gets the token of an existing one.
+        """
+        arguments = [folder, offset, "claim" if claim else "leave", *([token] if token else [])]
+        owner = Owner(self.start(OWNER, *arguments), folder)
+        try:
+            yield owner
+        finally:
+            owner.close()
+
+
+def link_folder(link: Path, target: Path) -> None:
+    if sys.platform == "win32":
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(target, target_is_directory=True)
+
+
+def tree(folder: Path) -> dict[str, bytes | None]:
+    return {
+        path.relative_to(folder).as_posix(): path.read_bytes() if path.is_file() else None
+        for path in folder.rglob("*")
+    }

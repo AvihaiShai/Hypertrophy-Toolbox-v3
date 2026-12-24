@@ -3,7 +3,7 @@
 `e2e/scripts/set_volume_fixture_timestamps.py` gives the Volume History cutoff specs
 (#761) tied and ordered `created_at` values for plans they just saved through the public
 API. These tests hold its refusals: the Backup fixture's scratch-database checks it
-reuses, the local shard launcher's layout it adds, and the per-plan ownership checks
+reuses, the layout of an isolation run, and the per-plan ownership checks
 that share one transaction with the update. Every database here is a copy of the real
 schema under a stand-in `artifacts/` in the pytest temp directory, and plans are saved
 and read through the app's own routes, as the spec does.
@@ -167,12 +167,12 @@ def test_stores_tied_and_ordered_timestamps_on_the_named_plans_only(database, ap
     ]
 
 
-@pytest.mark.parametrize("lane", ["shard launcher", "run root"])
-def test_accepts_the_shard_launcher_and_run_root_layouts(lane, artifacts, schema_template, api, monkeypatch, capsys):
-    if lane == "shard launcher":
-        # scripts/run-playwright-shards.ps1 sets these two and leaves HT_RUNTIME_DIR unset.
-        path = artifacts / "shards" / "20261130-120000-n1" / "shard-1" / "database.e2e.db"
-        monkeypatch.setenv("TEST_ARTIFACTS_DIR", str(path.parent))
+@pytest.mark.parametrize("lane", ["isolation run", "run root"])
+def test_accepts_the_isolation_run_and_run_root_layouts(lane, artifacts, schema_template, api, monkeypatch, capsys):
+    if lane == "isolation run":
+        # What playwright.config.ts gives every session.
+        path = artifacts / "e2e" / "run-1" / "private" / "data" / "database.db"
+        monkeypatch.setattr(backup, "isolation_run_folder", lambda: artifacts / "e2e" / "run-1")
     else:
         run_root = artifacts / "run"
         path = run_root / "database.db"
@@ -196,29 +196,32 @@ def test_refuses_a_reused_server(database, api, monkeypatch, capsys):
                    "Volume fixture requires a newly started Playwright server", monkeypatch, capsys)
 
 
-def test_refuses_a_shard_layout_outside_artifacts(artifacts, schema_template, api, monkeypatch, capsys):
-    path = artifacts.parent / "outside" / "shard-1" / "database.e2e.db"
-    monkeypatch.setenv("TEST_ARTIFACTS_DIR", str(path.parent))
+def test_refuses_an_isolation_run_outside_artifacts(artifacts, schema_template, api, monkeypatch, capsys):
+    run_folder = artifacts.parent / "outside"
+    path = run_folder / "private" / "data" / "database.db"
+    monkeypatch.setattr(backup, "isolation_run_folder", lambda: run_folder)
     monkeypatch.setenv("PW_DB_PATH", str(path))
     ids = build(path, schema_template, api, monkeypatch)
     assert_refused(path, [entry(api, ids["sparse"], TIE)], CANONICAL, monkeypatch, capsys)
 
 
-def test_refuses_a_relative_shard_root(artifacts, schema_template, api, monkeypatch, capsys):
-    path = artifacts / "shards" / "run-n1" / "shard-1" / "database.e2e.db"
+@pytest.mark.parametrize("name", ["run-2/private/data/database.db", "run-1/private/data/other.db"])
+def test_refuses_another_database_than_the_runs_own(name, artifacts, schema_template, api, monkeypatch, capsys):
+    path = artifacts / "e2e" / name
     ids = build(path, schema_template, api, monkeypatch)
-    monkeypatch.chdir(path.parent.parent)
-    monkeypatch.setenv("TEST_ARTIFACTS_DIR", "shard-1")
-    monkeypatch.setenv("PW_DB_PATH", os.path.join("shard-1", "database.e2e.db"))
+    monkeypatch.setattr(backup, "isolation_run_folder", lambda: artifacts / "e2e" / "run-1")
+    monkeypatch.setenv("PW_DB_PATH", str(path))
     assert_refused(path, [entry(api, ids["sparse"], TIE)],
-                   "Volume fixture accepts only the default, run-root or shard-launcher Playwright database",
+                   "Volume fixture accepts only the default, isolation-run or run-root Playwright database",
                    monkeypatch, capsys)
 
 
 def test_refuses_a_hard_linked_database(database, api, monkeypatch, capsys):
     path, ids = database
+    # Read first: the app itself refuses a hard-linked database in a test process.
+    payload = [entry(api, ids["sparse"], TIE)]
     os.link(path, path.with_name("alias.db"))
-    assert_refused(path, [entry(api, ids["sparse"], TIE)], CANONICAL, monkeypatch, capsys)
+    assert_refused(path, payload, CANONICAL, monkeypatch, capsys)
 
 
 def test_refuses_db_file_naming_another_database(database, api, monkeypatch, capsys):
@@ -275,20 +278,19 @@ def test_refuses_a_new_timestamp_not_in_the_stored_format(timestamp, database, a
     assert_refused(path, [entry(api, ids["sparse"], timestamp)], "is not UTC 'YYYY-MM-DD HH:MM:SS'", monkeypatch, capsys)
 
 
-def test_backup_fixture_still_refuses_the_shard_launcher_layout(artifacts, monkeypatch):
-    """The shared checks must not widen the Backup fixture's rule to the shard layout."""
+def test_backup_fixture_accepts_the_same_databases(artifacts, monkeypatch):
     default = backup.DEFAULT_DB
     default.write_bytes(b"")
-    assert backup.scratch_database() == default
+    assert backup.scratch_database() == volume.volume_database() == default
 
-    path = artifacts / "shards" / "20261130-120000-n1" / "shard-1" / "database.e2e.db"
+    path = artifacts / "e2e" / "run-1" / "private" / "data" / "database.db"
     path.parent.mkdir(parents=True)
     path.write_bytes(b"")
-    monkeypatch.setenv("TEST_ARTIFACTS_DIR", str(path.parent))
     monkeypatch.setenv("PW_DB_PATH", str(path))
-    with pytest.raises(KeyError, match="HT_RUNTIME_DIR"):
+    with pytest.raises(KeyError, match="TEST_ARTIFACTS_DIR"):
         backup.scratch_database()
-    assert volume.volume_database() == path
+    monkeypatch.setattr(backup, "isolation_run_folder", lambda: artifacts / "e2e" / "run-1")
+    assert backup.scratch_database() == volume.volume_database() == path
 
 
 def test_command_line_refusal_exits_one_before_opening_a_database(tmp_path):

@@ -917,10 +917,10 @@ async function main() {
     const manifest = JSON.parse(fs.readFileSync(path.join(run, 'source.json'), 'utf8'));
     const expected = JSON.parse(fs.readFileSync(path.join(run, 'identity.json'), 'utf8'));
     assert.equal(expected.base_url, base);
-    assert.equal(expected.database, path.join(run, 'runtime', 'data', 'database.db'));
+    assert.equal(expected.database, path.join(run, 'private', 'data', 'database.db'));
     assert.equal(expected.source, path.join(run, 'source'));
     assert.equal(expected.root, path.resolve(__dirname, '../../..'));
-    assert.equal(expected.runtime, path.join(run, 'runtime'));
+    assert.equal(expected.runtime, path.join(run, 'private', 'runtime'));
     assert.ok(['incoming', 'candidate'].includes(expected.phase));
     const reply = await fetch(`${base}/__contrast_fixture`, { redirect: 'error' });
     assert.ok(reply.ok);
