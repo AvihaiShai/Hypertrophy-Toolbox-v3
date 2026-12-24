@@ -156,14 +156,22 @@ for (const [source, options] of Object.entries(LAST_RUN_SETTINGS)) {
 
 // e2e/playwright.frame.config.ts is not in the folder that Playwright starts in.
 test("a config's own values start at its folder, everything else at the root", () => {
-  const paths = (more = {}) => {
+  const paths = (more = {}, own = false) => {
     const { folders, files } = effectiveOutputs({
       argv: [], env: {}, root, configDir: path.join(root, 'e2e'), outputDir: 'results', reporters: [], ...more,
     });
-    return [...folders, ...files].map(item => path.relative(root, item.path).replaceAll('\\', '/'));
+    return [...folders, ...files].filter(item => Boolean(item.own) === own)
+      .map(item => path.relative(root, item.path).replaceAll('\\', '/'));
   };
   assert.deepEqual(paths(), ['e2e/results']);
   assert.deepEqual(paths({ argv: ['--output=results'] }), ['results']);
+  // What Playwright writes by itself: 1.66.0 puts the last run elsewhere only if it is told to.
+  const patch = 'results/rebaselines.patch';
+  assert.deepEqual(paths({}, true), ['e2e/results/.last-run.json', `e2e/${patch}`]);
+  assert.deepEqual(paths({ argv: ['--output=results'] }, true), ['results/.last-run.json', patch]);
+  assert.deepEqual(paths({ argv: ['--output=results', '--last-failed-file=a'] }, true), [patch]);
+  assert.deepEqual(paths({ argv: ['--ui', '--list'] }, true).length, 2);
+  assert.deepEqual(paths({ argv: ['--list'] }, true), []);
   for (const [name, options, env, expected] of [
     ['html', {}, {}, 'playwright-report'],
     ['html', { outputFolder: 'report' }, {}, 'e2e/report'],
@@ -260,7 +268,8 @@ test("a link does not hide the application's own folders", () => {
 test('two settings may not share a folder or put one inside the other', () => {
   for (const report of ['same', 'same/report', '.', ...(process.platform === 'win32' ? ['SAME'] : [])]) {
     assert.throws(
-      () => check({ argv: ['--output', 'same'], env: { PLAYWRIGHT_HTML_OUTPUT_DIR: report } }), /share a folder/, report,
+      () => check({ argv: ['--output', 'same'], env: { PLAYWRIGHT_HTML_OUTPUT_DIR: report } }),
+      /--output and PLAYWRIGHT_HTML_OUTPUT_DIR share a folder/, report,
     );
   }
 });
@@ -328,6 +337,29 @@ for (const [title, [names, env]] of Object.entries(SHARED)) {
     }
   });
 }
+
+for (const own of ['.last-run.json', 'rebaselines.patch']) {
+  test(`a report may lie in the output folder, but not at Playwright's own ${own}`, () => {
+    for (const name of ['json', 'junit', 'perfetto', 'blob']) {
+      const at = file => ({ argv: [`--reporter=${name}`], env: { [`PLAYWRIGHT_${name.toUpperCase()}_OUTPUT_FILE`]: file } });
+      for (const file of [`new/results/${own}`, `new/results/${own}/below`]) {
+        assert.throws(() => check(at(file)), /share a folder or file/, `${name} ${file}`);
+      }
+      check(at(`new/results/${name}`));
+      check(at(`new/results/deep/${own}`));
+    }
+  });
+}
+
+test('the last-run file may be named only once', () => {
+  const env = { PLAYWRIGHT_JSON_OUTPUT_FILE: 'new/results/.last-run.json' };
+  const json = '--reporter=json';
+  // Told to put the last run elsewhere, or only listing, Playwright leaves this name alone.
+  check({ argv: [json, '--last-failed-file=elsewhere'], env });
+  check({ argv: [json, '--list'], env });
+  check({ argv: ['--last-failed-file=new/results/.last-run.json'] });
+  assert.throws(() => check({ argv: [json, '--ui', '--list'], env }), /share a folder or file/);
+});
 
 test('reports that nothing clears later are accepted', () => {
   for (const [names, env] of [

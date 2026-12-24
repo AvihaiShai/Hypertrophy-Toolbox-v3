@@ -169,6 +169,11 @@ function effectiveOutputs({
   const lastRun = given.lastFailedFile ?? env.PLAYWRIGHT_LAST_RUN_OUTPUT_FILE;
   // --last-failed reads the previous result, and Playwright then replaces it with the new one.
   if (lastRun) files.push({ source: 'the last-run file', path: at(lastRun), previous: given.lastFailed === true });
+  // Playwright writes these into its output folder by itself, after the reports. A listing writes neither.
+  if (!isListing(argv)) {
+    const own = lastRun ? ['rebaselines.patch'] : ['.last-run.json', 'rebaselines.patch'];
+    own.forEach(name => files.push({ source: `Playwright's own ${name}`, path: path.join(folders[0].path, name), own: true }));
+  }
   return { folders, files, reporters: selected.map(([name]) => name) };
 }
 
@@ -243,7 +248,8 @@ function refuseUsedOutputs(options) {
     const reason = isPersonal(item) || allowed(item) ? undefined : problemWith(item.path);
     if (reason) problems.push(`${item.source} ${reason}: ${item.path}`);
   }
-  for (const item of outputs.files) {
+  // The check of the output folder already covers Playwright's own files in it.
+  for (const item of outputs.files.filter(file => !file.own)) {
     if (isPersonal(item) || allowed(item) || !fs.existsSync(item.path)) continue;
     if (!item.previous) problems.push(`${item.source} already exists: ${item.path}`);
     else if (!isLastRun(item.path)) problems.push(`${item.source} is not the result of an earlier run: ${item.path}`);
@@ -254,7 +260,10 @@ function refuseUsedOutputs(options) {
   const written = [...clearing, ...reports];
   for (const item of written) {
     if (touchesRun(item.target, env, root)) {
-      problems.push(`${item.source} would touch this run's own database, runtime or records: ${item.path}`);
+      problems.push(
+        `${item.source} would touch this run's own database, runtime or records: ${item.path}. ` +
+        `In the run folder, use only ${OUTPUT_PLACES.join(' or ')}: ${env[RUN]}`
+      );
     }
   }
   written.forEach((item, index) => written.slice(index + 1).forEach(other => {
