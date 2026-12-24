@@ -9,7 +9,8 @@
 | Review | Careful self-review | Careful self-review | One independent reviewer checks the final revision | One independent reviewer checks the final revision |
 
 The CI checks required by branch protection run on every PR at every tier, and
-merging a PR always needs the owner's confirmation naming it.
+merging a PR always needs the owner's confirmation naming it. The long local suites
+run once per PR, and only [when the pass may start](#when-the-pass-may-start).
 
 - **CI enforcement means the checks themselves.** A change is High risk when it adds,
   removes, renames or weakens a required check, or the script or assertion a required
@@ -48,7 +49,8 @@ across several workflows.
 | #1032 | High risk | Changes shared estimates, calibration and validation used by several workflows |
 
 **Chromium selection.** Pass both groups to `npm run test:e2e --` in one command, each
-spec as `e2e/<name>.spec.ts`.
+spec as `e2e/<name>.spec.ts`. Naming the specs does not make it a focused run: the
+selection is a long suite and runs only [when the pass may start](#when-the-pass-may-start).
 
 1. The specs for the change and every traced consumer, selected as described in
    [One planned final pass](#one-planned-final-pass).
@@ -167,10 +169,11 @@ Run the union. If the union is empty, run `/verify-suite`.
 
 ## One planned final pass
 
-Aim for one local verification pass, on the final revision. A pass is every check
-the change requires, across all runners. It is a goal, not a cap: a failed check
-still needs a fix and a passing run. The risk tiers and independent review above
-do not change.
+Run the required local verification once per PR, on the final revision, and only
+[when the pass may start](#when-the-pass-may-start). A pass is every check the change
+requires, across all runners. Once is not a cap on finding a failure's cause: a failed
+check still needs a fix and a passing run, and [after the pass](#after-the-pass) says
+when a run is repeated. The risk tiers and independent review above do not change.
 
 **Select once, for the whole diff.** Take every file changed since the merge base
 together, not commit by commit.
@@ -207,16 +210,50 @@ together, not commit by commit.
    verification still apply.
 4. If the scope is unclear, run `/verify-suite`.
 
-**Before the pass,** use focused tests while developing and resolve every known
-finding, including review findings. At Elevated and High risk, wait for the independent
-reviewer's findings before starting the long suites. The reviewer still checks the
-final revision.
+### When the pass may start
 
-**After the pass,** a passing result stands while its inputs are unchanged. Judge
+The long suites are full `pytest`, a Chromium run of the whole suite or of the Elevated
+selection, and `/verify-suite`. At every tier, do not start one until both of these hold:
+
+- **Every planned review is complete.** Planned reviews are the independent review the
+  tier requires, any review agents you start yourself, and the other agent's review:
+  Codex's of a PR that Claude wrote, Claude's of a PR that Codex wrote. At Elevated and
+  High risk, assume the other agent will review unless the owner explicitly says
+  otherwise. At Small and Standard, the planned reviews are your own and any the owner
+  has asked for.
+- **Every finding is resolved,** including the ones you found yourself.
+
+Until then, run only the affected tests, alongside the CI that each push starts. Affected
+tests cover the edit being checked: the tests of the code that edit touched. They may
+run at any time. So may `npm run test:js`, which is not a long suite, as often as needed.
+
+Judge a run by what it covers, not by how the command is written. A run that covers a
+whole suite or the Elevated selection is a long suite even when every test file or spec
+is named, and leaving a few out does not change that.
+
+Hand the PR to a reviewer with the affected-test and CI results and say that the final
+pass has not run. A reviewer does not ask for it sooner, and does not run a long suite
+as part of the review.
+
+Only the owner's explicit instruction to run a long suite before the reviews are complete
+changes this timing. A request for full or High-risk verification does not: it says what
+the pass contains, not when it starts. Neither does a skill command, whoever typed it.
+Without that instruction, say which review or finding is outstanding and do not start.
+
+Then run the pass once. The reviewer still checks the final revision.
+
+### After the pass
+
+A passing result stands while its inputs are unchanged. Judge
 pytest, Vitest, Chromium and live checks separately. Inputs include the code, tests,
 fixtures, configuration and dependencies the check uses, and any files it reads. A
 merge from `main` counts as an edit. Pytest also reads templates, JavaScript, CSS,
 workflows and docs, so rerun it unless you can show that no test reads the changed file.
+
+The rows below apply once the pass has run. An edit made before it, including a review
+fix, needs only its affected tests. The start condition applies to a repeat of a long
+suite too: a fix made after the pass is reviewed before that rerun. Until then, rerun
+the failed tests alone.
 
 | What happened | What to run |
 |---|---|
@@ -225,8 +262,15 @@ workflows and docs, so rerun it unless you can show that no test reads the chang
 | A check failed | Find the cause and fix it, then rerun the failed check and run any check that had not run. A fix that edits the PR is a later edit, so the first row applies too. A failed run is never a pass, even if its tests pass alone. The [known exceptions](#known-exceptions-to-treat-as-pre-existing) keep their own rule |
 | A failure's cause is unproven, or its fix could change other results | Full verification |
 
-In the PR's verification notes, give the reason for each repeated full run. List
-failures you reproduced on `main` separately from regressions the PR caused.
+A repeat is a second or later run of a long suite, or a full run of a runner that already
+ran in the pass. Before starting one, give the reason: the row above that requires it,
+or the owner's instruction. `npm run test:js` runs made before the pass are not repeats
+and need no reason.
+
+In the PR's verification notes, give the number of full local runs of each runner
+(pytest, Vitest and Chromium), counting failed and aborted runs, and the reason for each
+repeat. Give the Vitest runs made before the pass as a separate count. List failures you
+reproduced on `main` separately from regressions the PR caused.
 
 ## Frontend feature → E2E map
 

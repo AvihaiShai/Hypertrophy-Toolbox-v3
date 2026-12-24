@@ -1,7 +1,9 @@
 ---
-description: Run Playwright E2E tests (Chromium) through the maintained runner, which selects the database seed. With no arguments runs the full suite; pass spec filenames to narrow.
+description: Run Playwright E2E tests (Chromium) through the maintained runner, which selects the database seed. With no arguments runs the full suite; pass spec filenames to narrow. A run of the whole suite or of the Elevated selection waits until every planned review is complete; a run of only the affected specs may start at any time.
 argument-hint: "[spec-file ...] [playwright options]"
 ---
+
+**Before a long run** (no arguments, or any run that covers the whole suite or the Elevated Chromium selection, however the specs are named): this is a long suite. Start it only when both hold: every planned review is complete, including the other agent's, and every finding is resolved ([when the pass may start](../../../docs/ai_workflow/QUALITY_GATE.md#when-the-pass-may-start)). Otherwise do not run it, even if I typed this command: tell me which review or finding is outstanding. Only my explicit instruction to run it before the reviews are complete overrides this. If a long Chromium run already ran on this PR, give the reason for the repeat before you start. A run of only the affected specs may start at any time.
 
 Requested arguments: $ARGUMENTS
 
