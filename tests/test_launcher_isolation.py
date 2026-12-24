@@ -384,6 +384,11 @@ def test_anything_but_a_clean_pass_keeps_the_data_and_the_next_launch_gets_a_new
     data = (folder / RUNTIME / "data") if name == "smoke" else (folder / DATABASE).parent
     assert [path.read_bytes() for path in data.glob("*.db")] == [b"private work"]
     assert f"Isolation run kept: {folder}" in capsys.readouterr().err
+    # A verdict that another tool could take for a clean one is not written.
+    assert not (folder / {"motion": "complete.json", "k62": "diagnostic.json"}.get(name, "none")).exists()
+    if name == "contrast" and outcome != "ctrl-c":
+        outcomes = json.loads((folder.parent / "comparison.json").read_text())["outcomes"]
+        assert outcomes["incoming"] not in (0, None)
 
     before = tree(folder)
     _launch(launch)

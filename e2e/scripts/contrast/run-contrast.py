@@ -233,17 +233,20 @@ def main():
     comparison = Path(tempfile.mkdtemp(prefix="comparison-", dir=OUTPUT))
     print(comparison, flush=True)
     outcomes = {}
+    refused = None
     for phase, oid in revisions.items():
         try:
             with isolated_run(comparison / phase) as isolated:
                 outcomes[phase] = materialize(isolated.folder, oid, phase, node, args.assert_incoming)
                 isolated.passed = outcomes[phase] == 0
+        except SystemExit as error:
+            refused = outcomes[phase] = error.code
         except (RuntimeError, subprocess.SubprocessError, OSError) as error:
             outcomes[phase] = str(error)
         print(f"{phase}: {outcomes[phase]}", flush=True)
     write_json(comparison / "comparison.json", {"incoming": incoming, "candidate": candidate,
                                                 "outcomes": outcomes, "cases": matched_cases(comparison, outcomes)})
-    return int(any(result != 0 for result in outcomes.values()))
+    return refused or int(any(result != 0 for result in outcomes.values()))
 
 
 if __name__ == "__main__":

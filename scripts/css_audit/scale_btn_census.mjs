@@ -542,17 +542,16 @@ async function run(outDir) {
     args: ['--disable-font-subpixel-positioning', '--disable-gpu', '--force-color-profile=srgb'],
   });
 
-  let controlsOk;
   try {
-    controlsOk = await sweep(browser, outDir, app.url);
+    await sweep(browser, outDir, app);
   } finally {
     // Without this, any throw mid-sweep orphans a headless Chromium.
     await browser.close().catch(() => {});
   }
-  await app.stop({ passed: controlsOk });
 }
 
-async function sweep(browser, outDir, baseUrl) {
+async function sweep(browser, outDir, app) {
+  const baseUrl = app.url;
   const report = {
     baseUrl,
     generatedBy: 'scripts/css_audit/scale_btn_census.mjs',
@@ -664,22 +663,21 @@ async function sweep(browser, outDir, baseUrl) {
 
   if (sameCssA && sameCssB) report.sameCssControl = diffRecords(sameCssA, sameCssB);
 
-  writeFileSync(resolve(outDir, 'report.json'), JSON.stringify(report, null, 2), 'utf8');
-  writeFileSync(resolve(outDir, 'reststate.json'), JSON.stringify(restRecords), 'utf8');
-
-  summarize(report);
-
   const deadLive = Object.entries(report.census.live).filter(([, v]) => v.nonZero === 0);
   const controlsOk =
     deadLive.length === 0 &&
     report.census.deadControlNonZero === 0 &&
     (report.deadControlInjectionVisible ?? 0) > 0 &&
     (report.sameCssControl?.differingCount ?? 1) === 0;
+
+  await app.stop({ passed: controlsOk });
+  writeFileSync(resolve(outDir, 'report.json'), JSON.stringify(report, null, 2), 'utf8');
+  writeFileSync(resolve(outDir, 'reststate.json'), JSON.stringify(restRecords), 'utf8');
+
+  summarize(report);
   console.log(`
   oracle validity gate: ${controlsOk ? 'PASS' : '** FAIL — every candidate result from this run is void **'}`);
   if (!controlsOk) process.exitCode = 1;
-
-  return controlsOk;
 }
 
 function summarize(report) {

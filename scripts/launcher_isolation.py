@@ -85,9 +85,17 @@ def isolated_run(
         for name in os.environ.keys() - before.keys():
             del os.environ[name]
         os.environ.update(before)
-    if passed and isolation.recorded_refusals(ticket.run.folder):
-        # A child swallowed a refusal, and the launcher believes that everything passed.
-        raise SystemExit(isolation.REFUSED_EXIT_CODE)
+    if passed:
+        stop_if_refused(ticket.run.folder)
+
+
+def stop_if_refused(folder: Path) -> None:
+    """Fail if any process of the run was refused, even if the launcher believes that all passed.
+
+    A launcher that writes a verdict into the run calls this first.
+    """
+    if guard().recorded_refusals(folder):
+        raise SystemExit(guard().REFUSED_EXIT_CODE)
 
 
 def join_run(database: Path, runtime: Path, installation: Path) -> None:

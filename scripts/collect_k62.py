@@ -37,7 +37,7 @@ SCRIPT = Path(__file__).absolute()
 COLLECTOR = SCRIPT.with_name("k62-diagnostic.cjs")
 sys.path.append(str(SCRIPT.parent))
 
-from launcher_isolation import isolated_run, run_paths  # noqa: E402
+from launcher_isolation import isolated_run, run_paths, stop_if_refused  # noqa: E402
 
 
 def require(condition, message):
@@ -330,6 +330,7 @@ def measure(repo, args, revision, run):
     serialized = canonical(report).decode().casefold()
     for path in (str(repo), repo.as_posix()):
         require(json.dumps(path.casefold())[1:-1] not in serialized, "Report contains a private path")
+    stop_if_refused(run)
     write_json(run / "diagnostic.json", report)
     print(json.dumps({"counts": report["counts"], "routes_sha256": report["routes_sha256"],
                       "matches_frozen_history": report.get("matches_frozen_history")}))

@@ -78,8 +78,10 @@ function python() {
  * Serve a checkout and return once its own app answers. *seed* is 'probe' or 'empty'.
  *
  * Call stop({ passed: true }) only after the script's own controls passed: that
- * deletes the run's private data. A script that ends in any other way, even by
- * being killed, stops the app and keeps everything.
+ * deletes the run's private data. Call it before writing the results: it throws
+ * when the app was refused a database, and such a run must not leave a result.
+ * A script that ends in any other way, even by being killed, stops the app and
+ * keeps everything.
  */
 function startIsolatedApp({ root = REPO_ROOT, seed, onStderr = () => {} }) {
   const owner = spawn(
@@ -115,7 +117,7 @@ function startIsolatedApp({ root = REPO_ROOT, seed, onStderr = () => {} }) {
           owner.stdin.end(passed ? 'passed\n' : '');
           await closed;
           console.error(messages.trimEnd().split('\n').at(-1));
-          if (passed && exitCode !== 0) {
+          if (exitCode !== 0) {
             throw new Error(`The isolated app stopped with code ${exitCode}, so this run cannot pass:\n${messages}`);
           }
         },

@@ -286,9 +286,9 @@ async function main() {
   meta.hoverContextsThatMoved = `${movedByHover.length}/${hoverPairs.length}`;
   meta.controlsPassed = failures.length === 0;
 
+  await app.stop({ passed: meta.controlsPassed });
   writeFileSync(join(outDir, 'computed.json'), JSON.stringify({ meta, presence, contexts, failures }, null, 1));
   writeFileSync(join(outDir, 'meta.json'), JSON.stringify({ meta, presence, failures }, null, 1));
-  await app.stop({ passed: meta.controlsPassed });
 
   if (failures.length) {
     console.error('\nFAIL — controls unclean:');

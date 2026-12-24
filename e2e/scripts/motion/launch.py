@@ -20,7 +20,7 @@ HERE = Path(__file__).absolute().parent
 # The mirror's own copy. The checkout may be an older commit without it.
 sys.path.append(str(HERE.parents[2] / "scripts"))
 
-from launcher_isolation import isolated_run, run_paths  # noqa: E402
+from launcher_isolation import isolated_run, run_paths, stop_if_refused  # noqa: E402
 
 SCRIPT_PATH = Path("e2e/scripts/motion")
 PRIVATE_PATH = Path("artifacts/design-736/step5-motion")
@@ -430,6 +430,7 @@ def record(root, args, cleanup):
             worker.join()
     finally:
         server.server_close()
+    stop_if_refused(run)
     publish_completion(run / "complete.json", {"head": source["head"], "tree": source["tree"],
         "mode": args.mode, "method": source["method"], "mutation": args.mutation,
         "verdict": verdict["status"], "node_exit": status,

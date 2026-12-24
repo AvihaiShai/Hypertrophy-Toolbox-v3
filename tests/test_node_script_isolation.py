@@ -30,10 +30,16 @@ needs_playwright = pytest.mark.skipif(
 )
 
 CSS_AUDIT = ROOT / "scripts" / "css_audit"
-APP_SCRIPTS = (
-    "i_element_pixel_diff.mjs", "i_five_route_computed.mjs", "j_theme_differential.mjs", "n4_regions_abc.mjs",
-    "runtime_probe.mjs", "scale_btn_census.mjs", "visual_helper_band_proof.mjs",
-)
+# Each script with the files that say how its run went.
+APP_SCRIPTS = {
+    "i_element_pixel_diff.mjs": ("pixel-diff.json",),
+    "i_five_route_computed.mjs": ("computed.json", "meta.json"),
+    "j_theme_differential.mjs": ("computed.json", "meta.json"),
+    "n4_regions_abc.mjs": ("summary.json", "records.json", "same-css-control.json"),
+    "runtime_probe.mjs": ("summary.json",),
+    "scale_btn_census.mjs": ("report.json", "reststate.json"),
+    "visual_helper_band_proof.mjs": ("helper-band-proof.json",),
+}
 
 # The inventory
 
@@ -119,6 +125,18 @@ def test_a_script_leaves_the_app_and_its_files_to_the_helper(name):
     assert not SIGNALS["copies or deletes files"].search(text)
     assert not re.search(r"\bspawn\(|\bexecFile|['\"`]app\.py|DB_FILE", text), "it starts the app itself"
     assert not re.search(r"\b5000\b", text), "port 5000 may belong to the owner's app"
+
+
+@pytest.mark.parametrize("name", APP_SCRIPTS)
+def test_a_script_writes_its_verdict_only_after_the_app_ended_without_a_refusal(name):
+    text = (CSS_AUDIT / name).read_text(encoding="utf-8")
+    assert text.count("app.stop({ passed: ") == 1
+    before, after = text.split("app.stop({ passed: ")
+    for verdict in APP_SCRIPTS[name]:
+        assert not re.search(rf"join\(outDir, '{verdict}'\)|resolve\(outDir, '{verdict}'\)", before), verdict
+        assert f"(outDir, '{verdict}')" in after, verdict
+    # A verdict file that is missing from the list above would escape this test.
+    assert len(re.findall(r"writeFileSync\(", after)) == len(APP_SCRIPTS[name])
 
 
 # The stand-in installation
@@ -480,8 +498,9 @@ def test_only_a_pass_cleans_up_the_run(installation, ending, code, cleaned):
 
 
 @needs_node
-def test_a_pass_fails_when_the_app_was_refused(installation):
-    process = _node(installation, "serve", "pass", STAND_IN="refused")
+@pytest.mark.parametrize("ending", ["pass", "fail"])
+def test_stopping_an_app_that_was_refused_throws(installation, ending):
+    process = _node(installation, "serve", ending, STAND_IN="refused")
     errors = process.communicate(timeout=120)[1]
     assert process.returncode == 1 and "so this run cannot pass" in errors
     _assert_kept(_runs(installation)[0])

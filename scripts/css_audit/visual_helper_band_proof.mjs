@@ -264,8 +264,8 @@ async function main() {
     await browser.close();
   }
 
-  writeFileSync(join(outDir, 'helper-band-proof.json'), JSON.stringify(report, null, 1));
   await app.stop({ passed: report.totals.dirtyControls === 0 });
+  writeFileSync(join(outDir, 'helper-band-proof.json'), JSON.stringify(report, null, 1));
   console.log('\n--- TOTALS ---');
   console.log(`match-set delta elements : ${report.totals.matchDelta}`);
   console.log(`computed differences     : ${report.totals.computed}`);

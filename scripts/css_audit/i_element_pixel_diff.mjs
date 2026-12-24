@@ -322,8 +322,8 @@ const report = {
   fatal,
   passed: fatal.length === 0 && mismatches.length === 0,
 };
-writeFileSync(join(outDir, 'pixel-diff.json'), `${JSON.stringify(report, null, 2)}\n`);
 for (const { app } of [before, after]) await app.stop({ passed: report.passed });
+writeFileSync(join(outDir, 'pixel-diff.json'), `${JSON.stringify(report, null, 2)}\n`);
 
 console.log(`\ntarget: ${TARGET}`);
 console.log(`before: ${beforeRoot} components ${before.onDisk}`);

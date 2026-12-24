@@ -1013,10 +1013,10 @@ async function main() {
   summary.controls.fatal = fatal;
   summary.controls.passed = fatal.length === 0;
 
+  await app.stop({ passed: summary.controls.passed });
   writeFileSync(join(outDir, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
   writeFileSync(join(outDir, 'records.json'), `${JSON.stringify(passes.first, null, 2)}\n`);
   writeFileSync(join(outDir, 'same-css-control.json'), `${JSON.stringify(differing, null, 2)}\n`);
-  await app.stop({ passed: summary.controls.passed });
 
   console.log(JSON.stringify({ ...summary, perDeclaration: undefined }, null, 2));
   if (fatal.length) {

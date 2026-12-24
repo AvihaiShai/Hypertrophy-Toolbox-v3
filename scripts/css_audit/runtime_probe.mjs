@@ -983,13 +983,12 @@ async function main() {
       .map(([url]) => url),
   };
 
+  await app.stop({ passed: summary.allSelfChecksPass });
   writeFileSync(
     join(outDir, 'summary.json'),
     `${JSON.stringify(summary, null, 2)}\n`,
     'utf8',
   );
-
-  await app.stop({ passed: summary.allSelfChecksPass });
 
   console.log(`\nself-checks ${summary.allSelfChecksPass ? 'PASS' : `FAIL (${failed.length})`}`);
   console.log(`wrote ${outDir}`);

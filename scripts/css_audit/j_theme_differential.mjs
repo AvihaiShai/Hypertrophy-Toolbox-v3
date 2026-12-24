@@ -200,6 +200,7 @@ try {
   await browser.close();
 }
 
+await app.stop({ passed: failures.length === 0 });
 writeFileSync(join(outDir, 'computed.json'), JSON.stringify({ contexts }));
 writeFileSync(join(outDir, 'meta.json'), `${JSON.stringify({
   meta: {
@@ -220,7 +221,6 @@ writeFileSync(join(outDir, 'meta.json'), `${JSON.stringify({
   failures,
   controlDetail,
 }, null, 2)}\n`);
-await app.stop({ passed: failures.length === 0 });
 
 console.log(`\ntheme-dark.css sha256: ${onDisk}`);
 console.log(failures.length ? `FAIL — ${failures.length} control failure(s)` : 'PASS — all controls clean');
