@@ -201,8 +201,9 @@ const CHECKED = Symbol.for('hypertrophy-toolbox.playwright-outputs');
  */
 function refuseUsedOutputs(options) {
   const { env = process.env, argv = process.argv, root = process.cwd() } = options;
-  // UI mode loads test files in a child process, which has neither the arguments nor a worker's index.
-  if (isWorker(env) || env[CHECKED_BY] === String(process.ppid)) return undefined;
+  // Workers, and the process that loads test files for UI mode, are children of the process that checked.
+  // A Playwright that a test starts is a child of a worker, so it makes its own check.
+  if (env[CHECKED_BY] === String(process.ppid)) return undefined;
   const outputs = effectiveOutputs(options);
   // UI mode loads the config again after its own first test run.
   const key = JSON.stringify(outputs);
@@ -235,7 +236,7 @@ function refuseUsedOutputs(options) {
     else if (!isLastRun(item.path)) problems.push(`${item.source} is not the result of an earlier run: ${item.path}`);
   }
   folders.forEach((item, index) => folders.slice(index + 1).forEach(other => {
-    if (item.path === other.path || isInside(item.path, other.path) || isInside(other.path, item.path)) {
+    if (!path.relative(item.path, other.path) || isInside(item.path, other.path) || isInside(other.path, item.path)) {
       problems.push(`${item.source} and ${other.source} share a folder: ${item.path} and ${other.path}`);
     }
   }));

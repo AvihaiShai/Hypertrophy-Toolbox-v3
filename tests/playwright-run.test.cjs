@@ -183,10 +183,10 @@ test("a config's own values start at its folder, everything else at the root", (
   }
 });
 
-test('only the process that made the check speaks for a child without the arguments', () => {
+test('only a child of the process that made the check does not repeat it', () => {
   evidence('used');
   const child = by => refuseUsedOutputs({
-    argv: [], env: { HT_PLAYWRIGHT_CHECKED_BY: String(by) }, root, outputDir: 'used', reporters: [],
+    argv: [], env: { HT_PLAYWRIGHT_CHECKED_BY: String(by), TEST_WORKER_INDEX: '0' }, root, outputDir: 'used', reporters: [],
   });
   assert.equal(child(process.ppid), undefined);
   assert.throws(() => child(process.pid), /is not empty/);
@@ -258,7 +258,7 @@ test("a link does not hide the application's own folders", () => {
 });
 
 test('two settings may not share a folder or put one inside the other', () => {
-  for (const report of ['same', 'same/report', '.']) {
+  for (const report of ['same', 'same/report', '.', ...(process.platform === 'win32' ? ['SAME'] : [])]) {
     assert.throws(
       () => check({ argv: ['--output', 'same'], env: { PLAYWRIGHT_HTML_OUTPUT_DIR: report } }), /share a folder/, report,
     );
@@ -288,12 +288,11 @@ test("CI keeps only its fixed results folder", () => {
   check({ env: { CI: 'true' }, outputDir });
 });
 
-test('a worker does not check again, and neither does a second load of the same settings', () => {
+test('a second load of the same settings does not check again', () => {
   check({ argv: ['--output=used'] });
   evidence('used');
   check({ argv: ['--output=used'] });
   evidence('other');
-  check({ argv: ['--output=other'], env: { TEST_WORKER_INDEX: '0' } });
   assert.throws(() => check({ argv: ['--output=other'] }), /is not empty/);
 });
 

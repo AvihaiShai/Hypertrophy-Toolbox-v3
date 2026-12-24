@@ -49,6 +49,10 @@ later session cannot overwrite its results. The folder's path is printed.
   with results stops the run before anything changes.
 - Leave `PW_REUSE_SERVER` unset. A reused server keeps its own database, which isolation does
   not cover yet.
+- `--last-failed` finds no earlier result in the new folder and runs every test. Add
+  `--last-failed-file=<old run>/reports/playwright/test-results/.last-run.json`.
+- UI mode and the VS Code extension keep one run until you restart them. Restart them after
+  24 hours, or when the server must start again, such as after you reload the UI mode page.
 - Nothing deletes old run folders. Remove them yourself when you no longer need them.
 
 ## Browser selection
