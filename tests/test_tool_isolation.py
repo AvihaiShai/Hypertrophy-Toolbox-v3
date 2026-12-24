@@ -247,9 +247,14 @@ def test_exec_fails_and_keeps_the_data_after_a_swallowed_refusal(installation, t
     installation.assert_untouched()
 
 
+# The stand-in below replaces only Playwright's command. Its argument parser is the real one.
+PLAYWRIGHT_PARSER = {"NODE_PATH": str(ROOT / "node_modules")}
+
+
 @pytest.fixture
 def playwright(installation):
     """A stand-in for Playwright that reports its arguments and environment."""
+    shutil.copyfile(ROOT / "scripts" / "playwright-run.cjs", installation.root / "scripts" / "playwright-run.cjs")
     cli = installation.root / "node_modules" / "@playwright" / "test" / "cli.js"
     cli.parent.mkdir(parents=True, exist_ok=True)
     cli.write_text(
@@ -289,9 +294,27 @@ def test_the_npm_runner_cleans_up_only_its_own_passing_run(playwright, spec, cod
 
 def test_the_npm_runner_creates_nothing_for_a_listing_or_a_chosen_database(playwright, tmp_path):
     before = runs(playwright, "e2e")
-    assert owner_command(playwright, "playwright", "--", "--list").returncode == 0
+    assert owner_command(playwright, "playwright", "--", "--list", env=PLAYWRIGHT_PARSER).returncode == 0
     refused = owner_command(playwright, "playwright", "--", "x.spec.ts", env={"PW_DB_PATH": str(tmp_path / "a" / "b.db")})
     assert refused.returncode == 1 and "Unset PW_DB_PATH" in refused.stderr and not refused.stdout
+    assert runs(playwright, "e2e") == before
+
+
+@pytest.mark.parametrize("arguments", [
+    ("refused.spec.ts", "--", "--list"), ("refused.spec.ts", "-g", "--list"),
+], ids=["a file name", "a search"])
+def test_the_npm_runner_is_not_misled_by_a_list_that_is_no_option(playwright, arguments):
+    before = runs(playwright, "e2e")
+    result = owner_command(playwright, "playwright", "--", *arguments, env=PLAYWRIGHT_PARSER)
+    assert result.returncode == REFUSED, result.stderr
+    (folder,) = runs(playwright, "e2e") - before
+    assert_kept(folder)
+
+
+def test_the_npm_runner_starts_nothing_if_it_cannot_read_the_arguments(playwright):
+    before = runs(playwright, "e2e")
+    result = owner_command(playwright, "playwright", "--", "--list", "--output", env=PLAYWRIGHT_PARSER)
+    assert result.returncode == 1 and "argument missing" in result.stderr and not result.stdout
     assert runs(playwright, "e2e") == before
 
 

@@ -2,7 +2,9 @@ import { defineConfig, devices } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
 import { chromiumOptions } from './scripts/playwright-browser.cjs';
-import { isListing, prepareRun, refuseUsedOutputs } from './scripts/playwright-run.cjs';
+import { isListing, prepareRun, refuseUsedOutputs, requireRepositoryRoot } from './scripts/playwright-run.cjs';
+
+requireRepositoryRoot();
 
 const venvPython = process.platform === 'win32'
   ? path.join(process.cwd(), '.venv', 'Scripts', 'python.exe')

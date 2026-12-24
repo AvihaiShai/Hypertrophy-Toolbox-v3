@@ -1,10 +1,11 @@
 const assert = require('node:assert/strict');
+const { execFileSync, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 const { after, beforeEach, test } = require('node:test');
 const {
-  assertExpectedOutputs, effectiveOutputs, prepareRun, refuseUsedOutputs,
+  assertExpectedOutputs, effectiveOutputs, isListing, prepareRun, refuseUsedOutputs, requireRepositoryRoot,
 } = require('../scripts/playwright-run.cjs');
 
 const temp = fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(), 'playwright run ')));
@@ -51,6 +52,9 @@ const SOURCES = {
   '--output before "--", where a later one is a test file': dir => ({
     argv: ['--output', dir, '--', '--output=other', '--list'],
   }),
+  '--output with a search for "--list"': dir => ({ argv: ['--output', dir, '-g', '--list'] }),
+  '--output with a search for "--output=other"': dir => ({ argv: ['--output', dir, '-g', '--output=other'] }),
+  '--output after a search for "--"': dir => ({ argv: ['-g', '--', `--output=${dir}`] }),
   'the coverage reporter': dir => ({ reporters: [['coverage', { outputDir: dir }]] }),
   'UI mode with --output': dir => ({ argv: ['test', '--ui', '--output', dir] }),
   'headed mode with --output': dir => ({ argv: ['test', '--headed', '--output', dir] }),
@@ -111,7 +115,15 @@ test('an absolute report name is checked where it leads, in a listing too', () =
   }
 });
 
-const LAST_RUN = '{"status": "failed", "failedTests": ["a"]}';
+const TEST_ID = '0967d5d1b1e4eb0107c6-1bc57320d29adc319921';
+const lastRun = (status, failedTests, more) => JSON.stringify({ status, failedTests, ...more }, undefined, 2);
+const LAST_RUN = lastRun('failed', [TEST_ID]);
+const NOT_LAST_RUNS = [
+  '', '{}', 'null', 'SQLite format 3', '{"status": "failed"}',
+  '{"status":"archived","failedTests":[],"notes":"keep these results"}',
+  lastRun('archived', []), lastRun('failed', ['a']), lastRun('failed', [TEST_ID, 1]), lastRun('failed', {}),
+  lastRun('failed', [], { notes: 'keep' }), JSON.stringify(JSON.parse(LAST_RUN)), `${LAST_RUN}\n`,
+];
 const LAST_RUN_SETTINGS = {
   PLAYWRIGHT_LAST_RUN_OUTPUT_FILE: name => ({ argv: ['--last-failed'], env: { PLAYWRIGHT_LAST_RUN_OUTPUT_FILE: name } }),
   '--last-failed-file': name => ({ argv: ['--last-failed', '--last-failed-file', name] }),
@@ -121,7 +133,7 @@ for (const [source, options] of Object.entries(LAST_RUN_SETTINGS)) {
     const file = path.join(root, 'last.json');
     check(options('last.json'));
     delete globalThis[Symbol.for('hypertrophy-toolbox.playwright-outputs')];
-    for (const content of ['', '{}', 'null', 'SQLite format 3', '{"status": "failed"}']) {
+    for (const content of NOT_LAST_RUNS) {
       fs.writeFileSync(file, content);
       assert.throws(() => check(options('last.json')), /is not the result of an earlier run/, content);
     }
@@ -141,6 +153,51 @@ for (const [source, options] of Object.entries(LAST_RUN_SETTINGS)) {
     }
   });
 }
+
+test("the application's own folders are refused without a look at what is in them", t => {
+  const folder = evidence('data');
+  fs.writeFileSync(path.join(folder, 'last.json'), LAST_RUN);
+  const seen = [];
+  for (const name of ['readFileSync', 'readdirSync', 'existsSync']) {
+    const original = fs[name];
+    t.mock.method(fs, name, (target, ...rest) => {
+      if (String(target).startsWith(folder)) seen.push(`${name} ${target}`);
+      return original(target, ...rest);
+    });
+  }
+  assert.throws(() => check(LAST_RUN_SETTINGS['--last-failed-file']('data/last.json')), /application's own data folder/);
+  assert.throws(() => check({ argv: ['--output=data'] }), /application's own data folder/);
+  assert.throws(() => check({ argv: ['--output=.'] }), /application's own data folder/);
+  assert.deepEqual(seen, []);
+});
+
+test('Playwright starts in the repository root only', () => {
+  const repository = path.join(__dirname, '..');
+  requireRepositoryRoot();
+  requireRepositoryRoot(repository);
+  for (const folder of [path.join(repository, 'e2e'), path.dirname(repository), root]) {
+    assert.throws(() => requireRepositoryRoot(folder), /Start Playwright in .* Nothing was changed/, folder);
+  }
+});
+
+const LISTINGS = [
+  [true, ['--list']], [true, ['a.spec.ts', '--output', 'x', '--list']], [true, ['--project', 'chromium', '--list']],
+  [true, ['--debug', '--list']], [true, ['--list', '--', 'a.spec.ts']],
+  [false, []], [false, ['-g', '--list']], [false, ['--grep', '--list']], [false, ['--', '--list']],
+  [false, ['a.spec.ts', '--', '--list']], [false, ['--output', '--list']], [false, ['--grep=--list']],
+];
+test('a listing is what Playwright takes for one, and the npm runner gets the same answer', () => {
+  const script = path.join(__dirname, '..', 'scripts', 'playwright-run.cjs');
+  for (const [listing, argv] of LISTINGS) {
+    assert.equal(isListing(['node', 'cli.js', 'test', ...argv]), listing, argv.join(' '));
+  }
+  for (const [listing, argv] of LISTINGS.slice(5, 9).concat([LISTINGS[0]])) {
+    assert.equal(execFileSync(process.execPath, [script, ...argv], { encoding: 'utf8' }), `${listing}\n`, argv.join(' '));
+  }
+  const unreadable = spawnSync(process.execPath, [script, '--list', '--output'], { encoding: 'utf8' });
+  assert.deepEqual([unreadable.status, unreadable.stdout], [1, '']);
+  assert.match(unreadable.stderr, /argument missing/);
+});
 
 test("a link does not hide the application's own folders", () => {
   fs.mkdirSync(path.join(root, 'data'));

@@ -119,13 +119,26 @@ def execute(command: list[str], *, folder: Path | None, keep: bool, seed: str | 
     return result(run, code)
 
 
+def only_lists_tests(node: str, arguments: list[str]) -> bool:
+    """Ask Playwright's own parser, because "--list" can also be a search text or a file name."""
+    if "--list" not in arguments:
+        return False
+    answer = subprocess.run(
+        [node, str(REPO_ROOT / "scripts" / "playwright-run.cjs"), *arguments],
+        cwd=REPO_ROOT, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace",
+    )
+    if answer.returncode or answer.stdout.strip() not in ("true", "false"):
+        raise SystemExit(f"Playwright's arguments could not be read, so nothing was started.\n{answer.stderr}")
+    return answer.stdout.strip() == "true"
+
+
 def request_playwright(arguments: list[str], *, folder: Path | None, keep: bool) -> int:
     node, cli = shutil.which("node"), REPO_ROOT / "node_modules" / "@playwright" / "test" / "cli.js"
     if node is None or not cli.is_file():
         raise SystemExit("Playwright is not installed. Run 'npm ci' first.")
     # Not through npx: on Windows that is a batch file, which rereads characters such as | in --grep.
     command = [node, str(cli), "test", *arguments]
-    if "--list" in arguments:
+    if only_lists_tests(node, arguments):
         return call(command, dict(os.environ))
     if os.environ.get("PW_DB_PATH"):
         raise SystemExit(

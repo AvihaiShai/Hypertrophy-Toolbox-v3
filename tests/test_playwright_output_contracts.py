@@ -28,8 +28,9 @@ def test_playwright_is_the_version_whose_output_rules_were_checked() -> None:
 
 def test_the_config_checks_what_playwright_will_clear() -> None:
     config = (ROOT / "playwright.config.ts").read_text(encoding="utf-8")
-    checked, exported = config.index("refuseUsedOutputs({ outputDir, reporters: reporter });"), config.index("export default")
-    assert checked < exported
+    steps = ("\nrequireRepositoryRoot();\n", "prepareRun()", "refuseUsedOutputs({ outputDir, reporters: reporter });", "export default")
+    positions = [config.index(step) for step in steps]
+    assert positions == sorted(positions)
     assert "\n  reporter,\n  outputDir,\n  globalSetup: './e2e/global-setup.ts',\n" in config, (
         "the config must use exactly the values it checked"
     )

@@ -8,5 +8,6 @@ type Configured = { outputDir: string; reporters: readonly ReporterDescription[]
 export function isListing(argv: string[]): boolean;
 export function prepareRun(context?: Context): { folder: string; database: string; runtime: string };
 export function effectiveOutputs(options: Context & Configured): Outputs;
-export function refuseUsedOutputs(options: Context & Configured): Outputs;
+export function refuseUsedOutputs(options: Context & Configured): Outputs | undefined;
+export function requireRepositoryRoot(cwd?: string): void;
 export function assertExpectedOutputs(config: Pick<FullConfig, 'projects' | 'reporter'>): void;

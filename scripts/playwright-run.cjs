@@ -12,9 +12,31 @@ const RUN = 'HT_ISOLATION_RUN';
 const TOKEN = 'HT_ISOLATION_TOKEN';
 
 const isWorker = env => env.TEST_WORKER_INDEX !== undefined;
-// After "--" there are only test files.
-const optionsOf = argv => (argv.includes('--') ? argv.slice(0, argv.indexOf('--')) : argv);
-const isListing = argv => optionsOf(argv).includes('--list');
+
+/**
+ * The options of a "playwright test" command line, as Playwright itself reads them.
+ * Its own parser knows that "-g --list" searches for "--list" and that only test
+ * files follow "--".
+ */
+function commandOptions(argv) {
+  const { program } = require('playwright/lib/program');
+  const { constructor: Command, options } = program.commands.find(command => command.name() === 'test');
+  const parser = new Command().exitOverride().configureOutput({ writeErr: () => {} });
+  options.forEach(option => parser.addOption(option));
+  parser.parseOptions(argv);
+  return parser.opts();
+}
+
+// Every worker asks this, so load the parser only if the answer can be yes.
+const isListing = argv => argv.includes('--list') && commandOptions(argv).list === true;
+
+/** Playwright resolves some outputs from the config and others from the current folder. */
+function requireRepositoryRoot(cwd = process.cwd()) {
+  const root = path.dirname(__dirname);
+  if (path.relative(realPath(root), realPath(cwd))) {
+    throw new Error(`Start Playwright in ${root}, not in ${cwd}. Nothing was changed.`);
+  }
+}
 
 function isInside(folder, candidate) {
   const relative = path.relative(folder, candidate);
@@ -78,22 +100,11 @@ function prepareRun({ env = process.env, argv = process.argv, root = process.cwd
   return { folder, database, runtime };
 }
 
-/** The last value given for one option, in either form, as Commander does it. */
-function lastOption(argv, name) {
-  const options = optionsOf(argv);
-  let value;
-  for (let index = 0; index < options.length; index += 1) {
-    if (options[index] === name) value = options[index + 1];
-    else if (options[index].startsWith(`${name}=`)) value = options[index].slice(name.length + 1);
-  }
-  return value;
-}
-
-function selectedReporters(env, argv, configured) {
+function selectedReporters(env, given, configured) {
   const names = value => (value ? value.split(',').map(name => [name.trim(), {}]) : undefined);
   return [
-    ...(names(lastOption(argv, '--reporter')) ?? configured),
-    ...(names(lastOption(argv, '--add-reporter')) ?? []),
+    ...(names(given.reporter) ?? configured),
+    ...(names(given.addReporter) ?? []),
     ...(env.PW_TEST_REPORTER ? [[env.PW_TEST_REPORTER, {}]] : []),
   ];
 }
@@ -107,11 +118,11 @@ function selectedReporters(env, argv, configured) {
  */
 function effectiveOutputs({ env = process.env, argv = process.argv, root = process.cwd(), outputDir, reporters }) {
   const at = value => path.resolve(root, value);
-  const output = lastOption(argv, '--output');
-  const folders = [{ source: output ? '--output' : 'outputDir', path: at(output || outputDir) }];
+  const given = commandOptions(argv);
+  const folders = [{ source: given.output ? '--output' : 'outputDir', path: at(given.output || outputDir) }];
   const files = [];
 
-  const selected = selectedReporters(env, argv, reporters);
+  const selected = selectedReporters(env, given, reporters);
   for (const [name, options = {}] of selected) {
     if (name === 'html') {
       const source = ['PLAYWRIGHT_HTML_OUTPUT_DIR', 'PLAYWRIGHT_HTML_REPORT'].find(key => env[key]);
@@ -142,9 +153,9 @@ function effectiveOutputs({ env = process.env, argv = process.argv, root = proce
     }
   }
 
-  const lastRun = lastOption(argv, '--last-failed-file') ?? env.PLAYWRIGHT_LAST_RUN_OUTPUT_FILE;
+  const lastRun = given.lastFailedFile ?? env.PLAYWRIGHT_LAST_RUN_OUTPUT_FILE;
   // --last-failed reads the previous result, and Playwright then replaces it with the new one.
-  if (lastRun) files.push({ source: 'the last-run file', path: at(lastRun), previous: optionsOf(argv).includes('--last-failed') });
+  if (lastRun) files.push({ source: 'the last-run file', path: at(lastRun), previous: given.lastFailed === true });
   return { folders, files, reporters: selected.map(([name]) => name) };
 }
 
@@ -157,11 +168,16 @@ function problemWith(folder) {
   return fs.readdirSync(folder).length ? 'is not empty' : undefined;
 }
 
-/** Whether Playwright wrote this file as the result of an earlier run. */
+const RESULTS = ['passed', 'failed', 'timedout', 'interrupted'];
+const TEST_ID = /^[0-9a-f]{20}-[0-9a-f]{20}$/;
+
+/** Whether this file holds exactly what Playwright's LastRunReporter writes, and nothing else. */
 function isLastRun(file) {
   try {
-    const found = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return typeof found.status === 'string' && Array.isArray(found.failedTests);
+    const text = fs.readFileSync(file, 'utf8');
+    const { status, failedTests } = JSON.parse(text);
+    return RESULTS.includes(status) && failedTests.every(id => TEST_ID.test(id)) &&
+      text === JSON.stringify({ status, failedTests }, undefined, 2);
   } catch {
     return false;
   }
@@ -175,8 +191,8 @@ const CHECKED = Symbol.for('hypertrophy-toolbox.playwright-outputs');
  */
 function refuseUsedOutputs(options) {
   const { env = process.env, argv = process.argv, root = process.cwd() } = options;
+  if (isWorker(env)) return undefined;
   const outputs = effectiveOutputs(options);
-  if (isWorker(env)) return outputs;
   // UI mode loads the config again after its own first test run.
   const key = JSON.stringify(outputs);
   if (globalThis[CHECKED] === key) return outputs;
@@ -187,23 +203,24 @@ function refuseUsedOutputs(options) {
   const problems = [];
   // A listing leaves the output folder alone, but it still writes reports.
   const folders = isListing(argv) ? outputs.folders.slice(1) : outputs.folders;
+  // First, so that nothing below reads or lists what is in these folders.
+  const isPersonal = item => {
+    const target = realPath(item.path);
+    const names = ['data', 'logs'].filter(name => {
+      const personal = realPath(path.join(root, name));
+      return !path.relative(personal, target) || isInside(personal, target) || isInside(target, personal);
+    });
+    names.forEach(name => problems.push(`${item.source} would use the application's own ${name} folder: ${item.path}`));
+    return names.length > 0;
+  };
   for (const item of folders) {
-    const reason = allowed(item) ? undefined : problemWith(item.path);
+    const reason = isPersonal(item) || allowed(item) ? undefined : problemWith(item.path);
     if (reason) problems.push(`${item.source} ${reason}: ${item.path}`);
   }
   for (const item of outputs.files) {
-    if (allowed(item) || !fs.existsSync(item.path)) continue;
+    if (isPersonal(item) || allowed(item) || !fs.existsSync(item.path)) continue;
     if (!item.previous) problems.push(`${item.source} already exists: ${item.path}`);
     else if (!isLastRun(item.path)) problems.push(`${item.source} is not the result of an earlier run: ${item.path}`);
-  }
-  for (const item of [...folders, ...outputs.files]) {
-    const target = realPath(item.path);
-    for (const name of ['data', 'logs']) {
-      const personal = realPath(path.join(root, name));
-      if (!path.relative(personal, target) || isInside(personal, target) || isInside(target, personal)) {
-        problems.push(`${item.source} would use the application's own ${name} folder: ${item.path}`);
-      }
-    }
   }
   folders.forEach((item, index) => folders.slice(index + 1).forEach(other => {
     if (item.path === other.path || isInside(item.path, other.path) || isInside(other.path, item.path)) {
@@ -244,4 +261,15 @@ function assertExpectedOutputs(config) {
 
 module.exports = {
   assertExpectedOutputs, effectiveOutputs, isInside, isListing, prepareRun, problemWith, refuseUsedOutputs,
+  requireRepositoryRoot,
 };
+
+// run_isolated.py asks whether these arguments only list tests.
+if (require.main === module) {
+  try {
+    console.log(isListing(process.argv.slice(2)));
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}
