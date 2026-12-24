@@ -256,8 +256,8 @@
     "total_tests": 1368
   },
   "pytest": {
-    "collected_deterministic": 6979,
-    "deterministic_files": 188,
+    "collected_deterministic": 7341,
+    "deterministic_files": 196,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -454,6 +454,14 @@
         "tests": 12
       },
       {
+        "file": "tests/test_db_isolation.py",
+        "tests": 143
+      },
+      {
+        "file": "tests/test_db_isolation_runs.py",
+        "tests": 35
+      },
+      {
         "file": "tests/test_db_migration.py",
         "tests": 9
       },
@@ -594,8 +602,16 @@
         "tests": 253
       },
       {
+        "file": "tests/test_isolated_logging.py",
+        "tests": 10
+      },
+      {
         "file": "tests/test_k62_diagnostic.py",
         "tests": 5
+      },
+      {
+        "file": "tests/test_launcher_isolation.py",
+        "tests": 38
       },
       {
         "file": "tests/test_lift_matching.py",
@@ -628,6 +644,10 @@
       {
         "file": "tests/test_muscle_selector_mapping.py",
         "tests": 15
+      },
+      {
+        "file": "tests/test_node_script_isolation.py",
+        "tests": 69
       },
       {
         "file": "tests/test_node_version_contract.py",
@@ -674,12 +694,16 @@
         "tests": 6
       },
       {
+        "file": "tests/test_playwright_output_contracts.py",
+        "tests": 3
+      },
+      {
         "file": "tests/test_playwright_runner_contracts.py",
-        "tests": 16
+        "tests": 17
       },
       {
         "file": "tests/test_playwright_shard_launcher_contracts.py",
-        "tests": 46
+        "tests": 47
       },
       {
         "file": "tests/test_playwright_url_contracts.py",
@@ -764,6 +788,10 @@
       {
         "file": "tests/test_pyright_baseline_diff.py",
         "tests": 13
+      },
+      {
+        "file": "tests/test_pytest_isolation.py",
+        "tests": 17
       },
       {
         "file": "tests/test_python_version_contract.py",
@@ -886,6 +914,10 @@
         "tests": 3
       },
       {
+        "file": "tests/test_tool_isolation.py",
+        "tests": 44
+      },
+      {
         "file": "tests/test_trailing_slash_routing.py",
         "tests": 6
       },
@@ -935,7 +967,7 @@
       },
       {
         "file": "tests/test_volume_fixture_timestamps.py",
-        "tests": 31
+        "tests": 32
       },
       {
         "file": "tests/test_volume_history_busy_signal_contracts.py",
@@ -1022,7 +1054,7 @@
         "tests": 41
       }
     ],
-    "total_files": 189
+    "total_files": 197
   },
   "schema_version": 2,
   "vitest": {

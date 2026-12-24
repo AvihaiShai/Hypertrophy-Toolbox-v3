@@ -49,17 +49,15 @@
  * Generated output goes to artifacts/ (gitignored).
  *
  * usage:
- *   node scripts/css_audit/scale_btn_census.mjs --out artifacts/scale_btn/before
+ *   node scripts/css_audit/scale_btn_census.mjs --out <new folder, e.g. artifacts/scale_btn/before>
  *   node scripts/css_audit/scale_btn_census.mjs --diff artifacts/scale_btn/before artifacts/scale_btn/after
+ *
+ * The app starts without a database and creates an empty one inside its run.
  */
 import { chromium } from '@playwright/test';
-import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { writeFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { connect } from 'node:net';
-
-const PORT = Number(process.env.HT_PROBE_PORT ?? 5247);
-const BASE_URL = `http://127.0.0.1:${PORT}`;
+import { freshOutput, refuseRetiredOptions, startIsolatedApp } from '../isolated-app.cjs';
 
 const ROUTES = [
   { name: 'welcome', path: '/' },
@@ -218,6 +216,7 @@ const getArg = (flag, fallback) => {
   const index = args.indexOf(flag);
   return index === -1 ? fallback : args[index + 1];
 };
+refuseRetiredOptions(args);
 
 const DOM_PATH_FN = `
   (el) => {
@@ -253,51 +252,6 @@ const SUPPRESS_FN = `
     }
   }
 `;
-
-async function waitForServer() {
-  const portOpen = () =>
-    new Promise((done) => {
-      const socket = connect({ host: '127.0.0.1', port: PORT });
-      const settle = (value) => {
-        socket.destroy();
-        done(value);
-      };
-      socket.once('connect', () => settle(true));
-      socket.once('error', () => settle(false));
-      socket.setTimeout(1000, () => settle(false));
-    });
-  for (let attempt = 0; attempt < 180; attempt += 1) {
-    if (await portOpen()) return true;
-    await new Promise((done) => setTimeout(done, 500));
-  }
-  return false;
-}
-
-async function startServer() {
-  const dbPath = resolve('artifacts/scale_btn/probe.db');
-  mkdirSync(resolve('artifacts/scale_btn'), { recursive: true });
-  for (const suffix of ['', '-wal', '-shm']) rmSync(`${dbPath}${suffix}`, { force: true });
-
-  // Use the checkout's private interpreter if its location differs from .venv.
-  const python =
-    process.env.HT_PROBE_PYTHON ??
-    (process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python');
-  const server = spawn(python, ['app.py'], {
-    env: {
-      ...process.env,
-      DB_FILE: dbPath,
-      HT_PORT: String(PORT),
-      FLASK_DEBUG: '0',
-      FLASK_USE_RELOADER: '0',
-    },
-    stdio: 'ignore',
-  });
-  if (!(await waitForServer())) {
-    server.kill();
-    throw new Error(`server did not come up at ${BASE_URL}`);
-  }
-  return server;
-}
 
 async function openPage(browser, theme) {
   const context = await browser.newContext({
@@ -577,33 +531,30 @@ function diffRecords(before, after) {
 }
 
 async function run(outDir) {
-  // `--out` is fed straight to a recursive rmSync, so refuse anything outside
-  // the gitignored artifacts tree rather than trusting a typo.
+  // Generated output stays in the gitignored artifacts tree.
   if (!resolve(outDir).startsWith(resolve('artifacts'))) {
     throw new Error(`--out must resolve under artifacts/ (got ${resolve(outDir)})`);
   }
-  rmSync(outDir, { recursive: true, force: true });
-  mkdirSync(outDir, { recursive: true });
+  freshOutput(outDir);
 
-  const server = await startServer();
+  const app = await startIsolatedApp({ seed: 'empty' });
   const browser = await chromium.launch({
     args: ['--disable-font-subpixel-positioning', '--disable-gpu', '--force-color-profile=srgb'],
   });
 
+  let controlsOk;
   try {
-    return await sweep(browser, outDir);
+    controlsOk = await sweep(browser, outDir, app.url);
   } finally {
-    // Without this, any throw mid-sweep orphans a headless Chromium AND a
-    // `python app.py` still holding the probe port, so the NEXT run fails in
-    // waitForServer() for an unrelated reason.
+    // Without this, any throw mid-sweep orphans a headless Chromium.
     await browser.close().catch(() => {});
-    server.kill();
   }
+  await app.stop({ passed: controlsOk });
 }
 
-async function sweep(browser, outDir) {
+async function sweep(browser, outDir, baseUrl) {
   const report = {
-    baseUrl: BASE_URL,
+    baseUrl,
     generatedBy: 'scripts/css_audit/scale_btn_census.mjs',
     matrix: { routes: ROUTES.length, themes: THEMES.length, widths: WIDTHS.length, scales: SCALES.length },
     census: { contexts: 0, candidates: {}, live: {}, deadControlNonZero: 0 },
@@ -623,7 +574,7 @@ async function sweep(browser, outDir) {
   for (const theme of THEMES) {
     for (const route of ROUTES) {
       const { context, page } = await openPage(browser, theme);
-      await page.goto(`${BASE_URL}${route.path}`, { waitUntil: 'domcontentloaded' });
+      await page.goto(`${baseUrl}${route.path}`, { waitUntil: 'domcontentloaded' });
       await page.waitForLoadState('networkidle').catch(() => {});
       await page.evaluate(() => document.fonts.ready).catch(() => {});
       await page.waitForTimeout(400);
@@ -728,7 +679,7 @@ async function sweep(browser, outDir) {
   oracle validity gate: ${controlsOk ? 'PASS' : '** FAIL — every candidate result from this run is void **'}`);
   if (!controlsOk) process.exitCode = 1;
 
-  return report;
+  return controlsOk;
 }
 
 function summarize(report) {

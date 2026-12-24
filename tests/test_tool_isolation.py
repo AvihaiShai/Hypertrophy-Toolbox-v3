@@ -227,11 +227,16 @@ def test_exec_gives_one_command_a_run_and_deletes_only_after_a_pass(installation
     installation.assert_untouched()
 
 
-def test_exec_keeps_the_data_of_a_command_that_swallowed_a_refusal(installation, tmp_path):
-    code = (
-        "import sqlite3, sys\nfrom utils import db_isolation; db_isolation.activate()\n"
-        "try: sqlite3.connect(sys.argv[1])\nexcept Exception: pass\n"
-    )
+SWALLOW = (
+    "import sqlite3, sys\nfrom utils import db_isolation; db_isolation.activate()\n"
+    "try: sqlite3.connect(sys.argv[1])\nexcept Exception: pass\n"
+)
+# Its own exit code is 0, although its child was refused.
+IGNORE_THE_CHILD = f"import subprocess, sys\nsubprocess.run([sys.executable, '-c', {SWALLOW!r}, sys.argv[1]])"
+
+
+@pytest.mark.parametrize("code", [SWALLOW, IGNORE_THE_CHILD], ids=["command", "ignored child"])
+def test_exec_fails_and_keeps_the_data_after_a_swallowed_refusal(installation, tmp_path, code):
     result = owner_command(
         installation, "exec", "--folder", str(tmp_path / "run"), "--",
         sys.executable, "-c", code, str(installation.database),
@@ -257,6 +262,7 @@ def playwright(installation):
         "    fs.writeFileSync(file, text);\n"
         "  }\n"
         "}\n"
+        "if (process.argv.includes('refused.spec.ts')) fs.writeFileSync(path.join(run, 'refusals-1-1.jsonl'), '{}\\n');\n"
         "console.log(JSON.stringify({ argv: process.argv.slice(2), env: process.env }));\n"
         "process.exit(process.argv.includes('fails.spec.ts') ? 1 : 0);\n",
         encoding="utf-8",
@@ -264,12 +270,14 @@ def playwright(installation):
     return installation
 
 
-@pytest.mark.parametrize("spec", ["passes.spec.ts", "fails.spec.ts"])
-def test_the_npm_runner_cleans_up_only_its_own_passing_run(playwright, spec):
+@pytest.mark.parametrize(
+    "spec, code", [("passes.spec.ts", 0), ("fails.spec.ts", 1), ("refused.spec.ts", REFUSED)],
+)
+def test_the_npm_runner_cleans_up_only_its_own_passing_run(playwright, spec, code):
     before = runs(playwright, "e2e")
     caller = {**ISOLATED, "DB_FILE": str(playwright.database), "HT_RUNTIME_DIR": str(playwright.root)}
     result = owner_command(playwright, "playwright", "--", spec, "--grep", "a|b & c", env=caller)
-    assert result.returncode == (spec == "fails.spec.ts"), result.stderr
+    assert result.returncode == code, result.stderr
     reported = json.loads(result.stdout.splitlines()[0])
     assert reported["argv"] == ["test", spec, "--grep", "a|b & c"]
     assert not {"DB_FILE", "HT_RUNTIME_DIR", "PW_DB_PATH"} & reported["env"].keys()

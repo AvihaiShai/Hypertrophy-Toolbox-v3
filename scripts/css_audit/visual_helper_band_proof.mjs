@@ -20,22 +20,20 @@
  *
  * usage:
  *   node scripts/css_audit/visual_helper_band_proof.mjs \
- *     --root <checkout> --python <exe> --seed <db> --work-db <db> --out <dir>
+ *     --root <checkout> --out <new folder>
+ *
+ * The starting database is always the output of `i_seed_probe_db.py`.
  */
 import { chromium } from '@playwright/test';
-import { spawn } from 'node:child_process';
-import { writeFileSync, mkdirSync, copyFileSync, existsSync, unlinkSync, readFileSync } from 'node:fs';
-import { resolve, dirname, join } from 'node:path';
-import { connect } from 'node:net';
+import { writeFileSync, readFileSync } from 'node:fs';
+import { resolve, join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { freshOutput, refuseRetiredOptions, startIsolatedApp } from '../isolated-app.cjs';
 
 const arg = (n, d = null) => { const i = process.argv.indexOf(n); return i < 0 ? d : process.argv[i + 1]; };
+refuseRetiredOptions(process.argv);
 const root = resolve(arg('--root'));
 const outDir = resolve(arg('--out'));
-const seed = resolve(arg('--seed'));
-const dbPath = resolve(arg('--work-db'));
-const python = arg('--python');
-const PORT = 5000;
 
 const ROUTES = [
   ['welcome', '/'], ['workout-plan', '/workout_plan'], ['workout-log', '/workout_log'],
@@ -111,50 +109,19 @@ const determinismCss = (surfaceRules) => `
 
 const sha = (buf) => createHash('sha256').update(buf).digest('hex');
 
-/**
- * Refuse to measure a server this run did not start. `startServer` polls the
- * port, so a server left listening by an earlier run satisfies the wait
- * instantly while the freshly spawned process fails to bind and exits -- the
- * run then measures a different checkout while reporting this one's --root.
- */
-async function assertPortFree() {
-  const busy = await new Promise((d) => {
-    const s = connect({ host: '127.0.0.1', port: PORT });
-    const f = (v) => { s.destroy(); d(v); };
-    s.once('connect', () => f(true)); s.once('error', () => f(false)); s.setTimeout(1000, () => f(false));
-  });
-  if (busy) throw new Error(`port ${PORT} is already in use; stop it before measuring`);
-}
+let app;
 
 async function assertServedCss(expected) {
-  const r = await fetch(`http://127.0.0.1:${PORT}/static/css/components.css`);
+  const r = await fetch(`${app.url}/static/css/components.css`);
   if (!r.ok) throw new Error(`could not fetch components.css: ${r.status}`);
   const got = createHash('sha256').update(Buffer.from(await r.arrayBuffer())).digest('hex');
   if (got !== expected) throw new Error(`server serves components.css ${got}, --root has ${expected}`);
   return got;
 }
 
-async function startServer() {
-  for (const s of ['', '-wal', '-shm']) { const p = dbPath + s; if (existsSync(p)) unlinkSync(p); }
-  mkdirSync(dirname(dbPath), { recursive: true });
-  copyFileSync(seed, dbPath);
-  const server = spawn(python, ['app.py'], {
-    cwd: root,
-    env: { ...process.env, DB_FILE: dbPath, FLASK_DEBUG: '0', FLASK_USE_RELOADER: '0', TESTING: '0' },
-    stdio: 'ignore',
-  });
-  const open = () => new Promise((d) => {
-    const s = connect({ host: '127.0.0.1', port: PORT });
-    const f = (v) => { s.destroy(); d(v); };
-    s.once('connect', () => f(true)); s.once('error', () => f(false)); s.setTimeout(1000, () => f(false));
-  });
-  for (let i = 0; i < 120; i += 1) { if (await open()) return server; await new Promise((r) => setTimeout(r, 500)); }
-  server.kill(); throw new Error('server did not start');
-}
-
 /** Apply one variant to a freshly loaded page and read everything back. */
 async function measure(page, url, theme, surfaceRules, matchSelector) {
-  await page.goto(`http://127.0.0.1:${PORT}${url}`, { waitUntil: 'networkidle' });
+  await page.goto(`${app.url}${url}`, { waitUntil: 'networkidle' });
   await page.evaluate((t) => {
     localStorage.setItem('darkMode', t === 'dark' ? 'true' : 'false');
     document.documentElement.setAttribute('data-theme', t);
@@ -215,9 +182,8 @@ async function measure(page, url, theme, surfaceRules, matchSelector) {
 }
 
 async function main() {
-  mkdirSync(outDir, { recursive: true });
-  await assertPortFree();
-  const server = await startServer();
+  freshOutput(outDir);
+  app = await startIsolatedApp({ root, seed: 'probe' });
   const expectedCss = createHash('sha256')
     .update(readFileSync(join(root, 'static/css/components.css'))).digest('hex');
   const servedCss = await assertServedCss(expectedCss);
@@ -296,10 +262,10 @@ async function main() {
     }
   } finally {
     await browser.close();
-    server.kill();
   }
 
   writeFileSync(join(outDir, 'helper-band-proof.json'), JSON.stringify(report, null, 1));
+  await app.stop({ passed: report.totals.dirtyControls === 0 });
   console.log('\n--- TOTALS ---');
   console.log(`match-set delta elements : ${report.totals.matchDelta}`);
   console.log(`computed differences     : ${report.totals.computed}`);

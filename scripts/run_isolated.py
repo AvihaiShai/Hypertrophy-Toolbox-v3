@@ -54,6 +54,16 @@ SEEDERS = {
 PROBE_SEEDER = REPO_ROOT / "scripts" / "css_audit" / "i_seed_probe_db.py"
 APP_START_SECONDS = 120
 PERSONAL_NAMES = ("data/database.db", "data/auto_backup/", "logs/")
+# Runs app.py until the owner closes the app's input, or was killed, which closes it too.
+APP_OF_OWNER = """
+import os, runpy, sys, threading
+owner = os.dup(0)
+os.dup2(os.open(os.devnull, os.O_RDONLY), 0)
+threading.Thread(target=lambda: (os.read(owner, 1), os._exit(1)), daemon=True).start()
+del sys.argv[0]
+sys.path[0] = os.path.dirname(sys.argv[0])
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
 # Paths left over from the caller's shell would point outside the new run.
 CALLER_PATHS = ("DB_FILE", "HT_RUNTIME_DIR", "PW_DB_PATH")
 
@@ -87,6 +97,11 @@ def seed_database(seed: str, environment: dict[str, str]) -> int:
     return call([sys.executable, str(SEEDERS[seed]), "--output", environment["DB_FILE"]], environment)
 
 
+def result(run: db_isolation.Run, code: int) -> int:
+    """A refusal in any process of the run is a failure, even if nobody passed its exit code on."""
+    return code or (db_isolation.REFUSED_EXIT_CODE if db_isolation.recorded_refusals(run.folder) else 0)
+
+
 def execute(command: list[str], *, folder: Path | None, keep: bool, seed: str | None = None) -> int:
     ticket = requested(folder, RUNS, "run-")
     run = ticket.run
@@ -101,7 +116,7 @@ def execute(command: list[str], *, folder: Path | None, keep: bool, seed: str | 
     finally:
         print(db_isolation.finish_run(ticket, passed=code == 0, keep=keep), file=sys.stderr, flush=True)
         db_isolation.release_run()
-    return code
+    return result(run, code)
 
 
 def request_playwright(arguments: list[str], *, folder: Path | None, keep: bool) -> int:
@@ -124,7 +139,7 @@ def request_playwright(arguments: list[str], *, folder: Path | None, keep: bool)
         code = call(command, {**environment, **ticket.run.environment()})
     finally:
         print(db_isolation.finish_run(ticket, passed=code == 0, keep=keep), flush=True)
-    return code
+    return result(ticket.run, code)
 
 
 def serve(seed: str) -> int:
@@ -282,8 +297,8 @@ def run_app(run: db_isolation.Run, root: Path, seed: str, requester: threading.T
         digest = hashlib.sha256(database.read_bytes()).hexdigest()
 
     app = subprocess.Popen(
-        [sys.executable, str(source / "app.py")], cwd=source, env=environment,
-        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+        [sys.executable, "-c", APP_OF_OWNER, str(source / "app.py")], cwd=source, env=environment,
+        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
     )
     assert app.stderr is not None
     output = threading.Thread(target=relay, args=(app.stderr, token.encode(), seen), daemon=True)

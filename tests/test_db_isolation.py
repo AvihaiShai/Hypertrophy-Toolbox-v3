@@ -568,6 +568,53 @@ def test_a_swallowed_refusal_is_recorded_and_changes_the_exit_code(untouched, tm
     assert [(r.operation, r.path, r.test) for r in refusals] == [(operation, "data/database.db", "a_test (call)")]
 
 
+def test_refusals_at_the_same_moment_are_all_recorded(untouched, tmp_path):
+    code = """
+import threading
+iso.activate()
+Path(sys.argv[1], str(os.getpid())).touch()
+while len(os.listdir(sys.argv[1])) < 4:
+    time.sleep(0.001)
+def refuse():
+    for _ in range(20):
+        try:
+            iso.require_database("data/database.db")
+        except iso.DatabaseIsolationError:
+            iso.take_refusals()
+threads = [threading.Thread(target=refuse) for _ in range(2)]
+[thread.start() for thread in threads]
+[thread.join() for thread in threads]
+"""
+    (tmp_path / "ready").mkdir()
+    with untouched.owner(tmp_path / "run") as owner:
+        processes = [untouched.start(code, tmp_path / "ready", env=owner.env) for _ in range(4)]
+        for process in processes:
+            _, stderr = process.communicate(timeout=60)
+            assert process.returncode in (0, db_isolation.REFUSED_EXIT_CODE), stderr
+        refusals = db_isolation.recorded_refusals(owner.folder)
+
+    assert len(refusals) == 4 * 2 * 20
+    assert {r.pid for r in refusals} == {int(path.name) for path in (tmp_path / "ready").iterdir()}
+
+
+def test_a_database_that_is_just_being_published_is_not_a_hard_link(untouched, tmp_path):
+    code = """
+import threading
+database = Path(sys.argv[1], "private", "new.db")
+database.touch()
+os.link(database, database.with_name("temporary.db"))
+threading.Timer(0.05, os.unlink, [database.with_name("temporary.db")]).start()
+print(json.dumps(attempt(iso.require_database, database)))
+"""
+    with untouched.owner(tmp_path / "run") as owner:
+        assert untouched.report(code, owner.folder, env=owner.env) == "allowed"
+
+
+def test_the_token_is_not_in_the_text_form_of_a_run(tmp_path):
+    ticket = db_isolation.create_run(tmp_path / "run")
+    assert ticket.run.token not in repr(ticket.run) + repr(ticket)
+
+
 def test_no_run_is_needed_for_the_exit_code(untouched):
     untouched.run(SWALLOW, "check", expect=db_isolation.REFUSED_EXIT_CODE)
 

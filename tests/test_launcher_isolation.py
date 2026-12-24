@@ -332,7 +332,8 @@ def _launch(launch: Launch) -> int:
     except KeyboardInterrupt:
         code = 130
     except (SystemExit, RuntimeError, ValueError, subprocess.SubprocessError) as error:
-        code = 1
+        given = error.code if isinstance(error, SystemExit) else None
+        code = given if isinstance(given, int) else 1
         assert str(error)
     assert dict(os.environ) == before
     return code
@@ -375,8 +376,8 @@ def test_anything_but_a_clean_pass_keeps_the_data_and_the_next_launch_gets_a_new
 ) -> None:
     commands, launch = LAUNCHERS[name](monkeypatch, root, outcome)
 
-    # A swallowed refusal looks like a pass to the launcher. The guard's own record keeps the data.
-    assert _launch(launch) == {"failure": 1, "refusal": 0, "ctrl-c": 130}[outcome]
+    # A swallowed refusal looks like a pass to the launcher, but not to the guard's own record.
+    assert _launch(launch) == {"failure": 1, "refusal": db_isolation.REFUSED_EXIT_CODE, "ctrl-c": 130}[outcome]
     folder = commands.folder
     assert folder is not None
     assert (folder / RUNTIME / "logs/app.log").read_bytes() == b"private work"
@@ -526,7 +527,7 @@ def test_puppeteer_runner_owns_a_run(tmp_path: Path, outcome: str) -> None:
     )
 
     output = result.stdout + result.stderr
-    assert (result.returncode == 0) == (outcome != "failure"), output
+    assert (result.returncode == 0) == (outcome == "pass"), output
     folders = list((root / "artifacts/isolation").iterdir())
     assert len(folders) == 1, output
     folder = folders[0]

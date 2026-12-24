@@ -3,7 +3,8 @@
 ``isolated_run()`` creates and owns a run and puts it in the environment, so that
 every child takes part. The private data is deleted only if the launcher sets
 ``passed`` and leaves the block normally. After a failure, a refusal or Ctrl+C
-everything stays. Either way the last line on stderr names the folder.
+everything stays, and a refusal also ends the launcher with exit code 86. Either way
+the last line on stderr names the folder.
 
 The guard is loaded by file path under a name of its own. Several launchers
 import an archived copy of the app afterwards, and ``utils`` from this checkout
@@ -84,6 +85,9 @@ def isolated_run(
         for name in os.environ.keys() - before.keys():
             del os.environ[name]
         os.environ.update(before)
+    if passed and isolation.recorded_refusals(ticket.run.folder):
+        # A child swallowed a refusal, and the launcher believes that everything passed.
+        raise SystemExit(isolation.REFUSED_EXIT_CODE)
 
 
 def join_run(database: Path, runtime: Path, installation: Path) -> None:

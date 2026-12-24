@@ -34,7 +34,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
@@ -46,6 +46,7 @@ AGENT_MARKERS = ("CLAUDECODE", "CODEX_THREAD_ID")
 
 MAX_AGE_SECONDS = 24 * 60 * 60
 CLOCK_TOLERANCE_SECONDS = 5
+HARD_LINK_WAIT_SECONDS = 0.25
 CLAIM_WAIT_SECONDS = 1.0
 CLEANUP_WAIT_SECONDS = 10.0
 REFUSED_EXIT_CODE = 86
@@ -56,7 +57,7 @@ RECORD_NAME = "record.json"
 CLAIM_NAME = "claimed"
 LOCK_NAME = "owner.lock"
 ENDED_NAME = "ended"
-REFUSALS_NAME = "refusals.jsonl"
+REFUSALS_PATTERN = "refusals-*.jsonl"
 
 _SELF_TEST_EVENT = "hypertrophy_toolbox.isolation.self_test"
 # Bound here because tests replace time.time() to freeze the application's clock.
@@ -193,7 +194,7 @@ class Run:
 
     folder: Path
     run_id: str
-    token: str
+    token: str = field(repr=False)
     root: str
     identity: tuple[int, int]
     created: float
@@ -399,7 +400,9 @@ def _refuse(operation: str, path: str, reason: str) -> None:
     if run is not None:
         with contextlib.suppress(OSError):
             line = json.dumps(refusal.__dict__) + "\n"
-            with open(run.folder / REFUSALS_NAME, "a", encoding="utf-8") as record:
+            # A file for each writer, because two of them would overwrite each other on Windows.
+            name = REFUSALS_PATTERN.replace("*", f"{os.getpid()}-{threading.get_ident()}")
+            with open(run.folder / name, "a", encoding="utf-8") as record:
                 record.write(line)
     raise DatabaseIsolationError(message)
 
@@ -421,12 +424,18 @@ def take_refusals() -> tuple[Refusal, ...]:
 
 
 def recorded_refusals(folder: Path) -> tuple[Refusal, ...]:
-    """Every refusal that any participant recorded in a run's folder."""
-    try:
-        lines = (folder / REFUSALS_NAME).read_text(encoding="utf-8").splitlines()
-    except FileNotFoundError:
-        return ()
-    return tuple(Refusal(**json.loads(line)) for line in lines if line)
+    """Every refusal that any participant recorded in a run's folder.
+
+    A line that cannot be read, such as that of a killed process, still counts.
+    """
+    found = []
+    for record in sorted(folder.glob(REFUSALS_PATTERN)):
+        for line in record.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                found.append(Refusal(**json.loads(line)))
+            except (ValueError, TypeError):
+                found.append(Refusal("unknown", str(record), "its record is damaged", "", 0))
+    return tuple(found)
 
 
 @contextlib.contextmanager
@@ -807,9 +816,12 @@ def _outside(run: Run, path: str) -> str | None:
         if below is None or os.path.normcase(below) != os.path.relpath(real, run.root):
             return "it passes through a link"
     with contextlib.suppress(OSError):
-        found = os.stat(real)
-        if stat.S_ISREG(found.st_mode) and found.st_nlink != 1:
-            return "it is a hard link"
+        # publish_without_overwrite() gives a new database a second name for a moment on Linux.
+        deadline = time.monotonic() + HARD_LINK_WAIT_SECONDS
+        while stat.S_ISREG((found := os.stat(real)).st_mode) and found.st_nlink != 1:
+            if time.monotonic() > deadline:
+                return "it is a hard link"
+            time.sleep(0.01)
     return None
 
 

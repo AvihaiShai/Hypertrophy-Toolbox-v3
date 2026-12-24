@@ -133,9 +133,11 @@ the owner starts the app, behaves as before.
   personal data also calls `refuse_personal()`, which applies without a marker too.
   `tests/test_tool_isolation.py` fails for a file that opens SQLite without a check.
 - An audit hook backs these checks up. It cannot see SQL `ATTACH` or other programs.
-- A refusal that code swallows still fails: it is recorded in `refusals.jsonl`, the process ends
-  with exit code 86, and pytest fails the test. A test that expects one uses
-  `expected_refusal()`. Never remove a marker to get past a refusal.
+- A refusal that code swallows still fails: it is recorded in the run's `refusals-*.jsonl`, the
+  process ends with exit code 86, pytest fails the test, and `run_isolated.py`, the npm runner and
+  the launchers return 86. A direct `npx playwright test` only records a refusal in its server
+  (until PR 2 of #1031). A test that expects a refusal uses `expected_refusal()`. Never remove a
+  marker to get past one.
 - `PW_REUSE_SERVER=1` is not covered yet. Leave it unset.
 
 This prevents accidents. It is not a security boundary.

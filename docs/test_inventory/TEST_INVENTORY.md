@@ -15,8 +15,8 @@ Every test count in this repository's prose should link here rather than restate
 | Playwright tests (chromium) | **1368** |
 | Playwright spec files | **36** |
 | Required functional gate — `E2E Functional (Chromium)` | **1074** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **6979** across 188 files |
-| pytest test files (all) | **189** |
+| pytest collected nodes (deterministic subset) | **7341** across 196 files |
+| pytest test files (all) | **197** |
 | JS unit cases (Vitest) | **803** across 29 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
 
@@ -118,6 +118,8 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_database_dispatch.py` | 25 |
 | `tests/test_database_log_privacy.py` | 7 |
 | `tests/test_database_user_profile.py` | 12 |
+| `tests/test_db_isolation.py` | 143 |
+| `tests/test_db_isolation_runs.py` | 35 |
 | `tests/test_db_migration.py` | 9 |
 | `tests/test_double_progression.py` | 30 |
 | `tests/test_downstream_normalization.py` | 5 |
@@ -153,7 +155,9 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_guard_scheduling.py` | 1 |
 | `tests/test_harness_isolation.py` | 3 |
 | `tests/test_historical_startup_upgrade.py` | 253 |
+| `tests/test_isolated_logging.py` | 10 |
 | `tests/test_k62_diagnostic.py` | 5 |
+| `tests/test_launcher_isolation.py` | 38 |
 | `tests/test_lift_matching.py` | 15 |
 | `tests/test_local_first_assets.py` | 38 |
 | `tests/test_logger.py` | 16 |
@@ -162,6 +166,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_multi_step_write_guard.py` | 74 |
 | `tests/test_multi_step_write_runtime.py` | 21 |
 | `tests/test_muscle_selector_mapping.py` | 15 |
+| `tests/test_node_script_isolation.py` | 69 |
 | `tests/test_node_version_contract.py` | 6 |
 | `tests/test_normalization.py` | 6 |
 | `tests/test_npm_audit_gate_contracts.py` | 62 |
@@ -173,8 +178,9 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_plan_generator.py` | 56 |
 | `tests/test_plan_generator_eligibility.py` | 7 |
 | `tests/test_plan_generator_refactor_contracts.py` | 6 |
-| `tests/test_playwright_runner_contracts.py` | 16 |
-| `tests/test_playwright_shard_launcher_contracts.py` | 46 |
+| `tests/test_playwright_output_contracts.py` | 3 |
+| `tests/test_playwright_runner_contracts.py` | 17 |
+| `tests/test_playwright_shard_launcher_contracts.py` | 47 |
 | `tests/test_playwright_url_contracts.py` | 16 |
 | `tests/test_playwright_version_contract.py` | 1 |
 | `tests/test_prepare_visual_retry_artifact.py` | 34 |
@@ -196,6 +202,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_progression_plan_utils.py` | 70 |
 | `tests/test_puppeteer_summary_regression.py` | 3 |
 | `tests/test_pyright_baseline_diff.py` | 13 |
+| `tests/test_pytest_isolation.py` | 17 |
 | `tests/test_python_version_contract.py` | 21 |
 | `tests/test_real_app_db_isolation.py` | 11 |
 | `tests/test_recovery_notice.py` | 7 |
@@ -226,6 +233,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_superset.py` | 14 |
 | `tests/test_superset_service.py` | 18 |
 | `tests/test_template_landmarks.py` | 3 |
+| `tests/test_tool_isolation.py` | 44 |
 | `tests/test_trailing_slash_routing.py` | 6 |
 | `tests/test_ui_flows.py` | 17 |
 | `tests/test_ui_scale_capability_contracts.py` | 5 |
@@ -238,7 +246,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_vitest_inventory_contracts.py` | 66 |
 | `tests/test_volume_ai.py` | 26 |
 | `tests/test_volume_classifier.py` | 43 |
-| `tests/test_volume_fixture_timestamps.py` | 31 |
+| `tests/test_volume_fixture_timestamps.py` | 32 |
 | `tests/test_volume_history_busy_signal_contracts.py` | 9 |
 | `tests/test_volume_progress.py` | 37 |
 | `tests/test_volume_splitter_api.py` | 67 |

@@ -218,12 +218,12 @@ def test_a_living_owner_blocks_the_cleanup_until_it_ends(installation, ticket, q
     _assert_cleaned_up(ticket.run)
 
 
-@pytest.mark.parametrize("keep", ["failed", "asked to keep", "refusal"])
+@pytest.mark.parametrize("keep", ["failed", "asked to keep", "refusal", "damaged refusal"])
 def test_the_data_stays_unless_everything_passed(ticket, keep):
-    if keep == "refusal":
-        (ticket.run.folder / "refusals.jsonl").write_text(
-            '{"operation": "open", "path": "a", "reason": "b", "test": "", "pid": 1}\n'
-        )
+    record = '{"operation": "open", "path": "a", "reason": "b", "test": "", "pid": 1}\n'
+    if "refusal" in keep:
+        (ticket.run.folder / "refusals-1-1.jsonl").write_text(record if keep == "refusal" else record[9:40])
+        assert len(iso.recorded_refusals(ticket.run.folder)) == 1
     message = iso.finish_run(ticket, passed=keep != "failed", keep=keep == "asked to keep")
 
     assert message.startswith(f"Isolation run kept: {ticket.run.folder}")
