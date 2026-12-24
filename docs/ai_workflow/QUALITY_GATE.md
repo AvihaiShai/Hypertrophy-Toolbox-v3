@@ -49,7 +49,8 @@ across several workflows.
 | #1032 | High risk | Changes shared estimates, calibration and validation used by several workflows |
 
 **Chromium selection.** Pass both groups to `npm run test:e2e --` in one command, each
-spec as `e2e/<name>.spec.ts`.
+spec as `e2e/<name>.spec.ts`. Naming the specs does not make it a focused run: the
+selection is a long suite and runs only [when the pass may start](#when-the-pass-may-start).
 
 1. The specs for the change and every traced consumer, selected as described in
    [One planned final pass](#one-planned-final-pass).
@@ -222,14 +223,22 @@ selection, and `/verify-suite`. At every tier, do not start one until both of th
   has asked for.
 - **Every finding is resolved,** including the ones you found yourself.
 
-Until then, run only the tests the change affects, alongside the CI that each push
-starts. A run that names test files, test IDs or specs is focused and may start at any
-time. So may `npm run test:js`, which is not a long suite. Hand the PR to a reviewer
-with those results and say that the final pass has not run. A reviewer does not ask
-for it sooner, and does not run a long suite as part of the review.
+Until then, run only the affected tests, alongside the CI that each push starts. Affected
+tests cover the edit being checked: the tests of the code that edit touched. They may
+run at any time. So may `npm run test:js`, which is not a long suite, as often as needed.
 
-A request for full or High-risk verification says what the pass contains, not when it
-starts.
+Judge a run by what it covers, not by how the command is written. A run that covers a
+whole suite or the Elevated selection is a long suite even when every test file or spec
+is named, and leaving a few out does not change that.
+
+Hand the PR to a reviewer with the affected-test and CI results and say that the final
+pass has not run. A reviewer does not ask for it sooner, and does not run a long suite
+as part of the review.
+
+Only the owner's explicit instruction to run a long suite before the reviews are complete
+changes this timing. A request for full or High-risk verification does not: it says what
+the pass contains, not when it starts. Neither does a skill command, whoever typed it.
+Without that instruction, say which review or finding is outstanding and do not start.
 
 Then run the pass once. The reviewer still checks the final revision.
 
@@ -253,10 +262,15 @@ the failed tests alone.
 | A check failed | Find the cause and fix it, then rerun the failed check and run any check that had not run. A fix that edits the PR is a later edit, so the first row applies too. A failed run is never a pass, even if its tests pass alone. The [known exceptions](#known-exceptions-to-treat-as-pre-existing) keep their own rule |
 | A failure's cause is unproven, or its fix could change other results | Full verification |
 
-Before starting a repeated full run of any runner, say which row above requires it. In
-the PR's verification notes, give the number of full local runs of each runner (pytest,
-Vitest and Chromium), counting failed and aborted runs, and the reason for each repeat.
-List failures you reproduced on `main` separately from regressions the PR caused.
+A repeat is a second or later run of a long suite, or a full run of a runner that already
+ran in the pass. Before starting one, give the reason: the row above that requires it,
+or the owner's instruction. `npm run test:js` runs made before the pass are not repeats
+and need no reason.
+
+In the PR's verification notes, give the number of full local runs of each runner
+(pytest, Vitest and Chromium), counting failed and aborted runs, and the reason for each
+repeat. Give the Vitest runs made before the pass as a separate count. List failures you
+reproduced on `main` separately from regressions the PR caused.
 
 ## Frontend feature → E2E map
 
