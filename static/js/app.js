@@ -154,7 +154,7 @@ window.generateStarterPlan = async function() {
     } catch (error) {
         console.error('Error generating plan:', error);
         const errorMsg = error?.code === 'NETWORK_ERROR'
-            ? 'Error generating plan. Please try again.'
+            ? 'Could not confirm whether the Starter Plan was saved. Reload the page and check your plan first.'
             : (error?.message || 'Error generating plan. Please try again.');
         showToast('error', errorMsg);
     } finally {

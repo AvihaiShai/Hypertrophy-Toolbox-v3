@@ -187,6 +187,7 @@ describe('Session Summary refresh request (#888)', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(fetchMock).toHaveBeenCalledWith('/session_summary', {
             method: 'POST',
+            signal: expect.any(AbortSignal),
             headers: { ...SUMMARY_HEADERS, 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 routine: SENTINEL_ROUTINE, start_date: '2026-11-01', end_date: '2026-11-30', contribution_mode: 'direct',
@@ -213,7 +214,7 @@ describe('Session Summary refresh request (#888)', () => {
 
         expect(fetchMock).toHaveBeenCalledWith(
             '/session_summary?contribution_mode=direct&start_date=2026-11-01&end_date=2026-11-30',
-            { method: 'GET', headers: SUMMARY_HEADERS },
+            { method: 'GET', headers: SUMMARY_HEADERS, signal: expect.any(AbortSignal) },
         );
         const [, init] = fetchMock.mock.calls[0];
         expect(init).not.toHaveProperty('body');
@@ -247,6 +248,7 @@ describe('Session Summary refresh request (#888)', () => {
         expect(fetchMock).toHaveBeenCalledWith('/session_summary?contribution_mode=total&routine=', {
             method: 'GET',
             headers: SUMMARY_HEADERS,
+            signal: expect.any(AbortSignal),
         });
     });
 });
@@ -263,8 +265,8 @@ describe('fetchSummaryData GET form (#888 criterion 13)', () => {
         await fetchSummaryData('/api/pattern_coverage');
 
         expect(fetchMock.mock.calls).toEqual([
-            ['/weekly_summary?contribution_mode=direct', { method: 'GET', headers: SUMMARY_HEADERS }],
-            ['/api/pattern_coverage', { method: 'GET', headers: SUMMARY_HEADERS }],
+            ['/weekly_summary?contribution_mode=direct', { method: 'GET', headers: SUMMARY_HEADERS, signal: expect.any(AbortSignal) }],
+            ['/api/pattern_coverage', { method: 'GET', headers: SUMMARY_HEADERS, signal: expect.any(AbortSignal) }],
         ]);
     });
 });

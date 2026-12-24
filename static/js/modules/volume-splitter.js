@@ -633,7 +633,9 @@ function initDeleteModal() {
             if (intent !== confirmed) return;
             console.error('Error deleting plan:', error);
             confirmed.phase = 'ready';
-            setDeleteStatus('Failed to delete plan. Please try again.');
+            setDeleteStatus(error.code === 'NETWORK_ERROR'
+                ? 'Could not confirm whether the plan was deleted. Reload the page and check Volume History first.'
+                : 'Failed to delete plan. Please try again.');
             confirm.focus({ preventScroll: true });
             return;
         }

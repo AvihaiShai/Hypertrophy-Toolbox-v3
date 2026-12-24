@@ -4,7 +4,7 @@
 // its KI-011 helpers are not separate coverage or mutation targets here.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const apiMocks = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn() }));
+const apiMocks = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn(), delete: vi.fn() }));
 vi.mock('../fetch-wrapper.js', () => ({ api: apiMocks }));
 
 const MSG = 'Volume calculation failed, so no results are shown. Please try again.';
@@ -31,6 +31,14 @@ const FIXTURE = `
     <div class="ai-suggestions-section d-none"><div class="suggestions-container"></div></div>
   </aside>
   <table><tbody id="history-body"></tbody></table>
+  <p id="volume-delete-feedback" role="status"></p>
+  <div id="deleteVolumePlanModal" class="modal fade" tabindex="-1">
+    <button type="button" class="btn-close ui-modal__close" data-bs-dismiss="modal"></button>
+    <p id="deleteVolumePlanWarning" aria-live="polite"></p>
+    <p id="deleteVolumePlanStatus" role="status" tabindex="-1"></p>
+    <button type="button" id="cancelDeleteVolumePlan" data-bs-dismiss="modal">Cancel</button>
+    <button type="button" id="confirmDeleteVolumePlan">Delete</button>
+  </div>
 </div>
 <div class="position-fixed toast-container">
   <div id="liveToast" class="toast align-items-center text-white border-0"
@@ -166,9 +174,12 @@ async function succeedLast(payload = SUCCESS) {
 
 beforeEach(async () => {
     vi.useFakeTimers();
+    sessionStorage.clear();
+    localStorage.clear();
     errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     document.body.innerHTML = FIXTURE;
     installApi();
+    apiMocks.delete.mockReset();
     installBootstrap();
     vi.resetModules();
     const module = await import('../volume-splitter.js');
@@ -194,6 +205,27 @@ afterEach(() => {
         apiMocks.post.mockReset();
         apiMocks.get.mockReset();
     }
+});
+
+it('asks the user to check Volume History before repeating an unconfirmed delete', async () => {
+    const modal = $('#deleteVolumePlanModal');
+    const show = vi.spyOn(bootstrap.Modal.prototype, 'show').mockImplementation(() => {
+        modal.dispatchEvent(new Event('show.bs.modal'));
+        modal.dispatchEvent(new Event('shown.bs.modal'));
+    });
+    apiMocks.delete.mockRejectedValueOnce({ code: 'NETWORK_ERROR' });
+    const trigger = document.createElement('button');
+    trigger.className = 'delete-plan';
+    trigger.dataset.planId = '4';
+    $('#history-body').appendChild(trigger);
+    trigger.click();
+    show.mockRestore();
+    $('#confirmDeleteVolumePlan').click();
+    await flush();
+    expect(apiMocks.delete).toHaveBeenCalledExactlyOnceWith('/api/volume_plan/4',
+        expect.objectContaining({ showErrorToast: false }));
+    expect($('#deleteVolumePlanStatus').textContent).toBe(
+        'Could not confirm whether the plan was deleted. Reload the page and check Volume History first.');
 });
 
 describe('T-1 region idempotence', () => {

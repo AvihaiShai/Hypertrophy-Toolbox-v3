@@ -652,7 +652,9 @@ async function saveScore(logId, field, value) {
             return;
         }
         console.error('Error updating value:', error);
-        showToast('error', 'Failed to update value');
+        showToast('error', error.code === 'NETWORK_ERROR'
+            ? 'Could not confirm whether the value was saved. Reload the log to check.'
+            : 'Failed to update value');
     }
 }
 
@@ -960,7 +962,9 @@ async function saveEditedDate(input, logId) {
         input.value = cell.dataset.sortValue;
         input._flatpickr?.setDate(input.value, false);
         console.error('Error updating progression date:', error);
-        showToast('error', 'Failed to update progression date');
+        showToast('error', error.code === 'NETWORK_ERROR'
+            ? 'Could not confirm whether the progression date was saved. Reload the log to check.'
+            : 'Failed to update progression date');
     } finally {
         input.readOnly = false;
     }
