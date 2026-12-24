@@ -1,6 +1,8 @@
 ---
-description: Full local verification — runs pytest, then Vitest, then the Chromium E2E suite, stopping at the first failure. Use when the change's risk tier or path rules in docs/ai_workflow/QUALITY_GATE.md call for it.
+description: Full local verification — runs pytest, then Vitest, then the Chromium E2E suite, stopping at the first failure. This is the final pass. Use it once per PR, after every planned review is complete, when the change's risk tier or path rules in docs/ai_workflow/QUALITY_GATE.md call for it.
 ---
+
+**Before you start.** This is the final pass, and it runs the long suites. Start it only when both hold: every planned review is complete, including the other agent's, and every finding is resolved ([when the pass may start](../../../docs/ai_workflow/QUALITY_GATE.md#when-the-pass-may-start)). Otherwise do not run it: run the tests the change affects, using [run-tests](../run-tests/SKILL.md) or [run-e2e](../run-e2e/SKILL.md) with arguments. If a full run already ran on this PR, say why it must be repeated before you start. If I typed this command myself, run it and tell me about any review that is still outstanding.
 
 Run these with the Bash tool, from the repository root, as three separate calls. Start each one only after the previous command has exited with code 0.
 

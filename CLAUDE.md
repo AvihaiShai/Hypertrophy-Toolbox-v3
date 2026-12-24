@@ -149,6 +149,9 @@ The root holds five categories only — entry points, user-facing start/readme f
 ### Constants and normalization
 `utils/constants.py` has canonical enums. Always normalize before persisting: `normalize_muscle()`, `normalize_equipment()`, etc. from `utils/normalization.py`.
 
+### Verification timing
+**Mandatory at every tier, for Claude and Codex.** Do not start a long suite (full `pytest`, a Chromium run of the whole suite or of the Elevated selection, or `/verify-suite`) while any planned review is outstanding or any finding is unresolved. At Elevated and High risk, assume the other agent will review unless the owner explicitly says otherwise. Until then, run only the tests the change affects and rely on CI. Then run the final pass once per PR, and state the reason before repeating any full run. Details: [when the pass may start](docs/ai_workflow/QUALITY_GATE.md#when-the-pass-may-start).
+
 ### Run commands
 `npm run test:e2e -- e2e/smoke-navigation.spec.ts` uses installed Chrome on local
 Windows. Use the npm wrapper for mixed or visual runs so each group gets its own
@@ -169,13 +172,10 @@ Before starting the app, follow the [agent launch guide](.claude/skills/run-hype
 to set both `DB_FILE` and `HT_RUNTIME_DIR` to fresh scratch paths and select an exclusive port.
 
 ```bash
-# Tests — use the /run-tests skill, or:
-.venv/Scripts/python.exe -m pytest tests/ -q
-
-# E2E — functional then pinned visual checks
-npm run test:e2e
-
-# Full gate — use the /verify-suite skill
+# Focused tests, at any time — /run-tests or /run-e2e with arguments, or:
+.venv/Scripts/python.exe -m pytest tests/test_<module>.py -q
+npm run test:e2e -- e2e/<name>.spec.ts
+# Full suites, for the final pass only — the /verify-suite skill
 # CSS — use the /build-css skill, or: npm run build:css
 ```
 

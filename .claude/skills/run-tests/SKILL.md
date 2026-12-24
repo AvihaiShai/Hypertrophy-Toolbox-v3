@@ -1,7 +1,9 @@
 ---
-description: Run pytest. With no arguments runs the full suite in the parallel fast lane; pass a file path, `file::test` or pytest options to narrow scope.
+description: Run pytest. With no arguments runs the full suite in the parallel fast lane; pass a file path, `file::test` or pytest options to narrow scope. The full suite waits until every planned review is complete; a narrowed run may start at any time.
 argument-hint: "[path, test-id or pytest options]"
 ---
+
+**Before a full run** (no arguments, or `tests/` with nothing narrower): this is a long suite. Start it only when both hold: every planned review is complete, including the other agent's, and every finding is resolved ([when the pass may start](../../../docs/ai_workflow/QUALITY_GATE.md#when-the-pass-may-start)). If full pytest already ran on this PR, say why it must be repeated before you start. If I typed this command myself, run it and tell me about any review that is still outstanding. A run that names test files or test IDs is focused and may start at any time.
 
 Requested arguments: $ARGUMENTS
 
