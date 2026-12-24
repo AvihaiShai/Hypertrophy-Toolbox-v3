@@ -337,6 +337,21 @@ def test_a_refusal_inside_the_app_turns_a_pass_into_a_failure(installation):
     _assert_kept(_runs(installation)[0])
 
 
+def test_a_refusal_recorded_just_before_the_cleanup_fails_too(installation):
+    with open(installation.root / "utils" / "db_isolation.py", "a", encoding="utf-8") as guard:
+        guard.write("""
+_finish = finish_run
+
+def finish_run(ticket, **options):
+    (ticket.run.folder / "refusals-1-1.jsonl").touch()
+    return _finish(ticket, **options)
+""")
+    with _serving(installation, "--seed", "empty") as (process, _):
+        errors = process.communicate("passed\n", timeout=60)[1]
+    assert process.returncode == db_isolation.REFUSED_EXIT_CODE, errors
+    _assert_kept(_runs(installation)[0])
+
+
 def _checkout(folder):
     (folder / "utils").mkdir(parents=True)
     (folder / "utils" / "config.py").write_text("HT_PORT")

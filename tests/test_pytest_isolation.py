@@ -238,6 +238,55 @@ def test_innocent(request):
     assert (_kept_run(output) / "private" / "tmp").is_dir()
 
 
+def test_a_test_with_a_hidden_refusal_keeps_its_database(inner):
+    inner.write("evidence", {"test_evidence.py": """
+@pytest.fixture
+def database(test_db_path):
+    Path(test_db_path).touch()
+
+@pytest.mark.xfail
+def test_xfail(database):
+    swallow("xfail")
+
+@pytest.mark.xfail
+def test_xfail_raised(database):
+    sqlite3.connect(PERSONAL + "-raised")
+
+def test_skip(database):
+    swallow("skip")
+    pytest.skip()
+
+@pytest.fixture
+def refused_late(database):
+    yield
+    swallow("late")
+
+@pytest.mark.xfail
+def test_xfail_late(refused_late):
+    pass
+
+@pytest.mark.xfail
+def test_plain_xfail(database):
+    assert False
+
+def test_plain_skip(database):
+    pytest.skip()
+
+def test_pass(database):
+    pass
+
+def test_interrupted_record(database):
+    Path(os.environ["HT_ISOLATION_RUN"], "refusals-1-1.jsonl").touch()
+"""})
+    code, output = inner.run("evidence")
+
+    assert code == 1
+    kept = {path.parent.name for path in _kept_run(output).rglob("test_hypertrophy_toolbox.db")}
+    assert kept == {
+        "test_xfail0", "test_xfail_raised0", "test_skip0", "test_xfail_late0", "test_interrupted_record0",
+    }, output
+
+
 def test_a_refusal_during_collection_fails_the_session(inner):
     inner.write("collection", {"test_collection.py": """
 swallow("import")

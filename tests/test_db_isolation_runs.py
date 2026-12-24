@@ -218,11 +218,61 @@ def test_a_living_owner_blocks_the_cleanup_until_it_ends(installation, ticket, q
     _assert_cleaned_up(ticket.run)
 
 
-@pytest.mark.parametrize("keep", ["failed", "asked to keep", "refusal", "damaged refusal"])
+REFUSAL_THEN_EXIT = """
+iso.activate()
+iso.claim_run(iso.load_run(sys.argv[1], sys.argv[2]))
+print("ready", flush=True)
+sys.stdin.readline()
+try:
+    sqlite3.connect("data/database.db")
+except iso.DatabaseIsolationError:
+    pass
+"""
+
+
+def test_a_refusal_of_the_owner_while_the_requester_waits_for_it_keeps_the_data(installation, ticket, monkeypatch):
+    owner = installation.start(REFUSAL_THEN_EXIT, ticket.run.folder, ticket.run.token)
+    assert hear(owner) == "ready\n"
+    take, waited = iso._try_lock, []
+
+    def refuse_during_the_wait(descriptor, *, exclusive):
+        taken = take(descriptor, exclusive=exclusive)
+        if not taken and not waited:
+            waited.append(iso.recorded_refusals(ticket.run.folder))
+            owner.communicate("\n", timeout=30)
+        return taken
+
+    monkeypatch.setattr(iso, "_try_lock", refuse_during_the_wait)
+    message = iso.finish_run(ticket, passed=True)
+
+    assert waited == [()]
+    assert owner.returncode == iso.REFUSED_EXIT_CODE
+    assert message == f"Isolation run kept: {ticket.run.folder} (it holds a refusal)"
+    _assert_kept(ticket.run)
+
+
+def test_a_refusal_while_a_file_is_still_open_keeps_the_data(ticket, monkeypatch):
+    rename, attempts = os.rename, []
+
+    def refuse_during_the_wait(source, target):
+        attempts.append(source)
+        if len(attempts) == 1:
+            (ticket.run.folder / "refusals-1-1.jsonl").touch()
+            raise PermissionError
+        rename(source, target)
+
+    monkeypatch.setattr(os, "rename", refuse_during_the_wait)
+    assert "it holds a refusal" in iso.finish_run(ticket, passed=True)
+    assert len(attempts) == 1
+    _assert_kept(ticket.run)
+
+
+@pytest.mark.parametrize("keep", ["failed", "asked to keep", "refusal", "damaged refusal", "empty refusal"])
 def test_the_data_stays_unless_everything_passed(ticket, keep):
     record = '{"operation": "open", "path": "a", "reason": "b", "test": "", "pid": 1}\n'
     if "refusal" in keep:
-        (ticket.run.folder / "refusals-1-1.jsonl").write_text(record if keep == "refusal" else record[9:40])
+        content = {"refusal": record, "damaged refusal": record[9:40], "empty refusal": ""}[keep]
+        (ticket.run.folder / "refusals-1-1.jsonl").write_text(content)
         assert len(iso.recorded_refusals(ticket.run.folder)) == 1
     message = iso.finish_run(ticket, passed=keep != "failed", keep=keep == "asked to keep")
 

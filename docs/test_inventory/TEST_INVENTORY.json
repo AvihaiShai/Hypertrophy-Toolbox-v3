@@ -256,7 +256,7 @@
     "total_tests": 1368
   },
   "pytest": {
-    "collected_deterministic": 7354,
+    "collected_deterministic": 7359,
     "deterministic_files": 196,
     "environment_dependent_files": [
       {
@@ -459,7 +459,7 @@
       },
       {
         "file": "tests/test_db_isolation_runs.py",
-        "tests": 35
+        "tests": 38
       },
       {
         "file": "tests/test_db_migration.py",
@@ -647,7 +647,7 @@
       },
       {
         "file": "tests/test_node_script_isolation.py",
-        "tests": 77
+        "tests": 78
       },
       {
         "file": "tests/test_node_version_contract.py",
@@ -791,7 +791,7 @@
       },
       {
         "file": "tests/test_pytest_isolation.py",
-        "tests": 17
+        "tests": 18
       },
       {
         "file": "tests/test_python_version_contract.py",

@@ -15,7 +15,7 @@ Every test count in this repository's prose should link here rather than restate
 | Playwright tests (chromium) | **1368** |
 | Playwright spec files | **36** |
 | Required functional gate — `E2E Functional (Chromium)` | **1074** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **7354** across 196 files |
+| pytest collected nodes (deterministic subset) | **7359** across 196 files |
 | pytest test files (all) | **197** |
 | JS unit cases (Vitest) | **803** across 29 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
@@ -119,7 +119,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_database_log_privacy.py` | 7 |
 | `tests/test_database_user_profile.py` | 12 |
 | `tests/test_db_isolation.py` | 143 |
-| `tests/test_db_isolation_runs.py` | 35 |
+| `tests/test_db_isolation_runs.py` | 38 |
 | `tests/test_db_migration.py` | 9 |
 | `tests/test_double_progression.py` | 30 |
 | `tests/test_downstream_normalization.py` | 5 |
@@ -166,7 +166,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_multi_step_write_guard.py` | 74 |
 | `tests/test_multi_step_write_runtime.py` | 21 |
 | `tests/test_muscle_selector_mapping.py` | 15 |
-| `tests/test_node_script_isolation.py` | 77 |
+| `tests/test_node_script_isolation.py` | 78 |
 | `tests/test_node_version_contract.py` | 6 |
 | `tests/test_normalization.py` | 6 |
 | `tests/test_npm_audit_gate_contracts.py` | 62 |
@@ -202,7 +202,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_progression_plan_utils.py` | 70 |
 | `tests/test_puppeteer_summary_regression.py` | 3 |
 | `tests/test_pyright_baseline_diff.py` | 13 |
-| `tests/test_pytest_isolation.py` | 17 |
+| `tests/test_pytest_isolation.py` | 18 |
 | `tests/test_python_version_contract.py` | 21 |
 | `tests/test_real_app_db_isolation.py` | 11 |
 | `tests/test_recovery_notice.py` | 7 |

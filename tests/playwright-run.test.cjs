@@ -78,6 +78,10 @@ const FILES = {
   'junit variable': ['junit', { PLAYWRIGHT_JUNIT_OUTPUT_FILE: 'out/old.txt' }],
   'json folder and name': ['json', { PLAYWRIGHT_JSON_OUTPUT_DIR: 'out', PLAYWRIGHT_JSON_OUTPUT_NAME: 'old.txt' }],
   'blob file': ['blob', { PLAYWRIGHT_BLOB_OUTPUT_FILE: 'out/old.txt' }],
+  'blob name that leads out of the default folder': ['blob', { PLAYWRIGHT_BLOB_OUTPUT_NAME: '../out/old.txt' }],
+  'blob name that leads out of its own folder': [
+    'blob', { PLAYWRIGHT_BLOB_OUTPUT_DIR: 'new/blob', PLAYWRIGHT_BLOB_OUTPUT_NAME: '../../out/old.txt' },
+  ],
   'last-run file': ['list', { PLAYWRIGHT_LAST_RUN_OUTPUT_FILE: 'out/old.txt' }],
 };
 for (const [source, [name, env]] of Object.entries(FILES)) {
@@ -90,11 +94,56 @@ for (const [source, [name, env]] of Object.entries(FILES)) {
   });
 }
 
-test('--last-failed may read the previous result', () => {
-  fs.writeFileSync(path.join(root, 'last.json'), '{}');
-  const env = { PLAYWRIGHT_LAST_RUN_OUTPUT_FILE: 'last.json' };
-  assert.throws(() => check({ env }), /last-run file already exists/);
-  check({ env, argv: ['--last-failed'] });
+test('an absolute report name is checked where it leads, in a listing too', () => {
+  const old = path.join(evidence('out'), 'evidence.txt');
+  for (const name of ['blob', 'json', 'junit', 'perfetto']) {
+    const env = { [`PLAYWRIGHT_${name.toUpperCase()}_OUTPUT_NAME`]: old };
+    for (const argv of [[], ['--list']]) {
+      assert.throws(() => check({ argv, env, reporters: reporter(name) }), /OUTPUT_NAME already exists/, name);
+    }
+    assert.throws(() => check({ reporters: [[name, { fileName: old }]] }), /report already exists/, name);
+  }
+});
+
+const LAST_RUN = '{"status": "failed", "failedTests": ["a"]}';
+const LAST_RUN_SETTINGS = {
+  PLAYWRIGHT_LAST_RUN_OUTPUT_FILE: name => ({ argv: ['--last-failed'], env: { PLAYWRIGHT_LAST_RUN_OUTPUT_FILE: name } }),
+  '--last-failed-file': name => ({ argv: ['--last-failed', '--last-failed-file', name] }),
+};
+for (const [source, options] of Object.entries(LAST_RUN_SETTINGS)) {
+  test(`${source}: --last-failed may replace the result of an earlier run only`, () => {
+    const file = path.join(root, 'last.json');
+    check(options('last.json'));
+    delete globalThis[Symbol.for('hypertrophy-toolbox.playwright-outputs')];
+    for (const content of ['', '{}', 'null', 'SQLite format 3', '{"status": "failed"}']) {
+      fs.writeFileSync(file, content);
+      assert.throws(() => check(options('last.json')), /is not the result of an earlier run/, content);
+    }
+    fs.writeFileSync(file, LAST_RUN);
+    const { argv: [, ...withoutLastFailed], env } = options('last.json');
+    assert.throws(() => check({ argv: withoutLastFailed, env }), /last-run file already exists/);
+    check(options('last.json'));
+  });
+
+  test(`${source}: --last-failed never reaches the application's own folders`, () => {
+    for (const name of ['data/last.json', 'logs/last.json', 'data/..last.json']) {
+      fs.mkdirSync(path.join(root, path.dirname(name)), { recursive: true });
+      fs.writeFileSync(path.join(root, name), LAST_RUN);
+      for (const spelling of [name, path.join(root, name)]) {
+        assert.throws(() => check(options(spelling)), /application's own (data|logs) folder/, spelling);
+      }
+    }
+  });
+}
+
+test("a link does not hide the application's own folders", () => {
+  fs.mkdirSync(path.join(root, 'data'));
+  fs.writeFileSync(path.join(root, 'data', 'last.json'), LAST_RUN);
+  fs.symlinkSync(path.join(root, 'data'), path.join(root, 'link'), 'junction');
+  const own = /application's own data folder/;
+  assert.throws(() => check(LAST_RUN_SETTINGS['--last-failed-file']('link/last.json')), own);
+  assert.throws(() => check({ argv: ['--output=link/new/results'] }), own);
+  assert.throws(() => check({ env: { PLAYWRIGHT_JSON_OUTPUT_FILE: 'link/new.json' }, reporters: reporter('json') }), own);
 });
 
 test('two settings may not share a folder or put one inside the other', () => {

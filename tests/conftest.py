@@ -33,6 +33,7 @@ _TICKET = pytest.StashKey[db_isolation.Ticket]()
 _PASSED = pytest.StashKey[bool]()
 _REPORTS = pytest.StashKey[list[pytest.TestReport]]()
 _DATABASES = pytest.StashKey[list[Path]]()
+_REFUSED = pytest.StashKey[bool]()
 _CHILD_REFUSALS_REPORTED: set[db_isolation.Refusal] = set()
 
 
@@ -142,6 +143,12 @@ def _new_refusals(nodeid):
     return found
 
 
+def _damaged_record_exists():
+    """Whether a killed process left a refusal that does not say which test it belongs to."""
+    run = db_isolation.current_run()
+    return run is not None and any(not refusal.pid for refusal in db_isolation.recorded_refusals(run.folder))
+
+
 def _describe(refusals):
     return "Database isolation refused:\n" + "\n".join(
         f"  {r.operation}: {r.path}\n    {r.reason} (in {r.test or 'no test'})" for r in refusals
@@ -155,10 +162,12 @@ def _fail_on_refusals(item):
     except BaseException as error:
         refused = _new_refusals(item.nodeid)
         if refused:
+            item.stash[_REFUSED] = True
             error.add_note(_describe(refused))
         raise
     refused = _new_refusals(item.nodeid)
     if refused:
+        item.stash[_REFUSED] = True
         pytest.fail(_describe(refused), pytrace=False)
     return result
 
@@ -184,11 +193,13 @@ def pytest_runtest_makereport(item, call):
 
 @pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_runtest_protocol(item):
-    """Delete a test's databases only after every phase of it passed."""
-    item.stash[_REPORTS] = []
+    """Delete a test's databases only after every phase of it passed without a refusal."""
+    item.stash[_REPORTS], item.stash[_REFUSED] = [], False
     result = yield
     reports = item.stash[_REPORTS]
-    if reports and reports[-1].when == "teardown" and not any(report.failed for report in reports):
+    # xfail and skip turn the failure for a refusal into a report that did not fail.
+    refused = item.stash[_REFUSED] or _damaged_record_exists()
+    if reports and reports[-1].when == "teardown" and not refused and not any(report.failed for report in reports):
         for database in item.stash.get(_DATABASES, []):
             _cleanup_database_files(str(database))
     return result

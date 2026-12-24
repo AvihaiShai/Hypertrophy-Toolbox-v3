@@ -426,11 +426,11 @@ def take_refusals() -> tuple[Refusal, ...]:
 def recorded_refusals(folder: Path) -> tuple[Refusal, ...]:
     """Every refusal that any participant recorded in a run's folder.
 
-    A line that cannot be read, such as that of a killed process, still counts.
+    What a killed process left still counts, even an empty file or half a line.
     """
     found = []
     for record in sorted(folder.glob(REFUSALS_PATTERN)):
-        for line in record.read_text(encoding="utf-8", errors="replace").splitlines():
+        for line in record.read_text(encoding="utf-8", errors="replace").splitlines() or [""]:
             try:
                 found.append(Refusal(**json.loads(line)))
             except (ValueError, TypeError):
@@ -726,8 +726,6 @@ def finish_run(ticket: Ticket, *, passed: bool, keep: bool = False) -> str:
         raise DatabaseIsolationError(f"Only the requester of a run can clean it up: {run.folder}")
     if _identity(run.folder) != run.identity:
         raise DatabaseIsolationError(f"The run folder was replaced, so it is not cleaned up: {run.folder}")
-    if recorded_refusals(run.folder):
-        return f"{kept} (it holds a refusal)"
     deadline = time.monotonic() + CLEANUP_WAIT_SECONDS
     descriptor = None
     try:
@@ -739,6 +737,10 @@ def finish_run(ticket: Ticket, *, passed: bool, keep: bool = False) -> str:
                 time.sleep(0.05)
         private, trash = run.private, run.folder / TRASH_DIRNAME
         while True:
+            # Not before the lock, because the owner can record a refusal until it exits.
+            # Again after each wait, because a process with an open file is still running.
+            if recorded_refusals(run.folder):
+                return f"{kept} (it holds a refusal)"
             try:
                 # One step, so a file that is still open leaves everything in place.
                 os.rename(private, trash)

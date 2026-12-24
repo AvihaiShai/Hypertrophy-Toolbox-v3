@@ -16,7 +16,17 @@ const isListing = argv => argv.includes('--list');
 
 function isInside(folder, candidate) {
   const relative = path.relative(folder, candidate);
-  return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
+  return relative !== '' && relative.split(path.sep)[0] !== '..' && !path.isAbsolute(relative);
+}
+
+/** Where a path really leads, although its last parts may not exist yet. */
+function realPath(candidate) {
+  try {
+    return fs.realpathSync.native(candidate);
+  } catch {
+    const parent = path.dirname(candidate);
+    return parent === candidate ? candidate : path.join(realPath(parent), path.basename(candidate));
+  }
 }
 
 /**
@@ -114,22 +124,22 @@ function effectiveOutputs({ env = process.env, argv = process.argv, root = proce
     const key = suffix => `PLAYWRIGHT_${name.toUpperCase()}_OUTPUT_${suffix}`;
     const file = env[key('FILE')] || options.outputFile;
     const folder = env[key('DIR')] || options.outputDir;
+    const base = at(folder || { blob: 'blob-report', perfetto: 'test-results' }[name] || '.');
     if (name === 'blob' && !file) {
-      folders.push({ source: env[key('DIR')] ? key('DIR') : 'the blob report', path: at(folder || 'blob-report') });
-      continue;
+      folders.push({ source: env[key('DIR')] ? key('DIR') : 'the blob report', path: base });
     }
     const fallback = name === 'perfetto' ? 'perfetto.json' : undefined;
     const fileName = env[key('NAME')] ?? options.fileName ?? fallback;
     if (file) files.push({ source: env[key('FILE')] ? key('FILE') : `the ${name} report`, path: at(file) });
+    // The name may be an absolute path, or lead out of the folder.
     else if (fileName) {
-      const base = folder || (name === 'perfetto' ? 'test-results' : '.');
-      files.push({ source: env[key('NAME')] ? key('NAME') : `the ${name} report`, path: path.resolve(at(base), fileName) });
+      files.push({ source: env[key('NAME')] ? key('NAME') : `the ${name} report`, path: path.resolve(base, fileName) });
     }
   }
 
   const lastRun = lastOption(argv, '--last-failed-file') ?? env.PLAYWRIGHT_LAST_RUN_OUTPUT_FILE;
-  // Reading the previous result is the point of --last-failed, so only a new file is checked.
-  if (lastRun && !argv.includes('--last-failed')) files.push({ source: 'the last-run file', path: at(lastRun) });
+  // --last-failed reads the previous result, and Playwright then replaces it with the new one.
+  if (lastRun) files.push({ source: 'the last-run file', path: at(lastRun), previous: argv.includes('--last-failed') });
   return { folders, files, reporters: selectedReporters(argv, reporters).map(([name]) => name) };
 }
 
@@ -140,6 +150,16 @@ function problemWith(folder) {
   if (found.isSymbolicLink()) return 'is a link';
   if (!found.isDirectory()) return 'is not a folder';
   return fs.readdirSync(folder).length ? 'is not empty' : undefined;
+}
+
+/** Whether Playwright wrote this file as the result of an earlier run. */
+function isLastRun(file) {
+  try {
+    const found = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return typeof found.status === 'string' && Array.isArray(found.failedTests);
+  } catch {
+    return false;
+  }
 }
 
 const CHECKED = Symbol.for('hypertrophy-toolbox.playwright-outputs');
@@ -167,12 +187,15 @@ function refuseUsedOutputs(options) {
     if (reason) problems.push(`${item.source} ${reason}: ${item.path}`);
   }
   for (const item of outputs.files) {
-    if (!allowed(item) && fs.existsSync(item.path)) problems.push(`${item.source} already exists: ${item.path}`);
+    if (allowed(item) || !fs.existsSync(item.path)) continue;
+    if (!item.previous) problems.push(`${item.source} already exists: ${item.path}`);
+    else if (!isLastRun(item.path)) problems.push(`${item.source} is not the result of an earlier run: ${item.path}`);
   }
   for (const item of [...folders, ...outputs.files]) {
+    const target = realPath(item.path);
     for (const name of ['data', 'logs']) {
-      const personal = path.join(root, name);
-      if (item.path === personal || isInside(personal, item.path) || isInside(item.path, personal)) {
+      const personal = realPath(path.join(root, name));
+      if (!path.relative(personal, target) || isInside(personal, target) || isInside(target, personal)) {
         problems.push(`${item.source} would use the application's own ${name} folder: ${item.path}`);
       }
     }

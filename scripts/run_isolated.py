@@ -267,12 +267,11 @@ def serve_app(root: Path, seed: str) -> int:
     except KeyboardInterrupt:
         pass
     finally:
-        refused = bool(db_isolation.recorded_refusals(ticket.run.folder))
         message = db_isolation.finish_run(ticket, passed=passed)
         db_isolation.release_run()
         with contextlib.suppress(OSError):
             os.write(2, f"{message}\n".encode())
-    return db_isolation.REFUSED_EXIT_CODE if refused else 0
+    return result(ticket.run, 0)
 
 
 def run_app(run: db_isolation.Run, root: Path, seed: str, requester: threading.Thread) -> None:
