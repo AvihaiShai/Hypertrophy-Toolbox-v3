@@ -120,6 +120,17 @@ const samePath = (one, other) => {
   }
 };
 
+const LEADS_AWAY = 'a redirect leads to another server';
+
+/** Take the target out of a reply, so that neither a client nor a page that is given the reply can follow it. */
+function removeLocation(response) {
+  delete response.headers.location;
+  // Playwright builds the reply for the test from this list. Node relies on its length.
+  response.rawHeaders.forEach((name, index, raw) => {
+    if (index % 2 === 0 && name.toLowerCase() === 'location') raw[index] = 'X-HT-Removed-Location';
+  });
+}
+
 /** Compare a reply with the run and with what its server wrote about itself, or return undefined. */
 function whyForeign({ status, headers }, { runId, folder, env, origin }) {
   if (status !== 200) return `it answered with status ${status}`;
@@ -177,6 +188,9 @@ async function requireOwnServer(origin, env = process.env) {
  * the reply is read where Node receives it, and a wrong one is recorded in any case.
  * After that the request clients of this process send nothing more. route.fetch() and the page
  * itself are not stopped before the test ends, but the test and the session fail all the same.
+ *
+ * A redirect to another server counts as a wrong reply, and nothing here follows it, not even
+ * route.fetch(). Whatever that server answered, it would already have the request.
  */
 function checkReplies(client, origin, env = process.env) {
   const prototype = Object.getPrototypeOf(client);
@@ -184,20 +198,26 @@ function checkReplies(client, origin, env = process.env) {
   const port = Number(new URL(origin).port);
   const isOurs = address => new URL(address, origin).origin === origin;
   let foreign;
-  const check = (address, status, headers) => {
-    if (foreign || headers[RUN_HEADER.toLowerCase()] === env.HT_RUN_ID) return;
-    const reason = `a reply with status ${status} does not name this run`;
-    foreign = `Another server answered ${address}: ${reason}.`;
+  const lose = (address, reason) => {
+    if (foreign) return;
+    foreign = `The session lost its server at ${address}: ${reason}.`;
     recordFailure(sessionFolder(env), { operation: SERVER_LOST, path: address, reason });
+  };
+  const check = (address, status, headers) => {
+    if (headers[RUN_HEADER.toLowerCase()] !== env.HT_RUN_ID) lose(address, `a reply with status ${status} does not name this run`);
   };
   const stopIfForeign = () => {
     if (foreign) throw new Error(foreign);
   };
   const onReply = ({ request, response }) => {
     // requireOwnServer() judges the replies to its own requests.
-    if (response.socket.remotePort === port && !identityChecks.has(request)) {
-      check(`${origin}${request.path}`, response.statusCode, response.headers);
-    }
+    if (response.socket.remotePort !== port || identityChecks.has(request)) return;
+    const address = `${origin}${request.path}`;
+    check(address, response.statusCode, response.headers);
+    const { location } = response.headers;
+    if (location && URL.parse(location, address)?.origin !== origin) lose(address, LEADS_AWAY);
+    // The client gets the reply only after this, so it never sees the target.
+    if (foreign) removeLocation(response);
   };
   subscribe(REPLY_RECEIVED, onReply);
   prototype.fetch = async function fetch(target, options) {
@@ -374,7 +394,7 @@ async function startGateway({ origin, runId, folder, serverFolder }) {
           // Not new URL(request.url, origin): a path can begin with two slashes, like the name of a server.
           const leads = URL.parse(passed.location, new URL(`${origin}${request.url}`));
           if (![origin, url].includes(leads?.origin)) {
-            refuse('a redirect leads to another server');
+            refuse(LEADS_AWAY);
             return;
           }
           // Always a full address, because //host/ and other spellings without a scheme name a server too.

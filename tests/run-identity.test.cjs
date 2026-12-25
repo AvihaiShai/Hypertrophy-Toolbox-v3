@@ -567,21 +567,106 @@ test('a redirect by another server is noticed, although the last reply is right'
   const { code, output, tests } = await session(server, "test('one', async ({ request }) => { await request.get('/wrong'); });", own());
   assert.equal(code, 1, output);
   // The request itself fails, so the test does not go on with this reply.
-  assert.match(tests.one, /Another server answered .*\/wrong: a reply with status 302 does not name this run/);
+  assert.match(tests.one, /The session lost its server at .*\/wrong: a reply with status 302 does not name this run/);
+  // The redirect was not followed.
+  assert.equal(server.requests.at(-1).url, '/wrong');
 });
 
-test('a request that the own server redirects to another one fails', async () => {
-  const other = http.createServer((request, response) => response.end('from the other server'));
-  await new Promise(resolve => other.listen(0, '127.0.0.1', resolve));
-  cleanups.push(() => new Promise(resolve => other.close(resolve)));
-  const server = await standIn();
+/** Answer each path in *redirects* with its status and location, and every other path as usual. */
+function redirecting(server, redirects) {
+  const proper = server.headers;
   server.onRequest = ({ url }) => {
-    server.status = url === '/away' ? 302 : 200;
-    server.headers.Location = `http://127.0.0.1:${other.address().port}/`;
+    const { status = 200, location } = redirects[url] ?? {};
+    Object.assign(server, { status, headers: location ? { ...proper, Location: location } : proper });
   };
+}
+
+const REDIRECTS = [301, 302, 303, 307, 308];
+
+test('a request that the own server redirects to another one fails', async () => {
+  const other = await standIn();
+  const server = await standIn();
+  redirecting(server, { '/away': { status: 302, location: `${other.origin}/` } });
   const { code, output, tests } = await session(server, "test('one', async ({ request }) => { await request.get('/away'); });", own());
   assert.equal(code, 1, output);
-  assert.match(tests.one, /a reply with status 200 does not name this run/);
+  // The request itself fails, so the test does not go on without the reply that it asked for.
+  assert.match(tests.one, /The session lost its server at .*\/away: a redirect leads to another server/);
+  assert.deepEqual(other.requests, []);
+});
+
+// route.fetch() needs a page. It sends its request with _innerFetch(), past the function that checkReplies() replaces.
+const AWAY = {
+  ...Object.fromEntries(REDIRECTS.map(status => [`a POST with status ${status}`, {
+    status, send: "request.post('/away', { data: { name: 'value' }, failOnStatusCode: true })",
+  }])),
+  'a GET whose error status throws': { status: 302, send: "request.get('/away', { failOnStatusCode: true })" },
+  'a redirect without a scheme': { status: 302, send: "request.get('/away', { failOnStatusCode: true })", scheme: false },
+  'a POST of route.fetch()': { status: 307, send: "request._innerFetch({ url: '/away', method: 'POST', data: { name: 'value' } })" },
+};
+for (const [name, { status, send: call, scheme = true }] of Object.entries(AWAY)) {
+  test(`${name} never reaches the server that a redirect leads to`, async () => {
+    // Like the owner's app, it does not name the run and does not know the address. So the client throws.
+    const other = Object.assign(await standIn(), { headers: {}, status: 409 });
+    const server = await standIn();
+    redirecting(server, { '/away': { status, location: `${scheme ? other.origin : other.origin.slice('http:'.length)}/notice` } });
+    const { code, output, tests } = await session(server, `
+      test('one', async ({ request }) => {
+        const reply = await ${call}.catch(() => {});
+        // route.fulfill() would hand it to the page, which follows it.
+        if (reply && reply.headers().location) throw new Error('the target is still there');
+        await request.post('/erase-data').catch(() => {});
+      });
+      test('two', async ({ request }) => { await request.get('/later'); });`, own());
+    assert.equal(code, 1, output);
+    assert.match(tests.one, /Refused during this test:[^]*\/away \(a redirect leads to another server\)/);
+    assert.doesNotMatch(tests.one, /the target is still there/);
+    assert.match(tests.two, /lost its server, so nothing more is sent/);
+    assert.deepEqual(other.requests, []);
+    assert.ok(!server.requests.some(({ url }) => ['/erase-data', '/later'].includes(url)));
+  });
+}
+
+test('a reply that Node did not report is checked when the client returns it', async () => {
+  const origin = 'http://127.0.0.1:1';
+  class Client {
+    async fetch(url) {
+      return { url: () => origin + url, status: () => 200, headers: () => ({ 'x-ht-run': url === '/right' ? RUN_ID : 'other' }) };
+    }
+  }
+  const client = new Client();
+  cleanups.push(identity.checkReplies(client, origin, env));
+  assert.equal((await client.fetch('/right')).status(), 200);
+  await assert.rejects(client.fetch('/wrong'), /\/wrong: a reply with status 200 does not name this run/);
+  assert.deepEqual(failures().map(({ operation, path: where }) => [operation, where]), [[SERVER_LOST, `${origin}/wrong`]]);
+});
+
+test('a redirect within the own server is followed as before', async () => {
+  const server = await standIn();
+  const locations = ['/plan', 'plan', '?a=1', `${server.origin}/plan`, `${server.origin.slice('http:'.length)}/plan`];
+  const redirects = Object.fromEntries(REDIRECTS.map((status, index) => [`/from/${status}`, { status, location: locations[index] }]));
+  redirecting(server, redirects);
+  const { code, output, tests } = await session(server, `
+    test('one', async ({ request, baseURL }) => {
+      for (const [url, { location }] of Object.entries(${JSON.stringify(redirects)})) {
+        const expected = new URL(location, baseURL + url).href;
+        const options = { method: 'POST', data: { name: 'value' } };
+        for (const reply of [
+          await request.fetch(url, { ...options, failOnStatusCode: true }), await request._innerFetch({ url, ...options }),
+        ]) if (reply.status() !== 200 || reply.url() !== expected) throw new Error(url + ' led to ' + reply.url());
+        const kept = await request.get(url, { maxRedirects: 0 });
+        if (kept.headers().location !== location) throw new Error(url + ' lost its target');
+      }
+    });`, own());
+  assert.deepEqual([code, tests], [0, { one: null }], output);
+  // Only 307 and 308 send the same request again. The client turns the others into a GET.
+  for (const [url, { status, location }] of Object.entries(redirects)) {
+    const { pathname, search } = new URL(location, server.origin + url);
+    const at = server.requests.findIndex(request => request.url === url);
+    const { method, url: target, body } = server.requests[at + 1];
+    const expected = status >= 307 ? ['POST', '{"name":"value"}'] : ['GET', ''];
+    assert.deepEqual([target, method, body], [pathname + search, ...expected], url);
+  }
+  assert.deepEqual(failures(), []);
 });
 
 test('an error status of the own server is still the error that the test asked for', async () => {

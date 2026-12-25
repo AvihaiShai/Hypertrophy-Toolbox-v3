@@ -57,7 +57,8 @@ later session cannot overwrite its results. The folder's path is printed.
   stops. Never stop the other program for it.
 - Every request names its run in the header `X-HT-Run`, and a test accepts only the server of its
   own run. It checks before each test, on every reply to a Playwright request client, and at the end
-  of the session. A wrong reply counts even if the spec catches the error. After one wrong answer
+  of the session. A wrong reply counts even if the spec catches the error. A redirect to another
+  server counts too, and no request client or `route.fetch()` follows it. After one wrong answer
   every later test stops before it sends anything, and the session fails. If the app dies, its port
   stays taken until the session ends, and the app is not started again.
 - The page sends the header by itself, and so do `request`, `page.request` and contexts that a spec
