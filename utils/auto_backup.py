@@ -2,15 +2,24 @@
 from __future__ import annotations
 
 import os
+import re
 import sqlite3
+import tempfile
+from collections.abc import Iterator
+from contextlib import ExitStack, closing, contextmanager
 from datetime import datetime
+from enum import Enum
 from pathlib import Path
 
 import utils.config
-from utils.database import QUARANTINE_MARKER, QUARANTINE_STAMP_FORMAT
-from utils.db_isolation import require_database
+from utils.database import DatabaseHandler, QUARANTINE_MARKER, QUARANTINE_STAMP_FORMAT
+from utils.db_isolation import DatabaseIsolationError, require_database
 from utils.logger import get_logger
+from utils.plan_action_transaction import plan_action_transaction
+from utils.runtime_migration import MigrationError, assert_sound
+from utils.runtime_paths import publish_without_overwrite
 from utils.schema_registry import OWNED_TABLES_DROP_ORDER
+from utils.schema_snapshot import schema_fingerprint
 
 logger = get_logger()
 
@@ -21,13 +30,28 @@ SNAPSHOT_PREFIX = "database_"
 SNAPSHOT_STAMP_FORMAT = "%Y%m%d_%H%M%S"
 
 
+class SnapshotSkip(Enum):
+    TESTING = "testing"
+    MISSING = "missing"
+    EMPTY = "empty"
+    SMALL_CATALOG = "small_catalog"
+
+
+class SnapshotError(Exception):
+    """The pre-erase check or backup failed before any table was dropped."""
+
+
 def _backup_dir(live_db_path: Path) -> Path:
     return live_db_path.parent / AUTO_BACKUP_DIRNAME
 
 
-def _snapshot_stamp(snapshot: Path) -> datetime | None:
+def _snapshot_stamp(snapshot: Path) -> tuple[datetime, int] | None:
+    stamp = snapshot.stem[len(SNAPSHOT_PREFIX):]
+    match = re.fullmatch(r"(\d{8}_\d{6})(?:_([1-9]\d*))?", stamp)
+    if not match:
+        return None
     try:
-        return datetime.strptime(snapshot.stem[len(SNAPSHOT_PREFIX):], SNAPSHOT_STAMP_FORMAT)
+        return datetime.strptime(match[1], SNAPSHOT_STAMP_FORMAT), int(match[2] or 0)
     except ValueError:
         return None
 
@@ -36,7 +60,7 @@ def has_user_data(connection: sqlite3.Connection) -> bool:
     """Return True when any table that Erase All Data drops holds a row."""
     existing = {
         row[0]
-        for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        for row in connection.execute("SELECT lower(name) FROM sqlite_master WHERE type = 'table'")
     }
     return any(
         connection.execute(f'SELECT 1 FROM "{table}" LIMIT 1').fetchone() is not None
@@ -62,108 +86,167 @@ def quarantine_stamps(live_db_path: Path) -> list[tuple[datetime, Path]]:
     return sorted(found)
 
 
-def _rotate(backup_dir: Path, keep: int, *, pinned_until: datetime | None = None) -> None:
+def _usable_snapshot(path: Path) -> bool:
+    """Exclude older interrupted copies without modifying or deleting them."""
+    require_database(path, "inspect a snapshot")
+    try:
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
+            return (
+                db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' LIMIT 1").fetchone() is not None
+                and db.execute("PRAGMA quick_check").fetchone() == ("ok",)
+            )
+    except sqlite3.Error:
+        return False
+
+
+def _rotate(
+    backup_dir: Path, keep: int, *, pinned_until: datetime | None = None, newest: Path | None = None
+) -> None:
     """Keep the newest ``keep`` snapshots by mtime, plus up to ``keep`` pinned ones.
 
     A snapshot is pinned when its filename stamp is at or before ``pinned_until``,
     so the copies taken before a quarantine survive any number of later starts.
     """
     snapshots = list(backup_dir.glob(f"{SNAPSHOT_PREFIX}*.db"))
+    if len(snapshots) <= keep:
+        return
+    snapshots = [p for p in snapshots if p == newest or _usable_snapshot(p)]
     pinned: set[Path] = set()
     if pinned_until is not None:
         stamped = [
-            (stamp, snapshot)
+            (stamp[0], snapshot.stat().st_mtime_ns, stamp[1], snapshot)
             for snapshot in snapshots
-            if (stamp := _snapshot_stamp(snapshot)) is not None and stamp <= pinned_until
+            if (stamp := _snapshot_stamp(snapshot)) is not None and stamp[0] <= pinned_until
         ]
-        pinned = {snapshot for _, snapshot in sorted(stamped, reverse=True)[:keep]}
+        pinned = {snapshot for *_, snapshot in sorted(stamped, reverse=True)[:keep]}
     rotating = sorted(
         (snapshot for snapshot in snapshots if snapshot not in pinned),
-        key=lambda p: p.stat().st_mtime,
+        # A clock adjustment or tied mtimes must not invalidate the receipt.
+        key=lambda p: (p == newest, p.stat().st_mtime_ns),
         reverse=True,
     )
     for old in rotating[keep:]:
         try:
+            require_database(old, "rotate an old snapshot")
             old.unlink()
             logger.debug("Rotated out old backup %s", old.name)
         except OSError:
             logger.exception("Failed to remove old backup %s", old)
 
 
-def create_startup_backup(*, require_user_data: bool = False) -> Path | None:
-    """Copy the live DB to data/auto_backup/database_<timestamp>.db.
-
-    Skips when TESTING=1, when the live DB is missing, or when it looks empty
-    (<100 exercises); with ``require_user_data`` (startup passes it), also when
-    no table that Erase All Data drops holds a row or that cannot be read, since
-    such a snapshot would only rotate out one with real data. Uses the SQLite
-    online-backup API so it is safe even while other connections are open.
-    Rotates through ``_rotate``. Returns the created path, or None if skipped.
-    """
-    if os.getenv("TESTING") == "1":
-        return None
-
-    live_db_path = Path(utils.config.DB_FILE).resolve()
-    require_database(live_db_path, "back up the database")
-    if not live_db_path.exists():
-        return None
-
+def _publish_snapshot(source: sqlite3.Connection, folder: Path) -> Path:
+    """Publish only a verified, standalone copy. Never open a prior snapshot for writing."""
+    require_database(folder, "create a backup directory")
+    folder.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime(SNAPSHOT_STAMP_FORMAT)
+    with tempfile.NamedTemporaryFile(dir=folder, suffix=".tmp", delete=False) as handle:
+        temporary = Path(handle.name)
     try:
-        src = sqlite3.connect(str(live_db_path))
-        try:
-            row = src.execute("SELECT COUNT(*) FROM exercises").fetchone()
-            exercise_count = int(row[0]) if row else 0
-        except sqlite3.Error:
-            exercise_count = 0
-        if exercise_count < MIN_EXERCISES_TO_BACKUP:
-            src.close()
-            logger.debug(
-                "Skipping auto-backup: live DB has %s exercises (< %s)",
-                exercise_count,
-                MIN_EXERCISES_TO_BACKUP,
-            )
-            return None
+        require_database(temporary, "write a temporary snapshot")
+        with closing(sqlite3.connect(temporary)) as destination:
+            source.backup(destination)
+            # A WAL source must also be recoverable from just the published file.
+            destination.execute("PRAGMA journal_mode = DELETE")
+        with closing(sqlite3.connect(temporary.as_uri() + "?mode=ro&immutable=1", uri=True)) as copy:
+            assert_sound(copy)
+            if schema_fingerprint(copy) != schema_fingerprint(source):
+                raise MigrationError("Snapshot contents differ from the source")
 
-        if require_user_data:
+        index = 0
+        while True:
+            suffix = f"_{index}" if index else ""
+            target = folder / f"{SNAPSHOT_PREFIX}{stamp}{suffix}.db"
+            require_database(target, "publish a snapshot")
             try:
-                user_data = has_user_data(src)
-            except sqlite3.Error:
-                src.close()
-                logger.warning(
-                    "Skipping auto-backup: could not check the live DB for user data",
-                    exc_info=True,
-                )
-                return None
-            if not user_data:
-                src.close()
-                logger.info("Skipping auto-backup: live DB holds no user data")
-                return None
+                publish_without_overwrite(temporary, target)
+            except FileExistsError:
+                index += 1
+                continue
+            return target
+    finally:
+        temporary.unlink(missing_ok=True)
 
-        quarantined = quarantine_stamps(live_db_path)
-        backup_dir = _backup_dir(live_db_path)
-        backup_dir.mkdir(parents=True, exist_ok=True)
-        timestamp = datetime.now().strftime(SNAPSHOT_STAMP_FORMAT)
-        dest_path = backup_dir / f"{SNAPSHOT_PREFIX}{timestamp}.db"
 
-        dst = sqlite3.connect(str(dest_path))
-        try:
-            src.backup(dst)
-        finally:
-            dst.close()
-            src.close()
+def _snapshot(live: Path, *, startup: bool, require_user_data: bool = True) -> Path | SnapshotSkip:
+    """Check and copy the same read transaction. Propagate failures to the caller."""
+    if os.getenv("TESTING") == "1":
+        logger.info("Skipping auto-backup in test mode")
+        return SnapshotSkip.TESTING
 
+    # Use a separate reader. SQLite cannot back up its own write transaction.
+    require_database(live, "back up the database")
+    with closing(sqlite3.connect(live.as_uri() + "?mode=ro", uri=True)) as source:
+        source.execute("BEGIN")
+        if startup:
+            exercises = source.execute("SELECT COUNT(*) FROM exercises").fetchone()[0]
+            if exercises < MIN_EXERCISES_TO_BACKUP:
+                logger.info("Skipping startup snapshot of small catalog (%s exercises)", exercises)
+                return SnapshotSkip.SMALL_CATALOG
+        if require_user_data and not has_user_data(source):
+            logger.info("Skipping auto-backup: live DB holds no user data")
+            return SnapshotSkip.EMPTY
+
+        folder = _backup_dir(live)
+        saved = _publish_snapshot(source, folder)
+
+    logger.info("Auto-backup written to %s", saved)
+    # A rotation error cannot undo a successful publication.
+    try:
+        quarantined = quarantine_stamps(live)
         _rotate(
-            backup_dir,
-            AUTO_BACKUP_KEEP,
+            folder, AUTO_BACKUP_KEEP, newest=saved,
             pinned_until=quarantined[0][0] if quarantined else None,
         )
-        logger.info(
-            "Auto-backup written to %s (%s exercises)", dest_path, exercise_count
-        )
-        return dest_path
-    except (sqlite3.Error, OSError):
-        logger.exception("Auto-backup failed")
+    except OSError:
+        logger.exception("Could not rotate older snapshots")
+    return saved
+
+
+def _existing_database() -> Path | None:
+    live = Path(utils.config.DB_FILE).resolve()
+    require_database(live, "back up the database")
+    try:
+        live.stat()
+    except FileNotFoundError:
+        logger.info("Skipping auto-backup: database file is missing")
         return None
+    return live
+
+
+def create_startup_backup(*, require_user_data: bool = False) -> Path | None:
+    """Startup is best effort. Preserve its Path-or-None interface for init_runtime."""
+    try:
+        live = _existing_database()
+        if live is None:
+            return None
+        result = _snapshot(live, startup=True, require_user_data=require_user_data)
+        return result if isinstance(result, Path) else None
+    except DatabaseIsolationError:
+        raise
+    except Exception:
+        logger.warning("Startup snapshot failed", exc_info=True)
+        return None
+
+
+@contextmanager
+def prepare_erase() -> Iterator[tuple[DatabaseHandler | None, Path | SnapshotSkip]]:
+    """Hold the writer reservation from the user-data check through the last drop."""
+    with ExitStack() as stack:
+        try:
+            live = _existing_database()
+            if live is None:
+                # Never drop tables in a file that appeared after a missing-file check.
+                db, result = None, SnapshotSkip.MISSING
+            else:
+                db = stack.enter_context(plan_action_transaction(existing_path=str(live)))
+                result = _snapshot(live, startup=False)
+        except DatabaseIsolationError:
+            raise
+        except Exception as error:
+            logger.exception("Pre-erase snapshot failed")
+            raise SnapshotError from error
+        # Drop, commit and rebuild errors must never be reported as a safe refusal.
+        yield db, result
 
 
 def describe_snapshot(snapshot_path: Path | str | None) -> dict | None:

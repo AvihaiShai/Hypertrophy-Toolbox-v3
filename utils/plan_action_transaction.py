@@ -9,9 +9,13 @@ from utils.database import DatabaseHandler, _DB_LOCK
 
 
 @contextmanager
-def plan_action_transaction() -> Iterator[DatabaseHandler]:
-    """Yield one handler with the SQLite writer slot reserved."""
-    with DatabaseHandler() as db:
+def plan_action_transaction(*, existing_path: str | None = None) -> Iterator[DatabaseHandler]:
+    """Reserve the SQLite writer slot, optionally on an existing file only.
+
+    Erase must inspect the original file before any change. Like schema
+    migration, it must never create a replacement or quarantine a bad source.
+    """
+    with (DatabaseHandler(existing_path, migration=True) if existing_path else DatabaseHandler()) as db:
         connection = db.connection
         timeout_ms = connection.execute("PRAGMA busy_timeout").fetchone()[0]
         deadline = monotonic() + timeout_ms / 1000

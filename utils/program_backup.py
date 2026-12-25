@@ -3,13 +3,11 @@ Program Backup / Program Library functionality.
 
 Provides snapshot and restore capabilities for the active workout program.
 Backups are stored in the program_backups and program_backup_items tables of the
-application database. They do not survive Erase All Data: both tables are in
-OWNED_TABLES_DROP_ORDER (utils/schema_registry.py) and are dropped with the rest of
-the user data. What an erase leaves behind is the whole-database file snapshots in
-the auto_backup directory beside the database file (utils/auto_backup.py):
-erase_data() writes one first unless the database is missing or holds fewer than
-100 exercises, and earlier startup snapshots stay. They have no in-application
-restore.
+application database. Erase All Data drops both tables with the rest of
+OWNED_TABLES_DROP_ORDER (utils/schema_registry.py). Outside test mode, any
+user data requires a verified whole-database snapshot before the first drop,
+regardless of catalog size. These files live in the auto_backup directory
+beside the database (utils/auto_backup.py) and require manual restore.
 """
 from __future__ import annotations
 

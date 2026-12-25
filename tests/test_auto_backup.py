@@ -1,20 +1,16 @@
-"""Tests for utils/auto_backup.py: startup snapshots, rotation and the quarantine notice.
-
-`describe_snapshot()` turns the `Path | None` returned by
-`create_startup_backup()` into the JSON-safe shape the `/erase-data` route
-hands to the frontend's `showAutoBackupBanner()` (Track B WPB.8). It is
-intentionally decoupled from the SQLite copy itself so the erase route's
-response contract can be exercised without touching a real database file.
-"""
+"""Startup and pre-erase snapshots, rotation and the quarantine notice."""
 from __future__ import annotations
 
 import logging
 import os
 import shutil
+import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
-import sqlite3
+from threading import Barrier
+from unittest.mock import Mock
 
 import pytest
 
@@ -45,7 +41,7 @@ def test_describe_snapshot_strips_directory_regardless_of_path_shape():
 
 
 def _seed_exercises(db_path: Path, count: int) -> None:
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         conn.execute("CREATE TABLE exercises (exercise_name TEXT PRIMARY KEY)")
         conn.executemany(
             "INSERT INTO exercises (exercise_name) VALUES (?)",
@@ -95,7 +91,7 @@ def test_create_startup_backup_copies_database_and_rotates_old_snapshots(
     old_paths = []
     for index in range(auto_backup.AUTO_BACKUP_KEEP):
         path = backup_dir / f"database_20000101_00000{index}.db"
-        path.write_bytes(b"old")
+        shutil.copyfile(live_db, path)
         os.utime(path, (index + 1, index + 1))
         old_paths.append(path)
 
@@ -124,7 +120,7 @@ def test_create_startup_backup_returns_none_when_sqlite_open_fails(
     monkeypatch.delenv("TESTING", raising=False)
     monkeypatch.setattr(utils.config, "DB_FILE", str(live_db))
 
-    def fail_connect(_path):
+    def fail_connect(_path, **_kwargs):
         raise sqlite3.OperationalError("forced open failure")
 
     monkeypatch.setattr(auto_backup.sqlite3, "connect", fail_connect)
@@ -191,12 +187,12 @@ def _epoch(stamp: str) -> float:
 def _make_snapshots(
     backup_dir: Path, stamps: list[str], mtimes: list[float] | None = None
 ) -> list[str]:
-    """Write fake snapshots; each mtime defaults to the time in its own stamp."""
+    """Write sound SQLite snapshots with independently controllable mtimes."""
     backup_dir.mkdir(parents=True, exist_ok=True)
     names = []
     for index, stamp in enumerate(stamps):
         path = backup_dir / f"database_{stamp}.db"
-        path.write_bytes(b"older snapshot")
+        _seed_exercises(path, auto_backup.MIN_EXERCISES_TO_BACKUP)
         mtime = _epoch(stamp) if mtimes is None else mtimes[index]
         os.utime(path, (mtime, mtime))
         names.append(path.name)
@@ -246,6 +242,325 @@ def catalog_live_db(catalog_db_path, tmp_path, monkeypatch) -> Path:
     monkeypatch.delenv("TESTING", raising=False)
     monkeypatch.setattr(utils.config, "DB_FILE", str(live_db))
     return live_db
+
+
+ERASE_BODY = {"confirm": "ERASE_ALL_DATA"}
+
+
+@pytest.fixture
+def erase_app():
+    # The shared app fixture installs an empty schema. Here we also need to
+    # exercise a missing file and the populated catalog on the same route.
+    from app import create_app
+
+    return create_app(config_overrides={"TESTING": True})
+
+
+@pytest.fixture
+def snapshot_clock(monkeypatch):
+    class Clock(datetime):
+        second_of_minute = 0
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 23, 10, 30, cls.second_of_minute, tzinfo=tz)
+
+    monkeypatch.setattr(auto_backup, "datetime", Clock)
+    return Clock
+
+
+def _erase_with_snapshot(client, live: Path) -> Path:
+    response = client.post("/erase-data", json=ERASE_BODY)
+    assert response.status_code == 200
+    data = response.get_json()["data"]
+    assert data["auto_backup"] is not None
+    snapshot = live.parent / "auto_backup" / data["auto_backup"]["filename"]
+    assert snapshot.is_file()
+    return snapshot
+
+
+def _profile_ages(path: Path) -> list[int]:
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+        return [row[0] for row in db.execute("SELECT age FROM user_profile")]
+
+
+def test_erase_twice_in_one_second_preserves_both_snapshots(
+    erase_app, catalog_live_db, snapshot_clock
+):
+    client = erase_app.test_client()
+    _insert_one_row(catalog_live_db, "user_profile")
+    first = _erase_with_snapshot(client, catalog_live_db)
+    assert first.name == "database_20261223_103000.db"
+    assert _profile_ages(catalog_live_db) == []
+    original = first.read_bytes()
+
+    with DatabaseHandler() as db:
+        db.execute_query("INSERT INTO user_profile (id, age) VALUES (1, 42)")
+    second = _erase_with_snapshot(client, catalog_live_db)
+
+    assert first.read_bytes() == original
+    assert second.name == "database_20261223_103000_1.db"
+    assert _profile_ages(first) == [30]
+    assert _profile_ages(second) == [42]
+    assert _profile_ages(catalog_live_db) == []
+
+
+def test_erase_simultaneously_saves_the_original_once(
+    erase_app, catalog_live_db, snapshot_clock
+):
+    _insert_one_row(catalog_live_db, "user_profile")
+    ready = Barrier(2, timeout=10)
+
+    @erase_app.before_request
+    def synchronize_requests():
+        ready.wait()
+
+    def erase():
+        return erase_app.test_client().post("/erase-data", json=ERASE_BODY)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pending = [pool.submit(erase) for _ in range(2)]
+        responses = [future.result() for future in pending]
+
+    assert [response.status_code for response in responses] == [200, 200]
+    results = [response.get_json()["data"] for response in responses]
+    name = "database_20261223_103000.db"
+    assert {"auto_backup": {"filename": name}} in results
+    assert {"auto_backup": None, "auto_backup_skipped": "empty"} in results
+    directory = catalog_live_db.parent / "auto_backup"
+    assert _listing(directory) == [name]
+    assert _profile_ages(directory / name) == [30]
+    assert _profile_ages(catalog_live_db) == []
+
+
+def test_erase_empty_repeatedly_never_writes_or_rotates(
+    erase_app, catalog_live_db, snapshot_clock, monkeypatch, caplog
+):
+    client = erase_app.test_client()
+    _insert_one_row(catalog_live_db, "user_profile")
+    snapshot = _erase_with_snapshot(client, catalog_live_db)
+    original = snapshot.read_bytes()
+    assert _profile_ages(snapshot) == [30]
+    rotate = Mock(wraps=auto_backup._rotate)
+    monkeypatch.setattr(auto_backup, "_rotate", rotate)
+    caplog.set_level(logging.DEBUG, logger="hypertrophy_toolbox")
+    caplog.clear()
+
+    # Repeat immediately, then advance through a full rotation window.
+    for second in range(auto_backup.AUTO_BACKUP_KEEP + 1):
+        snapshot_clock.second_of_minute = second
+        result = client.post("/erase-data", json=ERASE_BODY)
+        assert result.status_code == 200
+        assert _listing(snapshot.parent) == [snapshot.name]
+        assert snapshot.read_bytes() == original
+        rotate.assert_not_called()
+        assert result.get_json()["data"] == {"auto_backup": None, "auto_backup_skipped": "empty"}
+    records = _auto_backup_records(caplog)
+    assert records and all(record.levelno < logging.WARNING for record in records)
+
+
+def test_erase_protects_profile_even_with_a_small_catalog(client, test_db_path, monkeypatch):
+    monkeypatch.delenv("TESTING")
+    live = Path(test_db_path)
+    _insert_one_row(live, "user_profile")
+    snapshot = _erase_with_snapshot(client, live)
+    assert _profile_ages(snapshot) == [30]
+    assert _profile_ages(live) == []
+
+
+@pytest.mark.parametrize("reason", ["testing", "missing"])
+def test_erase_reports_deliberate_skip(
+    erase_app, tmp_path, catalog_db_path, monkeypatch, reason, caplog
+):
+    live = tmp_path / "database.db"
+    monkeypatch.setattr(utils.config, "DB_FILE", str(live))
+    if reason == "testing":
+        shutil.copyfile(catalog_db_path, live)
+        _insert_one_row(live, "user_profile")
+    else:
+        monkeypatch.delenv("TESTING")
+    caplog.set_level(logging.DEBUG, logger="hypertrophy_toolbox")
+
+    response = erase_app.test_client().post("/erase-data", json=ERASE_BODY)
+
+    assert response.status_code == 200
+    assert response.get_json()["data"] == {"auto_backup": None, "auto_backup_skipped": reason}
+    assert _profile_ages(live) == []
+    assert not (tmp_path / "auto_backup").exists()
+    records = _auto_backup_records(caplog)
+    assert records and all(record.levelno < logging.WARNING for record in records)
+
+
+@pytest.mark.parametrize("failure", ["check", "copy", "verification"])
+def test_erase_snapshot_failure_keeps_every_table(
+    erase_app, catalog_live_db, monkeypatch, failure, caplog
+):
+    _insert_one_row(catalog_live_db, "user_profile")
+    with closing(sqlite3.connect(catalog_live_db)) as db:
+        version = db.execute("PRAGMA schema_version").fetchone()
+    faults = []
+
+    def fail_check(connection):
+        faults.append("check")
+        raise sqlite3.OperationalError("forced user-data check failure")
+
+    def fail_verification(connection):
+        faults.append("verification")
+        raise RuntimeError("cannot verify snapshot")
+
+    class InterruptedCopy(sqlite3.Connection):
+        def backup(self, target, **kwargs):
+            def interrupt(status, remaining, total):
+                assert 0 < remaining < total
+                faults.append("copy")
+                raise sqlite3.OperationalError("interrupted after one page")
+
+            super().backup(target, pages=1, progress=interrupt)
+
+    connect = sqlite3.connect
+
+    def interruptible_connect(*args, **kwargs):
+        return connect(*args, factory=InterruptedCopy, **kwargs)
+
+    if failure == "check":
+        monkeypatch.setattr(auto_backup, "has_user_data", fail_check)
+    elif failure == "verification":
+        monkeypatch.setattr(auto_backup, "schema_fingerprint", fail_verification)
+    else:
+        monkeypatch.setattr(sqlite3, "connect", interruptible_connect)
+
+    response = erase_app.test_client().post("/erase-data", json=ERASE_BODY)
+
+    assert response.status_code == 500
+    assert faults == [failure]
+    body = response.get_json()
+    assert body["ok"] is False
+    assert body["error"]["code"] == "BACKUP_FAILED"
+    assert body["message"] == "The recovery snapshot failed. Your data was kept."
+    assert _profile_ages(catalog_live_db) == [30]
+    with closing(connect(catalog_live_db)) as db:
+        assert db.execute("PRAGMA schema_version").fetchone() == version
+    assert not list((catalog_live_db.parent / "auto_backup").glob("database_*.db"))
+    assert any(record.levelno >= logging.WARNING for record in _auto_backup_records(caplog))
+
+
+@pytest.mark.parametrize("fault", ["interrupted", "incomplete"])
+def test_failed_startup_copy_never_competes_with_a_real_backup(
+    catalog_live_db, monkeypatch, snapshot_clock, fault
+):
+    _insert_one_row(catalog_live_db, "user_profile")
+    folder = catalog_live_db.parent / "auto_backup"
+    folder.mkdir()
+    originals = {}
+    for day in range(1, auto_backup.AUTO_BACKUP_KEEP):
+        path = folder / f"database_2020010{day}_000000.db"
+        shutil.copyfile(catalog_live_db, path)
+        originals[path] = path.read_bytes()
+
+    class FaultySource(sqlite3.Connection):
+        def backup(self, target, **kwargs):
+            super().backup(target, **kwargs)
+            if fault == "interrupted":
+                raise sqlite3.OperationalError("copy aborted before publication")
+            # A sound SQLite file can still be missing the data we need.
+            target.execute("DELETE FROM user_profile")
+            target.commit()
+
+    connect = sqlite3.connect
+    with monkeypatch.context() as patch:
+        patch.setattr(sqlite3, "connect", lambda *a, **kw: connect(*a, factory=FaultySource, **kw))
+        assert auto_backup.create_startup_backup(require_user_data=True) is None
+
+    assert {p: p.read_bytes() for p in folder.iterdir()} == originals
+    snapshot_clock.second_of_minute += 1
+    saved = auto_backup.create_startup_backup(require_user_data=True)
+    assert saved and _profile_ages(saved) == [30]
+    assert {p: p.read_bytes() for p in folder.iterdir() if p != saved} == originals
+
+
+def test_rotation_protects_new_snapshot_even_after_clock_rollback(catalog_live_db):
+    _insert_one_row(catalog_live_db, "user_profile")
+    folder = catalog_live_db.parent / "auto_backup"
+    _make_snapshots(folder, [f"2099010{day}_000000" for day in range(1, 8)])
+    saved = auto_backup.create_startup_backup(require_user_data=True)
+    assert saved and saved.exists()
+    assert _profile_ages(saved) == [30]
+
+
+def test_collision_suffix_keeps_the_quarantine_second_pinned(tmp_path):
+    folder = tmp_path / "auto_backup"
+    _make_snapshots(folder, ["20200101_000000", "20200102_000000"])
+    same_second = folder / "database_20200101_000000_1.db"
+    shutil.copy2(folder / "database_20200101_000000.db", same_second)
+    # Add more recent snapshots than the rotating quota.
+    _make_snapshots(folder, ["20200103_000000", "20200104_000000"])
+    auto_backup._rotate(folder, 2, pinned_until=datetime(2020, 1, 1))
+    assert same_second.exists()
+    assert (folder / "database_20200101_000000.db").exists()
+
+
+def test_quarantine_pins_newest_same_second_copies_even_with_two_digit_suffixes(tmp_path):
+    folder = tmp_path / "auto_backup"
+    _make_snapshots(folder, ["20200101_000000", "20200102_000000", "20200103_000000"])
+    for index in range(1, 11):
+        shutil.copy2(folder / "database_20200101_000000.db", folder / f"database_20200101_000000_{index}.db")
+    auto_backup._rotate(folder, 2, pinned_until=datetime(2020, 1, 1))
+    assert _listing(folder) == sorted([
+        "database_20200101_000000_9.db", "database_20200101_000000_10.db",
+        "database_20200102_000000.db", "database_20200103_000000.db",
+    ])
+
+
+def test_erase_reserves_the_writer_before_checking_for_rows(
+    erase_app, catalog_live_db, monkeypatch
+):
+    checked = []
+    original_check = auto_backup.has_user_data
+
+    def check(connection):
+        with closing(sqlite3.connect(catalog_live_db, timeout=0)) as competing:
+            with pytest.raises(sqlite3.OperationalError, match="locked"):
+                competing.execute("BEGIN IMMEDIATE")
+        checked.append(True)
+        return original_check(connection)
+
+    monkeypatch.setattr(auto_backup, "has_user_data", check)
+    response = erase_app.test_client().post("/erase-data", json=ERASE_BODY)
+    assert checked == [True]
+    assert response.status_code == 200
+
+
+def test_erase_refuses_unreadable_database_without_quarantining_it(erase_app, tmp_path, monkeypatch):
+    live = tmp_path / "database.db"
+    live.write_bytes(b"damaged" * 100)
+    monkeypatch.setattr(utils.config, "DB_FILE", str(live))
+    monkeypatch.delenv("TESTING")
+    response = erase_app.test_client().post("/erase-data", json=ERASE_BODY)
+    assert response.status_code == 500
+    assert response.get_json()["error"]["code"] == "BACKUP_FAILED"
+    assert live.read_bytes() == b"damaged" * 100
+    assert _listing(tmp_path) == [live.name]
+
+
+def test_user_data_check_matches_sqlite_case_insensitive_drop(tmp_path):
+    with closing(sqlite3.connect(tmp_path / "database.db")) as db:
+        db.execute("CREATE TABLE USER_PROFILE (age INTEGER)")
+        db.execute("INSERT INTO USER_PROFILE VALUES (30)")
+        assert auto_backup.has_user_data(db)
+
+
+def test_partial_files_from_older_versions_do_not_use_a_rotation_slot(catalog_live_db):
+    folder = catalog_live_db.parent / "auto_backup"
+    folder.mkdir()
+    _insert_one_row(catalog_live_db, "user_profile")
+    real = folder / "database_20200101_000000.db"
+    shutil.copyfile(catalog_live_db, real)
+    os.utime(real, (10, 10))
+    for day in range(2, auto_backup.AUTO_BACKUP_KEEP + 1):
+        (folder / f"database_2020010{day}_000000.db").write_bytes(b"" if day % 2 else b"partial")
+    saved = auto_backup.create_startup_backup(require_user_data=True)
+    assert saved and saved.is_file()
+    assert real.is_file() and _profile_ages(real) == [30]
 
 
 def test_full_snapshot_recovers_historical_effort(catalog_live_db, tmp_path):
@@ -335,7 +650,7 @@ def test_require_user_data_snapshots_when_any_owned_table_has_a_row(
 def test_without_the_flag_a_database_without_user_data_is_still_snapshotted(
     catalog_live_db, kwargs
 ):
-    """`erase_data()` calls without the flag; its pre-erase snapshot is unchanged."""
+    """The legacy startup helper still supports an unconditional catalog copy."""
     backup_dir = catalog_live_db.parent / auto_backup.AUTO_BACKUP_DIRNAME
     old = _make_snapshots(
         backup_dir,
@@ -447,7 +762,7 @@ POST_QUARANTINE = [f"202003{day:02d}_000000" for day in range(2, 9)]
 
 
 @pytest.mark.parametrize(
-    "kwargs", [{}, {"require_user_data": True}], ids=["erase-call", "startup-call"]
+    "kwargs", [{}, {"require_user_data": True}], ids=["legacy-default", "startup-call"]
 )
 def test_snapshots_stamped_at_or_before_a_quarantine_survive_rotation(
     catalog_live_db, kwargs
@@ -503,9 +818,7 @@ def test_moving_the_quarantine_file_away_releases_the_pin(catalog_live_db):
     quarantined.unlink()
     second = auto_backup.create_startup_backup(require_user_data=True)
 
-    # Two calls may share a second (and a filename), so only the invariants
-    # that hold either way are asserted: today's newest-seven rule, which
-    # the long-gone pre-quarantine snapshots lose.
+    # Without the pin, the long-gone pre-quarantine snapshots rotate out.
     assert second is not None and second.exists()
     remaining = _listing(backup_dir)
     assert len(remaining) == auto_backup.AUTO_BACKUP_KEEP

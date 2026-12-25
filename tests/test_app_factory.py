@@ -31,6 +31,7 @@ from flask import Flask, abort
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 import utils.config
+import utils.auto_backup
 import utils.logger
 from tests.app_factory_support import REQUEST_ID
 
@@ -494,7 +495,8 @@ def erase_steps(app_module, monkeypatch, tmp_path):
     steps: list[tuple[str, dict]] = []
     state: dict[str, object] = {"snapshot": tmp_path / "auto_backup" / "database_20260101_000000.db", "drop_error": None}
 
-    def snapshot():
+    def snapshot(_live, *, startup):
+        assert not startup
         steps.append(("snapshot", {}))
         return state["snapshot"]
 
@@ -507,7 +509,7 @@ def erase_steps(app_module, monkeypatch, tmp_path):
     def reinitialize(**kwargs):
         steps.append(("reinitialize", kwargs))
 
-    monkeypatch.setattr(app_module, "create_startup_backup", snapshot)
+    monkeypatch.setattr(utils.auto_backup, "_snapshot", snapshot)
     monkeypatch.setattr(app_module, "drop_all_owned_tables", drop)
     monkeypatch.setattr(app_module, "run_all_initializers", reinitialize)
     return steps, state
@@ -528,12 +530,12 @@ def test_erase_success_snapshots_then_drops_then_reinitializes(factory_app, eras
 
 def test_erase_success_without_snapshot_reports_none(factory_app, erase_steps):
     steps, state = erase_steps
-    state["snapshot"] = None
+    state["snapshot"] = utils.auto_backup.SnapshotSkip.EMPTY
 
     response = factory_app.test_client().post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
 
     assert response.status_code == 200
-    assert response.get_json()["data"] == {"auto_backup": None}
+    assert response.get_json()["data"] == {"auto_backup": None, "auto_backup_skipped": "empty"}
     assert [name for name, _ in steps] == ["snapshot", "drop", "reinitialize"]
 
 

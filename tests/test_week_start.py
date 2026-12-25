@@ -63,14 +63,13 @@ def test_profile_schema_constraints_and_repeat_initialization(client, clean_db, 
     assert clean_db.fetch_one(query) == {**expected, "week_start": "saturday"}
 
 
-def test_preference_survives_demographics_save_and_resets_on_erase(client, clean_db, monkeypatch):
+def test_preference_survives_demographics_save_and_resets_on_erase(client, clean_db):
     save(client, "saturday")
     response = client.post("/api/user_profile", json={"age": 40, "gender": "F"})
     assert set(response.get_json()["data"]) == {
         "id", "gender", "age", "height_cm", "weight_kg", "experience_years", "updated_at",
     }
     assert clean_db.fetch_one("SELECT age, week_start FROM user_profile") == {"age": 40, "week_start": "saturday"}
-    monkeypatch.setattr("app.create_startup_backup", lambda: None)
     assert client.post("/erase-data", json={"confirm": "ERASE_ALL_DATA"}).status_code == 200
     assert build_fatigue_page_context("this_week")["period_label"] == LABELS["monday"]
     assert clean_db.fetch_one("SELECT * FROM user_profile") is None

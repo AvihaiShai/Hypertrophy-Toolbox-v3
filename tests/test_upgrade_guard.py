@@ -8,6 +8,7 @@ synthetic catalogs small.
 from __future__ import annotations
 
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -251,7 +252,7 @@ def test_rotation_never_removes_the_pre_upgrade_backup(outdated, start):
     start(outdated)
     backup = pre_upgrade_backups(outdated)[0]
     for day in range(1, auto_backup.AUTO_BACKUP_KEEP + 4):
-        (backup.parent / f"database_202601{day:02d}_000000.db").write_bytes(b"snapshot")
+        shutil.copyfile(backup, backup.parent / f"database_202601{day:02d}_000000.db")
 
     auto_backup._rotate(backup.parent, auto_backup.AUTO_BACKUP_KEEP)
 

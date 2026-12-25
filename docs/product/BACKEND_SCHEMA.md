@@ -750,17 +750,17 @@ That list is:
 `volume_plans`, `workout_log`.
 
 Sixteen of the nineteen tables. **This includes the Backup Center library** — `program_backups`
-and `program_backup_items` are the first two dropped. Erasing does not preserve your snapshots.
-
-Not being stored in `user_selection` does not protect a snapshot: both backup tables are dropped
-by name.
+and `program_backup_items` are the first two dropped. Saved programs disappear from the
+library even when `user_selection` is empty.
 
 The three tables an erase does **not** drop are `exercises`, `exercise_isolated_muscles`, and
 `catalog_version` — the shipped catalog, which is reinstalled content rather than user data.
 
-A pre-erase snapshot is written to `data/auto_backup/` before anything is dropped, so the data
-is recoverable as a file. There is no in-application path to restore it; it is a raw SQLite copy
-you would replace by hand.
+If any of the 16 tables holds a row, Erase requires a verified whole-database snapshot
+in `auto_backup/` beside the database before the first drop, regardless of catalog size.
+A failed check or copy stops Erase. Erase skips the snapshot and rotation when the
+database is missing, all user-state tables are empty or `TESTING=1`. Restore the SQLite
+copy by hand.
 
 ---
 

@@ -73,7 +73,7 @@ function expectNoToastOverlap(toast: Awaited<ReturnType<typeof readViewportArea>
   expect.soft(overlaid, `${label} and the toast do not paint over each other`).toBe(false);
 }
 
-async function expectReceipt(page: Page, filename: string | null, requireBanner = true) {
+async function expectReceipt(page: Page, filename: string | null, requireBanner = true, noBackup = NO_BACKUP) {
   const receipt = eraseReceipt(page);
   await expect(receipt).toBeVisible({ timeout: 2500 });
   await expect(receipt).toBeFocused();
@@ -82,7 +82,8 @@ async function expectReceipt(page: Page, filename: string | null, requireBanner 
   const toastArea = await toast.isVisible() ? await readViewportArea(toast) : null;
   const heading = receipt.getByRole('heading', { name: 'Your data was erased.' });
   const headingArea = await expectUnobscured(heading, 'the contextual result title');
-  const details = receipt.getByText(filename ? RECOVERY_DIRECTIONS : NO_BACKUP, { exact: true });
+  const details = receipt.getByText(filename ? RECOVERY_DIRECTIONS : noBackup, { exact: true });
+  await expect(details).toBeVisible({ timeout: 2500 });
   const detailsArea = await expectUnobscured(details, 'the contextual result details');
   if (toastArea) {
     expectNoToastOverlap(toastArea, headingArea, 'The result title');
@@ -382,6 +383,55 @@ test('a held request blocks duplicate activation, all dismissal paths and keeps 
       held.release();
     }
   });
+
+test.describe('Erase snapshot failure', () => {
+  test.use({ consoleAllowlist: { expected: failedEraseConsole(500) } });
+  test('a failed backup keeps the data and allows a fresh confirmation', async ({ page, baseURL }) => {
+    const message = 'The recovery snapshot failed. Your data was kept.';
+    const sent = await mockErase(page, baseURL!, (route, attempt) => attempt
+      ? route.fulfill({ json: eraseSuccess(TEST_SNAPSHOT) })
+      : route.fulfill({ status: 500, json: eraseError('BACKUP_FAILED', message) }));
+    await loadHome(page, baseURL!, 390, 844, 'light');
+    const documents = trackDocuments(page);
+    await openErase(page);
+    await eraseModalTransition(page, 'hidden', () => confirmErase(page).click());
+    await expect(erasePanel(page).getByText(message, { exact: true })).toBeFocused({ timeout: 2500 });
+    await expect(eraseTrigger(page)).toBeEnabled();
+    await expect(eraseReceipt(page)).toHaveCount(0);
+    await expect(eraseBanner(page)).toHaveCount(0);
+    await openErase(page);
+    expect(sent).toHaveLength(1);
+    expect(documents).toEqual([]);
+    await eraseModalTransition(page, 'hidden', () => confirmErase(page).click());
+    await expectReceipt(page, TEST_SNAPSHOT);
+    expect(sent).toHaveLength(2);
+    sent.forEach(verifyEraseRequest);
+  });
+});
+
+for (const { reason, details } of [
+  { reason: 'empty', details: 'No backup was needed because there was no user data.' },
+  { reason: 'missing', details: 'No backup was created because there was no database file.' },
+  { reason: 'testing', details: 'Backups are disabled in test mode.' },
+  { reason: null, details: undefined },
+]) {
+  test(`Erase snapshot receipt survives reload for ${reason ?? 'a same-second filename'}`, async ({ page, baseURL }) => {
+    const filename = reason ? null : 'database_20261129_125959_1.db';
+    const response = eraseSuccess(filename);
+    const json = reason ? { ...response, data: { ...response.data, auto_backup_skipped: reason } } : response;
+    const sent = await mockErase(page, baseURL!, route => route.fulfill({ json }));
+    await loadHome(page, baseURL!, 390, 844, 'light');
+    await openErase(page);
+    const before = await documentBoot(page);
+    const reloaded = nextDocument(page);
+    await eraseModalTransition(page, 'hidden', () => confirmErase(page).click());
+    await expectReceipt(page, filename, true, details);
+    await verifyReload(page, before, reloaded);
+    await expectReceipt(page, filename, true, details);
+    expect(sent).toHaveLength(1);
+    verifyEraseRequest(sent[0]);
+  });
+}
 
 test.describe('canonical HTTP 400', () => {
   test.use({ consoleAllowlist: { expected: failedEraseConsole(400) } });
@@ -849,7 +899,7 @@ for (const store of ['session', 'history'] as const) {
   });
 }
 
-const SNAPSHOT_FILENAME = /^database_\d{8}_\d{6}\.db$/;
+const SNAPSHOT_FILENAME = /^database_\d{8}_\d{6}(?:_[1-9]\d*)?\.db$/;
 
 function verifyScratchPath(file: string, scratch: string): void {
   expect(path.isAbsolute(file)).toBe(true);
