@@ -249,14 +249,32 @@ const ONLY_OWN = 'a test may only use the server of its own run';
 const isThisComputer = host => /^(?:localhost|127(?:\.\d+){3}|0\.0\.0\.0|\[?::1\]?)$/i.test(host);
 
 function refuse(target, env) {
+  // HT_ISOLATION_RUN can name the run of a server that is still in use. Listing tests must not fail that run.
+  if (isListing(process.argv)) return;
   const folder = sessionFolder(env);
-  // While tests are only listed, there is no run, and its folder must not exist before the run starts.
+  // UI mode loads the specs before the run starts, and the folder of the run must not exist by then.
   // The folder of a reuse session belongs to this session alone, and its first failure creates it.
   if (env.PW_REUSE_SESSION || fs.existsSync(folder)) recordFailure(folder, { operation: ELSEWHERE, path: target, reason: ONLY_OWN });
 }
 
+/** Whether the server at *own* belongs to this session, as far as that is known without asking it. */
+function isServing(own, env) {
+  // Nothing checks who has the port while tests are only listed.
+  if (isListing(process.argv)) return false;
+  if (env.PW_REUSE_SESSION) return true; // the gateway
+  const folder = sessionFolder(env);
+  try {
+    // The server writes its record while it holds the port, right before it answers.
+    const { port } = JSON.parse(fs.readFileSync(path.join(folder, 'server.json'), 'utf8'));
+    return port === Number(own.port) && !fs.existsSync(path.join(folder, 'ended'));
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Let this process connect to nothing but the server at *origin*. Returns a function that undoes it.
+ * Let this process connect to nothing but the server at *origin*, and to that one only while it
+ * belongs to this session. Returns a function that undoes it.
  *
  * That covers the request clients, route.fetch() and Node's own fetch(), and each step of a
  * redirect. Every configuration calls it, because a spec can already send something while
@@ -266,8 +284,8 @@ function keepProcessTo(origin, env = process.env) {
   const own = new URL(origin);
   // With "Show browser" in VS Code, the browser belongs to the editor and is reached through this address.
   const editor = env.PW_TEST_CONNECT_WS_ENDPOINT ? new URL(env.PW_TEST_CONNECT_WS_ENDPOINT) : undefined;
-  const isAllowed = ({ path: pipe, host = 'localhost', port }) => Boolean(pipe) ||
-    (host === own.hostname && Number(port) === Number(own.port)) ||
+  const isOwn = ({ host, port }) => host === own.hostname && Number(port) === Number(own.port);
+  const isAllowed = ({ path: pipe, host = 'localhost', port }) => Boolean(pipe) || (isOwn({ host, port }) && isServing(own, env)) ||
     (editor !== undefined && isThisComputer(editor.hostname) && isThisComputer(host) && Number(port) === Number(editor.port));
   const before = net.Socket.prototype.connect;
   net.Socket.prototype.connect = function connectToOwnServer(...given) {
@@ -277,7 +295,8 @@ function keepProcessTo(origin, env = process.env) {
       : Number(first) >= 0 ? { port: first, host: typeof second === 'string' ? second : undefined } : { path: first };
     if (isAllowed(target)) return connectAnywhere.apply(this, given);
     const address = `${target.host ?? 'localhost'}:${target.port}`;
-    refuse(address, env);
+    // Playwright itself asks at the own address until the server has started. That is no attempt to leave.
+    if (!isOwn(target)) refuse(address, env);
     const lookup = (name, options, callback) => callback(new Error(`Nothing was sent to ${address}: ${ONLY_OWN}.`));
     return connectAnywhere.call(this, { host: 'refused.invalid', port: 1, lookup });
   };
@@ -315,7 +334,7 @@ async function keepBrowserTo(origin, env = process.env) {
   const rules = [
     // The first rule that fits counts. ::* is every address like ::1.
     `MAP ${own.host} ${own.host}`,
-    ...['localhost', '*.localhost', '127.*', '0.0.0.0', '::*'].map(name => `MAP ${name} 127.0.0.1:${here.address().port}`),
+    ...['localhost', '*.localhost', 'localhost.', '*.localhost.', '127.*', '0.0.0.0', '::*'].map(name => `MAP ${name} 127.0.0.1:${here.address().port}`),
     `MAP * 127.0.0.1:${elsewhere.address().port}`,
   ];
   return {

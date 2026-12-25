@@ -707,6 +707,8 @@ const IN_PAGE = {
   'an encrypted request of a page': "await page.evaluate(url => fetch(url, { method: 'POST', mode: 'no-cors' }).catch(() => {}), OTHER.replace('http', 'https') + '/x');",
   'an encrypted request of a page to a name': `
     await page.evaluate(url => fetch(url, { mode: 'no-cors' }).catch(() => {}), OTHER.replace('http://127.0.0.1', 'https://localhost') + '/x');`,
+  'an encrypted request of a page to a name with a dot at its end': `
+    await page.evaluate(url => fetch(url, { mode: 'no-cors' }).catch(() => {}), OTHER.replace('http://127.0.0.1', 'https://localhost.') + '/x');`,
   'a socket of a page': `await page.evaluate(url => new Promise(resolve => {
     const socket = new WebSocket(url);
     socket.onopen = socket.onerror = resolve;
@@ -757,18 +759,43 @@ for (const [name, options] of [['runs', []], ['only lists', ['--list']]]) {
   test(`a spec that sends something while Playwright loads it reaches nothing, when the session ${name} the tests`, async () => {
     const other = Object.assign(await standIn(), { headers: {} });
     const server = await standIn();
+    // While tests are only listed, nobody has checked who has the own port, so that address counts as well.
+    const targets = JSON.stringify(options.length ? [other.origin, server.origin] : [other.origin]);
     const { code, output } = await session(server, `
-      const sent = [fetch('${other.origin}/import', { method: 'POST' }).catch(() => {})];
+      const send = path => ${targets}.map(origin => fetch(origin + path, { method: 'POST' }).catch(() => {}));
+      const sent = send('/import');
       test.describe('group', () => {
-        sent.push(fetch('${other.origin}/describe', { method: 'POST' }).catch(() => {}));
+        sent.push(...send('/describe'));
         test('one', async () => { await Promise.all(sent); });
       });`, own(), options);
     assert.match(output, /probe\.spec\.cjs/);
     assert.deepEqual(other.requests, []);
-    assert.ok(failures().some(({ operation }) => operation === 'send a request to another server'));
-    if (!options.length) assert.equal(code, 1, output);
+    if (options.length) {
+      assert.deepEqual([server.requests, failures()], [[], []]);
+    } else {
+      assert.ok(failures().some(({ operation }) => operation === 'send a request to another server'));
+      assert.equal(code, 1, output);
+    }
   });
 }
+
+test('the own address is closed until the server has recorded itself, and after its run has ended', async () => {
+  const server = await standIn();
+  const post = () => fetch(server.origin, { method: 'POST', headers: { connection: 'close' } });
+  const record = path.join(folder, 'server.json');
+  const written = fs.readFileSync(record);
+  cleanups.push(identity.keepProcessTo(server.origin, env));
+  fs.rmSync(record);
+  await assert.rejects(post());
+  fs.writeFileSync(record, JSON.stringify({ port: 1 }));
+  await assert.rejects(post());
+  assert.equal(server.requests.length, 0);
+  fs.writeFileSync(record, written);
+  await (await post()).text();
+  fs.writeFileSync(path.join(folder, 'ended'), '');
+  await assert.rejects(post());
+  assert.deepEqual([server.requests.length, failures()], [1, []]);
+});
 
 test('listing tests creates no folder for a run that has not started', async () => {
   const [server, other] = [await standIn(), await standIn()];
@@ -821,7 +848,8 @@ test('the editor may lend its browser, and nothing else on this computer is allo
     socket.once('connect', () => resolve('connected')).once('error', error => resolve(error.message));
     cleanups.push(() => socket.destroy());
   });
-  const [server, editor, other] = [await standIn(), await standIn(), await standIn()];
+  // The last one writes the record of the run.
+  const [editor, other, server] = [await standIn(), await standIn(), await standIn()];
   const release = identity.keepProcessTo(
     server.origin, { ...env, PW_TEST_CONNECT_WS_ENDPOINT: editor.origin.replace('http://127.0.0.1', 'ws://localhost') },
   );
