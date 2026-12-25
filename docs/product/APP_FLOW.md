@@ -917,6 +917,17 @@ that the plan and workout log were cleared. A truly empty snapshot keeps the ser
 "Restored 0 exercises" message and the panel explicitly says the plan and workout log
 were cleared. Restored sets and rep bounds are stored as the whole numbers validation parsed.
 
+A backup with no stored rows is handled in one of two ways, depending on the `item_count`
+saved with it:
+
+| Backup | Restore |
+|---|---|
+| **Lost its contents:** `item_count` is above zero but no rows are stored. A failed delete or save in an older version could leave this | Refused with `VALIDATION_ERROR` 400 and `error.reason` `BACKUP_CONTENTS_MISSING`, before the first `DELETE`. The plan, every logged session and the backup stay as they were, even when the request leaves rows out. The message says the backup has lost its contents and cannot be restored, in an error toast that stays for 30 seconds. The confirmation stays open |
+| **Saved from an empty plan:** `item_count` is zero | Restored like any other backup, so the plan and workout log are cleared |
+
+The library still lists a backup that lost its contents, with its original exercise count. Its
+rows cannot be recovered in the application.
+
 #### Execution settings, and when a restore is refused
 
 Each restored row gets back the execution style and timing values it had when the backup was
