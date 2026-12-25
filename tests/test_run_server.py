@@ -302,7 +302,7 @@ ARCHIVES = {
         )},
         "wrote a backup outside this run",
     ),
-    "no app": ({"app.py": None}, "No module named 'app'"),
+    "no app": ({"app.py": None}, "There is no "),
     "utils of another copy": (
         {"app.py": "import sys\nsys.path.insert(0, {root!r})\nimport utils.config\ndef create_app(): pass"}, "Expected",
     ),
@@ -391,7 +391,7 @@ def test_every_launcher_serves_through_the_run_server() -> None:
 
 
 BROWSER_SCRIPTS = {
-    "e2e/scripts/contrast/contrast-probe.cjs": r"extraHTTPHeaders: RUN_HEADERS",
+    "e2e/scripts/contrast/contrast-probe.cjs": r"extraHTTPHeaders: \{ 'X-HT-Run': process\.env\.HT_RUN_ID \}",
     "e2e/scripts/integrated_review/matrix-preparation/matrix.cjs": r"extraHTTPHeaders: RUN_HEADERS",
     # Both contexts take the options that hold the header.
     "e2e/scripts/motion/capture.cjs": (

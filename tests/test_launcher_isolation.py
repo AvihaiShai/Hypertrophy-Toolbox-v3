@@ -206,6 +206,11 @@ def _application(monkeypatch: pytest.MonkeyPatch, root: Path) -> None:
     vars(app)["create_app"] = lambda: Flask("standin", root_path=str(root))
     monkeypatch.setitem(sys.modules, "utils", utils)
     monkeypatch.setitem(sys.modules, "app", app)
+    # The server looks for these files before it imports them.
+    for name in ("app.py", "utils/config.py", "utils/runtime_paths.py", "utils/runtime_init.py"):
+        if not (root / name).exists():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).touch()
 
 
 Launch = Callable[[], int | None]
