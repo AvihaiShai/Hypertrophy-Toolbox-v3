@@ -797,19 +797,44 @@ test.describe('Error Handling', () => {
   test('POST with invalid JSON returns 400', async ({ request }) => {
     const response = await request.post('/add_exercise', {
       headers: { 'Content-Type': 'application/json' },
-      data: 'invalid json{{'
+      // A Buffer goes out as written. Playwright would encode a string that is
+      // not JSON as a JSON string, which is the next case and not this one.
+      data: Buffer.from('invalid json{{')
     });
-    
-    expect([400, 500]).toContain(response.status());
+
+    expect(response.status()).toBe(400);
+    const body = await response.json();
+    expect(body.ok).toBe(false);
+    expect(body.error.code).toBe('VALIDATION_ERROR');
+    expect(body.error.message).toBe('Invalid JSON data');
   });
 
-  test('POST with wrong content type handled gracefully', async ({ request }) => {
+  test('POST with JSON that is not an object returns 400', async ({ request }) => {
+    for (const data of ['invalid json{{', [1], 5]) {
+      const response = await request.post('/add_exercise', {
+        headers: { 'Content-Type': 'application/json' },
+        data
+      });
+
+      expect(response.status()).toBe(400);
+      const body = await response.json();
+      expect(body.ok).toBe(false);
+      expect(body.error.code).toBe('VALIDATION_ERROR');
+      expect(body.error.message).toBe('Request data must be a JSON object');
+    }
+  });
+
+  test('POST with wrong content type returns 415', async ({ request }) => {
     const response = await request.post('/add_exercise', {
       headers: { 'Content-Type': 'text/plain' },
       data: 'plain text'
     });
-    
-    expect([400, 415, 500]).toContain(response.status());
+
+    expect(response.status()).toBe(415);
+    const body = await response.json();
+    expect(body.ok).toBe(false);
+    expect(body.error.code).toBe('UNSUPPORTED_MEDIA_TYPE');
+    expect(body.error.message).toBe('Content-Type must be application/json');
   });
 });
 

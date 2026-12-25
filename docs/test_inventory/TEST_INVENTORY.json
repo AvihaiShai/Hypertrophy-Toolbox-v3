@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1074
+      "tests": 1075
     },
     "specs": [
       {
@@ -79,7 +79,7 @@
       {
         "in_required_functional_set": true,
         "spec": "api-integration.spec.ts",
-        "tests": 57
+        "tests": 58
       },
       {
         "in_required_functional_set": true,
@@ -253,10 +253,10 @@
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1374
+    "total_tests": 1375
   },
   "pytest": {
-    "collected_deterministic": 7478,
+    "collected_deterministic": 7490,
     "deterministic_files": 199,
     "environment_dependent_files": [
       {
@@ -1043,7 +1043,7 @@
       },
       {
         "file": "tests/test_workout_plan_routes.py",
-        "tests": 169
+        "tests": 181
       },
       {
         "file": "tests/test_workout_plan_service.py",
