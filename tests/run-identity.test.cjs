@@ -325,6 +325,19 @@ for (const [name, headers] of Object.entries({
   });
 }
 
+test('a connection that is dropped once does not end the session', async () => {
+  const server = await standIn();
+  const gateway = await gatewayTo(server);
+  let dropped = false;
+  server.onRequest = request => {
+    if (!dropped) request.socket.destroy();
+    dropped = true;
+  };
+  await identity.requireOwnServer(gateway.url, { PW_REUSE_SESSION: folder, HT_RUN_ID: RUN_ID });
+  assert.ok(dropped);
+  assert.deepEqual(failures(), []);
+});
+
 test('a gateway starts only in front of the running server that the token names', async () => {
   const server = await standIn();
   const start = () => gatewayTo(server);
