@@ -256,7 +256,7 @@
     "total_tests": 1369
   },
   "pytest": {
-    "collected_deterministic": 7372,
+    "collected_deterministic": 7373,
     "deterministic_files": 197,
     "environment_dependent_files": [
       {
@@ -763,7 +763,7 @@
       },
       {
         "file": "tests/test_program_backup_restore_emptied.py",
-        "tests": 7
+        "tests": 8
       },
       {
         "file": "tests/test_program_backup_restore_fuzz.py",

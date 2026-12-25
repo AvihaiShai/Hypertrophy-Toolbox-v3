@@ -922,7 +922,7 @@ saved with it:
 
 | Backup | Restore |
 |---|---|
-| **Lost its contents:** `item_count` is above zero but no rows are stored. A failed delete or save in an older version could leave this | Refused with `VALIDATION_ERROR` 400 and `error.reason` `BACKUP_CONTENTS_MISSING`, before the first `DELETE`. The plan, every logged session and the backup stay as they were, even when the request leaves rows out. The message says the backup has lost its contents and cannot be restored, in an error toast that stays for 30 seconds. The confirmation stays open |
+| **Lost its contents:** `item_count` is above zero but no rows are stored. A failed delete, save or erase in an older version could leave this | Refused with `VALIDATION_ERROR` 400 and `error.reason` `BACKUP_CONTENTS_MISSING`, before the first `DELETE`. The plan, every logged session and the backup stay as they were, even when the request leaves rows out. The message says the backup has lost its contents and cannot be restored, in an error toast that stays for 30 seconds. The confirmation stays open |
 | **Saved from an empty plan:** `item_count` is zero | Restored like any other backup, so the plan and workout log are cleared |
 
 The library still lists a backup that lost its contents, with its original exercise count. Its

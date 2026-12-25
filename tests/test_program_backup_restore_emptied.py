@@ -70,19 +70,32 @@ def _assert_refused(response):
     assert error["message"] == REFUSAL
 
 
-def test_service_restore_of_emptied_backup_preserves_plan_and_log(plan_and_log, clean_db, test_db_path):
+def test_service_restore_of_emptied_backup_preserves_plan_and_log(
+    plan_and_log, clean_db, test_db_path, monkeypatch
+):
     backup_id = _empty_the_backup(clean_db)
     before = _state(test_db_path)
     assert len(before["user_selection"]) == 2 and len(before["workout_log"]) == 2
 
+    written = []
+    execute_query = DatabaseHandler.execute_query
+
+    def record(self, query, *args, **kwargs):
+        written.append(query)
+        return execute_query(self, query, *args, **kwargs)
+
     # Caught broadly so that the data is checked before the kind of refusal.
     raised = None
-    try:
-        program_backup.restore_backup_with_counts(backup_id)
-    except Exception as error:
-        raised = error
+    with monkeypatch.context() as patch:
+        patch.setattr(DatabaseHandler, "execute_query", record)
+        try:
+            program_backup.restore_backup_with_counts(backup_id)
+        except Exception as error:
+            raised = error
 
     assert _state(test_db_path) == before
+    # A rollback would also preserve the data; the refusal must come before any write.
+    assert written == []
     assert isinstance(raised, program_backup.BackupContentsMissing)
     assert not isinstance(raised, ValueError)
     assert raised.backup_name == BACKUP_NAME
@@ -141,6 +154,21 @@ def test_healthy_restore_still_replaces_plan_and_clears_log(client, plan_and_log
     assert response.get_json()["data"]["restored_count"] == 2
     assert plan() == backed_up
     assert _rows(test_db_path, "workout_log") == []
+
+
+def test_backup_missing_only_some_rows_still_restores_the_rest(client, plan_and_log, clean_db, test_db_path):
+    """Only a backup with no stored rows is refused; #1025 left partial loss unchanged."""
+    backup_id = program_backup.create_backup(name=BACKUP_NAME)["id"]
+    clean_db.execute_query(
+        "DELETE FROM program_backup_items WHERE backup_id = ? AND exercise = 'Squat'", (backup_id,)
+    )
+
+    response = client.post(f"/api/backups/{backup_id}/restore")
+
+    assert response.status_code == 200
+    assert response.get_json()["data"]["restored_count"] == 1
+    plan = _rows(test_db_path, "user_selection")
+    assert [(row["exercise"], row["weight"]) for row in plan] == [("Bench Press", 100.0)]
 
 
 def test_backup_of_an_empty_plan_still_clears_plan_and_log(
