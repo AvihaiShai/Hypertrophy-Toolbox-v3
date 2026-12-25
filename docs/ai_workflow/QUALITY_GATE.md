@@ -67,6 +67,31 @@ checks. It covers `visual.spec.ts`, which this selection may leave out.
 If a failure's cause is unproven, or the scope turns out wider than traced, the change is
 High risk and needs full verification.
 
+### Review rounds at Elevated and High risk
+
+These rules apply to the author and the reviewer, whichever agent holds each role. They
+aim at one full review followed by one round of fixes.
+
+- **Prefer a design that refuses by default.** When a change protects a boundary, such
+  as which database, server, file or rows an operation may reach, prefer one shared
+  check that allows only what is known to be safe. A design that blocks unsafe paths
+  one by one leaves open every path nobody listed. If the change has to list paths,
+  say why in the PR.
+- **The first review covers the whole behavior.** The reviewer checks the changed
+  behavior, its assumptions, every other way to reach the same effect and what happens
+  when a step fails, not only the lines in the diff. The findings come back as one list.
+- **Fix the class, not only the reported case.** Before pushing a fix, the author looks
+  for the same defect on every sibling path and fixes those too. The reply to the
+  review lists the paths checked, so that the next review can check the list.
+- **Each fixed case in code gets a test** that fails without the fix: the reported case
+  and every sibling found.
+- **A third round of the same kind stops the patching.** When a third review round finds
+  a defect of a kind that two earlier rounds also found, the author stops fixing cases
+  of that kind. The author gives the owner the alternatives, such as another design or
+  a narrower scope, with their trade-offs and a recommendation, and the owner decides.
+
+In the PR's verification notes, give the number of review rounds that raised a finding.
+
 ## Change-type → gates table
 
 | Change type | Path globs | Required gates |
