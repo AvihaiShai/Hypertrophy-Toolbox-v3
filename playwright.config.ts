@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { chromiumOptions } from './scripts/playwright-browser.cjs';
 import { isListing, prepareRun, refuseUsedOutputs, requireRepositoryRoot } from './scripts/playwright-run.cjs';
+import { RUN_HEADER, isReusing, prepareReuse, requireLocalOrigin, reuseURL } from './scripts/run-identity.cjs';
 
 requireRepositoryRoot();
 
@@ -10,15 +11,8 @@ const venvPython = process.platform === 'win32'
   ? path.join(process.cwd(), '.venv', 'Scripts', 'python.exe')
   : path.join(process.cwd(), '.venv', 'bin', 'python');
 const pythonExecutable = fs.existsSync(venvPython) ? `"${venvPython}"` : 'python';
-const reuseExistingServer = process.env.PW_REUSE_SERVER === '1' && !process.env.CI;
 const configuredWorkers = Number(process.env.PW_WORKERS ?? '1');
 const workers = Number.isFinite(configuredWorkers) && configuredWorkers > 0 ? configuredWorkers : 1;
-/* Every session gets its own new folder with its own database, so no session can
-   overwrite another one's data or results. CI keeps one fixed results path,
-   because its jobs upload it and every runner starts empty. */
-const run = prepareRun();
-const artifactsRoot = process.env.TEST_ARTIFACTS_DIR ?? (process.env.CI ? 'artifacts' : path.join(run.folder, 'reports'));
-const playwrightArtifactsDir = path.join(artifactsRoot, 'playwright');
 
 /* One port resolves every URL in this file: the port Flask listens on, the URL
    webServer polls for readiness, and the baseURL specs navigate against. They
@@ -27,8 +21,9 @@ const playwrightArtifactsDir = path.join(artifactsRoot, 'playwright');
    fine on one port, the browser drives another, and the run hangs until the
    120s webServer timeout with nothing pointing at the cause.
 
-   Defaults are unchanged: unset PW_PORT is 5000, exactly as before. */
-const DEFAULT_PORT = 5000;
+   No test session may use 5000, because the owner's own app runs there (#1031). */
+const DEFAULT_PORT = 5070;
+const APP_PORT = 5000;
 const DEFAULT_HOST = '127.0.0.1';
 
 function resolvePort(): number {
@@ -40,26 +35,41 @@ function resolvePort(): number {
   if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) {
     throw new Error(`PW_PORT must be an integer between 1 and 65535, got "${raw}".`);
   }
+  if (parsed === APP_PORT) {
+    throw new Error(`Port ${APP_PORT} belongs to the owner's own app. Choose another PW_PORT, or unset it to use ${DEFAULT_PORT}.`);
+  }
   return parsed;
 }
 
 const port = resolvePort();
-const baseURL = process.env.PW_BASE_URL || `http://${DEFAULT_HOST}:${port}`;
+const serverURL = `http://${DEFAULT_HOST}:${port}`;
 
-/* PW_BASE_URL exists to point a run at an already-running server (with
-   PW_REUSE_SERVER=1). Letting it disagree with PW_PORT would reintroduce
-   exactly the split this block removes, so it is a hard error rather than a
-   precedence rule someone has to remember. */
+/* Letting PW_BASE_URL disagree with PW_PORT would reintroduce exactly the split
+   this block removes, so it is a hard error rather than a precedence rule
+   someone has to remember. */
 if (process.env.PW_BASE_URL) {
-  const declaredPort = new URL(baseURL).port || '80';
-  if (declaredPort !== String(port)) {
+  const declared = requireLocalOrigin(process.env.PW_BASE_URL);
+  if (declared.port !== port) {
     throw new Error(
-      `PW_BASE_URL (${baseURL}) and the resolved port (${port}) disagree. ` +
+      `PW_BASE_URL (${declared.origin}) and the resolved port (${port}) disagree. ` +
       'Flask would listen on one port while the tests drove another. ' +
       'Set PW_PORT to match, or leave PW_BASE_URL unset to derive it.'
     );
   }
 }
+
+/* Every session gets its own new folder with its own database, so no session can
+   overwrite another one's data or results.
+
+   PW_REUSE_SERVER=1 is the exception: no server starts, and the read-only specs
+   reach the running one through a gateway. See scripts/run-identity.cjs. */
+const reused = isReusing() ? prepareReuse(serverURL) : undefined;
+const run = reused === undefined ? prepareRun() : undefined;
+const baseURL = reused === undefined ? serverURL : reuseURL();
+/* CI keeps one fixed results path, because its jobs upload it and every runner starts empty. */
+const artifactsRoot = process.env.TEST_ARTIFACTS_DIR
+  ?? (process.env.CI ? 'artifacts' : path.join(run?.folder ?? reused ?? '', 'reports'));
+const playwrightArtifactsDir = path.join(artifactsRoot, 'playwright');
 
 /* CI-only JUnit and JSON reporters, gated on process.env.CI so local
    `npx playwright test` (and the --update-snapshots visual-baseline workflow) keep
@@ -90,7 +100,6 @@ refuseUsedOutputs({ outputDir, reporters: reporter });
    seeding in globalSetup would race the server's first DB open (CI failure).
 
    PW_DB_PATH only chooses another place for it. Its folder must not exist yet. */
-const e2eDbPath = run.database;
 /* PW_VISUAL_SEED=1 seeds the throwaway DB with the full visual fixture (plan rows
    + media_path thumbnails preserved) instead of the user-state-wiped functional
    seed, so the visual specs get their data from the web server before Flask opens
@@ -136,6 +145,8 @@ export default defineConfig({
        `request` fixture both resolve relative paths against this, which is why
        none of them spell out a host. */
     baseURL,
+    /* The server refuses a request that names another run. The ID is not secret. */
+    extraHTTPHeaders: { [RUN_HEADER]: process.env.HT_RUN_ID ?? '' },
     locale: 'en-US',
     timezoneId: 'UTC',
     colorScheme: 'light',
@@ -178,11 +189,11 @@ export default defineConfig({
   ],
 
   /* Run your local dev server before starting the tests */
-  webServer: {
+  webServer: run && {
     /* Own this session's run, seed its DB, then start the app against it. */
     command: `${pythonExecutable} ${path.join('scripts', 'run_isolated.py')} serve --seed ${seed}`,
     url: baseURL,
-    reuseExistingServer,
+    reuseExistingServer: false,
     timeout: 120 * 1000,
     /* Added to the inherited environment. Do not copy process.env here: Playwright
        writes this object to its reports, and the environment holds the run's token.
@@ -192,7 +203,7 @@ export default defineConfig({
        that produced baseURL above is what makes the server and the browser
        agree by construction. */
     env: {
-      DB_FILE: e2eDbPath,
+      DB_FILE: run.database,
       HT_RUNTIME_DIR: run.runtime,
       HT_PORT: String(port),
     },

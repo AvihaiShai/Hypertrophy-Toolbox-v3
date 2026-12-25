@@ -576,6 +576,7 @@ async function captureContext(browser, regions, declIndex, context) {
   const page = await browser.newPage({
     viewport: { width: context.width, height: 900 },
     colorScheme: context.theme,
+    extraHTTPHeaders: app.headers,
   });
   const client = await page.context().newCDPSession(page);
   await client.send('DOM.enable');

@@ -8,7 +8,10 @@ without a marker, such as an ordinary owner launch, is not affected.
 * **Explicit validation** is the main check: ``require_database()``,
   ``require_runtime()`` and ``require_source()`` run before anything is created,
   opened or deleted.
-* **An audit hook** backs it up. It refuses file and connection operations on
+* **The run check** (``RunCheck``) stands in front of every server. A request that
+  names a run is handled only by that run's own server. Every other server
+  refuses it, including the owner's ordinary app.
+* **An audit hook** backs up the first check. It refuses file and connection operations on
   the personal database, its snapshots and its logs, for code that forgets the
   explicit check. It cannot see SQL ``ATTACH``, connections opened before it was
   installed, or programs other than this Python process.
@@ -33,7 +36,7 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -42,6 +45,10 @@ from urllib.parse import unquote, urlsplit
 ISOLATION_ENV = "HT_DB_ISOLATION"
 RUN_ENV = "HT_ISOLATION_RUN"
 TOKEN_ENV = "HT_ISOLATION_TOKEN"
+# Names the run in requests, replies and reports. Unlike the token it is not a secret.
+RUN_ID_ENV = "HT_RUN_ID"
+RUN_HEADER = "X-HT-Run"
+PROCESS_HEADER = "X-HT-Process"
 AGENT_MARKERS = ("CLAUDECODE", "CODEX_THREAD_ID")
 
 MAX_AGE_SECONDS = 24 * 60 * 60
@@ -58,6 +65,9 @@ CLAIM_NAME = "claimed"
 LOCK_NAME = "owner.lock"
 ENDED_NAME = "ended"
 REFUSALS_PATTERN = "refusals-*.jsonl"
+SERVER_NAME = "server.json"
+# A record with this operation makes scripts/run-identity.cjs fail every remaining browser test.
+SERVER_LOST = "keep the run's own server"
 
 _SELF_TEST_EVENT = "hypertrophy_toolbox.isolation.self_test"
 # Bound here because tests replace time.time() to freeze the application's clock.
@@ -207,7 +217,9 @@ class Run:
 
     def environment(self) -> dict[str, str]:
         """What a child process needs to take part. Never includes the cleanup key."""
-        return {ISOLATION_ENV: "required", RUN_ENV: str(self.folder), TOKEN_ENV: self.token}
+        return {
+            ISOLATION_ENV: "required", RUN_ENV: str(self.folder), TOKEN_ENV: self.token, RUN_ID_ENV: self.run_id,
+        }
 
 
 @dataclass(frozen=True)
@@ -396,15 +408,23 @@ def _refuse(operation: str, path: str, reason: str) -> None:
             expectation.refusals.append(refusal)
             raise DatabaseIsolationError(message)
     _state.refusals.append(refusal)
-    run = _state.run
-    if run is not None:
-        with contextlib.suppress(OSError):
-            line = json.dumps(refusal.__dict__) + "\n"
-            # A file for each writer, because two of them would overwrite each other on Windows.
-            name = REFUSALS_PATTERN.replace("*", f"{os.getpid()}-{threading.get_ident()}")
-            with open(run.folder / name, "a", encoding="utf-8") as record:
-                record.write(line)
+    if _state.run is not None:
+        _write_refusal(_state.run, refusal)
     raise DatabaseIsolationError(message)
+
+
+def _write_refusal(run: Run, refusal: Refusal) -> None:
+    with contextlib.suppress(OSError):
+        line = json.dumps(refusal.__dict__) + "\n"
+        # A file for each writer, because two of them would overwrite each other on Windows.
+        name = REFUSALS_PATTERN.replace("*", f"{os.getpid()}-{threading.get_ident()}")
+        with open(run.folder / name, "a", encoding="utf-8") as record:
+            record.write(line)
+
+
+def fail_run(run: Run, operation: str, path: str, reason: str) -> None:
+    """Make the run fail, but let this process go on, for a problem that touched no database."""
+    _write_refusal(run, Refusal(operation, path, reason, "", os.getpid()))
 
 
 def refusals() -> tuple[Refusal, ...]:
@@ -542,6 +562,14 @@ def _digest(secret: str) -> str:
     return hashlib.sha256(secret.encode()).hexdigest()
 
 
+def public_id(token: str) -> str:
+    """The run ID that belongs to *token*. ``scripts/playwright-run.cjs`` derives the same one.
+
+    So a browser test session knows the ID before its server has created the run.
+    """
+    return hashlib.sha256(f"run id:{token}".encode()).hexdigest()[:16]
+
+
 def _identity(folder: Path) -> tuple[int, int]:
     found = os.lstat(folder)
     if not stat.S_ISDIR(found.st_mode) or os.path.isjunction(folder):
@@ -581,7 +609,7 @@ def create_run(
     created = _clock()
     body = {
         "version": 1,
-        "id": secrets.token_hex(8),
+        "id": public_id(token),
         "created": created,
         "expires": created + MAX_AGE_SECONDS,
         "identity": [str(part) for part in _identity(where)],
@@ -936,3 +964,71 @@ def child_environment(overrides: Mapping[str, str] | None = None) -> dict[str, s
         if run is not None:
             environment.update(run.environment())
     return environment
+
+
+# --------------------------------------------------------------- run check
+
+_StartResponse = Callable[..., Any]
+_Application = Callable[[dict[str, Any], _StartResponse], Iterable[bytes]]
+_NAMED = "HTTP_" + RUN_HEADER.upper().replace("-", "_")
+_READS = ("GET", "HEAD")
+
+
+class RunCheck:
+    """WSGI middleware that refuses a request meant for the server of another run.
+
+    An ordinary launch refuses each request that names a run, and answers every
+    other one as if this class did not exist. The server of a run names itself in
+    each reply. It refuses a request that names another run, and every request
+    once its own run is over.
+
+    With *harness* it also refuses a request that changes data and names no run,
+    because a test client that forgets the header would write to any server. A
+    person who opens an isolated app in a browser sends no header either, so only
+    the server of a test harness turns this on.
+
+    The status is 409, never 421: after a 421 Chromium and Node send the request again.
+    """
+
+    def __init__(self, application: _Application, *, harness: bool = False) -> None:
+        self.application = application
+        self.harness = harness
+
+    def __call__(self, environ: dict[str, Any], start_response: _StartResponse) -> Iterable[bytes]:
+        # Removed, so that the app and an archived copy of this class see an ordinary request.
+        named = environ.pop(_NAMED, None)
+        try:
+            run = current_run() if _state.isolated else None
+        except DatabaseIsolationError:
+            return _refuse_request(start_response, "this server has no usable run")
+        if run is None:
+            if named is None:
+                return self.application(environ, start_response)
+            return _refuse_request(start_response, "this server does not belong to a test run")
+
+        reason = _why_inactive(run)
+        if reason is None and named is None and self.harness and environ["REQUEST_METHOD"] not in _READS:
+            reason = f"a request that changes data must name its run in {RUN_HEADER}"
+            fail_run(run, "handle a request", f"{environ['REQUEST_METHOD']} {environ.get('PATH_INFO', '')}", reason)
+        elif reason is None and named not in (None, run.run_id):
+            reason = "the request names another run"
+        if reason is not None:
+            return _refuse_request(start_response, reason)
+
+        own = [(RUN_HEADER, run.run_id), (PROCESS_HEADER, str(os.getpid()))]
+        names = {name.lower() for name, _ in own}
+
+        def identify(status: str, headers: list[tuple[str, str]], *rest: Any) -> Any:
+            return start_response(status, [*(item for item in headers if item[0].lower() not in names), *own], *rest)
+
+        return self.application(environ, identify)
+
+
+def _refuse_request(start_response: _StartResponse, reason: str) -> list[bytes]:
+    body = json.dumps({"ok": False, "error": {
+        "code": "ANOTHER_RUN", "message": f"Refused before anything was read or changed: {reason}.",
+    }}).encode()
+    start_response("409 Conflict", [
+        ("Content-Type", "application/json"), ("Content-Length", str(len(body))), ("Connection", "close"),
+    ])
+    return [body]

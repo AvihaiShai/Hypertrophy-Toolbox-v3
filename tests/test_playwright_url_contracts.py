@@ -50,7 +50,7 @@ def web_server_block() -> str:
     Matched to the two-space closing brace so the four-space `env: { ... }`
     nested inside does not terminate it early.
     """
-    match = re.search(r"\n  webServer:\s*\{(.*?)\n  \},", read(CONFIG), re.DOTALL)
+    match = re.search(r"\n  webServer:\s*run && \{(.*?)\n  \},", read(CONFIG), re.DOTALL)
     assert match is not None, "playwright.config.ts no longer declares a webServer block"
     return match.group(1)
 
@@ -65,11 +65,9 @@ def test_base_url_is_derived_from_the_resolved_port() -> None:
     """One port produces the base URL; it is not spelled out a second time."""
     config = read(CONFIG)
     assert re.search(r"^const port = resolvePort\(\);$", config, re.MULTILINE)
-    assert re.search(
-        r"^const baseURL = process\.env\.PW_BASE_URL \|\| `http://\$\{DEFAULT_HOST\}:\$\{port\}`;$",
-        config,
-        re.MULTILINE,
-    )
+    assert "\nconst serverURL = `http://${DEFAULT_HOST}:${port}`;\n" in config
+    # Only a reused server has another address: that of the gateway in front of it.
+    assert "\nconst baseURL = reused === undefined ? serverURL : reuseURL();\n" in config
 
 
 def test_test_base_url_is_the_shared_binding() -> None:
@@ -94,13 +92,22 @@ def test_web_server_serves_flask_on_the_resolved_port() -> None:
 
 
 def test_web_server_opens_the_parameterized_database() -> None:
-    assert re.search(r"^\s*DB_FILE: e2eDbPath,$", web_server_block(), re.MULTILINE)
+    assert re.search(r"^\s*DB_FILE: run\.database,$", web_server_block(), re.MULTILINE)
     assert re.search(r"^\s*HT_RUNTIME_DIR: run\.runtime,$", web_server_block(), re.MULTILINE)
-    config = read(CONFIG)
-    assert re.search(r"^const run = prepareRun\(\);$", config, re.MULTILINE)
-    assert re.search(r"^const e2eDbPath = run\.database;$", config, re.MULTILINE), (
+    assert "\nconst run = reused === undefined ? prepareRun() : undefined;\n" in read(CONFIG), (
         "the e2e DB path stopped coming from the session's isolation run"
     )
+
+
+def test_a_running_server_is_reused_only_through_the_gateway() -> None:
+    """`webServer` would start one if nothing answers, or accept any that does (#1031)."""
+    config = read(CONFIG)
+    assert re.findall(r"reuseExistingServer: (.*),", config) == ["false"]
+    assert "\nconst reused = isReusing() ? prepareReuse(serverURL) : undefined;\n" in config
+
+
+def test_every_request_names_the_run() -> None:
+    assert "    extraHTTPHeaders: { [RUN_HEADER]: process.env.HT_RUN_ID ?? '' },\n" in use_block()
 
 
 def test_web_server_starts_through_the_run_owner() -> None:
@@ -119,24 +126,27 @@ def test_a_disagreeing_base_url_is_rejected_rather_than_ranked() -> None:
     A precedence rule is something a caller has to remember. A throw is not.
     """
     config = read(CONFIG)
-    assert "PW_BASE_URL (${baseURL}) and the resolved port (${port}) disagree" in config
+    assert "PW_BASE_URL (${declared.origin}) and the resolved port (${port}) disagree" in config
     assert re.search(r"if \(process\.env\.PW_BASE_URL\) \{", config)
 
 
 @pytest.mark.parametrize(
     ("name", "pattern"),
     [
-        ("port", r"^const DEFAULT_PORT = 5000;$"),
+        ("port", r"^const DEFAULT_PORT = 5070;$"),
         ("host", r"^const DEFAULT_HOST = '127\.0\.0\.1';$"),
         (
             "CI artifacts root",
-            r"^const artifactsRoot = process\.env\.TEST_ARTIFACTS_DIR \?\? \(process\.env\.CI \? 'artifacts' : ",
+            r"^const artifactsRoot = process\.env\.TEST_ARTIFACTS_DIR\n  \?\? \(process\.env\.CI \? 'artifacts' : ",
         ),
         ("workers", r"^const configuredWorkers = Number\(process\.env\.PW_WORKERS \?\? '1'\);$"),
     ],
 )
 def test_unset_environment_keeps_the_previous_defaults(name: str, pattern: str) -> None:
-    """Parameterizing must not have moved the default for anyone who sets nothing."""
+    """Parameterizing must not have moved the default for anyone who sets nothing.
+
+    The port moved on purpose in #1031: 5000 belongs to the owner's own app.
+    """
     assert re.search(pattern, read(CONFIG), re.MULTILINE), f"the default {name} changed"
 
 

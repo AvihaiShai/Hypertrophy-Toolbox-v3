@@ -11,7 +11,6 @@ import stat
 import subprocess
 import sys
 import tempfile
-from threading import Thread
 import zipfile
 
 
@@ -19,7 +18,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.append(str(ROOT / "scripts"))
 
-from launcher_isolation import isolated_run, join_run, run_paths  # noqa: E402
+from launcher_isolation import isolated_run, run_paths  # noqa: E402
+import run_server  # noqa: E402
 
 OUTPUT = ROOT / "artifacts/design-736/step5-review/contrast-preparation"
 BROWSER = HERE / "contrast-probe.cjs"
@@ -117,12 +117,21 @@ def materialize(run, oid, phase, node, assert_incoming):
                        stdout=log, stderr=subprocess.STDOUT)
     require(database.is_file(), "Stock seeder did not create the private database")
     with (run / "server.log").open("w", encoding="utf-8") as log:
-        return subprocess.run([sys.executable, "-B", str(Path(__file__).resolve()),
-                               "--serve-private", str(run), "--node", node],
-                              cwd=source, env=env, stdout=log, stderr=subprocess.STDOUT).returncode
+        command = [sys.executable, "-B", str(Path(__file__).resolve()), "--serve-private", str(run)]
+        try:
+            with run_server.serving(command, env, cwd=source, stdout=log, stderr=subprocess.STDOUT) as server:
+                with (run / "browser.log").open("w", encoding="utf-8") as browser_log:
+                    return server.run_client([node, str(BROWSER), server.port.url, str(run)], env, timeout=1200,
+                                             cwd=ROOT, stdout=browser_log, stderr=subprocess.STDOUT)
+        except subprocess.TimeoutExpired as error:
+            # scripts/contrast_ci/verify.py recognizes the limit by this name and exit code.
+            log.seek(0, os.SEEK_END)
+            log.write(f"subprocess.TimeoutExpired: {error}\n")
+            return 1
 
 
-def serve_private(run, node):
+def serve_private(run):
+    """The server process that ``materialize()`` starts."""
     source, runtime, database = private_paths(run)
     require(Path.cwd().resolve() == source, "Expected the archived source as working directory")
     require(database.is_file() and Path(os.environ["DB_FILE"]).resolve() == database
@@ -133,41 +142,14 @@ def serve_private(run, node):
     require((manifest["source"], manifest["runtime"], manifest["database"]) ==
             (str(source), str(runtime), str(database)), "Private fixture manifest mismatch")
 
-    join_run(database, runtime, source)
-    sys.path.insert(0, str(source))
-    from utils import config, runtime_paths
-    from utils.runtime_init import init_runtime
-
-    require(Path(config.DB_FILE).resolve() == database and runtime_paths.runtime_root() == runtime,
-            "Archived runtime or database resolved outside the private fixture")
-    require(init_runtime().database_path.resolve() == database, "Runtime initialized an unexpected DB")
-    import app
-    from werkzeug.serving import make_server
-
-    require(Path(app.__file__).resolve() == source / "app.py", "Unexpected app source")
-    application = app.create_app()
+    application = run_server.load_app(source, database, runtime).create_app()
 
     @application.get("/__contrast_fixture")
     def identity():
         return {key: manifest[key] for key in ("head", "phase", "root", "source", "runtime", "database")}
 
-    server = make_server("127.0.0.1", 0, application, threaded=True)
-    try:
-        require(server.server_port >= 1024 and server.server_port not in (5000, 5060, 5061),
-                "Refusing a known application port")
-        base = f"http://127.0.0.1:{server.server_port}"
-        write_json(run / "identity.json", {**identity(), "base_url": base})
-        thread = Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            with (run / "browser.log").open("w", encoding="utf-8") as log:
-                return subprocess.run([node, str(BROWSER), base, str(run)], cwd=ROOT,
-                                      stdout=log, stderr=subprocess.STDOUT, timeout=1200).returncode
-        finally:
-            server.shutdown()
-            thread.join()
-    finally:
-        server.server_close()
+    write_json(run / "identity.json", {**identity(), "base_url": run_server.served_url()})
+    run_server.serve(application, source, database, runtime)
 
 
 def matched_cases(comparison, outcomes):
@@ -207,10 +189,9 @@ def main():
     parser.add_argument("--assert-incoming", action="store_true",
                         help="Apply the shipping thresholds to incoming and report measured contrast failures")
     parser.add_argument("--serve-private", type=Path, help=argparse.SUPPRESS)
-    parser.add_argument("--node", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.serve_private:
-        return serve_private(args.serve_private, args.node)
+        return serve_private(args.serve_private)
 
     require(Path.cwd().resolve() == ROOT, "Launch from the repository root")
     require(args.incoming == HOME_SQUASH, f"--incoming must be the verified Home squash {HOME_SQUASH}")

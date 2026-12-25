@@ -122,7 +122,7 @@ the owner starts the app, behaves as before.
 | Run one command | `scripts/run_isolated.py exec [--seed functional\|visual] -- <command>` |
 | Pytest | Nothing. `tests/conftest.py` makes one run per session and its workers join it |
 | Browser tests | `npm run test:e2e`. See [`docs/E2E_TESTING.md`](../../docs/E2E_TESTING.md#isolation-runs) |
-| A Python launcher | `isolated_run()` in `scripts/launcher_isolation.py` |
+| A Python launcher | `isolated_run()` in `scripts/launcher_isolation.py`. It serves the app through `serving()`, `load_app()` and `serve()` in `scripts/run_server.py` |
 | A Node script | `startIsolatedApp()` in `scripts/isolated-app.cjs` |
 
 - A run is always a **new** folder. `private/` holds the database and runtime, and is deleted
@@ -135,10 +135,17 @@ the owner starts the app, behaves as before.
 - An audit hook backs these checks up. It cannot see SQL `ATTACH` or other programs.
 - A refusal that code swallows still fails: it is recorded in the run's `refusals-*.jsonl`, the
   process ends with exit code 86, pytest fails the test, and `run_isolated.py`, the npm runner and
-  the launchers return 86. A direct `npx playwright test` only records a refusal in its server
-  (until PR 2 of #1031). A test that expects a refusal uses `expected_refusal()`. Never remove a
-  marker to get past one.
-- `PW_REUSE_SERVER=1` is not covered yet. Leave it unset.
+  the launchers return 86. A direct `npx playwright test` fails the test that caused it. A test
+  that expects a refusal uses `expected_refusal()`. Never remove a marker to get past one.
+- **A test server belongs to its run.** `RunCheck` wraps the whole app in `create_app()`. The
+  server of a run names itself in the reply headers `X-HT-Run` and `X-HT-Process`. A request that
+  names another run gets status 409 before Flask sees it, also from the owner's app. Every request
+  is refused once the run is over. In an ordinary launch without that request header nothing changes.
+- **Serve an app for a test only through `scripts/run_server.py`.** Its owner holds the port until
+  the test client has gone, so no other server can answer in between. It refuses port 5000, an
+  archive without `create_app()` and an app that uses other paths. It also refuses a write that
+  names no run. `tests/test_run_server.py` fails for a tool that starts a server another way.
+- A run ID is public. The token it comes from is not: never print it or put it in a report.
 
 This prevents accidents. It is not a security boundary.
 
@@ -224,6 +231,8 @@ fails `tests/test_catalog_upgrade.py`.
 | `TESTING` | unset | Set to `'1'` by `tests/conftest.py`. Also [isolates](#isolation-of-tests-agents-and-tools-utilsdb_isolationpy) the process |
 | `HT_DB_ISOLATION` | unset | `required` isolates the process. Any other value is an error |
 | `HT_ISOLATION_RUN`, `HT_ISOLATION_TOKEN` | unset | Set by a run's requester for its children. Never set or print them by hand |
+| `HT_RUN_ID` | unset | The public ID of that run. A browser script sends it as `X-HT-Run` |
+| `HT_SERVER_SOCKET`, `HT_SERVER_REQUESTER` | unset | From a run's owner to its server: the open port, and the process whose end frees it |
 | `MAX_EXPORT_ROWS` | `1000000` | Export cap |
 
 ## Startup sequence (`init_runtime()`, `utils/runtime_init.py`)

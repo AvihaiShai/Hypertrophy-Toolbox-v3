@@ -6,7 +6,7 @@ Use a clean checkout with the required source revisions in its local Git history
 
 Copy the seven probes into their expected ignored locations. The copy command verifies each tracked SHA-256, keeps matching files in place and stops on a conflicting file. The working directory uses the first twelve digits of the launcher’s SHA-256. The shared ordinary-browser helper keeps its original location. The tracked probes use pinned LF line endings.
 
-The launchers at `443d833a` and `720539ad` reproduce the original receipts under `matrix-preparation`. The current launcher uses a separate directory and checks for Node explicitly before starting a run. `matrix.cjs` now expects the database in the run’s `private/` folder (#1031). The other five probe hashes and all measurement code match the original paired run. Capture both arms with the current launcher for a new matched receipt.
+The launchers at `443d833a` and `720539ad` reproduce the original receipts under `matrix-preparation`. The current launcher uses a separate directory and checks for Node explicitly before starting a run. `matrix.cjs` now expects the database in the run’s `private/` folder and names the run in every request, and the launcher serves the archive through `scripts/run_server.py` (#1031). The other five probe hashes and all measurement code match the original paired run. Capture both arms with the current launcher for a new matched receipt.
 
 ```powershell
 $python = '.\.venv\Scripts\python.exe'

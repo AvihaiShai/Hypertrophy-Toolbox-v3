@@ -16,7 +16,8 @@
  * throwaway DB before Flask opens it — the functional seed wipes user-state and
  * would leave this spec with no rows.
  */
-import { test, expect, Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './run-guard';
 import { ROUTES } from './fixtures';
 import {
   collectUnloadedImages,

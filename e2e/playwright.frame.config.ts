@@ -9,7 +9,8 @@ const NO_CHECK = 'no-frame-check-selected';
 /**
  * The config of every frame-check route (#736, R21): one worker, no retries and the
  * launcher's own scratch server, never a reused one. `e2e/scripts/run_frame_check.py`
- * names the route's check file in FRAME_CHECK.
+ * starts that server and names the route's check file in FRAME_CHECK. A check that is
+ * started by hand has no server, so its global setup stops it.
  */
 export function frameConfig(check: string | undefined) {
   if (check !== undefined && !/^[\w-]+\.check\.ts$/.test(check)) {
@@ -38,12 +39,6 @@ export function frameConfig(check: string | undefined) {
     use: { ...defaults.use, baseURL },
     outputDir,
     globalSetup: './global-setup.ts',
-    webServer: run && baseURL ? {
-      command: `"${process.env.FRAME_PYTHON}" "${process.env.FRAME_SERVER}" --serve`,
-      cwd: process.env.FRAME_SOURCE,
-      url: new URL('/__frame_identity', baseURL).href,
-      reuseExistingServer: false,
-    } : undefined,
   });
 }
 

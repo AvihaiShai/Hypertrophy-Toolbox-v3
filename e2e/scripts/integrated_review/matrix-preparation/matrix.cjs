@@ -224,6 +224,9 @@ async function inspectControls(page, route) {
   return { receipts, activation };
 }
 
+// The server refuses a write that does not name its isolation run.
+const RUN_HEADERS = { 'X-HT-Run': process.env.HT_RUN_ID };
+
 async function main() {
   const run = path.resolve(process.argv[2]);
   assert.equal(path.dirname(run), __dirname);
@@ -244,7 +247,8 @@ async function main() {
   assert.equal(id.status, 200);
   assert.deepEqual(await id.json(), identity);
   const profile = await fetch(`${base}/api/user_profile`, { method: 'POST', redirect: 'error',
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: JSON.stringify(demographics) });
+    headers: { ...RUN_HEADERS, 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+    body: JSON.stringify(demographics) });
   assert.equal(profile.status, 200);
   assert.equal((await profile.json()).ok, true);
 
@@ -267,7 +271,7 @@ async function main() {
 
   async function scenario(route, viewport, theme, scale, key, work) {
     const context = await browser.newContext({ baseURL: base, viewport, ...configuration, colorScheme: theme,
-      serviceWorkers: 'block' });
+      serviceWorkers: 'block', extraHTTPHeaders: RUN_HEADERS });
     try {
       const external = [];
       await context.route('**/*', request => {

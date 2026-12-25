@@ -15,6 +15,7 @@ from utils.database import DatabaseHandler  # noqa: E402
 from utils.auto_backup import (  # noqa: E402
     SnapshotError, SnapshotSkip, describe_quarantine, describe_snapshot, prepare_erase,
 )
+from utils.db_isolation import RunCheck  # noqa: E402
 from utils.schema_registry import drop_all_owned_tables, run_all_initializers  # noqa: E402
 from routes.workout_log import workout_log_bp  # noqa: E402
 from routes.weekly_summary import weekly_summary_bp  # noqa: E402
@@ -210,7 +211,9 @@ def create_app(config_overrides: Mapping[str, Any] | None = None) -> Flask:
     """
     app = Flask(__name__)
     app.url_map.strict_slashes = False  # This makes Flask handle URLs with or without trailing slashes
-    app.wsgi_app = ProxyFix(app.wsgi_app)
+    # RunCheck refuses a request that names a test run, unless this server belongs to
+    # that run. A browser names none, so an ordinary launch answers it as before.
+    app.wsgi_app = ProxyFix(RunCheck(app.wsgi_app))
 
     # Production optimizations when running as frozen executable
     if getattr(sys, 'frozen', False):
