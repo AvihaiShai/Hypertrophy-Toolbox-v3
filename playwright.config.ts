@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { chromiumOptions } from './scripts/playwright-browser.cjs';
 import { isListing, prepareRun, refuseUsedOutputs, requireRepositoryRoot } from './scripts/playwright-run.cjs';
-import { RUN_HEADER, isReusing, prepareReuse, requireLocalOrigin, reuseURL } from './scripts/run-identity.cjs';
+import { RUN_HEADER, isReusing, keepProcessTo, prepareReuse, requireLocalOrigin, reuseURL } from './scripts/run-identity.cjs';
 
 requireRepositoryRoot();
 
@@ -66,6 +66,8 @@ if (process.env.PW_BASE_URL) {
 const reused = isReusing() ? prepareReuse(serverURL) : undefined;
 const run = reused === undefined ? prepareRun() : undefined;
 const baseURL = reused === undefined ? serverURL : reuseURL();
+/* Before Playwright loads a spec, because a spec can already send something then. */
+keepProcessTo(baseURL);
 /* CI keeps one fixed results path, because its jobs upload it and every runner starts empty. */
 const artifactsRoot = process.env.TEST_ARTIFACTS_DIR
   ?? (process.env.CI ? 'artifacts' : path.join(run?.folder ?? reused ?? '', 'reports'));

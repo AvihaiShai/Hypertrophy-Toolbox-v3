@@ -394,6 +394,7 @@ const baseURL = reused ? identity.reuseURL() : process.env.SERVER_URL;
 const reporter = [['json', { outputFile: path.join(__dirname, 'reports', 'results.json') }], ['html', { outputFolder: path.join(__dirname, 'reports', 'report'), open: 'never' }],
   ['junit', { outputFile: path.join(__dirname, 'reports', 'junit.xml') }]];
 const outputDir = path.join(__dirname, 'reports', 'results');
+identity.keepProcessTo(baseURL);
 refuseUsedOutputs({ outputDir, reporters: reporter });
 module.exports = {
   testDir: path.join(__dirname, 'e2e'), workers: Number(process.env.WORKERS ?? 1), fullyParallel: true, reporter, outputDir,
@@ -403,7 +404,7 @@ module.exports = {
 `;
 
 /** Run *spec* with the shared fixtures. Returns the exit code and the error of each test, or null. */
-async function session(server, spec, extra = {}) {
+async function session(server, spec, extra = {}, options = []) {
   fs.mkdirSync(path.join(folder, 'e2e'));
   fs.writeFileSync(path.join(folder, 'playwright.config.cjs'), SESSION_CONFIG);
   fs.writeFileSync(path.join(folder, 'e2e', 'probe.spec.cjs'), `
@@ -411,7 +412,7 @@ async function session(server, spec, extra = {}) {
     ${spec}`);
   const shell = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:PW_|HT_|DB_FILE$|CI$|NODE_TEST)/i.test(name)));
   const child = spawn(
-    process.execPath, [require.resolve('@playwright/test/cli'), 'test', '-c', path.join(folder, 'playwright.config.cjs')],
+    process.execPath, [require.resolve('@playwright/test/cli'), 'test', '-c', path.join(folder, 'playwright.config.cjs'), ...options],
     { cwd: ROOT, env: { ...shell, SERVER_URL: server.origin, ...extra }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 },
   );
   let output = '';
@@ -426,7 +427,7 @@ async function session(server, spec, extra = {}) {
   const specsOf = suite => [...suite.specs, ...(suite.suites ?? []).flatMap(specsOf)];
   const specs = report.suites.flatMap(specsOf);
   const tests = Object.fromEntries(specs.map(({ title, tests: [{ results }] }) => [
-    title, results[0].errors.length ? results[0].errors.map(({ message }) => message).join('\n') : null,
+    title, results[0]?.errors.length ? results[0].errors.map(({ message }) => message).join('\n') : null,
   ]));
   return { code, output: output + report.errors.map(({ message }) => message).join('\n'), tests };
 }
@@ -629,7 +630,7 @@ for (const [name, { status, send: call, scheme = true }] of Object.entries(AWAY)
     assert.match(tests.one, /Refused during this test:[^]*\/away \(a redirect leads to another server\)/);
     assert.doesNotMatch(tests.one, /the target is still there/);
     assert.match(tests.two, /lost its server, so nothing more is sent/);
-    // The client did not even try, so keepToServer() had nothing to stop.
+    // The client did not even try, so keepProcessTo() had nothing to stop.
     assert.deepEqual(failures().map(({ operation }) => operation), [SERVER_LOST]);
     assert.deepEqual(other.requests, []);
     assert.ok(!server.requests.some(({ url }) => ['/erase-data', '/later'].includes(url)));
@@ -703,6 +704,9 @@ const IN_PAGE = {
   'a page address': "await page.goto(OTHER + '/x').catch(() => {});",
   'a page address after a redirect': "await page.goto('/302').catch(() => {});",
   'fetch() in a page': "await page.evaluate(url => fetch(url, { method: 'POST', mode: 'no-cors', body: 'value' }).catch(() => {}), OTHER + '/x');",
+  'an encrypted request of a page': "await page.evaluate(url => fetch(url, { method: 'POST', mode: 'no-cors' }).catch(() => {}), OTHER.replace('http', 'https') + '/x');",
+  'an encrypted request of a page to a name': `
+    await page.evaluate(url => fetch(url, { mode: 'no-cors' }).catch(() => {}), OTHER.replace('http://127.0.0.1', 'https://localhost') + '/x');`,
   'a socket of a page': `await page.evaluate(url => new Promise(resolve => {
     const socket = new WebSocket(url);
     socket.onopen = socket.onerror = resolve;
@@ -749,13 +753,42 @@ test('a test process never reaches another server, and every attempt fails its t
   assertStopped(result, names);
 });
 
-test('a browser never reaches another server, and every attempt fails its test', async () => {
-  const names = Object.keys(IN_PAGE);
-  const result = await detours(`${IN_CHROME}\n${SUBMIT}\n${Object.entries(IN_PAGE).map(([name, body]) =>
-    `test(${JSON.stringify(name)}, async ({ page, browser, baseURL }) => { await page.goto('/'); ${body} });`).join('\n')}\n${LAST}`, own());
-  assertStopped(result, names);
-  assert.match(result.tests['a form after a redirect with status 307'], /POST http:\/\/127\.0\.0\.1:\d+\/x/);
+for (const [name, options] of [['runs', []], ['only lists', ['--list']]]) {
+  test(`a spec that sends something while Playwright loads it reaches nothing, when the session ${name} the tests`, async () => {
+    const other = Object.assign(await standIn(), { headers: {} });
+    const server = await standIn();
+    const { code, output } = await session(server, `
+      const sent = [fetch('${other.origin}/import', { method: 'POST' }).catch(() => {})];
+      test.describe('group', () => {
+        sent.push(fetch('${other.origin}/describe', { method: 'POST' }).catch(() => {}));
+        test('one', async () => { await Promise.all(sent); });
+      });`, own(), options);
+    assert.match(output, /probe\.spec\.cjs/);
+    assert.deepEqual(other.requests, []);
+    assert.ok(failures().some(({ operation }) => operation === 'send a request to another server'));
+    if (!options.length) assert.equal(code, 1, output);
+  });
+}
+
+test('listing tests creates no folder for a run that has not started', async () => {
+  const [server, other] = [await standIn(), await standIn()];
+  const missing = path.join(folder, 'later');
+  cleanups.push(identity.keepProcessTo(server.origin, { ...env, HT_ISOLATION_RUN: missing }));
+  await assert.rejects(fetch(other.origin));
+  assert.deepEqual(other.requests, []);
+  assert.ok(!fs.existsSync(missing));
 });
+
+// Two sessions, so that neither comes near its time limit on a slow computer.
+for (const [what, isChosen] of [['a form', name => name.startsWith('a form')], ['anything else', name => !name.startsWith('a form')]]) {
+  test(`a browser never reaches another server with ${what}, and every attempt fails its test`, async () => {
+    const names = Object.keys(IN_PAGE).filter(isChosen);
+    const result = await detours(`${IN_CHROME}\n${SUBMIT}\n${names.map(name =>
+      `test(${JSON.stringify(name)}, async ({ page, browser, baseURL }) => { await page.goto('/'); ${IN_PAGE[name]} });`).join('\n')}\n${LAST}`, own());
+    assertStopped(result, names);
+    if (what === 'a form') assert.match(result.tests['a form after a redirect with status 307'], /POST http:\/\/127\.0\.0\.1:\d+\/x/);
+  });
+}
 
 test('in reuse mode neither a client nor a page gets past the gateway to the running server', async () => {
   const result = await detours(`${IN_CHROME}
@@ -789,15 +822,15 @@ test('the editor may lend its browser, and nothing else on this computer is allo
     cleanups.push(() => socket.destroy());
   });
   const [server, editor, other] = [await standIn(), await standIn(), await standIn()];
-  const { stop } = await identity.keepToServer(
+  const release = identity.keepProcessTo(
     server.origin, { ...env, PW_TEST_CONNECT_WS_ENDPOINT: editor.origin.replace('http://127.0.0.1', 'ws://localhost') },
   );
-  cleanups.push(stop);
+  cleanups.push(release);
   assert.equal(await connects(server.origin), 'connected');
   assert.equal(await connects(editor.origin), 'connected');
   assert.match(await connects(other.origin), /Nothing was sent to 127\.0\.0\.1:\d+: a test may only use the server of its own run/);
   assert.equal(failures().length, 1);
-  stop();
+  release();
   assert.equal(await connects(other.origin), 'connected');
 });
 

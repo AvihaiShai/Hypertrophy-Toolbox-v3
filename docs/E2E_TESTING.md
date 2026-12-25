@@ -62,11 +62,12 @@ later session cannot overwrite its results. The folder's path is printed.
   the session fails. If the app dies, its port stays taken until the session ends, and the app is
   not started again.
 - A test process and its browser reach only the server of their own run, whatever address a spec,
-  a page or a redirect names. An attempt to reach another server on this computer, or to write to
-  any other, fails the test and the session. The browser's own reads from the internet fail
-  without a record. To answer for another site, use `page.route()`. Never set `launchOptions` in a
-  spec, because the rule for the browser is in there. "Show browser" in the VS Code extension uses
-  the editor's browser, which has no such rule.
+  a page or a redirect names, also while Playwright only loads or lists the specs. An attempt to
+  reach another server on this computer fails the test or the session. Nothing in the browser
+  reaches the internet either, but only an unencrypted write there is recorded. To answer for
+  another site, use `page.route()`. Never set `launchOptions` in a spec, because the rule for the
+  browser is in there. "Show browser" in the VS Code extension uses the editor's browser, which
+  has no such rule.
 - The page sends the header by itself, and so do `request`, `page.request` and contexts that a spec
   creates. Node's own `fetch` in a spec does not. The server refuses such a write, and the test fails.
 - `--last-failed` finds no earlier result in the new folder and runs every test. Add

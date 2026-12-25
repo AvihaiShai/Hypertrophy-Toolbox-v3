@@ -99,10 +99,14 @@ const describe = failures => failures.map(item => `  ${item.operation}: ${item.p
 const REPLY_RECEIVED = 'http.client.response.finish';
 const identityChecks = new WeakSet();
 
+const connectAnywhere = net.Socket.prototype.connect;
+/** The connection of a request that keepProcessTo() does not stop. */
+const createConnection = ({ host, port }) => connectAnywhere.call(new net.Socket(), { host, port });
+
 /** Request one address without following a redirect. Resolves to the status and the headers. */
 function ask(origin, headers) {
   return new Promise((resolve, reject) => {
-    const request = http.get(origin, { agent: false, headers, timeout: ANSWER_MS }, response => {
+    const request = http.get(origin, { createConnection, headers, timeout: ANSWER_MS }, response => {
       response.resume();
       response.once('end', () => resolve({ status: response.statusCode, headers: response.headers }));
       response.once('error', reject);
@@ -190,7 +194,7 @@ async function requireOwnServer(origin, env = process.env) {
  * After that the request clients of this process send nothing more. route.fetch() and the page
  * itself are not stopped before the test ends, but the test and the session fail all the same.
  *
- * A redirect to another server counts as a wrong reply, and its target is removed. keepToServer()
+ * A redirect to another server counts as a wrong reply, and its target is removed. keepProcessTo()
  * would stop the request that follows it, but here it is clear that the own server sent it.
  */
 function checkReplies(client, origin, env = process.env) {
@@ -244,63 +248,84 @@ const ELSEWHERE = 'send a request to another server';
 const ONLY_OWN = 'a test may only use the server of its own run';
 const isThisComputer = host => /^(?:localhost|127(?:\.\d+){3}|0\.0\.0\.0|\[?::1\]?)$/i.test(host);
 
-/**
- * Keep this process and its browsers at the server at *origin*, whatever address a test gets hold of.
- *
- * In this process every connection to another address fails before it starts. That covers the
- * request clients, route.fetch() and Node's own fetch(), and each step of a redirect.
- *
- * A browser follows redirects without asking anyone here. So *browserArgs* make it look up every
- * other address at a listener of this process, which reads the request, records it and hangs up.
- * It leaves out reads from other computers, because Chrome sends some of its own.
- *
- * Returns *browserArgs* and *stop*, which undoes it.
- */
-async function keepToServer(origin, env = process.env) {
-  const own = new URL(origin);
-  const refuse = target => recordFailure(sessionFolder(env), { operation: ELSEWHERE, path: target, reason: ONLY_OWN });
+function refuse(target, env) {
+  const folder = sessionFolder(env);
+  // While tests are only listed, there is no run, and its folder must not exist before the run starts.
+  // The folder of a reuse session belongs to this session alone, and its first failure creates it.
+  if (env.PW_REUSE_SESSION || fs.existsSync(folder)) recordFailure(folder, { operation: ELSEWHERE, path: target, reason: ONLY_OWN });
+}
 
+/**
+ * Let this process connect to nothing but the server at *origin*. Returns a function that undoes it.
+ *
+ * That covers the request clients, route.fetch() and Node's own fetch(), and each step of a
+ * redirect. Every configuration calls it, because a spec can already send something while
+ * Playwright loads it. ask() and the gateway are exempt: they check the other server themselves.
+ */
+function keepProcessTo(origin, env = process.env) {
+  const own = new URL(origin);
   // With "Show browser" in VS Code, the browser belongs to the editor and is reached through this address.
   const editor = env.PW_TEST_CONNECT_WS_ENDPOINT ? new URL(env.PW_TEST_CONNECT_WS_ENDPOINT) : undefined;
   const isAllowed = ({ path: pipe, host = 'localhost', port }) => Boolean(pipe) ||
     (host === own.hostname && Number(port) === Number(own.port)) ||
     (editor !== undefined && isThisComputer(editor.hostname) && isThisComputer(host) && Number(port) === Number(editor.port));
-  const { prototype } = net.Socket;
-  const { connect } = prototype;
-  prototype.connect = function connectToOwnServer(...given) {
+  const before = net.Socket.prototype.connect;
+  net.Socket.prototype.connect = function connectToOwnServer(...given) {
     // net.connect() passes its arguments on as one list.
     const [first, second] = Array.isArray(given[0]) ? given[0] : given;
     const target = typeof first === 'object' && first !== null ? first
       : Number(first) >= 0 ? { port: first, host: typeof second === 'string' ? second : undefined } : { path: first };
-    if (isAllowed(target)) return connect.apply(this, given);
+    if (isAllowed(target)) return connectAnywhere.apply(this, given);
     const address = `${target.host ?? 'localhost'}:${target.port}`;
-    refuse(address);
+    refuse(address, env);
     const lookup = (name, options, callback) => callback(new Error(`Nothing was sent to ${address}: ${ONLY_OWN}.`));
-    return connect.call(this, { host: 'refused.invalid', port: 1, lookup });
+    return connectAnywhere.call(this, { host: 'refused.invalid', port: 1, lookup });
   };
+  return () => { net.Socket.prototype.connect = before; };
+}
 
-  const listener = http.createServer(request => {
-    const host = request.headers.host ?? '';
-    if (isThisComputer(host.replace(/:\d+$/, '')) || !['GET', 'HEAD'].includes(request.method)) {
-      refuse(`${request.method} http://${host}${request.url}`);
-    }
-    request.socket.destroy();
-  });
-  listener.on('clientError', (error, socket) => socket.destroy());
-  await new Promise((resolve, reject) => {
-    listener.once('error', reject);
-    listener.listen(0, '127.0.0.1', resolve);
-  });
-  listener.unref();
+/**
+ * Keep the browsers of this process at the server at *origin*. Returns *browserArgs*, and *stop*.
+ *
+ * A browser follows redirects without asking anyone here. So the arguments make it look up every
+ * other address at one of two listeners of this process, which record the request and hang up.
+ * One stands for this computer and records everything, also what is encrypted. The other one
+ * stands for the internet, where Chrome sends requests of its own, and records only writes.
+ */
+async function keepBrowserTo(origin, env = process.env) {
+  const own = new URL(origin);
+  const listen = async isRecorded => {
+    const listener = http.createServer(request => {
+      if (isRecorded(request.method)) refuse(`${request.method} http://${request.headers.host}${request.url}`, env);
+      request.socket.destroy();
+    });
+    listener.on('clientError', (error, socket) => {
+      if (error.rawPacket?.length && isRecorded()) refuse('an encrypted request to this computer', env);
+      socket.destroy();
+    });
+    await new Promise((resolve, reject) => {
+      listener.once('error', reject);
+      listener.listen(0, '127.0.0.1', resolve);
+    });
+    listener.unref();
+    return listener;
+  };
+  const here = await listen(() => true);
+  const elsewhere = await listen(method => method !== undefined && !['GET', 'HEAD'].includes(method));
+  const rules = [
+    // The first rule that fits counts. ::* is every address like ::1.
+    `MAP ${own.host} ${own.host}`,
+    ...['localhost', '*.localhost', '127.*', '0.0.0.0', '::*'].map(name => `MAP ${name} 127.0.0.1:${here.address().port}`),
+    `MAP * 127.0.0.1:${elsewhere.address().port}`,
+  ];
   return {
-    // The first rule that fits counts. A proxy would look the address up by itself.
-    browserArgs: [
-      `--host-resolver-rules=MAP ${own.host} ${own.host},MAP * 127.0.0.1:${listener.address().port}`, '--no-proxy-server',
-    ],
+    // A proxy would look the address up by itself.
+    browserArgs: [`--host-resolver-rules=${rules.join(',')}`, '--no-proxy-server'],
     stop: () => {
-      prototype.connect = connect;
-      listener.close();
-      listener.closeAllConnections();
+      for (const listener of [here, elsewhere]) {
+        listener.close();
+        listener.closeAllConnections();
+      }
     },
   };
 }
@@ -453,7 +478,7 @@ async function startGateway({ origin, runId, folder, serverFolder }) {
     const forward = attempt => {
       if (response.destroyed) return;
       const upstream = http.request({
-        host: target.hostname, port: target.port, method: request.method, path: request.url, headers, agent: false,
+        host: target.hostname, port: target.port, method: request.method, path: request.url, headers, createConnection,
       }, reply => {
         copyRefusals();
         const refuse = reason => {
@@ -544,7 +569,7 @@ async function startSession(origin, env = process.env) {
 }
 
 module.exports = {
-  READ_ONLY_SPECS, RUN_HEADER, TEST_HEADER, checkReplies, isReusing, keepToServer, prepareReuse, recordedFailures,
+  READ_ONLY_SPECS, RUN_HEADER, TEST_HEADER, checkReplies, isReusing, keepBrowserTo, keepProcessTo, prepareReuse, recordedFailures,
   requireLocalOrigin, requireOwnServer, requireReadOnlySpecs, reuseURL, sessionFolder, startGateway, startSession,
   watchFailures,
 };

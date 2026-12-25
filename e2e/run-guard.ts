@@ -18,7 +18,8 @@
 import path from 'path';
 import { test as base } from '@playwright/test';
 import {
-  READ_ONLY_SPECS, TEST_HEADER, checkReplies, isReusing, keepToServer, requireOwnServer, sessionFolder, watchFailures,
+  READ_ONLY_SPECS, TEST_HEADER, checkReplies, isReusing, keepBrowserTo, keepProcessTo, requireOwnServer, sessionFolder,
+  watchFailures,
 } from '../scripts/run-identity.cjs';
 
 const originOf = (baseURL: string | undefined) => new URL(baseURL ?? '').origin;
@@ -26,9 +27,13 @@ const originOf = (baseURL: string | undefined) => new URL(baseURL ?? '').origin;
 export const test = base.extend<{ requestOwner: string; ownServer: void }, { onlyOwnServer: string[]; ownReplies: void }>({
   /** The arguments that keep a browser at the server of this run. */
   onlyOwnServer: [async ({}, use, workerInfo) => {
-    const { browserArgs, stop } = await keepToServer(originOf(workerInfo.project.use.baseURL));
+    const origin = originOf(workerInfo.project.use.baseURL);
+    // The configuration already did this for its own address, before Playwright loaded any spec.
+    const release = keepProcessTo(origin);
+    const { browserArgs, stop } = await keepBrowserTo(origin);
     await use(browserArgs);
     stop();
+    release();
   }, { scope: 'worker', auto: true }],
 
   // A spec that sets launchOptions itself would lose them. tests/test_static_replay_contracts.py forbids it.

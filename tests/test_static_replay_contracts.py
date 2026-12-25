@@ -102,6 +102,11 @@ def test_no_test_starts_a_browser_that_could_leave_its_server() -> None:
     assert found == {"run-guard.ts", "playwright.frame.config.ts"}
 
 
+def test_every_configuration_closes_the_way_to_other_servers_before_a_spec_loads() -> None:
+    assert "\nkeepProcessTo(baseURL);\n" in (E2E.parent / "playwright.config.ts").read_text(encoding="utf-8")
+    assert "\n  if (baseURL) keepProcessTo(baseURL);\n" in _read("playwright.frame.config.ts")
+
+
 def test_replay_base_keeps_an_explicit_disable_switch() -> None:
     source = _read("static-replay.ts")
     assert "process.env.PW_STATIC_REPLAY !== '0'" in source
