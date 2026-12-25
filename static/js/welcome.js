@@ -12,6 +12,7 @@
         unsent: 'The erase request could not be sent.',
         refused: 'The erase request was rejected. Your data was not erased by this request.',
         backupFailed: 'The recovery snapshot failed. Your data was kept.',
+        rolledBack: 'The erase failed. Your data was kept.',
         unknown: 'The app could not confirm whether your data was erased. Check your workout plan, logs or recovery backups before trying again.'
     };
     const SKIP_MESSAGES = new Map([
@@ -76,6 +77,9 @@
                 }
                 if (status === 500 && error.code === 'BACKUP_FAILED') {
                     return { type: 'backupFailed' };
+                }
+                if (status === 500 && error.code === 'ERASE_ROLLED_BACK') {
+                    return { type: 'rolledBack' };
                 }
                 return { type: 'unknown' };
             }

@@ -230,7 +230,7 @@ def create_startup_backup(*, require_user_data: bool = False) -> Path | None:
 
 @contextmanager
 def prepare_erase() -> Iterator[tuple[DatabaseHandler | None, Path | SnapshotSkip]]:
-    """Hold the writer reservation from the user-data check through the last drop."""
+    """Hold the writer reservation from the user-data check through the rebuild."""
     with ExitStack() as stack:
         try:
             live = _existing_database()

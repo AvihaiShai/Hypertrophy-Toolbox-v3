@@ -140,7 +140,7 @@ Startup snapshots are disaster recovery. They are never listed in the Backup Cen
 ### When a snapshot is taken
 
 - At startup if you have at least 100 exercises and some saved data, such as a plan, a log, a profile or a saved program. If the snapshot fails, the app logs the failure and still starts.
-- Before **Erase All Data** removes any saved data, even with fewer than 100 exercises. The receipt names the recovery file. If the app cannot check for saved data or save and verify the snapshot, it stops the erase and tells you it kept your data.
+- Before **Erase All Data** removes any saved data, even with fewer than 100 exercises. The receipt names the recovery file. If the app cannot check for saved data or save and verify the snapshot, it stops the erase and tells you it kept your data. If the erase itself fails partway, the app undoes it and tells you the same. If it cannot confirm the result, it says so.
 - Before a new version of the app changes the structure or converts the layout of a populated database. This copy is named `pre_upgrade_<timestamp>.db`, does not count toward the 7, and is never deleted for you.
 
 ### Where the snapshots are

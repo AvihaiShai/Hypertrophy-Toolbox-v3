@@ -41,8 +41,9 @@ Slow queries (>100ms) auto-logged as WARNING (`DatabaseHandler.execute_query`, `
 
 Every schema build goes through one registry, `run_all_initializers()` in
 `utils/schema_registry.py`: `init_runtime()` (`utils/runtime_init.py`) on startup
-(`force_base=False`), `erase_data()` in `app.py` (`force_base=True`), and the test suite's
-`schema_template` in `tests/conftest.py` (`force_base=True`). Neither `app.py` nor
+(`force_base=False`), `erase_data()` in `app.py` (`db=`, inside the transaction that drops the
+tables), and the test suite's `schema_template` in `tests/conftest.py` (`force_base=True`). An
+initializer that receives `db` must not commit, open a connection or swallow a database error. Neither `app.py` nor
 `tests/conftest.py` calls an `add_*_table()` function directly. Root `CLAUDE.md` §2 states the
 current model.
 

@@ -758,7 +758,8 @@ The three tables an erase does **not** drop are `exercises`, `exercise_isolated_
 
 If any of the 16 tables holds a row, Erase requires a verified whole-database snapshot
 in `auto_backup/` beside the database before the first drop, regardless of catalog size.
-A failed check or copy stops Erase. Erase skips the snapshot and rotation when the
+A failed check or copy stops Erase. The drops and the schema rebuild commit together,
+so a failure in either rolls back both. Erase skips the snapshot and rotation when the
 database is missing, all user-state tables are empty or `TESTING=1`. Restore the SQLite
 copy by hand.
 

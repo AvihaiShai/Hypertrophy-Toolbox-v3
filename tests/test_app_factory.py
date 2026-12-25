@@ -506,8 +506,9 @@ def erase_steps(app_module, monkeypatch, tmp_path):
         if isinstance(error, BaseException):
             raise error
 
-    def reinitialize(**kwargs):
-        steps.append(("reinitialize", kwargs))
+    def reinitialize(*, db):
+        # Still inside the drops' transaction, so a failure here can undo them.
+        steps.append(("reinitialize", {"in_transaction": db.connection.in_transaction}))
 
     monkeypatch.setattr(utils.auto_backup, "_snapshot", snapshot)
     monkeypatch.setattr(app_module, "drop_all_owned_tables", drop)
@@ -525,7 +526,7 @@ def test_erase_success_snapshots_then_drops_then_reinitializes(factory_app, eras
     assert body["ok"] is True
     assert body["data"] == {"auto_backup": {"filename": "database_20260101_000000.db"}}
     assert body["message"] == ERASE_MESSAGE
-    assert steps == [("snapshot", {}), ("drop", {}), ("reinitialize", {"force_base": True})]
+    assert steps == [("snapshot", {}), ("drop", {}), ("reinitialize", {"in_transaction": True})]
 
 
 def test_erase_success_without_snapshot_reports_none(factory_app, erase_steps):
@@ -539,7 +540,7 @@ def test_erase_success_without_snapshot_reports_none(factory_app, erase_steps):
     assert [name for name, _ in steps] == ["snapshot", "drop", "reinitialize"]
 
 
-def test_erase_failure_returns_internal_error(factory_app, erase_steps):
+def test_erase_failure_before_the_commit_reports_the_rollback(factory_app, erase_steps):
     steps, state = erase_steps
     state["drop_error"] = RuntimeError("drop failed")
 
@@ -548,8 +549,8 @@ def test_erase_failure_returns_internal_error(factory_app, erase_steps):
     assert response.status_code == 500
     body = response.get_json()
     assert body["ok"] is False
-    assert body["error"]["code"] == "INTERNAL_ERROR"
-    assert body["error"]["message"] == "Failed to erase data"
+    assert body["error"]["code"] == "ERASE_ROLLED_BACK"
+    assert body["error"]["message"] == "The erase failed. Your data was kept."
     assert [name for name, _ in steps] == ["snapshot", "drop"]
 
 

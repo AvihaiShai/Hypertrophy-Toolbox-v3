@@ -143,12 +143,13 @@ _SCHEMA_UPGRADE_THEN_INITIALIZERS = (
     "behind the verified pre-upgrade backup; the owner exempted schema setup by function name."
 )
 _SCHEMA_INITIALIZER = (
-    "Schema setup (review record: Outside the fix list). Runs at startup and after Erase, one "
-    "committed statement at a time, except inside migration_transaction during a layout rebuild "
-    "or a protected-catalog upgrade, which commits once; each statement can be re-run, and at "
+    "Schema setup (review record: Outside the fix list). Runs at startup, one committed "
+    "statement at a time, except inside migration_transaction during a layout rebuild or a "
+    "protected-catalog upgrade, which commits once. Erase runs it inside the transaction that "
+    "drops the tables (#1026). Each statement can be re-run, and at "
     "startup of an existing database that holds rows, a pending table, column or layout change "
     "runs behind the verified pre-upgrade backup (a first launch from the seed and the rebuild "
-    "after Erase do not use that backup); the owner exempted schema setup by function name."
+    "in Erase do not use that backup); the owner exempted schema setup by function name."
 )
 _EXCLUSIVE_BRANCHES = (
     "Safe as it is (review record). One write per call: its writes sit in mutually exclusive "

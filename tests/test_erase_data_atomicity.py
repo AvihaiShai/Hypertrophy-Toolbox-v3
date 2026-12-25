@@ -250,13 +250,13 @@ def test_failed_drop_leaves_every_owned_table_and_row(
     caplog.set_level(logging.ERROR)
     response = client.post("/erase-data", json=ERASE_BODY)
 
-    # The existing 500 envelope, unchanged.
     assert response.status_code == 500
+    message = "The erase failed. Your data was kept."
     assert _without_request_id(response.get_json()) == {
         "ok": False,
         "status": "error",
-        "message": "Failed to erase data",
-        "error": {"code": "INTERNAL_ERROR", "message": "Failed to erase data"},
+        "message": message,
+        "error": {"code": "ERASE_ROLLED_BACK", "message": message},
     }
 
     # The 500 came from the foreign-key failure, not from some earlier refusal.
@@ -316,7 +316,7 @@ def test_erase_succeeds_after_the_guard_row_is_removed(
         "data": {"auto_backup": None, "auto_backup_skipped": "testing"},
         "message": ERASE_MESSAGE,
     }
-    assert rebuild_calls == [{"force_base": True}]
+    assert [list(call) for call in rebuild_calls] == [["db"]]
     # The drop phase; the rebuild that follows issues drops of its own.
     second_drops = _drops(statements[first_request:])[: len(OWNED_TABLES_DROP_ORDER)]
     assert [record.query for record in second_drops] == [

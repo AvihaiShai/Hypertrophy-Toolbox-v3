@@ -294,8 +294,16 @@ these steps.
 
 If the check or snapshot fails, Erase returns HTTP 500 `BACKUP_FAILED` before dropping any
 table. Home shows “The recovery snapshot failed. Your data was kept.” The previous snapshots
-stay intact. A failure during step 2 also leaves every table and its data in place. A failure
-in step 3 can still leave tables missing.
+stay intact.
+
+Steps 2 and 3 share one transaction. If either fails, Erase rolls both back and returns
+HTTP 500 `ERASE_ROLLED_BACK`. Home shows “The erase failed. Your data was kept.” A process
+that stops before the commit leaves the old data in place too. If the commit or the rollback
+itself fails, Erase returns HTTP 500 `INTERNAL_ERROR` and claims neither result. The database
+then holds either all the old data or the complete empty schema.
+
+When the database file is missing, Erase builds the new schema in one transaction. If that
+fails, it returns `INTERNAL_ERROR` and leaves an empty file, which the next start fills.
 
 The reset removes workout plans and logs, progression goals, volume plans, Backup Center
 snapshots, body composition measurements, profile information, saved lifts, preferences,
@@ -306,7 +314,7 @@ Before confirmation, Cancel, Close, Escape and an outside click dismiss the dial
 focus to Erase All Data. After confirmation the dialog keeps focus inside, shows “Erasing data…”
 and gives the client 30 seconds to receive a result. Home allows a fresh confirmation if the
 request never went out or returned a direct HTTP 400 `VALIDATION_ERROR` or HTTP 500
-`BACKUP_FAILED`. A redirect, unexpected reply or expired wait after dispatch produces an
+`BACKUP_FAILED` or `ERASE_ROLLED_BACK`. A redirect, unexpected reply or expired wait after dispatch produces an
 unconfirmed result. A dispatched erase can
 still complete after the wait ends. The result stays visible by Data Management and Erase stays
 unavailable on that document while the user checks their data or recovery backups.

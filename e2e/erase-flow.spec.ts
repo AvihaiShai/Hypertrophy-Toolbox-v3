@@ -384,13 +384,15 @@ test('a held request blocks duplicate activation, all dismissal paths and keeps 
     }
   });
 
-test.describe('Erase snapshot failure', () => {
+for (const { name, code, message } of [
+  { name: 'a failed backup', code: 'BACKUP_FAILED', message: 'The recovery snapshot failed. Your data was kept.' },
+  { name: 'a rolled-back erase', code: 'ERASE_ROLLED_BACK', message: 'The erase failed. Your data was kept.' },
+]) test.describe(`Erase stopped by ${name}`, () => {
   test.use({ consoleAllowlist: { expected: failedEraseConsole(500) } });
-  test('a failed backup keeps the data and allows a fresh confirmation', async ({ page, baseURL }) => {
-    const message = 'The recovery snapshot failed. Your data was kept.';
+  test('keeps the data and allows a fresh confirmation', async ({ page, baseURL }) => {
     const sent = await mockErase(page, baseURL!, (route, attempt) => attempt
       ? route.fulfill({ json: eraseSuccess(TEST_SNAPSHOT) })
-      : route.fulfill({ status: 500, json: eraseError('BACKUP_FAILED', message) }));
+      : route.fulfill({ status: 500, json: eraseError(code, message) }));
     await loadHome(page, baseURL!, 390, 844, 'light');
     const documents = trackDocuments(page);
     await openErase(page);

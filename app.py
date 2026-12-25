@@ -16,6 +16,7 @@ from utils.auto_backup import (  # noqa: E402
     SnapshotError, SnapshotSkip, describe_quarantine, describe_snapshot, prepare_erase,
 )
 from utils.db_isolation import RunCheck  # noqa: E402
+from utils.plan_action_transaction import plan_action_transaction  # noqa: E402
 from utils.schema_registry import drop_all_owned_tables, run_all_initializers  # noqa: E402
 from routes.workout_log import workout_log_bp  # noqa: E402
 from routes.weekly_summary import weekly_summary_bp  # noqa: E402
@@ -171,6 +172,30 @@ def inject_recovery_notice():
 _erase_lock = Lock()
 
 
+class EraseRolledBack(Exception):
+    """Erase failed before its commit and the rollback succeeded."""
+
+
+def _drop_and_rebuild(db: DatabaseHandler) -> None:
+    """Replace the user-state tables inside the caller's open transaction."""
+    try:
+        drop_all_owned_tables(db)
+        run_all_initializers(db=db)
+    except Exception as error:
+        logger.exception("Error erasing data")
+        # If this raises, the caller must not learn that the data was kept.
+        db.connection.rollback()
+        raise EraseRolledBack from error
+
+
+def _build_missing_database() -> None:
+    """Create the whole schema or none of it. Startup can refuse a partial one."""
+    with DatabaseHandler():
+        pass  # Creates the file, which the transaction below requires.
+    with plan_action_transaction(existing_path=utils.config.DB_FILE) as db:
+        run_all_initializers(db=db)
+
+
 def erase_data():
     payload = request.get_json(silent=True) or {}
     if payload.get('confirm') != 'ERASE_ALL_DATA':
@@ -180,12 +205,12 @@ def erase_data():
             400,
         )
     try:
-        # A second request must not inspect a half-rebuilt schema.
-        with _erase_lock:
-            with prepare_erase() as (db, snapshot):
-                if db is not None:
-                    drop_all_owned_tables(db)
-            run_all_initializers(force_base=True)
+        # The drops and the rebuild commit together when this block ends.
+        with _erase_lock, prepare_erase() as (db, snapshot):
+            if db is None:
+                _build_missing_database()
+            else:
+                _drop_and_rebuild(db)
 
         if isinstance(snapshot, SnapshotSkip):
             data = {"auto_backup": None, "auto_backup_skipped": snapshot.value}
@@ -197,7 +222,10 @@ def erase_data():
         ))
     except SnapshotError:
         return error_response("BACKUP_FAILED", "The recovery snapshot failed. Your data was kept.", 500)
+    except EraseRolledBack:
+        return error_response("ERASE_ROLLED_BACK", "The erase failed. Your data was kept.", 500)
     except Exception:
+        # A failed commit or rollback lands here, so the outcome is not known.
         logger.exception("Error erasing data")
         return error_response("INTERNAL_ERROR", "Failed to erase data", 500)
 
