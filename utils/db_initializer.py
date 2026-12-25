@@ -342,11 +342,7 @@ def _backfill_workout_log_plan_ids(db: DatabaseHandler) -> None:
     planned fields (routine, exercise, sets, rep range, weight, rir, rpe)
     to avoid linking a stale log to a modified plan row.  Ambiguous or
     unmatched rows are left as NULL and a warning is logged with the count.
-
-    A failure is logged and ignored, unless the caller holds a transaction.
-    SQLite may already have rolled that back, so the caller has to know.
     """
-    caller_transaction = db.connection.in_transaction
     try:
         null_count_row = db.fetch_one(
             "SELECT COUNT(*) AS cnt FROM workout_log WHERE workout_plan_id IS NULL"
@@ -405,8 +401,6 @@ def _backfill_workout_log_plan_ids(db: DatabaseHandler) -> None:
             )
     except Exception:
         logger.exception("Error during workout_log FK backfill")
-        if caller_transaction:
-            raise
 
 
 def _trim_exercise_name_whitespace(db: DatabaseHandler) -> None:

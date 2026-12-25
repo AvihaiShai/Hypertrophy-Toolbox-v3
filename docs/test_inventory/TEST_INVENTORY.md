@@ -12,11 +12,11 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1374** |
+| Playwright tests (chromium) | **1375** |
 | Playwright spec files | **36** |
 | Required functional gate — `E2E Functional (Chromium)` | **1074** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **7478** across 199 files |
-| pytest test files (all) | **200** |
+| pytest collected nodes (deterministic subset) | **7504** across 200 files |
+| pytest test files (all) | **201** |
 | JS unit cases (Vitest) | **803** across 29 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
 
@@ -32,7 +32,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `browser-navigation-state.spec.ts` | 12 | yes |
 | `dark-mode.spec.ts` | 12 | yes |
 | `empty-states.spec.ts` | 17 | yes |
-| `erase-flow.spec.ts` | 37 | — |
+| `erase-flow.spec.ts` | 38 | — |
 | `error-handling.spec.ts` | 13 | yes |
 | `exercise-catalog-fetch.spec.ts` | 2 | — |
 | `exercise-interactions.spec.ts` | 36 | yes |
@@ -129,6 +129,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_effort_analysis.py` | 2 |
 | `tests/test_erase_data_atomicity.py` | 3 |
 | `tests/test_erase_data_guard.py` | 10 |
+| `tests/test_erase_data_rebuild.py` | 26 |
 | `tests/test_error_page_contract.py` | 12 |
 | `tests/test_errors_utils.py` | 36 |
 | `tests/test_exercise_labels.py` | 66 |

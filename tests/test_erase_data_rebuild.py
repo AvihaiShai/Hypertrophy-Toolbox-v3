@@ -165,6 +165,7 @@ def test_failed_rebuild_keeps_every_row_and_says_so(client, test_db_path, monkey
     assert events == ["dropped", "reached"]
     assert _fingerprint(test_db_path) == before
     _assert_reported_kept(status, body)
+    assert client.get("/workout_plan").status_code == 200
 
     # Home allows another attempt after this answer, so it has to work.
     status, body = _erase(client)
@@ -172,14 +173,13 @@ def test_failed_rebuild_keeps_every_row_and_says_so(client, test_db_path, monkey
     assert set(_owned_row_counts(test_db_path).values()) == {0}
 
 
-def test_database_error_during_log_backfill_is_not_reported_as_an_erase(
+def test_database_error_hidden_by_the_log_backfill_is_not_reported_as_an_erase(
     client, test_db_path, monkeypatch
 ):
     """SQLite can roll back a whole transaction by itself, for example when out of memory.
 
-    The backfill is best effort at startup. If it swallowed the error here, the
-    rebuild would find the old tables back in place, change nothing and report
-    a completed erase.
+    The backfill is best effort and hides its errors. Without a check, the rebuild
+    would find the old tables back in place, change nothing and report a completed erase.
     """
     before = _seed(test_db_path)
     original = DatabaseHandler.fetch_one
@@ -197,7 +197,50 @@ def test_database_error_during_log_backfill_is_not_reported_as_an_erase(
 
     assert in_transaction == [True]
     assert _fingerprint(test_db_path) == before
-    _assert_reported_kept(status, body)
+    _assert_reported_unconfirmed(status, body)
+
+
+def _end_transaction_early(monkeypatch, ending: str, *, then_fail: bool) -> list[str]:
+    """Make one rebuild step call ``ending`` on the connection Erase writes through."""
+    original = DatabaseHandler.execute_query
+    events: list[str] = []
+
+    def execute_query(self, query, *args, **kwargs):
+        text = " ".join(query.split())
+        if not events and text.startswith(REBUILD_STATEMENTS[2]):
+            events.append(ending)
+            getattr(self.connection, ending)()
+        elif then_fail and events == [ending] and text.startswith(REBUILD_STATEMENTS[-1]):
+            events.append("failed")
+            _fail()
+        return original(self, query, *args, **kwargs)
+
+    monkeypatch.setattr(DatabaseHandler, "execute_query", execute_query)
+    return events
+
+
+@pytest.mark.parametrize("then_fail", [False, True])
+@pytest.mark.parametrize("ending", ["commit", "rollback"])
+def test_step_that_ends_the_transaction_early_leaves_the_result_unconfirmed(
+    client, test_db_path, monkeypatch, ending, then_fail
+):
+    """No initializer does this today. Erase claims no result that it cannot prove."""
+    before = _seed(test_db_path)
+    with monkeypatch.context() as fault:
+        events = _end_transaction_early(fault, ending, then_fail=then_fail)
+        status, body = _erase(client)
+
+    assert events == [ending] + ["failed"] * then_fail
+    _assert_reported_unconfirmed(status, body)
+    if ending == "rollback":
+        assert _fingerprint(test_db_path) == before
+    else:
+        # The early commit kept the drops, which is why "kept" would be false.
+        assert set(_owned_row_counts(test_db_path).values()) == {0}
+
+    status, body = _erase(client)
+    assert status == 200, body
+    assert set(_owned_row_counts(test_db_path).values()) == {0}
 
 
 def test_failed_rollback_never_claims_the_data_was_kept(client, test_db_path, monkeypatch):
@@ -317,3 +360,24 @@ def test_failed_rebuild_of_a_missing_database_can_be_restarted(tmp_path, monkeyp
     assert set(_owned_row_counts(live).values()) == {0}
     with closing(sqlite3.connect(live)) as connection:
         assert connection.execute("SELECT COUNT(*) FROM exercises").fetchone()[0] > 100
+
+
+@pytest.mark.parametrize("ending", ["commit", "rollback"])
+def test_missing_database_build_that_ends_its_transaction_early_is_unconfirmed(
+    tmp_path, monkeypatch, ending
+):
+    from app import create_app
+
+    live = tmp_path / "new" / "database.db"
+    monkeypatch.setattr(utils.config, "DB_FILE", str(live))
+    client = create_app({"TESTING": True}).test_client()
+    with monkeypatch.context() as fault:
+        events = _end_transaction_early(fault, ending, then_fail=False)
+        status, body = _erase(client)
+
+    assert events == [ending]
+    _assert_reported_unconfirmed(status, body)
+
+    status, body = _erase(client)
+    assert status == 200, body
+    assert set(_owned_row_counts(live).values()) == {0}

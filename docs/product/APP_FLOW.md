@@ -302,6 +302,11 @@ that stops before the commit leaves the old data in place too. If the commit or 
 itself fails, Erase returns HTTP 500 `INTERNAL_ERROR` and claims neither result. The database
 then holds either all the old data or the complete empty schema.
 
+Erase returns the same `INTERNAL_ERROR` when its transaction ended before Erase finished. That
+happens when SQLite rolls the transaction back by itself and a setup step hides the error, or
+when a step commits or rolls back on its own. Erase checks this in one place, before it reports
+a rollback and before it commits, so it does not depend on each setup step to report a failure.
+
 When the database file is missing, Erase builds the new schema in one transaction, with an
 empty exercise catalog. If that fails, it returns `INTERNAL_ERROR` and leaves an empty file.
 Pages that need tables then fail until another Erase succeeds or the app restarts. That

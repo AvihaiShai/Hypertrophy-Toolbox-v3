@@ -31,7 +31,8 @@ from routes.body_composition import body_composition_bp  # noqa: E402
 from routes.volume_splitter import volume_splitter_bp  # noqa: E402
 from routes.program_backup import program_backup_bp  # noqa: E402
 from routes.fatigue import fatigue_bp  # noqa: E402
-from collections.abc import Mapping  # noqa: E402
+from collections.abc import Iterator, Mapping  # noqa: E402
+from contextlib import contextmanager  # noqa: E402
 from datetime import datetime  # noqa: E402
 from threading import Lock  # noqa: E402
 from typing import Any  # noqa: E402
@@ -170,20 +171,36 @@ def inject_recovery_notice():
 
 
 _erase_lock = Lock()
+_ERASE_SAVEPOINT = "erase_in_one_transaction"
 
 
 class EraseRolledBack(Exception):
     """Erase failed before its commit and the rollback succeeded."""
 
 
+@contextmanager
+def _one_transaction(db: DatabaseHandler) -> Iterator[None]:
+    """Raise unless the block ends inside the transaction it started in.
+
+    A savepoint ends with its transaction. It is gone if a step committed,
+    rolled back, or hid an error after SQLite rolled back by itself.
+    """
+    db.connection.execute(f"SAVEPOINT {_ERASE_SAVEPOINT}")
+    yield
+    db.connection.execute(f"RELEASE {_ERASE_SAVEPOINT}")
+
+
 def _drop_and_rebuild(db: DatabaseHandler) -> None:
     """Replace the user-state tables inside the caller's open transaction."""
     try:
-        drop_all_owned_tables(db)
-        run_all_initializers(db=db)
+        with _one_transaction(db):
+            drop_all_owned_tables(db)
+            run_all_initializers(db=db)
     except Exception as error:
         logger.exception("Error erasing data")
-        # If this raises, the caller must not learn that the data was kept.
+        # Both raise before the caller can learn that the data was kept: the first
+        # if the transaction that held the drops has ended, the second if it stays.
+        db.connection.execute(f"ROLLBACK TO {_ERASE_SAVEPOINT}")
         db.connection.rollback()
         raise EraseRolledBack from error
 
@@ -192,7 +209,7 @@ def _build_missing_database() -> None:
     """Create the whole schema or none of it. Startup can refuse a partial one."""
     with DatabaseHandler():
         pass  # Creates the file, which the transaction below requires.
-    with plan_action_transaction(existing_path=utils.config.DB_FILE) as db:
+    with plan_action_transaction(existing_path=utils.config.DB_FILE) as db, _one_transaction(db):
         run_all_initializers(db=db)
 
 
