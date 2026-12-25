@@ -2452,6 +2452,57 @@ guardedTest.describe('Backup acceptance · actual refusal', () => {
   });
 });
 
+const CONTENTS_MISSING_MESSAGE =
+  "Backup 'Emptied Program' was not restored. Your current plan and workout log were " +
+  'preserved; nothing was changed. The backup has lost its contents and cannot be restored.';
+
+guardedTest.describe('Backup acceptance · lost contents', () => {
+  guardedTest.use({
+    consoleAllowlist: backupFailureDiagnostics('POST', '/api/backups/[0-9]+/restore', 400, 'Error restoring backup', CONTENTS_MISSING_MESSAGE),
+  });
+
+  guardedTest('a backup that lost its contents is refused and preserves the plan and log', async ({ page, request }) => {
+    await setPlan(request, [backupRow('Bench Press', 71)]);
+    const fixture = await makeSnapshot(request, 'Emptied Program', `Backup acceptance fixture ${randomUUID()}`);
+    const source = await shapeLegacySnapshot(request, fixture, 'contents-missing');
+    expect(source.item_count).toBe(1);
+    expect(source.items).toEqual([]);
+    const storedSource = inspectLegacySnapshot(source);
+    const before = await setPlanAndLog(request, [backupRow('Dumbbell Bench Press', 45)]);
+    expect(before.log).not.toEqual([]);
+    const notifications = await captureVolumeEvents(page);
+    await openLibrary(page, source.name);
+    await selectBackup(page, source);
+    const writes = observeWrites(page);
+    await launchAction(page, 'restore', source);
+    const refusal = waitForBackupResponse(page, 'POST', restorePath(source.id));
+    await confirm(page).click();
+    const response = await refusal;
+    expect(response.status()).toBe(400);
+    expect(await response.json()).toMatchObject({
+      ok: false,
+      status: 'error',
+      error: { code: 'VALIDATION_ERROR', reason: 'BACKUP_CONTENTS_MISSING', message: CONTENTS_MISSING_MESSAGE },
+    });
+    await expectToast(page, CONTENTS_MISSING_MESSAGE);
+    await expect(page.locator(SELECTORS.TOAST)).toHaveClass(/bg-danger/);
+    await awaitBackupUi(page);
+    await expect(result(page)).toBeHidden();
+    await expect(panel(page)).toBeVisible();
+    await expect(actionTitle(page)).toHaveText('Confirm restore');
+    expect(await readPlan(request)).toEqual(before.plan);
+    expect(await readLog(request)).toEqual(before.log);
+    await expect(activeCount(page)).toHaveText('1');
+    expect(inspectLegacySnapshot(source).header).toEqual(storedSource.header);
+    expect(await notifications()).toEqual([]);
+    expect(writes).toEqual([{ method: 'POST', path: restorePath(source.id), body: {} }]);
+
+    await page.goto(ROUTES.WORKOUT_PLAN);
+    await waitForPageReady(page);
+    await expect(page.locator('#workout_plan_table_body')).toContainText('Dumbbell Bench Press');
+  });
+});
+
 guardedTest.describe('Backup acceptance · restore the rest', () => {
   guardedTest.use({
     consoleAllowlist: backupFailureDiagnostics('POST', '/api/backups/[0-9]+/restore', 400, 'Error restoring backup', PARTLY_REFUSED_MESSAGE),

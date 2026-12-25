@@ -111,6 +111,25 @@ class BackupLeaveOutRefused(Exception):
         self.reason = reason
 
 
+BACKUP_CONTENTS_MISSING = "BACKUP_CONTENTS_MISSING"
+
+
+class BackupContentsMissing(Exception):
+    """A backup's header counts items but none are stored (#1025).
+
+    Raised before any write. Like ``BackupRestoreRefused``, it must not derive
+    from ValueError. A backup saved from an empty plan has an ``item_count`` of 0
+    and does not raise this.
+    """
+
+    def __init__(self, backup_name: str, item_count: int) -> None:
+        super().__init__(
+            f"Backup '{backup_name}' was not restored: none of its {item_count} item(s) are stored"
+        )
+        self.backup_name = backup_name
+        self.item_count = item_count
+
+
 class _RefusedItem(NamedTuple):
     item_id: int
     routine: str
@@ -581,6 +600,8 @@ def restore_backup_with_counts(
 
     Raises:
         ValueError: If backup_id is invalid
+        BackupContentsMissing: Before any write and ahead of the refusals below,
+            if the backup was saved with items but none are stored
         BackupRestoreRefused: Before any write, if a restorable item is refused
             and ``leave_out_item_ids`` does not name exactly the refused items
         BackupLeaveOutRefused: Before any write, if ``leave_out_item_ids`` is
@@ -607,7 +628,15 @@ def restore_backup_with_counts(
             FROM program_backup_items
             WHERE backup_id = ?
         """, (backup_id,))
-        
+
+        # Restoring this would clear the plan and log and insert nothing.
+        if not items and backup['item_count'] > 0:
+            logger.warning(
+                "Backup restore refused: the backup has lost its contents",
+                extra={'backup_id': backup_id, 'item_count': backup['item_count']},
+            )
+            raise BackupContentsMissing(backup_name, backup['item_count'])
+
         # Get list of valid exercises from catalog
         valid_exercises = db.fetch_all("""
             SELECT exercise_name FROM exercises

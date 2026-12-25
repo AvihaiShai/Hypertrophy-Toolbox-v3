@@ -169,7 +169,7 @@
       {
         "in_required_functional_set": false,
         "spec": "program-backup.spec.ts",
-        "tests": 92
+        "tests": 93
       },
       {
         "in_required_functional_set": true,
@@ -253,11 +253,11 @@
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1368
+    "total_tests": 1369
   },
   "pytest": {
-    "collected_deterministic": 7365,
-    "deterministic_files": 196,
+    "collected_deterministic": 7373,
+    "deterministic_files": 197,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -762,6 +762,10 @@
         "tests": 17
       },
       {
+        "file": "tests/test_program_backup_restore_emptied.py",
+        "tests": 8
+      },
+      {
         "file": "tests/test_program_backup_restore_fuzz.py",
         "tests": 58
       },
@@ -1054,7 +1058,7 @@
         "tests": 41
       }
     ],
-    "total_files": 197
+    "total_files": 198
   },
   "schema_version": 2,
   "vitest": {

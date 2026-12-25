@@ -135,8 +135,8 @@ def _seed_tampered_backup(
         )
         assert rowcount == 1, f"Expected the tamper UPDATE to hit exactly one row, got {rowcount}"
 
-        # restore_backup() never reads the header's item_count -- it re-selects the item rows --
-        # so the item rows are what must be pinned here.
+        # restore_backup() reads the header's item_count only to refuse a backup with no stored
+        # rows (#1025) and restores the rows it selects, so those are what must be pinned here.
         count_row = db.fetch_one(
             "SELECT COUNT(*) AS cnt FROM program_backup_items WHERE backup_id = ?",
             (backup_id,),

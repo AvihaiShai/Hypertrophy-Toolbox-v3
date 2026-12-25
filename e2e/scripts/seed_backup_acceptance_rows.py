@@ -108,7 +108,7 @@ def fixture_header(
 
 def seed(connection: sqlite3.Connection, args: dict[str, str | int]) -> None:
     case = args["case"]
-    if case not in {"partial", "all-skipped", "refused", "refused-with-rest", "legacy-auto"}:
+    if case not in {"partial", "all-skipped", "refused", "refused-with-rest", "legacy-auto", "contents-missing"}:
         raise ValueError("Unrecognized acceptance fixture case")
     fixture_id, note, header = fixture_header(connection, args)
     if header[3] != "manual" or header[5] != 1:
@@ -136,6 +136,14 @@ def seed(connection: sqlite3.Connection, args: dict[str, str | int]) -> None:
         )
         if changed.rowcount != 1:
             raise ValueError("Expected one invalid legacy execution style")
+        return
+
+    if case == "contents-missing":
+        changed = connection.execute(
+            "DELETE FROM program_backup_items WHERE backup_id = ?", (fixture_id,)
+        )
+        if changed.rowcount != 1:
+            raise ValueError("Expected one backup item to remove")
         return
 
     if connection.execute(
