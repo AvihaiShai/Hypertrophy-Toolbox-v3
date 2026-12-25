@@ -284,6 +284,46 @@ def _profile_ages(path: Path) -> list[int]:
         return [row[0] for row in db.execute("SELECT age FROM user_profile")]
 
 
+def test_sqlite_uris_for_startup_erase_and_rotation_on_a_network_share(
+    erase_app, catalog_live_db, monkeypatch
+):
+    """Simulate the UNC result of resolving a mapped drive, keeping all I/O local."""
+    _insert_one_row(catalog_live_db, "user_profile")
+    as_uri = Path.as_uri
+    connect = sqlite3.connect
+    root = as_uri(catalog_live_db.parent)
+    share = "server/share/My%20data%20%231%25"
+    opened = []
+
+    def mapped_uri(path):
+        return as_uri(path).replace(root, f"file://{share}", 1)
+
+    def local_connect(database, *args, **kwargs):
+        if kwargs.get("uri"):
+            opened.append(database)
+            # Translate either form back before SQLite can contact a share.
+            _, marker, tail = database.partition(share)
+            assert marker
+            database = root + tail
+        return connect(database, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "as_uri", mapped_uri)
+        patch.setattr(sqlite3, "connect", local_connect)
+        startup = auto_backup.create_startup_backup(require_user_data=True)
+        assert startup is not None
+        erased = _erase_with_snapshot(erase_app.test_client(), catalog_live_db)
+        assert auto_backup._usable_snapshot(startup)
+
+    prefix = f"file:////{share}/"
+    assert all(uri.startswith(prefix) for uri in opened), opened
+    assert opened.count(prefix + "database.db?mode=ro") == 2
+    assert prefix + "database.db?mode=rw" in opened
+    assert sum(uri.endswith(".tmp?mode=ro&immutable=1") for uri in opened) == 2
+    assert prefix + f"auto_backup/{startup.name}?mode=ro&immutable=1" in opened
+    assert _profile_ages(startup) == _profile_ages(erased) == [30]
+
+
 def test_erase_twice_in_one_second_preserves_both_snapshots(
     erase_app, catalog_live_db, snapshot_clock
 ):

@@ -255,6 +255,15 @@ def _attempt_database_recovery(database_path: str) -> bool:
     return True
 
 
+def sqlite_file_uri(path: Path) -> str:
+    """Keep UNC hosts in the SQLite path, leaving the URI authority empty."""
+    uri = path.as_uri()
+    # Resolving a mapped drive can also yield file://server/share/...
+    if uri.startswith("file://") and not uri.startswith("file:///"):
+        return uri.replace("file://", "file:////", 1)
+    return uri
+
+
 def get_db_connection(database_path: Optional[str] = None) -> sqlite3.Connection:
     """Create a new SQLite connection with the canonical configuration.
     
@@ -311,7 +320,7 @@ class DatabaseHandler:
             # The upgrade guard already opened and inspected this file. Preserve
             # its journal mode, bypass quarantine, and read raw SQLite values.
             require_database(self.database_path)
-            uri = Path(self.database_path).resolve().as_uri() + "?mode=rw"
+            uri = sqlite_file_uri(Path(self.database_path).resolve()) + "?mode=rw"
             self.connection = sqlite3.connect(uri, uri=True, timeout=30)
             self.connection.row_factory = sqlite3.Row
             self.connection.execute("PRAGMA foreign_keys = ON")

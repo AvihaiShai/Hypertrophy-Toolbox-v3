@@ -12,7 +12,7 @@ from enum import Enum
 from pathlib import Path
 
 import utils.config
-from utils.database import DatabaseHandler, QUARANTINE_MARKER, QUARANTINE_STAMP_FORMAT
+from utils.database import DatabaseHandler, QUARANTINE_MARKER, QUARANTINE_STAMP_FORMAT, sqlite_file_uri
 from utils.db_isolation import DatabaseIsolationError, require_database
 from utils.logger import get_logger
 from utils.plan_action_transaction import plan_action_transaction
@@ -90,7 +90,7 @@ def _usable_snapshot(path: Path) -> bool:
     """Exclude older interrupted copies without modifying or deleting them."""
     require_database(path, "inspect a snapshot")
     try:
-        with closing(sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
+        with closing(sqlite3.connect(sqlite_file_uri(path) + "?mode=ro&immutable=1", uri=True)) as db:
             return (
                 db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' LIMIT 1").fetchone() is not None
                 and db.execute("PRAGMA quick_check").fetchone() == ("ok",)
@@ -147,7 +147,7 @@ def _publish_snapshot(source: sqlite3.Connection, folder: Path) -> Path:
             source.backup(destination)
             # A WAL source must also be recoverable from just the published file.
             destination.execute("PRAGMA journal_mode = DELETE")
-        with closing(sqlite3.connect(temporary.as_uri() + "?mode=ro&immutable=1", uri=True)) as copy:
+        with closing(sqlite3.connect(sqlite_file_uri(temporary) + "?mode=ro&immutable=1", uri=True)) as copy:
             assert_sound(copy)
             if schema_fingerprint(copy) != schema_fingerprint(source):
                 raise MigrationError("Snapshot contents differ from the source")
@@ -175,7 +175,7 @@ def _snapshot(live: Path, *, startup: bool, require_user_data: bool = True) -> P
 
     # Use a separate reader. SQLite cannot back up its own write transaction.
     require_database(live, "back up the database")
-    with closing(sqlite3.connect(live.as_uri() + "?mode=ro", uri=True)) as source:
+    with closing(sqlite3.connect(sqlite_file_uri(live) + "?mode=ro", uri=True)) as source:
         source.execute("BEGIN")
         if startup:
             exercises = source.execute("SELECT COUNT(*) FROM exercises").fetchone()[0]
