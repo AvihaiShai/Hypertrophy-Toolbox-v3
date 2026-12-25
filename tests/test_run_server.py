@@ -370,6 +370,38 @@ def test_a_server_cannot_be_started_by_hand(installation: Installation, tmp_path
     assert answer.returncode and "no living owner" in answer.stderr
 
 
+@pytest.mark.parametrize("run", ["none", "without a marker", "without an owner of the port"])
+def test_the_app_is_not_even_imported_without_the_owner_of_a_run(
+    installation: Installation, archive: Path, tmp_path: Path, run: str,
+) -> None:
+    """Startup writes to the database, so a refusal after it comes too late."""
+    imported, database, runtime = tmp_path / "imported", tmp_path / "elsewhere" / "x.db", tmp_path / "elsewhere"
+    app = archive / "app.py"
+    app.write_text(f"open({str(imported)!r}, 'x').close()\n" + app.read_text(encoding="utf-8"), encoding="utf-8")
+    environment, message = {}, "outside an isolation run"
+    if run != "none":
+        # The run is active, because this test session owns it.
+        current = iso.current_run()
+        assert current is not None and iso.is_active(current)
+        environment = current.environment()
+        if run == "without a marker":
+            del environment[iso.ISOLATION_ENV]
+        else:
+            message = "is started by the owner of a run"
+
+    answer = subprocess.run(
+        [sys.executable, "scripts/run_server.py", "--source", str(archive)], cwd=installation.root, text=True, timeout=60,
+        env=installation.environment({
+            **environment, "DB_FILE": str(database), "HT_RUNTIME_DIR": str(runtime), "HT_PORT": str(free_port()),
+        }),
+        capture_output=True,
+    )
+
+    assert answer.returncode and message in answer.stderr, answer.stderr
+    assert not imported.exists() and not runtime.exists()
+    installation.assert_untouched()
+
+
 # Nobody goes around it
 
 def test_every_launcher_serves_through_the_run_server() -> None:

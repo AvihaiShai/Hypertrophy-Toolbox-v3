@@ -6,7 +6,7 @@
  *   that it belongs to this run. After one wrong answer every remaining test fails
  *   here, before it sends anything.
  * - Each reply to `request`, `page.request` or a client that a spec creates must name
- *   the run.
+ *   the run, also when the client reports an error instead of that reply.
  * - A request or database operation that was refused during the test fails it, even if
  *   the spec ignores the reply.
  *
@@ -51,8 +51,8 @@ export const test = base.extend<{ requestOwner: string; ownServer: void }, { own
     const newFailures = watchFailures(sessionFolder());
     await use();
     const refused = newFailures()
-      // The gateway knows the sender. A server does not, so every test that ran at that moment fails.
-      .filter(item => !isReusing() || item.test === requestOwner);
+      // The gateway names the sender of a write. A server does not know it, so every test that ran at that moment fails.
+      .filter(item => !isReusing() || !item.test || item.test === requestOwner);
     if (refused.length) {
       throw new Error(`Refused during this test:\n${refused.map(item => `${item.operation}: ${item.path} (${item.reason})`).join('\n')}`);
     }
