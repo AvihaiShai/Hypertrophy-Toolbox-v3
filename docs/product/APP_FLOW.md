@@ -302,12 +302,14 @@ that stops before the commit leaves the old data in place too. If the commit or 
 itself fails, Erase returns HTTP 500 `INTERNAL_ERROR` and claims neither result. The database
 then holds either all the old data or the complete empty schema.
 
-When the database file is missing, Erase builds the new schema in one transaction. If that
-fails, it returns `INTERNAL_ERROR` and leaves an empty file, which the next start fills.
+When the database file is missing, Erase builds the new schema in one transaction, with an
+empty exercise catalog. If that fails, it returns `INTERNAL_ERROR` and leaves an empty file.
+Pages that need tables then fail until another Erase succeeds or the app restarts. A restart
+builds the schema and loads the catalog.
 
 The reset removes workout plans and logs, progression goals, volume plans, Backup Center
 snapshots, body composition measurements, profile information, saved lifts, preferences,
-calibration data and Fatigue Context settings. The exercise catalog stays available.
+calibration data and Fatigue Context settings. An existing exercise catalog stays available.
 [`BACKEND_SCHEMA.md`](BACKEND_SCHEMA.md#what-an-erase-actually-destroys).
 
 Before confirmation, Cancel, Close, Escape and an outside click dismiss the dialog and return
