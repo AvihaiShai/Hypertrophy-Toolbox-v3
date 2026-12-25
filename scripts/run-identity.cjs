@@ -246,7 +246,6 @@ function checkReplies(client, origin, env = process.env) {
 
 const ELSEWHERE = 'send a request to another server';
 const ONLY_OWN = 'a test may only use the server of its own run';
-const isThisComputer = host => /^(?:localhost|127(?:\.\d+){3}|0\.0\.0\.0|\[?::1\]?)$/i.test(host);
 
 function refuse(target, env) {
   // HT_ISOLATION_RUN can name the run of a server that is still in use. Listing tests must not fail that run.
@@ -257,39 +256,41 @@ function refuse(target, env) {
   if (env.PW_REUSE_SESSION || fs.existsSync(folder)) recordFailure(folder, { operation: ELSEWHERE, path: target, reason: ONLY_OWN });
 }
 
-// The process ID of Playwright's main process, or 'checked' once that one has checked the server.
+// The main PID during readiness polling, then the session state inherited by new workers.
 const MAIN_PROCESS = 'PW_MAIN_PROCESS';
 
 /**
- * Whether this process may use the server of the session.
- *
- * A worker may, because it starts after startSession() has checked the server. The main process
- * may until that check, because Playwright asks there until its server answers. It loads specs only
- * afterwards. No other process has a reason: UI mode and the editor load specs in one of their own,
- * also when no server runs and somebody else can have its port.
+ * Installed by the config before specs load. Only the main process needs a connection
+ * here, to poll webServer for readiness. An editor can create workers without setup,
+ * after failed setup or after teardown. Even during a session they start closed.
  */
-const mayUseServer = env => !isListing(process.argv) && (isWorker(env) || env[MAIN_PROCESS] === String(process.pid));
+function keepProcessTo(origin, env = process.env) {
+  if (!isWorker(env)) env[MAIN_PROCESS] ??= String(process.pid);
+  const canPoll = !isWorker(env) && !isListing(process.argv);
+  return guardConnections(origin, env, () => canPoll && env[MAIN_PROCESS] === String(process.pid));
+}
 
-const isWebSocket = ({ headers = {} }) =>
-  Object.entries(headers).some(([name, value]) => /^upgrade$/i.test(name) && /^websocket$/i.test(value));
+/** Setup permits only the identity probe. Open this worker until its fixture ends. */
+async function openWorker(origin, env = process.env) {
+  if (!isWorker(env) || env[MAIN_PROCESS] !== 'active' || isListing(process.argv)) {
+    throw new Error('This Playwright worker has no active session. Run global setup before running tests.');
+  }
+  await requireOwnServer(origin, env);
+  return guardConnections(origin, env, () => true);
+}
 
 /**
- * Let this process connect to nothing but the server at *origin*, and to that one only if
- * mayUseServer() agrees. Returns a function that undoes it.
+ * Allow TCP only to the exact server at *origin* while the caller permits it.
+ * Restoring the previous guard closes the worker again.
  *
  * That covers the request clients, route.fetch() and Node's own fetch(), and each step of a
  * redirect. Every configuration calls it, because a spec can already send something while
  * Playwright loads it. ask() and the gateway are exempt: they check the other server themselves.
  */
-function keepProcessTo(origin, env = process.env) {
-  env[MAIN_PROCESS] ??= String(process.pid);
+function guardConnections(origin, env, mayUseServer) {
   const own = new URL(origin);
   const isOwn = ({ host, port }) => host === own.hostname && Number(port) === Number(own.port);
-  // With "Show browser" in VS Code, the browser belongs to the editor. A worker reaches it through a WebSocket at this address.
-  const editor = isWorker(env) && env.PW_TEST_CONNECT_WS_ENDPOINT ? new URL(env.PW_TEST_CONNECT_WS_ENDPOINT) : undefined;
-  const isEditor = target => editor !== undefined && isWebSocket(target) && isThisComputer(editor.hostname) &&
-    isThisComputer(target.host ?? 'localhost') && Number(target.port) === Number(editor.port);
-  const isAllowed = target => Boolean(target.path) || (mayUseServer(env) && (isOwn(target) || isEditor(target)));
+  const isAllowed = target => Boolean(target.path) || (isOwn(target) && mayUseServer());
   const before = net.Socket.prototype.connect;
   net.Socket.prototype.connect = function connectToOwnServer(...given) {
     // net.connect() passes its arguments on as one list.
@@ -569,7 +570,7 @@ async function startSession(origin, env = process.env) {
   const reused = env.PW_REUSE_SESSION ? globalThis[REUSED] : undefined;
   const folder = sessionFolder(env);
   let gateway;
-  env[MAIN_PROCESS] = 'checked';
+  env[MAIN_PROCESS] = 'closed';
   if (env.PW_REUSE_SESSION) {
     gateway = await startGateway({ ...reused, folder });
     // Workers read the configuration again, and it takes the address from here.
@@ -577,7 +578,9 @@ async function startSession(origin, env = process.env) {
   } else {
     await requireOwnServer(origin, env);
   }
+  env[MAIN_PROCESS] = 'active';
   return async () => {
+    env[MAIN_PROCESS] = 'closed';
     // Nobody checks the replies to a page, so the server could have changed or ended during the last test.
     try {
       if (!recordedFailures(folder).length) await requireOwnServer(gateway?.url ?? origin, env);
@@ -592,7 +595,7 @@ async function startSession(origin, env = process.env) {
 }
 
 module.exports = {
-  READ_ONLY_SPECS, RUN_HEADER, TEST_HEADER, checkReplies, isReusing, keepBrowserTo, keepProcessTo, prepareReuse, recordedFailures,
+  READ_ONLY_SPECS, RUN_HEADER, TEST_HEADER, checkReplies, isReusing, keepBrowserTo, keepProcessTo, openWorker, prepareReuse, recordedFailures,
   requireLocalOrigin, requireOwnServer, requireReadOnlySpecs, reuseURL, sessionFolder, startGateway, startSession,
   watchFailures,
 };

@@ -19,5 +19,6 @@ export function watchFailures(folder: string): () => Failure[];
 export function requireOwnServer(origin: string, env?: Env): Promise<void>;
 export function checkReplies(client: APIRequestContext, origin: string, env?: Env): () => void;
 export function keepProcessTo(origin: string, env?: Env): () => void;
+export function openWorker(origin: string, env?: Env): Promise<() => void>;
 export function keepBrowserTo(origin: string, env?: Env): Promise<{ browserArgs: string[]; stop: () => void }>;
 export function startSession(origin: string, env?: Env): Promise<() => Promise<void>>;
