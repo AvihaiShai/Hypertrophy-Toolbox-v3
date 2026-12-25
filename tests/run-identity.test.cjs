@@ -1,5 +1,5 @@
 // Which server a browser test session may use (#1031). The servers here are stand-ins in
-// this process. The last part runs real Playwright sessions against them, without a browser.
+// this process. The last part runs real Playwright sessions against them. Only the tests of a page start a browser.
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
@@ -33,7 +33,8 @@ beforeEach(() => {
     HT_ISOLATION_RUN: folder, HT_RUN_ID: RUN_ID, DB_FILE: path.join(folder, 'database.db'),
     HT_RUNTIME_DIR: path.join(folder, 'runtime'),
   };
-  fs.writeFileSync(path.join(folder, 'record.json'), JSON.stringify({ id: RUN_ID }));
+  const { dev, ino } = fs.lstatSync(folder, { bigint: true });
+  fs.writeFileSync(path.join(folder, 'record.json'), JSON.stringify({ id: RUN_ID, identity: [String(dev), String(ino)] }));
   cleanups = [];
 });
 afterEach(async () => {
@@ -193,7 +194,14 @@ test('a reuse session hides everything that leads past the gateway', () => {
   // A worker loads the configuration again, without a token.
   assert.equal(identity.prepareReuse('http://127.0.0.1:5070', { env: caller, argv: [], root }), session);
   // Without the folder of that very run, a refusal in the server would go unnoticed.
+  const copy = path.join(folder, 'copy');
+  fs.mkdirSync(copy);
+  fs.copyFileSync(path.join(folder, 'record.json'), path.join(copy, 'record.json'));
+  const link = path.join(temp, 'link');
+  fs.symlinkSync(folder, link, 'junction');
   for (const [given, message] of [
+    [{ PW_ISOLATION_TOKEN: TOKEN, HT_ISOLATION_RUN: copy }, /belongs to, or a copy of it/],
+    [{ PW_ISOLATION_TOKEN: TOKEN, HT_ISOLATION_RUN: link }, /belongs to, or a copy of it/],
     [{ HT_ISOLATION_RUN: folder }, /needs the token/],
     [{ PW_ISOLATION_TOKEN: TOKEN }, /needs the folder of the running server's run in HT_ISOLATION_RUN/],
     [{ PW_ISOLATION_TOKEN: TOKEN, HT_ISOLATION_RUN: root }, /is not the run that PW_ISOLATION_TOKEN belongs to/],
@@ -621,6 +629,8 @@ for (const [name, { status, send: call, scheme = true }] of Object.entries(AWAY)
     assert.match(tests.one, /Refused during this test:[^]*\/away \(a redirect leads to another server\)/);
     assert.doesNotMatch(tests.one, /the target is still there/);
     assert.match(tests.two, /lost its server, so nothing more is sent/);
+    // The client did not even try, so keepToServer() had nothing to stop.
+    assert.deepEqual(failures().map(({ operation }) => operation), [SERVER_LOST]);
     assert.deepEqual(other.requests, []);
     assert.ok(!server.requests.some(({ url }) => ['/erase-data', '/later'].includes(url)));
   });
@@ -667,6 +677,128 @@ test('a redirect within the own server is followed as before', async () => {
     assert.deepEqual([target, method, body], [pathname + search, ...expected], url);
   }
   assert.deepEqual(failures(), []);
+});
+
+// Another server that a test, a page or a redirect names
+
+// Also in CI, whose Linux runners have Chrome. The other browser of the tests is not installed for this file.
+const IN_CHROME = "test.use({ channel: 'chrome' });";
+
+/** Ways to send something to `OTHER`. None of them may arrive, and each one fails its test, although errors are ignored. */
+const DETOURS = {
+  'a request client': "await request.post(OTHER + '/x', { data: { name: 'value' } }).catch(() => {});",
+  'a request client with an error status': "await request.post(OTHER + '/x', { failOnStatusCode: true }).catch(() => {});",
+  'a client with another base address': `
+    const client = await playwright.request.newContext({ baseURL: OTHER });
+    await client.post('/x').catch(() => {});
+    await client.dispose();`,
+  'the function that route.fetch() uses': "await request._innerFetch({ url: OTHER + '/x', method: 'POST' }).catch(() => {});",
+  "Node's own fetch()": "await fetch(OTHER + '/x', { method: 'POST', body: 'value' }).catch(() => {});",
+  "Node's own fetch() after a redirect": "await fetch(process.env.SERVER_URL + '/307', { method: 'POST', body: 'value' }).catch(() => {});",
+  'an address by name': "await request.post(OTHER.replace('127.0.0.1', 'localhost') + '/x').catch(() => {});",
+};
+const IN_PAGE = {
+  ...Object.fromEntries(REDIRECTS.map(status => [`a form after a redirect with status ${status}`, `await submit(page, '/${status}');`])),
+  'a form': "await submit(page, OTHER + '/x');",
+  'a page address': "await page.goto(OTHER + '/x').catch(() => {});",
+  'a page address after a redirect': "await page.goto('/302').catch(() => {});",
+  'fetch() in a page': "await page.evaluate(url => fetch(url, { method: 'POST', mode: 'no-cors', body: 'value' }).catch(() => {}), OTHER + '/x');",
+  'a socket of a page': `await page.evaluate(url => new Promise(resolve => {
+    const socket = new WebSocket(url);
+    socket.onopen = socket.onerror = resolve;
+  }), OTHER.replace('http', 'ws') + '/x');`,
+  'a reply that route.fulfill() hands to the page': `
+    await page.route('**/given', route => route.fulfill({ status: 307, headers: { Location: OTHER + '/x' } }));
+    await submit(page, '/given');`,
+  'a page of a context that the test creates': `
+    const context = await browser.newContext({ baseURL });
+    await (await context.newPage()).goto('/302').catch(() => {});
+    await context.close();`,
+};
+const SUBMIT = `
+  async function submit(page, action) {
+    await page.setContent('<form method="post"><input name="name" value="value"></form>');
+    const ended = page.waitForEvent('requestfailed');
+    await page.evaluate(action => { document.forms[0].action = action; document.forms[0].submit(); }, action);
+    await ended;
+  }`;
+
+async function detours(spec, extra) {
+  const other = Object.assign(await standIn(), { headers: {}, status: 409 });
+  const server = await standIn();
+  redirecting(server, Object.fromEntries(REDIRECTS.map(status => [`/${status}`, { status, location: `${other.origin}/x` }])));
+  return { other, server, ...await session(server, `const OTHER = '${other.origin}';\n${spec}`, extra) };
+}
+
+function assertStopped({ code, output, tests, other }, names) {
+  assert.equal(code, 1, output);
+  assert.deepEqual(other.requests, []);
+  for (const name of names) {
+    assert.match(tests[name], /Refused during this test:[^]*send a request to another server: .*\(a test may only use the server of its own run\)/, name);
+  }
+  // The own server is fine, so the tests go on.
+  assert.equal(tests.last, null, output);
+}
+
+const LAST = "test('last', async ({ request }) => { if (!(await request.get('/')).ok()) throw new Error('not ok'); });";
+
+test('a test process never reaches another server, and every attempt fails its test', async () => {
+  const names = Object.keys(DETOURS);
+  const result = await detours(`${Object.entries(DETOURS).map(([name, body]) =>
+    `test(${JSON.stringify(name)}, async ({ request, playwright }) => { ${body} });`).join('\n')}\n${LAST}`, own());
+  assertStopped(result, names);
+});
+
+test('a browser never reaches another server, and every attempt fails its test', async () => {
+  const names = Object.keys(IN_PAGE);
+  const result = await detours(`${IN_CHROME}\n${SUBMIT}\n${Object.entries(IN_PAGE).map(([name, body]) =>
+    `test(${JSON.stringify(name)}, async ({ page, browser, baseURL }) => { await page.goto('/'); ${body} });`).join('\n')}\n${LAST}`, own());
+  assertStopped(result, names);
+  assert.match(result.tests['a form after a redirect with status 307'], /POST http:\/\/127\.0\.0\.1:\d+\/x/);
+});
+
+test('in reuse mode neither a client nor a page gets past the gateway to the running server', async () => {
+  const result = await detours(`${IN_CHROME}
+    test('client', async ({ request }) => { await request.post(process.env.SERVER_URL + '/x').catch(() => {}); });
+    test('page', async ({ page }) => {
+      await page.goto('/');
+      await page.evaluate(url => fetch(url, { method: 'POST', mode: 'no-cors' }).catch(() => {}), process.env.SERVER_URL + '/x');
+    });
+    ${LAST}`, reusing());
+  assertStopped(result, ['client', 'page']);
+  assert.deepEqual(result.server.writes(), []);
+});
+
+test('a page still follows a redirect within its own server', async () => {
+  const server = await standIn();
+  redirecting(server, { '/from': { status: 307, location: '/plan' } });
+  const { code, output, tests } = await session(server, `${IN_CHROME}
+    test('one', async ({ page, baseURL }) => {
+      await page.goto('/');
+      const url = await page.evaluate(() => fetch('/from', { method: 'POST', body: 'value' }).then(reply => reply.url));
+      if (url !== baseURL + '/plan') throw new Error(url);
+    });`, own());
+  assert.deepEqual([code, tests], [0, { one: null }], output);
+  assert.deepEqual(server.writes().map(({ url, body }) => [url, body]), [['/from', 'value'], ['/plan', 'value']]);
+});
+
+test('the editor may lend its browser, and nothing else on this computer is allowed', async () => {
+  const connects = address => new Promise(resolve => {
+    const socket = net.connect(new URL(address).port, new URL(address).hostname);
+    socket.once('connect', () => resolve('connected')).once('error', error => resolve(error.message));
+    cleanups.push(() => socket.destroy());
+  });
+  const [server, editor, other] = [await standIn(), await standIn(), await standIn()];
+  const { stop } = await identity.keepToServer(
+    server.origin, { ...env, PW_TEST_CONNECT_WS_ENDPOINT: editor.origin.replace('http://127.0.0.1', 'ws://localhost') },
+  );
+  cleanups.push(stop);
+  assert.equal(await connects(server.origin), 'connected');
+  assert.equal(await connects(editor.origin), 'connected');
+  assert.match(await connects(other.origin), /Nothing was sent to 127\.0\.0\.1:\d+: a test may only use the server of its own run/);
+  assert.equal(failures().length, 1);
+  stop();
+  assert.equal(await connects(other.origin), 'connected');
 });
 
 test('an error status of the own server is still the error that the test asked for', async () => {

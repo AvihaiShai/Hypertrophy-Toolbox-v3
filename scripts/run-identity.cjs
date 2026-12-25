@@ -14,6 +14,7 @@ const { randomBytes } = require('node:crypto');
 const { subscribe, unsubscribe } = require('node:diagnostics_channel');
 const fs = require('node:fs');
 const http = require('node:http');
+const net = require('node:net');
 const path = require('node:path');
 const { commandOperands, isListing, publicId } = require('./playwright-run.cjs');
 
@@ -189,8 +190,8 @@ async function requireOwnServer(origin, env = process.env) {
  * After that the request clients of this process send nothing more. route.fetch() and the page
  * itself are not stopped before the test ends, but the test and the session fail all the same.
  *
- * A redirect to another server counts as a wrong reply, and nothing here follows it, not even
- * route.fetch(). Whatever that server answered, it would already have the request.
+ * A redirect to another server counts as a wrong reply, and its target is removed. keepToServer()
+ * would stop the request that follows it, but here it is clear that the own server sent it.
  */
 function checkReplies(client, origin, env = process.env) {
   const prototype = Object.getPrototypeOf(client);
@@ -237,6 +238,73 @@ function checkReplies(client, origin, env = process.env) {
   };
 }
 
+// The way to any other server
+
+const ELSEWHERE = 'send a request to another server';
+const ONLY_OWN = 'a test may only use the server of its own run';
+const isThisComputer = host => /^(?:localhost|127(?:\.\d+){3}|0\.0\.0\.0|\[?::1\]?)$/i.test(host);
+
+/**
+ * Keep this process and its browsers at the server at *origin*, whatever address a test gets hold of.
+ *
+ * In this process every connection to another address fails before it starts. That covers the
+ * request clients, route.fetch() and Node's own fetch(), and each step of a redirect.
+ *
+ * A browser follows redirects without asking anyone here. So *browserArgs* make it look up every
+ * other address at a listener of this process, which reads the request, records it and hangs up.
+ * It leaves out reads from other computers, because Chrome sends some of its own.
+ *
+ * Returns *browserArgs* and *stop*, which undoes it.
+ */
+async function keepToServer(origin, env = process.env) {
+  const own = new URL(origin);
+  const refuse = target => recordFailure(sessionFolder(env), { operation: ELSEWHERE, path: target, reason: ONLY_OWN });
+
+  // With "Show browser" in VS Code, the browser belongs to the editor and is reached through this address.
+  const editor = env.PW_TEST_CONNECT_WS_ENDPOINT ? new URL(env.PW_TEST_CONNECT_WS_ENDPOINT) : undefined;
+  const isAllowed = ({ path: pipe, host = 'localhost', port }) => Boolean(pipe) ||
+    (host === own.hostname && Number(port) === Number(own.port)) ||
+    (editor !== undefined && isThisComputer(editor.hostname) && isThisComputer(host) && Number(port) === Number(editor.port));
+  const { prototype } = net.Socket;
+  const { connect } = prototype;
+  prototype.connect = function connectToOwnServer(...given) {
+    // net.connect() passes its arguments on as one list.
+    const [first, second] = Array.isArray(given[0]) ? given[0] : given;
+    const target = typeof first === 'object' && first !== null ? first
+      : Number(first) >= 0 ? { port: first, host: typeof second === 'string' ? second : undefined } : { path: first };
+    if (isAllowed(target)) return connect.apply(this, given);
+    const address = `${target.host ?? 'localhost'}:${target.port}`;
+    refuse(address);
+    const lookup = (name, options, callback) => callback(new Error(`Nothing was sent to ${address}: ${ONLY_OWN}.`));
+    return connect.call(this, { host: 'refused.invalid', port: 1, lookup });
+  };
+
+  const listener = http.createServer(request => {
+    const host = request.headers.host ?? '';
+    if (isThisComputer(host.replace(/:\d+$/, '')) || !['GET', 'HEAD'].includes(request.method)) {
+      refuse(`${request.method} http://${host}${request.url}`);
+    }
+    request.socket.destroy();
+  });
+  listener.on('clientError', (error, socket) => socket.destroy());
+  await new Promise((resolve, reject) => {
+    listener.once('error', reject);
+    listener.listen(0, '127.0.0.1', resolve);
+  });
+  listener.unref();
+  return {
+    // The first rule that fits counts. A proxy would look the address up by itself.
+    browserArgs: [
+      `--host-resolver-rules=MAP ${own.host} ${own.host},MAP * 127.0.0.1:${listener.address().port}`, '--no-proxy-server',
+    ],
+    stop: () => {
+      prototype.connect = connect;
+      listener.close();
+      listener.closeAllConnections();
+    },
+  };
+}
+
 // Reuse mode
 
 /** Stop unless every spec that this command line can select may use a running server. */
@@ -267,12 +335,21 @@ const PRIVATE_TO_MAIN = [
   'DB_FILE', 'PW_DB_PATH', 'HT_RUNTIME_DIR',
 ];
 
-/** The ID in the record of the run in *folder*, which create_run() in utils/db_isolation.py writes. */
-function recordedId(folder) {
+/**
+ * Whether *folder* is where the run *runId* was created. Mirrors load_run() in utils/db_isolation.py:
+ * the record also holds the identity of its folder, so a copy does not count. The server never
+ * writes its refusals into a copy.
+ */
+function isFolderOfRun(folder, runId) {
   try {
-    return JSON.parse(fs.readFileSync(path.join(folder, 'record.json'), 'utf8')).id;
+    const record = JSON.parse(fs.readFileSync(path.join(folder, 'record.json'), 'utf8'));
+    const found = fs.lstatSync(folder, { bigint: true });
+    // On Windows, Node knows only the lower half of the volume number that Python records.
+    const same = (bits, one, other) => BigInt.asUintN(bits, BigInt(one)) === BigInt.asUintN(bits, other);
+    return record.id === runId && found.isDirectory() &&
+      same(32, record.identity[0], found.dev) && same(64, record.identity[1], found.ino);
   } catch {
-    return undefined;
+    return false;
   }
 }
 
@@ -292,8 +369,8 @@ function prepareReuse(origin, { env = process.env, argv = process.argv, root = p
       'records its refusals there. The shell that started the server has it.'
     );
   }
-  if (recordedId(serverFolder) !== publicId(token)) {
-    throw new Error(`HT_ISOLATION_RUN is not the run that PW_ISOLATION_TOKEN belongs to: ${serverFolder}`);
+  if (!isFolderOfRun(serverFolder, publicId(token))) {
+    throw new Error(`HT_ISOLATION_RUN is not the run that PW_ISOLATION_TOKEN belongs to, or a copy of it: ${serverFolder}`);
   }
   globalThis[REUSED] = { origin, runId: publicId(token), serverFolder: path.resolve(serverFolder) };
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
@@ -467,7 +544,7 @@ async function startSession(origin, env = process.env) {
 }
 
 module.exports = {
-  READ_ONLY_SPECS, RUN_HEADER, TEST_HEADER, checkReplies, isReusing, prepareReuse, recordedFailures, requireLocalOrigin,
-  requireOwnServer, requireReadOnlySpecs, reuseURL, sessionFolder, startGateway, startSession,
+  READ_ONLY_SPECS, RUN_HEADER, TEST_HEADER, checkReplies, isReusing, keepToServer, prepareReuse, recordedFailures,
+  requireLocalOrigin, requireOwnServer, requireReadOnlySpecs, reuseURL, sessionFolder, startGateway, startSession,
   watchFailures,
 };

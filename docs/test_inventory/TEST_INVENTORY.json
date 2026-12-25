@@ -256,7 +256,7 @@
     "total_tests": 1374
   },
   "pytest": {
-    "collected_deterministic": 7474,
+    "collected_deterministic": 7476,
     "deterministic_files": 199,
     "environment_dependent_files": [
       {
@@ -863,7 +863,7 @@
       },
       {
         "file": "tests/test_run_check.py",
-        "tests": 34
+        "tests": 35
       },
       {
         "file": "tests/test_run_server.py",
@@ -899,7 +899,7 @@
       },
       {
         "file": "tests/test_static_replay_contracts.py",
-        "tests": 115
+        "tests": 116
       },
       {
         "file": "tests/test_strength_calibration.py",

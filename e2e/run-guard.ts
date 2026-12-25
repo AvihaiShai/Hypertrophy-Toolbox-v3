@@ -7,6 +7,8 @@
  *   here, before it sends anything.
  * - Each reply to `request`, `page.request` or a client that a spec creates must name
  *   the run, also when the client reports an error instead of that reply.
+ * - Neither this process nor its browser can reach another server, whatever address a
+ *   test, a page or a redirect names. An attempt fails the test.
  * - A request or database operation that was refused during the test fails it, even if
  *   the spec ignores the reply.
  *
@@ -16,12 +18,24 @@
 import path from 'path';
 import { test as base } from '@playwright/test';
 import {
-  READ_ONLY_SPECS, TEST_HEADER, checkReplies, isReusing, requireOwnServer, sessionFolder, watchFailures,
+  READ_ONLY_SPECS, TEST_HEADER, checkReplies, isReusing, keepToServer, requireOwnServer, sessionFolder, watchFailures,
 } from '../scripts/run-identity.cjs';
 
 const originOf = (baseURL: string | undefined) => new URL(baseURL ?? '').origin;
 
-export const test = base.extend<{ requestOwner: string; ownServer: void }, { ownReplies: void }>({
+export const test = base.extend<{ requestOwner: string; ownServer: void }, { onlyOwnServer: string[]; ownReplies: void }>({
+  /** The arguments that keep a browser at the server of this run. */
+  onlyOwnServer: [async ({}, use, workerInfo) => {
+    const { browserArgs, stop } = await keepToServer(originOf(workerInfo.project.use.baseURL));
+    await use(browserArgs);
+    stop();
+  }, { scope: 'worker', auto: true }],
+
+  // A spec that sets launchOptions itself would lose them. tests/test_static_replay_contracts.py forbids it.
+  launchOptions: [async ({ launchOptions, onlyOwnServer }, use) => {
+    await use({ ...launchOptions, args: [...(launchOptions.args ?? []), ...onlyOwnServer] });
+  }, { scope: 'worker' }],
+
   ownReplies: [async ({ playwright }, use, workerInfo) => {
     const origin = originOf(workerInfo.project.use.baseURL);
     await requireOwnServer(origin);

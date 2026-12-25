@@ -57,10 +57,16 @@ later session cannot overwrite its results. The folder's path is printed.
   stops. Never stop the other program for it.
 - Every request names its run in the header `X-HT-Run`, and a test accepts only the server of its
   own run. It checks before each test, on every reply to a Playwright request client, and at the end
-  of the session. A wrong reply counts even if the spec catches the error. A redirect to another
-  server counts too, and no request client or `route.fetch()` follows it. After one wrong answer
-  every later test stops before it sends anything, and the session fails. If the app dies, its port
-  stays taken until the session ends, and the app is not started again.
+  of the session. A wrong reply counts even if the spec catches the error, and so does a redirect
+  to another server. After one wrong answer every later test stops before it sends anything, and
+  the session fails. If the app dies, its port stays taken until the session ends, and the app is
+  not started again.
+- A test process and its browser reach only the server of their own run, whatever address a spec,
+  a page or a redirect names. An attempt to reach another server on this computer, or to write to
+  any other, fails the test and the session. The browser's own reads from the internet fail
+  without a record. To answer for another site, use `page.route()`. Never set `launchOptions` in a
+  spec, because the rule for the browser is in there. "Show browser" in the VS Code extension uses
+  the editor's browser, which has no such rule.
 - The page sends the header by itself, and so do `request`, `page.request` and contexts that a spec
   creates. Node's own `fetch` in a spec does not. The server refuses such a write, and the test fails.
 - `--last-failed` finds no earlier result in the new folder and runs every test. Add

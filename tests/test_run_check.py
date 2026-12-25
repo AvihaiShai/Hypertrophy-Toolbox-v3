@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 import subprocess
+from pathlib import Path
 from typing import Any
 
 from flask import Flask
@@ -225,3 +226,27 @@ def test_both_languages_use_the_same_names() -> None:
         f'const SERVER_LOST = "{iso.SERVER_LOST}";', f"path.join(folder, '{iso.SERVER_NAME}')",
     ):
         assert line in script, line
+
+
+@pytest.mark.skipif(
+    shutil.which("node") is None or not (ROOT / "node_modules" / "playwright").is_dir(),
+    reason="needs node and node_modules",
+)
+def test_reuse_mode_accepts_the_folder_of_a_run_and_no_copy_of_it(run: iso.Run, tmp_path: Path) -> None:
+    """Node reads the folder's identity from the record that Python wrote. The server's refusals are only in that folder."""
+    copied = tmp_path / "copied"
+    shutil.copytree(run.folder, copied, ignore=lambda *_: ["private"])
+    (tmp_path / "e2e").mkdir()
+    code = (
+        "const [script, root, token, folder] = process.argv.slice(1);"
+        "require(script).prepareReuse('http://127.0.0.1:1', { env: { PW_ISOLATION_TOKEN: token, HT_ISOLATION_RUN: folder }, argv: [], root });"
+    )
+    answers = [
+        subprocess.run(
+            [str(shutil.which("node")), "-e", code, str(ROOT / "scripts" / "run-identity.cjs"), str(tmp_path), run.token, str(folder)],
+            capture_output=True, text=True, timeout=60,
+        )
+        for folder in (run.folder, copied)
+    ]
+    assert answers[0].returncode == 0, answers[0].stderr
+    assert answers[1].returncode != 0 and "or a copy of it" in answers[1].stderr

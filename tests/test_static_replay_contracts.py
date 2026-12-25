@@ -90,6 +90,18 @@ def test_every_test_is_built_on_the_run_guard() -> None:
         assert _test_sources(_read(spec)) == {"./run-guard"}
 
 
+def test_no_test_starts_a_browser_that_could_leave_its_server() -> None:
+    """run-guard.ts keeps the browser at the run's own server through launchOptions (#1031)."""
+    own_browser = re.compile(r"\blaunchOptions\b|\.(?:launch|launchServer|launchPersistentContext|connect|connectOverCDP)\(")
+    found = {
+        path.relative_to(E2E).as_posix()
+        for path in E2E.rglob("*.ts")
+        if own_browser.search(path.read_text(encoding="utf-8"))
+    }
+    # The second one is a configuration. The guard adds its arguments to those.
+    assert found == {"run-guard.ts", "playwright.frame.config.ts"}
+
+
 def test_replay_base_keeps_an_explicit_disable_switch() -> None:
     source = _read("static-replay.ts")
     assert "process.env.PW_STATIC_REPLAY !== '0'" in source
