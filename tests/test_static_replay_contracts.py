@@ -75,6 +75,21 @@ def test_fixture_modules_extend_the_replay_base(module: str) -> None:
     )
 
 
+def test_every_test_is_built_on_the_run_guard() -> None:
+    """Without the guard, a test would send its writes to whatever server answers (#1031)."""
+    direct = {
+        path.relative_to(E2E).as_posix()
+        for path in E2E.rglob("*.ts")
+        if "@playwright/test" in _test_sources(path.read_text(encoding="utf-8"))
+    }
+    # The second one defines no test. It only asks which test is running.
+    assert direct == {"run-guard.ts", "visual-helpers.ts"}
+    assert set(re.findall(r"(?<!\.)\btest\b(?:\.\w+)?\(", _read("visual-helpers.ts"))) == {"test.info("}
+    assert _test_sources(_read("static-replay.ts")) == {"./run-guard"}
+    for spec in NATIVE_EXCEPTIONS:
+        assert _test_sources(_read(spec)) == {"./run-guard"}
+
+
 def test_replay_base_keeps_an_explicit_disable_switch() -> None:
     source = _read("static-replay.ts")
     assert "process.env.PW_STATIC_REPLAY !== '0'" in source

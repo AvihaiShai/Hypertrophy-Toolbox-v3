@@ -253,13 +253,14 @@ const SUPPRESS_FN = `
   }
 `;
 
-async function openPage(browser, theme) {
+async function openPage(browser, app, theme) {
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
     colorScheme: theme,
     locale: 'en-US',
     timezoneId: 'UTC',
     deviceScaleFactor: 1,
+    extraHTTPHeaders: app.headers,
   });
   const page = await context.newPage();
   await page.addInitScript((value) => {
@@ -572,7 +573,7 @@ async function sweep(browser, outDir, app) {
 
   for (const theme of THEMES) {
     for (const route of ROUTES) {
-      const { context, page } = await openPage(browser, theme);
+      const { context, page } = await openPage(browser, app, theme);
       await page.goto(`${baseUrl}${route.path}`, { waitUntil: 'domcontentloaded' });
       await page.waitForLoadState('networkidle').catch(() => {});
       await page.evaluate(() => document.fonts.ready).catch(() => {});

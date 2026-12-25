@@ -11,7 +11,6 @@ import secrets
 import stat
 import subprocess
 import sys
-from threading import Thread
 import traceback
 from urllib.request import build_opener, ProxyHandler
 
@@ -20,7 +19,8 @@ HERE = Path(__file__).absolute().parent
 # The mirror's own copy. The checkout may be an older commit without it.
 sys.path.append(str(HERE.parents[2] / "scripts"))
 
-from launcher_isolation import isolated_run, run_paths, stop_if_refused  # noqa: E402
+from launcher_isolation import isolated_run, protect_checkout, run_paths, stop_if_refused  # noqa: E402
+import run_server  # noqa: E402
 
 SCRIPT_PATH = Path("e2e/scripts/motion")
 PRIVATE_PATH = Path("artifacts/design-736/step5-motion")
@@ -31,6 +31,7 @@ METHOD = (
     SCRIPT_PATH / "capture.cjs",
     Path("e2e/scripts/integrated_review/ordinary-browser.cjs"),
     Path("scripts/launcher_isolation.py"),
+    Path("scripts/run_server.py"),
     Path("utils/db_isolation.py"),
 )
 SEED = Path("e2e/fixtures/database.visual.seed.db")
@@ -363,21 +364,56 @@ def record(root, args, cleanup):
     require(directory_identity(run) == run_id and checked_path(db).is_file(),
             "Run or fixture changed before app import")
     checked_path(backup, expected_absent=True)
-    os.chdir(root)
-    sys.path.insert(0, str(root))
-    from utils import config, runtime_paths
-    from utils.auto_backup import AUTO_BACKUP_DIRNAME
-    from utils.runtime_init import init_runtime
-    require(Path(config.DB_FILE) == db and runtime_paths.runtime_root() == runtime
-            and db.parent / AUTO_BACKUP_DIRNAME == backup, "Configured database, runtime or backup mismatch")
-    require(init_runtime().database_path.resolve() == db, "Startup opened a different database")
-    import app as application_module
-    from utils.workout_log import check_progression, get_workout_logs
-    from werkzeug.serving import make_server
+    fixture = {key: source[key] for key in ("head", "tree", "method", "qa", "mode", "mutation", "seed_sha256")}
+    fixture.update(group="step5-motion", root=str(root), app_source=str(root), run=str(run),
+                   runtime=str(runtime), database=str(db), backup=str(backup), nonce=secrets.token_hex(16))
+    write_json(run / "fixture.json", fixture)
+    with run_server.serving([sys.executable, "-B", str(HERE / "launch.py"), "--serve-private", str(run)],
+                            cwd=root) as server:
+        base = server.port.url
+        url = base + "/__ordinary_fixture"
+        served = json.loads(checked_path(run / "identity.json").read_text(encoding="utf-8"))
+        require({key: value for key, value in served.items() if key != "log_rows"} == {**fixture, "baseURL": base},
+                "The server changed the identity of this run")
 
-    app_file = Path(application_module.__file__).resolve()
-    require(app_file == root / "app.py", "Imported a different application")
-    app = application_module.create_app()
+        def check_loopback():
+            with build_opener(ProxyHandler({})).open(url, timeout=10) as response:
+                require(response.geturl() == url and json.load(response) == served,
+                        "Loopback runtime receipt mismatch")
+
+        check_loopback()
+        status = server.run_client(["node", str(HERE / "capture.cjs"), base, str(run),
+                                    str(root), args.expected_head, args.expected_tree],
+                                   dict(os.environ), cwd=root)
+        check_loopback()
+        require(source == source_receipt(root, args, mirror), "Source or harness changed during capture")
+        require(directory_identity(run) == run_id and checked_path(db).is_file(),
+                "Run path or fixture changed during capture")
+        checked_path(backup)
+        verdict = json.loads(checked_path(run / "verdict.json").read_text(encoding="utf-8"))
+        validate_browser_verdict(status, verdict, source, fixture["nonce"])
+    stop_if_refused(run)
+    publish_completion(run / "complete.json", {"head": source["head"], "tree": source["tree"],
+        "mode": args.mode, "method": source["method"], "mutation": args.mutation,
+        "verdict": verdict["status"], "node_exit": status,
+        "review_by_eye": "pending" if args.mode in ("before", "after") else None})
+    isolated.passed = status == 0
+    return status
+
+
+def serve_private(run):
+    """The server process that ``record()`` starts."""
+    fixture = json.loads(checked_path(run / "fixture.json").read_text(encoding="utf-8"))
+    root, backup = Path(fixture["root"]), Path(fixture["backup"])
+    db, runtime = run_paths(run)
+    require((fixture["run"], fixture["database"], fixture["runtime"]) == (str(run), str(db), str(runtime))
+            and Path.cwd() == root, "Private fixture mismatch")
+    protect_checkout(root)
+    app = run_server.load_app(root, db, runtime).create_app()
+    from utils.auto_backup import AUTO_BACKUP_DIRNAME
+    from utils.workout_log import check_progression, get_workout_logs
+
+    require(db.parent / AUTO_BACKUP_DIRNAME == backup, "Configured backup mismatch")
     log_rows = [{"id": str(row["id"]), "exercise": row["exercise"],
                  "badge": "Achieved" if check_progression(row) else "Pending"}
                 for row in get_workout_logs()]
@@ -385,10 +421,7 @@ def record(root, args, cleanup):
             and any(row["exercise"] == "Barbell Squat" for row in log_rows)
             and {row["badge"] for row in log_rows} == {"Achieved", "Pending"},
             "Pinned visual fixture did not produce populated Log progression witnesses")
-    fixture = {key: source[key] for key in ("head", "tree", "method", "qa", "mode", "mutation", "seed_sha256")}
-    fixture.update(group="step5-motion", root=str(root), app_source=str(app_file.parent), run=str(run),
-                   runtime=str(runtime), database=str(db), backup=str(backup), nonce=secrets.token_hex(16),
-                   log_rows=log_rows)
+    fixture.update(log_rows=log_rows, baseURL=run_server.served_url())
 
     @app.get("/__ordinary_fixture")
     def identify():
@@ -399,47 +432,14 @@ def record(root, args, cleanup):
         response.headers["X-Motion-Run"] = fixture["nonce"]
         return response
 
-    server = make_server("127.0.0.1", 0, app, threaded=True)
-    try:
-        require(server.server_port not in (5000, 5060, 5061), "Unexpected application port")
-        base = f"http://127.0.0.1:{server.server_port}"
-        fixture["baseURL"] = base
-        url = base + "/__ordinary_fixture"
-        worker = Thread(target=server.serve_forever, daemon=True)
-        worker.start()
-        try:
-            def check_loopback():
-                with build_opener(ProxyHandler({})).open(url, timeout=10) as response:
-                    require(response.geturl() == url and json.load(response) == fixture,
-                            "Loopback runtime receipt mismatch")
-
-            check_loopback()
-            write_json(run / "identity.json", fixture)
-            status = subprocess.run(["node", str(HERE / "capture.cjs"), base, str(run),
-                                     str(root), args.expected_head, args.expected_tree],
-                                    cwd=root, check=False).returncode
-            check_loopback()
-            require(source == source_receipt(root, args, mirror), "Source or harness changed during capture")
-            require(directory_identity(run) == run_id and checked_path(db).is_file(),
-                    "Run path or fixture changed during capture")
-            checked_path(backup)
-            verdict = json.loads(checked_path(run / "verdict.json").read_text(encoding="utf-8"))
-            validate_browser_verdict(status, verdict, source, fixture["nonce"])
-        finally:
-            server.shutdown()
-            worker.join()
-    finally:
-        server.server_close()
-    stop_if_refused(run)
-    publish_completion(run / "complete.json", {"head": source["head"], "tree": source["tree"],
-        "mode": args.mode, "method": source["method"], "mutation": args.mutation,
-        "verdict": verdict["status"], "node_exit": status,
-        "review_by_eye": "pending" if args.mode in ("before", "after") else None})
-    isolated.passed = status == 0
-    return status
+    write_json(run / "identity.json", fixture)
+    run_server.serve(app, root, db, runtime)
 
 
 def main():
+    if sys.argv[1:2] == ["--serve-private"]:
+        serve_private(Path(sys.argv[2]))
+        return 0
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="mode", required=True)
     for name in ("materialize", "before", "red", "after", "mutation"):

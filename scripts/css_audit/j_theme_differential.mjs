@@ -102,6 +102,7 @@ async function captureContext(browser, route, theme, width) {
     viewport: { width, height: 900 },
     colorScheme: theme === 'dark' ? 'dark' : 'light',
     reducedMotion: 'no-preference',
+    extraHTTPHeaders: app.headers,
   });
   const page = await context.newPage();
   try {

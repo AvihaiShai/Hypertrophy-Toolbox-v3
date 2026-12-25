@@ -2,9 +2,10 @@
 
 The guard is Python and cannot see Node, so an inventory of the tracked Node
 files stands in for it. The behaviour tests use a stand-in installation whose
-``app.py`` is a tiny web server. No browser starts.
+application is a tiny one. No browser starts.
 """
 import contextlib
+import http.client
 import json
 import os
 import re
@@ -13,13 +14,16 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from hashlib import sha256
 
 import pytest
 
 from tests.app_factory_support import ROOT
-from tests.isolation_support import Installation, link_folder, tree
+from tests.isolation_support import (
+    STAND_IN_FILES, WRITTEN, Installation, copy_from_checkout, copy_server, link_folder, stand_in_app, tree,
+)
 from utils import db_isolation
 
 NODE = shutil.which("node")
@@ -57,7 +61,6 @@ REVIEWED = {
     "e2e/effort-history.ts": FIXTURE_CLIENT,
     "e2e/erase-flow.spec.ts": "reads its session's database, after checking that it is inside the run",
     "e2e/fatigue.spec.ts": FIXTURE_CLIENT,
-    "e2e/playwright.frame.config.ts": "starts the server of run_frame_check.py, which owns the run",
     "e2e/program-backup-acceptance.ts": FIXTURE_CLIENT,
     "e2e/scripts/integrated_review/matrix-preparation/source-audit.cjs": READS_GIT,
     "e2e/volume-splitter.spec.ts": FIXTURE_CLIENT,
@@ -68,6 +71,7 @@ REVIEWED = {
     "scripts/isolated-app.cjs": "the helper: starts run_isolated.py app",
     "tests/playwright-browser.test.cjs": "starts Node, and deletes only its own temporary folder",
     "tests/playwright-run.test.cjs": "deletes only its own temporary folder",
+    "tests/run-identity.test.cjs": "starts Playwright against stand-in servers, and deletes only its own temporary folder",
 }
 
 
@@ -141,46 +145,8 @@ def test_a_script_writes_its_verdict_only_after_the_app_ended_without_a_refusal(
 
 # The stand-in installation
 
-STAND_IN_APP = """
-import http.server, json, os, subprocess, sys, time
-from pathlib import Path
-
-runtime, database = Path(os.environ["HT_RUNTIME_DIR"]), Path(os.environ["DB_FILE"])
-(runtime / "logs").mkdir(parents=True)
-(runtime / "logs" / "app.log").write_text("the app's log")
-with database.open("ab") as stream:
-    stream.write(b"changed by the app")
-port, behaviour = int(os.environ["HT_PORT"]), os.environ.get("STAND_IN")
-
-if behaviour == "crash":
-    sys.exit(3)
-if behaviour == "refused":
-    from utils import db_isolation
-    try:
-        db_isolation.require_database(Path(sys.argv[0]).parent / "data" / "database.db")
-    except db_isolation.DatabaseIsolationError:
-        db_isolation.take_refusals()
-if behaviour == "foreign":
-    once = "import http.server as h; h.HTTPServer(('127.0.0.1', %d), h.SimpleHTTPRequestHandler).handle_request()"
-    subprocess.run([sys.executable, "-c", once % port], stderr=subprocess.DEVNULL)
-    time.sleep(60)
-
-class Handler(http.server.BaseHTTPRequestHandler):
-    def do_GET(self):
-        if self.path == "/stop":
-            os._exit(4)
-        self.send_response(200)
-        self.end_headers()
-        names = ("DB_FILE", "HT_RUNTIME_DIR", "HT_DB_ISOLATION", "FLASK_DEBUG", "FLASK_USE_RELOADER")
-        self.wfile.write(json.dumps({
-            "source": str(Path(__file__).resolve().parent), "marker": Path("templates/page.html").read_text(),
-            **{name: os.environ.get(name) for name in names},
-        }).encode())
-
-http.server.HTTPServer(("127.0.0.1", port), Handler).serve_forever()
-"""
 COPIED = (
-    "scripts/run_isolated.py", "scripts/isolated-app.cjs", "scripts/playwright-run.cjs",
+    "scripts/run_isolated.py", "scripts/isolated-app.cjs", "scripts/playwright-run.cjs", "scripts/run-identity.cjs",
     "scripts/css_audit/i_seed_probe_db.py", "utils/runtime_paths.py", "utils/config.py",
     "e2e/fixtures/database.visual.seed.db",
 )
@@ -189,11 +155,9 @@ COPIED = (
 @pytest.fixture
 def installation(tmp_path):
     installation = Installation(tmp_path)
-    for name in COPIED:
-        target = installation.root / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(ROOT / name, target)
-    (installation.root / "app.py").write_text(STAND_IN_APP, encoding="utf-8")
+    copy_from_checkout(installation.root, *COPIED)
+    copy_server(installation.root)
+    stand_in_app(installation.root)
     (installation.root / "templates").mkdir()
     (installation.root / "templates" / "page.html").write_text("installation")
     yield installation
@@ -230,6 +194,15 @@ def _serving(installation, *arguments, **overrides):
 def _get(url):
     with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(url, timeout=10) as response:
         return json.load(response)
+
+
+def _refusal(app, data, headers):
+    """The status with which the app refuses a request, or None if it handles it."""
+    try:
+        _get(urllib.request.Request(app["url"], data, headers))
+    except urllib.error.HTTPError as error:
+        return error.code
+    return None
 
 
 def _accepts_connections(app):
@@ -301,8 +274,13 @@ def test_app_mode_keeps_everything_without_a_pass(installation, last):
 
 
 def test_killing_the_owner_ends_the_app_and_keeps_the_run(installation):
-    with _serving(installation, "--seed", "empty") as (process, app):
+    client = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE)
+    with _serving(installation, "--seed", "empty", "--requester", client.pid) as (process, app):
         process.kill()
+        # The client could still send a request, so the app keeps the port and refuses.
+        for data in (None, b"{}"):
+            assert _refusal(app, data, {"X-HT-Run": app["runId"]}) == 409
+        client.communicate(b"\n")
         _assert_stopped(app)
     _assert_kept(_runs(installation)[0])
 
@@ -311,22 +289,38 @@ def test_an_app_that_stops_by_itself_ends_the_run_and_cannot_pass(installation):
     with _serving(installation, "--seed", "empty") as (process, app):
         with pytest.raises((OSError, ValueError)):
             _get(app["url"] + "/stop")
-        assert process.wait(60) == 1
-        assert "app.py stopped by itself with code 4" in process.communicate()[1]
+        # The owner keeps the port as long as the script could send a request, and answers none.
+        for _ in range(3):
+            with pytest.raises((OSError, http.client.HTTPException)):
+                _refusal(app, b"{}", {"X-HT-Run": app["runId"]})
+            assert process.poll() is None
+        errors = process.communicate("passed\n", timeout=60)[1]
+    assert process.returncode == 1 and "the app stopped by itself with code 4" in errors
+    assert not _accepts_connections(app)
     _assert_kept(_runs(installation)[0])
 
 
-@pytest.mark.parametrize(("behaviour", "message"), [
-    ("crash", "app.py stopped with code 3 before it answered"),
-    ("foreign", "Another program answers on port"),
-])
-def test_only_the_run_s_own_app_is_handed_out(installation, behaviour, message):
-    process = _start(installation, "--seed", "empty", STAND_IN=behaviour)
+def test_an_app_that_never_answers_is_not_handed_out(installation):
+    process = _start(installation, "--seed", "empty", STAND_IN="crash")
     # Only wait: closing its input would end the run for another reason.
     assert process.wait(90) == 1
     output, errors = process.communicate()
-    assert output == "" and message in errors
-    _assert_kept(_runs(installation)[0])
+    assert output == "" and "The app stopped with code 3 before it answered" in errors
+    assert (_runs(installation)[0] / "private").is_dir()
+
+
+def test_app_mode_refuses_a_write_that_does_not_name_the_run(installation):
+    with _serving(installation, "--seed", "empty") as (process, app):
+        database = _runs(installation)[0] / "private" / "data" / "database.db"
+        before = database.read_bytes()
+        for headers in ({}, {"X-HT-Run": "0" * 16}):
+            assert _refusal(app, b"{}", headers) == 409
+        assert database.read_bytes() == before
+        assert _refusal(app, b"{}", {"X-HT-Run": app["runId"]}) is None
+        assert database.read_bytes() == before + WRITTEN
+        process.communicate("passed\n", timeout=60)
+    # The write without any run ID came from a client of this run, so the run cannot pass.
+    assert process.returncode == db_isolation.REFUSED_EXIT_CODE
 
 
 def test_a_refusal_inside_the_app_turns_a_pass_into_a_failure(installation):
@@ -353,9 +347,7 @@ def finish_run(ticket, **options):
 
 
 def _checkout(folder):
-    (folder / "utils").mkdir(parents=True)
-    (folder / "utils" / "config.py").write_text("HT_PORT")
-    (folder / "app.py").write_text(STAND_IN_APP, encoding="utf-8")
+    stand_in_app(folder)
     (folder / "templates").mkdir()
     (folder / "templates" / "page.html").write_text("committed")
     for name in ("data/database.db", "data/database.db-wal", "data/auto_backup/x.db", "logs/app.log"):
@@ -378,7 +370,7 @@ def test_another_checkout_is_served_from_a_copy_without_its_personal_files(insta
         copied = {name for name, content in tree(source).items() if content is not None}
         process.communicate(timeout=60)
     assert answer["source"] == str(source) and answer["marker"] == "working tree"
-    assert copied == {"app.py", "utils/config.py", "templates/page.html", "data/catalog.seed.db"}
+    assert copied == {*STAND_IN_FILES, "templates/page.html", "data/catalog.seed.db"}
     assert tree(other) == before
 
 
@@ -402,7 +394,7 @@ def test_an_unsafe_root_is_refused_before_anything_is_created(installation, case
         root, message = _checkout(base / "other") / "utils", "not a checkout"
     elif case == "too old":
         root, message = _checkout(base / "other"), "too old"
-        (root / "utils" / "config.py").write_text("DEFAULT_PORT = 5000")
+        (root / "app.py").write_text("app = Flask(__name__)")
     else:
         root, message = base / case, "not a checkout"
         if case != "missing":
@@ -526,7 +518,7 @@ def test_a_start_that_fails_says_why(installation):
     process = _node(installation, "serve", "wait", STAND_IN="crash")
     errors = process.communicate(timeout=120)[1]
     assert process.returncode == 1
-    assert "did not start" in errors and "app.py stopped with code 3 before it answered" in errors
+    assert "did not start" in errors and "The app stopped with code 3 before it answered" in errors
 
 
 @needs_node

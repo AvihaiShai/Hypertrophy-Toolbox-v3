@@ -5,7 +5,7 @@ const { tmpdir } = require('node:os');
 const path = require('node:path');
 const { after, beforeEach, test } = require('node:test');
 const {
-  assertExpectedOutputs, effectiveOutputs, isListing, prepareRun, refuseUsedOutputs, requireRepositoryRoot,
+  assertExpectedOutputs, effectiveOutputs, isListing, prepareRun, publicId, refuseUsedOutputs, requireRepositoryRoot,
 } = require('../scripts/playwright-run.cjs');
 
 const temp = fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(), 'playwright run ')));
@@ -439,8 +439,14 @@ test('one session gets one new run, and creates nothing itself', () => {
     [env.HT_DB_ISOLATION, env.PW_DB_PATH, env.DB_FILE, env.HT_RUNTIME_DIR],
     ['required', run.database, run.database, run.runtime],
   );
-  // Workers and a second load of the config inherit it.
-  assert.deepEqual(prepareRun({ env: { ...env, TEST_WORKER_INDEX: '1' }, argv: [], root }), run);
+  // The ID goes into requests and reports, so it must not lead back to the token.
+  assert.equal(env.HT_RUN_ID, publicId(env.HT_ISOLATION_TOKEN));
+  assert.ok(!env.HT_ISOLATION_TOKEN.includes(env.HT_RUN_ID));
+  // Workers and a second load of the config inherit it. The server waits for the main process, not for a worker.
+  assert.equal(env.HT_SERVER_REQUESTER, String(process.pid));
+  const worker = { ...env, HT_SERVER_REQUESTER: '1', TEST_WORKER_INDEX: '1' };
+  assert.deepEqual(prepareRun({ env: worker, argv: [], root }), run);
+  assert.deepEqual(worker, { ...env, HT_SERVER_REQUESTER: '1', TEST_WORKER_INDEX: '1' });
   assert.notEqual(prepareRun({ env: {}, argv: [], root }).folder, run.folder);
   assert.deepEqual(fs.readdirSync(root), []);
 });

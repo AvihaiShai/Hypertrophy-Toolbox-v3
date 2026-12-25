@@ -1,0 +1,548 @@
+// Which server a browser test session may use (#1031). The servers here are stand-ins in
+// this process. The last part runs real Playwright sessions against them, without a browser.
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const http = require('node:http');
+const net = require('node:net');
+const { tmpdir } = require('node:os');
+const path = require('node:path');
+const { after, afterEach, beforeEach, test } = require('node:test');
+const { publicId } = require('../scripts/playwright-run.cjs');
+const identity = require('../scripts/run-identity.cjs');
+
+const ROOT = path.dirname(__dirname);
+const TOKEN = 'token-of-a-stand-in-run';
+const RUN_ID = publicId(TOKEN);
+const SERVER_LOST = "keep the run's own server";
+const BLOCKED = 'send a write to a reused server';
+const WRITES = ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'PROPFIND'];
+
+const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(tmpdir(), 'run identity ')));
+after(() => fs.rmSync(temp, { recursive: true, maxRetries: 5 }));
+
+let folder;
+let env;
+let cleanups;
+beforeEach(() => {
+  folder = fs.mkdtempSync(path.join(temp, 'run-'));
+  fs.mkdirSync(path.join(folder, 'runtime'));
+  fs.writeFileSync(path.join(folder, 'database.db'), '');
+  env = {
+    HT_ISOLATION_RUN: folder, HT_RUN_ID: RUN_ID, DB_FILE: path.join(folder, 'database.db'),
+    HT_RUNTIME_DIR: path.join(folder, 'runtime'),
+  };
+  cleanups = [];
+});
+afterEach(async () => {
+  for (const cleanup of cleanups.reverse()) await cleanup();
+});
+
+/** A server that names the run like the real one. A test changes `reply` to turn it into another one. */
+async function standIn(record = {}) {
+  const requests = [];
+  const own = { requests, headers: { 'X-HT-Run': RUN_ID, 'X-HT-Process': '4711' }, status: 200, onRequest: () => {} };
+  const server = http.createServer((request, response) => {
+    let body = '';
+    request.on('data', chunk => { body += chunk; });
+    request.on('end', () => {
+      requests.push({ method: request.method, url: request.url, headers: request.headers, body });
+      own.onRequest(request, response);
+      response.writeHead(own.status, own.headers);
+      response.end('from the server');
+    });
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  own.origin = `http://127.0.0.1:${port}`;
+  own.close = () => new Promise(resolve => {
+    server.close(resolve);
+    server.closeAllConnections();
+  });
+  own.writes = () => requests.filter(({ method }) => !['GET', 'HEAD'].includes(method));
+  cleanups.push(() => server.listening && own.close());
+  fs.writeFileSync(path.join(folder, 'server.json'), JSON.stringify({
+    pid: 4711, port, database: env.DB_FILE, runtime: env.HT_RUNTIME_DIR, ...record,
+  }));
+  return own;
+}
+
+const failures = (where = folder) => identity.recordedFailures(where);
+
+// The address
+
+test('an address names this computer by number and a port, and nothing else', () => {
+  for (const address of ['http://127.0.0.1:5070', 'http://127.0.0.1:5070/']) {
+    assert.deepEqual(identity.requireLocalOrigin(address), { origin: 'http://127.0.0.1:5070', port: 5070 });
+  }
+  for (const address of [
+    '', 'http://localhost:5070', 'http://[::1]:5070', 'http://0.0.0.0:5070', 'http://127.1:5070', 'http://127.0.0.1',
+    'https://127.0.0.1:5070', 'http://127.0.0.1:5070/erase-data', 'http://127.0.0.1:5070?a', 'http://127.0.0.1:5070#a',
+    'http://user:word@127.0.0.1:5070', 'http://127.0.0.1:5070@example.com', 'http://127.0.0.1.example.com:5070',
+    'http://127.0.0.1:0', ' http://127.0.0.1:5070', 'http://127.0.0.1:5070\n',
+  ]) {
+    assert.throws(() => identity.requireLocalOrigin(address), /must be exactly/, address);
+  }
+});
+
+// The server of this run
+
+test('the server of this run is accepted, and it is told which run asks', async () => {
+  const server = await standIn();
+  await identity.requireOwnServer(server.origin, env);
+  assert.deepEqual(server.requests.map(({ method, url }) => [method, url]), [['GET', '/']]);
+  assert.equal(server.requests[0].headers['x-ht-run'], RUN_ID);
+  assert.deepEqual(failures(), []);
+});
+
+const FOREIGN = {
+  "a server without a run, such as the owner's app": [{ headers: {} }, {}, /does not name this run/],
+  'the server of another run': [{ headers: { 'X-HT-Run': 'f'.repeat(16), 'X-HT-Process': '4711' } }, {}, /does not name this run/],
+  'a server that ended its run': [{ status: 409 }, {}, /status 409/],
+  'a redirect to another address': [{ status: 302, headers: { 'X-HT-Run': RUN_ID, Location: 'http://127.0.0.1:1/' } }, {}, /status 302/],
+  'a second process of this run': [{ headers: { 'X-HT-Run': RUN_ID, 'X-HT-Process': '4712' } }, {}, /another process/],
+  'a server recorded on another port': [{}, { port: 1 }, /uses port 1/],
+  'a server with another database': [{}, { database: __filename }, /another database/],
+  'a server with another runtime': [{}, { runtime: __dirname }, /another runtime/],
+};
+for (const [name, [changes, record, reason]] of Object.entries(FOREIGN)) {
+  test(`${name} is refused, and nothing is sent afterwards`, async () => {
+    const server = Object.assign(await standIn(record), changes);
+    await assert.rejects(identity.requireOwnServer(server.origin, env), reason);
+    assert.deepEqual(failures().map(({ operation, path: where }) => [operation, where]), [[SERVER_LOST, server.origin]]);
+    // It stays refused, even if the right server came back.
+    Object.assign(server, { status: 200, headers: { 'X-HT-Run': RUN_ID, 'X-HT-Process': '4711' } });
+    await assert.rejects(identity.requireOwnServer(server.origin, env), /lost its server, so nothing more is sent/);
+    assert.equal(server.requests.length, 1);
+  });
+}
+
+test('a server without a record in the run folder is refused', async () => {
+  const server = await standIn();
+  fs.writeFileSync(path.join(folder, 'server.json'), 'damaged');
+  await assert.rejects(identity.requireOwnServer(server.origin, env), /no usable record/);
+});
+
+test('a server that does not answer is reported, but may answer the next test', async () => {
+  const server = await standIn();
+  await server.close();
+  await assert.rejects(identity.requireOwnServer(server.origin, env), /does not answer/);
+  assert.deepEqual(failures(), []);
+});
+
+test('a process that did not inherit its session sends nothing', async () => {
+  const server = await standIn();
+  await assert.rejects(identity.requireOwnServer(server.origin, { ...env, HT_RUN_ID: undefined }), /did not inherit the ID/);
+  await assert.rejects(identity.requireOwnServer(server.origin, { HT_RUN_ID: RUN_ID }), /did not inherit the folder/);
+  assert.deepEqual(server.requests, []);
+});
+
+test('a damaged record of a refusal still counts', () => {
+  fs.writeFileSync(path.join(folder, 'refusals-1-2.jsonl'), '{"operation": "op');
+  assert.deepEqual(failures().map(({ operation }) => operation), ['unknown']);
+});
+
+// Specs that may use a running server
+
+test('only listed specs may be selected in reuse mode', () => {
+  const root = path.join(folder, 'checkout');
+  fs.mkdirSync(path.join(root, 'e2e'), { recursive: true });
+  for (const name of ['reads.spec.ts', 'reads-more.spec.ts', 'writes.spec.ts', 'helper.ts']) {
+    fs.writeFileSync(path.join(root, 'e2e', name), '');
+  }
+  const select = (...argv) => identity.requireReadOnlySpecs(
+    ['node', 'cli.js', 'test', ...argv], { root, allowed: ['reads.spec.ts', 'reads-more.spec.ts'] },
+  );
+  for (const argv of [
+    ['reads'], ['e2e/reads.spec.ts'], ['reads.spec.ts:12'], ['reads.spec.ts:12:3', '--headed'], ['reads.spec', 'more'],
+    ['--grep', 'writes', 'reads.spec.ts'], ['--', 'reads.spec.ts'],
+  ]) select(...argv);
+  for (const argv of [
+    [], ['writes'], ['reads.spec.ts', 'writes.spec.ts:3'], ['e2e'], ['spec'], ['.*'], ['--grep', 'reads.spec.ts'],
+    ['--project', 'reads.spec.ts'], ['--', 'writes.spec.ts'],
+  ]) assert.throws(() => select(...argv), /Not allowed: writes\.spec\.ts\./, argv.join(' '));
+});
+
+test('every listed spec exists', () => {
+  for (const name of identity.READ_ONLY_SPECS) assert.ok(fs.existsSync(path.join(ROOT, 'e2e', name)), name);
+});
+
+test('reuse is never on in CI or for a listing, and a worker keeps the mode of its session', () => {
+  assert.equal(identity.isReusing({ PW_REUSE_SERVER: '1' }, []), true);
+  for (const value of [undefined, '', '0', 'true']) assert.equal(identity.isReusing({ PW_REUSE_SERVER: value }, []), false);
+  assert.equal(identity.isReusing({ PW_REUSE_SERVER: '1', CI: 'true' }, []), false);
+  assert.equal(identity.isReusing({ PW_REUSE_SERVER: '1' }, ['--list']), false);
+  assert.equal(identity.isReusing({ PW_REUSE_SESSION: folder }, []), true);
+});
+
+test('a reuse session hides everything that leads past the gateway', () => {
+  const root = path.join(folder, 'checkout');
+  fs.mkdirSync(path.join(root, 'e2e'), { recursive: true });
+  const hidden = {
+    PW_ISOLATION_TOKEN: TOKEN, HT_ISOLATION_TOKEN: TOKEN, HT_ISOLATION_RUN: folder, PW_BASE_URL: 'http://127.0.0.1:5099',
+    PW_PORT: '5099', HT_PORT: '5099', DB_FILE: 'a', PW_DB_PATH: 'b', HT_RUNTIME_DIR: 'c',
+  };
+  const caller = { PW_REUSE_SERVER: '1', KEPT: 'yes', ...hidden };
+  const session = identity.prepareReuse('http://127.0.0.1:5099', { env: caller, argv: [], root });
+  assert.equal(path.dirname(session), path.join(root, 'artifacts', 'e2e'));
+  assert.deepEqual(caller, {
+    PW_REUSE_SERVER: '1', KEPT: 'yes', HT_DB_ISOLATION: 'required', HT_RUN_ID: RUN_ID, PW_REUSE_SESSION: session,
+  });
+  // A worker loads the configuration again, without a token.
+  assert.equal(identity.prepareReuse('http://127.0.0.1:5070', { env: caller, argv: [], root }), session);
+  assert.throws(() => identity.prepareReuse('x', { env: { PW_REUSE_SERVER: '1' }, argv: [], root }), /needs the token/);
+
+  assert.equal(identity.reuseURL({ PW_GATEWAY_URL: 'http://127.0.0.1:7' }), 'http://127.0.0.1:7');
+  // Nothing listens there, so a session without its gateway reaches nothing.
+  assert.equal(identity.reuseURL({}), 'http://127.0.0.1:1');
+  assert.throws(() => identity.reuseURL({ TEST_WORKER_INDEX: '0' }), /did not inherit the gateway/);
+});
+
+// The gateway to a running server
+
+async function gatewayTo(server) {
+  const gateway = await identity.startGateway({ origin: server.origin, runId: RUN_ID, folder });
+  cleanups.push(gateway.close);
+  server.requests.length = 0;
+  return gateway;
+}
+
+function send(origin, { method = 'GET', target = '/', headers = {}, body } = {}) {
+  return new Promise((resolve, reject) => {
+    const { hostname, port } = new URL(origin);
+    const request = http.request({ hostname, port, method, path: target, headers, agent: false }, response => {
+      let text = '';
+      response.on('data', chunk => { text += chunk; });
+      response.on('end', () => resolve({ status: response.statusCode, headers: response.headers, text }));
+      response.on('error', reject);
+    });
+    request.on('error', reject);
+    request.end(body);
+  });
+}
+
+/** Send exact bytes and return everything that comes back. */
+function sendRaw(origin, text) {
+  return new Promise((resolve, reject) => {
+    let answer = '';
+    const socket = net.connect(Number(new URL(origin).port), '127.0.0.1', () => socket.write(text));
+    socket.on('data', chunk => { answer += chunk; });
+    socket.on('close', () => resolve(answer));
+    socket.on('error', reject);
+    socket.setTimeout(5000, () => socket.destroy(new Error('no answer')));
+  });
+}
+
+test('the gateway passes GET and HEAD on, and names the run instead of the test', async () => {
+  const server = await standIn();
+  const gateway = await gatewayTo(server);
+  server.headers = { ...server.headers, ETag: '"1"' };
+  const page = await send(gateway.url, { target: '/weekly_summary?mode=raw', headers: { 'X-HT-Test': 'a.0.0', Range: 'bytes=0-1' } });
+  assert.deepEqual([page.status, page.text, page.headers.etag], [200, 'from the server', '"1"']);
+  assert.equal((await send(gateway.url, { method: 'HEAD' })).status, 200);
+  const [get, head] = server.requests;
+  assert.deepEqual([get.method, get.url, head.method], ['GET', '/weekly_summary?mode=raw', 'HEAD']);
+  assert.deepEqual([get.headers['x-ht-run'], get.headers['x-ht-test'], get.headers.range], [RUN_ID, undefined, 'bytes=0-1']);
+  assert.deepEqual(failures(), []);
+});
+
+const BLOCKED_REQUESTS = {
+  ...Object.fromEntries(WRITES.map(method => [method, { method }])),
+  'POST with a body': { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } },
+  'GET with a body': { body: 'data', headers: { 'content-length': '4' } },
+  'GET with a body in chunks': { body: 'data', headers: { 'transfer-encoding': 'chunked' } },
+  'a GET that a header turns into a DELETE': { headers: { 'X-HTTP-Method-Override': 'DELETE' } },
+  'the same with another header': { headers: { 'X-Method-Override': 'DELETE' } },
+  'the same with a third header': { headers: { 'X-HTTP-Method': 'DELETE' } },
+  'a GET for another server': { target: 'http://127.0.0.1:1/' },
+};
+for (const [name, request] of Object.entries(BLOCKED_REQUESTS)) {
+  test(`the gateway blocks ${name} and charges it to its test`, async () => {
+    const server = await standIn();
+    const gateway = await gatewayTo(server);
+    const { headers, ...rest } = request;
+    const answer = await send(gateway.url, { target: '/erase-data', ...rest, headers: { ...headers, 'X-HT-Test': 'sender.0.0' } });
+    assert.equal(answer.status, 405);
+    assert.deepEqual(server.requests, []);
+    assert.deepEqual(failures().map(({ operation, test: sender }) => [operation, sender]), [[BLOCKED, 'sender.0.0']]);
+  });
+}
+
+test('the gateway opens no other kind of connection', async () => {
+  const server = await standIn();
+  const gateway = await gatewayTo(server);
+  const { port } = new URL(server.origin);
+  assert.equal(await sendRaw(gateway.url, 'GET / HTTP/1.1\r\nHost: a\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n'), '');
+  assert.equal(await sendRaw(gateway.url, `CONNECT 127.0.0.1:${port} HTTP/1.1\r\nHost: a\r\n\r\n`), '');
+  // A second message behind a blocked one is not passed on unseen either.
+  await sendRaw(gateway.url, 'POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 0\r\n\r\nDELETE / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n');
+  assert.deepEqual(server.requests, []);
+  assert.ok(failures().length >= 3 && failures().every(({ operation }) => operation === BLOCKED));
+});
+
+test('a redirect stays behind the gateway', async () => {
+  const server = await standIn();
+  const gateway = await gatewayTo(server);
+  server.status = 302;
+  for (const [location, passed] of [
+    ['/workout_plan', '/workout_plan'], ['next?a=1#b', 'next?a=1#b'], [`${server.origin}/plan?a=1#b`, '/plan?a=1#b'],
+    [`${gateway.url}/plan`, '/plan'],
+  ]) {
+    server.headers.Location = location;
+    const answer = await send(gateway.url);
+    assert.deepEqual([answer.status, answer.headers.location], [302, passed]);
+  }
+  assert.deepEqual(failures(), []);
+  const elsewhere = [
+    'http://127.0.0.1:1/', '//example.com/', 'https://example.com/', '\\\\example.com', '/\\example.com', '/\t/example.com',
+    'http://[', 'data:text/html,a',
+  ];
+  for (const location of elsewhere) {
+    server.headers.Location = location;
+    const answer = await send(gateway.url);
+    assert.deepEqual([answer.status, answer.headers.location], [502, undefined], location);
+  }
+  assert.deepEqual(failures().map(({ operation }) => operation), elsewhere.map(() => SERVER_LOST));
+});
+
+for (const [name, headers] of Object.entries({
+  "the owner's app": {}, 'another run': { 'X-HT-Run': 'f'.repeat(16), 'X-HT-Process': '4711' },
+  'a new process of the same run': { 'X-HT-Run': RUN_ID, 'X-HT-Process': '4712' },
+})) {
+  test(`${name} in place of the reused server: its reply is not passed on, and the session is over`, async () => {
+    const server = await standIn();
+    const gateway = await gatewayTo(server);
+    server.headers = headers;
+    const answer = await send(gateway.url);
+    assert.equal(answer.status, 502);
+    assert.doesNotMatch(answer.text, /from the server/);
+    assert.deepEqual(failures().map(({ operation }) => operation), [SERVER_LOST]);
+    await assert.rejects(
+      identity.requireOwnServer(gateway.url, { PW_REUSE_SESSION: folder, HT_RUN_ID: RUN_ID }), /lost its server/,
+    );
+  });
+}
+
+test('a gateway starts only in front of the running server that the token names', async () => {
+  const server = await standIn();
+  const start = () => gatewayTo(server);
+  server.headers = {};
+  await assert.rejects(start(), /is not reused: it did not name the run/);
+  server.headers = { 'X-HT-Run': RUN_ID };
+  await assert.rejects(start(), /is not reused/);
+  Object.assign(server, { status: 409, headers: { 'X-HT-Run': RUN_ID, 'X-HT-Process': '4711' } });
+  await assert.rejects(start(), /status 409/);
+  await server.close();
+  await assert.rejects(start(), /no running server to reuse at .*, and none is started/);
+});
+
+// Real Playwright sessions
+
+const SESSION_CONFIG = `
+const fs = require('node:fs');
+const path = require('node:path');
+const { refuseUsedOutputs } = require(${JSON.stringify(path.join(ROOT, 'scripts/playwright-run.cjs'))});
+const identity = require(${JSON.stringify(path.join(ROOT, 'scripts/run-identity.cjs'))});
+if (!process.env.UNLISTED) identity.READ_ONLY_SPECS.push('probe.spec.cjs');
+const reused = identity.isReusing()
+  ? identity.prepareReuse(process.env.SERVER_URL, { root: __dirname, allowed: ['probe.spec.cjs'] }) : undefined;
+const baseURL = reused ? identity.reuseURL() : process.env.SERVER_URL;
+const reporter = [['json', { outputFile: path.join(__dirname, 'reports', 'results.json') }], ['html', { outputFolder: path.join(__dirname, 'reports', 'report'), open: 'never' }]];
+const outputDir = path.join(__dirname, 'reports', 'results');
+refuseUsedOutputs({ outputDir, reporters: reporter });
+module.exports = {
+  testDir: path.join(__dirname, 'e2e'), workers: Number(process.env.WORKERS ?? 1), fullyParallel: true, reporter, outputDir,
+  globalSetup: ${JSON.stringify(path.join(ROOT, 'e2e/global-setup.ts'))},
+  use: { baseURL, extraHTTPHeaders: { [identity.RUN_HEADER]: process.env.HT_RUN_ID ?? '' }, trace: 'on' },
+};
+`;
+
+/** Run *spec* with the shared fixtures. Returns the exit code and the error of each test, or null. */
+async function session(server, spec, extra = {}) {
+  fs.mkdirSync(path.join(folder, 'e2e'));
+  fs.writeFileSync(path.join(folder, 'playwright.config.cjs'), SESSION_CONFIG);
+  fs.writeFileSync(path.join(folder, 'e2e', 'probe.spec.cjs'), `
+    const { test } = require(${JSON.stringify(path.join(ROOT, 'e2e/run-guard.ts'))});
+    ${spec}`);
+  const shell = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:PW_|HT_|DB_FILE$|CI$|NODE_TEST)/i.test(name)));
+  const child = spawn(
+    process.execPath, [require.resolve('@playwright/test/cli'), 'test', '-c', path.join(folder, 'playwright.config.cjs')],
+    { cwd: ROOT, env: { ...shell, SERVER_URL: server.origin, ...extra }, stdio: ['ignore', 'pipe', 'pipe'] },
+  );
+  let output = '';
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { output += chunk; });
+  const code = await new Promise(resolve => child.once('close', resolve));
+  let report;
+  try {
+    report = JSON.parse(fs.readFileSync(path.join(folder, 'reports', 'results.json'), 'utf8'));
+  } catch {
+    return { code, output, tests: {} };
+  }
+  const specsOf = suite => [...suite.specs, ...(suite.suites ?? []).flatMap(specsOf)];
+  const specs = report.suites.flatMap(specsOf);
+  const tests = Object.fromEntries(specs.map(({ title, tests: [{ results }] }) => [
+    title, results[0].errors.length ? results[0].errors.map(({ message }) => message).join('\n') : null,
+  ]));
+  return { code, output: output + report.errors.map(({ message }) => message).join('\n'), tests };
+}
+
+const own = () => ({ ...env, HT_DB_ISOLATION: 'required', HT_ISOLATION_TOKEN: TOKEN });
+
+test('a session with its own server passes, and every request names the run', async () => {
+  const server = await standIn();
+  const { code, output, tests } = await session(server, `
+    test('one', async ({ request }) => { await request.post('/plan', { data: {} }); });
+    test('two', async ({ playwright, baseURL }) => {
+      const client = await playwright.request.newContext({ baseURL });
+      await client.delete('/plan');
+      await client.dispose();
+    });`, own());
+  assert.equal(code, 0, output);
+  assert.deepEqual(tests, { one: null, two: null });
+  assert.deepEqual(server.writes().map(({ method, headers }) => [method, headers['x-ht-run']]), [['POST', RUN_ID], ['DELETE', RUN_ID]]);
+});
+
+test('no later test sends anything after another server took the port', async () => {
+  const server = await standIn();
+  server.onRequest = ({ url }) => {
+    if (url === '/last') server.headers = {};
+  };
+  const { code, tests } = await session(server, `
+    test('one', async ({ request }) => { await request.get('/last').catch(() => {}); });
+    test('two', async ({ request }) => { await request.post('/erase-data'); });
+    test.describe(() => {
+      test.beforeAll(async ({ playwright, baseURL }) => {
+        await (await playwright.request.newContext({ baseURL })).post('/erase-data');
+      });
+      test('three', async ({ request }) => { await request.post('/erase-data'); });
+    });`, own());
+  assert.equal(code, 1);
+  // The first one ignored the wrong reply, and still fails.
+  assert.match(tests.one, /Refused during this test:[^]*does not name this run/);
+  assert.match(tests.two, /lost its server, so nothing more is sent/);
+  assert.match(tests.three, /lost its server, so nothing more is sent/);
+  assert.deepEqual(server.writes(), []);
+  assert.equal(server.requests.at(-1).url, '/last');
+});
+
+test('a server that is replaced between two tests gets nothing from the second one', async () => {
+  const server = await standIn();
+  server.onRequest = ({ url }, response) => {
+    // The first test still gets its proper reply, so it passes and the worker goes on.
+    if (url === '/last') response.once('finish', () => { server.headers = {}; });
+  };
+  const { code, tests } = await session(server, `
+    test('one', async ({ request }) => { await request.get('/last'); });
+    test('two', async ({ request }) => { await request.post('/erase-data'); });`, own());
+  assert.deepEqual([code, tests.one], [1, null]);
+  assert.match(tests.two, /is not the one of this run: it does not name this run\. No test data was sent/);
+  assert.deepEqual(server.writes(), []);
+});
+
+test('no test starts when the first answer comes from another server', async () => {
+  const server = Object.assign(await standIn(), { headers: {} });
+  const { code, output, tests } = await session(server, `
+    test('one', async ({ request }) => { await request.post('/erase-data'); });`, own());
+  assert.equal(code, 1);
+  assert.match(output, /is not the one of this run: it does not name this run/);
+  assert.deepEqual([tests, server.writes()], [{}, []]);
+});
+
+const refusal = where => fs.appendFileSync(
+  path.join(where, 'refusals-4711-1.jsonl'), `${JSON.stringify({ operation: 'open a database', path: 'elsewhere', reason: 'personal' })}\n`,
+);
+
+test('a refusal in the server fails the test that caused it, although the reply was fine', async () => {
+  const server = await standIn();
+  server.onRequest = ({ url }) => url === '/refused' && refusal(folder);
+  const { code, tests } = await session(server, `
+    test('one', async ({ request }) => { await request.get('/'); });
+    test('two', async ({ request }) => { await request.get('/refused'); });
+    test('three', async ({ request }) => { await request.get('/'); });`, own());
+  assert.equal(code, 1);
+  assert.match(tests.two, /open a database: elsewhere \(personal\)/);
+  assert.deepEqual([tests.one, tests.three], [null, null]);
+});
+
+test('a refusal outside every test fails the session, although all tests passed', async () => {
+  const server = await standIn();
+  refusal(folder);
+  const { code, output, tests } = await session(server, "test('one', async () => {});", own());
+  assert.deepEqual(tests, { one: null });
+  assert.equal(code, 1);
+  assert.match(output, /This run cannot pass\. It recorded 1 refused operation/);
+});
+
+const textUnder = where => fs.readdirSync(where, { recursive: true, withFileTypes: true })
+  .filter(entry => entry.isFile()).map(entry => fs.readFileSync(path.join(entry.parentPath, entry.name), 'latin1')).join('\n');
+
+test('a reuse session only reads, and a blocked write fails its own test', async () => {
+  const server = await standIn();
+  const { code, output, tests } = await session(server, `
+    test('reads', async ({ request }) => {
+      if (!(await request.get('/weekly_summary')).ok()) throw new Error('not passed on');
+    });
+    test('writes', async ({ request }) => { await request.post('/erase-data', { data: {} }).catch(() => {}); });
+    test('reads later', async ({ request, baseURL }) => {
+      await request.get('/');
+      const seen = Object.entries(process.env).filter(([, value]) => value === process.env.SERVER_URL || value.includes('${TOKEN}'));
+      if (baseURL === process.env.SERVER_URL || seen.length !== 1) throw new Error(seen.join());
+    });`, { PW_REUSE_SERVER: '1', PW_ISOLATION_TOKEN: TOKEN, HT_ISOLATION_RUN: folder, HT_ISOLATION_TOKEN: TOKEN });
+  assert.equal(code, 1, output);
+  assert.match(tests.writes, /send a write to a reused server: POST \/erase-data/);
+  assert.deepEqual([tests.reads, tests['reads later']], [null, null], output);
+  assert.deepEqual(server.writes(), []);
+  assert.ok(server.requests.some(({ url }) => url === '/weekly_summary'));
+  // Nothing was recorded in the run of the reused server.
+  assert.deepEqual(failures(), []);
+  assert.ok(!(textUnder(path.join(folder, 'reports')) + output).includes(TOKEN));
+});
+
+const reuse = { PW_REUSE_SERVER: '1', PW_ISOLATION_TOKEN: TOKEN };
+
+test('a blocked write fails its sender, not a test that runs at the same time', async () => {
+  const server = await standIn();
+  const { code, output, tests } = await session(server, `
+    const fs = require('node:fs');
+    const until = async ready => { while (!ready()) await new Promise(resolve => setTimeout(resolve, 20)); };
+    const session = process.env.PW_REUSE_SESSION;
+    const started = ${JSON.stringify(path.join(folder, 'started'))};
+    test('reads', async ({ request }) => {
+      await request.get('/');
+      fs.writeFileSync(started, '');
+      await until(() => fs.existsSync(session) && fs.readdirSync(session).some(name => name.startsWith('refusals-')));
+    });
+    test('writes', async ({ request }) => {
+      await until(() => fs.existsSync(started));
+      await request.delete('/plan');
+    });`, { ...reuse, WORKERS: '2' });
+  assert.equal(code, 1, output);
+  assert.equal(tests.reads, null, output);
+  assert.match(tests.writes, /send a write to a reused server: DELETE \/plan/);
+  assert.deepEqual(server.writes(), []);
+});
+
+test('a blocked write that names no test of the session fails the whole session', async () => {
+  const server = await standIn();
+  const { code, output, tests } = await session(server, `
+    test('one', async ({ request }) => { await request.post('/plan', { headers: { 'X-HT-Test': 'ended earlier' } }); });`, reuse);
+  assert.deepEqual([code, tests], [1, { one: null }], output);
+  assert.match(output, /This run cannot pass\. It recorded 1 refused operation/);
+  assert.deepEqual(server.writes(), []);
+});
+
+test('a spec that is not listed sends nothing, even if the command line check let it through', async () => {
+  const server = await standIn();
+  const { code, tests } = await session(server, "test('one', async ({ request }) => { await request.get('/one'); });", { ...reuse, UNLISTED: '1' });
+  assert.equal(code, 1);
+  assert.match(tests.one, /probe\.spec\.cjs is not proved to be read-only/);
+  assert.ok(!server.requests.some(({ url }) => url === '/one'));
+});
+
+test('a reuse session without a running server starts nothing', async () => {
+  const server = await standIn();
+  await server.close();
+  const { code, output, tests } = await session(server, "test('one', async () => {});", reuse);
+  assert.deepEqual([code, tests], [1, {}]);
+  assert.match(output, /There is no running server to reuse at .*, and none is started/);
+});

@@ -44,13 +44,16 @@ const read = file => JSON.parse(fs.readFileSync(path.join(output, file), 'utf8')
 const write = (file, value) => fs.writeFileSync(path.join(output, file), JSON.stringify(value, null, 2) + '\n');
 const sha = data => crypto.createHash('sha256').update(data).digest('hex');
 
+// The server refuses a write that does not name its isolation run.
+const runHeaders = { 'X-HT-Run': process.env.HT_RUN_ID };
+
 async function localJson(setup, route, data) {
   const url = base + route;
   const response = await fetch(url, {
     redirect: 'error',
     signal: AbortSignal.timeout(10000),
     ...(data ? { method: 'POST', headers: {
-      'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest',
+      ...runHeaders, 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest',
     }, body: JSON.stringify(data) } : {}),
   });
   assert.equal(response.url, url);
@@ -1385,7 +1388,8 @@ async function captureAction(browser, source, identity, settings, receipt, { nam
     errors: [], requests: [], responses: [], snapshots: {}, trace: null };
   const videoLoad = ordinary && settings.video.ordinary.includes(name);
   proof.videoLoad = videoLoad;
-  const contextOptions = { viewport, deviceScaleFactor, reducedMotion: preference, colorScheme, locale, timezoneId, serviceWorkers };
+  const contextOptions = { viewport, deviceScaleFactor, reducedMotion: preference, colorScheme, locale, timezoneId, serviceWorkers,
+    extraHTTPHeaders: runHeaders };
   const context = await browser.newContext({ ...contextOptions,
     ...(videoLoad ? { recordVideo: { dir: path.join(output, record ? 'originals' : 'diagnostic-originals'),
       size: viewport } } : {}) });

@@ -9,7 +9,8 @@
  * - Volume Splitter API
  * - Weekly/Session Summary API
  */
-import { test, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './run-guard';
 
 const JSON_HEADERS = {
   'Accept': 'application/json',

@@ -7,11 +7,14 @@ route registry, and the Workout Log's own command, which is now a shim.
 """
 from __future__ import annotations
 
+from collections.abc import Iterator
+import contextlib
 import dataclasses
 import os
 from pathlib import Path
 import re
 import stat
+import sys
 import tempfile
 from types import SimpleNamespace
 import zipfile
@@ -50,6 +53,8 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     repo = tmp_path / "checkout"
     monkeypatch.setattr(frame, "REPO", repo)
     monkeypatch.setattr(frame.subprocess, "run", _refuse_launch)
+    monkeypatch.setattr(frame.run_server, "serving", _refuse_launch)
+    monkeypatch.setattr(frame.run_server, "load_app", _refuse_launch)
     return repo
 
 
@@ -219,24 +224,35 @@ def test_launcher_starts_the_routes_check_on_a_new_run_directory(
     repo = tmp_path / "checkout"
     row = frame.ROUTES[route]
     prepared: list[tuple[object, ...]] = []
-    children: list[tuple[list[str], dict[str, object]]] = []
+    exports: list[list[str]] = []
+    processes: list[tuple[list[str], dict[str, str], Path]] = []
 
     def child(command: list[str], **options: object) -> None:
-        children.append((command, options))
-        if command[0] == "git":
-            with zipfile.ZipFile(command[command.index("-o") + 1], "w") as archive:
-                archive.writestr("app.py", "")
+        exports.append(command)
+        with zipfile.ZipFile(command[command.index("-o") + 1], "w") as archive:
+            archive.writestr("app.py", "")
+
+    def browser(command: list[str], env: dict[str, str], *, cwd: Path) -> int:
+        processes.append((command, env, cwd))
+        return 0
+
+    @contextlib.contextmanager
+    def serving(command: list[str], env: dict[str, str], *, cwd: Path) -> Iterator[SimpleNamespace]:
+        processes.append((command, env, cwd))
+        yield SimpleNamespace(port=SimpleNamespace(url="http://127.0.0.1:12345"), run_client=browser)
 
     monkeypatch.setattr(frame, "REPO", repo)
     monkeypatch.setattr(frame, "prepare", lambda *paths: prepared.append(paths))
     monkeypatch.setattr(frame.subprocess, "run", child)
+    monkeypatch.setattr(frame.run_server, "serving", serving)
     monkeypatch.setattr(frame.shutil, "which", lambda name: "node")
 
     frame.main(["--route", route, *(["--control-ref", row.control] if mode == "control" else [])])
 
-    launch, options = children[-1]
-    env = options["env"]
-    assert isinstance(env, dict)
+    ((serve, serve_env, serve_cwd), (launch, env, cwd)) = processes
+    assert serve == [sys.executable, str(Path(frame.__file__).resolve()), "--serve"]
+    # Only the browser learns the address, from the launcher that holds the port.
+    assert "FRAME_URL" not in serve_env and env == {**serve_env, "FRAME_URL": "http://127.0.0.1:12345"}
     run = Path(env["FRAME_RUN"])
     assert run.parent == repo / "artifacts" / "frame-check" / route
     assert run.name.startswith(f"{mode}-")
@@ -247,10 +263,8 @@ def test_launcher_starts_the_routes_check_on_a_new_run_directory(
     assert env["FRAME_CHECK"] == row.check
     assert env["FRAME_SOURCE"] == str(source)
     assert env["FRAME_CONTROL"] == (row.control if mode == "control" else "")
-    assert env["FRAME_SERVER"] == str(Path(frame.__file__).resolve())
     assert launch[-3:] == ["test", "--config", str(repo / "e2e/playwright.frame.config.ts")]
-    assert options["cwd"] == repo
-    exports = [command for command, _ in children if command[0] == "git"]
+    assert (serve_cwd, cwd) == (source, repo)
     if mode == "control":
         # The export is the pinned ref, unpacked inside the run, and the server reads it.
         assert exports == [["git", "archive", "--format=zip", "-o", str(run / "source.zip"), row.control]]
@@ -281,7 +295,6 @@ def test_server_refuses_a_redirected_run_before_import(
     monkeypatch.setenv("FRAME_RUN", str(run))
     monkeypatch.setenv("FRAME_CHECK", frame.ROUTES["workout_log"].check)
     monkeypatch.delenv("FRAME_SOURCE", raising=False)
-    monkeypatch.setattr(frame, "sys", SimpleNamespace(path=SimpleNamespace(insert=_refuse_launch)))
 
     with pytest.raises(ValueError, match="Expected an ordinary frame directory"):
         frame.serve()
@@ -302,11 +315,11 @@ def test_server_accepts_the_routes_prepared_paths_and_source_before_import(
     for key, value in settings.items():
         monkeypatch.setenv(key, value)
 
-    def before_import(index: int, directory: str) -> None:
-        assert (index, directory) == (0, str(source))
+    def before_import(*paths: Path) -> None:
+        assert paths == (source, run / DATABASE, run / RUNTIME)
         raise RuntimeError("ready to import")
 
-    monkeypatch.setattr(frame, "sys", SimpleNamespace(path=SimpleNamespace(insert=before_import)))
+    monkeypatch.setattr(frame.run_server, "load_app", before_import)
     with pytest.raises(RuntimeError, match="ready to import"):
         frame.serve()
 
@@ -329,11 +342,6 @@ def test_server_refuses_wrong_scratch_paths_before_import(
     for key, path in settings.items():
         monkeypatch.setenv(key, path)
 
-    # No application's module search path should be set up for a refused launch.
-    def refuse_import(*args: object) -> None:
-        pytest.fail("Unexpected application import")
-
-    monkeypatch.setattr(frame, "sys", SimpleNamespace(path=SimpleNamespace(insert=refuse_import)))
     with pytest.raises(ValueError, match=message):
         frame.serve()
 
@@ -440,10 +448,11 @@ def test_frame_config_selects_one_check_on_its_own_serial_server() -> None:
         "testMatch: check ?? NO_CHECK",
         "workers: 1",
         "retries: 0",
-        "reuseExistingServer: false",
+        "globalSetup: './global-setup.ts'",
         "export default frameConfig(process.env.FRAME_CHECK);",
     ):
         assert pinned in config, f"playwright.frame.config.ts lost `{pinned}`"
+    assert "webServer" not in config, "only run_frame_check.py starts the server, on a port that it holds"
 
     log_config = (E2E / "playwright.workout-log-frame.config.ts").read_text(encoding="utf-8")
     assert "export default frameConfig('workout-log-frame.check.ts');" in log_config
