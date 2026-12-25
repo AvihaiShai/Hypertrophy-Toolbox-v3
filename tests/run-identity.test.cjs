@@ -8,6 +8,7 @@ const net = require('node:net');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 const { after, afterEach, beforeEach, test } = require('node:test');
+const { inflateRawSync } = require('node:zlib');
 const { publicId } = require('../scripts/playwright-run.cjs');
 const identity = require('../scripts/run-identity.cjs');
 
@@ -217,6 +218,7 @@ function send(origin, { method = 'GET', target = '/', headers = {}, body } = {})
       response.on('error', reject);
     });
     request.on('error', reject);
+    request.setTimeout(10000, () => request.destroy(new Error('no answer')));
     request.end(body);
   });
 }
@@ -347,7 +349,8 @@ if (!process.env.UNLISTED) identity.READ_ONLY_SPECS.push('probe.spec.cjs');
 const reused = identity.isReusing()
   ? identity.prepareReuse(process.env.SERVER_URL, { root: __dirname, allowed: ['probe.spec.cjs'] }) : undefined;
 const baseURL = reused ? identity.reuseURL() : process.env.SERVER_URL;
-const reporter = [['json', { outputFile: path.join(__dirname, 'reports', 'results.json') }], ['html', { outputFolder: path.join(__dirname, 'reports', 'report'), open: 'never' }]];
+const reporter = [['json', { outputFile: path.join(__dirname, 'reports', 'results.json') }], ['html', { outputFolder: path.join(__dirname, 'reports', 'report'), open: 'never' }],
+  ['junit', { outputFile: path.join(__dirname, 'reports', 'junit.xml') }]];
 const outputDir = path.join(__dirname, 'reports', 'results');
 refuseUsedOutputs({ outputDir, reporters: reporter });
 module.exports = {
@@ -367,7 +370,7 @@ async function session(server, spec, extra = {}) {
   const shell = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:PW_|HT_|DB_FILE$|CI$|NODE_TEST)/i.test(name)));
   const child = spawn(
     process.execPath, [require.resolve('@playwright/test/cli'), 'test', '-c', path.join(folder, 'playwright.config.cjs')],
-    { cwd: ROOT, env: { ...shell, SERVER_URL: server.origin, ...extra }, stdio: ['ignore', 'pipe', 'pipe'] },
+    { cwd: ROOT, env: { ...shell, SERVER_URL: server.origin, ...extra }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 },
   );
   let output = '';
   for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { output += chunk; });
@@ -386,6 +389,44 @@ async function session(server, spec, extra = {}) {
   return { code, output: output + report.errors.map(({ message }) => message).join('\n'), tests };
 }
 
+/** The unpacked files of a zip archive. */
+function unzip(archive) {
+  const end = archive.lastIndexOf('PK\x05\x06', undefined, 'latin1');
+  const files = [];
+  let entry = archive.readUInt32LE(end + 16);
+  for (let left = archive.readUInt16LE(end + 10); left > 0; left -= 1) {
+    const [method, size] = [archive.readUInt16LE(entry + 10), archive.readUInt32LE(entry + 20)];
+    const start = archive.readUInt32LE(entry + 42);
+    const data = start + 30 + archive.readUInt16LE(start + 26) + archive.readUInt16LE(start + 28);
+    const packed = archive.subarray(data, data + size);
+    files.push(method ? inflateRawSync(packed) : packed);
+    entry += 46 + archive.readUInt16LE(entry + 28) + archive.readUInt16LE(entry + 30) + archive.readUInt16LE(entry + 32);
+  }
+  return files;
+}
+
+/** Everything a session wrote, with its traces and the data inside the HTML report unpacked. */
+function reported() {
+  const where = path.join(folder, 'reports');
+  const text = { trace: '', html: '', junit: '', other: '' };
+  for (const entry of fs.readdirSync(where, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const content = fs.readFileSync(path.join(entry.parentPath, entry.name));
+    const kind = { 'trace.zip': 'trace', 'index.html': 'html', 'junit.xml': 'junit' }[entry.name] ?? 'other';
+    const embedded = kind === 'html' ? /data:application\/zip;base64,([\w+/=]+)/.exec(content.toString('latin1'))?.[1] : undefined;
+    const archives = embedded ? [Buffer.from(embedded, 'base64')] : entry.name.endsWith('.zip') ? [content] : [];
+    text[kind] += [content, ...archives.flatMap(unzip)].map(part => part.toString('latin1')).join('\n');
+  }
+  return text;
+}
+
+function assertNoTokenReported(output, title) {
+  const text = reported();
+  // The search does read each kind of report. The run ID is public, and every request sends it.
+  assert.ok(text.trace.includes(RUN_ID) && text.html.includes(title) && text.junit.includes(title));
+  for (const [kind, content] of Object.entries({ ...text, output })) assert.ok(!content.includes(TOKEN), kind);
+}
+
 const own = () => ({ ...env, HT_DB_ISOLATION: 'required', HT_ISOLATION_TOKEN: TOKEN });
 
 test('a session with its own server passes, and every request names the run', async () => {
@@ -400,6 +441,32 @@ test('a session with its own server passes, and every request names the run', as
   assert.equal(code, 0, output);
   assert.deepEqual(tests, { one: null, two: null });
   assert.deepEqual(server.writes().map(({ method, headers }) => [method, headers['x-ht-run']]), [['POST', RUN_ID], ['DELETE', RUN_ID]]);
+  assertNoTokenReported(output, 'two');
+});
+
+test('a write that the server refuses is sent only once, and fails its test', async () => {
+  const server = await standIn();
+  server.onRequest = ({ method }) => {
+    server.status = method === 'POST' ? 409 : 200;
+    if (method === 'POST') refusal(folder);
+  };
+  const { code, tests } = await session(server, `
+    test('one', async ({ request }) => { await request.post('/plan', { data: {} }); });
+    test('two', async ({ request }) => { await request.get('/'); });`, own());
+  assert.equal(code, 1);
+  assert.match(tests.one, /Refused during this test/);
+  assert.equal(tests.two, null);
+  assert.equal(server.writes().length, 1);
+});
+
+test('a server that is replaced during the last test fails the session, even if no reply was checked', async () => {
+  const server = await standIn();
+  server.onRequest = ({ url }) => {
+    if (url === '/last') server.headers = {};
+  };
+  const { code, output, tests } = await session(server, "test('one', async () => { await fetch(process.env.SERVER_URL + '/last'); });", own());
+  assert.deepEqual([code, tests], [1, { one: null }], output);
+  assert.match(output, /is not the one of this run: it does not name this run/);
 });
 
 test('no later test sends anything after another server took the port', async () => {
@@ -464,6 +531,20 @@ test('a refusal in the server fails the test that caused it, although the reply 
   assert.deepEqual([tests.one, tests.three], [null, null]);
 });
 
+test('a test names its own refusal, not an earlier one in the file of another thread', async () => {
+  const server = await standIn();
+  server.onRequest = ({ url }) => {
+    const name = { '/first': 'refusals-9-1.jsonl', '/second': 'refusals-1-1.jsonl' }[url];
+    if (name) fs.writeFileSync(path.join(folder, name), JSON.stringify({ operation: 'open', path: url, reason: 'personal' }));
+  };
+  const { tests } = await session(server, `
+    test('one', async ({ request }) => { await request.get('/first'); });
+    test('two', async ({ request }) => { await request.get('/second'); });`, own());
+  assert.match(tests.one, /open: \/first /);
+  assert.match(tests.two, /open: \/second /);
+  assert.doesNotMatch(tests.two, /first/);
+});
+
 test('a refusal outside every test fails the session, although all tests passed', async () => {
   const server = await standIn();
   refusal(folder);
@@ -472,9 +553,6 @@ test('a refusal outside every test fails the session, although all tests passed'
   assert.equal(code, 1);
   assert.match(output, /This run cannot pass\. It recorded 1 refused operation/);
 });
-
-const textUnder = where => fs.readdirSync(where, { recursive: true, withFileTypes: true })
-  .filter(entry => entry.isFile()).map(entry => fs.readFileSync(path.join(entry.parentPath, entry.name), 'latin1')).join('\n');
 
 test('a reuse session only reads, and a blocked write fails its own test', async () => {
   const server = await standIn();
@@ -485,7 +563,7 @@ test('a reuse session only reads, and a blocked write fails its own test', async
     test('writes', async ({ request }) => { await request.post('/erase-data', { data: {} }).catch(() => {}); });
     test('reads later', async ({ request, baseURL }) => {
       await request.get('/');
-      const seen = Object.entries(process.env).filter(([, value]) => value === process.env.SERVER_URL || value.includes('${TOKEN}'));
+      const seen = Object.entries(process.env).filter(([, value]) => value === process.env.SERVER_URL || value.includes('${TOKEN.slice(0, 5)}' + '${TOKEN.slice(5)}'));  // traces hold this source
       if (baseURL === process.env.SERVER_URL || seen.length !== 1) throw new Error(seen.join());
     });`, { PW_REUSE_SERVER: '1', PW_ISOLATION_TOKEN: TOKEN, HT_ISOLATION_RUN: folder, HT_ISOLATION_TOKEN: TOKEN });
   assert.equal(code, 1, output);
@@ -495,7 +573,7 @@ test('a reuse session only reads, and a blocked write fails its own test', async
   assert.ok(server.requests.some(({ url }) => url === '/weekly_summary'));
   // Nothing was recorded in the run of the reused server.
   assert.deepEqual(failures(), []);
-  assert.ok(!(textUnder(path.join(folder, 'reports')) + output).includes(TOKEN));
+  assertNoTokenReported(output, 'reads later');
 });
 
 const reuse = { PW_REUSE_SERVER: '1', PW_ISOLATION_TOKEN: TOKEN };
@@ -537,6 +615,29 @@ test('a spec that is not listed sends nothing, even if the command line check le
   assert.equal(code, 1);
   assert.match(tests.one, /probe\.spec\.cjs is not proved to be read-only/);
   assert.ok(!server.requests.some(({ url }) => url === '/one'));
+});
+
+test('a reused server that ends during the session is not replaced, and nothing more is sent', async () => {
+  const server = await standIn();
+  server.onRequest = ({ url }, response) => {
+    if (url === '/last') response.once('finish', () => server.close());
+  };
+  const { code, tests } = await session(server, `
+    test('one', async ({ request }) => { await request.get('/last'); });
+    test('two', async ({ request }) => { await request.get('/later'); });`, reuse);
+  assert.deepEqual([code, tests.one], [1, null]);
+  assert.match(tests.two, /is not the one of this run: it answered with status 502/);
+  assert.equal(server.requests.at(-1).url, '/last');
+});
+
+test('a reused server that ends during the last test fails the session', async () => {
+  const server = await standIn();
+  server.onRequest = ({ url }, response) => {
+    if (url === '/last') response.once('finish', () => server.close());
+  };
+  const { code, output, tests } = await session(server, "test('one', async ({ request }) => { await request.get('/last'); });", reuse);
+  assert.deepEqual([code, tests], [1, { one: null }], output);
+  assert.match(output, /it answered with status 502/);
 });
 
 test('a reuse session without a running server starts nothing', async () => {

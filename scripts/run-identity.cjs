@@ -68,6 +68,19 @@ function recordedFailures(folder) {
   }));
 }
 
+/** Returns a function that lists what was recorded since now. Each participant has a file, so new lines are not the last ones. */
+function watchFailures(folder) {
+  const known = recordedFailures(folder).map(item => JSON.stringify(item));
+  return () => {
+    const before = [...known];
+    return recordedFailures(folder).filter(item => {
+      const index = before.indexOf(JSON.stringify(item));
+      if (index !== -1) before.splice(index, 1);
+      return index === -1;
+    });
+  };
+}
+
 function recordFailure(folder, { operation, path: target, reason, test = '' }) {
   fs.mkdirSync(folder, { recursive: true });
   const line = JSON.stringify({ operation, path: target, reason, test, pid: process.pid });
@@ -337,7 +350,12 @@ async function startSession(origin, env = process.env) {
     await requireOwnServer(origin, env);
   }
   return async () => {
-    await gateway?.close();
+    // Nobody checks the replies to a page, so the server could have changed or ended during the last test.
+    try {
+      if (!recordedFailures(folder).length) await requireOwnServer(gateway?.url ?? origin, env);
+    } finally {
+      await gateway?.close();
+    }
     const failures = recordedFailures(folder);
     if (failures.length) {
       throw new Error(`This run cannot pass. It recorded ${failures.length} refused operation(s):\n${describe(failures)}`);
@@ -348,4 +366,5 @@ async function startSession(origin, env = process.env) {
 module.exports = {
   READ_ONLY_SPECS, RUN_HEADER, TEST_HEADER, checkReplies, isReusing, prepareReuse, recordedFailures, requireLocalOrigin,
   requireOwnServer, requireReadOnlySpecs, reuseURL, sessionFolder, startGateway, startSession,
+  watchFailures,
 };

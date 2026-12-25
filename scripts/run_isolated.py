@@ -38,12 +38,11 @@ import threading
 import time
 from collections.abc import Sequence
 from pathlib import Path
-from typing import IO
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO_ROOT), str(REPO_ROOT / "scripts")]
 
-from run_server import REQUESTER_ENV, ReservedPort, RunServer, Watched, stop  # noqa: E402
+from run_server import REQUESTER_ENV, ReservedPort, RunServer, Watched  # noqa: E402
 from utils import db_isolation  # noqa: E402
 from utils.runtime_paths import user_data_root  # noqa: E402
 
@@ -176,15 +175,12 @@ def serve(seed: str) -> int:
         code = seed_database(seed, environment)
         if code:
             return code
-        app = port.start_server(server_command(REPO_ROOT), environment, requester=requester.pid, cwd=REPO_ROOT)
-        server = RunServer(run, port, app)
-        try:
+        with port.serving_for(requester.pid, server_command(REPO_ROOT), environment, REPO_ROOT) as app:
+            server = RunServer(run, port, app)
             while True:
                 # Ctrl+C reaches the test session too, which needs the port until it has ended.
                 with contextlib.suppress(KeyboardInterrupt):
                     return watch_session(server, requester)
-        finally:
-            stop(app)
 
 
 def watch_session(server: RunServer, requester: Watched) -> int:
@@ -242,13 +238,6 @@ def copy_source(root: Path, target: Path) -> None:
         shutil.copyfile(source, copy)
 
 
-def relay(stream: IO[bytes]) -> None:
-    """Pass the app's stderr on, even when nobody reads it."""
-    for line in stream:
-        with contextlib.suppress(OSError):
-            os.write(2, line)
-
-
 def serve_app(root: Path, seed: str, requester_pid: int) -> int:
     # The rules apply to these tools even when the owner starts them.
     os.environ[db_isolation.ISOLATION_ENV] = "required"
@@ -302,15 +291,8 @@ def run_app(
         )
         digest = hashlib.sha256(database.read_bytes()).hexdigest()
 
-    app = port.start_server(
-        server_command(source), environment, requester=requester_pid, cwd=source,
-        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-    )
-    assert app.stderr is not None
-    output = threading.Thread(target=relay, args=(app.stderr,), daemon=True)
-    output.start()
-    server = RunServer(run, port, app)
-    try:
+    with port.serving_for(requester_pid, server_command(source), environment, source) as app:
+        server = RunServer(run, port, app)
         record = server.wait_until_ready(requester.is_alive)
         print(json.dumps({
             "url": port.url, "port": port.port, "pid": record["pid"], "run": str(run.folder), "runId": run.run_id,
@@ -322,9 +304,6 @@ def run_app(
                 port.turn_away(requester.is_alive)
                 raise SystemExit(f"The result is not used: {reason}")
             requester.join(0.2)
-    finally:
-        stop(app)
-        output.join(10)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

@@ -277,6 +277,8 @@ def test_killing_the_owner_ends_the_app_and_keeps_the_run(installation):
     client = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE)
     with _serving(installation, "--seed", "empty", "--requester", client.pid) as (process, app):
         process.kill()
+        # The script waits until nobody holds the output of its owner, and the app waits for the script.
+        process.communicate(timeout=20)
         # The client could still send a request, so the app keeps the port and refuses.
         for data in (None, b"{}"):
             assert _refusal(app, data, {"X-HT-Run": app["runId"]}) == 409

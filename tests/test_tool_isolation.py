@@ -476,6 +476,17 @@ def test_the_server_ends_soon_after_the_test_session(server, tmp_path):
     assert (tmp_path / "run" / "private" / "data" / "database.db").read_bytes() == STARTED
 
 
+def test_a_killed_owner_does_not_keep_the_session_waiting(server, tmp_path):
+    """Playwright waits until nobody holds the output of its web server, and the app waits for Playwright."""
+    with serving(server, tmp_path / "run") as served:
+        served.request()
+        served.process.kill()
+        served.process.communicate(timeout=20)
+        with pytest.raises(urllib.error.HTTPError, match="409"):
+            served.request("/", b"{}")
+    assert (tmp_path / "run" / "private" / "data" / "database.db").read_bytes() == STARTED
+
+
 @pytest.mark.parametrize("problem", [
     "no run", "no client", "wrong token", "folder with evidence", "database outside", "runtime outside",
     "the owner's port", "used port",

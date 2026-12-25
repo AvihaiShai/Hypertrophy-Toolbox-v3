@@ -18,6 +18,7 @@ import sys
 import threading
 import time
 from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
@@ -184,7 +185,7 @@ def test_the_owner_accepts_only_its_own_server(
             self.send_header("Content-Length", "0")
             self.end_headers()
 
-        def log_message(self, *_: object) -> None:
+        def log_message(self, format: str, *args: Any) -> None:
             pass
 
     with HTTPServer(("127.0.0.1", 0), Other) as other:
@@ -192,7 +193,8 @@ def test_the_owner_accepts_only_its_own_server(
         record = {"pid": 4711, "port": other.server_port}
         (ticket.run.folder / iso.SERVER_NAME).write_text(json.dumps(record), encoding="utf-8")
         server = run_server.RunServer(
-            ticket.run, SimpleNamespace(port=other.server_port), SimpleNamespace(poll=lambda: None),
+            ticket.run, cast(Any, SimpleNamespace(port=other.server_port)),
+            cast(Any, SimpleNamespace(poll=lambda: None)),
         )
         with pytest.raises(SystemExit, match=f"answered with {status} as"):
             server.wait_until_ready()
@@ -383,7 +385,7 @@ def test_every_launcher_serves_through_the_run_server() -> None:
     }
     assert found == {
         "scripts/run_server.py",
-        # The Python Puppeteer regression only reads, inside a run of its own.
+        # The Puppeteer regression only reads, and checks the run ID before it starts.
         "e2e/run_puppeteer_summary_regression.ps1",
     }
 
