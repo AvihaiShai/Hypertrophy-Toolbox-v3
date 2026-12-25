@@ -144,7 +144,9 @@ the owner starts the app, behaves as before.
 - **Serve an app for a test only through `scripts/run_server.py`.** Its owner holds the port until
   the test client has gone, so no other server can answer in between. It refuses port 5000, an
   archive without `create_app()` and an app that uses other paths. It also refuses a write that
-  names no run. `tests/test_run_server.py` fails for a tool that starts a server another way.
+  names no run. `tests/test_run_server.py` fails for a script in `e2e/` or `scripts/` that runs
+  a web server itself. Its one exception, the Puppeteer regression, only reads and checks the run ID
+  before it starts.
 - A run ID is public. The token it comes from is not: never print it or put it in a report.
 
 This prevents accidents. It is not a security boundary.

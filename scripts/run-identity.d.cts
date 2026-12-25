@@ -15,6 +15,7 @@ export function reuseURL(env?: Env): string;
 export function requireReadOnlySpecs(argv: string[], context?: { root?: string; allowed?: readonly string[] }): void;
 export function sessionFolder(env?: Env): string;
 export function recordedFailures(folder: string): Failure[];
+export function watchFailures(folder: string): () => Failure[];
 export function requireOwnServer(origin: string, env?: Env): Promise<void>;
 export function checkReplies(client: APIRequestContext, origin: string, env?: Env): () => void;
 export function startSession(origin: string, env?: Env): Promise<() => Promise<void>>;

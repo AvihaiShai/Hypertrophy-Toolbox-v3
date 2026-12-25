@@ -1,8 +1,8 @@
 """Serve an app on a port that stays reserved for its run. The only place that serves one for a test.
 
 The owner of a run opens the port with ``ReservedPort`` and hands the open socket to
-a separate server process. So the port has two holders, and no other server can
-start on it while a test client could still send a request:
+a separate server process. So the port has two holders, and no other server gets
+a request on it while a test client could still send one:
 
 * If the app dies, the owner keeps the port, marks the run as failed and turns
   waiting clients away at once. It never starts the app again.
@@ -35,7 +35,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 import launcher_isolation
 
@@ -146,7 +146,12 @@ class ReservedPort:
         self.socket.set_inheritable(True)
         try:
             if sys.platform == "win32":
-                options["close_fds"] = False
+                # Only the port, and not the output of whoever waits for this process to end. Python
+                # adds the three standard streams, but only if at least one of them is named.
+                options.setdefault("stdin", subprocess.DEVNULL)
+                options["startupinfo"] = subprocess.STARTUPINFO(
+                    lpAttributeList={"handle_list": [self.socket.fileno()]},
+                )
             else:
                 options["pass_fds"] = (self.socket.fileno(),)
             return subprocess.Popen(command, env=environment, **options)
@@ -162,12 +167,40 @@ class ReservedPort:
             SOCKET_ENV: str(self.socket.fileno()), REQUESTER_ENV: str(requester or os.getpid()),
         }, **options)
 
+    @contextlib.contextmanager
+    def serving_for(
+        self, requester: int, command: Sequence[str], environment: dict[str, str], cwd: Path,
+    ) -> Iterator[subprocess.Popen[Any]]:
+        """The server process for a test client that started this process and reads its output.
+
+        If this process is killed, the app stays until the client has gone, and the client
+        waits until nobody holds that output. So the app must not hold it.
+        """
+        app = self.start_server(
+            command, environment, requester=requester, cwd=cwd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+        )
+        assert app.stderr is not None
+        output = threading.Thread(target=_relay, args=(app.stderr,), daemon=True)
+        output.start()
+        try:
+            yield app
+        finally:
+            stop(app)
+            output.join(10)
+
     def turn_away(self, needed: Callable[[], bool]) -> None:
         """Keep the port of a dead app while it is *needed*, so that a waiting client fails at once."""
         self.socket.settimeout(0.2)
         while needed():
             with contextlib.suppress(OSError):
                 self.socket.accept()[0].close()
+
+
+def _relay(stream: IO[bytes]) -> None:
+    """Pass the app's stderr on, even when nobody reads it."""
+    for line in stream:
+        with contextlib.suppress(OSError):
+            os.write(2, line)
 
 
 class RunServer:

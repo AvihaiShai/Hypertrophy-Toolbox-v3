@@ -42,9 +42,13 @@ $serverProc = Start-Process -FilePath $python -ArgumentList $serverArgs -PassThr
 try {
     $ready = $false
     for ($i = 0; $i -lt 60; $i++) {
+        if ($serverProc.HasExited) {
+            throw "The isolated Flask server ended before it was ready."
+        }
         try {
             $resp = Invoke-WebRequest -Uri "http://127.0.0.1:5001/weekly_summary" -UseBasicParsing -TimeoutSec 2
-            if ($resp.StatusCode -eq 200) {
+            # Another app on this port does not name this run.
+            if ($resp.StatusCode -eq 200 -and [string]$resp.Headers["X-HT-Run"] -eq $env:HT_RUN_ID) {
                 $ready = $true
                 break
             }

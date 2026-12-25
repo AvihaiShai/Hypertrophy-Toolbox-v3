@@ -16,7 +16,7 @@
 import path from 'path';
 import { test as base } from '@playwright/test';
 import {
-  READ_ONLY_SPECS, TEST_HEADER, checkReplies, isReusing, recordedFailures, requireOwnServer, sessionFolder,
+  READ_ONLY_SPECS, TEST_HEADER, checkReplies, isReusing, requireOwnServer, sessionFolder, watchFailures,
 } from '../scripts/run-identity.cjs';
 
 const originOf = (baseURL: string | undefined) => new URL(baseURL ?? '').origin;
@@ -48,10 +48,10 @@ export const test = base.extend<{ requestOwner: string; ownServer: void }, { own
       throw new Error(`${file} is not proved to be read-only, so it may not use a running server.`);
     }
     await requireOwnServer(originOf(testInfo.project.use.baseURL));
-    const before = recordedFailures(sessionFolder()).length;
+    const newFailures = watchFailures(sessionFolder());
     await use();
-    const refused = recordedFailures(sessionFolder()).slice(before)
-      // The gateway knows the sender. A server does not, and only the current test can be its client.
+    const refused = newFailures()
+      // The gateway knows the sender. A server does not, so every test that ran at that moment fails.
       .filter(item => !isReusing() || item.test === requestOwner);
     if (refused.length) {
       throw new Error(`Refused during this test:\n${refused.map(item => `${item.operation}: ${item.path} (${item.reason})`).join('\n')}`);

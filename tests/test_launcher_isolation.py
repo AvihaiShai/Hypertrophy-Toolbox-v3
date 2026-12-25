@@ -12,6 +12,7 @@ import contextlib
 import dataclasses
 from datetime import datetime, timezone
 import functools
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import importlib.util
 import inspect
 import json
@@ -588,8 +589,11 @@ REGRESSION_SCRIPTS = {
         "log.write_bytes(b'private work')\n"
         "class Page(http.server.BaseHTTPRequestHandler):\n"
         "    def do_GET(self):\n"
-        "        self.send_response(200); self.end_headers()\n"
+        "        self.send_response(200)\n"
+        "        self.send_header('X-HT-Run', os.environ['HT_RUN_ID'])\n"
+        "        self.end_headers()\n"
         "address = ('127.0.0.1', int(sys.argv[sys.argv.index('--port') + 1]))\n"
+        "if os.environ['OUTCOME'] == 'port in use': raise SystemExit(1)\n"
         "http.server.HTTPServer(address, Page).serve_forever()\n"
     ),
     "e2e/puppeteer_mcp_summary_regression.py": (
@@ -605,10 +609,7 @@ REGRESSION_SCRIPTS = {
 }
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="the regression runner is a Windows script")
-@pytest.mark.parametrize("outcome", ["pass", "failure", "refusal"])
-def test_puppeteer_runner_owns_a_run(tmp_path: Path, outcome: str) -> None:
-    """Ctrl+C is the part of ``run_isolated.py exec``, which the runner starts itself through."""
+def _run_puppeteer_runner(tmp_path: Path, outcome: str, port: int) -> tuple[Path, subprocess.CompletedProcess[str]]:
     root = tmp_path / "checkout"
     copy_from_checkout(
         root, "scripts/run_isolated.py", "utils/__init__.py", "utils/db_isolation.py", "utils/runtime_paths.py",
@@ -617,7 +618,6 @@ def test_puppeteer_runner_owns_a_run(tmp_path: Path, outcome: str) -> None:
     for name, code in REGRESSION_SCRIPTS.items():
         _write(root, name)
         (root / name).write_text(code)
-    port = free_port()
     script = root / "e2e/run_puppeteer_summary_regression.ps1"
     original = (ROOT / "e2e/run_puppeteer_summary_regression.ps1").read_text(encoding="utf-8")
     assert "5001" in original
@@ -626,12 +626,34 @@ def test_puppeteer_runner_owns_a_run(tmp_path: Path, outcome: str) -> None:
     host = shutil.which("pwsh") or shutil.which("powershell")
     assert host is not None
 
-    result = subprocess.run(
+    return root, subprocess.run(
         [host, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)],
         env={**os.environ, "OUTCOME": outcome, "PYTHONPATH": str(root), "DB_FILE": str(tmp_path / "caller.db"),
              "HT_RUNTIME_DIR": str(tmp_path / "caller")},
         capture_output=True, encoding="utf-8", errors="replace", timeout=180, check=False,
     )
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the regression runner is a Windows script")
+def test_puppeteer_runner_measures_no_other_app_on_its_port(tmp_path: Path) -> None:
+    class OtherApp(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.end_headers()
+
+    with HTTPServer(("127.0.0.1", 0), OtherApp) as other:
+        threading.Thread(target=other.serve_forever, daemon=True).start()
+        root, result = _run_puppeteer_runner(tmp_path, "port in use", other.server_port)
+        other.shutdown()
+    assert result.returncode and "ended before it was ready" in result.stdout + result.stderr
+    assert not (root / "environment.json").exists()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the regression runner is a Windows script")
+@pytest.mark.parametrize("outcome", ["pass", "failure", "refusal"])
+def test_puppeteer_runner_owns_a_run(tmp_path: Path, outcome: str) -> None:
+    """Ctrl+C is the part of ``run_isolated.py exec``, which the runner starts itself through."""
+    root, result = _run_puppeteer_runner(tmp_path, outcome, free_port())
 
     output = result.stdout + result.stderr
     assert (result.returncode == 0) == (outcome == "pass"), output
