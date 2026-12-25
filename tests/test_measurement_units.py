@@ -30,12 +30,11 @@ def choose(client, system):
     assert_preference(client.get(URL), system)
 
 
-def test_empty_profile_read_and_erase_default_to_metric(client, clean_db, monkeypatch):
+def test_empty_profile_read_and_erase_default_to_metric(client, clean_db):
     assert_preference(client.get(URL), "metric")
     assert "Measurement system" in client.get("/configuration").get_data(as_text=True)
     assert clean_db.fetch_one("SELECT * FROM user_profile") is None
     choose(client, "imperial")
-    monkeypatch.setattr("app.create_startup_backup", lambda: None)
     assert client.post("/erase-data", json={"confirm": "ERASE_ALL_DATA"}).status_code == 200
     assert_preference(client.get(URL), "metric")
     assert clean_db.fetch_one("SELECT * FROM user_profile") is None

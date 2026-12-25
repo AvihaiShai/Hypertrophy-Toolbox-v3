@@ -129,18 +129,18 @@ Startup snapshots are disaster recovery. They are never listed in the Backup Cen
 
 > ### ⚠️ Before you restart the app, read this
 >
-> The app keeps the **7 most recent** snapshots and deletes the oldest each time it takes a new one. At startup it takes one **only while the database holds some of your data** — anything Erase All Data would remove, such as a plan, a log, a profile, a saved program or a volume split. When none is left it takes none and deletes nothing, so restarting after Erase All Data or a corruption deletes no snapshot.
+> The app keeps the **7 most recent** snapshots. It removes older files only after it saves a verified copy. If you have no data left to erase, restarting or choosing Erase All Data again leaves your snapshots untouched.
 >
 > If the app finds its database damaged, it sets it aside as `database.db.corrupted_<timestamp>` and shows a notice on every page naming that file and the snapshot folder. While that file stays beside the database, the snapshots taken before the damage (up to 7) are never deleted, however often you restart and whatever you enter in the meantime.
 >
-> A problem the app cannot detect, such as a plan deleted by mistake, gets no such protection: your other data is still there, so each restart still replaces the oldest snapshot, and seven restarts replace them all.
+> If you accidentally delete a plan and still have other data, each restart can create another snapshot. After seven new snapshots you could lose the last copy of the plan.
 >
 > **Close the app and copy the whole `auto_backup` folder somewhere safe — your Desktop is fine — before you restart anything or try any fix.** Everything below works on that copy.
 
 ### When a snapshot is taken
 
-- Every time the app starts while the database holds some of your data.
-- Immediately before **Erase All Data** wipes everything, so a full erase stays recoverable. The confirmation message names the file it just wrote.
+- At startup if you have at least 100 exercises and some saved data, such as a plan, a log, a profile or a saved program. If the snapshot fails, the app logs the failure and still starts.
+- Before **Erase All Data** removes any saved data, even with fewer than 100 exercises. The receipt names the recovery file. If the app cannot check for saved data or save and verify the snapshot, it stops the erase and tells you it kept your data.
 - Before a new version of the app changes the structure or converts the layout of a populated database. This copy is named `pre_upgrade_<timestamp>.db`, does not count toward the 7, and is never deleted for you.
 
 ### Where the snapshots are
@@ -160,7 +160,7 @@ If none of those has what you expect, the app records the exact path every time 
 
 If you upgraded from an older version, an older set may still sit in the `data\auto_backup\` folder next to the app itself. Copy that folder out too.
 
-Files are named `database_<YYYYMMDD>_<HHMMSS>.db`, or `pre_upgrade_<YYYYMMDD>_<HHMMSS>.db` for a copy made before an upgrade, stamped in local time. You can restore either kind with the steps below.
+Files use local time. Startup and Erase snapshots use `database_<YYYYMMDD>_<HHMMSS>.db`. If that name is taken, the app adds a number, as in `database_20261225_103000_1.db`. Copies made before an upgrade use `pre_upgrade_<YYYYMMDD>_<HHMMSS>.db`. You can restore either kind with the steps below.
 
 ### Restoring one by hand
 

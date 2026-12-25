@@ -287,12 +287,15 @@ Science-Based Training and a separate Data Management panel.
 confirmation returns HTTP 400 `VALIDATION_ERROR` before any data changes. A confirmed request takes
 these steps.
 
-1. Attempts a pre-erase snapshot in `data/auto_backup/`.
+1. Checks the user-state tables. If any holds a row, Erase saves and verifies a recovery
+   snapshot in `auto_backup/` beside the database, regardless of the exercise count.
 2. Drops the 16 tables in `OWNED_TABLES_DROP_ORDER`.
 3. Reinitializes the schema.
 
-A failure during step 2 leaves every table and its data in place. A failure in step 3 can
-still leave tables missing.
+If the check or snapshot fails, Erase returns HTTP 500 `BACKUP_FAILED` before dropping any
+table. Home shows “The recovery snapshot failed. Your data was kept.” The previous snapshots
+stay intact. A failure during step 2 also leaves every table and its data in place. A failure
+in step 3 can still leave tables missing.
 
 The reset removes workout plans and logs, progression goals, volume plans, Backup Center
 snapshots, body composition measurements, profile information, saved lifts, preferences,
@@ -301,16 +304,19 @@ calibration data and Fatigue Context settings. The exercise catalog stays availa
 
 Before confirmation, Cancel, Close, Escape and an outside click dismiss the dialog and return
 focus to Erase All Data. After confirmation the dialog keeps focus inside, shows “Erasing data…”
-and gives the client 30 seconds to receive a result. A request that never went out or a direct
-HTTP 400 with the standard validation error permits a fresh confirmation. A redirect, unexpected
-reply or expired wait after dispatch produces an unconfirmed result. A dispatched erase can
+and gives the client 30 seconds to receive a result. Home allows a fresh confirmation if the
+request never went out or returned a direct HTTP 400 `VALIDATION_ERROR` or HTTP 500
+`BACKUP_FAILED`. A redirect, unexpected reply or expired wait after dispatch produces an
+unconfirmed result. A dispatched erase can
 still complete after the wait ends. The result stays visible by Data Management and Erase stays
 unavailable on that document while the user checks their data or recovery backups.
 
 Home confirms completion after a direct HTTP 200 with the standard success response. The receipt
-shows the exact `data/auto_backup/<filename>` or reports that the response supplied no backup
-file. The optional banner at the top of Home also names the snapshot when available. Restoring a
-pre-erase snapshot requires manually replacing the SQLite file. [Startup snapshot](#startup-snapshot).
+shows the exact `data/auto_backup/<filename>` or explains why Erase skipped the snapshot.
+On a skip, `data.auto_backup` is `null` and `data.auto_backup_skipped` is `empty` (no user rows),
+`missing` (no database file) or `testing` (`TESTING=1`). The optional banner at the top of
+Home also names the snapshot when available. Restoring a pre-erase snapshot requires manually
+replacing the SQLite file. [Startup snapshot](#startup-snapshot).
 
 About two seconds after success, Home normally reloads once. The receipt carries over only when
 that specific reload completes in the same history entry. If the browser cannot transfer the
@@ -990,16 +996,17 @@ refused rows exactly when the request arrives; every other outcome is decided be
 
 ### Startup snapshot
 
-Separate from the Backup Center library, the application copies the whole SQLite file to
-`data/auto_backup/database_<timestamp>.db` (under the runtime root) at startup and immediately
-before an erase, using SQLite's online-backup API, and keeps the newest 7. No snapshot is taken —
-and the erase response's `auto_backup` is `null` — when the database file is missing, holds fewer
-than 100 exercises, or `TESTING=1`; startup also skips it on the first run that has just copied
-the catalog seed, and whenever no table that Erase All Data drops holds a row (or that cannot be
-read), so a restart after an erase or a corruption rotates nothing out. Rotation never deletes the
-up to 7 snapshots stamped at or before the oldest `database.db.corrupted_<timestamp>` file that
-still sits beside the database. These files are outside the Backup Center and have no
-in-application restore.
+Startup takes a snapshot if the database holds at least 100 exercises and any user-state
+table holds a row. It skips the first run that just copied the catalog seed. A failed check
+or snapshot is logged and startup continues. The 100-exercise threshold applies only at startup.
+
+Startup and Erase use SQLite's online-backup API to copy the whole database. They verify
+the copy before publishing it as `auto_backup/database_<timestamp>.db` beside the database.
+If the name is taken, a numeric suffix such as `_1.db` keeps both copies distinct.
+A skip or failure leaves existing snapshots untouched. After a successful copy, rotation
+keeps the newest 7 snapshots plus up to 7 protected copies stamped at or before the oldest
+`database.db.corrupted_<timestamp>` file still beside the database. These files are outside
+the Backup Center and have no in-application restore.
 
 ### Backup before a database upgrade
 

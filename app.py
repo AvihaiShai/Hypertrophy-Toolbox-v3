@@ -12,8 +12,9 @@ require_supported_python()
 from flask import Flask, current_app, jsonify, request  # noqa: E402
 import utils.config  # noqa: E402
 from utils.database import DatabaseHandler  # noqa: E402
-from utils.auto_backup import create_startup_backup, describe_quarantine, describe_snapshot  # noqa: E402
-from utils.plan_action_transaction import plan_action_transaction  # noqa: E402
+from utils.auto_backup import (  # noqa: E402
+    SnapshotError, SnapshotSkip, describe_quarantine, describe_snapshot, prepare_erase,
+)
 from utils.schema_registry import drop_all_owned_tables, run_all_initializers  # noqa: E402
 from routes.workout_log import workout_log_bp  # noqa: E402
 from routes.weekly_summary import weekly_summary_bp  # noqa: E402
@@ -30,6 +31,7 @@ from routes.program_backup import program_backup_bp  # noqa: E402
 from routes.fatigue import fatigue_bp  # noqa: E402
 from collections.abc import Mapping  # noqa: E402
 from datetime import datetime  # noqa: E402
+from threading import Lock  # noqa: E402
 from typing import Any  # noqa: E402
 from werkzeug.middleware.proxy_fix import ProxyFix  # noqa: E402
 from utils.logger import get_logger  # noqa: E402
@@ -165,6 +167,9 @@ def inject_recovery_notice():
         return {'recovery_notice': None}
 
 
+_erase_lock = Lock()
+
+
 def erase_data():
     payload = request.get_json(silent=True) or {}
     if payload.get('confirm') != 'ERASE_ALL_DATA':
@@ -174,21 +179,23 @@ def erase_data():
             400,
         )
     try:
-        # Snapshot before wiping so the nuke is recoverable from data/auto_backup/.
-        snapshot_path = create_startup_backup()
-        # Drop ALL tables including backup tables (full reset) in one
-        # transaction, so a failed drop leaves every table in place.
-        with plan_action_transaction() as db:
-            drop_all_owned_tables(db)
+        # A second request must not inspect a half-rebuilt schema.
+        with _erase_lock:
+            with prepare_erase() as (db, snapshot):
+                if db is not None:
+                    drop_all_owned_tables(db)
+            run_all_initializers(force_base=True)
 
-        # Reinitialize database - force=True to bypass the initialization guard
-        # since we just dropped the tables
-        run_all_initializers(force_base=True)
-
+        if isinstance(snapshot, SnapshotSkip):
+            data = {"auto_backup": None, "auto_backup_skipped": snapshot.value}
+        else:
+            data = {"auto_backup": describe_snapshot(snapshot)}
         return jsonify(success_response(
-            data={"auto_backup": describe_snapshot(snapshot_path)},
+            data=data,
             message='All data has been erased and tables reinitialized successfully.'
         ))
+    except SnapshotError:
+        return error_response("BACKUP_FAILED", "The recovery snapshot failed. Your data was kept.", 500)
     except Exception:
         logger.exception("Error erasing data")
         return error_response("INTERNAL_ERROR", "Failed to erase data", 500)

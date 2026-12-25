@@ -309,11 +309,11 @@ def test_erase_succeeds_after_the_guard_row_is_removed(
     response = client.post("/erase-data", json=ERASE_BODY)
 
     assert response.status_code == 200
-    # TESTING=1 makes create_startup_backup() skip the snapshot.
+    # TESTING=1 is an explicit skip.
     assert _without_request_id(response.get_json()) == {
         "ok": True,
         "status": "success",
-        "data": {"auto_backup": None},
+        "data": {"auto_backup": None, "auto_backup_skipped": "testing"},
         "message": ERASE_MESSAGE,
     }
     assert rebuild_calls == [{"force_base": True}]
