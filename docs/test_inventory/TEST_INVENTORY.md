@@ -15,8 +15,8 @@ Every test count in this repository's prose should link here rather than restate
 | Playwright tests (chromium) | **1374** |
 | Playwright spec files | **36** |
 | Required functional gate — `E2E Functional (Chromium)` | **1074** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **7392** across 197 files |
-| pytest test files (all) | **198** |
+| pytest collected nodes (deterministic subset) | **7474** across 199 files |
+| pytest test files (all) | **200** |
 | JS unit cases (Vitest) | **803** across 29 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
 
@@ -157,7 +157,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_historical_startup_upgrade.py` | 253 |
 | `tests/test_isolated_logging.py` | 10 |
 | `tests/test_k62_diagnostic.py` | 5 |
-| `tests/test_launcher_isolation.py` | 43 |
+| `tests/test_launcher_isolation.py` | 45 |
 | `tests/test_lift_matching.py` | 15 |
 | `tests/test_local_first_assets.py` | 38 |
 | `tests/test_logger.py` | 16 |
@@ -178,10 +178,10 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_plan_generator.py` | 56 |
 | `tests/test_plan_generator_eligibility.py` | 7 |
 | `tests/test_plan_generator_refactor_contracts.py` | 6 |
-| `tests/test_playwright_output_contracts.py` | 4 |
+| `tests/test_playwright_output_contracts.py` | 5 |
 | `tests/test_playwright_runner_contracts.py` | 17 |
 | `tests/test_playwright_shard_launcher_contracts.py` | 47 |
-| `tests/test_playwright_url_contracts.py` | 16 |
+| `tests/test_playwright_url_contracts.py` | 18 |
 | `tests/test_playwright_version_contract.py` | 1 |
 | `tests/test_prepare_visual_retry_artifact.py` | 34 |
 | `tests/test_priority0_api_contract.py` | 11 |
@@ -220,6 +220,8 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_routine_review_mappings.py` | 23 |
 | `tests/test_routine_review_owner_check.py` | 16 |
 | `tests/test_routine_review_routes.py` | 47 |
+| `tests/test_run_check.py` | 34 |
+| `tests/test_run_server.py` | 36 |
 | `tests/test_runtime_init.py` | 29 |
 | `tests/test_runtime_migration.py` | 24 |
 | `tests/test_runtime_paths.py` | 23 |
@@ -227,14 +229,14 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_session_summary.py` | 41 |
 | `tests/test_session_summary_routes.py` | 106 |
 | `tests/test_static_cache_policy.py` | 12 |
-| `tests/test_static_replay_contracts.py` | 114 |
+| `tests/test_static_replay_contracts.py` | 115 |
 | `tests/test_strength_calibration.py` | 84 |
 | `tests/test_suggestion_catalog_decisions.py` | 12 |
 | `tests/test_summary_projection_states.py` | 7 |
 | `tests/test_superset.py` | 14 |
 | `tests/test_superset_service.py` | 18 |
 | `tests/test_template_landmarks.py` | 3 |
-| `tests/test_tool_isolation.py` | 47 |
+| `tests/test_tool_isolation.py` | 53 |
 | `tests/test_trailing_slash_routing.py` | 6 |
 | `tests/test_ui_flows.py` | 17 |
 | `tests/test_ui_scale_capability_contracts.py` | 5 |

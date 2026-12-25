@@ -256,8 +256,8 @@
     "total_tests": 1374
   },
   "pytest": {
-    "collected_deterministic": 7392,
-    "deterministic_files": 197,
+    "collected_deterministic": 7474,
+    "deterministic_files": 199,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -611,7 +611,7 @@
       },
       {
         "file": "tests/test_launcher_isolation.py",
-        "tests": 43
+        "tests": 45
       },
       {
         "file": "tests/test_lift_matching.py",
@@ -695,7 +695,7 @@
       },
       {
         "file": "tests/test_playwright_output_contracts.py",
-        "tests": 4
+        "tests": 5
       },
       {
         "file": "tests/test_playwright_runner_contracts.py",
@@ -707,7 +707,7 @@
       },
       {
         "file": "tests/test_playwright_url_contracts.py",
-        "tests": 16
+        "tests": 18
       },
       {
         "file": "tests/test_playwright_version_contract.py",
@@ -862,6 +862,14 @@
         "tests": 47
       },
       {
+        "file": "tests/test_run_check.py",
+        "tests": 34
+      },
+      {
+        "file": "tests/test_run_server.py",
+        "tests": 36
+      },
+      {
         "file": "tests/test_runtime_init.py",
         "tests": 29
       },
@@ -891,7 +899,7 @@
       },
       {
         "file": "tests/test_static_replay_contracts.py",
-        "tests": 114
+        "tests": 115
       },
       {
         "file": "tests/test_strength_calibration.py",
@@ -919,7 +927,7 @@
       },
       {
         "file": "tests/test_tool_isolation.py",
-        "tests": 47
+        "tests": 53
       },
       {
         "file": "tests/test_trailing_slash_routing.py",
@@ -1058,7 +1066,7 @@
         "tests": 41
       }
     ],
-    "total_files": 198
+    "total_files": 200
   },
   "schema_version": 2,
   "vitest": {
