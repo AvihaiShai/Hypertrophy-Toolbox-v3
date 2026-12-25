@@ -70,7 +70,8 @@ High risk and needs full verification.
 ### Review rounds at Elevated and High risk
 
 These rules apply to the author and the reviewer, whichever agent holds each role. They
-aim at one full review followed by one round of fixes.
+aim at one full review followed by one round of fixes. A review round is all the reviews
+of one revision taken together, whatever the number of reviewers or findings.
 
 - **Prefer a design that refuses by default.** When a change protects a boundary, such
   as which database, server, file or rows an operation may reach, prefer one shared
@@ -84,7 +85,8 @@ aim at one full review followed by one round of fixes.
   for the same defect on every sibling path and fixes those too. The reply to the
   review lists the paths checked, so that the next review can check the list.
 - **Each fixed case in code gets a test** that fails without the fix: the reported case
-  and every sibling found.
+  and every sibling found. One parameterized test may cover several cases, as long as
+  each case fails without the fix.
 - **A third round of the same kind stops the patching.** When a third review round finds
   a defect of a kind that two earlier rounds also found, the author stops fixing cases
   of that kind. The author gives the owner the alternatives, such as another design or
