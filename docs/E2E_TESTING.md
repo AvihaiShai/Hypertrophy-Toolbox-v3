@@ -69,9 +69,10 @@ later session cannot overwrite its results. The folder's path is printed.
 - **If you drive `playwright test-server`, wait for `runTests` to finish before calling
   `runGlobalTeardown`.** Playwright 1.66.0 can finish teardown while a test is still running.
   Teardown sets `PW_MAIN_PROCESS` to `closed` in the main process. A worker that already verified
-  its server keeps access to that address until its worker fixture ends. In reuse mode, teardown
-  releases the gateway port. If another program takes it, that program can receive a request
-  before the worker detects the wrong reply.
+  its server keeps access to that address until its worker fixture ends. Teardown also frees that
+  address: it stops the session's own server, or in reuse mode the gateway. If another program
+  then takes the port, it can receive a request before the worker detects the wrong reply. From
+  a session with its own server that request can be a write.
 - A test process and its browser are restricted to the verified address. An attempt to reach
   another address on this computer fails the test or session. Listing only blocks the attempt.
   Nothing in the browser reaches the internet either, but only an unencrypted write there is
