@@ -68,8 +68,14 @@ def test_erase_data_rejects_wrong_confirm_token(real_app_client, payload):
     _assert_rejected(real_app_client.post('/erase-data', json=payload))
 
 
+@pytest.mark.parametrize('payload', [['test'], ['ERASE_ALL_DATA'], 'ERASE_ALL_DATA', 1, True])
+def test_erase_data_rejects_json_that_is_not_an_object(real_app_client, payload):
+    """These have no ``get``, so the route used to answer 500 and not a rejection."""
+    _assert_rejected(real_app_client.post('/erase-data', json=payload))
+
+
 def test_erase_data_rejects_non_json_body(real_app_client):
-    """``get_json(silent=True) or {}`` must degrade to a rejection, not a 500."""
+    """A body that is not JSON must degrade to a rejection, not a 500."""
     _assert_rejected(real_app_client.post(
         '/erase-data', data='confirm=ERASE_ALL_DATA',
         content_type='application/x-www-form-urlencoded',

@@ -23,6 +23,7 @@ from utils.schema_registry import OWNED_TABLES_DROP_ORDER
 from utils.schema_snapshot import schema_fingerprint
 
 KEPT_MESSAGE = "The erase failed. Your data was kept."
+UNCONFIRMED_MESSAGE = "The app could not confirm whether your data was erased."
 LAST_DROP = f"DROP TABLE IF EXISTS {OWNED_TABLES_DROP_ORDER[-1]}"
 KILLED = 9
 
@@ -51,7 +52,11 @@ from utils.database import DatabaseHandler
 original = DatabaseHandler.execute_query
 
 def execute_query(self, query, *args, **kwargs):
-    if "CREATE TABLE IF NOT EXISTS workout_log (" in " ".join(query.split()):
+    text = " ".join(query.split())
+    if text.startswith("DROP TABLE IF EXISTS"):
+        # A cache this small makes SQLite write the changed pages before the commit.
+        self.connection.execute("PRAGMA cache_size = 1")
+    if "CREATE TABLE IF NOT EXISTS workout_log (" in text:
         os._exit(int(sys.argv[1]))
     return original(self, query, *args, **kwargs)
 
@@ -84,6 +89,11 @@ def _owned_row_counts(database: str | Path) -> dict[str, int]:
         }
 
 
+def _schema_names(database: str | Path) -> list[str]:
+    with closing(sqlite3.connect(database)) as connection:
+        return [row[0] for row in connection.execute("SELECT name FROM sqlite_schema")]
+
+
 def _seed(database: str | Path) -> dict[str, str]:
     """Put a row in every owned table and return the state an unsuccessful erase must keep."""
     with closing(sqlite3.connect(database)) as connection:
@@ -109,7 +119,7 @@ def _assert_reported_kept(status: int, body: dict[str, Any]) -> None:
 def _assert_reported_unconfirmed(status: int, body: dict[str, Any]) -> None:
     assert status == 500
     assert body["error"]["code"] == "INTERNAL_ERROR"
-    assert body["message"] == body["error"]["message"] == "Failed to erase data"
+    assert body["message"] == body["error"]["message"] == UNCONFIRMED_MESSAGE
 
 
 def _restart_and_open_pages(tmp_path: Path, env: dict[str, str]) -> None:
@@ -173,74 +183,136 @@ def test_failed_rebuild_keeps_every_row_and_says_so(client, test_db_path, monkey
     assert set(_owned_row_counts(test_db_path).values()) == {0}
 
 
-def test_database_error_hidden_by_the_log_backfill_is_not_reported_as_an_erase(
-    client, test_db_path, monkeypatch
-):
-    """SQLite can roll back a whole transaction by itself, for example when out of memory.
+def _sqlite_rolls_back(connection: sqlite3.Connection) -> None:
+    """Make SQLite roll the whole transaction back by itself and raise, as an I/O error can."""
+    connection.execute("CREATE TEMP TABLE forced_rollback (id INTEGER PRIMARY KEY)")
+    connection.execute("INSERT INTO forced_rollback VALUES (1)")
+    connection.execute("INSERT OR ROLLBACK INTO forced_rollback VALUES (1)")
 
-    The backfill is best effort and hides its errors. Without a check, the rebuild
-    would find the old tables back in place, change nothing and report a completed erase.
+
+def _hide_a_rollback_by_sqlite(monkeypatch, reopen: str | None) -> list[object]:
+    """Lose the transaction inside the log backfill, which hides its errors.
+
+    ``reopen`` is a statement the step then tries, to continue in a transaction of its own.
     """
-    before = _seed(test_db_path)
     original = DatabaseHandler.fetch_one
-    in_transaction = []
+    events: list[object] = []
 
     def fetch_one(self, query, *args, **kwargs):
-        if not in_transaction and "workout_plan_id IS NULL" in query:
-            in_transaction.append(self.connection.in_transaction)
-            self.connection.rollback()
-            raise MemoryError
+        if not events and "workout_plan_id IS NULL" in query:
+            events.append(self.connection.in_transaction)
+            try:
+                _sqlite_rolls_back(self.connection)
+            except sqlite3.IntegrityError:
+                events.append(self.connection.in_transaction)
+            if reopen:
+                try:
+                    self.connection.execute(reopen)
+                except sqlite3.DatabaseError as error:
+                    events.append(str(error))
+            raise sqlite3.OperationalError("hidden by the backfill")
         return original(self, query, *args, **kwargs)
 
     monkeypatch.setattr(DatabaseHandler, "fetch_one", fetch_one)
-    status, body = _erase(client)
-
-    assert in_transaction == [True]
-    assert _fingerprint(test_db_path) == before
-    _assert_reported_unconfirmed(status, body)
-
-
-def _end_transaction_early(monkeypatch, ending: str, *, then_fail: bool) -> list[str]:
-    """Make one rebuild step call ``ending`` on the connection Erase writes through."""
-    original = DatabaseHandler.execute_query
-    events: list[str] = []
-
-    def execute_query(self, query, *args, **kwargs):
-        text = " ".join(query.split())
-        if not events and text.startswith(REBUILD_STATEMENTS[2]):
-            events.append(ending)
-            getattr(self.connection, ending)()
-        elif then_fail and events == [ending] and text.startswith(REBUILD_STATEMENTS[-1]):
-            events.append("failed")
-            _fail()
-        return original(self, query, *args, **kwargs)
-
-    monkeypatch.setattr(DatabaseHandler, "execute_query", execute_query)
     return events
 
 
-@pytest.mark.parametrize("then_fail", [False, True])
-@pytest.mark.parametrize("ending", ["commit", "rollback"])
-def test_step_that_ends_the_transaction_early_leaves_the_result_unconfirmed(
-    client, test_db_path, monkeypatch, ending, then_fail
+REOPENINGS = [None, "BEGIN", "BEGIN IMMEDIATE", "SAVEPOINT replacement"]
+
+
+@pytest.mark.parametrize("reopen", REOPENINGS)
+def test_rollback_by_sqlite_that_a_step_hides_stops_the_rebuild(
+    client, test_db_path, monkeypatch, reopen
 ):
-    """No initializer does this today. Erase claims no result that it cannot prove."""
+    """Later statements would otherwise each commit by themselves, or run in a
+    transaction that the step opened in place of the lost one."""
     before = _seed(test_db_path)
     with monkeypatch.context() as fault:
-        events = _end_transaction_early(fault, ending, then_fail=then_fail)
+        events = _hide_a_rollback_by_sqlite(fault, reopen)
         status, body = _erase(client)
 
-    assert events == [ending] + ["failed"] * then_fail
-    _assert_reported_unconfirmed(status, body)
-    if ending == "rollback":
-        assert _fingerprint(test_db_path) == before
-    else:
-        # The early commit kept the drops, which is why "kept" would be false.
-        assert set(_owned_row_counts(test_db_path).values()) == {0}
+    assert events == [True, False] + ["not authorized"] * bool(reopen)
+    assert _fingerprint(test_db_path) == before
+    _assert_reported_kept(status, body)
+    assert client.get("/workout_log").status_code == 200
 
     status, body = _erase(client)
     assert status == 200, body
     assert set(_owned_row_counts(test_db_path).values()) == {0}
+
+
+def test_rollback_by_sqlite_hidden_in_the_last_step_is_not_reported_as_an_erase(
+    client, test_db_path, monkeypatch
+):
+    """No later statement meets the refusal, so Erase has to look before it commits."""
+    import app as app_module
+
+    before = _seed(test_db_path)
+    original = app_module.run_all_initializers
+    lost = []
+
+    def rebuild(*, db):
+        original(db=db)
+        try:
+            _sqlite_rolls_back(db.connection)
+        except sqlite3.IntegrityError:
+            lost.append(db.connection.in_transaction)
+
+    monkeypatch.setattr(app_module, "run_all_initializers", rebuild)
+    status, body = _erase(client)
+
+    assert lost == [False]
+    assert _fingerprint(test_db_path) == before
+    _assert_reported_kept(status, body)
+
+
+# Every way a step could end the transaction, or start one of its own.
+FORBIDDEN: dict[str, Callable[[sqlite3.Connection], object]] = {
+    "commit()": lambda connection: connection.commit(),
+    "rollback()": lambda connection: connection.rollback(),
+    "executescript()": lambda connection: connection.executescript("SELECT 1;"),
+    **{
+        statement: lambda connection, statement=statement: connection.execute(statement)
+        for statement in ("COMMIT", "END", "ROLLBACK", "BEGIN", "SAVEPOINT step", "RELEASE step")
+    },
+}
+
+
+@pytest.mark.parametrize("hidden", [True, False])
+@pytest.mark.parametrize("attempt", sorted(FORBIDDEN))
+def test_step_cannot_end_or_replace_the_transaction(
+    client, test_db_path, monkeypatch, attempt, hidden
+):
+    """No initializer tries this today. Erase does not depend on that."""
+    before = _seed(test_db_path)
+    original = DatabaseHandler.execute_query
+    seen: list[object] = []
+
+    def execute_query(self, query, *args, **kwargs):
+        if not seen and " ".join(query.split()).startswith(REBUILD_STATEMENTS[2]):
+            try:
+                FORBIDDEN[attempt](self.connection)
+            except sqlite3.DatabaseError as error:
+                # What another connection can read right after the attempt.
+                seen.extend([str(error), self.connection.in_transaction, _fingerprint(test_db_path)])
+                if not hidden:
+                    raise
+            else:
+                seen.append("allowed")
+        return original(self, query, *args, **kwargs)
+
+    with monkeypatch.context() as fault:
+        fault.setattr(DatabaseHandler, "execute_query", execute_query)
+        status, body = _erase(client)
+
+    assert seen == ["not authorized", True, before]
+    if hidden:
+        # The transaction is intact, so the erase can still complete as a whole.
+        assert status == 200, body
+        assert set(_owned_row_counts(test_db_path).values()) == {0}
+    else:
+        assert _fingerprint(test_db_path) == before
+        _assert_reported_kept(status, body)
 
 
 def test_failed_rollback_never_claims_the_data_was_kept(client, test_db_path, monkeypatch):
@@ -304,8 +376,9 @@ def test_erase_is_invisible_until_the_whole_schema_is_ready(
     assert {name for name in after if after[name] != clean[name]} == {"table exercises"}
 
 
+@pytest.mark.parametrize("first", ["restart", "read"])
 @pytest.mark.parametrize("journal", ["DELETE", "WAL"])
-def test_process_killed_during_the_rebuild_keeps_the_data(catalog_db_path, tmp_path, journal):
+def test_process_killed_during_the_rebuild_keeps_the_data(catalog_db_path, tmp_path, journal, first):
     env = probe_env(
         DB_FILE=catalog_db_path, HT_RUNTIME_DIR=str(tmp_path / "runtime"), PYTHONPATH=str(ROOT),
         FLASK_DEBUG="0" if journal == "WAL" else "1",
@@ -320,8 +393,13 @@ def test_process_killed_during_the_rebuild_keeps_the_data(catalog_db_path, tmp_p
         cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120,
     )
     assert killed.returncode == KILLED, killed.stderr
+    # The drops reached the disk before the exit, so the next opener has to undo them.
+    leftover = Path(catalog_db_path + ("-wal" if journal == "WAL" else "-journal"))
+    assert leftover.stat().st_size > 0
 
-    assert _fingerprint(catalog_db_path) == before
+    if first == "read":
+        assert _fingerprint(catalog_db_path) == before
+    # Without the read above, startup is the first to open the file and must recover it itself.
     _restart_and_open_pages(tmp_path, env)
     assert set(_owned_row_counts(catalog_db_path).values()) == {1}
 
@@ -348,9 +426,8 @@ def test_failed_rebuild_of_a_missing_database_can_be_restarted(tmp_path, monkeyp
         status, body = _erase(create_app({"TESTING": True}).test_client())
 
     assert len(faults) == 1
-    _assert_reported_unconfirmed(status, body)
-    with closing(sqlite3.connect(live)) as connection:
-        assert connection.execute("SELECT name FROM sqlite_schema").fetchall() == []
+    _assert_reported_kept(status, body)
+    assert _schema_names(live) == []
 
     env = probe_env(
         DB_FILE=str(live), HT_RUNTIME_DIR=str(tmp_path / "runtime"), PYTHONPATH=str(ROOT),
@@ -362,21 +439,23 @@ def test_failed_rebuild_of_a_missing_database_can_be_restarted(tmp_path, monkeyp
         assert connection.execute("SELECT COUNT(*) FROM exercises").fetchone()[0] > 100
 
 
-@pytest.mark.parametrize("ending", ["commit", "rollback"])
-def test_missing_database_build_that_ends_its_transaction_early_is_unconfirmed(
-    tmp_path, monkeypatch, ending
+@pytest.mark.parametrize("reopen", REOPENINGS)
+def test_hidden_rollback_while_building_a_missing_database_leaves_no_partial_schema(
+    tmp_path, monkeypatch, reopen
 ):
+    """Statements after the lost transaction used to commit one by one: 15 of 19 tables."""
     from app import create_app
 
     live = tmp_path / "new" / "database.db"
     monkeypatch.setattr(utils.config, "DB_FILE", str(live))
     client = create_app({"TESTING": True}).test_client()
     with monkeypatch.context() as fault:
-        events = _end_transaction_early(fault, ending, then_fail=False)
+        events = _hide_a_rollback_by_sqlite(fault, reopen)
         status, body = _erase(client)
 
-    assert events == [ending]
-    _assert_reported_unconfirmed(status, body)
+    assert events == [True, False] + ["not authorized"] * bool(reopen)
+    assert _schema_names(live) == []
+    _assert_reported_kept(status, body)
 
     status, body = _erase(client)
     assert status == 200, body

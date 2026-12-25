@@ -284,8 +284,8 @@ Science-Based Training and a separate Data Management panel.
 ### The erase contract
 
 `POST /erase-data` requires `{"confirm": "ERASE_ALL_DATA"}` in the JSON body. A missing or incorrect
-confirmation returns HTTP 400 `VALIDATION_ERROR` before any data changes. A confirmed request takes
-these steps.
+confirmation, or a body that is not a JSON object, returns HTTP 400 `VALIDATION_ERROR` before any
+data changes. A confirmed request takes these steps.
 
 1. Checks the user-state tables. If any holds a row, Erase saves and verifies a recovery
    snapshot in `auto_backup/` beside the database, regardless of the exercise count.
@@ -298,20 +298,24 @@ stay intact.
 
 Steps 2 and 3 share one transaction. If either fails, Erase rolls both back and returns
 HTTP 500 `ERASE_ROLLED_BACK`. Home shows “The erase failed. Your data was kept.” A process
-that stops before the commit leaves the old data in place too. If the commit or the rollback
-itself fails, Erase returns HTTP 500 `INTERNAL_ERROR` and claims neither result. The database
-then holds either all the old data or the complete empty schema.
+that stops before the commit leaves the old data in place too.
 
-Erase returns the same `INTERNAL_ERROR` when its transaction ended before Erase finished. That
-happens when SQLite rolls the transaction back by itself and a setup step hides the error, or
-when a step commits or rolls back on its own. Erase checks this in one place, before it reports
-a rollback and before it commits, so it does not depend on each setup step to report a failure.
+While steps 2 and 3 run, SQLite refuses every statement that would start, commit or roll back
+a transaction, so no setup step can commit part of the work. If SQLite rolls the transaction
+back by itself, for example after a disk error, it refuses every later statement, even when a
+step hides the error. Erase then reports `ERASE_ROLLED_BACK` as well.
 
-When the database file is missing, Erase builds the new schema in one transaction, with an
-empty exercise catalog. If that fails, it returns `INTERNAL_ERROR` and leaves an empty file.
-Pages that need tables then fail until another Erase succeeds or the app restarts. That
-restart builds the schema and loads the catalog. After a successful build, a restart does not
-refill the catalog.
+If the commit or the rollback itself fails, Erase returns HTTP 500 `INTERNAL_ERROR` with “The app
+could not confirm whether your data was erased.” The database then holds either all the old data
+or the complete empty schema.
+
+When the database file is missing, Erase creates an empty one and takes the same steps without
+a snapshot. The exercise catalog in the new file is empty. If a database appears at that path
+before Erase has reserved it, Erase treats it as an existing database: it snapshots a populated
+one and refuses a damaged one with `BACKUP_FAILED`. If the build fails, Erase returns
+`ERASE_ROLLED_BACK` and leaves the empty file. Pages that need tables then fail until another
+Erase succeeds or the app restarts. That restart builds the schema and loads the catalog. After
+a successful build, a restart does not refill the catalog.
 
 The reset removes workout plans and logs, progression goals, volume plans, Backup Center
 snapshots, body composition measurements, profile information, saved lifts, preferences,

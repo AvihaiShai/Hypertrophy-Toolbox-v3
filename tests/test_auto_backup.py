@@ -431,6 +431,61 @@ def test_erase_reports_deliberate_skip(
     assert records and all(record.levelno < logging.WARNING for record in records)
 
 
+def _appear_before_erase_opens(monkeypatch, publish) -> list[str]:
+    """Run ``publish`` after Erase has found no database and just before it opens one."""
+    import utils.plan_action_transaction as reservation
+
+    opened: list[str] = []
+
+    class Handler(DatabaseHandler):
+        def __init__(self, database_path=None, **kwargs):
+            if not opened:
+                opened.append(str(database_path))
+                publish()
+            super().__init__(database_path, **kwargs)
+
+    monkeypatch.setattr(reservation, "DatabaseHandler", Handler)
+    return opened
+
+
+def test_database_that_appears_while_erase_finds_none_is_snapshotted_and_erased(
+    erase_app, tmp_path, catalog_db_path, monkeypatch
+):
+    """It used to be rebuilt in place with no snapshot and reported as erased, rows intact."""
+    live = tmp_path / "database.db"
+    populated = tmp_path / "published.db"
+    shutil.copyfile(catalog_db_path, populated)
+    _insert_one_row(populated, "user_profile")
+    monkeypatch.setattr(utils.config, "DB_FILE", str(live))
+    monkeypatch.delenv("TESTING")
+    opened = _appear_before_erase_opens(monkeypatch, lambda: shutil.copyfile(populated, live))
+
+    snapshot = _erase_with_snapshot(erase_app.test_client(), live)
+
+    assert opened == [str(live)]
+    assert _profile_ages(snapshot) == [30]
+    assert _profile_ages(live) == []
+
+
+def test_damaged_file_that_appears_while_erase_finds_none_is_refused_and_left_alone(
+    erase_app, tmp_path, monkeypatch
+):
+    live = tmp_path / "database.db"
+    damaged = b"not a database " * 100
+    monkeypatch.setattr(utils.config, "DB_FILE", str(live))
+    monkeypatch.delenv("TESTING")
+    opened = _appear_before_erase_opens(monkeypatch, lambda: live.write_bytes(damaged))
+
+    response = erase_app.test_client().post("/erase-data", json=ERASE_BODY)
+
+    assert opened == [str(live)]
+    assert response.status_code == 500
+    assert response.get_json()["error"]["code"] == "BACKUP_FAILED"
+    # Not rebuilt, and not moved aside as a quarantined copy either.
+    assert live.read_bytes() == damaged
+    assert _listing(tmp_path) == ["database.db"]
+
+
 @pytest.mark.parametrize("failure", ["check", "copy", "verification"])
 def test_erase_snapshot_failure_keeps_every_table(
     erase_app, catalog_live_db, monkeypatch, failure, caplog

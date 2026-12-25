@@ -19,7 +19,7 @@ import {
 test.describe.configure({ retries: 0 });
 
 const VALIDATION = eraseError('VALIDATION_ERROR', 'Erase requires confirm=ERASE_ALL_DATA in the request body.');
-const SERVER_ERROR = eraseError('INTERNAL_ERROR', 'Failed to erase data');
+const SERVER_ERROR = eraseError('INTERNAL_ERROR', 'The app could not confirm whether your data was erased.');
 const CLIENT_DEADLINE = 30_000;
 const RELOAD_DELAY = 2_000;
 const WRAPPER_ERROR = '\\[req_\\d+_[a-z0-9]+\\] API Error';

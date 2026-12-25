@@ -43,9 +43,9 @@ Every schema build goes through one registry, `run_all_initializers()` in
 `utils/schema_registry.py`: `init_runtime()` (`utils/runtime_init.py`) on startup
 (`force_base=False`), `erase_data()` in `app.py` (`db=`, inside the transaction that drops the
 tables), and the test suite's `schema_template` in `tests/conftest.py` (`force_base=True`). An
-initializer that receives `db` must not commit, roll back or open its own connection. Erase
-reports an unconfirmed result when its transaction ends early (`_one_transaction()` in `app.py`),
-whichever step caused it. Neither `app.py` nor
+initializer that receives `db` must not commit, roll back or open its own connection. During
+Erase, SQLite refuses the first two, and every statement after it rolled the transaction back by
+itself (`_one_transaction()` in `app.py`). Neither `app.py` nor
 `tests/conftest.py` calls an `add_*_table()` function directly. Root `CLAUDE.md` §2 states the
 current model.
 

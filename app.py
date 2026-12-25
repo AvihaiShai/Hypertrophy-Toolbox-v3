@@ -16,7 +16,6 @@ from utils.auto_backup import (  # noqa: E402
     SnapshotError, SnapshotSkip, describe_quarantine, describe_snapshot, prepare_erase,
 )
 from utils.db_isolation import RunCheck  # noqa: E402
-from utils.plan_action_transaction import plan_action_transaction  # noqa: E402
 from utils.schema_registry import drop_all_owned_tables, run_all_initializers  # noqa: E402
 from routes.workout_log import workout_log_bp  # noqa: E402
 from routes.weekly_summary import weekly_summary_bp  # noqa: E402
@@ -49,6 +48,7 @@ from utils.routine_labels import routine_label  # noqa: E402
 from utils.runtime_init import init_runtime, should_initialize_runtime  # noqa: E402
 from utils.version import APP_VERSION  # noqa: E402
 import os  # noqa: E402
+import sqlite3  # noqa: E402
 import sys  # noqa: E402
 
 # The frozen build's long-cache window. Named rather than inlined so the tests
@@ -171,23 +171,38 @@ def inject_recovery_notice():
 
 
 _erase_lock = Lock()
-_ERASE_SAVEPOINT = "erase_in_one_transaction"
 
 
 class EraseRolledBack(Exception):
-    """Erase failed before its commit and the rollback succeeded."""
+    """Erase failed before its commit, so the caller's rollback leaves the old data."""
 
 
 @contextmanager
 def _one_transaction(db: DatabaseHandler) -> Iterator[None]:
-    """Raise unless the block ends inside the transaction it started in.
+    """Let the block change the database only inside the caller's open transaction.
 
-    A savepoint ends with its transaction. It is gone if a step committed,
-    rolled back, or hid an error after SQLite rolled back by itself.
+    Until the block ends, SQLite refuses every statement that starts, commits or
+    rolls back a transaction or a savepoint. SQLite can still roll back by itself,
+    for example after an I/O error, and from then on it refuses every statement.
+    Nothing in the block can therefore commit, whether or not a step hides an error.
     """
-    db.connection.execute(f"SAVEPOINT {_ERASE_SAVEPOINT}")
-    yield
-    db.connection.execute(f"RELEASE {_ERASE_SAVEPOINT}")
+    connection = db.connection
+    if not connection.in_transaction:
+        raise RuntimeError("_one_transaction requires an open transaction")
+
+    def authorize(action: int, *_details: object) -> int:
+        ends_or_starts = action in (sqlite3.SQLITE_TRANSACTION, sqlite3.SQLITE_SAVEPOINT)
+        if ends_or_starts or not connection.in_transaction:
+            return sqlite3.SQLITE_DENY
+        return sqlite3.SQLITE_OK
+
+    connection.set_authorizer(authorize)
+    try:
+        yield
+        if not connection.in_transaction:
+            raise RuntimeError("SQLite rolled the transaction back and a step hid the error")
+    finally:
+        connection.set_authorizer(None)
 
 
 def _drop_and_rebuild(db: DatabaseHandler) -> None:
@@ -198,24 +213,13 @@ def _drop_and_rebuild(db: DatabaseHandler) -> None:
             run_all_initializers(db=db)
     except Exception as error:
         logger.exception("Error erasing data")
-        # Both raise before the caller can learn that the data was kept: the first
-        # if the transaction that held the drops has ended, the second if it stays.
-        db.connection.execute(f"ROLLBACK TO {_ERASE_SAVEPOINT}")
-        db.connection.rollback()
+        # Nothing committed above. The data was kept once the caller's rollback succeeds.
         raise EraseRolledBack from error
 
 
-def _build_missing_database() -> None:
-    """Create the whole schema or none of it. Startup can refuse a partial one."""
-    with DatabaseHandler():
-        pass  # Creates the file, which the transaction below requires.
-    with plan_action_transaction(existing_path=utils.config.DB_FILE) as db, _one_transaction(db):
-        run_all_initializers(db=db)
-
-
 def erase_data():
-    payload = request.get_json(silent=True) or {}
-    if payload.get('confirm') != 'ERASE_ALL_DATA':
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or payload.get('confirm') != 'ERASE_ALL_DATA':
         return error_response(
             "VALIDATION_ERROR",
             "Erase requires confirm=ERASE_ALL_DATA in the request body.",
@@ -224,10 +228,7 @@ def erase_data():
     try:
         # The drops and the rebuild commit together when this block ends.
         with _erase_lock, prepare_erase() as (db, snapshot):
-            if db is None:
-                _build_missing_database()
-            else:
-                _drop_and_rebuild(db)
+            _drop_and_rebuild(db)
 
         if isinstance(snapshot, SnapshotSkip):
             data = {"auto_backup": None, "auto_backup_skipped": snapshot.value}
@@ -244,7 +245,9 @@ def erase_data():
     except Exception:
         # A failed commit or rollback lands here, so the outcome is not known.
         logger.exception("Error erasing data")
-        return error_response("INTERNAL_ERROR", "Failed to erase data", 500)
+        return error_response(
+            "INTERNAL_ERROR", "The app could not confirm whether your data was erased.", 500,
+        )
 
 
 def create_app(config_overrides: Mapping[str, Any] | None = None) -> Flask:
