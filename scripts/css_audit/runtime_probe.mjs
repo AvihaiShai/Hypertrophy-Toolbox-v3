@@ -542,6 +542,7 @@ async function probeContext(browser, route, theme, reducedMotion) {
     timezoneId: 'UTC',
     deviceScaleFactor: 1,
     reducedMotion,
+    extraHTTPHeaders: app.headers,
   });
 
   const network = [];

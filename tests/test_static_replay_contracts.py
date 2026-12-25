@@ -75,6 +75,38 @@ def test_fixture_modules_extend_the_replay_base(module: str) -> None:
     )
 
 
+def test_every_test_is_built_on_the_run_guard() -> None:
+    """Without the guard, a test would send its writes to whatever server answers (#1031)."""
+    direct = {
+        path.relative_to(E2E).as_posix()
+        for path in E2E.rglob("*.ts")
+        if "@playwright/test" in _test_sources(path.read_text(encoding="utf-8"))
+    }
+    # The second one defines no test. It only asks which test is running.
+    assert direct == {"run-guard.ts", "visual-helpers.ts"}
+    assert set(re.findall(r"(?<!\.)\btest\b(?:\.\w+)?\(", _read("visual-helpers.ts"))) == {"test.info("}
+    assert _test_sources(_read("static-replay.ts")) == {"./run-guard"}
+    for spec in NATIVE_EXCEPTIONS:
+        assert _test_sources(_read(spec)) == {"./run-guard"}
+
+
+def test_no_test_starts_a_browser_that_could_leave_its_server() -> None:
+    """run-guard.ts keeps the browser at the run's own server through launchOptions (#1031)."""
+    own_browser = re.compile(r"\blaunchOptions\b|\.(?:launch|launchServer|launchPersistentContext|connect|connectOverCDP)\(")
+    found = {
+        path.relative_to(E2E).as_posix()
+        for path in E2E.rglob("*.ts")
+        if own_browser.search(path.read_text(encoding="utf-8"))
+    }
+    # The second one is a configuration. The guard adds its arguments to those.
+    assert found == {"run-guard.ts", "playwright.frame.config.ts"}
+
+
+def test_every_configuration_closes_the_way_to_other_servers_before_a_spec_loads() -> None:
+    assert "\nkeepProcessTo(baseURL);\n" in (E2E.parent / "playwright.config.ts").read_text(encoding="utf-8")
+    assert "\n  if (baseURL) keepProcessTo(baseURL);\n" in _read("playwright.frame.config.ts")
+
+
 def test_replay_base_keeps_an_explicit_disable_switch() -> None:
     source = _read("static-replay.ts")
     assert "process.env.PW_STATIC_REPLAY !== '0'" in source

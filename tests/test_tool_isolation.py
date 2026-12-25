@@ -5,19 +5,29 @@ personal data. The guard itself is tested in ``test_db_isolation.py``.
 """
 from __future__ import annotations
 
+import contextlib
 import csv
+import http.client
 import json
+import os
 import re
 import shutil
 import sqlite3
 import subprocess
 import sys
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Iterator
 from contextlib import closing
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 
-from tests.isolation_support import ISOLATED, Installation, tree
+from tests.isolation_support import (
+    ISOLATED, STARTED, Installation, copy_from_checkout, copy_server, free_port, run_server, stand_in_app, tree,
+)
 from utils import db_isolation as iso
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,6 +54,7 @@ TOOLS = BUILDERS | EDITORS
 @pytest.fixture(scope="module")
 def installation(tmp_path_factory) -> Installation:
     installation = Installation(tmp_path_factory.mktemp("tools"), application=True)
+    copy_server(installation.root)
     sources = [ROOT / SEED, ROOT / "scripts" / "run_isolated.py", *(ROOT / "e2e" / "scripts").glob("*.py")]
     sources += [ROOT / tool[0] for tool in TOOLS.values()]
     sources += [ROOT / "scripts" / "apply_free_exercise_db_mapping.py", ROOT / MAPPING]
@@ -320,26 +331,69 @@ def test_the_npm_runner_starts_nothing_if_it_cannot_read_the_arguments(playwrigh
 
 @pytest.fixture(scope="module")
 def server(tmp_path_factory) -> Installation:
-    """An installation whose seeder and app only report what they got."""
+    """An installation whose seeder only reports what it got, with a stand-in app."""
     installation = Installation(tmp_path_factory.mktemp("server"))
-    for name, code in {
-        "scripts/run_isolated.py": (ROOT / "scripts" / "run_isolated.py").read_text(encoding="utf-8"),
-        "utils/runtime_paths.py": (ROOT / "utils" / "runtime_paths.py").read_text(encoding="utf-8"),
-        "e2e/scripts/prepare_e2e_db.py": "import sys; print('seeded', sys.argv[2])",
-        "app.py": f"import sys; sys.argv[1:] = ['0']\n{REPORT}",
-    }.items():
-        (installation.root / name).parent.mkdir(parents=True, exist_ok=True)
-        (installation.root / name).write_text(code, encoding="utf-8")
+    copy_from_checkout(installation.root, "scripts/run_isolated.py", "utils/runtime_paths.py", "utils/config.py")
+    copy_server(installation.root)
+    stand_in_app(installation.root)
+    seeder = installation.root / "e2e" / "scripts" / "prepare_e2e_db.py"
+    seeder.parent.mkdir(parents=True)
+    seeder.write_text("import sys; print('seeded', sys.argv[2])", encoding="utf-8")
     return installation
 
 
-def session(folder: Path, token: str = "0" * 32) -> dict[str, str]:
-    """What playwright.config.ts passes on through the environment."""
+def session(folder: Path, token: str = "0" * 32, client: int | None = None) -> dict[str, str]:
+    """What playwright.config.ts passes on through the environment. *client* is the test process."""
     return {
         **ISOLATED, iso.RUN_ENV: str(folder), iso.TOKEN_ENV: token,
         "DB_FILE": str(folder / "private" / "data" / "database.db"),
         "HT_RUNTIME_DIR": str(folder / "private" / "runtime"),
+        "HT_SERVER_REQUESTER": str(client or os.getpid()), "HT_PORT": str(free_port()),
     }
+
+
+@dataclass
+class Session:
+    env: dict[str, str]
+    client: subprocess.Popen[bytes]
+    process: subprocess.Popen[str]
+
+    def request(self, path: str = "/", data: bytes | None = None) -> dict[str, str]:
+        """Like a test: names its run, and fails at once if nobody answers."""
+        headers = {iso.RUN_HEADER: iso.public_id(self.env[iso.TOKEN_ENV])}
+        request = urllib.request.Request(f"http://127.0.0.1:{self.env['HT_PORT']}{path}", data, headers)
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=10) as response:
+            return json.load(response)
+
+    def end(self) -> tuple[int, str, str]:
+        """End the test process, wait for its server and return the exit code and output of that."""
+        self.client.communicate(b"\n")
+        stdout, stderr = self.process.communicate(timeout=60)
+        return self.process.returncode, stdout, stderr
+
+
+@contextlib.contextmanager
+def serving(installation: Installation, folder: Path, token: str = "0" * 32) -> Iterator[Session]:
+    client = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE)
+    env = session(folder, token, client.pid)
+    process = subprocess.Popen(
+        [sys.executable, "scripts/run_isolated.py", "serve", "--seed", "functional"],
+        cwd=installation.root, env=installation.environment(env), text=True,
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    served = Session(env, client, process)
+    try:
+        while not (folder / iso.SERVER_NAME).exists() and process.poll() is None:
+            time.sleep(0.05)
+        yield served
+    finally:
+        if client.poll() is None:
+            served.end()
+
+
+def assert_served(folder: Path) -> None:
+    assert (folder / "private" / "data" / "database.db").read_bytes().startswith(STARTED)
+    assert (folder / "private" / "runtime" / "logs" / "app.log").read_text() == "the app's log"
 
 
 def test_exec_can_seed_the_database_and_stops_if_that_fails(server, tmp_path):
@@ -360,37 +414,96 @@ def test_exec_can_seed_the_database_and_stops_if_that_fails(server, tmp_path):
 
 
 def test_the_server_of_a_direct_run_creates_it_and_leaves_nobody_able_to_delete_it(server, tmp_path):
-    env = session(tmp_path / "run")
-    result = owner_command(server, "serve", "--seed", "functional", env=env)
-    assert result.returncode == 0, result.stderr
-    assert f"always kept: {tmp_path / 'run'}" in result.stderr
-    seeded, app = result.stdout.splitlines()
-    assert seeded == f"seeded {env['DB_FILE']}" and json.loads(app)["DB_FILE"] == env["DB_FILE"]
-    assert_kept(tmp_path / "run")
-    texts = [result.stderr, *(path.read_text() for path in (tmp_path / "run").glob("*.json*"))]
-    assert not any(env[iso.TOKEN_ENV] in text or "cleanup key" in text.lower() for text in texts)
+    folder, token = tmp_path / "run", "1" * 32
+    with serving(server, folder, token) as served:
+        env = served.env
+        answer = served.request()
+        assert (answer["DB_FILE"], answer["HT_RUNTIME_DIR"]) == (env["DB_FILE"], env["HT_RUNTIME_DIR"])
+        _, stdout, stderr = served.end()
+    assert f"always kept: {folder}" in stderr and stdout == f"seeded {env['DB_FILE']}\n"
+    assert_served(folder)
+    texts = [stderr, *(path.read_text() for path in folder.glob("*.json*"))]
+    assert not any(token in text or "cleanup key" in text.lower() for text in texts)
 
     # The same terminal cannot serve that run a second time.
     again = owner_command(server, "serve", "--seed", "functional", env=env)
     assert again.returncode == REFUSED and not again.stdout, again.stderr
-    assert_kept(tmp_path / "run")
+    assert_served(folder)
 
 
 def test_the_server_of_a_requested_run_owns_it_but_never_deletes_it(server, tmp_path):
     ticket = iso.create_run(tmp_path / "run")
-    env = session(ticket.run.folder, ticket.run.token)
-    result = owner_command(server, "serve", "--seed", "functional", env=env)
-    assert result.returncode == 0 and "always kept" not in result.stderr, result.stderr
-    assert_kept(ticket.run.folder)
+    folder = ticket.run.folder
+    with serving(server, folder, ticket.run.token) as served:
+        served.request()
+        assert "always kept" not in served.end()[2]
+    assert_served(folder)
     iso.finish_run(ticket, passed=True)
-    assert_cleaned_up(ticket.run.folder)
+    assert not (folder / "private").exists()
+    assert (folder / "logs" / "runtime" / "app.log").read_text() == "the app's log"
 
 
-@pytest.mark.parametrize("problem", ["no run", "wrong token", "folder with evidence", "database outside", "runtime outside"])
+def test_an_app_that_dies_fails_the_session_and_is_not_replaced(server, tmp_path):
+    folder = tmp_path / "run"
+    with serving(server, folder) as served:
+        record = (folder / iso.SERVER_NAME).read_text()
+        for path in ("/stop", "/", "/"):
+            with pytest.raises((OSError, http.client.HTTPException)):
+                served.request(path, b"{}")
+        assert (folder / iso.ENDED_NAME).exists()
+        assert (folder / iso.SERVER_NAME).read_text() == record
+        # The test process is still there, so nobody else gets the port.
+        with pytest.raises(SystemExit, match="is in use"):
+            run_server.ReservedPort(int(served.env["HT_PORT"]))
+        code, _, stderr = served.end()
+    assert code == REFUSED and "the app stopped by itself with code 4" in stderr
+    (lost,) = iso.recorded_refusals(folder)
+    assert lost.operation == iso.SERVER_LOST
+    assert (folder / "private" / "data" / "database.db").read_bytes() == STARTED
+
+
+def test_the_server_ends_soon_after_the_test_session(server, tmp_path):
+    """Workers of a killed session can live on for a while. They reach a server that refuses them."""
+    with serving(server, tmp_path / "run") as served:
+        served.request()
+        served.client.communicate(b"\n")
+        while not (tmp_path / "run" / iso.ENDED_NAME).exists():
+            time.sleep(0.05)
+        with pytest.raises(urllib.error.HTTPError, match="409"):
+            served.request("/", b"{}")
+        served.process.wait(60)
+        run_server.ReservedPort(int(served.env["HT_PORT"])).close()
+    assert (tmp_path / "run" / "private" / "data" / "database.db").read_bytes() == STARTED
+
+
+def test_a_killed_owner_does_not_keep_the_session_waiting(server, tmp_path):
+    """Playwright waits until nobody holds the output of its web server, and the app waits for Playwright."""
+    with serving(server, tmp_path / "run") as served:
+        served.request()
+        served.process.kill()
+        served.process.communicate(timeout=20)
+        with pytest.raises(urllib.error.HTTPError, match="409"):
+            served.request("/", b"{}")
+    assert (tmp_path / "run" / "private" / "data" / "database.db").read_bytes() == STARTED
+
+
+@pytest.mark.parametrize("problem", [
+    "no run", "no client", "wrong token", "folder with evidence", "database outside", "runtime outside",
+    "the owner's port", "used port",
+])
 def test_the_server_refuses_before_it_seeds_anything(server, tmp_path, problem):
     env = session(tmp_path / "run")
+    if problem == "used port":
+        with run_server.ReservedPort() as port:
+            result = owner_command(server, "serve", "--seed", "functional", env={**env, "HT_PORT": str(port.port)})
+        assert result.returncode == 1 and "is in use" in result.stderr and "seeded" not in result.stdout
+        return
     if problem == "no run":
         env = dict(ISOLATED)
+    elif problem == "no client":
+        del env["HT_SERVER_REQUESTER"]
+    elif problem == "the owner's port":
+        env["HT_PORT"] = "5000"
     elif problem == "wrong token":
         iso.create_run(tmp_path / "run")
     elif problem == "folder with evidence":

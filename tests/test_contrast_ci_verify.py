@@ -253,8 +253,8 @@ def contrast_tool() -> Any:
 def timeout_traceback(tmp_path_factory: pytest.TempPathFactory) -> tuple[str, int]:
     """A real ``TimeoutExpired`` traceback, written to stderr by an uncaught raise.
 
-    This is how ``serve_private`` dies at ``run-contrast.py:162``: the child raises,
-    its traceback goes to ``server.log``, and the parent records the exit code.
+    The evidence of an older run holds this in ``server.log``. Now ``materialize()`` in
+    ``run-contrast.py`` writes one line with the same name there and returns exit code 1.
     """
     log = tmp_path_factory.mktemp("timeout") / "server.log"
     child = ("import subprocess, sys\n"

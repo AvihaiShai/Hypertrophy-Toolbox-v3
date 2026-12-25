@@ -121,6 +121,7 @@ async function captureRoot(root, label) {
             deviceScaleFactor: 1,
             colorScheme: theme === 'dark' ? 'dark' : 'light',
             reducedMotion: 'reduce',
+            extraHTTPHeaders: app.headers,
           });
           const page = await context.newPage();
           await page.goto(`${app.url}${route.url}`, { waitUntil: 'networkidle' });

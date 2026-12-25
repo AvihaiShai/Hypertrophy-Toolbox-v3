@@ -197,7 +197,7 @@ async function main() {
       for (const theme of THEMES) {
         for (const [w, h] of WIDTHS) {
           const label = `${name}|${theme}|${w}`;
-          const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: theme, deviceScaleFactor: 1 });
+          const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: theme, deviceScaleFactor: 1, extraHTTPHeaders: app.headers });
           const page = await ctx.newPage();
 
           const before = await measure(page, url, theme, OLD_RULES, MATCH_SELECTOR.old);

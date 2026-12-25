@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -17,6 +18,11 @@ from pathlib import Path
 
 from tests.app_factory_support import ROOT, stage_probe_installation
 from utils import db_isolation
+
+# The scripts import each other by their bare names.
+if str(ROOT / "scripts") not in sys.path:
+    sys.path.append(str(ROOT / "scripts"))
+import run_server  # noqa: E402, F401 (the tests import it from here)
 
 MARKERS = (db_isolation.ISOLATION_ENV, "TESTING", *db_isolation.AGENT_MARKERS)
 ISOLATED = {db_isolation.ISOLATION_ENV: "required"}
@@ -191,3 +197,93 @@ def tree(folder: Path) -> dict[str, bytes | None]:
         path.relative_to(folder).as_posix(): path.read_bytes() if path.is_file() else None
         for path in folder.rglob("*")
     }
+
+
+def copy_from_checkout(root: Path, *names: str) -> None:
+    for name in names:
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, root / name)
+
+
+def free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+# The least that scripts/run_server.py accepts as an application. It stands in for this
+# checkout, another one or an archived copy. The variable STAND_IN selects a fault.
+STAND_IN_FILES = {
+    "app.py": """
+import json, os
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+NAMES = ("DB_FILE", "HT_RUNTIME_DIR", "HT_DB_ISOLATION", "FLASK_DEBUG", "FLASK_USE_RELOADER")
+
+
+def create_app():
+    if os.environ.get("STAND_IN") == "refused":
+        from utils import db_isolation
+        try:
+            db_isolation.require_database(HERE / "data" / "database.db")
+        except db_isolation.DatabaseIsolationError:
+            db_isolation.take_refusals()
+
+    def application(environ, start_response):
+        if environ["PATH_INFO"] == "/stop":
+            os._exit(4)
+        if environ["REQUEST_METHOD"] not in ("GET", "HEAD"):
+            with open(os.environ["DB_FILE"], "ab") as stream:
+                stream.write(b"written by a request")
+        marker = HERE / "templates" / "page.html"
+        body = json.dumps({
+            "source": str(HERE), "marker": marker.read_text() if marker.exists() else None,
+            **{name: os.environ.get(name) for name in NAMES},
+        }).encode()
+        start_response("200 OK", [("Content-Type", "application/json"), ("Content-Length", str(len(body)))])
+        return [body]
+
+    return application
+""",
+    "utils/__init__.py": "",
+    "utils/config.py": "import os\nDB_FILE = os.environ['DB_FILE']\n",
+    "utils/runtime_paths.py": (
+        "import os\nfrom pathlib import Path\n"
+        "def runtime_root():\n    return Path(os.environ['HT_RUNTIME_DIR'])\n"
+    ),
+    "utils/runtime_init.py": """
+import os, sys
+from pathlib import Path
+
+
+def init_runtime():
+    if os.environ.get("STAND_IN") == "crash":
+        sys.exit(3)
+    runtime, database = Path(os.environ["HT_RUNTIME_DIR"]), Path(os.environ["DB_FILE"])
+    (runtime / "logs").mkdir(parents=True, exist_ok=True)
+    (runtime / "logs" / "app.log").write_text("the app's log")
+    database.parent.mkdir(parents=True, exist_ok=True)
+    with database.open("ab") as stream:
+        stream.write(b"changed by the app")
+""",
+}
+STARTED, WRITTEN = b"changed by the app", b"written by a request"
+
+
+def stand_in_app(root: Path) -> None:
+    """Add a stand-in application to *root*. A module that is already there stays."""
+    for name, code in STAND_IN_FILES.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if not path.exists():
+            path.write_text(code, encoding="utf-8")
+
+
+def copy_server(root: Path) -> None:
+    """Copy the program that serves an app. Here it waits a moment, not 35 seconds, for a client's workers."""
+    copy_from_checkout(root, "scripts/run_server.py", "scripts/launcher_isolation.py")
+    server = root / "scripts" / "run_server.py"
+    code = server.read_text(encoding="utf-8")
+    assert code.count("\nLINGER_SECONDS = 35\n") == 1
+    server.write_text(code.replace("LINGER_SECONDS = 35", "LINGER_SECONDS = 2"), encoding="utf-8")

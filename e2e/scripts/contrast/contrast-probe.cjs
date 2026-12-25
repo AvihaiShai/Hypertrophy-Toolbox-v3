@@ -73,7 +73,7 @@ async function api(base, target, data) {
     const response = await fetch(base + target, {
         method: data === undefined ? 'GET' : 'POST',
         redirect: 'error',
-        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        headers: { 'X-HT-Run': process.env.HT_RUN_ID, 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         body: data === undefined ? undefined : JSON.stringify(data),
     });
     return success(response);
@@ -850,7 +850,7 @@ async function scenario(browser, base, run, phase, configuration) {
     const evidence = { key, output, phase, width, theme, scale, variant, focused, criteria, posts: [], console: [], blocked: [] };
     const context = await browser.newContext({
         baseURL: base, viewport: { width, height: width === 320 ? 844 : 900 },
-        deviceScaleFactor: 1, locale: 'en-US', timezoneId: 'Asia/Jerusalem', serviceWorkers: 'block',
+        deviceScaleFactor: 1, locale: 'en-US', timezoneId: 'Asia/Jerusalem', serviceWorkers: 'block', extraHTTPHeaders: { 'X-HT-Run': process.env.HT_RUN_ID },
     });
     try {
         await context.addCookies([{ name: 'ui-scale-level', value: String(scale), url: base }]);

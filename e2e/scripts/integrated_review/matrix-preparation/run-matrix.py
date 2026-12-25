@@ -10,7 +10,6 @@ import shutil
 import stat
 import subprocess
 import sys
-from threading import Thread
 import zipfile
 
 
@@ -18,7 +17,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 sys.path.append(str(ROOT / "scripts"))
 
+# The archived run_frame_check.py imports both of them too, and must get these.
 from launcher_isolation import isolated_run, join_run, run_paths  # noqa: E402
+import run_server  # noqa: E402
 
 SEED = "e2e/fixtures/database.visual.seed.db"
 SEEDER = "e2e/scripts/prepare_visual_db.py"
@@ -120,14 +121,16 @@ def capture(args, head, home, node, run):
     env.update(DB_FILE=str(database), PW_DB_PATH=str(database), HT_RUNTIME_DIR=str(runtime),
                FLASK_USE_RELOADER="0", PYTHONDONTWRITEBYTECODE="1", TEMP=str(temp), TMP=str(temp),
                TMPDIR=str(temp), TEST_ARTIFACTS_DIR=str(run))
+    command = [sys.executable, "-B", str(Path(__file__).resolve()), "--serve-private", str(run)]
     with (run / "runner.log").open("w", encoding="utf-8") as log:
-        result = subprocess.run([sys.executable, "-B", str(Path(__file__).resolve()),
-                                 "--serve-private", str(run), "--node", node],
-                                cwd=source, env=env, stdout=log, stderr=subprocess.STDOUT)
-    return result.returncode
+        output = {"stdout": log, "stderr": subprocess.STDOUT}
+        with run_server.serving(command, env, cwd=source, **output) as server:
+            return server.run_client([node, str(HERE / "matrix.cjs"), str(run)], env,
+                                     timeout=2700, cwd=ROOT, **output)
 
 
-def serve_private(run, node):
+def serve_private(run):
+    """The server process that ``capture()`` starts."""
     run = run.resolve()
     source, runtime, _, database, backup = paths(run)
     require(Path.cwd().resolve() == source and not database.exists() and not backup.exists(),
@@ -146,18 +149,13 @@ def serve_private(run, node):
     sys.path[:0] = [str(source), str(source / "e2e/scripts")]
     from run_frame_check import seed_backup_preview, seed_workout_log
     from utils import config, runtime_paths
-    from utils.runtime_init import init_runtime
-    from werkzeug.serving import make_server
-    import app
 
-    require(Path(app.__file__).resolve() == source / "app.py"
-            and Path(config.DB_FILE).resolve() == database and runtime_paths.runtime_root() == runtime
+    require(Path(config.DB_FILE).resolve() == database and runtime_paths.runtime_root() == runtime
             and runtime_paths.runtime_data_dir() == runtime / "data", "Private app/runtime identity mismatch")
     seed_workout_log(run, database, source)
     (run / "fixture.json").rename(run / "workout-log-fixture.json")
     seed_backup_preview(run, database, source)
-    require(init_runtime().database_path.resolve() == database, "Startup initialized another database")
-    application = app.create_app()
+    application = run_server.load_app(source, database, runtime).create_app()
     require(Path(application.root_path).resolve() == source, "Wrong application root")
     identity = {name: manifest[name] for name in ("head", "source", "runtime", "database", "backup")}
     fixture = {"seed": manifest["inputs"][SEED], "seeder": manifest["inputs"][SEEDER],
@@ -170,22 +168,8 @@ def serve_private(run, node):
     def identify():
         return {**identity, "fixture": fixture}
 
-    server = make_server("127.0.0.1", 0, application, threaded=True)
-    try:
-        require(server.server_port >= 1024 and server.server_port not in (5000, 5060, 5061),
-                "Refusing a known application port")
-        base = f"http://127.0.0.1:{server.server_port}"
-        save(run / "identity.json", {**identify(), "base": base})
-        thread = Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            return subprocess.run([node, str(HERE / "matrix.cjs"), str(run)],
-                                  cwd=ROOT, timeout=2700).returncode
-        finally:
-            server.shutdown()
-            thread.join()
-    finally:
-        server.server_close()
+    save(run / "identity.json", {**identify(), "base": run_server.served_url()})
+    run_server.serve(application, source, database, runtime)
 
 
 def main():
@@ -195,9 +179,8 @@ def main():
     parser.add_argument("--role", choices=("incoming", "candidate", "delivered"))
     parser.add_argument("--negatives", action="store_true")
     parser.add_argument("--serve-private", type=Path, help=argparse.SUPPRESS)
-    parser.add_argument("--node", help=argparse.SUPPRESS)
     args = parser.parse_args()
-    return serve_private(args.serve_private, args.node) if args.serve_private else launch(args)
+    return serve_private(args.serve_private) if args.serve_private else launch(args)
 
 
 if __name__ == "__main__":

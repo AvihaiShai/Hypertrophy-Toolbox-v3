@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { isInside, problemWith } = require('./playwright-run.cjs');
+const { RUN_HEADER } = require('./run-identity.cjs');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 
@@ -77,6 +78,9 @@ function python() {
 /**
  * Serve a checkout and return once its own app answers. *seed* is 'probe' or 'empty'.
  *
+ * Send *headers* with every request, also from the browser (extraHTTPHeaders). The app
+ * refuses a write without them, so that no other server can take one by mistake.
+ *
  * Call stop({ passed: true }) only after the script's own controls passed: that
  * deletes the run's private data. Call it before writing the results: it throws
  * when the app was refused a database, and such a run must not leave a result.
@@ -86,7 +90,10 @@ function python() {
 function startIsolatedApp({ root = REPO_ROOT, seed, onStderr = () => {} }) {
   const owner = spawn(
     python(),
-    [path.join(__dirname, 'run_isolated.py'), 'app', '--root', path.resolve(root), '--seed', seed],
+    [
+      path.join(__dirname, 'run_isolated.py'), 'app', '--root', path.resolve(root), '--seed', seed,
+      '--requester', String(process.pid),
+    ],
     { cwd: REPO_ROOT, stdio: ['pipe', 'pipe', 'pipe'] },
   );
   let output = '';
@@ -112,6 +119,7 @@ function startIsolatedApp({ root = REPO_ROOT, seed, onStderr = () => {} }) {
       console.error(`Isolation run: ${app.run}`);
       resolve({
         ...app,
+        headers: { [RUN_HEADER]: app.runId },
         hasExited: () => exitCode !== null,
         async stop({ passed }) {
           owner.stdin.end(passed ? 'passed\n' : '');

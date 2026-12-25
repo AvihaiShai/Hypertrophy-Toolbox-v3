@@ -247,7 +247,10 @@ async function main() {
   try {
     assert.equal(report.browser.chromium, chromiumVersion);
     for (const route of routes) {
-      const context = await browser.newContext({ baseURL, ...options });
+      // The server refuses a write that does not name its isolation run.
+      const context = await browser.newContext({
+        baseURL, ...options, extraHTTPHeaders: { 'X-HT-Run': process.env.HT_RUN_ID },
+      });
       try {
         await context.addCookies([{url:baseURL, name:'ui-scale-level', value:scale}]);
         await context.addInitScript(level => {

@@ -9,6 +9,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 CHECKED_VERSION = "1.66.0"
 
@@ -54,6 +56,7 @@ def test_every_playwright_config_makes_the_checks() -> None:
         assert used in frame[frame.index(check):], "the config must use exactly the values it checked"
 
 
-def test_the_output_checks_run_with_the_javascript_tests() -> None:
+@pytest.mark.parametrize("name", ["playwright-run", "run-identity"])
+def test_the_checks_of_a_session_run_with_the_javascript_tests(name: str) -> None:
     scripts = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["scripts"]
-    assert "tests/playwright-run.test.cjs" in scripts["pretest:js"]
+    assert f"tests/{name}.test.cjs" in scripts["pretest:js"]

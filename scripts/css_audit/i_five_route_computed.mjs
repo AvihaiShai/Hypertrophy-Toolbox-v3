@@ -134,6 +134,7 @@ async function capture(browser, route, theme, width, hover) {
     viewport: { width, height: 900 },
     colorScheme: theme,
     deviceScaleFactor: 1,
+    extraHTTPHeaders: app.headers,
   });
   const page = await context.newPage();
   await page.goto(app.url + route.url, { waitUntil: 'networkidle' });

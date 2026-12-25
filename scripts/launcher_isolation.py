@@ -38,6 +38,11 @@ def guard() -> Any:
     return module
 
 
+def protect_checkout(checkout: Path) -> None:
+    """For a launcher that runs from a copy: guard the personal data of *checkout* instead of the copy's."""
+    guard().__file__ = str(checkout / "utils" / "db_isolation.py")
+
+
 def run_paths(folder: Path) -> tuple[Path, Path]:
     """The database and the runtime of the run in *folder*."""
     return folder / "private" / "data" / "database.db", folder / "private" / "runtime"
@@ -59,12 +64,11 @@ def isolated_run(
 ) -> Iterator[IsolatedRun]:
     """Own a new run in *folder*, which must not exist yet, or in a new one inside *parent*.
 
-    *checkout* is for a launcher that runs from a copy: the guard protects the
-    personal data of the checkout it belongs to.
+    *checkout* is for a launcher that runs from a copy. See ``protect_checkout()``.
     """
-    isolation = guard()
     if checkout is not None:
-        isolation.__file__ = str(checkout / "utils" / "db_isolation.py")
+        protect_checkout(checkout)
+    isolation = guard()
     isolation.activate()
     ticket = isolation.create_run(folder, parent=parent, prefix=prefix)
     isolation.claim_run(ticket.run)
@@ -99,7 +103,10 @@ def stop_if_refused(folder: Path) -> None:
 
 
 def join_run(database: Path, runtime: Path, installation: Path) -> None:
-    """For a server that a launcher starts: check its paths before it imports the app."""
+    """For a server that a launcher starts: check its run and its paths before it imports the app."""
+    # The guard lets a process without a marker pass, because that is how the owner starts the app.
+    if not guard().activate():
+        raise SystemExit("The app is not served outside an isolation run, so nothing was imported or changed")
     guard().require_runtime(runtime, database=database, installation=installation)
 
 

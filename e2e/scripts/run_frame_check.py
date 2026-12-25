@@ -11,7 +11,6 @@ import json
 import os
 from pathlib import Path
 import shutil
-import socket
 import stat
 import subprocess
 import sys
@@ -20,7 +19,8 @@ import zipfile
 REPO = Path(__file__).resolve().parents[2]
 sys.path.append(str(REPO / "scripts"))
 
-from launcher_isolation import isolated_run, join_run, run_paths  # noqa: E402
+from launcher_isolation import isolated_run, run_paths  # noqa: E402
+import run_server  # noqa: E402
 
 ROUTINE = "GYM - Full Body - Workout A"
 CABLE = "Cable Standing Single Arm Internally Rotated Incline Chest Fly"
@@ -246,6 +246,7 @@ def prepare(route: Route, run: Path, database: Path, runtime: Path, source: Path
 
 
 def serve() -> None:
+    """The server process that ``measure()`` starts."""
     key = os.environ["FRAME_ROUTE"]
     mode = os.environ.get("FRAME_CHECK") == LOG_ORDINARY.check
     route = selected_route(key, mode)
@@ -267,16 +268,8 @@ def serve() -> None:
     validate_paths(run, configured_database, configured_runtime)
     if configured_database != database or configured_runtime != runtime:
         raise ValueError("Frame server paths differ from the prepared fixture")
-    join_run(database, runtime, source)
-    sys.path.insert(0, str(source))
+    app = run_server.load_app(source, database, runtime)
     from utils import config, runtime_paths
-    if Path(config.DB_FILE).resolve() != database or runtime_paths.runtime_root().resolve() != runtime:
-        raise ValueError("Frame server paths differ from the prepared fixture")
-    import app
-    if Path(app.__file__).resolve() != source / "app.py":
-        raise ValueError("Frame server imported the wrong application")
-    from utils.runtime_init import init_runtime
-    init_runtime()
     if key == "fatigue":
         import routes.fatigue as fatigue_route
         fatigue_route.build_fatigue_page_context = partial(
@@ -289,7 +282,7 @@ def serve() -> None:
         return {"database": str(Path(config.DB_FILE).resolve()), "runtime": str(runtime_paths.runtime_root()),
                 "source": str(Path(app.__file__).resolve().parent)}
 
-    application.run(host="127.0.0.1", port=int(os.environ["FRAME_PORT"]), use_reloader=False)
+    run_server.serve(application, source, database, runtime)
 
 
 def main(argv: Sequence[str] | None = None, *, fixed_route: str | None = None) -> None:
@@ -361,6 +354,7 @@ def measure(key: str, route: Route, args: argparse.Namespace, revision: str | No
         harness_paths = (
             route.check, "frame-check.ts", "strict-fixtures.ts", "console-guard.ts", "static-replay.ts",
             "playwright.frame.config.ts", "scripts/run_frame_check.py", "scripts/build_visual_seed.py",
+            "run-guard.ts", "../scripts/run-identity.cjs", "../scripts/run_server.py",
         )
         (run / "ordinary-source.json").write_text(json.dumps({
             "revision": revision, "archived": True, "historicalControl": bool(args.control_ref),
@@ -373,21 +367,18 @@ def measure(key: str, route: Route, args: argparse.Namespace, revision: str | No
             },
             "fixtureSha256": hashlib.sha256((run / "fixture.json").read_bytes()).hexdigest(),
         }, indent=2), encoding="utf-8")
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-    env = dict(os.environ, FRAME_RUN=str(run), FRAME_SOURCE=str(source), FRAME_PORT=str(port),
-               FRAME_ROUTE=key, FRAME_CHECK=route.check,
-               FRAME_CONTROL=args.control_ref or "", FRAME_URL=f"http://127.0.0.1:{port}",
-               FRAME_PYTHON=sys.executable, FRAME_SERVER=str(Path(__file__).resolve()),
-               TEST_ARTIFACTS_DIR=str(run))
+    env = dict(os.environ, FRAME_RUN=str(run), FRAME_SOURCE=str(source), FRAME_ROUTE=key,
+               FRAME_CHECK=route.check, FRAME_CONTROL=args.control_ref or "", TEST_ARTIFACTS_DIR=str(run))
     print(f"{route.label} evidence: {run}", flush=True)
     node = shutil.which("node")
     if node is None:
         raise RuntimeError("Node is required to launch Playwright")
-    subprocess.run([node, str(REPO / "node_modules/@playwright/test/cli.js"), "test",
-                    "--config", str(REPO / "e2e/playwright.frame.config.ts")],
-                   cwd=REPO, env=env, check=True)
+    playwright = [node, str(REPO / "node_modules/@playwright/test/cli.js"), "test",
+                  "--config", str(REPO / "e2e/playwright.frame.config.ts")]
+    with run_server.serving([sys.executable, str(Path(__file__).resolve()), "--serve"], env, cwd=source) as server:
+        code = server.run_client(playwright, {**env, "FRAME_URL": server.port.url}, cwd=REPO)
+    if code:
+        raise subprocess.CalledProcessError(code, playwright)
 
 
 if __name__ == "__main__":

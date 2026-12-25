@@ -1,13 +1,18 @@
 """Every launcher owns an isolation run, hands it to its children and follows the retention rules (#1031).
 
-Each launcher runs here with a stand-in checkout. Its Git, preflight, seeder,
-server and browser processes are stand-ins too, so no browser starts. What stays
-real is the launcher's own code and the guard.
+Each launcher runs here with a stand-in checkout. Its Git, preflight, seeder and
+browser processes are stand-ins too, so no browser starts. What stays real is the
+guard and the launcher's own code, including the part for its server process.
+``test_run_server.py`` tests the real server processes and the reserved port.
 """
 from __future__ import annotations
 
+from collections.abc import Iterator
+import contextlib
 import dataclasses
 from datetime import datetime, timezone
+import functools
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import importlib.util
 import inspect
 import json
@@ -15,10 +20,10 @@ import logging
 import os
 from pathlib import Path
 import shutil
-import socket
 import subprocess
 import sys
 import tempfile
+import threading
 from types import ModuleType, SimpleNamespace
 from typing import Any, Callable
 import venv
@@ -26,13 +31,14 @@ import zipfile
 
 from flask import Flask
 import pytest
+from werkzeug.serving import make_server
 
 from e2e.scripts import run_frame_check as frame
 from scripts import collect_k62 as k62
 from scripts import evaluate_routine_review as evaluate
 from scripts import launcher_isolation
 from scripts import smoke_packaged_app as smoke
-from tests.isolation_support import tree
+from tests.isolation_support import copy_from_checkout, copy_server, free_port, run_server, tree
 from utils import db_isolation
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -104,7 +110,52 @@ class Commands:
                 "os._exit(1)\n"
             ), str(folder.parent / "elsewhere.db")], cwd=ROOT, env=environment, check=True)
         self.report(folder)
+        if self.outcome == "timeout":
+            raise subprocess.TimeoutExpired("the browser script", 1200)
         return int(self.outcome == "failure")
+
+    def serve_here(self, monkeypatch: pytest.MonkeyPatch, launcher: Any) -> None:
+        """Run the server code of *launcher* in this process, exactly as its server process would run it."""
+        monkeypatch.setattr(launcher, "subprocess", self)
+        monkeypatch.setattr(run_server, "serving", functools.partial(self._serving, launcher))
+
+    @contextlib.contextmanager
+    def _serving(
+        self, launcher: Any, command: list[str], environment: dict[str, str] | None = None, *, cwd: Path, **_: Any,
+    ) -> Iterator[Any]:
+        environment = dict(os.environ if environment is None else environment)
+        self.environments.append(environment)
+        served: list[Any] = []
+
+        def serve(application: Any, source: Path, database: Path, runtime: Path) -> None:
+            assert source == cwd
+            assert (database, runtime) == launcher_isolation.run_paths(Path(environment["HT_ISOLATION_RUN"]))
+            served.append(make_server("127.0.0.1", 0, application, threaded=True, fd=port.socket.fileno()))
+
+        with run_server.ReservedPort() as port:
+            with pytest.MonkeyPatch.context() as patch:
+                owner = {
+                    "HT_PORT": str(port.port), run_server.SOCKET_ENV: str(port.socket.fileno()),
+                    run_server.REQUESTER_ENV: str(os.getpid()),
+                }
+                for name, value in {**environment, **owner}.items():
+                    patch.setenv(name, value)
+                script = next(index for index, word in enumerate(command) if word.endswith(".py"))
+                patch.setattr(sys, "argv", command[script:])
+                patch.chdir(cwd)
+                patch.setattr(run_server, "serve", serve)
+                _application(patch, cwd)
+                launcher.main()
+            thread = threading.Thread(target=served[0].serve_forever)
+            thread.start()
+            try:
+                yield SimpleNamespace(port=port, run_client=self._run_client)
+            finally:
+                served[0].shutdown()
+                thread.join()
+
+    def _run_client(self, command: list[str], environment: dict[str, str], **_: Any) -> int:
+        return self._start(command, environment)
 
     def run(self, command: list[Any], *, env: dict[str, str] | None = None, check: bool = False, **_: Any) -> Any:
         code = self._start(command, env)
@@ -134,19 +185,17 @@ def _write(root: Path, *names: str) -> None:
 
 
 def _application(monkeypatch: pytest.MonkeyPatch, root: Path) -> None:
-    """A stand-in for the application that Motion and K62 import into their own process."""
-    def database() -> Path:
-        return Path(os.environ["DB_FILE"])
-
+    """A stand-in for the application in *root* that a launcher's server process imports."""
+    runtime = Path(os.environ["HT_RUNTIME_DIR"])
     utils, app = ModuleType("utils"), ModuleType("app")
     app.__file__ = str(root / "app.py")
     contents: dict[str, dict[str, Any]] = {
-        "config": {"__getattr__": lambda name: str(database())},
-        "runtime_paths": {"runtime_root": lambda: Path(os.environ["HT_RUNTIME_DIR"]),
+        "config": {"DB_FILE": os.environ["DB_FILE"]},
+        "runtime_paths": {"runtime_root": lambda: runtime, "runtime_data_dir": lambda: runtime / "data",
                           "installation_root": lambda: root},
         "fatigue_data": {"compute_period_window": None},
         "auto_backup": {"AUTO_BACKUP_DIRNAME": "auto_backup"},
-        "runtime_init": {"init_runtime": lambda: SimpleNamespace(database_path=database(), snapshot_path=None)},
+        "runtime_init": {"init_runtime": lambda: None},
         "workout_log": {
             "get_workout_logs": lambda: [{"id": n, "exercise": "Barbell Squat"} for n in range(3)],
             "check_progression": lambda row: row["id"] > 0,
@@ -154,21 +203,32 @@ def _application(monkeypatch: pytest.MonkeyPatch, root: Path) -> None:
     }
     for name, members in contents.items():
         module = ModuleType(f"utils.{name}")
+        module.__file__ = str(root / "utils" / f"{name}.py")
         vars(module).update(members)
         setattr(utils, name, module)
         monkeypatch.setitem(sys.modules, module.__name__, module)
     vars(app)["create_app"] = lambda: Flask("standin", root_path=str(root))
     monkeypatch.setitem(sys.modules, "utils", utils)
     monkeypatch.setitem(sys.modules, "app", app)
+    # The server looks for these files before it imports them.
+    for name in ("app.py", "utils/config.py", "utils/runtime_paths.py", "utils/runtime_init.py"):
+        if not (root / name).exists():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).touch()
 
 
 Launch = Callable[[], int | None]
 
 
+def _browser(words: list[str]) -> bool:
+    """Recognizes the browser script. The launcher starts it last, next to its server process."""
+    return words[0] == "node"
+
+
 def start_frame(monkeypatch: pytest.MonkeyPatch, root: Path, outcome: str) -> tuple[Commands, Launch]:
-    commands = Commands(outcome, lambda words: words[0] == "node")
+    commands = Commands(outcome, _browser)
+    commands.serve_here(monkeypatch, frame)
     monkeypatch.setattr(frame, "REPO", root)
-    monkeypatch.setattr(frame, "subprocess", commands)
     monkeypatch.setitem(
         frame.ROUTES, "workout_plan", dataclasses.replace(frame.ROUTES["workout_plan"], seed=None),
     )
@@ -177,11 +237,11 @@ def start_frame(monkeypatch: pytest.MonkeyPatch, root: Path, outcome: str) -> tu
 
 def start_contrast(monkeypatch: pytest.MonkeyPatch, root: Path, outcome: str) -> tuple[Commands, Launch]:
     sources = (contrast.SEED.as_posix(), contrast.SEEDER.as_posix(), "static/css/components.css", "package-lock.json")
-    commands = Commands(outcome, lambda words: "--serve-private" in words, sources)
+    commands = Commands(outcome, _browser, sources)
+    commands.serve_here(monkeypatch, contrast)
     _write(root, "package-lock.json", "node_modules/@playwright/test/package.json")
     monkeypatch.setattr(contrast, "ROOT", root)
     monkeypatch.setattr(contrast, "OUTPUT", root / contrast.OUTPUT.relative_to(ROOT))
-    monkeypatch.setattr(contrast, "subprocess", commands)
     monkeypatch.setattr(contrast, "pinned", lambda oid: oid)
     monkeypatch.setattr(contrast, "git", lambda *args: "")
     monkeypatch.setattr(sys, "argv", ["run-contrast.py", "--incoming", contrast.HOME_SQUASH])
@@ -190,7 +250,15 @@ def start_contrast(monkeypatch: pytest.MonkeyPatch, root: Path, outcome: str) ->
 
 def start_matrix(monkeypatch: pytest.MonkeyPatch, root: Path, outcome: str) -> tuple[Commands, Launch]:
     sources = (matrix.SEED, matrix.SEEDER, "package-lock.json", "e2e/scripts/run_frame_check.py")
-    commands = Commands(outcome, lambda words: "--serve-private" in words, sources)
+    commands = Commands(outcome, _browser, sources)
+    commands.serve_here(monkeypatch, matrix)
+    # The archived launcher whose two seed steps the matrix borrows.
+    seeds = ModuleType("run_frame_check")
+    vars(seeds).update(
+        seed_workout_log=lambda run, database, source: _write(run, "fixture.json"),
+        seed_backup_preview=lambda run, database, source: None,
+    )
+    monkeypatch.setitem(sys.modules, "run_frame_check", seeds)
     review = root / "artifacts/design-736/step5-review"
     here = review / f"matrix-preparation-{matrix.digest(Path(matrix.__file__))[:12]}"
     _write(root, "package-lock.json", "node_modules/@playwright/test/package.json")
@@ -199,7 +267,6 @@ def start_matrix(monkeypatch: pytest.MonkeyPatch, root: Path, outcome: str) -> t
     _write(review.parent, "ordinary-browser.cjs")
     monkeypatch.setattr(matrix, "ROOT", root)
     monkeypatch.setattr(matrix, "HERE", here)
-    monkeypatch.setattr(matrix, "subprocess", commands)
     monkeypatch.setattr(matrix, "exact_commit", lambda value: value)
     monkeypatch.setattr(sys, "argv", [
         "run-matrix.py", "--head", REVISION, "--home-squash", REVISION, "--role", "incoming",
@@ -219,14 +286,13 @@ def start_motion(monkeypatch: pytest.MonkeyPatch, root: Path, outcome: str) -> t
             **source, "nonce": nonce, "status": "observation", "exitCode": 0, "browserClosed": True,
         }))
 
-    commands = Commands(outcome, lambda words: words[0] == "node", report=report)
+    commands = Commands(outcome, _browser, report=report)
+    commands.serve_here(monkeypatch, motion)
     _write(root, motion.SEED.as_posix())
-    _application(monkeypatch, root)
     # Motion points its guard at the checkout, and this process goes on using that guard.
     guard = sys.modules["launcher_isolation"].guard()
     monkeypatch.setattr(guard, "__file__", guard.__file__)
     monkeypatch.setattr(motion, "HERE", root / motion.PRIVATE_PATH / f"pinned-motion-{REVISION}" / motion.SCRIPT_PATH)
-    monkeypatch.setattr(motion, "subprocess", commands)
     monkeypatch.setattr(motion, "approved_root", lambda value: value)
     monkeypatch.setattr(motion, "validate_commit", lambda root, commit: motion.CONTROL_TREE)
     monkeypatch.setattr(motion, "source_receipt", lambda *args: dict(source))
@@ -240,13 +306,12 @@ def start_motion(monkeypatch: pytest.MonkeyPatch, root: Path, outcome: str) -> t
 def start_k62(monkeypatch: pytest.MonkeyPatch, root: Path, outcome: str) -> tuple[Commands, Launch]:
     raw = {name: {} for name in ("readiness", "settings", "browser", "node", "counts", "routes")}
     commands = Commands(
-        outcome, lambda words: words[0] == "node",
-        report=lambda folder: (folder / "raw.json").write_text(json.dumps(raw)),
+        outcome, _browser, report=lambda folder: (folder / "raw.json").write_text(json.dumps(raw)),
     )
+    commands.serve_here(monkeypatch, k62)
 
     def prepare_source(repo: Path, revision: str, run: Path) -> tuple[Path, dict[str, str]]:
         _write(run / "source", k62.SEED, k62.SEEDER)
-        _application(monkeypatch, run / "source")
         return run / "source", {"revision": revision}
 
     _write(root, "expected/seed", "expected/seeder")
@@ -255,7 +320,6 @@ def start_k62(monkeypatch: pytest.MonkeyPatch, root: Path, outcome: str) -> tupl
     monkeypatch.setattr(k62, "SEED_HASHES", {
         "seed_sha256": k62.digest(root / "expected/seed"), "seeder_sha256": k62.digest(root / "expected/seeder"),
     })
-    monkeypatch.setattr(k62, "subprocess", commands)
     monkeypatch.setattr(k62, "select_revision", lambda repo, args: REVISION)
     monkeypatch.setattr(k62, "prepare_source", prepare_source)
     monkeypatch.setattr(k62, "validate_measurement", lambda report: None)
@@ -353,7 +417,9 @@ def test_children_get_the_run_and_a_pass_deletes_only_the_private_data(
     for environment in commands.environments:
         assert environment["HT_DB_ISOLATION"] == "required"
         assert Path(environment["HT_ISOLATION_RUN"]) == folder
-        db_isolation.load_run(folder, environment["HT_ISOLATION_TOKEN"])
+        run = db_isolation.load_run(folder, environment["HT_ISOLATION_TOKEN"])
+        # The browser scripts send this one in every request.
+        assert environment["HT_RUN_ID"] == run.run_id
         assert Path(environment["HT_RUNTIME_DIR"]).is_relative_to(folder / "private")
         for variable in ("DB_FILE", "PW_DB_PATH"):
             assert Path(environment.get(variable, folder / DATABASE)).is_relative_to(folder / "private")
@@ -395,6 +461,22 @@ def test_anything_but_a_clean_pass_keeps_the_data_and_the_next_launch_gets_a_new
     _launch(launch)
     assert commands.folder not in (None, folder)
     assert tree(folder) == before
+
+
+def test_the_contrast_run_records_its_time_limit_the_way_the_verdict_reads_it(
+    root: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``judge_phase`` in ``scripts/contrast_ci/verify.py`` needs a non-zero code and this name in ``server.log``."""
+    commands, launch = start_contrast(monkeypatch, root, "timeout")
+
+    assert _launch(launch) == 1
+
+    folder = commands.folder
+    assert folder is not None
+    assert json.loads((folder.parent / "comparison.json").read_text())["outcomes"]["incoming"] == 1
+    log = (folder / "server.log").read_text(encoding="utf-8")
+    assert log.endswith("subprocess.TimeoutExpired: Command 'the browser script' timed out after 1200 seconds\n")
+    assert '"TimeoutExpired" in server_text' in (ROOT / "scripts/contrast_ci/verify.py").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("name", ["motion", "evaluate"])
@@ -516,8 +598,11 @@ REGRESSION_SCRIPTS = {
         "log.write_bytes(b'private work')\n"
         "class Page(http.server.BaseHTTPRequestHandler):\n"
         "    def do_GET(self):\n"
-        "        self.send_response(200); self.end_headers()\n"
+        "        self.send_response(200)\n"
+        "        self.send_header('X-HT-Run', os.environ['HT_RUN_ID'])\n"
+        "        self.end_headers()\n"
         "address = ('127.0.0.1', int(sys.argv[sys.argv.index('--port') + 1]))\n"
+        "if os.environ['OUTCOME'] == 'port in use': raise SystemExit(1)\n"
         "http.server.HTTPServer(address, Page).serve_forever()\n"
     ),
     "e2e/puppeteer_mcp_summary_regression.py": (
@@ -533,22 +618,15 @@ REGRESSION_SCRIPTS = {
 }
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="the regression runner is a Windows script")
-@pytest.mark.parametrize("outcome", ["pass", "failure", "refusal"])
-def test_puppeteer_runner_owns_a_run(tmp_path: Path, outcome: str) -> None:
-    """Ctrl+C is the part of ``run_isolated.py exec``, which the runner starts itself through."""
+def _run_puppeteer_runner(tmp_path: Path, outcome: str, port: int) -> tuple[Path, subprocess.CompletedProcess[str]]:
     root = tmp_path / "checkout"
-    for name in ("scripts/run_isolated.py", "utils/db_isolation.py", "utils/runtime_paths.py"):
-        (root / name).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(ROOT / name, root / name)
-    _write(root, "utils/__init__.py")
-    (root / "utils/__init__.py").write_text("")
+    copy_from_checkout(
+        root, "scripts/run_isolated.py", "utils/__init__.py", "utils/db_isolation.py", "utils/runtime_paths.py",
+    )
+    copy_server(root)
     for name, code in REGRESSION_SCRIPTS.items():
         _write(root, name)
         (root / name).write_text(code)
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
     script = root / "e2e/run_puppeteer_summary_regression.ps1"
     original = (ROOT / "e2e/run_puppeteer_summary_regression.ps1").read_text(encoding="utf-8")
     assert "5001" in original
@@ -557,12 +635,34 @@ def test_puppeteer_runner_owns_a_run(tmp_path: Path, outcome: str) -> None:
     host = shutil.which("pwsh") or shutil.which("powershell")
     assert host is not None
 
-    result = subprocess.run(
+    return root, subprocess.run(
         [host, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)],
         env={**os.environ, "OUTCOME": outcome, "PYTHONPATH": str(root), "DB_FILE": str(tmp_path / "caller.db"),
              "HT_RUNTIME_DIR": str(tmp_path / "caller")},
         capture_output=True, encoding="utf-8", errors="replace", timeout=180, check=False,
     )
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the regression runner is a Windows script")
+def test_puppeteer_runner_measures_no_other_app_on_its_port(tmp_path: Path) -> None:
+    class OtherApp(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.end_headers()
+
+    with HTTPServer(("127.0.0.1", 0), OtherApp) as other:
+        threading.Thread(target=other.serve_forever, daemon=True).start()
+        root, result = _run_puppeteer_runner(tmp_path, "port in use", other.server_port)
+        other.shutdown()
+    assert result.returncode and "ended before it was ready" in result.stdout + result.stderr
+    assert not (root / "environment.json").exists()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the regression runner is a Windows script")
+@pytest.mark.parametrize("outcome", ["pass", "failure", "refusal"])
+def test_puppeteer_runner_owns_a_run(tmp_path: Path, outcome: str) -> None:
+    """Ctrl+C is the part of ``run_isolated.py exec``, which the runner starts itself through."""
+    root, result = _run_puppeteer_runner(tmp_path, outcome, free_port())
 
     output = result.stdout + result.stderr
     assert (result.returncode == 0) == (outcome == "pass"), output

@@ -97,7 +97,7 @@ def test_the_secrets_stay_out_of_files_and_children_never_get_the_cleanup_key(ti
     assert ticket.cleanup_key != ticket.run.token
     assert ticket.run.environment() == {
         "HT_DB_ISOLATION": "required", "HT_ISOLATION_RUN": str(ticket.run.folder),
-        "HT_ISOLATION_TOKEN": ticket.run.token,
+        "HT_ISOLATION_TOKEN": ticket.run.token, "HT_RUN_ID": ticket.run.run_id,
     }
 
 

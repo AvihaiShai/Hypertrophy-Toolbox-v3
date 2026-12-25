@@ -1394,7 +1394,7 @@ def test_ci_reporters_write_json_beside_junit_and_only_in_ci():
 def test_the_json_report_lands_where_the_summary_reads_it():
     code = config_code()
     assert (
-        "constartifactsRoot=process.env.TEST_ARTIFACTS_DIR??(process.env.CI?'artifacts':path.join(run.folder,'reports'));"
+        "constartifactsRoot=process.env.TEST_ARTIFACTS_DIR??(process.env.CI?'artifacts':path.join(run?.folder??reused??'','reports'));"
         in code
     )
     assert "constplaywrightArtifactsDir=path.join(artifactsRoot,'playwright');" in code

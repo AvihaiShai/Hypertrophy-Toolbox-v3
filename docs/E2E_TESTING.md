@@ -52,13 +52,58 @@ later session cannot overwrite its results. The folder's path is printed.
   A run stops if two of these would share a file or folder.
 - In the run folder, which is the parent folder of `PW_DB_PATH` if you set it, outputs may go
   only into `reports/` or `playwright/`. The rest holds the run's database, runtime and records.
-- Leave `PW_REUSE_SERVER` unset. A reused server keeps its own database, which isolation does
-  not cover yet.
+- The tests use port 5070. `PW_PORT` chooses another one. Port 5000 belongs to your own app and is
+  refused, and so are 5060 and 5061, which Chromium blocks. If the port is taken, the session
+  stops. Never stop the other program for it.
+- Every request names its run in the header `X-HT-Run`, and a test accepts only the server of its
+  own run. It checks before each test, on every reply to a Playwright request client, and at the end
+  of the session. A wrong reply counts even if the spec catches the error, and so does a redirect
+  to another server. After one wrong answer every later test stops before it sends anything, and
+  the session fails. If the app dies, its port stays taken until the session ends, and the app is
+  not started again.
+- A test process and its browser reach only the server of their own run, whatever address a spec,
+  a page or a redirect names. Only a worker that runs tests reaches that server. Code that runs
+  while Playwright lists or loads the specs elsewhere, also in UI mode or an editor, reaches no
+  server at all. An attempt to reach another server on this computer fails the test or the
+  session, except while listing, where it is only stopped. Nothing in the browser reaches the
+  internet either, but only an unencrypted write there is recorded. To answer for another site,
+  use `page.route()`. Never set `launchOptions` in a spec, because the rule for the browser is in
+  there. "Show browser" in the VS Code extension uses the editor's browser, which has no such
+  rule.
+- The page sends the header by itself, and so do `request`, `page.request` and contexts that a spec
+  creates. Node's own `fetch` in a spec does not. The server refuses such a write, and the test fails.
 - `--last-failed` finds no earlier result in the new folder and runs every test. Add
   `--last-failed-file=<old run>/reports/playwright/test-results/.last-run.json`.
 - UI mode and the VS Code extension keep one run until you restart them. Restart them after
   24 hours, or when the server must start again, such as after you reload the UI mode page.
 - Nothing deletes old run folders. Remove them yourself when you no longer need them.
+
+### Reuse a running server
+
+`PW_REUSE_SERVER=1` tests an app that is already running, without starting or seeding one. It
+works only for specs that were proved to read, listed as `READ_ONLY_SPECS` in
+`scripts/run-identity.cjs`, and only with an app that belongs to an isolation run. Every other
+spec stops the session before it sends anything.
+
+```powershell
+# Open a shell inside a new run, and start the app there on a free port.
+.\.venv\Scripts\python.exe scripts\run_isolated.py exec --seed functional -- pwsh -NoLogo
+$env:HT_PORT = '5071'
+$app = Start-Process .\.venv\Scripts\python.exe app.py -PassThru -NoNewWindow
+# In that shell, as often as you like once the app answers:
+$env:PW_REUSE_SERVER = '1'; $env:PW_PORT = '5071'; $env:PW_ISOLATION_TOKEN = $env:HT_ISOLATION_TOKEN
+npx playwright test e2e/dark-mode.spec.ts
+# At the end:
+Stop-Process $app; exit
+```
+
+The tests reach the app through a gateway that passes only GET and HEAD on. A blocked write
+fails the test that sent it. If the app itself is refused something, every test that ran at that
+moment fails, and so does the session. The app then needs a new run. The session reads those
+refusals from `HT_ISOLATION_RUN`, so in another shell set that to the app's run folder as well as
+the token. Remove it again before you list tests or start a normal session in that shell. Reports
+go to `artifacts/e2e/reuse-*`. For any other spec, start a normal session instead. It takes a few
+seconds longer and has a database of its own.
 
 ## Browser selection
 
@@ -335,10 +380,10 @@ Validated from `package.json`, `playwright.config.ts`, and `scripts/run-playwrig
 
 - Test directory: `e2e/`
 - Active browser project: `chromium`
-- Base URL: `http://127.0.0.1:5000`
+- Base URL: `http://127.0.0.1:5070`, or the port in `PW_PORT`
 - Auto-start server: `app.py` via `.venv\Scripts\python.exe` when present, otherwise `python`
 - Default worker count: `1` unless `PW_WORKERS` is set
-- Reuse existing server: only when `PW_REUSE_SERVER=1` and not on CI
+- Reuse existing server: only for [listed read-only specs](#reuse-a-running-server), and never on CI
 - Auto-start owner: `scripts/run_isolated.py serve`, which seeds the database first
 - HTML report output: `reports/playwright/report/` in the [isolation run](#isolation-runs). On CI, `artifacts/playwright/report/`
 - Test-results output: `reports/playwright/test-results/` in the isolation run. On CI, `artifacts/playwright/test-results/`

@@ -4,7 +4,7 @@
 // will clear. playwright.config.ts calls both while it loads, in the main
 // process, before Playwright deletes or starts anything.
 
-const { randomBytes } = require('node:crypto');
+const { createHash, randomBytes } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -14,19 +14,26 @@ const CHECKED_BY = 'HT_PLAYWRIGHT_CHECKED_BY';
 
 const isWorker = env => env.TEST_WORKER_INDEX !== undefined;
 
+/** Mirror of public_id() in utils/db_isolation.py. The run ID is no secret; the token is. */
+const publicId = token => createHash('sha256').update(`run id:${token}`).digest('hex').slice(0, 16);
+
 /**
- * The options of a "playwright test" command line, as Playwright itself reads them.
- * Its own parser knows that "-g --list" searches for "--list" and that only test
- * files follow "--".
+ * A "playwright test" command line, as Playwright itself reads it. Its own parser knows
+ * that "-g --list" searches for "--list" and that only test files follow "--".
  */
-function commandOptions(argv) {
+function parseCommand(argv) {
   const { program } = require('playwright/lib/program');
   const { constructor: Command, options } = program.commands.find(command => command.name() === 'test');
   const parser = new Command().exitOverride().configureOutput({ writeErr: () => {} });
   options.forEach(option => parser.addOption(option));
-  parser.parseOptions(argv);
-  return parser.opts();
+  const { operands } = parser.parseOptions(argv);
+  return { options: parser.opts(), operands };
 }
+
+const commandOptions = argv => parseCommand(argv).options;
+
+/** The test files that a whole process command line names, after "node cli.js test". */
+const commandOperands = argv => parseCommand(argv.slice(argv.indexOf('test') + 1)).operands;
 
 // Every worker asks this, so load the parser only if the answer can be yes.
 function isListing(argv) {
@@ -81,7 +88,7 @@ function prepareRun({ env = process.env, argv = process.argv, root = process.cwd
     }
     if (env.PW_DB_PATH) {
       folder = path.dirname(path.resolve(root, env.PW_DB_PATH));
-      if (fs.existsSync(folder) && !isListing(argv) && env.PW_REUSE_SERVER !== '1') {
+      if (fs.existsSync(folder) && !isListing(argv)) {
         throw new Error(
           `PW_DB_PATH needs a folder that does not exist yet, because it may hold evidence: ${folder}. ` +
           'Every run already gets its own database, so PW_DB_PATH is only needed to choose the place.'
@@ -105,7 +112,10 @@ function prepareRun({ env = process.env, argv = process.argv, root = process.cwd
   // The server, the workers and the fixture scripts they start all see the same paths.
   Object.assign(env, {
     HT_DB_ISOLATION: 'required', PW_DB_PATH: database, DB_FILE: database, HT_RUNTIME_DIR: runtime,
+    HT_RUN_ID: publicId(env[TOKEN]),
   });
+  // The server keeps its port until this process has ended.
+  if (!isWorker(env)) env.HT_SERVER_REQUESTER = String(process.pid);
   return { folder, database, runtime };
 }
 
@@ -309,8 +319,8 @@ function assertExpectedOutputs(config) {
 }
 
 module.exports = {
-  assertExpectedOutputs, effectiveOutputs, isInside, isListing, prepareRun, problemWith, refuseUsedOutputs,
-  requireRepositoryRoot,
+  assertExpectedOutputs, commandOperands, effectiveOutputs, isInside, isListing, isWorker, prepareRun, problemWith,
+  publicId, refuseUsedOutputs, requireRepositoryRoot,
 };
 
 // run_isolated.py asks whether these arguments only list tests.
