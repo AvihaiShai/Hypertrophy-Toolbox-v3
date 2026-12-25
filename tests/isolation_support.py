@@ -22,7 +22,7 @@ from utils import db_isolation
 # The scripts import each other by their bare names.
 if str(ROOT / "scripts") not in sys.path:
     sys.path.append(str(ROOT / "scripts"))
-import run_server  # noqa: E402
+import run_server  # noqa: E402, F401 (the tests import it from here)
 
 MARKERS = (db_isolation.ISOLATION_ENV, "TESTING", *db_isolation.AGENT_MARKERS)
 ISOLATED = {db_isolation.ISOLATION_ENV: "required"}

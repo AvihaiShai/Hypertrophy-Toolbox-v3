@@ -309,8 +309,11 @@ def load_app(source: Path, database: Path, runtime: Path) -> Any:
         sys.path.insert(0, str(source))
 
     def own(name: str) -> Any:
-        module = importlib.import_module(name)
+        # Checked first, or Python would run a file of the same name from elsewhere on its search path.
         expected = source.joinpath(*name.split(".")).with_suffix(".py")
+        if not expected.is_file():
+            raise SystemExit(f"There is no {expected}")
+        module = importlib.import_module(name)
         if Path(module.__file__ or "").resolve() != expected:
             raise SystemExit(f"Expected {expected}, not {module.__file__}")
         return module
