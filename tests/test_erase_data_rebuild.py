@@ -50,16 +50,20 @@ from app import create_app
 from utils.database import DatabaseHandler
 
 original = DatabaseHandler.execute_query
+connect = DatabaseHandler.__init__
 
-def execute_query(self, query, *args, **kwargs):
-    text = " ".join(query.split())
-    if text.startswith("DROP TABLE IF EXISTS"):
+def small_cache(self, *args, **kwargs):
+    connect(self, *args, **kwargs)
+    if kwargs.get("migration"):
         # A cache this small makes SQLite write the changed pages before the commit.
         self.connection.execute("PRAGMA cache_size = 1")
-    if "CREATE TABLE IF NOT EXISTS workout_log (" in text:
+
+def execute_query(self, query, *args, **kwargs):
+    if "CREATE TABLE IF NOT EXISTS workout_log (" in " ".join(query.split()):
         os._exit(int(sys.argv[1]))
     return original(self, query, *args, **kwargs)
 
+DatabaseHandler.__init__ = small_cache
 DatabaseHandler.execute_query = execute_query
 create_app().test_client().post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
 """
@@ -273,7 +277,12 @@ FORBIDDEN: dict[str, Callable[[sqlite3.Connection], object]] = {
     "executescript()": lambda connection: connection.executescript("SELECT 1;"),
     **{
         statement: lambda connection, statement=statement: connection.execute(statement)
-        for statement in ("COMMIT", "END", "ROLLBACK", "BEGIN", "SAVEPOINT step", "RELEASE step")
+        for statement in (
+            "COMMIT", "END", "ROLLBACK", "BEGIN", "SAVEPOINT step", "RELEASE step",
+            # A rollback needs the journal, so nothing may turn it off or weaken it.
+            "PRAGMA journal_mode = OFF", "PRAGMA journal_mode = MEMORY", "PRAGMA synchronous = OFF",
+            "PRAGMA locking_mode = EXCLUSIVE", "PRAGMA writable_schema = ON", "PRAGMA cache_size = 1",
+        )
     },
 }
 
@@ -313,6 +322,152 @@ def test_step_cannot_end_or_replace_the_transaction(
     else:
         assert _fingerprint(test_db_path) == before
         _assert_reported_kept(status, body)
+
+
+def _set_journal(database: str | Path, journal: str) -> None:
+    with closing(sqlite3.connect(database)) as connection:
+        assert connection.execute(f"PRAGMA journal_mode = {journal}").fetchone()[0] == journal.lower()
+
+
+def _before_the_drops(monkeypatch, step: Callable[[DatabaseHandler], None]) -> None:
+    """Run ``step`` on the Erase connection as the first thing inside the transaction."""
+    import app as app_module
+
+    drop = app_module.drop_all_owned_tables
+
+    def step_then_drop(db: DatabaseHandler) -> None:
+        step(db)
+        drop(db)
+
+    monkeypatch.setattr(app_module, "drop_all_owned_tables", step_then_drop)
+
+
+@pytest.mark.parametrize("journal", ["DELETE", "WAL"])
+def test_write_repeated_after_a_rollback_by_sqlite_is_refused(
+    client, test_db_path, monkeypatch, journal
+):
+    """SQLite checks a statement when it prepares it, and a kept statement is not prepared again.
+
+    Python opens no transaction for a write that starts with WITH, so the repeat
+    used to delete the row for good while Erase reported that the data was kept.
+    """
+    before = _seed(test_db_path)
+    _set_journal(test_db_path, journal)
+    write = "WITH flag AS (SELECT 1) DELETE FROM user_profile"
+    events: list[object] = []
+
+    def step(db: DatabaseHandler) -> None:
+        db.execute_query(write, commit=False)
+        try:
+            # No schema change so far, which would make SQLite prepare everything again.
+            db.connection.execute(
+                "INSERT OR ROLLBACK INTO exercises (exercise_name) SELECT exercise_name FROM exercises LIMIT 1"
+            )
+        except sqlite3.IntegrityError:
+            events.append(db.connection.in_transaction)
+        try:
+            db.execute_query(write, commit=False)
+        except sqlite3.DatabaseError as error:
+            events.append(str(error))
+            raise
+
+    _before_the_drops(monkeypatch, step)
+    status, body = _erase(client)
+
+    assert events == [False, "not authorized"]
+    assert _fingerprint(test_db_path) == before
+    _assert_reported_kept(status, body)
+
+
+def test_journal_cannot_be_turned_off_before_the_drops(client, test_db_path, monkeypatch):
+    """Without a journal the drops cannot be undone. A failed erase then left a
+    schema that no connection could read, and reported that the data was kept."""
+    before = _seed(test_db_path)
+    events: list[object] = []
+
+    def step(db: DatabaseHandler) -> None:
+        for pragma in ("PRAGMA cache_size = 1", "PRAGMA journal_mode = OFF"):
+            try:
+                events.append(db.connection.execute(pragma).fetchone())
+            except sqlite3.DatabaseError as error:
+                events.append(str(error))
+
+    def fail_after_the_drops(*, db: DatabaseHandler) -> None:
+        raise RuntimeError("forced failure after the drops")
+
+    import app as app_module
+
+    _before_the_drops(monkeypatch, step)
+    monkeypatch.setattr(app_module, "run_all_initializers", fail_after_the_drops)
+    status, body = _erase(client)
+
+    assert events == ["not authorized", "not authorized"]
+    assert _fingerprint(test_db_path) == before
+    _assert_reported_kept(status, body)
+
+
+def test_ordinary_error_hidden_by_the_log_backfill_does_not_stop_the_erase(
+    client, test_db_path, schema_template, monkeypatch
+):
+    """The backfill only links old log rows to plan rows, and Erase has just emptied both.
+
+    Its error leaves the transaction open, so skipping it cannot leave the schema incomplete.
+    """
+    _seed(test_db_path)
+    original = DatabaseHandler.fetch_one
+    hidden = []
+
+    def fetch_one(self, query, *args, **kwargs):
+        if "workout_plan_id IS NULL" in query:
+            hidden.append(self.connection.in_transaction)
+            raise sqlite3.OperationalError("read failed while the transaction is still open")
+        return original(self, query, *args, **kwargs)
+
+    with monkeypatch.context() as fault:
+        fault.setattr(DatabaseHandler, "fetch_one", fetch_one)
+        status, body = _erase(client)
+
+    assert hidden == [True]
+    assert status == 200, body
+    assert set(_owned_row_counts(test_db_path).values()) == {0}
+    after, clean = _fingerprint(test_db_path), _fingerprint(schema_template)
+    assert after.keys() == clean.keys()
+    assert {name for name in after if after[name] != clean[name]} == {"table exercises"}
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_drops_and_rebuild_use_only_the_reserved_connection(
+    client, test_db_path, tmp_path, monkeypatch, missing
+):
+    """The guarantee covers one connection. Today's setup steps open no other."""
+    import app as app_module
+
+    if missing:
+        monkeypatch.setattr(utils.config, "DB_FILE", str(tmp_path / "new" / "database.db"))
+    else:
+        _seed(test_db_path)
+    connect, opened = sqlite3.connect, []
+    drop, rebuild = app_module.drop_all_owned_tables, app_module.run_all_initializers
+
+    def watched_drop(db: DatabaseHandler) -> None:
+        def recording_connect(database, *args, **kwargs):
+            opened.append(str(database))
+            return connect(database, *args, **kwargs)
+
+        monkeypatch.setattr(sqlite3, "connect", recording_connect)
+        drop(db)
+
+    def watched_rebuild(*, db: DatabaseHandler) -> None:
+        rebuild(db=db)
+        opened.append("rebuilt")
+        monkeypatch.setattr(sqlite3, "connect", connect)
+
+    monkeypatch.setattr(app_module, "drop_all_owned_tables", watched_drop)
+    monkeypatch.setattr(app_module, "run_all_initializers", watched_rebuild)
+    status, body = _erase(client)
+
+    assert status == 200, body
+    assert opened == ["rebuilt"]
 
 
 def test_failed_rollback_never_claims_the_data_was_kept(client, test_db_path, monkeypatch):

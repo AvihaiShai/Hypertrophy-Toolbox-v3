@@ -171,6 +171,10 @@ def inject_recovery_notice():
 
 
 _erase_lock = Lock()
+# The only PRAGMAs the drops and the schema setup need, all of which only read. The
+# setup steps run the first two. SQLite runs quick_check itself when ALTER TABLE adds
+# a column that has a CHECK constraint.
+_SETUP_PRAGMAS = frozenset({"table_info", "foreign_key_list", "quick_check"})
 
 
 class EraseRolledBack(Exception):
@@ -181,18 +185,26 @@ class EraseRolledBack(Exception):
 def _one_transaction(db: DatabaseHandler) -> Iterator[None]:
     """Let the block change the database only inside the caller's open transaction.
 
-    Until the block ends, SQLite refuses every statement that starts, commits or
-    rolls back a transaction or a savepoint. SQLite can still roll back by itself,
-    for example after an I/O error, and from then on it refuses every statement.
-    Nothing in the block can therefore commit, whether or not a step hides an error.
+    Until the block ends, SQLite refuses on this connection:
+    - every statement that starts, commits or rolls back a transaction or a savepoint;
+    - every PRAGMA except the reads in _SETUP_PRAGMAS, so none can turn off or
+      weaken the journal that a rollback depends on;
+    - every statement at all once the transaction is gone. SQLite can roll back by
+      itself, for example after an I/O error, and a step may hide that error.
+
+    This holds for steps that work through this one connection, which must keep no
+    prepared statements: SQLite checks a statement when it prepares it. A step that
+    opens a connection of its own is not covered.
     """
     connection = db.connection
     if not connection.in_transaction:
         raise RuntimeError("_one_transaction requires an open transaction")
 
-    def authorize(action: int, *_details: object) -> int:
+    def authorize(action: int, detail: object, *_more: object) -> int:
         ends_or_starts = action in (sqlite3.SQLITE_TRANSACTION, sqlite3.SQLITE_SAVEPOINT)
         if ends_or_starts or not connection.in_transaction:
+            return sqlite3.SQLITE_DENY
+        if action == sqlite3.SQLITE_PRAGMA and str(detail).lower() not in _SETUP_PRAGMAS:
             return sqlite3.SQLITE_DENY
         return sqlite3.SQLITE_OK
 

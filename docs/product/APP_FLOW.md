@@ -300,10 +300,23 @@ Steps 2 and 3 share one transaction. If either fails, Erase rolls both back and 
 HTTP 500 `ERASE_ROLLED_BACK`. Home shows “The erase failed. Your data was kept.” A process
 that stops before the commit leaves the old data in place too.
 
-While steps 2 and 3 run, SQLite refuses every statement that would start, commit or roll back
-a transaction, so no setup step can commit part of the work. If SQLite rolls the transaction
-back by itself, for example after a disk error, it refuses every later statement, even when a
-step hides the error. Erase then reports `ERASE_ROLLED_BACK` as well.
+Steps 2 and 3 run on one connection, which keeps no prepared statements so that SQLite checks
+every statement. Until they finish, SQLite refuses on that connection:
+
+- every statement that would start, commit or roll back a transaction or a savepoint, so no
+  setup step can commit part of the work;
+- every `PRAGMA` except `table_info`, `foreign_key_list` and `quick_check`, which only read,
+  so none can turn off or weaken the journal that a rollback needs;
+- every statement once the transaction is gone. SQLite can roll a transaction back by itself,
+  for example after a disk error, and Erase then reports `ERASE_ROLLED_BACK` even when a step
+  hides the error.
+
+This protection covers setup steps that work through that one connection. A step that opened a
+connection of its own would not be covered; no step does, and a test fails if one starts to.
+
+One setup step is optional. It links old workout-log rows to plan rows, logs its own errors and
+continues. Erase has just emptied both tables, so if it fails while the transaction is still
+open, Erase still completes with the full schema and returns HTTP 200.
 
 If the commit or the rollback itself fails, Erase returns HTTP 500 `INTERNAL_ERROR` with “The app
 could not confirm whether your data was erased.” The database then holds either all the old data

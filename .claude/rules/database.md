@@ -44,8 +44,11 @@ Every schema build goes through one registry, `run_all_initializers()` in
 (`force_base=False`), `erase_data()` in `app.py` (`db=`, inside the transaction that drops the
 tables), and the test suite's `schema_template` in `tests/conftest.py` (`force_base=True`). An
 initializer that receives `db` must not commit, roll back or open its own connection. During
-Erase, SQLite refuses the first two, and every statement after it rolled the transaction back by
-itself (`_one_transaction()` in `app.py`). Neither `app.py` nor
+Erase, `_one_transaction()` in `app.py` makes SQLite refuse the first two, every `PRAGMA` outside
+`_SETUP_PRAGMAS`, and every statement after SQLite rolled the transaction back by itself. An
+initializer that needs another `PRAGMA` must add it there, and only if it cannot change how the
+connection journals. A connection of its own is outside that protection, and
+`test_drops_and_rebuild_use_only_the_reserved_connection` fails if a step opens one. Neither `app.py` nor
 `tests/conftest.py` calls an `add_*_table()` function directly. Root `CLAUDE.md` §2 states the
 current model.
 

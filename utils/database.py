@@ -311,7 +311,10 @@ class DatabaseHandler:
     concurrent write corruption, especially during Flask auto-reload.
     """
 
-    def __init__(self, database_path: Optional[str] = None, *, migration: bool = False) -> None:
+    def __init__(
+        self, database_path: Optional[str] = None, *, migration: bool = False,
+        statement_cache: bool = True,
+    ) -> None:
         # Use dynamic config lookup to support test overrides
         self.database_path = database_path or utils.config.DB_FILE
         self._migration = migration
@@ -321,7 +324,11 @@ class DatabaseHandler:
             # its journal mode, bypass quarantine, and read raw SQLite values.
             require_database(self.database_path)
             uri = sqlite_file_uri(Path(self.database_path).resolve()) + "?mode=rw"
-            self.connection = sqlite3.connect(uri, uri=True, timeout=30)
+            # Without the cache SQLite prepares, and so authorizes, every statement it runs.
+            # 128 is the sqlite3 default.
+            self.connection = sqlite3.connect(
+                uri, uri=True, timeout=30, cached_statements=128 if statement_cache else 0,
+            )
             self.connection.row_factory = sqlite3.Row
             self.connection.execute("PRAGMA foreign_keys = ON")
         else:

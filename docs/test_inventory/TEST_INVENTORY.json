@@ -256,7 +256,7 @@
     "total_tests": 1375
   },
   "pytest": {
-    "collected_deterministic": 7533,
+    "collected_deterministic": 7551,
     "deterministic_files": 200,
     "environment_dependent_files": [
       {
@@ -499,7 +499,7 @@
       },
       {
         "file": "tests/test_erase_data_rebuild.py",
-        "tests": 48
+        "tests": 66
       },
       {
         "file": "tests/test_error_page_contract.py",
