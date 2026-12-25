@@ -304,8 +304,9 @@ then holds either all the old data or the complete empty schema.
 
 When the database file is missing, Erase builds the new schema in one transaction, with an
 empty exercise catalog. If that fails, it returns `INTERNAL_ERROR` and leaves an empty file.
-Pages that need tables then fail until another Erase succeeds or the app restarts. A restart
-builds the schema and loads the catalog.
+Pages that need tables then fail until another Erase succeeds or the app restarts. That
+restart builds the schema and loads the catalog. After a successful build, a restart does not
+refill the catalog.
 
 The reset removes workout plans and logs, progression goals, volume plans, Backup Center
 snapshots, body composition measurements, profile information, saved lifts, preferences,
