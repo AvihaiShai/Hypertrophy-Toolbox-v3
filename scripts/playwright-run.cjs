@@ -319,8 +319,8 @@ function assertExpectedOutputs(config) {
 }
 
 module.exports = {
-  assertExpectedOutputs, commandOperands, effectiveOutputs, isInside, isListing, prepareRun, problemWith, publicId,
-  refuseUsedOutputs, requireRepositoryRoot,
+  assertExpectedOutputs, commandOperands, effectiveOutputs, isInside, isListing, isWorker, prepareRun, problemWith,
+  publicId, refuseUsedOutputs, requireRepositoryRoot,
 };
 
 // run_isolated.py asks whether these arguments only list tests.

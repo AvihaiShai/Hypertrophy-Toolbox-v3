@@ -16,7 +16,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const net = require('node:net');
 const path = require('node:path');
-const { commandOperands, isListing, publicId } = require('./playwright-run.cjs');
+const { commandOperands, isListing, isWorker, publicId } = require('./playwright-run.cjs');
 
 const RUN_HEADER = 'X-HT-Run';
 const PROCESS_HEADER = 'X-HT-Process';
@@ -257,36 +257,39 @@ function refuse(target, env) {
   if (env.PW_REUSE_SESSION || fs.existsSync(folder)) recordFailure(folder, { operation: ELSEWHERE, path: target, reason: ONLY_OWN });
 }
 
-/** Whether the server at *own* belongs to this session, as far as that is known without asking it. */
-function isServing(own, env) {
-  // Nothing checks who has the port while tests are only listed.
-  if (isListing(process.argv)) return false;
-  if (env.PW_REUSE_SESSION) return true; // the gateway
-  const folder = sessionFolder(env);
-  try {
-    // The server writes its record while it holds the port, right before it answers.
-    const { port } = JSON.parse(fs.readFileSync(path.join(folder, 'server.json'), 'utf8'));
-    return port === Number(own.port) && !fs.existsSync(path.join(folder, 'ended'));
-  } catch {
-    return false;
-  }
-}
+// The process ID of Playwright's main process, or 'checked' once that one has checked the server.
+const MAIN_PROCESS = 'PW_MAIN_PROCESS';
 
 /**
- * Let this process connect to nothing but the server at *origin*, and to that one only while it
- * belongs to this session. Returns a function that undoes it.
+ * Whether this process may use the server of the session.
+ *
+ * A worker may, because it starts after startSession() has checked the server. The main process
+ * may until that check, because Playwright asks there until its server answers. It loads specs only
+ * afterwards. No other process has a reason: UI mode and the editor load specs in one of their own,
+ * also when no server runs and somebody else can have its port.
+ */
+const mayUseServer = env => !isListing(process.argv) && (isWorker(env) || env[MAIN_PROCESS] === String(process.pid));
+
+const isWebSocket = ({ headers = {} }) =>
+  Object.entries(headers).some(([name, value]) => /^upgrade$/i.test(name) && /^websocket$/i.test(value));
+
+/**
+ * Let this process connect to nothing but the server at *origin*, and to that one only if
+ * mayUseServer() agrees. Returns a function that undoes it.
  *
  * That covers the request clients, route.fetch() and Node's own fetch(), and each step of a
  * redirect. Every configuration calls it, because a spec can already send something while
  * Playwright loads it. ask() and the gateway are exempt: they check the other server themselves.
  */
 function keepProcessTo(origin, env = process.env) {
+  env[MAIN_PROCESS] ??= String(process.pid);
   const own = new URL(origin);
-  // With "Show browser" in VS Code, the browser belongs to the editor and is reached through this address.
-  const editor = env.PW_TEST_CONNECT_WS_ENDPOINT ? new URL(env.PW_TEST_CONNECT_WS_ENDPOINT) : undefined;
   const isOwn = ({ host, port }) => host === own.hostname && Number(port) === Number(own.port);
-  const isAllowed = ({ path: pipe, host = 'localhost', port }) => Boolean(pipe) || (isOwn({ host, port }) && isServing(own, env)) ||
-    (editor !== undefined && isThisComputer(editor.hostname) && isThisComputer(host) && Number(port) === Number(editor.port));
+  // With "Show browser" in VS Code, the browser belongs to the editor. A worker reaches it through a WebSocket at this address.
+  const editor = isWorker(env) && env.PW_TEST_CONNECT_WS_ENDPOINT ? new URL(env.PW_TEST_CONNECT_WS_ENDPOINT) : undefined;
+  const isEditor = target => editor !== undefined && isWebSocket(target) && isThisComputer(editor.hostname) &&
+    isThisComputer(target.host ?? 'localhost') && Number(target.port) === Number(editor.port);
+  const isAllowed = target => Boolean(target.path) || (mayUseServer(env) && (isOwn(target) || isEditor(target)));
   const before = net.Socket.prototype.connect;
   net.Socket.prototype.connect = function connectToOwnServer(...given) {
     // net.connect() passes its arguments on as one list.
@@ -295,7 +298,7 @@ function keepProcessTo(origin, env = process.env) {
       : Number(first) >= 0 ? { port: first, host: typeof second === 'string' ? second : undefined } : { path: first };
     if (isAllowed(target)) return connectAnywhere.apply(this, given);
     const address = `${target.host ?? 'localhost'}:${target.port}`;
-    // Playwright itself asks at the own address until the server has started. That is no attempt to leave.
+    // The own address is closed to this process at the moment, but it is not another server.
     if (!isOwn(target)) refuse(address, env);
     const lookup = (name, options, callback) => callback(new Error(`Nothing was sent to ${address}: ${ONLY_OWN}.`));
     return connectAnywhere.call(this, { host: 'refused.invalid', port: 1, lookup });
@@ -566,6 +569,7 @@ async function startSession(origin, env = process.env) {
   const reused = env.PW_REUSE_SESSION ? globalThis[REUSED] : undefined;
   const folder = sessionFolder(env);
   let gateway;
+  env[MAIN_PROCESS] = 'checked';
   if (env.PW_REUSE_SESSION) {
     gateway = await startGateway({ ...reused, folder });
     // Workers read the configuration again, and it takes the address from here.

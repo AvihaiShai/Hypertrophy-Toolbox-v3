@@ -41,8 +41,8 @@ import launcher_isolation
 
 SOCKET_ENV = "HT_SERVER_SOCKET"
 REQUESTER_ENV = "HT_SERVER_REQUESTER"
-# The owner's app uses 5000. Chromium refuses to open 5060 and 5061.
-REFUSED_PORTS = (5000, 5060, 5061)
+# The owner's app uses 5000. Chromium refuses to open 5060 and 5061. An address leaves 80 out, so it could not be compared.
+REFUSED_PORTS = (80, 5000, 5060, 5061)
 START_SECONDS = 120
 # A Playwright worker whose main process was killed needs up to 30 seconds to stop.
 LINGER_SECONDS = 35

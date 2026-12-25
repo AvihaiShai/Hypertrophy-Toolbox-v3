@@ -144,7 +144,7 @@ def assert_port_is_free(folder: Path) -> None:
 
 # The reserved port
 
-@pytest.mark.parametrize("port", [5000, 5060, 5061])
+@pytest.mark.parametrize("port", [80, 5000, 5060, 5061])
 def test_the_port_of_the_owners_app_and_ports_that_chromium_blocks_are_refused(port: int) -> None:
     with pytest.raises(SystemExit, match="not used for tests"):
         run_server.ReservedPort(port)

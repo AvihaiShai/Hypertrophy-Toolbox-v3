@@ -42,7 +42,7 @@ afterEach(async () => {
 });
 
 /** A server that names the run like the real one. A test changes `reply` to turn it into another one. */
-async function standIn(record = {}) {
+async function standIn(record = {}, wanted = 0) {
   const requests = [];
   const own = { requests, headers: { 'X-HT-Run': RUN_ID, 'X-HT-Process': '4711' }, status: 200, onRequest: () => {} };
   const server = http.createServer((request, response) => {
@@ -55,7 +55,7 @@ async function standIn(record = {}) {
       response.end('from the server');
     });
   });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  await new Promise((resolve, reject) => server.once('error', reject).listen(wanted, '127.0.0.1', resolve));
   const { port } = server.address();
   own.origin = `http://127.0.0.1:${port}`;
   own.close = () => new Promise(resolve => {
@@ -403,18 +403,26 @@ module.exports = {
 };
 `;
 
-/** Run *spec* with the shared fixtures. Returns the exit code and the error of each test, or null. */
-async function session(server, spec, extra = {}, options = []) {
+function prepareSession(spec) {
   fs.mkdirSync(path.join(folder, 'e2e'));
   fs.writeFileSync(path.join(folder, 'playwright.config.cjs'), SESSION_CONFIG);
   fs.writeFileSync(path.join(folder, 'e2e', 'probe.spec.cjs'), `
     const { test } = require(${JSON.stringify(path.join(ROOT, 'e2e/run-guard.ts'))});
     ${spec}`);
+}
+
+function startPlaywright(server, [command, ...options], extra) {
   const shell = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:PW_|HT_|DB_FILE$|CI$|NODE_TEST)/i.test(name)));
-  const child = spawn(
-    process.execPath, [require.resolve('@playwright/test/cli'), 'test', '-c', path.join(folder, 'playwright.config.cjs'), ...options],
+  return spawn(
+    process.execPath, [require.resolve('@playwright/test/cli'), command, '-c', path.join(folder, 'playwright.config.cjs'), ...options],
     { cwd: ROOT, env: { ...shell, SERVER_URL: server.origin, ...extra }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 },
   );
+}
+
+/** Run *spec* with the shared fixtures. Returns the exit code and the error of each test, or null. */
+async function session(server, spec, extra = {}, options = []) {
+  prepareSession(spec);
+  const child = startPlaywright(server, ['test', ...options], extra);
   let output = '';
   for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { output += chunk; });
   const code = await new Promise(resolve => child.once('close', resolve));
@@ -779,23 +787,70 @@ for (const [name, options] of [['runs', []], ['only lists', ['--list']]]) {
   });
 }
 
-test('the own address is closed until the server has recorded itself, and after its run has ended', async () => {
+test('only a worker may use the server, and the main process until it has checked it', async () => {
   const server = await standIn();
-  const post = () => fetch(server.origin, { method: 'POST', headers: { connection: 'close' } });
-  const record = path.join(folder, 'server.json');
-  const written = fs.readFileSync(record);
-  cleanups.push(identity.keepProcessTo(server.origin, env));
-  fs.rmSync(record);
-  await assert.rejects(post());
-  fs.writeFileSync(record, JSON.stringify({ port: 1 }));
-  await assert.rejects(post());
-  assert.equal(server.requests.length, 0);
-  fs.writeFileSync(record, written);
-  await (await post()).text();
-  fs.writeFileSync(path.join(folder, 'ended'), '');
-  await assert.rejects(post());
-  assert.deepEqual([server.requests.length, failures()], [1, []]);
+  const reaches = async process => {
+    const before = server.requests.length;
+    const release = identity.keepProcessTo(server.origin, process);
+    await fetch(server.origin, { method: 'POST', headers: { connection: 'close' } }).catch(() => {});
+    release();
+    return server.requests.length > before;
+  };
+  assert.equal(await reaches(env), true);
+  assert.equal(await reaches({ ...env, PW_MAIN_PROCESS: '1' }), false);
+  await identity.startSession(server.origin, env);
+  assert.equal(await reaches(env), false);
+  assert.equal(await reaches({ ...env, TEST_WORKER_INDEX: '0' }), true);
+  assert.deepEqual(failures(), []);
 });
+
+// The editor keeps Playwright's main process, and has the specs loaded again whenever they change.
+for (const [kind, given] of [['its own server', () => own()], ['a reused server', () => reusing()]]) {
+  test(`specs that an editor loads during and after a session with ${kind} reach nobody at its address`, async () => {
+    const server = await standIn();
+    const loads = path.join(folder, 'loads.txt');
+    prepareSession(`
+      const address = process.env.PW_GATEWAY_URL ?? process.env.SERVER_URL;
+      require('node:fs').appendFileSync(${JSON.stringify(loads)}, address + '\\n');
+      fetch(address + '/import', { method: 'POST' }).catch(() => {});
+      test('one', () => {});`);
+    const child = startPlaywright(server, ['test-server', '--host', '127.0.0.1'], given());
+    cleanups.push(() => child.kill());
+    const address = await new Promise((resolve, reject) => {
+      let output = '';
+      for (const stream of [child.stdout, child.stderr]) {
+        stream.on('data', chunk => {
+          output += chunk;
+          const found = /Listening on (ws:\S+)/.exec(output);
+          if (found) resolve(found[1]);
+        });
+      }
+      child.once('close', () => reject(new Error(output)));
+    });
+    const editor = new WebSocket(address);
+    await new Promise((resolve, reject) => Object.assign(editor, { onopen: resolve, onerror: reject }));
+    cleanups.push(() => editor.close());
+    let last = 0;
+    const ask = method => new Promise((resolve, reject) => {
+      const id = last += 1;
+      editor.addEventListener('message', ({ data }) => {
+        const reply = JSON.parse(data);
+        if (reply.id === id) (reply.error ? reject(new Error(JSON.stringify(reply.error))) : resolve(reply.result));
+      });
+      editor.send(JSON.stringify({ id, method, params: {} }));
+    });
+
+    assert.equal((await ask('runGlobalSetup')).status, 'passed');
+    await ask('listTests');
+    assert.equal((await ask('runGlobalTeardown')).status, 'passed');
+    const [used] = fs.readFileSync(loads, 'utf8').split('\n');
+    if (used === server.origin) await server.close();
+    const next = await standIn({}, Number(new URL(used).port));
+    await ask('listTests');
+    assert.deepEqual(fs.readFileSync(loads, 'utf8'), `${used}\n${used}\n`);
+    assert.deepEqual([server.writes(), next.requests, failures()], [[], [], []]);
+  });
+}
 
 test('listing tests creates no folder for a run that has not started', async () => {
   const [server, other] = [await standIn(), await standIn()];
@@ -842,24 +897,40 @@ test('a page still follows a redirect within its own server', async () => {
   assert.deepEqual(server.writes().map(({ url, body }) => [url, body]), [['/from', 'value'], ['/plan', 'value']]);
 });
 
-test('the editor may lend its browser, and nothing else on this computer is allowed', async () => {
+test('a worker may use the browser that the editor lends, and nothing else on this computer', async () => {
   const connects = address => new Promise(resolve => {
     const socket = net.connect(new URL(address).port, new URL(address).hostname);
     socket.once('connect', () => resolve('connected')).once('error', error => resolve(error.message));
     cleanups.push(() => socket.destroy());
   });
-  // The last one writes the record of the run.
-  const [editor, other, server] = [await standIn(), await standIn(), await standIn()];
-  const release = identity.keepProcessTo(
-    server.origin, { ...env, PW_TEST_CONNECT_WS_ENDPOINT: editor.origin.replace('http://127.0.0.1', 'ws://localhost') },
-  );
+  const refused = /Nothing was sent to (?:127\.0\.0\.1|localhost):\d+: a test may only use the server of its own run/;
+  const [server, other, editor] = [await standIn(), await standIn(), http.createServer()];
+  await new Promise(resolve => editor.listen(0, '127.0.0.1', resolve));
+  cleanups.push(() => editor.close());
+  editor.on('upgrade', (request, socket) => socket.end('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n'));
+  const { port } = editor.address();
+  const upgrade = () => new Promise(resolve => {
+    http.get({ host: 'localhost', port, agent: false, headers: { Connection: 'Upgrade', Upgrade: 'websocket' } })
+      .once('upgrade', () => resolve('upgraded')).once('error', error => resolve(error.message));
+  });
+  const lent = { ...env, PW_TEST_CONNECT_WS_ENDPOINT: `ws://localhost:${port}/` };
+
+  const release = identity.keepProcessTo(server.origin, { ...lent, TEST_WORKER_INDEX: '0' });
   cleanups.push(release);
   assert.equal(await connects(server.origin), 'connected');
-  assert.equal(await connects(editor.origin), 'connected');
-  assert.match(await connects(other.origin), /Nothing was sent to 127\.0\.0\.1:\d+: a test may only use the server of its own run/);
-  assert.equal(failures().length, 1);
+  assert.equal(await upgrade(), 'upgraded');
+  assert.match(await connects(`http://localhost:${port}`), refused);
+  assert.match(await connects(other.origin), refused);
+  assert.equal(failures().length, 2);
   release();
   assert.equal(await connects(other.origin), 'connected');
+  // The specs are loaded in processes that need no browser.
+  for (const main of [String(process.pid), '1']) {
+    const undo = identity.keepProcessTo(server.origin, { ...lent, PW_MAIN_PROCESS: main });
+    cleanups.push(undo);
+    assert.match(await upgrade(), refused);
+    undo();
+  }
 });
 
 test('an error status of the own server is still the error that the test asked for', async () => {

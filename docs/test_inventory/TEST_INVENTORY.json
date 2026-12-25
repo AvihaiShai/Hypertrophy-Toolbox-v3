@@ -256,7 +256,7 @@
     "total_tests": 1374
   },
   "pytest": {
-    "collected_deterministic": 7477,
+    "collected_deterministic": 7478,
     "deterministic_files": 199,
     "environment_dependent_files": [
       {
@@ -867,7 +867,7 @@
       },
       {
         "file": "tests/test_run_server.py",
-        "tests": 36
+        "tests": 37
       },
       {
         "file": "tests/test_runtime_init.py",
