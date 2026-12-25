@@ -277,6 +277,9 @@ def test_killing_the_owner_ends_the_app_and_keeps_the_run(installation):
     client = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE)
     with _serving(installation, "--seed", "empty", "--requester", client.pid) as (process, app):
         process.kill()
+        # communicate() closes the input. An owner that still lived would take that as the end of the script.
+        while db_isolation._lock_is_held(_runs(installation)[0]):
+            time.sleep(0.05)
         # The script waits until nobody holds the output of its owner, and the app waits for the script.
         process.communicate(timeout=20)
         # The client could still send a request, so the app keeps the port and refuses.
