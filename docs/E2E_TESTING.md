@@ -66,8 +66,14 @@ later session cannot overwrite its results. The folder's path is printed.
   worker. A worker started before setup, after a failed setup or after teardown sends nothing.
   Keep requests inside tests or hooks. A request made while loading a spec can be blocked even
   when the server is healthy. Listing tests never opens the address.
-- A test process and its browser can reach only that server. An attempt to reach another server
-  on this computer fails the test or the session, except while listing, where it is only stopped.
+- **If you drive `playwright test-server`, wait for `runTests` to finish before calling
+  `runGlobalTeardown`.** Playwright 1.66.0 can finish teardown while a test is still running.
+  Teardown sets `PW_MAIN_PROCESS` to `closed` in the main process. A worker that already verified
+  its server keeps access to that address until its worker fixture ends. In reuse mode, teardown
+  releases the gateway port. If another program takes it, that program can receive a request
+  before the worker detects the wrong reply.
+- A test process and its browser are restricted to the verified address. An attempt to reach
+  another address on this computer fails the test or session. Listing only blocks the attempt.
   Nothing in the browser reaches the internet either, but only an unencrypted write there is
   recorded. To answer for another site, use `page.route()`. Never set `launchOptions` in a spec,
   because the rule for the browser is in there.
