@@ -283,38 +283,44 @@ async function startGateway({ origin, runId, folder }) {
     const headers = { ...request.headers, [RUN_HEADER.toLowerCase()]: runId };
     for (const name of [...PER_CONNECTION, TEST_HEADER.toLowerCase()]) delete headers[name];
     const target = new URL(origin);
-    const upstream = http.request({
-      host: target.hostname, port: target.port, method: request.method, path: request.url, headers, agent: false,
-    }, reply => {
-      const refuse = reason => {
-        reply.destroy();
-        recordFailure(folder, { operation: SERVER_LOST, path: request.url, reason });
-        answer(response, 502, `Not passed on: ${reason}.`);
-      };
-      if (reply.headers[RUN_HEADER.toLowerCase()] !== runId || reply.headers[PROCESS_HEADER.toLowerCase()] !== processId) {
-        refuse('another server answered');
-        return;
-      }
-      const passed = { ...reply.headers };
-      for (const name of PER_CONNECTION) delete passed[name];
-      if (passed.location) {
-        const leads = URL.parse(passed.location, origin);
-        if (![origin, `http://${request.headers.host}`].includes(leads?.origin)) {
-          refuse('a redirect leads to another server');
+    const forward = attempt => {
+      if (response.destroyed) return;
+      const upstream = http.request({
+        host: target.hostname, port: target.port, method: request.method, path: request.url, headers, agent: false,
+      }, reply => {
+        const refuse = reason => {
+          reply.destroy();
+          recordFailure(folder, { operation: SERVER_LOST, path: request.url, reason });
+          answer(response, 502, `Not passed on: ${reason}.`);
+        };
+        if (reply.headers[RUN_HEADER.toLowerCase()] !== runId || reply.headers[PROCESS_HEADER.toLowerCase()] !== processId) {
+          refuse('another server answered');
           return;
         }
-        if (URL.canParse(passed.location)) passed.location = `${leads.pathname}${leads.search}${leads.hash}`;
-      }
-      response.writeHead(reply.statusCode, passed);
-      reply.pipe(response);
-      reply.once('error', () => response.destroy());
-    });
-    upstream.once('error', error => {
-      if (response.headersSent) response.destroy();
-      else answer(response, 502, `The reused server did not answer: ${error.message}`);
-    });
-    response.once('close', () => upstream.destroy());
-    upstream.end();
+        const passed = { ...reply.headers };
+        for (const name of PER_CONNECTION) delete passed[name];
+        if (passed.location) {
+          const leads = URL.parse(passed.location, origin);
+          if (![origin, `http://${request.headers.host}`].includes(leads?.origin)) {
+            refuse('a redirect leads to another server');
+            return;
+          }
+          if (URL.canParse(passed.location)) passed.location = `${leads.pathname}${leads.search}${leads.hash}`;
+        }
+        response.writeHead(reply.statusCode, passed);
+        reply.pipe(response);
+        reply.once('error', () => response.destroy());
+      });
+      upstream.once('error', error => {
+        if (response.headersSent || response.destroyed) response.destroy();
+        // Windows sometimes has no free port for a connection. Reading twice changes nothing.
+        else if (attempt < 3) setTimeout(forward, 500, attempt + 1);
+        else answer(response, 502, `The reused server did not answer: ${error.message}`);
+      });
+      response.once('close', () => upstream.destroy());
+      upstream.end();
+    };
+    forward(1);
   });
   for (const event of ['upgrade', 'connect']) {
     gateway.on(event, (request, socket) => {
