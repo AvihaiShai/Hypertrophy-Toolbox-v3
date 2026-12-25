@@ -91,8 +91,9 @@ The tests reach the app through a gateway that passes only GET and HEAD on. A bl
 fails the test that sent it. If the app itself is refused something, every test that ran at that
 moment fails, and so does the session. The app then needs a new run. The session reads those
 refusals from `HT_ISOLATION_RUN`, so in another shell set that to the app's run folder as well as
-the token. Reports go to `artifacts/e2e/reuse-*`. For any other spec, start a normal session
-instead. It takes a few seconds longer and has a database of its own.
+the token. Remove it again before you list tests or start a normal session in that shell. Reports
+go to `artifacts/e2e/reuse-*`. For any other spec, start a normal session instead. It takes a few
+seconds longer and has a database of its own.
 
 ## Browser selection
 

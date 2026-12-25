@@ -175,7 +175,8 @@ async function requireOwnServer(origin, env = process.env) {
  *
  * A client can throw instead of returning a reply, for example because of its status. So
  * the reply is read where Node receives it, and a wrong one is recorded in any case.
- * After that the clients of this process send nothing more.
+ * After that the request clients of this process send nothing more. route.fetch() and the page
+ * itself are not stopped before the test ends, but the test and the session fail all the same.
  */
 function checkReplies(client, origin, env = process.env) {
   const prototype = Object.getPrototypeOf(client);
