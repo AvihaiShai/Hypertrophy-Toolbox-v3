@@ -11,6 +11,7 @@
 // know a gateway in the main process, which passes nothing but GET and HEAD on to it.
 
 const { randomBytes } = require('node:crypto');
+const { subscribe, unsubscribe } = require('node:diagnostics_channel');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
@@ -68,12 +69,14 @@ function recordedFailures(folder) {
   }));
 }
 
-/** Returns a function that lists what was recorded since now. Each participant has a file, so new lines are not the last ones. */
+/** Returns a function that lists what was recorded since its last call. Each participant has a file, so new lines are not the last ones. */
 function watchFailures(folder) {
-  const known = recordedFailures(folder).map(item => JSON.stringify(item));
+  const read = () => recordedFailures(folder);
+  let known = read();
   return () => {
-    const before = [...known];
-    return recordedFailures(folder).filter(item => {
+    const before = known.map(item => JSON.stringify(item));
+    known = read();
+    return known.filter(item => {
       const index = before.indexOf(JSON.stringify(item));
       if (index !== -1) before.splice(index, 1);
       return index === -1;
@@ -91,6 +94,10 @@ const describe = failures => failures.map(item => `  ${item.operation}: ${item.p
 
 // The identity of the server
 
+// Node reports each reply to a request of this process here, before anybody handles it.
+const REPLY_RECEIVED = 'http.client.response.finish';
+const identityChecks = new WeakSet();
+
 /** Request one address without following a redirect. Resolves to the status and the headers. */
 function ask(origin, headers) {
   return new Promise((resolve, reject) => {
@@ -99,6 +106,7 @@ function ask(origin, headers) {
       response.once('end', () => resolve({ status: response.statusCode, headers: response.headers }));
       response.once('error', reject);
     });
+    identityChecks.add(request);
     request.once('timeout', () => request.destroy(new Error(`no answer within ${ANSWER_MS} ms`)));
     request.once('error', reject);
   });
@@ -162,22 +170,50 @@ async function requireOwnServer(origin, env = process.env) {
   }
 }
 
-/** Make every reply to a Playwright request client prove the run. Returns a function that undoes it. */
+/**
+ * Make every reply to a Playwright request client prove the run. Returns a function that undoes it.
+ *
+ * A client can throw instead of returning a reply, for example because of its status. So
+ * the reply is read where Node receives it, and a wrong one is recorded in any case.
+ * After that the clients of this process send nothing more.
+ */
 function checkReplies(client, origin, env = process.env) {
   const prototype = Object.getPrototypeOf(client);
   const original = prototype.fetch;
+  const port = Number(new URL(origin).port);
   const isOurs = address => new URL(address, origin).origin === origin;
-  prototype.fetch = async function fetch(target, options) {
-    const response = await original.call(this, target, options);
-    const requested = typeof target === 'string' ? target : target.url();
-    if ((isOurs(requested) || isOurs(response.url())) && response.headers()[RUN_HEADER.toLowerCase()] !== env.HT_RUN_ID) {
-      const reason = `a reply with status ${response.status()} does not name this run`;
-      recordFailure(sessionFolder(env), { operation: SERVER_LOST, path: response.url(), reason });
-      throw new Error(`Another server answered ${requested}: ${reason}.`);
-    }
-    return response;
+  let foreign;
+  const check = (address, status, headers) => {
+    if (foreign || headers[RUN_HEADER.toLowerCase()] === env.HT_RUN_ID) return;
+    const reason = `a reply with status ${status} does not name this run`;
+    foreign = `Another server answered ${address}: ${reason}.`;
+    recordFailure(sessionFolder(env), { operation: SERVER_LOST, path: address, reason });
   };
-  return () => { prototype.fetch = original; };
+  const stopIfForeign = () => {
+    if (foreign) throw new Error(foreign);
+  };
+  const onReply = ({ request, response }) => {
+    // requireOwnServer() judges the replies to its own requests.
+    if (response.socket.remotePort === port && !identityChecks.has(request)) {
+      check(`${origin}${request.path}`, response.statusCode, response.headers);
+    }
+  };
+  subscribe(REPLY_RECEIVED, onReply);
+  prototype.fetch = async function fetch(target, options) {
+    stopIfForeign();
+    try {
+      const response = await original.call(this, target, options);
+      const requested = typeof target === 'string' ? target : target.url();
+      if (isOurs(requested) || isOurs(response.url())) check(response.url(), response.status(), response.headers());
+      return response;
+    } finally {
+      stopIfForeign();
+    }
+  };
+  return () => {
+    prototype.fetch = original;
+    unsubscribe(REPLY_RECEIVED, onReply);
+  };
 }
 
 // Reuse mode
@@ -210,6 +246,15 @@ const PRIVATE_TO_MAIN = [
   'DB_FILE', 'PW_DB_PATH', 'HT_RUNTIME_DIR',
 ];
 
+/** The ID in the record of the run in *folder*, which create_run() in utils/db_isolation.py writes. */
+function recordedId(folder) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(folder, 'record.json'), 'utf8')).id;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Prepare a session that uses a running server: a new folder for its reports, and an
  * environment without the token, the address and the paths of that server.
@@ -219,7 +264,17 @@ function prepareReuse(origin, { env = process.env, argv = process.argv, root = p
   requireReadOnlySpecs(argv, { root, allowed });
   const token = env.PW_ISOLATION_TOKEN;
   if (!token) throw new Error('PW_REUSE_SERVER=1 needs the token of the running server in PW_ISOLATION_TOKEN.');
-  globalThis[REUSED] = { origin, runId: publicId(token) };
+  const serverFolder = env.HT_ISOLATION_RUN;
+  if (!serverFolder) {
+    throw new Error(
+      "PW_REUSE_SERVER=1 needs the folder of the running server's run in HT_ISOLATION_RUN, because the server " +
+      'records its refusals there. The shell that started the server has it.'
+    );
+  }
+  if (recordedId(serverFolder) !== publicId(token)) {
+    throw new Error(`HT_ISOLATION_RUN is not the run that PW_ISOLATION_TOKEN belongs to: ${serverFolder}`);
+  }
+  globalThis[REUSED] = { origin, runId: publicId(token), serverFolder: path.resolve(serverFolder) };
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
   for (const name of PRIVATE_TO_MAIN) delete env[name];
   Object.assign(env, {
@@ -244,8 +299,10 @@ const PER_CONNECTION = ['connection', 'keep-alive', 'proxy-connection', 'te', 't
  *
  * It never starts or looks for a server, never follows a redirect and never tells the
  * tests the server's own address. A blocked write is recorded under the test that sent it.
+ * What the server was refused is in *serverFolder*, which the tests do not know. So the
+ * gateway copies it into the session's own *folder*, before it passes the reply on.
  */
-async function startGateway({ origin, runId, folder }) {
+async function startGateway({ origin, runId, folder, serverFolder }) {
   const first = await ask(origin, { [RUN_HEADER]: runId }).catch(error => {
     throw new Error(`There is no running server to reuse at ${origin}, and none is started: ${error.message}`);
   });
@@ -256,6 +313,17 @@ async function startGateway({ origin, runId, folder }) {
       `(status ${first.status}). Its run may have ended.`
     );
   }
+  const refusedToServer = watchFailures(serverFolder);
+  const earlier = recordedFailures(serverFolder);
+  if (earlier.length) {
+    throw new Error(
+      `The server at ${origin} is not reused: its run already recorded a refusal. Start it in a new run.\n${describe(earlier)}`
+    );
+  }
+  const copyRefusals = () => {
+    // The server does not know the test, so run-guard.ts charges this to every test that runs now.
+    for (const item of refusedToServer()) recordFailure(folder, { ...item, test: '' });
+  };
 
   const block = (request, reason) => recordFailure(folder, {
     operation: BLOCKED, path: `${request.method} ${request.url}`, reason, test: request.headers[TEST_HEADER.toLowerCase()],
@@ -266,6 +334,7 @@ async function startGateway({ origin, runId, folder }) {
     response.end(`${message}\n`);
   };
 
+  let url;
   const gateway = http.createServer((request, response) => {
     request.resume();
     const overrides = Object.keys(request.headers).filter(name => /^x-(?:http-)?method(?:-override)?$/.test(name));
@@ -288,6 +357,7 @@ async function startGateway({ origin, runId, folder }) {
       const upstream = http.request({
         host: target.hostname, port: target.port, method: request.method, path: request.url, headers, agent: false,
       }, reply => {
+        copyRefusals();
         const refuse = reason => {
           reply.destroy();
           recordFailure(folder, { operation: SERVER_LOST, path: request.url, reason });
@@ -300,12 +370,14 @@ async function startGateway({ origin, runId, folder }) {
         const passed = { ...reply.headers };
         for (const name of PER_CONNECTION) delete passed[name];
         if (passed.location) {
-          const leads = URL.parse(passed.location, origin);
-          if (![origin, `http://${request.headers.host}`].includes(leads?.origin)) {
+          // Not new URL(request.url, origin): a path can begin with two slashes, like the name of a server.
+          const leads = URL.parse(passed.location, new URL(`${origin}${request.url}`));
+          if (![origin, url].includes(leads?.origin)) {
             refuse('a redirect leads to another server');
             return;
           }
-          if (URL.canParse(passed.location)) passed.location = `${leads.pathname}${leads.search}${leads.hash}`;
+          // Always a full address, because //host/ and other spellings without a scheme name a server too.
+          passed.location = `${url}${leads.pathname}${leads.search}${leads.hash}`;
         }
         response.writeHead(reply.statusCode, passed);
         reply.pipe(response);
@@ -332,12 +404,16 @@ async function startGateway({ origin, runId, folder }) {
     gateway.once('error', reject);
     gateway.listen(0, '127.0.0.1', resolve);
   });
+  url = `http://127.0.0.1:${gateway.address().port}`;
   return {
-    url: `http://127.0.0.1:${gateway.address().port}`,
-    close: () => new Promise(resolve => {
-      gateway.close(() => resolve());
-      gateway.closeAllConnections();
-    }),
+    url,
+    close: async () => {
+      await new Promise(resolve => {
+        gateway.close(() => resolve());
+        gateway.closeAllConnections();
+      });
+      copyRefusals();
+    },
   };
 }
 

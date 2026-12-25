@@ -134,7 +134,11 @@ class Commands:
 
         with run_server.ReservedPort() as port:
             with pytest.MonkeyPatch.context() as patch:
-                for name, value in {**environment, "HT_PORT": str(port.port)}.items():
+                owner = {
+                    "HT_PORT": str(port.port), run_server.SOCKET_ENV: str(port.socket.fileno()),
+                    run_server.REQUESTER_ENV: str(os.getpid()),
+                }
+                for name, value in {**environment, **owner}.items():
                     patch.setenv(name, value)
                 script = next(index for index, word in enumerate(command) if word.endswith(".py"))
                 patch.setattr(sys, "argv", command[script:])

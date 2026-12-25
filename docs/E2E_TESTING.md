@@ -57,9 +57,9 @@ later session cannot overwrite its results. The folder's path is printed.
   stops. Never stop the other program for it.
 - Every request names its run in the header `X-HT-Run`, and a test accepts only the server of its
   own run. It checks before each test, on every reply to a Playwright request client, and at the end
-  of the session. After one wrong answer every later test stops before it sends anything, and the
-  session fails. If the app dies, its port stays taken until the session ends, and the app is not
-  started again.
+  of the session. A wrong reply counts even if the spec catches the error. After one wrong answer
+  every later test stops before it sends anything, and the session fails. If the app dies, its port
+  stays taken until the session ends, and the app is not started again.
 - The page sends the header by itself, and so do `request`, `page.request` and contexts that a spec
   creates. Node's own `fetch` in a spec does not. The server refuses such a write, and the test fails.
 - `--last-failed` finds no earlier result in the new folder and runs every test. Add
@@ -88,8 +88,11 @@ Stop-Process $app; exit
 ```
 
 The tests reach the app through a gateway that passes only GET and HEAD on. A blocked write
-fails the test that sent it. Reports go to `artifacts/e2e/reuse-*`. For any other spec, start a
-normal session instead. It takes a few seconds longer and has a database of its own.
+fails the test that sent it. If the app itself is refused something, every test that ran at that
+moment fails, and so does the session. The app then needs a new run. The session reads those
+refusals from `HT_ISOLATION_RUN`, so in another shell set that to the app's run folder as well as
+the token. Reports go to `artifacts/e2e/reuse-*`. For any other spec, start a normal session
+instead. It takes a few seconds longer and has a database of its own.
 
 ## Browser selection
 

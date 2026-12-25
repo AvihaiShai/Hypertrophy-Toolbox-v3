@@ -297,14 +297,24 @@ def serving(command: Sequence[str], environment: dict[str, str] | None = None, *
 # ---------------------------------------------------------- the server process
 
 
+def _from_owner() -> tuple[int, int]:
+    """The open port and the process ID of the test client, which only the owner of a run hands on."""
+    try:
+        return int(os.environ[SOCKET_ENV]), int(os.environ[REQUESTER_ENV])
+    except (KeyError, ValueError):
+        raise SystemExit("This server is started by the owner of a run and cannot be started by hand") from None
+
+
 def load_app(source: Path, database: Path, runtime: Path) -> Any:
     """Import the app in *source*, prepare its database and return its module.
 
-    It must be that copy with its own ``utils``, and it must use the paths of the
-    run. An older one without ``create_app()`` is refused.
+    Without an active run and its owner nothing is imported, because startup writes to
+    the database. It must be that copy with its own ``utils``, and it must use the paths
+    of the run. An older one without ``create_app()`` is refused.
     """
     source = source.resolve()
     launcher_isolation.join_run(database, runtime, source)
+    _from_owner()
     if not sys.path or sys.path[0] != str(source):
         sys.path.insert(0, str(source))
 
@@ -346,10 +356,8 @@ def served_url() -> str:
 def serve(application: Any, source: Path, database: Path, runtime: Path) -> None:
     """Answer requests for *application* on the owner's port until this process is stopped."""
     guard = launcher_isolation.guard()
-    try:
-        descriptor, requester = int(os.environ[SOCKET_ENV]), Watched(int(os.environ[REQUESTER_ENV]))
-    except (KeyError, ValueError):
-        raise SystemExit("This server is started by the owner of a run and cannot be started by hand") from None
+    descriptor, requester_pid = _from_owner()
+    requester = Watched(requester_pid)
     from werkzeug.serving import make_server
 
     run = guard.current_run()

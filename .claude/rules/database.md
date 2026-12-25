@@ -142,7 +142,8 @@ the owner starts the app, behaves as before.
   names another run gets status 409 before Flask sees it, also from the owner's app. Every request
   is refused once the run is over. In an ordinary launch without that request header nothing changes.
 - **Serve an app for a test only through `scripts/run_server.py`.** Its owner holds the port until
-  the test client has gone, so no other server can answer in between. It refuses port 5000, an
+  the test client has gone, so no other server can answer in between. Without an active run and its
+  owner it does not even import the app, also in a shell without a marker. It refuses port 5000, an
   archive without `create_app()` and an app that uses other paths. It also refuses a write that
   names no run. `tests/test_run_server.py` fails for a script in `e2e/` or `scripts/` that runs
   a web server itself. Its one exception, the Puppeteer regression, only reads and checks the run ID

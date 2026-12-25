@@ -103,7 +103,10 @@ def stop_if_refused(folder: Path) -> None:
 
 
 def join_run(database: Path, runtime: Path, installation: Path) -> None:
-    """For a server that a launcher starts: check its paths before it imports the app."""
+    """For a server that a launcher starts: check its run and its paths before it imports the app."""
+    # The guard lets a process without a marker pass, because that is how the owner starts the app.
+    if not guard().activate():
+        raise SystemExit("The app is not served outside an isolation run, so nothing was imported or changed")
     guard().require_runtime(runtime, database=database, installation=installation)
 
 
