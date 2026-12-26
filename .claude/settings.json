@@ -5,13 +5,11 @@
   "permissions": {
     "allow": [
       "Bash(.venv/Scripts/python.exe:*)",
-      "Bash(env FLASK_DEBUG=0 FLASK_USE_RELOADER=0 .venv/Scripts/python.exe app.py)",
       "Bash(npx playwright:*)",
       "Bash(npm run build:css)",
       "Bash(npm run watch:css)",
       "Bash(npm install)",
       "Bash(python -m pytest *)",
-      "Bash(python app.py)",
       "Bash(git status)",
       "Bash(git diff *)",
       "Bash(git log *)",
@@ -88,7 +86,11 @@
       "PowerShell(git *checkout *--force*)",
       "PowerShell(git *worktree prune*)",
       "PowerShell(git rm:*)",
-      "Bash(git rm:*)"
+      "Bash(git rm:*)",
+      "Edit(/data/database.db*)",
+      "Edit(/data/auto_backup/**)",
+      "Read(/data/database.db*)",
+      "Read(/data/auto_backup/**)"
     ]
   },
   "hooks": {
