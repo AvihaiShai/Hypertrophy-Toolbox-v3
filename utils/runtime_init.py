@@ -18,6 +18,7 @@ from pathlib import Path
 from werkzeug.serving import is_running_from_reloader
 
 import utils.config
+from utils import reset_generation
 from utils.auto_backup import create_startup_backup
 from utils.catalog_seed import bootstrap_runtime_database
 from utils.catalog_upgrade import (
@@ -165,6 +166,10 @@ def _apply_schema_upgrade(database: str, authorization: UpgradeAuthorization) ->
                 f"The inspected database changed before its upgrade. Restart to check it again: {database}"
             )
         try:
+            # Seed or repair under the guard's original fingerprint and writer
+            # reservation, before a legacy conversion snapshots retained rows.
+            if reset_generation.TABLE in inspection.pending:
+                reset_generation.initialize_reset_generation(db)
             if rebuild is not None:
                 cleared = convert_legacy_schema(db, rebuild)
                 _verify_initialized_schema(db.connection)

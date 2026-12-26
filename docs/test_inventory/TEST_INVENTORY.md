@@ -15,8 +15,8 @@ Every test count in this repository's prose should link here rather than restate
 | Playwright tests (chromium) | **1378** |
 | Playwright spec files | **36** |
 | Required functional gate — `E2E Functional (Chromium)` | **1076** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **7691** across 202 files |
-| pytest test files (all) | **203** |
+| pytest collected nodes (deterministic subset) | **7712** across 204 files |
+| pytest test files (all) | **205** |
 | JS unit cases (Vitest) | **803** across 29 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
 
@@ -126,6 +126,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_double_progression.py` | 30 |
 | `tests/test_downstream_normalization.py` | 5 |
 | `tests/test_drive_root_monitor.py` | 49 |
+| `tests/test_e2e_seed_cleanup.py` | 2 |
 | `tests/test_effective_raw_parity.py` | 4 |
 | `tests/test_effective_sets.py` | 63 |
 | `tests/test_effort_analysis.py` | 2 |
@@ -216,6 +217,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_remove_exercise_characterization.py` | 47 |
 | `tests/test_rep_range_integrity.py` | 53 |
 | `tests/test_replace_exercise.py` | 20 |
+| `tests/test_reset_generation.py` | 11 |
 | `tests/test_routine_labels.py` | 41 |
 | `tests/test_routine_log_privacy.py` | 17 |
 | `tests/test_routine_review.py` | 47 |
@@ -243,7 +245,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_trailing_slash_routing.py` | 6 |
 | `tests/test_ui_flows.py` | 17 |
 | `tests/test_ui_scale_capability_contracts.py` | 5 |
-| `tests/test_upgrade_guard.py` | 51 |
+| `tests/test_upgrade_guard.py` | 59 |
 | `tests/test_user_profile_routes.py` | 71 |
 | `tests/test_utils_package.py` | 1 |
 | `tests/test_version.py` | 26 |

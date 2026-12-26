@@ -408,6 +408,9 @@ def create_layout(
     with closing(sqlite3.connect(path)) as connection, connection:
         assert connection.execute(f"PRAGMA journal_mode = {journal}").fetchone() == (journal.lower(),)
         if layout == "current-extra-mapping":
+            # This historical layout predates the singleton. The current
+            # template would otherwise give even the empty fixture a row.
+            connection.execute("DROP TABLE reset_generation")
             connection.execute("DROP TABLE exercise_isolated_muscles")
             schema = EXTRA_ID_MAPPING
         if layout == "current-order":

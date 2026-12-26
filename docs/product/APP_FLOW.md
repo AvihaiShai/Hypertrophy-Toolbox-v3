@@ -298,9 +298,14 @@ data changes. Erase clears user data. Startup owns schema setup and supported up
    `OWNED_TABLES_DROP_ORDER`, with foreign keys enforced. It resets those tables' ID
    counters where present. On a converted database with both valid protection indexes,
    it drops only the plan index. SQLite removes that index's statistics too.
-3. Before committing, Erase checks that every user table is empty, its counters are gone
-   and the plan index is absent. It compares the [retained schema and data](BACKEND_SCHEMA.md#what-an-erase-actually-destroys)
+   It replaces the [reset generation](BACKEND_SCHEMA.md#reset_generation) once, even on an empty erase.
+3. Before committing, Erase verifies the exact replacement generation, empty user tables,
+   cleared counters and absence of the plan index. It compares the remaining
+   [retained schema and data](BACKEND_SCHEMA.md#what-an-erase-actually-destroys)
    with their state before the deletes. A difference stops the commit.
+
+A successful commit publishes the new generation on subsequent pages. A rollback keeps
+the previous value. This first change for #1029 still accepts writes from older pages.
 
 A failure opening an existing file, checking for user rows or taking the snapshot returns
 HTTP 500 `BACKUP_FAILED` before the deletes. Home shows “The recovery snapshot failed.

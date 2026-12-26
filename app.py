@@ -9,7 +9,7 @@ from utils.python_version import require_supported_python
 
 require_supported_python()
 
-from flask import Flask, current_app, jsonify, request  # noqa: E402
+from flask import Flask, current_app, g, jsonify, request  # noqa: E402
 import utils.config  # noqa: E402
 from utils.database import DatabaseHandler  # noqa: E402
 from utils.auto_backup import (  # noqa: E402
@@ -42,6 +42,7 @@ from utils.errors import (  # noqa: E402
     register_fallback_handlers,
     success_response,
 )
+from utils.reset_generation import page_generation  # noqa: E402
 from utils.request_id import add_request_id_middleware  # noqa: E402
 from utils.routine_labels import routine_label  # noqa: E402
 from utils.runtime_init import init_runtime, should_initialize_runtime  # noqa: E402
@@ -81,6 +82,25 @@ def safe_media_path(value):
     """
     from utils.media_path import is_valid_media_path_shape
     return value if is_valid_media_path_shape(value) else None
+
+
+def capture_page_generation():
+    """Pin the generation before a view can read any of its displayed data."""
+    if (
+        request.method in ("GET", "HEAD")
+        and request.endpoint != "static"
+        and not request.path.startswith("/api/")
+    ):
+        g.reset_generation = page_generation()
+
+
+def publish_page_generation(response):
+    if response.mimetype == "text/html" and request.endpoint != "static":
+        response.cache_control.no_store = True
+        generation = g.get("reset_generation")
+        if generation is not None:
+            response.headers["X-HT-Generation"] = generation
+    return response
 
 
 def apply_static_cache_policy(response):
@@ -288,7 +308,9 @@ def create_app(config_overrides: Mapping[str, Any] | None = None) -> Flask:
     app.add_template_filter(format_datetime, 'datetime')
     app.add_template_filter(safe_media_path, 'safe_media_path')
     app.add_template_filter(routine_label, 'routine_label')
+    app.before_request(capture_page_generation)
     app.after_request(apply_static_cache_policy)
+    app.after_request(publish_page_generation)
     app.context_processor(inject_app_version)
     app.context_processor(inject_scale_level)
     app.context_processor(inject_recovery_notice)
