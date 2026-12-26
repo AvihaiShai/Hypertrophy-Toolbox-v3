@@ -50,6 +50,8 @@ class Inner:
         self.installation = Installation(base, application=True)
         self.root = self.installation.root
         self.temp = self.installation.base / "temp"
+        # An explicit config also roots node IDs here when TEMP is inside a checkout.
+        (self.root / "pytest.ini").write_text("[pytest]\n")
         (self.root / "tests").mkdir()
         for name in ("__init__.py", "conftest.py", "guard_scheduling.py"):
             shutil.copyfile(ROOT / "tests" / name, self.root / "tests" / name)
@@ -63,7 +65,7 @@ class Inner:
     def start(self, name: str, *arguments: str, env: dict[str, str] | None = None) -> subprocess.Popen[str]:
         return subprocess.Popen(
             [
-                sys.executable, "-m", "pytest", f"tests/{name}", "-p", "no:cacheprovider",
+                sys.executable, "-m", "pytest", "-c", "pytest.ini", f"tests/{name}", "-p", "no:cacheprovider",
                 f"--junitxml={self.installation.base / name}.xml", *arguments,
             ],
             cwd=self.root, env=self.installation.environment(env), text=True,
@@ -210,7 +212,16 @@ def test_never_runs(module):
     assert "database.db-function" in summary and "database.db-module" in summary
 
 
-def test_the_session_fails_for_a_refusal_that_no_test_result_shows(inner):
+@pytest.mark.parametrize("location", ["inside", "outside"])
+def test_the_session_fails_for_a_refusal_that_no_test_result_shows(tmp_path_factory, location):
+    # Model both TEMP layouts regardless of where the outer session runs.
+    layout = tmp_path_factory.mktemp("layout")
+    repo = layout / "repo"
+    repo.mkdir()
+    (repo / "pytest.ini").write_text("[pytest]\n")
+    temp = (repo if location == "inside" else layout) / "temp"
+    temp.mkdir()
+    inner = Inner(temp)
     inner.write("hidden", {"test_hidden.py": """
 @pytest.mark.xfail
 def test_expected():
@@ -229,10 +240,13 @@ def test_innocent(request):
     child, go = request.config.slow
     go.touch()
     assert child.wait() == 86
+    root = Path(__file__).resolve().parents[2]
+    assert request.config.rootpath == root
+    assert request.config.inipath == root / "pytest.ini"
 """})
     code, output = inner.run("hidden")
 
-    assert "2 passed, 2 xfailed" in output
+    assert "2 passed, 2 xfailed" in output, output
     assert code == 1
     assert re.search(r"database\.db-late\n.*\(in tests/hidden/test_hidden\.py::test_starts_a_slow_child", output)
     assert "database.db-expected" in output and "database.db-strict" in output
