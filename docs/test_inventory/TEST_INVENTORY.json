@@ -256,8 +256,8 @@
     "total_tests": 1377
   },
   "pytest": {
-    "collected_deterministic": 7682,
-    "deterministic_files": 202,
+    "collected_deterministic": 7701,
+    "deterministic_files": 203,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -846,6 +846,10 @@
         "tests": 20
       },
       {
+        "file": "tests/test_reset_generation.py",
+        "tests": 11
+      },
+      {
         "file": "tests/test_routine_labels.py",
         "tests": 41
       },
@@ -955,7 +959,7 @@
       },
       {
         "file": "tests/test_upgrade_guard.py",
-        "tests": 51
+        "tests": 59
       },
       {
         "file": "tests/test_user_profile_routes.py",
@@ -1078,7 +1082,7 @@
         "tests": 41
       }
     ],
-    "total_files": 203
+    "total_files": 204
   },
   "schema_version": 2,
   "vitest": {

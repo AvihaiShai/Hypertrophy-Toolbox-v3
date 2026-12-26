@@ -116,11 +116,11 @@ def test_source_checkout_never_long_caches(real_app_client):
     assert 'no-cache' in cache_control
 
 
-def test_policy_leaves_non_static_responses_alone(real_app_client):
-    """The hook is scoped to the static endpoint; pages keep Flask's defaults."""
+def test_generation_pages_are_never_stored(real_app_client):
+    """A cached document could attach a previous generation to fresh data."""
     response = real_app_client.get('/')
     assert response.status_code == 200
-    assert 'no-cache, must-revalidate' != response.headers.get('Cache-Control', '')
+    assert response.cache_control.no_store
 
 
 def test_a_missing_versioned_asset_is_not_long_cached(frozen_cache_client):

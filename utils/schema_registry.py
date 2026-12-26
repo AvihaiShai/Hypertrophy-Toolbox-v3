@@ -19,6 +19,7 @@ from utils.catalog_upgrade import add_catalog_version_table
 from utils.db_initializer import UnsupportedSchemaError, initialize_database
 from utils.logger import get_logger
 from utils.program_backup import initialize_backup_tables
+from utils.reset_generation import initialize_reset_generation
 
 
 logger = get_logger()
@@ -156,6 +157,7 @@ def run_all_initializers(
         ("Initializing exercise order", initialize_exercise_order),
         ("Initializing backup tables", initialize_backup_tables),
         ("Adding catalog version table", add_catalog_version_table),
+        ("Initializing reset generation", initialize_reset_generation),
     )
     for message, initialize in steps:
         logger.info("%s...", message)

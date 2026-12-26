@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import sqlite3
 
+from utils import reset_generation
 from utils.database import DatabaseHandler
 from utils.db_initializer import PLAN_MARKER, preservation_markers
 from utils.schema_registry import OWNED_TABLES_DROP_ORDER
@@ -89,7 +90,10 @@ def erase_user_data(db: DatabaseHandler, *, reported_empty: bool = False) -> Non
 
     # Validate the exact table, key and paired catalog marker before any delete.
     removing_marker = PLAN_MARKER in preservation_markers(connection)
-    retained = [name for name, owned in tables.items() if not owned]
+    previous = reset_generation.read_generation(db)
+    # The singleton is the only retained row allowed to change. Verify its
+    # exact value separately while still comparing the complete schema.
+    retained = [name for name, owned in tables.items() if not owned and name != reset_generation.TABLE]
     kept = _kept_content(connection, retained, removing_marker=removing_marker)
     for delete in _DELETES:
         db.execute_query(delete, commit=False)
@@ -97,6 +101,7 @@ def erase_user_data(db: DatabaseHandler, *, reported_empty: bool = False) -> Non
         db.execute_query(_RESET_COUNTERS, commit=False)
     if removing_marker:
         db.execute_query(_DROP_PLAN_MARKER, commit=False)
+    expected = reset_generation.rotate_generation(db, previous)
 
     left = [table for table, has_row in _HAS_ROW if connection.execute(has_row).fetchone()]
     if left:
@@ -105,5 +110,7 @@ def erase_user_data(db: DatabaseHandler, *, reported_empty: bool = False) -> Non
         raise EraseNotVerified("An ID counter of an erased table remains")
     if connection.execute(_HAS_PLAN_MARKER).fetchone():
         raise EraseNotVerified("The plan protection record remains")
+    if reset_generation.read_generation(db) != expected:
+        raise EraseNotVerified("Unexpected reset generation after erase")
     if _kept_content(connection, retained) != kept:
         raise EraseNotVerified(CHANGED_ELSEWHERE)

@@ -18,6 +18,7 @@ import utils.auto_backup as auto_backup
 import utils.config
 from utils.auto_backup import describe_snapshot
 from utils.database import DatabaseHandler
+from utils.reset_generation import initialize_reset_generation
 from utils.schema_registry import OWNED_TABLES_DROP_ORDER
 from utils.schema_snapshot import schema_fingerprint
 
@@ -242,6 +243,7 @@ def catalog_live_db(catalog_db_path, tmp_path, monkeypatch) -> Path:
     assert set(owned_rows.values()) == {0}, owned_rows
     monkeypatch.delenv("TESTING", raising=False)
     monkeypatch.setattr(utils.config, "DB_FILE", str(live_db))
+    initialize_reset_generation()
     return live_db
 
 
@@ -433,6 +435,7 @@ def test_erase_reports_deliberate_skip(erase_app, tmp_path, catalog_db_path, mon
     live = tmp_path / "database.db"
     monkeypatch.setattr(utils.config, "DB_FILE", str(live))
     shutil.copyfile(catalog_db_path, live)
+    initialize_reset_generation()
     _insert_one_row(live, "user_profile")
     caplog.set_level(logging.DEBUG, logger="hypertrophy_toolbox")
 

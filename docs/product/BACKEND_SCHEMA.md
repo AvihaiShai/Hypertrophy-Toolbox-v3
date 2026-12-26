@@ -5,7 +5,7 @@
 **Derived from:** a freshly built runtime database at revision `d1efc93`, read back with
 `PRAGMA table_info`, `table_xinfo`, `index_list`, `index_info`, and `foreign_key_list`.
 **On conflict, the code wins.** The DDL owners are `utils/db_initializer.py`,
-`utils/database.py`, `utils/program_backup.py`, `utils/catalog_upgrade.py`, and
+`utils/database.py`, `utils/program_backup.py`, `utils/catalog_upgrade.py`, `utils/reset_generation.py`, and
 `utils/schema_registry.py`; the orchestration order is `run_all_initializers()` in
 `utils/schema_registry.py`.
 
@@ -23,17 +23,17 @@ single-user and local-first, and `.claude/rules/routes.md` states the operating 
 **do not expose this application to an untrusted network.**
 
 Several tables are deliberately single-row: `user_profile`, `user_calibration_settings`, and
-`fatigue_context_settings` each enforce `CHECK (id = 1)`, and `catalog_version` does the same.
-They are settings records, not collections.
+`fatigue_context_settings` each enforce `CHECK (id = 1)`, as do `catalog_version` and
+`reset_generation`. The last two hold installation metadata.
 
 ## How this inventory was derived
 
-The schema was built twice, by two independent paths, and the results compared:
+The two builds originally compared at `d1efc93` both gain one table in #1029, `reset_generation`.
 
 | Path | How | Result |
 |---|---|---|
-| **A — empty file** | `run_all_initializers(force_base=True)` against a non-existent database at an isolated `DB_FILE` | 19 tables, 17 indexes |
-| **B — real first run** | copy `data/catalog.seed.db`, then `run_all_initializers()` on top — the order `app.py` actually uses | 19 tables, 17 indexes |
+| **A — empty file** | `run_all_initializers(force_base=True)` against a non-existent database at an isolated `DB_FILE` | 20 tables, 17 indexes |
+| **B — real first run** | copy `data/catalog.seed.db`, then `run_all_initializers()` on top — the order `app.py` actually uses | 20 tables, 17 indexes |
 
 **The two paths agree exactly**: identical table sets, identical index sets, and zero
 column-shape differences. This matters because the shipped seed is a byte-copied artifact, so
@@ -42,8 +42,8 @@ its schema could in principle have drifted from what the initializers build; it 
 Path B is the one a user's database is actually created by: `app.py` calls
 `bootstrap_runtime_database()` (which copies the seed when `DB_FILE` is missing) before
 `run_all_initializers()`. Path B's database also arrives populated — 1,897 catalog exercises
-and 1,598 isolated-muscle rows — while every user-owned table starts empty. The one table the
-seed does not carry is `catalog_version`; the initializers add it.
+and 1,598 isolated-muscle rows — while every user-owned table starts empty. The initializers add
+`catalog_version` and `reset_generation` to the shipped tables.
 
 ### Two objects that neither path creates
 
@@ -173,7 +173,7 @@ erDiagram
 | `muscle_volumes` | `plan_id` | `volume_plans.id` | CASCADE |
 | `program_backup_items` | `backup_id` | `program_backups.id` | CASCADE |
 
-Every one is `ON DELETE CASCADE` with `ON UPDATE NO ACTION`. Fourteen of the nineteen tables
+Every one is `ON DELETE CASCADE` with `ON UPDATE NO ACTION`. Fifteen of the twenty tables
 have no foreign key at all.
 
 Two consequences worth stating outright, because they are load-bearing and non-obvious:
@@ -305,6 +305,32 @@ Records which shipped catalog the runtime database has absorbed. Single row.
 **PK** `id`, with `CHECK (id = 1)`. `content_hash` is a SHA-256 over the shipped catalog's rows;
 `upgrade_catalog_from_seed()` compares against it to decide whether an additive refresh is
 needed. Deliberately excluded from `OWNED_TABLES_DROP_ORDER` — it is catalog metadata.
+
+### Reset metadata
+
+#### `reset_generation`
+
+| Column | Type | Constraints |
+|---|---|---|
+| `id` | INTEGER | PRIMARY KEY, CHECK (id = 1) |
+| `generation` | TEXT | NOT NULL, validated as a lowercase UUID4 without hyphens |
+
+Startup creates and seeds this singleton in one transaction. A valid row survives a restart.
+Supported existing databases, including legacy layouts, go through the schema upgrade guard.
+It verifies a pre-upgrade backup before changing a populated file and rechecks the inspected
+state under the writer reservation. Startup replaces a missing or invalid value in a recognized
+table with a fresh generation. It refuses an incompatible layout. Requests never repair it.
+
+The server captures the generation before page data is read and publishes it on uncached
+HTML in the `ht-generation` meta tag and `X-HT-Generation` response header. Pages can
+render without this metadata if unavailable. This first step of #1029 does not yet enforce
+request headers. Program backups neither capture nor restore the generation.
+
+For rollback, close all app processes. Preserve the failed database and its sidecars together.
+Use the verified `data/auto_backup/pre_upgrade_*.db` copy for that exact upgrade, keep
+the original backup intact and restore a copy to the configured database path with no
+stale sidecars. Start the previous compatible version and verify the plan, log and catalog.
+Restoring the copy discards later edits from the active database.
 
 ### The program
 
@@ -741,7 +767,7 @@ exercise's AMRAP or EMOM settings survive a backup and restore. Two differences 
 
 After confirmation and the [snapshot check](APP_FLOW.md#the-erase-contract),
 `POST /erase-data` calls `erase_user_data()` in `utils/erase.py`. The writer clears
-16 of the 19 application tables. It starts with `workout_log` so logs go before their
+16 of the 20 application tables. It starts with `workout_log` so logs go before their
 plan rows, then follows `OWNED_TABLES_DROP_ORDER` in `utils/schema_registry.py` for
 the remaining tables. The deletes run in this order.
 
@@ -756,7 +782,8 @@ the remaining tables. The deletes run in this order.
 **Erase clears the Backup Center library** even when the current plan is empty.
 The tables stay in place. Erase resets their AUTOINCREMENT counters in `sqlite_sequence`
 when present. It keeps `exercises`, `exercise_isolated_muscles` and `catalog_version`,
-including custom exercises and catalog edits.
+including custom exercises and catalog edits. The generation is excluded from user-data
+detection and changes exactly once in the erase transaction, even on an empty erase.
 
 ### Historical protection indexes
 
@@ -771,6 +798,7 @@ Other statistics remain part of the preservation check.
 ### What the transaction verifies
 
 The writer checks for remaining user rows, their counters and the plan index before committing.
+It verifies the exact new generation separately. A rollback restores the original value.
 It compares digests of the other schema definitions, retained table content and unrelated
 counters. For ordinary tables the comparison includes the implicit row ID exposed
 by `_rowid_`. A custom column of that name can hide it. Tables declared `WITHOUT ROWID`

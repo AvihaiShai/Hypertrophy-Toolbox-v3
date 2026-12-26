@@ -19,9 +19,9 @@ paths:
 
 ## Schema
 
-> The full runtime schema is **19 tables**.
-> Four modules create them — `utils/db_initializer.py`, `utils/database.py`,
-> `utils/program_backup.py`, `utils/catalog_upgrade.py` — and `utils/schema_registry.py` adds one
+> The full runtime schema is **20 tables**.
+> Five modules create them — `utils/db_initializer.py`, `utils/database.py`,
+> `utils/program_backup.py`, `utils/catalog_upgrade.py`, `utils/reset_generation.py` — and `utils/schema_registry.py` adds one
 > column by `ALTER TABLE`. Field-level detail (every column, type, nullability, default, unique
 > constraint, index, CHECK, and the enforced-versus-by-convention relationship split) is in
 > [`docs/product/BACKEND_SCHEMA.md`](../../docs/product/BACKEND_SCHEMA.md), derived by PRAGMA from
