@@ -1215,26 +1215,34 @@ test.describe('Plan Generator v1.5.0 Features', () => {
   });
 
   test('generator API validates priority muscles limit', async ({ request }) => {
-    // Try to generate with too many priority muscles
-    const response = await request.post('/generate_starter_plan', {
-      data: {
-        training_days: 2,
-        environment: 'gym',
-        priority_muscles: ['Chest', 'Back', 'Shoulders', 'Arms', 'Legs'],
-        persist: false
-      }
-    });
-    
-    // Should either accept (with truncation) or return validation error
-    expect([200, 400]).toContain(response.status());
-    
-    if (response.ok()) {
-      const data = await response.json();
-      // If accepted, it should have truncated to max 2
-      if (data.data.metadata && data.data.metadata.priority_muscles) {
-        expect(data.data.metadata.priority_muscles.length).toBeLessThanOrEqual(2);
-      }
+    const plannedSets = async (priorityMuscles: string[]) => {
+      const response = await request.post('/generate_starter_plan', {
+        data: {
+          training_days: 2,
+          environment: 'gym',
+          priority_muscles: priorityMuscles,
+          persist: false
+        }
+      });
+      expect(response.status()).toBe(200);
+      const { data } = await response.json();
+      return Object.values<number>(data.sets_per_routine).reduce((sum, sets) => sum + sets, 0);
+    };
+
+    // The generator accepts a longer list and uses only the first two muscles.
+    // Each of these three adds sets to this plan on its own.
+    const none = await plannedSets([]);
+    const chest = await plannedSets(['Chest']);
+    const quadriceps = await plannedSets(['Quadriceps']);
+    for (const alone of [chest, quadriceps, await plannedSets(['Back'])]) {
+      expect(alone).toBeGreaterThan(none);
     }
+
+    // More than either muscle alone: both are used.
+    const firstTwo = await plannedSets(['Chest', 'Quadriceps']);
+    expect(firstTwo).toBeGreaterThan(Math.max(chest, quadriceps));
+    // A third muscle changes nothing.
+    expect(await plannedSets(['Chest', 'Quadriceps', 'Back'])).toBe(firstTwo);
   });
 });
 

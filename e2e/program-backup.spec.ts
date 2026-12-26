@@ -7,7 +7,7 @@ import {
   armMotion, armScroll, expectInstantVertical, noNamedMotion, observed, readMotion, readScroll, stationaryHover,
 } from './motion-feedback';
 import { randomUUID } from 'node:crypto';
-import type { Page, Route, TestInfo } from '@playwright/test';
+import type { APIRequestContext, Page, Route, TestInfo } from '@playwright/test';
 import { test, expect, ROUTES, SELECTORS, waitForPageReady, expectToast } from './fixtures';
 import { test as guardedTest } from './console-guard';
 import { setConfiguration, expectConfiguration } from './profile-state-fixture';
@@ -506,6 +506,25 @@ test.describe('Backup Center Page', () => {
 });
 
 test.describe('Program Backup API Integration', () => {
+  async function createBackup(request: APIRequestContext, label: string) {
+    const name = `${label} ${randomUUID()}`;
+    const response = await request.post(backupApi, { data: { name } });
+    expect(response.status()).toBe(200);
+    const payload = await response.json();
+    expect(payload).toMatchObject({ ok: true, status: 'success', data: { name } });
+    const id: number = payload.data.id;
+    expect(Number.isInteger(id) && id > 0, `a positive integer id, not ${id}`).toBe(true);
+    return { id, name };
+  }
+
+  async function expectReadable(request: APIRequestContext, backup: { id: number; name: string }) {
+    const response = await request.get(backupPath(backup.id));
+    expect(response.status()).toBe(200);
+    const payload = await response.json();
+    expect(payload).toMatchObject({ ok: true, status: 'success', data: backup });
+    expect(Array.isArray(payload.data.items), 'items is an array').toBe(true);
+  }
+
   test('GET /api/backups returns list', async ({ request }) => {
     const response = await request.get('/api/backups');
     expect(response.ok()).toBeTruthy();
@@ -542,31 +561,31 @@ test.describe('Program Backup API Integration', () => {
   });
 
   test('GET /api/backups/:id returns backup details', async ({ request }) => {
-    // First create a backup
-    const createResponse = await request.post('/api/backups', {
-      data: { name: 'Detail Test ' + Date.now() }
-    });
-    const createData = await createResponse.json();
-
-    if (createData.success && createData.data?.id) {
-      const detailResponse = await request.get(`/api/backups/${createData.data.id}`);
-      expect(detailResponse.ok()).toBeTruthy();
-      
-      const detailData = await detailResponse.json();
-      expect(detailData.data).toHaveProperty('items');
+    const created = await createBackup(request, 'Detail Test');
+    try {
+      await expectReadable(request, created);
+    } finally {
+      await request.delete(backupPath(created.id));
     }
   });
 
   test('DELETE /api/backups/:id deletes backup', async ({ request }) => {
-    // First create a backup
-    const createResponse = await request.post('/api/backups', {
-      data: { name: 'Delete Test ' + Date.now() }
-    });
-    const createData = await createResponse.json();
+    const kept = await createBackup(request, 'Keep Test');
+    try {
+      const doomed = await createBackup(request, 'Delete Test');
+      expect(doomed.id).not.toBe(kept.id);
+      await expectReadable(request, doomed);
 
-    if (createData.success && createData.data?.id) {
-      const deleteResponse = await request.delete(`/api/backups/${createData.data.id}`);
-      expect(deleteResponse.ok()).toBeTruthy();
+      const deleteResponse = await request.delete(backupPath(doomed.id));
+      expect(deleteResponse.status()).toBe(200);
+      expect(await deleteResponse.json()).toMatchObject({ ok: true, status: 'success' });
+
+      const goneResponse = await request.get(backupPath(doomed.id));
+      expect(goneResponse.status(), 'the deleted backup is gone').toBe(404);
+      expect(await goneResponse.json()).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
+      await expectReadable(request, kept);
+    } finally {
+      await request.delete(backupPath(kept.id));
     }
   });
 });
