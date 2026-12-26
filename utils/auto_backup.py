@@ -17,7 +17,7 @@ from utils.db_isolation import DatabaseIsolationError, require_database
 from utils.logger import get_logger
 from utils.plan_action_transaction import plan_action_transaction
 from utils.runtime_migration import MigrationError, assert_sound
-from utils.runtime_paths import ensure_directory, publish_without_overwrite
+from utils.runtime_paths import publish_without_overwrite
 from utils.schema_registry import OWNED_TABLES_DROP_ORDER
 from utils.schema_snapshot import schema_fingerprint
 
@@ -228,32 +228,17 @@ def create_startup_backup(*, require_user_data: bool = False) -> Path | None:
         return None
 
 
-def _create_missing_database(live: Path) -> bool:
-    """Create an empty database file unless a file is already there."""
-    ensure_directory(live.parent)
-    try:
-        os.close(os.open(live, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
-    except FileExistsError:
-        return False
-    return True
-
-
 @contextmanager
-def prepare_erase() -> Iterator[tuple[DatabaseHandler, Path | SnapshotSkip]]:
-    """Hold the writer reservation from the user-data check through the rebuild."""
+def prepare_erase() -> Iterator[tuple[DatabaseHandler | None, Path | SnapshotSkip]]:
+    """Hold the writer reservation from the user-data check through the last delete."""
     with ExitStack() as stack:
         try:
-            live = Path(utils.config.DB_FILE).resolve()
-            require_database(live, "back up the database")
-            created = _create_missing_database(live)
-            db = stack.enter_context(plan_action_transaction(existing_path=str(live)))
-            # Skip the snapshot only for the file created above, and only while this
-            # transaction shows it still empty. A file that appeared in its place is
-            # checked and copied like any other.
-            if created and not db.fetch_one("SELECT 1 FROM sqlite_schema LIMIT 1"):
-                logger.info("Skipping auto-backup: database file is missing")
-                result = SnapshotSkip.MISSING
+            live = _existing_database()
+            if live is None:
+                # Never touch a file that appeared after a missing-file check.
+                db, result = None, SnapshotSkip.MISSING
             else:
+                db = stack.enter_context(plan_action_transaction(existing_path=str(live)))
                 result = _snapshot(live, startup=False)
         except DatabaseIsolationError:
             raise

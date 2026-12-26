@@ -285,50 +285,45 @@ Science-Based Training and a separate Data Management panel.
 
 `POST /erase-data` requires `{"confirm": "ERASE_ALL_DATA"}` in the JSON body. A missing or incorrect
 confirmation, or a body that is not a JSON object, returns HTTP 400 `VALIDATION_ERROR` before any
-data changes. A confirmed request takes these steps.
+data changes. Erase clears user data only. Building and repairing the schema belongs to startup.
+A confirmed request reserves the database writer and takes these steps.
 
 1. Checks the user-state tables. If any holds a row, Erase saves and verifies a recovery
    snapshot in `auto_backup/` beside the database, regardless of the exercise count.
-2. Drops the 16 tables in `OWNED_TABLES_DROP_ORDER`.
-3. Reinitializes the schema.
+2. Deletes every row from the 16 tables in `OWNED_TABLES_DROP_ORDER`, children before parents,
+   with foreign keys enforced. It then resets those tables' ID counters. The tables stay. A
+   database converted from an older version carries a record that its plan rows came from that
+   conversion. Erase removes that record with the rows, as dropping the plan table used to.
+   Nothing else in the schema changes.
+3. Verifies the result, then commits. All 16 tables must be empty and none of their ID counters
+   may remain. The rest of the schema, the exercise catalog, the catalog version record, every
+   other table and every other ID counter must be unchanged. So a trigger or a foreign-key
+   cascade that changed anything else stops the erase.
 
-If the check or snapshot fails, Erase returns HTTP 500 `BACKUP_FAILED` before dropping any
-table. Home shows “The recovery snapshot failed. Your data was kept.” The previous snapshots
-stay intact.
+If the check or snapshot in step 1 fails, Erase returns HTTP 500 `BACKUP_FAILED` before deleting
+any row. Home shows “The recovery snapshot failed. Your data was kept.” The previous snapshots
+stay intact. A damaged database file gets the same reply and is left as it is, not quarantined.
 
-Steps 2 and 3 share one transaction. If either fails, Erase rolls both back and returns
-HTTP 500 `ERASE_ROLLED_BACK`. Home shows “The erase failed. Your data was kept.” A process
+Steps 2 and 3 share one transaction. Any failure before the commit returns HTTP 500
+`ERASE_ROLLED_BACK`. This includes a failed delete, a foreign-key failure, a rollback by SQLite
+itself and a failed check in step 3. Home shows “The erase failed. Your data was kept.” A process
 that stops before the commit leaves the old data in place too.
 
-Steps 2 and 3 run on one connection, which keeps no prepared statements so that SQLite checks
-every statement. Until they finish, SQLite refuses on that connection:
-
-- every statement that would start, commit or roll back a transaction or a savepoint, so no
-  setup step can commit part of the work;
-- every `PRAGMA` except `table_info`, `foreign_key_list` and `quick_check`, which only read,
-  so none can turn off or weaken the journal that a rollback needs;
-- every statement once the transaction is gone. SQLite can roll a transaction back by itself,
-  for example after a disk error, and Erase then reports `ERASE_ROLLED_BACK` even when a step
-  hides the error.
-
-This protection covers setup steps that work through that one connection. A step that opened a
-connection of its own would not be covered; no step does, and a test fails if one starts to.
-
-One setup step is optional. It links old workout-log rows to plan rows, logs its own errors and
-continues. Erase has just emptied both tables, so if it fails while the transaction is still
-open, Erase still completes with the full schema and returns HTTP 200.
-
 If the commit or the rollback itself fails, Erase returns HTTP 500 `INTERNAL_ERROR` with “The app
-could not confirm whether your data was erased.” The database then holds either all the old data
-or the complete empty schema.
+could not confirm whether your data was erased.”
 
-When the database file is missing, Erase creates an empty one and takes the same steps without
-a snapshot. The exercise catalog in the new file is empty. If a database appears at that path
-before Erase has reserved it, Erase treats it as an existing database: it snapshots a populated
-one and refuses a damaged one with `BACKUP_FAILED`. If the build fails, Erase returns
-`ERASE_ROLLED_BACK` and leaves the empty file. Pages that need tables then fail until another
-Erase succeeds or the app restarts. That restart builds the schema and loads the catalog. After
-a successful build, a restart does not refill the catalog.
+Erase does not rebuild or repair tables. A table with an older layout is cleared as it is, and
+the next start updates it. Two cases are refused with HTTP 409, and Home shows the message.
+
+- `NO_DATABASE`: the database file is missing, or holds no table at all. The message is “There
+  is no database to erase. Restart the app to set it up.” Erase creates and changes nothing. A
+  file that appears after Erase found none is left alone, and the reply is the same. After this
+  reply Home still reloads normally, but pages that need tables fail until the restart. The
+  restart builds the schema and loads the exercise catalog.
+- `DATABASE_INCOMPLETE`: at least one of the 16 tables is missing. A view with that name does
+  not count. The message is “The database is missing tables, so nothing was erased. Restart the
+  app, then try again.” In the tested cases, a restart creates the missing tables and Erase then
+  works.
 
 The reset removes workout plans and logs, progression goals, volume plans, Backup Center
 snapshots, body composition measurements, profile information, saved lifts, preferences,
@@ -338,16 +333,17 @@ calibration data and Fatigue Context settings. An existing exercise catalog stay
 Before confirmation, Cancel, Close, Escape and an outside click dismiss the dialog and return
 focus to Erase All Data. After confirmation the dialog keeps focus inside, shows “Erasing data…”
 and gives the client 30 seconds to receive a result. Home allows a fresh confirmation if the
-request never went out or returned a direct HTTP 400 `VALIDATION_ERROR` or HTTP 500
-`BACKUP_FAILED` or `ERASE_ROLLED_BACK`. A redirect, unexpected reply or expired wait after dispatch produces an
-unconfirmed result. A dispatched erase can
+request never went out or returned a direct HTTP 400 `VALIDATION_ERROR`, HTTP 409
+`NO_DATABASE` or `DATABASE_INCOMPLETE`, or HTTP 500 `BACKUP_FAILED` or `ERASE_ROLLED_BACK`. A
+redirect, unexpected reply or expired wait after dispatch produces an unconfirmed result. A
+dispatched erase can
 still complete after the wait ends. The result stays visible by Data Management and Erase stays
 unavailable on that document while the user checks their data or recovery backups.
 
 Home confirms completion after a direct HTTP 200 with the standard success response. The receipt
 shows the exact `data/auto_backup/<filename>` or explains why Erase skipped the snapshot.
-On a skip, `data.auto_backup` is `null` and `data.auto_backup_skipped` is `empty` (no user rows),
-`missing` (no database file) or `testing` (`TESTING=1`). The optional banner at the top of
+On a skip, `data.auto_backup` is `null` and `data.auto_backup_skipped` is `empty` (no user rows)
+or `testing` (`TESTING=1`). The optional banner at the top of
 Home also names the snapshot when available. Restoring a pre-erase snapshot requires manually
 replacing the SQLite file. [Startup snapshot](#startup-snapshot).
 

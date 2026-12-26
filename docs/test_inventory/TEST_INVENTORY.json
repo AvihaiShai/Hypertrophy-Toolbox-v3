@@ -104,7 +104,7 @@
       {
         "in_required_functional_set": false,
         "spec": "erase-flow.spec.ts",
-        "tests": 38
+        "tests": 39
       },
       {
         "in_required_functional_set": true,
@@ -253,10 +253,10 @@
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1376
+    "total_tests": 1377
   },
   "pytest": {
-    "collected_deterministic": 7563,
+    "collected_deterministic": 7552,
     "deterministic_files": 200,
     "environment_dependent_files": [
       {
@@ -275,7 +275,7 @@
       },
       {
         "file": "tests/test_app_factory.py",
-        "tests": 46
+        "tests": 48
       },
       {
         "file": "tests/test_auto_backup.py",
@@ -498,8 +498,8 @@
         "tests": 15
       },
       {
-        "file": "tests/test_erase_data_rebuild.py",
-        "tests": 66
+        "file": "tests/test_erase_data_outcomes.py",
+        "tests": 53
       },
       {
         "file": "tests/test_error_page_contract.py",

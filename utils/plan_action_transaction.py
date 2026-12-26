@@ -14,13 +14,8 @@ def plan_action_transaction(*, existing_path: str | None = None) -> Iterator[Dat
 
     Erase must inspect the original file before any change. Like schema
     migration, it must never create a replacement or quarantine a bad source.
-    Its connection keeps no prepared statements, so that the check Erase sets
-    on it sees every statement.
     """
-    with (
-        DatabaseHandler(existing_path, migration=True, statement_cache=False)
-        if existing_path else DatabaseHandler()
-    ) as db:
+    with (DatabaseHandler(existing_path, migration=True) if existing_path else DatabaseHandler()) as db:
         connection = db.connection
         timeout_ms = connection.execute("PRAGMA busy_timeout").fetchone()[0]
         deadline = monotonic() + timeout_ms / 1000

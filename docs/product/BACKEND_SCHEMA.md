@@ -739,9 +739,11 @@ exercise's AMRAP or EMOM settings survive a backup and restore. Two differences 
 
 ## What an erase actually destroys
 
-`POST /erase-data` calls `drop_all_owned_tables()`, which drops every table in
-`OWNED_TABLES_DROP_ORDER` (`utils/schema_registry.py`) in FK-safe order, then reinitializes.
-That list is:
+`POST /erase-data` calls `erase_user_data()` in `utils/erase.py`. It deletes the rows of every
+table in `OWNED_TABLES_DROP_ORDER` (`utils/schema_registry.py`) in FK-safe order and resets
+those tables' ID counters. The tables themselves stay. It also drops the plan protection index
+`ix_953_plan_order_v1` if a converted database carries it, as dropping `user_selection` used
+to. That list is:
 
 `program_backup_items`, `program_backups`, `ignored_calibration_transfers`,
 `exercise_transfer_ratios`, `learned_strength_calibrations`, `user_calibration_settings`,
@@ -750,18 +752,20 @@ That list is:
 `volume_plans`, `workout_log`.
 
 Sixteen of the nineteen tables. **This includes the Backup Center library** — `program_backups`
-and `program_backup_items` are the first two dropped. Saved programs disappear from the
+and `program_backup_items` are the first two cleared. Saved programs disappear from the
 library even when `user_selection` is empty.
 
-The three tables an erase does **not** drop are `exercises`, `exercise_isolated_muscles`, and
+The three tables an erase does **not** clear are `exercises`, `exercise_isolated_muscles`, and
 `catalog_version` — the shipped catalog, which is reinstalled content rather than user data.
 
 If any of the 16 tables holds a row, Erase requires a verified whole-database snapshot
-in `auto_backup/` beside the database before the first drop, regardless of catalog size.
-A failed check or copy stops Erase. The drops and the schema rebuild commit together,
-so a failure in either rolls back both. Erase skips the snapshot and rotation when the
-database is missing, all user-state tables are empty or `TESTING=1`. Restore the SQLite
-copy by hand.
+in `auto_backup/` beside the database before the first delete, regardless of catalog size.
+A failed check or copy stops Erase. The deletes and the counter reset run in one transaction.
+Before the commit, Erase verifies that the 16 tables and their counters are empty and that
+nothing else changed. A failure rolls everything back. Erase skips the snapshot and rotation
+when all user-state tables are empty or `TESTING=1`. It refuses a missing database
+(`NO_DATABASE`) or a missing table (`DATABASE_INCOMPLETE`); see
+[the erase contract](APP_FLOW.md#the-erase-contract). Restore the SQLite copy by hand.
 
 ---
 

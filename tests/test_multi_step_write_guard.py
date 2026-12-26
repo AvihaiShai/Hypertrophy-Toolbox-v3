@@ -81,10 +81,9 @@ Limitations: the check cannot see
   with ``INSERT``, ``UPDATE``, ``DELETE`` or ``REPLACE``. A ``WITH``-prefixed
   write or DDL that passes ``commit=False`` outside an explicit transaction is
   saved at once, and the check accepts it. So it accepts
-  ``drop_all_owned_tables`` even if its ``plan_action_transaction()`` wrapper
-  in ``erase_data`` were removed; that case is covered by the function's
-  runtime refusal outside a transaction and by
-  ``tests/test_erase_data_atomicity.py``;
+  ``drop_all_owned_tables`` outside any transaction; that case is covered by
+  the function's runtime refusal outside a transaction, tested in
+  ``tests/test_schema_registry.py``;
 - a read or other statement that is not a write, sent through
   ``execute_query()`` without ``commit=False`` between deferred writes: the
   call commits the pending writes, even inside ``plan_action_transaction()``,
@@ -145,11 +144,11 @@ _SCHEMA_UPGRADE_THEN_INITIALIZERS = (
 _SCHEMA_INITIALIZER = (
     "Schema setup (review record: Outside the fix list). Runs at startup, one committed "
     "statement at a time, except inside migration_transaction during a layout rebuild or a "
-    "protected-catalog upgrade, which commits once. Erase runs it inside the transaction that "
-    "drops the tables (#1026). Each statement can be re-run, and at "
+    "protected-catalog upgrade, which commits once. Since #1026 Erase runs no schema setup. "
+    "Each statement can be re-run, and at "
     "startup of an existing database that holds rows, a pending table, column or layout change "
-    "runs behind the verified pre-upgrade backup (a first launch from the seed and the rebuild "
-    "in Erase do not use that backup); the owner exempted schema setup by function name."
+    "runs behind the verified pre-upgrade backup (a first launch from the seed does not use "
+    "that backup); the owner exempted schema setup by function name."
 )
 _EXCLUSIVE_BRANCHES = (
     "Safe as it is (review record). One write per call: its writes sit in mutually exclusive "

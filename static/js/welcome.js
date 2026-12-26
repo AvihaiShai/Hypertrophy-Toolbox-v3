@@ -13,11 +13,12 @@
         refused: 'The erase request was rejected. Your data was not erased by this request.',
         backupFailed: 'The recovery snapshot failed. Your data was kept.',
         rolledBack: 'The erase failed. Your data was kept.',
+        noDatabase: 'There is no database to erase. Restart the app to set it up.',
+        incomplete: 'The database is missing tables, so nothing was erased. Restart the app, then try again.',
         unknown: 'The app could not confirm whether your data was erased. Check your workout plan, logs or recovery backups before trying again.'
     };
     const SKIP_MESSAGES = new Map([
         ['empty', 'No backup was needed because there was no user data.'],
-        ['missing', 'No backup was created because there was no database file.'],
         ['testing', 'Backups are disabled in test mode.']
     ]);
 
@@ -80,6 +81,12 @@
                 }
                 if (status === 500 && error.code === 'ERASE_ROLLED_BACK') {
                     return { type: 'rolledBack' };
+                }
+                if (status === 409 && error.code === 'NO_DATABASE') {
+                    return { type: 'noDatabase' };
+                }
+                if (status === 409 && error.code === 'DATABASE_INCOMPLETE') {
+                    return { type: 'incomplete' };
                 }
                 return { type: 'unknown' };
             }

@@ -7,7 +7,7 @@ route: it requires ``confirm == "ERASE_ALL_DATA"`` and snapshots before wiping.
 
 These drive the module-level app on a seeded scratch database. Only the
 rejection paths are covered, deliberately: the guard returns before
-``prepare_erase()`` and before ``drop_all_owned_tables()``, so nothing
+``prepare_erase()`` and before ``erase_user_data()``, so nothing
 here can erase anything.
 """
 import pytest

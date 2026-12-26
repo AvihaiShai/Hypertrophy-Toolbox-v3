@@ -1,23 +1,20 @@
-"""Erase All Data's drop phase is all-or-nothing (#957, N3).
+"""Erase All Data's deletes are all-or-nothing (#957, N3; #1026).
 
-``erase_data()`` drops every owned table, then rebuilds the schema. These tests
-force one ``DROP TABLE`` to fail with a real SQLite error and check, on a fresh
-connection, that every owned table and every row is still there and that the
-rebuild never ran.
+``erase_data()`` clears every owned table in one transaction. These tests force
+one ``DELETE`` to fail with a real SQLite error and check, on a fresh
+connection, that every owned table and every row is still there.
 
-A trigger cannot abort ``DROP TABLE``, so the failure comes from a foreign-key
-guard created in this test's own database only: a row that references a
-``user_selection`` row with no ``ON DELETE`` action. With ``foreign_keys = ON``
-the implicit ``DELETE`` that ``DROP TABLE user_selection`` performs fails with
-``sqlite3.IntegrityError``, after ``program_backups`` has already been dropped
-in the same request.
+The failure comes from a foreign-key guard created in this test's own database
+only: a row that references a ``user_selection`` row with no ``ON DELETE``
+action. With ``foreign_keys = ON``, ``DELETE FROM main.user_selection`` fails
+with ``sqlite3.IntegrityError``, after ``program_backups`` has already been
+cleared in the same request.
 """
 from __future__ import annotations
 
 import importlib
 import logging
 import sqlite3
-from collections.abc import Iterator
 from contextlib import closing
 from dataclasses import dataclass
 from types import ModuleType
@@ -29,7 +26,7 @@ from utils.database import DatabaseHandler
 from utils.schema_registry import OWNED_TABLES_DROP_ORDER
 
 ERASE_BODY = {"confirm": "ERASE_ALL_DATA"}
-ERASE_MESSAGE = "All data has been erased and tables reinitialized successfully."
+ERASE_MESSAGE = "All data has been erased."
 FAILING_TABLE = "user_selection"
 GUARD_TABLE = "erase_fk_guard"
 
@@ -205,22 +202,15 @@ def statements(monkeypatch: pytest.MonkeyPatch) -> list[ExecutedStatement]:
     return executed
 
 
-@pytest.fixture
-def rebuild_calls(app_module: ModuleType, monkeypatch: pytest.MonkeyPatch) -> Iterator[list[dict[str, Any]]]:
-    """Record the schema rebuild while still running the real one."""
-    calls: list[dict[str, Any]] = []
-    original = app_module.run_all_initializers
-
-    def spy(**kwargs: Any) -> None:
-        calls.append(kwargs)
-        original(**kwargs)
-
-    monkeypatch.setattr(app_module, "run_all_initializers", spy)
-    yield calls
+def _deletes(executed: list[ExecutedStatement]) -> list[ExecutedStatement]:
+    return [record for record in executed if record.query.startswith("DELETE FROM main.")]
 
 
-def _drops(executed: list[ExecutedStatement]) -> list[ExecutedStatement]:
-    return [record for record in executed if record.query.startswith("DROP TABLE")]
+def _schema_statements(executed: list[ExecutedStatement]) -> list[str]:
+    return [
+        record.query for record in executed
+        if record.query.lstrip().upper().startswith(("CREATE", "ALTER", "DROP"))
+    ]
 
 
 def _without_request_id(payload: Any) -> dict[str, Any]:
@@ -233,13 +223,13 @@ def _without_request_id(payload: Any) -> dict[str, Any]:
     return body
 
 
-def test_drop_order_puts_backups_before_the_guarded_table():
-    """Precondition: the forced failure happens after program_backups is dropped."""
+def test_delete_order_puts_backups_before_the_guarded_table():
+    """Precondition: the forced failure happens after program_backups is cleared."""
     assert OWNED_TABLES_DROP_ORDER.index("program_backups") < OWNED_TABLES_DROP_ORDER.index(FAILING_TABLE)
 
 
-def test_failed_drop_leaves_every_owned_table_and_row(
-    client, test_db_path, statements, rebuild_calls, caplog
+def test_failed_delete_leaves_every_owned_table_and_row(
+    client, test_db_path, statements, caplog
 ):
     _seed_with_guard(test_db_path)
     before = _owned_table_state(test_db_path)
@@ -270,36 +260,34 @@ def test_failed_drop_leaves_every_owned_table_and_row(
     assert exc_info[0] is sqlite3.IntegrityError
     assert str(exc_info[1]) == "FOREIGN KEY constraint failed"
 
-    # The earlier drops, program_backups among them, really ran first.
+    # The earlier deletes, program_backups among them, really ran first.
     failing_index = OWNED_TABLES_DROP_ORDER.index(FAILING_TABLE)
-    drops = _drops(statements)
-    assert [record.query for record in drops] == [
-        f"DROP TABLE IF EXISTS {table}" for table in OWNED_TABLES_DROP_ORDER[: failing_index + 1]
+    deletes = _deletes(statements)
+    assert [record.query for record in deletes] == [
+        f"DELETE FROM main.{table}" for table in OWNED_TABLES_DROP_ORDER[: failing_index + 1]
     ]
-    assert "DROP TABLE IF EXISTS program_backups" in [record.query for record in drops[:-1]]
-    assert all(record.error is None for record in drops[:-1])
-    assert isinstance(drops[-1].error, sqlite3.IntegrityError)
+    assert "DELETE FROM main.program_backups" in [record.query for record in deletes[:-1]]
+    assert all(record.error is None for record in deletes[:-1])
+    assert isinstance(deletes[-1].error, sqlite3.IntegrityError)
 
-    # No rebuild after a failed drop phase.
-    assert rebuild_calls == []
+    # Erase changes no schema, before or after the failure.
+    assert _schema_statements(statements) == []
 
     # Fresh connection: every owned table and every row is as it was.
     after = _owned_table_state(test_db_path)
-    missing = sorted(set(before) - set(after))
-    assert missing == [], f"tables dropped despite the failure: {missing}"
     assert after == before
 
-    # The drops ran inside one explicit transaction on one connection.
-    assert len({record.connection_id for record in drops}) == 1
-    assert all(record.in_transaction for record in drops)
+    # The deletes ran inside one explicit transaction on one connection.
+    assert len({record.connection_id for record in deletes}) == 1
+    assert all(record.in_transaction and record.commit is False for record in deletes)
 
 
 def test_erase_succeeds_after_the_guard_row_is_removed(
-    client, test_db_path, statements, rebuild_calls
+    client, test_db_path, statements
 ):
     _seed_with_guard(test_db_path)
     assert client.post("/erase-data", json=ERASE_BODY).status_code == 500
-    assert rebuild_calls == []
+    before = _owned_table_state(test_db_path)
 
     with closing(_connect(test_db_path)) as connection:
         connection.execute(f"DELETE FROM {GUARD_TABLE}")
@@ -316,15 +304,20 @@ def test_erase_succeeds_after_the_guard_row_is_removed(
         "data": {"auto_backup": None, "auto_backup_skipped": "testing"},
         "message": ERASE_MESSAGE,
     }
-    assert [list(call) for call in rebuild_calls] == [["db"]]
-    # The drop phase; the rebuild that follows issues drops of its own.
-    second_drops = _drops(statements[first_request:])[: len(OWNED_TABLES_DROP_ORDER)]
-    assert [record.query for record in second_drops] == [
-        f"DROP TABLE IF EXISTS {table}" for table in OWNED_TABLES_DROP_ORDER
+    second = statements[first_request:]
+    assert [record.query for record in _deletes(second)] == [
+        *(f"DELETE FROM main.{table}" for table in OWNED_TABLES_DROP_ORDER),
+        "DELETE FROM main.sqlite_sequence WHERE lower(name) IN ("
+        + ", ".join(f"'{table}'" for table in OWNED_TABLES_DROP_ORDER) + ")",
     ]
+    # The one schema statement removes the record of a converted plan, if there is one.
+    assert _schema_statements(second) == ["DROP INDEX IF EXISTS main.ix_953_plan_order_v1"]
 
+    # Every table is still there, as it was defined, and empty.
     after = _owned_table_state(test_db_path)
-    assert sorted(after) == sorted(OWNED_TABLES_DROP_ORDER)
+    assert {table: sql for table, (sql, _rows) in after.items()} == {
+        table: sql for table, (sql, _rows) in before.items()
+    }
     assert {table: rows for table, (_sql, rows) in after.items() if rows} == {}
     with closing(sqlite3.connect(test_db_path)) as connection:
         exercise = connection.execute(

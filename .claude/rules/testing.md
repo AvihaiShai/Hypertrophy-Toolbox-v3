@@ -45,8 +45,8 @@ every one — `utils/database.py` defaults `FLASK_DEBUG` to `'1'`, selecting
 `schema_template` builds it once per worker and `app` copies the file. The copy
 is only sound because DELETE mode leaves no `-wal` sidecar; the fixture asserts
 that, since a switch to WAL would otherwise yield a silently partial schema. The
-erase-data route still calls the real initializers — that path is asserting they
-work.
+erase-data route does not build schema. `schema_template` and the runtime-init
+tests exercise the real initializers.
 
 ## DB patching pattern — critical
 Tests swap DB by **assigning** `utils.config.DB_FILE` (never importing the value):

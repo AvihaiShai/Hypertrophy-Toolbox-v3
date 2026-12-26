@@ -16,7 +16,7 @@ from utils.auto_backup import (  # noqa: E402
     SnapshotError, SnapshotSkip, describe_quarantine, describe_snapshot, prepare_erase,
 )
 from utils.db_isolation import RunCheck  # noqa: E402
-from utils.schema_registry import drop_all_owned_tables, run_all_initializers  # noqa: E402
+from utils.erase import IncompleteDatabase, NoDatabase, erase_user_data  # noqa: E402
 from routes.workout_log import workout_log_bp  # noqa: E402
 from routes.weekly_summary import weekly_summary_bp  # noqa: E402
 from routes.session_summary import session_summary_bp  # noqa: E402
@@ -30,8 +30,7 @@ from routes.body_composition import body_composition_bp  # noqa: E402
 from routes.volume_splitter import volume_splitter_bp  # noqa: E402
 from routes.program_backup import program_backup_bp  # noqa: E402
 from routes.fatigue import fatigue_bp  # noqa: E402
-from collections.abc import Iterator, Mapping  # noqa: E402
-from contextlib import contextmanager  # noqa: E402
+from collections.abc import Mapping  # noqa: E402
 from datetime import datetime  # noqa: E402
 from threading import Lock  # noqa: E402
 from typing import Any  # noqa: E402
@@ -48,7 +47,6 @@ from utils.routine_labels import routine_label  # noqa: E402
 from utils.runtime_init import init_runtime, should_initialize_runtime  # noqa: E402
 from utils.version import APP_VERSION  # noqa: E402
 import os  # noqa: E402
-import sqlite3  # noqa: E402
 import sys  # noqa: E402
 
 # The frozen build's long-cache window. Named rather than inlined so the tests
@@ -171,62 +169,10 @@ def inject_recovery_notice():
 
 
 _erase_lock = Lock()
-# The only PRAGMAs the drops and the schema setup need, all of which only read. The
-# setup steps run the first two. SQLite runs quick_check itself when ALTER TABLE adds
-# a column that has a CHECK constraint.
-_SETUP_PRAGMAS = frozenset({"table_info", "foreign_key_list", "quick_check"})
 
 
 class EraseRolledBack(Exception):
     """Erase failed before its commit, so the caller's rollback leaves the old data."""
-
-
-@contextmanager
-def _one_transaction(db: DatabaseHandler) -> Iterator[None]:
-    """Let the block change the database only inside the caller's open transaction.
-
-    Until the block ends, SQLite refuses on this connection:
-    - every statement that starts, commits or rolls back a transaction or a savepoint;
-    - every PRAGMA except the reads in _SETUP_PRAGMAS, so none can turn off or
-      weaken the journal that a rollback depends on;
-    - every statement at all once the transaction is gone. SQLite can roll back by
-      itself, for example after an I/O error, and a step may hide that error.
-
-    This holds for steps that work through this one connection, which must keep no
-    prepared statements: SQLite checks a statement when it prepares it. A step that
-    opens a connection of its own is not covered.
-    """
-    connection = db.connection
-    if not connection.in_transaction:
-        raise RuntimeError("_one_transaction requires an open transaction")
-
-    def authorize(action: int, detail: object, *_more: object) -> int:
-        ends_or_starts = action in (sqlite3.SQLITE_TRANSACTION, sqlite3.SQLITE_SAVEPOINT)
-        if ends_or_starts or not connection.in_transaction:
-            return sqlite3.SQLITE_DENY
-        if action == sqlite3.SQLITE_PRAGMA and str(detail).lower() not in _SETUP_PRAGMAS:
-            return sqlite3.SQLITE_DENY
-        return sqlite3.SQLITE_OK
-
-    connection.set_authorizer(authorize)
-    try:
-        yield
-        if not connection.in_transaction:
-            raise RuntimeError("SQLite rolled the transaction back and a step hid the error")
-    finally:
-        connection.set_authorizer(None)
-
-
-def _drop_and_rebuild(db: DatabaseHandler) -> None:
-    """Replace the user-state tables inside the caller's open transaction."""
-    try:
-        with _one_transaction(db):
-            drop_all_owned_tables(db)
-            run_all_initializers(db=db)
-    except Exception as error:
-        logger.exception("Error erasing data")
-        # Nothing committed above. The data was kept once the caller's rollback succeeds.
-        raise EraseRolledBack from error
 
 
 def erase_data():
@@ -238,20 +184,38 @@ def erase_data():
             400,
         )
     try:
-        # The drops and the rebuild commit together when this block ends.
+        # The deletes commit together when this block ends. Startup owns the schema.
         with _erase_lock, prepare_erase() as (db, snapshot):
-            _drop_and_rebuild(db)
+            if db is None:
+                # Nothing is created here, so a file that appears now is left alone.
+                raise NoDatabase
+            try:
+                erase_user_data(db)
+            except (NoDatabase, IncompleteDatabase):
+                raise
+            except Exception as error:
+                logger.exception("Error erasing data")
+                # Nothing has committed. The data was kept once the rollback succeeds.
+                raise EraseRolledBack from error
 
         if isinstance(snapshot, SnapshotSkip):
             data = {"auto_backup": None, "auto_backup_skipped": snapshot.value}
         else:
             data = {"auto_backup": describe_snapshot(snapshot)}
-        return jsonify(success_response(
-            data=data,
-            message='All data has been erased and tables reinitialized successfully.'
-        ))
+        return jsonify(success_response(data=data, message='All data has been erased.'))
     except SnapshotError:
         return error_response("BACKUP_FAILED", "The recovery snapshot failed. Your data was kept.", 500)
+    except NoDatabase:
+        return error_response(
+            "NO_DATABASE", "There is no database to erase. Restart the app to set it up.", 409,
+        )
+    except IncompleteDatabase:
+        logger.exception("Erase refused an incomplete database")
+        return error_response(
+            "DATABASE_INCOMPLETE",
+            "The database is missing tables, so nothing was erased. Restart the app, then try again.",
+            409,
+        )
     except EraseRolledBack:
         return error_response("ERASE_ROLLED_BACK", "The erase failed. Your data was kept.", 500)
     except Exception:

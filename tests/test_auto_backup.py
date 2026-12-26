@@ -408,80 +408,94 @@ def test_erase_protects_profile_even_with_a_small_catalog(client, test_db_path, 
     assert _profile_ages(live) == []
 
 
-@pytest.mark.parametrize("reason", ["testing", "missing"])
-def test_erase_reports_deliberate_skip(
-    erase_app, tmp_path, catalog_db_path, monkeypatch, reason, caplog
-):
+def test_erase_reports_deliberate_skip(erase_app, tmp_path, catalog_db_path, monkeypatch, caplog):
     live = tmp_path / "database.db"
     monkeypatch.setattr(utils.config, "DB_FILE", str(live))
-    if reason == "testing":
-        shutil.copyfile(catalog_db_path, live)
-        _insert_one_row(live, "user_profile")
-    else:
-        monkeypatch.delenv("TESTING")
+    shutil.copyfile(catalog_db_path, live)
+    _insert_one_row(live, "user_profile")
     caplog.set_level(logging.DEBUG, logger="hypertrophy_toolbox")
 
     response = erase_app.test_client().post("/erase-data", json=ERASE_BODY)
 
     assert response.status_code == 200
-    assert response.get_json()["data"] == {"auto_backup": None, "auto_backup_skipped": reason}
+    assert response.get_json()["data"] == {"auto_backup": None, "auto_backup_skipped": "testing"}
     assert _profile_ages(live) == []
     assert not (tmp_path / "auto_backup").exists()
     records = _auto_backup_records(caplog)
     assert records and all(record.levelno < logging.WARNING for record in records)
 
 
-def _appear_before_erase_opens(monkeypatch, publish) -> list[str]:
-    """Run ``publish`` after Erase has found no database and just before it opens one."""
-    import utils.plan_action_transaction as reservation
+def test_erase_with_no_database_file_creates_nothing_and_says_so(
+    erase_app, tmp_path, monkeypatch, caplog
+):
+    live = tmp_path / "database.db"
+    monkeypatch.setattr(utils.config, "DB_FILE", str(live))
+    monkeypatch.delenv("TESTING")
+    caplog.set_level(logging.DEBUG, logger="hypertrophy_toolbox")
 
-    opened: list[str] = []
+    response = erase_app.test_client().post("/erase-data", json=ERASE_BODY)
 
-    class Handler(DatabaseHandler):
-        def __init__(self, database_path=None, **kwargs):
-            if not opened:
-                opened.append(str(database_path))
-                publish()
-            super().__init__(database_path, **kwargs)
-
-    monkeypatch.setattr(reservation, "DatabaseHandler", Handler)
-    return opened
+    assert response.status_code == 409
+    assert response.get_json()["error"]["code"] == "NO_DATABASE"
+    assert _listing(tmp_path) == []
+    records = _auto_backup_records(caplog)
+    assert records and all(record.levelno < logging.WARNING for record in records)
 
 
-def test_database_that_appears_while_erase_finds_none_is_snapshotted_and_erased(
+def _appear_after_erase_finds_none(monkeypatch, publish) -> list[str]:
+    """Run ``publish`` just after Erase has looked for the database and found none."""
+    look = auto_backup._existing_database
+    found: list[str] = []
+
+    def look_then_publish():
+        live = look()
+        found.append(str(live))
+        publish()
+        return live
+
+    monkeypatch.setattr(auto_backup, "_existing_database", look_then_publish)
+    return found
+
+
+def test_database_that_appears_after_erase_finds_none_is_left_alone_and_not_called_erased(
     erase_app, tmp_path, catalog_db_path, monkeypatch
 ):
-    """It used to be rebuilt in place with no snapshot and reported as erased, rows intact."""
+    """Erase used to rebuild such a file in place, without a snapshot, and report an erase."""
     live = tmp_path / "database.db"
     populated = tmp_path / "published.db"
     shutil.copyfile(catalog_db_path, populated)
     _insert_one_row(populated, "user_profile")
     monkeypatch.setattr(utils.config, "DB_FILE", str(live))
     monkeypatch.delenv("TESTING")
-    opened = _appear_before_erase_opens(monkeypatch, lambda: shutil.copyfile(populated, live))
+    found = _appear_after_erase_finds_none(monkeypatch, lambda: shutil.copyfile(populated, live))
 
-    snapshot = _erase_with_snapshot(erase_app.test_client(), live)
+    response = erase_app.test_client().post("/erase-data", json=ERASE_BODY)
 
-    assert opened == [str(live)]
-    assert _profile_ages(snapshot) == [30]
-    assert _profile_ages(live) == []
+    assert found == ["None"]
+    assert response.status_code == 409
+    assert response.get_json()["error"]["code"] == "NO_DATABASE"
+    assert live.read_bytes() == populated.read_bytes()
+    assert _profile_ages(live) == [30]
+    # No snapshot folder, no sidecar and no quarantined copy beside it.
+    assert not (tmp_path / "auto_backup").exists()
+    assert [name for name in _listing(tmp_path) if name.startswith("database.db")] == ["database.db"]
 
 
-def test_damaged_file_that_appears_while_erase_finds_none_is_refused_and_left_alone(
+def test_damaged_file_that_appears_after_erase_finds_none_is_left_alone(
     erase_app, tmp_path, monkeypatch
 ):
     live = tmp_path / "database.db"
     damaged = b"not a database " * 100
     monkeypatch.setattr(utils.config, "DB_FILE", str(live))
     monkeypatch.delenv("TESTING")
-    opened = _appear_before_erase_opens(monkeypatch, lambda: live.write_bytes(damaged))
+    found = _appear_after_erase_finds_none(monkeypatch, lambda: live.write_bytes(damaged))
 
     response = erase_app.test_client().post("/erase-data", json=ERASE_BODY)
 
-    assert opened == [str(live)]
-    assert response.status_code == 500
-    assert response.get_json()["error"]["code"] == "BACKUP_FAILED"
-    # Not rebuilt, and not moved aside as a quarantined copy either.
+    assert found == ["None"]
+    assert response.status_code == 409
+    assert response.get_json()["error"]["code"] == "NO_DATABASE"
+    # Not opened, not rebuilt, and not moved aside as a quarantined copy either.
     assert live.read_bytes() == damaged
     assert _listing(tmp_path) == ["database.db"]
 
