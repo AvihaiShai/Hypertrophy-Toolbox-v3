@@ -69,30 +69,46 @@ High risk and needs full verification.
 
 ### Review rounds at Elevated and High risk
 
-These rules apply to the author and the reviewer, whichever agent holds each role. They
-aim at one full review followed by one round of fixes. A review round is all the reviews
-of one revision taken together, whatever the number of reviewers or findings.
+These rules apply to the author and the reviewer, whichever agent holds each role. A
+review round is all the reviews of one revision taken together, whatever the number of
+reviewers or findings. A PR gets at most two.
 
-- **Prefer a design that refuses by default.** When a change protects a boundary, such
-  as which database, server, file or rows an operation may reach, prefer one shared
-  check that allows only what is known to be safe. A design that blocks unsafe paths
-  one by one leaves open every path nobody listed. If the change has to list paths,
-  say why in the PR.
-- **The first review covers the whole behavior.** The reviewer checks the changed
+- **A finding blocks only if it shows one of these:** data lost, corrupted or exposed;
+  a wrong result or a broken operation in supported use, meaning a state the app or its
+  documented commands can produce; an agreed acceptance criterion that is not met;
+  broken database isolation; or a required check or test that is weakened or can pass
+  when it should fail. The author records any other finding in one line under Known
+  limits in the PR description. It then counts as resolved, and it gets no follow-up
+  issue unless the owner asks for one.
+- **Round 1 covers the whole behavior.** The reviewer checks the changed
   behavior, its assumptions, every other way to reach the same effect and what happens
-  when a step fails, not only the lines in the diff. The findings come back as one list.
-- **Fix the class, not only the reported case.** Before pushing a fix, the author looks
-  for the same defect on every sibling path and fixes those too. The reply to the
-  review lists the paths checked, so that the next review can check the list.
+  when a step fails, not only the lines in the diff. The findings come back as one list
+  that marks each one as blocking or not.
+- **Fix the class of a blocking finding, not only the reported case.** Before pushing a
+  fix, the author looks for the same defect on every sibling path and fixes those too.
+  The reply to the review lists the paths checked, so that round 2 can check the list.
 - **Each fixed case in code gets a test** that fails without the fix: the reported case
   and every sibling found. One parameterized test may cover several cases, as long as
   each case fails without the fix.
-- **A third round of the same kind stops the patching.** When a review round finds
-  a defect of a kind that two earlier rounds also found, the author stops fixing cases
-  of that kind. The author gives the owner the alternatives, such as another design or
-  a narrower scope, with their trade-offs and a recommendation, and the owner decides.
+- **One push per round.** The author pushes all the fixes for a round together, once
+  their affected tests pass.
+- **Round 2 checks the fixes** and anything they broke. It does not reopen other scope
+  or ask for optional improvements. A later check that the final revision holds no other
+  change, for example after a merge from `main`, is not a third round.
+- **A blocking finding after round 2 stops the patching.** The author gives the owner
+  the alternatives, such as another design or a narrower scope, with their trade-offs
+  and a recommendation, and the owner decides.
 
-In the PR's verification notes, give the number of review rounds that raised a finding.
+**At High risk, the reviewer checks the approach before implementation.** The author
+describes in a few lines what will change, how it can fail and what counts as done, and
+the independent reviewer replies once. This adds no document, reviewer or owner approval.
+When the change protects a boundary, such as which database, server, file or rows an
+operation may reach, prefer one shared check that allows only what is known to be safe.
+A design that blocks unsafe paths one by one leaves open every path nobody listed. If
+the change has to list paths, say why in the PR.
+
+In the PR's verification notes, give the number of review rounds that raised a blocking
+finding.
 
 ## Change-type → gates table
 
@@ -251,7 +267,9 @@ selection, and `/verify-suite`. At every tier, do not start one until both of th
   High risk, assume the other agent will review unless the owner explicitly says
   otherwise. At Small and Standard, the planned reviews are your own and any the owner
   has asked for.
-- **Every finding is resolved,** including the ones you found yourself.
+- **Every finding is resolved,** including the ones you found yourself. A finding that
+  does not block is resolved once it is recorded under Known limits, as
+  [review rounds](#review-rounds-at-elevated-and-high-risk) describes.
 
 Until then, run only the affected tests, alongside the CI that each push starts. Affected
 tests cover the edit being checked: the tests of the code that edit touched. They may
