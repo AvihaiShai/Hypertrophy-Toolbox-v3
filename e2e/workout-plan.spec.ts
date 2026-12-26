@@ -1229,11 +1229,20 @@ test.describe('Plan Generator v1.5.0 Features', () => {
       return Object.values<number>(data.sets_per_routine).reduce((sum, sets) => sum + sets, 0);
     };
 
-    // The generator accepts a longer list and uses only the first two muscles. Shoulders
-    // and Arms add no sets to this plan, so extra sets could only come from the other two.
-    const firstTwo = await plannedSets(['Shoulders', 'Arms']);
-    expect(await plannedSets(['Chest', 'Back'])).toBeGreaterThan(firstTwo);
-    expect(await plannedSets(['Shoulders', 'Arms', 'Chest', 'Back'])).toBe(firstTwo);
+    // The generator accepts a longer list and uses only the first two muscles.
+    // Each of these three adds sets to this plan on its own.
+    const none = await plannedSets([]);
+    const chest = await plannedSets(['Chest']);
+    const quadriceps = await plannedSets(['Quadriceps']);
+    for (const alone of [chest, quadriceps, await plannedSets(['Back'])]) {
+      expect(alone).toBeGreaterThan(none);
+    }
+
+    // More than either muscle alone: both are used.
+    const firstTwo = await plannedSets(['Chest', 'Quadriceps']);
+    expect(firstTwo).toBeGreaterThan(Math.max(chest, quadriceps));
+    // A third muscle changes nothing.
+    expect(await plannedSets(['Chest', 'Quadriceps', 'Back'])).toBe(firstTwo);
   });
 });
 

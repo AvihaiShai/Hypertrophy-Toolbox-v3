@@ -11,7 +11,7 @@ import { test, expect, ROUTES, SELECTORS, expectToast, waitForPageReady } from '
 import { seedEffortHistory } from './effort-history';
 import { test as guardedTest } from './console-guard';
 import { expectCalendar, withWeekStart } from './week-start-fixture';
-import { ROUTINE_A, SQUAT, addPlanRow, planPost } from './workout-plan-fixture';
+import { ROUTINE_A, ROUTINE_B, SQUAT, addPlanRow, planData, planPost } from './workout-plan-fixture';
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 
 async function enterDate(input: Locator, value: string) {
@@ -455,6 +455,12 @@ function editorFitProblems(read: EditorFit, viewportWidth: number): string[] {
   return problems;
 }
 
+/** A row left by an earlier test would hide a failed add or import. */
+async function clearPlanAndLog(request: APIRequestContext): Promise<void> {
+  await planPost(request, '/clear_workout_log');
+  await planPost(request, '/clear_workout_plan');
+}
+
 async function importCurrentWorkoutPlan(page: Page): Promise<void> {
   const importResponse = page.waitForResponse(response => {
     return response.url().includes('/export_to_workout_log') &&
@@ -574,6 +580,7 @@ test.describe('Workout Log with Data', () => {
     consoleErrors.startCollecting();
 
     // First add some data to workout plan
+    await clearPlanAndLog(page.request);
     await page.goto(ROUTES.WORKOUT_PLAN);
     await waitForPageReady(page);
 
@@ -605,7 +612,7 @@ test.describe('Workout Log with Data', () => {
     await page.locator(SELECTORS.ADD_EXERCISE_BTN).click();
 
     // Wait for exercise to be added
-    await page.waitForSelector('#workout_plan_table_body tr');
+    await page.waitForSelector('#workout_plan_table_body tr[data-exercise-id]');
 
     // Navigate to workout log
     await page.goto(ROUTES.WORKOUT_LOG);
@@ -617,16 +624,19 @@ test.describe('Workout Log with Data', () => {
   });
 
   test('import from workout plan copies exercises', async ({ page }) => {
-    const plan = await (await page.request.get('/get_workout_plan')).json();
-    const planned: string[] = plan.data.map((row: { exercise: string }) => row.exercise);
-    expect(planned.length).toBeGreaterThan(0);
+    const plan = await planData(page.request);
+    expect(plan).toHaveLength(1);
+    const { exercise } = plan[0];
+    // The same exercise in a second routine, so its name alone does not identify a row.
+    await addPlanRow(page.request, ROUTINE_B, exercise);
 
     await importCurrentWorkoutPlan(page);
 
     const response = await page.request.get('/get_workout_logs');
     expect(response.status()).toBe(200);
-    const logged: string[] = (await response.json()).data.map((row: { exercise: string }) => row.exercise);
-    expect(logged).toEqual(expect.arrayContaining(planned));
+    const logged: string[][] = (await response.json()).data
+      .map((row: { routine: string; exercise: string }) => [row.routine, row.exercise]);
+    expect(logged.sort()).toEqual([[ROUTINE_A, exercise], [ROUTINE_B, exercise]]);
   });
 
   test('a real import leaves no filled primary and turns Import secondary', async ({ page }) => {
@@ -2041,6 +2051,7 @@ test.describe('Exercise reference video modal (workout-log)', () => {
 
     // Seed the plan with one exercise, then import into the log so the
     // server-rendered log table actually has a row to inspect.
+    await clearPlanAndLog(page.request);
     await page.goto(ROUTES.WORKOUT_PLAN);
     await waitForPageReady(page);
 
@@ -2065,7 +2076,7 @@ test.describe('Exercise reference video modal (workout-log)', () => {
       await exSelect.selectOption(firstValue);
     }
     await page.locator(SELECTORS.ADD_EXERCISE_BTN).click();
-    await page.waitForSelector('#workout_plan_table_body tr');
+    await page.waitForSelector('#workout_plan_table_body tr[data-exercise-id]');
 
     await page.goto(ROUTES.WORKOUT_LOG);
     await waitForPageReady(page);

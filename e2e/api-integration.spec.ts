@@ -266,7 +266,10 @@ test.describe('Plan Generator API (v1.5.0)', () => {
     // The reply does not name the priority muscles. Their effect is extra sets.
     const plain = await plannedSets();
     expect(plain).toBeGreaterThan(0);
-    expect(await plannedSets(['Chest', 'Back'])).toBeGreaterThan(plain);
+    const chest = await plannedSets(['Chest']);
+    const quadriceps = await plannedSets(['Quadriceps']);
+    expect(Math.min(chest, quadriceps)).toBeGreaterThan(plain);
+    expect(await plannedSets(['Chest', 'Quadriceps'])).toBeGreaterThan(Math.max(chest, quadriceps));
   });
 
   test('POST /generate_starter_plan with time_budget optimization', async ({ request }) => {
