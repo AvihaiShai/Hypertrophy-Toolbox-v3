@@ -12,6 +12,7 @@ import sys
 from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
+from uuid import UUID
 from typing import Any
 
 import pytest
@@ -40,6 +41,7 @@ ERASE_WRITES = (
     *(f"DELETE FROM main.{table}" for table in ERASE_ORDER),
     f"DELETE FROM main.sqlite_sequence WHERE name COLLATE NOCASE IN ({OWNED_LIST})",
 )
+ROTATE = "UPDATE main.reset_generation SET generation = ? WHERE id = 1 AND generation = ?"
 DROP_PLAN_MARKER = "DROP INDEX main.ix_953_plan_order_v1"
 KILLED = 9
 PAGES = ("/", "/workout_plan", "/workout_log", "/user_profile", "/backup")
@@ -159,7 +161,8 @@ def _assert_cleared(database: str | Path, before: dict[str, str]) -> None:
     assert _rows(database, "SELECT * FROM sqlite_sequence") == []
     cleared = {f"table {name}" for name in OWNED_TABLES_DROP_ORDER} | {"table sqlite_sequence"}
     assert after.keys() == before.keys()
-    assert {key.lower() for key in after if after[key] != before[key]} <= cleared
+    assert after["table reset_generation"] != before["table reset_generation"]
+    assert {key.lower() for key in after if after[key] != before[key]} <= cleared | {"table reset_generation"}
 
 
 def _assert_erased(reply: tuple[int, dict[str, Any]], database: str | Path, before: dict[str, str]) -> None:
@@ -238,9 +241,15 @@ def test_erase_runs_only_its_own_fixed_statements(client, test_db_path, monkeypa
 
     class Writer(sqlite3.Cursor):
         def execute(self, sql, *args, **kwargs):
-            assert not args and not kwargs, (sql, args, kwargs)
+            if sql == ROTATE:
+                (params,) = args
+                new, old = params
+                assert not kwargs and old == original and UUID(new).version == 4 and new != old
+                rotations.append((new, old))
+            else:
+                assert not args and not kwargs, (sql, args, kwargs)
             writes.append(sql)
-            return super().execute(sql)
+            return super().execute(sql, *args)
 
     class Traced(sqlite3.Connection):
         def __init__(self, *args, **kwargs):
@@ -257,16 +266,21 @@ def test_erase_runs_only_its_own_fixed_statements(client, test_db_path, monkeypa
 
     _seed(test_db_path)
     _run(test_db_path, marker_sql(CATALOG_MARKER), marker_sql(PLAN_MARKER))
+    [(original,)] = _rows(test_db_path, "SELECT generation FROM reset_generation")
+    rotations = []
     with monkeypatch.context() as watch:
         opened = _erase_connection(watch, Traced)
         status, body = _erase(client)
 
     assert status == 200, body
-    assert writes == [*ERASE_WRITES, DROP_PLAN_MARKER]
+    assert writes == [*ERASE_WRITES, DROP_PLAN_MARKER, ROTATE]
+    [(new, old)] = rotations
+    assert _rows(test_db_path, "SELECT * FROM reset_generation") == [(1, new)]
     assert len(opened) == 1 and opened[0].endswith("?mode=rw")
     assert traced[-1] == "COMMIT"
     # Internal cascades can trace one cursor call repeatedly, but never add different writes.
-    allowed = {"BEGIN IMMEDIATE", "COMMIT", *writes}
+    expanded = ROTATE.replace("?", f"'{new}'", 1).replace("?", f"'{old}'")
+    allowed = {"BEGIN IMMEDIATE", "COMMIT", *writes[:-1], expanded}
     assert all(s in allowed or s.startswith(("SELECT ", "PRAGMA ")) for s in traced)
     assert [s for s in traced if s.startswith(("BEGIN", "COMMIT", "ROLLBACK"))] == ["BEGIN IMMEDIATE", "COMMIT"]
     assert {s.split("=")[0].strip() for s in traced if s.startswith("PRAGMA ")} == {
@@ -283,10 +297,10 @@ def test_erase_leaves_the_file_a_clean_build_would_and_restarts_the_ids(
     before = _seed(test_db_path)
     _assert_erased(_erase(client), test_db_path, before)
 
-    # Only the catalog row added by the seed separates the result from a clean build.
+    # The seed adds a catalog row and every erase changes the generation.
     after, clean = _fingerprint(test_db_path), _fingerprint(schema_template)
     assert after.keys() == clean.keys()
-    assert {name for name in after if after[name] != clean[name]} == {"table exercises"}
+    assert {name for name in after if after[name] != clean[name]} == {"table exercises", "table reset_generation"}
     assert _rows(test_db_path, "SELECT * FROM sqlite_sequence") == []
 
     _run(
@@ -309,7 +323,7 @@ def test_erase_keeps_the_catalog_other_tables_schema_objects_and_other_counters(
     after = _fingerprint(test_db_path)
     cleared = {f"table {table}" for table in OWNED_TABLES_DROP_ORDER} | {"table sqlite_sequence"}
     assert after.keys() == before.keys()
-    assert {name for name in after if after[name] != before[name]} == cleared
+    assert {name for name in after if after[name] != before[name]} == cleared | {"table reset_generation"}
     assert after["schema"] == before["schema"]
     assert _rows(test_db_path, "SELECT * FROM sqlite_sequence") == [("unrelated_notes", 2)]
     assert _rows(test_db_path, "SELECT body FROM unrelated_view ORDER BY body") == [

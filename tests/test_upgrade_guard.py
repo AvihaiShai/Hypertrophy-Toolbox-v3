@@ -14,6 +14,7 @@ import subprocess
 import sys
 from contextlib import closing
 from pathlib import Path
+from uuid import UUID
 
 import pytest
 
@@ -27,6 +28,7 @@ from tests.fixtures.historical_schemas import NOVEMBER_2025_ID_KEYED, OCTOBER_20
 from utils.database import DatabaseHandler
 from utils.db_initializer import UnsupportedSchemaError
 from utils.schema_registry import run_all_initializers
+from utils.schema_snapshot import schema_fingerprint
 from utils.upgrade_guard import ADDED_COLUMNS, REQUIRED_TABLES, UpgradeBackupError
 
 UTILS = Path(__file__).resolve().parents[1] / "utils"
@@ -378,6 +380,101 @@ def test_damage_stops_an_upgrade(outdated, start, table):
 
     assert outdated.read_bytes() == content
     assert not pre_upgrade_backups(outdated)
+
+
+@pytest.mark.parametrize("state", ["pre-upgrade", "missing-row", "invalid-row"])
+def test_generation_upgrade_is_backed_up_once_and_stable(database, start, state):
+    start(database)
+    [(key, old)] = rows(database, "reset_generation")
+    assert key == 1 and UUID(old).version == 4
+    with closing(sqlite3.connect(database)) as db:
+        db.execute("INSERT INTO user_profile (id, age) VALUES (1, 42)")
+        if state == "pre-upgrade":
+            db.execute("DROP TABLE reset_generation")
+        elif state == "missing-row":
+            db.execute("DELETE FROM reset_generation")
+        else:
+            db.execute("UPDATE reset_generation SET generation = ?", ("0" * 32,))
+        db.commit()
+        before = schema_fingerprint(db)
+    assert "reset_generation" in inspect(database).pending
+    start(database)
+    [backup] = pre_upgrade_backups(database)
+    with closing(sqlite3.connect(backup)) as db:
+        assert schema_fingerprint(db) == before
+    [(key, current)] = rows(database, "reset_generation")
+    assert key == 1 and current != old and UUID(current).version == 4 and UUID(current).hex == current
+    with closing(sqlite3.connect(database)) as db:
+        after = schema_fingerprint(db)
+        for name, digest in before.items():
+            if name != "table reset_generation" and not (state == "pre-upgrade" and name == "schema"):
+                assert after[name] == digest, name
+    start(database)
+    assert rows(database, "reset_generation") == [(1, current)]
+    assert pre_upgrade_backups(database) == [backup]
+
+
+def test_generation_failure_rolls_back_the_guarded_upgrade(database, start, monkeypatch):
+    start(database)
+    with closing(sqlite3.connect(database)) as db:
+        db.execute("DROP TABLE reset_generation")
+        db.execute("INSERT INTO user_profile (id, age) VALUES (1, 37)")
+        db.commit()
+        before = schema_fingerprint(db)
+    execute = DatabaseHandler.execute_query
+
+    def interrupt(db, query, *args, **kwargs):
+        result = execute(db, query, *args, **kwargs)
+        if query.startswith("INSERT INTO main.reset_generation"):
+            assert db.connection.in_transaction
+            raise RuntimeError("after seed")
+        return result
+
+    monkeypatch.setattr(DatabaseHandler, "execute_query", interrupt)
+    with pytest.raises(RuntimeError, match="after seed"):
+        start(database)
+    [backup] = pre_upgrade_backups(database)
+    for path in (database, backup):
+        with closing(sqlite3.connect(path)) as db:
+            assert schema_fingerprint(db) == before
+
+
+def test_generation_upgrade_rechecks_the_verified_file_under_the_writer_lock(database, start, monkeypatch):
+    start(database)
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute("DROP TABLE reset_generation")
+        db.execute("INSERT INTO user_profile (id, age) VALUES (1, 30)")
+    prepare = runtime_init.prepare_schema_upgrade
+
+    def change_after_backup(path):
+        authorization = prepare(path)
+        with closing(sqlite3.connect(path)) as other, other:
+            other.execute("UPDATE user_profile SET age = 31")
+        return authorization
+
+    monkeypatch.setattr(runtime_init, "prepare_schema_upgrade", change_after_backup)
+    with pytest.raises(UpgradeBackupError, match="changed before its upgrade"):
+        start(database)
+    [backup] = pre_upgrade_backups(database)
+    with closing(sqlite3.connect(backup)) as old, closing(sqlite3.connect(database)) as live:
+        assert old.execute("SELECT age FROM user_profile").fetchone() == (30,)
+        assert live.execute("SELECT age FROM user_profile").fetchone() == (31,)
+        assert "reset_generation" not in upgrade_guard.table_names(live)
+
+
+@pytest.mark.parametrize("collision", [
+    "CREATE TABLE reset_generation (id INTEGER, generation TEXT)",
+    "CREATE VIEW RESET_GENERATION AS SELECT 1 AS id",
+])
+def test_incompatible_generation_layout_is_refused_before_any_change(database, start, collision):
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute(collision)
+        if collision.startswith("CREATE TABLE"):
+            db.execute("INSERT INTO reset_generation VALUES (1, 'keep')")
+    before = folder_state(database)
+    with pytest.raises(UnsupportedSchemaError, match="reset_generation"):
+        start(database)
+    assert folder_state(database) == before
 
 
 # --- The guard knows every change the initializers make ------------------------
