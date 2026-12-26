@@ -2,9 +2,9 @@
  * The base of every `test` in this folder: no test talks to a server other than the
  * one of its own isolation run (#1031).
  *
- * - Before each test, and before a worker's first `beforeAll`, the server must prove
- *   that it belongs to this run. After one wrong answer every remaining test fails
- *   here, before it sends anything.
+ * - Each worker starts closed. It checks the server before its first `beforeAll`
+ *   and again before each test. After one wrong answer every remaining test
+ *   fails here, before it sends anything.
  * - Each reply to `request`, `page.request` or a client that a spec creates must name
  *   the run, also when the client reports an error instead of that reply.
  * - Neither this process nor its browser can reach another server, whatever address a
@@ -18,7 +18,7 @@
 import path from 'path';
 import { test as base } from '@playwright/test';
 import {
-  READ_ONLY_SPECS, TEST_HEADER, checkReplies, isReusing, keepBrowserTo, keepProcessTo, requireOwnServer, sessionFolder,
+  READ_ONLY_SPECS, TEST_HEADER, checkReplies, isReusing, keepBrowserTo, openWorker, requireOwnServer, sessionFolder,
   watchFailures,
 } from '../scripts/run-identity.cjs';
 
@@ -28,12 +28,13 @@ export const test = base.extend<{ requestOwner: string; ownServer: void }, { onl
   /** The arguments that keep a browser at the server of this run. */
   onlyOwnServer: [async ({}, use, workerInfo) => {
     const origin = originOf(workerInfo.project.use.baseURL);
-    // The configuration already did this for its own address, before Playwright loaded any spec.
-    const release = keepProcessTo(origin);
-    const { browserArgs, stop } = await keepBrowserTo(origin);
-    await use(browserArgs);
-    stop();
-    release();
+    const release = await openWorker(origin);
+    try {
+      const { browserArgs, stop } = await keepBrowserTo(origin);
+      await use(browserArgs).finally(stop);
+    } finally {
+      release();
+    }
   }, { scope: 'worker', auto: true }],
 
   // A spec that sets launchOptions itself would lose them. tests/test_static_replay_contracts.py forbids it.
@@ -41,9 +42,8 @@ export const test = base.extend<{ requestOwner: string; ownServer: void }, { onl
     await use({ ...launchOptions, args: [...(launchOptions.args ?? []), ...onlyOwnServer] });
   }, { scope: 'worker' }],
 
-  ownReplies: [async ({ playwright }, use, workerInfo) => {
+  ownReplies: [async ({ playwright, onlyOwnServer }, use, workerInfo) => {
     const origin = originOf(workerInfo.project.use.baseURL);
-    await requireOwnServer(origin);
     const client = await playwright.request.newContext();
     const restore = checkReplies(client, origin);
     await client.dispose();
