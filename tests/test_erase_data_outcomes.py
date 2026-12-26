@@ -636,7 +636,8 @@ def test_failed_commit_is_reported_as_unconfirmed(client, test_db_path, monkeypa
 def test_process_killed_before_the_commit_keeps_the_data(catalog_db_path, tmp_path, journal, first):
     env = probe_env(
         DB_FILE=catalog_db_path, HT_RUNTIME_DIR=str(tmp_path / "runtime"), PYTHONPATH=str(ROOT),
-        FLASK_DEBUG="0" if journal == "WAL" else "1",
+        # An inherited development profile would force DELETE even with debug off.
+        FLASK_ENV="production", FLASK_DEBUG="0" if journal == "WAL" else "1",
     )
     _restart_and_open_pages(tmp_path, env)
     _seed(catalog_db_path)
@@ -653,8 +654,8 @@ def test_process_killed_before_the_commit_keeps_the_data(catalog_db_path, tmp_pa
     )
     assert killed.returncode == KILLED, killed.stderr
 
-    # The deletes reached the disk, so the next opener has to undo them. Reading
-    # the bytes opens no SQLite connection and starts no recovery.
+    # Check for writes before SQLite opens the file again. DELETE recovery
+    # restores the original pages. WAL readers ignore uncommitted frames.
     if journal == "WAL":
         assert Path(catalog_db_path + "-wal").stat().st_size > 4096
     else:

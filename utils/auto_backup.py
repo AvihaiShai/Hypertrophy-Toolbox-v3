@@ -245,7 +245,7 @@ def prepare_erase() -> Iterator[tuple[DatabaseHandler | None, Path | SnapshotSki
         except Exception as error:
             logger.exception("Pre-erase snapshot failed")
             raise SnapshotError from error
-        # Drop, commit and rebuild errors must never be reported as a safe refusal.
+        # Keep delete and commit errors outside the snapshot failure handler.
         yield db, result
 
 
