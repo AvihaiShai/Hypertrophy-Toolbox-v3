@@ -169,8 +169,7 @@ If Smart App Control blocks a browser or module, stop retrying it and follow
 [After a confirmed block](docs/E2E_TESTING.md#after-a-confirmed-block).
 
 For agent verification use `.venv/Scripts/python.exe scripts/run_isolated.py agent`.
-Follow the [launch and shutdown guide](.claude/skills/run-hypertrophy-toolbox/SKILL.md).
-Check [agent settings](tests/CLAUDE.md#agent-settings) in a new session.
+See [launch and shutdown](.claude/skills/run-hypertrophy-toolbox/SKILL.md) and [agent settings](tests/CLAUDE.md#agent-settings).
 Agent and test processes refuse databases outside their run. Never remove a marker to get past that.
 
 ```bash

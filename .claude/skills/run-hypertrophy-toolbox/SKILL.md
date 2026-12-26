@@ -55,9 +55,11 @@ private data only after success without refusals. Logs and records stay under
 
 ## Refusals
 
-Start from a fresh agent shell outside any existing run. Inherited database,
-runtime, run or server settings can point to a different session. Do not set
-these by hand. Never remove an isolation marker to get past a refusal. If
+Start from a fresh agent shell outside any existing run. The launcher refuses
+inherited `DB_FILE`, `HT_*` and `PW_*` variables because they can point to a
+different session. It accepts `HT_DB_ISOLATION=required` and `HT_PW_CHANNEL`.
+Set up read-only reuse only inside the [supervised client](../../../docs/E2E_TESTING.md#reuse-a-running-server).
+Never remove an isolation marker to get past a refusal. If
 preflight fails, report its errors and stop. A Windows sandbox can see the
 Microsoft Store `pwsh` alias but be unable to start it (WinError 1920).
 The launcher then refuses before creating a run. Do not change execution

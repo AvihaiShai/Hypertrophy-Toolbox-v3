@@ -4,13 +4,16 @@ from __future__ import annotations
 import contextlib
 import http.client
 import json
+import os
 import subprocess
 import sys
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
+from scripts import run_isolated
 from tests.isolation_support import (
     STARTED, WRITTEN, Installation, copy_from_checkout, copy_server, link_folder, run_server, stand_in_app,
 )
@@ -18,8 +21,12 @@ from utils import db_isolation as iso
 
 
 AGENT = [sys.executable, "scripts/run_isolated.py", "agent"]
+PLAYWRIGHT_OVERRIDES = (
+    "PW_DB_PATH", "PW_PORT", "PW_BASE_URL", "PW_REUSE_SESSION", "PW_REUSE_SERVER", "PW_ISOLATION_TOKEN",
+    "PW_GATEWAY_URL", "PW_MAIN_PROCESS", "PW_TEST_CONNECT_WS_ENDPOINT",
+)
 SEED = """
-import os, sys
+import os, sys, time
 from pathlib import Path
 database = Path(sys.argv[2])
 assert sys.argv[1] == "--output" and database == Path(os.environ["DB_FILE"])
@@ -27,14 +34,22 @@ database.parent.mkdir(parents=True, exist_ok=True)
 database.write_bytes(b"seeded")
 print(database)
 if os.environ.get("STAND_IN") == "interrupt":
-    (Path(os.environ["HT_ISOLATION_RUN"]) / "stop").touch()
+    run = Path(os.environ["HT_ISOLATION_RUN"])
+    (run / "seeder.pid").write_text(str(os.getpid()))
+    (run / "stop").touch()
+    time.sleep(30)
+    (run / "outlived-stop").touch()
 if os.environ.get("STAND_IN") == "seed failure":
     sys.exit(7)
 """
 
 
 @pytest.fixture
-def installation(tmp_path: Path):
+def installation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    # Installation resets application variables. Keep the caller's browser session out too.
+    for key in list(os.environ):
+        if key.startswith("PW_"):
+            monkeypatch.delenv(key)
     site = Installation(tmp_path)
     for database in (site.database, site.installed):
         for suffix in ("-journal", "-shm", "-wal"):
@@ -62,18 +77,54 @@ def command(site: Installation, client: str, **overrides: str) -> subprocess.Com
 
 
 @pytest.mark.parametrize("key", [
-    "DB_FILE", "HT_RUNTIME_DIR", "PW_DB_PATH", "HT_PORT", "HT_ISOLATION_RUN", "HT_ISOLATION_TOKEN",
-    "HT_RUN_ID", "HT_SERVER_SOCKET", "HT_SERVER_REQUESTER", "HT_DB_ISOLATION",
+    "DB_FILE", "HT_RUNTIME_DIR", *PLAYWRIGHT_OVERRIDES, "HT_PORT", "HT_ISOLATION_RUN", "HT_ISOLATION_TOKEN",
+    "HT_RUN_ID", "HT_SERVER_SOCKET", "HT_SERVER_REQUESTER", "HT_DB_ISOLATION", "HT_FUTURE_RUN", "PW_FUTURE_SESSION",
 ])
 def test_inherited_settings_are_refused_before_creating_a_run(installation: Installation, key: str):
     value = {
         "DB_FILE": str(installation.database), "PW_DB_PATH": str(installation.installed),
+        "PW_REUSE_SESSION": str(installation.user_data / "data/auto_backup"),
         "HT_RUNTIME_DIR": str(installation.user_data), "HT_PORT": "5000", "HT_DB_ISOLATION": "off",
     }.get(key, "not-for-this-run")
     result = command(installation, "print('unexpected')", **{key: value})
     assert result.returncode == iso.REFUSED_EXIT_CODE and key in result.stderr, result.stderr
     assert result.stdout == "" and "not-for-this-run" not in result.stderr
     assert not list((installation.root / "artifacts/isolation").glob("*"))
+
+
+@pytest.mark.parametrize(("code", "report"), [(0, '{"ok": false}'), (1, '{"ok": true}'), (0, "invalid")])
+def test_windows_preflight_requires_success_and_a_positive_report(tmp_path: Path, code: int, report: str):
+    with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], code, report, "")):
+        with pytest.raises(iso.DatabaseIsolationError, match="Windows preflight"):
+            run_isolated.preflight_agent(tmp_path)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows PowerShell preflight")
+def test_missing_powershell_stops_before_creating_a_run(installation: Installation):
+    result = command(installation, "print('unexpected')", PATH=str(installation.base / "empty"))
+    assert result.returncode == iso.REFUSED_EXIT_CODE and "preflight" in result.stderr
+    assert not result.stdout and not (installation.root / "artifacts").exists()
+
+
+def test_unknown_command_never_starts_the_app(installation: Installation):
+    result = subprocess.run(
+        [*AGENT, "--", "missing-agent-check-1031"], cwd=installation.root, env=installation.environment(),
+        capture_output=True, text=True, timeout=30,
+    )
+    assert result.returncode != 0 and "missing-agent-check-1031" in result.stderr
+    assert not result.stdout and not (installation.root / "artifacts").exists()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows command shim")
+def test_windows_client_resolves_command_shims(installation: Installation):
+    (installation.root / "verify-agent.cmd").write_text("@exit /b 7\n")
+    result = subprocess.run(
+        [*AGENT, "--", "verify-agent"], cwd=installation.root,
+        env=installation.environment({"PATH": str(installation.root) + os.pathsep + os.environ["PATH"]}),
+        capture_output=True, text=True, timeout=90,
+    )
+    assert result.returncode == 7, result.stderr
+    assert Path(json.loads(result.stdout)["database"]).exists()
 
 
 def test_a_redirected_run_parent_cannot_create_anything_in_backups(installation: Installation):
@@ -100,6 +151,9 @@ def test_failed_startup_keeps_evidence_without_announcing_or_running_a_client(in
         assert "answered with 200" in result.stderr
     if fault == "refused":
         assert result.returncode == iso.REFUSED_EXIT_CODE and iso.recorded_refusals(run)
+    if fault == "interrupt":
+        assert not run_server.Watched(int((run / "seeder.pid").read_text())).is_alive()
+        assert not (run / "outlived-stop").exists() and not (run / iso.SERVER_NAME).exists()
 
 
 CLIENT = """

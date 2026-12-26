@@ -48,7 +48,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO_ROOT), str(REPO_ROOT / "scripts")]
 
-from run_server import REQUESTER_ENV, SOCKET_ENV, START_SECONDS, ReservedPort, RunServer, Watched, stop  # noqa: E402
+from run_server import REQUESTER_ENV, START_SECONDS, ReservedPort, RunServer, Watched, stop  # noqa: E402
 from utils import db_isolation  # noqa: E402
 from utils.runtime_paths import user_data_root  # noqa: E402
 
@@ -322,12 +322,12 @@ def run_app(
 
 def agent_ticket() -> db_isolation.Ticket:
     """An agent starts a run here. It never joins a server or adopts paths from the shell."""
-    inherited = (
-        *CALLER_PATHS, "HT_PORT", db_isolation.RUN_ENV, db_isolation.TOKEN_ENV, db_isolation.RUN_ID_ENV,
-        SOCKET_ENV, REQUESTER_ENV,
-    )
-    for name in inherited:
-        if name in os.environ:
+    # Browser channel selection is independent of the session. In particular,
+    # never inherit PW_REUSE_SESSION, which redirects refusal records.
+    for name in os.environ:
+        if name in (db_isolation.ISOLATION_ENV, "HT_PW_CHANNEL"):
+            continue
+        if name == "DB_FILE" or name.startswith(("HT_", "PW_")):
             raise db_isolation.DatabaseIsolationError(f"Unset {name} before launching a fresh agent run.")
     if os.environ.setdefault(db_isolation.ISOLATION_ENV, "required") != "required":
         raise db_isolation.DatabaseIsolationError("HT_DB_ISOLATION must be 'required' or unset.")
@@ -356,6 +356,11 @@ def preflight_agent(runtime: Path) -> None:
 
 
 def agent(command: list[str]) -> int:
+    if command:
+        executable = shutil.which(command[0])
+        if not executable:
+            raise SystemExit(f"Agent command not found: {command[0]}")
+        command = [executable, *command[1:]]
     ticket = agent_ticket()
     run = ticket.run
     db_isolation.claim_run(run)
