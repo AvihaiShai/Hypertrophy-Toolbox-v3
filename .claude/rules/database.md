@@ -121,6 +121,7 @@ the owner starts the app, behaves as before.
 
 | Need | Use |
 |---|---|
+| Verify the app as an agent | `scripts/run_isolated.py agent` ([launch, check and stop](../skills/run-hypertrophy-toolbox/SKILL.md)) |
 | Run one command | `scripts/run_isolated.py exec [--seed functional\|visual] -- <command>` |
 | Pytest | Nothing. `tests/conftest.py` makes one run per session and its workers join it |
 | Browser tests | `npm run test:e2e`. See [`docs/E2E_TESTING.md`](../../docs/E2E_TESTING.md#isolation-runs) |

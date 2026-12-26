@@ -122,8 +122,11 @@ In the PR's verification notes, give the number of review rounds that raised a f
 
 For a user-visible runtime change, perform live verification (`/verify`)
 in addition to the checks above. Follow the [launch and shutdown guide](../../.claude/skills/run-hypertrophy-toolbox/SKILL.md)
-in the current checkout. Use an isolated headless Playwright MCP server with
-`--output-mode stdout`. Exercise the shortest real UI path to the change and
+in the current checkout. For flows that write, use the
+[supervised headless Playwright check](../E2E_TESTING.md#agent-browser-checks)
+so each request names the run in `X-HT-Run`. Use isolated headless Playwright
+MCP with `--output-mode stdout` for read-only checks. An unnamed write
+fails the run. Exercise the shortest real UI path to the change and
 one safe adjacent action. Capture the steps and observed results in the
 transcript, then shut down the app you started, including on failure.
 For non-runtime work use the evidence specified by the applicable rows above.

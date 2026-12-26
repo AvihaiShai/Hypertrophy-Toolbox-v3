@@ -1,11 +1,16 @@
 """Give a command, a browser test session or its server an isolation run of its own.
 
-    python scripts/run_isolated.py exec --seed functional -- .venv/Scripts/python.exe app.py
+    python scripts/run_isolated.py agent
+    python scripts/run_isolated.py exec --seed functional -- <command>
     python scripts/run_isolated.py playwright -- e2e/smoke-navigation.spec.ts
     python scripts/run_isolated.py serve --seed functional        (started by Playwright)
     python scripts/run_isolated.py app --root . --seed probe      (started by a Node script)
 
-``scripts/run_server.py`` serves the app for the last two.
+``agent`` serves a fresh functional database on a reserved port. It prints a JSON
+line once the app is verified. Close the browser and create the file ``stop`` in
+the reported run folder to end the session and keep its evidence. With
+``agent -- COMMAND ...``, the command owns the browser, inherits HT_PORT and
+HT_RUN_ID and ends the session when it exits. Only a pass cleans up private data.
 
 ``exec`` creates a run, points ``DB_FILE`` and ``HT_RUNTIME_DIR`` into it, fills
 the database if ``--seed`` is given, and runs one command. ``playwright`` creates
@@ -36,13 +41,14 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 from collections.abc import Sequence
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO_ROOT), str(REPO_ROOT / "scripts")]
 
-from run_server import REQUESTER_ENV, ReservedPort, RunServer, Watched  # noqa: E402
+from run_server import REQUESTER_ENV, START_SECONDS, ReservedPort, RunServer, Watched, stop  # noqa: E402
 from utils import db_isolation  # noqa: E402
 from utils.runtime_paths import user_data_root  # noqa: E402
 
@@ -87,8 +93,12 @@ def requested(folder: Path | None, parent: Path, prefix: str) -> db_isolation.Ti
     return db_isolation.create_run(parent=parent, prefix=prefix)
 
 
+def seed_command(seed: str, environment: dict[str, str]) -> list[str]:
+    return [sys.executable, str(SEEDERS[seed]), "--output", environment["DB_FILE"]]
+
+
 def seed_database(seed: str, environment: dict[str, str]) -> int:
-    return call([sys.executable, str(SEEDERS[seed]), "--output", environment["DB_FILE"]], environment)
+    return call(seed_command(seed, environment), environment)
 
 
 def result(run: db_isolation.Run, code: int) -> int:
@@ -96,17 +106,26 @@ def result(run: db_isolation.Run, code: int) -> int:
     return code or (db_isolation.REFUSED_EXIT_CODE if db_isolation.recorded_refusals(run.folder) else 0)
 
 
+def resolve_command(command: list[str]) -> list[str]:
+    """Bind the caller's executable before changing to the repository root."""
+    executable = shutil.which(command[0])
+    if not executable:
+        raise SystemExit(f"Command not found: {command[0]}")
+    # Resolving symlinks here could leave the caller's Python virtual environment.
+    return [str(Path(executable).absolute()), *command[1:]]
+
+
 def execute(command: list[str], *, folder: Path | None, keep: bool, seed: str | None = None) -> int:
+    command = resolve_command(command)
     ticket = requested(folder, RUNS, "run-")
     run = ticket.run
     db_isolation.claim_run(run)
     print(f"Isolation run: {run.folder}", file=sys.stderr, flush=True)
-    resolved = shutil.which(command[0]) or command[0]
     environment = {**os.environ, **run.environment(), **run_paths(run)}
     code = 1
     try:
         code = seed_database(seed, environment) if seed else 0
-        code = code or call([resolved, *command[1:]], environment)
+        code = code or call(command, environment)
     finally:
         print(db_isolation.finish_run(ticket, passed=code == 0, keep=keep), file=sys.stderr, flush=True)
         db_isolation.release_run()
@@ -269,14 +288,18 @@ def serve_app(root: Path, seed: str, requester_pid: int) -> int:
     return result(ticket.run, 0)
 
 
+def server_environment(run: db_isolation.Run, port: ReservedPort) -> dict[str, str]:
+    return {
+        **os.environ, **run.environment(), **run_paths(run),
+        "HT_PORT": str(port.port), "FLASK_DEBUG": "0", "FLASK_USE_RELOADER": "0",
+    }
+
+
 def run_app(
     run: db_isolation.Run, port: ReservedPort, root: Path, seed: str, requester: threading.Thread, requester_pid: int,
 ) -> None:
     """Serve *root* until the requester's input closes."""
-    environment = {
-        **os.environ, **run.environment(), **run_paths(run),
-        "HT_PORT": str(port.port), "FLASK_DEBUG": "0", "FLASK_USE_RELOADER": "0",
-    }
+    environment = server_environment(run, port)
     source = root
     if root != REPO_ROOT:
         source = run.private / "source"
@@ -306,9 +329,139 @@ def run_app(
             requester.join(0.2)
 
 
+def agent_ticket() -> db_isolation.Ticket:
+    """An agent starts a run here. It never joins a server or adopts paths from the shell."""
+    # Browser channel selection is independent of the session. In particular,
+    # never inherit PW_REUSE_SESSION, which redirects refusal records.
+    for name in os.environ:
+        if name in (db_isolation.ISOLATION_ENV, "HT_PW_CHANNEL"):
+            continue
+        if name == "DB_FILE" or name.startswith(("HT_", "PW_")):
+            raise db_isolation.DatabaseIsolationError(f"Unset {name} before launching a fresh agent run.")
+    if os.environ.setdefault(db_isolation.ISOLATION_ENV, "required") != "required":
+        raise db_isolation.DatabaseIsolationError("HT_DB_ISOLATION must be 'required' or unset.")
+    db_isolation.activate()
+    folder = RUNS / f"agent-{uuid.uuid4().hex}"
+    if folder.resolve() != folder:
+        raise db_isolation.DatabaseIsolationError(f"Refusing a redirected agent run folder: {folder}")
+    if sys.platform == "win32":
+        preflight_agent(folder / db_isolation.PRIVATE_DIRNAME / "runtime")
+    return db_isolation.create_run(folder)
+
+
+def preflight_agent(runtime: Path) -> None:
+    try:
+        check = subprocess.run([
+            "pwsh", "-NoProfile", "-NonInteractive", "-File",
+            str(REPO_ROOT / "scripts" / "preflight-worktree-environment.ps1"),
+            "-ApprovedRoot", str(REPO_ROOT), "-RuntimeRoot", str(runtime),
+            "-DatabasePath", str(runtime / "data" / "database.db"),
+        ], stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=60)
+        report = json.loads(check.stdout) if not check.returncode else None
+    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+        raise db_isolation.DatabaseIsolationError(f"Windows preflight with pwsh failed: {error}") from None
+    if not isinstance(report, dict) or report.get("ok") is not True:
+        raise db_isolation.DatabaseIsolationError(f"Windows preflight failed: {check.stdout}{check.stderr}")
+
+
+def agent(command: list[str]) -> int:
+    if command:
+        command = resolve_command(command)
+    ticket = agent_ticket()
+    run = ticket.run
+    db_isolation.claim_run(run)
+    code = 1
+    try:
+        print(f"Isolation run: {run.folder}", file=sys.stderr, flush=True)
+        with ReservedPort() as port:
+            code = run_agent(run, port, command)
+    except KeyboardInterrupt:
+        code = 130
+    finally:
+        message = db_isolation.finish_run(ticket, passed=bool(command) and code == 0)
+        db_isolation.release_run()
+        print(message, file=sys.stderr, flush=True)
+    return result(run, code)
+
+
+def run_agent(run: db_isolation.Run, port: ReservedPort, command: list[str]) -> int:
+    environment = server_environment(run, port)
+    runtime = Path(environment["HT_RUNTIME_DIR"])
+    database = runtime / "data" / "database.db"
+    db_isolation.require_runtime(runtime, database=database, installation=REPO_ROOT)
+    temp = runtime / "tmp"
+    temp.mkdir(parents=True)
+    environment.update(DB_FILE=str(database), TEMP=str(temp), TMP=str(temp), TMPDIR=str(temp))
+    shutdown = run.folder / "stop"
+
+    def starting() -> bool:
+        if shutdown.exists():
+            raise SystemExit("Agent launch stopped before the app was ready.")
+        if not db_isolation.is_active(run) or db_isolation.recorded_refusals(run.folder):
+            raise db_isolation.DatabaseIsolationError(f"Agent startup refused. Check the records in {run.folder}")
+        return True
+
+    # A stop request also works before readiness, including during a stalled seed.
+    deadline = time.monotonic() + START_SECONDS
+    seeder = subprocess.Popen(
+        seed_command("functional", environment), cwd=REPO_ROOT, env=environment, stdin=subprocess.DEVNULL, stdout=2,
+    )
+    try:
+        while seeder.poll() is None:
+            starting()
+            if time.monotonic() >= deadline:
+                raise SystemExit("Seeding the agent database timed out.")
+            time.sleep(0.1)
+    finally:
+        if seeder.poll() is None:
+            stop(seeder)
+    starting()
+    if seeder.returncode or not database.is_file():
+        raise SystemExit("The functional seed failed to prepare the agent database.")
+
+    with port.serving_for(os.getpid(), server_command(REPO_ROOT), environment, REPO_ROOT) as app:
+        server = RunServer(run, port, app)
+        record = server.wait_until_ready(starting)
+        if reason := server.lost():
+            raise SystemExit(reason)
+        starting()
+        print(json.dumps({
+            "url": port.url, "port": port.port, "pid": record["pid"], "ownerPid": os.getpid(),
+            "run": str(run.folder), "runId": run.run_id, "database": str(database), "runtime": str(runtime),
+        }), flush=True)
+        if command:
+            try:
+                code = server.run_client(command, environment, cwd=REPO_ROOT, timeout=run.expires - time.time())
+            except subprocess.TimeoutExpired:
+                raise SystemExit("Agent command timed out at the end of its isolation run.") from None
+            if not db_isolation.is_active(run):
+                raise db_isolation.DatabaseIsolationError("The agent run ended before its command completed.")
+            return code
+
+        while True:
+            reason = server.lost()
+            if reason or not db_isolation.is_active(run) or db_isolation.recorded_refusals(run.folder):
+                db_isolation.end_run(run)
+                print(
+                    f"The run has failed: {reason or 'isolation refused'}. Its port stays closed until stop.",
+                    file=sys.stderr, flush=True,
+                )
+                break
+            if shutdown.exists():
+                return 0
+            time.sleep(0.2)
+
+    # The browser may still be sending requests. Keep rivals off this port until it is closed.
+    port.turn_away(lambda: not shutdown.exists() and time.time() < run.expires)
+    return db_isolation.REFUSED_EXIT_CODE
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     modes = parser.add_subparsers(dest="mode", required=True)
+    modes.add_parser("agent", help="serve a verified private app until stopped or a command exits").add_argument(
+        "arguments", nargs=argparse.REMAINDER,
+    )
     for name, purpose in (("exec", "run one command"), ("playwright", "run Playwright")):
         mode = modes.add_parser(name, help=purpose)
         mode.add_argument("--keep", action="store_true", help="keep the private data after a pass too")
@@ -329,6 +482,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.mode == "app":
         return serve_app(args.root, args.seed, args.requester)
     arguments = args.arguments[1:] if args.arguments[:1] == ["--"] else args.arguments
+    if args.mode == "agent":
+        if args.arguments and (args.arguments[0] != "--" or not arguments):
+            parser.error("use agent alone or agent -- COMMAND ...")
+        return agent(arguments)
     if args.mode == "playwright":
         return request_playwright(arguments, folder=args.folder, keep=args.keep)
     if not arguments:
