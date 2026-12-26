@@ -404,18 +404,31 @@ def test_the_app_is_not_even_imported_without_the_owner_of_a_run(
 
 # Nobody goes around it
 
-def test_every_launcher_serves_through_the_run_server() -> None:
+def _serving_launchers() -> set[str]:
     serves = re.compile(r"\.run\(\s*host|\bapp(?:lication)?\.run\(|\bmake_server\(|\brun_simple\(|\bserve_forever\(|\bflask\W+run\b")
     listed = subprocess.run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "e2e", "scripts"],
         cwd=ROOT, capture_output=True, check=True,
     ).stdout.decode()
-    found = {
+    return {
         name for name in listed.split("\0")
-        if name.endswith((".py", ".ps1", ".cjs", ".mjs", ".ts")) and (ROOT / name).is_file()
+        if re.search(r"\.(?:pyw?|ps1|bat|cmd|sh|[cm]?[jt]sx?)$", name, re.IGNORECASE) and (ROOT / name).is_file()
         and serves.search((ROOT / name).read_text(encoding="utf-8"))
     }
-    assert found == {
+
+
+def test_a_launcher_is_read_whatever_its_language(tmp_path, monkeypatch) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True, capture_output=True)
+    (tmp_path / "scripts").mkdir()
+    names = {f"scripts/{name}" for name in ("a.py", "b.PY", "c.js", "d.cts", "e.bat", "f.sh", "g.ps1")}
+    for name in {*names, "scripts/notes.md"}:
+        (tmp_path / name).write_text("python -m flask run\n", encoding="utf-8")
+    monkeypatch.setitem(globals(), "ROOT", tmp_path)
+    assert _serving_launchers() == names
+
+
+def test_every_launcher_serves_through_the_run_server() -> None:
+    assert _serving_launchers() == {
         "scripts/run_server.py",
         # The Puppeteer regression only reads, and checks the run ID before it starts.
         "e2e/run_puppeteer_summary_regression.ps1",
