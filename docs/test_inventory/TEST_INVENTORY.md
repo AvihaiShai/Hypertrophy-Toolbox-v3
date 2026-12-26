@@ -12,10 +12,10 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1375** |
+| Playwright tests (chromium) | **1376** |
 | Playwright spec files | **36** |
-| Required functional gate — `E2E Functional (Chromium)` | **1074** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **7551** across 200 files |
+| Required functional gate — `E2E Functional (Chromium)` | **1075** tests across 25 specs |
+| pytest collected nodes (deterministic subset) | **7563** across 200 files |
 | pytest test files (all) | **201** |
 | JS unit cases (Vitest) | **803** across 29 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
@@ -27,7 +27,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | Spec | Tests | In required functional set |
 |---|---:|:---:|
 | `accessibility.spec.ts` | 68 | yes |
-| `api-integration.spec.ts` | 57 | yes |
+| `api-integration.spec.ts` | 58 | yes |
 | `body-composition.spec.ts` | 20 | yes |
 | `browser-navigation-state.spec.ts` | 12 | yes |
 | `dark-mode.spec.ts` | 12 | yes |
@@ -266,7 +266,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_workout_log_frame_runner.py` | 230 |
 | `tests/test_workout_log_routes.py` | 103 |
 | `tests/test_workout_log_utils.py` | 30 |
-| `tests/test_workout_plan_routes.py` | 169 |
+| `tests/test_workout_plan_routes.py` | 181 |
 | `tests/test_workout_plan_service.py` | 11 |
 | `tests/test_workout_validation.py` | 117 |
 | `tests/test_worktree_ci_contracts.py` | 12 |
