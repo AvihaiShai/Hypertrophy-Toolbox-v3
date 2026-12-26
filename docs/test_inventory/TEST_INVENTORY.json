@@ -256,7 +256,7 @@
     "total_tests": 1377
   },
   "pytest": {
-    "collected_deterministic": 7681,
+    "collected_deterministic": 7682,
     "deterministic_files": 202,
     "environment_dependent_files": [
       {
@@ -807,7 +807,7 @@
       },
       {
         "file": "tests/test_pytest_isolation.py",
-        "tests": 19
+        "tests": 20
       },
       {
         "file": "tests/test_python_version_contract.py",
