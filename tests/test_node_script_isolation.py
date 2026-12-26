@@ -87,8 +87,16 @@ def _node_files() -> dict[str, str]:
     return {
         name: (ROOT / name).read_text(encoding="utf-8")
         for name in listed.split("\0")
-        if re.search(r"\.[cm]?[jt]sx?$", name) and not name.startswith("static/") and (ROOT / name).is_file()
+        if re.search(r"\.[cm]?[jt]sx?$", name, re.IGNORECASE) and not name.startswith("static/") and (ROOT / name).is_file()
     }
+
+
+def test_a_node_file_is_read_whatever_the_case_of_its_name(tmp_path, monkeypatch):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True, capture_output=True)
+    for name in ("a.cjs", "B.CJS", "c.Mts", "d.txt"):
+        (tmp_path / name).write_text("", encoding="utf-8")
+    monkeypatch.setitem(globals(), "ROOT", tmp_path)
+    assert _node_files().keys() == {"a.cjs", "B.CJS", "c.Mts"}
 
 
 def test_every_node_file_that_could_reach_a_database_was_reviewed():

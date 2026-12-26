@@ -26,7 +26,8 @@ def test_playwright_is_the_version_whose_output_rules_were_checked() -> None:
     }
     assert versions == {CHECKED_VERSION}, (
         "Check every setting that chooses an output folder or file against the new Playwright "
-        "(reporters, --output, PLAYWRIGHT_* variables), update effectiveOutputs(), then this version."
+        "(reporters, --output, PLAYWRIGHT_* variables), update effectiveOutputs(). Check which files it runs, "
+        "update _playwright_runs() in tests/test_static_replay_contracts.py, then this version."
     )
 
 
@@ -40,12 +41,29 @@ def test_the_config_checks_what_playwright_will_clear() -> None:
     )
 
 
-def test_every_playwright_config_makes_the_checks() -> None:
+def _configs() -> set[str]:
+    """Windows and --config take a configuration whatever the case of its name."""
     listed = subprocess.run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=ROOT, capture_output=True, check=True,
     ).stdout.decode()
-    found = {name for name in listed.split("\0") if re.search(r"\.config\.[cm]?[jt]sx?$", name) and (ROOT / name).is_file()}
-    assert found - {"vitest.config.js"} == {
+    return {
+        name for name in listed.split("\0")
+        if re.search(r"\.config\.[cm]?[jt]sx?$", name, re.IGNORECASE) and (ROOT / name).is_file()
+    }
+
+
+def test_a_configuration_is_found_whatever_the_case_of_its_name(tmp_path, monkeypatch) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True, capture_output=True)
+    names = {"playwright.config.ts", "Other.Config.TS", "sub/other.CONFIG.mjs"}
+    (tmp_path / "sub").mkdir()
+    for name in {*names, "config.ts"}:
+        (tmp_path / name).write_text("export default {};\n", encoding="utf-8")
+    monkeypatch.setitem(globals(), "ROOT", tmp_path)
+    assert _configs() == names
+
+
+def test_every_playwright_config_makes_the_checks() -> None:
+    assert _configs() - {"vitest.config.js"} == {
         "playwright.config.ts",
         "e2e/playwright.config.ts",  # Stops every start in e2e/.
         "e2e/playwright.frame.config.ts",

@@ -5,6 +5,7 @@ personal data. The guard itself is tested in ``test_db_isolation.py``.
 """
 from __future__ import annotations
 
+import ast
 import contextlib
 import csv
 import http.client
@@ -541,36 +542,120 @@ CHECKED_BY_THE_CALLER = {
 }
 
 
-def test_every_file_that_opens_sqlite_checks_the_path_first():
+# pytest itself loads these, after tests/conftest.py isolated the whole process.
+LOADED_BY_PYTEST = re.compile(r"tests/(?:.+/)?(?:test_[^/]+|conftest)\.py")
+# Helpers that only such modules import. Every other module in tests/ may run outside pytest, as CI does with some.
+ONLY_IN_PYTEST = {"tests/routine_review_support.py", "tests/suggestion_support.py"}
+
+CHECKS_THE_PATH = re.compile(r"\b(?:db_isolation\.)?(?:require_database|require_source|require_runtime)\(")
+OPENS_SQLITE = re.compile(r"\bsqlite3\.(?:connect\b|dbapi2\b|Connection\()|\bapsw\b|\baiosqlite\b|\bcreate_engine\(")
+# The module under another name, also in the text of a command. The tree below finds it in code.
+RENAMES_SQLITE = re.compile(r"\bimport\s+(?:[\w., ]+,\s*)?_?sqlite3(?:\.\w+)?\s+as\b|\bfrom\s+_?sqlite3(?:\.\w+)?\s+import\b")
+NAMES_SQLITE = re.compile(r"['\"]_?sqlite3(?:\.dbapi2)?['\"]")
+LOADS_BY_NAME = re.compile(r"\bimport_module\b|\b__import__\b|\bsys\.modules\b")
+SECOND_DATABASE = re.compile(r"\bATTACH\s+(?:DATABASE\b|['\"?])|\bVACUUM\s+INTO\b", re.IGNORECASE)
+
+
+def python_files() -> dict[str, str]:
+    """Every Python file of the repository that can run outside pytest."""
     listed = subprocess.run(
-        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "*.py"],
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
         cwd=ROOT, capture_output=True, check=True,
     ).stdout.decode()
-    # The other modules in tests/ run inside pytest, whose conftest.py isolates the whole process.
-    files = [
-        ROOT / name for name in listed.split("\0")
-        if name and (not name.startswith("tests/") or name.startswith("tests/fixtures/")) and (ROOT / name).is_file()
-    ]
-    checks = re.compile(r"\b(?:db_isolation\.)?(?:require_database|require_source|require_runtime)\(")
-    opens = re.compile(
-        r"\bsqlite3\.(?:connect\b|dbapi2\b|Connection\()|\bapsw\b|\baiosqlite\b|\bcreate_engine\("
-    )
-    # Another name for the module would hide a connection from the line above.
-    renamed = re.compile(
-        r"\bsqlite3\s+as\b|\bfrom\s+sqlite3\b|['\"]sqlite3(?:\.dbapi2)?['\"]|=\s*sqlite3\s*$", re.MULTILINE
-    )
-    opening = {}
-    for path in files:
-        text = path.read_text(encoding="utf-8")
-        assert not renamed.search(text), f"{path}: write 'import sqlite3' and 'sqlite3.connect(', so this test can see it"
-        if opens.search(text):
-            opening[path.relative_to(ROOT).as_posix()] = text
-        assert not re.search(r"\bATTACH\s+(?:DATABASE\b|['\"?])|\bVACUUM\s+INTO\b", text, re.IGNORECASE), (
-            f"{path} opens a second database in SQL, which the SQLite hook cannot see"
-        )
-    assert "utils/database.py" in opening
-    unchecked = {
-        name for name, text in opening.items()
-        if not checks.search(text) and CHECKED_BY_THE_CALLER.get(name, "\0") not in text
+    return {
+        name: (ROOT / name).read_text(encoding="utf-8") for name in listed.split("\0")
+        if name.lower().endswith((".py", ".pyw")) and not LOADED_BY_PYTEST.fullmatch(name) and (ROOT / name).is_file()
     }
-    assert not unchecked, "call utils.db_isolation.require_database() before opening a database"
+
+
+def hides_sqlite(text: str) -> bool:
+    """Whether the module gets a name under which OPENS_SQLITE would miss a connection."""
+    if RENAMES_SQLITE.search(text) or NAMES_SQLITE.search(text) and LOADS_BY_NAME.search(text):
+        return True
+    nodes = list(ast.walk(ast.parse(text)))
+    plain = {id(node.value) for node in nodes if isinstance(node, ast.Attribute)}
+    return any(isinstance(node, ast.Name) and node.id == "sqlite3" and id(node) not in plain for node in nodes)
+
+
+def sqlite_problem(name: str, text: str) -> str | None:
+    if hides_sqlite(text):
+        return "write 'import sqlite3' and 'sqlite3.connect(', so this test can see it"
+    if SECOND_DATABASE.search(text):
+        return "it opens a second database in SQL, which the SQLite hook cannot see"
+    if (
+        OPENS_SQLITE.search(text) and not CHECKS_THE_PATH.search(text)
+        and name not in ONLY_IN_PYTEST and CHECKED_BY_THE_CALLER.get(name, "\0") not in text
+    ):
+        return "call utils.db_isolation.require_database() before opening a database"
+    return None
+
+
+def test_every_file_that_opens_sqlite_checks_the_path_first():
+    files = python_files()
+    assert OPENS_SQLITE.search(files["utils/database.py"])
+    assert not {name: problem for name, text in files.items() if (problem := sqlite_problem(name, text))}
+
+
+def test_the_python_tools_that_run_outside_pytest_are_read():
+    files = python_files()
+    workflows = "".join(path.read_text(encoding="utf-8") for path in (ROOT / ".github" / "workflows").glob("*.yml"))
+    started = {
+        module.replace(".", "/") + ".py" for module in re.findall(r"python -m (tests\.[\w.]+)", workflows)
+    } | set(re.findall(r"python (tests/[\w/]+\.py)", workflows))
+    assert "tests/worktree_cleanup/verify_ci_report.py" in started
+    assert started <= files.keys(), "CI starts a module of tests/ that this contract does not read"
+
+    for helper in ONLY_IN_PYTEST:
+        name = Path(helper).stem
+        assert OPENS_SQLITE.search(files[helper]) and "__main__" not in files[helper], helper
+        assert name not in workflows and not [other for other, text in files.items() if name in text], (
+            f"{helper} is used outside pytest, so it must check its database itself"
+        )
+
+
+@pytest.mark.parametrize(("text", "problem"), [
+    # Ordinary text that names SQLite.
+    ('engine = "sqlite3"\n', None),
+    ('"""Reads from sqlite3 files, and uses sqlite3 as its engine."""\nDRIVERS = {"sqlite3": 1}\n', None),
+    ('TEMPLATE = """\nengine = sqlite3\n"""\n', None),
+    ("import sqlite3\ndef use(c: sqlite3.Connection):\n    raise sqlite3.OperationalError\n", None),
+    ("import sqlite3\nfrom utils.db_isolation import require_database\nsqlite3.connect(require_database(p))\n", None),
+    # A connection without a check.
+    ("import sqlite3\nsqlite3.connect('x')\n", "before opening"),
+    ("import sqlite3\nopener = sqlite3.connect\n", "before opening"),
+    ("import apsw\n", "before opening"),
+    ("COMMAND = 'import sqlite3; sqlite3.connect(1)'\n", "before opening"),
+    # Another name for the module.
+    ("import sqlite3 as s\n", "can see it"),
+    ("import os, sqlite3 as s\n", "can see it"),
+    ("import sqlite3.dbapi2 as db\n", "can see it"),
+    ("from sqlite3 import connect\n", "can see it"),
+    ("from sqlite3.dbapi2 import connect\n", "can see it"),
+    ("from _sqlite3 import connect\n", "can see it"),
+    ("COMMAND = 'import sqlite3 as s; s.connect(1)'\n", "can see it"),
+    ("import sqlite3\nlite = sqlite3\n", "can see it"),
+    ("import sqlite3\nlite = sqlite3  # a comment\n", "can see it"),
+    ("import sqlite3\ngetattr(sqlite3, 'connect')(1)\n", "can see it"),
+    ("import importlib\nimportlib.import_module('sqlite3').connect(1)\n", "can see it"),
+    ("from importlib import import_module\nname = 'sqlite3'\nimport_module(name)\n", "can see it"),
+    ("__import__('sqlite3.dbapi2')\n", "can see it"),
+    ("import sys\nsys.modules['sqlite3'].connect(1)\n", "can see it"),
+    ("SQL = \"attach database 'x' as p\"\n", "second database"),
+    ("SQL = \"vacuum into 'x'\"\n", "second database"),
+])
+def test_the_contract_tells_a_connection_from_a_word(text, problem):
+    found = sqlite_problem("tests/worktree_cleanup/new_tool.py", text)
+    assert (found is None) if problem is None else found is not None and problem in found
+
+
+def test_a_python_tool_in_tests_is_read_but_a_test_module_is_not(tmp_path, monkeypatch):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True, capture_output=True)
+    names = {
+        "tool.py", "Tool.PYW", "tests/tool.py", "tests/deep/tool.py", "tests/fixtures/tool.py", "tests/deep/test_support/tool.py",
+        "tests/test_a.py", "tests/deep/test_a.py", "tests/conftest.py", "test_outside.py",
+    }
+    for name in names:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("import sqlite3\nsqlite3.connect('x')\n", encoding="utf-8")
+    monkeypatch.setitem(globals(), "ROOT", tmp_path)
+    assert names - python_files().keys() == {"tests/test_a.py", "tests/deep/test_a.py", "tests/conftest.py"}
