@@ -49,9 +49,9 @@ later session cannot overwrite its results. The folder's path is printed.
   with results stops the run before anything changes.
 - Give every report its own place. The HTML and blob reporters clear their folders after the
   tests, and Playwright writes `.last-run.json` and `rebaselines.patch` into its output folder.
-  A run stops if two of these would share a file or folder. A JSON, JUnit, Perfetto or blob
-  report may lie inside Playwright's output folder, but not at a name that Playwright writes
-  there itself.
+  A run stops if two of these would share a file or folder. A JSON, JUnit or Perfetto report
+  may lie inside Playwright's output folder, but not at a name that Playwright writes there
+  itself. The same goes for a blob report whose file is set with `PLAYWRIGHT_BLOB_OUTPUT_FILE`.
 - In the run folder, which is the parent folder of `PW_DB_PATH` if you set it, outputs may go
   only into `reports/` or `playwright/`. The rest holds the run's database, runtime and records.
 - The tests use port 5070. `PW_PORT` chooses another one. Port 5000 belongs to your own app and is
