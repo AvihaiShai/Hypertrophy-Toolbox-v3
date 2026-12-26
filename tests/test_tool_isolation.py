@@ -372,6 +372,15 @@ class Session:
         return self.process.returncode, stdout, stderr
 
 
+def recorded(folder: Path) -> bool:
+    """Whether the server's record is complete. The server creates the file before it writes it."""
+    try:
+        json.loads((folder / iso.SERVER_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return True
+
+
 @contextlib.contextmanager
 def serving(installation: Installation, folder: Path, token: str = "0" * 32) -> Iterator[Session]:
     client = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE)
@@ -383,7 +392,7 @@ def serving(installation: Installation, folder: Path, token: str = "0" * 32) -> 
     )
     served = Session(env, client, process)
     try:
-        while not (folder / iso.SERVER_NAME).exists() and process.poll() is None:
+        while not recorded(folder) and process.poll() is None:
             time.sleep(0.05)
         yield served
     finally:
