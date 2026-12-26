@@ -16,7 +16,7 @@ from utils.auto_backup import (  # noqa: E402
     SnapshotError, SnapshotSkip, describe_quarantine, describe_snapshot, prepare_erase,
 )
 from utils.db_isolation import RunCheck  # noqa: E402
-from utils.schema_registry import drop_all_owned_tables, run_all_initializers  # noqa: E402
+from utils.erase import IncompleteDatabase, NoDatabase, erase_user_data  # noqa: E402
 from routes.workout_log import workout_log_bp  # noqa: E402
 from routes.weekly_summary import weekly_summary_bp  # noqa: E402
 from routes.session_summary import session_summary_bp  # noqa: E402
@@ -171,35 +171,59 @@ def inject_recovery_notice():
 _erase_lock = Lock()
 
 
+class EraseRolledBack(Exception):
+    """Erase failed before its commit, so the caller's rollback leaves the old data."""
+
+
 def erase_data():
-    payload = request.get_json(silent=True) or {}
-    if payload.get('confirm') != 'ERASE_ALL_DATA':
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or payload.get('confirm') != 'ERASE_ALL_DATA':
         return error_response(
             "VALIDATION_ERROR",
             "Erase requires confirm=ERASE_ALL_DATA in the request body.",
             400,
         )
     try:
-        # A second request must not inspect a half-rebuilt schema.
-        with _erase_lock:
-            with prepare_erase() as (db, snapshot):
-                if db is not None:
-                    drop_all_owned_tables(db)
-            run_all_initializers(force_base=True)
+        # The deletes commit together when this block ends. Startup owns the schema.
+        with _erase_lock, prepare_erase() as (db, snapshot):
+            if db is None:
+                # Nothing is created here, so a file that appears now is left alone.
+                raise NoDatabase
+            try:
+                erase_user_data(db, reported_empty=snapshot is SnapshotSkip.EMPTY)
+            except (NoDatabase, IncompleteDatabase):
+                raise
+            except Exception as error:
+                logger.exception("Error erasing data")
+                # Nothing has committed. The data was kept once the rollback succeeds.
+                raise EraseRolledBack from error
 
         if isinstance(snapshot, SnapshotSkip):
             data = {"auto_backup": None, "auto_backup_skipped": snapshot.value}
         else:
             data = {"auto_backup": describe_snapshot(snapshot)}
-        return jsonify(success_response(
-            data=data,
-            message='All data has been erased and tables reinitialized successfully.'
-        ))
+        return jsonify(success_response(data=data, message='All data has been erased.'))
     except SnapshotError:
         return error_response("BACKUP_FAILED", "The recovery snapshot failed. Your data was kept.", 500)
+    except NoDatabase:
+        return error_response(
+            "NO_DATABASE", "There is no database to erase. Restart the app and check the catalog.", 409,
+        )
+    except IncompleteDatabase:
+        logger.exception("Erase refused an incomplete database")
+        return error_response(
+            "DATABASE_INCOMPLETE",
+            "The database is missing tables, so nothing was erased. Restarting may restore missing tables.",
+            409,
+        )
+    except EraseRolledBack:
+        return error_response("ERASE_ROLLED_BACK", "The erase failed. Your data was kept.", 500)
     except Exception:
+        # A failed commit or rollback lands here, so the outcome is not known.
         logger.exception("Error erasing data")
-        return error_response("INTERNAL_ERROR", "Failed to erase data", 500)
+        return error_response(
+            "INTERNAL_ERROR", "The app could not confirm whether your data was erased.", 500,
+        )
 
 
 def create_app(config_overrides: Mapping[str, Any] | None = None) -> Flask:

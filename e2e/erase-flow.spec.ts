@@ -19,18 +19,20 @@ import {
 test.describe.configure({ retries: 0 });
 
 const VALIDATION = eraseError('VALIDATION_ERROR', 'Erase requires confirm=ERASE_ALL_DATA in the request body.');
-const SERVER_ERROR = eraseError('INTERNAL_ERROR', 'Failed to erase data');
+const SERVER_ERROR = eraseError('INTERNAL_ERROR', 'The app could not confirm whether your data was erased.');
 const CLIENT_DEADLINE = 30_000;
 const RELOAD_DELAY = 2_000;
 const WRAPPER_ERROR = '\\[req_\\d+_[a-z0-9]+\\] API Error';
 const POST_CONTEXT = '\\{url: /erase-data, method: POST';
 
-function failedEraseConsole(status?: 400 | 500) {
+const STATUS_TEXT = { 400: 'Bad Request', 409: 'Conflict', 500: 'Internal Server Error' } as const;
+
+function failedEraseConsole(status?: keyof typeof STATUS_TEXT) {
   const final = { match: new RegExp(`^${WRAPPER_ERROR} \\(final\\): ${POST_CONTEXT}, error: Object\\}$`),
     reason: 'The shared wrapper reports the deliberately unsuccessful Erase POST' };
   if (!status) return [final];
   return [final, {
-    match: `Failed to load resource: the server responded with a status of ${status} (${status === 400 ? 'Bad Request' : 'Internal Server Error'})`,
+    match: `Failed to load resource: the server responded with a status of ${status} (${STATUS_TEXT[status]})`,
     reason: 'The intercepted response deliberately returns that HTTP error',
   }, {
     match: new RegExp(`^${WRAPPER_ERROR}: ${POST_CONTEXT}, status: ${status}, error: Object\\}$`),
@@ -384,13 +386,19 @@ test('a held request blocks duplicate activation, all dismissal paths and keeps 
     }
   });
 
-test.describe('Erase snapshot failure', () => {
-  test.use({ consoleAllowlist: { expected: failedEraseConsole(500) } });
-  test('a failed backup keeps the data and allows a fresh confirmation', async ({ page, baseURL }) => {
-    const message = 'The recovery snapshot failed. Your data was kept.';
+for (const { name, status, code, message } of [
+  { name: 'a failed backup', status: 500, code: 'BACKUP_FAILED', message: 'The recovery snapshot failed. Your data was kept.' },
+  { name: 'a rolled-back erase', status: 500, code: 'ERASE_ROLLED_BACK', message: 'The erase failed. Your data was kept.' },
+  { name: 'a missing database', status: 409, code: 'NO_DATABASE',
+    message: 'There is no database to erase. Restart the app and check the catalog.' },
+  { name: 'an incomplete database', status: 409, code: 'DATABASE_INCOMPLETE',
+    message: 'The database is missing tables, so nothing was erased. Restarting may restore missing tables.' },
+] as const) test.describe(`Erase stopped by ${name}`, () => {
+  test.use({ consoleAllowlist: { expected: failedEraseConsole(status) } });
+  test('keeps the data and allows a fresh confirmation', async ({ page, baseURL }) => {
     const sent = await mockErase(page, baseURL!, (route, attempt) => attempt
       ? route.fulfill({ json: eraseSuccess(TEST_SNAPSHOT) })
-      : route.fulfill({ status: 500, json: eraseError('BACKUP_FAILED', message) }));
+      : route.fulfill({ status, json: eraseError(code, message) }));
     await loadHome(page, baseURL!, 390, 844, 'light');
     const documents = trackDocuments(page);
     await openErase(page);
@@ -411,7 +419,6 @@ test.describe('Erase snapshot failure', () => {
 
 for (const { reason, details } of [
   { reason: 'empty', details: 'No backup was needed because there was no user data.' },
-  { reason: 'missing', details: 'No backup was created because there was no database file.' },
   { reason: 'testing', details: 'Backups are disabled in test mode.' },
   { reason: null, details: undefined },
 ]) {

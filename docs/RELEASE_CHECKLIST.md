@@ -12,10 +12,10 @@ Design record and residuals: [`docs/release_pipeline/PLANNING.md`](release_pipel
 
 ## 0. Isolate the runtime — **mandatory, before anything else**
 
-Every step below writes to whatever runtime is active, and **step 9 erases it
-completely**. `erase_data()` drops all owned tables *including* `program_backups` and
-`program_backup_items` ([`app.py`](../app.py)), so running this pass against your real
-runtime destroys your training history and every in-app backup with it.
+Use a disposable runtime throughout this checklist. **Step 10 clears all user data**,
+including the rows in `program_backups` and `program_backup_items`. The tables and
+exercise catalog remain. Running [Erase](../utils/erase.py) on your real runtime
+would destroy your training history and every in-app program backup.
 
 ```powershell
 $env:HT_RUNTIME_DIR = "$env:TEMP\ht-release-check"
@@ -103,9 +103,8 @@ is undone.
 Confirm the confirmation guard rejects a missing or wrong `confirm` value, then erase
 and confirm the app still boots to a working empty state.
 
-**Erase drops the backup tables too.** The step 9 result is destroyed by this step, so
-they must run in this order — a backup verified *after* an erase proves nothing about
-the build a user upgrades into.
+**Verify the restore in step 9 before erasing.** After Erase, check that the
+Backup Center library is empty and the exercise catalog is still available.
 
 ## 11. Tear down
 

@@ -38,7 +38,7 @@ class SnapshotSkip(Enum):
 
 
 class SnapshotError(Exception):
-    """The pre-erase check or backup failed before any table was dropped."""
+    """The pre-erase check or backup failed before any row was deleted."""
 
 
 def _backup_dir(live_db_path: Path) -> Path:
@@ -57,13 +57,13 @@ def _snapshot_stamp(snapshot: Path) -> tuple[datetime, int] | None:
 
 
 def has_user_data(connection: sqlite3.Connection) -> bool:
-    """Return True when any table that Erase All Data drops holds a row."""
+    """Return True when any table that Erase All Data clears holds a row."""
     existing = {
         row[0]
-        for row in connection.execute("SELECT lower(name) FROM sqlite_master WHERE type = 'table'")
+        for row in connection.execute("SELECT lower(name) FROM main.sqlite_master WHERE type = 'table'")
     }
     return any(
-        connection.execute(f'SELECT 1 FROM "{table}" LIMIT 1').fetchone() is not None
+        connection.execute(f'SELECT 1 FROM main."{table}" LIMIT 1').fetchone() is not None
         for table in OWNED_TABLES_DROP_ORDER
         if table in existing
     )
@@ -92,8 +92,8 @@ def _usable_snapshot(path: Path) -> bool:
     try:
         with closing(sqlite3.connect(sqlite_file_uri(path) + "?mode=ro&immutable=1", uri=True)) as db:
             return (
-                db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' LIMIT 1").fetchone() is not None
-                and db.execute("PRAGMA quick_check").fetchone() == ("ok",)
+                db.execute("SELECT 1 FROM main.sqlite_schema WHERE type='table' LIMIT 1").fetchone() is not None
+                and db.execute("PRAGMA main.quick_check").fetchone() == ("ok",)
             )
     except sqlite3.Error:
         return False
@@ -178,7 +178,7 @@ def _snapshot(live: Path, *, startup: bool, require_user_data: bool = True) -> P
     with closing(sqlite3.connect(sqlite_file_uri(live) + "?mode=ro", uri=True)) as source:
         source.execute("BEGIN")
         if startup:
-            exercises = source.execute("SELECT COUNT(*) FROM exercises").fetchone()[0]
+            exercises = source.execute("SELECT COUNT(*) FROM main.exercises").fetchone()[0]
             if exercises < MIN_EXERCISES_TO_BACKUP:
                 logger.info("Skipping startup snapshot of small catalog (%s exercises)", exercises)
                 return SnapshotSkip.SMALL_CATALOG
@@ -230,12 +230,12 @@ def create_startup_backup(*, require_user_data: bool = False) -> Path | None:
 
 @contextmanager
 def prepare_erase() -> Iterator[tuple[DatabaseHandler | None, Path | SnapshotSkip]]:
-    """Hold the writer reservation from the user-data check through the last drop."""
+    """Hold the writer reservation from the user-data check through the last delete."""
     with ExitStack() as stack:
         try:
             live = _existing_database()
             if live is None:
-                # Never drop tables in a file that appeared after a missing-file check.
+                # Never touch a file that appeared after a missing-file check.
                 db, result = None, SnapshotSkip.MISSING
             else:
                 db = stack.enter_context(plan_action_transaction(existing_path=str(live)))
@@ -245,7 +245,7 @@ def prepare_erase() -> Iterator[tuple[DatabaseHandler | None, Path | SnapshotSki
         except Exception as error:
             logger.exception("Pre-erase snapshot failed")
             raise SnapshotError from error
-        # Drop, commit and rebuild errors must never be reported as a safe refusal.
+        # Keep delete and commit errors outside the snapshot failure handler.
         yield db, result
 
 

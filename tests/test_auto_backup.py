@@ -19,6 +19,7 @@ import utils.config
 from utils.auto_backup import describe_snapshot
 from utils.database import DatabaseHandler
 from utils.schema_registry import OWNED_TABLES_DROP_ORDER
+from utils.schema_snapshot import schema_fingerprint
 
 
 def test_describe_snapshot_returns_none_when_no_snapshot_taken():
@@ -408,27 +409,116 @@ def test_erase_protects_profile_even_with_a_small_catalog(client, test_db_path, 
     assert _profile_ages(live) == []
 
 
-@pytest.mark.parametrize("reason", ["testing", "missing"])
-def test_erase_reports_deliberate_skip(
-    erase_app, tmp_path, catalog_db_path, monkeypatch, reason, caplog
-):
+def test_snapshot_reader_ignores_temporary_namesakes(client, test_db_path, monkeypatch):
+    """Both detection and copy verification must read the same persistent tables."""
+    monkeypatch.delenv("TESTING")
+    live = Path(test_db_path)
+    _insert_one_row(live, "user_profile")
+    original = auto_backup.has_user_data
+    observed = []
+
+    def shadowed(reader):
+        reader.execute("CREATE TEMP TABLE user_profile (id)")
+        observed.append(original(reader))
+        return observed[-1]
+
+    monkeypatch.setattr(auto_backup, "has_user_data", shadowed)
+    snapshot = _erase_with_snapshot(client, live)
+    assert observed == [True]
+    assert _profile_ages(snapshot) == [30]
+    assert _profile_ages(live) == []
+
+
+def test_erase_reports_deliberate_skip(erase_app, tmp_path, catalog_db_path, monkeypatch, caplog):
     live = tmp_path / "database.db"
     monkeypatch.setattr(utils.config, "DB_FILE", str(live))
-    if reason == "testing":
-        shutil.copyfile(catalog_db_path, live)
-        _insert_one_row(live, "user_profile")
-    else:
-        monkeypatch.delenv("TESTING")
+    shutil.copyfile(catalog_db_path, live)
+    _insert_one_row(live, "user_profile")
     caplog.set_level(logging.DEBUG, logger="hypertrophy_toolbox")
 
     response = erase_app.test_client().post("/erase-data", json=ERASE_BODY)
 
     assert response.status_code == 200
-    assert response.get_json()["data"] == {"auto_backup": None, "auto_backup_skipped": reason}
+    assert response.get_json()["data"] == {"auto_backup": None, "auto_backup_skipped": "testing"}
     assert _profile_ages(live) == []
     assert not (tmp_path / "auto_backup").exists()
     records = _auto_backup_records(caplog)
     assert records and all(record.levelno < logging.WARNING for record in records)
+
+
+def test_erase_with_no_database_file_creates_nothing_and_says_so(
+    erase_app, tmp_path, monkeypatch, caplog
+):
+    live = tmp_path / "database.db"
+    monkeypatch.setattr(utils.config, "DB_FILE", str(live))
+    monkeypatch.delenv("TESTING")
+    caplog.set_level(logging.DEBUG, logger="hypertrophy_toolbox")
+
+    response = erase_app.test_client().post("/erase-data", json=ERASE_BODY)
+
+    assert response.status_code == 409
+    assert response.get_json()["error"]["code"] == "NO_DATABASE"
+    assert _listing(tmp_path) == []
+    records = _auto_backup_records(caplog)
+    assert records and all(record.levelno < logging.WARNING for record in records)
+
+
+def _appear_after_erase_finds_none(monkeypatch, publish) -> list[str]:
+    """Run ``publish`` just after Erase has looked for the database and found none."""
+    look = auto_backup._existing_database
+    found: list[str] = []
+
+    def look_then_publish():
+        live = look()
+        found.append(str(live))
+        publish()
+        return live
+
+    monkeypatch.setattr(auto_backup, "_existing_database", look_then_publish)
+    return found
+
+
+def test_database_that_appears_after_erase_finds_none_is_left_alone_and_not_called_erased(
+    erase_app, tmp_path, catalog_db_path, monkeypatch
+):
+    """Erase used to rebuild such a file in place, without a snapshot, and report an erase."""
+    live = tmp_path / "database.db"
+    populated = tmp_path / "published.db"
+    shutil.copyfile(catalog_db_path, populated)
+    _insert_one_row(populated, "user_profile")
+    monkeypatch.setattr(utils.config, "DB_FILE", str(live))
+    monkeypatch.delenv("TESTING")
+    found = _appear_after_erase_finds_none(monkeypatch, lambda: shutil.copyfile(populated, live))
+
+    response = erase_app.test_client().post("/erase-data", json=ERASE_BODY)
+
+    assert found == ["None"]
+    assert response.status_code == 409
+    assert response.get_json()["error"]["code"] == "NO_DATABASE"
+    assert live.read_bytes() == populated.read_bytes()
+    assert _profile_ages(live) == [30]
+    # No snapshot folder, no sidecar and no quarantined copy beside it.
+    assert not (tmp_path / "auto_backup").exists()
+    assert [name for name in _listing(tmp_path) if name.startswith("database.db")] == ["database.db"]
+
+
+def test_damaged_file_that_appears_after_erase_finds_none_is_left_alone(
+    erase_app, tmp_path, monkeypatch
+):
+    live = tmp_path / "database.db"
+    damaged = b"not a database " * 100
+    monkeypatch.setattr(utils.config, "DB_FILE", str(live))
+    monkeypatch.delenv("TESTING")
+    found = _appear_after_erase_finds_none(monkeypatch, lambda: live.write_bytes(damaged))
+
+    response = erase_app.test_client().post("/erase-data", json=ERASE_BODY)
+
+    assert found == ["None"]
+    assert response.status_code == 409
+    assert response.get_json()["error"]["code"] == "NO_DATABASE"
+    # Not opened, not rebuilt, and not moved aside as a quarantined copy either.
+    assert live.read_bytes() == damaged
+    assert _listing(tmp_path) == ["database.db"]
 
 
 @pytest.mark.parametrize("failure", ["check", "copy", "verification"])
@@ -438,6 +528,7 @@ def test_erase_snapshot_failure_keeps_every_table(
     _insert_one_row(catalog_live_db, "user_profile")
     with closing(sqlite3.connect(catalog_live_db)) as db:
         version = db.execute("PRAGMA schema_version").fetchone()
+        before = schema_fingerprint(db)
     faults = []
 
     def fail_check(connection):
@@ -480,6 +571,7 @@ def test_erase_snapshot_failure_keeps_every_table(
     assert _profile_ages(catalog_live_db) == [30]
     with closing(connect(catalog_live_db)) as db:
         assert db.execute("PRAGMA schema_version").fetchone() == version
+        assert schema_fingerprint(db) == before
     assert not list((catalog_live_db.parent / "auto_backup").glob("database_*.db"))
     assert any(record.levelno >= logging.WARNING for record in _auto_backup_records(caplog))
 
