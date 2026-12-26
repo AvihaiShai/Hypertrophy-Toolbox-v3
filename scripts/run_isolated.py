@@ -106,17 +106,26 @@ def result(run: db_isolation.Run, code: int) -> int:
     return code or (db_isolation.REFUSED_EXIT_CODE if db_isolation.recorded_refusals(run.folder) else 0)
 
 
+def resolve_command(command: list[str]) -> list[str]:
+    """Bind the caller's executable before changing to the repository root."""
+    executable = shutil.which(command[0])
+    if not executable:
+        raise SystemExit(f"Command not found: {command[0]}")
+    # Resolving symlinks here could leave the caller's Python virtual environment.
+    return [str(Path(executable).absolute()), *command[1:]]
+
+
 def execute(command: list[str], *, folder: Path | None, keep: bool, seed: str | None = None) -> int:
+    command = resolve_command(command)
     ticket = requested(folder, RUNS, "run-")
     run = ticket.run
     db_isolation.claim_run(run)
     print(f"Isolation run: {run.folder}", file=sys.stderr, flush=True)
-    resolved = shutil.which(command[0]) or command[0]
     environment = {**os.environ, **run.environment(), **run_paths(run)}
     code = 1
     try:
         code = seed_database(seed, environment) if seed else 0
-        code = code or call([resolved, *command[1:]], environment)
+        code = code or call(command, environment)
     finally:
         print(db_isolation.finish_run(ticket, passed=code == 0, keep=keep), file=sys.stderr, flush=True)
         db_isolation.release_run()
@@ -357,10 +366,7 @@ def preflight_agent(runtime: Path) -> None:
 
 def agent(command: list[str]) -> int:
     if command:
-        executable = shutil.which(command[0])
-        if not executable:
-            raise SystemExit(f"Agent command not found: {command[0]}")
-        command = [executable, *command[1:]]
+        command = resolve_command(command)
     ticket = agent_ticket()
     run = ticket.run
     db_isolation.claim_run(run)
@@ -424,7 +430,10 @@ def run_agent(run: db_isolation.Run, port: ReservedPort, command: list[str]) -> 
             "run": str(run.folder), "runId": run.run_id, "database": str(database), "runtime": str(runtime),
         }), flush=True)
         if command:
-            code = server.run_client(command, environment, cwd=REPO_ROOT, timeout=run.expires - time.time())
+            try:
+                code = server.run_client(command, environment, cwd=REPO_ROOT, timeout=run.expires - time.time())
+            except subprocess.TimeoutExpired:
+                raise SystemExit("Agent command timed out at the end of its isolation run.") from None
             if not db_isolation.is_active(run):
                 raise db_isolation.DatabaseIsolationError("The agent run ended before its command completed.")
             return code

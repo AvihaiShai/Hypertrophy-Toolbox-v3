@@ -127,6 +127,36 @@ def test_windows_client_resolves_command_shims(installation: Installation):
     assert Path(json.loads(result.stdout)["database"]).exists()
 
 
+@pytest.mark.parametrize("mode", ["agent", "exec"])
+def test_relative_command_cannot_switch_to_another_program_in_the_checkout(installation: Installation, mode: str):
+    name = "client.cmd" if sys.platform == "win32" else "client"
+    for folder, code in ((installation.base, 7), (installation.root, 3)):
+        program = folder / name
+        program.write_bytes((f"@exit /b {code}\r\n" if sys.platform == "win32" else f"#!/bin/sh\nexit {code}\n").encode())
+        program.chmod(0o700)
+    result = subprocess.run(
+        [sys.executable, str(installation.root / AGENT[1]), mode, "--", "./" + name],
+        cwd=installation.base, env=installation.environment(), capture_output=True, text=True, timeout=90,
+    )
+    assert result.returncode == 7, result.stderr
+
+
+def test_expired_client_keeps_evidence_without_printing_its_arguments(installation: Installation):
+    # Simulate reaching the 24-hour deadline without shortening real startup.
+    result = installation.run("""
+sys.path.insert(0, "scripts")
+import run_isolated, subprocess
+from unittest.mock import patch
+args = [sys.executable, "-c", "print('private-argument')"]
+with patch.object(run_isolated.RunServer, "run_client", side_effect=subprocess.TimeoutExpired(args, 1)):
+    sys.exit(run_isolated.main(["agent", "--", *args]))
+""", env={}, expect=1)
+    assert "timed out" in result.stderr and "private-argument" not in result.stderr
+    assert "Traceback" not in result.stderr
+    run = Path(json.loads(result.stdout)["run"])
+    assert (run / iso.ENDED_NAME).exists() and (run / "private/runtime/data/database.db").is_file()
+
+
 def test_a_redirected_run_parent_cannot_create_anything_in_backups(installation: Installation):
     artifacts = installation.root / "artifacts"
     artifacts.mkdir()
