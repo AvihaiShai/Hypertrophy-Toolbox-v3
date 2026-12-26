@@ -49,7 +49,9 @@ later session cannot overwrite its results. The folder's path is printed.
   with results stops the run before anything changes.
 - Give every report its own place. The HTML and blob reporters clear their folders after the
   tests, and Playwright writes `.last-run.json` and `rebaselines.patch` into its output folder.
-  A run stops if two of these would share a file or folder.
+  A run stops if two of these would share a file or folder. A JSON, JUnit, Perfetto or blob
+  report may lie inside Playwright's output folder, but not at a name that Playwright writes
+  there itself.
 - In the run folder, which is the parent folder of `PW_DB_PATH` if you set it, outputs may go
   only into `reports/` or `playwright/`. The rest holds the run's database, runtime and records.
 - The tests use port 5070. `PW_PORT` chooses another one. Port 5000 belongs to your own app and is
@@ -443,15 +445,14 @@ None of these has a CI job. All but the CSS audit probes were evidence tools for
 
 ## Current Runner Configuration
 
-Validated from `package.json`, `playwright.config.ts`, and `scripts/run-playwright.ps1` on 2026-05-23:
+Validated from `package.json`, `playwright.config.ts`, and `scripts/run-playwright.ps1` on 2026-12-26:
 
 - Test directory: `e2e/`
 - Active browser project: `chromium`
 - Base URL: `http://127.0.0.1:5070`, or the port in `PW_PORT`
-- Auto-start server: `app.py` via `.venv\Scripts\python.exe` when present, otherwise `python`
+- Auto-start server: `scripts/run_isolated.py serve`, which seeds the database and serves the app through `scripts/run_server.py`
 - Default worker count: `1` unless `PW_WORKERS` is set
 - Reuse existing server: only for [listed read-only specs](#reuse-a-running-server), and never on CI
-- Auto-start owner: `scripts/run_isolated.py serve`, which seeds the database first
 - HTML report output: `reports/playwright/report/` in the [isolation run](#isolation-runs). On CI, `artifacts/playwright/report/`
 - Test-results output: `reports/playwright/test-results/` in the isolation run. On CI, `artifacts/playwright/test-results/`
 - Default retry policy: retries on CI only

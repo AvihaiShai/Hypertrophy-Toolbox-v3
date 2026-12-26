@@ -206,7 +206,7 @@ def main() -> None:
     parser.add_argument(
         "--force",
         action="store_true",
-        help="Override the live-data guard (allows --output of data/database.db).",
+        help="Owner only: allow --output of data/database.db. A test or agent process is still refused.",
     )
     args = parser.parse_args()
 
