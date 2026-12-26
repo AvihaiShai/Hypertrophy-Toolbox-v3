@@ -18,6 +18,7 @@ from typing import TypeVar, overload
 import pytest
 from werkzeug.test import TestResponse
 
+from tests.generation_client import pinned_client
 import utils.plan_action_transaction as plan_action_transaction
 from utils.database import DatabaseHandler, _DB_LOCK
 from utils.program_backup import create_backup
@@ -732,9 +733,11 @@ class TestClearWorkoutPlan:
         mutations = self._observe_delete_timeouts(monkeypatch)
         result: Future[TestResponse] = Future()
 
+        clearing = pinned_client(app)
+
         def clear_while_busy() -> None:
             try:
-                result.set_result(app.test_client().post("/clear_workout_plan", headers=self.headers))
+                result.set_result(clearing.post("/clear_workout_plan", headers=self.headers))
             except BaseException as exc:
                 result.set_exception(exc)
 
@@ -763,7 +766,7 @@ class TestClearWorkoutPlan:
                 thread.join(5)
             assert not thread.is_alive(), "Clear Plan did not finish after releasing the writer slot"
 
-        self._assert_success(app.test_client().post("/clear_workout_plan", headers=self.headers))
+        self._assert_success(clearing.post("/clear_workout_plan", headers=self.headers))
         assert self._snapshot() == self._after_clear(populated_plan)
         assert mutations == [timeout_ms, timeout_ms]
 
@@ -894,9 +897,10 @@ class TestClearWorkoutPlan:
         backup_thread = Thread(
             target=run, args=(backup, lambda: create_backup("Before Clear Plan")), daemon=True,
         )
+        clearing = pinned_client(app)
         clear_thread = Thread(
             target=run,
-            args=(clear, lambda: app.test_client().post("/clear_workout_plan", headers=self.headers)),
+            args=(clear, lambda: clearing.post("/clear_workout_plan", headers=self.headers)),
             daemon=True,
         )
         backup_thread.start()

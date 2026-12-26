@@ -29,6 +29,7 @@ beforeEach(async () => {
     vi.stubGlobal('Sortable', { create: vi.fn() });
     sessionStorage.clear();
     localStorage.clear();
+    document.head.innerHTML = '<meta name="ht-generation" content="0123456789ab4def8123456789abcdef">';
     // Controls and trace from templates/workout_plan.html.
     document.body.innerHTML = `
         <main id="workout">
@@ -134,6 +135,18 @@ it.each(['success', 'failure'])('protects a manual edit from a delayed estimate 
     checkEffort(1);
     expect(el('sets').value).toBe(outcome === 'success' ? '6' : '3');
     expect(document.documentElement.hasAttribute('data-workout-controls-busy')).toBe(false);
+});
+
+it('leaves a fresh draft intact when an older history entry is invalidated', async () => {
+    const { rejectGeneration } = await import('../page-generation.js');
+    edit('rir', 2);
+    const fresh = { generation: 'abcdef0123454789abcd0123456789ab', weight: '62' };
+    sessionStorage.setItem('hypertrophy_workout_controls_v1', JSON.stringify(fresh));
+    rejectGeneration({ code: 'STALE_GENERATION' });
+    expect(el('rir').value).toBe('3');
+    expect(el('rpe').value).toBe('7');
+    edit('sets', 4);
+    expect(stored()).toEqual(fresh);
 });
 
 it('keeps Clear Plan defaults and absent storage through a delayed estimate', async () => {

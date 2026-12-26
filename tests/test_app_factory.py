@@ -33,6 +33,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 import utils.config
 import utils.auto_backup
 import utils.logger
+from tests.generation_client import pinned_client
 from tests.app_factory_support import REQUEST_ID
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -520,7 +521,7 @@ def erase_steps(app_module, monkeypatch, tmp_path):
 def test_erase_success_snapshots_then_erases(factory_app, erase_steps):
     steps, _state = erase_steps
 
-    response = factory_app.test_client().post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
+    response = pinned_client(factory_app).post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
 
     assert response.status_code == 200
     body = response.get_json()
@@ -534,7 +535,7 @@ def test_erase_success_without_snapshot_reports_none(factory_app, erase_steps):
     steps, state = erase_steps
     state["snapshot"] = utils.auto_backup.SnapshotSkip.EMPTY
 
-    response = factory_app.test_client().post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
+    response = pinned_client(factory_app).post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
 
     assert response.status_code == 200
     assert response.get_json()["data"] == {"auto_backup": None, "auto_backup_skipped": "empty"}
@@ -545,7 +546,7 @@ def test_erase_failure_before_the_commit_reports_the_rollback(factory_app, erase
     steps, state = erase_steps
     state["erase_error"] = RuntimeError("delete failed")
 
-    response = factory_app.test_client().post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
+    response = pinned_client(factory_app).post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
 
     assert response.status_code == 500
     body = response.get_json()
@@ -570,7 +571,7 @@ def test_erase_refusal_is_not_reported_as_an_erase_or_a_failed_one(
     _steps, state = erase_steps
     state["erase_error"] = getattr(utils.erase, refusal)("workout_log")
 
-    response = factory_app.test_client().post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
+    response = pinned_client(factory_app).post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
 
     assert response.status_code == 409
     body = response.get_json()

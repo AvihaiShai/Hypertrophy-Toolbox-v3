@@ -1,4 +1,4 @@
-"""PR 1 of #1029. The browser and routes still accept writes without a header."""
+"""Persistent generation and direct clients. Route enforcement follows in PR 3."""
 from __future__ import annotations
 
 import sqlite3
@@ -7,11 +7,38 @@ from uuid import UUID, uuid4
 import pytest
 
 import utils.config
+from tests.generation_client import pinned_client
 from utils.database import DatabaseHandler
 from utils.plan_action_transaction import plan_action_transaction
 from utils.schema_snapshot import schema_fingerprint
 
 HEADER = "X-HT-Generation"
+
+
+def test_direct_client_keeps_its_initial_generation_across_reads_and_erase(client):
+    original = client.get("/").headers[HEADER]
+    response = client.post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
+    assert response.status_code == 200
+    assert response.request.headers.get(HEADER) == original
+    assert client.get("/").headers[HEADER] != original
+    for method in ("POST", "PATCH", "DELETE"):
+        attempt = client.open("/api/backups/777", method=method, json={}, headers={"X-Plan-Edit-ID": "kept"})
+        assert attempt.request.headers[HEADER] == original
+        assert attempt.request.headers["X-Plan-Edit-ID"] == "kept"
+
+
+def test_new_client_after_erase_and_legacy_headerless_writes(app, client, raw_client):
+    first = client.get("/").headers[HEADER]
+    erased = raw_client.post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
+    assert HEADER not in erased.request.headers
+    assert erased.status_code == 200  # PR 2 still accepts older clients.
+    fresh = pinned_client(app)
+    current = fresh.get("/").headers[HEADER]
+    assert current != first
+    saved = fresh.post("/api/user_profile", json={"age": 42})
+    assert saved.status_code == 200 and saved.request.headers[HEADER] == current
+    with DatabaseHandler() as db:
+        assert db.fetch_one("SELECT age FROM user_profile") == {"age": 42}
 
 
 def generation(db):
@@ -128,7 +155,7 @@ def test_unavailable_page_metadata_does_not_repair_or_create(client, monkeypatch
     assert not missing.exists()
 
 
-def test_successive_empty_and_populated_erases_rotate_once(client, monkeypatch):
+def test_successive_empty_and_populated_erases_rotate_once(app, client, monkeypatch):
     original = DatabaseHandler.execute_query
     rotations = []
 
@@ -144,6 +171,8 @@ def test_successive_empty_and_populated_erases_rotate_once(client, monkeypatch):
     with DatabaseHandler() as db:
         db.execute_query("INSERT INTO user_profile (id, age) VALUES (1, 42)")
     for count in (1, 2, 3):
+        if count > 1:
+            client = pinned_client(app)
         response = client.post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
         assert response.status_code == 200
         assert len(rotations) == count and len({first, *rotations}) == count + 1

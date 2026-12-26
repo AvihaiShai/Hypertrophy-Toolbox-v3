@@ -3,6 +3,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { guardNavigation, initializeConfiguration } from '../configuration.js';
 
+// templates/base.html pins the page before Configuration imports the wrapper.
+vi.hoisted(() => {
+    document.head.innerHTML = '<meta name="ht-generation" content="0123456789ab4def8123456789abcdef">';
+});
+
 const week = 'week_start';
 const units = 'measurement_system';
 const learning = 'calibration_settings';

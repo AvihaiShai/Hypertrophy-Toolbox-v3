@@ -422,6 +422,13 @@ export function updateWorkoutPlanUI(data) {
  * focus and draft text, including incomplete numbers.
  */
 function initializeWorkoutControlsPersistence() {
+    document.addEventListener('ht:generation-blocked', event => {
+        if (event.detail.code !== 'STALE_GENERATION') return;
+        // Back can restore an old DOM while sessionStorage already holds a
+        // newer page's draft. Only reset this document's controls.
+        neutralizeEstimateState();
+        withHydrationSuppressed(applyWorkoutControlDefaults);
+    });
     WORKOUT_CONTROL_IDS.forEach((id) => {
         const input = document.getElementById(id);
         if (!input) return;

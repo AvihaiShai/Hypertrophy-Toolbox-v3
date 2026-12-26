@@ -15,6 +15,7 @@ const identity = require('../scripts/run-identity.cjs');
 const ROOT = path.dirname(__dirname);
 const TOKEN = 'token-of-a-stand-in-run';
 const RUN_ID = publicId(TOKEN);
+const GENERATION = 'a'.repeat(32);
 const SERVER_LOST = "keep the run's own server";
 const BLOCKED = 'send a write to a reused server';
 const WRITES = ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'PROPFIND'];
@@ -407,7 +408,7 @@ function prepareSession(spec) {
   fs.mkdirSync(path.join(folder, 'e2e'));
   fs.writeFileSync(path.join(folder, 'playwright.config.cjs'), SESSION_CONFIG);
   fs.writeFileSync(path.join(folder, 'e2e', 'probe.spec.cjs'), `
-    const { test } = require(${JSON.stringify(path.join(ROOT, 'e2e/run-guard.ts'))});
+    const { runGuard: test } = require(${JSON.stringify(path.join(ROOT, 'e2e/run-guard.ts'))});
     ${spec}`);
 }
 
@@ -493,6 +494,42 @@ test('a session with its own server passes, and every request names the run', as
   assert.deepEqual(tests, { one: null, two: null });
   assert.deepEqual(server.writes().map(({ method, headers }) => [method, headers['x-ht-run']]), [['POST', RUN_ID], ['DELETE', RUN_ID]]);
   assertNoTokenReported(output, 'two');
+});
+
+test('direct clients retain their generation until fresh setup and never lend it to a page', async () => {
+  const server = await standIn();
+  const newer = 'b'.repeat(32);
+  let generation = GENERATION;
+  server.onRequest = ({ url }, reply) => {
+    if (url === '/') reply.setHeader('X-HT-Generation', generation);
+    if (url === '/erase-data') generation = newer;
+  };
+  const { code, output, tests } = await session(server, `
+    ${IN_CHROME}
+    const { test: appTest } = require(${JSON.stringify(path.join(ROOT, 'e2e/run-guard.ts'))});
+    const { renewGeneration, rawFetch } = require(${JSON.stringify(path.join(ROOT, 'e2e/generation-client.ts'))});
+    appTest('direct', async ({ request, page }) => {
+      await request.get('/plan');
+      await page.request.get('/plan');
+      await page.request.post('/erase-data');
+      await request.get('/');
+      await request.fetch('/dynamic', { method: 'PATCH', headers: { 'X-Plan-Edit-ID': 'edit' } });
+      await page.request.delete('/plan');
+      await rawFetch(request, '/negative', { method: 'POST' });
+      await renewGeneration(request);
+      await request.post('/fresh');
+    });
+    appTest('bypass', async ({ page }) => {
+      await page.goto('/');
+      await page.evaluate(() => fetch('/api/user_profile/' + 'week_start', { method: 'POST' }).then(r => r.text()));
+    });`, own());
+  assert.equal(code, 1, output);
+  assert.equal(tests.direct, null, output);
+  assert.match(tests.bypass, /week_start did not send its document's X-HT-Generation/);
+  assert.deepEqual(server.writes().map(({ headers }) => headers['x-ht-generation']),
+    [GENERATION, GENERATION, GENERATION, undefined, newer, undefined]);
+  assert.equal(server.writes()[1].headers['x-plan-edit-id'], 'edit');
+  assert.ok(server.writes().every(({ headers }) => headers['x-ht-run'] === RUN_ID));
 });
 
 test('a write that the server refuses is sent only once, and fails its test', async () => {

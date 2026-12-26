@@ -17,6 +17,8 @@ import {
 import { armMotionTrace, nextMotionFrames, targetPaint, targetPosition } from './motion-interactions';
 import type { Locator, Page, Request, Response, Route } from '@playwright/test';
 import { test, expect } from './console-guard';
+import { confirmErase, eraseError, eraseModalTransition, eraseReceipt, nextDocument, openErase } from './home-fixture';
+import { renewGeneration } from './generation-client';
 import { carriesRoutine, collectConsoleUrls } from './request-privacy';
 import reviewMocks from './fixtures/routine-review-mocks.json';
 import {
@@ -5954,3 +5956,110 @@ test.describe('Add-exercise dropdown requests carry no routine name (#888)', () 
     });
   });
 });
+
+test.describe('Generation refusal during Remove', () => {
+  test.use({ consoleAllowlist: { expected: [{
+    match: 'Failed to load resource: the server responded with a status of 409 (Conflict)',
+    reason: 'Simulated stale Remove response',
+  }] } });
+  test('stops without a receipt lookup or replay and a refreshed page can remove', async ({ page }) => {
+    await addPlanRow(page.request, ROUTINE_A, BENCH);
+    const before = await planData(page.request);
+    await loadPlan(page);
+    const generation = await page.locator('meta[name="ht-generation"]').getAttribute('content');
+    const sent: string[] = [];
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname;
+      if (path === API_ENDPOINTS.REMOVE_EXERCISE || path.startsWith('/api/plan_edits/')) sent.push(path);
+    });
+    const message = 'This page is out of date. Refresh it before making changes.';
+    await page.route('**/remove_exercise', async route => {
+      const headers = route.request().headers();
+      expect(headers['x-ht-generation']).toBe(generation);
+      expect(headers['x-plan-edit-id']).toMatch(/^[0-9a-f]{32}$/);
+      await route.fulfill({ status: 409, json: eraseError('STALE_GENERATION', message) });
+    }, { times: 1 });
+    const remove = planRow(page, before[0].id).getByRole('button', { name: 'Remove' });
+    await remove.click();
+    const warning = page.getByRole('alertdialog');
+    await expect(warning).toContainText(message);
+    await page.keyboard.press('Escape');
+    await expect(warning).toBeVisible();
+    await expect(page.getByText(/Exercise removed successfully/)).toHaveCount(0);
+    expect(await planData(page.request)).toEqual(before);
+    const reloaded = nextDocument(page);
+    await warning.getByRole('button', { name: 'Refresh page' }).click();
+    await reloaded;
+    await expect(remove).toBeVisible();
+    expect(sent).toEqual(['/remove_exercise']);
+    await remove.click();
+    await expect(planRows(page)).toHaveCount(0);
+    expect(await planData(page.request)).toEqual([]);
+    expect(sent).toEqual(['/remove_exercise', '/remove_exercise']);
+  });
+});
+
+test('Generation reset discards all six Workout Controls in both tabs, including a missed notification',
+  async ({ page, context }) => {
+    const other = await context.newPage();
+    // This tab misses both notification mechanisms. A restored page must
+    // still compare its own generation with the server on pageshow.
+    await other.addInitScript(() => {
+      Object.defineProperty(window, 'BroadcastChannel', { value: undefined });
+      window.addEventListener('storage', event => event.stopImmediatePropagation());
+    });
+    const fields = ['weight', 'sets', 'rir', 'rpe', 'min_rep', 'max_rep_range'];
+    async function check(tab: Page, expected: string[]) {
+      for (const [i, id] of fields.entries()) await expect(tab.locator('#' + id)).toHaveValue(expected[i]);
+    }
+    for (const [tab, weight] of [[page, '60'], [other, '61']] as const) {
+      await loadPlan(tab);
+      const values = [weight, '5', '2', '8', '9', '12'];
+      for (const [i, id] of fields.entries()) await tab.locator('#' + id).fill(values[i]);
+      await tab.locator('#max_rep_range').blur();
+      await loadPlan(tab, true);
+      await check(tab, values);
+    }
+    const initial = await page.locator('meta[name="ht-generation"]').getAttribute('content');
+    // Leave a live confirmation open. Its own initial check finishes before
+    // Erase, so only the other tab's notification can invalidate it here.
+    const listening = await context.newPage();
+    await listening.goto(ROUTES.HOME);
+    await waitForPageReady(listening);
+    await openErase(listening);
+    const staleRequests: string[] = [];
+    listening.on('request', request => {
+      const path = new URL(request.url()).pathname;
+      if (path === '/' || path === '/erase-data') staleRequests.push(path);
+    });
+
+    await page.goto(ROUTES.HOME);
+    await openErase(page);
+    const reloaded = nextDocument(page);
+    await confirmErase(page).click();
+    await reloaded;
+    await expect(eraseReceipt(page)).toBeVisible();
+    const current = await page.locator('meta[name="ht-generation"]').getAttribute('content');
+    expect(current).toMatch(/^[0-9a-f]{32}$/);
+    expect(current).not.toBe(initial);
+    await expect(listening.getByRole('alertdialog')).toContainText('This page is out of date.');
+    await renewGeneration(page.request);
+    await addPlanRow(page.request, ROUTINE_A, SQUAT);
+    const saved = await planData(page.request);
+    // Programmatic activation also has to stop behind the inert UI.
+    await eraseModalTransition(listening, 'hidden', () => confirmErase(listening).dispatchEvent('click'));
+    expect(staleRequests).toEqual([]);
+    expect(await planData(page.request)).toEqual(saved);
+    await resetWorkoutPlan(page);
+
+    await expect(other.getByRole('alertdialog')).toHaveCount(0);
+    await other.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await expect(other.getByRole('alertdialog')).toContainText('This page is out of date.');
+    const defaults = ['25', '3', '3', '7', '6', '8'];
+    await check(other, defaults);
+    for (const tab of [page, other]) {
+      await loadPlan(tab);
+      await check(tab, defaults);
+      expect(await tab.evaluate(() => sessionStorage.getItem('hypertrophy_workout_controls_v1'))).toBeNull();
+    }
+  });

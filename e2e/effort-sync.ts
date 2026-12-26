@@ -268,7 +268,9 @@ export async function verifyEffortControls(page: Page) {
   await expect(rir).toHaveValue('2');
   await expect(rpe).toHaveValue('8');
   for (const [record, expectedRir] of [[{ rir: 0, rpe: 7 }, 0], [{ rpe: 0 }, 10], [{ rir: 'x', rpe: 8.5 }, 3]] as const) {
-    await page.evaluate(({ key, value }) => sessionStorage.setItem(key, JSON.stringify(value)), { key: STORAGE, value: record });
+    await page.evaluate(({ key, value }) => sessionStorage.setItem(key, JSON.stringify({
+      ...value, generation: document.querySelector<HTMLMetaElement>('meta[name="ht-generation"]')!.content,
+    })), { key: STORAGE, value: record });
     await loadPlan(page, true);
     await expect(rir).toHaveValue(String(expectedRir));
     await expect(rpe).toHaveValue(String(10 - expectedRir));

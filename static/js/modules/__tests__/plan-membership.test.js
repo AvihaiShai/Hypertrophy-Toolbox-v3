@@ -121,6 +121,15 @@ describe('a removal whose reply is lost (#905)', () => {
         expect(api.get).not.toHaveBeenCalled();
     });
 
+    it.each(['STALE_GENERATION', 'GENERATION_UNAVAILABLE'])('records %s as a refusal without a receipt read', async code => {
+        const finish = watch();
+        const refusal = { code };
+        api.post.mockRejectedValue(refusal);
+        await expect(postPlanEdit('/remove_exercise', { id: 1 }, options)).rejects.toBe(refusal);
+        expect(api.get).not.toHaveBeenCalled();
+        expect(finish).toHaveBeenCalledExactlyOnceWith(false, 'refused', undefined);
+    });
+
     it('uses a new id for every removal and none for other edits', async () => {
         api.post.mockResolvedValue({ data: {} });
         await postPlanEdit('/remove_exercise', { id: 1 }, options);

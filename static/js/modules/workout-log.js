@@ -1,5 +1,6 @@
 import { imperial, weightUnit, weightValue } from './measurement-units.js';
 import { showToast } from './toast.js';
+import { generationBlocked, isGenerationError } from './page-generation.js';
 import { api, isHandledApiError, logApiError } from './fetch-wrapper.js';
 import { openExerciseVideoModal } from './exercise-video-modal.js';
 import { storedCountText } from './workout-plan-helpers.js';
@@ -209,7 +210,7 @@ export async function importFromWorkoutPlan() {
         
         // Reload page to show new entries
         setTimeout(() => {
-            window.location.reload();
+            if (!generationBlocked()) window.location.reload();
         }, 1000);
 
     } catch (error) {
@@ -256,11 +257,11 @@ export async function confirmClearWorkoutLog() {
         
         // Reload page to reflect changes
         setTimeout(() => {
-            window.location.reload();
+            if (!generationBlocked()) window.location.reload();
         }, 1000);
 
     } catch (error) {
-        console.error('Error clearing workout log:', error);
+        if (!isGenerationError(error)) console.error('Error clearing workout log:', error);
         showToast('error', error.message || 'Failed to clear workout log');
         
         // Re-enable button on error

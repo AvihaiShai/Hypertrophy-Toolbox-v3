@@ -5,11 +5,15 @@
  * - Routine cascade always resets on back/refresh.
  * - Deep-link query for routine is ignored.
  */
-import type { Page } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
+import { renewGeneration } from './generation-client';
+import { listBodySnapshots, saveProfile, SNAPSHOT } from './body-composition-fixture';
+import { addGoal, CONTROL_GOALS, DELETE_GOAL, goalRow, removeGoals } from './progression-fixture';
+import { addPlanRow, BENCH, loadPlan, planData, ROUTINE_A } from './workout-plan-fixture';
 import { test, expect } from './console-guard';
 import { expectedNetworkFailure, observeWrites, openProfile, post, reply, signal } from './profile-state-fixture';
 import { WEEK_LABELS, WEEK_START, weekChoice, withWeekStart } from './week-start-fixture';
-import { ROUTES, SELECTORS, waitForPageReady } from './fixtures';
+import { ROUTES, SELECTORS, waitForBodyCompositionReady, waitForPageReady } from './fixtures';
 
 test.describe('Configuration bookmarks', () => {
   const targets = [
@@ -181,5 +185,303 @@ test.describe('Browser Navigation Stateless Behavior', () => {
 
     const state = await readRoutineState(page);
     expectBlankState(state);
+  });
+});
+
+const GENERATION_HEADER = 'x-ht-generation';
+const STALE = 'This page is out of date. Refresh it before making changes.';
+const UNAVAILABLE = 'Restart the app, then refresh this page before making changes.';
+const PROFILE = '/api/user_profile';
+const AGE = '#profile-age';
+const AGE_STATUS = '#profile-demographics-form [data-autosave-status]';
+
+function refusal(status: 409 | 503 = 409) {
+  const code = status === 409 ? 'STALE_GENERATION' : 'GENERATION_UNAVAILABLE';
+  const message = status === 409 ? STALE : UNAVAILABLE;
+  return { status, json: { ok: false, status: 'error', message, error: { code, message, requestId: 'refused' } } };
+}
+
+async function checkWarning(page: Page, message = STALE) {
+  const warning = page.getByRole('alertdialog', { name: 'Changes paused' });
+  await expect(warning).toContainText(message);
+  const refresh = warning.getByRole('button', { name: 'Refresh page' });
+  await expect(refresh).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(warning).toBeVisible();
+  await expect(page.locator('#liveToast')).not.toHaveClass(/bg-success/);
+  return refresh;
+}
+
+async function eraseAndReplace(request: APIRequestContext) {
+  await post(request, '/erase-data', { confirm: 'ERASE_ALL_DATA' });
+  await renewGeneration(request);
+  await saveProfile(request, { gender: 'F', age: 40, height_cm: 165, weight_kg: 60 });
+}
+
+async function checkReplacement(page: Page, age = '40') {
+  const response = await page.request.get(ROUTES.USER_PROFILE);
+  expect(response.ok()).toBe(true);
+  const values = await page.evaluate(html => {
+    const stored = new DOMParser().parseFromString(html, 'text/html');
+    return ['gender', 'age', 'height', 'weight'].map(id =>
+      (stored.getElementById('profile-' + id) as HTMLInputElement).value);
+  }, await response.text());
+  expect(values[0]).toBe('F');
+  expect(values.slice(1).map(Number)).toEqual([Number(age), 165, 60]);
+}
+
+test.describe('Generation checks on navigation', () => {
+  test('Profile loaded across erase compares the old pin on first display and refresh permits a new edit',
+    async ({ page, request }) => {
+      await saveProfile(request);
+      let original: string | undefined;
+      await page.route('**' + ROUTES.USER_PROFILE, async route => {
+        const response = await route.fetch();
+        original = response.headers()[GENERATION_HEADER];
+        await eraseAndReplace(request);
+        await route.fulfill({ response });
+      }, { times: 1 });
+      const probe = reply(page, '/', 'GET');
+      await page.goto(ROUTES.USER_PROFILE);
+      const current = (await probe).headers()[GENERATION_HEADER];
+      expect(original).toBeTruthy();
+      expect(current).not.toEqual(original);
+      await expect(page.locator('meta[name="ht-generation"]')).toHaveAttribute('content', original!);
+      const refresh = await checkWarning(page);
+      const writes = observeWrites(page, [PROFILE]);
+      await page.locator('#profile-demographics-form').evaluate((form: HTMLFormElement) => form.requestSubmit());
+      await checkReplacement(page);
+      expect(writes).toHaveLength(0);
+      // The new meta is parsed before Profile binds its autosave listeners.
+      await Promise.all([page.waitForEvent('domcontentloaded'), refresh.click()]);
+      await expect(page.locator('meta[name="ht-generation"]')).toHaveAttribute('content', current);
+      await page.locator(AGE).fill('41');
+      await expect(page.locator(AGE_STATUS)).toHaveAttribute('data-autosave-status', 'saved');
+      await checkReplacement(page, '41');
+      expect(writes).toHaveLength(1);
+    });
+
+  test('Back after erase cannot refill the old Profile into a new document', async ({ page, request }) => {
+    await saveProfile(request);
+    await openProfile(page);
+    const original = await page.locator('meta[name="ht-generation"]').getAttribute('content');
+    await page.locator(AGE).fill('35');
+    await expect(page.locator(AGE_STATUS)).toHaveAttribute('data-autosave-status', 'saved');
+    await page.goto(ROUTES.HOME);
+    await eraseAndReplace(request);
+    const writes = observeWrites(page, [PROFILE]);
+    await page.goBack();
+    await expect(page).toHaveURL(ROUTES.USER_PROFILE);
+    if (await page.locator('meta[name="ht-generation"]').getAttribute('content') === original) {
+      const refresh = await checkWarning(page);
+      await Promise.all([page.waitForEvent('domcontentloaded'), refresh.click()]);
+    }
+    await expect(page.locator(AGE)).toHaveValue('40');
+    await expect(page.locator('#profile-gender')).toHaveValue('F');
+    await checkReplacement(page);
+    expect(writes).toHaveLength(0);
+  });
+
+  test('restored Profile drops queued edits and ignores a late previous-generation success', async ({ page, request }) => {
+    await saveProfile(request);
+    await openProfile(page);
+    const writes = observeWrites(page, [PROFILE]);
+    const sent = signal();
+    const release = signal();
+    await page.route('**' + PROFILE, async route => {
+      const response = await route.fetch();
+      expect(response.ok()).toBe(true);
+      sent.release();
+      await release.reached;
+      await route.fulfill({ response });
+    }, { times: 1 });
+    try {
+      await page.locator(AGE).fill('35');
+      await sent.reached;
+      await page.locator(AGE).fill('36');
+      await page.locator('#profile-demographics-form').evaluate((form: HTMLFormElement) => form.requestSubmit());
+      await eraseAndReplace(request);
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+      await checkWarning(page);
+      const delivered = reply(page, PROFILE, 'POST');
+      release.release();
+      await (await delivered).finished();
+      await expect(page.locator(AGE_STATUS)).toContainText(STALE);
+      await expect(page.locator(AGE_STATUS + ' [data-autosave-retry]')).toBeDisabled();
+      await checkReplacement(page);
+      expect(writes).toHaveLength(1);
+    } finally {
+      release.release();
+    }
+  });
+});
+
+test.describe('Generation refusals', () => {
+  test.use({ consoleAllowlist: { expected: [{
+    match: 'Failed to load resource: the server responded with a status of 409 (Conflict)',
+    reason: 'The page write receives the simulated stale generation response.',
+  }] } });
+
+  test('a refused starter prevents an already queued removal and receipt lookup', async ({ page, request }) => {
+    await post(request, '/clear_workout_plan');
+    await addPlanRow(request, ROUTINE_A, BENCH);
+    const original = await planData(request);
+    await loadPlan(page);
+    const submitted = signal();
+    const release = signal();
+    const writes = observeWrites(page, ['/generate_starter_plan', '/remove_exercise']);
+    const receipts: string[] = [];
+    page.on('request', request => {
+      if (request.url().includes('/api/plan_edits/')) receipts.push(request.url());
+    });
+    await page.route('**/generate_starter_plan', async route => {
+      submitted.release();
+      await release.reached;
+      await route.fulfill(refusal());
+    });
+    try {
+      await page.locator('#more-btn').click();
+      await page.locator('#generate-plan-btn').click();
+      await page.locator('#generatePlanSubmit').click();
+      await submitted.reached;
+      // Enter the production queue while Starter owns its modal.
+      await page.evaluate(id => {
+        const app = window as Window & { removeExercise?: (id: number) => Promise<void> };
+        void app.removeExercise!(id);
+      }, original[0].id);
+      release.release();
+      await checkWarning(page);
+      expect(await planData(request)).toEqual(original);
+      expect(writes.map(write => write.path)).toEqual(['/generate_starter_plan']);
+      expect(receipts).toHaveLength(0);
+    } finally {
+      release.release();
+    }
+  });
+
+  test('a Log confirmation cannot clear saved entries', async ({ page, request }) => {
+    await post(request, '/clear_workout_plan');
+    await addPlanRow(request, ROUTINE_A, BENCH);
+    await post(request, '/export_to_workout_log');
+    const logs = async () => (await (await request.get('/get_workout_logs')).json()).data;
+    const saved = await logs();
+    expect(saved.length).toBeGreaterThan(0);
+    await page.goto(ROUTES.WORKOUT_LOG);
+    await page.route('**/clear_workout_log', route => route.fulfill(refusal()));
+    await page.locator('#clear-log-btn').click();
+    await page.locator('#confirm-clear-log-btn').click();
+    await checkWarning(page);
+    expect(await logs()).toEqual(saved);
+  });
+
+  test('Configuration treats refusal as terminal without leaving a pending save marker', async ({ page }) => {
+    await withWeekStart(page, 'monday', async () => {
+      await page.reload();
+      await page.route('**' + WEEK_START, route => route.fulfill(refusal()));
+      await weekChoice(page).selectOption('saturday');
+      const refresh = await checkWarning(page);
+      await Promise.all([page.waitForEvent('domcontentloaded'), refresh.click()]);
+      await expect(weekChoice(page)).toHaveValue('monday');
+      await expect(weekChoice(page)).toBeEnabled();
+      await expect(page.locator('main')).not.toContainText('Save unconfirmed');
+    });
+  });
+
+  test('Body Composition cannot add a snapshot from a stale page', async ({ page, request }) => {
+    await saveProfile(request);
+    const before = await listBodySnapshots(request);
+    await page.goto(ROUTES.BODY_COMPOSITION);
+    await waitForBodyCompositionReady(page);
+    await page.route('**' + SNAPSHOT, route => route.fulfill(refusal()));
+    await page.locator('#bc-save').click();
+    await checkWarning(page);
+    expect(await listBodySnapshots(request)).toEqual(before);
+  });
+
+  test('a stale Progression dialog leaves its goal intact', async ({ page, request }) => {
+    const id = await addGoal(request, CONTROL_GOALS[0]);
+    try {
+      await page.goto(ROUTES.PROGRESSION);
+      await page.route('**' + DELETE_GOAL + id, route => route.fulfill(refusal()));
+      await goalRow(page, id).locator('.delete-goal').click();
+      await page.locator('#confirmDeleteGoal').click();
+      await checkWarning(page);
+      await Promise.all([page.waitForEvent('domcontentloaded'), page.keyboard.press('Enter')]);
+      await expect(goalRow(page, id)).toBeVisible();
+    } finally {
+      await removeGoals(request, [id]);
+    }
+  });
+
+  test('Volume Save and Activate cannot publish a success or create history', async ({ page, request }) => {
+    const history = async () => (await (await request.get('/api/volume_history')).json()).data;
+    const before = await history();
+    await page.goto(ROUTES.VOLUME_SPLITTER);
+    await page.route('**/api/save_volume_plan', route => route.fulfill(refusal()));
+    await page.locator('.volume-slider').first().press('End');
+    await page.locator('#calculate-volume').click();
+    await page.locator('#save-activate-volume').click();
+    await checkWarning(page);
+    expect(await history()).toEqual(before);
+  });
+
+  test('Backup Center leaves the selected backup intact after a refused delete', async ({ page, request }) => {
+    const { id } = await post(request, '/api/backups', { name: 'Retain after stale delete' }) as { id: number };
+    const endpoint = '/api/backups/' + id;
+    try {
+      await page.goto(ROUTES.BACKUP);
+      await page.locator('[data-role="backup-record"][data-backup-id="' + id + '"]').click();
+      await page.locator('#backup-detail-delete').click();
+      await page.route('**' + endpoint, route => route.request().method() === 'DELETE'
+        ? route.fulfill(refusal()) : route.continue());
+      await page.locator('#backup-action-confirm-btn').click();
+      await checkWarning(page);
+      const saved = await request.get(endpoint);
+      expect(saved.ok()).toBe(true);
+      expect((await saved.json()).data.name).toBe('Retain after stale delete');
+    } finally {
+      await request.delete(endpoint);
+    }
+  });
+});
+
+test.describe('Generation unavailable', () => {
+  test.use({ consoleAllowlist: { expected: [{
+    match: 'Failed to load resource: the server responded with a status of 503 (Service Unavailable)',
+    reason: 'Simulated unavailable generation or offline Home probe.',
+  }] } });
+
+  test('a silent Profile save shows restart guidance, disables Retry and leaves stored age unchanged',
+    async ({ page, request }) => {
+      await saveProfile(request);
+      await openProfile(page);
+      const writes = observeWrites(page, [PROFILE]);
+      await page.route('**' + PROFILE, route => route.fulfill(refusal(503)));
+      await page.locator(AGE).fill('35');
+      const refresh = await checkWarning(page, UNAVAILABLE);
+      await expect(page.locator(AGE_STATUS + ' [data-autosave-retry]')).toBeDisabled();
+      await Promise.all([page.waitForEvent('domcontentloaded'), refresh.click()]);
+      await expect(page.locator(AGE)).toHaveValue('34');
+      expect(writes).toHaveLength(1);
+    });
+
+  test('probe failure pauses writes until a successful recheck without replay', async ({ page, baseURL }) => {
+    let checks = 0;
+    await page.route(new URL('/', baseURL).href, route =>
+      ++checks === 1 ? route.fulfill({ status: 503 }) : route.continue());
+    await openProfile(page);
+    const check = page.getByRole('button', { name: 'Check again', exact: true });
+    await expect(check).toBeVisible();
+    const writes = observeWrites(page, [PROFILE]);
+    await page.locator('#profile-demographics-form').evaluate((form: HTMLFormElement) => form.requestSubmit());
+    const probe = reply(page, '/', 'GET');
+    await check.click();
+    expect((await probe).ok()).toBe(true);
+    expect(checks).toBe(2);
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    expect(writes).toHaveLength(0);
+    await page.locator(AGE).fill('42');
+    await expect(page.locator(AGE_STATUS)).toHaveAttribute('data-autosave-status', 'saved');
+    expect(writes).toHaveLength(1);
   });
 });

@@ -1,5 +1,6 @@
 import { imperial, metricValue, resetMeasurement, setMeasurement, weightText } from './measurement-units.js';
 import { showToast } from './toast.js';
+import { generationBlocked, isGenerationError } from './page-generation.js';
 import { api } from './fetch-wrapper.js';
 import { escapeHtml } from './exercise-helpers.js';
 
@@ -328,10 +329,13 @@ export function initializeProgressionPlan() {
             const response = await api.post('/save_progression_goal', formData, { showErrorToast: false });
             dismissGoal();
             showGoalSuccess(response, 'Goal saved successfully');
-            setTimeout(() => location.reload(), 300);
+            setTimeout(() => {
+                if (!generationBlocked()) location.reload();
+            }, 300);
         } catch (error) {
             savingGoal = false;
             saveButton.disabled = false;
+            if (isGenerationError(error)) return;
             console.error('Error saving goal:', error);
             showToast('error', 'Failed to save goal: ' + error.message);
         }
@@ -479,7 +483,7 @@ export function initializeProgressionPlan() {
                 restoreDeleteFocus(submitted);
             }
         } catch (error) {
-            console.error('Error deleting goal:', error);
+            if (!isGenerationError(error)) console.error('Error deleting goal:', error);
             if (deleteOwner === submitted) dismissDelete();
             showToast('error', 'Failed to delete goal: ' + error.message);
         } finally {
@@ -510,6 +514,7 @@ export function initializeProgressionPlan() {
             }
         } catch (error) {
             button.disabled = false;
+            if (isGenerationError(error)) return;
             console.error('Error completing goal:', error);
             showToast('error', 'Failed to complete goal: ' + error.message);
         } finally {

@@ -10,6 +10,7 @@ from uuid import uuid4
 
 import pytest
 
+from tests.generation_client import pinned_client
 import utils.config
 from utils import workout_plan_service
 from utils.database import DatabaseHandler
@@ -298,12 +299,13 @@ class TestRemoveExerciseReceipt:
 
     def test_a_lookup_can_overtake_a_removal_waiting_for_the_database(self, app, client, rows):
         edit_id = uuid4().hex
+        remover = pinned_client(app)
         writer = sqlite3.connect(utils.config.DB_FILE, isolation_level=None)
         try:
             writer.execute("BEGIN IMMEDIATE")
             with ThreadPoolExecutor(1) as pool:
                 try:
-                    removal = pool.submit(self._remove, app.test_client(), rows[0], edit_id)
+                    removal = pool.submit(self._remove, remover, rows[0], edit_id)
                     deadline = monotonic() + 10
                     while self._receipt(client, edit_id)["state"] == "unknown":
                         assert monotonic() < deadline, "the removal never started"

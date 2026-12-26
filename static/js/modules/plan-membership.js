@@ -1,6 +1,7 @@
 // Register with the review at request start. Waiting until the usual
 // post-save notification loses the ordering of concurrent edits.
 import { api } from './fetch-wrapper.js';
+import { isGenerationError, writeQueueSignal } from './page-generation.js';
 import { EDIT_ID_HEADER, newEditId, outcomeUnknown, recoverRemove } from './plan-edit-receipts.js';
 import { entryOf } from './week-preview.js';
 
@@ -70,7 +71,11 @@ export async function postPlanEdit(url, payload, options) {
     // Keep other writes on their intended side of it, even on a lost reply.
     // Ordinary edits between Starter Plans can still run concurrently.
     const wait = kind === 'starter' && writes.size ? Promise.allSettled(writes) : starter;
-    const post = async () => (kind === 'remove' ? postRemove : api.post)(url, payload, options);
+    const queue = writeQueueSignal();
+    const post = async () => {
+        queue.throwIfAborted();
+        return (kind === 'remove' ? postRemove : api.post)(url, payload, options);
+    };
     const request = wait ? wait.then(post, post) : post();
     writes.add(request);
     if (kind === 'starter') starter = request;
@@ -78,8 +83,8 @@ export async function postPlanEdit(url, payload, options) {
     try {
         response = await request;
     } catch (error) {
-        // Only a validation error proves that nothing was saved.
-        finish(false, error?.code === 'VALIDATION_ERROR' ? 'refused' : undefined);
+        const refused = isGenerationError(error) || error?.code === 'VALIDATION_ERROR';
+        finish(false, refused ? 'refused' : undefined);
         throw error;
     } finally {
         writes.delete(request);

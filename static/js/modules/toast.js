@@ -64,6 +64,8 @@
  * @param {string} options.requestId - Optional request ID for debugging; appended for type 'error' only
  * @param {{label: string, onClick: () => void, ariaLabel?: string}} options.action - Optional inline action button
  */
+import { generationBlocked } from './page-generation.js';
+
 const SLOT_CLASS = 'toast-action-slot';
 const MESSAGE_CLASS = 'toast-message';
 const DEADLINE_ATTR = 'data-action-deadline';
@@ -210,6 +212,9 @@ function disposeExisting(toastElement) {
 }
 
 export function showToast(type, message, options = {}) {
+    // The persistent generation warning takes precedence over a caller's
+    // generic error, retry prompt, or a late message from the retired page.
+    if (generationBlocked()) return;
     const validTypes = new Set(['success', 'error', 'warning', 'info']);
 
     // Backward compatibility: detect legacy signature showToast(message, isError?, duration?).

@@ -14,6 +14,7 @@ from uuid import UUID
 
 import pytest
 
+from tests.generation_client import pinned_client
 from tests.fixtures.historical_schemas import (
     NOVEMBER_2025_NAME_KEYED,
     OCTOBER_VOLUME,
@@ -268,7 +269,7 @@ def _child():
     elif action in ("restore", "erase", "delete-volume"):
         from app import create_app
 
-        client = create_app(config_overrides={"TESTING": True}).test_client()
+        client = pinned_client(create_app(config_overrides={"TESTING": True}))
         if action == "restore":
             response = client.post("/api/backups/73/restore", json={})
         elif action == "delete-volume":

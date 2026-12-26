@@ -1,6 +1,7 @@
 // Ask the server whether an edit committed after its reply was lost.
 // This only reads: the edit itself is never sent again.
 import { api } from './fetch-wrapper.js';
+import { writeQueueSignal } from './page-generation.js';
 
 export const EDIT_ID_HEADER = 'X-Plan-Edit-ID';
 
@@ -51,12 +52,15 @@ function isRemoveSuccess(response) {
 // Resolves to the reply of the committed removal, or null when the outcome
 // cannot be established. Null does not mean that the removal failed.
 export async function recoverRemove(editId) {
+    const queue = writeQueueSignal();
     const deadline = Date.now() + RECOVERY_LIMIT;
     let misses = 0;
     while (true) {
+        queue.throwIfAborted();
         const left = deadline - Date.now();
         if (left <= 0) return null;
         const { state, response } = await lookup(editId, Math.min(LOOKUP_TIMEOUT, left));
+        queue.throwIfAborted();
         if (state === 'committed' && isRemoveSuccess(response)) return response;
         if (state !== 'pending' && misses === MISS_DELAYS.length) return null;
         const delay = state === 'pending' ? PENDING_DELAY : MISS_DELAYS[misses++];

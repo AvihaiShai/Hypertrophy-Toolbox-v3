@@ -238,11 +238,12 @@ async function corruptStoredControls(
         sessionStorage.setItem(key, String(bogus));
         return;
       }
-      // Replace every primitive leaf, whatever the payload's shape.
+      // Corrupt field values without invalidating the whole draft's generation.
       const walk = (node: unknown): void => {
         if (node !== null && typeof node === 'object') {
           const obj = node as Record<string, unknown>;
           for (const k of Object.keys(obj)) {
+            if (k === 'generation') continue;
             const v = obj[k];
             if (v !== null && typeof v === 'object') walk(v);
             else obj[k] = bogus;

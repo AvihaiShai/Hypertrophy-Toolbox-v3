@@ -1,4 +1,5 @@
 import { weightText } from './measurement-units.js';
+import { isGenerationError, writeQueueSignal } from './page-generation.js';
 import { api, apiErrorResponseStatus } from './fetch-wrapper.js';
 import { showToast } from './toast.js';
 import { formatReferenceLift, readSavedReferenceLifts } from './user-profile-forms.js';
@@ -478,14 +479,16 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
     }
 
     async function promote(exercise) {
+        const queue = writeQueueSignal();
         const reservation = referenceLifts?.reserve();
         if (!reservation) return;
 
         try {
             // Let the earlier save report its outcome and keep later saves queued.
             await reservation.settled;
+            if (queue.aborted) return;
             const authoritative = await readLatestDashboard();
-            if (!authoritative) return;
+            if (!authoritative || queue.aborted) return;
             const row = authoritative.learned.find(entry => entry.exercise_name === exercise);
             const draft = row?.promotable ? referenceLifts.read(row.lift_key) : null;
             if (!draft) {
@@ -511,6 +514,7 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
                     overwrite: row.existing_reference != null,
                 }, { ...REQUEST_OPTIONS, signal: AbortSignal.timeout(PROMOTION_TIMEOUT_MS) });
             } catch (error) {
+                if (isGenerationError(error)) return;
                 if (apiErrorResponseStatus(error) === 400 && PROMOTION_REJECTIONS.has(error.code)) {
                     reportActionError('Could not promote the learned calibration', error);
                     return;

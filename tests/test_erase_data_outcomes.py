@@ -20,6 +20,7 @@ import pytest
 import utils.auto_backup as auto_backup
 import utils.config
 import utils.erase as erase
+from tests.generation_client import pinned_client
 from tests.app_factory_support import ROOT, probe_env, run_python
 from tests.test_erase_data_atomicity import ERASE_BODY, ERASE_MESSAGE, SEED_STATEMENTS
 from utils.database import DatabaseHandler
@@ -62,6 +63,7 @@ UNRELATED = (
 
 _KILL_BEFORE_THE_COMMIT = """
 import os, sys
+from tests.generation_client import pinned_client
 from app import create_app
 from utils.database import DatabaseHandler
 import utils.erase
@@ -82,7 +84,7 @@ def execute_query(self, query, *args, **kwargs):
 
 DatabaseHandler.__init__ = small_cache
 DatabaseHandler.execute_query = execute_query
-create_app().test_client().post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
+pinned_client(create_app()).post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
 """
 
 _RESTART = """
@@ -734,7 +736,7 @@ def test_incomplete_database_is_refused_whole_and_startup_completes_it(
     _run(catalog_db_path, *(f"DROP TABLE {table}" for table in dropped), foreign_keys=False)
     before = _fingerprint(catalog_db_path)
     monkeypatch.setattr(utils.config, "DB_FILE", catalog_db_path)
-    client = create_app({"TESTING": True}).test_client()
+    client = pinned_client(create_app({"TESTING": True}))
 
     _assert_reply(_erase(client), INCOMPLETE)
     # The tables that are there keep their rows: nothing was deleted on the way to the refusal.
@@ -807,7 +809,7 @@ def test_older_layouts_are_cleared_as_they_are_and_startup_updates_them(
     _run(catalog_db_path, *OLDER_LAYOUTS, foreign_keys=False)
     before = _after_plan_removal(catalog_db_path)
     monkeypatch.setattr(utils.config, "DB_FILE", catalog_db_path)
-    _assert_erased(_erase(create_app({"TESTING": True}).test_client()), catalog_db_path, before)
+    _assert_erased(_erase(pinned_client(create_app({"TESTING": True}))), catalog_db_path, before)
 
     _restart_and_open_pages(tmp_path, env)
     columns = {row[1] for row in _rows(catalog_db_path, "PRAGMA table_info(progression_goals)")}

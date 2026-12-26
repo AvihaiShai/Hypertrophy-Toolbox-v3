@@ -298,6 +298,7 @@ test('a second tab refreshes a legacy metric draft, then preserves a new pound e
   async ({ page }) => {
     await loadPlan(page);
     await page.evaluate(() => sessionStorage.setItem('hypertrophy_workout_controls_v1', JSON.stringify({
+      generation: document.querySelector<HTMLMetaElement>('meta[name="ht-generation"]')!.content,
       weight: '45.359237', sets: '4', rir: '2', rpe: '8', min_rep: '6', max_rep_range: '9',
     })));
     const settings = await configurationTab(page);
