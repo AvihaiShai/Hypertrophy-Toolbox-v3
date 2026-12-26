@@ -10,6 +10,7 @@ import sys
 from collections import Counter
 from contextlib import closing
 from pathlib import Path
+from uuid import UUID
 
 import pytest
 
@@ -144,6 +145,8 @@ def _assert_complete(database):
 
     schema, tables = _snapshot(database)
     assert REQUIRED_TABLES <= tables.keys()
+    [(key, value)] = _rows(database, "SELECT * FROM reset_generation")
+    assert key == 1 and UUID(value).version == 4 and UUID(value).hex == value
     assert not _rows(database, "PRAGMA foreign_key_check")
     for table, parent, source, target in (
         ("user_selection", "exercises", "exercise", "exercise_name"),
@@ -1335,6 +1338,9 @@ def _assert_erase_changes(before, after):
         elif table == "sqlite_sequence":
             assert not [row for row in rows if row[0] in owned]
             assert rows == Counter(row for row in converted[table][1].elements() if row[0] not in owned)
+        elif table == "reset_generation":
+            assert columns == converted[table][0]
+            assert sum(rows.values()) == 1 and rows != converted[table][1]
         elif table in ("sqlite_stat1", "sqlite_stat4"):
             # DROP INDEX removes only the discarded index's planner statistics.
             assert rows == Counter(
@@ -1597,8 +1603,12 @@ def test_normal_successor_retry_and_replaced_receipt_are_indistinguishable(tmp_p
     successor = _read_seed_catalog(seed)[2]
     monkeypatch.setenv("TEST_SHIPPED_HASHES", f"{prior},{successor}")
     _startup(replaced, seed)
+    [(generation,)] = _rows(genuine, "SELECT generation FROM reset_generation")
+    assert _rows(replaced, "SELECT generation FROM reset_generation") != [(generation,)]
     with closing(sqlite3.connect(replaced)) as connection, connection:
         connection.execute("PRAGMA foreign_keys = ON")
+        # Match both independent installation identities for the exact snapshot comparison below.
+        connection.execute("UPDATE reset_generation SET generation = ?", (generation,))
         connection.execute("DELETE FROM exercises WHERE exercise_name = ?", (NEW_EXERCISE,))
         connection.execute("UPDATE exercises SET youtube_video_id='old video'")
         connection.execute("INSERT OR REPLACE INTO catalog_version VALUES (?, ?, ?, ?)", receipt)

@@ -7,6 +7,9 @@
     {% endif %}
     <!-- Meta Information -->
     <meta charset="UTF-8">
+    {% if g.reset_generation %}
+    <meta name="ht-generation" content="{{ g.reset_generation }}">
+    {% endif %}
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Hypertrophy Toolbox{% endblock %}</title>
 

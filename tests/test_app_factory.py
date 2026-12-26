@@ -222,19 +222,23 @@ def test_filters_hooks_processors_and_erase_route_present(factory_app, app_modul
     assert factory_app.view_functions["erase_data"] is app_module.erase_data
 
 
-def test_only_request_id_and_cache_policy_hooks(factory_app):
+def test_request_id_generation_and_cache_policy_hooks(factory_app):
     """Registration order is asserted, not only membership (GA-7).
 
     Flask runs after-request functions in reverse, so this order is what puts
     the cache policy before the request-id header.
     """
     assert _hook_names(factory_app.before_request_funcs) == {
-        None: [("utils.request_id", "add_request_id_middleware.<locals>.before_request")],
+        None: [
+            ("utils.request_id", "add_request_id_middleware.<locals>.before_request"),
+            ("app", "capture_page_generation"),
+        ],
     }
     assert _hook_names(factory_app.after_request_funcs) == {
         None: [
             ("utils.request_id", "add_request_id_middleware.<locals>.after_request"),
             ("app", "apply_static_cache_policy"),
+            ("app", "publish_page_generation"),
         ],
     }
 

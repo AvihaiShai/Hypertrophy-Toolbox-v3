@@ -28,6 +28,8 @@ def test_run_all_initializers_preserves_startup_order(monkeypatch):
         "add_fatigue_context_settings_table",
         "initialize_exercise_order",
         "initialize_backup_tables",
+        "add_catalog_version_table",
+        "initialize_reset_generation",
     ):
         monkeypatch.setattr(
             schema_registry,
@@ -47,6 +49,8 @@ def test_run_all_initializers_preserves_startup_order(monkeypatch):
         ("add_fatigue_context_settings_table", None),
         ("initialize_exercise_order", None),
         ("initialize_backup_tables", None),
+        ("add_catalog_version_table", None),
+        ("initialize_reset_generation", None),
     ]
 
 
@@ -66,6 +70,8 @@ def test_run_all_initializers_defaults_to_non_forced_base(monkeypatch):
         "add_fatigue_context_settings_table",
         "initialize_exercise_order",
         "initialize_backup_tables",
+        "add_catalog_version_table",
+        "initialize_reset_generation",
     ):
         monkeypatch.setattr(schema_registry, name, lambda: None)
 
