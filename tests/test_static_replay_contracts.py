@@ -41,6 +41,23 @@ def _test_sources(source: str) -> set[str]:
     }
 
 
+# A module of Playwright, and the two ways to take one that _test_sources() or the types account for.
+PLAYWRIGHT = re.compile(r"\b(?:from|import|require)\s*\(?\s*['\"`](?:@playwright/test|playwright(?:-core)?(?:/[\w/.-]+)?)['\"`]")
+KNOWN_FORM = re.compile(
+    r"\bimport(?:\s+type)?\s*\{[^}]*\}\s*from\s*'@playwright/test'|\bimport\('@playwright/test'\)\.[A-Z]\w*"
+)
+
+
+def _session_files() -> dict[str, str]:
+    """Every source file of a test session. The launchers in e2e/scripts/ have contracts of their own."""
+    return {
+        name: path.read_text(encoding="utf-8")
+        for path in E2E.rglob("*")
+        if re.search(r"\.[cm]?[jt]sx?$", path.name) and path.is_file()
+        and not (name := path.relative_to(E2E).as_posix()).startswith("scripts/")
+    }
+
+
 SPECS = sorted(path.name for path in E2E.glob("*.spec.ts"))
 
 
@@ -77,29 +94,46 @@ def test_fixture_modules_extend_the_replay_base(module: str) -> None:
 
 def test_every_test_is_built_on_the_run_guard() -> None:
     """Without the guard, a test would send its writes to whatever server answers (#1031)."""
-    direct = {
-        path.relative_to(E2E).as_posix()
-        for path in E2E.rglob("*.ts")
-        if "@playwright/test" in _test_sources(path.read_text(encoding="utf-8"))
+    # What Playwright runs, by its default testMatch. The checks above read only SPECS.
+    runs = {
+        path.relative_to(E2E).as_posix() for path in E2E.rglob("*")
+        if re.search(r"\.(?:spec|test)\.[cm]?[jt]sx?$", path.name)
     }
+    assert runs == set(SPECS), "Playwright also runs files that no contract reads. Name a spec e2e/<name>.spec.ts"
+
+    files = _session_files()
+    for name, source in files.items():
+        assert not PLAYWRIGHT.search(KNOWN_FORM.sub("", source)), (
+            f"{name} takes Playwright in a form that this test cannot follow; "
+            "write import { ... } from '@playwright/test'"
+        )
+    direct = {name for name, source in files.items() if "@playwright/test" in _test_sources(source)}
     # The second one defines no test. It only asks which test is running.
     assert direct == {"run-guard.ts", "visual-helpers.ts"}
     assert set(re.findall(r"(?<!\.)\btest\b(?:\.\w+)?\(", _read("visual-helpers.ts"))) == {"test.info("}
     assert _test_sources(_read("static-replay.ts")) == {"./run-guard"}
+    guarded = {*REPLAY_FIXTURE_MODULES, "./static-replay", "./run-guard"}
+    for name in files.keys() - direct:
+        assert _test_sources(files[name]) <= guarded, f"{name} takes `test` from a module without the guard"
     for spec in NATIVE_EXCEPTIONS:
         assert _test_sources(_read(spec)) == {"./run-guard"}
+    # A fixture of the same name in a spec would replace the guard's own.
+    overriding = {name for name, source in files.items() if re.search(r"\b(?:ownServer|onlyOwnServer|ownReplies)\b", source)}
+    assert overriding == {"run-guard.ts"}
 
 
 def test_no_test_starts_a_browser_that_could_leave_its_server() -> None:
     """run-guard.ts keeps the browser at the run's own server through launchOptions (#1031)."""
     own_browser = re.compile(r"\blaunchOptions\b|\.(?:launch|launchServer|launchPersistentContext|connect|connectOverCDP)\(")
-    found = {
-        path.relative_to(E2E).as_posix()
-        for path in E2E.rglob("*.ts")
-        if own_browser.search(path.read_text(encoding="utf-8"))
-    }
+    files = _session_files()
+    found = {name for name, source in files.items() if own_browser.search(source)}
     # The second one is a configuration. The guard adds its arguments to those.
     assert found == {"run-guard.ts", "playwright.frame.config.ts"}
+    for name, source in files.items():
+        for names, module in TEST_IMPORT.findall(source):
+            assert module != "@playwright/test" or not re.search(r"\b(?:chromium|firefox|webkit|_electron|_android)\b", names), (
+                f"{name} imports a browser that the guard does not start"
+            )
 
 
 def test_every_configuration_closes_the_way_to_other_servers_before_a_spec_loads() -> None:

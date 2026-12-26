@@ -542,18 +542,31 @@ CHECKED_BY_THE_CALLER = {
 
 
 def test_every_file_that_opens_sqlite_checks_the_path_first():
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "*.py"],
+        cwd=ROOT, capture_output=True, check=True,
+    ).stdout.decode()
+    # The other modules in tests/ run inside pytest, whose conftest.py isolates the whole process.
     files = [
-        path for folder in ("e2e", "scripts", "utils", "routes", "tests/fixtures")
-        for path in sorted((ROOT / folder).rglob("*.py"))
-    ] + [ROOT / "app.py", ROOT / "app_launcher.py"]
+        ROOT / name for name in listed.split("\0")
+        if name and (not name.startswith("tests/") or name.startswith("tests/fixtures/")) and (ROOT / name).is_file()
+    ]
     checks = re.compile(r"\b(?:db_isolation\.)?(?:require_database|require_source|require_runtime)\(")
+    opens = re.compile(
+        r"\bsqlite3\.(?:connect\b|dbapi2\b|Connection\()|\bapsw\b|\baiosqlite\b|\bcreate_engine\("
+    )
+    # Another name for the module would hide a connection from the line above.
+    renamed = re.compile(
+        r"\bsqlite3\s+as\b|\bfrom\s+sqlite3\b|['\"]sqlite3(?:\.dbapi2)?['\"]|=\s*sqlite3\s*$", re.MULTILINE
+    )
     opening = {}
     for path in files:
         text = path.read_text(encoding="utf-8")
-        if re.search(r"\bsqlite3\.connect\(|\bapsw\b|\baiosqlite\b|\bcreate_engine\(", text):
+        assert not renamed.search(text), f"{path}: write 'import sqlite3' and 'sqlite3.connect(', so this test can see it"
+        if opens.search(text):
             opening[path.relative_to(ROOT).as_posix()] = text
-        assert not re.search(r"\bATTACH\s+(?:DATABASE\b|['\"?])", text), (
-            f"{path} attaches a second database, which the SQLite hook cannot see"
+        assert not re.search(r"\bATTACH\s+(?:DATABASE\b|['\"?])|\bVACUUM\s+INTO\b", text, re.IGNORECASE), (
+            f"{path} opens a second database in SQL, which the SQLite hook cannot see"
         )
     assert "utils/database.py" in opening
     unchecked = {

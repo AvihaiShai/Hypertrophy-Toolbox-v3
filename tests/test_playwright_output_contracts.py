@@ -7,6 +7,8 @@ could ask it (#1031). ``tests/playwright-run.test.cjs`` tests that function.
 from __future__ import annotations
 
 import json
+import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -39,8 +41,11 @@ def test_the_config_checks_what_playwright_will_clear() -> None:
 
 
 def test_every_playwright_config_makes_the_checks() -> None:
-    found = {path.relative_to(ROOT).as_posix() for path in (*ROOT.glob("*.config.ts"), *(ROOT / "e2e").rglob("*.config.ts"))}
-    assert found == {
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=ROOT, capture_output=True, check=True,
+    ).stdout.decode()
+    found = {name for name in listed.split("\0") if re.search(r"\.config\.[cm]?[jt]sx?$", name) and (ROOT / name).is_file()}
+    assert found - {"vitest.config.js"} == {
         "playwright.config.ts",
         "e2e/playwright.config.ts",  # Stops every start in e2e/.
         "e2e/playwright.frame.config.ts",
