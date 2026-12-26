@@ -414,6 +414,37 @@ def test_generation_upgrade_is_backed_up_once_and_stable(database, start, state)
     assert pre_upgrade_backups(database) == [backup]
 
 
+def test_generation_only_upgrade_preserves_protected_plan_with_unusable_order(database, start, caplog):
+    start(database)
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute("DROP TABLE reset_generation")
+        db.execute(db_initializer.marker_sql(db_initializer.CATALOG_MARKER))
+        db.execute(db_initializer.marker_sql(db_initializer.PLAN_MARKER))
+        db.executemany(
+            "INSERT INTO exercises (exercise_name) VALUES (?)", [("Custom A",), ("Custom B",)]
+        )
+        db.executemany(
+            "INSERT INTO user_selection (routine, exercise, sets, min_rep_range, max_rep_range, "
+            "weight, exercise_order) VALUES ('Routine A', ?, 3, 6, 8, 50.0, ?)",
+            [("Custom A", None), ("Custom B", "unknown")],
+        )
+    assert inspect(database).pending == ("reset_generation",)
+    plan = rows(database, "user_selection")
+
+    start(database)
+
+    assert "Cannot append to the saved exercise order" in caplog.text
+    assert rows(database, "user_selection") == plan
+    assert not inspect(database).pending
+    [(key, current)] = rows(database, "reset_generation")
+    assert key == 1 and UUID(current).version == 4
+    [backup] = pre_upgrade_backups(database)
+    assert rows(backup, "user_selection") == plan
+    start(database)
+    assert rows(database, "reset_generation") == [(1, current)]
+    assert rows(database, "user_selection") == plan
+
+
 def test_generation_failure_rolls_back_the_guarded_upgrade(database, start, monkeypatch):
     start(database)
     with closing(sqlite3.connect(database)) as db:

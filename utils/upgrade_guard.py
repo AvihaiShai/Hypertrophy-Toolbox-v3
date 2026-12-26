@@ -96,7 +96,9 @@ class SchemaInspection:
 
     @property
     def needs_initializers(self) -> bool:
-        return any(item != VOLUME_CASCADE for item in self.pending)
+        # Both repairs run separately under the writer reservation. Neither
+        # requires a protected plan to pass the strict order migration.
+        return any(item not in (VOLUME_CASCADE, reset_generation.TABLE) for item in self.pending)
 
 
 @dataclass(frozen=True)

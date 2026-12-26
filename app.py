@@ -86,7 +86,11 @@ def safe_media_path(value):
 
 def capture_page_generation():
     """Pin the generation before a view can read any of its displayed data."""
-    if request.method in ("GET", "HEAD") and request.endpoint != "static":
+    if (
+        request.method in ("GET", "HEAD")
+        and request.endpoint != "static"
+        and not request.path.startswith("/api/")
+    ):
         g.reset_generation = page_generation()
 
 

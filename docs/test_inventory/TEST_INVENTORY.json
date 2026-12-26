@@ -256,7 +256,7 @@
     "total_tests": 1377
   },
   "pytest": {
-    "collected_deterministic": 7699,
+    "collected_deterministic": 7701,
     "deterministic_files": 203,
     "environment_dependent_files": [
       {
@@ -847,7 +847,7 @@
       },
       {
         "file": "tests/test_reset_generation.py",
-        "tests": 10
+        "tests": 11
       },
       {
         "file": "tests/test_routine_labels.py",
@@ -959,7 +959,7 @@
       },
       {
         "file": "tests/test_upgrade_guard.py",
-        "tests": 58
+        "tests": 59
       },
       {
         "file": "tests/test_user_profile_routes.py",

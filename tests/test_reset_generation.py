@@ -99,13 +99,27 @@ def test_page_captures_before_view_and_publishes_same_value(app, client, url):
         assert generation(db) != before
 
 
-def test_unavailable_page_metadata_does_not_repair_or_create(client, monkeypatch, tmp_path):
+def test_api_get_skips_page_generation(client, monkeypatch):
+    def unexpected_read():
+        pytest.fail("API requests must not read page generation")
+
+    monkeypatch.setattr("app.page_generation", unexpected_read)
+    response = client.get("/api/backups")
+    assert response.status_code == 200 and response.is_json
+    assert HEADER not in response.headers
+
+
+def test_unavailable_page_metadata_does_not_repair_or_create(client, monkeypatch, tmp_path, caplog):
     with DatabaseHandler() as db:
         db.execute_query("DELETE FROM reset_generation")
     for url in ("/", "/does-not-exist"):
         response = client.get(url)
         assert response.status_code == (200 if url == "/" else 404)
         assert HEADER not in response.headers and 'name="ht-generation"' not in response.text
+    assert any(
+        record.levelname == "WARNING" and "Page generation unavailable" in record.getMessage()
+        for record in caplog.records
+    )
     with DatabaseHandler() as db:
         assert not db.fetch_all("SELECT * FROM reset_generation")
     missing = tmp_path / "missing.db"

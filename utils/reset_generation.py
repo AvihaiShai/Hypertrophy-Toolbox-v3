@@ -8,7 +8,10 @@ from uuid import uuid4
 
 from utils.database import DatabaseHandler
 from utils.db_initializer import UnsupportedSchemaError
+from utils.logger import get_logger
 from utils.plan_action_transaction import plan_action_transaction
+
+logger = get_logger()
 
 TABLE = "reset_generation"
 _CREATE = """CREATE TABLE reset_generation (
@@ -75,6 +78,7 @@ def page_generation() -> str | None:
         with DatabaseHandler(migration=True) as db:
             return read_generation(db)
     except (sqlite3.Error, GenerationUnavailable):
+        logger.warning("Page generation unavailable, rendering without metadata", exc_info=True)
         return None
 
 
