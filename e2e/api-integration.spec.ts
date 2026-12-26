@@ -121,13 +121,11 @@ test.describe('Workout Plan API', () => {
 
   test('GET /get_all_exercises returns exercises list', async ({ request }) => {
     const response = await request.get('/get_all_exercises');
-    // Accept 200 or 404 (route may not exist)
-    if (response.ok()) {
-      const data = await response.json();
-      expect(Array.isArray(data) || (data.data && Array.isArray(data.data))).toBeTruthy();
-    } else {
-      expect([404]).toContain(response.status());
-    }
+    expect(response.status()).toBe(200);
+    const payload = await response.json();
+    expect(payload).toMatchObject({ ok: true, status: 'success' });
+    expect(Array.isArray(payload.data)).toBe(true);
+    expect(payload.data.length).toBeGreaterThan(0);
   });
 
   test('POST /add_exercise requires valid data', async ({ request }) => {
@@ -167,16 +165,14 @@ test.describe('Workout Plan API', () => {
     expect(data.ok === true || data.status === 'success' || data.success === true).toBeTruthy();
     
     // v1.5.0: Check for priority_muscles configuration
-    if (data.data) {
-      expect(data.data).toHaveProperty('priority_muscles');
-      expect(data.data.priority_muscles).toHaveProperty('available');
-      expect(Array.isArray(data.data.priority_muscles.available)).toBe(true);
-      expect(data.data.priority_muscles).toHaveProperty('max_selections');
-      
-      // Should also have time_budget and merge_mode options
-      expect(data.data).toHaveProperty('time_budget');
-      expect(data.data).toHaveProperty('merge_mode');
-    }
+    expect(data.data).toHaveProperty('priority_muscles');
+    expect(data.data.priority_muscles).toHaveProperty('available');
+    expect(Array.isArray(data.data.priority_muscles.available)).toBe(true);
+    expect(data.data.priority_muscles).toHaveProperty('max_selections');
+
+    // Should also have time_budget and merge_mode options
+    expect(data.data).toHaveProperty('time_budget');
+    expect(data.data).toHaveProperty('merge_mode');
   });
 
   test('POST /replace_exercise requires exercise_id', async ({ request }) => {
@@ -248,27 +244,29 @@ test.describe('Plan Generator API (v1.5.0)', () => {
   });
 
   test('POST /generate_starter_plan with priority_muscles parameter', async ({ request }) => {
-    const response = await request.post('/generate_starter_plan', {
-      data: {
-        training_days: 2,
-        environment: 'gym',
-        experience_level: 'novice',
-        goal: 'hypertrophy',
-        priority_muscles: ['Chest', 'Back'], // v1.5.0 feature
-        persist: false,
-        overwrite: false
-      }
-    });
-    
-    expect(response.ok()).toBeTruthy();
-    const data = await response.json();
-    expect(data.ok === true || data.success === true).toBeTruthy();
-    expect(data.data).toHaveProperty('routines');
-    
-    // Priority muscles should be reflected in the response metadata
-    if (data.data.metadata) {
-      expect(data.data.metadata.priority_muscles).toEqual(['Chest', 'Back']);
-    }
+    const plannedSets = async (priorityMuscles?: string[]) => {
+      const response = await request.post('/generate_starter_plan', {
+        data: {
+          training_days: 2,
+          environment: 'gym',
+          experience_level: 'novice',
+          goal: 'hypertrophy',
+          priority_muscles: priorityMuscles, // v1.5.0 feature
+          persist: false,
+          overwrite: false
+        }
+      });
+      expect(response.status()).toBe(200);
+      const payload = await response.json();
+      expect(payload.ok).toBe(true);
+      expect(payload.data).toHaveProperty('routines');
+      return Object.values<number>(payload.data.sets_per_routine).reduce((sum, sets) => sum + sets, 0);
+    };
+
+    // The reply does not name the priority muscles. Their effect is extra sets.
+    const plain = await plannedSets();
+    expect(plain).toBeGreaterThan(0);
+    expect(await plannedSets(['Chest', 'Back'])).toBeGreaterThan(plain);
   });
 
   test('POST /generate_starter_plan with time_budget optimization', async ({ request }) => {
@@ -337,12 +335,11 @@ test.describe('Double Progression API (v1.5.0)', () => {
     expect(Array.isArray(suggestions)).toBe(true);
     
     // Each suggestion should have the expected structure
-    if (Array.isArray(suggestions) && suggestions.length > 0) {
-      const suggestion = suggestions[0] as Record<string, unknown>;
-      expect(suggestion).toHaveProperty('type');
-      expect(suggestion).toHaveProperty('title');
-      expect(suggestion).toHaveProperty('description');
-    }
+    const [suggestion] = suggestions as Array<Record<string, unknown>>;
+    expect(suggestion, 'at least one suggestion').toBeDefined();
+    expect(suggestion).toHaveProperty('type');
+    expect(suggestion).toHaveProperty('title');
+    expect(suggestion).toHaveProperty('description');
   });
 
   test('POST /get_exercise_suggestions with is_novice parameter', async ({ request }) => {
@@ -392,9 +389,8 @@ test.describe('Double Progression API (v1.5.0)', () => {
     expect(Array.isArray(data)).toBe(true);
 
     // Should return "start training" type suggestion for unknown exercise
-    if (data.length > 0) {
-      expect(['technique', 'info', 'start']).toContain(data[0].type);
-    }
+    expect(data.length).toBeGreaterThan(0);
+    expect(['technique', 'info', 'start']).toContain(data[0].type);
   });
 
   test('POST /get_exercise_suggestions without exercise returns error', async ({ request }) => {
@@ -480,20 +476,12 @@ test.describe('Workout Log API', () => {
     expect(response.ok()).toBeTruthy();
   });
 
-  test('GET /get_workout_log returns logs', async ({ request }) => {
-    // Try alternate route name
-    let response = await request.get('/get_workout_log');
-    if (response.status() === 404) {
-      response = await request.get('/get_workout_logs');
-    }
-    
-    // Accept 200 or 404
-    if (response.ok()) {
-      const data = await response.json();
-      expect(data.ok === true || data.status === 'success' || data.success === true || Array.isArray(data)).toBeTruthy();
-    } else {
-      expect([404]).toContain(response.status());
-    }
+  test('GET /get_workout_logs returns logs', async ({ request }) => {
+    const response = await request.get('/get_workout_logs');
+    expect(response.status()).toBe(200);
+    const payload = await response.json();
+    expect(payload).toMatchObject({ ok: true, status: 'success' });
+    expect(Array.isArray(payload.data)).toBe(true);
   });
 
   test('POST /update_workout_log requires valid data', async ({ request }) => {
@@ -522,10 +510,15 @@ test.describe('Workout Log API', () => {
     expect([200, 400]).toContain(response.status());
   });
 
-  test('POST /import_from_plan imports exercises', async ({ request }) => {
-    const response = await request.post('/import_from_plan');
-    // Route may not exist or may require data
-    expect([200, 400, 404]).toContain(response.status());
+  test('POST /export_to_workout_log imports the planned exercise into the log', async ({ request }) => {
+    const exercise = await getValidExerciseName(request);
+    await clearWorkoutPlanState(request);
+    expect((await request.post('/clear_workout_log')).status()).toBe(200);
+    await seedWorkoutPlanExercise(request, { exercise });
+
+    expect((await request.post('/export_to_workout_log')).status()).toBe(200);
+    const logs = await (await request.get('/get_workout_logs')).json();
+    expect(logs.data).toMatchObject([{ exercise, planned_sets: VALID_WORKOUT_PLAN_EXERCISE.sets }]);
   });
 });
 
@@ -760,31 +753,25 @@ test.describe('Volume Splitter API', () => {
 });
 
 test.describe('Filters API', () => {
-  test('GET /get_filter_options returns filter values', async ({ request }) => {
-    const response = await request.get('/get_filter_options');
-    // Route may not exist
-    if (response.ok()) {
-      const data = await response.json();
-      expect(data.ok === true || data.status === 'success' || data.success === true || typeof data === 'object').toBeTruthy();
-    } else {
-      expect([404]).toContain(response.status());
-    }
+  test('POST /filter_exercises rejects an unknown filter', async ({ request }) => {
+    const response = await request.post('/filter_exercises', { data: { not_a_filter: 'Chest' } });
+    expect(response.status()).toBe(400);
+    expect(await response.json()).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } });
   });
 
-  test('POST /apply_filters filters exercises', async ({ request }) => {
-    const response = await request.post('/apply_filters', {
+  test('POST /filter_exercises filters exercises', async ({ request }) => {
+    const all: string[] = (await (await request.get('/get_all_exercises')).json()).data;
+    const response = await request.post('/filter_exercises', {
       data: {
         primary_muscle_group: 'Chest'
       }
     });
-    
-    // Route may not exist
-    expect([200, 400, 404]).toContain(response.status());
-    
-    if (response.ok()) {
-      const data = await response.json();
-      expect(Array.isArray(data) || data.data).toBeTruthy();
-    }
+    expect(response.status()).toBe(200);
+    const payload = await response.json();
+    expect(payload).toMatchObject({ ok: true, status: 'success' });
+    expect(payload.data.length).toBeGreaterThan(0);
+    expect(payload.data.length).toBeLessThan(all.length);
+    expect(all).toEqual(expect.arrayContaining(payload.data));
   });
 });
 
@@ -851,19 +838,8 @@ test.describe('Response Format Consistency', () => {
         headers: endpoint.headers
       });
       
-      // Some routes may not exist (404)
-      if (response.ok()) {
-        const data = await response.json();
-        
-        // All success responses should have status/ok or success flag or be valid data
-        expect(
-          data.ok === true || 
-          data.status === 'success' || 
-          data.success === true ||
-          Array.isArray(data) ||
-          typeof data === 'object'
-        ).toBeTruthy();
-      }
+      expect(response.status(), endpoint.path).toBe(200);
+      expect(await response.json(), endpoint.path).toMatchObject({ ok: true, status: 'success' });
     }
   });
 
@@ -872,18 +848,12 @@ test.describe('Response Format Consistency', () => {
       data: {}
     });
     
-    if (!response.ok()) {
-      const data = await response.json();
-      
-      // Error responses should have some error indicator
-      expect(
-        data.ok === false || 
-        data.success === false || 
-        data.status === 'error' ||
-        data.error ||
-        data.message
-      ).toBeTruthy();
-    }
+    expect(response.status()).toBe(400);
+    expect(await response.json()).toMatchObject({
+      ok: false,
+      status: 'error',
+      error: { code: 'VALIDATION_ERROR' }
+    });
   });
 });
 

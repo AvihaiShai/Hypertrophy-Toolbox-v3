@@ -1060,19 +1060,18 @@ test.describe('Double Progression Logic (v1.5.0)', () => {
     expect(Array.isArray(suggestions)).toBe(true);
     
     // Verify suggestion structure matches v1.5.0 double progression format
-    if (Array.isArray(suggestions) && suggestions.length > 0) {
-      const suggestion = suggestions[0];
-      expect(suggestion).toHaveProperty('type');
-      expect(suggestion).toHaveProperty('title');
-      expect(suggestion).toHaveProperty('description');
-      
-      // Valid suggestion types for double progression
-      const validTypes = [
-        'double_progression_weight', 'double_progression_reps',
-        'technique', 'info', 'start', 'warning', 'success'
-      ];
-      expect(validTypes.some(type => suggestion.type.includes(type) || validTypes.includes(suggestion.type))).toBeTruthy();
-    }
+    const [suggestion] = suggestions as Array<{ type: string }>;
+    expect(suggestion, 'at least one suggestion').toBeDefined();
+    expect(suggestion).toHaveProperty('type');
+    expect(suggestion).toHaveProperty('title');
+    expect(suggestion).toHaveProperty('description');
+
+    // Valid suggestion types for double progression
+    const validTypes = [
+      'double_progression_weight', 'double_progression_reps',
+      'technique', 'info', 'start', 'warning', 'success'
+    ];
+    expect(validTypes.some(type => suggestion.type.includes(type) || validTypes.includes(suggestion.type))).toBeTruthy();
   });
 });
 

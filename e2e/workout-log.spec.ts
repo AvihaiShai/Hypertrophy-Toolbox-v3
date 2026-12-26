@@ -464,11 +464,12 @@ async function importCurrentWorkoutPlan(page: Page): Promise<void> {
   await page.locator('#import-from-plan-btn').click();
   const response = await importResponse;
 
-  if (response.ok()) {
-    // importFromWorkoutPlan reloads the page after a 1s success toast delay.
-    await page.waitForTimeout(1300);
-    await waitForPageReady(page);
-  }
+  expect(response.status(), 'the import succeeded').toBe(200);
+
+  // importFromWorkoutPlan reloads the page after a 1s success toast delay.
+  await page.waitForTimeout(1300);
+  await waitForPageReady(page);
+  await expect(page.locator('.workout-log-table tr[data-log-id]').first()).toBeVisible();
 
   await page.locator('#import-from-plan-btn').waitFor({ state: 'visible' });
   await page.waitForFunction(() => {
@@ -616,14 +617,16 @@ test.describe('Workout Log with Data', () => {
   });
 
   test('import from workout plan copies exercises', async ({ page }) => {
+    const plan = await (await page.request.get('/get_workout_plan')).json();
+    const planned: string[] = plan.data.map((row: { exercise: string }) => row.exercise);
+    expect(planned.length).toBeGreaterThan(0);
+
     await importCurrentWorkoutPlan(page);
 
-    // Check if rows appear in the table
-    const rows = page.locator('.workout-log-table tbody tr');
-    const rowCount = await rows.count();
-    
-    // Either rows exist or toast shows (depending on implementation)
-    // At minimum, no errors should occur
+    const response = await page.request.get('/get_workout_logs');
+    expect(response.status()).toBe(200);
+    const logged: string[] = (await response.json()).data.map((row: { exercise: string }) => row.exercise);
+    expect(logged).toEqual(expect.arrayContaining(planned));
   });
 
   test('a real import leaves no filled primary and turns Import secondary', async ({ page }) => {

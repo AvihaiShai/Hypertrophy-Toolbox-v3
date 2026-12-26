@@ -1215,26 +1215,25 @@ test.describe('Plan Generator v1.5.0 Features', () => {
   });
 
   test('generator API validates priority muscles limit', async ({ request }) => {
-    // Try to generate with too many priority muscles
-    const response = await request.post('/generate_starter_plan', {
-      data: {
-        training_days: 2,
-        environment: 'gym',
-        priority_muscles: ['Chest', 'Back', 'Shoulders', 'Arms', 'Legs'],
-        persist: false
-      }
-    });
-    
-    // Should either accept (with truncation) or return validation error
-    expect([200, 400]).toContain(response.status());
-    
-    if (response.ok()) {
-      const data = await response.json();
-      // If accepted, it should have truncated to max 2
-      if (data.data.metadata && data.data.metadata.priority_muscles) {
-        expect(data.data.metadata.priority_muscles.length).toBeLessThanOrEqual(2);
-      }
-    }
+    const plannedSets = async (priorityMuscles: string[]) => {
+      const response = await request.post('/generate_starter_plan', {
+        data: {
+          training_days: 2,
+          environment: 'gym',
+          priority_muscles: priorityMuscles,
+          persist: false
+        }
+      });
+      expect(response.status()).toBe(200);
+      const { data } = await response.json();
+      return Object.values<number>(data.sets_per_routine).reduce((sum, sets) => sum + sets, 0);
+    };
+
+    // The generator accepts a longer list and uses only the first two muscles. Shoulders
+    // and Arms add no sets to this plan, so extra sets could only come from the other two.
+    const firstTwo = await plannedSets(['Shoulders', 'Arms']);
+    expect(await plannedSets(['Chest', 'Back'])).toBeGreaterThan(firstTwo);
+    expect(await plannedSets(['Shoulders', 'Arms', 'Chest', 'Back'])).toBe(firstTwo);
   });
 });
 
