@@ -23,6 +23,10 @@ export function generationBlocked() {
     return Boolean(blocked);
 }
 
+export function isPageStale() {
+    return blocked === STALE;
+}
+
 // Keep the original queue cancelled even if a later probe succeeds.
 export function writeQueueSignal() {
     return queue.signal;
@@ -35,6 +39,12 @@ export function assertWritable() {
 export function beforeWrite() {
     assertWritable();
     if (pending) return waitForCheck(queue.signal);
+}
+
+// A failed probe pauses new writes. It cannot turn an already dispatched
+// save or a lost reply into a refusal. Only discard a retired page's result.
+export function afterWrite() {
+    if (isPageStale()) throw STALE;
 }
 
 async function waitForCheck(signal) {
@@ -64,7 +74,8 @@ function showWarning(reason, erase = false) {
 }
 
 export function rejectGeneration(error, url) {
-    if (!isGenerationError(error)) return;
+    // A later 503 from another request cannot undo a known retirement.
+    if (!isGenerationError(error) || blocked === STALE) return;
     showWarning(error.code === STALE.code ? STALE : UNAVAILABLE, url === '/erase-data');
 }
 

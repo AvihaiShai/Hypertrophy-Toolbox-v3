@@ -17,7 +17,7 @@ Every test count in this repository's prose should link here rather than restate
 | Required functional gate — `E2E Functional (Chromium)` | **1089** tests across 25 specs |
 | pytest collected nodes (deterministic subset) | **7710** across 204 files |
 | pytest test files (all) | **205** |
-| JS unit cases (Vitest) | **822** across 30 files |
+| JS unit cases (Vitest) | **834** across 30 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
 
 The required-functional figure is derived from the `e2e-functional-shard` job in `.github/workflows/ci.yml`, not typed in, so it cannot disagree with what CI runs.
@@ -279,21 +279,21 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 
 ## Vitest test files
 
-Collected with `vitest list --staticParse=false --json=<path>`, which lists cases without running them. `.skip`, `.todo` and `describe.skip` cases are omitted by the lister entirely, so a disabled case is indistinguishable here from a deleted one and **no status is recorded**: a count of 822 means 822 cases that would run.
+Collected with `vitest list --staticParse=false --json=<path>`, which lists cases without running them. `.skip`, `.todo` and `describe.skip` cases are omitted by the lister entirely, so a disabled case is indistinguishable here from a deleted one and **no status is recorded**: a count of 834 means 834 cases that would run.
 
 The per-case identity list -- what detects a case being renamed rather than removed -- lives in `TEST_INVENTORY.json` under `vitest.cases`, not here.
 
 | File | Cases |
 |---|---:|
-| `static/js/modules/__tests__/configuration.test.js` | 15 |
+| `static/js/modules/__tests__/configuration.test.js` | 17 |
 | `static/js/modules/__tests__/effort-pair.test.js` | 3 |
 | `static/js/modules/__tests__/exercise-helpers.test.js` | 15 |
 | `static/js/modules/__tests__/exercises.test.js` | 29 |
 | `static/js/modules/__tests__/exports.test.js` | 17 |
 | `static/js/modules/__tests__/fatigue-heatmap.test.js` | 15 |
-| `static/js/modules/__tests__/fetch-wrapper.test.js` | 12 |
+| `static/js/modules/__tests__/fetch-wrapper.test.js` | 16 |
 | `static/js/modules/__tests__/measurement-units.test.js` | 20 |
-| `static/js/modules/__tests__/page-generation.test.js` | 6 |
+| `static/js/modules/__tests__/page-generation.test.js` | 12 |
 | `static/js/modules/__tests__/plan-edit-receipts.test.js` | 27 |
 | `static/js/modules/__tests__/plan-membership.test.js` | 11 |
 | `static/js/modules/__tests__/recovery-notice.test.js` | 6 |

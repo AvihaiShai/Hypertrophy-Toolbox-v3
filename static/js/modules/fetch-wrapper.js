@@ -5,7 +5,7 @@
 
 import { showToast } from './toast.js';
 import {
-    assertWritable, beforeWrite, isGenerationError, pageGeneration, rejectGeneration, UNAVAILABLE,
+    afterWrite, beforeWrite, isGenerationError, pageGeneration, rejectGeneration, UNAVAILABLE,
 } from './page-generation.js';
 
 const GENERATION_HEADER = 'X-HT-Generation';
@@ -309,10 +309,7 @@ export async function apiFetch(url, options = {}) {
                 }
                 
                 // Success
-                if (write) {
-                    const pending = beforeWrite();
-                    if (pending) await pending;
-                }
+                if (write) afterWrite();
                 if (!response.redirected && data && typeof data === 'object') {
                     successResponseStatuses.set(data, response.status);
                 }
@@ -320,10 +317,10 @@ export async function apiFetch(url, options = {}) {
                 return data;
                 
             } catch (error) {
-                // The page owns the persistent guidance, including for
-                // silent callers. A late response cannot revive an old edit.
                 if (isGenerationError(error)) throw error;
-                if (write) assertWritable();
+                // A failed recheck cannot tell us whether this request committed.
+                // Keep the caller's uncertainty handling unless the page is stale.
+                if (write) afterWrite();
                 // Determine if we should retry
                 const isRetryable = method === 'GET' && attempt < retries;
                 

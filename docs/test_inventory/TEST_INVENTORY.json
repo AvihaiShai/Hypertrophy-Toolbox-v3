@@ -1117,6 +1117,14 @@
       },
       {
         "file": "static/js/modules/__tests__/configuration.test.js",
+        "name": "keeps the confirmed week save outcome across a failed visibility check"
+      },
+      {
+        "file": "static/js/modules/__tests__/configuration.test.js",
+        "name": "keeps the lost week save outcome across a failed visibility check"
+      },
+      {
+        "file": "static/js/modules/__tests__/configuration.test.js",
         "name": "keeps the week label when a concurrent fatigue reply includes an obsolete label"
       },
       {
@@ -1513,6 +1521,22 @@
       },
       {
         "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "page generation > writes already dispatched when the page rechecks its generation > delivers a confirmed save while an unfinished probe still pauses new writes"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "page generation > writes already dispatched when the page rechecks its generation > keeps the original confirmed outcome through a failed probe"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "page generation > writes already dispatched when the page rechecks its generation > keeps the original lost outcome through a failed probe"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "page generation > writes already dispatched when the page rechecks its generation > suppresses a late success after a probe proves the page stale"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
         "name": "withLoadingIndicator > shows the indicator while the task runs and hides it when the task settles"
       },
       {
@@ -1597,7 +1621,31 @@
       },
       {
         "file": "static/js/modules/__tests__/page-generation.test.js",
+        "name": "a delayed promotion verification cannot restart a cancelled lift save"
+      },
+      {
+        "file": "static/js/modules/__tests__/page-generation.test.js",
+        "name": "a late demographics success cannot mark a newer cancelled draft saved"
+      },
+      {
+        "file": "static/js/modules/__tests__/page-generation.test.js",
+        "name": "a late lifts success cannot mark a newer cancelled draft saved"
+      },
+      {
+        "file": "static/js/modules/__tests__/page-generation.test.js",
         "name": "a late matching check cannot undo a notification for this document"
+      },
+      {
+        "file": "static/js/modules/__tests__/page-generation.test.js",
+        "name": "a late preferences success cannot mark a newer cancelled draft saved"
+      },
+      {
+        "file": "static/js/modules/__tests__/page-generation.test.js",
+        "name": "a lost removal reply can still settle from its receipt across a temporary pause"
+      },
+      {
+        "file": "static/js/modules/__tests__/page-generation.test.js",
+        "name": "a stale page cannot apply a delayed promotion verification"
       },
       {
         "file": "static/js/modules/__tests__/page-generation.test.js",
@@ -4383,7 +4431,7 @@
     "collector": "vitest list --staticParse=false --json=<path>",
     "files": [
       {
-        "cases": 15,
+        "cases": 17,
         "file": "static/js/modules/__tests__/configuration.test.js"
       },
       {
@@ -4407,7 +4455,7 @@
         "file": "static/js/modules/__tests__/fatigue-heatmap.test.js"
       },
       {
-        "cases": 12,
+        "cases": 16,
         "file": "static/js/modules/__tests__/fetch-wrapper.test.js"
       },
       {
@@ -4415,7 +4463,7 @@
         "file": "static/js/modules/__tests__/measurement-units.test.js"
       },
       {
-        "cases": 6,
+        "cases": 12,
         "file": "static/js/modules/__tests__/page-generation.test.js"
       },
       {
@@ -4503,7 +4551,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 822,
+    "total_cases": 834,
     "total_files": 30
   }
 }

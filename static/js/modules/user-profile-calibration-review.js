@@ -1,5 +1,5 @@
 import { weightText } from './measurement-units.js';
-import { isGenerationError, writeQueueSignal } from './page-generation.js';
+import { isGenerationError, isPageStale, writeQueueSignal } from './page-generation.js';
 import { api, apiErrorResponseStatus } from './fetch-wrapper.js';
 import { showToast } from './toast.js';
 import { formatReferenceLift, readSavedReferenceLifts } from './user-profile-forms.js';
@@ -425,9 +425,9 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
         return data;
     }
 
-    function applyConfirmedPromotion(lift, revisions, label, basis, verified = false) {
+    function applyConfirmedPromotion(lift, revisions, label, basis, resumeDraft = false) {
         const hasNewerDraft = referenceLifts.applyPromotion(lift, revisions);
-        if (verified && hasNewerDraft) referenceLifts.saveSoon();
+        if (resumeDraft && hasNewerDraft) referenceLifts.saveSoon();
         refreshLiftCoverage();
         const existing = { weight_kg: lift.weight_kg, reps: lift.reps };
         dashboard.learned = dashboard.learned.map(entry => entry.lift_key === lift.lift_key
@@ -437,7 +437,7 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
         refreshDashboard();
     }
 
-    function protectPromotion(row, revisions) {
+    function protectPromotion(row, revisions, queue) {
         const { lift_key: liftKey, existing_reference: baseline } = row;
         const label = row.lift_label || liftKey;
         const proposed = { weight_kg: row.promote_weight_kg, reps: row.promote_reps };
@@ -456,6 +456,7 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
             check.setAttribute('aria-disabled', 'true');
             status.textContent = `Checking the saved reference lift for ${label}…`;
             const observed = (await readSavedReferenceLifts(new Set([liftKey]))).get(liftKey);
+            if (isPageStale()) return;
             if (observed && sameLiftValues(observed, proposed) && !sameLiftValues(observed, baseline)) {
                 referenceLifts.protect(liftKey, false);
                 unverifiedPromotions.delete(liftKey);
@@ -464,7 +465,9 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
                     (action ?? learned.heading).focus();
                 }
                 notice.remove();
-                applyConfirmedPromotion(observed, revisions, label, displayBasis(row), true);
+                // A later check can verify the promotion without restarting
+                // the autosaves cancelled while this verification was pending.
+                applyConfirmedPromotion(observed, revisions, label, displayBasis(row), !queue.aborted);
                 return;
             }
             const saved = observed ? ` The saved value read was ${withBasis(observed, displayBasis(row))}.` : '';
@@ -527,7 +530,7 @@ export function bindCalibrationReview(referenceLifts, refreshLiftCoverage) {
                 && Number.isInteger(saved.reps) && saved.reps > 0) {
                 applyConfirmedPromotion(saved, revisions, saved.lift_label || row.lift_label || row.lift_key, displayBasis(row));
             } else {
-                await protectPromotion(row, revisions);
+                await protectPromotion(row, revisions, queue);
             }
         } finally {
             reservation.release();

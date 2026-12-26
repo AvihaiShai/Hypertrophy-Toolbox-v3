@@ -84,6 +84,85 @@ describe('page generation', () => {
             .toContain('Restart the app, then refresh this page before making changes.');
     });
 
+    describe('writes already dispatched when the page rechecks its generation', () => {
+        let listeners;
+        let wrapper;
+        let page;
+        beforeEach(async () => {
+            vi.resetModules();
+            listeners = [window, document].map(target => [target, vi.spyOn(target, 'addEventListener')]);
+            vi.stubGlobal('BroadcastChannel', class {});
+            // The main landmark in templates/base.html activates the compare-only probe.
+            document.body.insertAdjacentHTML('afterbegin', '<main id="main-content"></main>');
+            request.mockResolvedValueOnce(new Response('', { headers: { [header]: generation } }));
+            wrapper = await import('../fetch-wrapper.js');
+            page = await import('../page-generation.js');
+            await page.beforeWrite();
+            request.mockClear();
+        });
+        afterEach(() => {
+            for (const [target, spy] of listeners) {
+                for (const args of spy.mock.calls) target.removeEventListener(...args);
+            }
+            vi.useRealTimers();
+            vi.unstubAllGlobals();
+        });
+
+        const endpoint = '/api/user_profile/week_start';
+        const save = () => wrapper.api.post(endpoint, { week_start: 'sunday' }, { showErrorToast: false });
+        const success = () => Response.json({ ok: true, status: 'success', data: { week_start: 'sunday' } });
+        const restore = () => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+
+        it.each(['confirmed', 'lost'])('keeps the original %s outcome through a failed probe', async outcome => {
+            const reply = Promise.withResolvers();
+            request.mockReturnValueOnce(reply.promise).mockRejectedValueOnce(new TypeError('offline'));
+            const pending = save();
+            restore();
+            await expect(page.beforeWrite()).rejects.toMatchObject({ code: 'GENERATION_UNCHECKED' });
+            if (outcome === 'confirmed') {
+                reply.resolve(success());
+                const response = await pending;
+                expect(response.data).toEqual({ week_start: 'sunday' });
+                expect(wrapper.apiSuccessResponseStatus(response)).toBe(200);
+            } else {
+                reply.reject(new TypeError('lost connection'));
+                await expect(pending).rejects.toMatchObject({ code: 'NETWORK_ERROR', message: 'lost connection' });
+            }
+            await expect(save()).rejects.toMatchObject({ code: 'GENERATION_UNCHECKED' });
+            expect(request.mock.calls.map(([url]) => url)).toEqual([endpoint, '/']);
+        });
+
+        it('delivers a confirmed save while an unfinished probe still pauses new writes', async () => {
+            vi.useFakeTimers();
+            const probe = Promise.withResolvers();
+            request.mockResolvedValueOnce(success()).mockReturnValueOnce(probe.promise);
+            const confirmed = vi.fn();
+            const first = save().then(confirmed);
+            restore();
+            const second = save();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(confirmed).toHaveBeenCalledWith(expect.objectContaining({ data: { week_start: 'sunday' } }));
+            expect(request.mock.calls.map(([url]) => url)).toEqual([endpoint, '/']);
+            probe.reject(new TypeError('offline'));
+            await expect(second).rejects.toMatchObject({ code: 'GENERATION_UNCHECKED' });
+            await first;
+            expect(request).toHaveBeenCalledTimes(2);
+        });
+
+        it('suppresses a late success after a probe proves the page stale', async () => {
+            const reply = Promise.withResolvers();
+            request.mockReturnValueOnce(reply.promise);
+            const pending = save();
+            restore(); // The default response carries a different generation.
+            await expect(page.beforeWrite()).rejects.toMatchObject({ code: 'STALE_GENERATION' });
+            // An unrelated 503 arriving later cannot undo the known mismatch.
+            page.rejectGeneration(page.UNAVAILABLE, '/api/backups');
+            reply.resolve(success());
+            await expect(pending).rejects.toMatchObject({ code: 'STALE_GENERATION' });
+            expect(request.mock.calls.map(([url]) => url)).toEqual([endpoint, '/']);
+        });
+    });
+
     it.each([
         [409, 'STALE_GENERATION', 'This page is out of date. Refresh it before making changes.'],
         [503, 'GENERATION_UNAVAILABLE', 'Restart the app, then refresh this page before making changes.'],
