@@ -1,4 +1,7 @@
 {
+  "env": {
+    "HT_DB_ISOLATION": "required"
+  },
   "permissions": {
     "allow": [
       "Bash(.venv/Scripts/python.exe:*)",

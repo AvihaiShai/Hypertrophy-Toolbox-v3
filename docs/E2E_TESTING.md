@@ -90,6 +90,55 @@ later session cannot overwrite its results. The folder's path is printed.
   24 hours, or when the server must start again, such as after you reload the UI mode page.
 - Nothing deletes old run folders. Remove them yourself when you no longer need them.
 
+### Agent browser checks
+
+For a manual session follow the [agent launch guide](../.claude/skills/run-hypertrophy-toolbox/SKILL.md).
+For a scripted check, save this example in a fresh `artifacts/check.cjs`
+and run the command below from the checkout root. The launcher holds the
+port while the script runs, even if the server dies. Use the verified origin
+and send the public run ID. The server refuses an unnamed write.
+
+```js
+const { chromium } = require('@playwright/test');
+const { chromiumOptions } = require('../scripts/playwright-browser.cjs');
+const { requireOwnServer, keepBrowserTo, RUN_HEADER } = require('../scripts/run-identity.cjs');
+
+async function check() {
+  const origin = `http://127.0.0.1:${process.env.HT_PORT}`;
+  await requireOwnServer(origin);
+  const { browserArgs, stop } = await keepBrowserTo(origin);
+  try {
+    const browser = await chromium.launch(chromiumOptions({ args: browserArgs }));
+    try {
+      const page = await browser.newPage({
+        extraHTTPHeaders: { [RUN_HEADER]: process.env.HT_RUN_ID }
+      });
+      const response = await page.goto(origin + '/workout_plan');
+      if (response?.status() !== 200 ||
+          await response.headerValue(RUN_HEADER) !== process.env.HT_RUN_ID) {
+        throw new Error('Unexpected response from the agent server');
+      }
+      console.log(await page.title());
+      // Exercise the flow here. Throw on failure.
+    } finally {
+      await browser.close();
+    }
+    await requireOwnServer(origin);
+  } finally {
+    stop();
+  }
+}
+check().catch(error => { console.error(error); process.exitCode = 1; });
+```
+
+```powershell
+.\.venv\Scripts\python.exe scripts/run_isolated.py agent -- node artifacts/check.cjs
+```
+
+Use the exit status of the launcher. A refusal can fail the run even when the
+script exits successfully. For regular specs keep using the npm runner, which
+also checks worker access and individual request clients.
+
 ### Reuse a running server
 
 `PW_REUSE_SERVER=1` tests an app that is already running, without starting or seeding one. It
@@ -97,23 +146,29 @@ works only for specs that were proved to read, listed as `READ_ONLY_SPECS` in
 `scripts/run-identity.cjs`, and only with an app that belongs to an isolation run. Every other
 spec stops the session before it sends anything.
 
+Save this as a new `artifacts/reuse.ps1`. Only the supervised child needs
+the token. Never print it or put it on the command line.
+
 ```powershell
-# Open a shell inside a new run, and start the app there on a free port.
-.\.venv\Scripts\python.exe scripts\run_isolated.py exec --seed functional -- pwsh -NoLogo
-$env:HT_PORT = '5071'
-$app = Start-Process .\.venv\Scripts\python.exe app.py -PassThru -NoNewWindow
-# In that shell, as often as you like once the app answers:
-$env:PW_REUSE_SERVER = '1'; $env:PW_PORT = '5071'; $env:PW_ISOLATION_TOKEN = $env:HT_ISOLATION_TOKEN
-npx playwright test e2e/dark-mode.spec.ts
-# At the end:
-Stop-Process $app; exit
+$env:PW_REUSE_SERVER = '1'
+$env:PW_PORT = $env:HT_PORT
+$env:PW_ISOLATION_TOKEN = $env:HT_ISOLATION_TOKEN
+node node_modules/@playwright/test/cli.js test e2e/dark-mode.spec.ts
+exit $LASTEXITCODE
+```
+
+Start the isolated app and run the check against it. For multiple sessions
+in one launch, repeat the Node command inside the script and exit immediately
+on the first failure.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/run_isolated.py agent -- pwsh -NoProfile -File artifacts/reuse.ps1
 ```
 
 The tests reach the app through a gateway that passes only GET and HEAD on. A blocked write
 fails the test that sent it. If the app itself is refused something, every test that ran at that
 moment fails, and so does the session. The app then needs a new run. The session reads those
-refusals from `HT_ISOLATION_RUN`, so in another shell set that to the app's run folder as well as
-the token. Remove it again before you list tests or start a normal session in that shell. Reports
+refusals from `HT_ISOLATION_RUN`, inherited from the launcher. Reports
 go to `artifacts/e2e/reuse-*`. For any other spec, start a normal session instead. It takes a few
 seconds longer and has a database of its own.
 
