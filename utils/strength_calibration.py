@@ -528,6 +528,15 @@ def reset_all_calibrations(*, db: DatabaseHandler) -> None:
     db.execute_query("DELETE FROM learned_strength_calibrations")
 
 
+def delete_all_calibrations(*, db: DatabaseHandler) -> int:
+    """Delete every learned-calibration row inside the caller's open transaction.
+
+    Never commits, so a caller that also deletes the logs saves both or neither.
+    Returns the number of rows removed.
+    """
+    return db.execute_query("DELETE FROM learned_strength_calibrations", commit=False)
+
+
 # -- Phase 2C: promote learned calibration → declared Profile reference lift --
 #
 # The only Phase 2 path that writes user-declared baseline data. It graduates a

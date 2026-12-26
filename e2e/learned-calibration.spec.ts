@@ -13,7 +13,10 @@
  */
 import { test, expect } from './console-guard';
 import { ROUTES, SELECTORS, waitForPageReady } from './fixtures';
-import { confirmFrom, expectedHttpError, observeWrites, openProfile, post, readSuccess, reply } from './profile-state-fixture';
+import {
+  BENCH, clearScoredFixture, confirmFrom, dashboard, expectedHttpError, observeWrites, openProfile, post,
+  promote, readSuccess, reply, review, seedLearnedBench,
+} from './profile-state-fixture';
 import type { Locator, Page } from '@playwright/test';
 
 const CALIBRATION_SETTINGS = '/api/user_profile/calibration_settings';
@@ -643,6 +646,41 @@ test.describe('Learned Calibration — Workout Controls badge & actions', () => 
     await refetch;
     await expect(badge).toBeHidden();
     await expect(page.locator('#workout-estimate-provenance')).toContainText('from your last set');
+  });
+});
+
+test.describe('Learned Calibration — Clear Log (real data)', () => {
+  test.beforeEach(({ page }) => seedLearnedBench(page.request));
+  test.afterEach(({ page }) => clearScoredFixture(page.request));
+
+  test('Cancel keeps learned values and Confirm resets them on Profile and Workout Controls', async ({ page }) => {
+    const source = async () => (await readSuccess<{ source: string }>(
+      await page.request.get(ESTIMATE, { params: { exercise: BENCH } }),
+    )).source;
+    expect(await source()).toBe('learned');
+
+    await page.goto(ROUTES.WORKOUT_LOG);
+    await waitForPageReady(page);
+    const modal = page.locator('#clearLogModal');
+    await page.locator('#clear-log-btn').click();
+    await expect(modal).toContainText('Suggestions learned from it will be reset');
+    await expect(modal).toContainText('Your saved reference lifts are kept');
+    await modal.getByRole('button', { name: 'Cancel' }).click();
+    await expect(modal).toBeHidden();
+    expect((await dashboard(page.request)).learned).toHaveLength(1);
+
+    await page.locator('#clear-log-btn').click();
+    await expect(modal).toBeVisible();
+    const cleared = reply(page, '/clear_workout_log', 'POST');
+    const reloaded = page.waitForEvent('load');
+    await modal.locator('#confirm-clear-log-btn').click();
+    await readSuccess(await cleared);
+    await reloaded;
+
+    await openProfile(page);
+    await expect(review(page).locator('[data-learned-empty]')).toBeVisible();
+    await expect(promote(page)).toHaveCount(0);
+    expect(await source()).not.toMatch(/learned|log/);
   });
 });
 
