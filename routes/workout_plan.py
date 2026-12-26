@@ -124,11 +124,15 @@ def routine_review():
 @workout_plan_bp.route("/add_exercise", methods=["POST"])
 def add_exercise():
     """Add a new exercise to the workout plan."""
-    data = None
+    data: Any = None
     try:
-        data = workout_write_json(request, update=False)
-        if not data:
+        body = workout_write_json(request, update=False)
+        if not body:
             return error_response("VALIDATION_ERROR", "No data provided", 400)
+        if not isinstance(body, dict):
+            return error_response("VALIDATION_ERROR", "Request data must be a JSON object", 400)
+        # A second name keeps ``data`` untyped: the reads below pass its values on unchecked.
+        data = body
 
         effort, error = parse_effort_pair(data, operation="add")
         if error:
@@ -200,6 +204,12 @@ def add_exercise():
             extra={'error': str(e)}
         )
         return error_response("VALIDATION_ERROR", "Invalid JSON data", 400)
+    except werkzeug.exceptions.UnsupportedMediaType:
+        # Answered here, not by the fallback handler, so that a request without
+        # an XHR or JSON Accept header gets the envelope too.
+        return error_response(
+            "UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json", 415
+        )
     except Exception as e:
         logger.exception(
             "Error adding exercise",

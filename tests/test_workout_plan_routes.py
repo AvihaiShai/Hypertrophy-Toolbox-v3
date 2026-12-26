@@ -25,6 +25,13 @@ from utils.program_backup import create_backup
 
 _CursorT = TypeVar("_CursorT", bound=sqlite3.Cursor)
 
+# A complete Add Exercise body. Sent as JSON it adds a row, so a rejected request
+# that carries it proves the rejection and not the content kept the plan unchanged.
+_VALID_ADD_BODY = (
+    '{"routine": "Push", "exercise": "Bench Press", "sets": 3, '
+    '"min_rep_range": 8, "max_rep_range": 12, "rir": 2, "weight": 80}'
+)
+
 
 class TestWorkoutPlanPage:
     """Tests for GET /workout_plan page rendering."""
@@ -136,6 +143,72 @@ class TestAddExercise:
                           data="not json",
                           content_type="application/json")
         assert resp.status_code == 400
+
+    @pytest.mark.parametrize("body,content_type,status,code,message", [
+        # Issue #1043, row 1: a body that is not sent as JSON.
+        pytest.param("plain text", "text/plain", 415, "UNSUPPORTED_MEDIA_TYPE",
+                     "Content-Type must be application/json", id="text-plain"),
+        pytest.param(_VALID_ADD_BODY, "text/plain", 415, "UNSUPPORTED_MEDIA_TYPE",
+                     "Content-Type must be application/json", id="text-plain-valid-json"),
+        pytest.param("", None, 415, "UNSUPPORTED_MEDIA_TYPE",
+                     "Content-Type must be application/json", id="no-content-type"),
+        # Row 2: JSON that is not an object.
+        pytest.param("[1]", "application/json", 400, "VALIDATION_ERROR",
+                     "Request data must be a JSON object", id="json-array"),
+        pytest.param('"x"', "application/json", 400, "VALIDATION_ERROR",
+                     "Request data must be a JSON object", id="json-string"),
+        pytest.param("5", "application/json", 400, "VALIDATION_ERROR",
+                     "Request data must be a JSON object", id="json-number"),
+        pytest.param("true", "application/json", 400, "VALIDATION_ERROR",
+                     "Request data must be a JSON object", id="json-true"),
+        pytest.param(f"[{_VALID_ADD_BODY}]", "application/json", 400, "VALIDATION_ERROR",
+                     "Request data must be a JSON object", id="json-array-of-valid-object"),
+        # Rows 3 and 4, and the empty values beside them: unchanged.
+        pytest.param("{bad", "application/json", 400, "VALIDATION_ERROR",
+                     "Invalid JSON data", id="malformed-json"),
+        pytest.param("{}", "application/json", 400, "VALIDATION_ERROR",
+                     "No data provided", id="empty-object"),
+        pytest.param("[]", "application/json", 400, "VALIDATION_ERROR",
+                     "No data provided", id="empty-array"),
+        pytest.param("null", "application/json", 400, "VALIDATION_ERROR",
+                     "No data provided", id="json-null"),
+    ])
+    def test_add_exercise_rejects_invalid_body_without_writing(
+        self, client, clean_db, exercise_factory, workout_plan_factory, monkeypatch,
+        body, content_type, status, code, message,
+    ):
+        """An invalid body gets a client error in the standard envelope and writes nothing."""
+        exercise_factory("Bench Press")
+        workout_plan_factory(exercise_name=exercise_factory("Dips"), routine="Push")
+        before = clean_db.fetch_all("SELECT * FROM user_selection ORDER BY id")
+        assert len(before) == 1
+
+        writes = []
+        execute_query = DatabaseHandler.execute_query
+
+        def record_write(db, query, *args, **kwargs):
+            writes.append(query)
+            return execute_query(db, query, *args, **kwargs)
+
+        monkeypatch.setattr(DatabaseHandler, "execute_query", record_write)
+        response = client.post("/add_exercise", data=body, content_type=content_type)
+        monkeypatch.undo()
+
+        assert response.status_code == status
+        payload = response.get_json()
+        assert set(payload) == {"ok", "status", "message", "error"}
+        assert payload["ok"] is False and payload["status"] == "error"
+        assert payload["message"] == message
+        assert payload["error"]["code"] == code
+        assert payload["error"]["message"] == message
+        assert isinstance(payload["error"]["requestId"], str)
+        assert writes == []
+        assert clean_db.fetch_all("SELECT * FROM user_selection ORDER BY id") == before
+
+        # Control: the same plan accepts the valid body once it is sent as JSON.
+        accepted = client.post("/add_exercise", data=_VALID_ADD_BODY, content_type="application/json")
+        assert accepted.status_code == 200
+        assert len(clean_db.fetch_all("SELECT id FROM user_selection")) == 2
 
     def test_add_exercise_with_rpe(self, client, clean_db, exercise_factory):
         """Should add exercise with RPE field."""
