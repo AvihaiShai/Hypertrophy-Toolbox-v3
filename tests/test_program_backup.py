@@ -1116,8 +1116,8 @@ class TestEraseDataDeletesBackups:
         assert data['ok'] is True
         assert data['data'] == {"auto_backup": None, "auto_backup_skipped": "testing"}
     
-    def test_erase_data_reinitializes_tables(self, client, clean_db, exercise_factory, workout_plan_factory):
-        """Test that /erase-data properly reinitializes all tables."""
+    def test_erase_data_leaves_usable_tables(self, client, clean_db, exercise_factory, workout_plan_factory):
+        """Test that the tables /erase-data cleared can be used again at once."""
         # Setup: Create exercise and workout plan
         exercise_factory("Test Exercise")
         workout_plan_factory(exercise_name="Test Exercise")
@@ -1136,7 +1136,7 @@ class TestEraseDataDeletesBackups:
         backups = list_backups()
         assert len(backups) == 0
         
-        # Verify we can create new backups (tables were reinitialized)
+        # Verify we can create new backups (the tables are still in place)
         exercise_factory("New Exercise")
         workout_plan_factory(exercise_name="New Exercise")
         new_backup = create_backup(name="New Backup After Erase")

@@ -284,37 +284,71 @@ Science-Based Training and a separate Data Management panel.
 ### The erase contract
 
 `POST /erase-data` requires `{"confirm": "ERASE_ALL_DATA"}` in the JSON body. A missing or incorrect
-confirmation returns HTTP 400 `VALIDATION_ERROR` before any data changes. A confirmed request takes
-these steps.
+confirmation, or a body that is not a JSON object, returns HTTP 400 `VALIDATION_ERROR` before any
+data changes. Erase clears user data. Startup owns schema setup and supported upgrades.
 
-1. Checks the user-state tables. If any holds a row, Erase saves and verifies a recovery
-   snapshot in `auto_backup/` beside the database, regardless of the exercise count.
-2. Drops the 16 tables in `OWNED_TABLES_DROP_ORDER`.
-3. Reinitializes the schema.
+1. For an existing file, `prepare_erase()` reserves the SQLite writer. Outside test mode,
+   a separate reader checks the user tables in `main`. If any contains a row, it saves and
+   verifies a recovery snapshot in `auto_backup/` beside the database, regardless
+   of exercise count. The reader and writer rely on the path identifying the same file.
+   If the reader reports no user rows, the writer checks that result before deleting.
+   A successful snapshot can rotate older copies even if Erase later refuses or rolls back.
+2. On the reserved connection, Erase checks for all 16 user tables and validates historical
+   protection indexes. It clears `workout_log` first, then the other tables in
+   `OWNED_TABLES_DROP_ORDER`, with foreign keys enforced. It resets those tables' ID
+   counters where present. On a converted database with both valid protection indexes,
+   it drops only the plan index. SQLite removes that index's statistics too.
+3. Before committing, Erase checks that every user table is empty, its counters are gone
+   and the plan index is absent. It compares the [retained schema and data](BACKEND_SCHEMA.md#what-an-erase-actually-destroys)
+   with their state before the deletes. A difference stops the commit.
 
-If the check or snapshot fails, Erase returns HTTP 500 `BACKUP_FAILED` before dropping any
-table. Home shows “The recovery snapshot failed. Your data was kept.” The previous snapshots
-stay intact. A failure during step 2 also leaves every table and its data in place. A failure
-in step 3 can still leave tables missing.
+A failure opening an existing file, checking for user rows or taking the snapshot returns
+HTTP 500 `BACKUP_FAILED` before the deletes. Home shows “The recovery snapshot failed.
+Your data was kept.” Erase does not quarantine a damaged file. An ordinary page request
+that opens the database can quarantine it, change the journal mode or create a missing file.
+
+If a statement or verification fails and rollback succeeds, Home shows “The erase failed.
+Your data was kept.” (HTTP 500 `ERASE_ROLLED_BACK`). Examples include an invalid protection
+index and an immediate foreign-key failure. If the commit or rollback itself fails, the
+result is HTTP 500 `INTERNAL_ERROR` with “The app could not confirm whether your data was
+erased.” This includes a deferred foreign-key error reported at commit.
+
+Two refusals return HTTP 409 without deleting any rows.
+
+- `NO_DATABASE` means the file was missing or contained no tables. Erase does not create a
+  file or touch one that appears after the missing-file check. Home can reload, but Plan
+  can fail until restart. With a missing file or an empty database and a usable seed,
+  startup can initialize the schema and load the catalog. Check the catalog afterward.
+- `DATABASE_INCOMPLETE` means the file contains tables but lacks at least one of the 16
+  user tables. A view cannot stand in for a table. Restart can restore missing tables in
+  supported layouts. The restart tests cover a missing log and a group of five missing
+  tables in an otherwise initialized database.
+
+Restart cannot recover arbitrary edits or missing data. A view named `user_profile` or
+`body_composition_snapshots` can block setup, as can a malformed historical catalog index.
+In a file containing only a hand-built `user_profile` table, startup can add tables while
+leaving the catalog empty. Recreating a missing `program_backups` or `user_selection`
+table cannot recover deleted parents for surviving child rows. Preserve recovery copies
+before retrying. See the [manual recovery instructions](../../README.md#restoring-one-by-hand).
 
 The reset removes workout plans and logs, progression goals, volume plans, Backup Center
 snapshots, body composition measurements, profile information, saved lifts, preferences,
-calibration data and Fatigue Context settings. The exercise catalog stays available.
-[`BACKEND_SCHEMA.md`](BACKEND_SCHEMA.md#what-an-erase-actually-destroys).
+calibration data and Fatigue Context settings. Erase keeps the existing exercise catalog.
 
 Before confirmation, Cancel, Close, Escape and an outside click dismiss the dialog and return
 focus to Erase All Data. After confirmation the dialog keeps focus inside, shows “Erasing data…”
 and gives the client 30 seconds to receive a result. Home allows a fresh confirmation if the
-request never went out or returned a direct HTTP 400 `VALIDATION_ERROR` or HTTP 500
-`BACKUP_FAILED`. A redirect, unexpected reply or expired wait after dispatch produces an
-unconfirmed result. A dispatched erase can
+request never went out or returned a direct HTTP 400 `VALIDATION_ERROR`, HTTP 409
+`NO_DATABASE` or `DATABASE_INCOMPLETE`, or HTTP 500 `BACKUP_FAILED` or `ERASE_ROLLED_BACK`. A
+redirect, unexpected reply or expired wait after dispatch produces an unconfirmed result. A
+dispatched erase can
 still complete after the wait ends. The result stays visible by Data Management and Erase stays
 unavailable on that document while the user checks their data or recovery backups.
 
 Home confirms completion after a direct HTTP 200 with the standard success response. The receipt
 shows the exact `data/auto_backup/<filename>` or explains why Erase skipped the snapshot.
-On a skip, `data.auto_backup` is `null` and `data.auto_backup_skipped` is `empty` (no user rows),
-`missing` (no database file) or `testing` (`TESTING=1`). The optional banner at the top of
+On a skip, `data.auto_backup` is `null` and `data.auto_backup_skipped` is `empty` (no user rows)
+or `testing` (`TESTING=1`). The optional banner at the top of
 Home also names the snapshot when available. Restoring a pre-erase snapshot requires manually
 replacing the SQLite file. [Startup snapshot](#startup-snapshot).
 
@@ -1003,10 +1037,10 @@ or snapshot is logged and startup continues. The 100-exercise threshold applies 
 Startup and Erase use SQLite's online-backup API to copy the whole database. They verify
 the copy before publishing it as `auto_backup/database_<timestamp>.db` beside the database.
 If the name is taken, a numeric suffix such as `_1.db` keeps both copies distinct.
-A skip or failure leaves existing snapshots untouched. After a successful copy, rotation
-keeps the newest 7 snapshots plus up to 7 protected copies stamped at or before the oldest
-`database.db.corrupted_<timestamp>` file still beside the database. These files are outside
-the Backup Center and have no in-application restore.
+Skipping or failing to publish a snapshot leaves existing copies untouched.
+After a successful copy, rotation keeps the newest 7 snapshots plus up to 7 protected
+copies stamped at or before the oldest `database.db.corrupted_<timestamp>` file still
+beside the database. These files are outside the Backup Center and have no in-application restore.
 
 ### Backup before a database upgrade
 
@@ -1030,9 +1064,9 @@ Upgraded catalogs retain older labels, so some exercises may miss current filter
 
 ### Quarantined-database notice
 
-When the database cannot be opened because SQLite reports it malformed, not a database or
-encrypted, the application renames it to `database.db.corrupted_<timestamp>` and starts with an
-empty one. While such a file sits beside the live database, every page shows a notice above the
+When SQLite reports a malformed, invalid or encrypted file, an ordinary database connection
+can rename it to `database.db.corrupted_<timestamp>` and start with an empty one.
+While such a file sits beside the live database, every page shows a notice above the
 main content naming the newest damaged file, the database folder, the snapshot folder and its
 snapshot count, and linking the README recovery steps. It offers no restore control. **Dismiss**
 hides it in that browser until a newer damaged file appears; moving every

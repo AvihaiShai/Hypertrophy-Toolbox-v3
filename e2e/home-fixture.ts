@@ -21,7 +21,7 @@ export const NO_BACKUP = 'No backup file was reported.';
 export const RECOVERY_DIRECTIONS = 'Restoring this backup requires manually replacing the SQLite file.';
 
 export const ERASE_CONFIRMATION = { confirm: 'ERASE_ALL_DATA' };
-export const ERASE_MESSAGE = 'All data has been erased and tables reinitialized successfully.';
+export const ERASE_MESSAGE = 'All data has been erased.';
 export const TEST_SNAPSHOT = 'database_20261129_125959.db';
 
 function isMainDocumentRequest(page: Page, request: Request) {

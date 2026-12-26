@@ -40,11 +40,13 @@ Slow queries (>100ms) auto-logged as WARNING (`DatabaseHandler.execute_query`, `
 ## Adding a DB table — three places
 
 Every schema build goes through one registry, `run_all_initializers()` in
-`utils/schema_registry.py`: `init_runtime()` (`utils/runtime_init.py`) on startup
-(`force_base=False`), `erase_data()` in `app.py` (`force_base=True`), and the test suite's
-`schema_template` in `tests/conftest.py` (`force_base=True`). Neither `app.py` nor
-`tests/conftest.py` calls an `add_*_table()` function directly. Root `CLAUDE.md` §2 states the
-current model.
+`utils/schema_registry.py`: `init_runtime()` (`utils/runtime_init.py`) on startup, including
+its upgrade paths, and the test suite's `schema_template` in `tests/conftest.py`
+(`force_base=True`). `erase_data()` in `app.py` does not build schema. It clears rows through
+`erase_user_data()` in `utils/erase.py`. An initializer that receives `db` must not commit, roll
+back or open its own connection, because the startup upgrade transaction commits once. Neither
+`app.py` nor `tests/conftest.py` calls an `add_*_table()` function directly. Root `CLAUDE.md` §2
+states the current model.
 
 1. Write creation function in `utils/database.py`:
 ```python
@@ -55,11 +57,12 @@ def add_myfeature_table() -> None:
             ...
         )""")
 ```
-2. Add it to `run_all_initializers()` in `utils/schema_registry.py`; startup, erase and the test
-   `schema_template` all pick it up from there.
-3. If it holds user state: add the table name to `OWNED_TABLES_DROP_ORDER` in FK-safe order
-   (children before parents) — `erase_data()` drops through it — and to the `clean_db` fixture's
-   `DELETE` list in `tests/conftest.py`.
+2. Add it to `run_all_initializers()` in `utils/schema_registry.py`; startup and the test
+   `schema_template` both pick it up from there.
+3. For user state, add the table to `OWNED_TABLES_DROP_ORDER` and the `clean_db` fixture's
+   `DELETE` list in `tests/conftest.py`. Check the foreign keys. Erase clears `workout_log`
+   first, then the remaining registry entries in order. Keep each child before its parent.
+   Update the independent expected statements in `tests/test_erase_data_outcomes.py`.
 
 ## Connection config
 `_configure_connection()` in `utils/database.py` sets these PRAGMAs per connection:
@@ -191,9 +194,11 @@ When an initializer adds a column to an existing table, add it to `ADDED_COLUMNS
 belongs in `OWNED_TABLES_DROP_ORDER` or `REQUIRED_TABLES`. `tests/test_upgrade_guard.py` fails if
 either is missed, because that change would run without a backup.
 
-Conversion records separate catalog and plan protection. Catalog protection preserves historical
-values across initializer paths. Plan protection prevents inference of retained NULL links. Erase
-retains catalog protection and removes plan protection.
+Conversion records separate catalog and plan protection. Plan protection prevents inference
+of historical NULL links. Erase clears those logs and drops the plan index only for a valid
+pair, so later startups may infer links for new logs. It keeps the catalog index. SQLite
+removes the dropped index's statistics on analyzed databases. See the
+[transaction checks](../../docs/product/BACKEND_SCHEMA.md#what-the-transaction-verifies).
 
 ## Catalog upgrades (`utils/catalog_upgrade.py`)
 The seed only initializes a new install. `upgrade_catalog_from_seed()` brings an

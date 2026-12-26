@@ -460,8 +460,7 @@ def app(test_db_path, schema_template):
 
     # Copy the prebuilt empty schema rather than re-running every initializer.
     # Equivalent output, ~700x cheaper; see the schema_template fixture. The
-    # real /erase-data route still calls the initializers itself, so that path
-    # keeps asserting they work.
+    # runtime-init tests keep asserting that the initializers work.
     shutil.copyfile(schema_template, test_db_path)
 
     try:

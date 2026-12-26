@@ -7,14 +7,14 @@ route: it requires ``confirm == "ERASE_ALL_DATA"`` and snapshots before wiping.
 
 These drive the module-level app on a seeded scratch database. Only the
 rejection paths are covered, deliberately: the guard returns before
-``prepare_erase()`` and before ``drop_all_owned_tables()``, so nothing
+``prepare_erase()`` and before ``erase_user_data()``, so nothing
 here can erase anything.
 """
 import pytest
 
 # ``real_app_client`` comes from tests/conftest.py. It is used rather than the
 # ``app`` fixture because the last test needs a seeded catalog to prove nothing
-# was dropped; the ``app`` fixture's schema is empty.
+# changed. The ``app`` fixture's schema is empty.
 
 
 def test_app_py_registers_the_fallback_handlers(real_app_client):
@@ -68,8 +68,14 @@ def test_erase_data_rejects_wrong_confirm_token(real_app_client, payload):
     _assert_rejected(real_app_client.post('/erase-data', json=payload))
 
 
+@pytest.mark.parametrize('payload', [['test'], ['ERASE_ALL_DATA'], 'ERASE_ALL_DATA', 1, True])
+def test_erase_data_rejects_json_that_is_not_an_object(real_app_client, payload):
+    """These have no ``get``, so the route used to answer 500 and not a rejection."""
+    _assert_rejected(real_app_client.post('/erase-data', json=payload))
+
+
 def test_erase_data_rejects_non_json_body(real_app_client):
-    """``get_json(silent=True) or {}`` must degrade to a rejection, not a 500."""
+    """A body that is not JSON must degrade to a rejection, not a 500."""
     _assert_rejected(real_app_client.post(
         '/erase-data', data='confirm=ERASE_ALL_DATA',
         content_type='application/x-www-form-urlencoded',
@@ -77,22 +83,19 @@ def test_erase_data_rejects_non_json_body(real_app_client):
 
 
 def test_rejected_erase_leaves_the_catalog_intact(real_app_client):
-    """The point of the guard: a rejected call must not drop anything.
-
-    Asserted against the database rather than the response, because a guard
-    that returned 400 *after* wiping would satisfy every test above.
-    """
+    """Even a successful Erase keeps the catalog. Check an erasable row too."""
     from utils.database import DatabaseHandler
+    from utils.schema_snapshot import schema_fingerprint
 
-    def exercise_count() -> int:
-        with DatabaseHandler() as db:
-            row = db.fetch_one("SELECT COUNT(*) AS n FROM exercises")
-        assert row is not None, "COUNT(*) always returns a row"
-        return row["n"]
-
-    before = exercise_count()
-    assert before > 0, "scratch database seeded no exercises; test proves nothing"
+    profile = "SELECT age FROM user_profile WHERE id = 1"
+    with DatabaseHandler(migration=True) as db:
+        assert db.fetch_one("SELECT 1 FROM exercises LIMIT 1")
+        db.execute_query("INSERT INTO user_profile (id, age) VALUES (1, 37)")
+        assert db.fetch_one(profile) == {"age": 37}
+        before = schema_fingerprint(db.connection)
 
     _assert_rejected(real_app_client.post('/erase-data', json={'confirm': 'nope'}))
 
-    assert exercise_count() == before
+    with DatabaseHandler(migration=True) as db:
+        assert db.fetch_one(profile) == {"age": 37}
+        assert schema_fingerprint(db.connection) == before

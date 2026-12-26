@@ -739,28 +739,48 @@ exercise's AMRAP or EMOM settings survive a backup and restore. Two differences 
 
 ## What an erase actually destroys
 
-`POST /erase-data` calls `drop_all_owned_tables()`, which drops every table in
-`OWNED_TABLES_DROP_ORDER` (`utils/schema_registry.py`) in FK-safe order, then reinitializes.
-That list is:
+After confirmation and the [snapshot check](APP_FLOW.md#the-erase-contract),
+`POST /erase-data` calls `erase_user_data()` in `utils/erase.py`. The writer clears
+16 of the 19 application tables. It starts with `workout_log` so logs go before their
+plan rows, then follows `OWNED_TABLES_DROP_ORDER` in `utils/schema_registry.py` for
+the remaining tables. The deletes run in this order.
 
-`program_backup_items`, `program_backups`, `ignored_calibration_transfers`,
-`exercise_transfer_ratios`, `learned_strength_calibrations`, `user_calibration_settings`,
-`fatigue_context_settings`, `user_profile_preferences`, `user_profile_lifts`, `user_profile`,
-`body_composition_snapshots`, `user_selection`, `progression_goals`, `muscle_volumes`,
-`volume_plans`, `workout_log`.
+1. `workout_log`
+2. `program_backup_items`, `program_backups`
+3. `ignored_calibration_transfers`, `exercise_transfer_ratios`,
+   `learned_strength_calibrations`, `user_calibration_settings`
+4. `fatigue_context_settings`, `user_profile_preferences`, `user_profile_lifts`,
+   `user_profile`, `body_composition_snapshots`
+5. `user_selection`, `progression_goals`, `muscle_volumes`, `volume_plans`
 
-Sixteen of the nineteen tables. **This includes the Backup Center library** — `program_backups`
-and `program_backup_items` are the first two dropped. Saved programs disappear from the
-library even when `user_selection` is empty.
+**Erase clears the Backup Center library** even when the current plan is empty.
+The tables stay in place. Erase resets their AUTOINCREMENT counters in `sqlite_sequence`
+when present. It keeps `exercises`, `exercise_isolated_muscles` and `catalog_version`,
+including custom exercises and catalog edits.
 
-The three tables an erase does **not** drop are `exercises`, `exercise_isolated_muscles`, and
-`catalog_version` — the shipped catalog, which is reinstalled content rather than user data.
+### Historical protection indexes
 
-If any of the 16 tables holds a row, Erase requires a verified whole-database snapshot
-in `auto_backup/` beside the database before the first drop, regardless of catalog size.
-A failed check or copy stops Erase. Erase skips the snapshot and rotation when the
-database is missing, all user-state tables are empty or `TESTING=1`. Restore the SQLite
-copy by hand.
+A converted database can carry both `ix_953_catalog_name_v1` and `ix_953_plan_order_v1`.
+The plan index prevents startup from inferring links for historical logs with NULL plan IDs.
+Erase removes those logs, so it drops the valid plan index and retains catalog protection.
+Ordinary startup can then link **new** matching log and plan rows. An index with the wrong
+table or key, or a plan index without its catalog partner, fails validation before deletion.
+On an analyzed database SQLite removes statistics belonging to the dropped index.
+Other statistics remain part of the preservation check.
+
+### What the transaction verifies
+
+The writer checks for remaining user rows, their counters and the plan index before committing.
+It compares digests of the other schema definitions, retained table content and unrelated
+counters. For ordinary tables the comparison includes the implicit row ID exposed
+by `_rowid_`. A custom column of that name can hide it. Tables declared `WITHOUT ROWID`
+use their stored keys. The comparison detects changes such as a cascade into a retained row.
+It cannot establish which triggers ran or detect a change undone before the comparison.
+The checks apply to the database opened for the transaction. They cannot guarantee that
+another process will leave that file at the same path after the connection closes.
+
+See [the erase contract](APP_FLOW.md#the-erase-contract) for refusal, rollback and
+restart behavior. Recovery from a saved SQLite copy is manual.
 
 ---
 
