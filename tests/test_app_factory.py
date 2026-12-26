@@ -500,7 +500,8 @@ def erase_steps(app_module, monkeypatch, tmp_path):
         steps.append(("snapshot", {}))
         return state["snapshot"]
 
-    def erase(db):
+    def erase(db, *, reported_empty):
+        assert reported_empty == (state["snapshot"] is utils.auto_backup.SnapshotSkip.EMPTY)
         # Inside the reservation that the snapshot was taken under.
         steps.append(("erase", {"in_transaction": db.connection.in_transaction}))
         error = state["erase_error"]
@@ -551,10 +552,10 @@ def test_erase_failure_before_the_commit_reports_the_rollback(factory_app, erase
 
 
 @pytest.mark.parametrize("refusal, code, message", [
-    ("NoDatabase", "NO_DATABASE", "There is no database to erase. Restart the app to set it up."),
+    ("NoDatabase", "NO_DATABASE", "There is no database to erase. Restart the app and check the catalog."),
     (
         "IncompleteDatabase", "DATABASE_INCOMPLETE",
-        "The database is missing tables, so nothing was erased. Restart the app, then try again.",
+        "The database is missing tables, so nothing was erased. Restarting may restore missing tables.",
     ),
 ])
 def test_erase_refusal_is_not_reported_as_an_erase_or_a_failed_one(

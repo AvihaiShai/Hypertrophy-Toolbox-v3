@@ -16,22 +16,31 @@ from typing import Any
 
 import pytest
 
+import utils.auto_backup as auto_backup
 import utils.config
 import utils.erase as erase
 from tests.app_factory_support import ROOT, probe_env, run_python
 from tests.test_erase_data_atomicity import ERASE_BODY, ERASE_MESSAGE, SEED_STATEMENTS
 from utils.database import DatabaseHandler
+from utils.db_initializer import CATALOG_MARKER, PLAN_MARKER, marker_sql
 from utils.schema_registry import OWNED_TABLES_DROP_ORDER
-from utils.schema_snapshot import schema_fingerprint
+from utils.schema_snapshot import row_digest, schema_fingerprint
 
 KEPT = (500, "ERASE_ROLLED_BACK", "The erase failed. Your data was kept.")
 UNCONFIRMED = (500, "INTERNAL_ERROR", "The app could not confirm whether your data was erased.")
-NO_DATABASE = (409, "NO_DATABASE", "There is no database to erase. Restart the app to set it up.")
+NO_DATABASE = (409, "NO_DATABASE", "There is no database to erase. Restart the app and check the catalog.")
 INCOMPLETE = (
     409, "DATABASE_INCOMPLETE",
-    "The database is missing tables, so nothing was erased. Restart the app, then try again.",
+    "The database is missing tables, so nothing was erased. Restarting may restore missing tables.",
 )
-ERASE_WRITES = (*erase._DELETES, erase._RESET_COUNTERS, erase._DROP_PLAN_MARKER)
+ERASE_ORDER = ("workout_log", *(table for table in OWNED_TABLES_DROP_ORDER if table != "workout_log"))
+OWNED_LIST = ", ".join(f"'{table}'" for table in ERASE_ORDER)
+# Written out here, so that a change to the statements in utils/erase.py has to be made twice.
+ERASE_WRITES = (
+    *(f"DELETE FROM main.{table}" for table in ERASE_ORDER),
+    f"DELETE FROM main.sqlite_sequence WHERE name COLLATE NOCASE IN ({OWNED_LIST})",
+)
+DROP_PLAN_MARKER = "DROP INDEX main.ix_953_plan_order_v1"
 KILLED = 9
 PAGES = ("/", "/workout_plan", "/workout_log", "/user_profile", "/backup")
 
@@ -42,6 +51,10 @@ UNRELATED = (
     "INSERT INTO unrelated_notes (body) VALUES ('kept one'), ('kept two')",
     "CREATE INDEX unrelated_notes_body ON unrelated_notes(body)",
     "CREATE VIEW unrelated_view AS SELECT body FROM unrelated_notes",
+    "CREATE TABLE schema (note TEXT)",
+    "INSERT INTO schema VALUES ('keep')",
+    "CREATE TABLE unrelated_keyed (code TEXT PRIMARY KEY) WITHOUT ROWID",
+    "INSERT INTO unrelated_keyed VALUES ('keep')",
     "INSERT INTO catalog_version (id, version, content_hash, applied_at) VALUES (1, 7, 'kept', '2026-12-01')",
 )
 
@@ -128,11 +141,32 @@ def _assert_reply(reply: tuple[int, dict[str, Any]], expected: tuple[int, str, s
     assert body["message"] == body["error"]["message"] == expected[2]
 
 
-def _assert_erased(reply: tuple[int, dict[str, Any]], database: str | Path) -> None:
+def _after_plan_removal(database: str | Path) -> dict[str, str]:
+    """After startup, Erase also retires the converted plan's protection index."""
+    with closing(sqlite3.connect(database)) as connection:
+        expected = schema_fingerprint(connection)
+        expected["schema"] = row_digest(
+            connection, "SELECT type, name, tbl_name, sql FROM sqlite_schema WHERE name != 'ix_953_plan_order_v1'",
+        )
+    return expected
+
+
+def _assert_cleared(database: str | Path, before: dict[str, str]) -> None:
+    """Check retained state even if a failure was reported after a real commit."""
+    after = _fingerprint(database)
+    assert set(_owned_row_counts(database).values()) == {0}
+    # The fixtures passed here have no unrelated counters.
+    assert _rows(database, "SELECT * FROM sqlite_sequence") == []
+    cleared = {f"table {name}" for name in OWNED_TABLES_DROP_ORDER} | {"table sqlite_sequence"}
+    assert after.keys() == before.keys()
+    assert {key.lower() for key in after if after[key] != before[key]} <= cleared
+
+
+def _assert_erased(reply: tuple[int, dict[str, Any]], database: str | Path, before: dict[str, str]) -> None:
     status, body = reply
     assert status == 200, body
     assert body["message"] == ERASE_MESSAGE
-    assert set(_owned_row_counts(database).values()) == {0}
+    _assert_cleared(database, before)
 
 
 def _restart_and_open_pages(tmp_path: Path, env: dict[str, str]) -> None:
@@ -160,16 +194,19 @@ def _fail() -> None:
     raise sqlite3.OperationalError("forced statement failure")
 
 
-def _erase_connection(monkeypatch, factory: type[sqlite3.Connection]) -> None:
-    """Use ``factory`` for the one connection Erase writes through."""
+def _erase_connection(monkeypatch, factory: type[sqlite3.Connection]) -> list[str]:
+    """Use ``factory`` for the one connection Erase writes through, and list every connection opened."""
     connect = sqlite3.connect
+    opened: list[str] = []
 
     def selective_connect(database, *args, **kwargs):
+        opened.append(str(database))
         if str(database).endswith("?mode=rw"):
             kwargs["factory"] = factory
         return connect(database, *args, **kwargs)
 
     monkeypatch.setattr(sqlite3, "connect", selective_connect)
+    return opened
 
 
 def _set_journal(database: str | Path, journal: str) -> None:
@@ -179,38 +216,63 @@ def _set_journal(database: str | Path, journal: str) -> None:
 # --- What a successful erase does ---------------------------------------------------
 
 
+def test_every_child_table_is_cleared_before_its_parent(schema_template):
+    """Read from the real schema, so that a new table with a foreign key is covered too."""
+    position = {table: index for index, table in enumerate(erase.ERASE_ORDER)}
+    keys = [
+        (child, parent)
+        for child in ERASE_ORDER
+        for parent in {row[2] for row in _rows(schema_template, f"PRAGMA foreign_key_list({child})")}
+        if parent in position and parent != child
+    ]
+    assert ("workout_log", "user_selection") in keys
+    assert [(child, parent) for child, parent in keys if position[child] > position[parent]] == []
+
+
 def test_erase_runs_only_its_own_fixed_statements(client, test_db_path, monkeypatch):
-    """No setup step runs inside the transaction, so none can end it, hide an error or write around it."""
+    """Observe the Python calls before binding or SQLite's repeated cascade traces."""
     import app as app_module
 
     traced: list[str] = []
+    writes: list[str] = []
+
+    class Writer(sqlite3.Cursor):
+        def execute(self, sql, *args, **kwargs):
+            assert not args and not kwargs, (sql, args, kwargs)
+            writes.append(sql)
+            return super().execute(sql)
 
     class Traced(sqlite3.Connection):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)
             self.set_trace_callback(traced.append)
 
-    _seed(test_db_path)
-    _erase_connection(monkeypatch, Traced)
-    _assert_erased(_erase(client), test_db_path)
+        def cursor(self, *args, **kwargs):
+            return super().cursor(factory=Writer)
 
-    reads = [statement for statement in traced if statement.startswith("SELECT ")]
-    settings = [statement for statement in traced if statement.startswith("PRAGMA ")]
-    others = [statement for statement in traced if statement not in reads + settings]
-    # SQLite reports a delete again when it starts the cascade to a child table.
-    once = [statement for index, statement in enumerate(others) if others[index - 1:index] != [statement]]
-    assert once == ["BEGIN IMMEDIATE", *ERASE_WRITES, "COMMIT"]
-    assert ERASE_WRITES == (
-        *(f"DELETE FROM main.{table}" for table in OWNED_TABLES_DROP_ORDER),
-        "DELETE FROM main.sqlite_sequence WHERE lower(name) IN ("
-        + ", ".join(f"'{table}'" for table in OWNED_TABLES_DROP_ORDER) + ")",
-        "DROP INDEX IF EXISTS main.ix_953_plan_order_v1",
-    )
-    assert reads and all(" FROM main." in statement for statement in reads)
-    assert {statement.split("=")[0].strip() for statement in settings} == {
+        def execute(self, sql, *args, **kwargs):
+            assert not args and not kwargs, (sql, args, kwargs)
+            assert sql.startswith(("BEGIN ", "SELECT ", "PRAGMA ")), sql
+            return super().execute(sql)
+
+    _seed(test_db_path)
+    _run(test_db_path, marker_sql(CATALOG_MARKER), marker_sql(PLAN_MARKER))
+    with monkeypatch.context() as watch:
+        opened = _erase_connection(watch, Traced)
+        status, body = _erase(client)
+
+    assert status == 200, body
+    assert writes == [*ERASE_WRITES, DROP_PLAN_MARKER]
+    assert len(opened) == 1 and opened[0].endswith("?mode=rw")
+    assert traced[-1] == "COMMIT"
+    # Internal cascades can trace one cursor call repeatedly, but never add different writes.
+    allowed = {"BEGIN IMMEDIATE", "COMMIT", *writes}
+    assert all(s in allowed or s.startswith(("SELECT ", "PRAGMA ")) for s in traced)
+    assert [s for s in traced if s.startswith(("BEGIN", "COMMIT", "ROLLBACK"))] == ["BEGIN IMMEDIATE", "COMMIT"]
+    assert {s.split("=")[0].strip() for s in traced if s.startswith("PRAGMA ")} == {
         "PRAGMA foreign_keys", "PRAGMA busy_timeout",
     }
-    # The schema setup is no longer within the route's reach.
+    assert all(" FROM main." in s for s in traced if s.startswith("SELECT "))
     assert not hasattr(app_module, "run_all_initializers")
     assert not hasattr(app_module, "drop_all_owned_tables")
 
@@ -218,8 +280,8 @@ def test_erase_runs_only_its_own_fixed_statements(client, test_db_path, monkeypa
 def test_erase_leaves_the_file_a_clean_build_would_and_restarts_the_ids(
     client, test_db_path, schema_template
 ):
-    _seed(test_db_path)
-    _assert_erased(_erase(client), test_db_path)
+    before = _seed(test_db_path)
+    _assert_erased(_erase(client), test_db_path, before)
 
     # Only the catalog row added by the seed separates the result from a clean build.
     after, clean = _fingerprint(test_db_path), _fingerprint(schema_template)
@@ -240,7 +302,9 @@ def test_erase_keeps_the_catalog_other_tables_schema_objects_and_other_counters(
     _run(test_db_path, *UNRELATED)
     before = _fingerprint(test_db_path)
 
-    _assert_erased(_erase(client), test_db_path)
+    status, body = _erase(client)
+    assert status == 200, body
+    assert set(_owned_row_counts(test_db_path).values()) == {0}
 
     after = _fingerprint(test_db_path)
     cleared = {f"table {table}" for table in OWNED_TABLES_DROP_ORDER} | {"table sqlite_sequence"}
@@ -262,11 +326,10 @@ def test_user_table_named_in_another_case_is_cleared_with_its_counter(client, te
         "CREATE TABLE Body_Composition_Snapshots (id INTEGER PRIMARY KEY AUTOINCREMENT, notes TEXT)",
         "INSERT INTO Body_Composition_Snapshots (notes) VALUES ('seeded')",
     )
+    before = _fingerprint(test_db_path)
     assert ("Body_Composition_Snapshots", 1) in _rows(test_db_path, "SELECT * FROM sqlite_sequence")
 
-    _assert_erased(_erase(client), test_db_path)
-
-    assert _rows(test_db_path, "SELECT * FROM sqlite_sequence") == []
+    _assert_erased(_erase(client), test_db_path, before)
 
 
 def test_erase_is_invisible_to_other_connections_until_it_commits(client, test_db_path, monkeypatch):
@@ -276,7 +339,7 @@ def test_erase_is_invisible_to_other_connections_until_it_commits(client, test_d
         monkeypatch, erase._RESET_COUNTERS, lambda: seen.append(_fingerprint(test_db_path)),
     )
 
-    _assert_erased(_erase(client), test_db_path)
+    _assert_erased(_erase(client), test_db_path, before)
 
     assert reached == [True]
     assert seen == [before]
@@ -292,10 +355,10 @@ def test_temporary_table_cannot_stand_in_for_a_user_table(client, test_db_path, 
             self.execute("INSERT INTO temp.volume_plans VALUES (1)")
             self.commit()
 
-    _seed(test_db_path)
+    before = _seed(test_db_path)
     _erase_connection(monkeypatch, Shadowed)
 
-    _assert_erased(_erase(client), test_db_path)
+    _assert_erased(_erase(client), test_db_path, before)
 
 
 # --- A failure before the commit keeps everything -----------------------------------
@@ -314,7 +377,7 @@ def test_failed_statement_keeps_every_row_and_says_so(client, test_db_path, monk
     assert client.get("/workout_plan").status_code == 200
 
     # Home allows another attempt after this answer, so it has to work.
-    _assert_erased(_erase(client), test_db_path)
+    _assert_erased(_erase(client), test_db_path, before)
 
 
 def _stopped_by(caplog) -> BaseException:
@@ -344,6 +407,10 @@ REFUSED_TRIGGERS = {
     "changes the catalog": (
         "AFTER", "UPDATE exercises SET equipment = 'changed by a trigger'", erase.CHANGED_ELSEWHERE,
     ),
+    "moves an unrelated row": ("AFTER", "UPDATE schema SET rowid = 88", erase.CHANGED_ELSEWHERE),
+    "changes only an unrelated counter": (
+        "AFTER", "UPDATE sqlite_sequence SET seq = 7 WHERE name = 'unrelated_notes'", erase.CHANGED_ELSEWHERE,
+    ),
     "writes to another table": (
         "AFTER", "INSERT INTO unrelated_notes (body) VALUES ('added')", erase.CHANGED_ELSEWHERE,
     ),
@@ -361,6 +428,7 @@ def test_trigger_that_reaches_beyond_the_erase_stops_it(client, test_db_path, ca
 
     reply = _erase(client)
 
+    assert _rows(test_db_path, "SELECT rowid FROM schema") == [(1,)]
     assert str(_stopped_by(caplog)) == reason
     assert _fingerprint(test_db_path) == before
     _assert_reply(reply, KEPT)
@@ -369,11 +437,9 @@ def test_trigger_that_reaches_beyond_the_erase_stops_it(client, test_db_path, ca
 def test_trigger_that_changes_nothing_else_does_not_stop_the_erase(client, test_db_path):
     _seed(test_db_path)
     _run(test_db_path, TRIGGER.format(when="AFTER", body="SELECT 1"))
-    schema = _fingerprint(test_db_path)["schema"]
+    before = _fingerprint(test_db_path)
 
-    _assert_erased(_erase(client), test_db_path)
-
-    assert _fingerprint(test_db_path)["schema"] == schema
+    _assert_erased(_erase(client), test_db_path, before)
 
 
 @pytest.mark.parametrize("action", ["CASCADE", "SET NULL"])
@@ -408,6 +474,9 @@ UNCHECKED = {
         "CREATE INDEX main.ix_953_plan_order_v1 ON user_selection(exercise_order)",
         "The plan protection record remains",
     ),
+    "schema alone changed": (
+        "CREATE INDEX main.extra_index ON exercises(equipment)", erase.CHANGED_ELSEWHERE,
+    ),
     "another table changed": (
         "UPDATE main.exercises SET equipment = 'changed after the deletes'", erase.CHANGED_ELSEWHERE,
     ),
@@ -417,7 +486,9 @@ UNCHECKED = {
 @pytest.mark.parametrize("check", list(UNCHECKED))
 def test_erase_commits_only_what_it_has_checked(client, test_db_path, monkeypatch, caplog, check):
     """Each check on the result is needed: undo what it guards and the erase must stop for that reason."""
-    before = _seed(test_db_path)
+    _seed(test_db_path)
+    _run(test_db_path, *UNRELATED)
+    before = _fingerprint(test_db_path)
     undo, reason = UNCHECKED[check]
     original = DatabaseHandler.execute_query
 
@@ -437,25 +508,63 @@ def test_erase_commits_only_what_it_has_checked(client, test_db_path, monkeypatc
     _assert_reply(reply, KEPT)
 
 
-def test_erase_removes_the_plan_protection_record_and_keeps_the_catalog_one(client, test_db_path):
-    """Dropping the plan table used to take its conversion record along. Clearing it does not.
+INVALID_MARKERS = {
+    "the name on another table's unique index": (
+        "CREATE TABLE other (x TEXT)",
+        f"CREATE UNIQUE INDEX {PLAN_MARKER} ON other(x)",
+        "INSERT INTO other VALUES ('kept unique')",
+    ),
+    "the plan record on another column": (
+        marker_sql(CATALOG_MARKER), f"CREATE INDEX {PLAN_MARKER} ON user_selection(routine)",
+    ),
+    "a plan record without the catalog record": (marker_sql(PLAN_MARKER),),
+    "the plan record in another letter case": (
+        marker_sql(CATALOG_MARKER),
+        f"CREATE INDEX {PLAN_MARKER.upper()} ON user_selection(exercise_order)",
+    ),
+    "an invalid catalog record": (f"CREATE INDEX {CATALOG_MARKER} ON exercises(equipment)",),
+}
 
-    While that record exists, startup does not link workout-log rows to plan rows,
-    so it has to go with the rows it described.
-    """
-    from utils.db_initializer import CATALOG_MARKER, PLAN_MARKER, marker_sql, preservation_markers
 
+@pytest.mark.parametrize("marker", list(INVALID_MARKERS))
+def test_index_that_only_looks_like_a_conversion_record_is_refused_untouched(
+    client, test_db_path, caplog, marker
+):
+    """Erase removes the plan record. A name is not enough to make an index that record."""
     _seed(test_db_path)
-    _run(test_db_path, marker_sql(CATALOG_MARKER), marker_sql(PLAN_MARKER))
-    schema = _rows(test_db_path, "SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name")
+    _run(test_db_path, *INVALID_MARKERS[marker])
+    before = _fingerprint(test_db_path)
 
-    _assert_erased(_erase(client), test_db_path)
+    reply = _erase(client)
 
-    with closing(sqlite3.connect(test_db_path)) as connection:
-        assert preservation_markers(connection) == {CATALOG_MARKER}
-    assert _rows(test_db_path, "SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name") == [
-        row for row in schema if row[1] != PLAN_MARKER
-    ]
+    assert "historical" in str(_stopped_by(caplog)).lower()
+    assert _fingerprint(test_db_path) == before
+    _assert_reply(reply, KEPT)
+
+
+def test_rows_that_the_snapshot_check_did_not_see_are_not_erased(client, test_db_path, monkeypatch, caplog):
+    """The snapshot is read on another connection. If that one saw no rows and this one does, stop."""
+    before = _seed(test_db_path)
+    monkeypatch.setattr(auto_backup, "_snapshot", lambda live, *, startup: auto_backup.SnapshotSkip.EMPTY)
+
+    reply = _erase(client)
+
+    error = _stopped_by(caplog)
+    assert isinstance(error, erase.EraseNotVerified) and "snapshot check reported none" in str(error)
+    assert _fingerprint(test_db_path) == before
+    _assert_reply(reply, KEPT)
+
+
+def test_failed_removal_of_the_plan_record_keeps_every_row(client, test_db_path, monkeypatch):
+    _seed(test_db_path)
+    _run(test_db_path, marker_sql(CATALOG_MARKER), marker_sql(PLAN_MARKER), "ANALYZE")
+    before = _fingerprint(test_db_path)
+    with monkeypatch.context() as fault:
+        reached = _at_statement(fault, DROP_PLAN_MARKER, _fail)
+        reply = _erase(client)
+    assert reached == [True]
+    _assert_reply(reply, KEPT)
+    assert _fingerprint(test_db_path) == before
 
 
 def test_erase_needs_an_open_transaction_and_enforced_foreign_keys(app, test_db_path):
@@ -519,7 +628,7 @@ def test_failed_commit_is_reported_as_unconfirmed(client, test_db_path, monkeypa
     with monkeypatch.context() as fault:
         _erase_connection(fault, CommitThenError)
         _assert_reply(_erase(client), UNCONFIRMED)
-    assert set(_owned_row_counts(test_db_path).values()) == {0}
+    _assert_cleared(test_db_path, before)
 
 
 @pytest.mark.parametrize("first", ["restart", "read"])
@@ -563,7 +672,7 @@ def test_process_killed_before_the_commit_keeps_the_data(catalog_db_path, tmp_pa
 
 
 @pytest.mark.parametrize("state", ["no file", "no file, then a page", "empty file"])
-def test_missing_database_is_reported_and_left_for_startup(tmp_path, monkeypatch, state):
+def test_missing_database_is_reported_and_left_for_startup(tmp_path, monkeypatch, state, catalog_db_path):
     """Erase used to build a schema with an empty catalog here, which startup then kept (#1047)."""
     from app import create_app
 
@@ -589,7 +698,10 @@ def test_missing_database_is_reported_and_left_for_startup(tmp_path, monkeypatch
     env = probe_env(DB_FILE=str(live), HT_RUNTIME_DIR=str(tmp_path / "runtime"), PYTHONPATH=str(ROOT))
     _restart_and_open_pages(tmp_path, env)
     assert set(_owned_row_counts(live).values()) == {0}
-    assert _rows(live, "SELECT COUNT(*) FROM exercises")[0][0] > 100
+    catalog = _fingerprint(live)
+    expected = _fingerprint(catalog_db_path)
+    for name in ("table exercises", "table exercise_isolated_muscles"):
+        assert catalog[name] == expected[name]
 
 
 @pytest.mark.parametrize("dropped", [
@@ -614,7 +726,10 @@ def test_incomplete_database_is_refused_whole_and_startup_completes_it(
     assert _fingerprint(catalog_db_path) == before
 
     _restart_and_open_pages(tmp_path, env)
-    _assert_erased(_erase(client), catalog_db_path)
+    restarted = _after_plan_removal(catalog_db_path)
+    assert restarted["table exercises"] == before["table exercises"]
+    assert _rows(catalog_db_path, "PRAGMA foreign_key_check") == []
+    _assert_erased(_erase(client), catalog_db_path, restarted)
 
 
 def test_view_named_like_a_user_table_does_not_count_as_one(client, test_db_path):
@@ -675,19 +790,13 @@ def test_older_layouts_are_cleared_as_they_are_and_startup_updates_them(
     _restart_and_open_pages(tmp_path, env)
     _seed(catalog_db_path)
     _run(catalog_db_path, *OLDER_LAYOUTS, foreign_keys=False)
-    # Everything but the plan protection record, which an erase removes.
-    schema_query = (
-        "SELECT type, name, tbl_name, sql FROM sqlite_schema "
-        "WHERE name != 'ix_953_plan_order_v1' ORDER BY name"
-    )
-    schema = _rows(catalog_db_path, schema_query)
+    before = _after_plan_removal(catalog_db_path)
     monkeypatch.setattr(utils.config, "DB_FILE", catalog_db_path)
-
-    _assert_erased(_erase(create_app({"TESTING": True}).test_client()), catalog_db_path)
-    assert _rows(catalog_db_path, schema_query) == schema
+    _assert_erased(_erase(create_app({"TESTING": True}).test_client()), catalog_db_path, before)
 
     _restart_and_open_pages(tmp_path, env)
     columns = {row[1] for row in _rows(catalog_db_path, "PRAGMA table_info(progression_goals)")}
+    assert _fingerprint(catalog_db_path)["table exercises"] == before["table exercises"]
     assert "progression_option" in columns
     assert [(row[2], row[6]) for row in _rows(catalog_db_path, "PRAGMA foreign_key_list(workout_log)")] == [
         ("user_selection", "CASCADE"),

@@ -38,7 +38,7 @@ Two shapes make a save all-or-nothing:
 | `delete_backup` | `utils/program_backup.py` | The items delete committed before the header delete. If the header delete failed, the backup stayed listed with no items. Restoring it cleared the plan and the log and inserted nothing. | The items delete passes `commit=False`. The header delete commits both, and a failure rolls both back. The route and its 404/500 replies are unchanged. |
 | `save_user_profile_lifts` | `routes/user_profile.py` | Each lift was validated and written inside the loop. An out-of-range later entry returned 400 after the earlier rows were saved. Reachable from the normal Profile form. | The whole payload is validated before the first write. All rows are written by one `executemany` in `upsert_user_profile_lifts` (`utils/database.py`). The reply lists the rows in request order. |
 | `save_user_profile_preferences` | `routes/user_profile.py` | Same shape as the lifts save. A mid-loop rejection needs a hand-written request, because the form offers only valid presets. The owner moved it from "safe" to the fix list. | Same fix, through `upsert_user_profile_preferences` (`utils/database.py`). |
-| `erase_data` → `drop_all_owned_tables` | `app.py`, `utils/schema_registry.py` | Each of the 16 `DROP TABLE` statements committed on its own. Program backups are dropped first, so a failure part-way could lose the backups while plan, log and profile remained. | The drops run inside `plan_action_transaction()` and pass `commit=False`. `drop_all_owned_tables` refuses to run outside an open transaction. The schema rebuild after a successful drop phase is unchanged. Since #1026, `erase_data` calls `erase_user_data` (`utils/erase.py`): 17 deletes and one index drop, all with `commit=False`, inside the transaction `prepare_erase()` holds, then one commit. The app no longer calls `drop_all_owned_tables`. |
+| `erase_data` → `erase_user_data` | `app.py`, `utils/erase.py`, `utils/auto_backup.py` | Originally each table drop committed separately. Even after grouping the drops, a failed rebuild could leave the schema incomplete. | Since #1026, `prepare_erase()` reserves the writer before checking for a snapshot. Erase deletes from `workout_log` and the other 15 user tables, resets counters when present and removes the plan index only for a valid marker pair. The writes use `commit=False`. The reservation commits after verification. Startup owns schema initialization. The app no longer calls `drop_all_owned_tables`. |
 | `ExerciseManager.save_exercise` and `ExerciseManager._sync_isolated_muscles` | `utils/exercise_manager.py` | The exercise upsert, the mappings delete and the mappings insert each committed. A failure could leave an exercise without its isolated muscles. | Every write passes `commit=False`. The handler's `__exit__` commits once or rolls back. |
 | `ExerciseManager.remove_exercise_by_name` | `utils/exercise_manager.py` | The mappings delete committed before the exercise delete. | Both deletes pass `commit=False`. The handler's `__exit__` commits once or rolls back. |
 
@@ -152,9 +152,8 @@ No data is lost and each save stays all-or-nothing: either the commit or the rol
 `ExerciseManager.add_exercise_with_id` already uses this pattern, and the `ExerciseManager`
 functions have no production caller. The design is not changed for this.
 
-The Erase drop phase does not have this limitation, because `plan_action_transaction()` holds
-`_DB_LOCK` for the whole transaction. Since #1026 that phase is the delete phase in
-`erase_user_data`, and the same holds for it.
+For Erase, `plan_action_transaction()` holds `_DB_LOCK` across the snapshot check,
+deletes, verification and commit. A published snapshot survives a later rollback.
 
 ## Reconciliation with the issue's scan
 

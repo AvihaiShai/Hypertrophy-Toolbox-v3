@@ -104,7 +104,7 @@ Per-spec counts are in [`docs/test_inventory/TEST_INVENTORY.md`](../../docs/test
 | `volume-splitter.spec.ts` | Sliders, modes, calculate/reset/export/history | None |
 | `volume-progress.spec.ts` | Active-plan volume drawer behavior and geometry | Exercises in DB |
 | `program-backup.spec.ts` | Backup Center CRUD, restore, confirmations, API | Plan data |
-| `erase-flow.spec.ts` | Erase confirmation and auto-backup banner | None |
+| `erase-flow.spec.ts` | Erase confirmation, recovery receipt and failure messages. Both HTTP 409 replies are mocked. Verify the actual refusals separately on an isolated server. | None |
 | `exercise-interactions.spec.ts` | Delete, replace, superset, inline edit, details | Exercises in plan |
 | `accessibility.spec.ts` | Keyboard, ARIA, focus, skip links, contrast, plus a standards-based `@axe-core/playwright` WCAG scan over 11 routes × 2 themes and 3 deterministic states | None; injects its own rows for the populated-table state |
 | `api-integration.spec.ts` | API contracts across core workflows | Varies |

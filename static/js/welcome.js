@@ -13,8 +13,8 @@
         refused: 'The erase request was rejected. Your data was not erased by this request.',
         backupFailed: 'The recovery snapshot failed. Your data was kept.',
         rolledBack: 'The erase failed. Your data was kept.',
-        noDatabase: 'There is no database to erase. Restart the app to set it up.',
-        incomplete: 'The database is missing tables, so nothing was erased. Restart the app, then try again.',
+        noDatabase: 'There is no database to erase. Restart the app and check the catalog.',
+        incomplete: 'The database is missing tables, so nothing was erased. Restarting may restore missing tables.',
         unknown: 'The app could not confirm whether your data was erased. Check your workout plan, logs or recovery backups before trying again.'
     };
     const SKIP_MESSAGES = new Map([

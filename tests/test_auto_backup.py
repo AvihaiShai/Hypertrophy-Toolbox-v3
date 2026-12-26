@@ -19,6 +19,7 @@ import utils.config
 from utils.auto_backup import describe_snapshot
 from utils.database import DatabaseHandler
 from utils.schema_registry import OWNED_TABLES_DROP_ORDER
+from utils.schema_snapshot import schema_fingerprint
 
 
 def test_describe_snapshot_returns_none_when_no_snapshot_taken():
@@ -408,6 +409,26 @@ def test_erase_protects_profile_even_with_a_small_catalog(client, test_db_path, 
     assert _profile_ages(live) == []
 
 
+def test_snapshot_reader_ignores_temporary_namesakes(client, test_db_path, monkeypatch):
+    """Both detection and copy verification must read the same persistent tables."""
+    monkeypatch.delenv("TESTING")
+    live = Path(test_db_path)
+    _insert_one_row(live, "user_profile")
+    original = auto_backup.has_user_data
+    observed = []
+
+    def shadowed(reader):
+        reader.execute("CREATE TEMP TABLE user_profile (id)")
+        observed.append(original(reader))
+        return observed[-1]
+
+    monkeypatch.setattr(auto_backup, "has_user_data", shadowed)
+    snapshot = _erase_with_snapshot(client, live)
+    assert observed == [True]
+    assert _profile_ages(snapshot) == [30]
+    assert _profile_ages(live) == []
+
+
 def test_erase_reports_deliberate_skip(erase_app, tmp_path, catalog_db_path, monkeypatch, caplog):
     live = tmp_path / "database.db"
     monkeypatch.setattr(utils.config, "DB_FILE", str(live))
@@ -507,6 +528,7 @@ def test_erase_snapshot_failure_keeps_every_table(
     _insert_one_row(catalog_live_db, "user_profile")
     with closing(sqlite3.connect(catalog_live_db)) as db:
         version = db.execute("PRAGMA schema_version").fetchone()
+        before = schema_fingerprint(db)
     faults = []
 
     def fail_check(connection):
@@ -549,6 +571,7 @@ def test_erase_snapshot_failure_keeps_every_table(
     assert _profile_ages(catalog_live_db) == [30]
     with closing(connect(catalog_live_db)) as db:
         assert db.execute("PRAGMA schema_version").fetchone() == version
+        assert schema_fingerprint(db) == before
     assert not list((catalog_live_db.parent / "auto_backup").glob("database_*.db"))
     assert any(record.levelno >= logging.WARNING for record in _auto_backup_records(caplog))
 

@@ -390,9 +390,9 @@ for (const { name, status, code, message } of [
   { name: 'a failed backup', status: 500, code: 'BACKUP_FAILED', message: 'The recovery snapshot failed. Your data was kept.' },
   { name: 'a rolled-back erase', status: 500, code: 'ERASE_ROLLED_BACK', message: 'The erase failed. Your data was kept.' },
   { name: 'a missing database', status: 409, code: 'NO_DATABASE',
-    message: 'There is no database to erase. Restart the app to set it up.' },
+    message: 'There is no database to erase. Restart the app and check the catalog.' },
   { name: 'an incomplete database', status: 409, code: 'DATABASE_INCOMPLETE',
-    message: 'The database is missing tables, so nothing was erased. Restart the app, then try again.' },
+    message: 'The database is missing tables, so nothing was erased. Restarting may restore missing tables.' },
 ] as const) test.describe(`Erase stopped by ${name}`, () => {
   test.use({ consoleAllowlist: { expected: failedEraseConsole(status) } });
   test('keeps the data and allows a fresh confirmation', async ({ page, baseURL }) => {

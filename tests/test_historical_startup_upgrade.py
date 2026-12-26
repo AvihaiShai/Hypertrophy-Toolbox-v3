@@ -1253,21 +1253,35 @@ def test_mapping_ids_pairs_uniqueness_and_cascade(tmp_path, seed):
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
 
 
+@pytest.mark.parametrize(
+    "layout, analyze",
+    [("current-extra-mapping", False), ("october", True)],
+    ids=["converted", "converted-analyzed"],
+)
 def test_erase_preserves_catalog_and_returns_plan_initialization_to_ordinary_mode(
-    tmp_path, seed, schema_template,
+    tmp_path, seed, schema_template, layout, analyze,
 ):
     database = create_layout(
-        tmp_path / "live" / "database.db", "current-extra-mapping", current_schema=Path(schema_template),
+        tmp_path / "live" / "database.db", layout, current_schema=Path(schema_template),
     )
     _startup(database, seed)
-    after = _snapshot(database)
+    # Conversion protects the historical log even though plan 6 matches it.
+    assert _rows(database, "SELECT workout_plan_id FROM workout_log WHERE id = 17") == [(None,)]
+    if analyze:
+        with closing(sqlite3.connect(database)) as connection, connection:
+            connection.execute("ANALYZE")
+        stats = set(_rows(database, "SELECT tbl, idx FROM sqlite_stat1"))
+        assert ("user_selection", "ix_953_plan_order_v1") in stats
+        assert ("exercises", "ix_953_catalog_name_v1") in stats
+    converted = _snapshot(database)
     _startup(database, seed, "erase")
     erased = _snapshot(database)
-    for table in ("exercises", "exercise_isolated_muscles", "catalog_version"):
-        assert erased[1][table] == after[1][table]
-    assert _rows(database, "SELECT id FROM user_selection") == []
-    assert _rows(database, "SELECT id FROM workout_log") == []
+    _assert_erase_changes(converted, erased)
+    assert _rows(database, "SELECT name FROM sqlite_schema WHERE name GLOB 'ix_953_*'") == [
+        ("ix_953_catalog_name_v1",)
+    ]
 
+    # After Erase the historical rows are gone. Only a new matching pair can link.
     with closing(sqlite3.connect(database)) as connection, connection:
         connection.execute(
             "INSERT INTO user_selection "
@@ -1283,6 +1297,52 @@ def test_erase_preserves_catalog_and_returns_plan_initialization_to_ordinary_mod
     restarted = _snapshot(database)
     for table in ("exercises", "exercise_isolated_muscles", "catalog_version"):
         assert restarted[1][table] == erased[1][table]
+
+
+@pytest.mark.parametrize("layout", LAYOUTS)
+def test_erase_after_startup_clears_each_historical_layout_and_nothing_else(
+    tmp_path, seed, schema_template, layout,
+):
+    """Exercise the full startup, erase and restart sequence on each historical layout."""
+    database = create_layout(
+        tmp_path / "live" / "database.db", layout, current_schema=Path(schema_template),
+    )
+    _startup(database, seed)
+    before = _snapshot(database)
+
+    _startup(database, seed, "erase")
+
+    _assert_erase_changes(before, _snapshot(database))
+    assert not _rows(database, "PRAGMA foreign_key_check")
+
+    _startup(database, seed)
+    _assert_complete(database)
+
+
+def _assert_erase_changes(before, after):
+    from utils.schema_registry import OWNED_TABLES_DROP_ORDER
+
+    converted_schema, converted = before
+    schema, tables = after
+    # Every object stays, the triggers of the shipped layouts among them. Only the
+    # record that the plan rows came from the conversion goes with those rows.
+    assert schema == [row for row in converted_schema if row[1] != "ix_953_plan_order_v1"]
+    assert tables.keys() == converted.keys()
+    owned = {table.encode() for table in OWNED_TABLES_DROP_ORDER}
+    for table, (columns, rows) in tables.items():
+        if table in OWNED_TABLES_DROP_ORDER:
+            assert not rows, table
+        elif table == "sqlite_sequence":
+            assert not [row for row in rows if row[0] in owned]
+            assert rows == Counter(row for row in converted[table][1].elements() if row[0] not in owned)
+        elif table in ("sqlite_stat1", "sqlite_stat4"):
+            # DROP INDEX removes only the discarded index's planner statistics.
+            assert rows == Counter(
+                row for row in converted[table][1].elements()
+                if row[:2] != (b"user_selection", b"ix_953_plan_order_v1")
+            ), table
+        else:
+            assert (columns, rows) == converted[table], table
 
 
 @pytest.mark.parametrize("invalid_form", ["wrong-table", "wrong-collation", "wrong-predicate"])

@@ -28,6 +28,8 @@ from utils.schema_registry import OWNED_TABLES_DROP_ORDER
 ERASE_BODY = {"confirm": "ERASE_ALL_DATA"}
 ERASE_MESSAGE = "All data has been erased."
 FAILING_TABLE = "user_selection"
+# The log is cleared before the plan it refers to, then the registry's order.
+ERASE_ORDER = ("workout_log", *(table for table in OWNED_TABLES_DROP_ORDER if table != "workout_log"))
 GUARD_TABLE = "erase_fk_guard"
 
 # One row per owned table, each with values unlike any default, so a rebuilt
@@ -225,7 +227,7 @@ def _without_request_id(payload: Any) -> dict[str, Any]:
 
 def test_delete_order_puts_backups_before_the_guarded_table():
     """Precondition: the forced failure happens after program_backups is cleared."""
-    assert OWNED_TABLES_DROP_ORDER.index("program_backups") < OWNED_TABLES_DROP_ORDER.index(FAILING_TABLE)
+    assert ERASE_ORDER.index("program_backups") < ERASE_ORDER.index(FAILING_TABLE)
 
 
 def test_failed_delete_leaves_every_owned_table_and_row(
@@ -261,10 +263,10 @@ def test_failed_delete_leaves_every_owned_table_and_row(
     assert str(exc_info[1]) == "FOREIGN KEY constraint failed"
 
     # The earlier deletes, program_backups among them, really ran first.
-    failing_index = OWNED_TABLES_DROP_ORDER.index(FAILING_TABLE)
+    failing_index = ERASE_ORDER.index(FAILING_TABLE)
     deletes = _deletes(statements)
     assert [record.query for record in deletes] == [
-        f"DELETE FROM main.{table}" for table in OWNED_TABLES_DROP_ORDER[: failing_index + 1]
+        f"DELETE FROM main.{table}" for table in ERASE_ORDER[: failing_index + 1]
     ]
     assert "DELETE FROM main.program_backups" in [record.query for record in deletes[:-1]]
     assert all(record.error is None for record in deletes[:-1])
@@ -306,12 +308,12 @@ def test_erase_succeeds_after_the_guard_row_is_removed(
     }
     second = statements[first_request:]
     assert [record.query for record in _deletes(second)] == [
-        *(f"DELETE FROM main.{table}" for table in OWNED_TABLES_DROP_ORDER),
-        "DELETE FROM main.sqlite_sequence WHERE lower(name) IN ("
-        + ", ".join(f"'{table}'" for table in OWNED_TABLES_DROP_ORDER) + ")",
+        *(f"DELETE FROM main.{table}" for table in ERASE_ORDER),
+        "DELETE FROM main.sqlite_sequence WHERE name COLLATE NOCASE IN ("
+        + ", ".join(f"'{table}'" for table in ERASE_ORDER) + ")",
     ]
-    # The one schema statement removes the record of a converted plan, if there is one.
-    assert _schema_statements(second) == ["DROP INDEX IF EXISTS main.ix_953_plan_order_v1"]
+    # This database carries no record of a converted plan, so no schema statement runs.
+    assert _schema_statements(second) == []
 
     # Every table is still there, as it was defined, and empty.
     after = _owned_table_state(test_db_path)

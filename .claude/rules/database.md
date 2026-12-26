@@ -59,9 +59,10 @@ def add_myfeature_table() -> None:
 ```
 2. Add it to `run_all_initializers()` in `utils/schema_registry.py`; startup and the test
    `schema_template` both pick it up from there.
-3. If it holds user state: add the table name to `OWNED_TABLES_DROP_ORDER` in FK-safe order
-   (children before parents) — `erase_data()` clears its rows through that list, via
-   `erase_user_data()` — and to the `clean_db` fixture's `DELETE` list in `tests/conftest.py`.
+3. For user state, add the table to `OWNED_TABLES_DROP_ORDER` and the `clean_db` fixture's
+   `DELETE` list in `tests/conftest.py`. Check the foreign keys. Erase clears `workout_log`
+   first, then the remaining registry entries in order. Keep each child before its parent.
+   Update the independent expected statements in `tests/test_erase_data_outcomes.py`.
 
 ## Connection config
 `_configure_connection()` in `utils/database.py` sets these PRAGMAs per connection:
@@ -193,10 +194,11 @@ When an initializer adds a column to an existing table, add it to `ADDED_COLUMNS
 belongs in `OWNED_TABLES_DROP_ORDER` or `REQUIRED_TABLES`. `tests/test_upgrade_guard.py` fails if
 either is missed, because that change would run without a backup.
 
-Conversion records separate catalog and plan protection. Catalog protection preserves historical
-values across initializer paths. Plan protection prevents inference of retained NULL links. Erase
-retains catalog protection and removes plan protection. Its deletes leave the plan table in place,
-so `erase_user_data()` drops the plan marker index itself.
+Conversion records separate catalog and plan protection. Plan protection prevents inference
+of historical NULL links. Erase clears those logs and drops the plan index only for a valid
+pair, so later startups may infer links for new logs. It keeps the catalog index. SQLite
+removes the dropped index's statistics on analyzed databases. See the
+[transaction checks](../../docs/product/BACKEND_SCHEMA.md#what-the-transaction-verifies).
 
 ## Catalog upgrades (`utils/catalog_upgrade.py`)
 The seed only initializes a new install. `upgrade_catalog_from_seed()` brings an

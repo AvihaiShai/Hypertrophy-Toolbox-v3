@@ -131,9 +131,9 @@ Startup snapshots are disaster recovery. They are never listed in the Backup Cen
 >
 > The app keeps the **7 most recent** snapshots. It removes older files only after it saves a verified copy. If you have no data left to erase, restarting or choosing Erase All Data again leaves your snapshots untouched.
 >
-> If the app finds its database damaged, it sets it aside as `database.db.corrupted_<timestamp>` and shows a notice on every page naming that file and the snapshot folder. While that file stays beside the database, the snapshots taken before the damage (up to 7) are never deleted, however often you restart and whatever you enter in the meantime.
+> The app can set aside a damaged database as `database.db.corrupted_<timestamp>` and show a notice on every page naming that file and the snapshot folder. While that file stays beside the database, the snapshots taken before the damage (up to 7) are never deleted, however often you restart and whatever you enter in the meantime.
 >
-> If you accidentally delete a plan and still have other data, each restart can create another snapshot. After seven new snapshots you could lose the last copy of the plan.
+> If you accidentally delete a plan and still have other data, each restart or confirmed **Erase All Data** attempt can create another snapshot. This can happen even when the app then refuses or rolls back the erase. After seven new snapshots you could lose the last copy of the plan.
 >
 > **Close the app and copy the whole `auto_backup` folder somewhere safe — your Desktop is fine — before you restart anything or try any fix.** Everything below works on that copy.
 
@@ -142,6 +142,8 @@ Startup snapshots are disaster recovery. They are never listed in the Backup Cen
 - At startup if you have at least 100 exercises and some saved data, such as a plan, a log, a profile or a saved program. If the snapshot fails, the app logs the failure and still starts.
 - Before **Erase All Data** removes any saved data, even with fewer than 100 exercises. The receipt names the recovery file. If the app cannot check for saved data or save and verify the snapshot, it stops the erase and tells you it kept your data. If the erase itself fails partway, the app undoes it and tells you the same. If it cannot confirm the result, it says so.
 - Before a new version of the app changes the structure or converts the layout of a populated database. This copy is named `pre_upgrade_<timestamp>.db`, does not count toward the 7, and is never deleted for you.
+
+**If the database file or a user data table is missing**, Erase All Data stops without clearing anything. Restarting can set up a missing database or add some missing tables. It cannot recover lost rows. Keep a copy of your snapshots before restarting and follow the restore steps below if data is missing.
 
 ### Where the snapshots are
 
@@ -185,11 +187,11 @@ Once you are satisfied, delete the `database.broken.db*` files yourself; nothing
 
 ### Good to know
 
-- **If the database is corrupted, the app does not recover your data for you.** It renames the damaged file to `database.db.corrupted_<timestamp>`, starts with an empty database and shows a notice on every page naming that file and the snapshot folder. That file is worth keeping too — but note it deletes the `-wal` and `-shm` files first, so the quarantined copy loses whatever was still only in them. One more reason to copy things out before you restart.
-- Supported October and November 2025 databases keep saved plan positions and valid log links. If a deleted plan left a broken link in an October-format log, the upgrade keeps the log and clears only that link. The verified pre-upgrade backup retains the old link. Unlinked logs stay unlinked. Missing positions are assigned in ID order.
+- **If the database is corrupted, the app does not recover your data for you.** Erase All Data leaves the damaged file in place. Opening another page can cause the app to rename it to `database.db.corrupted_<timestamp>`, start with an empty database and show a recovery notice. That file is worth keeping too — but note it deletes the `-wal` and `-shm` files first, so the quarantined copy loses whatever was still only in them. One more reason to copy things out before you restart.
+- Supported October and November 2025 databases keep saved plan positions and valid log links. If a deleted plan left a broken link in an October-format log, the upgrade keeps the log and clears only that link. The verified pre-upgrade backup retains the old link. Converted logs without links stay unlinked. After Erase All Data, the app can match new log entries to plans again. Missing positions are assigned in ID order.
 - Startup also repairs older volume plans that could not be deleted. Your plans and muscle targets stay in place until you delete a plan.
 - Upgraded catalogs keep their original labels. Some older labels may miss today's filters until [#966](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/966) is complete.
-- **If the app cannot upgrade a database safely, nothing was changed.** Missing exercise records, broken plan links or conflicting values can cause refusal. Keep the file the message names.
+- **Startup can refuse an unsafe conversion** if it finds missing exercise records, broken plan links or conflicting values. Keep the file the message names.
 - **A Backup Center restore replaces your whole current plan and deletes your workout log.** Do not reach for it while you are investigating a lost or corrupted database — finish the file steps above first.
 - The Backup Center also has its own entries under **Auto Recovery**. Those are a different thing with a different limit, stored inside the database, and unrelated to the snapshot files described here.
 

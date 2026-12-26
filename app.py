@@ -190,7 +190,7 @@ def erase_data():
                 # Nothing is created here, so a file that appears now is left alone.
                 raise NoDatabase
             try:
-                erase_user_data(db)
+                erase_user_data(db, reported_empty=snapshot is SnapshotSkip.EMPTY)
             except (NoDatabase, IncompleteDatabase):
                 raise
             except Exception as error:
@@ -207,13 +207,13 @@ def erase_data():
         return error_response("BACKUP_FAILED", "The recovery snapshot failed. Your data was kept.", 500)
     except NoDatabase:
         return error_response(
-            "NO_DATABASE", "There is no database to erase. Restart the app to set it up.", 409,
+            "NO_DATABASE", "There is no database to erase. Restart the app and check the catalog.", 409,
         )
     except IncompleteDatabase:
         logger.exception("Erase refused an incomplete database")
         return error_response(
             "DATABASE_INCOMPLETE",
-            "The database is missing tables, so nothing was erased. Restart the app, then try again.",
+            "The database is missing tables, so nothing was erased. Restarting may restore missing tables.",
             409,
         )
     except EraseRolledBack:
