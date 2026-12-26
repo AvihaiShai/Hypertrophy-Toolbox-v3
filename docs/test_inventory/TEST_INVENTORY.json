@@ -256,8 +256,8 @@
     "total_tests": 1375
   },
   "pytest": {
-    "collected_deterministic": 7490,
-    "deterministic_files": 199,
+    "collected_deterministic": 7512,
+    "deterministic_files": 201,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -265,6 +265,14 @@
       }
     ],
     "files": [
+      {
+        "file": "tests/test_agent_launcher.py",
+        "tests": 20
+      },
+      {
+        "file": "tests/test_agent_settings.py",
+        "tests": 2
+      },
       {
         "file": "tests/test_agent_usage.py",
         "tests": 21
@@ -1066,7 +1074,7 @@
         "tests": 41
       }
     ],
-    "total_files": 200
+    "total_files": 202
   },
   "schema_version": 2,
   "vitest": {

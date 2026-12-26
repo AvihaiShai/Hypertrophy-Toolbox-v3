@@ -168,9 +168,10 @@ and browser diagnostics. Never weaken Windows security settings to run a browser
 If Smart App Control blocks a browser or module, stop retrying it and follow
 [After a confirmed block](docs/E2E_TESTING.md#after-a-confirmed-block).
 
-Before starting the app, follow the [agent launch guide](.claude/skills/run-hypertrophy-toolbox/SKILL.md)
-to give it an [isolation run](.claude/rules/database.md#isolation-of-tests-agents-and-tools-utilsdb_isolationpy)
-and an exclusive port. Agent and test processes refuse any other database. Never remove a marker to get past that.
+For agent verification use `.venv/Scripts/python.exe scripts/run_isolated.py agent`.
+Follow the [launch and shutdown guide](.claude/skills/run-hypertrophy-toolbox/SKILL.md).
+Check [agent settings](tests/CLAUDE.md#agent-settings) in a new session.
+Agent and test processes refuse databases outside their run. Never remove a marker to get past that.
 
 ```bash
 # Affected tests only, at any time — name them to /run-tests or /run-e2e, or:

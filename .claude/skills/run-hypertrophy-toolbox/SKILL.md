@@ -4,60 +4,66 @@ description: Launch and stop Hypertrophy Toolbox for agent verification with a f
 argument-hint: [optional flow to verify]
 ---
 
-Run from the current checkout root. Record `git status --short` before launch.
-Use the private virtual environment. Never use personal data. The app runs in an
-[isolation run](../../rules/database.md#isolation-of-tests-agents-and-tools-utilsdb_isolationpy)
-of its own. Started any other way from an agent shell, it refuses with exit code 86.
+From the checkout root, record `git status --short`. Use the private virtual
+environment. On Unix substitute `.venv/bin/python` for the Windows interpreter.
 
-1. Run this whole block in one dedicated background PowerShell 7 task. Keep its
-   task handle and record the printed shell PID and port. Pick a different free
-   port if needed. Leave existing listeners alone.
+## Start and stop a manual session
 
-   ```powershell
-   $ErrorActionPreference = 'Stop'
-   $root = (Get-Location).Path
-   $run = Join-Path $root ("artifacts\agent-" + [guid]::NewGuid())
-   [int]$port = 5071
-   if ($port -lt 1 -or $port -gt 65535 -or $port -eq 5000) { throw 'Invalid port' }
-   $env:HT_PORT = [string]$port
-   $env:FLASK_DEBUG = '0'
-   $env:FLASK_USE_RELOADER = '0'
+Run this in a dedicated task and keep the task handle.
 
-   $check = & .\scripts\preflight-worktree-environment.ps1 -ApprovedRoot $root `
-       -RuntimeRoot "$run\private" -DatabasePath "$run\private\data\database.db" | ConvertFrom-Json
-   if (!$check.ok) { throw $check.errors }
-   $check.paths | Format-List
-   if (Get-NetTCPConnection -State Listen | Where-Object LocalPort -eq $port) {
-       throw 'Port in use'
-   }
-   "Shell PID $PID, port $env:HT_PORT"
-   $python = Join-Path $root '.venv\Scripts\python.exe'
-   & $python scripts\run_isolated.py exec --seed functional --folder $run -- $python app.py
-   ```
+```powershell
+.\.venv\Scripts\python.exe scripts/run_isolated.py agent
+```
 
-2. Check the reported runtime, database and logs are under the printed run
-   folder. Wait for Flask to report `Running on http://127.0.0.1:<port>`.
-   In a separate PowerShell call, use the printed port to find the listener.
+1. Wait for the JSON line on stdout. The run path on stderr alone does **not**
+   mean ready. The launcher checks the actual Windows paths with the repository
+   preflight (requires PowerShell 7), reserves a loopback port, prepares the
+   functional seed and checks the answering run and process. It prints
+   `url`, `port`, `run`, `runtime`, `database`, `ownerPid`, `pid` (server) and
+   the public `runId`. Never print the isolation token.
+2. Use only that URL. Set `X-HT-Run` to the public `runId` on requests to that
+   origin. Check HTTP 200 on `/` and matching `X-HT-Run` and `X-HT-Process`
+   (server PID) before testing. Stop on a mismatch, refusal or lost process.
+   A plain browser can read pages. A write without the header fails the run.
+   For browser automation use the [supervised example](../../../docs/E2E_TESTING.md#agent-browser-checks).
+3. Even after failure, close the client first. From a second PowerShell task
+   substitute the reported absolute `run` path below. Wait for the original
+   task to exit and check its exit code and that the port is free.
 
    ```powershell
-   $port = 5071 # use the recorded value
-   Get-NetTCPConnection -LocalPort $port -State Listen | Select-Object LocalAddress, OwningProcess
+   $run = '<absolute run path from the JSON line>'
+   New-Item -ItemType File -Path (Join-Path $run 'stop')
    ```
 
-   Verify the listener belongs to this launch. Use `Get-CimInstance Win32_Process`
-   to trace its `ParentProcessId` back to the recorded shell PID through any
-   virtual environment launcher. Record the listener PID and creation time.
-   Stop and report any mismatch.
+Ctrl+C interrupts the foreground launcher. Do not kill a listener by port or
+PID. Report unexpected listeners and changes from `git status --short`.
+Manual sessions keep their evidence, including the database. If the server
+dies, close the client and signal `stop` even if the port no longer answers.
+A session expires after 24 hours.
 
-3. Drive the requested flow at that URL through isolated headless Playwright
-   MCP with `--output-mode stdout`. Capture accessibility snapshots,
-   console/network output or screenshots without filenames in the transcript.
-   Report unavailable browser tooling as a gap.
+## Run a verification script
 
-4. Even on failure, stop the background task and check the port again. A missing
-   task handle does not prove Flask stopped. If a listener remains, verify its
-   PID and creation time match the recorded process before using
-   `Stop-Process -Id <recorded-pid>`. Never terminate an unknown process.
-   Confirm the port is free, compare `git status --short` with the baseline and
-   report unexpected writes. A stopped app keeps its run folder. Keep it out of
-   commits.
+```powershell
+.\.venv\Scripts\python.exe scripts/run_isolated.py agent -- node artifacts/check.cjs
+```
+
+The launcher starts the supplied script after verification, with `HT_PORT`
+and `HT_RUN_ID` in its environment. The script must wait for its clients to
+close and exit nonzero on failure. The launcher stops the server and cleans up
+private data only after success without refusals. Logs and records stay under
+`artifacts/isolation/`. Keep evidence out of commits.
+
+## Refusals
+
+Start from a fresh agent shell outside any existing run. Inherited database,
+runtime, run or server settings can point to a different session. Do not set
+these by hand. Never remove an isolation marker to get past a refusal. If
+preflight fails, report its errors and stop. A Windows sandbox can see the
+Microsoft Store `pwsh` alias but be unable to start it (WinError 1920).
+The launcher then refuses before creating a run. Do not change execution
+policy or sandbox permissions. If startup fails, inspect stderr
+and the reported run folder for logs and `refusals-*.jsonl`. Do not retry with
+`app.py`, a fixed port or a personal database.
+
+[How the guard works](../../rules/database.md#isolation-of-tests-agents-and-tools-utilsdb_isolationpy)
+· [Agent settings and tests](../../../tests/CLAUDE.md#agent-settings)
