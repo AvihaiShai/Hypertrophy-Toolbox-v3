@@ -337,8 +337,11 @@ class TestPlanToLogImport:
         close = DatabaseHandler.close
 
         def observe_close(db):
+            # Before the route, the request hook reads the generation on its own handler (#1029).
+            # It reads it once more after a request that wrote nothing, here the skipped import.
+            event = "generation read closed" if db._migration else "handler closed"
             close(db)
-            events.append("handler closed")
+            events.append(event)
 
         class ObserveCompletion(logging.Handler):
             def emit(self, record):
@@ -356,7 +359,10 @@ class TestPlanToLogImport:
             self._assert_success(self._post(client), self.skipped_body)
         finally:
             logger.removeHandler(handler)
-        assert events == ["handler closed", self.inserted_log, "handler closed", self.skipped_log]
+        assert events == [
+            "generation read closed", "handler closed", self.inserted_log,
+            "generation read closed", "handler closed", self.skipped_log, "generation read closed",
+        ]
 
     def test_import_rolls_back_first_insert_then_retries_and_skips(
         self, client, clean_db, import_plan, caplog,

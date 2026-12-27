@@ -1,4 +1,4 @@
-"""Persistent generation and direct clients. Route enforcement follows in PR 3."""
+"""Persistent generation and direct clients. Route enforcement: test_generation_enforcement.py."""
 from __future__ import annotations
 
 import sqlite3
@@ -27,11 +27,18 @@ def test_direct_client_keeps_its_initial_generation_across_reads_and_erase(clien
         assert attempt.request.headers["X-Plan-Edit-ID"] == "kept"
 
 
-def test_new_client_after_erase_and_legacy_headerless_writes(app, client, raw_client):
+def test_headerless_erase_is_refused_and_new_client_works_after_a_real_one(app, client, raw_client):
     first = client.get("/").headers[HEADER]
-    erased = raw_client.post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
-    assert HEADER not in erased.request.headers
-    assert erased.status_code == 200  # PR 2 still accepts older clients.
+    assert client.post("/api/user_profile", json={"age": 30}).status_code == 200
+    refused = raw_client.post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
+    assert HEADER not in refused.request.headers
+    assert refused.status_code == 409
+    assert refused.get_json()["error"]["code"] == "STALE_GENERATION"
+    with DatabaseHandler() as db:
+        assert generation(db) == first
+        assert db.fetch_one("SELECT age FROM user_profile") == {"age": 30}
+
+    assert pinned_client(app).post("/erase-data", json={"confirm": "ERASE_ALL_DATA"}).status_code == 200
     fresh = pinned_client(app)
     current = fresh.get("/").headers[HEADER]
     assert current != first

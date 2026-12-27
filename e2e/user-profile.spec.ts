@@ -1,5 +1,5 @@
 import { armScroll, expectImmediateDisclosure, expectInstantVertical, readScroll } from './motion-feedback';
-import type { Page } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
 import { test as guardedTest } from './console-guard';
 import { WEEK_LABELS, WEEK_START, weekChoice, withWeekStart } from './week-start-fixture';
 import { installFrameSettings, openFramePass } from './frame-check';
@@ -8,8 +8,13 @@ import {
   LONG_EXERCISE, LONG_EXERCISE_READINGS, PROFILE_LEARNED_LABELS, serveProfileDashboard,
 } from './profile-view-fixture';
 import { addPlanRow, BENCH, loadPlan, planData, ROUTINE_A } from './workout-plan-fixture';
+import { saveProfile } from './body-composition-fixture';
 import {
-  type Lift, type Promotion, BENCH_KEY, LIFTS, PROMOTE, RESET, SQUAT_KEY,
+  checkWarning, eraseInAnotherTab, expectRefused, missEraseNotice, openSettled, pinnedWrites, REAL_REFUSAL,
+  refreshFromWarning, STALE, startEmpty, writeReply,
+} from './stale-tab';
+import {
+  type Lift, type Promotion, BENCH_KEY, CALIBRATION, LIFTS, PROMOTE, RESET, SQUAT_KEY,
   clearScoredFixture, confirmFrom, dashboard, expectLift, expectedHttpError, expectedNetworkFailure,
   liftField, liftForm, liftStatus, observeWrites, openProfile, post, promote,
   readSavedLift, readSuccess, reloadProfile, reply, review as profileReview, savedLift, seedLearnedBench, signal,
@@ -2440,6 +2445,155 @@ test.describe('Per-hand reference lift pairs (#978)', () => {
       await expectLift(page, total);
     });
   });
+});
+
+guardedTest.describe('Profile left open across Erase All Data (#1029)', () => {
+  guardedTest.use({ consoleAllowlist: { expected: [REAL_REFUSAL] } });
+  const PROFILE = '/api/user_profile';
+  const demographics = ['gender', 'age', 'height', 'weight'];
+  const pill = (page: Page) => page.locator('#profile-demographics-form [data-autosave-status]');
+
+  async function expectStored(tab: Page, expected: [string, number, number, number]) {
+    await openSettled(tab, ROUTES.USER_PROFILE);
+    const values = await Promise.all(demographics.map(id => tab.locator('#profile-' + id).inputValue()));
+    expect([values[0], ...values.slice(1).map(Number)]).toEqual(expected);
+  }
+
+  for (const sent of ['after', 'before'] as const) {
+    guardedTest(`an age edit sent ${sent} the erase cannot bring the old profile back`, async ({ page }) => {
+      await saveProfile(page.request, { gender: 'M', age: 34, height_cm: 180, weight_kg: 80 });
+      await missEraseNotice(page);
+      await openSettled(page, ROUTES.USER_PROFILE);
+      const writes = pinnedWrites(page);
+      const waiting = signal();
+      const deliver = signal();
+      if (sent === 'before') {
+        // Hold the save in front of the server. It arrives only after the new profile is saved.
+        await page.route('**' + PROFILE, async route => {
+          waiting.release();
+          await deliver.reached;
+          await route.continue();
+        }, { times: 1 });
+        await page.locator('#profile-age').fill('35');
+        await waiting.reached;
+      }
+      try {
+        const tab = await eraseInAnotherTab(page);
+        await openSettled(tab, ROUTES.USER_PROFILE);
+        await tab.locator('#profile-gender').selectOption('F');
+        for (const [id, value] of [['age', '40'], ['height', '165'], ['weight', '60']]) {
+          await tab.locator('#profile-' + id).fill(value);
+        }
+        await expect(pill(tab)).toHaveAttribute('data-autosave-status', 'saved');
+        await expectStored(tab, ['F', 40, 165, 60]);
+
+        await expectRefused(page, 'POST ' + PROFILE, async () => {
+          if (sent === 'before') deliver.release();
+          else await page.locator('#profile-age').fill('35');
+        });
+        await checkWarning(page);
+        await expect(pill(page)).toHaveAttribute('data-autosave-status', 'error');
+        await expect(pill(page)).toContainText(STALE);
+        await expect(pill(page).locator('[data-autosave-retry]')).toBeDisabled();
+        await page.locator('#profile-demographics-form').evaluate((form: HTMLFormElement) => form.requestSubmit());
+        await expectStored(tab, ['F', 40, 165, 60]);
+
+        const fresh = await page.context().newPage();
+        await expectStored(fresh, ['F', 40, 165, 60]);
+        await fresh.locator('#profile-age').fill('41');
+        await expect(pill(fresh)).toHaveAttribute('data-autosave-status', 'saved');
+        await expectStored(tab, ['F', 41, 165, 60]);
+        expect(writes, 'the refused save is never sent again').toEqual(['POST ' + PROFILE]);
+      } finally {
+        deliver.release();
+      }
+    });
+  }
+
+  const PREFERENCES = PROFILE + '/preferences';
+  const pair = { source_exercise: BENCH, target_exercise: 'Incline Dumbbell Bench Press' };
+  const preference = (page: Page, value: string) =>
+    page.locator(`#profile-preferences-form label:has(input[name="accessory"][value="${value}"])`);
+
+  /** Every part of Profile that the actions below can change. The saved lift differs from the learned one. */
+  async function seedProfile(request: APIRequestContext, weight: number) {
+    await seedLearnedBench(request);
+    await post(request, LIFTS, [savedLift(BENCH_KEY, weight, 5)]);
+    await post(request, PREFERENCES, { complex: 'heavy', accessory: 'light', isolated: 'light' });
+    await post(request, CALIBRATION + '/ignore_transfer', pair);
+  }
+
+  /** What the server holds now, read without the tab under test. */
+  async function storedProfile(fresh: Page) {
+    const html = await (await fresh.request.get(ROUTES.USER_PROFILE)).text();
+    const { learned, ignored_transfers } = await dashboard(fresh.request);
+    return {
+      lift: await readSavedLift(fresh, BENCH_KEY),
+      accessory: await fresh.evaluate(source => new DOMParser().parseFromString(source, 'text/html')
+        .querySelector('[name="accessory"][checked]')?.getAttribute('value'), html),
+      learned: learned.map(row => row.exercise_name),
+      ignored: ignored_transfers.map(row => row.target_exercise_name),
+    };
+  }
+
+  const actions: {
+    name: string; write: string; act: (page: Page) => Promise<unknown>;
+    /** The only part of the stored Profile that the accepted action changes. */
+    changes: Partial<Awaited<ReturnType<typeof storedProfile>>>;
+  }[] = [{
+    name: 'reference lift save', write: 'POST ' + LIFTS, changes: { lift: savedLift(BENCH_KEY, 65, 5) },
+    act: page => liftField(page, BENCH_KEY, 'weight').fill('65'),
+  }, {
+    name: 'rep-range preference save', write: 'POST ' + PREFERENCES, changes: { accessory: 'moderate' },
+    act: page => preference(page, 'moderate').click(),
+  }, {
+    name: 'learned lift promotion', write: 'POST ' + PROMOTE, changes: { lift: savedLift(BENCH_KEY, 112.5, 8) },
+    act: page => confirmFrom(page, promote(page), true),
+  }, {
+    name: 'ignored transfer removal', write: `POST ${CALIBRATION}/unignore_transfer`, changes: { ignored: [] },
+    act: page => profileReview(page).locator(`[data-unignore-target="${pair.target_exercise}"]`).click(),
+  }, {
+    name: 'ignored transfer clearing', write: `POST ${CALIBRATION}/clear_ignored_transfers`, changes: { ignored: [] },
+    act: page => confirmFrom(page, profileReview(page).locator('[data-clear-ignored-transfers]'), true),
+  }, {
+    name: 'learned calibration reset', write: 'POST ' + RESET, changes: { learned: [] },
+    act: page => confirmFrom(page, profileReview(page).locator('[data-reset-all-calibration]'), true),
+  }];
+
+  for (const { name, write, act, changes } of actions) {
+    guardedTest(`an old ${name} is refused once, keeps the new Profile and works after a refresh`, async ({ page }) => {
+      await startEmpty(page.request);
+      await seedProfile(page.request, 60);
+      await missEraseNotice(page);
+      await openSettled(page, ROUTES.USER_PROFILE);
+      await expect(promote(page)).toBeVisible();
+      const fresh = await eraseInAnotherTab(page);
+      try {
+        await seedProfile(page.request, 90);
+        const saved = await storedProfile(fresh);
+        expect(saved).toEqual({
+          lift: savedLift(BENCH_KEY, 90, 5), accessory: 'light', learned: [BENCH], ignored: [pair.target_exercise],
+        });
+        const writes = pinnedWrites(page);
+
+        await expectRefused(page, write, () => act(page));
+        await checkWarning(page);
+        expect(await storedProfile(fresh)).toEqual(saved);
+        await refreshFromWarning(page);
+        await expect(promote(page)).toBeVisible();
+        expect(await storedProfile(fresh), 'the refresh does not replay the action').toEqual(saved);
+        expect(writes).toEqual([write]);
+
+        const accepted = writeReply(page, write);
+        await act(page);
+        expect((await accepted).ok()).toBe(true);
+        expect(await storedProfile(fresh)).toEqual({ ...saved, ...changes });
+        expect(writes).toEqual([write, write]);
+      } finally {
+        await startEmpty(page.request);
+      }
+    });
+  }
 });
 
 test.describe('Motion acceptance · Profile disclosure and body-map focus', () => {

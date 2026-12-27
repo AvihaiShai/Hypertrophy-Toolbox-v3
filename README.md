@@ -4,9 +4,21 @@ Design your workout plan using science - all the tools you need to design, track
 
 ## 🚀 Running the Application
 
-**After upgrading, manually refresh every open Toolbox tab before making changes.** Older pages can still submit changes without a generation header in this release.
+**After upgrading, manually refresh every open Toolbox tab before making changes.** The app refuses changes from a page that does not send the current generation.
 
-Direct API clients should start with `GET /` and save the response's `X-HT-Generation` header before reading data. Send that same value on every write. After Erase All Data, discard old drafts, start again with `GET /` and read the new state before making changes. Never replay an old request with a new generation.
+Direct API clients must send the `X-HT-Generation` header on every write (any request other than `GET`, `HEAD` or `OPTIONS`, except read-only calculations, filters, exports and starter-plan previews):
+
+1. Start with `GET /` and keep its `X-HT-Generation` response header with the state you then read.
+2. Send that same value, once, on each write.
+3. After Erase All Data, discard old drafts and start again from step 1. Never retry an old operation with a new value.
+
+A missing or outdated value gets HTTP 409, and nothing changes:
+
+```json
+{"ok":false,"status":"error","message":"This page is out of date. Refresh it before making changes.","error":{"code":"STALE_GENERATION","message":"This page is out of date. Refresh it before making changes.","requestId":"<request id>"}}
+```
+
+HTTP 503 `GENERATION_UNAVAILABLE` means the app cannot read the stored value. Restart it, then start again from step 1.
 
 ### Option 1: One-Click Start (Recommended for Windows Users)
 
@@ -137,7 +149,7 @@ Startup snapshots are disaster recovery. They are never listed in the Backup Cen
 >
 > The app can set aside a damaged database as `database.db.corrupted_<timestamp>` and show a notice on every page naming that file and the snapshot folder. While that file stays beside the database, the snapshots taken before the damage (up to 7) are never deleted, however often you restart and whatever you enter in the meantime.
 >
-> If you accidentally delete a plan and still have other data, each restart or confirmed **Erase All Data** attempt can create another snapshot. This can happen even when the app then refuses or rolls back the erase. After seven new snapshots you could lose the last copy of the plan.
+> If you accidentally delete a plan and still have other data, each restart or confirmed **Erase All Data** attempt can create another snapshot. This can happen even when the erase then fails or is rolled back. After seven new snapshots you could lose the last copy of the plan.
 >
 > **Close the app and copy the whole `auto_backup` folder somewhere safe — your Desktop is fine — before you restart anything or try any fix.** Everything below works on that copy.
 

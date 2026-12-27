@@ -74,6 +74,7 @@ With `FLASK_DEBUG` unset, `main()` in `app.py` defaults it to `'0'`. Running `py
 
 ## Thread safety
 `DatabaseHandler.execute_query()` and `executemany()` serialize writes with `_DB_LOCK` (`threading.RLock` in `utils/database.py`).
+While a request is guarded, each of these write statements reserves the writer and compares the reset generation first (`utils/write_guard.py`). Without a guard (startup, scripts, tests calling utils directly) nothing changes.
 
 ## Seed database
 `data/catalog.seed.db` is an immutable, physically sanitized catalog asset.

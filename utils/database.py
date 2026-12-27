@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Literal, Optional, Union, overload
 
 import utils.config  # For dynamic DB_FILE access in tests
+from utils import write_guard
 from utils.db_isolation import require_database
 from utils.logger import get_logger
 from utils.runtime_paths import ensure_directory
@@ -355,7 +356,8 @@ class DatabaseHandler:
             if is_write:
                 _DB_LOCK.acquire()
                 self._owns_lock = True
-            
+                write_guard.before_write(self)
+
             if prepared is None:
                 self.cursor.execute(query)
             else:
@@ -433,7 +435,8 @@ class DatabaseHandler:
             if is_write:
                 _DB_LOCK.acquire()
                 self._owns_lock = True
-            
+                write_guard.before_write(self)
+
             self.cursor.executemany(query, prepared_sets)
             if commit and not self._migration:
                 self.connection.commit()

@@ -84,8 +84,12 @@ later session cannot overwrite its results. The folder's path is printed.
   through `PW_TEST_CONNECT_WS_ENDPOINT` are unsupported because they start without the network
   restrictions above. Leave that variable unset. To see the browser, run
   `npm run test:e2e -- e2e/smoke-navigation.spec.ts --headed`.
-- The page sends the header by itself, and so do `request`, `page.request` and contexts that a spec
-  creates. Node's own `fetch` in a spec does not. The server refuses such a write, and the test fails.
+- The page sends the run header by itself, and so do `request`, `page.request` and contexts that a
+  spec creates. Node's own `fetch` in a spec does not. The server refuses such a write, and the test
+  fails.
+- The run header is not the generation header. A client that the spec creates itself
+  (`browser.newContext()`, `playwright.request.newContext()` or Node `fetch`) is not pinned to a
+  generation. Before a write it must read `X-HT-Generation` from `GET /` and send it.
 - `--last-failed` finds no earlier result in the new folder and runs every test. Add
   `--last-failed-file=<old run>/reports/playwright/test-results/.last-run.json`.
 - UI mode and the VS Code extension keep one run until you restart them. Restart them after
@@ -442,6 +446,14 @@ None of these has a CI job. All but the CSS audit probes were evidence tools for
 | `e2e/scripts/integrated_review/matrix-preparation/matrix.cjs` (run by `run-matrix.py`) and `e2e/scripts/integrated_review/ordinary-browser.cjs` | They need a checkout of their delivery commit, whose lockfile matches the audited revision. |
 | `e2e/scripts/motion/capture.cjs` (run by `launch.py`) | It compares fixed commits with a frozen QA commit, followed by a human review of the recordings. |
 | `scripts/css_audit/` browser probes | Each compares two supplied checkouts, or one packet's before and after. Reconsider a CI path when a CSS packet next needs a pinned-browser run. |
+
+The server refuses a write without the current `X-HT-Generation`. `motion/capture.cjs` reads it
+once from Home and sends it on its write. It still cannot capture a revision whose pages check
+their own generation: `watchRequests()` classifies the page's `GET /` check as unplanned and
+blocks it, so the page pauses changes. Extend that classifier, with its own assertions, before
+the next capture. `matrix.cjs` and `ordinary-browser.cjs` send no
+generation header. `e2e/scripts/integrated_review/Copy-QualifiedMatrix.ps1` pins their SHA-256,
+so they need requalification before they run against a revision that enforces the header.
 
 ## Current Runner Configuration
 

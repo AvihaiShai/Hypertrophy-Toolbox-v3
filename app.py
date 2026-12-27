@@ -42,7 +42,14 @@ from utils.errors import (  # noqa: E402
     register_fallback_handlers,
     success_response,
 )
-from utils.reset_generation import page_generation  # noqa: E402
+from utils.generation_enforcement import (  # noqa: E402
+    register_generation_enforcement,
+    requested_generation,
+    stale_response,
+    unavailable_response,
+)
+from utils.plan_edit_receipts import plan_edit_receipts  # noqa: E402
+from utils.reset_generation import GenerationUnavailable, StaleGeneration, page_generation  # noqa: E402
 from utils.request_id import add_request_id_middleware  # noqa: E402
 from utils.routine_labels import routine_label  # noqa: E402
 from utils.runtime_init import init_runtime, should_initialize_runtime  # noqa: E402
@@ -203,9 +210,10 @@ def erase_data():
             "Erase requires confirm=ERASE_ALL_DATA in the request body.",
             400,
         )
+    generation = requested_generation()
     try:
         # The deletes commit together when this block ends. Startup owns the schema.
-        with _erase_lock, prepare_erase() as (db, snapshot):
+        with _erase_lock, prepare_erase(generation) as (db, snapshot):
             if db is None:
                 # Nothing is created here, so a file that appears now is left alone.
                 raise NoDatabase
@@ -218,6 +226,8 @@ def erase_data():
                 # Nothing has committed. The data was kept once the rollback succeeds.
                 raise EraseRolledBack from error
 
+        # Committed. The edits these receipts describe no longer exist.
+        plan_edit_receipts.retire(generation)
         if isinstance(snapshot, SnapshotSkip):
             data = {"auto_backup": None, "auto_backup_skipped": snapshot.value}
         else:
@@ -236,6 +246,11 @@ def erase_data():
             "The database is missing tables, so nothing was erased. Restarting may restore missing tables.",
             409,
         )
+    except GenerationUnavailable:
+        logger.warning("Erase refused: reset generation unavailable", exc_info=True)
+        return unavailable_response()
+    except StaleGeneration:
+        return stale_response()
     except EraseRolledBack:
         return error_response("ERASE_ROLLED_BACK", "The erase failed. Your data was kept.", 500)
     except Exception:
@@ -279,6 +294,7 @@ def create_app(config_overrides: Mapping[str, Any] | None = None) -> Flask:
 
     # Add request ID middleware for tracking and correlation
     add_request_id_middleware(app)
+    register_generation_enforcement(app)
 
     # Register standardized error handlers, then the fallback layer that owns
     # whatever they do not: 404, unclaimed HTTP errors, and unhandled exceptions.
