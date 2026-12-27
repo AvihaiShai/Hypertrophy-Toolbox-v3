@@ -101,6 +101,34 @@ afterEach(() => {
     delete document.fonts;
 });
 
+describe('unconfirmed Workout Log saves', () => {
+    it('asks the user to check the log after a score edit loses its reply', async () => {
+        api.post.mockRejectedValueOnce({ code: 'NETWORK_ERROR' });
+        await log.updateScoredValue('11', 'scored_min_reps', 8);
+        expect(api.post).toHaveBeenCalledExactlyOnceWith('/update_workout_log',
+            { id: '11', updates: { scored_min_reps: 8 } }, expect.objectContaining({ showErrorToast: false }));
+        expect(showToast).toHaveBeenCalledExactlyOnceWith('error',
+            'Could not confirm whether the value was saved. Reload the log to check.');
+    });
+
+    it('asks the user to check the log after a progression date edit loses its reply', async () => {
+        const date = row().querySelector('[data-key="last_progression_date"]');
+        date.className = 'editable date-editable';
+        date.dataset.sortValue = '2026-03-01';
+        date.innerHTML = `<input type="date" class="ui-field-input editable-input date-input" data-log-id="11"
+            min="2020-01-01" max="2099-12-31" value="2026-03-02">`;
+        const target = date.querySelector('input');
+        api.post.mockRejectedValueOnce({ code: 'NETWORK_ERROR' });
+        await log.handleDateChange({ target });
+        expect(api.post).toHaveBeenCalledExactlyOnceWith('/update_progression_date',
+            { id: '11', date: '2026-03-02' }, expect.objectContaining({ showErrorToast: false }));
+        expect(target.readOnly).toBe(false);
+        expect(target.value).toBe('2026-03-01');
+        expect(showToast).toHaveBeenCalledExactlyOnceWith('error',
+            'Could not confirm whether the progression date was saved. Reload the log to check.');
+    });
+});
+
 describe('logged effort', () => {
     for (const key of ['rir', 'rpe']) {
         const other = key === 'rir' ? 'rpe' : 'rir';

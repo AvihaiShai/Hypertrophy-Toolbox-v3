@@ -41,6 +41,7 @@ function preferencesPayload(form) {
 
 const AUTOSAVE_DEBOUNCE_MS = 700;
 const AUTOSAVE_REQUEST_OPTIONS = { showLoading: false, showErrorToast: false };
+const UNCONFIRMED_SAVE = 'Could not confirm the save. Reload the page to check it, or press Retry to save the values shown here.';
 const LIFTS_ENDPOINT = '/api/user_profile/lifts';
 const LIFT_FIELDS = ['weight_kg', 'reps'];
 const CHECK_SAVED_LIFTS_TIMEOUT_MS = 3000;
@@ -85,18 +86,24 @@ function postAutosave(form, endpoint, payload) {
     return api.post(endpoint, payload, AUTOSAVE_REQUEST_OPTIONS);
 }
 
+// Resolves to 'saved', 'failed' or 'unconfirmed'. An unconfirmed save timed out,
+// so it may still be stored later.
 async function performSave(form, buildPayload, savePayload, isCurrent) {
     try {
         const outcome = await savePayload(buildPayload(form));
-        if (isCurrent()) setAutosaveStatus(form, outcome?.state ?? 'saved', outcome);
+        const state = outcome?.state ?? 'saved';
+        if (isCurrent()) setAutosaveStatus(form, state, outcome);
+        return state === 'saved' ? 'saved' : 'failed';
     } catch (error) {
         if (isGenerationError(error)) {
             if (isCurrent()) setAutosaveStatus(form, 'error', { message: error.message, retryDisabled: true });
-            return;
+            return 'failed';
         }
         const message = error?.message || 'Unable to save profile section.';
-        if (isCurrent()) setAutosaveStatus(form, 'error', { message: `Save failed — ${message}` });
+        const unconfirmed = error?.timedOut === true;
+        if (!unconfirmed && isCurrent()) setAutosaveStatus(form, 'error', { message: `Save failed — ${message}` });
         showToast('error', message, { requestId: error?.requestId });
+        return unconfirmed ? 'unconfirmed' : 'failed';
     }
 }
 
@@ -111,6 +118,10 @@ function bindAutosaveForm(form, buildPayload, endpoint, options = {}) {
     let inFlight = null;
     let queued = false;
     let reserved = false;
+    // A save that timed out can be stored after a newer one sent behind it.
+    // Keep the draft in the form and send only what the user asks for with
+    // Retry or Enter. Only such a save, once confirmed, resumes autosave.
+    let paused = false;
     // The timer and queue can be cancelled while an older save is in flight.
     // Keep the displayed draft's revision independent of those scheduling flags.
     let revision = 0;
@@ -127,8 +138,8 @@ function bindAutosaveForm(form, buildPayload, endpoint, options = {}) {
         timer = null;
     });
 
-    const flush = () => {
-        if (generationBlocked()) return;
+    const flush = (asked = false) => {
+        if (generationBlocked() || (paused && !asked)) return;
         if (inFlight || reserved) {
             queued = true;
             setAutosaveStatus(form, 'pending');
@@ -137,8 +148,23 @@ function bindAutosaveForm(form, buildPayload, endpoint, options = {}) {
         queued = false;
         const submitted = revision;
         inFlight = performSave(form, buildPayload, savePayload, () => revision === submitted)
-            .finally(() => {
+            .then(result => {
                 inFlight = null;
+                const failedRetry = paused && result === 'failed';
+                if (result === 'unconfirmed' || failedRetry) {
+                    paused = true;
+                    queued = false;
+                    clearTimeout(timer);
+                    timer = null;
+                    // A refused Retry keeps its reason on screen unless the draft changed since.
+                    if (!failedRetry || revision !== submitted) {
+                        setAutosaveStatus(form, 'error', { message: UNCONFIRMED_SAVE });
+                    }
+                    return;
+                }
+                // A draft typed during a confirmed Retry follows it.
+                if (paused && revision !== submitted) queued = true;
+                paused = false;
                 if (queued || timer !== null) setAutosaveStatus(form, 'pending');
                 resumeQueuedSave();
             });
@@ -147,6 +173,10 @@ function bindAutosaveForm(form, buildPayload, endpoint, options = {}) {
     const schedule = (delay = debounceMs) => {
         if (generationBlocked()) return;
         revision++;
+        if (paused) {
+            setAutosaveStatus(form, 'error', { message: UNCONFIRMED_SAVE });
+            return;
+        }
         if (timer) clearTimeout(timer);
         setAutosaveStatus(form, 'pending');
         timer = setTimeout(() => {
@@ -164,7 +194,7 @@ function bindAutosaveForm(form, buildPayload, endpoint, options = {}) {
         revision++;
         if (timer !== null) clearTimeout(timer);
         timer = null;
-        flush();
+        flush(true);
     };
 
     form.addEventListener('submit', event => {

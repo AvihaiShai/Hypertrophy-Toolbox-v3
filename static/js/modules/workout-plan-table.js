@@ -878,7 +878,10 @@ function makeTableCellEditable(cell, exercise, fieldKey) {
                 showToast('warning', workoutError(error.message));
             } else {
                 console.error('Error updating exercise:', error);
-                showToast('Failed to update exercise', true);
+                // A save that got no reply may still have been stored.
+                if (error.code === 'NETWORK_ERROR') {
+                    showToast('error', 'Could not confirm the update. Reload to check the saved values.');
+                } else showToast('Failed to update exercise', true);
             }
         } finally {
             savingCells.get(fieldKey).removeAttribute('aria-busy');

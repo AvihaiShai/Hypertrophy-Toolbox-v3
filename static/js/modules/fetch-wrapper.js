@@ -186,13 +186,6 @@ export function logApiError(context, error) {
 }
 
 /**
- * Delay helper for retry logic
- */
-function delay(ms) {
-    return new Promise(resolve => setTimeout(resolve, ms));
-}
-
-/**
  * Global fetch wrapper with enhanced features
  * 
  * @param {string} url - URL to fetch
@@ -205,7 +198,9 @@ function delay(ms) {
  * @param {boolean} options.useDefaultHeaders - Merge shared JSON headers (default: true)
  * @param {number} options.retries - Number of retries for idempotent requests (default: 2 for GET, 0 for others)
  * @param {number} options.retryDelay - Delay between retries in ms (default: 1000)
- * @returns {Promise<Object>} Response data
+ * @param {number} options.timeout - Total milliseconds for all attempts, delays and body reads (default: 45000)
+ * @param {AbortSignal} options.signal - Optional earlier cancellation by the caller
+ * @returns {Promise<Object>} Response data. A call ended by the deadline rejects with `timedOut: true`.
  */
 export async function apiFetch(url, options = {}) {
     const {
@@ -217,6 +212,8 @@ export async function apiFetch(url, options = {}) {
         useDefaultHeaders = true,
         retries = method === 'GET' ? 2 : 0,
         retryDelay = 1000,
+        timeout = 45_000,
+        signal: callerSignal,
         ...fetchOptions
     } = options;
 
@@ -236,9 +233,12 @@ export async function apiFetch(url, options = {}) {
     const write = isPageWrite(url, method.toUpperCase(), processedBody);
     const mergedHeaders = requestHeaders(useDefaultHeaders ? defaultHeaders : {}, headers, write);
     
+    const controller = new AbortController();
+    const signal = callerSignal ? AbortSignal.any([callerSignal, controller.signal]) : controller.signal;
     const fetchConfig = {
         method,
         headers: mergedHeaders,
+        signal,
         ...fetchOptions
     };
     
@@ -252,30 +252,57 @@ export async function apiFetch(url, options = {}) {
         updateLoadingIndicator();
     }
 
+    // The signal stops the transport. Race each wait as well, including the
+    // generation check, backoff and body readers that might never report the abort.
+    let onAbort;
+    const aborted = new Promise((_, reject) => {
+        onAbort = () => reject(signal.reason);
+        signal.addEventListener('abort', onAbort, { once: true });
+        // No event fires for a signal that was cancelled before the call.
+        if (signal.aborted) onAbort();
+    });
+    // An exit that never raced this promise must not report an unhandled rejection.
+    aborted.catch(() => {});
+    const waitFor = task => Promise.race([task, aborted]);
+    let retryTimer;
+    let timedOut = false;
+    const deadline = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+    }, timeout);
+
     try {
-        if (write) {
-            const pending = beforeWrite();
-            if (pending) await pending;
-            // A cached shell may lack both generation metadata and the
-            // current template's initialization landmarks.
-            if (!pageGeneration) {
-                rejectGeneration(UNAVAILABLE, url);
-                throw UNAVAILABLE;
-            }
-        }
         while (attempt <= retries) {
             try {
-                const response = await fetch(url, fetchConfig);
+                // Writes are never retried, so this runs once. The deadline and
+                // the caller's signal also bound the wait for a generation check.
+                if (write) {
+                    const pending = beforeWrite();
+                    if (pending) await waitFor(pending);
+                    // A cached shell may lack both generation metadata and the
+                    // current template's initialization landmarks.
+                    if (!pageGeneration) {
+                        rejectGeneration(UNAVAILABLE, url);
+                        throw UNAVAILABLE;
+                    }
+                }
+                if (attempt > 0) {
+                    await waitFor(new Promise(resolve => {
+                        retryTimer = setTimeout(resolve, retryDelay * attempt);
+                    }));
+                }
+                signal.throwIfAborted();
+                const response = await waitFor(fetch(url, fetchConfig));
                 
                 // Parse JSON response
                 let data;
                 const contentType = response.headers.get('content-type');
                 
                 if (contentType && contentType.includes('application/json')) {
-                    data = await response.json();
+                    data = await waitFor(response.json());
                 } else {
                     // Preserve the real HTTP success state even for legacy HTML/redirect responses.
-                    const text = await response.text();
+                    const text = await waitFor(response.text());
                     data = { ok: response.ok, data: text };
                 }
                 
@@ -322,18 +349,24 @@ export async function apiFetch(url, options = {}) {
                 // Keep the caller's uncertainty handling unless the page is stale.
                 if (write) afterWrite();
                 // Determine if we should retry
-                const isRetryable = method === 'GET' && attempt < retries;
+                const isRetryable = method === 'GET' && attempt < retries && !signal.aborted;
                 
                 if (isRetryable) {
                     attempt++;
                     console.warn(`[${requestId}] Retrying request (${attempt}/${retries})...`);
-                    await delay(retryDelay * attempt); // Exponential backoff
                     continue;
                 }
                 
                 // No more retries, throw the error
-                const errorInfo = normalizeError(error, requestId);
-                
+                // AbortError has a numeric code which would suppress the timeout toast.
+                const failure = timedOut ? new Error(method === 'GET'
+                    ? 'The app did not reply in time. Reload the page to try again.'
+                    : 'The app did not reply in time. Reload the page to check the current data before trying again.'
+                ) : error;
+                const errorInfo = normalizeError(failure, requestId);
+                // The request may still be running, so a caller can hold back what depends on it.
+                if (timedOut) errorInfo.timedOut = true;
+
                 // Log error
                 console.error(`[${requestId}] API Error (final):`, {
                     url,
@@ -342,7 +375,7 @@ export async function apiFetch(url, options = {}) {
                 });
                 
                 // Show error toast if enabled and not already shown
-                if (showErrorToast && !(error.code)) {
+                if (showErrorToast && !failure.code) {
                     showToast('error', errorInfo.message, { requestId: errorInfo.requestId });
                 }
                 
@@ -350,6 +383,9 @@ export async function apiFetch(url, options = {}) {
             }
         }
     } finally {
+        clearTimeout(deadline);
+        clearTimeout(retryTimer);
+        signal.removeEventListener('abort', onAbort);
         // Hide loading indicator
         if (showLoading) {
             activeRequests--;

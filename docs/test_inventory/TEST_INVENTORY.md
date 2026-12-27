@@ -12,12 +12,12 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1419** |
+| Playwright tests (chromium) | **1425** |
 | Playwright spec files | **36** |
-| Required functional gate — `E2E Functional (Chromium)` | **1107** tests across 25 specs |
+| Required functional gate — `E2E Functional (Chromium)` | **1113** tests across 25 specs |
 | pytest collected nodes (deterministic subset) | **8105** across 211 files |
 | pytest test files (all) | **212** |
-| JS unit cases (Vitest) | **834** across 30 files |
+| JS unit cases (Vitest) | **880** across 32 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
 
 The required-functional figure is derived from the `e2e-functional-shard` job in `.github/workflows/ci.yml`, not typed in, so it cannot disagree with what CI runs.
@@ -61,7 +61,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `volume-splitter.spec.ts` | 124 | yes |
 | `workout-log.spec.ts` | 41 | yes |
 | `workout-plan-desktop-contract.spec.ts` | 16 | — |
-| `workout-plan.spec.ts` | 187 | yes |
+| `workout-plan.spec.ts` | 193 | yes |
 
 ## pytest files
 
@@ -286,7 +286,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 
 ## Vitest test files
 
-Collected with `vitest list --staticParse=false --json=<path>`, which lists cases without running them. `.skip`, `.todo` and `describe.skip` cases are omitted by the lister entirely, so a disabled case is indistinguishable here from a deleted one and **no status is recorded**: a count of 834 means 834 cases that would run.
+Collected with `vitest list --staticParse=false --json=<path>`, which lists cases without running them. `.skip`, `.todo` and `describe.skip` cases are omitted by the lister entirely, so a disabled case is indistinguishable here from a deleted one and **no status is recorded**: a count of 880 means 880 cases that would run.
 
 The per-case identity list -- what detects a case being renamed rather than removed -- lives in `TEST_INVENTORY.json` under `vitest.cases`, not here.
 
@@ -298,30 +298,32 @@ The per-case identity list -- what detects a case being renamed rather than remo
 | `static/js/modules/__tests__/exercises.test.js` | 29 |
 | `static/js/modules/__tests__/exports.test.js` | 17 |
 | `static/js/modules/__tests__/fatigue-heatmap.test.js` | 15 |
-| `static/js/modules/__tests__/fetch-wrapper.test.js` | 16 |
+| `static/js/modules/__tests__/fetch-wrapper.test.js` | 33 |
 | `static/js/modules/__tests__/measurement-units.test.js` | 20 |
 | `static/js/modules/__tests__/page-generation.test.js` | 12 |
 | `static/js/modules/__tests__/plan-edit-receipts.test.js` | 27 |
-| `static/js/modules/__tests__/plan-membership.test.js` | 11 |
+| `static/js/modules/__tests__/plan-membership.test.js` | 19 |
 | `static/js/modules/__tests__/recovery-notice.test.js` | 6 |
 | `static/js/modules/__tests__/routine-review.test.js` | 65 |
 | `static/js/modules/__tests__/session-summary-helpers.test.js` | 7 |
+| `static/js/modules/__tests__/starter-plan.test.js` | 1 |
 | `static/js/modules/__tests__/summary-helpers.test.js` | 32 |
 | `static/js/modules/__tests__/summary-tooltips.test.js` | 5 |
 | `static/js/modules/__tests__/toast.test.js` | 61 |
 | `static/js/modules/__tests__/user-profile-accuracy-band.test.js` | 4 |
 | `static/js/modules/__tests__/user-profile-data.test.js` | 12 |
-| `static/js/modules/__tests__/volume-splitter.test.js` | 24 |
+| `static/js/modules/__tests__/user-profile-forms.test.js` | 10 |
+| `static/js/modules/__tests__/volume-splitter.test.js` | 29 |
 | `static/js/modules/__tests__/week-counts-schedules.test.js` | 27 |
 | `static/js/modules/__tests__/week-counts.test.js` | 175 |
 | `static/js/modules/__tests__/week-preview.test.js` | 49 |
 | `static/js/modules/__tests__/workout-controls-persistence.test.js` | 40 |
-| `static/js/modules/__tests__/workout-log.test.js` | 41 |
+| `static/js/modules/__tests__/workout-log.test.js` | 43 |
 | `static/js/modules/__tests__/workout-plan-estimates.test.js` | 10 |
 | `static/js/modules/__tests__/workout-plan-helpers.test.js` | 16 |
 | `static/js/modules/__tests__/workout-plan-seams.test.js` | 57 |
 | `static/js/modules/__tests__/workout-plan-state.test.js` | 2 |
-| `static/js/modules/__tests__/workout-plan-table.test.js` | 19 |
+| `static/js/modules/__tests__/workout-plan-table.test.js` | 22 |
 
 ## Hard waits by file
 

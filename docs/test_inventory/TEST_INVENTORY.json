@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1107
+      "tests": 1113
     },
     "specs": [
       {
@@ -249,11 +249,11 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 187
+        "tests": 193
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1419
+    "total_tests": 1425
   },
   "pytest": {
     "collected_deterministic": 8105,
@@ -1505,6 +1505,50 @@
       },
       {
         "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "apiFetch deadlines > aborts a hung GET at 45 seconds and reports a network error with a toast"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "apiFetch deadlines > bounds a hung json body after the headers arrive"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "apiFetch deadlines > bounds a hung text body after the headers arrive"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "apiFetch deadlines > clears the deadline after a transport failure without changing its error"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "apiFetch deadlines > does not send a write when the caller has already cancelled"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "apiFetch deadlines > honors a POST timeout override without sending the write again"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "apiFetch deadlines > honors an earlier caller abort without retrying or showing a timeout toast"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "apiFetch deadlines > keeps loading until the second concurrent request finishes and clears its timer"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "apiFetch deadlines > keeps the original deadline while a retried GET is in flight"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "apiFetch deadlines > retries GET within one deadline and interrupts the next retry delay"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "apiFetch deadlines > stops backoff immediately if the caller cancels between attempts"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
         "name": "apiFetch request compatibility options > can preserve an existing caller header set exactly"
       },
       {
@@ -1558,6 +1602,30 @@
       {
         "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
         "name": "page generation > writes already dispatched when the page rechecks its generation > keeps the original lost outcome through a failed probe"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "page generation > writes already dispatched when the page rechecks its generation > keeps the pause when a stale probe settles after the deadline"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "page generation > writes already dispatched when the page rechecks its generation > keeps the pause when an unchecked probe settles after the deadline"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "page generation > writes already dispatched when the page rechecks its generation > rejects at once for an already cancelled caller while a probe is unfinished"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "page generation > writes already dispatched when the page rechecks its generation > reports a page that turns stale during the wait as stale, not as a timeout"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "page generation > writes already dispatched when the page rechecks its generation > stops waiting for an unfinished probe at the caller and never sends the write"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "page generation > writes already dispatched when the page rechecks its generation > stops waiting for an unfinished probe at the deadline and never sends the write"
       },
       {
         "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
@@ -1838,6 +1906,38 @@
       {
         "file": "static/js/modules/__tests__/plan-membership.test.js",
         "name": "a removal whose reply is lost (#905) > uses a new id for every removal and none for other edits"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-membership.test.js",
+        "name": "an edit that timed out (#909) > a removal that timed out and finds no receipt decides whether a later Starter Plan is sent"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-membership.test.js",
+        "name": "an edit that timed out (#909) > a removal that timed out and settles from its receipt decides whether a later Starter Plan is sent"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-membership.test.js",
+        "name": "an edit that timed out (#909) > never sends a Starter Plan queued behind a clear that timed out, nor a later one"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-membership.test.js",
+        "name": "an edit that timed out (#909) > never sends an edit queued behind a Starter Plan that timed out, nor any later plan edit"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-membership.test.js",
+        "name": "an edit that timed out (#909) > never sends the edit queued behind a Starter Plan that a clear made wait"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-membership.test.js",
+        "name": "an edit that timed out (#909) > never sends the edit queued behind a Starter Plan that an add made wait"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-membership.test.js",
+        "name": "an edit that timed out (#909) > still sends the queued Starter Plan after a lost reply, as before"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-membership.test.js",
+        "name": "an edit that timed out (#909) > still sends the queued Starter Plan after a server error, as before"
       },
       {
         "file": "static/js/modules/__tests__/plan-membership.test.js",
@@ -2158,6 +2258,10 @@
       {
         "file": "static/js/modules/__tests__/session-summary-helpers.test.js",
         "name": "getSessionWarningBadge > returns the ok badge with per-session load appended"
+      },
+      {
+        "file": "static/js/modules/__tests__/starter-plan.test.js",
+        "name": "asks the user to check the plan after an unconfirmed Starter Plan write"
       },
       {
         "file": "static/js/modules/__tests__/summary-helpers.test.js",
@@ -2616,6 +2720,46 @@
         "name": "user-profile estimator seams > preserves tier and next-tier multipliers"
       },
       {
+        "file": "static/js/modules/__tests__/user-profile-forms.test.js",
+        "name": "a profile save that timed out (#909) > keeps the newer demographics draft unsent until Retry, then saves it"
+      },
+      {
+        "file": "static/js/modules/__tests__/user-profile-forms.test.js",
+        "name": "a profile save that timed out (#909) > keeps the newer preference unsent and never shows it as saved"
+      },
+      {
+        "file": "static/js/modules/__tests__/user-profile-forms.test.js",
+        "name": "a profile save that timed out (#909) > pauses a draft that was still waiting for its delay when the save timed out"
+      },
+      {
+        "file": "static/js/modules/__tests__/user-profile-forms.test.js",
+        "name": "a profile save that timed out (#909) > saves a draft typed during a Retry once that Retry is confirmed"
+      },
+      {
+        "file": "static/js/modules/__tests__/user-profile-forms.test.js",
+        "name": "a profile save that timed out (#909) > shows a failure that is not a timeout as failed, and a later edit saves by itself"
+      },
+      {
+        "file": "static/js/modules/__tests__/user-profile-forms.test.js",
+        "name": "a profile save that timed out (#909) > stays paused after a Retry that the form itself refuses, until a Retry is confirmed"
+      },
+      {
+        "file": "static/js/modules/__tests__/user-profile-forms.test.js",
+        "name": "a profile save that timed out (#909) > stays paused after a Retry that the server refuses, until a Retry is confirmed"
+      },
+      {
+        "file": "static/js/modules/__tests__/user-profile-forms.test.js",
+        "name": "a profile save that timed out (#909) > stays paused when a Retry itself times out"
+      },
+      {
+        "file": "static/js/modules/__tests__/user-profile-forms.test.js",
+        "name": "a profile save that timed out (#909) > still sends the queued draft after a lost reply, as before"
+      },
+      {
+        "file": "static/js/modules/__tests__/user-profile-forms.test.js",
+        "name": "a profile save that timed out (#909) > still sends the queued draft after a server error, as before"
+      },
+      {
         "file": "static/js/modules/__tests__/volume-splitter.test.js",
         "name": "T-1 region idempotence > 2a repeat failure keeps the same single node and does not rewrite text"
       },
@@ -2710,6 +2854,26 @@
       {
         "file": "static/js/modules/__tests__/volume-splitter.test.js",
         "name": "T-4 probes and dismiss guard > 5e a same-label button OUTSIDE #liveToast does not count as ours"
+      },
+      {
+        "file": "static/js/modules/__tests__/volume-splitter.test.js",
+        "name": "asks the user to check Volume History before repeating an unconfirmed delete"
+      },
+      {
+        "file": "static/js/modules/__tests__/volume-splitter.test.js",
+        "name": "reports an activity change (active false) that ends in DATABASE_ERROR once and reloads Volume History"
+      },
+      {
+        "file": "static/js/modules/__tests__/volume-splitter.test.js",
+        "name": "reports an activity change (active false) that ends in NETWORK_ERROR once and reloads Volume History"
+      },
+      {
+        "file": "static/js/modules/__tests__/volume-splitter.test.js",
+        "name": "reports an activity change (active true) that ends in DATABASE_ERROR once and reloads Volume History"
+      },
+      {
+        "file": "static/js/modules/__tests__/volume-splitter.test.js",
+        "name": "reports an activity change (active true) that ends in NETWORK_ERROR once and reloads Volume History"
       },
       {
         "file": "static/js/modules/__tests__/week-counts-schedules.test.js",
@@ -4040,6 +4204,14 @@
         "name": "logged effort > rejects badInput without clearing or clamping"
       },
       {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "unconfirmed Workout Log saves > asks the user to check the log after a progression date edit loses its reply"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-log.test.js",
+        "name": "unconfirmed Workout Log saves > asks the user to check the log after a score edit loses its reply"
+      },
+      {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
         "name": "adds exactly the displayed pair once"
       },
@@ -4433,6 +4605,18 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > reports a sets edit that ends in 4 DATABASE_ERROR once and keeps the shown value"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > reports a sets edit that ends in 4 NETWORK_ERROR once and keeps the shown value"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > reports a weight edit that ends in 80 NETWORK_ERROR once and keeps the shown value"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
         "name": "grouped Plan table cells > reverts both previews on Escape after typing or stepping, and on blank or invalid edits"
       },
       {
@@ -4483,7 +4667,7 @@
         "file": "static/js/modules/__tests__/fatigue-heatmap.test.js"
       },
       {
-        "cases": 16,
+        "cases": 33,
         "file": "static/js/modules/__tests__/fetch-wrapper.test.js"
       },
       {
@@ -4499,7 +4683,7 @@
         "file": "static/js/modules/__tests__/plan-edit-receipts.test.js"
       },
       {
-        "cases": 11,
+        "cases": 19,
         "file": "static/js/modules/__tests__/plan-membership.test.js"
       },
       {
@@ -4513,6 +4697,10 @@
       {
         "cases": 7,
         "file": "static/js/modules/__tests__/session-summary-helpers.test.js"
+      },
+      {
+        "cases": 1,
+        "file": "static/js/modules/__tests__/starter-plan.test.js"
       },
       {
         "cases": 32,
@@ -4535,7 +4723,11 @@
         "file": "static/js/modules/__tests__/user-profile-data.test.js"
       },
       {
-        "cases": 24,
+        "cases": 10,
+        "file": "static/js/modules/__tests__/user-profile-forms.test.js"
+      },
+      {
+        "cases": 29,
         "file": "static/js/modules/__tests__/volume-splitter.test.js"
       },
       {
@@ -4555,7 +4747,7 @@
         "file": "static/js/modules/__tests__/workout-controls-persistence.test.js"
       },
       {
-        "cases": 41,
+        "cases": 43,
         "file": "static/js/modules/__tests__/workout-log.test.js"
       },
       {
@@ -4575,11 +4767,11 @@
         "file": "static/js/modules/__tests__/workout-plan-state.test.js"
       },
       {
-        "cases": 19,
+        "cases": 22,
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 834,
-    "total_files": 30
+    "total_cases": 880,
+    "total_files": 32
   }
 }
