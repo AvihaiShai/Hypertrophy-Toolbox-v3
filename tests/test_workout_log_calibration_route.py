@@ -5,19 +5,23 @@ after a *scored* change so the client can choose the right notification
 (plan §"Notifications"): ``off`` / ``updated`` / ``low_confidence`` / ``none``.
 Non-scored updates (e.g. progression date) carry no calibration block.
 
-Also covers the pure :func:`recompute_calibration_after_log` status mapping.
+Also covers the pure :func:`recompute_calibration_after_log` status mapping
+and what ``/clear_workout_log`` does to the learned values (#1027).
 See ``docs/user_profile/LEARNED_CALIBRATION_PLAN.md``.
 """
 import logging
 import sqlite3
+import threading
 from typing import Any
 from unittest.mock import patch
 
 import pytest
 
+from utils.database import DatabaseHandler, upsert_user_profile_lift, upsert_user_profile_preference
 from utils.strength_calibration import (
     recompute_calibration_after_log,
     set_calibration_mode,
+    set_calibration_settings,
 )
 
 SQUAT = "Barbell Back Squat"
@@ -301,6 +305,247 @@ def test_log_delete_survives_failed_calibration_write(
 
     assert _log_rows(test_db_path) == [row for row in logs_before if row["id"] != log_id]
     assert _calibration_rows(test_db_path) == calibration_before
+
+
+# --------------------------------------------------------------------------- #
+# Clear Log removes the logs and the values learned from them together (#1027)
+# --------------------------------------------------------------------------- #
+
+BENCH = "Barbell Bench Press"
+INCLINE_DB_BENCH = "Incline Dumbbell Bench Press"
+CLEARED_TABLES = ("workout_log", "learned_strength_calibrations")
+
+
+def _score_one_set(client, log_id: int, weight: float = 110.0) -> None:
+    resp = client.post("/update_workout_log", json={"id": log_id, "updates": {"scored_weight": weight}})
+    assert resp.status_code == 200, resp.get_json()
+
+
+def _estimate_source(client, exercise: str) -> str:
+    resp = client.get("/api/user_profile/estimate", query_string={"exercise": exercise})
+    return resp.get_json()["data"]["source"]
+
+
+def _state(client, db_path: str) -> tuple[int, int, str]:
+    """Saved log rows, saved learned rows and the source of the squat suggestion."""
+    return len(_log_rows(db_path)), len(_calibration_rows(db_path)), _estimate_source(client, SQUAT)
+
+
+def _retained_tables(db_path: str) -> dict[str, list[dict[str, Any]]]:
+    """Every row of every table Clear Log must leave alone."""
+    tables = _fresh_rows(db_path, "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+    return {
+        table["name"]: _fresh_rows(db_path, f'SELECT * FROM "{table["name"]}" ORDER BY rowid')
+        for table in tables
+        if table["name"] not in CLEARED_TABLES
+    }
+
+
+@pytest.mark.parametrize("path", ["delete-entry", "clear-log"])
+def test_deleting_the_only_log_removes_its_learned_suggestion(
+    client, clean_db, test_db_path, exercise_factory, workout_plan_factory, workout_log_factory, path,
+):
+    _seed_exercise(exercise_factory)
+    log_id = _seed_log(workout_plan_factory, workout_log_factory)
+    set_calibration_mode("suggest", db=clean_db)
+    _score_one_set(client, log_id)
+    assert _state(client, test_db_path) == (1, 1, "learned")
+
+    if path == "delete-entry":
+        resp = client.post("/delete_workout_log", json={"id": log_id})
+    else:
+        resp = client.post("/clear_workout_log")
+        assert resp.get_json()["message"] == "Successfully cleared 1 entries from workout log"
+    assert resp.status_code == 200
+    assert _state(client, test_db_path) == (0, 0, "default")
+
+
+def test_clear_log_removes_all_learned_values_and_nothing_else(
+    client, clean_db, test_db_path, exercise_factory, workout_plan_factory, workout_log_factory
+):
+    _seed_exercise(exercise_factory)
+    exercise_factory(BENCH, primary_muscle_group="Chest", equipment="Barbell", mechanic="Compound")
+    exercise_factory(INCLINE_DB_BENCH, primary_muscle_group="Chest", equipment="Dumbbells", mechanic="Compound")
+    set_calibration_settings("suggest", db=clean_db, allow_related_exercise_learning=True)
+    _score_one_set(client, _seed_log(workout_plan_factory, workout_log_factory))
+    bench_plan = workout_plan_factory(exercise_name=BENCH)
+    bench_logs = [
+        workout_log_factory(plan_id=bench_plan, exercise=BENCH, scored_weight=100.0, scored_rir=2)
+        for _ in range(3)
+    ]
+    _score_one_set(client, bench_logs[-1], weight=101.0)
+    clean_db.execute_query(
+        """
+        INSERT INTO exercise_transfer_ratios (
+            source_exercise_name, target_exercise_name, source_lift_key, target_lift_key,
+            ratio, load_basis, relationship_type, confidence
+        ) VALUES (?, ?, 'barbell_bench_press', 'incline_dumbbell_bench_press', 0.72,
+                  'total_to_per_hand', 'manual', 'high')
+        """,
+        (BENCH, INCLINE_DB_BENCH),
+    )
+    # One promoted lift, one typed lift, one preference, one ignored pair, one goal.
+    assert client.post("/api/user_profile/calibration/promote", json={"exercise": SQUAT}).status_code == 200
+    upsert_user_profile_lift("barbell_row", 70.0, 8, db=clean_db)
+    upsert_user_profile_preference("complex", "heavy", db=clean_db)
+    clean_db.execute_query(
+        "INSERT INTO ignored_calibration_transfers (source_exercise_name, target_exercise_name) VALUES (?, ?)",
+        (BENCH, SQUAT),
+    )
+    clean_db.execute_query(
+        "INSERT INTO progression_goals (exercise, goal_type, current_value, target_value, goal_date, created_at) "
+        "VALUES (?, 'weight', 100, 120, '2027-03-01', '2026-12-01 10:00:00')",
+        (SQUAT,),
+    )
+
+    assert len(_calibration_rows(test_db_path)) == 2
+    assert [_estimate_source(client, name) for name in (SQUAT, BENCH, INCLINE_DB_BENCH)] == [
+        "learned", "learned", "related_learned",
+    ]
+    dashboard = client.get("/api/user_profile/calibration/dashboard").get_json()["data"]
+    assert {row["exercise_name"] for row in dashboard["learned"]} == {SQUAT, BENCH}
+    retained = _retained_tables(test_db_path)
+    for table in (
+        "exercises", "user_selection", "user_profile_lifts", "user_profile_preferences", "progression_goals",
+        "user_calibration_settings", "exercise_transfer_ratios", "ignored_calibration_transfers",
+    ):
+        assert retained[table], f"{table} must hold a row for this comparison to mean anything"
+
+    resp = client.post("/clear_workout_log")
+
+    assert resp.status_code == 200
+    assert resp.get_json()["message"] == "Successfully cleared 4 entries from workout log"
+    assert _log_rows(test_db_path) == []
+    assert _calibration_rows(test_db_path) == []
+    assert _retained_tables(test_db_path) == retained
+    dashboard = client.get("/api/user_profile/calibration/dashboard").get_json()["data"]
+    assert dashboard["learned"] == []
+    assert len(dashboard["ignored_transfers"]) == 1
+    # The saved lifts still feed suggestions, and none comes from a deleted log.
+    sources = [_estimate_source(client, name) for name in (SQUAT, BENCH, INCLINE_DB_BENCH)]
+    assert sources[0] == "profile"
+    assert not {"learned", "related_learned", "log"} & set(sources)
+
+
+@pytest.mark.parametrize("mode", ["suggest", "off"])
+def test_clearing_an_empty_log_removes_leftover_learned_values(
+    client, clean_db, test_db_path, exercise_factory, workout_plan_factory, workout_log_factory, mode,
+):
+    _seed_exercise(exercise_factory)
+    set_calibration_mode("suggest", db=clean_db)
+    _score_one_set(client, _seed_log(workout_plan_factory, workout_log_factory))
+    # What Clear Log left behind before #1027.
+    clean_db.execute_query("DELETE FROM workout_log")
+    assert _state(client, test_db_path) == (0, 1, "learned")
+    set_calibration_mode(mode, db=clean_db)
+
+    repair = client.post("/clear_workout_log")
+    assert repair.status_code == 200
+    assert _calibration_rows(test_db_path) == []
+    assert repair.get_json()["message"] == (
+        "Workout log is already empty. Cleared learned suggestions left from deleted workouts."
+    )
+    assert "data" not in repair.get_json()
+
+    set_calibration_mode("suggest", db=clean_db)
+    assert _estimate_source(client, SQUAT) == "default"
+    # Nothing is left, so clearing again is a real no-op.
+    again = client.post("/clear_workout_log")
+    assert again.status_code == 200
+    assert again.get_json()["message"] == "Workout log is already empty"
+
+
+def test_learning_starts_again_after_clear_log(
+    client, clean_db, test_db_path, exercise_factory, workout_plan_factory, workout_log_factory
+):
+    _seed_exercise(exercise_factory)
+    set_calibration_mode("suggest", db=clean_db)
+    plan_id = workout_plan_factory(exercise_name=SQUAT)
+    _score_one_set(client, workout_log_factory(plan_id=plan_id, exercise=SQUAT))
+    assert client.post("/clear_workout_log").status_code == 200
+    assert _state(client, test_db_path) == (0, 0, "default")
+
+    new_log = workout_log_factory(plan_id=plan_id, exercise=SQUAT, scored_weight=60.0)
+    _score_one_set(client, new_log, weight=65.0)
+
+    assert _state(client, test_db_path) == (1, 1, "learned")
+    learned = _calibration_rows(test_db_path)[0]
+    assert (learned["last_log_id"], learned["sample_count"]) == (new_log, 1)
+
+
+@pytest.mark.parametrize("failure", ["delete-fails", "delete-leaves-rows"])
+def test_clear_log_keeps_everything_when_learned_values_cannot_be_cleared(
+    client, clean_db, test_db_path, exercise_factory, workout_plan_factory, workout_log_factory, failure,
+):
+    _seed_exercise(exercise_factory)
+    set_calibration_mode("suggest", db=clean_db)
+    _score_one_set(client, _seed_log(workout_plan_factory, workout_log_factory))
+    logs_before = _log_rows(test_db_path)
+    calibration_before = _calibration_rows(test_db_path)
+    # The triggers fire per row, so without a learned row nothing would fail.
+    assert (len(logs_before), len(calibration_before)) == (1, 1)
+
+    if failure == "delete-fails":
+        _block_calibration_writes(clean_db)
+    else:
+        # The delete reports no error, but the row stays. A helper that committed
+        # on its own would have saved the log delete by the time this is noticed.
+        clean_db.execute_query(
+            "CREATE TRIGGER p1027_keep_calibration BEFORE DELETE ON learned_strength_calibrations "
+            "BEGIN SELECT RAISE(IGNORE); END"
+        )
+    resp = client.post("/clear_workout_log")
+
+    assert resp.status_code == 500
+    body = resp.get_json()
+    assert body["ok"] is False
+    assert body["error"]["code"] == "INTERNAL_ERROR"
+    assert body["message"] == "Failed to clear workout log"
+    assert _log_rows(test_db_path) == logs_before
+    assert _calibration_rows(test_db_path) == calibration_before
+
+
+def test_a_log_saved_during_clear_waits_and_survives(
+    client, clean_db, test_db_path, monkeypatch, exercise_factory, workout_plan_factory, workout_log_factory
+):
+    _seed_exercise(exercise_factory)
+    set_calibration_mode("suggest", db=clean_db)
+    _score_one_set(client, _seed_log(workout_plan_factory, workout_log_factory))
+    write = DatabaseHandler.execute_query
+    saved = threading.Event()
+    waited = []
+
+    def save_a_later_log():
+        with DatabaseHandler() as db:
+            db.execute_query(
+                "INSERT INTO workout_log (routine, exercise, planned_min_reps, planned_max_reps, "
+                "scored_weight, scored_min_reps, scored_max_reps, scored_rir) "
+                "VALUES ('GYM - Full Body - Workout A', ?, 6, 8, 60, 6, 8, 2)",
+                (SQUAT,),
+            )
+            saved.set()
+            recompute_calibration_after_log(SQUAT, db=db)
+
+    writer = threading.Thread(target=save_a_later_log, daemon=True)
+
+    def hold_between_deletes(self, query, *args, **kwargs):
+        result = write(self, query, *args, **kwargs)
+        if query.strip() == "DELETE FROM workout_log":
+            writer.start()
+            waited.append(not saved.wait(timeout=0.5))
+        return result
+
+    monkeypatch.setattr(DatabaseHandler, "execute_query", hold_between_deletes)
+    resp = client.post("/clear_workout_log")
+    writer.join(timeout=30)
+
+    assert not writer.is_alive()
+    assert waited == [True], "the later save must wait until the clear has committed"
+    assert resp.get_json()["message"] == "Successfully cleared 1 entries from workout log"
+    logs = _log_rows(test_db_path)
+    assert [log["scored_weight"] for log in logs] == [60]
+    learned = _calibration_rows(test_db_path)
+    assert [(row["last_log_id"], row["sample_count"]) for row in learned] == [(logs[0]["id"], 1)]
 
 
 # --------------------------------------------------------------------------- #

@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1075
+      "tests": 1076
     },
     "specs": [
       {
@@ -139,7 +139,7 @@
       {
         "in_required_functional_set": true,
         "spec": "learned-calibration.spec.ts",
-        "tests": 18
+        "tests": 19
       },
       {
         "in_required_functional_set": false,
@@ -253,10 +253,10 @@
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1377
+    "total_tests": 1378
   },
   "pytest": {
-    "collected_deterministic": 7703,
+    "collected_deterministic": 7712,
     "deterministic_files": 204,
     "environment_dependent_files": [
       {
@@ -1047,7 +1047,7 @@
       },
       {
         "file": "tests/test_workout_log_calibration_route.py",
-        "tests": 18
+        "tests": 27
       },
       {
         "file": "tests/test_workout_log_frame_runner.py",

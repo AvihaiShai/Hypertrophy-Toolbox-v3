@@ -12,10 +12,10 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1377** |
+| Playwright tests (chromium) | **1378** |
 | Playwright spec files | **36** |
-| Required functional gate — `E2E Functional (Chromium)` | **1075** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **7703** across 204 files |
+| Required functional gate — `E2E Functional (Chromium)` | **1076** tests across 25 specs |
+| pytest collected nodes (deterministic subset) | **7712** across 204 files |
 | pytest test files (all) | **205** |
 | JS unit cases (Vitest) | **803** across 29 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
@@ -39,7 +39,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `fatigue-context.spec.ts` | 7 | — |
 | `fatigue-stage4-smokes.spec.ts` | 5 | yes |
 | `fatigue.spec.ts` | 27 | yes |
-| `learned-calibration.spec.ts` | 18 | yes |
+| `learned-calibration.spec.ts` | 19 | yes |
 | `listener-cleanup.spec.ts` | 3 | — |
 | `measurement-units.spec.ts` | 25 | — |
 | `nav-dropdown.spec.ts` | 44 | yes |
@@ -266,7 +266,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_weekly_summary_routes.py` | 41 |
 | `tests/test_weekly_summary_unassigned.py` | 20 |
 | `tests/test_workout_controls_busy_signal_contracts.py` | 9 |
-| `tests/test_workout_log_calibration_route.py` | 18 |
+| `tests/test_workout_log_calibration_route.py` | 27 |
 | `tests/test_workout_log_frame_runner.py` | 230 |
 | `tests/test_workout_log_routes.py` | 103 |
 | `tests/test_workout_log_utils.py` | 30 |

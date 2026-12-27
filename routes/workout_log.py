@@ -188,15 +188,18 @@ def export_workout_log():
 
 @workout_log_bp.route('/clear_workout_log', methods=['POST'])
 def clear_workout_log():
-    """Clear all entries from the workout log."""
+    """Clear all workout log entries and the values learned from them."""
     try:
-        entry_count = clear_all_logs()
+        cleared = clear_all_logs()
 
-        if entry_count == 0:
-            return jsonify(success_response(message="Workout log is already empty"))
+        if cleared.entries == 0:
+            message = "Workout log is already empty"
+            if cleared.learned:
+                message += ". Cleared learned suggestions left from deleted workouts."
+            return jsonify(success_response(message=message))
 
         return jsonify(success_response(
-            message=f"Successfully cleared {entry_count} entries from workout log"
+            message=f"Successfully cleared {cleared.entries} entries from workout log"
         ))
 
     except Exception as e:
