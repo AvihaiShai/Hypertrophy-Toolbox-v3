@@ -189,6 +189,30 @@ successes.
 So one 200 outcome is presented as an error and one 400 is presented as a warning. Do not infer
 either direction from the status code.
 
+### Writes need the page generation
+
+Every row in this document that issues a request other than `GET`, `HEAD` or `OPTIONS` also has
+these two failures, unless the request only reads. The request must carry the
+[reset generation](BACKEND_SCHEMA.md#reset_generation) in exactly one `X-HT-Generation` header.
+
+| HTTP | `error.code` | Message | When |
+|---|---|---|---|
+| 409 | `STALE_GENERATION` | This page is out of date. Refresh it before making changes. | The header is missing, empty, malformed, duplicated or differs from the stored value |
+| 503 | `GENERATION_UNAVAILABLE` | Restart the app, then refresh this page before making changes. | The stored value cannot be read. Only startup repairs it |
+
+The refusal comes before body validation and target lookup. Each write transaction compares the
+value again, so a write that races an erase is refused too. Nothing is replayed: reload the page
+and make the change again. The read-only `POST` routes listed in `READ_ONLY_POSTS`
+(`utils/generation_enforcement.py`) and `POST /generate_starter_plan` with JSON `persist` exactly
+`false` need no header and cannot write.
+
+Pages also pause changes themselves. A page compares its generation with `GET /` when it loads
+and when its tab becomes visible again, and a completed erase notifies other tabs. A stale or
+unavailable result opens a **Changes paused** dialog with **Refresh page**. If the check itself
+fails, the dialog says “Could not check this page. Check again or refresh before making changes.”
+and adds **Check again**. Without generation metadata, Home and the error page stay readable and
+show the restart notice instead, and Home disables Erase All Data.
+
 ## Action types
 
 Not every control calls the server. Each control below is classified as one of:
@@ -287,13 +311,24 @@ Science-Based Training and a separate Data Management panel.
 confirmation, or a body that is not a JSON object, returns HTTP 400 `VALIDATION_ERROR` before any
 data changes. Erase clears user data. Startup owns schema setup and supported upgrades.
 
-1. For an existing file, `prepare_erase()` reserves the SQLite writer. Outside test mode,
-   a separate reader checks the user tables in `main`. If any contains a row, it saves and
+The confirmation dialog warns that the erase cannot be undone in the app, lists the data it
+deletes and states “Your custom exercises and their muscle mappings will be kept.” and “The
+exercise catalog stays available.”
+
+Refusals come in this order, and none of them deletes a row or takes a snapshot: the
+confirmation (400), `NO_DATABASE`, `DATABASE_INCOMPLETE` (both 409, below), 503
+`GENERATION_UNAVAILABLE`, then 409 `STALE_GENERATION`
+([writes need the page generation](#writes-need-the-page-generation)). The recovery snapshot
+comes only after all of them.
+
+1. For an existing file, `prepare_erase()` reserves the SQLite writer. On that connection it
+   checks for all 16 user tables, then compares the request's generation. Outside test mode,
+   a separate reader then checks the user tables in `main`. If any contains a row, it saves and
    verifies a recovery snapshot in `auto_backup/` beside the database, regardless
    of exercise count. The reader and writer rely on the path identifying the same file.
    If the reader reports no user rows, the writer checks that result before deleting.
-   A successful snapshot can rotate older copies even if Erase later refuses or rolls back.
-2. On the reserved connection, Erase checks for all 16 user tables and validates historical
+   A successful snapshot can rotate older copies even if Erase later fails or rolls back.
+2. On the reserved connection, Erase checks the user tables again and validates historical
    protection indexes. It clears `workout_log` first, then the other tables in
    `OWNED_TABLES_DROP_ORDER`, with foreign keys enforced. It resets those tables' ID
    counters where present. On a converted database with both valid protection indexes,
@@ -305,7 +340,8 @@ data changes. Erase clears user data. Startup owns schema setup and supported up
    with their state before the deletes. A difference stops the commit.
 
 A successful commit publishes the new generation on subsequent pages. A rollback keeps
-the previous value. This first change for #1029 still accepts writes from older pages.
+the previous value. Pages opened before the commit can no longer write, and
+`GET /api/plan_edits/<edit_id>` answers `unknown` for edits made before it.
 
 A failure opening an existing file, checking for user rows or taking the snapshot returns
 HTTP 500 `BACKUP_FAILED` before the deletes. Home shows “The recovery snapshot failed.
@@ -318,7 +354,7 @@ index and an immediate foreign-key failure. If the commit or rollback itself fai
 result is HTTP 500 `INTERNAL_ERROR` with “The app could not confirm whether your data was
 erased.” This includes a deferred foreign-key error reported at commit.
 
-Two refusals return HTTP 409 without deleting any rows.
+Two database refusals return HTTP 409 without deleting any rows.
 
 - `NO_DATABASE` means the file was missing or contained no tables. Erase does not create a
   file or touch one that appears after the missing-file check. Home can reload, but Plan
@@ -349,6 +385,10 @@ redirect, unexpected reply or expired wait after dispatch produces an unconfirme
 dispatched erase can
 still complete after the wait ends. The result stays visible by Data Management and Erase stays
 unavailable on that document while the user checks their data or recovery backups.
+
+A 409 `STALE_GENERATION` or 503 `GENERATION_UNAVAILABLE` reply closes the confirmation and opens
+the **Changes paused** dialog, which starts “Nothing was erased by this request.” and then gives
+the refusal message. The user refreshes the page and confirms again if they still want to erase.
 
 Home confirms completion after a direct HTTP 200 with the standard success response. The receipt
 shows the exact `data/auto_backup/<filename>` or explains why Erase skipped the snapshot.

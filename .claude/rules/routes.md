@@ -85,8 +85,13 @@ invalid writes use the standard HTTP 400 `VALIDATION_ERROR` envelope, and restor
 reports an invalid row instead. Scored-log fields retain their nullable/blank
 clear contract, while plan required-field validation continues to reject supplied blanks.
 
+## Writes need the page generation
+Every routed non-`GET`/`HEAD`/`OPTIONS` request is protected by default (`utils/generation_enforcement.py`): it must send the current `X-HT-Generation` once, or gets 409 `STALE_GENERATION` (503 `GENERATION_UNAVAILABLE` if the stored value is unreadable) before the route runs.
+A new read-only `POST` must be added to `READ_ONLY_POSTS` there and to the inventory in `tests/test_generation_route_matrix.py`; a write inside it raises.
+Write only through `DatabaseHandler.execute_query()` / `executemany()`: a raw `connection.execute` write bypasses the per-statement check in `utils/write_guard.py`.
+
 ## Auth boundaries
-**No authentication exists.** Single-user local app. `POST /erase-data` (`erase_data()` in `app.py`) requires `{"confirm": "ERASE_ALL_DATA"}` in body; requests without it return 400. A pre-erase snapshot writes to `data/auto_backup/` before wiping. **Do not expose this app to an untrusted network.**
+**No authentication exists.** Single-user local app. `POST /erase-data` (`erase_data()` in `app.py`) requires `{"confirm": "ERASE_ALL_DATA"}` in body; requests without it return 400. It also requires the current generation, checked after the database checks and before the snapshot. A pre-erase snapshot writes to `data/auto_backup/` before wiping. **Do not expose this app to an untrusted network.**
 
 ## Filename sanitization
 `utils/export_utils.py` has `sanitize_filename()` to strip path traversal and dangerous characters from export filenames.

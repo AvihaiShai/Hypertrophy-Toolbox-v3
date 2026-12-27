@@ -12,11 +12,11 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1393** |
+| Playwright tests (chromium) | **1401** |
 | Playwright spec files | **36** |
-| Required functional gate — `E2E Functional (Chromium)` | **1090** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **7721** across 205 files |
-| pytest test files (all) | **206** |
+| Required functional gate — `E2E Functional (Chromium)` | **1093** tests across 25 specs |
+| pytest collected nodes (deterministic subset) | **8048** across 209 files |
+| pytest test files (all) | **210** |
 | JS unit cases (Vitest) | **834** across 30 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
 
@@ -29,10 +29,10 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `accessibility.spec.ts` | 68 | yes |
 | `api-integration.spec.ts` | 58 | yes |
 | `body-composition.spec.ts` | 20 | yes |
-| `browser-navigation-state.spec.ts` | 24 | yes |
+| `browser-navigation-state.spec.ts` | 25 | yes |
 | `dark-mode.spec.ts` | 12 | yes |
 | `empty-states.spec.ts` | 17 | yes |
-| `erase-flow.spec.ts` | 40 | — |
+| `erase-flow.spec.ts` | 41 | — |
 | `error-handling.spec.ts` | 13 | yes |
 | `exercise-catalog-fetch.spec.ts` | 2 | — |
 | `exercise-interactions.spec.ts` | 36 | yes |
@@ -45,14 +45,14 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `nav-dropdown.spec.ts` | 44 | yes |
 | `profile-native-geometry.spec.ts` | 3 | — |
 | `profile-review-state.spec.ts` | 24 | — |
-| `program-backup.spec.ts` | 93 | — |
+| `program-backup.spec.ts` | 97 | — |
 | `progression.spec.ts` | 87 | yes |
 | `replace-exercise-errors.spec.ts` | 3 | yes |
 | `smoke-navigation.spec.ts` | 37 | yes |
 | `summary-pages.spec.ts` | 42 | yes |
 | `superset-edge-cases.spec.ts` | 17 | yes |
 | `ui-hardening.spec.ts` | 48 | yes |
-| `user-profile.spec.ts` | 58 | yes |
+| `user-profile.spec.ts` | 60 | yes |
 | `validation-boundary.spec.ts` | 31 | yes |
 | `visual-baseline-thumbnails.spec.ts` | 18 | — |
 | `visual-field-separator.spec.ts` | 48 | yes |
@@ -155,6 +155,9 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_filter_values.py` | 8 |
 | `tests/test_frame_routes_runner.py` | 10 |
 | `tests/test_free_exercise_db_mapping.py` | 86 |
+| `tests/test_generation_concurrency.py` | 34 |
+| `tests/test_generation_enforcement.py` | 74 |
+| `tests/test_generation_route_matrix.py` | 183 |
 | `tests/test_guard_destructive_command.py` | env-dependent |
 | `tests/test_guard_scheduling.py` | 1 |
 | `tests/test_harness_isolation.py` | 3 |
@@ -179,7 +182,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_page_generation_contract.py` | 7 |
 | `tests/test_pattern_coverage.py` | 24 |
 | `tests/test_phase3_features.py` | 19 |
-| `tests/test_plan_edit_receipts.py` | 32 |
+| `tests/test_plan_edit_receipts.py` | 37 |
 | `tests/test_plan_generator.py` | 56 |
 | `tests/test_plan_generator_eligibility.py` | 7 |
 | `tests/test_plan_generator_refactor_contracts.py` | 6 |
@@ -276,6 +279,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_workout_validation.py` | 117 |
 | `tests/test_worktree_ci_contracts.py` | 12 |
 | `tests/test_worktree_environment_preflight.py` | 72 |
+| `tests/test_write_guard.py` | 31 |
 | `tests/test_youtube_video_id.py` | 41 |
 
 ## Vitest test files
