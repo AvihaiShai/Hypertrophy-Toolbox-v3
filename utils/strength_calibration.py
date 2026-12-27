@@ -20,8 +20,9 @@ MVP scope and guarantees
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, Literal, Optional, Protocol
 
 from utils.database import DatabaseHandler, upsert_user_profile_lift
 from utils.errors import ValidationError
@@ -187,6 +188,37 @@ def get_learned_calibration(
         "SELECT * FROM learned_strength_calibrations WHERE exercise_name = ? COLLATE NOCASE",
         (exercise_name_for_lookup(exercise_name, db),),
     )
+
+
+class _RecomputeCalibration(Protocol):
+    def __call__(
+        self, exercise_name: str, /, *, db: DatabaseHandler, commit: Literal[False]
+    ) -> object: ...
+
+
+def reconcile_removed_logs(
+    exercise_names: Iterable[str], *, db: DatabaseHandler, recompute: _RecomputeCalibration
+) -> None:
+    """Refresh existing learned rows after the caller removes part of the log.
+
+    Pass names captured from the affected logs before deletion, across all
+    routines. The caller owns the transaction and must roll back on failure.
+    Even with suggestions off, keep existing rows current without reviving
+    a manual reset.
+    """
+    if not db.connection.in_transaction:
+        raise RuntimeError("Reconciling learned strength requires an open transaction")
+
+    # Resolve the full batch before writing. Deduplicate by stored spelling
+    # so case and whitespace follow the estimator's exact lookup rules.
+    affected: dict[str, None] = {}
+    for name in dict.fromkeys(exercise_names):
+        row = get_learned_calibration(name, db=db)
+        if row is not None:
+            affected[row["exercise_name"]] = None
+
+    for name in affected:
+        recompute(name, db=db, commit=False)
 
 
 def list_learned_calibrations(*, db: DatabaseHandler) -> list[dict[str, Any]]:
