@@ -182,6 +182,7 @@ _SCIENTIFIC = {
     "External Obliques": "Obliques", "Trapezius": "Upper / Lower Trapezius",
     "Upper Traps": "Upper Trapezius", "Middle-Traps": detail_name("traps-middle"),
     "Hip-Adductors": "Hip Adductors",
+    "Quadriceps": "Rectus Femoris / Outer Quadricep",
     "Hamstrings": "Lateral / Medial Hamstrings", "Calves": "Gastrocnemius / Soleus",
 }
 
@@ -192,11 +193,16 @@ _ROLE_DETAILS = {
     "Upper Chest": ("upper-pectoralis", "pectoralis-major-clavicular"),
     "Gluteus Maximus": ("gluteus-maximus",),
     "Biceps": ("long-head-bicep", "short-head-bicep", "biceps-brachii"),
-    "Abs/Core": ("upper-abdominals", "lower-abdominals"),
-    "Forearms": ("wrist-flexors", "wrist-extensors"),
     "Upper Traps": ("upper-trapezius",),
     "Lower Back": ("lowerback",),
     "Erector Spinae": ("erector-spinae",),
+}
+
+# These display restrictions do not narrow legacy role searches.
+_PLAN_DETAILS = {
+    **_ROLE_DETAILS,
+    "Abs/Core": ("upper-abdominals", "lower-abdominals"),
+    "Forearms": ("wrist-flexors", "wrist-extensors"),
 }
 
 # Only roles that historically displayed finer detail can replace their
@@ -238,8 +244,6 @@ def scientific_name(role: str) -> str:
 # predate catalog alias resolution and remain separate from the picker.
 SCIENTIFIC_CAPTIONS = {name: scientific_name(name) for name in CATALOG_ROLES.names}
 SCIENTIFIC_CAPTIONS.update({
-    # Excel historically expands this caption while pages say Quadriceps.
-    "Quadriceps": "Rectus Femoris / Outer Quadricep",
     "Erectors": scientific_name("Erector Spinae"),
     "Lats": detail_name("lats"),
     "Glutes": "Gluteus Maximus / Medius",
@@ -254,7 +258,7 @@ def exercise_label_data() -> dict:
         parent = ROLE_GROUP.get(name)
         details = ()
         if parent and name in _DETAIL_CAPTIONS:
-            details = _ROLE_DETAILS.get(name, GROUPS[parent].details)
+            details = _PLAN_DETAILS.get(name, GROUPS[parent].details)
         roles[name] = {"group": parent, "scientific": scientific_name(name), "details": details}
     return {
         "groups": {key: {"label": group.label, "side": group.side} for key, group in GROUPS.items()},

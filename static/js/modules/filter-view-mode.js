@@ -142,14 +142,19 @@
     }
 
     /** Preserve separators and unknown text in a catalog list. */
-    function transformIsolatedMuscleDisplay(value, mode = null) {
+    function transformIsolatedMuscleDisplay(value, mode = null, { distinctGroups = false } = {}) {
         if (!value) return '';
         const simple = (mode || getViewMode()) === 'simple';
-        return value.replace(/[^,;]+/g, token => {
+        const seen = simple && distinctGroups ? new Set() : null;
+        return value.replace(/(^|[,;])([^,;]+)/g, (match, separator, token) => {
             const row = isolated[detailKey(token)];
-            if (!row) return token;
+            if (!row) return match;
             const label = simple ? SIMPLE_MUSCLES[row.group]?.label : row.label;
-            return token.replace(token.trim(), label ?? row.label);
+            if (seen && label) {
+                if (seen.has(row.group)) return '';
+                seen.add(row.group);
+            }
+            return separator + token.replace(token.trim(), label ?? row.label);
         });
     }
 

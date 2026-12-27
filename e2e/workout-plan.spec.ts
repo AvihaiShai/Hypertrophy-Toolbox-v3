@@ -558,7 +558,7 @@ test.describe('Workout Plan Page', () => {
     const cases = [
       ['Cable Neck Flexion', 'Primary', 'Neck', 'Neck'],
       ['Barbell Situp', 'Primary', 'Abs', 'Upper / Lower Abdominals'],
-      ['Barbell Curtsy Lunge', 'Primary', 'Quads', 'Quadriceps'],
+      ['Barbell Curtsy Lunge', 'Primary', 'Quads', 'Rectus Femoris / Outer Quadricep'],
       ['Cable Hip Adduction', 'Primary', 'Adductors', 'Hip Adductors'],
       ['Barbell Hip Thrust', 'Tertiary', 'Lower Back', 'Erector Spinae'],
       ['TRX Y Raise', 'Tertiary', 'Middle Traps', 'Middle Trapezius'],
@@ -575,6 +575,8 @@ test.describe('Workout Plan Page', () => {
           .toHaveText(advanced ? scientific : simple);
       }
     }
+    const situp = planRows(page).filter({ hasText: 'Barbell Situp' });
+    await expect(situp.locator('[data-label="Isolated Muscles"] .plan-group-value')).toHaveText('Rectus Abdominis');
     const lunge = planRows(page).filter({ hasText: 'Barbell Curtsy Lunge' });
     await expect(lunge.locator('[data-label="Secondary Muscle"] .plan-group-value')).toHaveText('Gluteus Maximus');
     await expect(lunge.locator('[data-label="Isolated Muscles"] .plan-group-value')).toHaveText('Gluteus Medius');
@@ -3438,7 +3440,7 @@ const UNGROUPED_TEXT: Record<string, {
     simple: [
       ['Primary Muscle', 'Chest'],
       ['Secondary Muscle', 'Triceps'],
-      ['Isolated Muscles', 'Chest; Triceps; Triceps'],
+      ['Isolated Muscles', 'Chest; Triceps'],
     ],
     advanced: [
       ['Primary Muscle', 'Upper / Lower Pectoralis'],

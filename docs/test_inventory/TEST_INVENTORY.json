@@ -256,7 +256,7 @@
     "total_tests": 1427
   },
   "pytest": {
-    "collected_deterministic": 8119,
+    "collected_deterministic": 8120,
     "deterministic_files": 211,
     "environment_dependent_files": [
       {
@@ -523,7 +523,7 @@
       },
       {
         "file": "tests/test_exercise_labels.py",
-        "tests": 70
+        "tests": 71
       },
       {
         "file": "tests/test_exercise_manager.py",
@@ -4601,6 +4601,10 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "Scientific detail on the Plan table > shows each known group once in first-seen order only on the Simple Plan detail line"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
         "name": "grouped Plan table cells > edits Min Rep inside the Reps cell under its own label and saves only that field"
       },
       {
@@ -4819,11 +4823,11 @@
         "file": "static/js/modules/__tests__/workout-plan-state.test.js"
       },
       {
-        "cases": 26,
+        "cases": 27,
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 892,
+    "total_cases": 893,
     "total_files": 33
   }
 }

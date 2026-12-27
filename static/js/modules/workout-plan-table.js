@@ -104,7 +104,7 @@ export function transformMuscleDisplay(value, type = 'primary', isolatedMuscles 
     }
 
     if (type === 'isolated') {
-        return window.FilterViewMode.transformIsolatedMuscleDisplay(value);
+        return window.FilterViewMode.transformIsolatedMuscleDisplay(value, null, { distinctGroups: true });
     }
 
     // In scientific mode, try to show isolated muscle detail for primary muscle

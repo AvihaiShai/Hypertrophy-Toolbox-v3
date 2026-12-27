@@ -179,6 +179,17 @@ describe('Scientific detail on the Plan table', () => {
             .toEqual(['Lateral Head Triceps', 'Other <custom>', 'Plate <small>', 'N/A', 'N/A', 'N/A']);
     });
 
+    it('shows each known group once in first-seen order only on the Simple Plan detail line', () => {
+        const details = 'Lateral Head Triceps; Chest, medial-head-triceps; Other; Other';
+        window.FilterViewMode.setViewMode('simple');
+        expect(transformMuscleDisplay(details, 'isolated')).toBe('Triceps; Chest; Other; Other');
+        expect(window.FilterViewMode.transformIsolatedMuscleDisplay(details))
+            .toBe('Triceps; Chest, Triceps; Other; Other');
+        window.FilterViewMode.setViewMode('advanced');
+        expect(transformMuscleDisplay(details, 'isolated'))
+            .toBe('Lateral Head Triceps; Chest, Medial Head Triceps; Other; Other');
+    });
+
     it('matches whole detail tokens across semicolons and commas', () => {
         const details = 'Chest; Lateral Head Triceps, medial-head-triceps';
         expect(transformMuscleDisplay('Triceps', 'primary', details)).toBe('Lateral Head Triceps, Medial Head Triceps');

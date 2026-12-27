@@ -59,6 +59,14 @@ def test_picker_resolves_exact_role_equipment_and_association_sets(client, mixed
     assert _picker_names(client, filters) == expected
 
 
+def test_abdominal_caption_rules_do_not_narrow_legacy_role_search():
+    from utils.filter_predicates import expand_simple_muscle_value
+
+    assert expand_simple_muscle_value("primary_muscle_group", "rectus-abdominis") == [
+        "Abs/Core", "Core", "Rectus Abdominis",
+    ]
+
+
 def test_october_original_equipment_at_advanced_gym_eligibility_boundary():
     # a578b8cc, DB blob da6e4b718073824abeae26e479aa6a2ce3d11524.
     # SELECT exercise_name, equipment FROM exercises ORDER BY exercise_name COLLATE BINARY
@@ -534,9 +542,7 @@ def test_page_vocabulary_matches_the_approved_views(client):
         entry = data["roles"][role]
         assert entry["group"] == parent
         assert (data["groups"][parent]["label"] if parent else role) == simple
-        assert entry["scientific"] == scientific
-        export = "Rectus Femoris / Outer Quadricep" if role == "Quadriceps" else scientific
-        assert transform_muscle_value(role, "advanced") == export
+        assert entry["scientific"] == transform_muscle_value(role, "advanced") == scientific
         assert all(data["isolated"][key]["group"] == parent for key in entry["details"])
     # These roles keep their Scientific group caption even when the row has
     # more specific details. Those still appear in the isolated-muscle list.
