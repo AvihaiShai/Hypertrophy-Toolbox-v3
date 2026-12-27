@@ -20,6 +20,7 @@ from utils.backup_execution_contract import MISSING_STYLE, check_execution_field
 from utils.database import DatabaseHandler
 from utils.errors import ValidationError
 from utils.logger import get_logger
+from utils.strength_calibration import delete_all_calibrations
 from utils.workout_validation import parse_workout_count, validate_workout_bounds
 
 logger = get_logger()
@@ -580,7 +581,7 @@ def restore_backup_with_counts(
     is refused (ADR-015), unless ``leave_out_item_ids`` names exactly the refused
     items: those are then left out and reported in ``invalid`` (#819). Otherwise
     this will:
-    1. Clear the current workout_log and user_selection entries
+    1. Clear the current workout_log, learned strength and user_selection entries
     2. Insert restorable backup items, skipping missing exercises and invalid bounds
 
     Args:
@@ -763,6 +764,8 @@ def restore_backup_with_counts(
             # Clear current active program (user_selection)
             # FK CASCADE from user_selection also clears workout_log; explicit DELETE documents intent.
             db.execute_query("DELETE FROM workout_log", commit=False)
+            # Restoring even a subset discards all history, including unlinked sets.
+            delete_all_calibrations(db=db)
             db.execute_query("DELETE FROM user_selection", commit=False)
 
             # One INSERT per row, never executemany. A missing style is written
@@ -773,6 +776,13 @@ def restore_backup_with_counts(
                     _restore_value(item, column) for column in insert_columns
                 )
                 db.execute_query(insert_sql, params, commit=False)
+            # An ignored deletion must not let the next score learn from old sets.
+            remaining = db.fetch_one(
+                "SELECT EXISTS (SELECT 1 FROM workout_log) "
+                "OR EXISTS (SELECT 1 FROM learned_strength_calibrations) AS found"
+            )
+            if remaining is None or remaining["found"]:
+                raise RuntimeError("Restore left history or learned strength behind")
             db.connection.commit()
         except sqlite3.Error:
             db.connection.rollback()

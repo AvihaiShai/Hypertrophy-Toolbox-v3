@@ -45,6 +45,8 @@ SELECT_SQL = "SELECT routine, exercise, superset_group FROM user_selection WHERE
 UNLINK_SQL = (
     "UPDATE user_selection SET superset_group = NULL WHERE superset_group = ? AND id != ?"
 )
+AFFECTED_SQL = "SELECT DISTINCT exercise FROM workout_log WHERE workout_plan_id = ?"
+LEARNED_SQL = "SELECT * FROM learned_strength_calibrations WHERE exercise_name = ? COLLATE NOCASE"
 DELETE_LOGS_SQL = "DELETE FROM workout_log WHERE workout_plan_id = ?"
 DELETE_ROW_SQL = "DELETE FROM user_selection WHERE id = ?"
 REMAINING_SQL = "SELECT id FROM user_selection WHERE routine = ? ORDER BY id"
@@ -432,18 +434,22 @@ class TestStatementScope:
         n = plan.target
         assert handler.calls == [
             ("fetch_one", SELECT_SQL, (n,)),
+            ("fetch_all", AFFECTED_SQL, (n,)),
             ("execute_query", DELETE_LOGS_SQL, (n,), False),
             ("execute_query", DELETE_ROW_SQL, (n,), False),
+            ("fetch_one", LEARNED_SQL, ("Bench Press",)),
             ("fetch_all", REMAINING_SQL, ("Push",)),
         ]
         assert handler.exit_exc == [None]
         assert _sql_trace(handler) == [
             "BEGIN IMMEDIATE",
             _bound(SELECT_SQL, n),
+            _bound(AFFECTED_SQL, n),
             *GENERATION_CHECK,
             _bound(DELETE_LOGS_SQL, n),
             *GENERATION_CHECK,
             _bound(DELETE_ROW_SQL, n),
+            _bound(LEARNED_SQL, "Bench Press"),
             _bound(REMAINING_SQL, "Push"),
             "COMMIT",
         ], TRACE_PLATFORM
@@ -464,8 +470,10 @@ class TestStatementScope:
         assert handler.calls == [
             ("fetch_one", SELECT_SQL, (n,)),
             ("execute_query", UNLINK_SQL, ("SS-A", n), False),
+            ("fetch_all", AFFECTED_SQL, (n,)),
             ("execute_query", DELETE_LOGS_SQL, (n,), False),
             ("execute_query", DELETE_ROW_SQL, (n,), False),
+            ("fetch_one", LEARNED_SQL, ("Bench Press",)),
             ("fetch_all", REMAINING_SQL, ("Push",)),
         ]
         assert handler.exit_exc == [None]
@@ -474,10 +482,12 @@ class TestStatementScope:
             _bound(SELECT_SQL, n),
             *GENERATION_CHECK,
             _bound(UNLINK_SQL, "SS-A", n),
+            _bound(AFFECTED_SQL, n),
             *GENERATION_CHECK,
             _bound(DELETE_LOGS_SQL, n),
             *GENERATION_CHECK,
             _bound(DELETE_ROW_SQL, n),
+            _bound(LEARNED_SQL, "Bench Press"),
             _bound(REMAINING_SQL, "Push"),
             "COMMIT",
         ], TRACE_PLATFORM

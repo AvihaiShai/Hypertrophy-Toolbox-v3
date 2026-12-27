@@ -400,7 +400,7 @@ def test_leave_out_restore_writes_only_the_rest(
     client, clean_db, exercise_factory, workout_plan_factory, workout_log_factory, monkeypatch
 ):
     """Positive control for the no-write assertions below, through the route: a leave-out that
-    goes ahead issues the transaction, both deletes and one INSERT per restorable row only."""
+    goes ahead clears history, learned strength and plan, then inserts only restorable rows."""
     backup_id, ids = _seed_mixed_backup(exercise_factory, workout_plan_factory, workout_log_factory)
     recorded = _record_execute_query(monkeypatch)
 
@@ -408,8 +408,11 @@ def test_leave_out_restore_writes_only_the_rest(
 
     assert response.status_code == 200, response.get_data(as_text=True)
     writes = _restore_write_statements(recorded)
-    assert writes[:3] == ["BEGIN IMMEDIATE", "DELETE FROM WORKOUT_LOG", "DELETE FROM USER_SELECTION"]
-    inserts = writes[3:]
+    assert writes[:4] == [
+        "BEGIN IMMEDIATE", "DELETE FROM WORKOUT_LOG",
+        "DELETE FROM LEARNED_STRENGTH_CALIBRATIONS", "DELETE FROM USER_SELECTION",
+    ]
+    inserts = writes[4:]
     assert len(inserts) == 2, "the left-out rows must not be inserted"
     assert all(statement.startswith("INSERT INTO USER_SELECTION") for statement in inserts)
 

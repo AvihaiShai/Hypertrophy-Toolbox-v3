@@ -1,7 +1,6 @@
 """Learned strength when plan actions discard logged history (#1065)."""
 
-from functools import partial
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pytest
 
@@ -17,17 +16,6 @@ def _score(db, name, weight, **fields):
         db, name, scored_weight=weight, scored_min_reps=6, scored_max_reps=8,
         scored_rir=2, **fields,
     )
-
-
-def _recompute(name, *, db, commit):
-    """Exercise the real scorer with the caller's commit policy.
-
-    The current scorer omits the commit argument. Supply its default only for
-    the duration of this callback until the writer itself accepts the flag.
-    """
-    assert commit is False
-    with patch.object(db, "execute_query", partial(db.execute_query, commit=commit)):
-        return calibration.update_calibration_for_exercise(name, db=db)
 
 
 @pytest.mark.parametrize("survivor", ["other_routine", "unlinked", "incomplete"])
@@ -52,7 +40,7 @@ def test_recompute_from_surviving_history_while_disabled(
         logs = db.fetch_all("SELECT exercise FROM workout_log WHERE workout_plan_id = ?", (plan,))
         db.execute_query("DELETE FROM workout_log WHERE workout_plan_id = ?", (plan,), commit=False)
         calibration.reconcile_removed_logs(
-            (row["exercise"] for row in logs), db=db, recompute=_recompute,
+            (row["exercise"] for row in logs), db=db,
         )
         assert db.connection.in_transaction
 
@@ -75,7 +63,7 @@ def test_recompute_from_surviving_history_while_disabled(
             assert (estimate["source"], estimate["weight"]) == ("learned", 82.5)
 
 
-def test_only_existing_affected_rows_once_with_catalog_spelling(clean_db, exercise_factory):
+def test_only_existing_affected_rows_once_with_catalog_spelling(clean_db, exercise_factory, monkeypatch):
     name = exercise_factory("Bench Press")
     padded = exercise_factory(" Bench Press ")
     reset = exercise_factory("Barbell Row")
@@ -90,10 +78,11 @@ def test_only_existing_affected_rows_once_with_catalog_spelling(clean_db, exerci
     def record(exercise, *, db, commit):
         calls.append((exercise, db, commit))
 
+    monkeypatch.setattr(calibration, "update_calibration_for_exercise", record)
     with plan_action_transaction() as transaction:
         calibration.reconcile_removed_logs(
             ["BENCH PRESS", name, " Bench press ", padded, reset, "Unknown", "  "],
-            db=transaction, recompute=record,
+            db=transaction,
         )
         assert calls == [(name, transaction, False), (padded, transaction, False)]
 
@@ -101,7 +90,7 @@ def test_only_existing_affected_rows_once_with_catalog_spelling(clean_db, exerci
 def test_requires_caller_transaction(clean_db):
     assert not clean_db.connection.in_transaction
     with pytest.raises(RuntimeError, match="transaction"):
-        calibration.reconcile_removed_logs(["Bench Press"], db=clean_db, recompute=_recompute)
+        calibration.reconcile_removed_logs(["Bench Press"], db=clean_db)
 
 
 def test_lookup_error_propagates_before_any_recompute(clean_db, exercise_factory, monkeypatch):
@@ -117,9 +106,10 @@ def test_lookup_error_propagates_before_any_recompute(clean_db, exercise_factory
 
     monkeypatch.setattr(calibration, "get_learned_calibration", fail_second)
     recompute = Mock()
+    monkeypatch.setattr(calibration, "update_calibration_for_exercise", recompute)
     with plan_action_transaction() as db:
         with pytest.raises(RuntimeError, match="lookup failed"):
-            calibration.reconcile_removed_logs([name, "Row"], db=db, recompute=recompute)
+            calibration.reconcile_removed_logs([name, "Row"], db=db)
         recompute.assert_not_called()
         assert db.connection.in_transaction
 
@@ -132,7 +122,7 @@ def _history(db):
 
 
 @pytest.mark.parametrize("failure", ["second_recompute", "later_operation"])
-def test_partial_and_completed_reconciliation_roll_back_with_logs(clean_db, exercise_factory, failure):
+def test_partial_and_completed_reconciliation_roll_back_with_logs(clean_db, exercise_factory, failure, monkeypatch):
     bench = exercise_factory("Bench Press")
     row = exercise_factory("Barbell Row")
     _score(clean_db, bench, 80)
@@ -141,17 +131,19 @@ def test_partial_and_completed_reconciliation_roll_back_with_logs(clean_db, exer
         assert calibration.update_calibration_for_exercise(name, db=clean_db)
     before = _history(clean_db)
     completed = []
+    original = calibration.update_calibration_for_exercise
 
     def recompute(name, *, db, commit):
         if completed and failure == "second_recompute":
             raise RuntimeError(failure)
-        _recompute(name, db=db, commit=commit)
+        original(name, db=db, commit=commit)
         completed.append(name)
 
+    monkeypatch.setattr(calibration, "update_calibration_for_exercise", recompute)
     with pytest.raises(RuntimeError, match=failure):
         with plan_action_transaction() as db:
             db.execute_query("DELETE FROM workout_log WHERE scored_weight = 110", commit=False)
-            calibration.reconcile_removed_logs([bench, row], db=db, recompute=recompute)
+            calibration.reconcile_removed_logs([bench, row], db=db)
             assert db.connection.in_transaction
             learned = calibration.get_learned_calibration(bench, db=db)
             assert learned is not None and learned["sample_count"] == 1
@@ -174,14 +166,14 @@ def test_removing_target_keeps_related_source_until_source_loses_evidence(clean_
 
     with plan_action_transaction() as db:
         db.execute_query("DELETE FROM workout_log WHERE exercise = ?", (target,), commit=False)
-        calibration.reconcile_removed_logs([target], db=db, recompute=_recompute)
+        calibration.reconcile_removed_logs([target], db=db)
     with DatabaseHandler() as check:
         assert calibration.get_learned_calibration(source, db=check) == original
         assert estimate_for_exercise(target, db=check)["source"] == "related_learned"
 
     with plan_action_transaction() as db:
         db.execute_query("DELETE FROM workout_log WHERE exercise = ?", (source,), commit=False)
-        calibration.reconcile_removed_logs([source], db=db, recompute=_recompute)
+        calibration.reconcile_removed_logs([source], db=db)
     with DatabaseHandler() as check:
         assert estimate_for_exercise(target, db=check)["source"] != "related_learned"
         assert calibration.get_calibration_dashboard(db=check)["learned"] == []
