@@ -8,6 +8,10 @@ import {
   LONG_EXERCISE, LONG_EXERCISE_READINGS, PROFILE_LEARNED_LABELS, serveProfileDashboard,
 } from './profile-view-fixture';
 import { addPlanRow, BENCH, loadPlan, planData, ROUTINE_A } from './workout-plan-fixture';
+import { saveProfile } from './body-composition-fixture';
+import {
+  checkWarning, eraseInAnotherTab, expectRefused, missEraseNotice, openSettled, pinnedWrites, REAL_REFUSAL, STALE,
+} from './stale-tab';
 import {
   type Lift, type Promotion, BENCH_KEY, LIFTS, PROMOTE, RESET, SQUAT_KEY,
   clearScoredFixture, confirmFrom, dashboard, expectLift, expectedHttpError, expectedNetworkFailure,
@@ -2440,6 +2444,70 @@ test.describe('Per-hand reference lift pairs (#978)', () => {
       await expectLift(page, total);
     });
   });
+});
+
+guardedTest.describe('Profile left open across Erase All Data (#1029)', () => {
+  guardedTest.use({ consoleAllowlist: { expected: [REAL_REFUSAL] } });
+  const PROFILE = '/api/user_profile';
+  const demographics = ['gender', 'age', 'height', 'weight'];
+  const pill = (page: Page) => page.locator('#profile-demographics-form [data-autosave-status]');
+
+  async function expectStored(tab: Page, expected: [string, number, number, number]) {
+    await openSettled(tab, ROUTES.USER_PROFILE);
+    const values = await Promise.all(demographics.map(id => tab.locator('#profile-' + id).inputValue()));
+    expect([values[0], ...values.slice(1).map(Number)]).toEqual(expected);
+  }
+
+  for (const sent of ['after', 'before'] as const) {
+    guardedTest(`an age edit sent ${sent} the erase cannot bring the old profile back`, async ({ page }) => {
+      await saveProfile(page.request, { gender: 'M', age: 34, height_cm: 180, weight_kg: 80 });
+      await missEraseNotice(page);
+      await openSettled(page, ROUTES.USER_PROFILE);
+      const writes = pinnedWrites(page);
+      const waiting = signal();
+      const deliver = signal();
+      if (sent === 'before') {
+        // Hold the save in front of the server. It arrives only after the new profile is saved.
+        await page.route('**' + PROFILE, async route => {
+          waiting.release();
+          await deliver.reached;
+          await route.continue();
+        }, { times: 1 });
+        await page.locator('#profile-age').fill('35');
+        await waiting.reached;
+      }
+      try {
+        const tab = await eraseInAnotherTab(page);
+        await openSettled(tab, ROUTES.USER_PROFILE);
+        await tab.locator('#profile-gender').selectOption('F');
+        for (const [id, value] of [['age', '40'], ['height', '165'], ['weight', '60']]) {
+          await tab.locator('#profile-' + id).fill(value);
+        }
+        await expect(pill(tab)).toHaveAttribute('data-autosave-status', 'saved');
+        await expectStored(tab, ['F', 40, 165, 60]);
+
+        await expectRefused(page, 'POST ' + PROFILE, async () => {
+          if (sent === 'before') deliver.release();
+          else await page.locator('#profile-age').fill('35');
+        });
+        await checkWarning(page);
+        await expect(pill(page)).toHaveAttribute('data-autosave-status', 'error');
+        await expect(pill(page)).toContainText(STALE);
+        await expect(pill(page).locator('[data-autosave-retry]')).toBeDisabled();
+        await page.locator('#profile-demographics-form').evaluate((form: HTMLFormElement) => form.requestSubmit());
+        await expectStored(tab, ['F', 40, 165, 60]);
+
+        const fresh = await page.context().newPage();
+        await expectStored(fresh, ['F', 40, 165, 60]);
+        await fresh.locator('#profile-age').fill('41');
+        await expect(pill(fresh)).toHaveAttribute('data-autosave-status', 'saved');
+        await expectStored(tab, ['F', 41, 165, 60]);
+        expect(writes, 'the refused save is never sent again').toEqual(['POST ' + PROFILE]);
+      } finally {
+        deliver.release();
+      }
+    });
+  }
 });
 
 test.describe('Motion acceptance · Profile disclosure and body-map focus', () => {

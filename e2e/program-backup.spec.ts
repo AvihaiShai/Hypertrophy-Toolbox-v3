@@ -24,8 +24,151 @@ import { requireIsolatedFixtureServer } from './body-composition-fixture';
 import { moreButton } from './workout-plan-redesign';
 import { BACKUP_FIELDS, readSmallTable } from './body-backup-table';
 import { LONG_EXERCISE } from './workout-plan-fixture';
+import {
+  checkWarning, eraseInAnotherTab, expectRefused, missEraseNotice, openSettled, pinnedWrites, REAL_REFUSAL,
+  refreshFromWarning, startEmpty, writeReply,
+} from './stale-tab';
 
 test.beforeAll(({}, { config }) => requireIsolatedFixtureServer(config));
+
+guardedTest.describe('Backup Center left open across Erase All Data (#1029)', () => {
+  guardedTest.use({ consoleAllowlist: { expected: [REAL_REFUSAL] } });
+
+  /** The first backup of an empty library, selected in a tab that will miss the erase. */
+  async function openOldBackup(page: Page) {
+    await startEmpty(page.request);
+    await setPlan(page.request, [backupRow('Bench Press', 72)]);
+    const before = await makeSnapshot(page.request, 'Before reset', 'Old library');
+    await missEraseNotice(page);
+    await openSettled(page, ROUTES.BACKUP);
+    await selectBackup(page, before);
+    return before;
+  }
+
+  /** Save through the page of `tab`. The list must then hold exactly one more backup. */
+  async function saveBackup(tab: Page, name: string) {
+    const known = await library(tab.request);
+    await openSettled(tab, ROUTES.BACKUP);
+    await tab.locator('#backup-center-name').fill(name);
+    const saved = writeReply(tab, 'POST ' + backupApi);
+    await tab.locator('#backup-center-save-submit').click();
+    expect((await saved).ok()).toBe(true);
+    const added = (await library(tab.request)).filter(({ id }) => !known.some(old => old.id === id));
+    expect(added).toHaveLength(1);
+    return detail(tab.request, added[0].id);
+  }
+
+  async function eraseAndSaveNew(page: Page, before: Backup) {
+    const tab = await eraseInAnotherTab(page);
+    await setPlan(page.request, [backupRow('Bench Press', 85)]);
+    const after = await saveBackup(tab, 'After reset');
+    expect(after, 'the new backup reuses the ID that the old tab still shows').toMatchObject({
+      id: before.id, name: 'After reset', items: [{ exercise: 'Bench Press', weight: 85 }],
+    });
+    return after;
+  }
+
+  async function freshBackupPage(page: Page, backup: Backup) {
+    const fresh = await page.context().newPage();
+    await openSettled(fresh, ROUTES.BACKUP);
+    await selectBackup(fresh, backup);
+    return fresh;
+  }
+
+  guardedTest('an old Delete confirmation is refused and the new backup with the same ID stays', async ({ page }) => {
+    const before = await openOldBackup(page);
+    await launchAction(page, 'delete', before);
+    const after = await eraseAndSaveNew(page, before);
+    const saved = await library(page.request);
+    const writes = pinnedWrites(page);
+    const write = 'DELETE ' + backupPath(before.id);
+
+    await expect(panel(page)).toContainText('Before reset');
+    await expectRefused(page, write, () => confirm(page).click());
+    await checkWarning(page);
+    expect(await library(page.request)).toEqual(saved);
+    expect(await detail(page.request, after.id)).toEqual(after);
+    await refreshFromWarning(page);
+    await expect(records(page)).toHaveCount(1);
+    await expect(record(page, after.id)).toContainText('After reset');
+
+    const fresh = await freshBackupPage(page, after);
+    await launchAction(fresh, 'delete', after);
+    const deleted = writeReply(fresh, write);
+    await confirm(fresh).click();
+    expect((await deleted).ok()).toBe(true);
+    await expect(records(fresh)).toHaveCount(0);
+    expect(await library(page.request)).toEqual([]);
+    expect(writes).toEqual([write]);
+  });
+
+  guardedTest('an old Restore confirmation is refused and the new plan and log stay', async ({ page }) => {
+    const before = await openOldBackup(page);
+    await launchAction(page, 'restore', before);
+    const after = await eraseAndSaveNew(page, before);
+    const { plan, log } = await setPlanAndLog(page.request, [backupRow('Bench Press', 101)]);
+    expect(log).toHaveLength(1);
+    const writes = pinnedWrites(page);
+    const write = 'POST ' + restorePath(before.id);
+
+    await expect(panel(page)).toContainText('Before reset');
+    await expectRefused(page, write, () => confirm(page).click());
+    await checkWarning(page);
+    await expect(result(page)).toBeHidden();
+    expect(await readPlan(page.request)).toEqual(plan);
+    expect(await readLog(page.request)).toEqual(log);
+    expect(await detail(page.request, after.id)).toEqual(after);
+    await refreshFromWarning(page);
+
+    const fresh = await freshBackupPage(page, after);
+    await launchAction(fresh, 'restore', after);
+    const restored = writeReply(fresh, write);
+    await confirm(fresh).click();
+    expect((await restored).ok()).toBe(true);
+    await expect(result(fresh)).toBeVisible();
+    expectPlanRows(await readPlan(page.request), after.items);
+    expect(await readLog(page.request)).toEqual([]);
+    expect(writes).toEqual([write]);
+  });
+
+  guardedTest('an old rename is refused and the new backup keeps its name', async ({ page }) => {
+    const before = await openOldBackup(page);
+    await page.locator('#backup-detail-edit-name').click();
+    await page.locator('#backup-detail-name-input').fill('Old draft');
+    const after = await eraseAndSaveNew(page, before);
+    const writes = pinnedWrites(page);
+    const write = 'PATCH ' + backupPath(before.id);
+
+    await expectRefused(page, write, () => page.locator('#backup-detail-name-save').click());
+    await checkWarning(page);
+    expect(await detail(page.request, after.id)).toEqual(after);
+    await refreshFromWarning(page);
+    await expect(record(page, after.id)).toContainText('After reset');
+
+    const fresh = await freshBackupPage(page, after);
+    await fresh.locator('#backup-detail-edit-name').click();
+    await fresh.locator('#backup-detail-name-input').fill('Renamed after reset');
+    const renamed = writeReply(fresh, write);
+    await fresh.locator('#backup-detail-name-save').click();
+    expect((await renamed).ok()).toBe(true);
+    expect(await detail(page.request, after.id)).toEqual({ ...after, name: 'Renamed after reset' });
+    expect(writes).toEqual([write]);
+  });
+
+  guardedTest('without an erase, an open Delete confirmation still works beside another tab', async ({ page }) => {
+    const before = await openOldBackup(page);
+    await launchAction(page, 'delete', before);
+    const other = await saveBackup(await page.context().newPage(), 'Saved in the other tab');
+    expect(other.id).not.toBe(before.id);
+
+    const deleted = writeReply(page, 'DELETE ' + backupPath(before.id));
+    await confirm(page).click();
+    expect((await deleted).ok()).toBe(true);
+    await expect(record(page, before.id)).toHaveCount(0);
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    expect((await library(page.request)).map(({ id }) => id)).toEqual([other.id]);
+  });
+});
 
 guardedTest('program restore keeps the settings chosen after the snapshot', async ({ page, request }) => {
   await setPlan(request, [backupRow('Bench Press', 80)]);

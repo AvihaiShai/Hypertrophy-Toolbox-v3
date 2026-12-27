@@ -1,8 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { realpathSync, statSync } from 'node:fs';
+import { readdirSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { addPlanRow, loadPlan, planData, ROUTINE_A, SQUAT } from './workout-plan-fixture';
+import {
+  checkWarning, eraseInAnotherTab, expectRefused, missEraseNotice, pinnedWrites, REAL_REFUSAL,
+  refreshFromWarning, STALE, startEmpty, writeReply,
+} from './stale-tab';
+import { addPlanRow, BENCH, loadPlan, planData, ROUTINE_A, SQUAT } from './workout-plan-fixture';
 import type { Locator, Page, Route, TestInfo } from '@playwright/test';
 import { test, expect } from './console-guard';
 import { ROUTES } from './fixtures';
@@ -418,6 +422,46 @@ test.describe('Generation refusal during Erase', () => {
     await openErase(page);
     await cancelErase(page).click();
     expect(sent).toHaveLength(1);
+  });
+});
+
+test.describe('Home confirmation left open across another erase (#1029)', () => {
+  test.use({ consoleAllowlist: { expected: [REAL_REFUSAL] } });
+  test('the server refuses the old confirmation, keeps the new data and a refreshed Home can erase', async ({ page, baseURL }, info) => {
+    const { database } = await verifyScratchServer(page, baseURL, info);
+    const recoveryFiles = () => readdirSync(path.join(path.dirname(database), 'auto_backup')).sort();
+    await startEmpty(page.request);
+    await addPlanRow(page.request, ROUTINE_A, SQUAT);
+    await missEraseNotice(page);
+    await loadHome(page, baseURL!, 1440, 900, 'light');
+    await openErase(page);
+    await eraseInAnotherTab(page);
+    expect(await planData(page.request)).toEqual([]);
+    await addPlanRow(page.request, ROUTINE_A, BENCH, { weight: 101 });
+    const saved = await planData(page.request);
+    const files = recoveryFiles();
+    expect(files.length).toBeGreaterThan(0);
+    const writes = pinnedWrites(page);
+
+    await eraseModalTransition(page, 'hidden', () =>
+      expectRefused(page, 'POST /erase-data', () => confirmErase(page).click()));
+    await checkWarning(page, 'Nothing was erased by this request. ' + STALE);
+    await expect(eraseReceipt(page)).toHaveCount(0);
+    await expect(eraseUnknown(page)).toHaveCount(0);
+    await expect(eraseBanner(page)).toHaveCount(0);
+    await expect(page.locator('#successToast')).toBeHidden();
+    expect(await planData(page.request)).toEqual(saved);
+    expect(recoveryFiles(), 'a refused erase neither adds nor removes a recovery file').toEqual(files);
+    expect(writes).toEqual(['POST /erase-data']);
+
+    await refreshFromWarning(page);
+    await openErase(page);
+    const erased = writeReply(page, 'POST /erase-data');
+    await confirmErase(page).click();
+    expect((await erased).status()).toBe(200);
+    await expect(eraseReceipt(page)).toBeVisible();
+    expect(await planData(page.request)).toEqual([]);
+    expect(writes).toEqual(['POST /erase-data', 'POST /erase-data']);
   });
 });
 
