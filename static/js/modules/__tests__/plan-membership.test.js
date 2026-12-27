@@ -206,7 +206,22 @@ describe('an edit that timed out (#909)', () => {
         ]) await expect(edit(url, payload)).rejects.toMatchObject(paused);
         expect(transport.post.mock.calls.map(([url]) => url)).toEqual([starter]);
         expect(transport.get, 'a refused removal has no receipt to look up').not.toHaveBeenCalled();
+        expect(finish).toHaveBeenCalledTimes(6);
         expect(finish.mock.calls.slice(1).every(([, ok, result]) => ok === false && result === 'refused')).toBe(true);
+    });
+
+    it.each([
+        ['a clear', ['/clear_workout_plan', null], ['/add_exercise', { routine: current }]],
+        ['an add', ['/add_exercise', { routine: current }], ['/clear_workout_plan', null]],
+    ])('never sends the edit queued behind a Starter Plan that %s made wait', async (_, first, last) => {
+        const hung = Promise.withResolvers();
+        transport.post.mockReturnValueOnce(hung.promise).mockResolvedValue({ data: {} });
+        const results = [edit(...first), edit(starter, overwrite), edit(...last)].map(sent => sent.catch(error => error));
+        await Promise.resolve();
+        expect(transport.post.mock.calls.map(([url]) => url)).toEqual([first[0]]);
+        hung.reject(timedOut);
+        expect(await Promise.all(results)).toEqual([timedOut, expect.objectContaining(paused), expect.objectContaining(paused)]);
+        expect(transport.post.mock.calls.map(([url]) => url)).toEqual([first[0]]);
     });
 
     it.each([

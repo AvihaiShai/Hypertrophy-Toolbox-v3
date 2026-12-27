@@ -137,18 +137,19 @@ describe('a profile save that timed out (#909)', () => {
     });
 
     it.each([
-        ['a lost reply', { code: 'NETWORK_ERROR', message: 'Failed to fetch' }, 'Save failed — Failed to fetch'],
-        ['a server error', { code: 'INTERNAL_ERROR', message: 'Failed to save' }, 'Save failed — Failed to save'],
-    ])('still sends the queued draft after %s, as before', async (_, failure, shown) => {
+        ['a lost reply', { code: 'NETWORK_ERROR', message: 'Failed to fetch' }],
+        ['a server error', { code: 'INTERNAL_ERROR', message: 'Failed to save' }],
+    ])('still sends the queued draft after %s, as before', async (_, failure) => {
         const first = Promise.withResolvers();
         const second = Promise.withResolvers();
         api.post.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
         await type('30');
+        await type('31');
+        expect(sent(), 'the newer draft waits for the first save').toEqual(['30']);
         first.reject(failure);
         await vi.advanceTimersByTimeAsync(0);
-        expect(text(demographics())).toBe(shown);
-        await type('31');
         expect(sent()).toEqual(['30', '31']);
+        expect(showToast).toHaveBeenCalledExactlyOnceWith('error', failure.message, { requestId: undefined });
         second.resolve({ ok: true });
         await vi.advanceTimersByTimeAsync(0);
         expect(status(demographics())).toBe('saved');

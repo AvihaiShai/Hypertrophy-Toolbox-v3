@@ -95,7 +95,12 @@ export async function postPlanEdit(url, payload, options) {
             throw error;
         }
     };
-    const request = wait ? wait.then(post, post) : post();
+    // An edit queued behind a refused one is refused with it. Sending it alone
+    // would still put it ahead of the request that timed out.
+    const request = wait ? wait.then(post, error => {
+        if (error === PAUSED) throw error;
+        return post();
+    }) : post();
     writes.add(request);
     if (kind === 'starter') starter = request;
     let response;
