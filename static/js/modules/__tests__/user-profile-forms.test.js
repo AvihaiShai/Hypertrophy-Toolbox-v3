@@ -136,6 +136,16 @@ describe('a profile save that timed out (#909)', () => {
         expect(text(demographics())).toBe(UNCONFIRMED);
     });
 
+    it('shows a failure that is not a timeout as failed, and a later edit saves by itself', async () => {
+        api.post.mockRejectedValueOnce({ code: 'NETWORK_ERROR', message: 'Failed to fetch' }).mockResolvedValue({ ok: true });
+        await type('30');
+        expect(status(demographics())).toBe('error');
+        expect(text(demographics())).toBe('Save failed — Failed to fetch');
+        await type('31');
+        expect(sent()).toEqual(['30', '31']);
+        expect(status(demographics())).toBe('saved');
+    });
+
     it.each([
         ['a lost reply', { code: 'NETWORK_ERROR', message: 'Failed to fetch' }],
         ['a server error', { code: 'INTERNAL_ERROR', message: 'Failed to save' }],

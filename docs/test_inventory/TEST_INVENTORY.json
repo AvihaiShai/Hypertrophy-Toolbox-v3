@@ -2725,6 +2725,10 @@
       },
       {
         "file": "static/js/modules/__tests__/user-profile-forms.test.js",
+        "name": "a profile save that timed out (#909) > shows a failure that is not a timeout as failed, and a later edit saves by itself"
+      },
+      {
+        "file": "static/js/modules/__tests__/user-profile-forms.test.js",
         "name": "a profile save that timed out (#909) > still sends the queued draft after a lost reply, as before"
       },
       {
@@ -4695,7 +4699,7 @@
         "file": "static/js/modules/__tests__/user-profile-data.test.js"
       },
       {
-        "cases": 5,
+        "cases": 6,
         "file": "static/js/modules/__tests__/user-profile-forms.test.js"
       },
       {
@@ -4743,7 +4747,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 875,
+    "total_cases": 876,
     "total_files": 32
   }
 }
