@@ -2733,7 +2733,23 @@
       },
       {
         "file": "static/js/modules/__tests__/user-profile-forms.test.js",
+        "name": "a profile save that timed out (#909) > saves a draft typed during a Retry once that Retry is confirmed"
+      },
+      {
+        "file": "static/js/modules/__tests__/user-profile-forms.test.js",
         "name": "a profile save that timed out (#909) > shows a failure that is not a timeout as failed, and a later edit saves by itself"
+      },
+      {
+        "file": "static/js/modules/__tests__/user-profile-forms.test.js",
+        "name": "a profile save that timed out (#909) > stays paused after a Retry that the form itself refuses, until a Retry is confirmed"
+      },
+      {
+        "file": "static/js/modules/__tests__/user-profile-forms.test.js",
+        "name": "a profile save that timed out (#909) > stays paused after a Retry that the server refuses, until a Retry is confirmed"
+      },
+      {
+        "file": "static/js/modules/__tests__/user-profile-forms.test.js",
+        "name": "a profile save that timed out (#909) > stays paused when a Retry itself times out"
       },
       {
         "file": "static/js/modules/__tests__/user-profile-forms.test.js",
@@ -4707,7 +4723,7 @@
         "file": "static/js/modules/__tests__/user-profile-data.test.js"
       },
       {
-        "cases": 6,
+        "cases": 10,
         "file": "static/js/modules/__tests__/user-profile-forms.test.js"
       },
       {
@@ -4755,7 +4771,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 876,
+    "total_cases": 880,
     "total_files": 32
   }
 }

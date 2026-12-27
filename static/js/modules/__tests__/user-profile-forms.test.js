@@ -8,7 +8,9 @@ vi.mock('../page-generation.js', () => ({ generationBlocked: () => false, isGene
 vi.mock('../measurement-units.js', () => ({
     imperial: () => false,
     metricValue: input => (input.value === '' ? null : input.value),
-    profileRangeError: () => null,
+    // The real range check of the weight field, reduced to one rule.
+    profileRangeError: input => (input.name === 'weight_kg' && Number(input.value) > 300
+        ? 'Enter a weight between 30 and 300 kg.' : null),
     setMeasurement: vi.fn(),
     weightText: vi.fn(),
 }));
@@ -134,6 +136,86 @@ describe('a profile save that timed out (#909)', () => {
         await vi.advanceTimersByTimeAsync(60_000);
         expect(sent()).toEqual(['30']);
         expect(text(demographics())).toBe(UNCONFIRMED);
+    });
+
+    // The timed-out save may still be running, so only a confirmed Retry may end the pause.
+    async function pauseWithNewerDraft(newer) {
+        const first = Promise.withResolvers();
+        api.post.mockReturnValueOnce(first.promise);
+        await type('30');
+        await type(newer);
+        first.reject(timedOut);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(text(demographics())).toBe(UNCONFIRMED);
+    }
+
+    async function pressRetry() {
+        retry(demographics()).click();
+        await vi.advanceTimersByTimeAsync(0);
+    }
+
+    it('stays paused after a Retry that the form itself refuses, until a Retry is confirmed', async () => {
+        await pauseWithNewerDraft('31');
+        api.post.mockResolvedValue({ ok: true });
+        const weight = demographics().elements.weight_kg;
+        weight.value = '500';
+        await pressRetry();
+        expect(sent(), 'an invalid form sends nothing').toEqual(['30']);
+        expect(text(demographics())).toBe('Save failed — Enter a weight between 30 and 300 kg.');
+
+        weight.value = '80';
+        weight.dispatchEvent(new Event('input', { bubbles: true }));
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(sent(), 'correcting the field does not resume autosave').toEqual(['30']);
+        expect(text(demographics())).toBe(UNCONFIRMED);
+        expect(retry(demographics()).disabled).toBe(false);
+
+        await pressRetry();
+        expect(sent()).toEqual(['30', '31']);
+        expect(status(demographics())).toBe('saved');
+        await type('32');
+        expect(sent(), 'autosave resumes after the confirmed Retry').toEqual(['30', '31', '32']);
+    });
+
+    it('stays paused after a Retry that the server refuses, until a Retry is confirmed', async () => {
+        await pauseWithNewerDraft('105');
+        api.post.mockRejectedValueOnce({ code: 'VALIDATION_ERROR', message: 'age must be between 10 and 100' })
+            .mockResolvedValue({ ok: true });
+        await pressRetry();
+        expect(sent()).toEqual(['30', '105']);
+        expect(text(demographics())).toBe('Save failed — age must be between 10 and 100');
+
+        await type('31');
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(sent(), 'the corrected draft is not sent by itself').toEqual(['30', '105']);
+        expect(text(demographics())).toBe(UNCONFIRMED);
+
+        await pressRetry();
+        expect(sent()).toEqual(['30', '105', '31']);
+        expect(status(demographics())).toBe('saved');
+    });
+
+    it('stays paused when a Retry itself times out', async () => {
+        await pauseWithNewerDraft('31');
+        api.post.mockRejectedValueOnce(timedOut).mockResolvedValue({ ok: true });
+        await pressRetry();
+        expect(sent()).toEqual(['30', '31']);
+        expect(text(demographics())).toBe(UNCONFIRMED);
+        await type('32');
+        expect(sent()).toEqual(['30', '31']);
+    });
+
+    it('saves a draft typed during a Retry once that Retry is confirmed', async () => {
+        await pauseWithNewerDraft('31');
+        const second = Promise.withResolvers();
+        api.post.mockReturnValueOnce(second.promise).mockResolvedValue({ ok: true });
+        await pressRetry();
+        await type('32');
+        expect(sent(), 'nothing follows the Retry while it is unconfirmed').toEqual(['30', '31']);
+        second.resolve({ ok: true });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(sent()).toEqual(['30', '31', '32']);
+        expect(status(demographics())).toBe('saved');
     });
 
     it('shows a failure that is not a timeout as failed, and a later edit saves by itself', async () => {

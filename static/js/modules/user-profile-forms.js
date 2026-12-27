@@ -86,23 +86,25 @@ function postAutosave(form, endpoint, payload) {
     return api.post(endpoint, payload, AUTOSAVE_REQUEST_OPTIONS);
 }
 
-// Resolves to true when the save timed out, so it may still be stored later.
+// Resolves to 'saved', 'failed' or 'unconfirmed'. An unconfirmed save timed out,
+// so it may still be stored later.
 async function performSave(form, buildPayload, savePayload, isCurrent) {
     try {
         const outcome = await savePayload(buildPayload(form));
-        if (isCurrent()) setAutosaveStatus(form, outcome?.state ?? 'saved', outcome);
+        const state = outcome?.state ?? 'saved';
+        if (isCurrent()) setAutosaveStatus(form, state, outcome);
+        return state === 'saved' ? 'saved' : 'failed';
     } catch (error) {
         if (isGenerationError(error)) {
             if (isCurrent()) setAutosaveStatus(form, 'error', { message: error.message, retryDisabled: true });
-            return false;
+            return 'failed';
         }
         const message = error?.message || 'Unable to save profile section.';
         const unconfirmed = error?.timedOut === true;
         if (!unconfirmed && isCurrent()) setAutosaveStatus(form, 'error', { message: `Save failed — ${message}` });
         showToast('error', message, { requestId: error?.requestId });
-        return unconfirmed;
+        return unconfirmed ? 'unconfirmed' : 'failed';
     }
-    return false;
 }
 
 function bindAutosaveForm(form, buildPayload, endpoint, options = {}) {
@@ -117,7 +119,8 @@ function bindAutosaveForm(form, buildPayload, endpoint, options = {}) {
     let queued = false;
     let reserved = false;
     // A save that timed out can be stored after a newer one sent behind it.
-    // Keep the draft in the form and send nothing until the user asks.
+    // Keep the draft in the form and send only what the user asks for with
+    // Retry or Enter. Only such a save, once confirmed, resumes autosave.
     let paused = false;
     // The timer and queue can be cancelled while an older save is in flight.
     // Keep the displayed draft's revision independent of those scheduling flags.
@@ -135,8 +138,8 @@ function bindAutosaveForm(form, buildPayload, endpoint, options = {}) {
         timer = null;
     });
 
-    const flush = () => {
-        if (generationBlocked()) return;
+    const flush = (asked = false) => {
+        if (generationBlocked() || (paused && !asked)) return;
         if (inFlight || reserved) {
             queued = true;
             setAutosaveStatus(form, 'pending');
@@ -145,16 +148,23 @@ function bindAutosaveForm(form, buildPayload, endpoint, options = {}) {
         queued = false;
         const submitted = revision;
         inFlight = performSave(form, buildPayload, savePayload, () => revision === submitted)
-            .then(unconfirmed => {
+            .then(result => {
                 inFlight = null;
-                if (unconfirmed) {
+                const failedRetry = paused && result === 'failed';
+                if (result === 'unconfirmed' || failedRetry) {
                     paused = true;
                     queued = false;
                     clearTimeout(timer);
                     timer = null;
-                    setAutosaveStatus(form, 'error', { message: UNCONFIRMED_SAVE });
+                    // A refused Retry keeps its reason on screen unless the draft changed since.
+                    if (!failedRetry || revision !== submitted) {
+                        setAutosaveStatus(form, 'error', { message: UNCONFIRMED_SAVE });
+                    }
                     return;
                 }
+                // A draft typed during a confirmed Retry follows it.
+                if (paused && revision !== submitted) queued = true;
+                paused = false;
                 if (queued || timer !== null) setAutosaveStatus(form, 'pending');
                 resumeQueuedSave();
             });
@@ -181,11 +191,10 @@ function bindAutosaveForm(form, buildPayload, endpoint, options = {}) {
 
     const saveNow = () => {
         if (generationBlocked()) return;
-        paused = false;
         revision++;
         if (timer !== null) clearTimeout(timer);
         timer = null;
-        flush();
+        flush(true);
     };
 
     form.addEventListener('submit', event => {
