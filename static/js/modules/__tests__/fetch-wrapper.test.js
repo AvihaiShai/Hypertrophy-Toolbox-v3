@@ -162,6 +162,78 @@ describe('page generation', () => {
             await expect(pending).rejects.toMatchObject({ code: 'STALE_GENERATION' });
             expect(request.mock.calls.map(([url]) => url)).toEqual([endpoint, '/']);
         });
+
+        it.each(['deadline', 'caller'])('stops waiting for an unfinished probe at the %s and never sends the write', async by => {
+            vi.useFakeTimers();
+            const probe = Promise.withResolvers();
+            request.mockReturnValueOnce(probe.promise);
+            restore();
+            const caller = new AbortController();
+            const rejected = vi.fn();
+            wrapper.api.post(endpoint, { week_start: 'sunday' }, { timeout: 100, signal: caller.signal }).catch(rejected);
+            await vi.advanceTimersByTimeAsync(99);
+            expect(rejected).not.toHaveBeenCalled();
+            if (by === 'deadline') await vi.advanceTimersByTimeAsync(1);
+            else {
+                caller.abort(new DOMException('Cancelled by caller', 'AbortError'));
+                await vi.advanceTimersByTimeAsync(0);
+            }
+            // jsdom's DOMException is not an Error, so only a browser normalizes the caller's reason.
+            expect(rejected).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(by === 'deadline' ? {
+                code: 'NETWORK_ERROR',
+                message: 'The app did not reply in time. Reload the page to check the current data before trying again.',
+            } : { message: 'Cancelled by caller' }));
+            expect(showToast).toHaveBeenCalledTimes(by === 'deadline' ? 1 : 0);
+            expect(vi.getTimerCount()).toBe(0);
+            expect(document.getElementById('global-loading-indicator').classList.contains('active')).toBe(false);
+            // A probe that passes later cannot dispatch the abandoned write.
+            probe.resolve(new Response('', { headers: { [header]: generation } }));
+            await vi.advanceTimersByTimeAsync(0);
+            await page.beforeWrite();
+            expect(request.mock.calls.map(([url]) => url)).toEqual(['/']);
+        });
+
+        it('rejects at once for an already cancelled caller while a probe is unfinished', async () => {
+            request.mockReturnValueOnce(new Promise(() => {}));
+            restore();
+            const caller = new AbortController();
+            caller.abort(new DOMException('Cancelled before the call', 'AbortError'));
+            await expect(wrapper.api.post(endpoint, {}, { signal: caller.signal }))
+                .rejects.toMatchObject({ message: 'Cancelled before the call' });
+            expect(request.mock.calls.map(([url]) => url)).toEqual(['/']);
+        });
+
+        it.each([
+            ['an unchecked', () => Promise.reject(new TypeError('offline')), 'GENERATION_UNCHECKED'],
+            ['a stale', () => new Response('', { headers: { [header]: 'abcdef0123454789abcd0123456789ab' } }), 'STALE_GENERATION'],
+        ])('keeps the pause when %s probe settles after the deadline', async (_, settle, code) => {
+            vi.useFakeTimers();
+            const probe = Promise.withResolvers();
+            request.mockReturnValueOnce(probe.promise);
+            restore();
+            const rejected = vi.fn();
+            save().catch(rejected);
+            await vi.advanceTimersByTimeAsync(45_000);
+            expect(rejected).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'NETWORK_ERROR' }));
+            probe.resolve(settle());
+            await vi.advanceTimersByTimeAsync(0);
+            await expect(save()).rejects.toMatchObject({ code });
+            expect(request.mock.calls.map(([url]) => url)).toEqual(['/']);
+        });
+
+        it('reports a page that turns stale during the wait as stale, not as a timeout', async () => {
+            vi.useFakeTimers();
+            request.mockReturnValueOnce(new Promise(() => {}));
+            restore();
+            const rejected = vi.fn();
+            wrapper.api.post(endpoint, {}, { timeout: 100 }).catch(rejected);
+            await vi.advanceTimersByTimeAsync(50);
+            page.rejectGeneration({ code: 'STALE_GENERATION' }, '/api/backups');
+            await vi.advanceTimersByTimeAsync(50);
+            expect(rejected).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'STALE_GENERATION' }));
+            expect(showToast).not.toHaveBeenCalled();
+            expect(request.mock.calls.map(([url]) => url)).toEqual(['/']);
+        });
     });
 
     it.each([
@@ -318,6 +390,8 @@ describe('apiFetch deadlines', () => {
         sessionStorage.clear();
         document.body.replaceChildren();
         showToast.mockClear();
+        // Writes need the generation pin from templates/base.html to be sent at all.
+        document.head.innerHTML = '<meta name="ht-generation" content="0123456789ab4def8123456789abcdef">';
         ({ apiFetch: request } = await import('../fetch-wrapper.js'));
         transport = vi.spyOn(globalThis, 'fetch').mockImplementation(pending);
     });
@@ -325,6 +399,7 @@ describe('apiFetch deadlines', () => {
     afterEach(() => {
         vi.useRealTimers();
         vi.restoreAllMocks();
+        document.head.replaceChildren();
     });
 
     it('aborts a hung GET at 45 seconds and reports a network error with a toast', async () => {

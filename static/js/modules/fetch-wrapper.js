@@ -252,13 +252,17 @@ export async function apiFetch(url, options = {}) {
         updateLoadingIndicator();
     }
 
-    // The signal stops the transport. Race each wait as well, including backoff
-    // and body readers that might never report the abort.
+    // The signal stops the transport. Race each wait as well, including the
+    // generation check, backoff and body readers that might never report the abort.
     let onAbort;
     const aborted = new Promise((_, reject) => {
         onAbort = () => reject(signal.reason);
         signal.addEventListener('abort', onAbort, { once: true });
+        // No event fires for a signal that was cancelled before the call.
+        if (signal.aborted) onAbort();
     });
+    // An exit that never raced this promise must not report an unhandled rejection.
+    aborted.catch(() => {});
     const waitFor = task => Promise.race([task, aborted]);
     let retryTimer;
     let timedOut = false;
@@ -268,18 +272,20 @@ export async function apiFetch(url, options = {}) {
     }, timeout);
 
     try {
-        if (write) {
-            const pending = beforeWrite();
-            if (pending) await pending;
-            // A cached shell may lack both generation metadata and the
-            // current template's initialization landmarks.
-            if (!pageGeneration) {
-                rejectGeneration(UNAVAILABLE, url);
-                throw UNAVAILABLE;
-            }
-        }
         while (attempt <= retries) {
             try {
+                // Writes are never retried, so this runs once. The deadline and
+                // the caller's signal also bound the wait for a generation check.
+                if (write) {
+                    const pending = beforeWrite();
+                    if (pending) await waitFor(pending);
+                    // A cached shell may lack both generation metadata and the
+                    // current template's initialization landmarks.
+                    if (!pageGeneration) {
+                        rejectGeneration(UNAVAILABLE, url);
+                        throw UNAVAILABLE;
+                    }
+                }
                 if (attempt > 0) {
                     await waitFor(new Promise(resolve => {
                         retryTimer = setTimeout(resolve, retryDelay * attempt);

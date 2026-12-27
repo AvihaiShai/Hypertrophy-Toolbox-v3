@@ -317,6 +317,23 @@ describe('grouped Plan table cells', () => {
         expect(api.post).toHaveBeenCalledTimes(2);
     });
 
+    it.each([
+        ['sets', '4', 'NETWORK_ERROR', ['error', 'Could not confirm the update. Reload to check the saved values.']],
+        ['weight', '80', 'NETWORK_ERROR', ['error', 'Could not confirm the update. Reload to check the saved values.']],
+        ['sets', '4', 'DATABASE_ERROR', ['Failed to update exercise', true]],
+    ])('reports a %s edit that ends in %s %s once and keeps the shown value', async (field, value, code, toast) => {
+        api.post.mockRejectedValueOnce({ code, message: 'The app did not reply in time.' });
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        renderRow(planRow());
+        const shown = cell(field).textContent.trim();
+        edit(field, value).blur();
+        await flushPromises();
+        expect(api.post).toHaveBeenCalledTimes(1);
+        expect(showToast).toHaveBeenCalledExactlyOnceWith(...toast);
+        expect(cell(field).textContent.trim()).toBe(shown);
+        expect(cell(field).hasAttribute('aria-busy')).toBe(false);
+    });
+
     it('keeps the saved pair when an older swap returns its original prescription', async () => {
         vi.useFakeTimers();
         const swap = Promise.withResolvers();

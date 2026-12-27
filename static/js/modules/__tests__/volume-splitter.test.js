@@ -228,6 +228,31 @@ it('asks the user to check Volume History before repeating an unconfirmed delete
         'Could not confirm whether the plan was deleted. Reload the page and check Volume History first.');
 });
 
+it.each([
+    ['false', 'NETWORK_ERROR', 'Could not confirm whether the plan was activated. Check Volume History before trying again.'],
+    ['true', 'NETWORK_ERROR', 'Could not confirm whether the plan was deactivated. Check Volume History before trying again.'],
+    ['false', 'DATABASE_ERROR', 'Failed to activate plan.'],
+    ['true', 'DATABASE_ERROR', 'Failed to deactivate plan.'],
+])('reports an activity change (active %s) that ends in %s once and reloads Volume History', async (active, code, message) => {
+    apiMocks.post.mockRejectedValueOnce({ code });
+    const trigger = document.createElement('button');
+    trigger.className = 'activate-plan';
+    trigger.dataset.planId = '4';
+    trigger.dataset.active = active;
+    $('#history-body').appendChild(trigger);
+    apiMocks.get.mockClear();
+    trigger.click();
+    await flush();
+    expect(apiMocks.post).toHaveBeenCalledExactlyOnceWith(
+        `/api/volume_plan/4/${active === 'true' ? 'deactivate' : 'activate'}`, null,
+        expect.objectContaining({ showErrorToast: false, retries: 0 }));
+    expect(messageText()).toBe(message);
+    expect(shows()).toHaveLength(1);
+    // The shared afterEach accepts only calculation announcements.
+    strangerShows.add(shows()[0]);
+    expect(apiMocks.get).toHaveBeenCalledWith('/api/volume_history', expect.anything());
+});
+
 describe('T-1 region idempotence', () => {
     it('2a repeat failure keeps the same single node and does not rewrite text', async () => {
         clickCalculate();

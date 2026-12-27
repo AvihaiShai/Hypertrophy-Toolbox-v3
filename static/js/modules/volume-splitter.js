@@ -1311,7 +1311,10 @@ async function toggleActivePlan(planId, isActive) {
     } catch (error) {
         if (isGenerationError(error)) return;
         console.error('Error toggling active plan:', error);
-        showToast('error', isActive ? 'Failed to deactivate plan.' : 'Failed to activate plan.');
+        const change = isActive ? 'deactivate' : 'activate';
+        showToast('error', error.code === 'NETWORK_ERROR'
+            ? `Could not confirm whether the plan was ${change}d. Check Volume History before trying again.`
+            : `Failed to ${change} plan.`);
     } finally {
         settleActivity();
     }
