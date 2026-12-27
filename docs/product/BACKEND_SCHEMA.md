@@ -323,8 +323,10 @@ table with a fresh generation. It refuses an incompatible layout. Requests never
 
 The server captures the generation before page data is read and publishes it on uncached
 HTML in the `ht-generation` meta tag and `X-HT-Generation` response header. Pages can
-render without this metadata if unavailable. This first step of #1029 does not yet enforce
-request headers. Program backups neither capture nor restore the generation.
+render without this metadata if unavailable. Writes must send the current value in the
+`X-HT-Generation` request header
+([writes need the page generation](APP_FLOW.md#writes-need-the-page-generation)). Program backups
+neither capture nor restore the generation.
 
 For rollback, close all app processes. Preserve the failed database and its sidecars together.
 Use the verified `data/auto_backup/pre_upgrade_*.db` copy for that exact upgrade, keep

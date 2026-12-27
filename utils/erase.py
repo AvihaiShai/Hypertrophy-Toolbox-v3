@@ -67,6 +67,18 @@ def _kept_content(
     return content
 
 
+def require_user_tables(connection: sqlite3.Connection) -> dict[str, int]:
+    """Return every table and whether Erase clears it, or refuse a file that lacks one."""
+    tables = dict(connection.execute(_TABLES))
+    if not tables:
+        raise NoDatabase
+    present = {name.lower() for name, owned in tables.items() if owned}
+    missing = [table for table in ERASE_ORDER if table not in present]
+    if missing:
+        raise IncompleteDatabase(", ".join(missing))
+    return tables
+
+
 def erase_user_data(db: DatabaseHandler, *, reported_empty: bool = False) -> None:
     """Clear the user tables and verify the result before the caller commits."""
     connection = db.connection
@@ -75,13 +87,7 @@ def erase_user_data(db: DatabaseHandler, *, reported_empty: bool = False) -> Non
     if connection.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
         raise RuntimeError("erase_user_data requires foreign-key enforcement")
 
-    tables = dict(connection.execute(_TABLES))
-    if not tables:
-        raise NoDatabase
-    present = {name.lower() for name, owned in tables.items() if owned}
-    missing = [table for table in ERASE_ORDER if table not in present]
-    if missing:
-        raise IncompleteDatabase(", ".join(missing))
+    tables = require_user_tables(connection)
 
     # A separate read connection checks whether a snapshot is needed. Never
     # discard a populated writer's rows based on an empty reader alone.

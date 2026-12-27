@@ -46,6 +46,9 @@ const sha = data => crypto.createHash('sha256').update(data).digest('hex');
 
 // The server refuses a write that does not name its isolation run.
 const runHeaders = { 'X-HT-Run': process.env.HT_RUN_ID };
+// A revision with a reset generation refuses a write that does not name it.
+// Read once from Home, before the first write. An older revision has none.
+let generationHeaders = {};
 
 async function localJson(setup, route, data) {
   const url = base + route;
@@ -53,7 +56,7 @@ async function localJson(setup, route, data) {
     redirect: 'error',
     signal: AbortSignal.timeout(10000),
     ...(data ? { method: 'POST', headers: {
-      ...runHeaders, 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest',
+      ...generationHeaders, ...runHeaders, 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest',
     }, body: JSON.stringify(data) } : {}),
   });
   assert.equal(response.url, url);
@@ -1555,8 +1558,15 @@ async function main() {
   assert.match(identity.seed_sha256, /^[a-f0-9]{64}$/);
   const setup = [];
   assert.deepEqual(await localJson(setup, '/__ordinary_fixture'), identity);
+  if (fs.existsSync(path.join(root, 'utils', 'reset_generation.py'))) {
+    const home = await fetch(base + '/', { redirect: 'error', cache: 'no-store' });
+    assert.equal(home.status, 200);
+    const generation = home.headers.get('X-HT-Generation');
+    assert.match(generation, /^[a-f0-9]{32}$/);
+    generationHeaders = { 'X-HT-Generation': generation };
+  }
 
-  const seedBody = { training_days: 3, mode: 'basic', volumes: { Chest: 18 }, activate: true };
+  const seedBody ={ training_days: 3, mode: 'basic', volumes: { Chest: 18 }, activate: true };
   const { data: saved } = await localJson(setup, '/api/save_volume_plan', seedBody);
   assert.ok(Number.isSafeInteger(saved?.plan_id) && saved.plan_id > 0 && saved.activated);
   const { data: progress } = await localJson(setup, '/api/volume_progress');

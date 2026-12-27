@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1090
+      "tests": 1103
     },
     "specs": [
       {
@@ -89,7 +89,7 @@
       {
         "in_required_functional_set": true,
         "spec": "browser-navigation-state.spec.ts",
-        "tests": 24
+        "tests": 29
       },
       {
         "in_required_functional_set": true,
@@ -104,7 +104,7 @@
       {
         "in_required_functional_set": false,
         "spec": "erase-flow.spec.ts",
-        "tests": 40
+        "tests": 41
       },
       {
         "in_required_functional_set": true,
@@ -169,7 +169,7 @@
       {
         "in_required_functional_set": false,
         "spec": "program-backup.spec.ts",
-        "tests": 93
+        "tests": 101
       },
       {
         "in_required_functional_set": true,
@@ -204,7 +204,7 @@
       {
         "in_required_functional_set": true,
         "spec": "user-profile.spec.ts",
-        "tests": 58
+        "tests": 66
       },
       {
         "in_required_functional_set": true,
@@ -253,11 +253,11 @@
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1393
+    "total_tests": 1415
   },
   "pytest": {
-    "collected_deterministic": 7721,
-    "deterministic_files": 205,
+    "collected_deterministic": 8067,
+    "deterministic_files": 209,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -602,6 +602,18 @@
         "tests": 86
       },
       {
+        "file": "tests/test_generation_concurrency.py",
+        "tests": 34
+      },
+      {
+        "file": "tests/test_generation_enforcement.py",
+        "tests": 78
+      },
+      {
+        "file": "tests/test_generation_route_matrix.py",
+        "tests": 183
+      },
+      {
         "file": "tests/test_guard_destructive_command.py",
         "tests": null
       },
@@ -699,7 +711,7 @@
       },
       {
         "file": "tests/test_plan_edit_receipts.py",
-        "tests": 32
+        "tests": 52
       },
       {
         "file": "tests/test_plan_generator.py",
@@ -1086,11 +1098,15 @@
         "tests": 72
       },
       {
+        "file": "tests/test_write_guard.py",
+        "tests": 31
+      },
+      {
         "file": "tests/test_youtube_video_id.py",
         "tests": 41
       }
     ],
-    "total_files": 206
+    "total_files": 210
   },
   "schema_version": 2,
   "vitest": {

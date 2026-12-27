@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from threading import Barrier, Event
 from time import monotonic, sleep
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
@@ -32,9 +33,23 @@ class _Clock:
         return self.now
 
 
-def _commit(store: PlanEditReceipts, edit_id: str, response: dict = REPLY) -> None:
-    with store.track(edit_id) as save:
+def _commit(
+    store: PlanEditReceipts, edit_id: str, response: dict = REPLY, generation: str | None = None
+) -> None:
+    with store.track(edit_id, generation) as save:
         save(response)
+
+
+def _erase(client):
+    return client.post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
+
+
+def _generation(client) -> str:
+    return client.environ_base["HTTP_X_HT_GENERATION"]
+
+
+def _committed_ids(store: PlanEditReceipts) -> list[str]:
+    return [key.edit_id for key in store._committed]
 
 
 def test_an_edit_is_pending_until_its_response_is_saved():
@@ -162,6 +177,96 @@ def test_parallel_edits_keep_the_store_bounded_and_separate():
     assert not store._pending
 
 
+def test_a_receipt_answers_only_for_its_own_generation():
+    store = PlanEditReceipts()
+    with store.track("a", "old") as save:
+        assert store.lookup("a", "old") == ("pending", None)
+        for other in ("new", None):
+            assert store.lookup("a", other) == ("unknown", None)
+        save(REPLY)
+    assert store.lookup("a", "old") == ("committed", REPLY)
+    for other in ("new", None):
+        assert store.lookup("a", other) == ("unknown", None)
+    _commit(store, "b")
+    assert store.lookup("b", "old") == ("unknown", None)
+
+
+def test_retiring_a_generation_drops_only_its_committed_receipts():
+    store = PlanEditReceipts()
+    with store.track("running", "old") as save:
+        for edit_id, generation in (("a", "old"), ("b", "new"), ("c", "old")):
+            with store.track(edit_id, generation) as save_other:
+                save_other(REPLY)
+        store.retire("old")
+        assert _committed_ids(store) == ["b"]
+        assert store.lookup("running", "old").state == "pending"
+        # The erase has committed. This reply arrives too late to be true.
+        save(REPLY)
+    assert store.lookup("running", "new") == ("unknown", None)
+    assert store.lookup("b", "new") == ("committed", REPLY)
+
+
+@pytest.mark.parametrize("new_commits", [True, False], ids=["new-commits", "new-fails"])
+@pytest.mark.parametrize("old_commits", [True, False], ids=["old-commits", "old-fails"])
+@pytest.mark.parametrize("first", ["old", "new"], ids=["old-ends-first", "new-ends-first"])
+def test_generations_sharing_an_id_do_not_disturb_each_other(first, old_commits, new_commits):
+    store = PlanEditReceipts()
+    commits = {"old": old_commits, "new": new_commits}
+    replies = {"old": {"from": "old"}, "new": {"from": "new"}}
+    edits = {generation: store.track("a", generation) for generation in ("old", "new")}
+    saves = {generation: edit.__enter__() for generation, edit in edits.items()}
+
+    expected: dict[str, tuple] = {generation: ("pending", None) for generation in edits}
+    for ending in (first, "new" if first == "old" else "old"):
+        for generation in edits:
+            assert store.lookup("a", generation) == expected[generation]
+        if commits[ending]:
+            saves[ending](replies[ending])
+            expected[ending] = ("committed", replies[ending])
+        else:
+            expected[ending] = ("unknown", None)
+        edits[ending].__exit__(None, None, None)
+        for generation in edits:
+            assert store.lookup("a", generation) == expected[generation]
+    assert not store._pending
+
+
+def test_a_reused_id_is_refused_within_each_generation():
+    store = PlanEditReceipts()
+    with store.track("a", "old"), store.track("a", "new") as save_new:
+        for generation in ("old", "new"):
+            with pytest.raises(EditIdReused), store.track("a", generation):
+                pytest.fail("a second edit ran under a pending id")
+        save_new(REPLY)
+        with pytest.raises(EditIdReused), store.track("a", "new"):
+            pytest.fail("a second edit ran under a committed id")
+    _commit(store, "a", generation="old")
+    assert store.lookup("a", "old").state == "committed"
+
+
+def test_limit_and_expiry_follow_commit_order_across_generations():
+    clock = _Clock()
+    store = PlanEditReceipts(limit=3, ttl=10, clock=clock)
+    with store.track("a", "old") as save_late:
+        _commit(store, "a", generation="new")
+        clock.now += 4
+        _commit(store, "b", generation="new")
+        clock.now += 4
+        save_late(REPLY)
+        clock.now += 1.9
+        assert store.lookup("a", "new").state == "committed"
+    clock.now += 0.1
+    # Only the first receipt is ten seconds old. The late one holds its own expiry.
+    assert [store.lookup("a", "new").state, store.lookup("b", "new").state,
+            store.lookup("a", "old").state] == ["unknown", "committed", "committed"]
+
+    _commit(store, "c", generation="new")
+    _commit(store, "d", generation="new")
+    assert [store.lookup(key, generation).state for key, generation in (
+        ("b", "new"), ("a", "old"), ("c", "new"), ("d", "new"))] == [
+            "unknown", "committed", "committed", "committed"]
+
+
 @pytest.mark.parametrize("edit_id, valid", [
     ("a" * 16, True), ("A-b_9" * 4, True), ("a" * 64, True),
     ("a" * 15, False), ("a" * 65, False), ("", False), ("a" * 16 + "\n", False),
@@ -180,12 +285,19 @@ class TestLookupRoute:
 
     def test_pending_then_the_saved_response(self, client):
         edit_id = uuid4().hex
-        with plan_edit_receipts.track(edit_id) as save:
+        with plan_edit_receipts.track(edit_id, _generation(client)) as save:
             assert client.get(f"/api/plan_edits/{edit_id}").get_json()["data"] == {
                 "state": "pending", "response": None}
             save(REPLY)
         assert client.get(f"/api/plan_edits/{edit_id}").get_json()["data"] == {
             "state": "committed", "response": REPLY}
+
+    def test_an_unavailable_generation_matches_no_pending_edit(self, client, clean_db):
+        edit_id = uuid4().hex
+        with plan_edit_receipts.track(edit_id, _generation(client)):
+            clean_db.execute_query("DELETE FROM reset_generation")
+            assert client.get(f"/api/plan_edits/{edit_id}").get_json()["data"] == {
+                "state": "unknown", "response": None}
 
     def test_invalid_id(self, client):
         response = client.get("/api/plan_edits/short")
@@ -214,6 +326,45 @@ class TestRemoveExerciseReceipt:
     def _ids():
         with DatabaseHandler() as db:
             return [row["id"] for row in db.fetch_all("SELECT id FROM user_selection ORDER BY id")]
+
+    @pytest.fixture
+    def held_removal(self, app, monkeypatch):
+        """Start a removal in its own client and thread, and hold it at a known point.
+
+        ``after_commit`` holds it between its commit and its receipt, otherwise it is
+        held before its first statement. Only the first removal is held.
+        """
+        remove = workout_plan_service.remove_plan_exercise
+
+        @contextmanager
+        def hold(row_id, edit_id, *, after_commit):
+            reached, release = Event(), Event()
+
+            def held(exercise_id):
+                if reached.is_set():
+                    return remove(exercise_id)
+                removed = remove(exercise_id) if after_commit else None
+                reached.set()
+                assert release.wait(timeout=30), "the held removal was never released"
+                return removed if after_commit else remove(exercise_id)
+
+            monkeypatch.setattr(workout_plan_service, "remove_plan_exercise", held)
+            page = pinned_client(app)
+            with ThreadPoolExecutor(1) as pool:
+                try:
+                    removal = pool.submit(self._remove, page, row_id, edit_id)
+                    assert reached.wait(timeout=30), "the removal never started"
+
+                    def finish():
+                        assert not removal.done()
+                        release.set()
+                        return removal.result(timeout=30)
+
+                    yield finish
+                finally:
+                    release.set()
+
+        return hold
 
     def test_the_receipt_is_the_exact_reply(self, client, rows, workout_plan_factory):
         edit_id = uuid4().hex
@@ -289,8 +440,8 @@ class TestRemoveExerciseReceipt:
                 yield db
                 # Every statement has run and nothing is committed yet.
                 assert db.connection.in_transaction
-                seen.append(plan_edit_receipts.lookup(edit_id))
-            seen.append(plan_edit_receipts.lookup(edit_id))
+                seen.append(plan_edit_receipts.lookup(edit_id, _generation(client)))
+            seen.append(plan_edit_receipts.lookup(edit_id, _generation(client)))
 
         monkeypatch.setattr(workout_plan_service, "plan_action_transaction", watched)
         assert self._remove(client, rows[0], edit_id).status_code == 200
@@ -320,6 +471,83 @@ class TestRemoveExerciseReceipt:
         assert reply.status_code == 200
         assert self._receipt(client, edit_id) == {
             "state": "committed", "response": reply.get_json()}
+
+    def test_a_receipt_saved_after_the_erase_is_unknown(self, app, client, rows, held_removal):
+        edit_id = uuid4().hex
+        with held_removal(rows[0], edit_id, after_commit=True) as finish:
+            assert self._ids() == [rows[1]]
+            assert self._receipt(client, edit_id)["state"] == "pending"
+            assert _erase(pinned_client(app)).status_code == 200
+
+            # The removal committed before the erase. Its receipt is still to come.
+            fresh = pinned_client(app)
+            assert self._receipt(fresh, edit_id) == {"state": "unknown", "response": None}
+            assert finish().status_code == 200
+        assert edit_id in _committed_ids(plan_edit_receipts)
+        assert self._receipt(fresh, edit_id) == {"state": "unknown", "response": None}
+
+    def test_a_removal_overtaken_by_the_erase_is_unknown_and_refused(
+        self, app, client, rows, held_removal
+    ):
+        edit_id = uuid4().hex
+        with held_removal(rows[0], edit_id, after_commit=False) as finish:
+            assert self._receipt(client, edit_id)["state"] == "pending"
+            assert _erase(pinned_client(app)).status_code == 200
+            fresh = pinned_client(app)
+            assert self._receipt(fresh, edit_id) == {"state": "unknown", "response": None}
+            stale = finish()
+        assert stale.status_code == 409
+        assert stale.get_json()["error"]["code"] == "STALE_GENERATION"
+        assert self._receipt(fresh, edit_id) == {"state": "unknown", "response": None}
+
+    @pytest.mark.parametrize("after_commit", [True, False], ids=["old-committed", "old-refused"])
+    def test_a_new_removal_may_use_the_id_of_one_from_before_the_erase(
+        self, app, rows, workout_plan_factory, held_removal, after_commit
+    ):
+        edit_id = uuid4().hex
+        with held_removal(rows[0], edit_id, after_commit=after_commit) as finish:
+            assert _erase(pinned_client(app)).status_code == 200
+            fresh = pinned_client(app)
+            added = [workout_plan_factory(exercise_name=name, routine="Pull")
+                     for name in ("Bench Press", "Pull Up")]
+            reply = self._remove(fresh, added[0], edit_id)
+            assert reply.status_code == 200
+            committed = {"state": "committed", "response": reply.get_json()}
+            assert self._receipt(fresh, edit_id) == committed
+            assert finish().status_code == (200 if after_commit else 409)
+        assert self._receipt(fresh, edit_id) == committed
+        assert self._ids() == [added[1]]
+
+    def test_a_rolled_back_erase_keeps_the_receipt(self, client, rows, monkeypatch):
+        edit_id = uuid4().hex
+        reply = self._remove(client, rows[0], edit_id)
+        with monkeypatch.context() as patch:
+            patch.setattr("app.erase_user_data", Mock(side_effect=RuntimeError("injected failure")))
+            failed = _erase(client)
+        assert failed.get_json()["error"]["code"] == "ERASE_ROLLED_BACK"
+        assert self._receipt(client, edit_id) == {"state": "committed", "response": reply.get_json()}
+
+        assert _erase(client).status_code == 200
+        assert edit_id not in _committed_ids(plan_edit_receipts)
+        assert self._receipt(client, edit_id) == {"state": "unknown", "response": None}
+
+    def test_a_rolled_back_erase_keeps_a_pending_edit(self, client, rows, held_removal, monkeypatch):
+        edit_id = uuid4().hex
+        with held_removal(rows[0], edit_id, after_commit=True) as finish:
+            with monkeypatch.context() as patch:
+                patch.setattr("app.erase_user_data", Mock(side_effect=RuntimeError("injected failure")))
+                failed = _erase(client)
+            assert failed.get_json()["error"]["code"] == "ERASE_ROLLED_BACK"
+            assert self._receipt(client, edit_id) == {"state": "pending", "response": None}
+            reply = finish()
+        assert reply.status_code == 200
+        assert self._receipt(client, edit_id) == {"state": "committed", "response": reply.get_json()}
+
+    def test_an_unavailable_generation_matches_no_receipt(self, client, rows, clean_db):
+        edit_id = uuid4().hex
+        assert self._remove(client, rows[0], edit_id).status_code == 200
+        clean_db.execute_query("DELETE FROM reset_generation")
+        assert self._receipt(client, edit_id) == {"state": "unknown", "response": None}
 
     @pytest.mark.parametrize("order", ["before", "after"])
     def test_the_receipt_tells_a_surviving_routine_from_a_recreated_one(
