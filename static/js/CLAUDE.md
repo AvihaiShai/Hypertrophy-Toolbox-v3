@@ -5,7 +5,7 @@ Vanilla ES6 modules, no framework. `modules/` holds feature-scoped modules; the 
 
 ## Conventions
 - All JSON calls go through `apiFetch` / `api` from `fetch-wrapper.js` — they normalize the `{ok, status, data, error}` shape and unify error handling. Do **not** call raw `fetch()` for app endpoints.
-- Every `apiFetch` call ends after 45 seconds in total (the `timeout` option changes it) with `code: 'NETWORK_ERROR'`. A write that got no reply may still have been saved, so on that code ask the user to check the saved state. Never say it failed, and never send it again automatically.
+- Every `apiFetch` call ends after 45 seconds in total (the `timeout` option changes it) with `code: 'NETWORK_ERROR'`. A write that got no reply may still have been saved, so on that code ask the user to check the saved state. Never say it failed, and never send it again automatically. When the error also has `timedOut: true`, the request may still be running: do not automatically send a later write that must come after it (see `plan-membership.js` and the autosave in `user-profile-forms.js`).
 - User-facing notifications via `showToast()` from `toast.js`.
 - Modules are loaded with `<script type="module">` from templates; export named symbols, not defaults.
 - Dark-mode behavior is centralized — search `dark-mode` references before adding new theme code.

@@ -1901,6 +1901,30 @@
       },
       {
         "file": "static/js/modules/__tests__/plan-membership.test.js",
+        "name": "an edit that timed out (#909) > a removal that timed out and finds no receipt decides whether a later Starter Plan is sent"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-membership.test.js",
+        "name": "an edit that timed out (#909) > a removal that timed out and settles from its receipt decides whether a later Starter Plan is sent"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-membership.test.js",
+        "name": "an edit that timed out (#909) > never sends a Starter Plan queued behind a clear that timed out, nor a later one"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-membership.test.js",
+        "name": "an edit that timed out (#909) > never sends an edit queued behind a Starter Plan that timed out, nor any later plan edit"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-membership.test.js",
+        "name": "an edit that timed out (#909) > still sends the queued Starter Plan after a lost reply, as before"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-membership.test.js",
+        "name": "an edit that timed out (#909) > still sends the queued Starter Plan after a server error, as before"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-membership.test.js",
         "name": "passes on the rows left by a removal and tells a refused edit from a lost one"
       },
       {
@@ -2678,6 +2702,26 @@
       {
         "file": "static/js/modules/__tests__/user-profile-data.test.js",
         "name": "user-profile estimator seams > preserves tier and next-tier multipliers"
+      },
+      {
+        "file": "static/js/modules/__tests__/user-profile-forms.test.js",
+        "name": "a profile save that timed out (#909) > keeps the newer demographics draft unsent until Retry, then saves it"
+      },
+      {
+        "file": "static/js/modules/__tests__/user-profile-forms.test.js",
+        "name": "a profile save that timed out (#909) > keeps the newer preference unsent and never shows it as saved"
+      },
+      {
+        "file": "static/js/modules/__tests__/user-profile-forms.test.js",
+        "name": "a profile save that timed out (#909) > pauses a draft that was still waiting for its delay when the save timed out"
+      },
+      {
+        "file": "static/js/modules/__tests__/user-profile-forms.test.js",
+        "name": "a profile save that timed out (#909) > still sends the queued draft after a lost reply, as before"
+      },
+      {
+        "file": "static/js/modules/__tests__/user-profile-forms.test.js",
+        "name": "a profile save that timed out (#909) > still sends the queued draft after a server error, as before"
       },
       {
         "file": "static/js/modules/__tests__/volume-splitter.test.js",
@@ -4603,7 +4647,7 @@
         "file": "static/js/modules/__tests__/plan-edit-receipts.test.js"
       },
       {
-        "cases": 11,
+        "cases": 17,
         "file": "static/js/modules/__tests__/plan-membership.test.js"
       },
       {
@@ -4641,6 +4685,10 @@
       {
         "cases": 12,
         "file": "static/js/modules/__tests__/user-profile-data.test.js"
+      },
+      {
+        "cases": 5,
+        "file": "static/js/modules/__tests__/user-profile-forms.test.js"
       },
       {
         "cases": 29,
@@ -4687,7 +4735,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 862,
-    "total_files": 31
+    "total_cases": 873,
+    "total_files": 32
   }
 }

@@ -8,6 +8,15 @@ import { entryOf } from './week-preview.js';
 const observers = new Set();
 const writes = new Set();
 let starter;
+// A request that timed out may still be running, so its edit can be saved
+// after anything sent later. While both were in flight, the edits below
+// waited for each other. Until the page reloads they are refused instead.
+const PAUSED = {
+    code: 'PLAN_EDIT_PAUSED',
+    message: 'An earlier plan change got no reply. Reload the page to check your plan before making this change.',
+};
+let unsettledEdit = false;
+let unsettledStarter = false;
 
 export function observeMembership(observer) {
     observers.add(observer);
@@ -74,7 +83,17 @@ export async function postPlanEdit(url, payload, options) {
     const queue = writeQueueSignal();
     const post = async () => {
         queue.throwIfAborted();
-        return (kind === 'remove' ? postRemove : api.post)(url, payload, options);
+        if (unsettledStarter || (kind === 'starter' && unsettledEdit)) throw PAUSED;
+        try {
+            return await (kind === 'remove' ? postRemove : api.post)(url, payload, options);
+        } catch (error) {
+            // A removal that settled from its receipt never reaches this line.
+            if (error?.timedOut === true) {
+                if (kind === 'starter') unsettledStarter = true;
+                else unsettledEdit = true;
+            }
+            throw error;
+        }
     };
     const request = wait ? wait.then(post, post) : post();
     writes.add(request);
@@ -83,7 +102,7 @@ export async function postPlanEdit(url, payload, options) {
     try {
         response = await request;
     } catch (error) {
-        const refused = isGenerationError(error) || error?.code === 'VALIDATION_ERROR';
+        const refused = isGenerationError(error) || error?.code === 'VALIDATION_ERROR' || error === PAUSED;
         finish(false, refused ? 'refused' : undefined);
         throw error;
     } finally {

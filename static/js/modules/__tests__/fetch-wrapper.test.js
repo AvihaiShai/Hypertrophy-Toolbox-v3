@@ -412,7 +412,7 @@ describe('apiFetch deadlines', () => {
         expect(active()).toBe(true);
         await vi.advanceTimersByTimeAsync(1);
         const requestId = transport.mock.calls[0][1].headers['X-Request-ID'];
-        expect(rejected).toHaveBeenCalledWith({ code: 'NETWORK_ERROR', message: readMessage, requestId });
+        expect(rejected).toHaveBeenCalledWith({ code: 'NETWORK_ERROR', message: readMessage, requestId, timedOut: true });
         expect(showToast).toHaveBeenCalledExactlyOnceWith('error', readMessage, { requestId });
         expect(transport).toHaveBeenCalledTimes(1);
         expect(transport.mock.calls[0][1].signal.aborted).toBe(true);
@@ -438,7 +438,7 @@ describe('apiFetch deadlines', () => {
         await vi.advanceTimersByTimeAsync(249);
         expect(rejected).not.toHaveBeenCalled();
         await vi.advanceTimersByTimeAsync(1);
-        expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ code: 'NETWORK_ERROR', message: writeMessage }));
+        expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ code: 'NETWORK_ERROR', message: writeMessage, timedOut: true }));
         expect(showToast).toHaveBeenCalledExactlyOnceWith('error', writeMessage, expect.anything());
         await vi.advanceTimersByTimeAsync(45_000);
         expect(transport).toHaveBeenCalledOnce();
@@ -479,6 +479,7 @@ describe('apiFetch deadlines', () => {
         caller.abort(new DOMException('Cancelled by caller', 'AbortError'));
         await vi.advanceTimersByTimeAsync(0);
         expect(rejected).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: 'Cancelled by caller' }));
+        expect(rejected.mock.calls[0][0].timedOut).toBeUndefined();
         expect(vi.getTimerCount()).toBe(0);
         expect(transport).toHaveBeenCalledOnce();
         expect(showToast).not.toHaveBeenCalled();
@@ -526,7 +527,7 @@ describe('apiFetch deadlines', () => {
         transport.mockRejectedValue(new Error('offline'));
         const failed = request('/example', { retries: 0 }).catch(error => error);
         expect(vi.getTimerCount()).toBe(1);
-        await expect(failed).resolves.toMatchObject({ code: 'NETWORK_ERROR', message: 'offline' });
+        await expect(failed).resolves.toEqual({ code: 'NETWORK_ERROR', message: 'offline', requestId: expect.any(String) });
         expect(vi.getTimerCount()).toBe(0);
         expect(active()).toBe(false);
     });

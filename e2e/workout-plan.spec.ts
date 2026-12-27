@@ -5076,13 +5076,16 @@ test.describe('Routine Review', () => {
         const WRITE_TIMEOUT = 'The app did not reply in time. Reload the page to check the current data before trying again.';
         const STARTER_UNCONFIRMED =
           'Could not confirm whether the Starter Plan was saved. Reload the page and check your plan first.';
+        // Chromium shortens a longer console string, so the allowlist entry below needs the whole text.
+        const PLAN_PAUSED = 'An earlier plan change got no reply. Reload the page to check your plan before making this change.';
         const requestId = 'req_\\d+_[a-z0-9]+';
         const finalError = (path: string, method: string) => ({
           match: new RegExp(`^\\[${requestId}\\] API Error \\(final\\): \\{url: ${escapeRegExp(path)}, method: ${method}, error: Object\\}$`),
           reason: `fetch-wrapper.js reports the request to ${path} that got no reply`,
         });
-        const callerError = (prefix: string, message: string) => ({
-          match: new RegExp(`^${prefix}: \\{code: NETWORK_ERROR, message: ${escapeRegExp(message)}, requestId: ${requestId}\\}$`),
+        const callerError = (prefix: string, message: string, timedOut = true) => ({
+          match: new RegExp(`^${prefix}: \\{code: NETWORK_ERROR, message: ${escapeRegExp(message)}, requestId: ${requestId}` +
+            `${timedOut ? ', timedOut: true' : ''}\\}$`),
           reason: 'the caller reports the request whose outcome could not be established',
         });
         test.use({
@@ -5095,7 +5098,11 @@ test.describe('Routine Review', () => {
             callerError('Error loading workout plan', READ_TIMEOUT),
             callerError('Error generating plan', WRITE_TIMEOUT),
             callerError('Error removing exercise', WRITE_TIMEOUT),
-            callerError('Error adding exercise', 'Failed to fetch'),
+            callerError('Error adding exercise', 'Failed to fetch', false),
+            {
+              match: new RegExp(`^Error adding exercise: \\{code: PLAN_EDIT_PAUSED, message: ${escapeRegExp(PLAN_PAUSED)}\\}$`),
+              reason: 'workout-plan-add-exercise.js reports the edit refused behind the unconfirmed Starter Plan',
+            },
             {
               match: 'Failed to load resource: net::ERR_CONNECTION_RESET',
               reason: 'Chromium reports the deliberately dropped request to /add_exercise',
@@ -5265,15 +5272,25 @@ test.describe('Routine Review', () => {
           // The error toast covers the footer's Cancel button.
           await modal.getByRole('button', { name: 'Close' }).click();
           await expect(modal).toBeHidden();
+          // The preview recovers by itself. No table read has happened yet: the table still shows the old plan.
+          await expect(reviewRegion(page)).toHaveAttribute('data-review-state', 'ready');
+          await expect(planRows(page)).toHaveCount(1);
+          const count = weekCounts(page).first();
+          await expect(count).toBeEditable();
+          await commitCount(count, 3);
+
+          // The Starter Plan may still be saved after a later edit, so that edit is refused, not sent.
+          const adds = sentTo(page, API_ENDPOINTS.ADD_EXERCISE, 'POST');
+          await fillExerciseForm(page, 'Barbell Curl', 2, 'Workout A');
+          await page.locator('#add_exercise_btn').click();
+          await expectToast(page, PLAN_PAUSED);
+          expect(adds, 'the refused edit is never sent').toHaveLength(0);
+          expect(await planData(page.request), 'nothing changed the generated plan').toEqual(saved);
+
           await page.evaluate(() => (window as unknown as PlanReads).fetchWorkoutPlan());
           await finish();
           await expect(planRows(page)).toHaveCount(saved.length);
           expect(posts, 'the plan is generated once').toHaveLength(1);
-          expect(await planData(page.request), 'the late reply changed nothing').toEqual(saved);
-          const count = weekCounts(page).first();
-          await expect(count).toBeEditable();
-          await commitCount(count, 3);
-          await expect(reviewRegion(page)).toHaveAttribute('data-review-state', 'ready');
         });
 
         for (const receipt of [true, false]) {

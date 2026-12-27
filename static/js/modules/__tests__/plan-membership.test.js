@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../fetch-wrapper.js';
 import { observeMembership, postPlanEdit } from '../plan-membership.js';
 import { createWeekCounts } from '../week-counts.js';
@@ -152,5 +152,89 @@ describe('a removal whose reply is lost (#905)', () => {
         await vi.runAllTimersAsync();
         await Promise.all([removal, generated]);
         expect(api.post).toHaveBeenCalledTimes(2);
+    });
+});
+
+// A request that timed out may still be running on the server. Main kept the
+// edits that depend on it waiting; they are now refused until the page reloads.
+describe('an edit that timed out (#909)', () => {
+    const timedOut = { code: 'NETWORK_ERROR', message: 'The app did not reply in time.', timedOut: true };
+    const paused = { code: 'PLAN_EDIT_PAUSED', message: expect.stringMatching(/Reload the page/) };
+    const receipt = (state, response = null) => ({ data: { state, response } });
+    let edit, transport, finish;
+
+    // The pause lasts for the page, so each case needs its own module instance.
+    beforeEach(async () => {
+        vi.resetModules();
+        const membership = await import('../plan-membership.js');
+        ({ api: transport } = await import('../fetch-wrapper.js'));
+        edit = membership.postPlanEdit;
+        finish = vi.fn();
+        subscriptions.push(membership.observeMembership({ beginEdit: kind => (...result) => finish(kind, ...result) }));
+    });
+
+    it('never sends a Starter Plan queued behind a clear that timed out, nor a later one', async () => {
+        const clear = Promise.withResolvers();
+        transport.post.mockReturnValueOnce(clear.promise).mockResolvedValue({ data: { id: 9 } });
+        const cleared = edit('/clear_workout_plan', null);
+        const generated = edit(starter, overwrite);
+        clear.reject(timedOut);
+        await expect(cleared).rejects.toBe(timedOut);
+        await expect(generated).rejects.toMatchObject(paused);
+        await expect(edit(starter, { ...overwrite, overwrite: false })).rejects.toMatchObject(paused);
+        expect(transport.post.mock.calls.map(([url]) => url)).toEqual(['/clear_workout_plan']);
+        // Other edits never waited for a clear, so they still go out.
+        await expect(edit('/add_exercise', { routine: current })).resolves.toEqual({ data: { id: 9 } });
+        expect(finish.mock.calls).toEqual([
+            ['clear', false, undefined, undefined],
+            ['starter', false, 'refused', undefined], ['starter', false, 'refused', undefined],
+            ['add', true, 9, undefined],
+        ]);
+    });
+
+    it('never sends an edit queued behind a Starter Plan that timed out, nor any later plan edit', async () => {
+        const generation = Promise.withResolvers();
+        transport.post.mockReturnValueOnce(generation.promise).mockResolvedValue({ data: {} });
+        const generated = edit(starter, overwrite);
+        const added = edit('/add_exercise', { routine: current });
+        generation.reject(timedOut);
+        await expect(generated).rejects.toBe(timedOut);
+        await expect(added).rejects.toMatchObject(paused);
+        for (const [url, payload] of [
+            ['/add_exercise', { routine: current }], ['/remove_exercise', { id: 1 }],
+            ['/clear_workout_plan', null], [starter, overwrite],
+        ]) await expect(edit(url, payload)).rejects.toMatchObject(paused);
+        expect(transport.post.mock.calls.map(([url]) => url)).toEqual([starter]);
+        expect(transport.get, 'a refused removal has no receipt to look up').not.toHaveBeenCalled();
+        expect(finish.mock.calls.slice(1).every(([, ok, result]) => ok === false && result === 'refused')).toBe(true);
+    });
+
+    it.each([
+        ['settles from its receipt', 'committed', 2],
+        ['finds no receipt', 'unknown', 1],
+    ])('a removal that timed out and %s decides whether a later Starter Plan is sent', async (_, state, sent) => {
+        vi.useFakeTimers();
+        const saved = { ok: true, data: { remaining_ids: [4] } };
+        transport.post.mockRejectedValueOnce(timedOut).mockResolvedValue({ data: {} });
+        transport.get.mockResolvedValue(receipt(state, state === 'committed' ? saved : null));
+        const removal = edit('/remove_exercise', { id: 1 }).catch(error => error);
+        const generated = edit(starter, overwrite).catch(error => error);
+        await vi.runAllTimersAsync();
+        expect(await removal).toBe(state === 'committed' ? saved : timedOut);
+        if (state === 'committed') expect(await generated).toEqual({ data: {} });
+        else expect(await generated).toMatchObject(paused);
+        expect(transport.post).toHaveBeenCalledTimes(sent);
+    });
+
+    it.each([
+        ['a lost reply', { code: 'NETWORK_ERROR', message: 'Failed to fetch' }],
+        ['a server error', { code: 'INTERNAL_ERROR', message: 'Failed' }],
+    ])('still sends the queued Starter Plan after %s, as before', async (_, failure) => {
+        transport.post.mockRejectedValueOnce(failure).mockResolvedValue({ data: {} });
+        const cleared = edit('/clear_workout_plan', null);
+        const generated = edit(starter, overwrite);
+        await expect(cleared).rejects.toBe(failure);
+        await expect(generated).resolves.toEqual({ data: {} });
+        expect(transport.post).toHaveBeenCalledTimes(2);
     });
 });

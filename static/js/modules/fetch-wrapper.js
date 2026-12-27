@@ -200,7 +200,7 @@ export function logApiError(context, error) {
  * @param {number} options.retryDelay - Delay between retries in ms (default: 1000)
  * @param {number} options.timeout - Total milliseconds for all attempts, delays and body reads (default: 45000)
  * @param {AbortSignal} options.signal - Optional earlier cancellation by the caller
- * @returns {Promise<Object>} Response data
+ * @returns {Promise<Object>} Response data. A call ended by the deadline rejects with `timedOut: true`.
  */
 export async function apiFetch(url, options = {}) {
     const {
@@ -364,7 +364,9 @@ export async function apiFetch(url, options = {}) {
                     : 'The app did not reply in time. Reload the page to check the current data before trying again.'
                 ) : error;
                 const errorInfo = normalizeError(failure, requestId);
-                
+                // The request may still be running, so a caller can hold back what depends on it.
+                if (timedOut) errorInfo.timedOut = true;
+
                 // Log error
                 console.error(`[${requestId}] API Error (final):`, {
                     url,
