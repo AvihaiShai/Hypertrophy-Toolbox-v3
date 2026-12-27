@@ -32,6 +32,7 @@ import { initializeRoutineReview } from './modules/routine-review.js';
 import { notifyVolumeAffectingPlanChange } from './modules/workout-plan-events.js';
 import { postPlanEdit } from './modules/plan-membership.js';
 import { initializeRecoveryNotice } from './modules/recovery-notice.js';
+import { isGenerationError } from './modules/page-generation.js';
 
 // Make certain functions globally available
 window.removeExercise = removeExercise;
@@ -152,6 +153,7 @@ window.generateStarterPlan = async function() {
             showToast('error', errorMsg);
         }
     } catch (error) {
+        if (isGenerationError(error)) return;
         console.error('Error generating plan:', error);
         const errorMsg = error?.code === 'NETWORK_ERROR'
             ? 'Error generating plan. Please try again.'

@@ -15,6 +15,7 @@ from unittest.mock import Mock
 import pytest
 
 import utils.auto_backup as auto_backup
+from tests.generation_client import pinned_client
 import utils.config
 from utils.auto_backup import describe_snapshot
 from utils.database import DatabaseHandler
@@ -310,12 +311,13 @@ def test_sqlite_uris_for_startup_erase_and_rotation_on_a_network_share(
             database = root + tail
         return connect(database, *args, **kwargs)
 
+    client = pinned_client(erase_app)
     with monkeypatch.context() as patch:
         patch.setattr(Path, "as_uri", mapped_uri)
         patch.setattr(sqlite3, "connect", local_connect)
         startup = auto_backup.create_startup_backup(require_user_data=True)
         assert startup is not None
-        erased = _erase_with_snapshot(erase_app.test_client(), catalog_live_db)
+        erased = _erase_with_snapshot(client, catalog_live_db)
         assert auto_backup._usable_snapshot(startup)
 
     prefix = f"file:////{share}/"
@@ -330,7 +332,7 @@ def test_sqlite_uris_for_startup_erase_and_rotation_on_a_network_share(
 def test_erase_twice_in_one_second_preserves_both_snapshots(
     erase_app, catalog_live_db, snapshot_clock
 ):
-    client = erase_app.test_client()
+    client = pinned_client(erase_app)
     _insert_one_row(catalog_live_db, "user_profile")
     first = _erase_with_snapshot(client, catalog_live_db)
     assert first.name == "database_20261223_103000.db"
@@ -339,7 +341,7 @@ def test_erase_twice_in_one_second_preserves_both_snapshots(
 
     with DatabaseHandler() as db:
         db.execute_query("INSERT INTO user_profile (id, age) VALUES (1, 42)")
-    second = _erase_with_snapshot(client, catalog_live_db)
+    second = _erase_with_snapshot(pinned_client(erase_app), catalog_live_db)
 
     assert first.read_bytes() == original
     assert second.name == "database_20261223_103000_1.db"
@@ -356,10 +358,12 @@ def test_erase_simultaneously_saves_the_original_once(
 
     @erase_app.before_request
     def synchronize_requests():
-        ready.wait()
+        from flask import request
+        if request.method == "POST":
+            ready.wait()
 
     def erase():
-        return erase_app.test_client().post("/erase-data", json=ERASE_BODY)
+        return pinned_client(erase_app).post("/erase-data", json=ERASE_BODY)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         pending = [pool.submit(erase) for _ in range(2)]
@@ -379,7 +383,7 @@ def test_erase_simultaneously_saves_the_original_once(
 def test_erase_empty_repeatedly_never_writes_or_rotates(
     erase_app, catalog_live_db, snapshot_clock, monkeypatch, caplog
 ):
-    client = erase_app.test_client()
+    client = pinned_client(erase_app)
     _insert_one_row(catalog_live_db, "user_profile")
     snapshot = _erase_with_snapshot(client, catalog_live_db)
     original = snapshot.read_bytes()
@@ -392,7 +396,7 @@ def test_erase_empty_repeatedly_never_writes_or_rotates(
     # Repeat immediately, then advance through a full rotation window.
     for second in range(auto_backup.AUTO_BACKUP_KEEP + 1):
         snapshot_clock.second_of_minute = second
-        result = client.post("/erase-data", json=ERASE_BODY)
+        result = pinned_client(erase_app).post("/erase-data", json=ERASE_BODY)
         assert result.status_code == 200
         assert _listing(snapshot.parent) == [snapshot.name]
         assert snapshot.read_bytes() == original
@@ -439,7 +443,7 @@ def test_erase_reports_deliberate_skip(erase_app, tmp_path, catalog_db_path, mon
     _insert_one_row(live, "user_profile")
     caplog.set_level(logging.DEBUG, logger="hypertrophy_toolbox")
 
-    response = erase_app.test_client().post("/erase-data", json=ERASE_BODY)
+    response = pinned_client(erase_app).post("/erase-data", json=ERASE_BODY)
 
     assert response.status_code == 200
     assert response.get_json()["data"] == {"auto_backup": None, "auto_backup_skipped": "testing"}
@@ -563,7 +567,7 @@ def test_erase_snapshot_failure_keeps_every_table(
     else:
         monkeypatch.setattr(sqlite3, "connect", interruptible_connect)
 
-    response = erase_app.test_client().post("/erase-data", json=ERASE_BODY)
+    response = pinned_client(erase_app).post("/erase-data", json=ERASE_BODY)
 
     assert response.status_code == 500
     assert faults == [failure]
@@ -660,7 +664,7 @@ def test_erase_reserves_the_writer_before_checking_for_rows(
         return original_check(connection)
 
     monkeypatch.setattr(auto_backup, "has_user_data", check)
-    response = erase_app.test_client().post("/erase-data", json=ERASE_BODY)
+    response = pinned_client(erase_app).post("/erase-data", json=ERASE_BODY)
     assert checked == [True]
     assert response.status_code == 200
 

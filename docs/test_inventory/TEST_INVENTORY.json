@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1076
+      "tests": 1090
     },
     "specs": [
       {
@@ -89,7 +89,7 @@
       {
         "in_required_functional_set": true,
         "spec": "browser-navigation-state.spec.ts",
-        "tests": 12
+        "tests": 24
       },
       {
         "in_required_functional_set": true,
@@ -104,7 +104,7 @@
       {
         "in_required_functional_set": false,
         "spec": "erase-flow.spec.ts",
-        "tests": 39
+        "tests": 40
       },
       {
         "in_required_functional_set": true,
@@ -249,15 +249,15 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 185
+        "tests": 187
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1378
+    "total_tests": 1393
   },
   "pytest": {
-    "collected_deterministic": 7712,
-    "deterministic_files": 204,
+    "collected_deterministic": 7721,
+    "deterministic_files": 205,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -686,6 +686,10 @@
         "tests": 5
       },
       {
+        "file": "tests/test_page_generation_contract.py",
+        "tests": 7
+      },
+      {
         "file": "tests/test_pattern_coverage.py",
         "tests": 24
       },
@@ -851,7 +855,7 @@
       },
       {
         "file": "tests/test_reset_generation.py",
-        "tests": 11
+        "tests": 13
       },
       {
         "file": "tests/test_routine_labels.py",
@@ -1086,7 +1090,7 @@
         "tests": 41
       }
     ],
-    "total_files": 205
+    "total_files": 206
   },
   "schema_version": 2,
   "vitest": {
@@ -1114,6 +1118,14 @@
       {
         "file": "static/js/modules/__tests__/configuration.test.js",
         "name": "fatigue_context_settings sends only its own fields and pauses on an invalid echo"
+      },
+      {
+        "file": "static/js/modules/__tests__/configuration.test.js",
+        "name": "keeps the confirmed week save outcome across a failed visibility check"
+      },
+      {
+        "file": "static/js/modules/__tests__/configuration.test.js",
+        "name": "keeps the lost week save outcome across a failed visibility check"
       },
       {
         "file": "static/js/modules/__tests__/configuration.test.js",
@@ -1485,6 +1497,50 @@
       },
       {
         "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "page generation > handles silent HTTP 409 refusals once and stops subsequent writes"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "page generation > handles silent HTTP 503 refusals once and stops subsequent writes"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "page generation > keeps a page without metadata read-only even after a successful read returns a generation"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "page generation > keeps the generation off foreign requests, read-only posts and an explicit preview"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "page generation > pins the initial meta value across reads, DOM changes and default-header writes"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "page generation > replaces all case variants after merging with defaults false"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "page generation > replaces all case variants after merging with defaults true"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "page generation > writes already dispatched when the page rechecks its generation > delivers a confirmed save while an unfinished probe still pauses new writes"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "page generation > writes already dispatched when the page rechecks its generation > keeps the original confirmed outcome through a failed probe"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "page generation > writes already dispatched when the page rechecks its generation > keeps the original lost outcome through a failed probe"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
+        "name": "page generation > writes already dispatched when the page rechecks its generation > suppresses a late success after a probe proves the page stale"
+      },
+      {
+        "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
         "name": "withLoadingIndicator > shows the indicator while the task runs and hides it when the task settles"
       },
       {
@@ -1566,6 +1622,54 @@
       {
         "file": "static/js/modules/__tests__/measurement-units.test.js",
         "name": "conversion and draft precision > shows physical limits in the confirmed system without altering other errors"
+      },
+      {
+        "file": "static/js/modules/__tests__/page-generation.test.js",
+        "name": "a delayed promotion verification cannot restart a cancelled lift save"
+      },
+      {
+        "file": "static/js/modules/__tests__/page-generation.test.js",
+        "name": "a late demographics success cannot mark a newer cancelled draft saved"
+      },
+      {
+        "file": "static/js/modules/__tests__/page-generation.test.js",
+        "name": "a late lifts success cannot mark a newer cancelled draft saved"
+      },
+      {
+        "file": "static/js/modules/__tests__/page-generation.test.js",
+        "name": "a late matching check cannot undo a notification for this document"
+      },
+      {
+        "file": "static/js/modules/__tests__/page-generation.test.js",
+        "name": "a late preferences success cannot mark a newer cancelled draft saved"
+      },
+      {
+        "file": "static/js/modules/__tests__/page-generation.test.js",
+        "name": "a lost removal reply can still settle from its receipt across a temporary pause"
+      },
+      {
+        "file": "static/js/modules/__tests__/page-generation.test.js",
+        "name": "a stale page cannot apply a delayed promotion verification"
+      },
+      {
+        "file": "static/js/modules/__tests__/page-generation.test.js",
+        "name": "allows fresh edits after a successful recheck without resuming a cancelled queue"
+      },
+      {
+        "file": "static/js/modules/__tests__/page-generation.test.js",
+        "name": "keeps Home readable and Erase disabled with no metadata"
+      },
+      {
+        "file": "static/js/modules/__tests__/page-generation.test.js",
+        "name": "pauses before first display and compares the uncached Home header on every return"
+      },
+      {
+        "file": "static/js/modules/__tests__/page-generation.test.js",
+        "name": "preserves the erasing page receipt while notifying peers only after success"
+      },
+      {
+        "file": "static/js/modules/__tests__/page-generation.test.js",
+        "name": "requires a restart for an invalid Home header"
       },
       {
         "file": "static/js/modules/__tests__/plan-edit-receipts.test.js",
@@ -1686,6 +1790,14 @@
       {
         "file": "static/js/modules/__tests__/plan-membership.test.js",
         "name": "a removal whose reply is lost (#905) > holds a later Starter Plan until the outcome is known"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-membership.test.js",
+        "name": "a removal whose reply is lost (#905) > records GENERATION_UNAVAILABLE as a refusal without a receipt read"
+      },
+      {
+        "file": "static/js/modules/__tests__/plan-membership.test.js",
+        "name": "a removal whose reply is lost (#905) > records STALE_GENERATION as a refusal without a receipt read"
       },
       {
         "file": "static/js/modules/__tests__/plan-membership.test.js",
@@ -3721,6 +3833,18 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-controls-persistence.test.js",
+        "name": "generation boundaries > cannot carry an old effort pair into a fresh save with a blank RIR"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-controls-persistence.test.js",
+        "name": "generation boundaries > discards a draft tagged abcdef0123454789abcd0123456789ab before hydration"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-controls-persistence.test.js",
+        "name": "generation boundaries > discards a draft tagged undefined before hydration"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-controls-persistence.test.js",
         "name": "paired effort drafts > restores valid RIR first, then valid RPE, then defaults without mutating the source"
       },
       {
@@ -3910,6 +4034,10 @@
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
         "name": "keeps Clear Plan defaults and absent storage through a delayed estimate"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "leaves a fresh draft intact when an older history entry is invalidated"
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
@@ -4307,7 +4435,7 @@
     "collector": "vitest list --staticParse=false --json=<path>",
     "files": [
       {
-        "cases": 15,
+        "cases": 17,
         "file": "static/js/modules/__tests__/configuration.test.js"
       },
       {
@@ -4331,7 +4459,7 @@
         "file": "static/js/modules/__tests__/fatigue-heatmap.test.js"
       },
       {
-        "cases": 5,
+        "cases": 16,
         "file": "static/js/modules/__tests__/fetch-wrapper.test.js"
       },
       {
@@ -4339,11 +4467,15 @@
         "file": "static/js/modules/__tests__/measurement-units.test.js"
       },
       {
+        "cases": 12,
+        "file": "static/js/modules/__tests__/page-generation.test.js"
+      },
+      {
         "cases": 27,
         "file": "static/js/modules/__tests__/plan-edit-receipts.test.js"
       },
       {
-        "cases": 9,
+        "cases": 11,
         "file": "static/js/modules/__tests__/plan-membership.test.js"
       },
       {
@@ -4395,7 +4527,7 @@
         "file": "static/js/modules/__tests__/week-preview.test.js"
       },
       {
-        "cases": 37,
+        "cases": 40,
         "file": "static/js/modules/__tests__/workout-controls-persistence.test.js"
       },
       {
@@ -4403,7 +4535,7 @@
         "file": "static/js/modules/__tests__/workout-log.test.js"
       },
       {
-        "cases": 9,
+        "cases": 10,
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js"
       },
       {
@@ -4423,7 +4555,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 803,
-    "total_files": 29
+    "total_cases": 834,
+    "total_files": 30
   }
 }

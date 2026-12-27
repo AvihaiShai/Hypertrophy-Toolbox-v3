@@ -2,6 +2,7 @@ import { imperial, metricValue, profileRangeError, setMeasurement, weightText } 
 import { api, apiErrorResponseStatus } from './fetch-wrapper.js';
 import { guardNavigation } from './configuration.js';
 import { showToast } from './toast.js';
+import { generationBlocked, isGenerationError } from './page-generation.js';
 
 function nullableValue(value) {
     const trimmed = String(value ?? '').trim();
@@ -84,13 +85,17 @@ function postAutosave(form, endpoint, payload) {
     return api.post(endpoint, payload, AUTOSAVE_REQUEST_OPTIONS);
 }
 
-async function performSave(form, buildPayload, savePayload) {
+async function performSave(form, buildPayload, savePayload, isCurrent) {
     try {
         const outcome = await savePayload(buildPayload(form));
-        setAutosaveStatus(form, outcome?.state ?? 'saved', outcome);
+        if (isCurrent()) setAutosaveStatus(form, outcome?.state ?? 'saved', outcome);
     } catch (error) {
+        if (isGenerationError(error)) {
+            if (isCurrent()) setAutosaveStatus(form, 'error', { message: error.message, retryDisabled: true });
+            return;
+        }
         const message = error?.message || 'Unable to save profile section.';
-        setAutosaveStatus(form, 'error', { message: `Save failed — ${message}` });
+        if (isCurrent()) setAutosaveStatus(form, 'error', { message: `Save failed — ${message}` });
         showToast('error', message, { requestId: error?.requestId });
     }
 }
@@ -106,15 +111,32 @@ function bindAutosaveForm(form, buildPayload, endpoint, options = {}) {
     let inFlight = null;
     let queued = false;
     let reserved = false;
+    // The timer and queue can be cancelled while an older save is in flight.
+    // Keep the displayed draft's revision independent of those scheduling flags.
+    let revision = 0;
+
+    document.addEventListener('ht:generation-blocked', ({ detail }) => {
+        const cancelled = timer !== null || queued;
+        if (cancelled || inFlight) {
+            const message = cancelled && detail.code === 'GENERATION_UNCHECKED'
+                ? 'Unsaved changes. Edit this section again to save.' : detail.message;
+            setAutosaveStatus(form, 'error', { message, retryDisabled: true });
+        }
+        queued = false;
+        clearTimeout(timer);
+        timer = null;
+    });
 
     const flush = () => {
+        if (generationBlocked()) return;
         if (inFlight || reserved) {
             queued = true;
             setAutosaveStatus(form, 'pending');
             return;
         }
         queued = false;
-        inFlight = performSave(form, buildPayload, savePayload)
+        const submitted = revision;
+        inFlight = performSave(form, buildPayload, savePayload, () => revision === submitted)
             .finally(() => {
                 inFlight = null;
                 if (queued || timer !== null) setAutosaveStatus(form, 'pending');
@@ -123,6 +145,8 @@ function bindAutosaveForm(form, buildPayload, endpoint, options = {}) {
     };
 
     const schedule = (delay = debounceMs) => {
+        if (generationBlocked()) return;
+        revision++;
         if (timer) clearTimeout(timer);
         setAutosaveStatus(form, 'pending');
         timer = setTimeout(() => {
@@ -136,6 +160,8 @@ function bindAutosaveForm(form, buildPayload, endpoint, options = {}) {
     };
 
     const saveNow = () => {
+        if (generationBlocked()) return;
+        revision++;
         if (timer !== null) clearTimeout(timer);
         timer = null;
         flush();
@@ -364,7 +390,7 @@ function bindReferenceLiftAutosave() {
         try {
             response = await postAutosave(form, LIFTS_ENDPOINT, payload);
         } catch (error) {
-            if (terminalLiftSaveError(error)) throw error;
+            if (isGenerationError(error) || terminalLiftSaveError(error)) throw error;
             requestId = error?.requestId;
         }
         if (!acknowledgedLiftSave(response, payload)) {

@@ -22,6 +22,7 @@ import pytest
 
 import utils.config
 import utils.logger
+from tests.generation_client import pinned_client
 
 
 TEST_DB_FILENAME = "test_hypertrophy_toolbox.db"
@@ -398,7 +399,7 @@ def real_app_client(tmp_path_factory):
         original_testing = bool(real_app.config.get('TESTING', False))
         real_app.config['TESTING'] = True
 
-        with real_app.test_client() as client:
+        with pinned_client(real_app) as client:
             yield client
     finally:
         if real_app is not None and original_testing is not None:
@@ -471,7 +472,14 @@ def app(test_db_path, schema_template):
 
 @pytest.fixture
 def client(app):
-    """Flask test client."""
+    """One logical API client. Use pinned_client(app) for a fresh start after erase."""
+    with pinned_client(app) as client:
+        yield client
+
+
+@pytest.fixture
+def raw_client(app):
+    """No implicit generation header or initial request, including for negative tests."""
     with app.test_client() as client:
         yield client
 

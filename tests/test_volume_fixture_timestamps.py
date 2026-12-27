@@ -23,6 +23,7 @@ import sys
 from flask.testing import FlaskClient
 import pytest
 
+from tests.generation_client import pinned_client
 import utils.config
 from e2e.scripts import set_volume_fixture_timestamps as volume
 
@@ -77,6 +78,7 @@ def build(path: Path, template: Path, api: FlaskClient, monkeypatch: pytest.Monk
     path.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(template, path)
     monkeypatch.setattr(utils.config, "DB_FILE", str(path))
+    api = pinned_client(api.application)
     return {
         "active": save(api, volumes={"Chest": 7, "Biceps": 4}, activate=True),
         "sparse": save(api, volumes={"Chest": 9, "Biceps": 5}),

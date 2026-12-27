@@ -73,7 +73,7 @@ async function api(base, target, data) {
     const response = await fetch(base + target, {
         method: data === undefined ? 'GET' : 'POST',
         redirect: 'error',
-        headers: { 'X-HT-Run': process.env.HT_RUN_ID, 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        headers: { ...generationHeaders, 'X-HT-Run': process.env.HT_RUN_ID, 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         body: data === undefined ? undefined : JSON.stringify(data),
     });
     return success(response);
@@ -907,6 +907,9 @@ async function scenario(browser, base, run, phase, configuration) {
     return { key, status: evidence.status, contrast: evidence.contrast, error: evidence.error };
 }
 
+// This runner compares an archived pre-generation revision and a candidate.
+let generationHeaders = {};
+
 async function main() {
     const [base, run] = process.argv.slice(2);
     const ownURL = new URL(base);
@@ -929,6 +932,13 @@ async function main() {
         assert.equal(identity[key], manifest[key], `Fixture manifest mismatch for ${key}`);
     }
     assert.deepEqual(await reply.json(), identity);
+    if (fs.existsSync(path.join(expected.source, 'utils', 'reset_generation.py'))) {
+        const home = await fetch(base + '/', { redirect: 'error', cache: 'no-store' });
+        assert.equal(home.status, 200);
+        const generation = home.headers.get('X-HT-Generation');
+        assert.match(generation, /^[a-f0-9]{32}$/);
+        generationHeaders = { 'X-HT-Generation': generation };
+    }
 
     const lockBytes = fs.readFileSync(path.join(expected.root, 'package-lock.json'));
     const lockSha256 = createHash('sha256').update(lockBytes).digest('hex');

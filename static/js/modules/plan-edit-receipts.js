@@ -1,6 +1,7 @@
 // Ask the server whether an edit committed after its reply was lost.
 // This only reads: the edit itself is never sent again.
 import { api } from './fetch-wrapper.js';
+import { afterWrite } from './page-generation.js';
 
 export const EDIT_ID_HEADER = 'X-Plan-Edit-ID';
 
@@ -54,9 +55,12 @@ export async function recoverRemove(editId) {
     const deadline = Date.now() + RECOVERY_LIMIT;
     let misses = 0;
     while (true) {
+        // Reconciliation reads concern a dispatched edit, not a queued one.
+        afterWrite();
         const left = deadline - Date.now();
         if (left <= 0) return null;
         const { state, response } = await lookup(editId, Math.min(LOOKUP_TIMEOUT, left));
+        afterWrite();
         if (state === 'committed' && isRemoveSuccess(response)) return response;
         if (state !== 'pending' && misses === MISS_DELAYS.length) return null;
         const delay = state === 'pending' ? PENDING_DELAY : MISS_DELAYS[misses++];

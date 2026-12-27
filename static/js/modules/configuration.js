@@ -1,4 +1,5 @@
 import { api, apiErrorResponseStatus, apiSuccessResponseStatus } from './fetch-wrapper.js';
+import { generationBlocked, isGenerationError } from './page-generation.js';
 
 const SAVE_TIMEOUT_MS = 10_000;
 const options = { showLoading: false, showErrorToast: false, retries: 0 };
@@ -213,6 +214,12 @@ function bindGroup(form, setting) {
             }
         } catch (error) {
             if (version !== revision) return;
+            if (isGenerationError(error)) {
+                unresolved.set(false);
+                render();
+                display(error.message, 'error');
+                return;
+            }
             if (!controller.signal.aborted && apiErrorResponseStatus(error) === 400 && error.code === 'VALIDATION_ERROR') {
                 unresolved.set(false);
                 render();
@@ -300,6 +307,7 @@ export function guardNavigation(hasDraft) {
     });
     window.addEventListener('pageshow', () => { leaving = false; });
     window.addEventListener('beforeunload', event => {
+        if (generationBlocked()) return;
         if (leaving) {
             leaving = false;
             return;

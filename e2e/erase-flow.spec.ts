@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { addPlanRow, SQUAT } from './workout-plan-fixture';
+import { addPlanRow, loadPlan, planData, ROUTINE_A, SQUAT } from './workout-plan-fixture';
 import type { Locator, Page, Route, TestInfo } from '@playwright/test';
 import { test, expect } from './console-guard';
 import { ROUTES } from './fixtures';
@@ -208,6 +208,7 @@ test('one real reset preserves the post-startup marker in the exact returned scr
   await loadHome(page, baseURL!, 1440, 900, 'light');
   await openErase(page);
   await expect(eraseModal(page)).toContainText(/Configuration/i);
+  await expect(eraseModal(page)).toContainText('Your custom exercises and their muscle mappings will be kept.');
   await eraseModalTransition(page, 'hidden', () => cancelErase(page).click());
   await expectConfiguration(page);
   await loadHome(page, baseURL!, 1440, 900, 'light');
@@ -386,6 +387,40 @@ test('a held request blocks duplicate activation, all dismissal paths and keeps 
     }
   });
 
+test.describe('Generation refusal during Erase', () => {
+  test.use({ consoleAllowlist: { expected: [{
+    match: 'Failed to load resource: the server responded with a status of 409 (Conflict)',
+    reason: 'Simulated stale Erase response',
+  }] } });
+  test('reports that nothing was erased and requires a user refresh', async ({ page, baseURL }) => {
+    const message = 'This page is out of date. Refresh it before making changes.';
+    const sent = await mockErase(page, baseURL!, route =>
+      route.fulfill({ status: 409, json: eraseError('STALE_GENERATION', message) }));
+    await addPlanRow(page.request, ROUTINE_A, SQUAT);
+    const before = await planData(page.request);
+    await loadHome(page, baseURL!, 320, 568, 'light');
+    await openErase(page);
+    const disclosure = eraseModal(page).getByText(/Your custom exercises and their muscle mappings will be kept/);
+    await disclosure.scrollIntoViewIfNeeded();
+    await expect(disclosure).toBeInViewport();
+    expectDialogTargets(await readDialogGeometry(page));
+    await eraseModalTransition(page, 'hidden', () => confirmErase(page).click());
+    const warning = page.getByRole('alertdialog');
+    await expect(warning).toContainText('Nothing was erased by this request.');
+    await expect(warning).toContainText(message);
+    await expect(eraseUnknown(page)).toHaveCount(0);
+    await expect(eraseReceipt(page)).toHaveCount(0);
+    expect(await planData(page.request)).toEqual(before);
+    const reloaded = nextDocument(page);
+    await warning.getByRole('button', { name: 'Refresh page' }).click();
+    await reloaded;
+    await expect(eraseTrigger(page)).toBeEnabled();
+    await openErase(page);
+    await cancelErase(page).click();
+    expect(sent).toHaveLength(1);
+  });
+});
+
 for (const { name, status, code, message } of [
   { name: 'a failed backup', status: 500, code: 'BACKUP_FAILED', message: 'The recovery snapshot failed. Your data was kept.' },
   { name: 'a rolled-back erase', status: 500, code: 'ERASE_ROLLED_BACK', message: 'The erase failed. Your data was kept.' },
@@ -396,6 +431,11 @@ for (const { name, status, code, message } of [
 ] as const) test.describe(`Erase stopped by ${name}`, () => {
   test.use({ consoleAllowlist: { expected: failedEraseConsole(status) } });
   test('keeps the data and allows a fresh confirmation', async ({ page, baseURL }) => {
+    if (code === 'ERASE_ROLLED_BACK') {
+      await loadPlan(page);
+      await page.locator('#weight').fill('60');
+      await page.locator('#weight').blur();
+    }
     const sent = await mockErase(page, baseURL!, (route, attempt) => attempt
       ? route.fulfill({ json: eraseSuccess(TEST_SNAPSHOT) })
       : route.fulfill({ status, json: eraseError(code, message) }));
@@ -407,9 +447,14 @@ for (const { name, status, code, message } of [
     await expect(eraseTrigger(page)).toBeEnabled();
     await expect(eraseReceipt(page)).toHaveCount(0);
     await expect(eraseBanner(page)).toHaveCount(0);
+    if (code === 'ERASE_ROLLED_BACK') {
+      await loadPlan(page);
+      await expect(page.locator('#weight')).toHaveValue('60');
+      await loadHome(page, baseURL!, 390, 844, 'light');
+    }
     await openErase(page);
     expect(sent).toHaveLength(1);
-    expect(documents).toEqual([]);
+    expect(documents).toHaveLength(code === 'ERASE_ROLLED_BACK' ? 2 : 0);
     await eraseModalTransition(page, 'hidden', () => confirmErase(page).click());
     await expectReceipt(page, TEST_SNAPSHOT);
     expect(sent).toHaveLength(2);

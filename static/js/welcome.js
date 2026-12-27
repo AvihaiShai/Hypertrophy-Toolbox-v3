@@ -44,6 +44,7 @@
     async function submitErase() {
         const controller = new AbortController();
         let dispatched = false;
+        let generation;
         let timer;
         const deadline = new Promise(resolve => {
             timer = setTimeout(() => {
@@ -56,8 +57,10 @@
             let wrapper;
             try {
                 wrapper = await import('./modules/fetch-wrapper.js');
+                generation = await import('./modules/page-generation.js');
                 if (controller.signal.aborted) return { type: 'unsent' };
 
+                generation.beginErase();
                 dispatched = true;
                 const response = await wrapper.api.post('/erase-data', { confirm: 'ERASE_ALL_DATA' }, {
                     headers: { 'Content-Type': 'application/json' },
@@ -72,6 +75,7 @@
                 return receipt ? { type: 'success', receipt } : { type: 'unknown' };
             } catch (error) {
                 if (!dispatched) return { type: 'unsent' };
+                if (generation.isGenerationError(error)) return { type: 'generation' };
                 const status = wrapper.apiErrorResponseStatus(error);
                 if (status === 400 && error.code === 'VALIDATION_ERROR') {
                     return { type: 'refused' };
@@ -93,7 +97,9 @@
         }
 
         try {
-            return await Promise.race([deadline, send()]);
+            const outcome = await Promise.race([deadline, send()]);
+            generation?.finishErase(outcome.type === 'success');
+            return outcome;
         } finally {
             clearTimeout(timer);
         }
@@ -395,6 +401,12 @@
             close.disabled = cancel.disabled = confirm.disabled = false;
             const completed = outcome;
             outcome = null;
+            if (completed?.type === 'generation') {
+                // The shared warning owns focus and reports a known refusal.
+                phase = 'idle';
+                trigger.disabled = false;
+                return;
+            }
             phase = completed?.type === 'success' || completed?.type === 'unknown' ? 'locked' : 'idle';
             trigger.disabled = phase === 'locked';
 

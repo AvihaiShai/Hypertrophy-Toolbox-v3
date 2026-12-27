@@ -16,6 +16,8 @@
  * test. See `scripts/run_server.py` and `RunCheck` in `utils/db_isolation.py`.
  */
 import path from 'path';
+import { installGenerationClient } from './generation-client';
+import { observeGeneration } from './generation-coverage';
 import { test as base } from '@playwright/test';
 import {
   READ_ONLY_SPECS, TEST_HEADER, checkReplies, isReusing, keepBrowserTo, openWorker, requireOwnServer, sessionFolder,
@@ -24,7 +26,7 @@ import {
 
 const originOf = (baseURL: string | undefined) => new URL(baseURL ?? '').origin;
 
-export const test = base.extend<{ requestOwner: string; ownServer: void }, { onlyOwnServer: string[]; ownReplies: void }>({
+export const runGuard = base.extend<{ requestOwner: string; ownServer: void }, { onlyOwnServer: string[]; ownReplies: void }>({
   /** The arguments that keep a browser at the server of this run. */
   onlyOwnServer: [async ({}, use, workerInfo) => {
     const origin = originOf(workerInfo.project.use.baseURL);
@@ -76,4 +78,21 @@ export const test = base.extend<{ requestOwner: string; ownServer: void }, { onl
       throw new Error(`Refused during this test:\n${refused.map(item => `${item.operation}: ${item.path} (${item.reason})`).join('\n')}`);
     }
   }, { auto: true }],
+});
+
+// App tests also exercise generation handling. The isolation tests use runGuard
+// alone for stand-in servers whose synthetic pages deliberately POST arbitrary data.
+export const test = runGuard.extend({
+  request: async ({ request, baseURL }, use) => {
+    installGenerationClient(request, originOf(baseURL));
+    await use(request);
+  },
+
+  context: async ({ context, baseURL }, use) => {
+    const origin = originOf(baseURL);
+    installGenerationClient(context.request, origin);
+    const checkWrites = observeGeneration(context, origin);
+    await use(context);
+    await checkWrites();
+  },
 });

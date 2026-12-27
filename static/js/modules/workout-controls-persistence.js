@@ -1,5 +1,6 @@
 import { imperial, metricValue, setMeasurement } from './measurement-units.js';
 import { displayedEffort, draftEffort, effortPair } from './effort-pair.js';
+import { generationBlocked, pageGeneration } from './page-generation.js';
 // KI-005 — Workout Controls persistence across reload.
 //
 // Persists the six Workout Controls (weight, sets, RIR, RPE, min-rep, max-rep)
@@ -83,7 +84,13 @@ function readRecord() {
     if (!raw) return null;
     try {
         const parsed = JSON.parse(raw);
-        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+        // Also gate the fallback reads for incomplete weight and effort edits.
+        if (parsed.generation !== pageGeneration) {
+            clearWorkoutControls();
+            return {};
+        }
+        return parsed;
     } catch {
         // Malformed record: present but unusable — every field falls back.
         return {};
@@ -133,7 +140,7 @@ function validateStoredValue(stored, input) {
  * No-op while hydration is active (OWNER-1) and on any storage failure.
  */
 export function saveWorkoutControls() {
-    if (hydrating) return;
+    if (hydrating || !pageGeneration || generationBlocked()) return;
     const store = getStore();
     if (!store) return;
 
@@ -145,7 +152,7 @@ export function saveWorkoutControls() {
         const previous = readRecord();
         effort = draftEffort(previous?.rir, previous?.rpe);
     }
-    const record = {};
+    const record = { generation: pageGeneration };
     let found = false;
     for (const field of WORKOUT_CONTROL_IDS) {
         const input = document.getElementById(field);
@@ -197,13 +204,13 @@ export function applyWorkoutControlDefaults() {
 /**
  * Restore the stored record into the six fields, saved-wins over the
  * server-rendered defaults (criterion 8). Resolve effort as one pair and fall
- * back per field elsewhere (criterion 9). Never writes to storage — the caller runs this
- * under the hydration guard, so a pre-existing record survives init untouched
- * (OWNER-1.1/.2).
+ * back per field elsewhere (criterion 9). A draft belonging to this generation
+ * survives hydration untouched (OWNER-1.1/.2).
  *
  * @returns {{restored: string[]}} the fields that took a valid stored value.
  */
 export function restoreWorkoutControls() {
+    if (!pageGeneration || generationBlocked()) return { restored: [] };
     const record = readRecord();
     if (record === null) return { restored: [] };
 

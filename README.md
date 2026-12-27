@@ -4,6 +4,10 @@ Design your workout plan using science - all the tools you need to design, track
 
 ## 🚀 Running the Application
 
+**After upgrading, manually refresh every open Toolbox tab before making changes.** Older pages can still submit changes without a generation header in this release.
+
+Direct API clients should start with `GET /` and save the response's `X-HT-Generation` header before reading data. Send that same value on every write. After Erase All Data, discard old drafts, start again with `GET /` and read the new state before making changes. Never replay an old request with a new generation.
+
 ### Option 1: One-Click Start (Recommended for Windows Users)
 
 **Double-click `START.bat`** - That's it!

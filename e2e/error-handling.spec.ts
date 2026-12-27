@@ -330,51 +330,24 @@ test.describe('API Error Response Handling', () => {
   test('handles 404 for remove non-existent exercise', async ({ page }) => {
     await selectRoutine(page);
     
-    // Try to delete exercise with invalid ID
-    const result = await page.evaluate(async () => {
-      try {
-        const response = await fetch('/remove_exercise', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: 999999 })
-        });
-        return { status: response.status, ok: response.ok };
-      } catch (e) {
-        return { error: (e as Error).message };
-      }
-    });
-
-    // Should get 404 or error response, not crash
-    expect(result.status === 404 || result.status === 400 || !result.ok).toBeTruthy();
+    const response = await page.request.post('/remove_exercise', { data: { id: 999999 } });
+    expect([400, 404]).toContain(response.status());
   });
 
   test('handles validation error from server', async ({ page }) => {
     await selectRoutine(page);
 
-    // Send invalid data directly to API
-    const result = await page.evaluate(async () => {
-      try {
-        const response = await fetch('/add_exercise', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            exercise: '',  // Invalid - empty
-            routine: 'GYM > Full Body > Workout A',
-            sets: -1,      // Invalid - negative
-            min_rep_range: 10,
-            max_rep_range: 5,  // Invalid - max < min
-            weight: 0
-          })
-        });
-        const data = await response.json();
-        return { status: response.status, data };
-      } catch (e) {
-        return { error: (e as Error).message };
-      }
+    const response = await page.request.post('/add_exercise', {
+      data: {
+        exercise: '',
+        routine: 'GYM > Full Body > Workout A',
+        sets: -1,
+        min_rep_range: 10,
+        max_rep_range: 5,
+        weight: 0,
+      },
     });
-
-    // Server should reject invalid data
-    expect(result.status === 400 || result.status === 422 || result.error).toBeTruthy();
+    expect([400, 422]).toContain(response.status());
   });
 });
 

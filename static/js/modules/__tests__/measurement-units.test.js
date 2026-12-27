@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../page-generation.js', () => ({
+    pageGeneration: '0123456789ab4def8123456789abcdef', generationBlocked: () => false,
+}));
+import { pageGeneration as generation } from '../page-generation.js';
 
 import cases from '../../../../e2e/fixtures/measurement-units.json';
 import {
@@ -120,11 +125,11 @@ describe('conversion and draft precision', () => {
 
     it('restores a legacy draft and retains full canonical precision after a pound edit', () => {
         const input = document.getElementById('weight');
-        sessionStorage.setItem(key, JSON.stringify({ weight: '80.000001' }));
+        sessionStorage.setItem(key, JSON.stringify({ generation, weight: '80.000001' }));
         restoreWorkoutControls();
         expect(input.value).toBe('176.37');
         saveWorkoutControls();
-        expect(JSON.parse(sessionStorage.getItem(key))).toEqual({ weight: '80.000001', version: 2 });
+        expect(JSON.parse(sessionStorage.getItem(key))).toEqual({ generation, weight: '80.000001', version: 2 });
         input.value = '101.4';
         saveWorkoutControls();
         root.dataset.measurementSystem = 'metric';

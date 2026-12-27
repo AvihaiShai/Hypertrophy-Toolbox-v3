@@ -440,9 +440,9 @@ class TestWorkoutLogEndpoints:
         # already covered by tests/test_workout_log_routes.py.
         pytest.skip("happy path covered by test_workout_log_routes.py; this app has no fixtures")
     
-    def test_update_workout_log_validation_error(self, error_client):
+    def test_update_workout_log_validation_error(self, client):
         """Test workout log update with missing ID."""
-        response = error_client.post('/update_workout_log',
+        response = client.post('/update_workout_log',
                              json={'updates': {'weight': 100}},
                              headers={'Accept': 'application/json'})
         
@@ -451,9 +451,9 @@ class TestWorkoutLogEndpoints:
         assert data['ok'] is False
         assert data['error']['code'] == 'VALIDATION_ERROR'
     
-    def test_delete_workout_log_validation_error(self, error_client):
+    def test_delete_workout_log_validation_error(self, client):
         """Test workout log deletion with missing ID."""
-        response = error_client.post('/delete_workout_log',
+        response = client.post('/delete_workout_log',
                              json={},
                              headers={'Accept': 'application/json'})
         

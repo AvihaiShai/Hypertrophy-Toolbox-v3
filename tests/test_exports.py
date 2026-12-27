@@ -22,6 +22,7 @@ from threading import Event, Thread, current_thread
 from unittest.mock import Mock
 from openpyxl import load_workbook
 from openpyxl.utils.datetime import to_excel
+from tests.generation_client import pinned_client
 import utils.database as database
 from utils.database import DatabaseHandler
 from utils.export_utils import (
@@ -235,6 +236,7 @@ class TestPlanToLogImport:
         self, app, import_plan, monkeypatch,
     ):
         first, second, before = import_plan
+        first_client, second_client = pinned_client(app), pinned_client(app)
         wait_seconds = 5
         second_connected = Event()
         first_checked_missing = Event()
@@ -299,17 +301,17 @@ class TestPlanToLogImport:
 
         first_result, second_result = Future(), Future()
 
-        def import_request(result):
+        def import_request(result, client):
             try:
-                result.set_result(self._post(app.test_client()))
+                result.set_result(self._post(client))
             except BaseException as exc:
                 result.set_exception(exc)
             finally:
                 if current_thread() is first_thread:
                     first_finished.set()
 
-        first_thread = Thread(target=import_request, args=(first_result,), daemon=True)
-        second_thread = Thread(target=import_request, args=(second_result,), daemon=True)
+        first_thread = Thread(target=import_request, args=(first_result, first_client), daemon=True)
+        second_thread = Thread(target=import_request, args=(second_result, second_client), daemon=True)
         first_thread.start()
         second_thread.start()
         try:
