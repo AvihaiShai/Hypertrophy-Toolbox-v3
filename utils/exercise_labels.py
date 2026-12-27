@@ -1,4 +1,4 @@
-"""Read-only exercise vocabulary. Search groups and credit maps live with their consumers."""
+"""Read-only exercise vocabulary. Names and search groups are independent of training credit."""
 from __future__ import annotations
 
 import re
@@ -29,6 +29,14 @@ class Vocabulary:
             if not lookup or self._lookup.setdefault(lookup, label) != label:
                 raise ValueError(f"Conflicting {domain} alias: {spelling!r}")
 
+    @property
+    def spellings(self) -> dict[str, str]:
+        return {spelling: label.display for spelling, label in self._lookup.items()}
+
+    @property
+    def names(self) -> list[str]:
+        return sorted({label.display for label in self._lookup.values()})
+
     def _spelling(self, value: str) -> str:
         lookup = value.strip().casefold()
         if self._isolated:
@@ -47,46 +55,200 @@ class Vocabulary:
         return label.display if label else value
 
 
-MUSCLES = Vocabulary(
-    "muscle",
-    [*MUSCLE_GROUPS, "Abs/Core", "Back", "Core", "Rotator Cuff", "Shoulders",
-     "Unassigned", "Upper Chest", "Upper Traps"],
-    [*MUSCLE_ALIAS.items(), ("Erectors", "Lower Back")],
-)
+_ROLE_NAMES = [
+    *MUSCLE_GROUPS, "Abs/Core", "Back", "Core", "Rotator Cuff", "Shoulders",
+    "Unassigned", "Upper Chest", "Upper Traps",
+]
+MUSCLES = Vocabulary("muscle", _ROLE_NAMES, [*MUSCLE_ALIAS.items(), ("Erectors", "Lower Back")])
 
-EQUIPMENT = Vocabulary(
-    "equipment",
-    ("Band", "Barbell", "Bodyweight", "Bosu_Ball", "Cables", "Cardio", "Dumbbells",
-     "Kettlebells", "Machine", "Medicine_Ball", "Plate", "Recovery", "Smith_Machine",
-     "Stretches", "Trapbar", "Trx", "Vitruvian", "Yoga"),
-    [*EQUIPMENT_SYNONYMS.items(), ("kettlebell", "Kettlebells")],
+_EQUIPMENT_NAMES = (
+    "Band", "Barbell", "Bodyweight", "Bosu_Ball", "Cables", "Cardio", "Dumbbells",
+    "Kettlebells", "Machine", "Medicine_Ball", "Plate", "Recovery", "Smith_Machine",
+    "Stretches", "Trapbar", "Trx", "Vitruvian", "Yoga",
 )
+_EQUIPMENT_ALIASES = [*EQUIPMENT_SYNONYMS.items(), ("kettlebell", "Kettlebells")]
+EQUIPMENT = Vocabulary("equipment", _EQUIPMENT_NAMES, _EQUIPMENT_ALIASES)
 
-# Preserve distinct anatomical labels even where volume uses one representative target.
-ISOLATED = Vocabulary(
-    "isolated",
-    ADVANCED_SET | {
-        "adductors", "back", "biceps-brachii", "brachialis", "brachioradialis", "chest",
-        "general-back", "hamstrings", "hip-adductors", "infraspinatus", "lower-pectoralis",
-        "pectoralis-major-clavicular", "pectoralis-major-sternal-head", "pronators",
-        "rectus-abdominis", "splenius", "sternocleidomastoid", "subscapularis",
-        "supinator", "supraspinatus", "tfl", "triceps-brachii",
-    },
-    [
-        *ADV_SYNONYMS.items(),
-        ("erector-spinae", "lowerback"), ("long-head-biceps", "long-head-bicep"),
-        ("short-head-biceps", "short-head-bicep"), ("long-head-tricep", "long-head-triceps"),
-        ("inner-quadriceps", "inner-quadricep"), ("outer-quadriceps", "outer-quadricep"),
-        ("lower-traps", "lower-trapezius"), ("upper-traps", "upper-trapezius"),
-        ("Traps (mid-back)", "traps-middle"), ("middle-traps", "traps-middle"), ("traps-(mid-back)", "traps-middle"),
-        ("mid-and-lower-chest", "mid-lower-pectoralis"), ("rear-delts", "posterior-deltoid"),
-        ("rear-shoulder", "posterior-deltoid"), ("triceps-brachi", "triceps-brachii"),
-    ],
+_DETAIL_NAMES = ADVANCED_SET | {
+    "adductors", "back", "biceps-brachii", "brachialis", "brachioradialis", "chest",
+    "general-back", "hamstrings", "hip-adductors", "infraspinatus", "lower-pectoralis",
+    "pectoralis-major-clavicular", "pectoralis-major-sternal-head", "pronators",
+    "rectus-abdominis", "splenius", "sternocleidomastoid", "subscapularis",
+    "supinator", "supraspinatus", "tfl", "triceps-brachii",
+}
+_DETAIL_ALIASES = [
+    *ADV_SYNONYMS.items(),
+    ("long-head-biceps", "long-head-bicep"),
+    ("short-head-biceps", "short-head-bicep"), ("long-head-tricep", "long-head-triceps"),
+    ("inner-quadriceps", "inner-quadricep"), ("outer-quadriceps", "outer-quadricep"),
+    ("lower-traps", "lower-trapezius"), ("upper-traps", "upper-trapezius"),
+    ("Traps (mid-back)", "traps-middle"), ("middle-traps", "traps-middle"), ("traps-(mid-back)", "traps-middle"),
+    ("mid-and-lower-chest", "mid-lower-pectoralis"), ("rear-delts", "posterior-deltoid"),
+    ("rear-shoulder", "posterior-deltoid"), ("triceps-brachi", "triceps-brachii"),
+]
+ISOLATED = Vocabulary("isolated", _DETAIL_NAMES, [*_DETAIL_ALIASES, ("erector-spinae", "lowerback")])
+
+# The indexes above are calculation contracts. In particular, totals combine
+# Erectors with Lower Back. The picker must also be able to select the part alone.
+CATALOG_ROLES = Vocabulary(
+    "muscle", [*_ROLE_NAMES, "Erector Spinae"],
+    [*MUSCLE_ALIAS.items(), ("Erectors", "Erector Spinae")],
+)
+CATALOG_ISOLATED = Vocabulary(
+    "isolated", _DETAIL_NAMES | {"erector-spinae"},
+    [*_DETAIL_ALIASES, ("middle-trapezius", "traps-middle"),
+     ("mid-and-lower-pectoralis", "mid-lower-pectoralis")],
+)
+CATALOG_EQUIPMENT = Vocabulary(
+    "equipment", _EQUIPMENT_NAMES,
+    [*_EQUIPMENT_ALIASES, ("BOSU Ball", "Bosu_Ball"), ("Medicine Ball", "Medicine_Ball")],
 )
 
 ROLE_FIELDS = ("primary_muscle_group", "secondary_muscle_group", "tertiary_muscle_group")
 FILTER_VOCABULARIES = {
-    **dict.fromkeys(ROLE_FIELDS, MUSCLES),
-    "advanced_isolated_muscles": ISOLATED,
-    "equipment": EQUIPMENT,
+    **dict.fromkeys(ROLE_FIELDS, CATALOG_ROLES),
+    "advanced_isolated_muscles": CATALOG_ISOLATED,
+    "equipment": CATALOG_EQUIPMENT,
 }
+
+
+@dataclass(frozen=True)
+class MuscleGroup:
+    label: str
+    side: str
+    roles: tuple[str, ...]
+    details: tuple[str, ...]
+
+
+# Keys are existing public picker values, independent of drawing regions and
+# training credit. Each role and detail has at most one Simple parent.
+GROUPS = {
+    "chest": MuscleGroup("Chest", "front", ("Chest", "Upper Chest"), (
+        "upper-pectoralis", "lower-pectoralis", "mid-lower-pectoralis", "pectoralis-major-clavicular",
+        "pectoralis-major-sternal-head", "chest", "serratus-anterior",
+    )),
+    "front-shoulders": MuscleGroup("Front Shoulders", "front", ("Front-Shoulder", "Shoulders"), ("anterior-deltoid",)),
+    "middle-shoulders": MuscleGroup("Middle Shoulders", "rear", ("Middle-Shoulder",), ("lateral-deltoid",)),
+    "rear-shoulders": MuscleGroup("Rear Shoulders", "rear", ("Rear-Shoulder",), ("posterior-deltoid",)),
+    "rotator-cuff": MuscleGroup("Rotator Cuff", "rear", ("Rotator Cuff",),
+                                ("supraspinatus", "infraspinatus", "subscapularis")),
+    "biceps": MuscleGroup("Biceps", "front", ("Biceps",),
+                          ("long-head-bicep", "short-head-bicep", "biceps-brachii", "brachialis")),
+    "triceps": MuscleGroup("Triceps", "rear", ("Triceps",),
+                           ("lateral-head-triceps", "long-head-triceps", "medial-head-triceps", "triceps-brachii")),
+    "forearms": MuscleGroup("Forearms", "front", ("Forearms",),
+                            ("wrist-flexors", "wrist-extensors", "brachioradialis", "pronators", "supinator")),
+    "abs": MuscleGroup("Abs", "front", ("Abs/Core", "Core", "Rectus Abdominis"),
+                       ("upper-abdominals", "lower-abdominals", "rectus-abdominis")),
+    "obliques": MuscleGroup("Obliques", "front", ("External Obliques",), ("obliques",)),
+    "traps": MuscleGroup("Traps", "rear", ("Trapezius", "Upper Traps"), ("upper-trapezius", "lower-trapezius")),
+    "traps-middle": MuscleGroup("Middle Traps", "rear", ("Middle-Traps",), ("traps-middle",)),
+    "lats": MuscleGroup("Lats", "rear", ("Latissimus Dorsi",), ("lats",)),
+    "upper-back": MuscleGroup("Upper Back", "rear", ("Upper Back",), ("general-back",)),
+    "lower-back": MuscleGroup("Lower Back", "rear", ("Lower Back", "Erector Spinae"), ("lowerback", "erector-spinae")),
+    "glutes": MuscleGroup("Glutes", "rear", ("Gluteus Maximus",), ("gluteus-maximus", "gluteus-medius")),
+    "hip-abductors": MuscleGroup("Hip Abductors", "front", (), ("tfl",)),
+    "adductors": MuscleGroup("Adductors", "front", ("Hip-Adductors",),
+                             ("adductors", "hip-adductors", "inner-thigh", "groin")),
+    "quads": MuscleGroup("Quads", "front", ("Quadriceps",),
+                         ("rectus-femoris", "inner-quadricep", "outer-quadricep", "quadriceps")),
+    "hamstrings": MuscleGroup("Hamstrings", "rear", ("Hamstrings",),
+                              ("lateral-hamstrings", "medial-hamstrings", "hamstrings")),
+    "calves": MuscleGroup("Calves", "rear", ("Calves",), ("gastrocnemius", "soleus", "tibialis")),
+    "neck": MuscleGroup("Neck", "front", ("Neck",), ("sternocleidomastoid", "splenius")),
+}
+
+_DETAIL_TEXT = {
+    "lats": "Latissimus Dorsi", "traps-middle": "Middle Trapezius",
+    "lowerback": "Lower Back", "mid-lower-pectoralis": "Mid and Lower Chest",
+    "inner-quadricep": "Inner Quadriceps", "tfl": "TFL",
+}
+
+
+def detail_name(token: str) -> str:
+    """Human-facing text for a known isolated identity."""
+    return _DETAIL_TEXT.get(token, token.replace("-", " ").title())
+
+
+# Scientific role captions describe the group when the exercise supplies
+# no more precise detail. Unlisted roles already have their Scientific name.
+_SCIENTIFIC = {
+    "Front-Shoulder": "Anterior Deltoid", "Shoulders": "Anterior Deltoid",
+    "Middle-Shoulder": "Lateral Deltoid", "Rear-Shoulder": "Posterior Deltoid",
+    "Chest": "Upper / Lower Pectoralis", "Upper Chest": "Upper Pectoralis",
+    "Biceps": "Long / Short Head Bicep", "Triceps": "Lateral / Long / Medial Head Triceps",
+    "Forearms": "Wrist Flexors / Extensors",
+    **dict.fromkeys(GROUPS["abs"].roles, "Upper / Lower Abdominals"),
+    "External Obliques": "Obliques", "Trapezius": "Upper / Lower Trapezius",
+    "Upper Traps": "Upper Trapezius", "Middle-Traps": detail_name("traps-middle"),
+    "Hip-Adductors": "Hip Adductors", "Quadriceps": "Rectus Femoris / Outer Quadricep",
+    "Hamstrings": "Lateral / Medial Hamstrings", "Calves": "Gastrocnemius / Soleus",
+}
+
+# Detail captions are narrower than search groups. A sibling such as Gluteus
+# Medius can be found under Glutes without replacing the Gluteus Maximus line.
+_ROLE_DETAILS = {
+    "Chest": tuple(d for d in GROUPS["chest"].details if d not in ("chest", "serratus-anterior")),
+    "Upper Chest": ("upper-pectoralis", "pectoralis-major-clavicular"),
+    "Gluteus Maximus": ("gluteus-maximus",),
+    "Biceps": ("long-head-bicep", "short-head-bicep", "biceps-brachii"),
+    "Upper Traps": ("upper-trapezius",),
+    "Lower Back": ("lowerback",),
+    "Erector Spinae": ("erector-spinae",),
+    "Hip-Adductors": (), "Rotator Cuff": (), "Neck": (), "Upper Back": (),
+}
+
+
+def _index_groups(groups: dict[str, MuscleGroup], vocabulary: Vocabulary, field: str) -> dict[str, str]:
+    parents = {}
+    for key, group in groups.items():
+        for name in getattr(group, field):
+            label = vocabulary.find(name)
+            if label is None or label.display != name:
+                raise ValueError(f"Unknown {field} member: {name}")
+            if name in parents:
+                raise ValueError(f"Duplicate {field} member: {name}")
+            parents[name] = key
+    return parents
+
+
+ROLE_GROUP = _index_groups(GROUPS, CATALOG_ROLES, "roles")
+DETAIL_GROUP = _index_groups(GROUPS, CATALOG_ISOLATED, "details")
+DETAIL_ROLES = {
+    detail: tuple(role for role in group.roles if detail in _ROLE_DETAILS.get(role, group.details))
+    or group.roles
+    for group in GROUPS.values() for detail in group.details
+}
+
+
+def scientific_name(role: str) -> str:
+    return _SCIENTIFIC.get(role, role)
+
+
+# Captions for older, mixed role/detail export columns. These exact matches
+# predate catalog alias resolution and remain separate from the picker.
+SCIENTIFIC_CAPTIONS = {name: scientific_name(name) for name in CATALOG_ROLES.names}
+SCIENTIFIC_CAPTIONS.update({
+    "Erectors": scientific_name("Erector Spinae"),
+    "Lats": detail_name("lats"),
+    "Glutes": "Gluteus Maximus / Medius",
+    "Serratus": detail_name("serratus-anterior"),
+})
+
+
+def exercise_label_data() -> dict:
+    """Serialize public names and picker values only, never internal calculation keys."""
+    roles = {}
+    for name in CATALOG_ROLES.names:
+        parent = ROLE_GROUP.get(name)
+        details = GROUPS[parent].details if parent else ()
+        roles[name] = {"group": parent, "scientific": scientific_name(name),
+                       "details": _ROLE_DETAILS.get(name, details)}
+    return {
+        "groups": {key: {"label": group.label, "side": group.side} for key, group in GROUPS.items()},
+        "roles": roles,
+        "isolated": {name: {"group": DETAIL_GROUP.get(name), "label": detail_name(name)}
+                     for name in CATALOG_ISOLATED.names},
+        "roleAliases": CATALOG_ROLES.spellings,
+        "isolatedAliases": CATALOG_ISOLATED.spellings,
+    }

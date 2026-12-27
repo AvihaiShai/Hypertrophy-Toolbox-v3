@@ -43,7 +43,7 @@ def mixed_catalog(exercise_factory, clean_db):
 
 
 @pytest.mark.parametrize(("filters", "expected"), [
-    ({"Primary Muscle Group": "glutes"}, ["Adductor hinge", "Canonical hinge", "Legacy hinge"]),
+    ({"Primary Muscle Group": "glutes"}, ["Canonical hinge", "Legacy hinge"]),
     ({"Secondary Muscle Group": "Lower Back"}, ["Wrong role"]),
     ({"Tertiary Muscle Group": "lower-back"}, ["Adductor hinge", "Canonical hinge", "Legacy hinge"]),
     ({"Equipment": "Kettlebells"}, ["Canonical hinge", "Legacy hinge", "Wrong role"]),
@@ -201,7 +201,7 @@ def test_glutes_search_membership_does_not_merge_adductor_volume(
     totals, _ = aggregate_planned_sets("basic")
     assert (totals["Glutes"], totals["Hip-Adductors"]) == (3, 4)
     assert _picker_names(client, {"Primary Muscle Group": "glutes"}) == [
-        "Adductor hinge", "Canonical hinge", "Legacy hinge",
+        "Canonical hinge", "Legacy hinge",
     ]
 
 
@@ -477,3 +477,115 @@ def test_isolated_catalog_label_and_simple_group_are_distinct(client, exercise_f
     assert _picker_names(client, {field: group}) == ["Child", "Direct", "Mixed"]
     assert _picker_names(client, {field: {"kind": "label", "value": group}}) == ["Direct", "Mixed"]
     assert client.post("/filter_exercises", json={field: {"kind": "label", "value": "custom"}}).status_code == 400
+
+
+def test_calculation_labels_match_410cf9a9(catalog_db_path):
+    """Pin the seed and all indexed spellings before changing picker identities."""
+    import re
+
+    from utils.database import DatabaseHandler
+    from utils.exercise_labels import ROLE_FIELDS
+
+    with DatabaseHandler(catalog_db_path) as db:
+        rows = db.fetch_all("SELECT * FROM exercises")
+        pairs = db.fetch_all("SELECT muscle FROM exercise_isolated_muscles")
+    roles = {row[field] for row in rows for field in ROLE_FIELDS}
+    details = {row["muscle"] for row in pairs}
+    details.update(
+        token for row in rows
+        for token in re.split("[,;]", row["advanced_isolated_muscles"] or "")
+    )
+    equipment = {row["equipment"] for row in rows}
+    actual = {}
+    for domain, vocab, values in (
+        ("role", MUSCLES, roles), ("detail", ISOLATED, details), ("equipment", EQUIPMENT, equipment)
+    ):
+        values.update(vocab.spellings)
+        values.update(vocab.names)
+        indexed = {}
+        for value in sorted(values, key=lambda v: (v is not None, v)):
+            display = vocab.display(value)
+            if vocab is MUSCLES:
+                match = vocab.find(value)
+                # Pin the original key construction as well as its display name.
+                assert (match.key if match else None) == (f"muscle/{display.casefold()}" if display else None)
+                assert (match.display if match else None) == display
+            indexed.setdefault(display or "<empty>", []).append(value)
+        actual[domain] = indexed
+
+    fixture = Path(__file__).parent / "fixtures/exercise_calculation_labels.json"
+    assert actual == json.loads(fixture.read_text(encoding="utf-8"))
+
+
+def test_page_vocabulary_matches_the_approved_views(client):
+    """The delivered role table and the browser tests share the owner's display examples."""
+    import re
+
+    from utils.export_service import transform_muscle_value
+
+    page = client.get("/workout_plan").get_data(as_text=True)
+    blocks = re.findall(r'<script type="application/json" id="exercise-labels">(.*?)</script>', page, re.S)
+    assert len(blocks) == 1
+    assert page.index('id="exercise-labels"') < page.index("filter-view-mode.js")
+    data = json.loads(blocks[0])
+    rows = json.loads((Path(__file__).parent / "fixtures/exercise_role_views.json").read_text(encoding="utf-8"))
+    assert set(data["roles"]) == {row[0] for row in rows}
+    for role, parent, simple, scientific in rows:
+        entry = data["roles"][role]
+        assert entry["group"] == parent
+        assert (data["groups"][parent]["label"] if parent else role) == simple
+        assert entry["scientific"] == transform_muscle_value(role, "advanced") == scientific
+        assert all(data["isolated"][key]["group"] == parent for key in entry["details"])
+    assert data["roleAliases"]["erectors"] == "Erector Spinae"
+    assert transform_muscle_value("Erectors", "advanced") == "Erector Spinae"
+
+
+def test_every_detail_has_one_approved_name_and_parent():
+    from utils.exercise_labels import exercise_label_data
+
+    data = exercise_label_data()
+    expected = {
+        "Chest": "Upper Pectoralis, Lower Pectoralis, Mid and Lower Chest, Pectoralis Major Clavicular, "
+                 "Pectoralis Major Sternal Head, Chest, Serratus Anterior",
+        "Front Shoulders": "Anterior Deltoid",
+        "Middle Shoulders": "Lateral Deltoid",
+        "Rear Shoulders": "Posterior Deltoid",
+        "Rotator Cuff": "Supraspinatus, Infraspinatus, Subscapularis",
+        "Biceps": "Long Head Bicep, Short Head Bicep, Biceps Brachii, Brachialis",
+        "Triceps": "Lateral Head Triceps, Long Head Triceps, Medial Head Triceps, Triceps Brachii",
+        "Forearms": "Wrist Flexors, Wrist Extensors, Brachioradialis, Pronators, Supinator",
+        "Abs": "Upper Abdominals, Lower Abdominals, Rectus Abdominis",
+        "Obliques": "Obliques",
+        "Traps": "Upper Trapezius, Lower Trapezius",
+        "Middle Traps": "Middle Trapezius",
+        "Lats": "Latissimus Dorsi",
+        "Upper Back": "General Back",
+        "Lower Back": "Lower Back, Erector Spinae",
+        "Glutes": "Gluteus Maximus, Gluteus Medius",
+        "Hip Abductors": "TFL",
+        "Adductors": "Adductors, Hip Adductors, Inner Thigh, Groin",
+        "Quads": "Rectus Femoris, Inner Quadriceps, Outer Quadricep, Quadriceps",
+        "Hamstrings": "Lateral Hamstrings, Medial Hamstrings, Hamstrings",
+        "Calves": "Gastrocnemius, Soleus, Tibialis",
+        "Neck": "Sternocleidomastoid, Splenius",
+    }
+    groups = data["groups"]
+    assert sorted(group["label"] for group in groups.values()) == sorted(expected)
+    actual = {}
+    for token, detail in data["isolated"].items():
+        label = detail["label"]
+        assert label not in actual
+        assert data["isolatedAliases"][token] == token
+        actual[label] = groups[detail["group"]]["label"] if detail["group"] else None
+    assert actual == {"Back": None, **{
+        label: parent for parent, labels in expected.items() for label in labels.split(", ")
+    }}
+
+
+def test_invalid_group_membership_is_rejected():
+    from utils.exercise_labels import CATALOG_ROLES, GROUPS, MuscleGroup, _index_groups
+
+    for name, error in [("Chest", "Duplicate"), ("Mystery", "Unknown")]:
+        extra = MuscleGroup("Other", "front", (name,), ())
+        with pytest.raises(ValueError, match=error):
+            _index_groups({**GROUPS, "other": extra}, CATALOG_ROLES, "roles")

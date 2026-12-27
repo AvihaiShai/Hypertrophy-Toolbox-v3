@@ -280,15 +280,16 @@ export function onSummaryReady(update) {
             if (event.key === 'Escape') showHelp(false);
         });
 
-        document.addEventListener('filterViewModeChanged', () => {
-            // The global isolated rows stay server-rendered across contribution changes.
+        function renderSummary() {
+            // The isolated rows stay server-rendered across contribution changes.
             document.querySelectorAll('td[data-label="Isolated Muscle"]').forEach(cell => {
-                const raw = cell.dataset.rawValue ?? cell.textContent.trim();
+                const raw = cell.dataset.rawValue ?? cell.textContent;
                 cell.dataset.rawValue = raw;
                 cell.textContent = window.FilterViewMode?.transformIsolatedMuscleDisplay(raw) ?? raw;
             });
             update();
-        });
-        update();
+        }
+        document.addEventListener('filterViewModeChanged', renderSummary);
+        renderSummary();
     });
 }

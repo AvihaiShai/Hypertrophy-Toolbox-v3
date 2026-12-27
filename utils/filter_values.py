@@ -1,10 +1,7 @@
 """Filter-value query contract used to render workout-plan filters."""
 
 from utils.constants import DIFFICULTY, MECHANIC, UTILITY
-from utils.exercise_labels import FILTER_VOCABULARIES, MUSCLES
-from utils.filter_predicates import (
-    ADVANCED_TO_SIMPLE_MUSCLE, SIMPLE_TO_ADVANCED_ISOLATED, SIMPLE_TO_DB_MUSCLE,
-)
+from utils.exercise_labels import DETAIL_GROUP, FILTER_VOCABULARIES, GROUPS, ROLE_FIELDS, ROLE_GROUP
 from utils.database import DatabaseHandler
 from utils.filter_registry import (
     ALLOWED_COLUMNS,
@@ -87,20 +84,19 @@ def fetch_filter_values(column: str) -> list:
         return []
 
 
-_GROUPED_ROLES = {value for group in SIMPLE_TO_DB_MUSCLE.values() for value in group}
-
-
 def catalog_option_kind(field: str, value: str) -> str:
     """Distinguish catalog options from the groups rendered by the mode switch."""
     vocabulary = FILTER_VOCABULARIES.get(field)
     if vocabulary is None:
         return ""
-    if vocabulary.find(value) is None:
+    label = vocabulary.find(value)
+    if label is None:
         return "raw"
-    if vocabulary is MUSCLES and value in _GROUPED_ROLES:
-        return ""
-    if field == "advanced_isolated_muscles" and value in ADVANCED_TO_SIMPLE_MUSCLE:
-        if len(SIMPLE_TO_ADVANCED_ISOLATED.get(value, ())) > 1:
-            return "label"
-        return "grouped"
+    # A Scientific role choice always denotes that identity, even when the
+    # same text is also a Simple group. Use the picker's direct-label payload.
+    if field in ROLE_FIELDS and label.display in ROLE_GROUP:
+        return "label"
+    if field == "advanced_isolated_muscles" and label.display in DETAIL_GROUP:
+        # Keep distinct option values when both choices survive a mode switch.
+        return "label" if label.display in GROUPS else "grouped"
     return "catalog"

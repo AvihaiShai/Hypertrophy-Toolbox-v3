@@ -110,61 +110,11 @@ export function transformMuscleDisplay(value, type = 'primary', isolatedMuscles 
     // In scientific mode, try to show isolated muscle detail for primary muscle
     const mode = window.FilterViewMode.getViewMode();
     if (mode === 'advanced' && isolatedMuscles && type === 'primary') {
-        // Parse the isolated muscles and find ones related to this muscle group
-        const relevantIsolated = getRelevantIsolatedMuscles(value, isolatedMuscles);
-        if (relevantIsolated) {
-            return relevantIsolated;
-        }
+        const detail = window.FilterViewMode.relevantDetails(value, isolatedMuscles);
+        if (detail) return detail;
     }
 
     return window.FilterViewMode.transformMuscleDisplay(value);
-}
-
-/**
- * Get isolated muscles that relate to a given muscle group
- * Maps primary muscle groups to their isolated muscle patterns
- */
-function getRelevantIsolatedMuscles(muscleGroup, isolatedMusclesStr) {
-    if (!isolatedMusclesStr) return null;
-
-    // Map muscle groups to patterns that match their isolated muscles
-    const muscleGroupPatterns = {
-        'Chest': ['pectoralis', 'pec'],
-        'Biceps': ['bicep'],
-        'Triceps': ['tricep'],
-        'Front-Shoulder': ['anterior-deltoid'],
-        'Middle-Shoulder': ['lateral-deltoid'],
-        'Rear-Shoulder': ['posterior-deltoid'],
-        'Quadriceps': ['quadricep', 'rectus-femoris', 'inner-thigh'],
-        'Hamstrings': ['hamstring'],
-        'Gluteus Maximus': ['gluteus'],
-        'Calves': ['soleus', 'gastrocnemius', 'tibialis'],
-        'Latissimus Dorsi': ['lat'],
-        'Trapezius': ['trapezius'],
-        'Forearms': ['wrist-'],
-        'Abs/Core': ['abdominal'],
-    };
-
-    const patterns = muscleGroupPatterns[muscleGroup];
-    if (!patterns) return null;
-
-    // Split isolated muscles and find matching ones
-    const isolatedList = isolatedMusclesStr.split(',').map(m => m.trim().toLowerCase());
-    const matches = isolatedList.filter(muscle =>
-        patterns.some(pattern => muscle.includes(pattern))
-    );
-
-    if (matches.length === 0) return null;
-
-    // Transform each match to proper label
-    return matches.map(m => {
-        // Use FilterViewMode to get the proper label
-        if (window.FilterViewMode?.ADVANCED_MUSCLES?.[m]) {
-            return window.FilterViewMode.ADVANCED_MUSCLES[m].label;
-        }
-        // Fallback: titlecase
-        return m.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
-    }).join(', ');
 }
 
 function getSwapButtonMarkup() {

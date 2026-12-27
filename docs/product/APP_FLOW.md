@@ -256,13 +256,12 @@ The navbar muscle-naming button is the control for one browser-wide setting. It 
 applies on every page. The label stays visible beside the icon both in the desktop row and in
 the hamburger panel. **Simple** uses everyday groupings (Biceps, Glutes, Quads). **Scientific** uses anatomical
 names (Long Head Bicep, Gluteus Maximus, Rectus Femoris). Changing it updates every surface
-below in place. The toggle itself sends no request, but two surfaces react with one — the Plan
-filter when a selected value is translated, and the two summary pages — as their rows say:
+below in place. The two summary pages refetch their data when the mode changes. The Plan keeps the current filter results.
 
 | Surface | What changes |
 |---|---|
-| Plan filter dropdowns — Primary, Secondary, Tertiary, Advanced Isolated Muscles | Options are rebuilt in the new naming. A current selection translates where a counterpart exists. A simple group with no one-to-one scientific option stays available as a temporary "… (Group)" option. Exact catalog choices survive mode changes, including values that coincide with a group key. Only a changed value re-runs the filter |
-| Plan table Muscles lines | Each line's text is re-derived from its stored raw value, with no refetch. A swap stores the replacement's raw values and writes the lines in the current naming, so they stay correct through later switches. In Scientific mode the Primary, Secondary and Tertiary lines show the matching isolated muscles when the row has any |
+| Plan filter dropdowns — Primary, Secondary, Tertiary, Advanced Isolated Muscles | Options are rebuilt in the new naming. Simple lists groups present in that field. Scientific lists individual catalog entries. Switching modes preserves the selected group or exact entry and its matches, including entries that share a group name |
+| Plan table Muscles lines | Each line's text is re-derived from its stored raw value, with no refetch. A swap stores the replacement's raw values and writes the lines in the current naming, so they stay correct through later switches. In Scientific mode the three roles show relevant details from comma- or semicolon-separated lists. Gluteus Medius stays on the detail line when the role is Gluteus Maximus |
 | Plan table **Simple / Advanced** button | A second control for the same setting, created in the table's own controls row. It flips the same stored value, so the two buttons stay in step. In Simple mode the Utility, Movement and Supporting muscles columns and the Tertiary line of Muscles are hidden by CSS; Scientific shows them |
 | Weekly Summary and Session Summary | The page refetches its summary (`GET /weekly_summary`, or for Session Summary the refresh its [Muscle Contribution Mode](#session-summary--session_summary) row describes) and re-renders the muscle-group rows in the new naming. The server-rendered isolated-muscle cells are relabelled in place from their stored raw value |
 | Excel export | The value is sent as `view_mode` on `GET /export_to_excel`. `advanced` renames the Workout Plan columns (for example `Primary Muscle` becomes `Primary Muscle Group`) and swaps muscle names for the scientific ones; any other value is treated as `simple`. Both modes append `Time Cap (sec)`, `EMOM Interval (sec)` and `EMOM Rounds` after `Exercise Order` (columns V–X), preserving columns A–U. Timing values are exported as stored, with empty cells for missing values |
@@ -273,15 +272,16 @@ compared one for one.
 
 **Server-side filter expansion.** `POST /filter_exercises` accepts either naming and expands it in
 `utils/filter_predicates.py`. Each selected field must match. Within a field any member of the
-chosen group qualifies. For example, `glutes` searches for both Gluteus Maximus and Hip-Adductors
-in the selected role. Their volume targets stay separate. A scientific key on a role filter
-resolves through its simple parent. Lower Back includes Erectors in any selected role.
-Isolated filters match associations, including the lower-back, middle-trap and lat groups.
+chosen group qualifies. Glutes finds Gluteus Maximus and excludes hip adduction. Adductors
+finds Hip-Adductors and includes Inner Thigh in the isolated filter. Hip Abductors finds TFL there.
+Neck and Rotator Cuff have their own groups. Middle Traps displays as Middle Trapezius in
+Scientific mode. Lower Back includes Erectors, which is separately selectable as Erector Spinae.
+The shared vocabulary in `utils/exercise_labels.py` supplies these names and groups. Isolated
+filters match the catalog associations. A display group never changes training credit.
 
 Known catalog aliases match regardless of case or surrounding whitespace. The picker quotes
 unknown spellings with a catalog suffix. Selecting one sends `{"kind":"raw","value":"…"}`
-for that field and matches the stored text exactly. A known isolated label that shares a name
-with a group has a separate catalog option. It sends `{"kind":"label","value":"…"}` to
+for that field and matches the stored text exactly. An individual role or an isolated label that shares a group key sends `{"kind":"label","value":"…"}` to
 match that label and its aliases alone. The response still contains exercise names.
 Equipment filters and the generator share the same vocabulary, including Kettlebells for
 `kettlebell`. Reading the picker, calculating totals and restarting with the same seed leave

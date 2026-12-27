@@ -554,6 +554,35 @@ test.describe('Workout Plan Page', () => {
     await expect(advancedOnlyLine).toBeHidden();
   });
 
+  test('catalog captions follow both views for distinct parts and groups', async ({ page }) => {
+    const cases = [
+      ['Cable Neck Flexion', 'Primary', 'Neck', 'Neck'],
+      ['Cable Hip Adduction', 'Primary', 'Adductors', 'Hip Adductors'],
+      ['Barbell Hip Thrust', 'Tertiary', 'Lower Back', 'Erector Spinae'],
+      ['TRX Y Raise', 'Tertiary', 'Middle Traps', 'Middle Trapezius'],
+      ['Machine Reverse Fly', 'Secondary', 'Rotator Cuff', 'Rotator Cuff'],
+      [BENCH, 'Secondary', 'Triceps', 'Lateral Head Triceps, Medial Head Triceps'],
+    ];
+    for (const [exercise] of cases) await addPlanRow(page.request, ROUTINE_A, exercise);
+    await loadPlan(page, true);
+    for (const advanced of [false, true]) {
+      if (advanced) await clickMuscleModeToggle(page);
+      for (const [exercise, role, simple, scientific] of cases) {
+        const row = planRows(page).filter({ hasText: exercise });
+        await expect(row.locator(`[data-label="${role} Muscle"] .plan-group-value`))
+          .toHaveText(advanced ? scientific : simple);
+      }
+    }
+    await filterToggle(page).click();
+    const response = page.waitForResponse(result => new URL(result.url()).pathname === '/filter_exercises');
+    await page.locator('#tertiary_muscle_group').selectOption({ label: 'Erector Spinae' }, { force: true });
+    const direct = await response;
+    expect(direct.request().postDataJSON()['Tertiary Muscle Group']).toEqual({
+      kind: 'label', value: 'Erector Spinae',
+    });
+    expect((await direct.json()).data).toContain('Barbell Hip Thrust');
+  });
+
   test('muscle filter selections survive simple-to-scientific toggle', async ({ page }) => {
     const muscleFilters = [
       '#primary_muscle_group',
@@ -655,7 +684,7 @@ test.describe('Workout Plan Page', () => {
     await clickMuscleModeToggle(page);
     await expect(mode).toHaveClass(/scientific-mode/);
     const directResponse = filtered();
-    await target.selectOption({ label: '"hamstrings" (catalog)' }, { force: true });
+    await target.selectOption({ label: 'Hamstrings' }, { force: true });
     const response = await directResponse;
     expect(response.request().postDataJSON()['Advanced Isolated Muscles']).toEqual({
       kind: 'label', value: 'hamstrings',
@@ -674,7 +703,7 @@ test.describe('Workout Plan Page', () => {
     }
   });
 
-  test('Glutes retains both search groups through a muscle naming round trip', async ({ page }) => {
+  test('Glutes excludes Adductors through a muscle naming round trip', async ({ page }) => {
     const fullCatalog = (await (await page.request.get('/get_all_exercises')).json()).data as string[];
     await filterToggle(page).click();
     const primary = page.locator('#primary_muscle_group');
@@ -683,7 +712,9 @@ test.describe('Workout Plan Page', () => {
     const filtered = page.waitForResponse(response => new URL(response.url()).pathname === '/filter_exercises');
     await primary.selectOption({ label: 'Glutes' }, { force: true });
     const expected = (await (await filtered).json()).data.sort() as string[];
-    expect(expected).toEqual(expect.arrayContaining(['Band Hip Thrust', 'Cable Hip Adduction']));
+    expect(expected).toContain('Band Hip Thrust');
+    expect(expected).not.toContain('Cable Hip Adduction');
+    expect(expected).not.toContain('Weighted Lying Hip Adduction');
     expect(expected.length).toBeLessThan(fullCatalog.length);
     await expect.poll(results).toEqual(expected);
 
@@ -702,6 +733,12 @@ test.describe('Workout Plan Page', () => {
     await expect(primary.locator('option:checked')).toHaveText('Glutes');
     await expect.poll(results).toEqual(expected);
     expect(filterRequests).toHaveLength(0);
+
+    const adductors = page.waitForResponse(response => new URL(response.url()).pathname === '/filter_exercises');
+    await primary.selectOption({ label: 'Adductors' }, { force: true });
+    const matches = (await (await adductors).json()).data;
+    expect(matches).toEqual(expect.arrayContaining(['Cable Hip Adduction', 'Weighted Lying Hip Adduction']));
+    await expect.poll(results).toEqual(matches.sort());
 
     await catalogOf(page, () => page.locator('#clear-filters-btn').click());
     await expect.poll(results).toEqual(fullCatalog.sort());
@@ -3396,11 +3433,11 @@ const UNGROUPED_TEXT: Record<string, {
     simple: [
       ['Primary Muscle', 'Chest'],
       ['Secondary Muscle', 'Triceps'],
-      ['Isolated Muscles', 'Chest; Lateral Head Triceps; Medial Head Triceps'],
+      ['Isolated Muscles', 'Chest; Triceps; Triceps'],
     ],
     advanced: [
       ['Primary Muscle', 'Upper / Lower Pectoralis'],
-      ['Secondary Muscle', 'Chest; lateral head triceps; medial head triceps'],
+      ['Secondary Muscle', 'Lateral Head Triceps, Medial Head Triceps'],
       ['Tertiary Muscle', 'Anterior Deltoid'],
       ['Isolated Muscles', 'Chest; Lateral Head Triceps; Medial Head Triceps'],
     ],

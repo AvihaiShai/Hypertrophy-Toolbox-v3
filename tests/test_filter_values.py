@@ -3,7 +3,7 @@
 from routes import workout_plan as workout_plan_route
 from utils.constants import MECHANIC
 from utils import filter_values
-from utils.filter_values import fetch_filter_values
+from utils.filter_values import catalog_option_kind, fetch_filter_values
 
 
 class TestWorkoutPlanFilterValues:
@@ -49,6 +49,34 @@ class TestWorkoutPlanFilterValues:
         assert fetch_filter_values("advanced_isolated_muscles") == [
             "long-head-bicep"
         ]
+
+    def test_options_merge_new_spellings_but_keep_parts_separate(self, clean_db, exercise_factory):
+        for name, role, detail, equipment in [
+            ("Broad", "Lower Back", "lowerback", "Medicine_Ball"),
+            ("Current", "Erectors", "erector-spinae", "Medicine Ball"),
+            ("Future", "Erector Spinae", "Erector Spinae", "BOSU Ball"),
+            ("Traps", "Middle-Traps", "Middle Trapezius", "Bosu_Ball"),
+            ("Chest", "Chest", "Mid and Lower Pectoralis", "Smith Machine"),
+        ]:
+            exercise_factory(name, primary_muscle_group=role, equipment=equipment)
+            clean_db.execute_query("INSERT INTO exercise_isolated_muscles VALUES (?, ?)", (name, detail))
+        assert fetch_filter_values("primary_muscle_group") == [
+            "Chest", "Erector Spinae", "Lower Back", "Middle-Traps",
+        ]
+        assert fetch_filter_values("advanced_isolated_muscles") == [
+            "erector-spinae", "lowerback", "mid-lower-pectoralis", "traps-middle",
+        ]
+        assert fetch_filter_values("equipment") == ["Bosu_Ball", "Medicine_Ball", "Smith_Machine"]
+
+    def test_picker_marks_direct_roles_and_distinct_group_choices(self):
+        role, detail = "tertiary_muscle_group", "advanced_isolated_muscles"
+        assert catalog_option_kind(role, "Lower Back") == "label"
+        assert catalog_option_kind(role, "Erector Spinae") == "label"
+        assert catalog_option_kind(role, "Back") == "catalog"
+        assert catalog_option_kind(role, "lower-back") == "raw"
+        assert catalog_option_kind(detail, "adductors") == "label"
+        assert catalog_option_kind(detail, "traps-middle") == "label"
+        assert catalog_option_kind(detail, "tfl") == "grouped"
 
     def test_route_level_name_remains_a_compatibility_wrapper(self, monkeypatch):
         monkeypatch.setattr(

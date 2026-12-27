@@ -26,6 +26,32 @@ window.muscleSelector = null;
 // Keep the server inventory even while Simple mode hides grouped targets.
 const muscleCatalogOptions = new WeakMap();
 
+function catalogKey(option) {
+    return option.dataset.catalog === 'label' ? JSON.parse(option.value) : option.value;
+}
+
+function indexMuscleOptions(select, type, view) {
+    // Keep value and data-catalog kind together. An exact Hamstrings token
+    // and the broader group share a name but differ on the wire.
+    const direct = new Map();
+    const ungrouped = [];
+    for (const option of select.querySelectorAll('option[data-catalog]')) {
+        if (['label', 'grouped'].includes(option.dataset.catalog)) {
+            direct.set(catalogKey(option), option);
+        } else {
+            ungrouped.push(option);
+        }
+    }
+    const simple = view.getMuscleFilterOptions(type, 'simple', direct)
+        .map(({ value, label }) => new Option(label, value));
+    const advanced = view.getMuscleFilterOptions(type, 'advanced', direct).map(({ value, label }) => {
+        const option = direct.get(value);
+        option.textContent = label;
+        return option;
+    });
+    return { simple, advanced, direct, ungrouped };
+}
+
 /**
  * Update muscle-related filter dropdowns based on view mode
  * @param {'simple' | 'advanced'} mode - The current view mode
@@ -43,73 +69,33 @@ function updateMuscleFilterDropdowns(mode) {
         'advanced_isolated_muscles'
     ];
 
-    const changedSelections = [];
+    const view = window.FilterViewMode;
+    if (!view.hasVocabulary) return;
 
-    muscleFilterIds.forEach(filterId => {
+    for (const filterId of muscleFilterIds) {
         const select = document.getElementById(filterId);
-        if (!select) return;
-
-        // Store current selection
+        if (!select) continue;
         const currentValue = select.value;
         const selected = select.selectedOptions[0];
+        const type = filterId === 'advanced_isolated_muscles' ? 'isolated' : filterId.split('_')[0];
+
         if (!muscleCatalogOptions.has(select)) {
-            muscleCatalogOptions.set(select, Array.from(select.querySelectorAll('option[data-catalog]')));
+            muscleCatalogOptions.set(select, indexMuscleOptions(select, type, view));
         }
-        const catalogOptions = muscleCatalogOptions.get(select);
-
-        // Determine muscle type from filter id
-        let muscleType = 'primary';
-        if (filterId.includes('secondary')) muscleType = 'secondary';
-        else if (filterId.includes('tertiary')) muscleType = 'tertiary';
-        else if (filterId.includes('isolated')) muscleType = 'isolated';
-
-        const retainCatalog = selected?.dataset.catalog && selected.dataset.catalog !== 'grouped';
-        const resolvedSelection = currentValue && !retainCatalog
-            ? window.FilterViewMode.resolveFilterSelection(currentValue, muscleType, mode)
-            : null;
-
-        // Get new options from FilterViewMode
-        const options = window.FilterViewMode.getMuscleFilterOptions(muscleType, mode);
-
-        // Clear existing options (except "All")
-        while (select.options.length > 1) {
-            select.remove(1);
+        const { simple, advanced, direct, ungrouped } = muscleCatalogOptions.get(select);
+        const options = [select.options[0]];
+        if (mode === 'advanced' && currentValue && !selected?.dataset.catalog) {
+            const group = view.resolveFilterSelection(currentValue, type, mode);
+            if (group?.isSynthetic) options.push(new Option(group.label, group.value));
+        } else if (mode === 'simple' && ['label', 'grouped'].includes(selected?.dataset.catalog)) {
+            const exact = direct.get(catalogKey(selected)).cloneNode(true);
+            exact.textContent += ' (Exact)';
+            options.push(exact);
         }
-
-        if (resolvedSelection?.isSynthetic) {
-            const preservedOption = document.createElement('option');
-            preservedOption.value = resolvedSelection.value;
-            preservedOption.textContent = resolvedSelection.label;
-            preservedOption.dataset.syntheticGroup = 'true';
-            select.appendChild(preservedOption);
-        }
-
-        // Add new options
-        options.forEach(opt => {
-            const option = document.createElement('option');
-            option.value = opt.value;
-            option.textContent = opt.label;
-            select.appendChild(option);
-        });
-
-        const groupValues = new Set(Array.from(select.options, option => option.value));
-        for (const option of catalogOptions) {
-            if (option.dataset.catalog === 'grouped' && mode === 'simple') continue;
-            if (option.dataset.catalog === 'raw' || !groupValues.has(option.value)) {
-                select.appendChild(option);
-            }
-        }
-        select.value = retainCatalog ? currentValue : (resolvedSelection?.value || '');
-
-        if (currentValue && select.value !== currentValue) {
-            changedSelections.push(select);
-        }
-    });
-
-    // Re-run filtering only when a mode switch changes the underlying filter value.
-    changedSelections.forEach(select => {
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+        const choices = mode === 'advanced' ? advanced : simple;
+        select.replaceChildren(...options, ...choices, ...ungrouped);
+        select.value = currentValue;
+    }
 
     // Dispatch event so other components can react (e.g., table display)
     document.dispatchEvent(new CustomEvent('muscleFilterOptionsUpdated', { detail: { mode } }));

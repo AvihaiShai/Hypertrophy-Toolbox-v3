@@ -166,6 +166,9 @@ export function initializeFilters() {
     // Initialize filter form submit handler
     const filterForm = document.getElementById('filters-form');
     if (filterForm) {
+        // Changing the naming mode can relabel the current selection without
+        // changing its query or firing a change event.
+        document.addEventListener('muscleFilterOptionsUpdated', renderFilterChips);
         const toggle = document.getElementById('filters-toggle');
         toggle?.addEventListener('click', () => {
             filterForm.hidden = !filterForm.hidden;

@@ -21,6 +21,7 @@ import {
     configureWorkoutPlanTable,
     handleViewModeChange,
     initializeRoutineTabs,
+    transformMuscleDisplay,
     updateRoutineTabs,
     updateRowMetadata,
     updateWorkoutPlanTable,
@@ -114,7 +115,60 @@ const filterViewMode = {
     getViewMode: () => viewMode,
     transformMuscleDisplay: value => `${viewMode} ${value}`,
     transformIsolatedMuscleDisplay: value => `${viewMode} isolated ${value}`,
+    relevantDetails: (role, details) => role === 'Biceps' && details === 'long-head-bicep' ? 'Long Head Bicep' : '',
 };
+
+describe('Scientific detail on the Plan table', () => {
+    beforeEach(async () => {
+        vi.resetModules();
+        localStorage.clear();
+        sessionStorage.clear();
+        // templates/base.html injects the vocabulary before the classic script.
+        document.body.innerHTML = '<script type="application/json" id="exercise-labels"></script>';
+        const groups = {
+            glutes: { label: 'Glutes', side: 'rear' }, lats: { label: 'Lats', side: 'rear' },
+            triceps: { label: 'Triceps', side: 'rear' }, chest: { label: 'Chest', side: 'front' },
+        };
+        const roles = {
+            'Gluteus Maximus': { group: 'glutes', scientific: 'Gluteus Maximus', details: ['gluteus-maximus'] },
+            'Latissimus Dorsi': { group: 'lats', scientific: 'Latissimus Dorsi', details: ['lats'] },
+            Triceps: { group: 'triceps', scientific: 'Lateral / Long / Medial Head Triceps',
+                details: ['lateral-head-triceps', 'medial-head-triceps'] },
+        };
+        const isolated = {
+            'gluteus-maximus': { group: 'glutes', label: 'Gluteus Maximus' },
+            'gluteus-medius': { group: 'glutes', label: 'Gluteus Medius' },
+            lats: { group: 'lats', label: 'Latissimus Dorsi' },
+            'lateral-head-triceps': { group: 'triceps', label: 'Lateral Head Triceps' },
+            'medial-head-triceps': { group: 'triceps', label: 'Medial Head Triceps' },
+            chest: { group: 'chest', label: 'Chest' },
+        };
+        const aliases = entries => Object.fromEntries(Object.keys(entries).map(key => [key.toLowerCase(), key]));
+        document.getElementById('exercise-labels').textContent = JSON.stringify({
+            groups, roles, isolated, roleAliases: aliases(roles), isolatedAliases: aliases(isolated),
+        });
+        await import('../filter-view-mode.js');
+        window.FilterViewMode.setViewMode('advanced');
+    });
+
+    afterEach(() => {
+        delete window.FilterViewMode;
+    });
+
+    it('keeps Gluteus Medius separate from Gluteus Maximus within Glutes', () => {
+        expect(transformMuscleDisplay('Gluteus Maximus', 'primary', 'Gluteus Medius')).toBe('Gluteus Maximus');
+    });
+
+    it('never matches Lateral Head Triceps to Latissimus Dorsi by substring', () => {
+        expect(transformMuscleDisplay('Latissimus Dorsi', 'primary', 'Lateral Head Triceps')).toBe('Latissimus Dorsi');
+    });
+
+    it('matches whole detail tokens across semicolons and commas', () => {
+        const details = 'Chest; Lateral Head Triceps, medial-head-triceps';
+        expect(transformMuscleDisplay('Triceps', 'primary', details)).toBe('Lateral Head Triceps, Medial Head Triceps');
+        expect(transformMuscleDisplay(details, 'isolated')).toBe('Chest; Lateral Head Triceps, Medial Head Triceps');
+    });
+});
 
 function renderRow(exercise) {
     workoutPlanState.allExercisesCache = [exercise];

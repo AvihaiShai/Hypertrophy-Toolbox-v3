@@ -67,41 +67,19 @@ Object.entries(SIMPLE_TO_ADVANCED_MAP).forEach(([parent, children]) => {
     });
 });
 
-/**
- * Human-readable labels for all muscle keys
- */
-const MUSCLE_LABELS = {
-    // ===== SIMPLE VIEW LABELS =====
-    'front-shoulders': 'Front Delts',
-    'chest': 'Chest',
-    'biceps': 'Biceps',
-    'forearms': 'Forearms',
-    'abdominals': 'Abs',
-    'obliques': 'Obliques',
-    'quads': 'Quadriceps',
-    'adductors': 'Adductors',
-    'neck': 'Neck',
-    'calves': 'Calves',
-    'rear-shoulders': 'Rear Delts',
-    'traps': 'Traps',
-    'upper-back': 'Upper Back',
-    'lats': 'Lats',
-    'lowerback': 'Lower Back',
-    'triceps': 'Triceps',
-    'glutes': 'Glutes',
-    'hip-abductors': 'Hip Abductors',
-    'hamstrings': 'Hamstrings',
-    
-    // ===== ADVANCED VIEW LABELS (MuscleMap leaf keys) =====
-    'front-deltoid': 'Front Delts',
-    'rear-deltoid': 'Rear Delts',
-    'abs': 'Abs',
-    'quadriceps': 'Quadriceps',
-    'trapezius': 'Trapezius',
-    'lower-back': 'Lower Back',
-    'gluteal': 'Glutes',
-    'hamstring': 'Hamstrings'
-};
+// The drawing is loaded before filter-view-mode.js. Resolve each label when
+// rendering so its legend, tooltip and selection summary use the same name.
+const MUSCLE_LABELS = {};
+const BODY_GROUPS = { abdominals: 'abs', lowerback: 'lower-back' };
+for (const [parent, leaves] of Object.entries(SIMPLE_TO_ADVANCED_MAP)) {
+    const group = BODY_GROUPS[parent] || parent;
+    for (const key of new Set([parent, ...leaves])) {
+        Object.defineProperty(MUSCLE_LABELS, key, {
+            enumerable: true,
+            get: () => window.FilterViewMode?.SIMPLE_MUSCLES[group]?.label || parent,
+        });
+    }
+}
 
 /**
  * Backend muscle group name mapping (for API payload)

@@ -6,12 +6,102 @@ proper query parameterization.
 """
 
 from unittest.mock import patch, MagicMock
+
+import pytest
+
+import utils.config
+from utils.database import DatabaseHandler
 from utils.filter_predicates import (
     FilterPredicates,
     filter_exercises,
     get_exercises,
     build_filter_query,
 )
+
+
+def _matches(client, **filters):
+    response = client.post("/filter_exercises", json=filters)
+    assert response.status_code == 200, response.get_json()
+    return response.get_json()["data"]
+
+
+@pytest.mark.parametrize(("field", "choice", "stored"), [
+    ("primary_muscle_group", "glutes", "Gluteus Maximus"),
+    ("primary_muscle_group", "adductors", "Hip-Adductors"),
+    ("primary_muscle_group", "neck", "Neck"),
+    ("secondary_muscle_group", "rotator-cuff", "Rotator Cuff"),
+    ("tertiary_muscle_group", "erector-spinae", "Erectors"),
+])
+def test_seed_role_filters_match_only_the_intended_exercises(
+    client, catalog_db_path, monkeypatch, field, choice, stored,
+):
+    monkeypatch.setattr(utils.config, "DB_FILE", catalog_db_path)
+    with DatabaseHandler() as db:
+        rows = db.fetch_all(
+            "SELECT exercise_name, primary_muscle_group, secondary_muscle_group, "
+            "tertiary_muscle_group FROM exercises ORDER BY exercise_name"
+        )
+    expected = [row["exercise_name"] for row in rows if row[field] == stored]
+    assert expected
+    if stored == "Erectors":
+        assert len(expected) == 73
+    assert _matches(client, **{field: choice}) == expected
+
+
+def test_picker_distinguishes_anatomical_parts_from_their_groups(
+    client, exercise_factory, clean_db,
+):
+    for name, role, detail in [
+        ("Broad", "Lower Back", "lowerback"),
+        ("Current", "Erectors", "erector-spinae"),
+        ("Future", "Erector Spinae", "Erector Spinae"),
+    ]:
+        exercise_factory(name, tertiary_muscle_group=role)
+        clean_db.execute_query("INSERT INTO exercise_isolated_muscles VALUES (?, ?)", (name, detail))
+
+    for field in ("tertiary_muscle_group", "advanced_isolated_muscles"):
+        assert _matches(client, **{field: "lower-back"}) == ["Broad", "Current", "Future"]
+        assert _matches(client, **{field: "erector-spinae"}) == ["Current", "Future"]
+        for value, expected in (("Lower Back", ["Broad"]), ("Erector Spinae", ["Current", "Future"])):
+            assert _matches(client, **{field: {"kind": "label", "value": value}}) == expected
+    assert _matches(client, tertiary_muscle_group="Erectors") == ["Current", "Future"]
+    assert _matches(client, tertiary_muscle_group=" lower BACK ") == ["Broad", "Current", "Future"]
+
+
+def test_isolated_groups_keep_direct_targets_and_distinguish_adduction_from_abduction(
+    client, exercise_factory, clean_db,
+):
+    for token in ("inner-thigh", "groin", "tfl", "rectus-femoris", "gluteus-medius", "gluteus-maximus"):
+        exercise_factory(token)
+        clean_db.execute_query("INSERT INTO exercise_isolated_muscles VALUES (?, ?)", (token, token))
+    for choice, matches in [
+        ("adductors", ["groin", "inner-thigh"]),
+        ("hip-abductors", ["tfl"]),
+        ("quads", ["rectus-femoris"]),
+        ("glutes", ["gluteus-maximus", "gluteus-medius"]),
+        ("gluteus-medius", ["gluteus-medius"]),
+    ]:
+        assert _matches(client, advanced_isolated_muscles=choice) == matches
+
+
+def test_trapezius_parts_are_distinct_and_combine_with_role_filters(
+    client, exercise_factory, clean_db,
+):
+    for name, detail in [
+        ("Lower", "Lower Traps"), ("Middle", "Middle Trapezius"), ("Upper", "upper-trapezius"),
+    ]:
+        exercise_factory(name, secondary_muscle_group="Upper Traps", tertiary_muscle_group="Middle-Traps")
+        clean_db.execute_query("INSERT INTO exercise_isolated_muscles VALUES (?, ?)", (name, detail))
+    exercise_factory("Different role", secondary_muscle_group="Upper Traps", tertiary_muscle_group="Neck")
+    clean_db.execute_query("INSERT INTO exercise_isolated_muscles VALUES (?, ?)", ("Different role", "Lower Traps"))
+    for token, expected in [
+        ("upper-trapezius", ["Upper"]), ("traps-middle", ["Middle"]),
+        ("lower-trapezius", ["Lower"]), ("traps", ["Lower", "Upper"]),
+    ]:
+        assert _matches(
+            client, secondary_muscle_group="Upper Traps",
+            tertiary_muscle_group="traps-middle", advanced_isolated_muscles=token,
+        ) == expected
 
 
 class TestFilterPredicatesConstants:
