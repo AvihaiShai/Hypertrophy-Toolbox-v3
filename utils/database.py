@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import Any, Literal, Optional, Union, overload
 
 import utils.config  # For dynamic DB_FILE access in tests
+from utils import write_guard
+from utils.db_isolation import require_database
 from utils.logger import get_logger
 from utils.runtime_paths import ensure_directory
 
@@ -254,6 +256,15 @@ def _attempt_database_recovery(database_path: str) -> bool:
     return True
 
 
+def sqlite_file_uri(path: Path) -> str:
+    """Keep UNC hosts in the SQLite path, leaving the URI authority empty."""
+    uri = path.as_uri()
+    # Resolving a mapped drive can also yield file://server/share/...
+    if uri.startswith("file://") and not uri.startswith("file:///"):
+        return uri.replace("file://", "file:////", 1)
+    return uri
+
+
 def get_db_connection(database_path: Optional[str] = None) -> sqlite3.Connection:
     """Create a new SQLite connection with the canonical configuration.
     
@@ -266,6 +277,7 @@ def get_db_connection(database_path: Optional[str] = None) -> sqlite3.Connection
     # effect. Creating it here instead keeps that guarantee for every entry
     # point, including a configured DB_FILE under a directory that does not
     # exist yet, without a filesystem write at import time.
+    require_database(db_path)
     target = Path(db_path)
     if not target.exists():
         ensure_directory(target.parent)
@@ -308,7 +320,8 @@ class DatabaseHandler:
         if migration:
             # The upgrade guard already opened and inspected this file. Preserve
             # its journal mode, bypass quarantine, and read raw SQLite values.
-            uri = Path(self.database_path).resolve().as_uri() + "?mode=rw"
+            require_database(self.database_path)
+            uri = sqlite_file_uri(Path(self.database_path).resolve()) + "?mode=rw"
             self.connection = sqlite3.connect(uri, uri=True, timeout=30)
             self.connection.row_factory = sqlite3.Row
             self.connection.execute("PRAGMA foreign_keys = ON")
@@ -343,7 +356,8 @@ class DatabaseHandler:
             if is_write:
                 _DB_LOCK.acquire()
                 self._owns_lock = True
-            
+                write_guard.before_write(self)
+
             if prepared is None:
                 self.cursor.execute(query)
             else:
@@ -421,7 +435,8 @@ class DatabaseHandler:
             if is_write:
                 _DB_LOCK.acquire()
                 self._owns_lock = True
-            
+                write_guard.before_write(self)
+
             self.cursor.executemany(query, prepared_sets)
             if commit and not self._migration:
                 self.connection.commit()

@@ -243,8 +243,7 @@ class TestPacketB2MovesTheDatabase:
         by_name = {call[0]: call for call in calls}
         assert by_name["run_all_initializers"][2] == {"force_base": False}
         if not seeded:
-            # Startup skips the snapshot of a database without user data;
-            # erase_data() deliberately calls without the flag.
+            # Startup, like Erase, skips a database without user data.
             assert by_name["create_startup_backup"][1:3] == ((), {"require_user_data": True})
             assert by_name["prepare_schema_upgrade"][1:3] == ((migrated,), {})
         assert utils.config.DB_FILE == str(migrated)

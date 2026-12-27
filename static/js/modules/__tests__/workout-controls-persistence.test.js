@@ -5,10 +5,13 @@
 //
 // Covers the KI-005 Workout Controls persistence contract. Case IDs (A1..A35)
 // map to §9.2 and the mutation matrix in §9.8.
-//
-// This module imports nothing, so there is deliberately no vi.mock here.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../page-generation.js', () => ({
+    pageGeneration: '0123456789ab4def8123456789abcdef', generationBlocked: () => false,
+}));
+import { pageGeneration as generation } from '../page-generation.js';
 
 import {
     WORKOUT_CONTROL_IDS,
@@ -39,7 +42,7 @@ const CONTROLS_FIXTURE = `
 
 const el = (id) => document.getElementById(id);
 const seedRaw = (raw) => sessionStorage.setItem(STORAGE_KEY, raw);
-const seed = (record) => seedRaw(JSON.stringify(record));
+const seed = (record) => seedRaw(JSON.stringify({ generation, ...record }));
 const storedRecord = () => JSON.parse(sessionStorage.getItem(STORAGE_KEY));
 
 /**
@@ -150,7 +153,9 @@ describe('A8-A13 saveWorkoutControls (OWNER-3)', () => {
 
     it('A9: the stored record holds exactly the six control ids', () => {
         saveWorkoutControls();
-        expect(Object.keys(storedRecord())).toEqual([
+        const { generation: tag, ...controls } = storedRecord();
+        expect(tag).toBe(generation);
+        expect(Object.keys(controls)).toEqual([
             'weight', 'sets', 'rir', 'rpe', 'min_rep', 'max_rep_range',
         ]);
     });
@@ -181,7 +186,7 @@ describe('A8-A13 saveWorkoutControls (OWNER-3)', () => {
             <input type="number" id="sets" min="1" value="3">
         `;
         saveWorkoutControls();
-        expect(Object.keys(storedRecord())).toEqual(['weight', 'sets']);
+        expect(Object.keys(storedRecord())).toEqual(['generation', 'weight', 'sets']);
     });
 });
 
@@ -254,7 +259,7 @@ describe('A16-A28 restoreWorkoutControls (criteria 8/9, TS-7, OWNER-5, OWNER-1.1
 
     it('A19: a stored ARRAY is treated as an unusable record, every field defaults', () => {
         setAllToNonDefaults();
-        seed([1, 2, 3]);
+        seedRaw('[1,2,3]');
 
         const result = restoreWorkoutControls();
 
@@ -356,8 +361,25 @@ describe('A16-A28 restoreWorkoutControls (criteria 8/9, TS-7, OWNER-5, OWNER-1.1
         restoreWorkoutControls();
 
         // Byte-identical to what was seeded: a partial record stays partial.
-        expect(sessionStorage.getItem(STORAGE_KEY)).toBe('{"weight":"100"}');
+        expect(sessionStorage.getItem(STORAGE_KEY)).toBe(JSON.stringify({ generation, weight: '100' }));
         expect(sessionStorage.length).toBe(1);
+    });
+});
+
+describe('generation boundaries', () => {
+    it.each([undefined, 'abcdef0123454789abcd0123456789ab'])('discards a draft tagged %s before hydration', old => {
+        setAllToNonDefaults();
+        seed({ generation: old, weight: '60', sets: '5', rir: '2', rpe: '8', min_rep: '9', max_rep_range: '12' });
+        expect(restoreWorkoutControls().restored).toEqual([]);
+        expect(currentValues()).toEqual(WORKOUT_CONTROL_DEFAULTS);
+        expect(storedRecord()).toBeNull();
+    });
+
+    it('cannot carry an old effort pair into a fresh save with a blank RIR', () => {
+        seed({ generation: 'abcdef0123454789abcd0123456789ab', rir: '2', rpe: '8' });
+        el('rir').value = '';
+        saveWorkoutControls();
+        expect(storedRecord()).toMatchObject({ generation, rir: '3', rpe: '7' });
     });
 });
 
@@ -445,7 +467,7 @@ describe('paired effort drafts', () => {
             seed({ rir, rpe });
             restoreWorkoutControls();
             expect(currentValues()).toMatchObject({ rir: String(expected), rpe: String(10 - expected) });
-            expect(storedRecord()).toEqual({ rir, rpe });
+            expect(storedRecord()).toEqual({ generation, rir, rpe });
         }
     });
 

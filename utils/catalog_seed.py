@@ -9,6 +9,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import utils.config
+from utils.db_isolation import require_database, require_source
 from utils.logger import get_logger
 from utils.runtime_paths import publish_without_overwrite
 
@@ -47,6 +48,7 @@ def bootstrap_runtime_database(
     target = Path(
         database_path if database_path is not None else utils.config.DB_FILE
     ).expanduser().resolve()
+    require_database(target, "create a database")
     if target.exists():
         return False
 
@@ -63,6 +65,7 @@ def bootstrap_runtime_database(
     if seed == target:
         raise ValueError("Catalog seed and runtime database paths must differ")
 
+    require_source(seed)
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary: Path | None = None
     try:

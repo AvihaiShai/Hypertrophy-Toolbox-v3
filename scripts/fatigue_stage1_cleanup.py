@@ -19,6 +19,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from utils import db_isolation
+
+db_isolation.activate()
+
 from utils.config import DB_FILE
 from utils.constants import MUSCLE_ALIAS, MUSCLE_GROUPS
 
@@ -45,6 +49,7 @@ def infer_primary_muscle(name: str, lookup: list[tuple[str, str]]) -> str:
 
 def main() -> int:
     lookup = _build_lookup()
+    db_isolation.require_database(DB_FILE, "clean up the catalog")
     conn = sqlite3.connect(DB_FILE)
     conn.row_factory = sqlite3.Row
     try:

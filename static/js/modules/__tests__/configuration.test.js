@@ -3,6 +3,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { guardNavigation, initializeConfiguration } from '../configuration.js';
 
+// templates/base.html pins the page before Configuration imports the wrapper.
+vi.hoisted(() => {
+    document.head.innerHTML = '<meta name="ht-generation" content="0123456789ab4def8123456789abcdef">';
+});
+
 const week = 'week_start';
 const units = 'measurement_system';
 const learning = 'calibration_settings';
@@ -16,8 +21,9 @@ const settle = () => vi.advanceTimersByTimeAsync(0);
 let request;
 let listeners;
 
-function mount() {
-    document.body.innerHTML = `<main id="configuration">
+function renderForms() {
+    // templates/base.html and templates/configuration.html.
+    document.body.innerHTML = `<main id="main-content"><div id="configuration">
         <form data-group="week_start"><select id="profile-week-start" name="week_start">
             <option value="monday" data-period-label="Mon">Monday</option>
             <option value="sunday" data-period-label="Sun">Sunday</option></select></form>
@@ -31,12 +37,16 @@ function mount() {
             <input type="checkbox" name="fatigue_context_enabled">
             <select name="fatigue_context_source"><option value="both">Both</option></select>
             <select name="fatigue_context_period"><option value="this_week">Mon</option></select></form>
-        </main>`;
+        </div></main>`;
     for (const group of document.forms) {
         group.insertAdjacentHTML('beforeend', `<p data-setting-status></p>
             <button type="button" data-check>Check saved value</button>
             <button type="button" data-resume>Resume editing</button>`);
     }
+}
+
+function mount() {
+    renderForms();
     const editor = initializeConfiguration(vi.fn());
     form(units).querySelector('select').addEventListener('change', editor.save);
 }
@@ -51,6 +61,7 @@ afterEach(() => {
     for (const [target, spy] of listeners) {
         for (const args of spy.mock.calls) target.removeEventListener(...args);
     }
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
     sessionStorage.clear();
     history.replaceState(null, '');
@@ -214,4 +225,66 @@ it('skips local anchors and limits confirmation to one departure', () => {
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(unload()).toBe(true);
     expect(unload()).toBe(false);
+});
+
+it.each(['confirmed', 'lost'])('keeps the %s week save outcome across a failed visibility check', async outcome => {
+    vi.resetModules();
+    vi.stubGlobal('BroadcastChannel', undefined);
+    renderForms();
+    // Import after mounting the base template so the actual visibility probe runs.
+    document.body.insertAdjacentHTML('beforeend', `
+        <dialog id="generation-warning" role="alertdialog" aria-labelledby="generation-title"
+                aria-describedby="generation-message">
+            <h2 id="generation-title">Changes paused</h2>
+            <p id="generation-message" aria-live="assertive"></p>
+            <button id="generation-refresh" type="button">Refresh page</button>
+            <button id="generation-check" type="button" hidden>Check again</button>
+        </dialog>`);
+    const dialog = query('#generation-warning');
+    dialog.showModal = () => { dialog.open = true; };
+    dialog.close = () => { dialog.open = false; };
+    const pin = query('meta[name="ht-generation"]').content;
+    const save = Promise.withResolvers();
+    let offline = false;
+    request.mockImplementation(async url => {
+        if (url === '/api/user_profile/week_start') return save.promise;
+        if (url === '/api/user_profile/measurement_system') return success({ measurement_system: 'metric' });
+        if (url !== '/') throw new Error('Unexpected request ' + url);
+        if (offline) throw new TypeError('Offline');
+        return new Response('', { headers: { 'X-HT-Generation': pin } });
+    });
+    const configuration = await import('../configuration.js');
+    configuration.initializeConfiguration(vi.fn());
+    await settle();
+    edit(week, 'select', 'sunday');
+    await settle();
+    expect(status(week)).toContain('Saving');
+    expect(sessionStorage.getItem('configuration.pending.week_start')).toBe('1');
+    offline = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+    expect(dialog.open).toBe(true);
+    expect(query('#generation-check').hidden).toBe(false);
+    if (outcome === 'confirmed') save.resolve(success({ week_start: 'sunday', period_label: 'Sun' }));
+    else save.reject(new TypeError('Lost response'));
+    await settle();
+    expect(dialog.open).toBe(true);
+    offline = false;
+    query('#generation-check').click();
+    await settle();
+    expect(dialog.open).toBe(false);
+    expect(request.mock.calls.filter(([, init]) => init.method === 'POST')).toHaveLength(1);
+    const field = query('#profile-week-start');
+    const pending = sessionStorage.getItem('configuration.pending.week_start');
+    if (outcome === 'confirmed') {
+        expect(field.value).toBe('sunday');
+        expect(status(week)).toContain('Saved. Sunday');
+        expect(field.disabled).toBe(false);
+        expect(pending).toBeNull();
+    } else {
+        expect(pending).toBe('1');
+        expect(status(week)).toContain('Save unconfirmed');
+        expect(field.disabled).toBe(true);
+        expect(form(week).querySelector('[data-check]').hidden).toBe(false);
+    }
 });

@@ -270,7 +270,7 @@
             <section class="profile-panel ui-panel ui-panel--flush" data-visual-surface data-section="demographics" aria-labelledby="profile-demographics-title">
                 {{ disclosure_header('Demographics', 'profile-demographics-content', 'profile-demographics-title') }}
                 <div class="profile-panel-content" id="profile-demographics-content">
-                    <form id="profile-demographics-form" class="profile-form profile-grid">
+                    <form id="profile-demographics-form" class="profile-form profile-grid" autocomplete="off">
                         <div class="profile-field">
                             <label for="profile-gender" class="form-label">Gender</label>
                             <select id="profile-gender" name="gender" class="ui-select">
@@ -318,7 +318,7 @@
                mirroring the Coverage map (Issue #19). One <form> spans both
                cards so the existing single autosave pill + bodymap / insights
                JS listeners on `#profile-lifts-form` keep working unchanged. #}
-            <form id="profile-lifts-form" class="profile-form reference-lifts-form-wrap" data-section="reference lifts" aria-label="Reference lifts">
+            <form id="profile-lifts-form" class="profile-form reference-lifts-form-wrap" data-section="reference lifts" aria-label="Reference lifts" autocomplete="off">
                 {# Numbers below mirror TIER_RATIOS and REP_RANGE_PRESETS in utils/profile_estimator.py.
                    Update both places if those constants change. #}
                 <details class="profile-explainer reference-lifts-explainer">
@@ -435,7 +435,7 @@
             <section class="profile-panel ui-panel ui-panel--flush" data-visual-surface data-section="rep preferences" aria-labelledby="profile-preferences-title">
                 {{ disclosure_header('Rep-Range Preferences', 'profile-preferences-content', 'profile-preferences-title') }}
                 <div class="profile-panel-content" id="profile-preferences-content">
-                    <form id="profile-preferences-form" class="profile-form preference-grid">
+                    <form id="profile-preferences-form" class="profile-form preference-grid" autocomplete="off">
                         {% set tier_labels = {'complex': 'Complex', 'accessory': 'Accessory', 'isolated': 'Isolated'} %}
                         {% set preset_labels = {'heavy': 'Heavy', 'moderate': 'Moderate', 'light': 'Light'} %}
                         {% for tier, label in tier_labels.items() %}

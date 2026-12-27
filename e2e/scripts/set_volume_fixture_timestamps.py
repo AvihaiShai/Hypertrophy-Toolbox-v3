@@ -10,8 +10,7 @@ the wall clock. JSON on stdin is a non-empty list with one object per plan:
 `api_created_at` is the created_at string the API reported for the plan, verbatim (an
 HTTP date), `new_created_at` is the UTC text to store, and `muscles` maps every
 muscle_volumes row of the plan to its weekly_sets. Nothing is written unless the database
-passes the Backup fixture's scratch checks (plus the local shard launcher's layout) and
-every plan matches exactly. On success it prints, in input order,
+passes the Backup fixture's scratch checks and every plan matches exactly. On success it prints, in input order,
 {"database": "<path>", "updated": [{"id": 12, "created_at": "2026-03-08 02:30:00",
 "api_created_at": "Sun, 08 Mar 2026 02:30:00 GMT"}, ...]}, where api_created_at is what the
 API reports from then on. Any refusal rolls back, prints the reason on stderr and exits 1.
@@ -38,8 +37,6 @@ import seed_backup_acceptance_rows as backup_fixture  # noqa: E402
 LABEL = "Volume fixture"
 # What SQLite datetime('now') writes for volume_plans.created_at (utils/volume_export.py).
 STORED_FORMAT = "%Y-%m-%d %H:%M:%S"
-# scripts/run-playwright-shards.ps1 sets PW_DB_PATH to TEST_ARTIFACTS_DIR/<this name>.
-SHARD_DATABASE_NAME = "database.e2e.db"
 FIELDS = frozenset({"id", "api_created_at", "new_created_at", "training_days", "mode", "is_active", "muscles"})
 
 
@@ -103,17 +100,14 @@ def parse_plans(payload: object) -> list[Plan]:
     return plans
 
 
-def is_shard_database(candidate: Path) -> bool:
-    run_root = Path(os.environ.get("TEST_ARTIFACTS_DIR", ""))
-    return run_root.is_absolute() and candidate == run_root / SHARD_DATABASE_NAME
-
-
 def volume_database() -> Path:
-    """The Backup fixture's accepted databases, plus the local shard launcher's run database."""
+    """The Backup fixture's accepted databases."""
     candidate = backup_fixture.requested_database(LABEL)
-    if not (backup_fixture.in_default_directory(candidate) or is_shard_database(candidate)):
+    if not (
+        backup_fixture.in_default_directory(candidate) or backup_fixture.is_isolation_run_database(candidate)
+    ):
         if not all(name in os.environ for name in ("TEST_ARTIFACTS_DIR", "HT_RUNTIME_DIR")):
-            raise ValueError(f"{LABEL} accepts only the default, run-root or shard-launcher Playwright database")
+            raise ValueError(f"{LABEL} accepts only the default, isolation-run or run-root Playwright database")
         backup_fixture.require_run_database(candidate, LABEL)
     return backup_fixture.require_disposable(candidate, LABEL)
 

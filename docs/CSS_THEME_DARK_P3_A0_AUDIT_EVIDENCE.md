@@ -639,7 +639,7 @@ curated; coverage is not.
 | `specificity.py` | the only committed component that already models `:where()` contributing zero — the exact construct this arc turns on. Unit-checked. No P3 variant warranted. |
 | `resolution_check.py` | M4. Replays CDP cascade data against the model and reports every ownership disagreement. Directly reusable as **O3**'s "name the winner" check. |
 | `measure.py` | read-only, for independent recount cross-checks. Its registers cannot enumerate this ceiling (§4.1) and its blind-spot register is one-way verified (§9). Repairing either is a1's question. |
-| `i_seed_probe_db.py` | reuse **and do not modify** — its scoped raw-`sqlite3` exception is conditioned on not being modified. a1's superset seeding must land in a new `p3_seed_probe_db.py`. |
+| `i_seed_probe_db.py` | reuse **and do not modify** — its scoped raw-`sqlite3` exception is conditioned on not being modified (#1031 later added an isolation check and a refusal to replace an existing file; the seeded rows are unchanged). a1's superset seeding must land in a new `p3_seed_probe_db.py`. |
 | `runtime_probe.mjs` | the capture layer, its M5 same-CSS control, its M6 sentinel-effect check and its CDP dump. **Not a removal oracle** — see 6.3. |
 | `j_theme_differential.mjs` | already whole-document, both themes, four fatal controls. This is the instrument that returned j's uninformative zero, and reusing it is correct *because* the fix is O1′ bracketing, not a different differ. |
 | `j_diff_theme.mjs` | already implements every **O6** refusal: same-root pair, equal served digests, failed half-control, empty comparison. |

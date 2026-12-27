@@ -31,7 +31,9 @@ from flask import Flask, abort
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 import utils.config
+import utils.auto_backup
 import utils.logger
+from tests.generation_client import pinned_client
 from tests.app_factory_support import REQUEST_ID
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,7 +68,7 @@ IMPORT_PROMISE = (
     "`app.log` file handler and the console handler."
 )
 
-ERASE_MESSAGE = "All data has been erased and tables reinitialized successfully."
+ERASE_MESSAGE = "All data has been erased."
 
 
 @pytest.fixture(scope="module")
@@ -221,20 +223,30 @@ def test_filters_hooks_processors_and_erase_route_present(factory_app, app_modul
     assert factory_app.view_functions["erase_data"] is app_module.erase_data
 
 
-def test_only_request_id_and_cache_policy_hooks(factory_app):
+def test_request_id_generation_and_cache_policy_hooks(factory_app):
     """Registration order is asserted, not only membership (GA-7).
 
     Flask runs after-request functions in reverse, so this order is what puts
-    the cache policy before the request-id header.
+    the cache policy before the request-id header, and that header on a reply
+    that the generation check replaced.
     """
     assert _hook_names(factory_app.before_request_funcs) == {
-        None: [("utils.request_id", "add_request_id_middleware.<locals>.before_request")],
+        None: [
+            ("utils.request_id", "add_request_id_middleware.<locals>.before_request"),
+            ("utils.generation_enforcement", "_check_request"),
+            ("app", "capture_page_generation"),
+        ],
     }
     assert _hook_names(factory_app.after_request_funcs) == {
         None: [
             ("utils.request_id", "add_request_id_middleware.<locals>.after_request"),
+            ("utils.generation_enforcement", "_report_refusal"),
             ("app", "apply_static_cache_policy"),
+            ("app", "publish_page_generation"),
         ],
+    }
+    assert _hook_names(factory_app.teardown_request_funcs) == {
+        None: [("utils.generation_enforcement", "_clear_guard")],
     }
 
 
@@ -490,65 +502,86 @@ def test_launcher_init_failure_uses_error_wait(launcher, monkeypatch):
 
 @pytest.fixture
 def erase_steps(app_module, monkeypatch, tmp_path):
-    """Record the erase route's three steps; the snapshot result is settable."""
+    """Record the erase route's two steps; the snapshot result and the erase error are settable."""
     steps: list[tuple[str, dict]] = []
-    state: dict[str, object] = {"snapshot": tmp_path / "auto_backup" / "database_20260101_000000.db", "drop_error": None}
+    state: dict[str, object] = {"snapshot": tmp_path / "auto_backup" / "database_20260101_000000.db", "erase_error": None}
 
-    def snapshot():
+    def snapshot(_live, *, startup):
+        assert not startup
         steps.append(("snapshot", {}))
         return state["snapshot"]
 
-    def drop(_db):
-        steps.append(("drop", {}))
-        error = state["drop_error"]
+    def erase(db, *, reported_empty):
+        assert reported_empty == (state["snapshot"] is utils.auto_backup.SnapshotSkip.EMPTY)
+        # Inside the reservation that the snapshot was taken under.
+        steps.append(("erase", {"in_transaction": db.connection.in_transaction}))
+        error = state["erase_error"]
         if isinstance(error, BaseException):
             raise error
 
-    def reinitialize(**kwargs):
-        steps.append(("reinitialize", kwargs))
-
-    monkeypatch.setattr(app_module, "create_startup_backup", snapshot)
-    monkeypatch.setattr(app_module, "drop_all_owned_tables", drop)
-    monkeypatch.setattr(app_module, "run_all_initializers", reinitialize)
+    monkeypatch.setattr(utils.auto_backup, "_snapshot", snapshot)
+    monkeypatch.setattr(app_module, "erase_user_data", erase)
     return steps, state
 
 
-def test_erase_success_snapshots_then_drops_then_reinitializes(factory_app, erase_steps):
+def test_erase_success_snapshots_then_erases(factory_app, erase_steps):
     steps, _state = erase_steps
 
-    response = factory_app.test_client().post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
+    response = pinned_client(factory_app).post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
 
     assert response.status_code == 200
     body = response.get_json()
     assert body["ok"] is True
     assert body["data"] == {"auto_backup": {"filename": "database_20260101_000000.db"}}
     assert body["message"] == ERASE_MESSAGE
-    assert steps == [("snapshot", {}), ("drop", {}), ("reinitialize", {"force_base": True})]
+    assert steps == [("snapshot", {}), ("erase", {"in_transaction": True})]
 
 
 def test_erase_success_without_snapshot_reports_none(factory_app, erase_steps):
     steps, state = erase_steps
-    state["snapshot"] = None
+    state["snapshot"] = utils.auto_backup.SnapshotSkip.EMPTY
 
-    response = factory_app.test_client().post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
+    response = pinned_client(factory_app).post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
 
     assert response.status_code == 200
-    assert response.get_json()["data"] == {"auto_backup": None}
-    assert [name for name, _ in steps] == ["snapshot", "drop", "reinitialize"]
+    assert response.get_json()["data"] == {"auto_backup": None, "auto_backup_skipped": "empty"}
+    assert [name for name, _ in steps] == ["snapshot", "erase"]
 
 
-def test_erase_failure_returns_internal_error(factory_app, erase_steps):
+def test_erase_failure_before_the_commit_reports_the_rollback(factory_app, erase_steps):
     steps, state = erase_steps
-    state["drop_error"] = RuntimeError("drop failed")
+    state["erase_error"] = RuntimeError("delete failed")
 
-    response = factory_app.test_client().post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
+    response = pinned_client(factory_app).post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
 
     assert response.status_code == 500
     body = response.get_json()
     assert body["ok"] is False
-    assert body["error"]["code"] == "INTERNAL_ERROR"
-    assert body["error"]["message"] == "Failed to erase data"
-    assert [name for name, _ in steps] == ["snapshot", "drop"]
+    assert body["error"]["code"] == "ERASE_ROLLED_BACK"
+    assert body["error"]["message"] == "The erase failed. Your data was kept."
+    assert [name for name, _ in steps] == ["snapshot", "erase"]
+
+
+@pytest.mark.parametrize("refusal, code, message", [
+    ("NoDatabase", "NO_DATABASE", "There is no database to erase. Restart the app and check the catalog."),
+    (
+        "IncompleteDatabase", "DATABASE_INCOMPLETE",
+        "The database is missing tables, so nothing was erased. Restarting may restore missing tables.",
+    ),
+])
+def test_erase_refusal_is_not_reported_as_an_erase_or_a_failed_one(
+    factory_app, erase_steps, refusal, code, message
+):
+    import utils.erase
+
+    _steps, state = erase_steps
+    state["erase_error"] = getattr(utils.erase, refusal)("workout_log")
+
+    response = pinned_client(factory_app).post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
+
+    assert response.status_code == 409
+    body = response.get_json()
+    assert (body["ok"], body["error"]["code"], body["error"]["message"]) == (False, code, message)
 
 
 @pytest.mark.parametrize("payload", [None, {}, {"confirm": "erase_all_data"}])

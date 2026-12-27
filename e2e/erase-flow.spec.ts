@@ -1,8 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { realpathSync, statSync } from 'node:fs';
+import { readdirSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { addPlanRow, SQUAT } from './workout-plan-fixture';
+import {
+  checkWarning, eraseInAnotherTab, expectRefused, missEraseNotice, pinnedWrites, REAL_REFUSAL,
+  refreshFromWarning, STALE, startEmpty, writeReply,
+} from './stale-tab';
+import { addPlanRow, BENCH, loadPlan, planData, ROUTINE_A, SQUAT } from './workout-plan-fixture';
 import type { Locator, Page, Route, TestInfo } from '@playwright/test';
 import { test, expect } from './console-guard';
 import { ROUTES } from './fixtures';
@@ -19,18 +23,20 @@ import {
 test.describe.configure({ retries: 0 });
 
 const VALIDATION = eraseError('VALIDATION_ERROR', 'Erase requires confirm=ERASE_ALL_DATA in the request body.');
-const SERVER_ERROR = eraseError('INTERNAL_ERROR', 'Failed to erase data');
+const SERVER_ERROR = eraseError('INTERNAL_ERROR', 'The app could not confirm whether your data was erased.');
 const CLIENT_DEADLINE = 30_000;
 const RELOAD_DELAY = 2_000;
 const WRAPPER_ERROR = '\\[req_\\d+_[a-z0-9]+\\] API Error';
 const POST_CONTEXT = '\\{url: /erase-data, method: POST';
 
-function failedEraseConsole(status?: 400 | 500) {
+const STATUS_TEXT = { 400: 'Bad Request', 409: 'Conflict', 500: 'Internal Server Error' } as const;
+
+function failedEraseConsole(status?: keyof typeof STATUS_TEXT) {
   const final = { match: new RegExp(`^${WRAPPER_ERROR} \\(final\\): ${POST_CONTEXT}, error: Object\\}$`),
     reason: 'The shared wrapper reports the deliberately unsuccessful Erase POST' };
   if (!status) return [final];
   return [final, {
-    match: `Failed to load resource: the server responded with a status of ${status} (${status === 400 ? 'Bad Request' : 'Internal Server Error'})`,
+    match: `Failed to load resource: the server responded with a status of ${status} (${STATUS_TEXT[status]})`,
     reason: 'The intercepted response deliberately returns that HTTP error',
   }, {
     match: new RegExp(`^${WRAPPER_ERROR}: ${POST_CONTEXT}, status: ${status}, error: Object\\}$`),
@@ -73,7 +79,7 @@ function expectNoToastOverlap(toast: Awaited<ReturnType<typeof readViewportArea>
   expect.soft(overlaid, `${label} and the toast do not paint over each other`).toBe(false);
 }
 
-async function expectReceipt(page: Page, filename: string | null, requireBanner = true) {
+async function expectReceipt(page: Page, filename: string | null, requireBanner = true, noBackup = NO_BACKUP) {
   const receipt = eraseReceipt(page);
   await expect(receipt).toBeVisible({ timeout: 2500 });
   await expect(receipt).toBeFocused();
@@ -82,7 +88,8 @@ async function expectReceipt(page: Page, filename: string | null, requireBanner 
   const toastArea = await toast.isVisible() ? await readViewportArea(toast) : null;
   const heading = receipt.getByRole('heading', { name: 'Your data was erased.' });
   const headingArea = await expectUnobscured(heading, 'the contextual result title');
-  const details = receipt.getByText(filename ? RECOVERY_DIRECTIONS : NO_BACKUP, { exact: true });
+  const details = receipt.getByText(filename ? RECOVERY_DIRECTIONS : noBackup, { exact: true });
+  await expect(details).toBeVisible({ timeout: 2500 });
   const detailsArea = await expectUnobscured(details, 'the contextual result details');
   if (toastArea) {
     expectNoToastOverlap(toastArea, headingArea, 'The result title');
@@ -205,6 +212,7 @@ test('one real reset preserves the post-startup marker in the exact returned scr
   await loadHome(page, baseURL!, 1440, 900, 'light');
   await openErase(page);
   await expect(eraseModal(page)).toContainText(/Configuration/i);
+  await expect(eraseModal(page)).toContainText('Your custom exercises and their muscle mappings will be kept.');
   await eraseModalTransition(page, 'hidden', () => cancelErase(page).click());
   await expectConfiguration(page);
   await loadHome(page, baseURL!, 1440, 900, 'light');
@@ -382,6 +390,144 @@ test('a held request blocks duplicate activation, all dismissal paths and keeps 
       held.release();
     }
   });
+
+test.describe('Generation refusal during Erase', () => {
+  test.use({ consoleAllowlist: { expected: [{
+    match: 'Failed to load resource: the server responded with a status of 409 (Conflict)',
+    reason: 'Simulated stale Erase response',
+  }] } });
+  test('reports that nothing was erased and requires a user refresh', async ({ page, baseURL }) => {
+    const message = 'This page is out of date. Refresh it before making changes.';
+    const sent = await mockErase(page, baseURL!, route =>
+      route.fulfill({ status: 409, json: eraseError('STALE_GENERATION', message) }));
+    await addPlanRow(page.request, ROUTINE_A, SQUAT);
+    const before = await planData(page.request);
+    await loadHome(page, baseURL!, 320, 568, 'light');
+    await openErase(page);
+    const disclosure = eraseModal(page).getByText(/Your custom exercises and their muscle mappings will be kept/);
+    await disclosure.scrollIntoViewIfNeeded();
+    await expect(disclosure).toBeInViewport();
+    expectDialogTargets(await readDialogGeometry(page));
+    await eraseModalTransition(page, 'hidden', () => confirmErase(page).click());
+    const warning = page.getByRole('alertdialog');
+    await expect(warning).toContainText('Nothing was erased by this request.');
+    await expect(warning).toContainText(message);
+    await expect(eraseUnknown(page)).toHaveCount(0);
+    await expect(eraseReceipt(page)).toHaveCount(0);
+    expect(await planData(page.request)).toEqual(before);
+    const reloaded = nextDocument(page);
+    await warning.getByRole('button', { name: 'Refresh page' }).click();
+    await reloaded;
+    await expect(eraseTrigger(page)).toBeEnabled();
+    await openErase(page);
+    await cancelErase(page).click();
+    expect(sent).toHaveLength(1);
+  });
+});
+
+test.describe('Home confirmation left open across another erase (#1029)', () => {
+  test.use({ consoleAllowlist: { expected: [REAL_REFUSAL] } });
+  test('the server refuses the old confirmation, keeps the new data and a refreshed Home can erase', async ({ page, baseURL }, info) => {
+    const { database } = await verifyScratchServer(page, baseURL, info);
+    const recoveryFiles = () => readdirSync(path.join(path.dirname(database), 'auto_backup')).sort();
+    await startEmpty(page.request);
+    await addPlanRow(page.request, ROUTINE_A, SQUAT);
+    await missEraseNotice(page);
+    await loadHome(page, baseURL!, 1440, 900, 'light');
+    await openErase(page);
+    await eraseInAnotherTab(page);
+    expect(await planData(page.request)).toEqual([]);
+    await addPlanRow(page.request, ROUTINE_A, BENCH, { weight: 101 });
+    const saved = await planData(page.request);
+    const files = recoveryFiles();
+    expect(files.length).toBeGreaterThan(0);
+    const writes = pinnedWrites(page);
+
+    await eraseModalTransition(page, 'hidden', () =>
+      expectRefused(page, 'POST /erase-data', () => confirmErase(page).click()));
+    await checkWarning(page, 'Nothing was erased by this request. ' + STALE);
+    await expect(eraseReceipt(page)).toHaveCount(0);
+    await expect(eraseUnknown(page)).toHaveCount(0);
+    await expect(eraseBanner(page)).toHaveCount(0);
+    await expect(page.locator('#successToast')).toBeHidden();
+    expect(await planData(page.request)).toEqual(saved);
+    expect(recoveryFiles(), 'a refused erase neither adds nor removes a recovery file').toEqual(files);
+    expect(writes).toEqual(['POST /erase-data']);
+
+    await refreshFromWarning(page);
+    await openErase(page);
+    const erased = writeReply(page, 'POST /erase-data');
+    await confirmErase(page).click();
+    expect((await erased).status()).toBe(200);
+    await expect(eraseReceipt(page)).toBeVisible();
+    expect(await planData(page.request)).toEqual([]);
+    expect(writes).toEqual(['POST /erase-data', 'POST /erase-data']);
+  });
+});
+
+for (const { name, status, code, message } of [
+  { name: 'a failed backup', status: 500, code: 'BACKUP_FAILED', message: 'The recovery snapshot failed. Your data was kept.' },
+  { name: 'a rolled-back erase', status: 500, code: 'ERASE_ROLLED_BACK', message: 'The erase failed. Your data was kept.' },
+  { name: 'a missing database', status: 409, code: 'NO_DATABASE',
+    message: 'There is no database to erase. Restart the app and check the catalog.' },
+  { name: 'an incomplete database', status: 409, code: 'DATABASE_INCOMPLETE',
+    message: 'The database is missing tables, so nothing was erased. Restarting may restore missing tables.' },
+] as const) test.describe(`Erase stopped by ${name}`, () => {
+  test.use({ consoleAllowlist: { expected: failedEraseConsole(status) } });
+  test('keeps the data and allows a fresh confirmation', async ({ page, baseURL }) => {
+    if (code === 'ERASE_ROLLED_BACK') {
+      await loadPlan(page);
+      await page.locator('#weight').fill('60');
+      await page.locator('#weight').blur();
+    }
+    const sent = await mockErase(page, baseURL!, (route, attempt) => attempt
+      ? route.fulfill({ json: eraseSuccess(TEST_SNAPSHOT) })
+      : route.fulfill({ status, json: eraseError(code, message) }));
+    await loadHome(page, baseURL!, 390, 844, 'light');
+    const documents = trackDocuments(page);
+    await openErase(page);
+    await eraseModalTransition(page, 'hidden', () => confirmErase(page).click());
+    await expect(erasePanel(page).getByText(message, { exact: true })).toBeFocused({ timeout: 2500 });
+    await expect(eraseTrigger(page)).toBeEnabled();
+    await expect(eraseReceipt(page)).toHaveCount(0);
+    await expect(eraseBanner(page)).toHaveCount(0);
+    if (code === 'ERASE_ROLLED_BACK') {
+      await loadPlan(page);
+      await expect(page.locator('#weight')).toHaveValue('60');
+      await loadHome(page, baseURL!, 390, 844, 'light');
+    }
+    await openErase(page);
+    expect(sent).toHaveLength(1);
+    expect(documents).toHaveLength(code === 'ERASE_ROLLED_BACK' ? 2 : 0);
+    await eraseModalTransition(page, 'hidden', () => confirmErase(page).click());
+    await expectReceipt(page, TEST_SNAPSHOT);
+    expect(sent).toHaveLength(2);
+    sent.forEach(verifyEraseRequest);
+  });
+});
+
+for (const { reason, details } of [
+  { reason: 'empty', details: 'No backup was needed because there was no user data.' },
+  { reason: 'testing', details: 'Backups are disabled in test mode.' },
+  { reason: null, details: undefined },
+]) {
+  test(`Erase snapshot receipt survives reload for ${reason ?? 'a same-second filename'}`, async ({ page, baseURL }) => {
+    const filename = reason ? null : 'database_20261129_125959_1.db';
+    const response = eraseSuccess(filename);
+    const json = reason ? { ...response, data: { ...response.data, auto_backup_skipped: reason } } : response;
+    const sent = await mockErase(page, baseURL!, route => route.fulfill({ json }));
+    await loadHome(page, baseURL!, 390, 844, 'light');
+    await openErase(page);
+    const before = await documentBoot(page);
+    const reloaded = nextDocument(page);
+    await eraseModalTransition(page, 'hidden', () => confirmErase(page).click());
+    await expectReceipt(page, filename, true, details);
+    await verifyReload(page, before, reloaded);
+    await expectReceipt(page, filename, true, details);
+    expect(sent).toHaveLength(1);
+    verifyEraseRequest(sent[0]);
+  });
+}
 
 test.describe('canonical HTTP 400', () => {
   test.use({ consoleAllowlist: { expected: failedEraseConsole(400) } });
@@ -849,12 +995,12 @@ for (const store of ['session', 'history'] as const) {
   });
 }
 
-const SNAPSHOT_FILENAME = /^database_\d{8}_\d{6}\.db$/;
+const SNAPSHOT_FILENAME = /^database_\d{8}_\d{6}(?:_[1-9]\d*)?\.db$/;
 
 function verifyScratchPath(file: string, scratch: string): void {
   expect(path.isAbsolute(file)).toBe(true);
   const relative = path.relative(scratch, file);
-  expect(relative, 'the path is under the checkout’s scratch artifacts').toMatch(/^(?!\.\.(?:[\\/]|$)).+/);
+  expect(relative, 'the path is inside this session’s isolation run').toMatch(/^(?!\.\.(?:[\\/]|$)).+/);
   expect(path.isAbsolute(relative)).toBe(false);
   expect(realpathSync(file), 'the complete path resolves inside the verified scratch directory').toBe(file);
 }
@@ -871,7 +1017,7 @@ async function verifyScratchServer(page: Page, baseURL: string | undefined, info
   expect(info.retry, 'the genuine erase never executes a Playwright retry').toBe(0);
 
   const root = realpathSync(process.cwd());
-  const scratch = path.join(root, 'artifacts');
+  const scratch = realpathSync(process.env.HT_ISOLATION_RUN ?? '');
   const server = info.config.webServer;
   let database: string;
   let runtime: string;
@@ -880,9 +1026,9 @@ async function verifyScratchServer(page: Page, baseURL: string | undefined, info
     expect(info.config.configFile).toBe(path.join(root, 'playwright.config.ts'));
     expect(server.reuseExistingServer).toBe(false);
     expect(new URL(server.url ?? '').origin).toBe(base.origin);
-    database = path.resolve(root, process.env.PW_DB_PATH || 'artifacts/e2e/database.e2e.db');
+    database = process.env.PW_DB_PATH ?? '';
     expect(server.env?.DB_FILE).toBe(database);
-    runtime = process.env.HT_RUNTIME_DIR || `${database}.runtime`;
+    runtime = process.env.HT_RUNTIME_DIR ?? '';
     expect(server.env?.HT_RUNTIME_DIR).toBe(runtime);
     expect(server.env?.TESTING).not.toBe('1');
   } else {

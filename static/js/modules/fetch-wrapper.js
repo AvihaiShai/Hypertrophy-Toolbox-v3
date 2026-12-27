@@ -4,6 +4,43 @@
  */
 
 import { showToast } from './toast.js';
+import {
+    afterWrite, beforeWrite, isGenerationError, pageGeneration, rejectGeneration, UNAVAILABLE,
+} from './page-generation.js';
+
+const GENERATION_HEADER = 'X-HT-Generation';
+const READ_ONLY_POSTS = new Set([
+    '/filter_exercises', '/get_exercise_suggestions', '/get_current_value', '/session_summary',
+    '/api/routine_review', '/api/calculate_volume', '/api/export_volume_excel',
+    '/export_summary', '/export_large_dataset',
+]);
+
+function isPageWrite(url, method, body) {
+    if (!globalThis.location || ['GET', 'HEAD', 'OPTIONS'].includes(method)) return false;
+    const target = new URL(url, document.baseURI);
+    if (target.origin !== location.origin) return false;
+    if (method !== 'POST') return true;
+    if (READ_ONLY_POSTS.has(target.pathname)) return false;
+    if (target.pathname === '/generate_starter_plan') {
+        // Check the actual payload. Omitted persist means the server writes.
+        try { return JSON.parse(body)?.persist !== false; } catch { return true; }
+    }
+    return true;
+}
+
+function requestHeaders(defaults, headers, write) {
+    // Keep ordinary callers' existing header shape. Headers.set replaces
+    // every case variant, including duplicates passed as a list of pairs.
+    const supplied = new Headers(headers);
+    if (!write && !supplied.has(GENERATION_HEADER) && !(headers instanceof Headers) && !Array.isArray(headers)) {
+        return { ...defaults, ...headers };
+    }
+    const merged = new Headers(defaults);
+    supplied.forEach((value, name) => merged.set(name, value));
+    if (write && pageGeneration) merged.set(GENERATION_HEADER, pageGeneration);
+    else merged.delete(GENERATION_HEADER);
+    return merged;
+}
 
 const HANDLED_UI_ERROR_CODES = new Set(['VALIDATION_ERROR', 'NOT_FOUND', 'NO_DATA']);
 const errorResponseStatuses = new WeakMap();
@@ -136,7 +173,7 @@ export function apiSuccessResponseStatus(data) {
  * uncaught runtime failures in the browser console.
  */
 export function isHandledApiError(error) {
-    return Boolean(error && typeof error === 'object' && HANDLED_UI_ERROR_CODES.has(error.code));
+    return isGenerationError(error) || Boolean(error && typeof error === 'object' && HANDLED_UI_ERROR_CODES.has(error.code));
 }
 
 /**
@@ -191,10 +228,10 @@ export async function apiFetch(url, options = {}) {
         'X-Request-ID': requestId,
     };
     
-    const mergedHeaders = useDefaultHeaders ? { ...defaultHeaders, ...headers } : headers;
-    
     // If body is an object, stringify it
     const processedBody = body && typeof body === 'object' ? JSON.stringify(body) : body;
+    const write = isPageWrite(url, method.toUpperCase(), processedBody);
+    const mergedHeaders = requestHeaders(useDefaultHeaders ? defaultHeaders : {}, headers, write);
     
     const controller = new AbortController();
     const signal = callerSignal ? AbortSignal.any([callerSignal, controller.signal]) : controller.signal;
@@ -231,6 +268,16 @@ export async function apiFetch(url, options = {}) {
     }, timeout);
 
     try {
+        if (write) {
+            const pending = beforeWrite();
+            if (pending) await pending;
+            // A cached shell may lack both generation metadata and the
+            // current template's initialization landmarks.
+            if (!pageGeneration) {
+                rejectGeneration(UNAVAILABLE, url);
+                throw UNAVAILABLE;
+            }
+        }
         while (attempt <= retries) {
             try {
                 if (attempt > 0) {
@@ -261,6 +308,10 @@ export async function apiFetch(url, options = {}) {
                 // Handle HTTP errors
                 if (!response.ok) {
                     const errorInfo = normalizeError(data, requestId, response.status);
+                    if (write && isGenerationError(errorInfo)) {
+                        rejectGeneration(errorInfo, url);
+                        throw errorInfo;
+                    }
                     
                     // Log error with request ID
                     console.error(`[${requestId}] API Error:`, {
@@ -279,6 +330,7 @@ export async function apiFetch(url, options = {}) {
                 }
                 
                 // Success
+                if (write) afterWrite();
                 if (!response.redirected && data && typeof data === 'object') {
                     successResponseStatuses.set(data, response.status);
                 }
@@ -286,6 +338,10 @@ export async function apiFetch(url, options = {}) {
                 return data;
                 
             } catch (error) {
+                if (isGenerationError(error)) throw error;
+                // A failed recheck cannot tell us whether this request committed.
+                // Keep the caller's uncertainty handling unless the page is stale.
+                if (write) afterWrite();
                 // Determine if we should retry
                 const isRetryable = method === 'GET' && attempt < retries && !signal.aborted;
                 

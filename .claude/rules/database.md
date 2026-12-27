@@ -5,6 +5,8 @@ paths:
   - "utils/schema_registry.py"
   - "utils/catalog_upgrade.py"
   - "utils/config.py"
+  - "utils/db_isolation.py"
+  - "scripts/run_isolated.py"
   - "utils/runtime_init.py"
   - "utils/runtime_migration.py"
   - "utils/runtime_paths.py"
@@ -17,9 +19,9 @@ paths:
 
 ## Schema
 
-> The full runtime schema is **19 tables**.
-> Four modules create them — `utils/db_initializer.py`, `utils/database.py`,
-> `utils/program_backup.py`, `utils/catalog_upgrade.py` — and `utils/schema_registry.py` adds one
+> The full runtime schema is **20 tables**.
+> Five modules create them — `utils/db_initializer.py`, `utils/database.py`,
+> `utils/program_backup.py`, `utils/catalog_upgrade.py`, `utils/reset_generation.py` — and `utils/schema_registry.py` adds one
 > column by `ALTER TABLE`. Field-level detail (every column, type, nullability, default, unique
 > constraint, index, CHECK, and the enforced-versus-by-convention relationship split) is in
 > [`docs/product/BACKEND_SCHEMA.md`](../../docs/product/BACKEND_SCHEMA.md), derived by PRAGMA from
@@ -38,11 +40,13 @@ Slow queries (>100ms) auto-logged as WARNING (`DatabaseHandler.execute_query`, `
 ## Adding a DB table — three places
 
 Every schema build goes through one registry, `run_all_initializers()` in
-`utils/schema_registry.py`: `init_runtime()` (`utils/runtime_init.py`) on startup
-(`force_base=False`), `erase_data()` in `app.py` (`force_base=True`), and the test suite's
-`schema_template` in `tests/conftest.py` (`force_base=True`). Neither `app.py` nor
-`tests/conftest.py` calls an `add_*_table()` function directly. Root `CLAUDE.md` §2 states the
-current model.
+`utils/schema_registry.py`: `init_runtime()` (`utils/runtime_init.py`) on startup, including
+its upgrade paths, and the test suite's `schema_template` in `tests/conftest.py`
+(`force_base=True`). `erase_data()` in `app.py` does not build schema. It clears rows through
+`erase_user_data()` in `utils/erase.py`. An initializer that receives `db` must not commit, roll
+back or open its own connection, because the startup upgrade transaction commits once. Neither
+`app.py` nor `tests/conftest.py` calls an `add_*_table()` function directly. Root `CLAUDE.md` §2
+states the current model.
 
 1. Write creation function in `utils/database.py`:
 ```python
@@ -53,11 +57,12 @@ def add_myfeature_table() -> None:
             ...
         )""")
 ```
-2. Add it to `run_all_initializers()` in `utils/schema_registry.py`; startup, erase and the test
-   `schema_template` all pick it up from there.
-3. If it holds user state: add the table name to `OWNED_TABLES_DROP_ORDER` in FK-safe order
-   (children before parents) — `erase_data()` drops through it — and to the `clean_db` fixture's
-   `DELETE` list in `tests/conftest.py`.
+2. Add it to `run_all_initializers()` in `utils/schema_registry.py`; startup and the test
+   `schema_template` both pick it up from there.
+3. For user state, add the table to `OWNED_TABLES_DROP_ORDER` and the `clean_db` fixture's
+   `DELETE` list in `tests/conftest.py`. Check the foreign keys. Erase clears `workout_log`
+   first, then the remaining registry entries in order. Keep each child before its parent.
+   Update the independent expected statements in `tests/test_erase_data_outcomes.py`.
 
 ## Connection config
 `_configure_connection()` in `utils/database.py` sets these PRAGMAs per connection:
@@ -69,6 +74,7 @@ With `FLASK_DEBUG` unset, `main()` in `app.py` defaults it to `'0'`. Running `py
 
 ## Thread safety
 `DatabaseHandler.execute_query()` and `executemany()` serialize writes with `_DB_LOCK` (`threading.RLock` in `utils/database.py`).
+While a request is guarded, each of these write statements reserves the writer and compares the reset generation first (`utils/write_guard.py`). Without a guard (startup, scripts, tests calling utils directly) nothing changes.
 
 ## Seed database
 `data/catalog.seed.db` is an immutable, physically sanitized catalog asset.
@@ -108,6 +114,49 @@ original. A `MigrationError`, `sqlite3.Error` or `OSError` failure returns the
 legacy path and logs recovery steps; any other exception propagates. It never
 seeds a clean database after finding real data.
 
+## Isolation of tests, agents and tools (`utils/db_isolation.py`)
+A process with `HT_DB_ISOLATION=required`, `TESTING=1`, `CLAUDECODE` or `CODEX_THREAD_ID`
+in its environment is **isolated** for its whole life. It may use a database, a runtime folder
+or a file log only inside the folder of its own active *isolation run*. Everything else is
+refused and nothing falls back. There is no override. A launch without a marker, which is how
+the owner starts the app, behaves as before.
+
+| Need | Use |
+|---|---|
+| Verify the app as an agent | `scripts/run_isolated.py agent` ([launch, check and stop](../skills/run-hypertrophy-toolbox/SKILL.md)) |
+| Run one command | `scripts/run_isolated.py exec [--seed functional\|visual] -- <command>` |
+| Pytest | Nothing. `tests/conftest.py` makes one run per session and its workers join it |
+| Browser tests | `npm run test:e2e`. See [`docs/E2E_TESTING.md`](../../docs/E2E_TESTING.md#isolation-runs) |
+| A Python launcher | `isolated_run()` in `scripts/launcher_isolation.py`. It serves the app through `serving()`, `load_app()` and `serve()` in `scripts/run_server.py` |
+| A Node script | `startIsolatedApp()` in `scripts/isolated-app.cjs` |
+
+- A run is always a **new** folder. `private/` holds the database and runtime, and is deleted
+  only when the program that requested the run saw a pass without any refusal. `logs/`,
+  `reports/` and the record always stay. A run expires after 24 hours.
+- **New code that opens, creates, replaces or deletes a database** calls `require_database(path)`
+  first. A starting database goes through `require_source()`. A builder that has no reason to touch
+  personal data also calls `refuse_personal()`, which applies without a marker too.
+  `tests/test_tool_isolation.py` fails for a file that opens SQLite without a check.
+- An audit hook backs these checks up. It cannot see SQL `ATTACH` or other programs.
+- A refusal that code swallows still fails: it is recorded in the run's `refusals-*.jsonl`, the
+  process ends with exit code 86, pytest fails the test, and `run_isolated.py`, the npm runner and
+  the launchers return 86. A direct `npx playwright test` fails the test that caused it. A test
+  that expects a refusal uses `expected_refusal()`. Never remove a marker to get past one.
+- **A test server belongs to its run.** `RunCheck` wraps the whole app in `create_app()`. The
+  server of a run names itself in the reply headers `X-HT-Run` and `X-HT-Process`. A request that
+  names another run gets status 409 before Flask sees it, also from the owner's app. Every request
+  is refused once the run is over. In an ordinary launch without that request header nothing changes.
+- **Serve an app for a test only through `scripts/run_server.py`.** Its owner holds the port until
+  the test client has gone, so no other server can answer in between. Without an active run and its
+  owner it does not even import the app, also in a shell without a marker. It refuses port 5000, an
+  archive without `create_app()` and an app that uses other paths. It also refuses a write that
+  names no run. `tests/test_run_server.py` fails for a script in `e2e/` or `scripts/` that runs
+  a web server itself. Its one exception, the Puppeteer regression, only reads and checks the run ID
+  before it starts.
+- A run ID is public. The token it comes from is not: never print it or put it in a report.
+
+This prevents accidents. It is not a security boundary.
+
 ## Schema upgrades (`utils/upgrade_guard.py`)
 `prepare_schema_upgrade()` runs in `init_runtime()` before the first initializer. It
 inspects the existing database on a connection that cannot write.
@@ -146,9 +195,11 @@ When an initializer adds a column to an existing table, add it to `ADDED_COLUMNS
 belongs in `OWNED_TABLES_DROP_ORDER` or `REQUIRED_TABLES`. `tests/test_upgrade_guard.py` fails if
 either is missed, because that change would run without a backup.
 
-Conversion records separate catalog and plan protection. Catalog protection preserves historical
-values across initializer paths. Plan protection prevents inference of retained NULL links. Erase
-retains catalog protection and removes plan protection.
+Conversion records separate catalog and plan protection. Plan protection prevents inference
+of historical NULL links. Erase clears those logs and drops the plan index only for a valid
+pair, so later startups may infer links for new logs. It keeps the catalog index. SQLite
+removes the dropped index's statistics on analyzed databases. See the
+[transaction checks](../../docs/product/BACKEND_SCHEMA.md#what-the-transaction-verifies).
 
 ## Catalog upgrades (`utils/catalog_upgrade.py`)
 The seed only initializes a new install. `upgrade_catalog_from_seed()` brings an
@@ -187,7 +238,11 @@ fails `tests/test_catalog_upgrade.py`.
 | `HT_RUNTIME_DIR` | unset | Relocates the whole runtime tree (database, backups, logs) in one move. The supported portable-install mechanism. |
 | `FLASK_DEBUG` | `'0'` in `main()` in `app.py`; `'1'` in `_configure_connection()` | Controls Flask debug AND journal mode |
 | `FLASK_USE_RELOADER` | `'0'` | Auto-reload (off by default — avoids WAL corruption) |
-| `TESTING` | unset | Set to `'1'` by `tests/conftest.py` for the shared pytest harness |
+| `TESTING` | unset | Set to `'1'` by `tests/conftest.py`. Also [isolates](#isolation-of-tests-agents-and-tools-utilsdb_isolationpy) the process |
+| `HT_DB_ISOLATION` | unset | `required` isolates the process. Any other value is an error |
+| `HT_ISOLATION_RUN`, `HT_ISOLATION_TOKEN` | unset | Set by a run's requester for its children. Never set or print them by hand |
+| `HT_RUN_ID` | unset | The public ID of that run. A browser script sends it as `X-HT-Run` |
+| `HT_SERVER_SOCKET`, `HT_SERVER_REQUESTER` | unset | From a run's owner to its server: the open port, and the process whose end frees it |
 | `MAX_EXPORT_ROWS` | `1000000` | Export cap |
 
 ## Startup sequence (`init_runtime()`, `utils/runtime_init.py`)

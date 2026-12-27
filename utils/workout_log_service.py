@@ -7,15 +7,18 @@ learned-calibration recompute/invalidate orchestration live here.
 Behaviour is identical to the previous in-route implementation: the same
 ``DatabaseHandler`` usage, the same calibration functions called in the same
 order under the same conditions, and the same guard so a calibration failure
-never rolls back the user's log write.
+never rolls back the user's log write. :func:`clear_all_logs` differs: it deletes
+the logs and the values learned from them together, or neither.
 """
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, NamedTuple, Optional
 
 from utils.database import DatabaseHandler
 from utils.logger import get_logger
+from utils.plan_action_transaction import plan_action_transaction
 from utils.strength_calibration import (
+    delete_all_calibrations,
     recompute_calibration_after_log,
     update_calibration_for_exercise,
 )
@@ -173,20 +176,29 @@ def update_progression_date_entry(log_id: Any, new_date: Any) -> None:
     logger.info(f"Updated progression date for log {log_id}")
 
 
-def clear_all_logs() -> int:
-    """Delete every workout-log entry. Returns the number of rows removed."""
-    with DatabaseHandler() as db:
-        # Count entries before clearing for the response message
-        count_query = "SELECT COUNT(*) as count FROM workout_log"
-        result = db.fetch_one(count_query)
-        entry_count = result['count'] if result else 0
+class ClearedLog(NamedTuple):
+    """How many workout-log entries and learned calibrations Clear Log removed."""
 
-        if entry_count == 0:
-            return 0
+    entries: int
+    learned: int
 
-        # Delete all entries
-        delete_query = "DELETE FROM workout_log"
-        db.execute_query(delete_query)
 
-        logger.info(f"Cleared {entry_count} entries from workout log")
-        return entry_count
+def clear_all_logs() -> ClearedLog:
+    """Delete every workout-log entry and every value learned from them.
+
+    Both deletes are saved together, and any failure leaves both tables as they
+    were. Learned values go even when the log is already empty, because Clear Log
+    used to leave them behind (#1027).
+    """
+    with plan_action_transaction() as db:
+        entries = db.execute_query("DELETE FROM workout_log", commit=False)
+        learned = delete_all_calibrations(db=db)
+        left = db.fetch_one(
+            "SELECT EXISTS (SELECT 1 FROM workout_log) "
+            "OR EXISTS (SELECT 1 FROM learned_strength_calibrations) AS found"
+        )
+        if left is None or left["found"]:
+            raise RuntimeError("Clear Log left rows behind; nothing was cleared")
+
+    logger.info(f"Cleared {entries} entries and {learned} learned calibrations with the workout log")
+    return ClearedLog(entries, learned)

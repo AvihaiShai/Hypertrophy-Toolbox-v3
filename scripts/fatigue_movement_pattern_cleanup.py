@@ -23,6 +23,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from utils import db_isolation
+
+db_isolation.activate()
+
 from utils.config import DB_FILE
 from utils.movement_patterns import classify_exercise
 
@@ -40,6 +44,7 @@ def infer_movement_pattern(name: str, primary_muscle: str | None, mechanic: str 
 
 
 def main() -> int:
+    db_isolation.require_database(DB_FILE, "clean up the catalog")
     conn = sqlite3.connect(DB_FILE)
     conn.row_factory = sqlite3.Row
     try:

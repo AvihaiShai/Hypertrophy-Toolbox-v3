@@ -11,8 +11,10 @@ from utils.errors import success_response, error_response, validation_error_resp
 from utils.measurement_units import get_measurement_system
 from utils.logger import get_logger
 from utils.program_backup import (
+    BACKUP_CONTENTS_MISSING,
     NOTHING_TO_RESTORE,
     RESTORE_CONFIRMATION_STALE,
+    BackupContentsMissing,
     BackupLeaveOutRefused,
     BackupRestoreRefused,
     create_backup,
@@ -203,7 +205,8 @@ def api_restore_backup(backup_id: int):
     Any exercises that no longer exist in the catalog will be skipped.
     A backup holding an execution value restore cannot interpret is refused
     whole, with nothing changed (ADR-015), unless the request leaves out
-    exactly the refused rows (#819).
+    exactly the refused rows (#819). A backup that was saved with items but no
+    longer stores any is always refused (#1025); one saved from an empty plan is not.
 
     Args:
         backup_id: The ID of the backup to restore
@@ -227,8 +230,10 @@ def api_restore_backup(backup_id: int):
         refused, including when leave_out_item_ids does not match the refused rows.
         400 VALIDATION_ERROR with error.reason "RESTORE_CONFIRMATION_STALE" when
         leave_out_item_ids is sent but nothing is refused, or "NOTHING_TO_RESTORE"
-        when leaving the refused rows out would restore no row. Nothing is
-        changed in any of these cases.
+        when leaving the refused rows out would restore no row.
+        400 VALIDATION_ERROR with error.reason "BACKUP_CONTENTS_MISSING" when the
+        backup was saved with items but none are stored, even if valid
+        leave_out_item_ids are sent. Nothing is changed in any of these cases.
     """
     try:
         logger.info(f"Restoring backup {backup_id}")
@@ -280,6 +285,15 @@ def api_restore_backup(backup_id: int):
             rows=refused.rows,
             refused_item_ids=refused.item_ids,
             restorable_count=refused.restorable_count,
+        )
+    except BackupContentsMissing as missing:
+        return error_response(
+            "VALIDATION_ERROR",
+            _not_restored_opening(missing.backup_name)
+            + "The backup has lost its contents and cannot be restored.",
+            400,
+            private_message=True,
+            reason=BACKUP_CONTENTS_MISSING,
         )
     except BackupLeaveOutRefused as refused:
         return error_response(

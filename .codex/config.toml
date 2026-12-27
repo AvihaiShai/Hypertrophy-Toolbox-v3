@@ -1,0 +1,2 @@
+[shell_environment_policy.set]
+HT_DB_ISOLATION = "required"

@@ -25,6 +25,14 @@ def _read_config():
     return run_path(config_file)
 
 
+@pytest.fixture
+def checkout_config(monkeypatch):
+    """The configuration of a source checkout, without the private paths of this test run."""
+    monkeypatch.delenv("HT_RUNTIME_DIR", raising=False)
+    monkeypatch.delenv("DB_FILE", raising=False)
+    return _read_config()
+
+
 class TestConfigPaths:
     """Tests for configuration path constants."""
 
@@ -38,17 +46,15 @@ class TestConfigPaths:
         from utils.config import BASE_DIR
         assert os.path.exists(BASE_DIR)
 
-    def test_data_dir_under_base(self):
+    def test_data_dir_under_base(self, checkout_config):
         """DATA_DIR should be under BASE_DIR."""
-        from utils.config import BASE_DIR, DATA_DIR
-        assert DATA_DIR.startswith(BASE_DIR)
-        assert DATA_DIR.endswith("data")
+        assert checkout_config["DATA_DIR"].startswith(checkout_config["BASE_DIR"])
+        assert checkout_config["DATA_DIR"].endswith("data")
 
-    def test_logs_dir_under_base(self):
+    def test_logs_dir_under_base(self, checkout_config):
         """LOGS_DIR should be under BASE_DIR."""
-        from utils.config import BASE_DIR, LOGS_DIR
-        assert LOGS_DIR.startswith(BASE_DIR)
-        assert LOGS_DIR.endswith("logs")
+        assert checkout_config["LOGS_DIR"].startswith(checkout_config["BASE_DIR"])
+        assert checkout_config["LOGS_DIR"].endswith("logs")
 
     def test_importing_config_creates_no_directories(self, scratch_config_runtime):
         """Importing configuration must not touch the filesystem.
@@ -160,12 +166,10 @@ class TestExportConfiguration:
 class TestDirectoryCreation:
     """Tests for automatic directory creation."""
 
-    def test_data_dir_is_directory(self):
+    def test_data_dir_is_directory(self, checkout_config):
         """DATA_DIR should be a directory."""
-        from utils.config import DATA_DIR
-        assert os.path.isdir(DATA_DIR)
+        assert os.path.isdir(checkout_config["DATA_DIR"])
 
-    def test_logs_dir_is_directory(self):
+    def test_logs_dir_is_directory(self, checkout_config):
         """LOGS_DIR should be a directory."""
-        from utils.config import LOGS_DIR
-        assert os.path.isdir(LOGS_DIR)
+        assert os.path.isdir(checkout_config["LOGS_DIR"])

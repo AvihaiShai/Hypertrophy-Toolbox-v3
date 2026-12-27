@@ -1,4 +1,5 @@
 import { showToast } from './toast.js';
+import { isGenerationError } from './page-generation.js';
 import { fetchWorkoutPlan, resetWorkoutControlsToDefaults } from './workout-plan.js';
 import { notifyVolumeAffectingPlanChange } from './workout-plan-events.js';
 import { postPlanEdit } from './plan-membership.js';
@@ -32,6 +33,7 @@ export async function removeExercise(exerciseId) {
         fetchWorkoutPlan();
         notifyVolumeAffectingPlanChange('remove-exercise');
     } catch (error) {
+        if (isGenerationError(error)) return;
         console.error("Error removing exercise:", error);
         showToast(`Unable to remove exercise: ${error.message}`, true);
     } finally {
@@ -64,6 +66,7 @@ export async function clearWorkoutPlan() {
         // stored record LAST, leaving the key absent (OWNER-1.4).
         resetWorkoutControlsToDefaults();
     } catch (error) {
+        if (isGenerationError(error)) return;
         console.error('Error clearing workout plan:', error);
         showToast(`Unable to clear workout plan: ${error.message}`, true);
     }

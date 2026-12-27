@@ -2,6 +2,7 @@
  * Program backup utilities shared by the Backup Center and auto-recovery flows.
  */
 import { api } from './fetch-wrapper.js';
+import { isGenerationError } from './page-generation.js';
 
 /**
  * Fetch all backups from the API
@@ -43,7 +44,7 @@ export async function createBackup(name, note = null) {
         const data = await api.post('/api/backups', { name, note }, { showErrorToast: false });
         return data.data !== undefined ? data.data : data;
     } catch (error) {
-        console.error('Error creating backup:', error);
+        if (!isGenerationError(error)) console.error('Error creating backup:', error);
         throw error;
     }
 }
@@ -65,7 +66,7 @@ export async function updateBackupMetadata(backupId, { name, note }) {
         const data = await api.patch(`/api/backups/${backupId}`, payload, { showErrorToast: false });
         return data.data !== undefined ? data.data : data;
     } catch (error) {
-        console.error('Error updating backup metadata:', error);
+        if (!isGenerationError(error)) console.error('Error updating backup metadata:', error);
         throw error;
     }
 }
@@ -85,7 +86,7 @@ export async function restoreBackup(backupId, { includeEnvelope = false, leaveOu
         if (includeEnvelope) return response;
         return response.data !== undefined ? response.data : response;
     } catch (error) {
-        console.error('Error restoring backup:', error);
+        if (!isGenerationError(error)) console.error('Error restoring backup:', error);
         throw error;
     }
 }
@@ -99,7 +100,7 @@ export async function deleteBackup(backupId) {
     try {
         await api.delete(`/api/backups/${backupId}`, { showErrorToast: false });
     } catch (error) {
-        console.error('Error deleting backup:', error);
+        if (!isGenerationError(error)) console.error('Error deleting backup:', error);
         throw error;
     }
 }

@@ -191,11 +191,11 @@ def test_launcher_isolates_every_shared_resource() -> None:
     launcher = read(LAUNCHER)
     for assignment in (
         'PW_PORT = "$($shard.Port)"',
-        "PW_DB_PATH = $shard.Database",
         "TEST_ARTIFACTS_DIR = $shard.Directory",
         "PLAYWRIGHT_JSON_OUTPUT_NAME = $shard.JsonReport",
     ):
         assert f"$env:{assignment}" in launcher, f"shards no longer isolate {assignment}"
+    assert 'Run        = Join-Path $shardDir "run"' in launcher, "shards no longer get their own run"
 
 
 def test_launcher_refuses_reuse_and_the_visual_seed() -> None:
@@ -284,8 +284,18 @@ def test_launcher_warns_at_runtime_that_n_above_one_is_rejected() -> None:
 
 def test_launcher_never_writes_live_data() -> None:
     launcher = read(LAUNCHER)
-    assert "would write the live database" in launcher
-    assert "would write under data/auto_backup" in launcher
+    assert "'scripts\\run_isolated.py')`\"\", \"playwright\", \"--folder\"" in launcher
+    assert "already exists and may hold results" in launcher
+    assert "PW_DB_PATH" not in launcher, "the run owner chooses the database"
+
+
+def test_launcher_leaves_deletion_to_the_run_owner() -> None:
+    """It used to delete a failed shard's database, the evidence of the failure."""
+    launcher = read(LAUNCHER)
+    assert "if ($KeepDatabases) { @(\"--keep\") }" in launcher
+    assert re.findall(r"^\s*Remove-Item (?!Env:)(.*)$", launcher, re.MULTILINE) == [
+        "-LiteralPath $TelemetryStop -Force -ErrorAction SilentlyContinue"
+    ]
 
 
 def test_launcher_caches_the_process_handle() -> None:

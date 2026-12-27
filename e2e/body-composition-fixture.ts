@@ -1,4 +1,5 @@
 import type { APIRequestContext, FullConfig, Page } from '@playwright/test';
+import { isReusing } from '../scripts/run-identity.cjs';
 import { expect } from './strict-fixtures';
 
 export const SNAPSHOTS = '/api/body_composition/snapshots';
@@ -19,7 +20,7 @@ export type BodySnapshot = {
 const DEMOGRAPHICS = { gender: 'M', age: 34, height_cm: 180, weight_kg: 80, experience_years: 5 };
 
 export function requireIsolatedFixtureServer(config: FullConfig) {
-  if (config.webServer?.reuseExistingServer) {
+  if (isReusing() || config.webServer?.reuseExistingServer) {
     throw new Error('These fixtures mutate workout or profile data. Unset PW_REUSE_SERVER so Playwright can seed an isolated server.');
   }
 }

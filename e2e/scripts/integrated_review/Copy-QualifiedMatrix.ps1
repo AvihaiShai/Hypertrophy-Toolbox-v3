@@ -11,8 +11,8 @@ if ($PSScriptRoot -ne $expectedSource -or -not (Test-Path -LiteralPath (Join-Pat
 # The matrix launcher hash selects a working directory beside the original probes.
 $hashes = [ordered]@{
     'ordinary-browser.cjs' = '554c8827baaff411b7ab6852e3207a85250a69cc269b5d2ff0d1b9c4269635a3'
-    'matrix-preparation/run-matrix.py' = '162b691ba54a71d475d5abb79b6912c14c42c82d5a3992d9ae5ee29bdc45e0a2'
-    'matrix-preparation/matrix.cjs' = '61760c1c2a2de3b5ec7602fdb119df255217cb201c6520889a8daad367c08cc5'
+    'matrix-preparation/run-matrix.py' = 'acc3f8a4c5beea898c2f4d54352426fc682abe6306028c9968968a51412d116d'
+    'matrix-preparation/matrix.cjs' = 'cc0f02223cd5d6eb7dc7a1ee05b02959414202ea96ae0a10998cf465ad876551'
     'matrix-preparation/routes.cjs' = 'd05465c3338e3458f485d2b2868d93140b9f62c1f3ad897cf7814e2090f1a30e'
     'matrix-preparation/glyphs.cjs' = '4b5343954dae251fb7bdb77eadc68abbb844759ebc3b1fc10f80fd528a62870a'
     'matrix-preparation/witnesses.cjs' = 'e6a39334c1f9c8809ba2da9c601d9edec90bdc70b5267cfaabbc3d6dff58a4b1'

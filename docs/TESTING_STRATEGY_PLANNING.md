@@ -765,6 +765,9 @@ The execution plan is [`testing_d4_invariants/PLANNING.md`](https://github.com/A
 
 ### 8.2 The port-5000 single-runner rule
 
+> Changed by #1031: the tests use port 5070 and refuse 5000. The rule below now applies to 5070,
+> and `PW_PORT` gives a second session its own port. See [`E2E_TESTING.md`](E2E_TESTING.md).
+
 `playwright.config.ts` pins `baseURL http://127.0.0.1:5000` and its `webServer` auto-starts Flask
 on that port. Two concurrent runs using port 5000 collide even with
 [isolated checkouts](../CLAUDE.md#checkout-isolation-and-retirement) and separate databases.

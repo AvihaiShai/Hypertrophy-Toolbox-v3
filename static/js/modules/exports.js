@@ -1,4 +1,5 @@
 import { showToast } from './toast.js';
+import { generationBlocked } from './page-generation.js';
 import { hasPendingPlanEdit } from './workout-plan-table.js';
 import { api, isHandledApiError, logApiError, withLoadingIndicator } from './fetch-wrapper.js';
 
@@ -130,7 +131,7 @@ export async function exportToWorkoutLog() {
         
         // Redirect to workout log page after short delay
         setTimeout(() => {
-            window.location.href = '/workout_log';
+            if (!generationBlocked()) window.location.href = '/workout_log';
         }, 1500);
     } catch (error) {
         logApiError('Error exporting to workout log:', error);

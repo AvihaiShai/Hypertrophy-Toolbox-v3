@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from utils import reset_generation
 from utils.auto_backup import AUTO_BACKUP_DIRNAME, SNAPSHOT_STAMP_FORMAT
 from utils.catalog_upgrade import CATALOG_VERSION_TABLE
 from utils.database import DatabaseHandler
@@ -29,6 +30,7 @@ from utils.db_initializer import (
 from utils.legacy_upgrade import (
     CORE_TABLES, VOLUME_CASCADE, check_empty_replacements, has_october_volumes, historical_replacements,
 )
+from utils.db_isolation import require_database
 from utils.logger import get_logger
 from utils.runtime_migration import MigrationError, assert_sound, table_names
 from utils.runtime_paths import ensure_directory, publish_without_overwrite
@@ -40,7 +42,7 @@ logger = get_logger()
 PRE_UPGRADE_PREFIX = "pre_upgrade_"
 
 REQUIRED_TABLES = frozenset(
-    {*OWNED_TABLES_DROP_ORDER, *CORE_TABLES, CATALOG_VERSION_TABLE}
+    {*OWNED_TABLES_DROP_ORDER, *CORE_TABLES, CATALOG_VERSION_TABLE, reset_generation.TABLE}
 )
 
 # Every column an initializer adds to an existing table. A column missing here
@@ -94,7 +96,9 @@ class SchemaInspection:
 
     @property
     def needs_initializers(self) -> bool:
-        return any(item != VOLUME_CASCADE for item in self.pending)
+        # Both repairs run separately under the writer reservation. Neither
+        # requires a protected plan to pass the strict order migration.
+        return any(item not in (VOLUME_CASCADE, reset_generation.TABLE) for item in self.pending)
 
 
 @dataclass(frozen=True)
@@ -121,6 +125,7 @@ def _open_without_writing(database: Path) -> sqlite3.Connection:
     Not ``mode=ro``: that cannot roll back the journal an interrupted run leaves
     behind, and it strands empty sidecar files beside a WAL database.
     """
+    require_database(database, "inspect a database")
     connection = sqlite3.connect(database, timeout=30)
     connection.execute("PRAGMA query_only = ON")
     return connection
@@ -135,12 +140,16 @@ def _pragma(connection: sqlite3.Connection, name: str, table: str) -> list[dict]
 def inspect_schema(connection: sqlite3.Connection) -> SchemaInspection:
     """Compare every table startup manages with what the initializers expect."""
     tables = table_names(connection)
+    # Even a file without tables can contain a view using the reserved name.
+    generation_pending = reset_generation.needs_initialization(connection)
     if not tables:
         return SchemaInspection({}, (), False)
 
     markers = preservation_markers(connection)
     blocked: dict[str, int] = {}
     pending = sorted(REQUIRED_TABLES - tables)
+    if generation_pending and reset_generation.TABLE in tables:
+        pending.append(reset_generation.TABLE)
     for table in CORE_TABLES:
         if table not in tables or has_supported_layout(
             table,
@@ -177,6 +186,7 @@ def _verify_backup(copy: Path, expected: dict[str, str]) -> None:
     broken foreign keys: an exact copy of a database that already had them is
     still the backup its owner needs.
     """
+    require_database(copy, "check a backup")
     with closing(sqlite3.connect(copy)) as connection:
         assert_sound(connection)
         actual = schema_fingerprint(connection)
@@ -198,6 +208,7 @@ def _matches(copy: Path, expected: dict[str, str]) -> bool:
 
 def _write_backup(source: sqlite3.Connection, database: Path) -> Path:
     """Back *source* up beside *database* and verify it before it gets its name."""
+    require_database(database, "back up the database")
     expected = schema_fingerprint(source)
     folder = ensure_directory(database.parent / AUTO_BACKUP_DIRNAME)
     # A start that failed after its backup leaves the database unchanged, and
@@ -296,7 +307,10 @@ def _prepare(database: Path) -> Path | UpgradeAuthorization | None:
                 f"this version cannot upgrade it without deleting data from: {tables}. The "
                 f"app has stopped and has not changed the database. Keep this file: {database}"
             )
-        atomic = replacements is not None or bool(markers) or inspection.missing_order or inspection.repair_volumes
+        atomic = (
+            replacements is not None or bool(markers) or inspection.missing_order
+            or inspection.repair_volumes or reset_generation.TABLE in inspection.pending
+        )
         backup = None
         try:
             fingerprint = schema_fingerprint(connection) if atomic and (

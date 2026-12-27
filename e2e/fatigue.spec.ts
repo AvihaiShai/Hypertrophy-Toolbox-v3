@@ -6,6 +6,7 @@
  *
  * Chromium only. The heatmap block runs first - see the note above it.
  */
+import { renewGeneration } from './generation-client';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { test, expect, ROUTES, SELECTORS, waitForWorkoutPlanReady } from './fixtures';
@@ -44,10 +45,9 @@ const PLAN_ROW = {
 async function resetPlan(page: Page): Promise<void> {
   // Earlier specs in the shard may have left rows behind, so start from a known
   // state rather than inheriting one.
-  await page.request.post('/erase-data', {
-    data: { confirm: 'ERASE_ALL_DATA' },
-    headers: { 'Content-Type': 'application/json' },
-  });
+  const erased = await page.request.post('/erase-data', { data: { confirm: 'ERASE_ALL_DATA' } });
+  expect(erased.ok()).toBe(true);
+  await renewGeneration(page.request);
 }
 
 async function seedExercise(page: Page, exercise: string): Promise<void> {
@@ -451,10 +451,7 @@ test.describe('/fatigue page', () => {
 
   test('empty-state copy renders when no plan and no logs', async ({ page }) => {
     // Reset to brand-new DB via /erase-data so the page is genuinely empty.
-    await page.request.post('/erase-data', {
-      data: { confirm: 'ERASE_ALL_DATA' },
-      headers: { 'Content-Type': 'application/json' },
-    });
+    await resetPlan(page);
     await gotoFatigue(page);
     await expect(page.locator('[data-testid="fatigue-empty-state"]')).toBeVisible();
     const empty = page.locator('main .ui-empty-state:visible');

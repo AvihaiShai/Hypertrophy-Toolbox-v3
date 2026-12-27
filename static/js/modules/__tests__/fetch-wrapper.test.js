@@ -7,6 +7,181 @@ vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
 import { apiErrorDetails, apiFetch, withLoadingIndicator } from '../fetch-wrapper.js';
 import { showToast } from '../toast.js';
 
+describe('page generation', () => {
+    const generation = '0123456789ab4def8123456789abcdef';
+    const header = 'X-HT-Generation';
+    let send;
+    let request;
+    beforeEach(async () => {
+        vi.resetModules();
+        sessionStorage.clear();
+        localStorage.clear();
+        // Generation metadata and recovery dialog in templates/base.html.
+        document.head.innerHTML = `<meta name="ht-generation" content="${generation}">`;
+        document.body.innerHTML = `<dialog id="generation-warning" role="alertdialog"
+            aria-labelledby="generation-title" aria-describedby="generation-message">
+            <h2 id="generation-title">Changes paused</h2><p id="generation-message"></p>
+            <button id="generation-refresh" type="button">Refresh page</button>
+            <button id="generation-check" type="button" hidden>Check again</button></dialog>`;
+        const dialog = document.querySelector('dialog');
+        dialog.showModal = vi.fn(() => { dialog.open = true; });
+        request = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+            Response.json({ ok: true }, { headers: { [header]: 'abcdef0123454789abcd0123456789ab' } }));
+        send = (await import('../fetch-wrapper.js')).apiFetch;
+    });
+    afterEach(() => {
+        vi.restoreAllMocks();
+        document.head.replaceChildren();
+        document.body.replaceChildren();
+    });
+
+    it('pins the initial meta value across reads, DOM changes and default-header writes', async () => {
+        await send('/');
+        document.querySelector('meta').content = 'abcdef0123454789abcd0123456789ab';
+        await send('/generate_starter_plan', { method: 'POST', body: {} });
+        const read = new Headers(request.mock.calls[0][1].headers);
+        expect(read.has(header)).toBe(false);
+        const write = new Headers(request.mock.calls[1][1].headers);
+        expect(write.get(header)).toBe(generation);
+        expect(write.get('Content-Type')).toBe('application/json');
+        expect(write.get('X-Request-ID')).toMatch(/^req_/);
+    });
+
+    it.each([true, false])('replaces all case variants after merging with defaults %s', async useDefaultHeaders => {
+        const headers = Object.freeze({
+            'X-ht-GENERATION': 'spoof', [header]: 'another', 'X-HT-Run': 'run',
+            'X-Plan-Edit-ID': 'edit', 'Content-Type': 'application/custom',
+        });
+        for (const supplied of [headers, new Headers(headers), Object.entries(headers)]) {
+            await send(new URL('/remove_exercise', location.href), { method: 'post', headers: supplied, useDefaultHeaders });
+            const sent = new Headers(request.mock.calls.at(-1)[1].headers);
+            expect(sent.get(header)).toBe(generation);
+            expect(sent.get('X-HT-Run')).toBe('run');
+            expect(sent.get('X-Plan-Edit-ID')).toBe('edit');
+            expect(sent.get('Content-Type')).toBe('application/custom');
+            expect(sent.has('X-Request-ID')).toBe(useDefaultHeaders);
+        }
+    });
+
+    it('keeps the generation off foreign requests, read-only posts and an explicit preview', async () => {
+        const options = { method: 'POST', headers: { [header]: 'spoof' } };
+        await send('https://example.org/erase-data', options);
+        await send('/session_summary?period=weekly', options);
+        await send('/generate_starter_plan', { ...options, body: { persist: false } });
+        for (const [, init] of request.mock.calls) expect(new Headers(init.headers).has(header)).toBe(false);
+    });
+
+    it('keeps a page without metadata read-only even after a successful read returns a generation', async () => {
+        vi.resetModules();
+        document.head.replaceChildren();
+        const { api } = await import('../fetch-wrapper.js');
+        await api.get('/');
+        await api.post('/session_summary', {});
+        for (const method of ['post', 'patch', 'put', 'delete']) {
+            await expect(api[method]('/api/backups/1')).rejects.toMatchObject({ code: 'GENERATION_UNAVAILABLE' });
+        }
+        expect(request).toHaveBeenCalledTimes(2);
+        expect(document.getElementById('generation-message').textContent)
+            .toContain('Restart the app, then refresh this page before making changes.');
+    });
+
+    describe('writes already dispatched when the page rechecks its generation', () => {
+        let listeners;
+        let wrapper;
+        let page;
+        beforeEach(async () => {
+            vi.resetModules();
+            listeners = [window, document].map(target => [target, vi.spyOn(target, 'addEventListener')]);
+            vi.stubGlobal('BroadcastChannel', class {});
+            // The main landmark in templates/base.html activates the compare-only probe.
+            document.body.insertAdjacentHTML('afterbegin', '<main id="main-content"></main>');
+            request.mockResolvedValueOnce(new Response('', { headers: { [header]: generation } }));
+            wrapper = await import('../fetch-wrapper.js');
+            page = await import('../page-generation.js');
+            await page.beforeWrite();
+            request.mockClear();
+        });
+        afterEach(() => {
+            for (const [target, spy] of listeners) {
+                for (const args of spy.mock.calls) target.removeEventListener(...args);
+            }
+            vi.useRealTimers();
+            vi.unstubAllGlobals();
+        });
+
+        const endpoint = '/api/user_profile/week_start';
+        const save = () => wrapper.api.post(endpoint, { week_start: 'sunday' }, { showErrorToast: false });
+        const success = () => Response.json({ ok: true, status: 'success', data: { week_start: 'sunday' } });
+        const restore = () => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+
+        it.each(['confirmed', 'lost'])('keeps the original %s outcome through a failed probe', async outcome => {
+            const reply = Promise.withResolvers();
+            request.mockReturnValueOnce(reply.promise).mockRejectedValueOnce(new TypeError('offline'));
+            const pending = save();
+            restore();
+            await expect(page.beforeWrite()).rejects.toMatchObject({ code: 'GENERATION_UNCHECKED' });
+            if (outcome === 'confirmed') {
+                reply.resolve(success());
+                const response = await pending;
+                expect(response.data).toEqual({ week_start: 'sunday' });
+                expect(wrapper.apiSuccessResponseStatus(response)).toBe(200);
+            } else {
+                reply.reject(new TypeError('lost connection'));
+                await expect(pending).rejects.toMatchObject({ code: 'NETWORK_ERROR', message: 'lost connection' });
+            }
+            await expect(save()).rejects.toMatchObject({ code: 'GENERATION_UNCHECKED' });
+            expect(request.mock.calls.map(([url]) => url)).toEqual([endpoint, '/']);
+        });
+
+        it('delivers a confirmed save while an unfinished probe still pauses new writes', async () => {
+            vi.useFakeTimers();
+            const probe = Promise.withResolvers();
+            request.mockResolvedValueOnce(success()).mockReturnValueOnce(probe.promise);
+            const confirmed = vi.fn();
+            const first = save().then(confirmed);
+            restore();
+            const second = save();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(confirmed).toHaveBeenCalledWith(expect.objectContaining({ data: { week_start: 'sunday' } }));
+            expect(request.mock.calls.map(([url]) => url)).toEqual([endpoint, '/']);
+            probe.reject(new TypeError('offline'));
+            await expect(second).rejects.toMatchObject({ code: 'GENERATION_UNCHECKED' });
+            await first;
+            expect(request).toHaveBeenCalledTimes(2);
+        });
+
+        it('suppresses a late success after a probe proves the page stale', async () => {
+            const reply = Promise.withResolvers();
+            request.mockReturnValueOnce(reply.promise);
+            const pending = save();
+            restore(); // The default response carries a different generation.
+            await expect(page.beforeWrite()).rejects.toMatchObject({ code: 'STALE_GENERATION' });
+            // An unrelated 503 arriving later cannot undo the known mismatch.
+            page.rejectGeneration(page.UNAVAILABLE, '/api/backups');
+            reply.resolve(success());
+            await expect(pending).rejects.toMatchObject({ code: 'STALE_GENERATION' });
+            expect(request.mock.calls.map(([url]) => url)).toEqual([endpoint, '/']);
+        });
+    });
+
+    it.each([
+        [409, 'STALE_GENERATION', 'This page is out of date. Refresh it before making changes.'],
+        [503, 'GENERATION_UNAVAILABLE', 'Restart the app, then refresh this page before making changes.'],
+    ])('handles silent HTTP %i refusals once and stops subsequent writes', async (status, code, message) => {
+        request.mockResolvedValueOnce(Response.json({
+            ok: false, status: 'error', message, error: { code, message, requestId: 'test' },
+        }, { status }));
+        const silent = { method: 'POST', showErrorToast: false, showLoading: false, retries: 2 };
+        await expect(send('/api/user_profile', silent)).rejects.toMatchObject({ code, message });
+        expect(document.querySelector('dialog').open).toBe(true);
+        expect(document.getElementById('generation-message').textContent).toContain(message);
+        await expect(send('/api/backups/1', { method: 'PATCH' })).rejects.toMatchObject({ code });
+        await expect(send('/api/backups/1', { method: 'DELETE' })).rejects.toMatchObject({ code });
+        expect(request).toHaveBeenCalledTimes(1);
+        await expect(send('/filter_exercises', silent)).resolves.toMatchObject({ ok: true });
+    });
+});
+
 describe('apiFetch request compatibility options', () => {
     beforeEach(() => {
         vi.restoreAllMocks();

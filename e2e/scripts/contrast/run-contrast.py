@@ -11,12 +11,16 @@ import stat
 import subprocess
 import sys
 import tempfile
-from threading import Thread
 import zipfile
 
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
+sys.path.append(str(ROOT / "scripts"))
+
+from launcher_isolation import isolated_run, run_paths  # noqa: E402
+import run_server  # noqa: E402
+
 OUTPUT = ROOT / "artifacts/design-736/step5-review/contrast-preparation"
 BROWSER = HERE / "contrast-probe.cjs"
 HOME_SQUASH = "fe6e35de701e6750a07bb2cb8a6be2f4760ffffb"
@@ -55,26 +59,24 @@ def private_paths(run):
     require(run.parent.parent == OUTPUT and run.name in ("incoming", "candidate"),
             "Run must be inside a newly allocated comparison folder")
     source = run / "source"
-    runtime = run / "runtime"
-    database = runtime / "data" / "database.db"
+    database, runtime = run_paths(run)
     for target in (source, runtime, database):
         require(target.resolve().is_relative_to(run), f"Fixture path escapes its run: {target}")
     return source, runtime, database
 
 
-def runner_env(runtime, database):
+def runner_env(run, runtime, database):
     env = os.environ.copy()
     for name in ("PYTHONPATH", "PYTHONHOME", "PW_BASE_URL", "PW_PORT", "FLASK_APP",
                  "FLASK_DEBUG", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
         env.pop(name, None)
     env.update(DB_FILE=str(database), PW_DB_PATH=str(database), HT_RUNTIME_DIR=str(runtime),
-               TEST_ARTIFACTS_DIR=str(runtime.parent), FLASK_USE_RELOADER="0",
+               TEST_ARTIFACTS_DIR=str(run), FLASK_USE_RELOADER="0",
                PYTHONDONTWRITEBYTECODE="1", PW_REUSE_SERVER="0")
     return env
 
 
 def materialize(run, oid, phase, node, assert_incoming):
-    run.mkdir()
     source, runtime, database = private_paths(run)
     require(not database.exists(), "A private database must start absent")
     archive = run / "source.zip"
@@ -90,7 +92,7 @@ def materialize(run, oid, phase, node, assert_incoming):
     if os.name == "nt":
         preflight = subprocess.check_output([
             "pwsh", "-NoProfile", "-File", str(ROOT / "scripts/preflight-worktree-environment.ps1"),
-            "-ApprovedRoot", str(OUTPUT), "-RuntimeRoot", str(runtime), "-DatabasePath", str(database),
+            "-ApprovedRoot", str(OUTPUT), "-RuntimeRoot", str(runtime.parent), "-DatabasePath", str(database),
         ], cwd=ROOT, encoding="utf-8")
         require(json.loads(preflight)["ok"], "Workspace preflight failed")
         (run / "preflight.json").write_text(preflight, encoding="utf-8")
@@ -108,19 +110,28 @@ def materialize(run, oid, phase, node, assert_incoming):
         "blobs": git("ls-tree", "-r", oid, "--", *INPUTS).splitlines(),
     }
     write_json(run / "source.json", manifest)
-    env = runner_env(runtime, database)
+    env = runner_env(run, runtime, database)
     with (run / "seed.log").open("w", encoding="utf-8") as log:
         subprocess.run([sys.executable, "-B", str(source / SEEDER), "--source", str(source / SEED),
                         "--output", str(database)], cwd=source, env=env, check=True,
                        stdout=log, stderr=subprocess.STDOUT)
     require(database.is_file(), "Stock seeder did not create the private database")
     with (run / "server.log").open("w", encoding="utf-8") as log:
-        return subprocess.run([sys.executable, "-B", str(Path(__file__).resolve()),
-                               "--serve-private", str(run), "--node", node],
-                              cwd=source, env=env, stdout=log, stderr=subprocess.STDOUT).returncode
+        command = [sys.executable, "-B", str(Path(__file__).resolve()), "--serve-private", str(run)]
+        try:
+            with run_server.serving(command, env, cwd=source, stdout=log, stderr=subprocess.STDOUT) as server:
+                with (run / "browser.log").open("w", encoding="utf-8") as browser_log:
+                    return server.run_client([node, str(BROWSER), server.port.url, str(run)], env, timeout=1200,
+                                             cwd=ROOT, stdout=browser_log, stderr=subprocess.STDOUT)
+        except subprocess.TimeoutExpired as error:
+            # scripts/contrast_ci/verify.py recognizes the limit by this name and exit code.
+            log.seek(0, os.SEEK_END)
+            log.write(f"subprocess.TimeoutExpired: {error}\n")
+            return 1
 
 
-def serve_private(run, node):
+def serve_private(run):
+    """The server process that ``materialize()`` starts."""
     source, runtime, database = private_paths(run)
     require(Path.cwd().resolve() == source, "Expected the archived source as working directory")
     require(database.is_file() and Path(os.environ["DB_FILE"]).resolve() == database
@@ -131,40 +142,14 @@ def serve_private(run, node):
     require((manifest["source"], manifest["runtime"], manifest["database"]) ==
             (str(source), str(runtime), str(database)), "Private fixture manifest mismatch")
 
-    sys.path.insert(0, str(source))
-    from utils import config, runtime_paths
-    from utils.runtime_init import init_runtime
-
-    require(Path(config.DB_FILE).resolve() == database and runtime_paths.runtime_root() == runtime,
-            "Archived runtime or database resolved outside the private fixture")
-    require(init_runtime().database_path.resolve() == database, "Runtime initialized an unexpected DB")
-    import app
-    from werkzeug.serving import make_server
-
-    require(Path(app.__file__).resolve() == source / "app.py", "Unexpected app source")
-    application = app.create_app()
+    application = run_server.load_app(source, database, runtime).create_app()
 
     @application.get("/__contrast_fixture")
     def identity():
         return {key: manifest[key] for key in ("head", "phase", "root", "source", "runtime", "database")}
 
-    server = make_server("127.0.0.1", 0, application, threaded=True)
-    try:
-        require(server.server_port >= 1024 and server.server_port not in (5000, 5060, 5061),
-                "Refusing a known application port")
-        base = f"http://127.0.0.1:{server.server_port}"
-        write_json(run / "identity.json", {**identity(), "base_url": base})
-        thread = Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            with (run / "browser.log").open("w", encoding="utf-8") as log:
-                return subprocess.run([node, str(BROWSER), base, str(run)], cwd=ROOT,
-                                      stdout=log, stderr=subprocess.STDOUT, timeout=1200).returncode
-        finally:
-            server.shutdown()
-            thread.join()
-    finally:
-        server.server_close()
+    write_json(run / "identity.json", {**identity(), "base_url": run_server.served_url()})
+    run_server.serve(application, source, database, runtime)
 
 
 def matched_cases(comparison, outcomes):
@@ -204,10 +189,9 @@ def main():
     parser.add_argument("--assert-incoming", action="store_true",
                         help="Apply the shipping thresholds to incoming and report measured contrast failures")
     parser.add_argument("--serve-private", type=Path, help=argparse.SUPPRESS)
-    parser.add_argument("--node", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.serve_private:
-        return serve_private(args.serve_private, args.node)
+        return serve_private(args.serve_private)
 
     require(Path.cwd().resolve() == ROOT, "Launch from the repository root")
     require(args.incoming == HOME_SQUASH, f"--incoming must be the verified Home squash {HOME_SQUASH}")
@@ -230,15 +214,20 @@ def main():
     comparison = Path(tempfile.mkdtemp(prefix="comparison-", dir=OUTPUT))
     print(comparison, flush=True)
     outcomes = {}
+    refused = None
     for phase, oid in revisions.items():
         try:
-            outcomes[phase] = materialize(comparison / phase, oid, phase, node, args.assert_incoming)
+            with isolated_run(comparison / phase) as isolated:
+                outcomes[phase] = materialize(isolated.folder, oid, phase, node, args.assert_incoming)
+                isolated.passed = outcomes[phase] == 0
+        except SystemExit as error:
+            refused = outcomes[phase] = error.code
         except (RuntimeError, subprocess.SubprocessError, OSError) as error:
             outcomes[phase] = str(error)
         print(f"{phase}: {outcomes[phase]}", flush=True)
     write_json(comparison / "comparison.json", {"incoming": incoming, "candidate": candidate,
                                                 "outcomes": outcomes, "cases": matched_cases(comparison, outcomes)})
-    return int(any(result != 0 for result in outcomes.values()))
+    return refused or int(any(result != 0 for result in outcomes.values()))
 
 
 if __name__ == "__main__":

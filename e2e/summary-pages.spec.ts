@@ -259,6 +259,8 @@ test.describe('Weekly Summary Page', () => {
   });
 
   test('fetch-backed weekly summary updates use explicit JSON intent', async ({ page }) => {
+    await planPost(page.request, '/clear_workout_plan');
+    await addPlanRow(page.request, 'JSON intent', BENCH);
     const [contributionResponse] = await Promise.all([
       page.waitForResponse((response) =>
         response.url().includes('/weekly_summary?') &&
@@ -268,6 +270,8 @@ test.describe('Weekly Summary Page', () => {
       ),
       page.locator('#contribution-mode').selectOption('direct'),
     ]);
+    // The page has its reply, so the row can go before any check can fail.
+    await planPost(page.request, '/clear_workout_plan');
 
     expect(contributionResponse.ok()).toBeTruthy();
     expect(contributionResponse.url()).toContain('contribution_mode=direct');
@@ -282,14 +286,13 @@ test.describe('Weekly Summary Page', () => {
     expect(contributionPayload).toHaveProperty('modes');
     await expect(page.locator('#volume-formula-text')).toContainText('Effective Sets');
     const weeklySummary = contributionPayload.weekly_summary as Array<Record<string, unknown>>;
-    if (weeklySummary.length > 0) {
-      await expect(
-        page.locator('#weekly-summary-table tr').first().locator('td[data-label="Effective Sets"]')
-      ).toHaveText(Number(weeklySummary[0].effective_sets).toFixed(1));
-      await expect(
-        page.locator('#weekly-summary-table tr').first().locator('td[data-label="Raw Sets"]')
-      ).toHaveText(Number(weeklySummary[0].raw_sets).toFixed(1));
-    }
+    expect(weeklySummary.length).toBeGreaterThan(0);
+    await expect(
+      page.locator('#weekly-summary-table tr').first().locator('td[data-label="Effective Sets"]')
+    ).toHaveText(Number(weeklySummary[0].effective_sets).toFixed(1));
+    await expect(
+      page.locator('#weekly-summary-table tr').first().locator('td[data-label="Raw Sets"]')
+    ).toHaveText(Number(weeklySummary[0].raw_sets).toFixed(1));
     await expect(page.locator('#weekly-summary-table tr').first()).toBeVisible();
   });
 });
@@ -358,6 +361,8 @@ test.describe('Session Summary Page', () => {
   });
 
   test('fetch-backed session summary updates use explicit JSON intent', async ({ page }) => {
+    await planPost(page.request, '/clear_workout_plan');
+    await addPlanRow(page.request, 'JSON intent', BENCH);
     const [contributionResponse] = await Promise.all([
       page.waitForResponse((response) =>
         response.url().includes('/session_summary?') &&
@@ -367,6 +372,8 @@ test.describe('Session Summary Page', () => {
       ),
       page.locator('#contribution-mode').selectOption('direct'),
     ]);
+    // The page has its reply, so the row can go before any check can fail.
+    await planPost(page.request, '/clear_workout_plan');
 
     expect(contributionResponse.ok()).toBeTruthy();
     expect(contributionResponse.url()).toContain('contribution_mode=direct');
@@ -381,14 +388,13 @@ test.describe('Session Summary Page', () => {
     expect(contributionPayload).toHaveProperty('modes');
     await expect(page.locator('#volume-formula-text')).toContainText('Effective Sets');
     const sessionSummary = contributionPayload.session_summary as Array<Record<string, unknown>>;
-    if (sessionSummary.length > 0) {
-      await expect(
-        page.locator('#session-summary-table tr').first().locator('td[data-label="Effective Sets"]')
-      ).toHaveText(Number(sessionSummary[0].effective_sets).toFixed(1));
-      await expect(
-        page.locator('#session-summary-table tr').first().locator('td[data-label="Raw Sets"]')
-      ).toHaveText(Number(sessionSummary[0].raw_sets).toFixed(1));
-    }
+    expect(sessionSummary.length).toBeGreaterThan(0);
+    await expect(
+      page.locator('#session-summary-table tr').first().locator('td[data-label="Effective Sets"]')
+    ).toHaveText(Number(sessionSummary[0].effective_sets).toFixed(1));
+    await expect(
+      page.locator('#session-summary-table tr').first().locator('td[data-label="Raw Sets"]')
+    ).toHaveText(Number(sessionSummary[0].raw_sets).toFixed(1));
     await expect(page.locator('#session-summary-table tr').first()).toBeVisible();
   });
 });

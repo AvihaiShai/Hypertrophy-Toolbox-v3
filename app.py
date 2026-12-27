@@ -9,12 +9,14 @@ from utils.python_version import require_supported_python
 
 require_supported_python()
 
-from flask import Flask, current_app, jsonify, request  # noqa: E402
+from flask import Flask, current_app, g, jsonify, request  # noqa: E402
 import utils.config  # noqa: E402
 from utils.database import DatabaseHandler  # noqa: E402
-from utils.auto_backup import create_startup_backup, describe_quarantine, describe_snapshot  # noqa: E402
-from utils.plan_action_transaction import plan_action_transaction  # noqa: E402
-from utils.schema_registry import drop_all_owned_tables, run_all_initializers  # noqa: E402
+from utils.auto_backup import (  # noqa: E402
+    SnapshotError, SnapshotSkip, describe_quarantine, describe_snapshot, prepare_erase,
+)
+from utils.db_isolation import RunCheck  # noqa: E402
+from utils.erase import IncompleteDatabase, NoDatabase, erase_user_data  # noqa: E402
 from routes.workout_log import workout_log_bp  # noqa: E402
 from routes.weekly_summary import weekly_summary_bp  # noqa: E402
 from routes.session_summary import session_summary_bp  # noqa: E402
@@ -30,6 +32,7 @@ from routes.program_backup import program_backup_bp  # noqa: E402
 from routes.fatigue import fatigue_bp  # noqa: E402
 from collections.abc import Mapping  # noqa: E402
 from datetime import datetime  # noqa: E402
+from threading import Lock  # noqa: E402
 from typing import Any  # noqa: E402
 from werkzeug.middleware.proxy_fix import ProxyFix  # noqa: E402
 from utils.logger import get_logger  # noqa: E402
@@ -39,6 +42,14 @@ from utils.errors import (  # noqa: E402
     register_fallback_handlers,
     success_response,
 )
+from utils.generation_enforcement import (  # noqa: E402
+    register_generation_enforcement,
+    requested_generation,
+    stale_response,
+    unavailable_response,
+)
+from utils.plan_edit_receipts import plan_edit_receipts  # noqa: E402
+from utils.reset_generation import GenerationUnavailable, StaleGeneration, page_generation  # noqa: E402
 from utils.request_id import add_request_id_middleware  # noqa: E402
 from utils.routine_labels import routine_label  # noqa: E402
 from utils.runtime_init import init_runtime, should_initialize_runtime  # noqa: E402
@@ -78,6 +89,25 @@ def safe_media_path(value):
     """
     from utils.media_path import is_valid_media_path_shape
     return value if is_valid_media_path_shape(value) else None
+
+
+def capture_page_generation():
+    """Pin the generation before a view can read any of its displayed data."""
+    if (
+        request.method in ("GET", "HEAD")
+        and request.endpoint != "static"
+        and not request.path.startswith("/api/")
+    ):
+        g.reset_generation = page_generation()
+
+
+def publish_page_generation(response):
+    if response.mimetype == "text/html" and request.endpoint != "static":
+        response.cache_control.no_store = True
+        generation = g.get("reset_generation")
+        if generation is not None:
+            response.headers["X-HT-Generation"] = generation
+    return response
 
 
 def apply_static_cache_policy(response):
@@ -165,33 +195,70 @@ def inject_recovery_notice():
         return {'recovery_notice': None}
 
 
+_erase_lock = Lock()
+
+
+class EraseRolledBack(Exception):
+    """Erase failed before its commit, so the caller's rollback leaves the old data."""
+
+
 def erase_data():
-    payload = request.get_json(silent=True) or {}
-    if payload.get('confirm') != 'ERASE_ALL_DATA':
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or payload.get('confirm') != 'ERASE_ALL_DATA':
         return error_response(
             "VALIDATION_ERROR",
             "Erase requires confirm=ERASE_ALL_DATA in the request body.",
             400,
         )
+    generation = requested_generation()
     try:
-        # Snapshot before wiping so the nuke is recoverable from data/auto_backup/.
-        snapshot_path = create_startup_backup()
-        # Drop ALL tables including backup tables (full reset) in one
-        # transaction, so a failed drop leaves every table in place.
-        with plan_action_transaction() as db:
-            drop_all_owned_tables(db)
+        # The deletes commit together when this block ends. Startup owns the schema.
+        with _erase_lock, prepare_erase(generation) as (db, snapshot):
+            if db is None:
+                # Nothing is created here, so a file that appears now is left alone.
+                raise NoDatabase
+            try:
+                erase_user_data(db, reported_empty=snapshot is SnapshotSkip.EMPTY)
+            except (NoDatabase, IncompleteDatabase):
+                raise
+            except Exception as error:
+                logger.exception("Error erasing data")
+                # Nothing has committed. The data was kept once the rollback succeeds.
+                raise EraseRolledBack from error
 
-        # Reinitialize database - force=True to bypass the initialization guard
-        # since we just dropped the tables
-        run_all_initializers(force_base=True)
-
-        return jsonify(success_response(
-            data={"auto_backup": describe_snapshot(snapshot_path)},
-            message='All data has been erased and tables reinitialized successfully.'
-        ))
+        # Committed. The edits these receipts describe no longer exist.
+        plan_edit_receipts.retire(generation)
+        if isinstance(snapshot, SnapshotSkip):
+            data = {"auto_backup": None, "auto_backup_skipped": snapshot.value}
+        else:
+            data = {"auto_backup": describe_snapshot(snapshot)}
+        return jsonify(success_response(data=data, message='All data has been erased.'))
+    except SnapshotError:
+        return error_response("BACKUP_FAILED", "The recovery snapshot failed. Your data was kept.", 500)
+    except NoDatabase:
+        return error_response(
+            "NO_DATABASE", "There is no database to erase. Restart the app and check the catalog.", 409,
+        )
+    except IncompleteDatabase:
+        logger.exception("Erase refused an incomplete database")
+        return error_response(
+            "DATABASE_INCOMPLETE",
+            "The database is missing tables, so nothing was erased. Restarting may restore missing tables.",
+            409,
+        )
+    except GenerationUnavailable:
+        logger.warning("Erase refused: reset generation unavailable", exc_info=True)
+        return unavailable_response()
+    except StaleGeneration:
+        return stale_response()
+    except EraseRolledBack:
+        return error_response("ERASE_ROLLED_BACK", "The erase failed. Your data was kept.", 500)
     except Exception:
+        # A failed commit or rollback lands here, so the outcome is not known.
         logger.exception("Error erasing data")
-        return error_response("INTERNAL_ERROR", "Failed to erase data", 500)
+        return error_response(
+            "INTERNAL_ERROR", "The app could not confirm whether your data was erased.", 500,
+        )
 
 
 def create_app(config_overrides: Mapping[str, Any] | None = None) -> Flask:
@@ -203,7 +270,9 @@ def create_app(config_overrides: Mapping[str, Any] | None = None) -> Flask:
     """
     app = Flask(__name__)
     app.url_map.strict_slashes = False  # This makes Flask handle URLs with or without trailing slashes
-    app.wsgi_app = ProxyFix(app.wsgi_app)
+    # RunCheck refuses a request that names a test run, unless this server belongs to
+    # that run. A browser names none, so an ordinary launch answers it as before.
+    app.wsgi_app = ProxyFix(RunCheck(app.wsgi_app))
 
     # Production optimizations when running as frozen executable
     if getattr(sys, 'frozen', False):
@@ -225,6 +294,7 @@ def create_app(config_overrides: Mapping[str, Any] | None = None) -> Flask:
 
     # Add request ID middleware for tracking and correlation
     add_request_id_middleware(app)
+    register_generation_enforcement(app)
 
     # Register standardized error handlers, then the fallback layer that owns
     # whatever they do not: 404, unclaimed HTTP errors, and unhandled exceptions.
@@ -254,7 +324,9 @@ def create_app(config_overrides: Mapping[str, Any] | None = None) -> Flask:
     app.add_template_filter(format_datetime, 'datetime')
     app.add_template_filter(safe_media_path, 'safe_media_path')
     app.add_template_filter(routine_label, 'routine_label')
+    app.before_request(capture_page_generation)
     app.after_request(apply_static_cache_policy)
+    app.after_request(publish_page_generation)
     app.context_processor(inject_app_version)
     app.context_processor(inject_scale_level)
     app.context_processor(inject_recovery_notice)

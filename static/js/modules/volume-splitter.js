@@ -1,4 +1,5 @@
 import { showToast, toastMessageText } from './toast.js';
+import { isGenerationError } from './page-generation.js';
 import { api } from './fetch-wrapper.js';
 import { escapeHtml } from './exercise-helpers.js';
 
@@ -631,6 +632,11 @@ function initDeleteModal() {
             });
         } catch (error) {
             if (intent !== confirmed) return;
+            if (isGenerationError(error)) {
+                confirmed.phase = 'ready';
+                setDeleteStatus(error.message);
+                return;
+            }
             console.error('Error deleting plan:', error);
             confirmed.phase = 'ready';
             setDeleteStatus(error.code === 'NETWORK_ERROR'
@@ -759,6 +765,7 @@ async function exportVolumePlan(activate = false, trigger = null) {
         }
         planId = savedId;
     } catch (error) {
+        if (isGenerationError(error)) return;
         console.error('Error saving plan:', error);
         const savedWithoutActivation = activate && error.code === 'INTERNAL_ERROR'
             && error.message === 'Failed to activate saved plan';
@@ -1302,6 +1309,7 @@ async function toggleActivePlan(planId, isActive) {
         changed = true;
         showToast('success', isActive ? `Plan #${planId} deactivated.` : `Plan #${planId} activated for Plan tab.`);
     } catch (error) {
+        if (isGenerationError(error)) return;
         console.error('Error toggling active plan:', error);
         showToast('error', isActive ? 'Failed to deactivate plan.' : 'Failed to activate plan.');
     } finally {

@@ -7,11 +7,15 @@ route registry, and the Workout Log's own command, which is now a shim.
 """
 from __future__ import annotations
 
+from collections.abc import Iterator
+import contextlib
 import dataclasses
 import os
 from pathlib import Path
 import re
 import stat
+import sys
+import tempfile
 from types import SimpleNamespace
 import zipfile
 
@@ -22,6 +26,8 @@ from e2e.scripts import run_workout_log_frame as log_command
 
 E2E = Path(__file__).resolve().parents[1] / "e2e"
 ROUTE_KEYS = sorted(frame.ROUTES)
+# Where the browser check, the server and the launcher all expect a run's data.
+DATABASE, RUNTIME = "private/data/database.db", "private/runtime"
 # Every registered control, plus the two the plan names and a ref that is never one.
 CONTROL_REFS = sorted({row.control for row in frame.ROUTES.values()} | {"5dc83cef", "8b023d1a", "HEAD"})
 # Playwright's default test pattern. The root config sets no testMatch, so it applies.
@@ -47,6 +53,8 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     repo = tmp_path / "checkout"
     monkeypatch.setattr(frame, "REPO", repo)
     monkeypatch.setattr(frame.subprocess, "run", _refuse_launch)
+    monkeypatch.setattr(frame.run_server, "serving", _refuse_launch)
+    monkeypatch.setattr(frame.run_server, "load_app", _refuse_launch)
     return repo
 
 
@@ -80,7 +88,9 @@ def test_frame_accepts_scratch_paths_inside_the_run(
     assert run == repo / "artifacts" / "frame-check" / route / "candidate"
 
     # The two paths the launcher itself derives from a run directory. Refusal raises.
-    frame.validate_paths(run, run / "database.db", run / "runtime")
+    database, runtime = frame.run_paths(run)
+    assert (database, runtime) == (run / DATABASE, run / RUNTIME)
+    frame.validate_paths(run, database, runtime)
 
 
 @pytest.mark.parametrize("route", ROUTE_KEYS)
@@ -100,7 +110,7 @@ def test_prepare_sets_both_scratch_overrides_before_copying_or_editing_the_seed(
     checkout: Path, monkeypatch: pytest.MonkeyPatch, fixture_edits: bool,
 ) -> None:
     run = frame.runs_dir("workout_log") / "candidate"
-    database, runtime = run / "database.db", run / "runtime"
+    database, runtime = run / DATABASE, run / RUNTIME
     calls: list[str] = []
     monkeypatch.setenv("DB_FILE", str(checkout / "other.db"))
     monkeypatch.setenv("PW_DB_PATH", str(checkout / "other-playwright.db"))
@@ -189,7 +199,8 @@ def test_launcher_refuses_a_redirected_ancestor_before_allocation(
 ) -> None:
     mock_reparse_directory(checkout / ancestor, monkeypatch)
     monkeypatch.setattr(Path, "mkdir", _refuse_launch)
-    monkeypatch.setattr(frame.tempfile, "mkdtemp", _refuse_launch)
+    monkeypatch.setattr(tempfile, "mkdtemp", _refuse_launch)
+    monkeypatch.setattr(frame, "isolated_run", _refuse_launch)
     monkeypatch.setattr(frame.subprocess, "check_output", _refuse_launch)
     monkeypatch.setattr(frame, "prepare", _refuse_seed)
     monkeypatch.setenv("HT_RUNTIME_DIR", str(checkout / "ambient" / "runtime"))
@@ -213,38 +224,47 @@ def test_launcher_starts_the_routes_check_on_a_new_run_directory(
     repo = tmp_path / "checkout"
     row = frame.ROUTES[route]
     prepared: list[tuple[object, ...]] = []
-    children: list[tuple[list[str], dict[str, object]]] = []
+    exports: list[list[str]] = []
+    processes: list[tuple[list[str], dict[str, str], Path]] = []
 
     def child(command: list[str], **options: object) -> None:
-        children.append((command, options))
-        if command[0] == "git":
-            with zipfile.ZipFile(command[command.index("-o") + 1], "w") as archive:
-                archive.writestr("app.py", "")
+        exports.append(command)
+        with zipfile.ZipFile(command[command.index("-o") + 1], "w") as archive:
+            archive.writestr("app.py", "")
+
+    def browser(command: list[str], env: dict[str, str], *, cwd: Path) -> int:
+        processes.append((command, env, cwd))
+        return 0
+
+    @contextlib.contextmanager
+    def serving(command: list[str], env: dict[str, str], *, cwd: Path) -> Iterator[SimpleNamespace]:
+        processes.append((command, env, cwd))
+        yield SimpleNamespace(port=SimpleNamespace(url="http://127.0.0.1:12345"), run_client=browser)
 
     monkeypatch.setattr(frame, "REPO", repo)
     monkeypatch.setattr(frame, "prepare", lambda *paths: prepared.append(paths))
     monkeypatch.setattr(frame.subprocess, "run", child)
+    monkeypatch.setattr(frame.run_server, "serving", serving)
     monkeypatch.setattr(frame.shutil, "which", lambda name: "node")
 
     frame.main(["--route", route, *(["--control-ref", row.control] if mode == "control" else [])])
 
-    launch, options = children[-1]
-    env = options["env"]
-    assert isinstance(env, dict)
+    ((serve, serve_env, serve_cwd), (launch, env, cwd)) = processes
+    assert serve == [sys.executable, str(Path(frame.__file__).resolve()), "--serve"]
+    # Only the browser learns the address, from the launcher that holds the port.
+    assert "FRAME_URL" not in serve_env and env == {**serve_env, "FRAME_URL": "http://127.0.0.1:12345"}
     run = Path(env["FRAME_RUN"])
     assert run.parent == repo / "artifacts" / "frame-check" / route
     assert run.name.startswith(f"{mode}-")
     assert run.is_dir()
     source = run / "source" if mode == "control" else repo
-    assert prepared == [(row, run, run / "database.db", run / "runtime", source)]
+    assert prepared == [(row, run, run / DATABASE, run / RUNTIME, source)]
     assert env["FRAME_ROUTE"] == route
     assert env["FRAME_CHECK"] == row.check
     assert env["FRAME_SOURCE"] == str(source)
     assert env["FRAME_CONTROL"] == (row.control if mode == "control" else "")
-    assert env["FRAME_SERVER"] == str(Path(frame.__file__).resolve())
     assert launch[-3:] == ["test", "--config", str(repo / "e2e/playwright.frame.config.ts")]
-    assert options["cwd"] == repo
-    exports = [command for command, _ in children if command[0] == "git"]
+    assert (serve_cwd, cwd) == (source, repo)
     if mode == "control":
         # The export is the pinned ref, unpacked inside the run, and the server reads it.
         assert exports == [["git", "archive", "--format=zip", "-o", str(run / "source.zip"), row.control]]
@@ -275,7 +295,6 @@ def test_server_refuses_a_redirected_run_before_import(
     monkeypatch.setenv("FRAME_RUN", str(run))
     monkeypatch.setenv("FRAME_CHECK", frame.ROUTES["workout_log"].check)
     monkeypatch.delenv("FRAME_SOURCE", raising=False)
-    monkeypatch.setattr(frame, "sys", SimpleNamespace(path=SimpleNamespace(insert=_refuse_launch)))
 
     with pytest.raises(ValueError, match="Expected an ordinary frame directory"):
         frame.serve()
@@ -291,16 +310,16 @@ def test_server_accepts_the_routes_prepared_paths_and_source_before_import(
     settings = {
         "FRAME_ROUTE": route, "FRAME_RUN": str(run), "FRAME_SOURCE": str(source),
         "FRAME_CONTROL": frame.ROUTES[route].control if control else "",
-        "DB_FILE": str(run / "database.db"), "HT_RUNTIME_DIR": str(run / "runtime"),
+        "DB_FILE": str(run / DATABASE), "HT_RUNTIME_DIR": str(run / RUNTIME),
     }
     for key, value in settings.items():
         monkeypatch.setenv(key, value)
 
-    def before_import(index: int, directory: str) -> None:
-        assert (index, directory) == (0, str(source))
+    def before_import(*paths: Path) -> None:
+        assert paths == (source, run / DATABASE, run / RUNTIME)
         raise RuntimeError("ready to import")
 
-    monkeypatch.setattr(frame, "sys", SimpleNamespace(path=SimpleNamespace(insert=before_import)))
+    monkeypatch.setattr(frame.run_server, "load_app", before_import)
     with pytest.raises(RuntimeError, match="ready to import"):
         frame.serve()
 
@@ -317,17 +336,12 @@ def test_server_refuses_wrong_scratch_paths_before_import(
     run = frame.runs_dir(route) / "candidate"
     settings = {
         "FRAME_ROUTE": route, "FRAME_RUN": str(run), "FRAME_SOURCE": str(checkout), "FRAME_CONTROL": "",
-        "DB_FILE": str(run / "database.db"), "HT_RUNTIME_DIR": str(run / "runtime"),
+        "DB_FILE": str(run / DATABASE), "HT_RUNTIME_DIR": str(run / RUNTIME),
     }
     settings[setting] = str(run / value)
     for key, path in settings.items():
         monkeypatch.setenv(key, path)
 
-    # No application's module search path should be set up for a refused launch.
-    def refuse_import(*args: object) -> None:
-        pytest.fail("Unexpected application import")
-
-    monkeypatch.setattr(frame, "sys", SimpleNamespace(path=SimpleNamespace(insert=refuse_import)))
     with pytest.raises(ValueError, match=message):
         frame.serve()
 
@@ -434,10 +448,11 @@ def test_frame_config_selects_one_check_on_its_own_serial_server() -> None:
         "testMatch: check ?? NO_CHECK",
         "workers: 1",
         "retries: 0",
-        "reuseExistingServer: false",
+        "globalSetup: './global-setup.ts'",
         "export default frameConfig(process.env.FRAME_CHECK);",
     ):
         assert pinned in config, f"playwright.frame.config.ts lost `{pinned}`"
+    assert "webServer" not in config, "only run_frame_check.py starts the server, on a port that it holds"
 
     log_config = (E2E / "playwright.workout-log-frame.config.ts").read_text(encoding="utf-8")
     assert "export default frameConfig('workout-log-frame.check.ts');" in log_config

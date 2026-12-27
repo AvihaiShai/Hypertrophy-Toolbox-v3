@@ -45,8 +45,8 @@ every one — `utils/database.py` defaults `FLASK_DEBUG` to `'1'`, selecting
 `schema_template` builds it once per worker and `app` copies the file. The copy
 is only sound because DELETE mode leaves no `-wal` sidecar; the fixture asserts
 that, since a switch to WAL would otherwise yield a silently partial schema. The
-erase-data route still calls the real initializers — that path is asserting they
-work.
+erase-data route does not build schema. `schema_template` and the runtime-init
+tests exercise the real initializers.
 
 ## DB patching pattern — critical
 Tests swap DB by **assigning** `utils.config.DB_FILE` (never importing the value):
@@ -62,7 +62,8 @@ utils.config.DB_FILE = test_db_path   # ← correct: modifies module attribute
 | `no such table` in test | Test bypassed conftest init path | Use the shared `app` / `client` / `db_handler` fixtures or run the same init helpers |
 | Route returns 404 in test | Missing blueprint | For the shared `app` fixture, see [Adding a blueprint](routes.md#adding-a-blueprint--three-places). In a self-built minimal app, register the needed blueprint locally. |
 | FK constraint failed | Child row without parent | Use `exercise_factory` before `workout_plan_factory` |
-| Test hits live DB | `utils.config.DB_FILE` not patched | Ensure fixture patches it; use `clean_db` fixture |
+| `DatabaseIsolationError` or exit code 86 | Something reached a database, runtime or log outside the session's [isolation run](database.md#isolation-of-tests-agents-and-tools-utilsdb_isolationpy), often because `utils.config.DB_FILE` was not patched | Use the `test_db_path`, `app` or `clean_db` fixture. A child process must inherit the environment. Never remove a marker |
+| "Isolation run kept" after a run | A test failed, or a file was still open | The databases of failed tests are in `private/tmp` of that folder. Passing tests leave none |
 | `pytest` command not found | System Python, not venv | Use `.venv/Scripts/python.exe -m pytest` |
 
 ## Prove the test can fail
@@ -85,7 +86,7 @@ Fixtures: `e2e/fixtures.ts` exports `ROUTES`, `API_ENDPOINTS`, `SELECTORS`, `wai
 
 **New and migrated specs take `test` from `e2e/console-guard.ts` instead**, which fails on every console and page error and takes a per-block allowlist of anchored, wildcard-free patterns. `e2e/strict-fixtures.ts` re-exports the same guard with the allowlist removed from its type for the zero-allowance visual/redesign specs. The split is described in `e2e/CLAUDE.md` and bound by `tests/test_console_guard_contracts.py`.
 
-All three fixture modules build on `e2e/static-replay.ts`, which replays repeated same-origin `200` static GETs from memory within a worker to relieve Windows connection pressure (ADR-014, #565). `PW_STATIC_REPLAY=0` disables it for a run; `test.use({ staticReplay: false })` disables it for a block. Wiring and the two native exceptions are bound by `tests/test_static_replay_contracts.py`.
+All three fixture modules build on `e2e/static-replay.ts`, which builds on `e2e/run-guard.ts` (every test checks that the server belongs to its own isolation run) and replays repeated same-origin `200` static GETs from memory within a worker to relieve Windows connection pressure (ADR-014, #565). `PW_STATIC_REPLAY=0` disables it for a run; `test.use({ staticReplay: false })` disables it for a block. Wiring and the two native exceptions are bound by `tests/test_static_replay_contracts.py`.
 
 ## E2E test map
 
@@ -103,7 +104,7 @@ Per-spec counts are in [`docs/test_inventory/TEST_INVENTORY.md`](../../docs/test
 | `volume-splitter.spec.ts` | Sliders, modes, calculate/reset/export/history | None |
 | `volume-progress.spec.ts` | Active-plan volume drawer behavior and geometry | Exercises in DB |
 | `program-backup.spec.ts` | Backup Center CRUD, restore, confirmations, API | Plan data |
-| `erase-flow.spec.ts` | Erase confirmation and auto-backup banner | None |
+| `erase-flow.spec.ts` | Erase confirmation, recovery receipt and failure messages. The `NO_DATABASE` and `DATABASE_INCOMPLETE` replies are mocked. Verify those two refusals separately on an isolated server. `STALE_GENERATION` is tested mocked and against the real server. | None |
 | `exercise-interactions.spec.ts` | Delete, replace, superset, inline edit, details | Exercises in plan |
 | `accessibility.spec.ts` | Keyboard, ARIA, focus, skip links, contrast, plus a standards-based `@axe-core/playwright` WCAG scan over 11 routes × 2 themes and 3 deterministic states | None; injects its own rows for the populated-table state |
 | `api-integration.spec.ts` | API contracts across core workflows | Varies |
@@ -127,10 +128,11 @@ Per-spec counts are in [`docs/test_inventory/TEST_INVENTORY.md`](../../docs/test
 
 Support files:
 - `e2e/fixtures.ts` — route constants, selectors, helpers, and the legacy console collector
+- `e2e/run-guard.ts` — base of every `test`: the server must belong to the run, and a recorded refusal fails the test
 - `e2e/console-guard.ts` — strict console/page-error guard with a per-block allowlist
 - `e2e/strict-fixtures.ts` — the same guard, narrowed to zero allowance
 - `e2e/puppeteer_mcp_summary_regression.py` — Python-based Puppeteer regression (not Playwright)
-- `e2e/run_puppeteer_summary_regression.ps1` — PowerShell runner for above; serves `flask run --no-reload` against the `app:create_initialized_app` factory, which initializes the runtime database
+- `e2e/run_puppeteer_summary_regression.ps1` — PowerShell runner for above, inside an isolation run; serves `flask run --no-reload` against the `app:create_initialized_app` factory, which initializes the runtime database
 - `e2e/scripts/seed_summary_regression_db.py` — DB seeder for regression testing
 
 ## Adding a new blueprint — the test app follows automatically

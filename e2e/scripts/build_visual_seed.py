@@ -27,6 +27,9 @@ Source is the existing committed seed (catalog) — **never** the live
 overwritten only on success.
 
     .venv/Scripts/python.exe e2e/scripts/build_visual_seed.py
+
+An agent runs it through ``scripts/run_isolated.py exec``. The new seed is then
+in the run's ``reports`` folder, to be reviewed and copied over the fixture.
 """
 from __future__ import annotations
 
@@ -154,10 +157,17 @@ def _insert_plan_and_logs(con: sqlite3.Connection) -> None:
 
 
 def build(output: Path) -> None:
+    # Imported here because the frame check reads PLAN from this file beside an older `utils`.
+    from utils import db_isolation
+
+    db_isolation.refuse_personal(output, "replace a database")
+    db_isolation.require_database(output, "build the visual seed")
+    db_isolation.require_source(FIXTURE, output)
     if not FIXTURE.exists():
         raise SystemExit(f"catalog source not found: {FIXTURE}")
 
-    tmpdir = Path(tempfile.mkdtemp(prefix="visual_seed_"))
+    run = db_isolation.current_run() if db_isolation.activate() else None
+    tmpdir = Path(tempfile.mkdtemp(prefix="visual_seed_", dir=run.private if run else None))
     build_db = tmpdir / "build.db"
     shutil.copy(FIXTURE, build_db)
 
@@ -182,11 +192,23 @@ def build(output: Path) -> None:
     )
 
 
+def default_output() -> Path:
+    """The committed fixture. A test or agent writes a copy to its run, for a person to review."""
+    from utils import db_isolation
+
+    run = db_isolation.current_run() if db_isolation.activate() else None
+    if run is None:
+        return FIXTURE
+    reports = run.folder / "reports"
+    reports.mkdir(exist_ok=True)
+    return reports / FIXTURE.name
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--output", type=Path, default=FIXTURE)
+    parser.add_argument("--output", type=Path, help="default: the committed fixture, or reports/ in an isolation run")
     args = parser.parse_args()
-    build(args.output.resolve())
+    build((args.output or default_output()).resolve())
 
 
 if __name__ == "__main__":

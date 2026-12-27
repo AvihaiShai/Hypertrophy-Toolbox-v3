@@ -34,10 +34,10 @@ def row_digest(connection: sqlite3.Connection, query: str) -> str:
 def schema_fingerprint(connection: sqlite3.Connection) -> dict[str, str]:
     """Include every schema object, stored value, and AUTOINCREMENT sequence."""
     fingerprint = {
-        "schema": row_digest(connection, "SELECT type, name, tbl_name, sql FROM sqlite_schema")
+        "schema": row_digest(connection, "SELECT type, name, tbl_name, sql FROM main.sqlite_schema")
     }
-    for (table,) in connection.execute("SELECT name FROM sqlite_schema WHERE type = 'table'"):
+    for (table,) in connection.execute("SELECT name FROM main.sqlite_schema WHERE type = 'table'"):
         fingerprint[f"table {table}"] = row_digest(
-            connection, f"SELECT * FROM {quote_identifier(table)}",
+            connection, f"SELECT * FROM main.{quote_identifier(table)}",
         )
     return fingerprint

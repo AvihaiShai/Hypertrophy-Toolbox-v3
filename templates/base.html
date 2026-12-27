@@ -7,6 +7,9 @@
     {% endif %}
     <!-- Meta Information -->
     <meta charset="UTF-8">
+    {% if g.reset_generation %}
+    <meta name="ht-generation" content="{{ g.reset_generation }}">
+    {% endif %}
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Hypertrophy Toolbox{% endblock %}</title>
 
@@ -139,6 +142,10 @@
     <!-- Main Content Area -->
     <main id="main-content" class="{% block main_class %}container-fluid mt-4{% endblock %}" tabindex="-1">
         {% if recovery_notice %}{% include "partials/_recovery_notice.html" %}{% endif %}
+        <div id="generation-notice" class="alert alert-warning" role="alert" hidden>
+            Restart the app, then refresh this page before making changes.
+            <button type="button" class="ui-btn" onclick="location.reload()">Refresh page</button>
+        </div>
         {% block content %}
         <!-- Default Fallback Content -->
         <div class="alert alert-info text-center" role="alert">
@@ -146,6 +153,14 @@
         </div>
         {% endblock %}
     </main>
+
+    <dialog id="generation-warning" role="alertdialog" aria-labelledby="generation-title"
+            aria-describedby="generation-message" class="ui-panel">
+        <h2 id="generation-title" class="h5">Changes paused</h2>
+        <p id="generation-message" aria-live="assertive"></p>
+        <button id="generation-refresh" class="ui-btn ui-btn--primary" type="button">Refresh page</button>
+        <button id="generation-check" class="ui-btn" type="button" hidden>Check again</button>
+    </dialog>
 
     <!-- Toast Notification Section -->
     <div 

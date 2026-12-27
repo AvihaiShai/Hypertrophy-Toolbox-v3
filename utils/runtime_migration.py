@@ -21,6 +21,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
+from utils.db_isolation import require_database
 from utils.logger import get_logger
 from utils.runtime_paths import (
     ensure_directory,
@@ -86,6 +87,7 @@ def _row_counts(connection: sqlite3.Connection) -> dict[str, int]:
 
 def _read_only_connection(path: Path) -> sqlite3.Connection:
     """Open *path* in a mode that cannot modify it."""
+    require_database(path, "read a database")
     return sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
 
 
@@ -148,6 +150,8 @@ def _copy_and_publish(legacy: Path, target: Path) -> None:
     that is already the live one leaves a window in which a half-copied file is
     what the application opens.
     """
+    require_database(legacy, "copy a database")
+    require_database(target, "create a database")
     ensure_directory(target.parent)
     descriptor, temporary_name = tempfile.mkstemp(
         prefix=f".{target.name}.migrating.", suffix=".tmp", dir=target.parent
@@ -197,6 +201,8 @@ def copy_legacy_backups(
     if not source.is_dir() or source.resolve() == target.resolve():
         return 0
 
+    require_database(source, "copy the snapshots")
+    require_database(target, "copy the snapshots")
     copied = 0
     try:
         ensure_directory(target)

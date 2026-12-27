@@ -95,7 +95,7 @@ def preservation_markers(connection: sqlite3.Connection) -> frozenset[str]:
     """Require the exact versioned definition, including its table and key."""
     markers = set()
     for kind, name, table, sql in connection.execute(
-        "SELECT type, name, tbl_name, sql FROM sqlite_schema "
+        "SELECT type, name, tbl_name, sql FROM main.sqlite_schema "
         "WHERE lower(name) GLOB 'ix_953_*'"
     ):
         definition = _MARKER_DEFINITIONS.get(name)

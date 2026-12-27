@@ -59,13 +59,14 @@ Subsystem detail lives in `.claude/rules/{routes,database,frontend,testing,debug
 ## 3. Conventions
 
 ### Scope and approval
-
 Once the owner authorizes implementation, the lead may create a task branch,
 edit and test within scope, commit, push normally to that feature branch and
 open or update its PR. That authority covers the CI edits and tracked file
 retirements the owner explicitly approved. Respect narrower instructions and
 provider permissions. Preserve unrelated work. Investigation alone grants
 no implementation authority.
+
+**New issues.** Right after opening an issue, hand [the readiness pass](.claude/commands/ready-issue.md) for it to a background agent and continue your own task. This needs no owner request and may edit that issue's body and labels; it plans only. Before implementing an issue that has no `ready` label, run the pass first.
 
 Get explicit owner approval before any of the following actions.
 
@@ -85,9 +86,8 @@ Claude Code tightens its shell guard when it receives `agent_id`. Codex shell
 access alone proves no interception. Subagents retain their restrictions.
 Use provider-native delegation when authorized. Usage reporting is optional.
 
-After a Claude Code session, use `/fewer-permission-prompts` to propose only
-read-only or repo-scoped entries for the allowlist in `.claude/settings.json`.
-Never allow `Bash(*)`.
+After a Claude Code session, use `/fewer-permission-prompts` to propose only read-only
+or repo-scoped entries for the allowlist in `.claude/settings.json`. Never allow `Bash(*)`.
 
 ### Windows workflow safety
 Never set or export `MSYS_NO_PATHCONV` or `MSYS2_ARG_CONV_EXCL`. Even
@@ -168,8 +168,9 @@ and browser diagnostics. Never weaken Windows security settings to run a browser
 If Smart App Control blocks a browser or module, stop retrying it and follow
 [After a confirmed block](docs/E2E_TESTING.md#after-a-confirmed-block).
 
-Before starting the app, follow the [agent launch guide](.claude/skills/run-hypertrophy-toolbox/SKILL.md)
-to set both `DB_FILE` and `HT_RUNTIME_DIR` to fresh scratch paths and select an exclusive port.
+For agent verification use `.venv/Scripts/python.exe scripts/run_isolated.py agent`.
+See [launch and shutdown](.claude/skills/run-hypertrophy-toolbox/SKILL.md) and [agent settings](tests/CLAUDE.md#agent-settings).
+Agent and test processes refuse databases outside their run. Never remove a marker to get past that.
 
 ```bash
 # Affected tests only, at any time — name them to /run-tests or /run-e2e, or:

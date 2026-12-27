@@ -2,16 +2,17 @@ import { defineConfig, devices } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
 import { chromiumOptions } from './scripts/playwright-browser.cjs';
+import { isListing, prepareRun, refuseUsedOutputs, requireRepositoryRoot } from './scripts/playwright-run.cjs';
+import { RUN_HEADER, isReusing, keepProcessTo, prepareReuse, requireLocalOrigin, reuseURL } from './scripts/run-identity.cjs';
+
+requireRepositoryRoot();
 
 const venvPython = process.platform === 'win32'
   ? path.join(process.cwd(), '.venv', 'Scripts', 'python.exe')
   : path.join(process.cwd(), '.venv', 'bin', 'python');
 const pythonExecutable = fs.existsSync(venvPython) ? `"${venvPython}"` : 'python';
-const reuseExistingServer = process.env.PW_REUSE_SERVER === '1' && !process.env.CI;
 const configuredWorkers = Number(process.env.PW_WORKERS ?? '1');
 const workers = Number.isFinite(configuredWorkers) && configuredWorkers > 0 ? configuredWorkers : 1;
-const artifactsRoot = process.env.TEST_ARTIFACTS_DIR ?? 'artifacts';
-const playwrightArtifactsDir = path.join(artifactsRoot, 'playwright');
 
 /* One port resolves every URL in this file: the port Flask listens on, the URL
    webServer polls for readiness, and the baseURL specs navigate against. They
@@ -20,8 +21,9 @@ const playwrightArtifactsDir = path.join(artifactsRoot, 'playwright');
    fine on one port, the browser drives another, and the run hangs until the
    120s webServer timeout with nothing pointing at the cause.
 
-   Defaults are unchanged: unset PW_PORT is 5000, exactly as before. */
-const DEFAULT_PORT = 5000;
+   No test session may use 5000, because the owner's own app runs there (#1031). */
+const DEFAULT_PORT = 5070;
+const APP_PORT = 5000;
 const DEFAULT_HOST = '127.0.0.1';
 
 function resolvePort(): number {
@@ -33,26 +35,43 @@ function resolvePort(): number {
   if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) {
     throw new Error(`PW_PORT must be an integer between 1 and 65535, got "${raw}".`);
   }
+  if (parsed === APP_PORT) {
+    throw new Error(`Port ${APP_PORT} belongs to the owner's own app. Choose another PW_PORT, or unset it to use ${DEFAULT_PORT}.`);
+  }
   return parsed;
 }
 
 const port = resolvePort();
-const baseURL = process.env.PW_BASE_URL || `http://${DEFAULT_HOST}:${port}`;
+const serverURL = `http://${DEFAULT_HOST}:${port}`;
 
-/* PW_BASE_URL exists to point a run at an already-running server (with
-   PW_REUSE_SERVER=1). Letting it disagree with PW_PORT would reintroduce
-   exactly the split this block removes, so it is a hard error rather than a
-   precedence rule someone has to remember. */
+/* Letting PW_BASE_URL disagree with PW_PORT would reintroduce exactly the split
+   this block removes, so it is a hard error rather than a precedence rule
+   someone has to remember. */
 if (process.env.PW_BASE_URL) {
-  const declaredPort = new URL(baseURL).port || '80';
-  if (declaredPort !== String(port)) {
+  const declared = requireLocalOrigin(process.env.PW_BASE_URL);
+  if (declared.port !== port) {
     throw new Error(
-      `PW_BASE_URL (${baseURL}) and the resolved port (${port}) disagree. ` +
+      `PW_BASE_URL (${declared.origin}) and the resolved port (${port}) disagree. ` +
       'Flask would listen on one port while the tests drove another. ' +
       'Set PW_PORT to match, or leave PW_BASE_URL unset to derive it.'
     );
   }
 }
+
+/* Every session gets its own new folder with its own database, so no session can
+   overwrite another one's data or results.
+
+   PW_REUSE_SERVER=1 is the exception: no server starts, and the read-only specs
+   reach the running one through a gateway. See scripts/run-identity.cjs. */
+const reused = isReusing() ? prepareReuse(serverURL) : undefined;
+const run = reused === undefined ? prepareRun() : undefined;
+const baseURL = reused === undefined ? serverURL : reuseURL();
+/* Before Playwright loads a spec, because a spec can already send something then. */
+keepProcessTo(baseURL);
+/* CI keeps one fixed results path, because its jobs upload it and every runner starts empty. */
+const artifactsRoot = process.env.TEST_ARTIFACTS_DIR
+  ?? (process.env.CI ? 'artifacts' : path.join(run?.folder ?? reused ?? '', 'reports'));
+const playwrightArtifactsDir = path.join(artifactsRoot, 'playwright');
 
 /* CI-only JUnit and JSON reporters, gated on process.env.CI so local
    `npx playwright test` (and the --update-snapshots visual-baseline workflow) keep
@@ -67,27 +86,28 @@ const ciReporters: import('@playwright/test').ReporterDescription[] = process.en
     ]
   : [];
 
-/* Throwaway DB the web server runs against (under gitignored artifacts/), so the
-   suite never touches the developer's live data/database.db. It is seeded by the
-   web-server command itself — Playwright starts webServer before globalSetup, so
+/* Playwright empties these folders before any test or setup code runs. The report
+   folder is emptied even by --list, so a listing gets no report. */
+const reporter: import('@playwright/test').ReporterDescription[] = isListing(process.argv) ? [['list']] : [
+  ['list'],
+  ['html', { outputFolder: path.join(playwrightArtifactsDir, 'report') }],
+  ...ciReporters,
+];
+const outputDir = path.join(playwrightArtifactsDir, 'test-results');
+refuseUsedOutputs({ outputDir, reporters: reporter });
+
+/* Throwaway DB the web server runs against, inside this session's own run folder,
+   so the suite never touches the developer's live data/database.db. The
+   web-server command seeds it — Playwright starts webServer before globalSetup, so
    seeding in globalSetup would race the server's first DB open (CI failure).
 
-   PW_DB_PATH gives a concurrent run its own file. Two Playwright processes
-   sharing one SQLite path is not a slow run, it is a corrupt one, so the DB is
-   parameterized alongside the port rather than after someone hits it. The
-   seeder creates the parent directory and refuses live-data paths itself, so an
-   arbitrary value here is safe. Unset keeps the previous literal path. */
-const e2eDbPath = path.resolve(
-  process.cwd(),
-  process.env.PW_DB_PATH || path.join('artifacts', 'e2e', 'database.e2e.db')
-);
+   PW_DB_PATH only chooses another place for it. Its folder must not exist yet. */
 /* PW_VISUAL_SEED=1 seeds the throwaway DB with the full visual fixture (plan rows
    + media_path thumbnails preserved) instead of the user-state-wiped functional
    seed, so the visual specs get their data from the web server before Flask opens
    the DB — no per-spec runtime DB rewrite. Default (unset) keeps the functional
    suite on prepare_e2e_db.py. */
-const seedScript = process.env.PW_VISUAL_SEED === '1' ? 'prepare_visual_db.py' : 'prepare_e2e_db.py';
-const seedDbCommand = `${pythonExecutable} ${path.join('e2e', 'scripts', seedScript)} --output "${e2eDbPath}"`;
+const seed = process.env.PW_VISUAL_SEED === '1' ? 'visual' : 'functional';
 const defaultViewport = { width: 1440, height: 900 };
 const deterministicChromiumArgs = [
   '--disable-font-subpixel-positioning',
@@ -117,12 +137,9 @@ export default defineConfig({
   /* Opt out of parallel tests on CI. */
   workers,
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
-  reporter: [
-    ['list'],
-    ['html', { outputFolder: path.join(playwrightArtifactsDir, 'report') }],
-    ...ciReporters,
-  ],
-  outputDir: path.join(playwrightArtifactsDir, 'test-results'),
+  reporter,
+  outputDir,
+  globalSetup: './e2e/global-setup.ts',
   snapshotPathTemplate: '{testDir}/__screenshots__/{platform}/{testFilePath}-snapshots/{arg}{ext}',
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
@@ -130,6 +147,8 @@ export default defineConfig({
        `request` fixture both resolve relative paths against this, which is why
        none of them spell out a host. */
     baseURL,
+    /* The server refuses a request that names another run. The ID is not secret. */
+    extraHTTPHeaders: { [RUN_HEADER]: process.env.HT_RUN_ID ?? '' },
     locale: 'en-US',
     timezoneId: 'UTC',
     colorScheme: 'light',
@@ -172,24 +191,22 @@ export default defineConfig({
   ],
 
   /* Run your local dev server before starting the tests */
-  webServer: {
-    /* Seed the throwaway DB, then start the app against it. Seeding here (not in
-       globalSetup) guarantees the DB exists before app.py's first open. */
-    command: `${seedDbCommand} && ${pythonExecutable} app.py`,
+  webServer: run && {
+    /* Own this session's run, seed its DB, then start the app against it. */
+    command: `${pythonExecutable} ${path.join('scripts', 'run_isolated.py')} serve --seed ${seed}`,
     url: baseURL,
-    reuseExistingServer,
+    reuseExistingServer: false,
     timeout: 120 * 1000,
-    /* Isolated throwaway DB under gitignored artifacts/, never the developer's
-       live data/database.db.
+    /* Added to the inherited environment. Do not copy process.env here: Playwright
+       writes this object to its reports, and the environment holds the run's token.
 
        HT_PORT is the app's own existing knob (utils.config.runtime_port), not a
        new one — app.py already serves on it. Passing the same resolved `port`
        that produced baseURL above is what makes the server and the browser
        agree by construction. */
     env: {
-      ...process.env,
-      DB_FILE: e2eDbPath,
-      HT_RUNTIME_DIR: process.env.HT_RUNTIME_DIR || `${e2eDbPath}.runtime`,
+      DB_FILE: run.database,
+      HT_RUNTIME_DIR: run.runtime,
       HT_PORT: String(port),
     },
   },

@@ -9,6 +9,7 @@ from utils.exercise_manager import (
 )
 from utils.errors import success_response, error_response, validation_error_response
 from utils.exercise_media import resolve_exercise_media_path
+from utils.generation_enforcement import current_generation, validated_generation
 from utils import exercise_replacement as replacement_service
 from utils import supersets as superset_service
 from utils import workout_plan_service as plan_service
@@ -124,11 +125,15 @@ def routine_review():
 @workout_plan_bp.route("/add_exercise", methods=["POST"])
 def add_exercise():
     """Add a new exercise to the workout plan."""
-    data = None
+    data: Any = None
     try:
-        data = workout_write_json(request, update=False)
-        if not data:
+        body = workout_write_json(request, update=False)
+        if not body:
             return error_response("VALIDATION_ERROR", "No data provided", 400)
+        if not isinstance(body, dict):
+            return error_response("VALIDATION_ERROR", "Request data must be a JSON object", 400)
+        # A second name keeps ``data`` untyped: the reads below pass its values on unchecked.
+        data = body
 
         effort, error = parse_effort_pair(data, operation="add")
         if error:
@@ -200,6 +205,12 @@ def add_exercise():
             extra={'error': str(e)}
         )
         return error_response("VALIDATION_ERROR", "Invalid JSON data", 400)
+    except werkzeug.exceptions.UnsupportedMediaType:
+        # Answered here, not by the fallback handler, so that a request without
+        # an XHR or JSON Accept header gets the envelope too.
+        return error_response(
+            "UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json", 415
+        )
     except Exception as e:
         logger.exception(
             "Error adding exercise",
@@ -312,7 +323,7 @@ def remove_exercise():
         if edit_id is not None and not is_valid_edit_id(edit_id):
             return error_response("VALIDATION_ERROR", "Invalid edit ID", 400)
 
-        with plan_edit_receipts.track(edit_id) as save_receipt:
+        with plan_edit_receipts.track(edit_id, validated_generation()) as save_receipt:
             removed = plan_service.remove_plan_exercise(exercise_id)
             if removed is None:
                 return error_response("NOT_FOUND", f"Exercise with ID {exercise_id} not found", 404)
@@ -358,7 +369,7 @@ def get_plan_edit(edit_id: str):
     """Report whether one identified plan edit committed, and with which response."""
     if not is_valid_edit_id(edit_id):
         return error_response("VALIDATION_ERROR", "Invalid edit ID", 400)
-    receipt = plan_edit_receipts.lookup(edit_id)
+    receipt = plan_edit_receipts.lookup(edit_id, current_generation())
     response = jsonify(success_response(data=receipt._asdict()))
     response.headers["Cache-Control"] = "no-store"
     return response

@@ -14,7 +14,7 @@ Run one command with the Bash tool, from the repository root:
 
 The runner picks the seed from arguments that end in `.spec.ts`, so name every spec by its full filename. `visual`, `visual.spec.ts:75` or options with no spec send visual specs to the functional seed, where they can fail falsely. Narrow with `--grep "<title>"` beside the filename, without `|`; a `:line` suffix is safe only on a functional spec in a request with no visual spec. If you change the requested arguments to fit, say so.
 
-- Leave `PW_VISUAL_SEED` and `PW_REUSE_SERVER` unset: the runner sets the seed, and a reused server keeps its own database. If port 5000 is taken, set `PW_PORT` to a free port such as 5070; do not stop the listener.
+- Leave `PW_VISUAL_SEED` and `PW_REUSE_SERVER` unset: the runner sets the seed, and a reused server serves only read-only specs. If port 5070 is taken, set `PW_PORT` to another free port, never 5000; do not stop the listener.
 - Browser selection and confirmed Smart App Control blocks follow [docs/E2E_TESTING.md](../../../docs/E2E_TESTING.md#browser-selection).
 - The project allowlist does not cover this command, so it may prompt for permission. If it is declined, report the run as not run; do not substitute `npx playwright test`, which skips the seed selection.
 

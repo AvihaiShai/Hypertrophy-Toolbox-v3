@@ -1,8 +1,8 @@
 """Create an isolated, deterministic SQLite DB for the Chromium E2E suite.
 
-The app honors ``DB_FILE``. Playwright's ``webServer.command`` runs this script
-before starting the Flask app (``prepare_e2e_db.py --output <db> && python
-app.py``) and points ``DB_FILE`` at the same output, so the whole suite runs
+The app honors ``DB_FILE``. Playwright's ``webServer.command`` starts
+``scripts/run_isolated.py serve``, which runs this script before the Flask app
+and points ``DB_FILE`` at the same output, so the whole suite runs
 against a throwaway DB derived from the committed seed
 (``e2e/fixtures/database.visual.seed.db``) — never the developer's live
 ``data/database.db``. Seeding lives in the web-server command (not
@@ -32,34 +32,24 @@ if str(SCRIPTS_DIR) not in sys.path:
 from prepare_visual_db import (  # noqa: E402
     apply_migrations,
     assert_safe_output,
+    db_isolation,
     snapshot_database,
 )
 
 DEFAULT_SEED = REPO_ROOT / "e2e" / "fixtures" / "database.visual.seed.db"
 DEFAULT_OUTPUT = REPO_ROOT / "artifacts" / "e2e" / "database.e2e.db"
 
-# Tables wiped so every suite run starts from an identical empty user-state.
-# The exercise catalog (`exercises`, `exercise_isolated_muscles`) and any other
-# lookup data are deliberately preserved. Wipes are guarded by table existence,
-# so a seed/schema that lacks one of these is a no-op rather than an error.
-USER_STATE_TABLES = (
-    "user_profile",
-    "user_profile_lifts",
-    "user_profile_preferences",
-    "user_selection",
-    "workout_log",
-    "progression_goals",
-    "body_composition_snapshots",
-    "muscle_volumes",
-    "volume_plans",
-    "program_backup_items",
-    "program_backups",
-    "learned_strength_calibrations",
-    "user_calibration_settings",
-)
-
 
 def wipe_user_state(database_path: Path) -> None:
+    """Empty every table that the application registers as user state (#1030).
+
+    The exercise catalog and other lookup data are not registered, so they stay.
+    A registered table that this database lacks is skipped.
+    """
+    db_isolation.require_database(database_path, "wipe the browser database")
+    # This import starts the application's log, so it waits for the check above.
+    from utils.erase import ERASE_ORDER
+
     con = sqlite3.connect(str(database_path))
     try:
         existing = {
@@ -68,7 +58,7 @@ def wipe_user_state(database_path: Path) -> None:
                 "SELECT name FROM sqlite_master WHERE type='table'"
             )
         }
-        for table in USER_STATE_TABLES:
+        for table in ERASE_ORDER:
             if table in existing:
                 con.execute(f"DELETE FROM {table}")
         con.commit()
@@ -95,7 +85,7 @@ def main() -> None:
     parser.add_argument(
         "--force",
         action="store_true",
-        help="Override the live-data guard (allows --output of data/database.db).",
+        help="Owner only: allow --output of data/database.db. A test or agent process is still refused.",
     )
     args = parser.parse_args()
     assert_safe_output(args.output.resolve(), args.force)

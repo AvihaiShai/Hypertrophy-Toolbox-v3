@@ -3,13 +3,12 @@ Program Backup / Program Library functionality.
 
 Provides snapshot and restore capabilities for the active workout program.
 Backups are stored in the program_backups and program_backup_items tables of the
-application database. They do not survive Erase All Data: both tables are in
-OWNED_TABLES_DROP_ORDER (utils/schema_registry.py) and are dropped with the rest of
-the user data. What an erase leaves behind is the whole-database file snapshots in
-the auto_backup directory beside the database file (utils/auto_backup.py):
-erase_data() writes one first unless the database is missing or holds fewer than
-100 exercises, and earlier startup snapshots stay. They have no in-application
-restore.
+application database. Erase All Data clears both tables with the rest of
+OWNED_TABLES_DROP_ORDER (utils/schema_registry.py). It deletes their rows and
+the tables stay. Outside test mode, any user data requires a verified
+whole-database snapshot before the first delete, regardless of catalog size.
+These files live in the auto_backup directory beside the database
+(utils/auto_backup.py) and require manual restore.
 """
 from __future__ import annotations
 
@@ -109,6 +108,25 @@ class BackupLeaveOutRefused(Exception):
         super().__init__(f"Backup '{backup_name}' was not restored: {reason}")
         self.backup_name = backup_name
         self.reason = reason
+
+
+BACKUP_CONTENTS_MISSING = "BACKUP_CONTENTS_MISSING"
+
+
+class BackupContentsMissing(Exception):
+    """A backup's header counts items but none are stored (#1025).
+
+    Raised before any write. Like ``BackupRestoreRefused``, it must not derive
+    from ValueError. A backup saved from an empty plan has an ``item_count`` of 0
+    and does not raise this.
+    """
+
+    def __init__(self, backup_name: str, item_count: int) -> None:
+        super().__init__(
+            f"Backup '{backup_name}' was not restored: none of its {item_count} item(s) are stored"
+        )
+        self.backup_name = backup_name
+        self.item_count = item_count
 
 
 class _RefusedItem(NamedTuple):
@@ -581,6 +599,8 @@ def restore_backup_with_counts(
 
     Raises:
         ValueError: If backup_id is invalid
+        BackupContentsMissing: Before any write and ahead of the refusals below,
+            if the backup was saved with items but none are stored
         BackupRestoreRefused: Before any write, if a restorable item is refused
             and ``leave_out_item_ids`` does not name exactly the refused items
         BackupLeaveOutRefused: Before any write, if ``leave_out_item_ids`` is
@@ -607,7 +627,15 @@ def restore_backup_with_counts(
             FROM program_backup_items
             WHERE backup_id = ?
         """, (backup_id,))
-        
+
+        # Restoring this would clear the plan and log and insert nothing.
+        if not items and backup['item_count'] > 0:
+            logger.warning(
+                "Backup restore refused: the backup has lost its contents",
+                extra={'backup_id': backup_id, 'item_count': backup['item_count']},
+            )
+            raise BackupContentsMissing(backup_name, backup['item_count'])
+
         # Get list of valid exercises from catalog
         valid_exercises = db.fetch_all("""
             SELECT exercise_name FROM exercises

@@ -41,7 +41,8 @@ New-Item -ItemType Directory -Force -Path $LogsDir | Out-Null
 $Timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $LogFile = Join-Path $LogsDir "playwright-$Timestamp.txt"
 
-$Npx = if ($env:OS -eq "Windows_NT") { "npx.cmd" } else { "npx" }
+$VenvPython = Join-Path $RepoRoot $(if ($env:OS -eq "Windows_NT") { ".venv\Scripts\python.exe" } else { ".venv/bin/python" })
+$Python = if (Test-Path $VenvPython) { $VenvPython } else { "python" }
 
 Write-Host "Writing Playwright log to $LogFile"
 
@@ -56,7 +57,8 @@ function Invoke-PlaywrightRun {
     $StderrFile = Join-Path $LogsDir "playwright-$Timestamp.$SafeLabel.stderr.tmp"
 
     Write-Host "Running Playwright $Label"
-    $ArgumentList = @("playwright", "test") + $PlaywrightRunArgs
+    # Each group of specs gets a new isolation run. Its data is deleted after a pass and kept after a failure.
+    $ArgumentList = @((Join-Path $RepoRoot "scripts\run_isolated.py"), "playwright", "--") + $PlaywrightRunArgs
     $ArgumentString = ($ArgumentList | ForEach-Object {
         if ($_ -match '\s') {
             '"' + ($_ -replace '"', '\"') + '"'
@@ -66,7 +68,7 @@ function Invoke-PlaywrightRun {
         }
     }) -join ' '
     $Process = Start-Process `
-        -FilePath $Npx `
+        -FilePath $Python `
         -ArgumentList $ArgumentString `
         -NoNewWindow `
         -Wait `
@@ -99,9 +101,15 @@ function Invoke-VisualSeedRun {
     #>
     param(
         [string[]] $PlaywrightRunArgs,
-        [string] $Label
+        [string] $Label,
+        # The second group of a split run must not write into the first one's results.
+        [switch] $AfterFunctional
     )
 
+    $CallerArtifacts = $env:TEST_ARTIFACTS_DIR
+    if ($AfterFunctional -and $CallerArtifacts) {
+        $env:TEST_ARTIFACTS_DIR = Join-Path $ArtifactsRoot "visual-seed"
+    }
     $HadVisualSeed = Test-Path Env:PW_VISUAL_SEED
     $PreviousVisualSeed = if ($HadVisualSeed) { $env:PW_VISUAL_SEED } else { $null }
     $env:PW_VISUAL_SEED = "1"
@@ -109,6 +117,9 @@ function Invoke-VisualSeedRun {
         return Invoke-PlaywrightRun -PlaywrightRunArgs $PlaywrightRunArgs -Label $Label
     }
     finally {
+        if ($CallerArtifacts) {
+            $env:TEST_ARTIFACTS_DIR = $CallerArtifacts
+        }
         if ($HadVisualSeed) {
             $env:PW_VISUAL_SEED = $PreviousVisualSeed
         }
@@ -168,7 +179,7 @@ if ($RunDefaultSuite) {
     if ($ExitCode -eq 0) {
         $ExitCode = Invoke-VisualSeedRun `
             -PlaywrightRunArgs (@($VisualSeedSpecs) + @("--project=chromium")) `
-            -Label "visual-seed suite"
+            -Label "visual-seed suite" -AfterFunctional
     }
 }
 else {
@@ -184,7 +195,7 @@ else {
         if ($ExitCode -eq 0) {
             $ExitCode = Invoke-VisualSeedRun `
                 -PlaywrightRunArgs (@($Group.Visual) + @($Group.Other)) `
-                -Label "requested visual-seed specs"
+                -Label "requested visual-seed specs" -AfterFunctional
         }
     }
     elseif ($Group.Visual.Count -gt 0) {

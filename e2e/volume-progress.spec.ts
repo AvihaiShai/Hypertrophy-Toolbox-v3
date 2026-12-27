@@ -374,10 +374,7 @@ test.describe('Plan volume progress drawer', () => {
             },
         });
 
-        if (!generateResponse.ok()) {
-            test.skip(true, `starter-plan generator unavailable in this environment: status=${generateResponse.status()}`);
-            return;
-        }
+        expect(generateResponse.status()).toBe(200);
 
         await dispatchVolumeChange(page, 'starter-plan-generated');
 

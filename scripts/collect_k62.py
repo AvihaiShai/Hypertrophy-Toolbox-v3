@@ -13,7 +13,6 @@ import stat
 import subprocess
 import sys
 import tempfile
-from threading import Thread
 from zipfile import ZipFile
 
 CONTROL = "9852058a5d5dd9a3fc70d75ba359cd441604adf5"
@@ -35,6 +34,10 @@ ROUTES = ("/", "/workout_plan", "/workout_log", "/weekly_summary", "/session_sum
           "/progression", "/body_composition", "/volume_splitter", "/backup", "/user_profile", "/fatigue")
 SCRIPT = Path(__file__).absolute()
 COLLECTOR = SCRIPT.with_name("k62-diagnostic.cjs")
+sys.path.append(str(SCRIPT.parent))
+
+from launcher_isolation import isolated_run, run_paths, stop_if_refused  # noqa: E402
+import run_server  # noqa: E402
 
 
 def require(condition, message):
@@ -98,11 +101,11 @@ def preflight(repo, runtime, database):
     return result
 
 
-def new_run(repo, mode):
+def runs_directory(repo):
     runs = repo / "artifacts" / "k62"
     preflight(repo, runs, runs / "path-check")
     runs.mkdir(parents=True, exist_ok=True)
-    return Path(tempfile.mkdtemp(dir=runs, prefix=f"{mode}-"))
+    return runs
 
 
 def safe_source_name(name):
@@ -189,10 +192,9 @@ def prepare_source(repo, revision, run):
 
 
 def collect_raw(repo, run, source, identity):
-    runtime = run / "runtime"
-    database = runtime / "data" / "database.db"
+    database, runtime = run_paths(run)
     temp = run / "temp"
-    write_json(run / "preflight.json", preflight(repo, runtime, database))
+    write_json(run / "preflight.json", preflight(repo, runtime.parent, database))
     database.parent.mkdir(parents=True)
     temp.mkdir()
     env = {"DB_FILE": str(database), "HT_RUNTIME_DIR": str(runtime), "PW_DB_PATH": str(database)}
@@ -210,21 +212,28 @@ def collect_raw(repo, run, source, identity):
     require(database.is_file(), "Visual seeder did not create the private fixture")
     require(digest(source / SEED) == SEED_HASHES["seed_sha256"], "Visual source seed changed during seeding")
 
-    sys.dont_write_bytecode = True
-    sys.path.insert(0, str(source))
-    os.chdir(source)
+    write_json(run / "identity.json", {
+        **identity, "database": str(database), "playwright_database": str(database),
+        "runtime": str(runtime), "source": str(source),
+    })
+    command = [sys.executable, "-B", str(SCRIPT), "serve-private", str(run)]
+    with run_server.serving(command, cwd=source) as server:
+        collector = ["node", str(COLLECTOR), server.port.url, str(run)]
+        code = server.run_client(collector, dict(os.environ), timeout=600, cwd=run)
+    if code:
+        raise subprocess.CalledProcessError(code, collector)
+    return json.loads((run / "raw.json").read_text(encoding="utf-8"))
+
+
+def serve_private(run):
+    """The server process that ``collect_raw()`` starts."""
+    database, runtime = run_paths(run)
+    source = run / "source"
+    private = json.loads((run / "identity.json").read_text(encoding="utf-8"))
+    app = run_server.load_app(source, database, runtime)
     from utils import config, fatigue_data, runtime_paths
-    from utils.runtime_init import init_runtime
-    from app import create_app
-    from werkzeug.serving import make_server
 
     require(runtime_paths.installation_root() == source, "Application modules did not load from the archive")
-    require(Path(config.DB_FILE).resolve() == database and runtime_paths.runtime_root() == runtime,
-            "Imported runtime paths do not match the scratch paths")
-    startup = init_runtime()
-    require(startup.database_path.resolve() == database, "Application initialized a different database")
-    require(startup.snapshot_path is None or startup.snapshot_path.resolve().is_relative_to(database.parent),
-            "Application startup snapshot left the scratch runtime")
 
     # Covers /fatigue and upstream fatigue context callers. Explicitly supplied dates
     # still win. Both summaries' default projections use the seeded plan without a date filter.
@@ -235,36 +244,23 @@ def collect_raw(repo, run, source, identity):
         return original_window(period, today if today is not None else as_of, logged_dates, **overrides)
 
     fatigue_data.compute_period_window = period_window
-    application = create_app()
+    application = app.create_app()
     require(Path(application.root_path).resolve() == source, "Application root is outside the archive")
 
     def fixture_identity():
-        return {**identity, "database": str(Path(config.DB_FILE).resolve()),
+        return {**private, "database": str(Path(config.DB_FILE).resolve()),
                 "playwright_database": str(Path(os.environ["PW_DB_PATH"]).resolve()),
                 "runtime": str(runtime_paths.runtime_root()), "source": str(Path(application.root_path).resolve())}
 
-    private = {**identity, "database": str(database), "playwright_database": str(database),
-               "runtime": str(runtime), "source": str(source)}
     require(fixture_identity() == private, "Private runtime identity mismatch")
-    write_json(run / "identity.json", private)
     application.add_url_rule("/__diagnostic_fixture", "k62_fixture_identity", fixture_identity)
 
     @application.after_request
     def identify_response(response):
-        response.headers["X-HT-K62-Run"] = identity["fixture_id"]
+        response.headers["X-HT-K62-Run"] = private["fixture_id"]
         return response
 
-    with make_server("127.0.0.1", 0, application, threaded=True) as server:
-        require(server.server_port not in (5000, 5060, 5061), "Unexpected shared server port")
-        thread = Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            subprocess.run(["node", str(COLLECTOR), f"http://127.0.0.1:{server.server_port}",
-                            str(run)], cwd=run, check=True, timeout=600)
-        finally:
-            server.shutdown()
-            thread.join()
-    return json.loads((run / "raw.json").read_text(encoding="utf-8"))
+    run_server.serve(application, source, database, runtime)
 
 
 def route_digest(routes):
@@ -293,7 +289,12 @@ def validate_measurement(report):
 
 def collect(repo, args):
     revision = select_revision(repo, args)
-    run = new_run(repo, args.mode)
+    with isolated_run(parent=runs_directory(repo), prefix=f"{args.mode}-") as isolated:
+        measure(repo, args, revision, isolated.folder)
+        isolated.passed = True
+
+
+def measure(repo, args, revision, run):
     print(run, flush=True)
     source, source_identity = prepare_source(repo, revision, run)
     if args.mode == "delivered":
@@ -323,6 +324,7 @@ def collect(repo, args):
     serialized = canonical(report).decode().casefold()
     for path in (str(repo), repo.as_posix()):
         require(json.dumps(path.casefold())[1:-1] not in serialized, "Report contains a private path")
+    stop_if_refused(run)
     write_json(run / "diagnostic.json", report)
     print(json.dumps({"counts": report["counts"], "routes_sha256": report["routes_sha256"],
                       "matches_frozen_history": report.get("matches_frozen_history")}))
@@ -371,6 +373,9 @@ def reconcile(before, after, repeat=None):
 
 
 def main():
+    if sys.argv[1:2] == ["serve-private"]:
+        serve_private(Path(sys.argv[2]))
+        return
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="mode", required=True)
     commands.add_parser("historical", help="Measure the frozen historical commit")
@@ -390,7 +395,7 @@ def main():
         after = read_report(repo, args.after)
         repeat = read_report(repo, args.repeat) if args.repeat else None
         result = reconcile(before, after, repeat)
-        run = new_run(repo, "comparison")
+        run = Path(tempfile.mkdtemp(dir=runs_directory(repo), prefix="comparison-"))
         write_json(run / "comparison.json", result)
         print(run / "comparison.json")
     else:

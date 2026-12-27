@@ -16,9 +16,10 @@ Script safety (D4):
 
 * Importing this module imports only the standard library. Every ``utils``
   import happens inside the functions ``main()`` calls, and a subcommand that
-  builds a catalog first points ``HT_RUNTIME_DIR`` at a fresh scratch directory,
-  ``artifacts/routine-review-eval/<UTC timestamp>/``, and ``DB_FILE`` at
-  ``reference.db`` inside it. ``init_runtime()`` is never called.
+  builds a catalog first creates an isolation run of its own in
+  ``artifacts/routine-review-eval/<UTC timestamp>/`` and points
+  ``HT_RUNTIME_DIR`` and ``DB_FILE`` (``reference.db``) into its ``private/``
+  folder, which is deleted after a pass. ``init_runtime()`` is never called.
 * ``assert_scratch_database()`` refuses every database path outside that
   scratch directory, and the live ``data/database.db`` in particular.
 * Each catalog is built by one function that runs the guard before it writes
@@ -30,6 +31,7 @@ Script safety (D4):
 from __future__ import annotations
 
 import argparse
+import contextlib
 import copy
 import hashlib
 import json
@@ -216,7 +218,7 @@ def build_e2e_scratch_catalog(target: Path | str, repo_root: Path | str) -> Path
     if checked.exists():
         raise ScratchGuardError(f"Refusing {checked}: it already exists; every run builds a fresh catalog.")
     checked.parent.mkdir(parents=True, exist_ok=True)
-    environment = {**os.environ, "DB_FILE": str(checked), "HT_RUNTIME_DIR": str(checked.parent)}
+    environment = {**os.environ, "DB_FILE": str(checked)}
     completed = subprocess.run(
         [sys.executable, str(Path(repo_root).joinpath(*PREPARE_E2E_PARTS)), "--output", str(checked)],
         cwd=str(repo_root),
@@ -240,8 +242,10 @@ def build_e2e_scratch_catalog(target: Path | str, repo_root: Path | str) -> Path
     return checked
 
 
-def _start_run(repo_root: Path) -> Path:
-    """Create this run's scratch directory and point the runtime environment at it.
+def _start_run(repo_root: Path, args: argparse.Namespace) -> Path:
+    """Create this command's isolation run, point the environment at it and return its data folder.
+
+    ``main()`` ends the run: it owns ``args.cleanup`` and decides whether the command passed.
 
     Called before a catalog-building subcommand imports any module that reads
     ``utils.config`` or creates the logger, so ``utils.config`` reads the
@@ -251,14 +255,23 @@ def _start_run(repo_root: Path) -> Path:
     """
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     run_dir = repo_root.joinpath(*SCRATCH_PARTS, stamp)
-    reference = assert_scratch_database(run_dir / REFERENCE_DB_NAME, repo_root)
-    try:
-        run_dir.mkdir(parents=True, exist_ok=False)
-    except FileExistsError:
-        raise ScratchGuardError(f"{run_dir} already exists; wait a second and run again.") from None
-    os.environ["HT_RUNTIME_DIR"] = str(run_dir)
+    from scripts.launcher_isolation import isolated_run, run_paths
+
+    database, runtime = run_paths(run_dir)
+    reference = assert_scratch_database(database.with_name(REFERENCE_DB_NAME), repo_root)
+    if run_dir.exists():
+        raise ScratchGuardError(f"{run_dir} already exists; wait a second and run again.")
+    args.isolated = args.cleanup.enter_context(isolated_run(run_dir))
+    os.environ["HT_RUNTIME_DIR"] = str(runtime)
     os.environ["DB_FILE"] = str(reference)
-    return run_dir
+    return reference.parent
+
+
+def _stop_if_refused(args: argparse.Namespace) -> None:
+    """Call this before writing an output: a run with a refusal must not leave a result behind."""
+    from scripts.launcher_isolation import stop_if_refused
+
+    stop_if_refused(args.isolated.folder)
 
 
 def _catalog_fields(repo_root: Path) -> dict[str, dict[str, Any]]:
@@ -1354,8 +1367,8 @@ def _cmd_select(args: argparse.Namespace) -> int:
         raise ScratchGuardError(f"Refusing to write the judged set under data/: {out}")
     seed = repo_root.joinpath(*CATALOG_SEED_PARTS)
 
-    run_dir = _start_run(repo_root)
-    build_scratch_catalog(run_dir / REFERENCE_DB_NAME, repo_root, source=seed)
+    data_dir = _start_run(repo_root, args)
+    build_scratch_catalog(data_dir / REFERENCE_DB_NAME, repo_root, source=seed)
     catalog = _catalog_fields(repo_root)
     started = time.perf_counter()
     plans = _generate_plans(repo_root)
@@ -1386,9 +1399,10 @@ def _cmd_select(args: argparse.Namespace) -> int:
         "uncommitted_inputs": [] if status is None else [line for line in status.splitlines() if line.strip()],
         **selection,
     }
+    _stop_if_refused(args)
     _write_new_or_unfrozen(out, json.dumps(document, indent=2, ensure_ascii=False) + "\n")
 
-    print(f"Generated {selection['plans']} plans in {seconds:.1f} s; scratch directory {run_dir}")
+    print(f"Generated {selection['plans']} plans in {seconds:.1f} s; scratch directory {args.isolated.folder}")
     print(f"{selection['distinct_exercises']} distinct exercises, {selection['candidates']} candidates")
     for bucket in selection["buckets"]:
         pattern = bucket["movement_pattern"] or "(no pattern)"
@@ -1409,13 +1423,14 @@ def _cmd_labels_template(args: argparse.Namespace) -> int:
         raise FileNotFoundError(f"{judged_path} does not exist; run `select` first.")
     judged_set = json.loads(judged_path.read_text(encoding="utf-8"))
 
-    run_dir = _start_run(repo_root)
-    build_scratch_catalog(run_dir / REFERENCE_DB_NAME, repo_root, source=repo_root.joinpath(*CATALOG_SEED_PARTS))
+    data_dir = _start_run(repo_root, args)
+    build_scratch_catalog(data_dir / REFERENCE_DB_NAME, repo_root, source=repo_root.joinpath(*CATALOG_SEED_PARTS))
     catalog = _catalog_fields(repo_root)
 
     from utils.volume_taxonomy import BASIC_MUSCLE_GROUPS
 
     text = render_labels_template(labels_template(judged_set, catalog, BASIC_MUSCLE_GROUPS))
+    _stop_if_refused(args)
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("x", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
@@ -1560,12 +1575,12 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
     # always uses the frozen labels; the release candidate uses the labels with label_changes applied.
     corrected_doc = {**labels_doc, "labels": corrected}
 
-    run_dir = _start_run(repo_root)
+    data_dir = _start_run(repo_root, args)
     seed = repo_root.joinpath(*CATALOG_SEED_PARTS)
-    build_scratch_catalog(run_dir / REFERENCE_DB_NAME, repo_root, source=seed)
+    build_scratch_catalog(data_dir / REFERENCE_DB_NAME, repo_root, source=seed)
     reference = _catalog_rows(repo_root)
     plans = _generate_plans(repo_root)
-    build_e2e_scratch_catalog(run_dir / "e2e.db", repo_root)
+    build_e2e_scratch_catalog(data_dir / "e2e.db", repo_root)
     e2e = _catalog_rows(repo_root)
 
     from utils.movement_patterns import MovementPattern
@@ -1625,6 +1640,7 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
         assert previous is not None
         report = render_later_run(previous, {title: body for title, body in sections.items() if title != FIRST_RUN_TITLE})
 
+    _stop_if_refused(args)
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_bytes(report)
     if args.first_run:
@@ -1634,7 +1650,7 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
 
     errors = len(scores["staples"]["errors"]) + len(scores["judged"]["errors"])
     unclassified = sorted(name for name, kind in changes.items() if kind is None)
-    print(f"Wrote {report_path}; scratch directory {run_dir}")
+    print(f"Wrote {report_path}; scratch directory {args.isolated.folder}")
     print(f"mapping_version {SHIPPED_MAPPINGS.version}: {errors} errors; "
           f"generated plans: {coverage['appearances']} unresolved appearances, {coverage['affected_sets']} affected sets")
     if unclassified:
@@ -1646,8 +1662,8 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
 def _cmd_list_family(args: argparse.Namespace) -> int:
     """Print the reference-catalog exercises with a family key, and their fingerprint values."""
     pattern, subpattern, primary = (None if part.lower() == "none" else part for part in args.key)
-    run_dir = _start_run(REPO_ROOT)
-    build_scratch_catalog(run_dir / REFERENCE_DB_NAME, REPO_ROOT, source=REPO_ROOT.joinpath(*CATALOG_SEED_PARTS))
+    data_dir = _start_run(REPO_ROOT, args)
+    build_scratch_catalog(data_dir / REFERENCE_DB_NAME, REPO_ROOT, source=REPO_ROOT.joinpath(*CATALOG_SEED_PARTS))
     rows = _catalog_rows(REPO_ROOT)
 
     from utils.routine_review import row_fingerprint_values
@@ -1703,8 +1719,13 @@ def _parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    args.isolated = None
     try:
-        return args.handler(args)
+        with contextlib.ExitStack() as args.cleanup:
+            code = args.handler(args)
+            if args.isolated is not None:
+                args.isolated.passed = code == 0
+            return code
     except ScratchGuardError as refusal:
         print(f"Refused: {refusal}", file=sys.stderr)
         return 2

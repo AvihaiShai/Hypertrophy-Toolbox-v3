@@ -44,13 +44,19 @@ const read = file => JSON.parse(fs.readFileSync(path.join(output, file), 'utf8')
 const write = (file, value) => fs.writeFileSync(path.join(output, file), JSON.stringify(value, null, 2) + '\n');
 const sha = data => crypto.createHash('sha256').update(data).digest('hex');
 
+// The server refuses a write that does not name its isolation run.
+const runHeaders = { 'X-HT-Run': process.env.HT_RUN_ID };
+// A revision with a reset generation refuses a write that does not name it.
+// Read once from Home, before the first write. An older revision has none.
+let generationHeaders = {};
+
 async function localJson(setup, route, data) {
   const url = base + route;
   const response = await fetch(url, {
     redirect: 'error',
     signal: AbortSignal.timeout(10000),
     ...(data ? { method: 'POST', headers: {
-      'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest',
+      ...generationHeaders, ...runHeaders, 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest',
     }, body: JSON.stringify(data) } : {}),
   });
   assert.equal(response.url, url);
@@ -1385,7 +1391,8 @@ async function captureAction(browser, source, identity, settings, receipt, { nam
     errors: [], requests: [], responses: [], snapshots: {}, trace: null };
   const videoLoad = ordinary && settings.video.ordinary.includes(name);
   proof.videoLoad = videoLoad;
-  const contextOptions = { viewport, deviceScaleFactor, reducedMotion: preference, colorScheme, locale, timezoneId, serviceWorkers };
+  const contextOptions = { viewport, deviceScaleFactor, reducedMotion: preference, colorScheme, locale, timezoneId, serviceWorkers,
+    extraHTTPHeaders: runHeaders };
   const context = await browser.newContext({ ...contextOptions,
     ...(videoLoad ? { recordVideo: { dir: path.join(output, record ? 'originals' : 'diagnostic-originals'),
       size: viewport } } : {}) });
@@ -1544,15 +1551,22 @@ async function main() {
   assert.equal(source.root, root);
   assert.equal(source.app_source, root);
   assert.equal(identity.run, output);
-  assert.equal(identity.runtime, path.join(output, 'runtime'));
-  assert.equal(identity.database, path.join(output, 'runtime', 'data', 'database.db'));
-  assert.equal(identity.backup, path.join(output, 'runtime', 'data', 'auto_backup'));
+  assert.equal(identity.runtime, path.join(output, 'private', 'runtime'));
+  assert.equal(identity.database, path.join(output, 'private', 'data', 'database.db'));
+  assert.equal(identity.backup, path.join(output, 'private', 'data', 'auto_backup'));
   assert.match(identity.nonce, /^[a-f0-9]{32}$/);
   assert.match(identity.seed_sha256, /^[a-f0-9]{64}$/);
   const setup = [];
   assert.deepEqual(await localJson(setup, '/__ordinary_fixture'), identity);
+  if (fs.existsSync(path.join(root, 'utils', 'reset_generation.py'))) {
+    const home = await fetch(base + '/', { redirect: 'error', cache: 'no-store' });
+    assert.equal(home.status, 200);
+    const generation = home.headers.get('X-HT-Generation');
+    assert.match(generation, /^[a-f0-9]{32}$/);
+    generationHeaders = { 'X-HT-Generation': generation };
+  }
 
-  const seedBody = { training_days: 3, mode: 'basic', volumes: { Chest: 18 }, activate: true };
+  const seedBody ={ training_days: 3, mode: 'basic', volumes: { Chest: 18 }, activate: true };
   const { data: saved } = await localJson(setup, '/api/save_volume_plan', seedBody);
   assert.ok(Number.isSafeInteger(saved?.plan_id) && saved.plan_id > 0 && saved.activated);
   const { data: progress } = await localJson(setup, '/api/volume_progress');

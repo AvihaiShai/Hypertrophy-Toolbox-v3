@@ -33,7 +33,7 @@ from unittest.mock import patch
 
 import pytest
 
-from scripts import weekly_chromium
+from scripts import run_isolated, weekly_chromium
 
 REPO = Path(__file__).resolve().parents[1]
 RUNNER = REPO / "scripts" / "run-playwright.ps1"
@@ -260,9 +260,21 @@ def test_runner_does_not_reach_for_the_overridden_db_file() -> None:
 def test_config_still_keys_seeding_on_pw_visual_seed() -> None:
     """The wrapper's contract is only meaningful while the config honors it."""
     config = read(CONFIG)
-    assert "PW_VISUAL_SEED === '1'" in config
-    assert "prepare_visual_db.py" in config
-    assert "prepare_e2e_db.py" in config
+    assert "const seed = process.env.PW_VISUAL_SEED === '1' ? 'visual' : 'functional';" in config
+    assert run_isolated.SEEDERS == {
+        "functional": E2E / "scripts" / "prepare_e2e_db.py",
+        "visual": E2E / "scripts" / "prepare_visual_db.py",
+    }
+
+
+def test_each_group_of_specs_gets_its_own_isolation_run() -> None:
+    runner = read(RUNNER)
+    assert '"scripts\\run_isolated.py"), "playwright", "--") + $PlaywrightRunArgs' in runner
+    assert "npx" not in runner
+    # Both groups would otherwise write into one caller-named results folder.
+    assert runner.count('visual-seed suite" -AfterFunctional') == 1
+    assert runner.count('requested visual-seed specs" -AfterFunctional') == 1
+    assert 'TEST_ARTIFACTS_DIR = Join-Path $ArtifactsRoot "visual-seed"' in runner
 
 
 def test_ci_timing_summary_reads_the_path_the_config_writes() -> None:

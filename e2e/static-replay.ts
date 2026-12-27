@@ -13,7 +13,8 @@
  * revalidation is only exercised with replay off: `PW_STATIC_REPLAY=0` for a
  * run, or the `staticReplay` option for a block.
  */
-import { test as base, type BrowserContext, type Request, type Response } from '@playwright/test';
+import type { BrowserContext, Request, Response } from '@playwright/test';
+import { test as base } from './run-guard';
 
 interface RecordedAsset {
   headers: Record<string, string>;
@@ -29,7 +30,7 @@ const recorded = new Map<string, RecordedAsset>();
 const SERVER_ONLY_REQUEST_HEADERS = ['range', 'if-range', 'if-none-match', 'if-modified-since'];
 
 // Response headers that describe one exchange rather than the asset.
-const PER_EXCHANGE_RESPONSE_HEADERS = ['date', 'connection', 'x-request-id'];
+const PER_EXCHANGE_RESPONSE_HEADERS = ['date', 'connection', 'x-request-id', 'x-ht-run', 'x-ht-process'];
 
 function isStaticPath(url: URL, origin: string): boolean {
   return url.origin === origin && url.pathname.startsWith('/static/');

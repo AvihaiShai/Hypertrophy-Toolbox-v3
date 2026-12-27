@@ -5,9 +5,19 @@
  * - Routine cascade always resets on back/refresh.
  * - Deep-link query for routine is ignored.
  */
-import type { Page } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
+import {
+  checkWarning, eraseInAnotherTab, expectRefused, missEraseNotice, openSettled, pinnedWrites, REAL_REFUSAL,
+  refreshFromWarning, STALE, startEmpty, writeReply,
+} from './stale-tab';
+import { createBodySnapshot, listBodySnapshots, saveProfile, SNAPSHOT } from './body-composition-fixture';
+import { addGoal, CONTROL_GOALS, DELETE_GOAL, goalRow } from './progression-fixture';
+import { addPlanRow, BENCH, loadPlan, planData, planRows, ROUTINE_A } from './workout-plan-fixture';
 import { test, expect } from './console-guard';
-import { expectedNetworkFailure, observeWrites, openProfile, post, reply, signal } from './profile-state-fixture';
+import {
+  CALIBRATION, dashboard, expectedNetworkFailure, observeWrites, openProfile, post, readSuccess, reply,
+  seedLearnedBench, signal,
+} from './profile-state-fixture';
 import { WEEK_LABELS, WEEK_START, weekChoice, withWeekStart } from './week-start-fixture';
 import { ROUTES, SELECTORS, waitForPageReady } from './fixtures';
 
@@ -181,5 +191,374 @@ test.describe('Browser Navigation Stateless Behavior', () => {
 
     const state = await readRoutineState(page);
     expectBlankState(state);
+  });
+});
+
+const GENERATION_HEADER = 'x-ht-generation';
+const UNAVAILABLE = 'Restart the app, then refresh this page before making changes.';
+const PROFILE = '/api/user_profile';
+const UNITS = PROFILE + '/measurement_system';
+const LEARNING = PROFILE + '/calibration_settings';
+const FATIGUE = PROFILE + '/fatigue_context_settings';
+const AGE = '#profile-age';
+const AGE_STATUS = '#profile-demographics-form [data-autosave-status]';
+
+const unavailable = { status: 503, json: { ok: false, status: 'error', message: UNAVAILABLE, error: {
+  code: 'GENERATION_UNAVAILABLE', message: UNAVAILABLE, requestId: 'refused',
+} } };
+
+async function eraseAndReplace(request: APIRequestContext) {
+  await startEmpty(request);
+  await saveProfile(request, { gender: 'F', age: 40, height_cm: 165, weight_kg: 60 });
+}
+
+async function checkReplacement(page: Page, age = '40') {
+  const response = await page.request.get(ROUTES.USER_PROFILE);
+  expect(response.ok()).toBe(true);
+  const values = await page.evaluate(html => {
+    const stored = new DOMParser().parseFromString(html, 'text/html');
+    return ['gender', 'age', 'height', 'weight'].map(id =>
+      (stored.getElementById('profile-' + id) as HTMLInputElement).value);
+  }, await response.text());
+  expect(values[0]).toBe('F');
+  expect(values.slice(1).map(Number)).toEqual([Number(age), 165, 60]);
+}
+
+test.describe('Generation checks on navigation', () => {
+  test('Profile loaded across erase compares the old pin on first display and refresh permits a new edit',
+    async ({ page, request }) => {
+      await saveProfile(request);
+      let original: string | undefined;
+      await page.route('**' + ROUTES.USER_PROFILE, async route => {
+        const response = await route.fetch();
+        original = response.headers()[GENERATION_HEADER];
+        await eraseAndReplace(request);
+        await route.fulfill({ response });
+      }, { times: 1 });
+      const probe = reply(page, '/', 'GET');
+      await page.goto(ROUTES.USER_PROFILE);
+      const current = (await probe).headers()[GENERATION_HEADER];
+      expect(original).toBeTruthy();
+      expect(current).not.toEqual(original);
+      await expect(page.locator('meta[name="ht-generation"]')).toHaveAttribute('content', original!);
+      const refresh = await checkWarning(page);
+      const writes = observeWrites(page, [PROFILE]);
+      await page.locator('#profile-demographics-form').evaluate((form: HTMLFormElement) => form.requestSubmit());
+      await checkReplacement(page);
+      expect(writes).toHaveLength(0);
+      // The new meta is parsed before Profile binds its autosave listeners.
+      await Promise.all([page.waitForEvent('domcontentloaded'), refresh.click()]);
+      await expect(page.locator('meta[name="ht-generation"]')).toHaveAttribute('content', current);
+      await page.locator(AGE).fill('41');
+      await expect(page.locator(AGE_STATUS)).toHaveAttribute('data-autosave-status', 'saved');
+      await checkReplacement(page, '41');
+      expect(writes).toHaveLength(1);
+    });
+
+  test('Back after erase cannot refill the old Profile into a new document', async ({ page, request }) => {
+    await saveProfile(request);
+    await openProfile(page);
+    const original = await page.locator('meta[name="ht-generation"]').getAttribute('content');
+    await page.locator(AGE).fill('35');
+    await expect(page.locator(AGE_STATUS)).toHaveAttribute('data-autosave-status', 'saved');
+    await page.goto(ROUTES.HOME);
+    await eraseAndReplace(request);
+    const writes = observeWrites(page, [PROFILE]);
+    await page.goBack();
+    await expect(page).toHaveURL(ROUTES.USER_PROFILE);
+    if (await page.locator('meta[name="ht-generation"]').getAttribute('content') === original) {
+      const refresh = await checkWarning(page);
+      await Promise.all([page.waitForEvent('domcontentloaded'), refresh.click()]);
+    }
+    await expect(page.locator(AGE)).toHaveValue('40');
+    await expect(page.locator('#profile-gender')).toHaveValue('F');
+    await checkReplacement(page);
+    expect(writes).toHaveLength(0);
+  });
+
+  test('restored Profile drops queued edits and ignores a late previous-generation success', async ({ page, request }) => {
+    await saveProfile(request);
+    await openProfile(page);
+    const writes = observeWrites(page, [PROFILE]);
+    const sent = signal();
+    const release = signal();
+    await page.route('**' + PROFILE, async route => {
+      const response = await route.fetch();
+      expect(response.ok()).toBe(true);
+      sent.release();
+      await release.reached;
+      await route.fulfill({ response });
+    }, { times: 1 });
+    try {
+      await page.locator(AGE).fill('35');
+      await sent.reached;
+      await page.locator(AGE).fill('36');
+      await page.locator('#profile-demographics-form').evaluate((form: HTMLFormElement) => form.requestSubmit());
+      await eraseAndReplace(request);
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+      await checkWarning(page);
+      const delivered = reply(page, PROFILE, 'POST');
+      release.release();
+      await (await delivered).finished();
+      await expect(page.locator(AGE_STATUS)).toContainText(STALE);
+      await expect(page.locator(AGE_STATUS + ' [data-autosave-retry]')).toBeDisabled();
+      await checkReplacement(page);
+      expect(writes).toHaveLength(1);
+    } finally {
+      release.release();
+    }
+  });
+});
+
+test.describe('Starter Plan queue across an erase in another tab', () => {
+  test.use({ consoleAllowlist: { expected: [REAL_REFUSAL] } });
+
+  test('a refused starter stops the removal queued behind it and keeps the new plan', async ({ page }) => {
+    const starter = '/generate_starter_plan';
+    const write = 'POST ' + starter;
+    const generate = async () => {
+      await page.locator('#more-btn').click();
+      await page.locator('#generate-plan-btn').click();
+      await page.locator('#generatePlanSubmit').click();
+    };
+    await startEmpty(page.request);
+    await addPlanRow(page.request, ROUTINE_A, BENCH);
+    const [old] = await planData(page.request);
+    await missEraseNotice(page);
+    await openSettled(page, ROUTES.WORKOUT_PLAN);
+    const writes = pinnedWrites(page);
+    const receipts: string[] = [];
+    page.on('request', request => {
+      if (request.url().includes('/api/plan_edits/')) receipts.push(request.url());
+    });
+    const submitted = signal();
+    const deliver = signal();
+    // Hold the request in front of the server. The server answers it after the erase.
+    await page.route('**' + starter, async route => {
+      submitted.release();
+      await deliver.reached;
+      await route.continue();
+    }, { times: 1 });
+    try {
+      await generate();
+      await submitted.reached;
+      // Enter the production queue while Starter owns its modal.
+      await page.evaluate(id => {
+        const app = window as Window & { removeExercise?: (id: number) => Promise<void> };
+        void app.removeExercise!(id);
+      }, old.id);
+      const fresh = await eraseInAnotherTab(page);
+      await addPlanRow(page.request, ROUTINE_A, BENCH, { weight: 101 });
+      const saved = await planData(page.request);
+      expect(saved, 'the queued removal names the new row').toMatchObject([{ id: old.id, weight: 101 }]);
+
+      await expectRefused(page, write, async () => deliver.release());
+      await checkWarning(page);
+      expect(await planData(fresh.request)).toEqual(saved);
+      await refreshFromWarning(page);
+      expect(await planData(fresh.request), 'the refresh does not replay the queue').toEqual(saved);
+      expect(writes).toEqual([write]);
+
+      const accepted = writeReply(page, write);
+      await generate();
+      expect((await accepted).ok()).toBe(true);
+      expect((await planData(fresh.request)).length).toBeGreaterThan(1);
+      expect(writes).toEqual([write, write]);
+      expect(receipts, 'a known refusal needs no receipt lookup').toEqual([]);
+    } finally {
+      deliver.release();
+    }
+  });
+});
+
+/** Each surface repeats one edit: refused from the page left open, then accepted after its refresh. */
+const surfaces: {
+  name: string; route: string; write: string;
+  seed: (request: APIRequestContext) => Promise<unknown>;
+  read: (page: Page) => Promise<unknown>;
+  /** Bring a loaded page to the point where one more action sends the write. */
+  prepare?: (page: Page) => Promise<unknown>;
+  edit: (page: Page) => Promise<unknown>;
+}[] = [{
+  name: 'Plan removal', route: ROUTES.WORKOUT_PLAN, write: 'POST /remove_exercise',
+  seed: request => addPlanRow(request, ROUTINE_A, BENCH),
+  read: page => planData(page.request),
+  edit: page => planRows(page).first().getByRole('button', { name: 'Remove' }).click(),
+}, {
+  name: 'Log clear', route: ROUTES.WORKOUT_LOG, write: 'POST /clear_workout_log',
+  seed: async request => {
+    await addPlanRow(request, ROUTINE_A, BENCH);
+    await post(request, '/export_to_workout_log');
+  },
+  read: async page => readSuccess(await page.request.get('/get_workout_logs')),
+  edit: async page => {
+    await page.locator('#clear-log-btn').click();
+    await page.locator('#confirm-clear-log-btn').click();
+  },
+}, {
+  name: 'Configuration week start', route: ROUTES.CONFIGURATION, write: 'POST ' + WEEK_START,
+  seed: request => post(request, WEEK_START, { week_start: 'sunday' }),
+  read: page => storedValues(page, ROUTES.CONFIGURATION, '[name="week_start"]'),
+  edit: page => weekChoice(page).selectOption('saturday'),
+}, {
+  name: 'Configuration measurement system', route: ROUTES.CONFIGURATION, write: 'POST ' + UNITS,
+  seed: request => post(request, UNITS, { measurement_system: 'imperial' }),
+  read: async page => Object.entries(await readSuccess<object>(await page.request.get(UNITS))),
+  edit: page => page.locator('[name="measurement_system"]').selectOption('metric'),
+}, {
+  name: 'Configuration learned calibration', route: ROUTES.CONFIGURATION, write: 'POST ' + LEARNING,
+  seed: request => post(request, LEARNING, { mode: 'suggest', allow_related_exercise_learning: true }),
+  read: async page => Object.entries(await readSuccess<object>(await page.request.get(LEARNING))),
+  edit: page => page.locator('[name="allow_related_exercise_learning"]').click(),
+}, {
+  name: 'Configuration fatigue context', route: ROUTES.CONFIGURATION, write: 'POST ' + FATIGUE,
+  seed: request => post(request, FATIGUE, { enabled: true, context_source: 'logged', context_period: 'last_4_weeks' }),
+  read: async page => Object.entries(await readSuccess<object>(await page.request.get(FATIGUE))),
+  edit: page => page.locator('[name="fatigue_context_source"]').selectOption('planned'),
+}, {
+  name: 'Plan learned reset', route: ROUTES.WORKOUT_PLAN, write: 'POST ' + CALIBRATION + '/reset',
+  seed: request => seedLearnedBench(request),
+  read: async page => (await dashboard(page.request)).learned,
+  prepare: async page => {
+    const estimated = reply(page, '/api/user_profile/estimate', 'GET');
+    await page.locator(SELECTORS.EXERCISE_SEARCH).selectOption(BENCH);
+    await estimated;
+    await page.locator('#workout-estimate-trace-toggle').click();
+  },
+  edit: page => page.locator('[data-learned-reset]').click(),
+}, {
+  name: 'Body Composition save', route: ROUTES.BODY_COMPOSITION, write: 'POST ' + SNAPSHOT,
+  seed: async request => {
+    await saveProfile(request);
+    await createBodySnapshot(request, '2026-01-10T08:00:00Z', 96);
+  },
+  read: page => listBodySnapshots(page.request),
+  edit: page => page.locator('#bc-save').click(),
+}, {
+  name: 'Progression goal deletion', route: ROUTES.PROGRESSION, write: 'DELETE ' + DELETE_GOAL + 1,
+  seed: request => addGoal(request, CONTROL_GOALS[0]),
+  read: page => storedValues(page, ROUTES.PROGRESSION, '.delete-goal'),
+  edit: async page => {
+    await goalRow(page, 1).locator('.delete-goal').click();
+    await page.locator('#confirmDeleteGoal').click();
+  },
+}, {
+  name: 'Volume save and activate', route: ROUTES.VOLUME_SPLITTER, write: 'POST /api/save_volume_plan',
+  seed: request => post(request, '/api/save_volume_plan', { mode: 'basic', training_days: 4, volumes: { Chest: 18 } }),
+  read: async page => Object.entries(await readSuccess<object>(await page.request.get('/api/volume_history'))),
+  edit: async page => {
+    await page.locator('.volume-slider').first().press('End');
+    await page.locator('#calculate-volume').click();
+    await page.locator('#save-activate-volume').click();
+  },
+}];
+
+/** The values in a newly rendered page, read without navigating the tab under test. */
+async function storedValues(page: Page, route: string, selector: string) {
+  const response = await page.request.get(route);
+  expect(response.ok()).toBe(true);
+  return page.evaluate(({ html, selector }) => {
+    const stored = new DOMParser().parseFromString(html, 'text/html');
+    return [...stored.querySelectorAll<HTMLElement>(selector)].map(element =>
+      element instanceof HTMLSelectElement ? element.value : element.dataset.goalId);
+  }, { html: await response.text(), selector });
+}
+
+test.describe('Real refusals after an erase in another tab', () => {
+  test.use({ consoleAllowlist: { expected: [REAL_REFUSAL] } });
+
+  for (const { name, route, write, seed, read, prepare, edit } of surfaces) {
+    test(name + ' is refused once, keeps the new data and works after a refresh', async ({ page }) => {
+      await startEmpty(page.request);
+      await seed(page.request);
+      await missEraseNotice(page);
+      await openSettled(page, route);
+      await prepare?.(page);
+      const fresh = await eraseInAnotherTab(page);
+      await seed(page.request);
+      const saved = await read(fresh);
+      expect(saved).not.toHaveLength(0);
+      const writes = pinnedWrites(page);
+      const receipts: string[] = [];
+      page.on('request', request => {
+        if (request.url().includes('/api/plan_edits/')) receipts.push(request.url());
+      });
+
+      await expectRefused(page, write, () => edit(page));
+      await checkWarning(page);
+      expect(await read(fresh)).toEqual(saved);
+      await refreshFromWarning(page);
+      await expect(page.locator('main')).not.toContainText('Save unconfirmed');
+      expect(await read(fresh), 'the refresh does not replay the edit').toEqual(saved);
+      expect(writes).toEqual([write]);
+
+      await prepare?.(page);
+      const accepted = writeReply(page, write);
+      await edit(page);
+      expect((await accepted).ok()).toBe(true);
+      expect(await read(fresh)).not.toEqual(saved);
+      expect(writes).toEqual([write, write]);
+      expect(receipts, 'a known refusal needs no receipt lookup').toEqual([]);
+    });
+  }
+});
+
+test('an erase clears the receipt of a committed plan edit', async ({ page }) => {
+  await startEmpty(page.request);
+  await addPlanRow(page.request, ROUTINE_A, BENCH);
+  await missEraseNotice(page);
+  await openSettled(page, ROUTES.WORKOUT_PLAN);
+  const removed = writeReply(page, 'POST /remove_exercise');
+  await planRows(page).first().getByRole('button', { name: 'Remove' }).click();
+  const response = await removed;
+  expect(response.ok()).toBe(true);
+  const receipt = async () => readSuccess(
+    await page.request.get('/api/plan_edits/' + response.request().headers()['x-plan-edit-id']));
+  expect(await receipt()).toMatchObject({ state: 'committed', response: { ok: true } });
+  const fresh = await eraseInAnotherTab(page);
+  expect(await receipt()).toEqual({ state: 'unknown', response: null });
+  await addPlanRow(page.request, ROUTINE_A, BENCH);
+  await loadPlan(fresh);
+  await expect(planRows(fresh)).toHaveCount(1);
+});
+
+test.describe('Generation unavailable', () => {
+  test.use({ consoleAllowlist: { expected: [{
+    match: 'Failed to load resource: the server responded with a status of 503 (Service Unavailable)',
+    reason: 'Simulated unavailable generation or offline Home probe.',
+  }] } });
+
+  test('a silent Profile save shows restart guidance, disables Retry and leaves stored age unchanged',
+    async ({ page, request }) => {
+      await saveProfile(request);
+      await openProfile(page);
+      const writes = observeWrites(page, [PROFILE]);
+      await page.route('**' + PROFILE, route => route.fulfill(unavailable));
+      await page.locator(AGE).fill('35');
+      const refresh = await checkWarning(page, UNAVAILABLE);
+      await expect(page.locator(AGE_STATUS + ' [data-autosave-retry]')).toBeDisabled();
+      await Promise.all([page.waitForEvent('domcontentloaded'), refresh.click()]);
+      await expect(page.locator(AGE)).toHaveValue('34');
+      expect(writes).toHaveLength(1);
+    });
+
+  test('probe failure pauses writes until a successful recheck without replay', async ({ page, baseURL }) => {
+    let checks = 0;
+    await page.route(new URL('/', baseURL).href, route =>
+      ++checks === 1 ? route.fulfill({ status: 503 }) : route.continue());
+    await openProfile(page);
+    const check = page.getByRole('button', { name: 'Check again', exact: true });
+    await expect(check).toBeVisible();
+    const writes = observeWrites(page, [PROFILE]);
+    await page.locator('#profile-demographics-form').evaluate((form: HTMLFormElement) => form.requestSubmit());
+    const probe = reply(page, '/', 'GET');
+    await check.click();
+    expect((await probe).ok()).toBe(true);
+    expect(checks).toBe(2);
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    expect(writes).toHaveLength(0);
+    await page.locator(AGE).fill('42');
+    await expect(page.locator(AGE_STATUS)).toHaveAttribute('data-autosave-status', 'saved');
+    expect(writes).toHaveLength(1);
   });
 });

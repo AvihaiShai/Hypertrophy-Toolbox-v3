@@ -11,25 +11,40 @@
     const OUTCOME_MESSAGES = {
         unsent: 'The erase request could not be sent.',
         refused: 'The erase request was rejected. Your data was not erased by this request.',
+        backupFailed: 'The recovery snapshot failed. Your data was kept.',
+        rolledBack: 'The erase failed. Your data was kept.',
+        noDatabase: 'There is no database to erase. Restart the app and check the catalog.',
+        incomplete: 'The database is missing tables, so nothing was erased. Restarting may restore missing tables.',
         unknown: 'The app could not confirm whether your data was erased. Check your workout plan, logs or recovery backups before trying again.'
     };
+    const SKIP_MESSAGES = new Map([
+        ['empty', 'No backup was needed because there was no user data.'],
+        ['testing', 'Backups are disabled in test mode.']
+    ]);
 
     function validFilename(filename) {
-        return typeof filename === 'string' && filename.match(/^database_\d{8}_\d{6}\.db$/)?.[0] === filename;
+        return typeof filename === 'string' && filename.match(/^database_\d{8}_\d{6}(?:_[1-9]\d*)?\.db$/)?.[0] === filename;
     }
 
-    function snapshotFilename(response) {
+    function validReceipt(filename, skipped) {
+        if (skipped === undefined) return filename === null || validFilename(filename);
+        return filename === null && SKIP_MESSAGES.has(skipped);
+    }
+
+    function snapshotReceipt(response) {
         if (response?.ok !== true || response.status !== 'success' || typeof response.message !== 'string'
             || !response.message.trim() || !Object.hasOwn(response.data ?? {}, 'auto_backup')) return undefined;
 
-        const backup = response.data.auto_backup;
-        if (backup === null) return null;
-        return backup && typeof backup === 'object' && validFilename(backup.filename) ? backup.filename : undefined;
+        const { auto_backup: backup, auto_backup_skipped: skipped } = response.data;
+        if (backup !== null && typeof backup?.filename !== 'string') return undefined;
+        const filename = backup === null ? null : backup.filename;
+        return validReceipt(filename, skipped) ? { filename, skipped } : undefined;
     }
 
     async function submitErase() {
         const controller = new AbortController();
         let dispatched = false;
+        let generation;
         let timer;
         const deadline = new Promise(resolve => {
             timer = setTimeout(() => {
@@ -42,8 +57,10 @@
             let wrapper;
             try {
                 wrapper = await import('./modules/fetch-wrapper.js');
+                generation = await import('./modules/page-generation.js');
                 if (controller.signal.aborted) return { type: 'unsent' };
 
+                generation.beginErase();
                 dispatched = true;
                 const response = await wrapper.api.post('/erase-data', { confirm: 'ERASE_ALL_DATA' }, {
                     headers: { 'Content-Type': 'application/json' },
@@ -54,19 +71,35 @@
                     signal: controller.signal
                 });
                 if (wrapper.apiSuccessResponseStatus(response) !== 200) return { type: 'unknown' };
-                const filename = snapshotFilename(response);
-                return filename === undefined ? { type: 'unknown' } : { type: 'success', filename };
+                const receipt = snapshotReceipt(response);
+                return receipt ? { type: 'success', receipt } : { type: 'unknown' };
             } catch (error) {
                 if (!dispatched) return { type: 'unsent' };
-                if (wrapper.apiErrorResponseStatus(error) === 400 && error.code === 'VALIDATION_ERROR') {
+                if (generation.isGenerationError(error)) return { type: 'generation' };
+                const status = wrapper.apiErrorResponseStatus(error);
+                if (status === 400 && error.code === 'VALIDATION_ERROR') {
                     return { type: 'refused' };
+                }
+                if (status === 500 && error.code === 'BACKUP_FAILED') {
+                    return { type: 'backupFailed' };
+                }
+                if (status === 500 && error.code === 'ERASE_ROLLED_BACK') {
+                    return { type: 'rolledBack' };
+                }
+                if (status === 409 && error.code === 'NO_DATABASE') {
+                    return { type: 'noDatabase' };
+                }
+                if (status === 409 && error.code === 'DATABASE_INCOMPLETE') {
+                    return { type: 'incomplete' };
                 }
                 return { type: 'unknown' };
             }
         }
 
         try {
-            return await Promise.race([deadline, send()]);
+            const outcome = await Promise.race([deadline, send()]);
+            generation?.finishErase(outcome.type === 'success');
+            return outcome;
         } finally {
             clearTimeout(timer);
         }
@@ -170,18 +203,18 @@
     function takeReloadReceipt() {
         const scope = currentScope();
         const reloaded = navigationType() === 'reload';
-        let filename;
+        let receipt;
         for (const store of receiptStores(scope)) {
             const stored = takeStoredReceipt(store);
             if (!reloaded || !scope.key || stored === undefined || stored === TRANSFER_PROBE) continue;
             try {
                 const body = JSON.parse(stored);
-                if (body?.key === scope.key && (body.filename === null || validFilename(body.filename))) filename = body.filename;
+                if (body?.key === scope.key && validReceipt(body.filename, body.skipped)) receipt = body;
             } catch {
                 // Ignore an invalid transfer.
             }
         }
-        return filename;
+        return receipt;
     }
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -219,7 +252,7 @@
             target.focus({ preventScroll: true });
         }
 
-        function showReceipt(filename) {
+        function showReceipt({ filename, skipped }) {
             result.hidden = false;
             receipt.hidden = false;
             trigger.disabled = true;
@@ -227,7 +260,7 @@
             file.hidden = filename === null;
             file.querySelector('code').textContent = filename === null ? '' : 'data/auto_backup/' + filename;
             byId('receipt-details').textContent = filename === null
-                ? 'No backup file was reported.'
+                ? SKIP_MESSAGES.get(skipped) ?? 'No backup file was reported.'
                 : 'Restoring this backup requires manually replacing the SQLite file.';
             receipt.setAttribute('aria-describedby', filename === null ? 'receipt-details' : 'receipt-details receipt-file');
             if (filename !== null) {
@@ -259,14 +292,14 @@
             else transfer.departureObserved = true;
         }
 
-        function scheduleReload(filename) {
+        function scheduleReload({ filename, skipped }) {
             const transfer = prepareTransfer();
             if (!transfer) {
                 reload.hidden = false;
                 return;
             }
             receiptTransfer = transfer;
-            transfer.payload = JSON.stringify({ key: transfer.scope.key, filename });
+            transfer.payload = JSON.stringify({ key: transfer.scope.key, filename, skipped });
             reloadTimer = setTimeout(() => {
                 try {
                     if (inScope(transfer.scope)) {
@@ -294,10 +327,10 @@
         }
 
         function restoreResult() {
-            const filename = takeReloadReceipt();
-            if (filename === undefined) return;
+            const restored = takeReloadReceipt();
+            if (!restored) return;
             phase = 'locked';
-            showReceipt(filename);
+            showReceipt(restored);
             focusResult(receipt);
             // A reload can apply the old document's scroll position after DOMContentLoaded.
             window.addEventListener('pageshow', () => {
@@ -368,6 +401,12 @@
             close.disabled = cancel.disabled = confirm.disabled = false;
             const completed = outcome;
             outcome = null;
+            if (completed?.type === 'generation') {
+                // The shared warning owns focus and reports a known refusal.
+                phase = 'idle';
+                trigger.disabled = false;
+                return;
+            }
             phase = completed?.type === 'success' || completed?.type === 'unknown' ? 'locked' : 'idle';
             trigger.disabled = phase === 'locked';
 
@@ -377,9 +416,9 @@
             }
 
             if (completed.type === 'success') {
-                showReceipt(completed.filename);
+                showReceipt(completed.receipt);
                 bootstrap.Toast.getOrCreateInstance(successToast, toastOptions).show();
-                scheduleReload(completed.filename);
+                scheduleReload(completed.receipt);
                 focusResult(receipt);
                 return;
             }

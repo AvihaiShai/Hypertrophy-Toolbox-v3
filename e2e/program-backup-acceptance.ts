@@ -148,14 +148,14 @@ export async function makeSnapshot(request: APIRequestContext, name: string, not
 
 export async function makeLegacySnapshot(
   request: APIRequestContext,
-  fixtureCase: 'partial' | 'all-skipped' | 'refused' | 'refused-with-rest' | 'legacy-auto',
+  fixtureCase: 'partial' | 'all-skipped' | 'refused' | 'refused-with-rest' | 'legacy-auto' | 'contents-missing',
 ) {
   const token = randomUUID();
   const source = await makeSnapshot(request, `Acceptance ${fixtureCase} ${token}`, `Backup acceptance fixture ${token}`);
   return shapeLegacySnapshot(request, source, fixtureCase);
 }
 
-function runLegacyFixture(source: Backup, fixtureCase: 'partial' | 'all-skipped' | 'refused' | 'refused-with-rest' | 'legacy-auto' | 'inspect') {
+function runLegacyFixture(source: Backup, fixtureCase: 'partial' | 'all-skipped' | 'refused' | 'refused-with-rest' | 'legacy-auto' | 'contents-missing' | 'inspect') {
   const token = source.note?.match(/^Backup acceptance fixture ([0-9a-f-]+)$/)?.[1];
   expect(token, 'legacy edits require a newly minted API fixture note').toBeTruthy();
   const localPython = path.resolve('.venv', 'Scripts', 'python.exe');
@@ -172,7 +172,7 @@ function runLegacyFixture(source: Backup, fixtureCase: 'partial' | 'all-skipped'
 export async function shapeLegacySnapshot(
   request: APIRequestContext,
   source: Backup,
-  fixtureCase: 'partial' | 'all-skipped' | 'refused' | 'refused-with-rest' | 'legacy-auto',
+  fixtureCase: 'partial' | 'all-skipped' | 'refused' | 'refused-with-rest' | 'legacy-auto' | 'contents-missing',
 ) {
   runLegacyFixture(source, fixtureCase);
   return detail(request, source.id);

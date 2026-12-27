@@ -50,7 +50,7 @@ def web_server_block() -> str:
     Matched to the two-space closing brace so the four-space `env: { ... }`
     nested inside does not terminate it early.
     """
-    match = re.search(r"\n  webServer:\s*\{(.*?)\n  \},", read(CONFIG), re.DOTALL)
+    match = re.search(r"\n  webServer:\s*run && \{(.*?)\n  \},", read(CONFIG), re.DOTALL)
     assert match is not None, "playwright.config.ts no longer declares a webServer block"
     return match.group(1)
 
@@ -65,11 +65,9 @@ def test_base_url_is_derived_from_the_resolved_port() -> None:
     """One port produces the base URL; it is not spelled out a second time."""
     config = read(CONFIG)
     assert re.search(r"^const port = resolvePort\(\);$", config, re.MULTILINE)
-    assert re.search(
-        r"^const baseURL = process\.env\.PW_BASE_URL \|\| `http://\$\{DEFAULT_HOST\}:\$\{port\}`;$",
-        config,
-        re.MULTILINE,
-    )
+    assert "\nconst serverURL = `http://${DEFAULT_HOST}:${port}`;\n" in config
+    # Only a reused server has another address: that of the gateway in front of it.
+    assert "\nconst baseURL = reused === undefined ? serverURL : reuseURL();\n" in config
 
 
 def test_test_base_url_is_the_shared_binding() -> None:
@@ -94,11 +92,32 @@ def test_web_server_serves_flask_on_the_resolved_port() -> None:
 
 
 def test_web_server_opens_the_parameterized_database() -> None:
-    assert re.search(r"^\s*DB_FILE: e2eDbPath,$", web_server_block(), re.MULTILINE)
-    assert re.search(
-        r"^const e2eDbPath = path\.resolve\($", read(CONFIG), re.MULTILINE
-    ), "the e2e DB path stopped resolving from PW_DB_PATH"
-    assert "process.env.PW_DB_PATH" in read(CONFIG)
+    assert re.search(r"^\s*DB_FILE: run\.database,$", web_server_block(), re.MULTILINE)
+    assert re.search(r"^\s*HT_RUNTIME_DIR: run\.runtime,$", web_server_block(), re.MULTILINE)
+    assert "\nconst run = reused === undefined ? prepareRun() : undefined;\n" in read(CONFIG), (
+        "the e2e DB path stopped coming from the session's isolation run"
+    )
+
+
+def test_a_running_server_is_reused_only_through_the_gateway() -> None:
+    """`webServer` would start one if nothing answers, or accept any that does (#1031)."""
+    config = read(CONFIG)
+    assert re.findall(r"reuseExistingServer: (.*),", config) == ["false"]
+    assert "\nconst reused = isReusing() ? prepareReuse(serverURL) : undefined;\n" in config
+
+
+def test_every_request_names_the_run() -> None:
+    assert "    extraHTTPHeaders: { [RUN_HEADER]: process.env.HT_RUN_ID ?? '' },\n" in use_block()
+
+
+def test_web_server_starts_through_the_run_owner() -> None:
+    block = web_server_block()
+    assert "path.join('scripts', 'run_isolated.py')} serve --seed ${seed}`" in block
+    code = re.sub(r"/\*.*?\*/", "", block, flags=re.DOTALL)
+    assert "app.py" not in code, "the app must not start without a run owner"
+    assert "...process.env" not in code, (
+        "Playwright writes webServer.env to its reports, and the environment holds the run's token"
+    )
 
 
 def test_a_disagreeing_base_url_is_rejected_rather_than_ranked() -> None:
@@ -107,22 +126,27 @@ def test_a_disagreeing_base_url_is_rejected_rather_than_ranked() -> None:
     A precedence rule is something a caller has to remember. A throw is not.
     """
     config = read(CONFIG)
-    assert "PW_BASE_URL (${baseURL}) and the resolved port (${port}) disagree" in config
+    assert "PW_BASE_URL (${declared.origin}) and the resolved port (${port}) disagree" in config
     assert re.search(r"if \(process\.env\.PW_BASE_URL\) \{", config)
 
 
 @pytest.mark.parametrize(
     ("name", "pattern"),
     [
-        ("port", r"^const DEFAULT_PORT = 5000;$"),
+        ("port", r"^const DEFAULT_PORT = 5070;$"),
         ("host", r"^const DEFAULT_HOST = '127\.0\.0\.1';$"),
-        ("database", r"path\.join\('artifacts', 'e2e', 'database\.e2e\.db'\)"),
-        ("artifacts root", r"^const artifactsRoot = process\.env\.TEST_ARTIFACTS_DIR \?\? 'artifacts';$"),
+        (
+            "CI artifacts root",
+            r"^const artifactsRoot = process\.env\.TEST_ARTIFACTS_DIR\n  \?\? \(process\.env\.CI \? 'artifacts' : ",
+        ),
         ("workers", r"^const configuredWorkers = Number\(process\.env\.PW_WORKERS \?\? '1'\);$"),
     ],
 )
 def test_unset_environment_keeps_the_previous_defaults(name: str, pattern: str) -> None:
-    """Parameterizing must not have moved the default for anyone who sets nothing."""
+    """Parameterizing must not have moved the default for anyone who sets nothing.
+
+    The port moved on purpose in #1031: 5000 belongs to the owner's own app.
+    """
     assert re.search(pattern, read(CONFIG), re.MULTILINE), f"the default {name} changed"
 
 
@@ -145,39 +169,30 @@ def test_no_playwright_source_hardcodes_an_origin() -> None:
 
 
 def test_runtime_probe_drives_the_port_it_starts() -> None:
-    """The probe spawns its own Flask, so its readiness poll must match it.
+    """The probe drives only the origin that its own isolated app reports.
 
     This was a real silent defect, not a hypothetical: with the poll pinned to
     5000, a probe run while another checkout held that port succeeded on the
     first attempt, ignored the server it had just spawned, and captured the
-    other worktree's CSS.
+    other worktree's CSS. tests/test_node_script_isolation.py covers the start.
     """
     probe = read(PROBE)
-    assert "const PROBE_PORT = Number(process.env.PW_PORT || DEFAULT_PORT);" in probe
-    assert "HT_PORT: String(PROBE_PORT)," in probe, (
-        "the probe stopped telling its spawned app which port to serve"
+    assert "app = await startIsolatedApp({" in probe
+    assert "await page.goto(`${app.url}${route.path}`" in probe
+    assert not re.search(r"PW_PORT|PW_BASE_URL|https?://|\b5000\b", probe), (
+        "the probe can be pointed at a server it did not start"
     )
-    assert "connect({ host: DEFAULT_HOST, port: PROBE_PORT })" in probe, (
-        "the readiness poll drifted from the port the probe starts"
-    )
-    assert not re.search(r"port: 5000", probe), "a literal port survived in the probe"
 
 
 def test_runtime_probe_proves_its_own_child_answers() -> None:
     """An open port is not identity (#574).
 
-    A foreign server already holding PW_PORT passed readiness while the spawned
-    Flask failed to bind, and a PW_BASE_URL naming another port sent navigation
-    elsewhere. The probe must drive only its own loopback origin, and must see
-    a one-time challenge request in its own child's stderr before measuring.
+    A foreign server already holding the port once passed readiness while the
+    spawned Flask failed to bind. The probe must see a one-time challenge
+    request in its own app's stderr before measuring.
     """
     probe = read(PROBE)
-    assert "const BASE_URL = resolveBaseUrl();" in probe
-    assert "is not the probe's own origin" in probe, "a foreign PW_BASE_URL must throw"
-    assert "stdio: ['ignore', 'ignore', 'pipe']," in probe, (
-        "the child's stderr is the identity evidence and must be piped"
-    )
-    assert "server.stderr.on('data'" in probe, "stderr must be drained for the whole run"
+    assert "onStderr: (chunk) => {" in probe, "the app's stderr is the identity evidence"
     assert "randomBytes(16)" in probe and "/?__probe_identity=" in probe
     assert '`"GET ${challengePath} HTTP/1.1" 200`' in probe
     assert "const serverIdentity = await verifyServerIdentity();" in probe
