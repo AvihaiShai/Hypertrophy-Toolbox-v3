@@ -53,8 +53,14 @@ class Inner:
         # An explicit config also roots node IDs here when TEMP is inside a checkout.
         (self.root / "pytest.ini").write_text("[pytest]\n")
         (self.root / "tests").mkdir()
-        for name in ("__init__.py", "conftest.py", "guard_scheduling.py"):
+        for name in ("__init__.py", "conftest.py", "generation_client.py", "guard_scheduling.py"):
             shutil.copyfile(ROOT / "tests" / name, self.root / "tests" / name)
+        # The client fixture renders Home to pin the generation before its first write.
+        for source in (ROOT / "templates").rglob("*.html"):
+            assert source.resolve() == source and not source.is_symlink()
+            destination = self.root / source.relative_to(ROOT)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, destination)
 
     def write(self, name: str, files: dict[str, str]) -> None:
         folder = self.root / "tests" / name
