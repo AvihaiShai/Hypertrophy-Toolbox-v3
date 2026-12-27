@@ -97,14 +97,26 @@ def _check_request() -> tuple | None:
 
 
 def _report_refusal(response: Response) -> Response:
-    """Answer with a refusal raised inside the route, whatever the route made of it."""
+    """Answer with a refusal raised inside the route, whatever the route made of it.
+
+    A request that wrote nothing or answered an error may only have missed rows that an
+    erase removed, so its generation is compared once more. A success after a checked
+    write stands, even if an erase followed it.
+    """
     guard = write_guard.current()
     write_guard.clear()
-    if guard is None or guard.refusal is None:
+    if guard is None or guard.read_only:
         return response
-    if isinstance(guard.refusal, GenerationUnavailable):
-        return make_response(unavailable_response())
-    return make_response(stale_response())
+    if guard.refusal is not None:
+        unavailable = isinstance(guard.refusal, GenerationUnavailable)
+    elif guard.writes and response.status_code < 400:
+        return response
+    else:
+        current = current_generation()
+        if current == guard.expected:
+            return response
+        unavailable = current is None
+    return make_response(unavailable_response() if unavailable else stale_response())
 
 
 def _clear_guard(_error: BaseException | None) -> None:

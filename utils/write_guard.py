@@ -31,6 +31,8 @@ class WriteGuard:
     read_only: bool = False
     # Kept here because a caller may swallow the exception itself.
     refusal: Exception | None = None
+    # Statements that passed the comparison.
+    writes: int = 0
 
 
 _guard: ContextVar[WriteGuard | None] = ContextVar("write_guard", default=None)
@@ -84,3 +86,4 @@ def before_write(db: DatabaseHandler) -> None:
         # and be checked, not continue in this transaction.
         db.connection.rollback()
         raise
+    guard.writes += 1

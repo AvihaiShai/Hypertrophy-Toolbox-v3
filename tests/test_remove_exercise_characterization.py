@@ -28,6 +28,7 @@ from typing import Any
 
 import pytest
 
+from utils import generation_enforcement
 from utils.database import DatabaseHandler
 
 URL = "/remove_exercise"
@@ -47,6 +48,13 @@ UNLINK_SQL = (
 DELETE_LOGS_SQL = "DELETE FROM workout_log WHERE workout_plan_id = ?"
 DELETE_ROW_SQL = "DELETE FROM user_selection WHERE id = ?"
 REMAINING_SQL = "SELECT id FROM user_selection WHERE routine = ? ORDER BY id"
+# ``utils.write_guard`` compares the generation before every write, on the route's
+# own connection and inside its transaction (#1029).
+GENERATION_CHECK = [
+    "SELECT type, sql FROM main.sqlite_schema WHERE name = 'reset_generation' COLLATE NOCASE "
+    "OR (type = 'trigger' AND tbl_name = 'reset_generation' COLLATE NOCASE)",
+    "SELECT id, typeof(generation), CAST(generation AS BLOB) FROM main.reset_generation LIMIT 2",
+]
 
 # Failure message of every trace equality: the trace text is only measured on
 # Windows, so a mismatch elsewhere names the SQLite and Python it ran on.
@@ -72,7 +80,7 @@ class _Recorder:
 
     The wrappers copy the signatures of ``DatabaseHandler.__init__``,
     ``execute_query``, ``executemany``, ``fetch_one``, ``fetch_all`` and
-    ``__exit__`` (``utils/database.py:286,294-300,372,432,464,514``) and must
+    ``__exit__`` (``utils/database.py:315,334,415,476,508,556``) and must
     change when those do.
     """
 
@@ -90,8 +98,28 @@ class _Recorder:
         orig_all = DatabaseHandler.fetch_all
         orig_exit = DatabaseHandler.__exit__
 
-        def init(self: DatabaseHandler, database_path: str | None = None) -> None:
-            orig_init(self, database_path)
+        # The before_request hook reads the stored generation on a handler of its own,
+        # before the route runs (#1029). That is not the route's work, so only handlers
+        # opened inside that one call are left out. Matching on ``migration=True``
+        # instead would also hide such a handler opened by the route.
+        orig_generation = generation_enforcement.current_generation
+        in_hook_read = False
+
+        def current_generation() -> str | None:
+            nonlocal in_hook_read
+            in_hook_read = True
+            try:
+                return orig_generation()
+            finally:
+                in_hook_read = False
+
+        def init(
+            self: DatabaseHandler, database_path: str | None = None, *, migration: bool = False
+        ) -> None:
+            orig_init(self, database_path, migration=migration)
+            if in_hook_read:
+                rec._by_id.pop(id(self), None)  # an id can be reused after a handler is freed
+                return
             handler = _Handler()
             rec.handlers.append(handler)
             rec._by_id[id(self)] = handler
@@ -128,6 +156,7 @@ class _Recorder:
                 handler.exit_exc.append(exc_type.__name__ if exc_type else None)
             orig_exit(self, exc_type, exc, tb)
 
+        monkeypatch.setattr(generation_enforcement, "current_generation", current_generation)
         monkeypatch.setattr(DatabaseHandler, "__init__", init)
         monkeypatch.setattr(DatabaseHandler, "execute_query", execute_query)
         monkeypatch.setattr(DatabaseHandler, "executemany", executemany)
@@ -411,7 +440,9 @@ class TestStatementScope:
         assert _sql_trace(handler) == [
             "BEGIN IMMEDIATE",
             _bound(SELECT_SQL, n),
+            *GENERATION_CHECK,
             _bound(DELETE_LOGS_SQL, n),
+            *GENERATION_CHECK,
             _bound(DELETE_ROW_SQL, n),
             _bound(REMAINING_SQL, "Push"),
             "COMMIT",
@@ -441,8 +472,11 @@ class TestStatementScope:
         assert _sql_trace(handler) == [
             "BEGIN IMMEDIATE",
             _bound(SELECT_SQL, n),
+            *GENERATION_CHECK,
             _bound(UNLINK_SQL, "SS-A", n),
+            *GENERATION_CHECK,
             _bound(DELETE_LOGS_SQL, n),
+            *GENERATION_CHECK,
             _bound(DELETE_ROW_SQL, n),
             _bound(REMAINING_SQL, "Push"),
             "COMMIT",

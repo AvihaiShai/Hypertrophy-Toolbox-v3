@@ -941,14 +941,18 @@ class TestClearWorkoutPlan:
     ):
         close = DatabaseHandler.close
         observations = []
+        opened_by = None
 
         def probe_lock():
             acquired = _DB_LOCK.acquire(blocking=False)
             if acquired:
                 _DB_LOCK.release()
-            observations.append(acquired)
+            observations.append((opened_by, acquired))
 
         def observe_close(db):
+            nonlocal opened_by
+            # Before the route, the request hook reads the generation on its own handler (#1029).
+            opened_by = "generation read" if db._migration else "route"
             thread = Thread(target=probe_lock, daemon=True)
             thread.start()
             thread.join(5)
@@ -958,7 +962,7 @@ class TestClearWorkoutPlan:
         with monkeypatch.context() as patch:
             patch.setattr(DatabaseHandler, "close", observe_close)
             self._assert_success(client.post("/clear_workout_plan", headers=self.headers))
-        assert observations == [True]
+        assert observations == [("generation read", True), ("route", True)]
         assert self._snapshot() == self._after_clear(populated_plan)
 
 

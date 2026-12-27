@@ -11,6 +11,7 @@ import utils.config
 from tests.generation_client import pinned_client
 from utils import workout_log_service, write_guard
 from utils.database import DatabaseHandler
+from utils.errors import error_response
 from utils.plan_action_transaction import plan_action_transaction
 from utils.reset_generation import GenerationUnavailable, StaleGeneration
 from utils.write_guard import ReadOnlyRequestWrite, guarded_writes
@@ -133,6 +134,64 @@ def test_an_unfinished_read_does_not_block_the_reservation(generation, monkeypat
             independent(INSERT, "d")
             db.execute_query(INSERT, ("e",))
     assert saved() == ["a", "b", "c", "d", "e"]
+
+
+def test_only_checked_writes_are_counted(generation):
+    with guarded_writes(generation) as guard, DatabaseHandler() as db:
+        db.fetch_all("SELECT * FROM user_profile_lifts")
+        db.execute_query("BEGIN IMMEDIATE", commit=False)
+        assert guard.writes == 0
+        db.execute_query(INSERT, ("a",))
+        db.executemany(INSERT, [("b",), ("c",)])
+        assert guard.writes == 2
+        rotate()
+        with pytest.raises(StaleGeneration):
+            db.execute_query(INSERT, ("d",))
+        assert guard.writes == 2
+
+
+REMOVE = "DELETE FROM reset_generation"
+
+
+@pytest.mark.parametrize("writes, answer, change, expected", [
+    (False, 200, rotate, (409, "STALE_GENERATION")),
+    (False, 404, rotate, (409, "STALE_GENERATION")),
+    (True, 500, rotate, (409, "STALE_GENERATION")),
+    (True, 200, rotate, (200, None)),
+    (False, 404, lambda: independent(REMOVE), (503, "GENERATION_UNAVAILABLE")),
+    (True, 500, lambda: independent(REMOVE), (503, "GENERATION_UNAVAILABLE")),
+    (True, 200, lambda: independent(REMOVE), (200, None)),
+    (False, 200, None, (200, None)),
+    (False, 404, None, (404, "FROM_THE_ROUTE")),
+    (True, 500, None, (500, "FROM_THE_ROUTE")),
+], ids=[
+    "nothing-written-stale", "not-found-stale", "error-after-write-stale", "success-after-write-stands",
+    "not-found-unavailable", "error-after-write-unavailable", "success-after-write-stands-unavailable",
+    "nothing-written-current", "not-found-current", "error-after-write-current",
+])
+def test_the_answer_is_rechecked_unless_a_checked_write_succeeded(
+    app, monkeypatch, writes, answer, change, expected
+):
+    def view():
+        if writes:
+            with DatabaseHandler() as db:
+                db.execute_query(INSERT, ("a",))
+        if change:
+            change()
+        if answer == 200:
+            return {"ok": True}
+        return error_response("FROM_THE_ROUTE", "The route's own answer", answer)
+
+    client = pinned_client(app)
+    monkeypatch.setitem(app.view_functions, "workout_plan.clear_workout_plan", view)
+    response = client.post("/clear_workout_plan")
+    assert (response.status_code, response.get_json().get("error", {}).get("code")) == expected
+    assert saved() == (["a"] if writes else [])
+
+
+def test_a_read_only_request_is_not_rechecked(app, raw_client, monkeypatch):
+    monkeypatch.setitem(app.view_functions, "filters.filter_exercises", lambda: (rotate(), ("kept", 404))[1])
+    assert raw_client.post("/filter_exercises", json={}).text == "kept"
 
 
 def test_a_read_only_request_cannot_write(generation):
