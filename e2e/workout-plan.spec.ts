@@ -5071,6 +5071,260 @@ test.describe('Routine Review', () => {
         }
       });
 
+      test.describe('a request that gets no reply (#909)', () => {
+        const READ_TIMEOUT = 'The app did not reply in time. Reload the page to try again.';
+        const WRITE_TIMEOUT = 'The app did not reply in time. Reload the page to check the current data before trying again.';
+        const STARTER_UNCONFIRMED =
+          'Could not confirm whether the Starter Plan was saved. Reload the page and check your plan first.';
+        const requestId = 'req_\\d+_[a-z0-9]+';
+        const finalError = (path: string, method: string) => ({
+          match: new RegExp(`^\\[${requestId}\\] API Error \\(final\\): \\{url: ${escapeRegExp(path)}, method: ${method}, error: Object\\}$`),
+          reason: `fetch-wrapper.js reports the request to ${path} that got no reply`,
+        });
+        const callerError = (prefix: string, message: string) => ({
+          match: new RegExp(`^${prefix}: \\{code: NETWORK_ERROR, message: ${escapeRegExp(message)}, requestId: ${requestId}\\}$`),
+          reason: 'the caller reports the request whose outcome could not be established',
+        });
+        test.use({
+          consoleAllowlist: { expected: [
+            finalError(API_ENDPOINTS.ADD_EXERCISE, 'POST'),
+            finalError(API_ENDPOINTS.GET_WORKOUT_PLAN, 'GET'),
+            finalError('/generate_starter_plan', 'POST'),
+            finalError(API_ENDPOINTS.REMOVE_EXERCISE, 'POST'),
+            callerError('Error adding exercise', WRITE_TIMEOUT),
+            callerError('Error loading workout plan', READ_TIMEOUT),
+            callerError('Error generating plan', WRITE_TIMEOUT),
+            callerError('Error removing exercise', WRITE_TIMEOUT),
+            callerError('Error adding exercise', 'Failed to fetch'),
+            {
+              match: 'Failed to load resource: net::ERR_CONNECTION_RESET',
+              reason: 'Chromium reports the deliberately dropped request to /add_exercise',
+            },
+          ] },
+        });
+
+        // Only the page's timers jump. Requests, the server and Playwright's own waits stay real.
+        async function loadPlanWithClock(page: Page) {
+          await page.clock.install();
+          await loadPlan(page);
+        }
+
+        function sentTo(page: Page, path: string, method: string) {
+          const sent: string[] = [];
+          page.on('request', request => {
+            const { pathname } = new URL(request.url());
+            if (pathname.startsWith(path) && request.method() === method) sent.push(pathname);
+          });
+          return sent;
+        }
+
+        // Keep the first matching request unanswered. The route stays installed, because Playwright
+        // stops intercepting, and so releases a held request, when the last page route expires.
+        async function withhold(page: Page, path: string, method: string) {
+          let capture!: (route: Route) => void;
+          const next = new Promise<Route>(resolve => { capture = resolve; });
+          let taken = false;
+          await page.route('**' + path, route => {
+            if (taken || route.request().method() !== method) return route.fallback();
+            taken = true;
+            capture(route);
+          });
+          return { next };
+        }
+
+        // The request is 30 seconds old at the first check and 46 at the second, on the page's clock.
+        async function crossDeadline(page: Page, pending: () => Promise<void>, expired: () => Promise<void>) {
+          const toast = page.locator(SELECTORS.TOAST_BODY);
+          await test.step('before the deadline the request is still pending', async () => {
+            await page.clock.fastForward(30_000);
+            await pending();
+            await expect(toast).not.toContainText('did not reply in time');
+            await expect(toast).not.toContainText('Could not confirm');
+          });
+          await test.step('after the deadline the caller reports it', async () => {
+            await page.clock.fastForward(16_000);
+            await expired();
+          });
+        }
+
+        test('a plan edit with no reply ends Updating… and the next edit settles', async ({ page }) => {
+          await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+          await loadPlanWithClock(page);
+          const finish = await startPreview(page, false);
+          const posts = sentTo(page, API_ENDPOINTS.ADD_EXERCISE, 'POST');
+          const region = reviewRegion(page);
+          const add = page.locator('#add_exercise_btn');
+          await fillExerciseForm(page, 'Barbell Curl', 2, 'Workout A');
+          const held = await withhold(page, API_ENDPOINTS.ADD_EXERCISE, 'POST');
+          await add.click();
+          const route = await held.next;
+          try {
+            await crossDeadline(page, async () => {
+              await expect(region).toHaveAttribute('data-review-state', 'updating');
+              await expect(region).toContainText('Updating…');
+              await expect(add).toBeDisabled();
+            }, async () => {
+              await expectToast(page, WRITE_TIMEOUT);
+              await expect(region).toHaveAttribute('data-review-state', 'ready');
+              await expect(region).not.toContainText('Updating…');
+              await expect(add).toBeEnabled();
+            });
+          } finally {
+            await route.abort().catch(() => {});
+          }
+          expect(posts, 'the edit is sent once').toHaveLength(1);
+          expect(await planData(page.request), 'the held edit never reached the server').toHaveLength(1);
+          await expectWeekCounts(page, [[LABEL_A, '2']]);
+
+          await submitThroughForm(page, REVIEW_PULL_UPS, 4, 'Workout A');
+          await finish();
+          await expect(planRows(page)).toHaveCount(2);
+          await expectWeekCounts(page, [[LABEL_A, '2']]);
+          await expectWeekText(page, ['14 prescribed sets']);
+          expect(posts, 'only the new edit is sent').toHaveLength(2);
+        });
+
+        test('a dropped connection fails at once with its own message, not as a missing reply', async ({ page }) => {
+          await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+          await loadPlanWithClock(page);
+          const posts = sentTo(page, API_ENDPOINTS.ADD_EXERCISE, 'POST');
+          await fillExerciseForm(page, 'Barbell Curl', 2, 'Workout A');
+          const held = await withhold(page, API_ENDPOINTS.ADD_EXERCISE, 'POST');
+          await page.locator('#add_exercise_btn').click();
+          await (await held.next).abort('connectionreset');
+          await expectToast(page, 'Failed to fetch');
+          await expect(page.locator(SELECTORS.TOAST_BODY)).not.toContainText('did not reply in time');
+          expect(posts).toHaveLength(1);
+          expect(await planData(page.request)).toHaveLength(1);
+        });
+
+        test('a plan read with no reply ends loading, is not retried and the next read renders', async ({ page }) => {
+          await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+          await loadPlanWithClock(page);
+          const reads = sentTo(page, API_ENDPOINTS.GET_WORKOUT_PLAN, 'GET');
+          const loading = page.locator('#global-loading-indicator');
+          const held = await withhold(page, API_ENDPOINTS.GET_WORKOUT_PLAN, 'GET');
+          await startPlanRead(page);
+          const route = await held.next;
+          try {
+            await crossDeadline(page, async () => {
+              await expect(loading).toHaveClass(/\bactive\b/);
+            }, async () => {
+              await expectToast(page, READ_TIMEOUT);
+              await expect(loading).not.toHaveClass(/\bactive\b/);
+              await finishPlanRead(page);
+            });
+            // A GET has two retries left, and their delays have long passed.
+            await page.clock.fastForward(10_000);
+          } finally {
+            await route.abort().catch(() => {});
+          }
+          expect(reads, 'no retry starts after the deadline').toHaveLength(1);
+          await expect(planRows(page).locator('.exercise-name')).toHaveText(REVIEW_BENCH);
+
+          await addPlanRow(page.request, ROUTINE_A, REVIEW_PULL_UPS, { sets: 4 });
+          await page.evaluate(() => (window as unknown as PlanReads).fetchWorkoutPlan());
+          await expect(planRows(page).locator('.exercise-name')).toHaveText([REVIEW_BENCH, REVIEW_PULL_UPS]);
+          expect(reads).toHaveLength(2);
+        });
+
+        test('a Starter Plan with no reply ends its pending state and is generated once', async ({ page }) => {
+          await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+          await loadPlanWithClock(page);
+          const finish = await startPreview(page, false);
+          const posts = sentTo(page, '/generate_starter_plan', 'POST');
+          const modal = page.locator('#generatePlanModal');
+          const submit = modal.locator('#generatePlanSubmit');
+          await moreButton(page).click();
+          await page.locator('#generate-plan-btn').click();
+          await modal.locator('#gen-training-days').selectOption('1');
+          await modal.locator('#gen-overwrite').setChecked(true);
+          const held = await withhold(page, '/generate_starter_plan', 'POST');
+          await submit.click();
+          const route = await held.next;
+          // The server generates and saves the plan. Only its reply is withheld.
+          const reply = await route.fetch();
+          expect(reply.ok()).toBe(true);
+          const saved = await planData(page.request);
+          expect(saved.length).toBeGreaterThan(1);
+          try {
+            await crossDeadline(page, async () => {
+              await expect(submit).toBeDisabled();
+              await expect(submit).toHaveText('Generating...');
+              await expect(weekCount(page, LABEL_A)).toHaveJSProperty('readOnly', true);
+              await expect(reviewRegion(page)).toContainText('Updating…');
+            }, async () => {
+              await expectToast(page, STARTER_UNCONFIRMED);
+              await expect(submit).toBeEnabled();
+              await expect(modal).toBeVisible();
+            });
+          } finally {
+            // The page cancelled the request, so its late reply has nowhere to arrive.
+            await route.abort().catch(() => {});
+          }
+          // The error toast covers the footer's Cancel button.
+          await modal.getByRole('button', { name: 'Close' }).click();
+          await expect(modal).toBeHidden();
+          await page.evaluate(() => (window as unknown as PlanReads).fetchWorkoutPlan());
+          await finish();
+          await expect(planRows(page)).toHaveCount(saved.length);
+          expect(posts, 'the plan is generated once').toHaveLength(1);
+          expect(await planData(page.request), 'the late reply changed nothing').toEqual(saved);
+          const count = weekCounts(page).first();
+          await expect(count).toBeEditable();
+          await commitCount(count, 3);
+          await expect(reviewRegion(page)).toHaveAttribute('data-review-state', 'ready');
+        });
+
+        for (const receipt of [true, false]) {
+          const outcome = receipt ? 'settles from its receipt' : 'stays uncertain without a receipt';
+          test(`a removal that commits with no reply ${outcome}`, async ({ page }) => {
+            await addPlanRow(page.request, ROUTINE_A, REVIEW_BENCH);
+            const [original] = await planData(page.request);
+            await loadPlanWithClock(page);
+            const finish = await startPreview(page, false);
+            await submitThroughForm(page, 'Barbell Curl', 2, 'Workout A');
+            await expect(planRows(page)).toHaveCount(2);
+            const posts = sentTo(page, API_ENDPOINTS.REMOVE_EXERCISE, 'POST');
+            const lookups = sentTo(page, '/api/plan_edits/', 'GET');
+            const held = await withhold(page, API_ENDPOINTS.REMOVE_EXERCISE, 'POST');
+            await planRow(page, original.id).getByRole('button', { name: 'Remove' }).click();
+            const route = await held.next;
+            const headers = await route.request().allHeaders();
+            const editId = headers['x-plan-edit-id'];
+            expect(editId).toMatch(/^[0-9a-f]{32}$/);
+            // Without its edit id the server keeps no receipt, as after a restart.
+            if (!receipt) delete headers['x-plan-edit-id'];
+            expect((await route.fetch({ headers })).ok()).toBe(true);
+            expect((await planData(page.request)).map(row => row.exercise)).toEqual(['Barbell Curl']);
+            try {
+              await crossDeadline(page, async () => {
+                await expect(planRow(page, original.id)).toHaveCount(1);
+                await expect(reviewRegion(page)).toContainText('Updating…');
+                expect(lookups, 'no lookup starts while the removal is pending').toHaveLength(0);
+              }, async () => {
+                await expectToast(page, receipt ? 'Exercise removed successfully' : 'Unable to remove exercise: ' + WRITE_TIMEOUT);
+              });
+            } finally {
+              await route.abort().catch(() => {});
+            }
+            expect(lookups.length, 'the page asks for the receipt').toBeGreaterThan(0);
+            expect(new Set(lookups)).toEqual(new Set(['/api/plan_edits/' + editId]));
+            if (!receipt) {
+              // Nothing confirmed the removal, so the page keeps the row until its next read.
+              await expect(planRow(page, original.id)).toHaveCount(1);
+              await page.evaluate(() => (window as unknown as PlanReads).fetchWorkoutPlan());
+            }
+            await finish();
+            await expect(planRows(page).locator('.exercise-name')).toHaveText('Barbell Curl');
+            // The routine keeps the row that the table had already confirmed, and so its count.
+            await expectWeekCounts(page, [[LABEL_A, '2']]);
+            await expectWeekText(page, ['4 prescribed sets']);
+            expect(posts, 'the removal is never sent again').toHaveLength(1);
+          });
+        }
+      });
+
       for (const closed of [false, true]) {
         const state = closed ? 'closed' : 'open';
 
