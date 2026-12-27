@@ -448,7 +448,10 @@ None of these has a CI job. All but the CSS audit probes were evidence tools for
 | `scripts/css_audit/` browser probes | Each compares two supplied checkouts, or one packet's before and after. Reconsider a CI path when a CSS packet next needs a pinned-browser run. |
 
 The server refuses a write without the current `X-HT-Generation`. `motion/capture.cjs` reads it
-once from Home and sends it on its write. `matrix.cjs` and `ordinary-browser.cjs` send no
+once from Home and sends it on its write. It still cannot capture a revision whose pages check
+their own generation: `watchRequests()` classifies the page's `GET /` check as unplanned and
+blocks it, so the page pauses changes. Extend that classifier, with its own assertions, before
+the next capture. `matrix.cjs` and `ordinary-browser.cjs` send no
 generation header. `e2e/scripts/integrated_review/Copy-QualifiedMatrix.ps1` pins their SHA-256,
 so they need requalification before they run against a revision that enforces the header.
 

@@ -31,6 +31,13 @@ import {
 
 test.beforeAll(({}, { config }) => requireIsolatedFixtureServer(config));
 
+/** The server's refusal for the `refused-with-rest` fixture, whose other rows can still be restored (#819). */
+const PARTLY_REFUSED_MESSAGE =
+  "Backup 'Partly Refused Program' was not restored. Your current plan and workout log were " +
+  'preserved; nothing was changed. 1 row(s) hold execution settings that cannot be restored: ' +
+  'GYM - Full Body - Workout A / Bench Press: execution style "tabata" is not recognized. ' +
+  'The backup itself was left unchanged; it cannot be restored in full until these values are corrected.';
+
 guardedTest.describe('Backup Center left open across Erase All Data (#1029)', () => {
   guardedTest.use({ consoleAllowlist: { expected: [REAL_REFUSAL] } });
 
@@ -131,28 +138,162 @@ guardedTest.describe('Backup Center left open across Erase All Data (#1029)', ()
     expect(writes).toEqual([write]);
   });
 
-  guardedTest('an old rename is refused and the new backup keeps its name', async ({ page }) => {
-    const before = await openOldBackup(page);
-    await page.locator('#backup-detail-edit-name').click();
-    await page.locator('#backup-detail-name-input').fill('Old draft');
-    const after = await eraseAndSaveNew(page, before);
-    const writes = pinnedWrites(page);
-    const write = 'PATCH ' + backupPath(before.id);
+  for (const { field, title } of [
+    { field: 'name', title: 'an old rename is refused and the new backup keeps its name' },
+    { field: 'note', title: 'an old note edit is refused and the new backup keeps its note' },
+  ]) {
+    guardedTest(title, async ({ page }) => {
+      const before = await openOldBackup(page);
+      const edit = async (tab: Page, value: string) => {
+        await tab.locator(`#backup-detail-edit-${field}`).click();
+        await tab.locator(`#backup-detail-${field}-input`).fill(value);
+      };
+      const save = (tab: Page) => tab.locator(`#backup-detail-${field}-save`).click();
+      await edit(page, 'Old draft');
+      const after = await eraseAndSaveNew(page, before);
+      const writes = pinnedWrites(page);
+      const write = 'PATCH ' + backupPath(before.id);
 
-    await expectRefused(page, write, () => page.locator('#backup-detail-name-save').click());
+      await expectRefused(page, write, () => save(page));
+      await checkWarning(page);
+      expect(await detail(page.request, after.id)).toEqual(after);
+      await refreshFromWarning(page);
+      await expect(record(page, after.id)).toContainText('After reset');
+
+      const fresh = await freshBackupPage(page, after);
+      await edit(fresh, 'Edited after reset');
+      const edited = writeReply(fresh, write);
+      await save(fresh);
+      expect((await edited).ok()).toBe(true);
+      expect(await detail(page.request, after.id)).toEqual({ ...after, [field]: 'Edited after reset' });
+      expect(writes).toEqual([write]);
+    });
+  }
+
+  guardedTest('an old Save is refused and adds nothing to the new library', async ({ page }) => {
+    const before = await openOldBackup(page);
+    await page.locator('#backup-center-name').fill('Old draft');
+    await eraseAndSaveNew(page, before);
+    const saved = await library(page.request);
+    const writes = pinnedWrites(page);
+    const write = 'POST ' + backupApi;
+
+    await expectRefused(page, write, () => page.locator('#backup-center-save-submit').click());
     await checkWarning(page);
-    expect(await detail(page.request, after.id)).toEqual(after);
+    expect(await library(page.request)).toEqual(saved);
     await refreshFromWarning(page);
-    await expect(record(page, after.id)).toContainText('After reset');
+    await expect(records(page)).toHaveCount(1);
+    expect(await library(page.request), 'the refresh does not send the draft').toEqual(saved);
+
+    await saveBackup(await page.context().newPage(), 'Saved after the refusal');
+    expect(await library(page.request)).toHaveLength(2);
+    expect(writes).toEqual([write]);
+  });
+
+  guardedTest('a refused save-first sends no restore and keeps the new plan, log and library', async ({ page }) => {
+    const before = await openOldBackup(page);
+    await launchAction(page, 'restore', before);
+    const after = await eraseAndSaveNew(page, before);
+    const { plan, log } = await setPlanAndLog(page.request, [backupRow('Bench Press', 101)]);
+    const saved = await library(page.request);
+    const writes = pinnedWrites(page);
+    const save = 'POST ' + backupApi;
+    const restore = 'POST ' + restorePath(before.id);
+
+    await expectRefused(page, save, () => saveFirst(page).click());
+    await checkWarning(page);
+    await expect(saveFirst(page), 'the snapshot is not reported as saved').toContainText('Save current plan first');
+    // Reach the restore that follows a saved snapshot, although the warning covers its button.
+    await expect(confirm(page)).toHaveAttribute('aria-disabled', 'false');
+    await confirm(page).dispatchEvent('click');
+    await awaitBackupUi(page);
+    await checkWarning(page);
+    await expect(result(page)).toBeHidden();
+    expect(writes, 'the refused save is not followed by a restore').toEqual([save]);
+    expect(await readPlan(page.request)).toEqual(plan);
+    expect(await readLog(page.request)).toEqual(log);
+    expect(await library(page.request)).toEqual(saved);
+    await refreshFromWarning(page);
 
     const fresh = await freshBackupPage(page, after);
-    await fresh.locator('#backup-detail-edit-name').click();
-    await fresh.locator('#backup-detail-name-input').fill('Renamed after reset');
-    const renamed = writeReply(fresh, write);
-    await fresh.locator('#backup-detail-name-save').click();
-    expect((await renamed).ok()).toBe(true);
-    expect(await detail(page.request, after.id)).toEqual({ ...after, name: 'Renamed after reset' });
-    expect(writes).toEqual([write]);
+    await launchAction(fresh, 'restore', after);
+    const snapshot = writeReply(fresh, save);
+    await saveFirst(fresh).click();
+    expect((await snapshot).ok()).toBe(true);
+    await expect(saveFirst(fresh)).toBeDisabled();
+    const restored = writeReply(fresh, restore);
+    await confirm(fresh).click();
+    expect((await restored).ok()).toBe(true);
+    await expect(result(fresh)).toBeVisible();
+    expectPlanRows(await readPlan(page.request), after.items);
+    expect(await readLog(page.request)).toEqual([]);
+    const added = (await library(page.request)).filter(({ id }) => id !== after.id);
+    expect(added).toHaveLength(1);
+    expectPlanRows(plan, (await detail(page.request, added[0].id)).items);
+    expect(writes).toEqual([save]);
+  });
+
+  guardedTest.describe('with rows left out', () => {
+    guardedTest.use({ consoleAllowlist: { expected: [
+      REAL_REFUSAL,
+      ...backupFailureDiagnostics('POST', '/api/backups/[0-9]+/restore', 400, 'Error restoring backup', PARTLY_REFUSED_MESSAGE).expected,
+    ] } });
+
+    /** A backup with one row that cannot be restored, one retired exercise and one good row. */
+    async function partlyRefusedBackup(request: APIRequestContext, name: string) {
+      await setPlan(request, [backupRow('Bench Press', 71)]);
+      const backup = await makeSnapshot(request, name, `Backup acceptance fixture ${randomUUID()}`);
+      return shapeLegacySnapshot(request, backup, 'refused-with-rest');
+    }
+
+    /** The first attempt names the row that cannot be restored. Confirm then means Restore the rest. */
+    async function reachRestoreTheRest(tab: Page, backup: Backup) {
+      await openSettled(tab, ROUTES.BACKUP);
+      await selectBackup(tab, backup);
+      await launchAction(tab, 'restore', backup);
+      const refusal = writeReply(tab, 'POST ' + restorePath(backup.id));
+      await confirm(tab).click();
+      expect((await refusal).status()).toBe(400);
+      await expectRefusedState(tab, backup.name, RESTORE_REST_NOTE);
+    }
+
+    guardedTest('an old Restore the rest is refused and the new plan and log stay', async ({ page }) => {
+      await startEmpty(page.request);
+      const before = await partlyRefusedBackup(page.request, 'Partly Refused Program');
+      const leftOut = { leave_out_item_ids: [inspectLegacySnapshot(before).items[0].id] };
+      await missEraseNotice(page);
+      await reachRestoreTheRest(page, before);
+
+      await eraseInAnotherTab(page);
+      const after = await partlyRefusedBackup(page.request, 'Partly refused after reset');
+      expect(after.id, 'the old request names a backup and a row of the new library').toBe(before.id);
+      expect(inspectLegacySnapshot(after).items[0].id).toBe(leftOut.leave_out_item_ids[0]);
+      const { plan, log } = await setPlanAndLog(page.request, [backupRow('Bench Press', 101)]);
+      const writes = pinnedWrites(page);
+      const bodies = observeWrites(page);
+      const write = 'POST ' + restorePath(before.id);
+
+      await expectRefused(page, write, () => confirm(page).click());
+      await checkWarning(page);
+      expect(bodies.map(({ body }) => body)).toEqual([leftOut]);
+      await expect(result(page)).toBeHidden();
+      expect(await readPlan(page.request)).toEqual(plan);
+      expect(await readLog(page.request)).toEqual(log);
+      expect(await detail(page.request, after.id)).toEqual(after);
+      await refreshFromWarning(page);
+
+      const fresh = await page.context().newPage();
+      await reachRestoreTheRest(fresh, after);
+      const restored = writeReply(fresh, write);
+      await confirm(fresh).click();
+      const response = await restored;
+      expect(response.ok()).toBe(true);
+      expect(response.request().postDataJSON()).toEqual(leftOut);
+      await expect(result(fresh)).toBeVisible();
+      expectPlanRows(await readPlan(page.request), after.items.filter(item => item.exercise === 'Dumbbell Bench Press'));
+      expect(await readLog(page.request)).toEqual([]);
+      expect(writes).toEqual([write]);
+    });
   });
 
   guardedTest('without an erase, an open Delete confirmation still works beside another tab', async ({ page }) => {
@@ -758,12 +899,6 @@ const TOLERATED_CONSOLE_DIAGNOSTIC_BY_ARM: Record<string, string> = {
 /** The server's refusal message for the `refused` fixture (#567); the toast shows it verbatim. */
 const RESTORE_REFUSED_MESSAGE =
   "Backup 'Refused Program' was not restored. Your current plan and workout log were " +
-  'preserved; nothing was changed. 1 row(s) hold execution settings that cannot be restored: ' +
-  'GYM - Full Body - Workout A / Bench Press: execution style "tabata" is not recognized. ' +
-  'The backup itself was left unchanged; it cannot be restored in full until these values are corrected.';
-/** The same refusal for the `refused-with-rest` fixture, whose other rows can still be restored (#819). */
-const PARTLY_REFUSED_MESSAGE =
-  "Backup 'Partly Refused Program' was not restored. Your current plan and workout log were " +
   'preserved; nothing was changed. 1 row(s) hold execution settings that cannot be restored: ' +
   'GYM - Full Body - Workout A / Bench Press: execution style "tabata" is not recognized. ' +
   'The backup itself was left unchanged; it cannot be restored in full until these values are corrected.';

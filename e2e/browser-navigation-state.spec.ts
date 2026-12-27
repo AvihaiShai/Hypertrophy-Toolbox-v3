@@ -14,7 +14,10 @@ import { createBodySnapshot, listBodySnapshots, saveProfile, SNAPSHOT } from './
 import { addGoal, CONTROL_GOALS, DELETE_GOAL, goalRow } from './progression-fixture';
 import { addPlanRow, BENCH, loadPlan, planData, planRows, ROUTINE_A } from './workout-plan-fixture';
 import { test, expect } from './console-guard';
-import { expectedNetworkFailure, observeWrites, openProfile, post, readSuccess, reply, signal } from './profile-state-fixture';
+import {
+  CALIBRATION, dashboard, expectedNetworkFailure, observeWrites, openProfile, post, readSuccess, reply,
+  seedLearnedBench, signal,
+} from './profile-state-fixture';
 import { WEEK_LABELS, WEEK_START, weekChoice, withWeekStart } from './week-start-fixture';
 import { ROUTES, SELECTORS, waitForPageReady } from './fixtures';
 
@@ -194,14 +197,15 @@ test.describe('Browser Navigation Stateless Behavior', () => {
 const GENERATION_HEADER = 'x-ht-generation';
 const UNAVAILABLE = 'Restart the app, then refresh this page before making changes.';
 const PROFILE = '/api/user_profile';
+const UNITS = PROFILE + '/measurement_system';
+const LEARNING = PROFILE + '/calibration_settings';
+const FATIGUE = PROFILE + '/fatigue_context_settings';
 const AGE = '#profile-age';
 const AGE_STATUS = '#profile-demographics-form [data-autosave-status]';
 
-function refusal(status: 409 | 503 = 409) {
-  const code = status === 409 ? 'STALE_GENERATION' : 'GENERATION_UNAVAILABLE';
-  const message = status === 409 ? STALE : UNAVAILABLE;
-  return { status, json: { ok: false, status: 'error', message, error: { code, message, requestId: 'refused' } } };
-}
+const unavailable = { status: 503, json: { ok: false, status: 'error', message: UNAVAILABLE, error: {
+  code: 'GENERATION_UNAVAILABLE', message: UNAVAILABLE, requestId: 'refused',
+} } };
 
 async function eraseAndReplace(request: APIRequestContext) {
   await startEmpty(request);
@@ -306,46 +310,63 @@ test.describe('Generation checks on navigation', () => {
   });
 });
 
-test.describe('Generation refusals', () => {
-  test.use({ consoleAllowlist: { expected: [{
-    match: 'Failed to load resource: the server responded with a status of 409 (Conflict)',
-    reason: 'The page write receives the simulated stale generation response.',
-  }] } });
+test.describe('Starter Plan queue across an erase in another tab', () => {
+  test.use({ consoleAllowlist: { expected: [REAL_REFUSAL] } });
 
-  test('a refused starter prevents an already queued removal and receipt lookup', async ({ page, request }) => {
-    await post(request, '/clear_workout_plan');
-    await addPlanRow(request, ROUTINE_A, BENCH);
-    const original = await planData(request);
-    await loadPlan(page);
-    const submitted = signal();
-    const release = signal();
-    const writes = observeWrites(page, ['/generate_starter_plan', '/remove_exercise']);
+  test('a refused starter stops the removal queued behind it and keeps the new plan', async ({ page }) => {
+    const starter = '/generate_starter_plan';
+    const write = 'POST ' + starter;
+    const generate = async () => {
+      await page.locator('#more-btn').click();
+      await page.locator('#generate-plan-btn').click();
+      await page.locator('#generatePlanSubmit').click();
+    };
+    await startEmpty(page.request);
+    await addPlanRow(page.request, ROUTINE_A, BENCH);
+    const [old] = await planData(page.request);
+    await missEraseNotice(page);
+    await openSettled(page, ROUTES.WORKOUT_PLAN);
+    const writes = pinnedWrites(page);
     const receipts: string[] = [];
     page.on('request', request => {
       if (request.url().includes('/api/plan_edits/')) receipts.push(request.url());
     });
-    await page.route('**/generate_starter_plan', async route => {
+    const submitted = signal();
+    const deliver = signal();
+    // Hold the request in front of the server. The server answers it after the erase.
+    await page.route('**' + starter, async route => {
       submitted.release();
-      await release.reached;
-      await route.fulfill(refusal());
-    });
+      await deliver.reached;
+      await route.continue();
+    }, { times: 1 });
     try {
-      await page.locator('#more-btn').click();
-      await page.locator('#generate-plan-btn').click();
-      await page.locator('#generatePlanSubmit').click();
+      await generate();
       await submitted.reached;
       // Enter the production queue while Starter owns its modal.
       await page.evaluate(id => {
         const app = window as Window & { removeExercise?: (id: number) => Promise<void> };
         void app.removeExercise!(id);
-      }, original[0].id);
-      release.release();
+      }, old.id);
+      const fresh = await eraseInAnotherTab(page);
+      await addPlanRow(page.request, ROUTINE_A, BENCH, { weight: 101 });
+      const saved = await planData(page.request);
+      expect(saved, 'the queued removal names the new row').toMatchObject([{ id: old.id, weight: 101 }]);
+
+      await expectRefused(page, write, async () => deliver.release());
       await checkWarning(page);
-      expect(await planData(request)).toEqual(original);
-      expect(writes.map(write => write.path)).toEqual(['/generate_starter_plan']);
-      expect(receipts).toHaveLength(0);
+      expect(await planData(fresh.request)).toEqual(saved);
+      await refreshFromWarning(page);
+      expect(await planData(fresh.request), 'the refresh does not replay the queue').toEqual(saved);
+      expect(writes).toEqual([write]);
+
+      const accepted = writeReply(page, write);
+      await generate();
+      expect((await accepted).ok()).toBe(true);
+      expect((await planData(fresh.request)).length).toBeGreaterThan(1);
+      expect(writes).toEqual([write, write]);
+      expect(receipts, 'a known refusal needs no receipt lookup').toEqual([]);
     } finally {
-      release.release();
+      deliver.release();
     }
   });
 });
@@ -355,6 +376,8 @@ const surfaces: {
   name: string; route: string; write: string;
   seed: (request: APIRequestContext) => Promise<unknown>;
   read: (page: Page) => Promise<unknown>;
+  /** Bring a loaded page to the point where one more action sends the write. */
+  prepare?: (page: Page) => Promise<unknown>;
   edit: (page: Page) => Promise<unknown>;
 }[] = [{
   name: 'Plan removal', route: ROUTES.WORKOUT_PLAN, write: 'POST /remove_exercise',
@@ -377,6 +400,32 @@ const surfaces: {
   seed: request => post(request, WEEK_START, { week_start: 'sunday' }),
   read: page => storedValues(page, ROUTES.CONFIGURATION, '[name="week_start"]'),
   edit: page => weekChoice(page).selectOption('saturday'),
+}, {
+  name: 'Configuration measurement system', route: ROUTES.CONFIGURATION, write: 'POST ' + UNITS,
+  seed: request => post(request, UNITS, { measurement_system: 'imperial' }),
+  read: async page => Object.entries(await readSuccess<object>(await page.request.get(UNITS))),
+  edit: page => page.locator('[name="measurement_system"]').selectOption('metric'),
+}, {
+  name: 'Configuration learned calibration', route: ROUTES.CONFIGURATION, write: 'POST ' + LEARNING,
+  seed: request => post(request, LEARNING, { mode: 'suggest', allow_related_exercise_learning: true }),
+  read: async page => Object.entries(await readSuccess<object>(await page.request.get(LEARNING))),
+  edit: page => page.locator('[name="allow_related_exercise_learning"]').click(),
+}, {
+  name: 'Configuration fatigue context', route: ROUTES.CONFIGURATION, write: 'POST ' + FATIGUE,
+  seed: request => post(request, FATIGUE, { enabled: true, context_source: 'logged', context_period: 'last_4_weeks' }),
+  read: async page => Object.entries(await readSuccess<object>(await page.request.get(FATIGUE))),
+  edit: page => page.locator('[name="fatigue_context_source"]').selectOption('planned'),
+}, {
+  name: 'Plan learned reset', route: ROUTES.WORKOUT_PLAN, write: 'POST ' + CALIBRATION + '/reset',
+  seed: request => seedLearnedBench(request),
+  read: async page => (await dashboard(page.request)).learned,
+  prepare: async page => {
+    const estimated = reply(page, '/api/user_profile/estimate', 'GET');
+    await page.locator(SELECTORS.EXERCISE_SEARCH).selectOption(BENCH);
+    await estimated;
+    await page.locator('#workout-estimate-trace-toggle').click();
+  },
+  edit: page => page.locator('[data-learned-reset]').click(),
 }, {
   name: 'Body Composition save', route: ROUTES.BODY_COMPOSITION, write: 'POST ' + SNAPSHOT,
   seed: async request => {
@@ -418,12 +467,13 @@ async function storedValues(page: Page, route: string, selector: string) {
 test.describe('Real refusals after an erase in another tab', () => {
   test.use({ consoleAllowlist: { expected: [REAL_REFUSAL] } });
 
-  for (const { name, route, write, seed, read, edit } of surfaces) {
+  for (const { name, route, write, seed, read, prepare, edit } of surfaces) {
     test(name + ' is refused once, keeps the new data and works after a refresh', async ({ page }) => {
       await startEmpty(page.request);
       await seed(page.request);
       await missEraseNotice(page);
       await openSettled(page, route);
+      await prepare?.(page);
       const fresh = await eraseInAnotherTab(page);
       await seed(page.request);
       const saved = await read(fresh);
@@ -442,6 +492,7 @@ test.describe('Real refusals after an erase in another tab', () => {
       expect(await read(fresh), 'the refresh does not replay the edit').toEqual(saved);
       expect(writes).toEqual([write]);
 
+      await prepare?.(page);
       const accepted = writeReply(page, write);
       await edit(page);
       expect((await accepted).ok()).toBe(true);
@@ -482,7 +533,7 @@ test.describe('Generation unavailable', () => {
       await saveProfile(request);
       await openProfile(page);
       const writes = observeWrites(page, [PROFILE]);
-      await page.route('**' + PROFILE, route => route.fulfill(refusal(503)));
+      await page.route('**' + PROFILE, route => route.fulfill(unavailable));
       await page.locator(AGE).fill('35');
       const refresh = await checkWarning(page, UNAVAILABLE);
       await expect(page.locator(AGE_STATUS + ' [data-autosave-retry]')).toBeDisabled();

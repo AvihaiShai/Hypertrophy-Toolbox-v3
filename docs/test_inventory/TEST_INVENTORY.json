@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1093
+      "tests": 1103
     },
     "specs": [
       {
@@ -89,7 +89,7 @@
       {
         "in_required_functional_set": true,
         "spec": "browser-navigation-state.spec.ts",
-        "tests": 25
+        "tests": 29
       },
       {
         "in_required_functional_set": true,
@@ -169,7 +169,7 @@
       {
         "in_required_functional_set": false,
         "spec": "program-backup.spec.ts",
-        "tests": 97
+        "tests": 101
       },
       {
         "in_required_functional_set": true,
@@ -204,7 +204,7 @@
       {
         "in_required_functional_set": true,
         "spec": "user-profile.spec.ts",
-        "tests": 60
+        "tests": 66
       },
       {
         "in_required_functional_set": true,
@@ -253,10 +253,10 @@
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1401
+    "total_tests": 1415
   },
   "pytest": {
-    "collected_deterministic": 8048,
+    "collected_deterministic": 8067,
     "deterministic_files": 209,
     "environment_dependent_files": [
       {
@@ -607,7 +607,7 @@
       },
       {
         "file": "tests/test_generation_enforcement.py",
-        "tests": 74
+        "tests": 78
       },
       {
         "file": "tests/test_generation_route_matrix.py",
@@ -711,7 +711,7 @@
       },
       {
         "file": "tests/test_plan_edit_receipts.py",
-        "tests": 37
+        "tests": 52
       },
       {
         "file": "tests/test_plan_generator.py",

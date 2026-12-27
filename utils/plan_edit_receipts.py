@@ -7,8 +7,10 @@ that was sent. A failed or rolled-back edit leaves nothing.
 Receipts live in this process only. A restart, ``ttl`` seconds or ``limit`` newer
 receipts remove one, so ``unknown`` never means that an edit failed.
 
-A receipt belongs to the reset generation of its request. After an erase it is
-``unknown``, even when it was saved late, because its edit no longer exists.
+Every entry, pending or committed, belongs to the reset generation of its request
+and is visible to that generation only. After an erase an older edit is therefore
+``unknown``, even if it is still running or saves its response late. Requests of
+different generations may use the same id without affecting each other's entry.
 """
 import re
 from collections import OrderedDict
@@ -29,7 +31,7 @@ UNKNOWN = "unknown"
 
 
 class EditIdReused(Exception):
-    """The id already names a running or committed edit."""
+    """The id already names a running or committed edit of the same generation."""
 
 
 class Receipt(NamedTuple):
@@ -41,9 +43,13 @@ def is_valid_edit_id(edit_id: str) -> bool:
     return _EDIT_ID.fullmatch(edit_id) is not None
 
 
+class _Key(NamedTuple):
+    generation: Optional[str]
+    edit_id: str
+
+
 class _Committed(NamedTuple):
     expires: float
-    generation: Optional[str]
     response: dict[str, Any]
 
 
@@ -56,17 +62,17 @@ class PlanEditReceipts:
         self._clock = clock
         self._lock = Lock()
         # One entry per running request, removed when that request ends.
-        self._pending: set[str] = set()
+        self._pending: set[_Key] = set()
         # Oldest first: every receipt is appended with a later expiry.
-        self._committed: OrderedDict[str, _Committed] = OrderedDict()
+        self._committed: OrderedDict[_Key, _Committed] = OrderedDict()
 
     def _drop_expired(self) -> None:
         now = self._clock()
         while self._committed:
-            edit_id, saved = next(iter(self._committed.items()))
+            key, saved = next(iter(self._committed.items()))
             if saved.expires > now:
                 return
-            del self._committed[edit_id]
+            del self._committed[key]
 
     @contextmanager
     def track(
@@ -81,11 +87,12 @@ class PlanEditReceipts:
             yield lambda response: None
             return
 
+        key = _Key(generation, edit_id)
         with self._lock:
             self._drop_expired()
-            if edit_id in self._pending or edit_id in self._committed:
+            if key in self._pending or key in self._committed:
                 raise EditIdReused(edit_id)
-            self._pending.add(edit_id)
+            self._pending.add(key)
 
         pending = True
 
@@ -94,9 +101,9 @@ class PlanEditReceipts:
             saved = deepcopy(response)
             with self._lock:
                 self._drop_expired()
-                self._pending.remove(edit_id)
+                self._pending.remove(key)
                 pending = False
-                self._committed[edit_id] = _Committed(self._clock() + self._ttl, generation, saved)
+                self._committed[key] = _Committed(self._clock() + self._ttl, saved)
                 while len(self._committed) > self._limit:
                     self._committed.popitem(last=False)
 
@@ -104,27 +111,28 @@ class PlanEditReceipts:
             yield save
         finally:
             # After save, the receipt may already have expired or been evicted
-            # and another request may own this id.
+            # and another request may own this key.
             if pending:
                 with self._lock:
-                    self._pending.remove(edit_id)
+                    self._pending.remove(key)
 
     def lookup(self, edit_id: str, generation: Optional[str] = None) -> Receipt:
-        """Pass the database's current generation. A receipt of another one is unknown."""
+        """Pass the database's current generation. An edit of another one is unknown."""
+        key = _Key(generation, edit_id)
         with self._lock:
             self._drop_expired()
-            if edit_id in self._pending:
+            if key in self._pending:
                 return Receipt(PENDING)
-            saved = self._committed.get(edit_id)
-            if saved is not None and saved.generation == generation:
+            saved = self._committed.get(key)
+            if saved is not None:
                 return Receipt(COMMITTED, deepcopy(saved.response))
             return Receipt(UNKNOWN)
 
     def retire(self, generation: Optional[str]) -> None:
         """Drop the receipts of an erased generation. Call only after the erase committed."""
         with self._lock:
-            for edit_id in [key for key, saved in self._committed.items() if saved.generation == generation]:
-                del self._committed[edit_id]
+            for key in [key for key in self._committed if key.generation == generation]:
+                del self._committed[key]
 
 
 plan_edit_receipts = PlanEditReceipts()

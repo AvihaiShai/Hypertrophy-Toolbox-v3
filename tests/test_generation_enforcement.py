@@ -6,6 +6,7 @@ stored generation.
 """
 from __future__ import annotations
 
+import json
 import re
 import shutil
 from pathlib import Path
@@ -14,6 +15,7 @@ from uuid import uuid4
 import pytest
 
 import utils.config
+from tests.app_factory_support import ROOT, probe_env, run_python
 from tests.generation_client import pinned_client
 from utils.auto_backup import AUTO_BACKUP_KEEP
 from utils.database import DatabaseHandler
@@ -33,6 +35,9 @@ READ_ONLY = {
 }
 FIRST_PROFILE = {"gender": "M", "age": 34, "height_cm": 180, "weight_kg": 80}
 SECOND_PROFILE = {"gender": "F", "age": 40, "height_cm": 165, "weight_kg": 60}
+PLAN = "SELECT exercise, weight FROM user_selection ORDER BY exercise"
+LOG = "SELECT exercise, planned_weight FROM workout_log ORDER BY exercise"
+AGES = "SELECT age FROM user_profile"
 
 
 def state():
@@ -79,15 +84,29 @@ def save_backup(client, name):
     return assert_ok(client.post("/api/backups", json={"name": name}))["data"]["id"]
 
 
+def save_then_change_and_log_a_plan(client, *exercises):
+    """Backup 1 holds weight 85. The plan and the log hold 101."""
+    for exercise in exercises:
+        assert_ok(client.post("/add_exercise", json={
+            "routine": "Push", "exercise": exercise, "sets": 3, "min_rep_range": 6,
+            "max_rep_range": 8, "rir": 2, "weight": 85,
+        }))
+    assert save_backup(client, "After reset") == 1
+    for plan in rows("SELECT id FROM user_selection"):
+        assert_ok(client.post("/update_exercise", json={"id": plan["id"], "updates": {"weight": 101}}))
+    assert_ok(client.post("/export_to_workout_log"))
+
+
 # --- A page that was open before the erase -----------------------------------------
 
 
 @pytest.mark.parametrize("method, url, body", [
     ("DELETE", "/api/backups/1", None),
     ("PATCH", "/api/backups/1", {"name": "Renamed", "note": "From the old page"}),
+    ("PATCH", "/api/backups/1", {"note": "From the old page"}),
     ("POST", "/api/backups", {"name": "From the old page"}),
     ("POST", "/api/backups/1/restore", {}),
-], ids=["delete", "rename", "create", "restore"])
+], ids=["delete", "rename", "note-only", "create", "restore"])
 def test_old_page_cannot_touch_the_backup_that_reused_its_id(app, method, url, body):
     old_page = pinned_client(app)
     assert save_backup(old_page, "Before reset") == 1
@@ -118,15 +137,7 @@ def test_old_page_cannot_restore_over_the_new_plan_and_log(app, exercise_factory
     assert save_backup(old_page, "Before reset") == 1
     assert_ok(erase(pinned_client(app)))
 
-    fresh = pinned_client(app)
-    assert_ok(fresh.post("/add_exercise", json={
-        "routine": "Push", "exercise": "Bench Press", "sets": 3, "min_rep_range": 6,
-        "max_rep_range": 8, "rir": 2, "weight": 85,
-    }))
-    assert save_backup(fresh, "After reset") == 1
-    (plan,) = rows("SELECT id FROM user_selection")
-    assert_ok(fresh.post("/update_exercise", json={"id": plan["id"], "updates": {"weight": 101}}))
-    assert_ok(fresh.post("/export_to_workout_log"))
+    save_then_change_and_log_a_plan(pinned_client(app), "Bench Press")
     before = state()
 
     assert_refused(old_page.post("/api/backups/1/restore", json={}), STALE)
@@ -138,6 +149,70 @@ def test_old_page_cannot_restore_over_the_new_plan_and_log(app, exercise_factory
     assert_ok(pinned_client(app).post("/api/backups/1/restore", json={}))
     assert rows("SELECT weight FROM user_selection") == [{"weight": 85}]
     assert rows("SELECT id FROM workout_log") == []
+
+
+def test_old_page_cannot_restore_the_rest_of_a_backup_that_reused_its_id(app, exercise_factory):
+    """Both backups refuse the same item ID, so the old confirmation would fit the new one."""
+    names = [exercise_factory("Bench Press"), exercise_factory("Squat")]
+
+    def refuse_squat(client):
+        run("UPDATE program_backup_items SET execution_style = 'broken' WHERE exercise = 'Squat'")
+        refused = client.post("/api/backups/1/restore", json={})
+        assert refused.status_code == 400, refused.text
+        assert refused.get_json()["error"]["reason"] == "RESTORE_REFUSED"
+        return {"leave_out_item_ids": refused.get_json()["error"]["refused_item_ids"]}
+
+    old_page = pinned_client(app)
+    save_then_change_and_log_a_plan(old_page, *names)
+    the_rest = refuse_squat(old_page)
+    assert_ok(erase(pinned_client(app)))
+    fresh = pinned_client(app)
+    save_then_change_and_log_a_plan(fresh, *names)
+    assert refuse_squat(fresh) == the_rest
+    before = state()
+
+    assert_refused(old_page.post("/api/backups/1/restore", json=the_rest), STALE)
+
+    assert state() == before
+    assert rows(PLAN) == [{"exercise": name, "weight": 101} for name in names]
+    assert rows(LOG) == [{"exercise": name, "planned_weight": 101} for name in names]
+    restored = assert_ok(pinned_client(app).post("/api/backups/1/restore", json=the_rest))["data"]
+    assert (restored["restored_count"], [row["exercise"] for row in restored["invalid"]]) == (1, ["Squat"])
+    assert rows(PLAN) == [{"exercise": "Bench Press", "weight": 85}]
+    assert rows(LOG) == []
+
+
+def test_old_page_cannot_save_the_plan_first_and_then_restore(app, exercise_factory):
+    """The two writes of the Backup Center, also if a client ignored the first refusal."""
+    exercise_factory("Bench Press")
+    snapshot = {
+        "name": "Pre-restore snapshot (2026-12-27 10:00:00)",
+        "note": "Manual snapshot of the current workout plan before restore.",
+    }
+    backups = "SELECT id, name FROM program_backups ORDER BY id"
+    old_page = pinned_client(app)
+    save_then_change_and_log_a_plan(old_page, "Bench Press")
+    assert_ok(erase(pinned_client(app)))
+    save_then_change_and_log_a_plan(pinned_client(app), "Bench Press")
+    before = state()
+
+    assert_refused(old_page.post("/api/backups", json=snapshot), STALE)
+    assert state() == before
+    assert_refused(old_page.post("/api/backups/1/restore", json={}), STALE)
+
+    assert state() == before
+    assert rows(backups) == [{"id": 1, "name": "After reset"}]
+    assert rows(PLAN) == [{"exercise": "Bench Press", "weight": 101}]
+    assert rows(LOG) == [{"exercise": "Bench Press", "planned_weight": 101}]
+
+    fresh = pinned_client(app)
+    assert assert_ok(fresh.post("/api/backups", json=snapshot))["data"]["id"] == 2
+    assert [backup["id"] for backup in assert_ok(fresh.get("/api/backups"))["data"]] == [2, 1]
+    assert_ok(fresh.post("/api/backups/1/restore", json={}))
+    assert rows(backups) == [{"id": 1, "name": "After reset"}, {"id": 2, "name": snapshot["name"]}]
+    assert rows("SELECT weight FROM program_backup_items WHERE backup_id = 2") == [{"weight": 101}]
+    assert rows(PLAN) == [{"exercise": "Bench Press", "weight": 85}]
+    assert rows(LOG) == []
 
 
 def test_old_page_cannot_overwrite_the_new_profile(app):
@@ -168,22 +243,112 @@ def test_receipt_from_before_the_erase_is_unknown_afterwards(app, workout_plan_f
         assert assert_ok(reader.get(lookup))["data"] == {"state": "unknown", "response": None}
 
 
-def test_restart_keeps_a_page_valid_until_the_next_erase(app):
-    from app import create_app
+# --- Restart ------------------------------------------------------------------------
 
-    page = pinned_client(app)
-    restarted = create_app(config_overrides={"TESTING": True})
+
+def stored_generation():
+    (row,) = rows("SELECT generation FROM reset_generation")
+    return row["generation"]
+
+
+@pytest.fixture
+def live_database(monkeypatch, tmp_path):
+    """No file yet: the first startup seeds it. Everything patched here is restored."""
+    database = tmp_path / "live" / "database.db"
+    monkeypatch.setenv("DB_FILE", str(database))
+    monkeypatch.setenv("HT_RUNTIME_DIR", str(tmp_path / "runtime"))
+    monkeypatch.setattr(utils.config, "DB_FILE", str(database))
+    return database
+
+
+@pytest.fixture
+def start_app(live_database):
+    from app import create_app
+    from utils.runtime_init import _reset_for_tests, init_runtime
+
+    def start(*, seeded=False):
+        _reset_for_tests()
+        outcome = init_runtime(db_file=str(live_database))
+        assert Path(outcome.database_path).resolve() == live_database.resolve()
+        assert (outcome.already_initialized, outcome.seeded) == (False, seeded)
+        return create_app(config_overrides={"TESTING": True})
+
+    try:
+        yield start
+    finally:
+        _reset_for_tests()
+
+
+def test_real_startup_keeps_the_generation_so_only_an_erase_ends_a_page(start_app):
+    page = pinned_client(start_app(seeded=True))
+    original = page.environ_base["HTTP_X_HT_GENERATION"]
+    assert_ok(page.post("/api/user_profile", json=FIRST_PROFILE))
+
+    restarted = start_app()
+    assert stored_generation() == original
     same_page = restarted.test_client()
-    same_page.environ_base["HTTP_X_HT_GENERATION"] = page.environ_base["HTTP_X_HT_GENERATION"]
-    assert_ok(same_page.post("/api/user_profile", json=FIRST_PROFILE))
-    assert rows("SELECT age FROM user_profile") == [{"age": 34}]
+    same_page.environ_base["HTTP_X_HT_GENERATION"] = original
+    assert_ok(same_page.post("/api/user_profile", json=SECOND_PROFILE))
+    assert rows(AGES) == [{"age": 40}]
 
     assert_ok(erase(pinned_client(restarted)))
+    rotated = stored_generation()
+    assert rotated != original
+    restarted = start_app()
+    assert stored_generation() == rotated
+    same_page = restarted.test_client()
+    same_page.environ_base["HTTP_X_HT_GENERATION"] = original
     before = state()
-    for client in (page, same_page):
-        assert_refused(client.post("/api/user_profile", json=FIRST_PROFILE), STALE)
+    assert_refused(same_page.post("/api/user_profile", json=FIRST_PROFILE), STALE)
     assert state() == before
-    assert rows("SELECT age FROM user_profile") == []
+    assert rows(AGES) == []
+
+    assert_ok(pinned_client(restarted).post("/api/user_profile", json=FIRST_PROFILE))
+    assert rows(AGES) == [{"age": 34}]
+
+
+# One app process without a web server: a real startup, then the given requests in order.
+APP_PROCESS = """
+import json, sys
+from app import create_app
+from utils.runtime_init import init_runtime
+
+init_runtime()
+client = create_app().test_client()
+replies = []
+for generation, url, body in json.loads(sys.argv[1]):
+    headers = {"X-HT-Generation": generation or client.get("/").headers["X-HT-Generation"]}
+    reply = client.post(url, json=body, headers=headers)
+    error = reply.get_json().get("error") or {}
+    replies.append([reply.status_code, error.get("code"), error.get("message")])
+print(json.dumps(replies))
+"""
+
+
+def test_page_outlives_the_app_process_until_an_erase(live_database, tmp_path):
+    env = probe_env(DB_FILE=str(live_database), HT_RUNTIME_DIR=str(tmp_path / "runtime"), PYTHONPATH=str(ROOT))
+
+    def app_process(*requests):
+        output = run_python(tmp_path, ["-c", APP_PROCESS, json.dumps(requests)], env)
+        return [tuple(reply) for reply in json.loads(output.splitlines()[-1])]
+
+    ok = (200, None, None)
+    assert app_process((None, "/api/user_profile", FIRST_PROFILE)) == [ok]
+    original = stored_generation()
+
+    assert app_process((original, "/api/user_profile", SECOND_PROFILE)) == [ok]
+    assert stored_generation() == original
+    assert rows(AGES) == [{"age": 40}]
+
+    assert app_process((None, "/erase-data", ERASE_BODY)) == [ok]
+    rotated = stored_generation()
+    assert rotated != original
+    before = state()
+    assert app_process((original, "/api/user_profile", FIRST_PROFILE)) == [STALE]
+    assert state() == before
+    assert app_process((None, "/api/user_profile", FIRST_PROFILE)) == [ok]
+    assert rows(AGES) == [{"age": 34}]
+    assert stored_generation() == rotated
 
 
 # --- The header ---------------------------------------------------------------------
