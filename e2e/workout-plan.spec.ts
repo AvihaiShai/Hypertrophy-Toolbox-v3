@@ -557,6 +557,8 @@ test.describe('Workout Plan Page', () => {
   test('catalog captions follow both views for distinct parts and groups', async ({ page }) => {
     const cases = [
       ['Cable Neck Flexion', 'Primary', 'Neck', 'Neck'],
+      ['Barbell Situp', 'Primary', 'Abs', 'Upper / Lower Abdominals'],
+      ['Barbell Curtsy Lunge', 'Primary', 'Quads', 'Quadriceps'],
       ['Cable Hip Adduction', 'Primary', 'Adductors', 'Hip Adductors'],
       ['Barbell Hip Thrust', 'Tertiary', 'Lower Back', 'Erector Spinae'],
       ['TRX Y Raise', 'Tertiary', 'Middle Traps', 'Middle Trapezius'],
@@ -573,6 +575,9 @@ test.describe('Workout Plan Page', () => {
           .toHaveText(advanced ? scientific : simple);
       }
     }
+    const lunge = planRows(page).filter({ hasText: 'Barbell Curtsy Lunge' });
+    await expect(lunge.locator('[data-label="Secondary Muscle"] .plan-group-value')).toHaveText('Gluteus Maximus');
+    await expect(lunge.locator('[data-label="Isolated Muscles"] .plan-group-value')).toHaveText('Gluteus Medius');
     await filterToggle(page).click();
     const response = page.waitForResponse(result => new URL(result.url()).pathname === '/filter_exercises');
     await page.locator('#tertiary_muscle_group').selectOption({ label: 'Erector Spinae' }, { force: true });

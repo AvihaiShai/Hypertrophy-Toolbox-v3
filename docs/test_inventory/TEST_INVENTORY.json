@@ -4597,6 +4597,10 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "Scientific detail on the Plan table > renders exercise details as literal catalog text"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
         "name": "grouped Plan table cells > edits Min Rep inside the Reps cell under its own label and saves only that field"
       },
       {
@@ -4815,11 +4819,11 @@
         "file": "static/js/modules/__tests__/workout-plan-state.test.js"
       },
       {
-        "cases": 25,
+        "cases": 26,
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 891,
+    "total_cases": 892,
     "total_files": 33
   }
 }

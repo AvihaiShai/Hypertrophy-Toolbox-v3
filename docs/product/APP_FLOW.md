@@ -283,8 +283,8 @@ Known catalog aliases match regardless of case or surrounding whitespace. The pi
 unknown spellings with a catalog suffix. Selecting one sends `{"kind":"raw","value":"…"}`
 for that field and matches the stored text exactly. An individual role or an isolated label that shares a group key sends `{"kind":"label","value":"…"}` to
 match that label and its aliases alone. The response still contains exercise names.
-Equipment filters and the generator share the same vocabulary, including Kettlebells for
-`kettlebell`. Reading the picker, calculating totals and restarting with the same seed leave
+Equipment filters and the generator both recognize `kettlebell` as Kettlebells. The picker
+also accepts Medicine Ball and BOSU Ball alongside their underscored spellings. Reading the picker, calculating totals and restarting with the same seed leave
 both catalog tables untouched. Weekly and session summaries combine equivalent muscle names
 and retain each role’s weight. Volume progress and fatigue retain their own credit rules.
 

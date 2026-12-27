@@ -6,6 +6,7 @@ vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
 vi.mock('../fetch-wrapper.js', () => ({ api: { get: vi.fn(), post: vi.fn() } }));
 vi.mock('../workout-plan-events.js', () => ({ notifyVolumeAffectingPlanChange: vi.fn() }));
 vi.mock('../workout-plan-media.js', () => ({
+    initializeWorkoutPlanMedia: vi.fn(),
     appendExerciseVideoButton: vi.fn(),
     buildExerciseThumbnailHtml: vi.fn(() => ''),
     refreshExerciseMedia: vi.fn(),
@@ -161,6 +162,21 @@ describe('Scientific detail on the Plan table', () => {
 
     it('never matches Lateral Head Triceps to Latissimus Dorsi by substring', () => {
         expect(transformMuscleDisplay('Latissimus Dorsi', 'primary', 'Lateral Head Triceps')).toBe('Latissimus Dorsi');
+    });
+
+    it('renders exercise details as literal catalog text', async () => {
+        // The optional exercise-details host used by updateExerciseDetails.
+        const host = document.createElement('div');
+        host.id = 'exercise-details';
+        document.body.appendChild(host);
+        const { updateExerciseDetails } = await import('../workout-plan.js');
+        api.get.mockResolvedValueOnce({ data: {
+            primary_muscle_group: 'Triceps', advanced_isolated_muscles: 'Lateral Head Triceps',
+            secondary_muscle_group: 'Other <custom>', equipment: 'Plate <small>',
+        } });
+        await updateExerciseDetails('Press');
+        expect([...host.querySelectorAll('.detail-value')].map(cell => cell.textContent))
+            .toEqual(['Lateral Head Triceps', 'Other <custom>', 'Plate <small>', 'N/A', 'N/A', 'N/A']);
     });
 
     it('matches whole detail tokens across semicolons and commas', () => {

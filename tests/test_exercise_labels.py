@@ -534,8 +534,16 @@ def test_page_vocabulary_matches_the_approved_views(client):
         entry = data["roles"][role]
         assert entry["group"] == parent
         assert (data["groups"][parent]["label"] if parent else role) == simple
-        assert entry["scientific"] == transform_muscle_value(role, "advanced") == scientific
+        assert entry["scientific"] == scientific
+        export = "Rectus Femoris / Outer Quadricep" if role == "Quadriceps" else scientific
+        assert transform_muscle_value(role, "advanced") == export
         assert all(data["isolated"][key]["group"] == parent for key in entry["details"])
+    # These roles keep their Scientific group caption even when the row has
+    # more specific details. Those still appear in the isolated-muscle list.
+    for role in ("Rectus Abdominis", "Core", "Upper Chest"):
+        assert data["roles"][role]["details"] == [], role
+    assert set(data["roles"]["Forearms"]["details"]) == {"wrist-flexors", "wrist-extensors"}
+    assert set(data["roles"]["Abs/Core"]["details"]) == {"lower-abdominals", "upper-abdominals"}
     assert data["roleAliases"]["erectors"] == "Erector Spinae"
     assert transform_muscle_value("Erectors", "advanced") == "Erector Spinae"
 
