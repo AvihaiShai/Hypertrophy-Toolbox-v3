@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from threading import Barrier, Event
 from time import monotonic, sleep
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
@@ -35,6 +36,10 @@ class _Clock:
 def _commit(store: PlanEditReceipts, edit_id: str, response: dict = REPLY) -> None:
     with store.track(edit_id) as save:
         save(response)
+
+
+def _erase(client):
+    return client.post("/erase-data", json={"confirm": "ERASE_ALL_DATA"})
 
 
 def test_an_edit_is_pending_until_its_response_is_saved():
@@ -162,6 +167,34 @@ def test_parallel_edits_keep_the_store_bounded_and_separate():
     assert not store._pending
 
 
+def test_a_receipt_answers_only_for_its_own_generation():
+    store = PlanEditReceipts()
+    with store.track("a", "old") as save:
+        # A running edit is pending for everyone. Its outcome is not known yet.
+        assert store.lookup("a", "new") == ("pending", None)
+        save(REPLY)
+    assert store.lookup("a", "old") == ("committed", REPLY)
+    for other in ("new", None):
+        assert store.lookup("a", other) == ("unknown", None)
+    _commit(store, "b")
+    assert store.lookup("b", "old") == ("unknown", None)
+
+
+def test_retiring_a_generation_drops_only_its_committed_receipts():
+    store = PlanEditReceipts()
+    with store.track("running", "old") as save:
+        for edit_id, generation in (("a", "old"), ("b", "new"), ("c", "old")):
+            with store.track(edit_id, generation) as save_other:
+                save_other(REPLY)
+        store.retire("old")
+        assert list(store._committed) == ["b"]
+        assert store.lookup("running", "old").state == "pending"
+        # The erase has committed. This reply arrives too late to be true.
+        save(REPLY)
+    assert store.lookup("running", "new") == ("unknown", None)
+    assert store.lookup("b", "new") == ("committed", REPLY)
+
+
 @pytest.mark.parametrize("edit_id, valid", [
     ("a" * 16, True), ("A-b_9" * 4, True), ("a" * 64, True),
     ("a" * 15, False), ("a" * 65, False), ("", False), ("a" * 16 + "\n", False),
@@ -180,7 +213,7 @@ class TestLookupRoute:
 
     def test_pending_then_the_saved_response(self, client):
         edit_id = uuid4().hex
-        with plan_edit_receipts.track(edit_id) as save:
+        with plan_edit_receipts.track(edit_id, client.environ_base["HTTP_X_HT_GENERATION"]) as save:
             assert client.get(f"/api/plan_edits/{edit_id}").get_json()["data"] == {
                 "state": "pending", "response": None}
             save(REPLY)
@@ -320,6 +353,43 @@ class TestRemoveExerciseReceipt:
         assert reply.status_code == 200
         assert self._receipt(client, edit_id) == {
             "state": "committed", "response": reply.get_json()}
+
+    def test_a_receipt_saved_after_the_erase_is_unknown(self, app, client, rows, monkeypatch):
+        edit_id = uuid4().hex
+        remove = workout_plan_service.remove_plan_exercise
+        erased = []
+
+        def remove_then_erase(exercise_id):
+            removed = remove(exercise_id)  # committed, but its receipt is not saved yet
+            with ThreadPoolExecutor(1) as pool:
+                erased.append(pool.submit(_erase, pinned_client(app)).result(timeout=30))
+            return removed
+
+        monkeypatch.setattr(workout_plan_service, "remove_plan_exercise", remove_then_erase)
+        reply = self._remove(client, rows[0], edit_id)
+        assert [response.status_code for response in erased] == [200]
+        assert reply.status_code == 200
+        assert edit_id in plan_edit_receipts._committed
+        assert self._receipt(client, edit_id) == {"state": "unknown", "response": None}
+
+    def test_a_rolled_back_erase_keeps_the_receipt(self, client, rows, monkeypatch):
+        edit_id = uuid4().hex
+        reply = self._remove(client, rows[0], edit_id)
+        with monkeypatch.context() as patch:
+            patch.setattr("app.erase_user_data", Mock(side_effect=RuntimeError("injected failure")))
+            failed = _erase(client)
+        assert failed.get_json()["error"]["code"] == "ERASE_ROLLED_BACK"
+        assert self._receipt(client, edit_id) == {"state": "committed", "response": reply.get_json()}
+
+        assert _erase(client).status_code == 200
+        assert edit_id not in plan_edit_receipts._committed
+        assert self._receipt(client, edit_id) == {"state": "unknown", "response": None}
+
+    def test_an_unavailable_generation_matches_no_receipt(self, client, rows, clean_db):
+        edit_id = uuid4().hex
+        assert self._remove(client, rows[0], edit_id).status_code == 200
+        clean_db.execute_query("DELETE FROM reset_generation")
+        assert self._receipt(client, edit_id) == {"state": "unknown", "response": None}
 
     @pytest.mark.parametrize("order", ["before", "after"])
     def test_the_receipt_tells_a_surviving_routine_from_a_recreated_one(

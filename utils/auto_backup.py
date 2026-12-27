@@ -14,8 +14,10 @@ from pathlib import Path
 import utils.config
 from utils.database import DatabaseHandler, QUARANTINE_MARKER, QUARANTINE_STAMP_FORMAT, sqlite_file_uri
 from utils.db_isolation import DatabaseIsolationError, require_database
+from utils.erase import IncompleteDatabase, NoDatabase, require_user_tables
 from utils.logger import get_logger
 from utils.plan_action_transaction import plan_action_transaction
+from utils.reset_generation import GenerationUnavailable, StaleGeneration, check_generation
 from utils.runtime_migration import MigrationError, assert_sound
 from utils.runtime_paths import publish_without_overwrite
 from utils.schema_registry import OWNED_TABLES_DROP_ORDER
@@ -229,8 +231,12 @@ def create_startup_backup(*, require_user_data: bool = False) -> Path | None:
 
 
 @contextmanager
-def prepare_erase() -> Iterator[tuple[DatabaseHandler | None, Path | SnapshotSkip]]:
-    """Hold the writer reservation from the user-data check through the last delete."""
+def prepare_erase(expected: str | None) -> Iterator[tuple[DatabaseHandler | None, Path | SnapshotSkip]]:
+    """Hold the writer reservation from the first check through the last delete.
+
+    Refuses an incomplete database or a generation other than ``expected``
+    before the snapshot, because a snapshot can rotate an older one away.
+    """
     with ExitStack() as stack:
         try:
             live = _existing_database()
@@ -239,8 +245,12 @@ def prepare_erase() -> Iterator[tuple[DatabaseHandler | None, Path | SnapshotSki
                 db, result = None, SnapshotSkip.MISSING
             else:
                 db = stack.enter_context(plan_action_transaction(existing_path=str(live)))
+                require_user_tables(db.connection)
+                check_generation(db, expected)
                 result = _snapshot(live, startup=False)
-        except DatabaseIsolationError:
+        except (
+            DatabaseIsolationError, NoDatabase, IncompleteDatabase, StaleGeneration, GenerationUnavailable,
+        ):
             raise
         except Exception as error:
             logger.exception("Pre-erase snapshot failed")

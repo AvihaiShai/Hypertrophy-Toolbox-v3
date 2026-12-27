@@ -227,20 +227,26 @@ def test_request_id_generation_and_cache_policy_hooks(factory_app):
     """Registration order is asserted, not only membership (GA-7).
 
     Flask runs after-request functions in reverse, so this order is what puts
-    the cache policy before the request-id header.
+    the cache policy before the request-id header, and that header on a reply
+    that the generation check replaced.
     """
     assert _hook_names(factory_app.before_request_funcs) == {
         None: [
             ("utils.request_id", "add_request_id_middleware.<locals>.before_request"),
+            ("utils.generation_enforcement", "_check_request"),
             ("app", "capture_page_generation"),
         ],
     }
     assert _hook_names(factory_app.after_request_funcs) == {
         None: [
             ("utils.request_id", "add_request_id_middleware.<locals>.after_request"),
+            ("utils.generation_enforcement", "_report_refusal"),
             ("app", "apply_static_cache_policy"),
             ("app", "publish_page_generation"),
         ],
+    }
+    assert _hook_names(factory_app.teardown_request_funcs) == {
+        None: [("utils.generation_enforcement", "_clear_guard")],
     }
 
 

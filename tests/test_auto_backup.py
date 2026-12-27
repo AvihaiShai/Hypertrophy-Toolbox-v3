@@ -369,11 +369,12 @@ def test_erase_simultaneously_saves_the_original_once(
         pending = [pool.submit(erase) for _ in range(2)]
         responses = [future.result() for future in pending]
 
-    assert [response.status_code for response in responses] == [200, 200]
-    results = [response.get_json()["data"] for response in responses]
+    # Both pages are open on the same generation, so the first erase makes the other one stale.
+    erased, refused = sorted(responses, key=lambda response: response.status_code)
+    assert (erased.status_code, refused.status_code) == (200, 409)
     name = "database_20261223_103000.db"
-    assert {"auto_backup": {"filename": name}} in results
-    assert {"auto_backup": None, "auto_backup_skipped": "empty"} in results
+    assert erased.get_json()["data"] == {"auto_backup": {"filename": name}}
+    assert refused.get_json()["error"]["code"] == "STALE_GENERATION"
     directory = catalog_live_db.parent / "auto_backup"
     assert _listing(directory) == [name]
     assert _profile_ages(directory / name) == [30]
