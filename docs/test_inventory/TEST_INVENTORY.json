@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1103
+      "tests": 1107
     },
     "specs": [
       {
@@ -139,7 +139,7 @@
       {
         "in_required_functional_set": true,
         "spec": "learned-calibration.spec.ts",
-        "tests": 19
+        "tests": 23
       },
       {
         "in_required_functional_set": false,
@@ -253,11 +253,11 @@
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1415
+    "total_tests": 1419
   },
   "pytest": {
-    "collected_deterministic": 8067,
-    "deterministic_files": 209,
+    "collected_deterministic": 8105,
+    "deterministic_files": 211,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -642,6 +642,10 @@
         "tests": 45
       },
       {
+        "file": "tests/test_learned_strength_reconciliation.py",
+        "tests": 10
+      },
+      {
         "file": "tests/test_lift_matching.py",
         "tests": 15
       },
@@ -724,6 +728,10 @@
       {
         "file": "tests/test_plan_generator_refactor_contracts.py",
         "tests": 6
+      },
+      {
+        "file": "tests/test_plan_history_calibration.py",
+        "tests": 27
       },
       {
         "file": "tests/test_playwright_output_contracts.py",
@@ -1083,7 +1091,7 @@
       },
       {
         "file": "tests/test_workout_plan_service.py",
-        "tests": 11
+        "tests": 12
       },
       {
         "file": "tests/test_workout_validation.py",
@@ -1106,7 +1114,7 @@
         "tests": 41
       }
     ],
-    "total_files": 210
+    "total_files": 212
   },
   "schema_version": 2,
   "vitest": {
