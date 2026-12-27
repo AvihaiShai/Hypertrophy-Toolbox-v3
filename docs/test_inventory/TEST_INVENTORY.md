@@ -12,11 +12,11 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1392** |
+| Playwright tests (chromium) | **1393** |
 | Playwright spec files | **36** |
-| Required functional gate — `E2E Functional (Chromium)` | **1089** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **7710** across 204 files |
-| pytest test files (all) | **205** |
+| Required functional gate — `E2E Functional (Chromium)` | **1090** tests across 25 specs |
+| pytest collected nodes (deterministic subset) | **7721** across 205 files |
+| pytest test files (all) | **206** |
 | JS unit cases (Vitest) | **834** across 30 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
 
@@ -39,7 +39,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `fatigue-context.spec.ts` | 7 | — |
 | `fatigue-stage4-smokes.spec.ts` | 5 | yes |
 | `fatigue.spec.ts` | 27 | yes |
-| `learned-calibration.spec.ts` | 18 | yes |
+| `learned-calibration.spec.ts` | 19 | yes |
 | `listener-cleanup.spec.ts` | 3 | — |
 | `measurement-units.spec.ts` | 25 | — |
 | `nav-dropdown.spec.ts` | 44 | yes |
@@ -126,6 +126,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_double_progression.py` | 30 |
 | `tests/test_downstream_normalization.py` | 5 |
 | `tests/test_drive_root_monitor.py` | 49 |
+| `tests/test_e2e_seed_cleanup.py` | 2 |
 | `tests/test_effective_raw_parity.py` | 4 |
 | `tests/test_effective_sets.py` | 63 |
 | `tests/test_effort_analysis.py` | 2 |
@@ -266,7 +267,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_weekly_summary_routes.py` | 41 |
 | `tests/test_weekly_summary_unassigned.py` | 20 |
 | `tests/test_workout_controls_busy_signal_contracts.py` | 9 |
-| `tests/test_workout_log_calibration_route.py` | 18 |
+| `tests/test_workout_log_calibration_route.py` | 27 |
 | `tests/test_workout_log_frame_runner.py` | 230 |
 | `tests/test_workout_log_routes.py` | 103 |
 | `tests/test_workout_log_utils.py` | 30 |

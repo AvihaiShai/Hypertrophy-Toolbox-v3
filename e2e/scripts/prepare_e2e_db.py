@@ -39,29 +39,17 @@ from prepare_visual_db import (  # noqa: E402
 DEFAULT_SEED = REPO_ROOT / "e2e" / "fixtures" / "database.visual.seed.db"
 DEFAULT_OUTPUT = REPO_ROOT / "artifacts" / "e2e" / "database.e2e.db"
 
-# Tables wiped so every suite run starts from an identical empty user-state.
-# The exercise catalog (`exercises`, `exercise_isolated_muscles`) and any other
-# lookup data are deliberately preserved. Wipes are guarded by table existence,
-# so a seed/schema that lacks one of these is a no-op rather than an error.
-USER_STATE_TABLES = (
-    "user_profile",
-    "user_profile_lifts",
-    "user_profile_preferences",
-    "user_selection",
-    "workout_log",
-    "progression_goals",
-    "body_composition_snapshots",
-    "muscle_volumes",
-    "volume_plans",
-    "program_backup_items",
-    "program_backups",
-    "learned_strength_calibrations",
-    "user_calibration_settings",
-)
-
 
 def wipe_user_state(database_path: Path) -> None:
+    """Empty every table that the application registers as user state (#1030).
+
+    The exercise catalog and other lookup data are not registered, so they stay.
+    A registered table that this database lacks is skipped.
+    """
     db_isolation.require_database(database_path, "wipe the browser database")
+    # This import starts the application's log, so it waits for the check above.
+    from utils.erase import ERASE_ORDER
+
     con = sqlite3.connect(str(database_path))
     try:
         existing = {
@@ -70,7 +58,7 @@ def wipe_user_state(database_path: Path) -> None:
                 "SELECT name FROM sqlite_master WHERE type='table'"
             )
         }
-        for table in USER_STATE_TABLES:
+        for table in ERASE_ORDER:
             if table in existing:
                 con.execute(f"DELETE FROM {table}")
         con.commit()

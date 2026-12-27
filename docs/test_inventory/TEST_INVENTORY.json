@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1089
+      "tests": 1090
     },
     "specs": [
       {
@@ -139,7 +139,7 @@
       {
         "in_required_functional_set": true,
         "spec": "learned-calibration.spec.ts",
-        "tests": 18
+        "tests": 19
       },
       {
         "in_required_functional_set": false,
@@ -253,11 +253,11 @@
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1392
+    "total_tests": 1393
   },
   "pytest": {
-    "collected_deterministic": 7710,
-    "deterministic_files": 204,
+    "collected_deterministic": 7721,
+    "deterministic_files": 205,
     "environment_dependent_files": [
       {
         "file": "tests/test_guard_destructive_command.py",
@@ -484,6 +484,10 @@
       {
         "file": "tests/test_drive_root_monitor.py",
         "tests": 49
+      },
+      {
+        "file": "tests/test_e2e_seed_cleanup.py",
+        "tests": 2
       },
       {
         "file": "tests/test_effective_raw_parity.py",
@@ -1047,7 +1051,7 @@
       },
       {
         "file": "tests/test_workout_log_calibration_route.py",
-        "tests": 18
+        "tests": 27
       },
       {
         "file": "tests/test_workout_log_frame_runner.py",
@@ -1086,7 +1090,7 @@
         "tests": 41
       }
     ],
-    "total_files": 205
+    "total_files": 206
   },
   "schema_version": 2,
   "vitest": {
