@@ -24,7 +24,7 @@ import pytest
 import utils.supersets
 import utils.workout_plan_service
 from utils.database import DatabaseHandler
-from utils.workout_plan_service import RemovedPlanExercise, remove_plan_exercise
+from utils.workout_plan_service import RemovedPlanExercise, delete_linked_logs, remove_plan_exercise
 
 LOGGER_NAME = "hypertrophy_toolbox"
 
@@ -32,6 +32,8 @@ SELECT_SQL = "SELECT routine, exercise, superset_group FROM user_selection WHERE
 UNLINK_SQL = (
     "UPDATE user_selection SET superset_group = NULL WHERE superset_group = ? AND id != ?"
 )
+AFFECTED_SQL = "SELECT DISTINCT exercise FROM workout_log WHERE workout_plan_id = ?"
+LEARNED_SQL = "SELECT * FROM learned_strength_calibrations WHERE exercise_name = ? COLLATE NOCASE"
 DELETE_LOGS_SQL = "DELETE FROM workout_log WHERE workout_plan_id = ?"
 DELETE_ROW_SQL = "DELETE FROM user_selection WHERE id = ?"
 REMAINING_SQL = "SELECT id FROM user_selection WHERE routine = ? ORDER BY id"
@@ -182,6 +184,13 @@ def test_service_does_not_import_routes():
 # --------------------------------------------------------------------------- results
 
 
+def test_log_capture_requires_an_open_transaction(clean_db, rows):
+    before = _snapshot(clean_db)
+    with pytest.raises(RuntimeError, match="transaction"):
+        delete_linked_logs(clean_db, "workout_plan_id = ?", (rows.target,))
+    assert _snapshot(clean_db) == before
+
+
 def test_missing_id_returns_none_after_one_lookup(clean_db, rows, monkeypatch):
     before = _snapshot(clean_db)
     rec = _Recorder.install(monkeypatch)
@@ -286,7 +295,7 @@ def test_service_emits_no_log_records(clean_db, rows, caplog):
 
 @pytest.mark.parametrize("group", ["SS-A", ""], ids=["grouped", "empty-group"])
 def test_one_handler_ordered_writes_defer_commit(clean_db, rows, monkeypatch, group):
-    """SELECT -> UPDATE (grouped only) -> DELETE log -> DELETE row -> remaining ids."""
+    """Capture logged names before deletion and check learned rows before reading remaining IDs."""
     _group(clean_db, group, rows.target, rows.partner)
     rec = _Recorder.install(monkeypatch)
     n = rows.target
@@ -297,7 +306,9 @@ def test_one_handler_ordered_writes_defer_commit(clean_db, rows, monkeypatch, gr
     assert rec.only_handler().calls == [
         ("fetch_one", SELECT_SQL, (n,)),
         *unlink,
+        ("fetch_all", AFFECTED_SQL, (n,)),
         ("execute_query", DELETE_LOGS_SQL, (n,), False),
         ("execute_query", DELETE_ROW_SQL, (n,), False),
+        ("fetch_one", LEARNED_SQL, ("Bench Press",)),
         ("fetch_all", REMAINING_SQL, ("Push",)),
     ]

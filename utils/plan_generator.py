@@ -25,6 +25,8 @@ from utils.movement_patterns import (
     classify_exercise,
     derive_missing_patterns,
 )
+from utils.strength_calibration import reconcile_removed_logs
+from utils.workout_plan_service import delete_linked_logs
 
 logger = get_logger()
 
@@ -814,20 +816,14 @@ class PlanGenerator:
 
     def _delete_routine_family(
         self, db: DatabaseHandler, routine: str, has_replacement: bool,
-    ) -> None:
+    ) -> set[str]:
         """Reject populated routine families without replacement exercises."""
         where_clause = "routine = ? OR routine GLOB ?"
         params = (routine, f"{routine}_gen[0-9]*")
+        affected: set[str] = set()
         if has_replacement:
-            db.execute_query(
-                f"""
-                DELETE FROM workout_log
-                WHERE workout_plan_id IN (
-                    SELECT id FROM user_selection WHERE {where_clause}
-                )
-                """,
-                params,
-                commit=False,
+            affected = delete_linked_logs(
+                db, f"workout_plan_id IN (SELECT id FROM user_selection WHERE {where_clause})", params,
             )
             db.execute_query(
                 f"DELETE FROM user_selection WHERE {where_clause}",
@@ -841,6 +837,7 @@ class PlanGenerator:
         )
         if remaining is not None:
             raise RuntimeError("Cannot replace a generated routine family")
+        return affected
     
     def _build_routine(self, routine_name: str, slots: List[SlotDefinition]) -> List[ExerciseRow]:
         """Build a single routine from its slot definitions."""
@@ -1397,9 +1394,11 @@ class PlanGenerator:
     ) -> None:
         """Delete overwrite targets or assign collision-free routine names."""
         if self.config.overwrite:
-            # Delete existing rows for the routines we're about to create
+            # One exercise can have history in several current and legacy families.
+            affected: set[str] = set()
             for routine, has_replacement in self._get_overwrite_targets(plan).items():
-                self._delete_routine_family(db, routine, has_replacement)
+                affected.update(self._delete_routine_family(db, routine, has_replacement))
+            reconcile_removed_logs(affected, db=db)
             return
 
         # Generate new routine names to avoid clobbering

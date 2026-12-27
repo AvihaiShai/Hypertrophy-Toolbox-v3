@@ -13,6 +13,7 @@
  */
 import { test, expect } from './console-guard';
 import { ROUTES, SELECTORS, waitForPageReady } from './fixtures';
+import { addPlanRow, ROUTINE_B } from './workout-plan-fixture';
 import {
   BENCH, clearScoredFixture, confirmFrom, dashboard, expectedHttpError, observeWrites, openProfile, post,
   promote, readSuccess, reply, review, seedLearnedBench,
@@ -681,6 +682,97 @@ test.describe('Learned Calibration — Clear Log (real data)', () => {
     await expect(review(page).locator('[data-learned-empty]')).toBeVisible();
     await expect(promote(page)).toHaveCount(0);
     expect(await source()).not.toMatch(/learned|log/);
+  });
+});
+
+test.describe('Learned Calibration — plan history changes', () => {
+  test.beforeEach(async ({ page }) => {
+    await post(page.request, '/api/user_profile/measurement_system', { measurement_system: 'metric' });
+    await seedLearnedBench(page.request);
+  });
+  test.afterEach(({ page }) => clearScoredFixture(page.request));
+
+  async function checkReloadedSuggestion(page: Page, survives: boolean) {
+    type Estimate = { source: string; weight: number };
+    const fresh = await readSuccess<Estimate>(
+      await page.request.get(ESTIMATE, { params: { exercise: BENCH } }),
+    );
+    if (survives) expect(fresh).toMatchObject({ source: 'learned', weight: 115 });
+    else expect(fresh.source).toMatch(/^(default|cold_start|profile)$/);
+
+    await openProfile(page);
+    const loaded = reply(page, CALIBRATION_DASHBOARD, 'GET');
+    await page.reload();
+    await readSuccess(await loaded);
+    if (survives) {
+      await expect(review(page).locator('[data-learned-content]')).toContainText(BENCH);
+      await expect(review(page).locator('[data-learned-content]')).toContainText('115 kg');
+      expect((await dashboard(page.request)).learned).toMatchObject([
+        { exercise_name: BENCH, sample_count: 1, suggested_weight: fresh.weight },
+      ]);
+    } else {
+      await expect(review(page).locator('[data-learned-empty]')).toBeVisible();
+      expect((await dashboard(page.request)).learned).toEqual([]);
+    }
+
+    await page.goto(ROUTES.WORKOUT_PLAN);
+    await page.reload();
+    await waitForPageReady(page);
+    await page.locator(SELECTORS.ROUTINE_ENV).selectOption('GYM');
+    await page.locator(SELECTORS.ROUTINE_PROGRAM).selectOption('Full Body');
+    await page.locator(SELECTORS.ROUTINE_DAY).selectOption('Workout A');
+    const estimated = reply(page, ESTIMATE, 'GET');
+    await page.locator(SELECTORS.EXERCISE_SEARCH).selectOption(BENCH);
+    expect(await readSuccess<Estimate>(await estimated)).toMatchObject({
+      source: fresh.source, weight: fresh.weight,
+    });
+    await expect(page.locator('#workout-estimate-learned-badge')).toBeVisible({ visible: survives });
+    await expect(page.locator('#weight')).toHaveValue(String(fresh.weight));
+    const labels: Record<string, string> = {
+      learned: 'learned from your recent logs', default: 'default values',
+      cold_start: 'from population estimate', profile: 'from your profile',
+    };
+    await expect(page.locator('#workout-estimate-provenance')).toContainText(labels[fresh.source]);
+  }
+
+  test('removing the latest exercise falls back to the other routine', async ({ page }) => {
+    const { request } = page;
+    await addPlanRow(request, ROUTINE_B, BENCH, { max_rep_range: 8 });
+    await post(request, '/export_to_workout_log');
+    const logs = await readSuccess<{ id: number; routine: string; workout_plan_id: number }[]>(
+      await request.get('/get_workout_logs'),
+    );
+    const latest = logs.find(row => row.routine === ROUTINE_B)!;
+    await post(request, '/update_workout_log', {
+      id: latest.id, updates: { scored_weight: 150, scored_min_reps: 6, scored_max_reps: 8, scored_rir: 2 },
+    });
+    expect((await dashboard(request)).learned).toMatchObject([{ sample_count: 2, suggested_weight: 152.5 }]);
+    await post(request, '/remove_exercise', { id: latest.workout_plan_id });
+    await checkReloadedSuggestion(page, true);
+  });
+
+  test('Clear Plan removes the last learned suggestion', async ({ page }) => {
+    await post(page.request, '/clear_workout_plan');
+    await checkReloadedSuggestion(page, false);
+  });
+
+  test('Starter Plan overwrite forgets replaced history', async ({ page }) => {
+    expect(await post(page.request, '/generate_starter_plan', {
+      training_days: 1, persist: true, overwrite: true,
+    })).toMatchObject({ persisted: true });
+    await checkReloadedSuggestion(page, false);
+  });
+
+  test('restoring a plan forgets its logged strength', async ({ page }) => {
+    const backup = await readSuccess<{ id: number }>(
+      await page.request.post('/api/backups', { data: { name: 'Learned strength restore' } }),
+    );
+    try {
+      await post(page.request, `/api/backups/${backup.id}/restore`);
+      await checkReloadedSuggestion(page, false);
+    } finally {
+      await readSuccess(await page.request.delete(`/api/backups/${backup.id}`));
+    }
   });
 });
 

@@ -1287,12 +1287,13 @@ def test_call_spy_sees_the_writes_of_a_restore_that_goes_ahead(
 
     assert result["restored_count"] == 2
     writes = _restore_write_statements(recorded)
-    assert writes[:3] == [
+    assert writes[:4] == [
         "BEGIN IMMEDIATE",
         "DELETE FROM WORKOUT_LOG",
+        "DELETE FROM LEARNED_STRENGTH_CALIBRATIONS",
         "DELETE FROM USER_SELECTION",
     ]
-    inserts = writes[3:]
+    inserts = writes[4:]
     assert len(inserts) == 2, "one INSERT per restored row, not executemany"
     assert all(statement.startswith("INSERT INTO USER_SELECTION") for statement in inserts)
 

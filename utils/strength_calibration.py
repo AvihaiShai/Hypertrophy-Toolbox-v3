@@ -20,6 +20,7 @@ MVP scope and guarantees
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from typing import Any, Optional
 
@@ -187,6 +188,29 @@ def get_learned_calibration(
         "SELECT * FROM learned_strength_calibrations WHERE exercise_name = ? COLLATE NOCASE",
         (exercise_name_for_lookup(exercise_name, db),),
     )
+
+
+def reconcile_removed_logs(exercise_names: Iterable[str], *, db: DatabaseHandler) -> None:
+    """Refresh existing learned rows after the caller removes part of the log.
+
+    Pass names captured from the affected logs before deletion, across all
+    routines. The caller owns the transaction and must roll back on failure.
+    Even with suggestions off, keep existing rows current without reviving
+    a manual reset.
+    """
+    if not db.connection.in_transaction:
+        raise RuntimeError("Reconciling learned strength requires an open transaction")
+
+    # Resolve the full batch before writing. Deduplicate by stored spelling
+    # so case and whitespace follow the estimator's exact lookup rules.
+    affected: dict[str, None] = {}
+    for name in dict.fromkeys(exercise_names):
+        row = get_learned_calibration(name, db=db)
+        if row is not None:
+            affected[row["exercise_name"]] = None
+
+    for name in affected:
+        update_calibration_for_exercise(name, db=db, commit=False)
 
 
 def list_learned_calibrations(*, db: DatabaseHandler) -> list[dict[str, Any]]:
@@ -505,11 +529,13 @@ def _classify_confidence(
     return CONFIDENCE_LOW
 
 
-def _delete_calibration(exercise_name: str, *, db: DatabaseHandler) -> None:
-    db.execute_query(
+def _delete_calibration(exercise_name: str, *, db: DatabaseHandler, commit: bool = True) -> None:
+    removed = db.execute_query(
         "DELETE FROM learned_strength_calibrations WHERE exercise_name = ? COLLATE NOCASE",
-        (exercise_name,),
+        (exercise_name,), commit=commit,
     )
+    if not commit and not removed and get_learned_calibration(exercise_name, db=db) is not None:
+        raise RuntimeError("Could not remove obsolete learned strength")
 
 
 def reset_calibration_for_exercise(exercise_name: str, *, db: DatabaseHandler) -> None:
@@ -741,14 +767,14 @@ def get_calibration_dashboard(*, db: DatabaseHandler) -> dict[str, Any]:
 
 
 def update_calibration_for_exercise(
-    exercise_name: str, *, db: DatabaseHandler, now: Optional[datetime] = None
+    exercise_name: str, *, db: DatabaseHandler, now: Optional[datetime] = None, commit: bool = True
 ) -> Optional[dict[str, Any]]:
     """Recompute and upsert the learned calibration for one exact exercise.
 
     Returns the stored calibration payload, or ``None`` when the exercise is
     unknown, excluded, or has no usable scored logs (in which case any stale
-    calibration row is removed). Reuses the caller's open ``DatabaseHandler``
-    so the workout-log write path stays in a single transaction.
+    calibration row is removed). Pass ``commit=False`` to keep both outcomes
+    inside the caller's transaction.
     """
     if not exercise_name or not exercise_name.strip():
         return None
@@ -764,13 +790,13 @@ def update_calibration_for_exercise(
         (exercise_name,),
     )
     if not exercise_row or classify_tier(exercise_row) == "excluded":
-        _delete_calibration(exercise_name, db=db)
+        _delete_calibration(exercise_name, db=db, commit=commit)
         return None
 
     canonical_name = exercise_row["exercise_name"]
     valid_logs = _valid_logs_for_exercise(canonical_name, db)
     if not valid_logs:
-        _delete_calibration(canonical_name, db=db)
+        _delete_calibration(canonical_name, db=db, commit=commit)
         return None
 
     e1rms = [
@@ -830,7 +856,7 @@ def update_calibration_for_exercise(
         ),
         "source": CALIBRATION_SOURCE,
     }
-    _upsert_calibration(payload, db=db)
+    _upsert_calibration(payload, db=db, commit=commit)
     return payload
 
 
@@ -871,8 +897,8 @@ def recompute_calibration_after_log(
     }
 
 
-def _upsert_calibration(payload: dict[str, Any], *, db: DatabaseHandler) -> None:
-    db.execute_query(
+def _upsert_calibration(payload: dict[str, Any], *, db: DatabaseHandler, commit: bool) -> None:
+    saved = db.execute_query(
         """
         INSERT INTO learned_strength_calibrations (
             exercise_name, lift_key, primary_muscle, estimated_1rm,
@@ -907,4 +933,7 @@ def _upsert_calibration(payload: dict[str, Any], *, db: DatabaseHandler) -> None
             "suggested_rir", "suggested_rpe", "confidence", "sample_count",
             "last_log_id", "last_observed_at", "source",
         )},
+        commit=commit,
     )
+    if not commit and saved != 1:
+        raise RuntimeError("Could not update learned strength")
