@@ -16,6 +16,7 @@ disagreement, the code is right and the document is a bug.
 | [`APP_FLOW.md`](APP_FLOW.md) | What is each screen for, what can the user do on it, and what happens — including when it fails |
 | [`BACKEND_SCHEMA.md`](BACKEND_SCHEMA.md) | What tables and columns exist, what constrains them, and how they relate |
 | [`DESIGN_BRIEF.md`](DESIGN_BRIEF.md) | What the shipped visual system is — tokens, theming, typography, motion, accessibility |
+| [`CATALOG_PROVENANCE.md`](CATALOG_PROVENANCE.md) | Where the exercise catalog's values came from — original, imported, or guessed by a script |
 
 ## Audience
 
@@ -29,6 +30,9 @@ They carry **no status**. No branch names, no pull-request numbers, no test coun
 work packet", no dates that imply freshness. Point-in-time runtime and operating state lives in
 [`../MASTER_HANDOVER.md`](../MASTER_HANDOVER.md), and current public work status lives in the
 owning GitHub issues. A count or a status claim appearing here would be a defect, not an update.
+
+**One exception:** [`CATALOG_PROVENANCE.md`](CATALOG_PROVENANCE.md) is a dated historical record.
+It carries dates, and its counts of current values are pinned to one seed hash that it names.
 
 They are also **not implementation guides**. How to add a blueprint, how to add a table, which
 tests a change requires — those belong to the canonical guides below and are deliberately not
@@ -50,6 +54,7 @@ When two documents disagree, the owner in this table wins.
 | CSS file ownership map | [`../CSS_OWNERSHIP_MAP.md`](../CSS_OWNERSHIP_MAP.md) | Links |
 | Which tests and reviewers a change requires | [`../ai_workflow/QUALITY_GATE.md`](../ai_workflow/QUALITY_GATE.md) | Links |
 | Durable cross-cutting decisions | [`../DECISIONS.md`](../DECISIONS.md) | Links |
+| Origin of the exercise catalog's values | [`CATALOG_PROVENANCE.md`](CATALOG_PROVENANCE.md) | Owns it; `BACKEND_SCHEMA.md` links |
 | Current public work status | The owning [GitHub issues](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues) | Never duplicated here |
 | Runtime handover, operating state, decisions in flight | [`../MASTER_HANDOVER.md`](../MASTER_HANDOVER.md) | Never duplicated here |
 
