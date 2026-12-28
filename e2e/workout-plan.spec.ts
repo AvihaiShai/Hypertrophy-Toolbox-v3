@@ -6547,6 +6547,62 @@ test.describe('Add Exercise waits for the selected exercise estimate (#1097)', (
     expect(adds).toHaveLength(1);
   });
 
+  const NOT_ADDED = 'The exercise waiting to be added was not added.';
+
+  /** The estimate lands while the Clear Plan or Starter Plan request is still unanswered. */
+  async function landEstimateUnderHeldRequest(page: Page, adds: Request[], estimate: { release: () => void }, held: { count: () => number }) {
+    await expect.poll(held.count).toBe(1);
+    // Ended at the confirmation, before either reply.
+    await expect(addButton(page)).toHaveAttribute('aria-busy', 'false');
+    estimate.release();
+    await expect(page.locator('#weight')).toHaveValue(String(SUGGESTED.weight));
+    await expect(page.locator('html')).not.toHaveAttribute('data-workout-controls-busy');
+    expect(adds, 'the waiting Add is not sent when its estimate lands').toHaveLength(0);
+  }
+
+  test('Clear Plan confirmed while Add waits sends no Add into the cleared plan', async ({ page }) => {
+    const { adds, estimate } = await addWhileEstimateIsHeld(page);
+    const clear = await holdRequest(page, '**/clear_workout_plan', 'POST');
+    await moreButton(page).click();
+    await page.getByRole('menuitem', { name: 'Clear Plan' }).click();
+    const cleared = motionResponse(page, '/clear_workout_plan');
+    await page.getByRole('dialog', { name: 'Clear Workout Plan' }).locator('#confirmClearPlanBtn').click();
+    await landEstimateUnderHeldRequest(page, adds, estimate, clear);
+    clear.release();
+    expect((await cleared).ok()).toBe(true);
+    await expectToast(page, NOT_ADDED);
+    // A successful clear resets the controls, as it does with no Add waiting.
+    await expect(page.locator('#weight')).toHaveValue(String(DEFAULTS.weight));
+    expect(adds).toHaveLength(0);
+    expect(await planData(page.request)).toEqual([]);
+  });
+
+  test('a Starter Plan generated while Add waits does not receive the earlier Add', async ({ page }) => {
+    const { adds, estimate } = await addWhileEstimateIsHeld(page);
+    const generation = await holdRequest(page, '**/generate_starter_plan', 'POST');
+    await moreButton(page).click();
+    await page.locator('#generate-plan-btn').click();
+    const modal = page.locator('#generatePlanModal');
+    await modal.locator('#gen-training-days').selectOption('1');
+    await modal.locator('#gen-overwrite').setChecked(true);
+    const generated = motionResponse(page, '/generate_starter_plan');
+    const refreshed = page.waitForResponse(response => new URL(response.url()).pathname === '/get_workout_plan');
+    await modal.locator('#generatePlanSubmit').click();
+    await landEstimateUnderHeldRequest(page, adds, estimate, generation);
+    generation.release();
+    const result = await (await generated).json();
+    expect(result.data.persisted).not.toBe(false);
+    // The message first: it leaves the screen after three seconds.
+    await expectToast(page, NOT_ADDED);
+    await expect(modal).toBeHidden();
+    await refreshed;
+    expect(adds).toHaveLength(0);
+    // Every saved row is one the generator returned, and none carries the waiting Add's values.
+    const saved = await planData(page.request);
+    expect(saved).toHaveLength(result.data.total_exercises);
+    expect(saved.filter(row => row.weight === SUGGESTED.weight && row.sets === SUGGESTED.sets)).toEqual([]);
+  });
+
   test.describe('a failed estimate', () => {
     test.use({
       consoleAllowlist: { expected: [

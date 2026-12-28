@@ -298,6 +298,24 @@ function releaseWaitingAdd(message) {
     }
 }
 
+const WAITING_ADD_ENDED = 'The exercise waiting to be added was not added. ';
+
+/**
+ * Ends a waiting Add before a Clear Plan or Starter Plan request is sent.
+ *
+ * The Add was clicked first and has not been sent, so plan-membership.js cannot
+ * keep it on its side of that request. Sent later, it would put a row into the
+ * cleared or newly generated plan. No message is shown here: the caller puts
+ * the returned sentence in front of its own result message, so the page's one
+ * toast says both.
+ * @returns {string} that sentence, or '' when no Add was waiting
+ */
+export function endWaitingAdd() {
+    if (!waitingAdd) return '';
+    releaseWaitingAdd();
+    return WAITING_ADD_ENDED;
+}
+
 async function addAfterPendingEstimate() {
     const ticket = { fields: {} };
     for (const id of ADD_SELECTION_IDS) {

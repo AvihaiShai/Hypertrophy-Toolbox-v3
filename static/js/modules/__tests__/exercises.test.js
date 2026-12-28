@@ -9,8 +9,8 @@
 // strings, both error paths, and the three clearWorkoutPlan() modal branches.
 // Case IDs (C1..C29, 29 cases) map to §11.3; the mutation matrix is §11.8.
 //
-// FOUR COLLABORATORS ARE MOCKED and one global is faked (§11.6). None of the
-// four factories may use importActual: a partial mock would execute real
+// FIVE COLLABORATORS ARE MOCKED and one global is faked (§11.6). None of the
+// five factories may use importActual: a partial mock would execute real
 // collaborator code, break §11.9's coverage arithmetic, and move toast.js's
 // post-Packet-B numbers for reasons unrelated to this file (§11.11-R10).
 //
@@ -77,6 +77,10 @@ vi.mock('../workout-plan-events.js', () => ({
     notifyVolumeAffectingPlanChange: h.notifyVolumeAffectingPlanChange,
 }));
 vi.mock('../fetch-wrapper.js', () => ({ api: { post: h.post } }));
+// The fifth (#1097). No Add Exercise is waiting in these cases, so it adds
+// nothing to a message and stays out of the ordered log. The waiting case runs
+// against the real module in waiting-add-plan-replacement.test.js.
+vi.mock('../workout-plan-add-exercise.js', () => ({ endWaitingAdd: () => '' }));
 
 // Reduced from templates/workout_plan.html:564 (#clearPlanModal opens there;
 // #clearPlanModalLabel :568, #confirmClearPlanBtn :579). Re-read on b52df68,
