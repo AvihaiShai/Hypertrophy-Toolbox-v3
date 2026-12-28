@@ -84,7 +84,9 @@ hashes the private copy before publication. After schema initialization the
 publisher inserts that identity only if no other startup has recorded one.
 Existing databases are never replaced. The bootstrap is deliberately not called by
 `DatabaseHandler`, config imports, or `run_all_initializers()`, so isolated
-tests and explicit empty-schema initialization remain empty.
+tests and explicit empty-schema initialization remain empty. Where the catalog's
+values came from is recorded in `docs/product/CATALOG_PROVENANCE.md`; a change to
+seed values adds a line to its "Later changes" section.
 
 On corruption, `_attempt_database_recovery()` quarantines the bad file as
 `<name>.corrupted_<timestamp>` (`QUARANTINE_MARKER` / `QUARANTINE_STAMP_FORMAT` in

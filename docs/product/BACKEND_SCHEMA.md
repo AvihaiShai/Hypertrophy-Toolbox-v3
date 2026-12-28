@@ -246,7 +246,8 @@ Erase retains the catalog and its protection.
 
 #### `exercises`
 
-The exercise catalog: 1,897 rows in the shipped seed.
+The exercise catalog: 1,897 rows in the shipped seed. Where its values came from — original,
+imported or guessed by a script — is recorded in [`CATALOG_PROVENANCE.md`](CATALOG_PROVENANCE.md).
 
 | Column | Type | Null | Default |
 |---|---|---|---|
