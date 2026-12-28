@@ -1,5 +1,6 @@
 from flask import Blueprint, render_template, request, jsonify
 import json
+import sqlite3
 from typing import Any, NamedTuple, Optional
 import werkzeug.exceptions
 from utils.database import DatabaseHandler
@@ -38,6 +39,13 @@ from utils.workout_validation import (
 
 workout_plan_bp = Blueprint('workout_plan', __name__)
 logger = get_logger()
+
+# Names no routine or exercise: error_response() writes the message to the log.
+# It does not suggest removing a row: that also deletes the row's workout logs.
+IDENTICAL_PLAN_ROW_MESSAGE = (
+    "Another row in this routine already has this exercise with the same sets, reps, "
+    "RIR, RPE and weight. Keep at least one value different, or change another field first."
+)
 
 # Compatibility aliases: callers importing the pre-WP1.3 route helpers keep
 # working while the implementation and DB ownership live in utils.
@@ -453,7 +461,14 @@ def update_exercise():
 
             assignments = ', '.join(f'{field} = ?' for field in bounded_updates)
             params = (*bounded_updates.values(), exercise_id)
-            db.execute_query(f'UPDATE user_selection SET {assignments} WHERE id = ?', params)
+            try:
+                db.execute_query(f'UPDATE user_selection SET {assignments} WHERE id = ?', params)
+            except sqlite3.IntegrityError as exc:
+                # Only the table's own uniqueness rule is a refusal the user can
+                # act on; any other constraint failure stays a server error.
+                if exc.sqlite_errorcode != sqlite3.SQLITE_CONSTRAINT_UNIQUE:
+                    raise
+                return error_response("VALIDATION_ERROR", IDENTICAL_PLAN_ROW_MESSAGE, 400)
         
         logger.info(
             "Exercise updated successfully",
