@@ -213,10 +213,11 @@ function displayed() {
     return Object.fromEntries(Object.entries(CONTROL_KEYS).map(([id, key]) => [key, Number(el(id).value)]));
 }
 
-/** Hold every estimate request; other reads keep the default reply. */
+/** Hold every estimate request. The catalog keeps offering all three exercises. */
 function holdEstimates() {
     const held = [];
     api.get.mockImplementation(url => {
+        if (url === '/get_all_exercises') return Promise.resolve({ data: ['Squat', 'Curl', 'Row'] });
         if (!String(url).startsWith(ESTIMATE)) return Promise.resolve({ data: [] });
         const request = Promise.withResolvers();
         held.push({ exercise: decodeURIComponent(String(url).split('exercise=')[1]), ...request });
@@ -386,11 +387,85 @@ it.each([
     addButton().click();
     act();
     await flush();
-    held[0].resolve({ data: CURL });
-    await flush();
+    // Released and reported while the estimate is still unanswered.
     expect(postPlanEdit).not.toHaveBeenCalled();
     expect(warnings()).toEqual([expect.stringMatching(/nothing was added/i)]);
     expect(addButton().disabled).toBe(false);
+    held[0].resolve({ data: CURL });
+    await flush();
+    expect(postPlanEdit).not.toHaveBeenCalled();
+    expect(warnings()).toHaveLength(1);
+});
+
+// Filter markup from templates/workout_plan.html.
+async function withActiveFilter(matches) {
+    el('workout').insertAdjacentHTML('beforeend', `
+        <button id="filters-toggle" type="button"><span id="filters-label">Filters</span></button>
+        <button id="clear-filters-btn" type="button">Clear Filters</button>
+        <div id="filter-chips"></div>
+        <form id="filters-form">
+            <select id="equipment" data-filter-key="Equipment" class="ui-field-input filter-dropdown">
+                <option value="">All</option><option value="Barbell">Barbell</option>
+            </select>
+        </form>`);
+    const filters = await import('../filters.js');
+    filters.initializeFilters();
+    el('equipment').value = 'Barbell';
+    api.post.mockResolvedValue({ data: matches });
+    return filters;
+}
+
+const lastToast = () => showToast.mock.calls.at(-1);
+const nothingAdded = ['warning', expect.stringMatching(/nothing was added/i)];
+
+it('keeps the warning on screen when a routine change under a waiting Add also refilters the list', async () => {
+    await withActiveFilter(['Squat', 'Curl', 'Row']);
+    showValues(PREVIOUS);
+    holdEstimates();
+    select('Curl');
+    addButton().click();
+    el('routine').value = 'B';
+    el('routine').dispatchEvent(new Event('change', { bubbles: true }));
+    expect(addButton().disabled).toBe(false);
+    await flush();
+    expect(api.post).toHaveBeenCalledWith('/filter_exercises', { Equipment: 'Barbell' }, expect.anything());
+    expect(lastToast()).toEqual(nothingAdded);
+    expect(postPlanEdit).not.toHaveBeenCalled();
+});
+
+it('keeps the warning on screen when Clear Filters ends a waiting Add', async () => {
+    await withActiveFilter(['Squat', 'Curl', 'Row']);
+    showValues(PREVIOUS);
+    holdEstimates();
+    select('Curl');
+    addButton().click();
+    el('clear-filters-btn').click();
+    await flush();
+    expect(el('exercise').value).toBe('');
+    expect(addButton().disabled).toBe(false);
+    expect(lastToast()).toEqual(nothingAdded);
+    expect(postPlanEdit).not.toHaveBeenCalled();
+});
+
+it('ends a waiting Add at once when a filter drops the selection, and selecting it again adds nothing', async () => {
+    const filters = await withActiveFilter(['Squat', 'Curl', 'Row']);
+    showValues(PREVIOUS);
+    const held = holdEstimates();
+    select('Curl');
+    addButton().click();
+    // Applying a filter rebuilds the list without keeping the selection or sending a change event.
+    await filters.filterExercises(false);
+    await flush();
+    expect(el('exercise').value).toBe('');
+    expect(addButton().disabled).toBe(false);
+    expect(lastToast()).toEqual(nothingAdded);
+    select('Curl');
+    for (const request of held) request.resolve({ data: CURL });
+    await flush();
+    expect(postPlanEdit).not.toHaveBeenCalled();
+    expect(displayed()).toEqual(CURL);
+    addButton().click();
+    expect(postPlanEdit).toHaveBeenCalledExactlyOnceWith(...added('Curl', CURL));
 });
 
 it('clears the marker and releases Add when the selection is dropped without a change event', async () => {

@@ -4289,6 +4289,10 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "ends a waiting Add at once when a filter drops the selection, and selecting it again adds nothing"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
         "name": "follows the newest request when units are switched under a waiting Add"
       },
       {
@@ -4334,6 +4338,14 @@
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
         "name": "keeps a weight edit made while Add waits, on screen, in storage and in the saved row"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps the warning on screen when Clear Filters ends a waiting Add"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "keeps the warning on screen when a routine change under a waiting Add also refilters the list"
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
@@ -4911,7 +4923,7 @@
         "file": "static/js/modules/__tests__/workout-log.test.js"
       },
       {
-        "cases": 30,
+        "cases": 33,
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js"
       },
       {
@@ -4931,7 +4943,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 919,
+    "total_cases": 922,
     "total_files": 33
   }
 }

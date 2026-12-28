@@ -1,5 +1,6 @@
 import { showToast } from './toast.js';
 import { api } from './fetch-wrapper.js';
+import { addWarningShowing } from './workout-plan-events.js';
 
 const FILTERS_DEBUG = false;
 const filtersDebugLog = (...args) => {
@@ -115,6 +116,8 @@ export async function filterExercises(preserveSelection = false, isCurrent = beg
         
         // Show message about filtered results
         const filterNames = Object.keys(filters).map(k => k.replace(/_/g, ' ')).join(', ');
+        // The match count beside the Exercise label already shows this number.
+        if (addWarningShowing()) return;
         showToast(`Found ${exercises.length} exercise${exercises.length !== 1 ? 's' : ''} matching ${filterNames}`);
     } catch (error) {
         if (!isCurrent()) return;
@@ -313,8 +316,9 @@ async function clearFilters() {
     }
     
     renderFilterChips();
-    // Show success toast notification
-    showToast('Filters cleared successfully');
+    // Show success toast notification, unless it would replace the warning that
+    // clearing the selection ended a waiting Add Exercise (#1097).
+    if (!addWarningShowing()) showToast('Filters cleared successfully');
 }
 
 function updateExerciseDropdown(exercises, preserveSelection = false) {

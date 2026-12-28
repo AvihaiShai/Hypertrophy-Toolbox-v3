@@ -9,7 +9,7 @@ import { metricValue, setMeasurement, weightUnit, workoutError } from './measure
 import { showToast } from './toast.js';
 import { isHandledApiError, logApiError } from './fetch-wrapper.js';
 import { postPlanEdit } from './plan-membership.js';
-import { notifyVolumeAffectingPlanChange } from './workout-plan-events.js';
+import { holdAddWarning, notifyVolumeAffectingPlanChange } from './workout-plan-events.js';
 import {
     ALL,
     buildAddExercisePayload,
@@ -281,14 +281,21 @@ function cancelWaitingAddOnChange() {
     if (waitingAdd && !waitingSelectionKept()) releaseWaitingAdd(SELECTION_CHANGED);
 }
 
+// toast.js shows a message for this long unless a caller asks otherwise.
+const WARNING_SHOWN_MS = 3000;
+
 function releaseWaitingAdd(message) {
     for (const id of ADD_SELECTION_IDS) {
         waitingAdd.fields[id]?.removeEventListener('change', cancelWaitingAddOnChange);
     }
+    waitingAdd.listRebuilds?.disconnect();
     waitingAdd = null;
     isExerciseSubmissionPending = false;
     setAddExerciseButtonLoading(false);
-    if (message) showToast('warning', message);
+    if (message) {
+        showToast('warning', message);
+        holdAddWarning(WARNING_SHOWN_MS);
+    }
 }
 
 async function addAfterPendingEstimate() {
@@ -297,6 +304,12 @@ async function addAfterPendingEstimate() {
         ticket[id] = selectedValue(id);
         ticket.fields[id] = document.getElementById(id);
         ticket.fields[id]?.addEventListener('change', cancelWaitingAddOnChange);
+    }
+    // A filter rebuilds the exercise list and can drop the selection without a
+    // change event (filters.js updateExerciseDropdown).
+    if (ticket.fields.exercise) {
+        ticket.listRebuilds = new MutationObserver(cancelWaitingAddOnChange);
+        ticket.listRebuilds.observe(ticket.fields.exercise, { childList: true });
     }
     waitingAdd = ticket;
     isExerciseSubmissionPending = true;
