@@ -2044,3 +2044,159 @@ class TestStarterPlanPersistence:
         result = self._post(client, **request, persist=True)
         assert self._stored_rows() == before
         self._assert_failed_save(result, preview)
+
+    # Issue #1084: the 4-day blueprint puts two upper-isolation slots in each upper
+    # routine. In Upper 2 they get the same sets, reps, RIR, RPE and weight, so one
+    # exercise in both slots breaks the table's uniqueness rule and the save.
+    FOUR_DAYS = {"training_days": 4, "environment": "gym", "experience_level": "novice"}
+
+    @staticmethod
+    def _four_day_catalog(exercise_factory, *upper_isolation, without=()):
+        """Fill every other slot without a tie or a repeat, plus the given isolation exercises."""
+        for name in (
+            "Bench Press", "Barbell Row", "Shoulder Press", "Lat Pulldown",
+            "Squat", "Lunge", "Deadlift", "Hip Thrust", "Good Morning",
+            "Leg Extension", "Leg Curl", "Calf Raise", "Plank", "Crunch",
+        ):
+            if name not in without:
+                exercise_factory(name)
+        for name in upper_isolation:
+            exercise_factory(name, equipment="Bodyweight")
+
+    @staticmethod
+    def _use_units(client, system):
+        response = client.post("/api/user_profile/measurement_system", json={"measurement_system": system})
+        assert response.status_code == 200
+
+    def _assert_saved(self, result, saved_names):
+        """The save succeeded and the stored rows are the returned rows, in the same order.
+
+        The response keeps the base routine names and slot numbers. Saving can add a
+        _genN suffix and renumbers exercise_order across the plan.
+        """
+        assert result["persisted"] is True, result.get("persist_error")
+        assert "persist_error" not in result
+        assert result["inserted_counts"] == {
+            saved_names[routine]: len(rows) for routine, rows in result["routines"].items()
+        }
+        columns = ("exercise", "sets", "min_rep_range", "max_rep_range", "rir", "rpe", "weight")
+        stored_plan, _ = self._stored_rows()
+        for routine, returned in result["routines"].items():
+            stored = sorted(
+                (row for row in stored_plan if row["routine"] == saved_names[routine]),
+                key=lambda row: row["exercise_order"],
+            )
+            assert [[row[column] for column in columns] for row in stored] == [
+                [row[column] for column in columns] for row in returned
+            ]
+
+    @staticmethod
+    def _isolation_slots(result, routine):
+        return [
+            (row["exercise_order"], row["exercise"])
+            for row in result["routines"][routine] if row["pattern"] == "upper_isolation"
+        ]
+
+    @pytest.mark.parametrize("system", ["metric", "imperial"])
+    def test_slot_stays_empty_when_its_only_exercise_is_already_in_the_routine(
+        self, client, exercise_factory, monkeypatch, system,
+    ):
+        from utils.plan_generator import get_generator_routine_names
+
+        monkeypatch.setattr("utils.plan_generator.random.uniform", lambda _low, _high: 0)
+        self._four_day_catalog(exercise_factory, "Bicep Curl")
+        self._use_units(client, system)
+
+        result = self._post(client, **self.FOUR_DAYS, overwrite=True)
+
+        routines = get_generator_routine_names(4, "gym")
+        self._assert_saved(result, {routine: routine for routine in routines})
+        upper_1, lower_1, upper_2, lower_2 = routines
+        for routine in (upper_1, upper_2):
+            assert self._isolation_slots(result, routine) == [(5, "Bicep Curl")]
+            assert len(result["routines"][routine]) == 5
+        for routine in (lower_1, lower_2):
+            assert len(result["routines"][routine]) == 6
+
+    @pytest.mark.parametrize("system", ["metric", "imperial"])
+    def test_preferred_exercise_leaves_the_second_slot_to_the_next_best(
+        self, client, exercise_factory, monkeypatch, system,
+    ):
+        from utils.plan_generator import get_generator_routine_names
+
+        monkeypatch.setattr("utils.plan_generator.random.uniform", lambda _low, _high: 0)
+        self._four_day_catalog(exercise_factory, "Bicep Curl", "Hammer Curl")
+        self._use_units(client, system)
+
+        result = self._post(
+            client, **self.FOUR_DAYS, overwrite=True,
+            preferred_exercises={"upper_isolation": ["Bicep Curl"]},
+        )
+
+        routines = get_generator_routine_names(4, "gym")
+        self._assert_saved(result, {routine: routine for routine in routines})
+        for routine in (routines[0], routines[2]):
+            assert self._isolation_slots(result, routine) == [(5, "Bicep Curl"), (6, "Hammer Curl")]
+        assert all(len(rows) == 6 for rows in result["routines"].values())
+
+    @pytest.mark.parametrize(
+        ("without", "routine_index", "pattern", "only_exercise"),
+        [
+            pytest.param(("Lunge",), 1, "squat", "Squat", id="squat-lower-1"),
+            pytest.param(("Hip Thrust", "Good Morning"), 3, "hinge", "Deadlift", id="hinge-lower-2"),
+        ],
+    )
+    def test_main_and_accessory_slots_of_one_pattern_never_share_an_exercise(
+        self, client, exercise_factory, monkeypatch, without, routine_index, pattern, only_exercise,
+    ):
+        """The two roles have different rep ranges, so this repeat was saved instead of refused."""
+        from utils.plan_generator import get_generator_routine_names
+
+        monkeypatch.setattr("utils.plan_generator.random.uniform", lambda _low, _high: 0)
+        self._four_day_catalog(
+            exercise_factory, "Bicep Curl", "Skull Crusher", "Lateral Raise", "Rear Delt Raise", without=without,
+        )
+        self._use_units(client, "metric")
+
+        result = self._post(client, **self.FOUR_DAYS, overwrite=True)
+
+        routines = get_generator_routine_names(4, "gym")
+        self._assert_saved(result, {routine: routine for routine in routines})
+        affected = routines[routine_index]
+        assert [
+            (row["role"], row["exercise"]) for row in result["routines"][affected] if row["pattern"] == pattern
+        ] == [("main", only_exercise)]
+        assert {routine: len(rows) for routine, rows in result["routines"].items()} == {
+            routine: 5 if routine == affected else 6 for routine in routines
+        }
+
+    @pytest.mark.parametrize("system", ["metric", "imperial"])
+    @pytest.mark.parametrize("merge_mode", [False, True], ids=["append", "merge"])
+    def test_saving_beside_an_existing_routine_never_repeats_an_exercise(
+        self, client, exercise_factory, workout_plan_factory, workout_log_factory, monkeypatch,
+        merge_mode, system,
+    ):
+        from utils.plan_generator import get_generator_routine_names
+
+        monkeypatch.setattr("utils.plan_generator.random.uniform", lambda _low, _high: 0)
+        self._four_day_catalog(exercise_factory, "Bicep Curl")
+        self._use_units(client, system)
+        routines = get_generator_routine_names(4, "gym")
+        upper_2 = routines[2]
+        plan_id = workout_plan_factory("Lat Pulldown", routine=upper_2)
+        workout_log_factory(plan_id, routine=upper_2, exercise="Lat Pulldown")
+        before_plan, before_logs = self._stored_rows()
+
+        result = self._post(client, **self.FOUR_DAYS, overwrite=False, merge_mode=merge_mode)
+
+        saved_names = {routine: routine for routine in routines}
+        saved_names[upper_2] = f"{upper_2}_gen1"
+        self._assert_saved(result, saved_names)
+        for routine in (routines[0], upper_2):
+            assert [name for _, name in self._isolation_slots(result, routine)] == ["Bicep Curl"]
+        # Merge skips the pattern that the existing row already covers. Append does not.
+        added = [row["exercise"] for row in result["routines"][upper_2]]
+        assert ("Lat Pulldown" in added) is not merge_mode
+        stored_plan, stored_logs = self._stored_rows()
+        assert [row for row in stored_plan if row["routine"] == upper_2] == before_plan
+        assert stored_logs == before_logs
