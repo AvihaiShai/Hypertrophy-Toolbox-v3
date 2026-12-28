@@ -98,6 +98,84 @@ def test_imperial_starter_weight_unchanged_for_978_complex_inclines(experience, 
     )
 
 
+@pytest.mark.parametrize("measurement_system", ["metric", "imperial"])
+@pytest.mark.parametrize("experience", ["novice", "intermediate", "advanced"])
+@pytest.mark.parametrize("equipment", ["Bodyweight", "bodyweight"])
+@pytest.mark.parametrize(
+    ("pattern", "subpattern"),
+    [
+        (MovementPattern.SQUAT, None),
+        (MovementPattern.HORIZONTAL_PUSH, None),
+        # Calf raise multiplies the pattern load by 1.5; pull-up multiplies it by 0.
+        (MovementPattern.LOWER_ISOLATION, MovementSubpattern.CALF_RAISE),
+        (MovementPattern.VERTICAL_PULL, MovementSubpattern.PULLUP),
+    ],
+)
+def test_bodyweight_starter_load_is_zero(measurement_system, experience, equipment, pattern, subpattern):
+    """Issue #1075: a Bodyweight exercise starts with no added load in either
+    measurement system, whatever the slot's pattern load or multiplier."""
+    calculator = PrescriptionCalculator(
+        GeneratorConfig(experience_level=experience, measurement_system=measurement_system)
+    )
+    row = {"exercise_name": "Bodyweight Movement", "equipment": equipment}
+    assert calculator.get_estimated_weight(pattern, subpattern, exercise=row) == 0.0
+
+
+@pytest.mark.parametrize(
+    ("pattern", "subpattern", "exercise", "expected_kg"),
+    [
+        (MovementPattern.HORIZONTAL_PUSH, None, {"equipment": "Barbell"}, 40.0),
+        # 7.5 kg x 0.6 = 4.5 kg, which the 2.5 kg step rounds to 5.
+        (MovementPattern.UPPER_ISOLATION, MovementSubpattern.LATERAL_RAISE, {"equipment": "Dumbbells"}, 5.0),
+        # 20 kg x 0.8 = 16 kg, which the 2.5 kg step rounds to 15.
+        (MovementPattern.LOWER_ISOLATION, MovementSubpattern.LEG_CURL, {"equipment": "Machine"}, 15.0),
+        # Band and Trx keep their pattern load: only Bodyweight becomes zero.
+        (MovementPattern.HORIZONTAL_PULL, None, {"equipment": "Band"}, 35.0),
+        (MovementPattern.HORIZONTAL_PUSH, None, {"equipment": "Trx"}, 40.0),
+        (MovementPattern.SQUAT, None, {"equipment": None}, 40.0),
+        (MovementPattern.SQUAT, None, None, 40.0),
+    ],
+)
+def test_metric_weighted_starter_loads_keep_their_rounding(pattern, subpattern, exercise, expected_kg):
+    """Issue #1075: only Bodyweight becomes zero. Every other metric starter
+    load keeps the 2.5 kg step and does not move to the equipment grid."""
+    calculator = PrescriptionCalculator(GeneratorConfig(experience_level="novice", measurement_system="metric"))
+    assert calculator.get_estimated_weight(pattern, subpattern, exercise=exercise) == expected_kg
+
+
+def test_metric_plan_saves_bodyweight_without_load(client, clean_db, exercise_factory, workout_log_factory, workout_plan_factory):
+    """Issue #1075: a saved metric Starter Plan stores no added load for a
+    Bodyweight exercise, and appending it leaves existing plan and log rows alone."""
+    name = exercise_factory("Incline Push Up", equipment="Bodyweight")
+    clean_db.execute_query("UPDATE exercises SET movement_pattern = 'horizontal_push'")
+    existing_routine = get_generator_routine_names(3, "gym")[0]
+    plan_id = workout_plan_factory(exercise_name=name, routine=existing_routine, weight=55.0)
+    workout_log_factory(
+        plan_id=plan_id, routine=existing_routine, exercise=name, planned_weight=55.0, scored_weight=57.5
+    )
+    assert client.post("/api/user_profile/measurement_system", json={"measurement_system": "metric"}).status_code == 200
+
+    params = {"training_days": 3, "environment": "gym", "experience_level": "novice", "overwrite": False}
+    response = client.post("/generate_starter_plan", json=params)
+    assert response.status_code == 200
+    # A failed save also answers 200 and leaves the old rows alone, so check the save itself.
+    assert response.get_json()["data"]["persisted"] is True
+
+    generated = clean_db.fetch_all(
+        "SELECT weight FROM user_selection WHERE exercise = ? AND id != ?", (name, plan_id)
+    )
+    assert generated
+    assert all(row["weight"] == 0 for row in generated)
+    kept_plan = clean_db.fetch_all("SELECT routine, weight FROM user_selection WHERE id = ?", (plan_id,))
+    assert [(row["routine"], row["weight"]) for row in kept_plan] == [(existing_routine, 55.0)]
+    kept_logs = clean_db.fetch_all(
+        "SELECT workout_plan_id, planned_weight, scored_weight FROM workout_log WHERE exercise = ?", (name,)
+    )
+    assert [(row["workout_plan_id"], row["planned_weight"], row["scored_weight"]) for row in kept_logs] == [
+        (plan_id, 55.0, 57.5)
+    ]
+
+
 class TestMovementPatternClassification:
     """Tests for exercise classification into movement patterns."""
     

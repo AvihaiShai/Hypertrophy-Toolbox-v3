@@ -25,6 +25,7 @@ from utils.movement_patterns import (
     classify_exercise,
     derive_missing_patterns,
 )
+from utils.normalization import normalize_equipment
 from utils.strength_calibration import reconcile_removed_logs
 from utils.workout_plan_service import delete_linked_logs
 
@@ -720,14 +721,21 @@ class PrescriptionCalculator:
     ) -> float:
         """
         Get estimated starting weight based on movement pattern and experience level.
-        
+
+        An exercise whose equipment is Bodyweight starts with no added load in
+        both measurement systems, whatever the pattern or subpattern.
+
         Args:
             pattern: The movement pattern (e.g., SQUAT, HORIZONTAL_PUSH)
             subpattern: Optional subpattern for more specific weight adjustments
-            
+            exercise: Optional catalog row of the selected exercise
+
         Returns:
             Estimated starting weight in kilograms (kg)
         """
+        if exercise and normalize_equipment(exercise.get("equipment")) == "Bodyweight":
+            return 0.0
+
         experience = self.config.experience_level
         
         # Get base weight for the pattern
