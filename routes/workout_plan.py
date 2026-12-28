@@ -41,9 +41,10 @@ workout_plan_bp = Blueprint('workout_plan', __name__)
 logger = get_logger()
 
 # Names no routine or exercise: error_response() writes the message to the log.
+# It does not suggest removing a row: that also deletes the row's workout logs.
 IDENTICAL_PLAN_ROW_MESSAGE = (
     "Another row in this routine already has this exercise with the same sets, reps, "
-    "RIR, RPE and weight. Keep at least one value different, or remove one of the rows."
+    "RIR, RPE and weight. Keep at least one value different, or change another field first."
 )
 
 # Compatibility aliases: callers importing the pre-WP1.3 route helpers keep

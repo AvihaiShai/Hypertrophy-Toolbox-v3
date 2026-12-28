@@ -1236,7 +1236,7 @@ class TestUpdateExercise:
         assert body["error"]["code"] == "VALIDATION_ERROR"
         assert body["message"] == (
             "Another row in this routine already has this exercise with the same sets, reps, "
-            "RIR, RPE and weight. Keep at least one value different, or remove one of the rows."
+            "RIR, RPE and weight. Keep at least one value different, or change another field first."
         )
         assert self.plan_rows(clean_db, kept_id, edited_id) == before
 
@@ -1263,13 +1263,21 @@ class TestUpdateExercise:
         assert resp.status_code == 500
         assert resp.get_json()["error"]["code"] == "INTERNAL_ERROR"
 
-    def test_update_exercise_still_saves_an_equal_pair_without_rir_and_rpe(
-        self, client, clean_db, exercise_factory, workout_plan_factory,
+    @pytest.mark.parametrize(
+        "effort",
+        [{"rir": None, "rpe": None}, {"rir": 3, "rpe": None}, {"rir": None, "rpe": 7.0}],
+        ids=["both_empty", "rpe_empty", "rir_empty"],
+    )
+    def test_update_exercise_still_saves_an_equal_pair_with_an_empty_rir_or_rpe(
+        self, client, clean_db, exercise_factory, workout_plan_factory, effort,
     ):
-        """The table treats empty RIR/RPE as different, so this edit is saved today and stays allowed."""
+        """The table treats an empty RIR or RPE as different, so this edit is saved today and stays allowed.
+
+        A row with only one of the two values is a historical state; the page writes them as a pair.
+        """
         exercise = exercise_factory("Twice Listed Press")
-        kept_id = workout_plan_factory(exercise_name=exercise, rir=None, rpe=None)
-        edited_id = workout_plan_factory(exercise_name=exercise, rir=None, rpe=None, sets=4)
+        kept_id = workout_plan_factory(exercise_name=exercise, **effort)
+        edited_id = workout_plan_factory(exercise_name=exercise, **effort, sets=4)
 
         resp = client.post("/update_exercise", json={"id": edited_id, "updates": {"sets": 3}})
 
