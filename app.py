@@ -11,6 +11,7 @@ require_supported_python()
 
 from flask import Flask, current_app, g, jsonify, request  # noqa: E402
 import utils.config  # noqa: E402
+from utils.exercise_labels import exercise_label_data  # noqa: E402
 from utils.database import DatabaseHandler  # noqa: E402
 from utils.auto_backup import (  # noqa: E402
     SnapshotError, SnapshotSkip, describe_quarantine, describe_snapshot, prepare_erase,
@@ -151,6 +152,11 @@ def apply_static_cache_policy(response):
     else:
         response.headers['Cache-Control'] = 'no-cache, must-revalidate'
     return response
+
+
+def inject_exercise_labels():
+    """Make the same read-only vocabulary available to every page."""
+    return {"exercise_labels": exercise_label_data()}
 
 
 def inject_app_version():
@@ -327,6 +333,7 @@ def create_app(config_overrides: Mapping[str, Any] | None = None) -> Flask:
     app.before_request(capture_page_generation)
     app.after_request(apply_static_cache_policy)
     app.after_request(publish_page_generation)
+    app.context_processor(inject_exercise_labels)
     app.context_processor(inject_app_version)
     app.context_processor(inject_scale_level)
     app.context_processor(inject_recovery_notice)

@@ -158,36 +158,34 @@ export async function updateExerciseDetails(exercise) {
     try {
         const data = await api.get(`/get_exercise_info/${exercise}`, { showLoading: false, showErrorToast: false });
         const info = data.data || data;
-        
-        detailsContainer.innerHTML = `
-            <div class="exercise-info">
-                <h5>Exercise Details</h5>
-                <div class="detail-row">
-                    <span class="detail-label">Primary Muscle:</span>
-                    <span class="detail-value">${transformMuscleDisplay(info.primary_muscle_group, 'primary', info.advanced_isolated_muscles)}</span>
-                </div>
-                <div class="detail-row">
-                    <span class="detail-label">Secondary Muscle:</span>
-                    <span class="detail-value">${transformMuscleDisplay(info.secondary_muscle_group, 'primary', info.advanced_isolated_muscles)}</span>
-                </div>
-                <div class="detail-row">
-                    <span class="detail-label">Equipment:</span>
-                    <span class="detail-value">${info.equipment || 'N/A'}</span>
-                </div>
-                <div class="detail-row">
-                    <span class="detail-label">Force Type:</span>
-                    <span class="detail-value">${info.force || 'N/A'}</span>
-                </div>
-                <div class="detail-row">
-                    <span class="detail-label">Level:</span>
-                    <span class="detail-value">${info.level || 'N/A'}</span>
-                </div>
-                <div class="detail-row">
-                    <span class="detail-label">Mechanic:</span>
-                    <span class="detail-value">${info.mechanic || 'N/A'}</span>
-                </div>
-            </div>
-        `;
+
+        const details = document.createElement('div');
+        details.className = 'exercise-info';
+        const title = document.createElement('h5');
+        title.textContent = 'Exercise Details';
+        details.append(title);
+
+        const muscle = value => transformMuscleDisplay(value, 'primary', info.advanced_isolated_muscles);
+        for (const [label, value] of [
+            ['Primary Muscle', muscle(info.primary_muscle_group)],
+            ['Secondary Muscle', muscle(info.secondary_muscle_group)],
+            ['Equipment', info.equipment],
+            ['Force Type', info.force],
+            ['Level', info.level],
+            ['Mechanic', info.mechanic],
+        ]) {
+            const row = document.createElement('div');
+            row.className = 'detail-row';
+            const caption = document.createElement('span');
+            caption.className = 'detail-label';
+            caption.textContent = label + ':';
+            const text = document.createElement('span');
+            text.className = 'detail-value';
+            text.textContent = value || 'N/A';
+            row.append(caption, ' ', text);
+            details.append(row);
+        }
+        detailsContainer.replaceChildren(details);
     } catch (error) {
         console.error('Error fetching exercise details:', error);
         showToast(error.message || 'Failed to load exercise details', true);

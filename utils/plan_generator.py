@@ -639,19 +639,36 @@ class ExerciseSelector:
             return -40  # Variety is preferred for non-novices
         return 0
     
-    def select_exercise(self, slot: SlotDefinition, routine: str) -> Optional[Dict[str, Any]]:
-        """Select the best exercise for a given slot."""
+    def select_exercise(
+        self,
+        slot: SlotDefinition,
+        routine: str,
+        placed: Optional[Set[str]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Select the best exercise for a given slot.
+
+        ``placed`` holds the exercises already in this routine. They cannot win
+        another slot of it, so the slot goes to the next best candidate or stays
+        empty. Every candidate is scored first, so the random tie-break draws are
+        the same with and without ``placed``.
+        """
         exercises = self._load_exercises()
-        
+
         candidates = []
         for exercise in exercises:
             if not self._is_exercise_allowed(exercise):
                 continue
-            
+
             score = self._score_exercise(exercise, slot, routine)
             if score > -1000:  # Pattern matched
                 candidates.append((score, exercise))
-        
+
+        if placed:
+            candidates = [
+                candidate for candidate in candidates
+                if candidate[1]["exercise_name"] not in placed
+            ]
+
         if not candidates:
             logger.warning(
                 "No suitable exercise found for pattern %s in a generated routine",
@@ -850,10 +867,13 @@ class PlanGenerator:
     def _build_routine(self, routine_name: str, slots: List[SlotDefinition]) -> List[ExerciseRow]:
         """Build a single routine from its slot definitions."""
         exercises = []
-        
+        # A routine never lists an exercise twice. This set is per routine: the
+        # selector's own tracker spans days and lets novices repeat main lifts.
+        placed: Set[str] = set()
+
         for order, slot in enumerate(slots, start=1):
-            selected = self.selector.select_exercise(slot, routine_name)
-            
+            selected = self.selector.select_exercise(slot, routine_name, placed)
+
             if selected is None:
                 logger.warning(
                     "Skipping slot %d (%s) in a generated routine - no exercise found",
@@ -861,7 +881,9 @@ class PlanGenerator:
                     slot.pattern.value,
                 )
                 continue
-            
+
+            placed.add(selected["exercise_name"])
+
             prescription = self.prescriber.calculate_prescription(
                 slot,
                 selected["exercise_name"],

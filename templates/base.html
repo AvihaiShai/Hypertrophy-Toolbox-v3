@@ -214,6 +214,7 @@
     <script src="{{ url_for('static', filename='js/accessibility.js') }}?v={{ app_version }}"></script>
     <script src="{{ url_for('static', filename='js/table-responsiveness.js') }}?v={{ app_version }}"></script>
     <!-- Filter View Mode (Simple/Advanced muscle naming) -->
+    <script type="application/json" id="exercise-labels">{{ exercise_labels | tojson }}</script>
     <script src="{{ url_for('static', filename='js/modules/filter-view-mode.js') }}?v={{ app_version }}"></script>
     <!-- §5 Exercise reference video modal (shared between /workout_plan and /workout_log) -->
     <script type="module" src="{{ url_for('static', filename='js/modules/exercise-video-modal.js') }}?v={{ app_version }}"></script>

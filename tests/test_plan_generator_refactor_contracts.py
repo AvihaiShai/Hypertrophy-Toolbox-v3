@@ -1,9 +1,18 @@
 """Behavior contracts for the WP2.2 plan-generator decomposition."""
 
+from collections import Counter
+from random import Random
+
 import pytest
 
 import utils.plan_generator as plan_generator
-from utils.movement_patterns import MovementPattern, MovementSubpattern, SlotDefinition
+from utils.movement_patterns import (
+    SESSION_BLUEPRINTS,
+    MovementPattern,
+    MovementSubpattern,
+    SlotDefinition,
+    derive_missing_patterns,
+)
 from utils.plan_generator import (
     ExerciseRow,
     ExerciseSelector,
@@ -150,3 +159,152 @@ def test_disabled_persistence_keeps_generated_data_without_failure_metadata(monk
     )
 
     assert result == {"routines": {}, "total_exercises": 0, "persisted": False}
+
+
+# Issue #1084: a generated routine never lists the same exercise twice.
+ONE_PER_PATTERN = (
+    "Squat", "Deadlift", "Bench Press", "Barbell Row", "Shoulder Press",
+    "Lat Pulldown", "Plank", "Crunch", "Bicep Curl", "Leg Curl",
+)
+
+
+def _use_catalog(monkeypatch, *names):
+    """Serve an in-memory catalog in the loader's name order, classified by exercise name."""
+    rows = derive_missing_patterns([
+        {
+            "exercise_name": name, "primary_muscle_group": None, "secondary_muscle_group": None,
+            "mechanic": "Compound", "utility": "Basic", "equipment": "Barbell",
+            "difficulty": "Intermediate", "movement_pattern": None, "movement_subpattern": None,
+        }
+        for name in sorted(names)
+    ])
+    monkeypatch.setattr(ExerciseSelector, "_load_exercises", lambda self: rows)
+
+
+@pytest.mark.parametrize(
+    ("catalog", "expected"),
+    [
+        pytest.param(("Bench Press", "Lunge", "Squat"), "Lunge", id="next-best"),
+        pytest.param(("Bench Press", "Squat"), None, id="only-candidate-placed"),
+    ],
+)
+def test_select_exercise_skips_placed_names_after_scoring_every_candidate(monkeypatch, catalog, expected):
+    draws = []
+
+    def count_draw(_low, _high):
+        draws.append(1)
+        return 0
+
+    _use_catalog(monkeypatch, *catalog)
+    monkeypatch.setattr(plan_generator.random, "uniform", count_draw)
+    slot = SlotDefinition(MovementPattern.SQUAT, "main", MovementSubpattern.BILATERAL_SQUAT)
+
+    unrestricted = ExerciseSelector(GeneratorConfig()).select_exercise(slot, "Routine A")
+    assert unrestricted is not None and unrestricted["exercise_name"] == "Squat"
+    draws_without_placed = len(draws)
+    assert draws_without_placed == len(catalog) - 1  # Bench Press is not a squat.
+    draws.clear()
+
+    selected = ExerciseSelector(GeneratorConfig()).select_exercise(slot, "Routine A", placed={"Squat"})
+
+    assert (selected and selected["exercise_name"]) == expected
+    assert len(draws) == draws_without_placed
+
+
+def test_novice_main_lift_still_repeats_across_days(monkeypatch):
+    monkeypatch.setattr(plan_generator.random, "uniform", lambda _low, _high: 0)
+    _use_catalog(monkeypatch, *ONE_PER_PATTERN)
+
+    plan = PlanGenerator(GeneratorConfig(training_days=2, experience_level="novice", persist=False)).generate()
+
+    assert [
+        [row.exercise for row in rows if row.pattern == MovementPattern.SQUAT.value]
+        for rows in plan.routines.values()
+    ] == [["Squat"], ["Squat"]]
+
+
+def test_plan_whose_selection_has_no_repeat_is_unchanged_for_a_fixed_seed(monkeypatch):
+    """A plan whose selection has no repeat is unchanged. Recorded before issue #1084 was fixed.
+
+    Fewer random draws would change later picks. Keep this without a time budget, which
+    can trim a repeated row away and hide a repeat in the selection.
+    """
+    _use_catalog(
+        monkeypatch,
+        "Bench Press", "Chest Press", "Barbell Row", "Seal Row", "Shoulder Press", "Arnold Press",
+        "Lat Pulldown", "Pull Up", "Squat", "Leg Press", "Lunge", "Deadlift", "Hip Thrust",
+        "Good Morning", "Leg Curl", "Leg Extension", "Calf Raise", "Bicep Curl", "Hammer Curl",
+        "Skull Crusher", "Lateral Raise", "Side Raise", "Plank", "Pallof Hold", "Crunch", "Russian Twist",
+    )
+    monkeypatch.setattr(plan_generator, "random", Random(3))
+
+    plan = PlanGenerator(GeneratorConfig(
+        training_days=4, experience_level="novice", measurement_system="metric", persist=False,
+    )).generate()
+
+    # exercise, sets, min reps, max reps, RIR, RPE, weight, order
+    assert {
+        routine: [
+            (row.exercise, row.sets, row.min_rep_range, row.max_rep_range,
+             row.rir, row.rpe, row.weight, row.exercise_order)
+            for row in rows
+        ]
+        for routine, rows in plan.routines.items()
+    } == {
+        "GYM - Upper Lower - Upper 1": [
+            ("Chest Press", 3, 6, 10, 2, 8.0, 40.0, 1),
+            ("Seal Row", 3, 6, 10, 2, 8.0, 35.0, 2),
+            ("Arnold Press", 3, 6, 10, 2, 8.0, 30.0, 3),
+            ("Pull Up", 2, 10, 15, 2, 8.0, 35.0, 4),
+            ("Bicep Curl", 2, 10, 15, 2, 8.0, 7.5, 5),
+            ("Skull Crusher", 2, 10, 15, 2, 8.0, 5.0, 6),
+        ],
+        "GYM - Upper Lower - Lower 1": [
+            ("Squat", 4, 6, 10, 2, 8.0, 40.0, 1),
+            ("Deadlift", 3, 6, 10, 2, 8.0, 50.0, 2),
+            ("Lunge", 2, 10, 15, 2, 8.0, 40.0, 3),
+            ("Leg Extension", 2, 10, 15, 2, 8.0, 20.0, 4),
+            ("Calf Raise", 2, 10, 15, 2, 8.0, 30.0, 5),
+            ("Pallof Hold", 2, 10, 20, 3, 7.0, 0.0, 6),
+        ],
+        "GYM - Upper Lower - Upper 2": [
+            ("Pull Up", 3, 6, 10, 2, 8.0, 35.0, 1),
+            ("Arnold Press", 3, 6, 10, 2, 8.0, 30.0, 2),
+            ("Bench Press", 2, 10, 15, 2, 8.0, 40.0, 3),
+            ("Seal Row", 3, 6, 10, 2, 8.0, 35.0, 4),
+            ("Lateral Raise", 2, 10, 15, 2, 8.0, 5.0, 5),
+            ("Side Raise", 2, 10, 15, 2, 8.0, 5.0, 6),
+        ],
+        "GYM - Upper Lower - Lower 2": [
+            ("Hip Thrust", 4, 6, 10, 2, 8.0, 60.0, 1),
+            ("Squat", 3, 6, 10, 2, 8.0, 40.0, 2),
+            ("Good Morning", 2, 10, 15, 2, 8.0, 25.0, 3),
+            ("Leg Curl", 2, 10, 15, 2, 8.0, 15.0, 4),
+            ("Calf Raise", 2, 10, 15, 2, 8.0, 30.0, 5),
+            ("Russian Twist", 2, 10, 20, 3, 7.0, 0.0, 6),
+        ],
+    }
+
+
+@pytest.mark.parametrize("experience_level", ["novice", "intermediate"])
+@pytest.mark.parametrize("training_days", [4, 5])
+def test_narrow_catalog_never_repeats_an_exercise_within_a_routine(monkeypatch, training_days, experience_level):
+    # One exercise per pattern, so without the rule every second slot of a pattern repeats it.
+    _use_catalog(monkeypatch, *ONE_PER_PATTERN)
+
+    for seed in range(5):
+        monkeypatch.setattr(plan_generator, "random", Random(seed))
+        plan = PlanGenerator(GeneratorConfig(
+            training_days=training_days, experience_level=experience_level, persist=False,
+        )).generate()
+
+        repeats = {
+            routine: names for routine, rows in plan.routines.items()
+            if (names := [name for name, count in Counter(row.exercise for row in rows).items() if count > 1])
+        }
+        assert repeats == {}, f"seed {seed}"
+        # Only the second slot of a pattern may stay empty.
+        assert [[row.pattern for row in rows] for rows in plan.routines.values()] == [
+            list(dict.fromkeys(slot.pattern.value for slot in slots))
+            for slots in SESSION_BLUEPRINTS[training_days].values()
+        ]

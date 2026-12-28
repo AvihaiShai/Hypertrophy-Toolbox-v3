@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1113
+      "tests": 1115
     },
     "specs": [
       {
@@ -189,7 +189,7 @@
       {
         "in_required_functional_set": true,
         "spec": "summary-pages.spec.ts",
-        "tests": 42
+        "tests": 43
       },
       {
         "in_required_functional_set": true,
@@ -249,14 +249,14 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 193
+        "tests": 194
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1425
+    "total_tests": 1427
   },
   "pytest": {
-    "collected_deterministic": 8161,
+    "collected_deterministic": 8194,
     "deterministic_files": 211,
     "environment_dependent_files": [
       {
@@ -523,7 +523,7 @@
       },
       {
         "file": "tests/test_exercise_labels.py",
-        "tests": 66
+        "tests": 71
       },
       {
         "file": "tests/test_exercise_manager.py",
@@ -583,7 +583,7 @@
       },
       {
         "file": "tests/test_filter_predicates.py",
-        "tests": 38
+        "tests": 46
       },
       {
         "file": "tests/test_filter_registry.py",
@@ -591,7 +591,7 @@
       },
       {
         "file": "tests/test_filter_values.py",
-        "tests": 8
+        "tests": 10
       },
       {
         "file": "tests/test_frame_routes_runner.py",
@@ -727,7 +727,7 @@
       },
       {
         "file": "tests/test_plan_generator_refactor_contracts.py",
-        "tests": 6
+        "tests": 14
       },
       {
         "file": "tests/test_plan_history_calibration.py",
@@ -1087,7 +1087,7 @@
       },
       {
         "file": "tests/test_workout_plan_routes.py",
-        "tests": 181
+        "tests": 191
       },
       {
         "file": "tests/test_workout_plan_service.py",
@@ -1634,6 +1634,38 @@
       {
         "file": "static/js/modules/__tests__/fetch-wrapper.test.js",
         "name": "withLoadingIndicator > shows the indicator while the task runs and hides it when the task settles"
+      },
+      {
+        "file": "static/js/modules/__tests__/filter-view-mode.test.js",
+        "name": "follows delivered names and keeps exact details distinct from their groups"
+      },
+      {
+        "file": "static/js/modules/__tests__/filter-view-mode.test.js",
+        "name": "keeps the filter chip and picker in sync without broadening a direct selection"
+      },
+      {
+        "file": "static/js/modules/__tests__/filter-view-mode.test.js",
+        "name": "preserves raw text when the label block is empty"
+      },
+      {
+        "file": "static/js/modules/__tests__/filter-view-mode.test.js",
+        "name": "preserves raw text when the label block is incomplete"
+      },
+      {
+        "file": "static/js/modules/__tests__/filter-view-mode.test.js",
+        "name": "preserves raw text when the label block is malformed"
+      },
+      {
+        "file": "static/js/modules/__tests__/filter-view-mode.test.js",
+        "name": "preserves raw text when the label block is missing"
+      },
+      {
+        "file": "static/js/modules/__tests__/filter-view-mode.test.js",
+        "name": "shows every role in Simple and Scientific mode, including the older Erectors spelling"
+      },
+      {
+        "file": "static/js/modules/__tests__/filter-view-mode.test.js",
+        "name": "uses Simple group labels for every body-map legend and leaf, retaining the drawing keys"
       },
       {
         "file": "static/js/modules/__tests__/measurement-units.test.js",
@@ -4553,6 +4585,26 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "Scientific detail on the Plan table > keeps Gluteus Medius separate from Gluteus Maximus within Glutes"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "Scientific detail on the Plan table > matches whole detail tokens across semicolons and commas"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "Scientific detail on the Plan table > never matches Lateral Head Triceps to Latissimus Dorsi by substring"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "Scientific detail on the Plan table > renders exercise details as literal catalog text"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "Scientific detail on the Plan table > shows each known group once in first-seen order only on the Simple Plan detail line"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
         "name": "grouped Plan table cells > edits Min Rep inside the Reps cell under its own label and saves only that field"
       },
       {
@@ -4671,6 +4723,10 @@
         "file": "static/js/modules/__tests__/fetch-wrapper.test.js"
       },
       {
+        "cases": 8,
+        "file": "static/js/modules/__tests__/filter-view-mode.test.js"
+      },
+      {
         "cases": 20,
         "file": "static/js/modules/__tests__/measurement-units.test.js"
       },
@@ -4767,11 +4823,11 @@
         "file": "static/js/modules/__tests__/workout-plan-state.test.js"
       },
       {
-        "cases": 22,
+        "cases": 27,
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 880,
-    "total_files": 32
+    "total_cases": 893,
+    "total_files": 33
   }
 }
