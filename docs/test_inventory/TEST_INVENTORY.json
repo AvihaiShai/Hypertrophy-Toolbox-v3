@@ -4337,11 +4337,19 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "does not save a weight that was still being typed when the suggested values arrived"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
         "name": "ends a waiting Add at once when a filter drops the selection, and selecting it again adds nothing"
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
         "name": "follows the newest request when units are switched under a waiting Add"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "forgets an edit made under a cancelled Add when the next Add waits"
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
@@ -4434,6 +4442,10 @@
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
         "name": "saves nothing when the estimate times out under a waiting Add, and lets the next click save the defaults"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
+        "name": "sends by itself after an edit made before Add was clicked"
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js",
@@ -4975,7 +4987,7 @@
         "file": "static/js/modules/__tests__/workout-log.test.js"
       },
       {
-        "cases": 33,
+        "cases": 36,
         "file": "static/js/modules/__tests__/workout-plan-estimates.test.js"
       },
       {
@@ -4995,7 +5007,7 @@
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 934,
+    "total_cases": 937,
     "total_files": 34
   }
 }

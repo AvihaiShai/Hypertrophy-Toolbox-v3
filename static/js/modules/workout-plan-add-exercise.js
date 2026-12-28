@@ -24,7 +24,7 @@ import {
     pendingEstimateOutcome,
 } from './workout-plan-estimates.js';
 import { workoutPlanState } from './workout-plan-state.js';
-import { WORKOUT_CONTROL_DEFAULTS } from './workout-controls-persistence.js';
+import { WORKOUT_CONTROL_DEFAULTS, WORKOUT_CONTROL_IDS } from './workout-controls-persistence.js';
 
 const addExerciseDeps = {
     refreshPlan: () => {},
@@ -281,6 +281,12 @@ function cancelWaitingAddOnChange() {
     if (waitingAdd && !waitingSelectionKept()) releaseWaitingAdd(SELECTION_CHANGED);
 }
 
+// An edit made while Add waits may be unfinished when the estimate lands, such
+// as the first digit of a weight. The row then waits for the next click.
+function noteWaitingEdit() {
+    if (waitingAdd) waitingAdd.edited = true;
+}
+
 // toast.js shows a message for this long unless a caller asks otherwise.
 const WARNING_SHOWN_MS = 3000;
 
@@ -288,6 +294,7 @@ function releaseWaitingAdd(message) {
     for (const id of ADD_SELECTION_IDS) {
         waitingAdd.fields[id]?.removeEventListener('change', cancelWaitingAddOnChange);
     }
+    for (const control of waitingAdd.controls) control.removeEventListener('input', noteWaitingEdit);
     waitingAdd.listRebuilds?.disconnect();
     waitingAdd = null;
     isExerciseSubmissionPending = false;
@@ -317,7 +324,9 @@ export function endWaitingAdd() {
 }
 
 async function addAfterPendingEstimate() {
-    const ticket = { fields: {} };
+    const ticket = { fields: {}, edited: false };
+    ticket.controls = WORKOUT_CONTROL_IDS.map(id => document.getElementById(id)).filter(Boolean);
+    for (const control of ticket.controls) control.addEventListener('input', noteWaitingEdit);
     for (const id of ADD_SELECTION_IDS) {
         ticket[id] = selectedValue(id);
         ticket.fields[id] = document.getElementById(id);
@@ -345,6 +354,9 @@ async function addAfterPendingEstimate() {
             + 'Check the values, then select Add Exercise again.');
     } else if (outcome !== 'applied') {
         releaseWaitingAdd(ESTIMATE_STOPPED);
+    } else if (ticket.edited) {
+        releaseWaitingAdd(`Your changes were kept, so ${ticket.exercise} was not added yet. `
+            + 'Check the values, then select Add Exercise again.');
     } else {
         releaseWaitingAdd();
         addDisplayedExercise();

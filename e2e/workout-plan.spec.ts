@@ -6534,10 +6534,18 @@ test.describe('Add Exercise waits for the selected exercise estimate (#1097)', (
   test('sets and weight typed during the wait are saved with the other suggested values', async ({ page }) => {
     const { adds, estimate } = await addWhileEstimateIsHeld(page);
     await page.fill('#sets', '6');
-    await page.fill('#weight', '47.5');
+    // The weight is still being typed when the suggested values arrive.
+    await page.fill('#weight', '4');
     expect(adds, 'nothing is sent while the estimate is pending').toHaveLength(0);
-    const saved = added(page);
     estimate.release();
+    await expectToast(page, 'Your changes were kept, so ' + SQUAT + ' was not added yet.');
+    await expect(addButton(page)).toHaveAttribute('aria-busy', 'false');
+    await expect(page.locator('#min_rep')).toHaveValue(String(SUGGESTED.min_rep_range));
+    expect(adds, 'a row with an unfinished value is not sent').toHaveLength(0);
+    expect(await planData(page.request)).toEqual([]);
+    await page.fill('#weight', '47.5');
+    const saved = added(page);
+    await addButton(page).click();
     expect((await saved).status()).toBe(200);
     await expect(page.locator('#sets')).toHaveValue('6');
     await expect(page.locator('#weight')).toHaveValue('47.5');

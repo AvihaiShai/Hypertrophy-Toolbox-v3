@@ -238,6 +238,8 @@ const added = (exercise, values, routine = 'A') => ['/add_exercise', {
 
 const addButton = () => el('add_exercise_btn');
 const warnings = () => showToast.mock.calls.filter(([type]) => type === 'warning').map(([, message]) => message);
+const lastToast = () => showToast.mock.calls.at(-1);
+const CHANGES_KEPT = 'Your changes were kept, so Curl was not added yet. Check the values, then select Add Exercise again.';
 
 it('waits for the pending estimate, then adds the selected exercise once with its own six values', async () => {
     showValues(PREVIOUS);
@@ -274,7 +276,53 @@ it.each([
         weight: String(expected.weight), sets: String(expected.sets), min_rep: String(expected.min_rep),
         max_rep_range: String(expected.max_rep), rir: String(expected.rir), rpe: String(expected.rpe),
     });
+    // The edit may be unfinished, so the row waits for the next click.
+    expect(postPlanEdit).not.toHaveBeenCalled();
+    expect(warnings()).toEqual([CHANGES_KEPT]);
+    expect(addButton().disabled).toBe(false);
+    addButton().click();
     expect(postPlanEdit).toHaveBeenCalledExactlyOnceWith(...added('Curl', expected));
+});
+
+it('does not save a weight that was still being typed when the suggested values arrived', async () => {
+    showValues(PREVIOUS);
+    const held = holdEstimates();
+    select('Curl');
+    addButton().click();
+    edit('weight', 4);
+    held[0].resolve({ data: CURL });
+    await flush();
+    expect(postPlanEdit).not.toHaveBeenCalled();
+    expect(lastToast()).toEqual(['warning', CHANGES_KEPT]);
+    edit('weight', 45);
+    addButton().click();
+    expect(postPlanEdit).toHaveBeenCalledExactlyOnceWith(...added('Curl', { ...CURL, weight: 45 }));
+});
+
+it('sends by itself after an edit made before Add was clicked', async () => {
+    showValues(PREVIOUS);
+    const held = holdEstimates();
+    select('Curl');
+    edit('weight', 45);
+    edit('sets', 9);
+    addButton().click();
+    held[0].resolve({ data: CURL });
+    await flush();
+    expect(postPlanEdit).toHaveBeenCalledExactlyOnceWith(...added('Curl', { ...CURL, weight: 45, sets: 9 }));
+    expect(warnings()).toEqual([]);
+});
+
+it('forgets an edit made under a cancelled Add when the next Add waits', async () => {
+    showValues(PREVIOUS);
+    const held = holdEstimates();
+    select('Curl');
+    addButton().click();
+    edit('sets', 9);
+    select('Row');
+    addButton().click();
+    held[1].resolve({ data: ROW });
+    await flush();
+    expect(postPlanEdit).toHaveBeenCalledExactlyOnceWith(...added('Row', ROW));
 });
 
 it.each(['sets', 'min_rep', 'max_rep_range'])('keeps a typed %s when a late estimate lands', async id => {
@@ -415,7 +463,6 @@ async function withActiveFilter(matches) {
     return filters;
 }
 
-const lastToast = () => showToast.mock.calls.at(-1);
 const nothingAdded = ['warning', expect.stringMatching(/nothing was added/i)];
 
 it('keeps the warning on screen when a routine change under a waiting Add also refilters the list', async () => {
