@@ -1325,6 +1325,47 @@ def test_exports_have_no_equipment_column_or_internal_keys(client, mixed_spellin
         assert not [cell for row in rows for cell in row if re.search("muscle/|isolated/", str(cell))]
 
 
+@pytest.mark.parametrize("column", ["advanced_isolated_muscles", "primary_muscle_group", "utility"])
+@pytest.mark.parametrize("view_mode", ["simple", "advanced"])
+def test_workbook_export_refuses_a_non_text_catalog_cell(
+    client, clean_db, exercise_factory, workout_plan_factory, column, view_mode
+):
+    """A known limit, not a feature. Naming passes bytes through; the workbook writer cannot write them."""
+    exercise_factory("Blob press", primary_muscle_group="Chest")
+    clean_db.execute_query(
+        f"UPDATE exercises SET {column} = ? WHERE exercise_name = ?", (b"upper-pectoralis", "Blob press"),
+    )
+    workout_plan_factory("Blob press", sets=2)
+    response = client.get(f"/export_to_excel?view_mode={view_mode}")
+    assert response.status_code == 500
+    assert response.get_json()["error"]["code"] == "EXPORT_FAILED"
+    # The Plan page cannot read such a row either, so the app has no supported way to reach this state.
+    assert client.get("/get_workout_plan").status_code == 500
+
+
+def test_utility_cells_use_one_name_and_keep_unknown_values(client):
+    """The Plan page test in e2e/workout-plan.spec.ts and the Vitest view-mode test read the same cases."""
+    cases = json.loads((Path(__file__).parent / "fixtures/exercise_utility_cells.json").read_text(encoding="utf-8"))
+    stored = [*(case[0] for case in cases), " \t ", "", None]
+    for view_mode in ("simple", "advanced"):
+        rows = reorder_and_rename_columns([{"utility": value} for value in stored], WORKOUT_PLAN_COLUMNS, view_mode)
+        assert [row["Utility"] for row in rows] == [*(case[1] for case in cases), " \t ", "", None], view_mode
+    page = client.get("/workout_plan").get_data(as_text=True)
+    [block] = re.findall(r'<script type="application/json" id="exercise-labels">(.*?)</script>', page, re.S)
+    assert json.loads(block)["utilityAliases"] == {"basic": "Basic", "auxiliary": "Auxiliary"}
+
+
+@pytest.mark.parametrize("view_mode", ["simple", "advanced"])
+def test_workbook_utility_cells_use_one_name(client, clean_db, mixed_spelling_export, view_mode):
+    for name, utility in (("Mixed press", "basic"), ("Mystery press", "strength"), ("Detail curl", " AUXILIARY ")):
+        clean_db.execute_query("UPDATE exercises SET utility = ? WHERE exercise_name = ?", (utility, name))
+    headers, *rows = _reporting_workbook(client, view_mode)["Workout Plan"].values
+    column = headers.index("Utility")
+    assert {row[1]: row[column] for row in rows} == {
+        "Mixed press": "Basic", "Mystery press": "strength", "Detail curl": "Auxiliary",
+    }
+
+
 def test_exports_leave_the_catalog_tables_untouched(client, clean_db, mixed_spelling_export):
     def catalog():
         return [

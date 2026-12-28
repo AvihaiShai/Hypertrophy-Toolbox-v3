@@ -272,6 +272,11 @@ def preferred_role_text(value: str | None) -> str | None:
     return label.display if label else value
 
 
+def utility_text(value: str | None) -> str | None:
+    label = CATALOG_UTILITY.find(value) if value else None
+    return label.display if label else value
+
+
 def _caption_details(role: str) -> tuple[str, ...]:
     """Details that may replace this role's Scientific caption."""
     parent = ROLE_GROUP.get(role)
@@ -323,4 +328,5 @@ def exercise_label_data() -> dict:
                      for name in CATALOG_ISOLATED.names},
         "roleAliases": CATALOG_ROLES.spellings,
         "isolatedAliases": CATALOG_ISOLATED.spellings,
+        "utilityAliases": CATALOG_UTILITY.spellings,
     }

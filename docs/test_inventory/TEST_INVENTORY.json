@@ -68,7 +68,7 @@
     "required_functional_set": {
       "gate": "E2E Functional (Chromium)",
       "spec_files": 25,
-      "tests": 1117
+      "tests": 1118
     },
     "specs": [
       {
@@ -249,14 +249,14 @@
       {
         "in_required_functional_set": true,
         "spec": "workout-plan.spec.ts",
-        "tests": 196
+        "tests": 197
       }
     ],
     "total_spec_files": 36,
-    "total_tests": 1429
+    "total_tests": 1430
   },
   "pytest": {
-    "collected_deterministic": 8279,
+    "collected_deterministic": 8288,
     "deterministic_files": 211,
     "environment_dependent_files": [
       {
@@ -547,7 +547,7 @@
       },
       {
         "file": "tests/test_exports.py",
-        "tests": 148
+        "tests": 157
       },
       {
         "file": "tests/test_fatigue.py",
@@ -1641,6 +1641,10 @@
       },
       {
         "file": "static/js/modules/__tests__/filter-view-mode.test.js",
+        "name": "gives known Utility spellings one name and keeps every other value as stored"
+      },
+      {
+        "file": "static/js/modules/__tests__/filter-view-mode.test.js",
         "name": "keeps the filter chip and picker in sync without broadening a direct selection"
       },
       {
@@ -1658,6 +1662,22 @@
       {
         "file": "static/js/modules/__tests__/filter-view-mode.test.js",
         "name": "preserves raw text when the label block is missing"
+      },
+      {
+        "file": "static/js/modules/__tests__/filter-view-mode.test.js",
+        "name": "shows Utility as stored when its names are a list"
+      },
+      {
+        "file": "static/js/modules/__tests__/filter-view-mode.test.js",
+        "name": "shows Utility as stored when its names are a string"
+      },
+      {
+        "file": "static/js/modules/__tests__/filter-view-mode.test.js",
+        "name": "shows Utility as stored when its names are missing"
+      },
+      {
+        "file": "static/js/modules/__tests__/filter-view-mode.test.js",
+        "name": "shows Utility as stored when its names are null"
       },
       {
         "file": "static/js/modules/__tests__/filter-view-mode.test.js",
@@ -4645,6 +4665,10 @@
       },
       {
         "file": "static/js/modules/__tests__/workout-plan-table.test.js",
+        "name": "grouped Plan table cells > names Utility alike on first render and after a swap, keeping unknown and missing values"
+      },
+      {
+        "file": "static/js/modules/__tests__/workout-plan-table.test.js",
         "name": "grouped Plan table cells > previews and saves each whole pair both ways, once per Enter or blur"
       },
       {
@@ -4723,7 +4747,7 @@
         "file": "static/js/modules/__tests__/fetch-wrapper.test.js"
       },
       {
-        "cases": 8,
+        "cases": 13,
         "file": "static/js/modules/__tests__/filter-view-mode.test.js"
       },
       {
@@ -4823,11 +4847,11 @@
         "file": "static/js/modules/__tests__/workout-plan-state.test.js"
       },
       {
-        "cases": 27,
+        "cases": 28,
         "file": "static/js/modules/__tests__/workout-plan-table.test.js"
       }
     ],
-    "total_cases": 893,
+    "total_cases": 899,
     "total_files": 33
   }
 }

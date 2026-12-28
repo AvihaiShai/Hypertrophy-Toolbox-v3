@@ -117,6 +117,7 @@ const filterViewMode = {
     transformMuscleDisplay: value => `${viewMode} ${value}`,
     transformIsolatedMuscleDisplay: value => `${viewMode} isolated ${value}`,
     relevantDetails: (role, details) => role === 'Biceps' && details === 'long-head-bicep' ? 'Long Head Bicep' : '',
+    transformUtilityDisplay: value => ({ basic: 'Basic', auxiliary: 'Auxiliary' })[value] ?? value,
 };
 
 describe('Scientific detail on the Plan table', () => {
@@ -499,10 +500,25 @@ describe('grouped Plan table cells', () => {
         }
         expect(line(row, 'Stabilizers').querySelector('.plan-group-value').textContent).toBe('wrist flexors');
         expect(line(row, 'Synergists').querySelector('.plan-group-value').textContent).toBe('N/A');
-        expect(row.querySelector('td[data-label="Utility"]').textContent).toBe('auxiliary');
+        expect(row.querySelector('td[data-label="Utility"]').textContent).toBe('Auxiliary');
         expect(row.querySelector('td[data-label="Grips"]').textContent).toBe('underhand');
         expect(line(row, 'Movement Pattern').querySelector('.plan-group-value').textContent).toBe('upper_isolation');
         expect(line(row, 'Movement Subpattern').querySelector('.plan-group-value').textContent).toBe('N/A');
+    });
+
+    it('names Utility alike on first render and after a swap, keeping unknown and missing values', () => {
+        const utility = row => row.querySelector('td[data-label="Utility"]').textContent;
+        const row = renderRow(planRow());
+        expect(utility(row)).toBe('Basic');
+        for (const [stored, shown] of [['auxiliary', 'Auxiliary'], ['Strength', 'Strength'], [null, 'N/A'], ['', 'N/A']]) {
+            updateRowMetadata(row, { ...REPLACEMENT, utility: stored });
+            expect(utility(row), String(stored)).toBe(shown);
+            expect(utility(renderRow(planRow({ utility: stored }))), String(stored)).toBe(shown);
+        }
+        // Without the shared script the stored text is shown.
+        vi.stubGlobal('FilterViewMode', undefined);
+        updateRowMetadata(row, REPLACEMENT);
+        expect(utility(row)).toBe('auxiliary');
     });
 
     it('edits Min Rep inside the Reps cell under its own label and saves only that field', async () => {

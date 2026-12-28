@@ -22,6 +22,7 @@ import { renewGeneration } from './generation-client';
 import { carriesRoutine, collectConsoleUrls } from './request-privacy';
 import reviewMocks from './fixtures/routine-review-mocks.json';
 import roleCells from '../tests/fixtures/exercise_role_cells.json';
+import utilityCells from '../tests/fixtures/exercise_utility_cells.json';
 import {
   API_ENDPOINTS,
   ROUTES,
@@ -735,6 +736,33 @@ test.describe('Workout Plan Page', () => {
       simple: roleCells.map(([, , simple]) => simple),
       scientific: roleCells.map(([, , , scientific]) => scientific),
     });
+  });
+
+  test('Utility reads alike on first render and after a swap, from stored text the API leaves alone', async ({ page }) => {
+    // tests/test_exports.py checks the Excel cells against the same cases.
+    const shown = await page.evaluate(cases => {
+      const view = (window as unknown as { FilterViewMode: { transformUtilityDisplay(value: string): string } })
+        .FilterViewMode;
+      return cases.map(([stored]) => view.transformUtilityDisplay(stored));
+    }, utilityCells);
+    expect(shown).toEqual(utilityCells.map(([, name]) => name));
+
+    await addPlanRow(page.request, ROUTINE_B, 'Cable Pushdown');
+    await loadPlan(page, true);
+    type Stored = PlanRow & { utility: string | null };
+    const stored = (await planData(page.request) as Stored[]).find(record => record.exercise === 'Cable Pushdown')!;
+    expect(stored.utility).toBe('basic');
+    const cell = planRow(page, stored.id).locator('td[data-label="Utility"]');
+    await expect(cell).toHaveText('Basic');
+
+    const swapped = page.waitForResponse(response => new URL(response.url()).pathname === '/replace_exercise');
+    await planRow(page, stored.id).getByRole('button', { name: 'Swap exercise' }).click();
+    const updated = (await (await swapped).json()).data.updated_row as Stored;
+    await expect(planRow(page, stored.id).locator('.exercise-name')).toHaveText(updated.exercise);
+    const names = Object.fromEntries(utilityCells) as Record<string, string>;
+    await expect(cell).toHaveText(updated.utility ? names[updated.utility] ?? updated.utility : 'N/A');
+    expect(Object.keys(names)).toContain(updated.utility);
+    await planPost(page.request, '/remove_exercise', { id: stored.id });
   });
 
   test('direct Hamstrings association stays narrower than the group on a mode round trip', async ({ page }) => {

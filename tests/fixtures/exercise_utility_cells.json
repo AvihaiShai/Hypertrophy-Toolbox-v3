@@ -1,0 +1,15 @@
+[
+  ["basic", "Basic"],
+  ["Basic", "Basic"],
+  [" BASIC ", "Basic"],
+  ["auxiliary", "Auxiliary"],
+  ["Auxiliary", "Auxiliary"],
+  ["Strength", "Strength"],
+  ["strength", "strength"],
+  [" Strength ", " Strength "],
+  ["Mobility/Recovery", "Mobility/Recovery"],
+  ["Conditioning", "Conditioning"],
+  ["basic or auxiliary", "basic or auxiliary"],
+  ["constructor", "constructor"],
+  ["__proto__", "__proto__"]
+]

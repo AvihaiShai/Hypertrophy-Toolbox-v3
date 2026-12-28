@@ -10,7 +10,9 @@ and the streaming-threshold helpers) remain in ``utils/export_utils.py``.
 from typing import NamedTuple, Optional
 
 from utils.database import DatabaseHandler
-from utils.exercise_labels import detail_list_text, detail_text, preferred_role_text, role_text
+from utils.exercise_labels import (
+    detail_list_text, detail_text, preferred_role_text, role_text, utility_text,
+)
 from utils.export_utils import MAX_EXPORT_ROWS
 from utils.fatigue import reporting_day
 from utils.measurement_units import get_measurement_system, load_in_units
@@ -200,6 +202,8 @@ def reorder_and_rename_columns(data, column_config, view_mode='simple'):
                     value = transform_muscle_value(value, view_mode, row.get(DETAIL_COLUMN))
                 elif col == DETAIL_COLUMN:
                     value = detail_list_text(value)
+                elif col == 'utility':
+                    value = utility_text(value)
                 new_row[display_name] = value
         # Add any remaining columns not in the defined order (at the end)
         for key, value in row.items():
