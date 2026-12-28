@@ -21,6 +21,7 @@ import { confirmErase, eraseError, eraseModalTransition, eraseReceipt, nextDocum
 import { renewGeneration } from './generation-client';
 import { carriesRoutine, collectConsoleUrls } from './request-privacy';
 import reviewMocks from './fixtures/routine-review-mocks.json';
+import roleCells from '../tests/fixtures/exercise_role_cells.json';
 import {
   API_ENDPOINTS,
   ROUTES,
@@ -712,6 +713,21 @@ test.describe('Workout Plan Page', () => {
     await expect.poll(() => page.locator('#exercise').evaluate(select =>
       Array.from((select as HTMLSelectElement).options, option => option.value).filter(Boolean).sort()
     )).toEqual(strength.names.sort());
+  });
+
+  test('the Plan page names roles as the shared Excel cases expect', async ({ page }) => {
+    // tests/test_exports.py checks the Excel cells against the same cases.
+    const shown = await page.evaluate(cases => cases.map(([role, details]) => {
+      const view = (window as unknown as { FilterViewMode: {
+        transformMuscleDisplay(value: string, mode: string): string;
+        relevantDetails(role: string, details: string): string;
+      } }).FilterViewMode;
+      return [
+        view.transformMuscleDisplay(role, 'simple'),
+        (details && view.relevantDetails(role, details)) || view.transformMuscleDisplay(role, 'advanced'),
+      ];
+    }), roleCells);
+    expect(shown).toEqual(roleCells.map(([, , simple, scientific]) => [simple, scientific]));
   });
 
   test('direct Hamstrings association stays narrower than the group on a mode round trip', async ({ page }) => {

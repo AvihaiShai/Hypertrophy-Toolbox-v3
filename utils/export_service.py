@@ -7,7 +7,6 @@ workbook mechanics (filename sanitization, workbook writing, streaming response,
 and the streaming-threshold helpers) remain in ``utils/export_utils.py``.
 """
 
-from functools import partial
 from typing import NamedTuple, Optional
 
 from utils.database import DatabaseHandler
@@ -138,29 +137,35 @@ def _weekly_summary_to_rows(summary_dict):
     ]
 
 
-def transform_muscle_value(value, view_mode):
+def transform_muscle_value(value, view_mode, details=None):
     """
-    Name a stored muscle role as the selected view does.
+    Name a stored muscle role as the Plan page does in the selected view.
 
-    'chest' becomes 'Chest' in simple mode and 'Upper / Lower Pectoralis' in
-    advanced mode.
+    'chest' becomes 'Chest' in simple mode. In advanced mode it becomes the
+    exercise's own chest details, such as 'Upper Pectoralis', or
+    'Upper / Lower Pectoralis' when it lists none.
 
     Args:
         value: The muscle name value from the database
         view_mode: 'simple' or 'advanced'
+        details: The exercise's stored detail-muscle list, if any
 
     Returns:
         The view's name, or the stored value if the role is unknown or blank
     """
-    return role_text(value, view_mode)
+    return role_text(value, view_mode, details)
 
 
-def _apply_muscle_names(rows, role_name):
-    """Rename the role and detail cells a freshly fetched sheet has."""
+def _apply_muscle_names(rows, view_mode=None):
+    """Rename the role and detail cells of a freshly fetched sheet. No view: preferred names."""
     for row in rows:
+        details = row.get(DETAIL_COLUMN)
         for column in MUSCLE_COLUMNS:
             if column in row:
-                row[column] = role_name(row[column])
+                value = row[column]
+                row[column] = (
+                    transform_muscle_value(value, view_mode, details) if view_mode else preferred_role_text(value)
+                )
         if DETAIL_COLUMN in row:
             row[DETAIL_COLUMN] = detail_list_text(row[DETAIL_COLUMN])
 
@@ -192,7 +197,7 @@ def reorder_and_rename_columns(data, column_config, view_mode='simple'):
                 display_name = display_names.get(col, col)
                 value = row[col]
                 if col in MUSCLE_COLUMNS:
-                    value = transform_muscle_value(value, view_mode)
+                    value = transform_muscle_value(value, view_mode, row.get(DETAIL_COLUMN))
                 elif col == DETAIL_COLUMN:
                     value = detail_list_text(value)
                 new_row[display_name] = value
@@ -344,7 +349,7 @@ def fetch_all_sheets(db, view_mode):
     session_summary = db.fetch_all(session_summary_query)
     if session_summary:
         _apply_session_dates(session_summary)
-        _apply_muscle_names(session_summary, partial(transform_muscle_value, view_mode=view_mode))
+        _apply_muscle_names(session_summary, view_mode)
         sheets_data['Session Summary'] = session_summary
         logger.info(f"Fetched {len(session_summary)} session summary rows")
 
@@ -452,7 +457,7 @@ def stream_export_rows(export_type):
             session_data = db.fetch_all(query)
             if session_data:
                 _apply_session_dates(session_data)
-                _apply_muscle_names(session_data, preferred_role_text)
+                _apply_muscle_names(session_data)
                 yield ('Session Summary', measurement_rows(session_data, system))
 
         if export_type == 'all':

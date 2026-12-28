@@ -1188,7 +1188,8 @@ def test_session_summary_and_excel_use_the_same_host_zone(client, log_export_tim
     ("glutes", "Glutes", "Gluteus Maximus"),
     ("Glutes", "Glutes", "Gluteus Maximus"),
     ("Erectors", "Lower Back", "Erector Spinae"),
-    ("back", "Back", "Back"),
+    ("back", "back", "Back"),
+    (" Unassigned ", " Unassigned ", "Unassigned"),
     ("Serratus", "Serratus", "Serratus"),
     (" Mystery Role ", " Mystery Role ", " Mystery Role "),
     (" \t ", " \t ", " \t "),
@@ -1208,6 +1209,18 @@ def test_role_text_matches_every_approved_view():
         for role, *_ in rows
     ]
     assert actual == [[role, simple, scientific] for role, _, simple, scientific in rows]
+
+
+def test_role_cells_follow_the_plan_page():
+    """The Plan page test in e2e/workout-plan.spec.ts reads the same cases."""
+    cases = json.loads((Path(__file__).parent / "fixtures/exercise_role_cells.json").read_text(encoding="utf-8"))
+    for view_mode, expected in (("simple", 2), ("advanced", 3)):
+        rows = [
+            {"primary_muscle_group": case[0], "advanced_isolated_muscles": case[1] or None} for case in cases
+        ]
+        header = WORKOUT_PLAN_COLUMNS[view_mode]["primary_muscle_group"]
+        cells = [row[header] for row in reorder_and_rename_columns(rows, WORKOUT_PLAN_COLUMNS, view_mode)]
+        assert cells == [case[expected] for case in cases], view_mode
 
 
 @pytest.mark.parametrize("view_mode", ["simple", "advanced"])
@@ -1234,6 +1247,7 @@ def mixed_spelling_export(clean_db, exercise_factory, workout_plan_factory, work
         ("Mixed press", ("chest", " Gluteus Maximus ", "Erectors"),
          "Upper Pectoralis; lats, middle-traps; Mystery Muscle"),
         ("Mystery press", ("Mystery Role", None, "back"), None),
+        ("Detail curl", ("Biceps", "glutes", "Triceps"), "Short Head Biceps, long-head-bicep; Gluteus Medius; Chest"),
     ):
         exercise_factory(name, primary_muscle_group=roles[0], secondary_muscle_group=roles[1],
                          tertiary_muscle_group=roles[2])
@@ -1247,11 +1261,15 @@ def mixed_spelling_export(clean_db, exercise_factory, workout_plan_factory, work
         )
 
 
-@pytest.mark.parametrize(("view_mode", "mixed_roles"), [
-    ("simple", ("Chest", "Glutes", "Lower Back")),
-    ("advanced", ("Upper / Lower Pectoralis", "Gluteus Maximus", "Erector Spinae")),
+@pytest.mark.parametrize(("view_mode", "mixed_roles", "detail_roles", "ungrouped"), [
+    ("simple", ("Chest", "Glutes", "Lower Back"), ("Biceps", "Glutes", "Triceps"), "back"),
+    # Scientific names a role by its own details when the exercise lists any.
+    ("advanced", ("Upper Pectoralis", "Gluteus Maximus", "Erector Spinae"),
+     ("Short Head Bicep, Long Head Bicep", "Gluteus Maximus", "Lateral / Long / Medial Head Triceps"), "Back"),
 ])
-def test_workbook_muscle_cells_follow_the_view(client, mixed_spelling_export, view_mode, mixed_roles):
+def test_workbook_muscle_cells_follow_the_view(
+    client, mixed_spelling_export, view_mode, mixed_roles, detail_roles, ungrouped
+):
     workbook = _reporting_workbook(client, view_mode)
     sheets = {name: list(workbook[name].values) for name in ("Workout Plan", "Session Summary", "Isolated Muscles")}
     assert list(sheets["Workout Plan"][0]) == TestExecutionFieldExport.EXISTING_HEADERS[view_mode] + [
@@ -1269,7 +1287,8 @@ def test_workbook_muscle_cells_follow_the_view(client, mixed_spelling_export, vi
 
     cells = {
         "Mixed press": (*mixed_roles, "Upper Pectoralis; Latissimus Dorsi, Middle Trapezius; Mystery Muscle"),
-        "Mystery press": ("Mystery Role", None, "Back", None),
+        "Mystery press": ("Mystery Role", None, ungrouped, None),
+        "Detail curl": (*detail_roles, "Short Head Bicep, Long Head Bicep; Gluteus Medius; Chest"),
     }
     assert {
         "plan": {row[1]: row[2:6] for row in sheets["Workout Plan"][1:]},
@@ -1292,6 +1311,7 @@ def test_streamed_session_roles_use_preferred_names(client, mixed_spelling_expor
     )
     assert {row[2]: row[3:5] for row in rows} == {
         "Mixed press": ("Chest", "Gluteus Maximus"), "Mystery press": ("Mystery Role", None),
+        "Detail curl": ("Biceps", "Gluteus Maximus"),
     }
 
 
@@ -1309,7 +1329,9 @@ def test_weekly_sheet_does_not_depend_on_the_view(client, mixed_spelling_export)
     )
     assert simple == advanced
     # Totals keep the calculation's own names, such as Lower Back for Erectors.
-    assert {str(row[0]) for row in simple[1:]} == {"Chest", "Gluteus Maximus", "Lower Back", "Mystery Role", "Back"}
+    assert {str(row[0]) for row in simple[1:]} == {
+        "Chest", "Gluteus Maximus", "Lower Back", "Mystery Role", "Back", "Biceps", "Triceps",
+    }
 
 
 class TestExportMemorySafety:

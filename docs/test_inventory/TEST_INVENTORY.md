@@ -12,10 +12,10 @@ Every test count in this repository's prose should link here rather than restate
 
 | Metric | Value |
 |---|---|
-| Playwright tests (chromium) | **1428** |
+| Playwright tests (chromium) | **1429** |
 | Playwright spec files | **36** |
-| Required functional gate — `E2E Functional (Chromium)` | **1116** tests across 25 specs |
-| pytest collected nodes (deterministic subset) | **8276** across 211 files |
+| Required functional gate — `E2E Functional (Chromium)` | **1117** tests across 25 specs |
+| pytest collected nodes (deterministic subset) | **8278** across 211 files |
 | pytest test files (all) | **212** |
 | JS unit cases (Vitest) | **893** across 33 files |
 | Hard waits (lines containing waitForTimeout) | **70** across 14 files |
@@ -61,7 +61,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `volume-splitter.spec.ts` | 124 | yes |
 | `workout-log.spec.ts` | 41 | yes |
 | `workout-plan-desktop-contract.spec.ts` | 16 | — |
-| `workout-plan.spec.ts` | 195 | yes |
+| `workout-plan.spec.ts` | 196 | yes |
 
 ## pytest files
 
@@ -141,7 +141,7 @@ The required-functional figure is derived from the `e2e-functional-shard` job in
 | `tests/test_export_blank_rep_bounds_contract.py` | 5 |
 | `tests/test_export_blank_rep_bounds_gate0.py` | 12 |
 | `tests/test_export_weekly_summary_sheet.py` | 4 |
-| `tests/test_exports.py` | 145 |
+| `tests/test_exports.py` | 147 |
 | `tests/test_fatigue.py` | 134 |
 | `tests/test_fatigue_context.py` | 34 |
 | `tests/test_fatigue_golden.py` | 1 |

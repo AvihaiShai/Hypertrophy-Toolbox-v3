@@ -272,14 +272,27 @@ def preferred_role_text(value: str | None) -> str | None:
     return label.display if label else value
 
 
-def role_text(value: str | None, view_mode: str) -> str | None:
+def _caption_details(role: str) -> tuple[str, ...]:
+    """Details that may replace this role's Scientific caption."""
+    parent = ROLE_GROUP.get(role)
+    if not parent or role not in _DETAIL_CAPTIONS:
+        return ()
+    return _PLAN_DETAILS.get(role, GROUPS[parent].details)
+
+
+def role_text(value: str | None, view_mode: str, details: str | None = None) -> str | None:
+    """Name a role as the Plan page does. `details` is the exercise's stored detail list."""
     label = CATALOG_ROLES.find(value) if value else None
     if label is None:
         return value
-    if view_mode == "advanced":
-        return scientific_name(label.display)
-    parent = ROLE_GROUP.get(label.display)
-    return GROUPS[parent].label if parent else label.display
+    if view_mode != "advanced":
+        parent = ROLE_GROUP.get(label.display)
+        # An ungrouped role such as Back has no Simple name and keeps its stored text.
+        return GROUPS[parent].label if parent else value
+    allowed = _caption_details(label.display)
+    found = [CATALOG_ISOLATED.find(token) for token in re.split("[,;]", details or "")] if allowed else []
+    names = [detail_name(detail.display) for detail in found if detail and detail.display in allowed]
+    return ", ".join(names) or scientific_name(label.display)
 
 
 def detail_text(value: str) -> str:
@@ -298,11 +311,10 @@ def exercise_label_data() -> dict:
     """Serialize public names and picker values only, never internal calculation keys."""
     roles = {}
     for name in CATALOG_ROLES.names:
-        parent = ROLE_GROUP.get(name)
-        details = ()
-        if parent and name in _DETAIL_CAPTIONS:
-            details = _PLAN_DETAILS.get(name, GROUPS[parent].details)
-        roles[name] = {"group": parent, "scientific": scientific_name(name), "details": details}
+        roles[name] = {
+            "group": ROLE_GROUP.get(name), "scientific": scientific_name(name),
+            "details": _caption_details(name),
+        }
     return {
         "groups": {key: {"label": group.label, "side": group.side} for key, group in GROUPS.items()},
         "roles": roles,

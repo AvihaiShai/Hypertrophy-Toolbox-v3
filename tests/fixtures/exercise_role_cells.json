@@ -1,0 +1,19 @@
+[
+  ["chest", "Upper Pectoralis; lats", "Chest", "Upper Pectoralis"],
+  ["Chest", "", "Chest", "Upper / Lower Pectoralis"],
+  ["Biceps", "long-head-bicep, Short Head Biceps; Brachialis", "Biceps", "Long Head Bicep, Short Head Bicep"],
+  ["Gluteus Maximus", "Gluteus Medius", "Glutes", "Gluteus Maximus"],
+  ["glutes", "Gluteus Medius; gluteus maximus", "Glutes", "Gluteus Maximus"],
+  ["Latissimus Dorsi", "Lateral Head Triceps", "Lats", "Latissimus Dorsi"],
+  ["Triceps", "Chest; Lateral Head Triceps; Long Head Tricep", "Triceps", "Lateral Head Triceps, Long Head Triceps"],
+  ["Quadriceps", "Gluteus Maximus; Inner Thigh", "Quads", "Rectus Femoris / Outer Quadricep"],
+  ["Quadriceps", "rectus femoris; quadriceps", "Quads", "Rectus Femoris, Quadriceps"],
+  ["Rectus Abdominis", "Upper Abdominals", "Abs", "Upper / Lower Abdominals"],
+  ["Abs/Core", "Upper Abdominals; Rectus Abdominis", "Abs", "Upper Abdominals"],
+  ["Forearms", "Brachioradialis; Wrist Flexors", "Forearms", "Wrist Flexors"],
+  ["Erectors", "erector spinae", "Lower Back", "Erector Spinae"],
+  ["Hip-Adductors", "Inner Thigh", "Adductors", "Hip Adductors"],
+  ["back", "General Back", "back", "Back"],
+  [" Unassigned ", "", " Unassigned ", "Unassigned"],
+  ["Mystery Role", "Upper Pectoralis", "Mystery Role", "Mystery Role"]
+]
