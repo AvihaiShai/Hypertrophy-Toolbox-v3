@@ -52,13 +52,14 @@ The import rules that were in force are in
 | 19 Jan 2026 | The database holds 1,883 exercises and none of the 1,389. The import log, the spreadsheet and the merge scripts are deleted | [`79c41613`][c-jan] |
 | 20 Jan 2026 | Tests stop using the live database path | [`acc9b4d1`][c-jan20] |
 | 22 Jan 2026 | The importer and the backfill script are deleted | [`3c3a203c`][c-jan22] |
-| 3 Feb 2026 | Movement patterns are first written, from the exercise name | [`720cb0e4`][c-feb] |
+| 3 Feb 2026 | Movement patterns are first written: from the exercise name, or from the primary muscle when the name has no keyword | [`720cb0e4`][c-feb] |
 | 10 Apr 2026 | The live database holds 16 exercises and is refilled from a 1,883-row backup. 1,897 exercises | [cleanup record][f-april] |
 | 24 Apr 2026 | The April record is deleted | [`635fa3ea`][c-apr24] |
-| 30 Apr 2026 | The video column is added. Its curated list was filled on 21 and 23 May 2026 | [`bc88ee8a`][c-video] |
+| 30 Apr 2026 | The video column is added, with an empty curated list | [`bc88ee8a`][c-video] |
 | 3 May 2026 | Equipment is put back on the 16 stub rows | [`9d14f63b`][c-may3] |
+| 21 and 23 May 2026 | The curated video list is filled: 36 rows, then 56 | [`cf21191f`][c-video-list1], [`ff244aa9`][c-video-list2] |
 | 23 May 2026 | 633 blank primary muscles are filled: 132 from the name, 501 with `Unassigned` | [`be222863`][c-may23] |
-| 25 May 2026 | 454 blank movement patterns are filled: 76 from the name, 378 with `unassigned` | [`df9b6f95`][c-may25] |
+| 25 May 2026 | 454 blank movement patterns are filled: 76 by the same classifier, 378 with `unassigned` | [`df9b6f95`][c-may25] |
 | 25 Jul 2026 | The catalog ships as an immutable seed file | [`a3121bfd`][c-seed] |
 | 18 Nov 2026 | Barbell Coan Deadlift is corrected by hand ([#715](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/715)) | [`71eaaeaf`][c-715] |
 
@@ -97,8 +98,8 @@ Each source's own values:
 | Column | First catalog | Spreadsheet | ExRx rows |
 |---|---|---|---|
 | Utility | `basic` 140, `auxiliary` 139, blank 384 | none | `Auxiliary` 499, `Basic` 333, `Basic or Auxiliary` 313, `Plyometric` 128, `Power` 81, `Specialized` 31, `Auxiliary or Basic` 1, blank 3 |
-| Mechanic | lowercase `compound`, `isolation` | `Compound`, `Isolation` | `Compound` 761, `Isolated` 626, one stray text, blank 1 |
-| Force | lowercase `push`, `pull` | `Push` 815, `Pull` 592, `Hold` 227, blank 98 | `Pull` 744, `Push` 608, 33 combined values such as `Pull & Push`, `Dynamic to Static` 1, blank 3 |
+| Mechanic | `isolation` 316, `compound` 312, blank 35 | `Compound`, `Isolation` | `Compound` 761, `Isolated` 626, one stray text, blank 1 |
+| Force | `pull` 346, `push` 281, `hold` 18, blank 18 | `Push` 815, `Pull` 592, `Hold` 227, blank 98 | `Pull` 744, `Push` 608, 33 combined values such as `Pull & Push`, `Dynamic to Static` 1, blank 3 |
 | Difficulty | `novice` 207, `beginner` 193, `intermediate` 175, `advanced` 88 | `Beginner` 626, `Novice` 474, `Intermediate` 442, `Advanced` 189, by name | none |
 
 Utility is therefore a field of the first catalog and of the ExRx rows. The spreadsheet has no
@@ -247,10 +248,22 @@ catalog.
 
 | Column | Rows with a value today | Written by |
 |---|---:|---|
-| `movement_pattern` | 1,897 | From the exercise name, first at startup by [`_populate_movement_patterns`][f-populate] (3 Feb 2026). The last 454 blanks were filled on 25 May 2026 by [`scripts/fatigue_movement_pattern_cleanup.py`][f-pattern-cleanup]. 378 rows hold `unassigned` |
-| `movement_subpattern` | 1,282 | The same name classifier |
-| `youtube_video_id` | 56 | A curated list, [`data/youtube_curated_top_n.csv`](../../data/youtube_curated_top_n.csv), applied by [`scripts/apply_youtube_curated.py`](../../scripts/apply_youtube_curated.py) |
+| `movement_pattern` | 1,897 | The classifier described below, first at startup by [`_populate_movement_patterns`][f-populate] (3 Feb 2026). The last 454 blanks were filled on 25 May 2026 by [`scripts/fatigue_movement_pattern_cleanup.py`][f-pattern-cleanup]. 378 rows hold `unassigned` |
+| `movement_subpattern` | 1,282 | The same classifier, from the name only. The muscle fallback gives no subpattern |
+| `youtube_video_id` | 56 | A curated list of 56 rows, [`data/youtube_curated_top_n.csv`][f-video-csv], applied by [`scripts/apply_youtube_curated.py`][f-video-script] |
 | `media_path` | 0 | Nothing |
+
+**How the classifier decides.** [`classify_exercise`][f-classify] looks for a keyword in the
+exercise name and takes the longest one it finds. When the name has no keyword, it falls back to
+the stored primary muscle, which gives a pattern and no subpattern. The May 2026 cleanup treated
+`Unassigned` as no muscle, so those rows received `unassigned`.
+
+A pattern that came from the fallback therefore depends on the primary muscle, and that muscle
+may itself be a guess ([section 10](#10-muscle-roles-today-by-origin)). Which route produced a
+stored pattern was not recorded. Running today's classifier on the 1,506 exercises a gym
+Starter Plan can use gives the stored pattern from the name alone for 1,197 and only through the
+primary muscle for 160. The other 149 hold `unassigned`. These three counts are from
+[#1081](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/1081).
 
 ## 12. Reading origin from spelling
 
@@ -266,9 +279,9 @@ these spellings to one form. After that conversion, this page is the only record
 | Difficulty | `Beginner` (1,100) | Spreadsheet: 626 `Beginner` and 474 `Novice` |
 | Difficulty | lowercase (149), `novice` among them (35) | First-catalog exercises that the spreadsheet did not contain |
 | Mechanic | `Hold` (42) | Backfill |
-| Mechanic | lowercase (154) | Not from the spreadsheet. Its cell was blank, or the exercise was not in it |
-| Force | `Hold` (227) | Spreadsheet |
-| Force | lowercase (169) | The same |
+| Mechanic | lowercase (154) | First catalog: 148 on exercises the spreadsheet did not contain and 5 where its cell was blank. The 154th is the fixture Rear Delt Fly |
+| Force | `Hold` (227) | Spreadsheet. It also replaced all 18 lowercase `hold` values of the first catalog |
+| Force | lowercase `push` (89), `pull` (80) | First catalog: 149 on exercises the spreadsheet did not contain and 20 where its cell was blank |
 | Grips | `Supinated`, `Neutral`, `Wide`, `Close` (66) | Backfill |
 | Grips | lowercase (492) | First catalog |
 | Primary muscle | `Unassigned` (501) | Second name rule |
@@ -299,10 +312,23 @@ Spelling does not separate a spreadsheet value from a backfilled one in Mechanic
   of that rebuild. The rebuild scripts are not in the repository; the method and its results are
   recorded in [#1073](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/1073) and [#1078](https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/issues/1078).
 
-To read a historical database file, find its blob id with `git ls-tree <commit> <path>`, write
-that one blob with `git cat-file blob` to a scratch folder outside the checkout, compare its
-SHA-256 with the table in [section 1](#1-purpose-and-how-to-read-it), and open the copy
-read-only.
+**Reading a historical database file.** These files hold saved plan and workout log rows. Treat
+them as personal data and follow the repository's
+[isolation rules](../../.claude/rules/database.md#isolation-of-tests-agents-and-tools-utilsdb_isolationpy):
+
+1. Resolve the file to exactly one blob with `git ls-tree <full commit id> <path>`. Stop if it
+   prints more or fewer than one line.
+2. Do the work inside an isolation run: `scripts/run_isolated.py exec --folder <new folder under
+   artifacts/isolation> -- <command>`. The command writes that blob with
+   `git cat-file blob <full blob id>` to a file inside the run's private folder and reads it
+   there. A test or agent process is refused any database outside its own run, and the run
+   deletes its private folder after a pass.
+3. Compare the file's SHA-256 with the table in
+   [section 1](#1-purpose-and-how-to-read-it) before reading it.
+4. Open it read-only. Never write it to `data/database.db`, never point `DB_FILE` at it from
+   outside a run, and never commit it or attach it to an issue.
+5. On Windows, use PowerShell with drive-qualified output paths, and never set
+   `MSYS_NO_PATHCONV` or `MSYS2_ARG_CONV_EXCL`.
 
 ## 14. Later changes
 
@@ -322,6 +348,11 @@ columns and the number of rows. The new seed hash goes on the same line.
 [c-feb]: https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/commit/720cb0e4f3735d8c74148041ad524c721c7451ed
 [c-apr24]: https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/commit/635fa3eaefd5e2567ed5bc37bbb73d87f4d64577
 [c-video]: https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/commit/bc88ee8ace45f3ec85fb059c985069911791e66a
+[c-video-list1]: https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/commit/cf21191f6468c630e8ef426cec4f97cb5e3410f7
+[c-video-list2]: https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/commit/ff244aa94bb034121221d8c67781a9307faa364e
+[f-video-csv]: https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/ff244aa94bb034121221d8c67781a9307faa364e/data/youtube_curated_top_n.csv
+[f-video-script]: https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/ff244aa94bb034121221d8c67781a9307faa364e/scripts/apply_youtube_curated.py
+[f-classify]: https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/blob/d1f21544a3458a7b85efdc8038e3bdbb53ba4903/utils/movement_patterns.py#L457-L492
 [c-may3]: https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/commit/9d14f63ba7211bf1b30b18fc167d3a61bd5bfdbc
 [c-may23]: https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/commit/be2228633ee238378d733492e6692e0b053aa5e3
 [c-may25]: https://github.com/AvihaiShai/Hypertrophy-Toolbox-v3/commit/df9b6f95bd72ed7a187346b25752ab59049b5f31
