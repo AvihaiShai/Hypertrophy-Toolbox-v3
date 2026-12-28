@@ -256,7 +256,7 @@
     "total_tests": 1429
   },
   "pytest": {
-    "collected_deterministic": 8278,
+    "collected_deterministic": 8279,
     "deterministic_files": 211,
     "environment_dependent_files": [
       {
@@ -547,7 +547,7 @@
       },
       {
         "file": "tests/test_exports.py",
-        "tests": 147
+        "tests": 148
       },
       {
         "file": "tests/test_fatigue.py",

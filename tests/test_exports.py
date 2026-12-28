@@ -1221,6 +1221,8 @@ def test_role_cells_follow_the_plan_page():
         header = WORKOUT_PLAN_COLUMNS[view_mode]["primary_muscle_group"]
         cells = [row[header] for row in reorder_and_rename_columns(rows, WORKOUT_PLAN_COLUMNS, view_mode)]
         assert cells == [case[expected] for case in cases], view_mode
+    # A detail cell that is not text names nothing, like an empty one.
+    assert transform_muscle_value("Chest", "advanced", b"upper-pectoralis") == "Upper / Lower Pectoralis"
 
 
 @pytest.mark.parametrize("view_mode", ["simple", "advanced"])
@@ -1321,6 +1323,20 @@ def test_exports_have_no_equipment_column_or_internal_keys(client, mixed_spellin
         headers, *rows = sheet.values
         assert rows and not any("equipment" in str(header).casefold() for header in headers)
         assert not [cell for row in rows for cell in row if re.search("muscle/|isolated/", str(cell))]
+
+
+def test_exports_leave_the_catalog_tables_untouched(client, clean_db, mixed_spelling_export):
+    def catalog():
+        return [
+            clean_db.fetch_all(f"SELECT * FROM {table} ORDER BY rowid")
+            for table in ("exercises", "exercise_isolated_muscles")
+        ]
+
+    before = catalog()
+    assert "chest" in {row["primary_muscle_group"] for row in before[0]}
+    for export_type in ("simple", "advanced", "all"):
+        _reporting_workbook(client, export_type)
+    assert catalog() == before
 
 
 def test_weekly_sheet_does_not_depend_on_the_view(client, mixed_spelling_export):

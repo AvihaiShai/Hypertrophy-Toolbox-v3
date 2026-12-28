@@ -717,17 +717,24 @@ test.describe('Workout Plan Page', () => {
 
   test('the Plan page names roles as the shared Excel cases expect', async ({ page }) => {
     // tests/test_exports.py checks the Excel cells against the same cases.
-    const shown = await page.evaluate(cases => cases.map(([role, details]) => {
-      const view = (window as unknown as { FilterViewMode: {
-        transformMuscleDisplay(value: string, mode: string): string;
-        relevantDetails(role: string, details: string): string;
-      } }).FilterViewMode;
-      return [
-        view.transformMuscleDisplay(role, 'simple'),
-        (details && view.relevantDetails(role, details)) || view.transformMuscleDisplay(role, 'advanced'),
-      ];
-    }), roleCells);
-    expect(shown).toEqual(roleCells.map(([, , simple, scientific]) => [simple, scientific]));
+    const shown = await page.evaluate(async ({ cases, modulePath }) => {
+      // The function that writes the three role lines of a Plan row.
+      const { transformMuscleDisplay } = await import(modulePath) as {
+        transformMuscleDisplay(value: string, type: string, details: string | null): string;
+      };
+      const view = (window as unknown as { FilterViewMode: { setViewMode(mode: string): void } }).FilterViewMode;
+      const named = (mode: string) => {
+        view.setViewMode(mode);
+        return cases.map(([role, details]) => transformMuscleDisplay(role, 'primary', details || null));
+      };
+      const names = { simple: named('simple'), scientific: named('advanced') };
+      view.setViewMode('simple');
+      return names;
+    }, { cases: roleCells, modulePath: '/static/js/modules/workout-plan-table.js' });
+    expect(shown).toEqual({
+      simple: roleCells.map(([, , simple]) => simple),
+      scientific: roleCells.map(([, , , scientific]) => scientific),
+    });
   });
 
   test('direct Hamstrings association stays narrower than the group on a mode round trip', async ({ page }) => {

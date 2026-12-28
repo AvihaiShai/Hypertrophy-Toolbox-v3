@@ -290,7 +290,8 @@ def role_text(value: str | None, view_mode: str, details: str | None = None) -> 
         # An ungrouped role such as Back has no Simple name and keeps its stored text.
         return GROUPS[parent].label if parent else value
     allowed = _caption_details(label.display)
-    found = [CATALOG_ISOLATED.find(token) for token in re.split("[,;]", details or "")] if allowed else []
+    tokens = re.split("[,;]", details) if allowed and isinstance(details, str) else []
+    found = [CATALOG_ISOLATED.find(token) for token in tokens]
     names = [detail_name(detail.display) for detail in found if detail and detail.display in allowed]
     return ", ".join(names) or scientific_name(label.display)
 
