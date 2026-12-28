@@ -1200,6 +1200,83 @@ class TestUpdateExercise:
         })
         assert resp.status_code == 200
 
+    PAIR_COLUMNS = "id, sets, min_rep_range, max_rep_range, rir, rpe, weight"
+
+    def plan_rows(self, db, *plan_ids):
+        return [
+            db.fetch_one(f"SELECT {self.PAIR_COLUMNS} FROM user_selection WHERE id = ?", (plan_id,))
+            for plan_id in plan_ids
+        ]
+
+    @pytest.mark.parametrize(
+        ("last_difference", "updates"),
+        [
+            ({"sets": 4}, {"sets": 3}),
+            ({"min_rep_range": 5}, {"min_rep_range": 6}),
+            ({"max_rep_range": 10}, {"max_rep_range": 8}),
+            ({"weight": 60.0}, {"weight": 50}),
+            ({"rir": 2, "rpe": 8.0}, {"rir": 3}),
+            ({"sets": 4, "weight": 60.0}, {"sets": 3, "weight": 50}),
+        ],
+        ids=["sets", "min_reps", "max_reps", "weight", "effort_pair", "sets_and_weight"],
+    )
+    def test_update_exercise_refuses_an_edit_that_equals_another_row(
+        self, client, clean_db, exercise_factory, workout_plan_factory, last_difference, updates,
+    ):
+        """Removing the last difference between two rows of one exercise is a 400, not a 500 (#1090)."""
+        exercise = exercise_factory("Twice Listed Press")
+        kept_id = workout_plan_factory(exercise_name=exercise)
+        edited_id = workout_plan_factory(exercise_name=exercise, **last_difference)
+        before = self.plan_rows(clean_db, kept_id, edited_id)
+
+        resp = client.post("/update_exercise", json={"id": edited_id, "updates": updates})
+
+        assert resp.status_code == 400, resp.get_json()
+        body = resp.get_json()
+        assert body["error"]["code"] == "VALIDATION_ERROR"
+        assert body["message"] == (
+            "Another row in this routine already has this exercise with the same sets, reps, "
+            "RIR, RPE and weight. Keep at least one value different, or remove one of the rows."
+        )
+        assert self.plan_rows(clean_db, kept_id, edited_id) == before
+
+        # The refusal leaves the row editable: an edit that keeps the rows different is saved.
+        resp = client.post("/update_exercise", json={"id": edited_id, "updates": {"weight": 72.5}})
+        assert resp.status_code == 200, resp.get_json()
+        assert self.plan_rows(clean_db, edited_id)[0]["weight"] == 72.5
+
+    def test_update_exercise_keeps_other_constraint_failures_a_server_error(
+        self, client, clean_db, workout_plan_fixture,
+    ):
+        """Only the uniqueness rule becomes a 400; catching every IntegrityError would hide real faults."""
+        clean_db.execute_query(
+            "CREATE TRIGGER refuse_plan_update BEFORE UPDATE ON user_selection "
+            "BEGIN SELECT RAISE(ABORT, 'forced constraint failure'); END"
+        )
+        try:
+            resp = client.post("/update_exercise", json={
+                "id": workout_plan_fixture["id"], "updates": {"sets": 5},
+            })
+        finally:
+            clean_db.execute_query("DROP TRIGGER refuse_plan_update")
+
+        assert resp.status_code == 500
+        assert resp.get_json()["error"]["code"] == "INTERNAL_ERROR"
+
+    def test_update_exercise_still_saves_an_equal_pair_without_rir_and_rpe(
+        self, client, clean_db, exercise_factory, workout_plan_factory,
+    ):
+        """The table treats empty RIR/RPE as different, so this edit is saved today and stays allowed."""
+        exercise = exercise_factory("Twice Listed Press")
+        kept_id = workout_plan_factory(exercise_name=exercise, rir=None, rpe=None)
+        edited_id = workout_plan_factory(exercise_name=exercise, rir=None, rpe=None, sets=4)
+
+        resp = client.post("/update_exercise", json={"id": edited_id, "updates": {"sets": 3}})
+
+        assert resp.status_code == 200, resp.get_json()
+        kept, edited = self.plan_rows(clean_db, kept_id, edited_id)
+        assert {**edited, "id": kept_id} == kept
+
 
 class TestPlanCountInputs:
     @pytest.fixture(params=["add", "inline"])
