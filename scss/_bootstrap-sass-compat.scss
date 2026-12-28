@@ -1,0 +1,21 @@
+// Bootstrap 5.3 calls these globals from to-rgb(), luminance() and opaque().
+// Remove this module once Bootstrap no longer needs the Sass 1 color API.
+@use "sass:color";
+@use "sass:math";
+
+// Match the old integer channels. Bootstrap indexes its luminance table by them.
+@function red($color) {
+  @return math.round(color.channel($color, "red", $space: rgb));
+}
+
+@function green($color) {
+  @return math.round(color.channel($color, "green", $space: rgb));
+}
+
+@function blue($color) {
+  @return math.round(color.channel($color, "blue", $space: rgb));
+}
+
+@function opacity($color) {
+  @return color.channel($color, "alpha");
+}
