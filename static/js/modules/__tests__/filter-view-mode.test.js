@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import rows from '../../../../tests/fixtures/exercise_role_views.json';
-import utilityCells from '../../../../tests/fixtures/exercise_utility_cells.json';
+import utilityCells from '../../../../e2e/fixtures/exercise-utility-cells.json';
 
 function vocabulary() {
     const groups = { 'hip-abductors': { label: 'Hip Abductors', side: 'rear' } };

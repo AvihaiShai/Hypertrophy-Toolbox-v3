@@ -21,8 +21,8 @@ import { confirmErase, eraseError, eraseModalTransition, eraseReceipt, nextDocum
 import { renewGeneration } from './generation-client';
 import { carriesRoutine, collectConsoleUrls } from './request-privacy';
 import reviewMocks from './fixtures/routine-review-mocks.json';
-import roleCells from '../tests/fixtures/exercise_role_cells.json';
-import utilityCells from '../tests/fixtures/exercise_utility_cells.json';
+import roleCells from './fixtures/exercise-role-cells.json';
+import utilityCells from './fixtures/exercise-utility-cells.json';
 import {
   API_ENDPOINTS,
   ROUTES,

@@ -1213,7 +1213,9 @@ def test_role_text_matches_every_approved_view():
 
 def test_role_cells_follow_the_plan_page():
     """The Plan page test in e2e/workout-plan.spec.ts reads the same cases."""
-    cases = json.loads((Path(__file__).parent / "fixtures/exercise_role_cells.json").read_text(encoding="utf-8"))
+    cases = json.loads(
+        (Path(__file__).parents[1] / "e2e/fixtures/exercise-role-cells.json").read_text(encoding="utf-8")
+    )
     for view_mode, expected in (("simple", 2), ("advanced", 3)):
         rows = [
             {"primary_muscle_group": case[0], "advanced_isolated_muscles": case[1] or None} for case in cases
@@ -1345,7 +1347,9 @@ def test_workbook_export_refuses_a_non_text_catalog_cell(
 
 def test_utility_cells_use_one_name_and_keep_unknown_values(client):
     """The Plan page test in e2e/workout-plan.spec.ts and the Vitest view-mode test read the same cases."""
-    cases = json.loads((Path(__file__).parent / "fixtures/exercise_utility_cells.json").read_text(encoding="utf-8"))
+    cases = json.loads(
+        (Path(__file__).parents[1] / "e2e/fixtures/exercise-utility-cells.json").read_text(encoding="utf-8")
+    )
     stored = [*(case[0] for case in cases), " \t ", "", None]
     for view_mode in ("simple", "advanced"):
         rows = reorder_and_rename_columns([{"utility": value} for value in stored], WORKOUT_PLAN_COLUMNS, view_mode)
