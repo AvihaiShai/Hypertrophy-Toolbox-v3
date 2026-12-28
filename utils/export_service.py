@@ -10,6 +10,7 @@ and the streaming-threshold helpers) remain in ``utils/export_utils.py``.
 from typing import NamedTuple, Optional
 
 from utils.database import DatabaseHandler
+from utils.exercise_labels import SCIENTIFIC_CAPTIONS
 from utils.export_utils import MAX_EXPORT_ROWS
 from utils.fatigue import reporting_day
 from utils.measurement_units import get_measurement_system, load_in_units
@@ -24,65 +25,6 @@ from utils.weekly_summary import (
 from utils.workout_validation import validate_plan_log_bounds
 
 logger = get_logger()
-
-# Muscle name mapping from database values to scientific/advanced display names
-# Matches the DB_TO_ADVANCED mapping in filter-view-mode.js
-DB_TO_ADVANCED_MUSCLE = {
-    # Shoulders
-    'Front-Shoulder': 'Anterior Deltoid',
-    'Middle-Shoulder': 'Lateral Deltoid',
-    'Rear-Shoulder': 'Posterior Deltoid',
-    'Shoulders': 'Anterior Deltoid',
-
-    # Chest
-    'Chest': 'Upper / Lower Pectoralis',
-    'Upper Chest': 'Upper Pectoralis',
-    'Lower Pectoralis': 'Lower Pectoralis',
-    'Upper Pectoralis': 'Upper Pectoralis',
-
-    # Arms
-    'Biceps': 'Long / Short Head Bicep',
-    'Long Head Bicep': 'Long Head Bicep',
-    'Short Head Bicep': 'Short Head Bicep',
-    'Triceps': 'Lateral / Long / Medial Head Triceps',
-    'Lateral Head Triceps': 'Lateral Head Triceps',
-    'Long Head Triceps': 'Long Head Triceps',
-    'Medial Head Triceps': 'Medial Head Triceps',
-    'Forearms': 'Wrist Flexors / Extensors',
-    'Wrist Flexors': 'Wrist Flexors',
-    'Wrist Extensors': 'Wrist Extensors',
-
-    # Core
-    'Abs/Core': 'Upper / Lower Abdominals',
-    'Core': 'Upper / Lower Abdominals',
-    'Rectus Abdominis': 'Upper / Lower Abdominals',
-    'External Obliques': 'Obliques',
-    'Obliques': 'Obliques',
-
-    # Back
-    'Trapezius': 'Upper / Lower Trapezius',
-    'Upper Traps': 'Upper Trapezius',
-    'Middle-Traps': 'Lower Trapezius',
-    'Latissimus Dorsi': 'Latissimus Dorsi',
-    'Lats': 'Latissimus Dorsi',
-    'Upper Back': 'Upper Back',
-    'Lower Back': 'Lower Back',
-    'Erectors': 'Lower Back',
-
-    # Lower Body
-    'Gluteus Maximus': 'Gluteus Maximus',
-    'Glutes': 'Gluteus Maximus / Medius',
-    'Hip-Adductors': 'Inner Thigh',
-    'Quadriceps': 'Rectus Femoris / Outer Quadricep',
-    'Hamstrings': 'Lateral / Medial Hamstrings',
-    'Calves': 'Gastrocnemius / Soleus',
-    'Gastrocnemius': 'Gastrocnemius',
-    'Soleus': 'Soleus',
-
-    # Misc
-    'Neck': 'Neck',
-    'Serratus': 'Serratus Anterior',
-}
 
 # Columns that contain muscle names and should be transformed in advanced view
 MUSCLE_COLUMNS = ['primary_muscle_group', 'secondary_muscle_group', 'tertiary_muscle_group']
@@ -211,7 +153,7 @@ def transform_muscle_value(value, view_mode):
     if view_mode != 'advanced' or not value:
         return value
 
-    return DB_TO_ADVANCED_MUSCLE.get(value, value)
+    return SCIENTIFIC_CAPTIONS.get(value, value)
 
 
 def reorder_and_rename_columns(data, column_config, view_mode='simple'):

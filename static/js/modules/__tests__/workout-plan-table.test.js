@@ -6,6 +6,7 @@ vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
 vi.mock('../fetch-wrapper.js', () => ({ api: { get: vi.fn(), post: vi.fn() } }));
 vi.mock('../workout-plan-events.js', () => ({ notifyVolumeAffectingPlanChange: vi.fn() }));
 vi.mock('../workout-plan-media.js', () => ({
+    initializeWorkoutPlanMedia: vi.fn(),
     appendExerciseVideoButton: vi.fn(),
     buildExerciseThumbnailHtml: vi.fn(() => ''),
     refreshExerciseMedia: vi.fn(),
@@ -21,6 +22,7 @@ import {
     configureWorkoutPlanTable,
     handleViewModeChange,
     initializeRoutineTabs,
+    transformMuscleDisplay,
     updateRoutineTabs,
     updateRowMetadata,
     updateWorkoutPlanTable,
@@ -114,7 +116,86 @@ const filterViewMode = {
     getViewMode: () => viewMode,
     transformMuscleDisplay: value => `${viewMode} ${value}`,
     transformIsolatedMuscleDisplay: value => `${viewMode} isolated ${value}`,
+    relevantDetails: (role, details) => role === 'Biceps' && details === 'long-head-bicep' ? 'Long Head Bicep' : '',
 };
+
+describe('Scientific detail on the Plan table', () => {
+    beforeEach(async () => {
+        vi.resetModules();
+        localStorage.clear();
+        sessionStorage.clear();
+        // templates/base.html injects the vocabulary before the classic script.
+        document.body.innerHTML = '<script type="application/json" id="exercise-labels"></script>';
+        const groups = {
+            glutes: { label: 'Glutes', side: 'rear' }, lats: { label: 'Lats', side: 'rear' },
+            triceps: { label: 'Triceps', side: 'rear' }, chest: { label: 'Chest', side: 'front' },
+        };
+        const roles = {
+            'Gluteus Maximus': { group: 'glutes', scientific: 'Gluteus Maximus', details: ['gluteus-maximus'] },
+            'Latissimus Dorsi': { group: 'lats', scientific: 'Latissimus Dorsi', details: ['lats'] },
+            Triceps: { group: 'triceps', scientific: 'Lateral / Long / Medial Head Triceps',
+                details: ['lateral-head-triceps', 'medial-head-triceps'] },
+        };
+        const isolated = {
+            'gluteus-maximus': { group: 'glutes', label: 'Gluteus Maximus' },
+            'gluteus-medius': { group: 'glutes', label: 'Gluteus Medius' },
+            lats: { group: 'lats', label: 'Latissimus Dorsi' },
+            'lateral-head-triceps': { group: 'triceps', label: 'Lateral Head Triceps' },
+            'medial-head-triceps': { group: 'triceps', label: 'Medial Head Triceps' },
+            chest: { group: 'chest', label: 'Chest' },
+        };
+        const aliases = entries => Object.fromEntries(Object.keys(entries).map(key => [key.toLowerCase(), key]));
+        document.getElementById('exercise-labels').textContent = JSON.stringify({
+            groups, roles, isolated, roleAliases: aliases(roles), isolatedAliases: aliases(isolated),
+        });
+        await import('../filter-view-mode.js');
+        window.FilterViewMode.setViewMode('advanced');
+    });
+
+    afterEach(() => {
+        delete window.FilterViewMode;
+    });
+
+    it('keeps Gluteus Medius separate from Gluteus Maximus within Glutes', () => {
+        expect(transformMuscleDisplay('Gluteus Maximus', 'primary', 'Gluteus Medius')).toBe('Gluteus Maximus');
+    });
+
+    it('never matches Lateral Head Triceps to Latissimus Dorsi by substring', () => {
+        expect(transformMuscleDisplay('Latissimus Dorsi', 'primary', 'Lateral Head Triceps')).toBe('Latissimus Dorsi');
+    });
+
+    it('renders exercise details as literal catalog text', async () => {
+        // The optional exercise-details host used by updateExerciseDetails.
+        const host = document.createElement('div');
+        host.id = 'exercise-details';
+        document.body.appendChild(host);
+        const { updateExerciseDetails } = await import('../workout-plan.js');
+        api.get.mockResolvedValueOnce({ data: {
+            primary_muscle_group: 'Triceps', advanced_isolated_muscles: 'Lateral Head Triceps',
+            secondary_muscle_group: 'Other <custom>', equipment: 'Plate <small>',
+        } });
+        await updateExerciseDetails('Press');
+        expect([...host.querySelectorAll('.detail-value')].map(cell => cell.textContent))
+            .toEqual(['Lateral Head Triceps', 'Other <custom>', 'Plate <small>', 'N/A', 'N/A', 'N/A']);
+    });
+
+    it('shows each known group once in first-seen order only on the Simple Plan detail line', () => {
+        const details = 'Lateral Head Triceps; Chest, medial-head-triceps; Other; Other';
+        window.FilterViewMode.setViewMode('simple');
+        expect(transformMuscleDisplay(details, 'isolated')).toBe('Triceps; Chest; Other; Other');
+        expect(window.FilterViewMode.transformIsolatedMuscleDisplay(details))
+            .toBe('Triceps; Chest, Triceps; Other; Other');
+        window.FilterViewMode.setViewMode('advanced');
+        expect(transformMuscleDisplay(details, 'isolated'))
+            .toBe('Lateral Head Triceps; Chest, Medial Head Triceps; Other; Other');
+    });
+
+    it('matches whole detail tokens across semicolons and commas', () => {
+        const details = 'Chest; Lateral Head Triceps, medial-head-triceps';
+        expect(transformMuscleDisplay('Triceps', 'primary', details)).toBe('Lateral Head Triceps, Medial Head Triceps');
+        expect(transformMuscleDisplay(details, 'isolated')).toBe('Chest; Lateral Head Triceps, Medial Head Triceps');
+    });
+});
 
 function renderRow(exercise) {
     workoutPlanState.allExercisesCache = [exercise];

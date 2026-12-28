@@ -184,6 +184,34 @@ async function expectMethodSelectorContract(page: Page, route: string, updaterNa
   await expect(contributionMode).toHaveAccessibleDescription(CONTRIBUTION_MODE_HELP);
 }
 
+guardedTest('anatomical parts keep the same summary credits in both views', async ({ page }) => {
+  await planPost(page.request, '/clear_workout_plan');
+  try {
+    for (const name of ['Barbell Hip Thrust', 'Cable Hip Adduction', 'TRX Y Raise']) {
+      await addPlanRow(page.request, 'Muscle naming', name);
+    }
+    for (const route of [ROUTES.WEEKLY_SUMMARY, ROUTES.SESSION_SUMMARY]) {
+      const initial = summaryResponse(page, route, 'total');
+      await page.goto(route);
+      const data = await summaryData(await initial);
+      const muscle = (name: string) => page.locator(`td[data-label="Muscle Group"][data-raw-value="${name}"]`);
+      await expect(muscle('Hip-Adductors')).toHaveText('Adductors');
+      await expect(muscle('Middle-Traps')).toHaveText('Middle Traps');
+      await expect(muscle('Lower Back')).toHaveText('Lower Back');
+      for (const scientific of [true, false]) {
+        const refreshed = summaryResponse(page, route, 'total');
+        await page.locator('#muscleModeToggle').dispatchEvent('click');
+        expect(await summaryData(await refreshed)).toEqual(data);
+        await expect(muscle('Hip-Adductors')).toHaveText(scientific ? 'Hip Adductors' : 'Adductors');
+        await expect(muscle('Middle-Traps')).toHaveText(scientific ? 'Middle Trapezius' : 'Middle Traps');
+        await expect(muscle('Lower Back')).toHaveText('Lower Back');
+      }
+    }
+  } finally {
+    await planPost(page.request, '/clear_workout_plan');
+  }
+});
+
 test.describe('Weekly Summary Page', () => {
   test.beforeEach(async ({ page, consoleErrors }) => {
     consoleErrors.startCollecting();

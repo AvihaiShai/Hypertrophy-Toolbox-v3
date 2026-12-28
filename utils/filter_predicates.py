@@ -4,7 +4,7 @@ Single source of truth for all exercise filtering logic.
 """
 
 from utils.database import DatabaseHandler
-from utils.exercise_labels import FILTER_VOCABULARIES, ISOLATED, ROLE_FIELDS
+from utils.exercise_labels import DETAIL_ROLES, FILTER_VOCABULARIES, GROUPS, ROLE_FIELDS
 from utils.filter_registry import validate_column_name
 from utils.logger import get_logger
 from typing import Dict, List, Optional, Tuple
@@ -12,77 +12,23 @@ from typing import Dict, List, Optional, Tuple
 logger = get_logger()
 
 
-SIMPLE_TO_DB_MUSCLE = {
-    # Shoulders
-    'front-shoulders': ['Front-Shoulder'],
-    'middle-shoulders': ['Middle-Shoulder'],
-    'rear-shoulders': ['Rear-Shoulder'],
-
-    # Chest
-    'chest': ['Chest'],
-
-    # Arms
-    'biceps': ['Biceps'],
-    'triceps': ['Triceps'],
-    'forearms': ['Forearms'],
-
-    # Core
-    'abs': ['Abs/Core', 'Rectus Abdominis'],
-    'obliques': ['External Obliques'],
-
-    # Back
-    'traps': ['Trapezius', 'Upper Traps'],
-    'traps-middle': ['Middle-Traps'],
-    'lats': ['Latissimus Dorsi'],
-    'upper-back': ['Upper Back'],
-    'lower-back': ['Lower Back'],
-
-    # Lower Body
-    'glutes': ['Gluteus Maximus', 'Hip-Adductors'],
-    'quads': ['Quadriceps'],
-    'hamstrings': ['Hamstrings'],
-    'calves': ['Calves'],
-}
-
-# Maps simple muscle keys to advanced isolated muscle values (for Advanced Isolated Muscles filter)
-SIMPLE_TO_ADVANCED_ISOLATED = {
-    'front-shoulders': ['anterior-deltoid'],
-    'middle-shoulders': ['lateral-deltoid'],
-    'rear-shoulders': ['posterior-deltoid'],
-    'chest': ['upper-pectoralis', 'lower-pectoralis', 'mid-lower-pectoralis',
-              'pectoralis-major-clavicular', 'pectoralis-major-sternal-head', 'chest'],
-    'biceps': ['long-head-bicep', 'short-head-bicep'],
-    'triceps': ['lateral-head-triceps', 'long-head-triceps', 'medial-head-triceps'],
-    'forearms': ['wrist-extensors', 'wrist-flexors'],
-    'abs': ['upper-abdominals', 'lower-abdominals'],
-    'obliques': ['obliques'],
-    'traps': ['upper-trapezius', 'lower-trapezius'],
-    'traps-middle': ['traps-middle'],
-    'lower-back': ['lowerback'],
-    'lats': ['lats'],
-    'upper-back': ['general-back'],
-    'glutes': ['gluteus-maximus', 'gluteus-medius'],
-    'quads': ['rectus-femoris', 'outer-quadricep', 'quadriceps', 'inner-thigh', 'inner-quadricep'],
-    'hamstrings': ['lateral-hamstrings', 'medial-hamstrings', 'hamstrings'],
-    'calves': ['soleus', 'gastrocnemius', 'tibialis'],
-}
-
-# Reverse mapping: Advanced/scientific muscle key → Simple parent key
-ADVANCED_TO_SIMPLE_MUSCLE: dict[str, str] = {}
-for simple_key, advanced_keys in SIMPLE_TO_ADVANCED_ISOLATED.items():
-    for adv_key in advanced_keys:
-        ADVANCED_TO_SIMPLE_MUSCLE[adv_key] = simple_key
+_ROLE_GROUPS = {group.label.casefold(): group.roles for group in GROUPS.values() if group.roles}
 
 
 def expand_simple_muscle_value(field: str, value: str) -> list[str]:
-    """Keep public picker group tokens distinct from direct catalog lookups."""
-    if field == "advanced_isolated_muscles":
-        if value in SIMPLE_TO_ADVANCED_ISOLATED:
-            return SIMPLE_TO_ADVANCED_ISOLATED[value]
-    elif field in ROLE_FIELDS:
-        group = ADVANCED_TO_SIMPLE_MUSCLE.get(value, value)
-        if group in SIMPLE_TO_DB_MUSCLE:
-            return SIMPLE_TO_DB_MUSCLE[group]
+    """Expand public picker tokens. Explicit catalog labels bypass this step."""
+    group = GROUPS.get(value)
+    if group:
+        if field == "advanced_isolated_muscles":
+            return list(group.details)
+        if field in ROLE_FIELDS and group.roles:
+            return list(group.roles)
+    if field in ROLE_FIELDS:
+        # The same name can be a group and a stored role, e.g. Lower Back.
+        # Legacy scientific picker keys also target roles, but only relevant ones.
+        roles = _ROLE_GROUPS.get(value.strip().casefold()) or DETAIL_ROLES.get(value)
+        if roles:
+            return list(roles)
     return [value]
 
 
@@ -104,7 +50,7 @@ def matching_exercises(
     for field, choices in groups.items():
         if not validate_column_name(field) or field not in FILTER_VOCABULARIES:
             raise ValueError("Invalid catalog filter")
-        isolated = FILTER_VOCABULARIES[field] is ISOLATED
+        isolated = field == "advanced_isolated_muscles"
         column = "m.muscle" if isolated else field
         keys = [] if field in raw else [_label_key(field, choice) for choice in choices]
         if not keys or None in keys:
