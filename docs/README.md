@@ -13,6 +13,7 @@ It is descriptive and carries no task status; current public tracking is in GitH
 - **[product/APP_FLOW.md](product/APP_FLOW.md)** - Every screen: purpose, controls, action types, and success / no-result / failure outcomes
 - **[product/BACKEND_SCHEMA.md](product/BACKEND_SCHEMA.md)** - Every table, column, constraint, index, and relationship, with an ER diagram
 - **[product/DESIGN_BRIEF.md](product/DESIGN_BRIEF.md)** - The shipped design system: tokens with measured consumers, theming, typography, motion, accessibility
+- **[product/CATALOG_PROVENANCE.md](product/CATALOG_PROVENANCE.md)** - Where the exercise catalog's values came from: original, imported, or guessed by a script
 
 ### Project State
 - **[docs_cutover/README.md](docs_cutover/README.md)** - Documentation cutover rules, completion criteria and the owner-reviewed pilot boundary
