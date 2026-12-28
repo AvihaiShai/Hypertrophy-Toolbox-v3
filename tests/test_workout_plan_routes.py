@@ -2200,3 +2200,40 @@ class TestStarterPlanPersistence:
         stored_plan, stored_logs = self._stored_rows()
         assert [row for row in stored_plan if row["routine"] == upper_2] == before_plan
         assert stored_logs == before_logs
+
+    @pytest.mark.parametrize("system", ["metric", "imperial"])
+    def test_preferred_bodyweight_exercise_is_saved_once_per_routine_without_load(
+        self, client, exercise_factory, monkeypatch, system,
+    ):
+        """Issue #1075 on top of #1084: each lower routine has two lower-isolation slots.
+
+        A preferred Bodyweight exercise used to fill both. With no added load in
+        either system the two rows were identical, and the plan was not saved.
+        """
+        from utils.plan_generator import get_generator_routine_names
+
+        preferred = "Bodyweight Donkey Calf Raise"
+        monkeypatch.setattr("utils.plan_generator.random.uniform", lambda _low, _high: 0)
+        # Without a leg extension or leg curl, the preferred exercise wins the first slot too.
+        self._four_day_catalog(
+            exercise_factory, "Bicep Curl", "Skull Crusher", "Lateral Raise", "Rear Delt Raise",
+            without=("Leg Extension", "Leg Curl"),
+        )
+        exercise_factory(preferred, equipment="Bodyweight")
+        self._use_units(client, system)
+
+        result = self._post(
+            client, **self.FOUR_DAYS, overwrite=True,
+            preferred_exercises={"lower_isolation": [preferred]},
+        )
+
+        routines = get_generator_routine_names(4, "gym")
+        self._assert_saved(result, {routine: routine for routine in routines})
+        for routine in (routines[1], routines[3]):
+            first, second = [
+                (row["exercise"], row["weight"])
+                for row in result["routines"][routine] if row["pattern"] == "lower_isolation"
+            ]
+            assert first == (preferred, 0)
+            assert second[0] == "Calf Raise"
+            assert second[1] > 0
